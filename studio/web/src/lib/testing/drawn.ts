@@ -1,11 +1,12 @@
 // A drawn view for the unit tests: a session that got the whole record of the guide catamaran
-// (or of its variant with the point masses and a radar), the craft view, the marks and the mass
-// marks synced on it, and layers that follow its references.
+// (or of its variant with the point masses and a radar), the craft view, the marks, the mass
+// marks and the grid synced on it, and layers that follow its references.
 import { Link } from "#lib/link/client.ts";
 import type { ReferenceGroup, ReferenceRead } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { CraftView } from "#lib/view/craft.ts";
+import { GridAxes } from "#lib/view/grid.ts";
 import { craftSize, MassMarks } from "#lib/view/mass_marks.ts";
 import { SceneMarks } from "#lib/view/marks.ts";
 import { applyShown, type Shows } from "#lib/view/show.ts";
@@ -46,9 +47,11 @@ export function drawn(
   marks.sync(session.scene);
   const mass = new MassMarks();
   mass.sync(session.scene, craftSize(view.parts, session.scene));
+  const grid = new GridAxes();
+  grid.sync(craftSize(view.parts, session.scene));
   const layers = new Layers();
   layers.takeReferences(session.references);
   const apply = (selected: string[] = [], shows: Shows = {}) =>
-    applyShown(view, marks, mass, session.scene, layers, selected, shows);
-  return { session, view, marks, mass, layers, apply };
+    applyShown(view, marks, mass, grid, session.scene, layers, selected, shows);
+  return { session, view, marks, mass, grid, layers, apply };
 }

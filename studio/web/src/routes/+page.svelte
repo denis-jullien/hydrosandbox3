@@ -29,6 +29,7 @@
   import type { MarkLabel } from "#lib/view/mass_labels.ts";
   import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
+  import { gridText } from "#lib/view/grid.ts";
   import { shownOf, type Shows } from "#lib/view/show.ts";
   import { startStage } from "#lib/view/start.ts";
 
@@ -69,6 +70,14 @@
       atTarget(): AxisEnd | null;
       /** The count of the times that the cube was placed (on the free area). */
       placed(): number;
+    };
+    /** The grid (view/grid.ts): the size of the craft that its step comes from (null: no
+     *  size), the step, the count of its lines and the count of the drawn segments. */
+    readonly grid: {
+      size_m: number | null;
+      step_m: number;
+      lines: number;
+      segments: number;
     };
   };
 
@@ -189,6 +198,16 @@
             atTarget: () => d.cube.atTarget(),
             placed: () => d.cube.placed(),
           },
+          get grid() {
+            const g = d.grid;
+            const size_m = Number.isFinite(g.size_m) ? g.size_m : null;
+            return {
+              size_m,
+              step_m: g.step_m,
+              lines: g.lines,
+              segments: g.segments,
+            };
+          },
         };
         (window as { __studio?: Studio }).__studio = studio;
       })
@@ -264,9 +283,23 @@
     mesh: meshShown(selection),
     mass: massShown(selection),
   });
+  /** The step of the grid of the view (view/grid.ts), or null before the view starts. */
+  let gridStep = $state<number | null>(null);
+  /** The words of the foot line for the grid: null when its layer is off. */
+  const gridWords = $derived(
+    gridStep !== null &&
+      shownOf(session.scene, layers, shows, selection.things).grid
+      ? gridText(gridStep)
+      : null,
+  );
   $effect(() => {
     const removed = drawing?.update(session, layers, selection.things, shows);
     if (drawing) untrack(() => times.applied(session, performance.now()));
+    if (drawing)
+      untrack(() => {
+        if (drawing && drawing.grid.step_m !== gridStep)
+          gridStep = drawing.grid.step_m;
+      });
     // the box and the hover of a thing that went or was made again go too; the box of a
     // group that is hidden or isolated away goes
     if (removed) untrack(() => pointed.forget(removed));
@@ -349,6 +382,7 @@
   {focus}
   ortho={view.ortho}
   {cardsShown}
+  grid={gridWords}
   onfit={() => byPerson((d) => d.fitAll())}
   onpreset={(name: PresetName) => byPerson((d) => d.preset(name))}
   oncamera={(ortho) => byPerson((d) => d.camera(ortho))}

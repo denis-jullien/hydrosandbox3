@@ -28,6 +28,7 @@ import { Color, type MeshBasicNodeMaterial } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { CraftView } from "./craft.ts";
+import type { GridAxes } from "./grid.ts";
 import { itemsOf, marksOf, type MassMarks } from "./mass_marks.ts";
 import type { SceneMarks } from "./marks.ts";
 import { FAINT_OPACITY, FAINT_OUTLINE } from "./parts.ts";
@@ -60,6 +61,8 @@ export type ShownLayers = Shown & {
   /** True when the mark of the thing `key` has the look of the selection. */
   chosen(key: string): boolean;
   faint: boolean;
+  /** The grid and the axis lines: the layer `grid`. */
+  grid: boolean;
 };
 
 /** What a selected group shows (panels/tree.ts): `mesh`, the lattice of each part (the group
@@ -118,6 +121,7 @@ export function shownOf(
     chosen: (key) => marks.has(key) && (parts.has(key) || driven.has(key)),
     faint:
       shows.mass === true || (selected.length > 0 && selected.every(noLoft)),
+    grid: layers.visibleOf("grid"),
   };
 }
 
@@ -144,6 +148,7 @@ export function applyShown(
   view: Pick<CraftView, "parts" | "references">,
   marks: SceneMarks,
   mass: Pick<MassMarks, "objects" | "choose">,
+  grid: Pick<GridAxes, "group">,
   scene: SceneMessage | null,
   layers: Layers,
   selected: readonly string[],
@@ -159,6 +164,7 @@ export function applyShown(
   const shown = shownOf(scene, layers, shows, selected);
   const mark = marked(scene, selected);
   const dimOthers = mark.parts.size > 0;
+  set(grid.group, shown.grid);
   for (const [name, objects] of view.parts) {
     const loft = shown.loft(name);
     set(objects.loft, loft);

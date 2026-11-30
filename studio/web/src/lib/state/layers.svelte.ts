@@ -1,6 +1,7 @@
 // The layers of the view (design 9.5): for all parts and for each part, the loft, the lattice,
 // the outlines of the stations, the frames, the points and the hinge lines; the marks of the
-// mass, of the radars and of the propellers (page redesign 13.2); for each reference and each
+// mass, of the radars and of the propellers (page redesign 13.2); the grid and the axis lines
+// (design 5 of the view tools, view/grid.ts); for each reference and each
 // of its groups, a switch. The layer state is the one owner of the `visible` flag of
 // each drawn object: the page applies it after each sync of the view (view/show.ts).
 //
@@ -9,10 +10,17 @@
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 
 export type LayerName =
-  "loft" | "lattice" | "outlines" | "frames" | "points" | "hinges" | "mass";
+  | "loft"
+  | "lattice"
+  | "outlines"
+  | "frames"
+  | "points"
+  | "hinges"
+  | "mass"
+  | "grid";
 
-/** The layers of the parts in the order of the panel. The layer `mass` is apart: it is not a
- *  layer of a part. */
+/** The layers of the parts in the order of the panel. The layers `mass` and `grid` are apart:
+ *  they are not layers of a part. */
 export const LAYER_NAMES: readonly LayerName[] = [
   "loft",
   "lattice",
@@ -22,7 +30,8 @@ export const LAYER_NAMES: readonly LayerName[] = [
   "points",
 ];
 
-/** The layers at the start. `points` is off in this plan: no point is drawn. */
+/** The layers at the start. `points` is off in this plan: no point is drawn. The grid and the
+ *  axes are on (design 5 of the view tools). */
 export const DEFAULT_LAYERS: Readonly<Record<LayerName, boolean>> = {
   loft: true,
   lattice: false,
@@ -31,6 +40,7 @@ export const DEFAULT_LAYERS: Readonly<Record<LayerName, boolean>> = {
   points: false,
   hinges: false,
   mass: false,
+  grid: true,
 };
 
 /** The layers that this plan cannot draw: their switch stays off. */

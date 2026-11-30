@@ -4,8 +4,9 @@ import type { ReferenceData } from "#lib/link/session.svelte.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { Layers } from "./layers.svelte.ts";
 
-test("the defaults: loft and outlines on; lattice, frames, hinges, points and the mass marks off", () => {
+test("the defaults: loft, outlines and the grid on; lattice, frames, hinges, points and the mass marks off", () => {
   const layers = new Layers();
+  expect(layers.visibleOf("grid")).toBe(true);
   expect(layers.visibleOf("loft")).toBe(true);
   expect(layers.visibleOf("outlines")).toBe(true);
   expect(layers.visibleOf("lattice")).toBe(false);

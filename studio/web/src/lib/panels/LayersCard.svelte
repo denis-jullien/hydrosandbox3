@@ -30,6 +30,7 @@
     hinges: "Hinge lines of flaps",
     points: "Points",
     mass: "Mass and sensors",
+    grid: "Grid and axes",
   };
   /** The layers that the view draws. */
   const SHOWN = LAYER_NAMES.filter((layer) => !NOT_DRAWN.includes(layer));
@@ -60,11 +61,13 @@
   {/each}
 
   <h3>Marks</h3>
-  <Switch
-    label={WORDS.mass}
-    checked={layers.visibleOf("mass")}
-    onchange={(on) => layers.set("mass", on)}
-  />
+  {#each ["mass", "grid"] as const as layer (layer)}
+    <Switch
+      label={WORDS[layer]}
+      checked={layers.visibleOf(layer)}
+      onchange={(on) => layers.set(layer, on)}
+    />
+  {/each}
 
   {#if references.size > 0}
     <h3>References</h3>

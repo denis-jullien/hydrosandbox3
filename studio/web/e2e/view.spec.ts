@@ -524,6 +524,14 @@ async function openedCat(page: Page) {
   return record;
 }
 
+/** Switch the layer of the grid and the axes off (the hook of the layers) and wait for its
+ *  frame. */
+async function gridOff(page: Page): Promise<void> {
+  const before = await framesOf(page);
+  await page.evaluate(() => (window as any).__studio.layers.set("grid", false));
+  await settles(page, before);
+}
+
 const cubeRectOf = (page: Page): Promise<Rect> =>
   page.evaluate(() => (window as any).__studio.cube.rect());
 const faceOf = (page: Page, end: AxisEnd): Promise<Point | null> =>
@@ -968,6 +976,8 @@ test("F9 hides the view cube with the cards: its element hides, it is not drawn,
   page,
 }) => {
   await openedCat(page);
+  // the grid is not the view ground: off, so that each pixel that is not the ground is the cube
+  await gridOff(page);
   await viewButton(page, "Top");
   await page.mouse.move(640, 790); // the pointer off the cube
   const cube = page.locator("[data-view-cube]");
@@ -1060,6 +1070,9 @@ test.describe("with a device pixel ratio of 2", () => {
   }) => {
     await openedCat(page);
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
+    // the grid is not the view ground: off, so that each pixel that is not the ground is the
+    // cube
+    await gridOff(page);
     await viewButton(page, "Top");
     await page.mouse.move(800, 890); // the pointer off the cube
     const placed = async () => {
@@ -1088,5 +1101,241 @@ test.describe("with a device pixel ratio of 2", () => {
     expect(Math.round(box.y)).toBe(Math.round(rect.y));
     await quietFor2s(page);
     await expectCubeDrawnFaceOn(page);
+  });
+});
+
+// The grid and the axis lines (view/grid.ts): the layer "Grid and axes" is on at the start.
+
+/** The grid of the page hook. */
+type Grid = {
+  size_m: number | null;
+  step_m: number;
+  lines: number;
+  segments: number;
+};
+const gridOf = (page: Page): Promise<Grid> =>
+  page.evaluate(() => (window as any).__studio.grid);
+
+/** The red, green and blue of each pixel of a square of `2 * r + 1` CSS pixels about (x, y), at
+ *  a device pixel ratio of 1. */
+async function pixelsAt(
+  page: Page,
+  { x, y }: Point,
+  r: number,
+): Promise<number[][]> {
+  const png = await page.screenshot({
+    clip: {
+      x: Math.round(x) - r,
+      y: Math.round(y) - r,
+      width: 2 * r + 1,
+      height: 2 * r + 1,
+    },
+  });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const g = canvas.getContext("2d")!;
+    g.drawImage(image, 0, 0);
+    const px = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    const out: number[][] = [];
+    for (let i = 0; i < px.length; i += 4)
+      out.push([px[i], px[i + 1], px[i + 2]]);
+    return out;
+  }, png.toString("base64"));
+}
+
+/** The view ground of theme.css as red, green and blue. */
+async function groundOf(page: Page): Promise<number[]> {
+  const hex = await page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--view-background")
+      .trim(),
+  );
+  return [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+}
+
+/** The largest difference of a channel of `pixel` from `ground`. */
+const offGround = (pixel: number[], ground: number[]) =>
+  Math.max(...pixel.map((c, k) => Math.abs(c - ground[k])));
+
+/** True when (x, y) is in the free area of the view and out of the rectangle of the cube, with
+ *  `by` pixels to spare. */
+async function inFreeView(page: Page, p: Point, by: number): Promise<boolean> {
+  const free = await freeOf(page);
+  const cube = await cubeRectOf(page);
+  const inside =
+    p.x >= free.x + by &&
+    p.x <= free.x + free.w - by &&
+    p.y >= free.y + by &&
+    p.y <= free.y + free.h - by;
+  return inside && !meets(grown(cube, by), { x: p.x, y: p.y, w: 0, h: 0 });
+}
+
+const toScreen = (page: Page, body: number[]): Promise<Point> =>
+  page.evaluate((b) => (window as any).__studio.toScreen(b), body);
+
+test("a click on a part with the grid between the camera and the part selects the part; the grid and the axis lines are never picked", async ({
+  page,
+}) => {
+  const record = await openedCat(page);
+  await viewButton(page, "Top");
+  const { step_m } = await gridOf(page);
+  // the camera is above the plane z = 0 of the body axes (view z up: the body z is -z)
+  const view = await viewOf(page);
+  expect(view.position[2]).toBeGreaterThan(0);
+  // a place on the grid line x = k * step (and on the axis line y for k = 0) where the view
+  // picks a part
+  const found = await page.evaluate(
+    ({ step }) => {
+      const studio = (window as any).__studio;
+      for (let k = -20; k <= 20; k += 1)
+        for (let y = -0.6; y <= 0.6; y += 0.01) {
+          const at = studio.toScreen([k * step, y, 0]);
+          if (document.elementFromPoint(at.x, at.y)?.tagName !== "CANVAS")
+            continue;
+          const hit = studio.pickAt(at.x, at.y);
+          if (hit?.kind === "part") return { at, name: hit.name as string };
+        }
+      return null;
+    },
+    { step: step_m },
+  );
+  expect(found, "a part under a grid line").not.toBeNull();
+  // the part is all under the plane (body z > 0): the grid is between the camera and the part
+  const corners = cornersOfParts(record).get(found!.name)!;
+  for (const c of corners) expect(c[2]).toBeGreaterThan(0);
+  await page.mouse.click(found!.at.x, found!.at.y);
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: [found!.name], from: "view" });
+  // where the view shows only the grid, the pick finds nothing: two places on grid lines
+  // between the front foil and the elevators (x = -0.4 m), on the line y = 0 and y = 0.2 m
+  for (const body of [
+    [-0.4, 0, 0],
+    [-0.4, 0.2, 0],
+  ]) {
+    const at = await toScreen(page, body);
+    expect(await inFreeView(page, at, 4)).toBe(true);
+    expect(
+      await page.evaluate(
+        ({ x, y }) => (window as any).__studio.pickAt(x, y),
+        at,
+      ),
+    ).toBeNull();
+  }
+});
+
+test("Fit all gives the same view with the layer Grid and axes on and off", async ({
+  page,
+}) => {
+  await openedCat(page);
+  await viewButton(page, "3/4");
+  await viewButton(page, "Fit");
+  const on = await viewOf(page);
+  await gridOff(page);
+  await viewButton(page, "Side"); // another view, then the 3/4 view and Fit again
+  await viewButton(page, "3/4");
+  await viewButton(page, "Fit");
+  const off = await viewOf(page);
+  on.position.forEach((v, k) => expect(off.position[k]).toBeCloseTo(v, 9));
+  on.target.forEach((v, k) => expect(off.target[k]).toBeCloseTo(v, 9));
+  expect(off.ortho).toBe(on.ortho);
+});
+
+test.describe("at 1600 x 900", () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("after Fit all in the 3/4 view a grid line near the origin is drawn; the far end of the line x = 0 is the view ground, also when it is in the window; the line is faint near its end", async ({
+    page,
+  }) => {
+    await openedCat(page);
+    await viewButton(page, "3/4");
+    await viewButton(page, "Fit");
+    await page.mouse.move(800, 890); // the pointer off the cube
+    const { step_m, lines } = await gridOf(page);
+    expect(step_m).toBe(0.05); // cat: 1.06 m
+    const n = (lines / 2 - 1) / 2; // 2 * (2n + 1) lines
+    const ground = await groundOf(page);
+    /** A place on the heavy line y = -10 steps, between two crossings, where the view picks
+     *  nothing, in the free area. */
+    const onLine = async (): Promise<Point | null> => {
+      for (let k = -30; k <= 30; k += 1) {
+        const at = await toScreen(page, [(k + 0.5) * step_m, -10 * step_m, 0]);
+        if (!(await inFreeView(page, at, 4))) continue;
+        const hit = await page.evaluate(
+          ({ x, y }) => (window as any).__studio.pickAt(x, y),
+          at,
+        );
+        if (hit === null) return at;
+      }
+      return null;
+    };
+    /** The far end of the line x = 0 (port, away from the camera) on the screen. */
+    const farEnd = () => toScreen(page, [0, -n * step_m, 0]);
+    const expectLineDrawn = async () => {
+      const at = await onLine();
+      expect(at, "a free place on a grid line").not.toBeNull();
+      const pixels = await pixelsAt(page, at!, 1);
+      const most = Math.max(...pixels.map((p) => offGround(p, ground)));
+      expect(most, JSON.stringify({ at, pixels })).toBeGreaterThan(8);
+    };
+    const expectFarEndGround = async () => {
+      const end = await farEnd();
+      const pixel = (await pixelsAt(page, end, 0))[0];
+      expect(
+        offGround(pixel, ground),
+        JSON.stringify({ end, pixel }),
+      ).toBeLessThanOrEqual(3);
+    };
+    await expectLineDrawn();
+    const inView = await inFreeView(page, await farEnd(), 2);
+    test.info().annotations.push({
+      type: "far end after Fit all",
+      description: inView ? "in the view" : "out of the view",
+    });
+    if (inView) await expectFarEndGround();
+    // a zoom out puts the far end in the view: it is the view ground there too
+    for (
+      let k = 0;
+      k < 40 && !(await inFreeView(page, await farEnd(), 20));
+      k += 1
+    ) {
+      const before = await framesOf(page);
+      await page.mouse.move(800, 600);
+      await page.mouse.wheel(0, 200);
+      await expect.poll(() => framesOf(page)).toBeGreaterThan(before);
+    }
+    expect(
+      await inFreeView(page, await farEnd(), 20),
+      "the far end in the view",
+    ).toBe(true);
+    await page.mouse.move(800, 890);
+    await page.waitForTimeout(300);
+    await expectLineDrawn();
+    await expectFarEndGround();
+    // the line x = 0 fades: at 5.5 sizes from the origin (the fade is 1/6 there) it is near the
+    // ground, at 0.2 of the full heavy line colour or nearer. (Measured: 10 of 113 off the
+    // ground; with no fade, 43.)
+    const { size_m } = await gridOf(page);
+    const faint = await toScreen(page, [0, -5.5 * size_m!, 0]);
+    expect(await inFreeView(page, faint, 2)).toBe(true);
+    const major = await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--grid-major")
+        .trim(),
+    );
+    const full = offGround(
+      [1, 3, 5].map((k) => parseInt(major.slice(k, k + 2), 16)),
+      ground,
+    );
+    const pixel = (await pixelsAt(page, faint, 0))[0];
+    expect(
+      offGround(pixel, ground),
+      JSON.stringify({ faint, pixel }),
+    ).toBeLessThanOrEqual(0.2 * full);
   });
 });

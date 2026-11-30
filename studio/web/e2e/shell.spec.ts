@@ -2,8 +2,9 @@
 // catamaran (replayed on a routed websocket): the header with the crumb, the ribbon, the cards
 // over the view, the text card that is closed at the open, the foot line, and the key F9.
 import { expect, test, type Page } from "@playwright/test";
+import { recordedCraft } from "../src/lib/testing/crafts.ts";
 import { recorded } from "../src/lib/testing/record.ts";
-import { framesOf, replay, withMovedReference } from "./replay.ts";
+import { framesOf, replay, settles, withMovedReference } from "./replay.ts";
 
 type Box = { name: string; x: number; y: number; w: number; h: number };
 
@@ -736,4 +737,106 @@ test("with a part selected and the layers card open, a click on the empty view c
   await expect
     .poll(() => selectionOf(page))
     .toEqual({ things: [], from: null });
+});
+
+/** The steps of the grid (1, 2, 5 times a power of ten) and their words in the foot line: a
+ *  table of the test, not a call of the page code. */
+const GRID_STEPS: [number, string][] = [
+  [0.001, "grid 1 mm"],
+  [0.002, "grid 2 mm"],
+  [0.005, "grid 5 mm"],
+  [0.01, "grid 0.01 m"],
+  [0.02, "grid 0.02 m"],
+  [0.05, "grid 0.05 m"],
+  [0.1, "grid 0.1 m"],
+  [0.2, "grid 0.2 m"],
+  [0.5, "grid 0.5 m"],
+  [1, "grid 1 m"],
+  [2, "grid 2 m"],
+  [5, "grid 5 m"],
+];
+
+/** The words of the step of a craft of `size_m`: the step nearest (in log) to a twentieth of
+ *  the size. */
+function gridWordsOf(size_m: number): string {
+  const off = ([step]: [number, string]) =>
+    Math.abs(Math.log(step) - Math.log(size_m / 20));
+  return [...GRID_STEPS].sort((a, b) => off(a) - off(b))[0][1];
+}
+
+const gridItem = (page: Page) => foot(page).locator("[data-grid]");
+
+test("the foot line gives the step of the grid at the left of the state of the link; the switch Grid and axes takes it away with one frame, and on again gives it back", async ({
+  page,
+}) => {
+  await opened(page);
+  const grid = await page.evaluate(() => (window as any).__studio.grid);
+  expect(grid.size_m).toBeCloseTo(1.06, 6); // the largest side of the lofts of cat
+  const words = gridWordsOf(grid.size_m);
+  expect(words).toBe("grid 0.05 m");
+  await expect(gridItem(page)).toHaveText(words);
+  // at the left of the state of the link, in the same row; 13 px and the colour of the other
+  // texts of the foot line
+  const item = (await gridItem(page).boundingBox())!;
+  const link = (await foot(page).locator("[data-link]").boundingBox())!;
+  expect(item.x + item.width).toBeLessThan(link.x);
+  expect(
+    Math.abs(item.y + item.height / 2 - (link.y + link.height / 2)),
+  ).toBeLessThan(1);
+  const style = (selector: string) =>
+    foot(page)
+      .locator(selector)
+      .evaluate((e) => {
+        const s = getComputedStyle(e);
+        return { size: s.fontSize, colour: s.color };
+      });
+  expect(await style("[data-grid]")).toEqual(await style("[data-link]"));
+  expect((await style("[data-grid]")).size).toBe("13px");
+  // the switch of the layers card
+  await page.getByRole("button", { name: /^Layers/ }).click();
+  const on = page.getByRole("switch", { name: "Grid and axes" });
+  await expect(on).toBeChecked();
+  await page.waitForTimeout(300);
+  let before = await framesOf(page);
+  await on.click();
+  await expect(on).not.toBeChecked();
+  await expect(gridItem(page)).toHaveCount(0);
+  await settles(page, before);
+  expect(await framesOf(page)).toBe(before + 1); // one frame
+  before = await framesOf(page);
+  await on.click();
+  await expect(gridItem(page)).toHaveText(words);
+  await settles(page, before);
+  expect(await framesOf(page)).toBe(before + 1);
+});
+
+test("a craft with no scene (the mistake of the guide) has the grid of 0.1 m, and the page has no error", async ({
+  page,
+}) => {
+  const faults: string[] = [];
+  page.on("pageerror", (error) => faults.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") faults.push(message.text());
+  });
+  const mistake = recordedCraft("mistake_key");
+  const { open, send } = await replay(page, [
+    { message: mistake.session, frames: [] },
+    { message: mistake.craft, frames: [] },
+  ]);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, 2);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio?.crafts ?? 0))
+    .toBeGreaterThan(0);
+  await expect(gridItem(page)).toHaveText("grid 0.1 m");
+  const grid = await page.evaluate(() => (window as any).__studio.grid);
+  // no size; the lines of a craft of 2 m: 120 steps of 0.1 m on each side
+  expect(grid).toMatchObject({
+    size_m: null,
+    step_m: 0.1,
+    lines: 2 * (2 * 120 + 1),
+  });
+  await page.waitForTimeout(500);
+  expect(faults).toEqual([]);
 });

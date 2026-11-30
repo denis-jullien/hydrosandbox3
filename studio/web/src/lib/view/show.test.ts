@@ -475,3 +475,26 @@ test("a selected mass item, radar or propeller has the look of a chosen mark; a 
   expect(shaft.chosen("prop_port")).toBe(false);
   expect(shaft.chosen("shaft_stbd")).toBe(false); // a shaft has no mark
 });
+
+test("the layer grid: shownOf gives its state, whatever the selection and the isolation; applyShown sets the group of the grid and the axes", () => {
+  const { session, layers, grid, apply } = drawn();
+  const scene = session.scene;
+  expect(shownOf(scene, layers).grid).toBe(true); // on at the start
+  apply();
+  expect(grid.group.visible).toBe(true);
+  layers.set("grid", false);
+  expect(shownOf(scene, layers).grid).toBe(false);
+  expect(apply()).toBe(true); // one frame
+  expect(grid.group.visible).toBe(false);
+  expect(apply()).toBe(false);
+  for (const on of [false, true]) {
+    layers.set("grid", on);
+    layers.isolate(["rudder_port"]);
+    expect(
+      shownOf(scene, layers, { mass: true, mesh: true }, ["front_foil"]).grid,
+    ).toBe(on);
+    expect(shownOf(scene, layers, {}, [BODY]).grid).toBe(on);
+    layers.showAll();
+    expect(shownOf(scene, layers, {}, ["planform"]).grid).toBe(on);
+  }
+});

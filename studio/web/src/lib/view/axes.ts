@@ -53,9 +53,16 @@ const WORDS_LINE = 20;
 const LENGTH = 22; // the length of an arrow in the screen plane, CSS pixels
 /** Below this length (a fraction of LENGTH) an axis has the sign of an axis across the screen. */
 const SHORT = 0.4;
-/** The colours of the arrows: each has a contrast of 4.5:1 or more on white. The letter on
- *  each arrow is the signal; the colour only helps. */
-const COLOURS = { x: "#b3261e", y: "#1a7f37", z: "#0a5cc2" } as const;
+/** The colours of the body axes with no page (the tests): the tokens `--axis-x`, `--axis-y`
+ *  and `--axis-z` of theme.css (theme.test.ts checks it). The page gives the tokens. Each has
+ *  a contrast of 4.5:1 or more on white. The letter on each arrow is the signal; the colour
+ *  only helps. The axis lines of the view (grid.ts) have the same colours. */
+export type AxisColours = Record<AxisArrow["axis"], string>;
+export const AXIS_COLOURS: AxisColours = {
+  x: "#b3261e",
+  y: "#1a7f37",
+  z: "#0a5cc2",
+};
 /** The box of a letter of 13 px text. */
 const LETTER_WIDTH = 9;
 const LETTER_HEIGHT = 14;
@@ -67,7 +74,7 @@ export class AxesMarker {
   readonly element: HTMLDivElement;
   private readonly svg: SVGSVGElement;
 
-  constructor() {
+  constructor(private readonly colours: AxisColours = AXIS_COLOURS) {
     this.element = document.createElement("div");
     this.element.className = "axes-marker";
     this.element.dataset.covers = ""; // the free area of the view leaves it out
@@ -112,7 +119,7 @@ export class AxesMarker {
     const words: string[] = [];
     const placed: Box[] = [];
     arrows.forEach((arrow, k) => {
-      const colour = COLOURS[arrow.axis];
+      const colour = this.colours[arrow.axis];
       const length = Math.hypot(arrow.dx, arrow.dy);
       let ux: number;
       let uy: number;

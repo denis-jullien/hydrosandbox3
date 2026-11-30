@@ -1,6 +1,8 @@
 // The drawn view of the page: the stage, the drawn craft, the marks of the scene, the mass
-// marks, the outline of the selection, the axes marker, the view cube and the orbit controls,
-// with the rules of the camera.
+// marks, the grid and the axis lines, the outline of the selection, the axes marker, the view
+// cube and the orbit controls, with the rules of the camera.
+// The grid takes the size of the craft of the mass marks (mass_marks.ts, `craftSize`); with no
+// scene (a craft that does not build) it has no size: the step 0.1 m (grid.ts).
 // `update` makes the objects equal to the session, applies the layers and the selection, and
 // runs the first view of the session (first_view.ts): the three-quarter view, fitted to all
 // that is drawn, again for each new part or reference, until the person moves the camera or the
@@ -38,6 +40,7 @@ import {
   settled,
   type FirstViewEvent,
 } from "./first_view.ts";
+import { GridAxes } from "./grid.ts";
 import { RING_SIGNS } from "./gyration.ts";
 import { SceneMarks } from "./marks.ts";
 import { labelTexts, type MarkLabel } from "./mass_labels.ts";
@@ -53,7 +56,8 @@ export class Drawing {
   readonly marks: SceneMarks;
   readonly mass: MassMarks;
   readonly outline: SelectionOutline;
-  readonly marker = new AxesMarker();
+  readonly grid: GridAxes;
+  readonly marker: AxesMarker;
   readonly cube: ViewCube;
   private readonly controls: Controls;
   private first = FIRST_VIEW;
@@ -88,6 +92,19 @@ export class Drawing {
       cssValue("--selection-colour"),
       cssValue("--selection-casing"),
     );
+    const axes = {
+      x: cssValue("--axis-x"),
+      y: cssValue("--axis-y"),
+      z: cssValue("--axis-z"),
+    };
+    this.grid = new GridAxes({
+      minor: cssValue("--grid-minor"),
+      major: cssValue("--grid-major"),
+      ground: cssValue("--view-background"),
+      axes,
+    });
+    this.marker = new AxesMarker(axes);
+    stage.add(this.grid.group);
     stage.add(this.craft.group);
     stage.add(this.marks.group);
     stage.add(this.mass.group);
@@ -137,9 +154,21 @@ export class Drawing {
     const { scene } = session;
     let changed = craft.sync(scene, session.parts, session.references);
     changed = marks.sync(scene) || changed;
-    changed = mass.sync(scene, craftSize(craft.parts, scene)) || changed;
+    const size = craftSize(craft.parts, scene);
+    changed = mass.sync(scene, size) || changed;
+    // made again before the layers apply: the layer owns the visible flag of its group
+    changed = this.grid.sync(scene === null ? NaN : size) || changed;
     changed =
-      applyShown(craft, marks, mass, scene, layers, selected, shows) || changed;
+      applyShown(
+        craft,
+        marks,
+        mass,
+        this.grid,
+        scene,
+        layers,
+        selected,
+        shows,
+      ) || changed;
     const shown = shownOf(session.scene, layers, shows, selected);
     const outlined = outlinedOf(
       session.scene,
@@ -326,6 +355,7 @@ export class Drawing {
     this.marks.dispose();
     this.mass.dispose();
     this.outline.dispose();
+    this.grid.dispose();
     this.stage.dispose(); // the stage forgets its watchers and disposes its renderer
   }
 }

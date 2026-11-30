@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { AXIS_COLOURS } from "#lib/view/axes.ts";
+import { GRID_COLOURS } from "#lib/view/grid.ts";
 import { RING_SIGNS } from "#lib/view/gyration.ts";
 import { MARK_COLOURS } from "#lib/view/mass_marks.ts";
 
@@ -69,6 +71,9 @@ const MASS_MARKS = [
   "--gyration-3",
   "--device-colour",
 ];
+/** The colours of the body axes (the axes marker and the axis lines of the view) and the
+ *  heavy line of the grid: marks on the view ground. */
+const VIEW_LINES = ["--axis-x", "--axis-y", "--axis-z", "--grid-major"];
 const TOKENS = [
   ...Object.keys(SIZES),
   "--card-radius",
@@ -90,6 +95,8 @@ const TOKENS = [
   "--selection-casing",
   ...MASS_MARKS,
   "--mass-light",
+  ...VIEW_LINES,
+  "--grid-minor",
 ];
 
 test("the contrast function gives the limits of WCAG 2", () => {
@@ -121,6 +128,7 @@ test.each([
   "--reference-colour",
   "--selection-colour",
   ...MASS_MARKS,
+  ...VIEW_LINES,
 ])("%s has 3:1 or more on the view ground", (name) => {
   const ratio = contrast(token(name), token("--view-background"));
   expect(ratio).toBeGreaterThanOrEqual(3);
@@ -140,6 +148,24 @@ test("the colours of the mass marks with no page are the tokens; ring k has the 
     "--gyration-2",
     "--gyration-3",
   ]);
+});
+
+test("the colours of the axes and of the grid with no page are the tokens; the thin line of the grid is fainter than the heavy line", () => {
+  expect(AXIS_COLOURS).toEqual({
+    x: token("--axis-x"),
+    y: token("--axis-y"),
+    z: token("--axis-z"),
+  });
+  expect(GRID_COLOURS).toEqual({
+    minor: token("--grid-minor"),
+    major: token("--grid-major"),
+    ground: token("--view-background"),
+    axes: AXIS_COLOURS,
+  });
+  const ground = token("--view-background");
+  const minor = contrast(token("--grid-minor"), ground);
+  expect(minor).toBeGreaterThan(1.2); // it reads
+  expect(minor).toBeLessThan(contrast(token("--grid-major"), ground));
 });
 
 test("the signs of the three rings of gyration have 3:1 or more on the card, and the three colours differ", () => {

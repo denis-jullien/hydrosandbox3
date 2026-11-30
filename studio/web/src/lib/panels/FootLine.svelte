@@ -15,6 +15,8 @@
     kind: string | null;
     /** The place of the thing in the text, as `aft.yaml:31`. */
     place: string | null;
+    /** The step of the grid (`grid 0.1 m`, view/grid.ts), or null: the grid is off. */
+    grid: string | null;
     /** The words of the state of the link. */
     link: string;
     /** The line of the back end of the view (`Back end: WebGL2 (...)`), or why there is none. */
@@ -22,7 +24,7 @@
     /** The count of the errors of the text. */
     errors: number;
   };
-  let { name, kind, place, link, backend, errors }: Props = $props();
+  let { name, kind, place, grid, link, backend, errors }: Props = $props();
 
   const engine = $derived(/^Back end: (\S+)/.exec(backend)?.[1] ?? backend);
   /** The whole of the left side, for its hover text. */
@@ -46,6 +48,7 @@
     {/if}
   </div>
   <div class="foot-state">
+    {#if grid !== null}<span class="foot-item" data-grid>{grid}</span>{/if}
     <span class="foot-item" data-link>{link}</span>
     <span class="foot-item foot-backend" data-backend title={backend}>
       {engine}

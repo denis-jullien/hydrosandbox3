@@ -143,6 +143,18 @@
   --gyration-2: #00707d; /* teal: 5.1, 5.8 */
   --gyration-3: #8f2a9c; /* purple: 6.2, 7.1 */
   --device-colour: #2b3541; /* 11.0, 12.4 */
+  /* The body axes: the arrows of the axes marker and the three axis lines from the origin in
+     the view (view/axes.ts, view/grid.ts). A letter or the words of each axis go with them.
+     Ratios on the view, then on the card. */
+  --axis-x: #b3261e; /* x forward: 5.8, 6.5 */
+  --axis-y: #1a7f37; /* y starboard: 4.5, 5.1 */
+  --axis-z: #0a5cc2; /* z down: 5.6, 6.3 */
+  /* The grid on the plane z = 0 of the body axes (view/grid.ts): a grey-blue near the tone of
+     the view. The heavy line (each tenth line from the origin) is a mark: 3.1:1 on the view.
+     The thin line is fainter on purpose (1.6:1, a ruling of the view tools slice): it is a
+     help to read the scale, the heavy lines and the foot line give the step. */
+  --grid-major: #7d8a99;
+  --grid-minor: #b8c2cd;
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;

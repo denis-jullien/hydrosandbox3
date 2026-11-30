@@ -67,6 +67,8 @@
     ortho: boolean;
     /** False after F9: only the header shows. The cards keep their state. */
     cardsShown: boolean;
+    /** The step of the grid for the foot line (`grid 0.1 m`), or null: the grid is off. */
+    grid: string | null;
     onfit: () => void;
     onpreset: (name: PresetName) => void;
     oncamera: (ortho: boolean) => void;
@@ -89,6 +91,7 @@
     focus,
     ortho,
     cardsShown,
+    grid,
     onfit,
     onpreset,
     oncamera,
@@ -411,6 +414,7 @@
         name={subject?.title ?? null}
         kind={subject?.kind ?? null}
         {place}
+        {grid}
         {link}
         backend={session.backend}
         errors={craft?.errors.length ?? 0}
