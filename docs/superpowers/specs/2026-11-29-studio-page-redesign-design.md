@@ -1202,13 +1202,16 @@ gives the median of the 5 medians of the pages. All measured in Task 6; the resu
 | New: a pick with the layer "Mass and sensors" on | | 9.75 ms | 10.25, 9.75, 10.2, 9.75, 9.35; no long task | |
 
 The pick is 10.6 % slower than the number of slice 1 (on the first page alone, the method of
-slice 1, it is 10.1 ms, +12 %). The cause that the measures show is the state of the machine on
-that day, not the code of slice 2: the page of slice 1 (`e3f68f4`, its own server, its own
-script), measured the same way on the same machine just after it, gave a pick of 10.85 ms
-(7.0 to 17.1 ms), an open with results kept of 2.32 s and an open with nothing kept of 9.41 s
+slice 1, it is 10.1 ms, +12 %). The measures do not separate the code from the machine. The
+facts: the page of slice 1 (`e3f68f4`, its own server, its own script) ran on the same machine
+on the same day, on one page of 20 picks, after the run of slice 2 and not interleaved with it.
+Its pick was 10.85 ms (7.0 to 17.1 ms), against 10.1 ms on the first page of slice 2. Its opens
+were also slower (results kept 2.32 s against 1.98 s, nothing kept 9.41 s against 9.03 s), so
+the state of the machine moved between the two runs
 (`slice2/task6/ab/measure/page_times.json`). The picks take two parts in turn, and their times
 are in two groups (`rudder_stbd` about 7 to 9 ms, `front_foil` about 11 to 14 ms): the median
-of 20 picks lies between the two groups and moves with small changes. The pick was not tuned.
+of 20 picks lies between the two groups. An interleaved run of the two pages, 5 pages each,
+would separate the code from the machine; it was not done (M14). The pick was not tuned.
 
 What the new times say:
 
@@ -1217,16 +1220,17 @@ What the new times say:
   takes one frame more than an orbit step. The script does not split the work of the click
   (the tree, the Mass card, the marks). On the MiniPOC `Mass` shows the marks of the body and
   one label; on cat_mass (the body, two balls, one label) the click is 47.85 ms (39.1 to
-  48.3 ms). In one trial page before the measure, one click of 20 took 98 ms.
+  48.3 ms).
 - The orbit step with the group `Mass` selected is the same as with the group `Parts`: two
-  display frames. The work after each frame (`relabel` of `routes/+page.svelte`:
-  `Drawing.labels`, `stage.toScreen`, `coveredRects`) adds about 0.4 ms of the main thread to
-  each frame (cat_mass: 0.5 against 0.9 ms). The work of a frame is the time of the callbacks
-  of that animation frame with their microtasks (the draw call, the labels, the forced layout
-  of `coveredRects`); it does not include the style, the layout and the paint of the browser
-  after it, or the GPU. A hook of the script measures it; it goes in after the measures of
-  slice 1, so they run as in slice 1. The click on `Mass` and the pick with the layer on run
-  with it (the hook adds two clock reads and one microtask to each callback).
+  display frames. The draw of the marks and their labels (`relabel` of `routes/+page.svelte`:
+  `Drawing.labels`, `stage.toScreen`, `coveredRects`) add about 0.4 ms of the main thread to
+  each frame (cat_mass: 0.5 against 0.9 ms); the script does not split the two. The work of a
+  frame is the time of the callbacks of that animation frame with their microtasks (the draw
+  call, the labels, the forced layout of `coveredRects`); it does not include the style, the
+  layout and the paint of the browser after it, or the GPU. A hook of the script measures it;
+  it goes in after the measures of slice 1, so they run as in slice 1. The click on `Mass` and
+  the pick with the layer on run with it (the hook adds two clock reads and one microtask to
+  each callback).
 - The pick with the layer on (all marks shown, a hover builds the maps of the marks) is not
   slower than with the layer off on the same pages. On cat_mass with the layer on, a click at
   the centre of the box of `front_foil` selects the body: a mark of the body is over it (M9).
@@ -1292,6 +1296,10 @@ section 8 says; the others are choices that the design left open. Denis has not 
   at 1280 x 800); the rings keep their colours when the body is selected; a selected solid mark
   has the selection colour and no outline line; the outlines of faint stations use a lighter
   ink. Cost if wrong: constants and one rule each.
+- M14: the pick time of +10.6 % (9.95 ms against 9.0 ms; first page 10.1 ms, +12 %) is
+  reported and not tuned. The measures do not separate the code from the machine (see the
+  times). Cost if wrong: a real slowdown of about 1 ms in the pick stays until a clean
+  interleaved measure is made.
 
 Deviations that the reviewer of Task 5 named and the controller accepted:
 
@@ -1351,7 +1359,8 @@ stay.
 - At 1280 x 800 the last line of the note of the Mass card needs a scroll.
 - A label of a mark can stay under a card that grows with no new frame, until the next frame.
 - With the group `Mass` selected, each frame has about 0.4 ms more work of the main thread (the
-  labels; measured in Task 6). The orbit step does not change.
+  draw of the marks and their labels; the script does not split the two; measured in Task 6).
+  The orbit step does not change.
 
 ### 6. What waits for Denis
 
@@ -1362,7 +1371,9 @@ stay.
    under the disc of the total).
 3. His real rudder mass and its place (the sample craft uses 0.4 kg).
 4. A tool that takes a mass item out of the body (design 20.2) is not built.
-5. Older: the rulings of slice 1 marked (D) (item 6.4 of its results); the view cube trial
+5. An interleaved measure of the pick, slice 1 page against slice 2 page (his call if he wants
+   it; M14).
+6. Older: the rulings of slice 1 marked (D) (item 6.4 of its results); the view cube trial
    (`@taulabs/three-viewport-gizmo`).
 
 ### 7. Known small items, not fixed
