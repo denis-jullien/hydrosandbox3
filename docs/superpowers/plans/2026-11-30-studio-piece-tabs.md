@@ -266,7 +266,7 @@ Gate: logic.
   `test_app.py`):
   - `cat_mass`: two pieces, `front_strut` and `aft`, in this order; `aft.file` is
     `aft_mass.yaml` and `aft.files` starts with it and holds `aft.yaml` and the two station
-    tables; the tree of `aft` has `Placement`, `Values`, `Parts` (rudder, elevator),
+    tables; the tree of `aft` has `Placement`, `Parts` (rudder, elevator),
     `Joints` (yaw, rake), `Servos`, `Mass` (`rudder_mass`), `Mesh`, and no `References`, no
     `Sensors`, no `Propulsion`; `things["rudder"].names` is `["rudder_stbd",
     "rudder_port"]`; `placement.at_m` gives the text `[x_rudder_m, y_rudder_m, z_rudder_m]`
@@ -278,7 +278,10 @@ Gate: logic.
   - a craft with no piece: `pieces` is `[]` and `{}` (Review Focus 1);
   - the record `mistake_key` (a craft that does not build): each piece has its tree from the
     text and no number (Review Focus 2);
-  - a `Values` row of a value that the top file replaces has `replaces`;
+  - the tree of `front_strut` has `Values` with the row `z_foil_m` (the file `cat.yaml`,
+    `replaces` null); the tree of `aft` has no `Values` (it reads no value);
+  - a `Values` row of a value that the top file replaces has `replaces` (the small craft of
+    `tests/piece_craft.py`);
   - the server refuses a page of protocol 3 with both numbers.
 
 - [ ] **Step 2: Run them.** `pixi run -e studio pytest -q studio/server/tests/test_pieces.py
@@ -370,17 +373,19 @@ Gate: logic.
 - Consumes: `Tabs`, `TabState` (Task 4); `craft.pieces` (Task 3).
 - Produces:
   - `pieceOf(craft, selection): string | null` (the `use` of the piece of the selected piece
-    row, thing of a piece or piece file; the server's `piece` of the thing, not a rule of the
-    page); `writtenOf(piece, finalName): string | null`; `finalOf(piece, written): string`
+    row or thing of a piece; the server's `piece` of the thing, not a rule of the page);
+    `writtenOf(piece, finalName): string | null`; `finalOf(piece, written): string`
     (the copy as written).
   - The tab strip in the header, at the place of the name of the craft: the first tab has
     the name of the craft and no close button; each other tab has its `use` name and a close
     button with a label; the active tab is marked by more than a colour; the strip scrolls
     when it is wider than its room, and the active tab stays in sight.
-  - The tools: `Open in tab` (craft tab; a piece row, a thing of a piece or a piece file is
-    selected) and `Show in craft` (piece tab; a thing is selected). A double click on a
-    piece row or on the row of a piece file opens the tab. Quick find has `Open <use> in a
-    tab` for each piece. `Isolate` is not in a piece tab.
+  - The tools: `Open in tab` (craft tab; a piece row or a thing of a piece is selected) and
+    `Show in craft` (piece tab; a thing is selected). A double click on a piece row opens the
+    tab. The button `+` at the end of the tab strip (its name for a screen reader: `Open a
+    piece in a tab`) opens a list of each piece of the craft; a choice opens its tab or goes
+    to it. With no piece in the craft there is no `+`. Quick find has `Open <use> in a tab`
+    for each piece. `Isolate` is not in a piece tab.
   - In a piece tab the tree, the panel, the crumb, the ribbon, the foot line and the text
     card read `craft.pieces[use]` in the form that the craft gives them: the names are the
     written names; the card of a thing has the group `In the craft` with its final names as
@@ -393,15 +398,15 @@ Gate: logic.
     the craft` one time.
 
 - [ ] **Step 1: Write the failing tests:**
-  - unit (`tabs.test.ts`): `pieceOf` for a piece row, a port copy thing, a piece file, a
-    part of the top file (null), a group (null); `writtenOf` and `finalOf` on the record
+  - unit (`tabs.test.ts`): `pieceOf` for a piece row, a port copy thing, a part of the top
+    file (null), a group (null); `writtenOf` and `finalOf` on the record
     `cat_mass`;
   - end-to-end (`e2e/tabs.spec.ts`, the record `cat_mass`): one tab at the start; select
     `rudder_port`, `Open in tab`: a tab `aft`, the tree has `PIECE aft` with `rudder`
     selected, the card title is `rudder`, the group `In the craft` has `rudder_stbd` and
     `rudder_port`; a click on `rudder_port` there goes to the craft tab with `rudder_port`
-    selected; `Show in craft` selects `rudder_stbd`; a double click on the row of
-    `aft_mass.yaml` under `Source files` goes to the tab `aft`; the text card of the tab has
+    selected; `Show in craft` selects `rudder_stbd`; the button `+` lists `front_strut` and
+    `aft`, and a choice of `aft` goes to the tab `aft`; the text card of the tab has
     the tabs `aft_mass.yaml`, `aft.yaml` and the two tables and no `cat.yaml`; a selection
     in the tab `aft` does not change the selection of the craft tab; a reload keeps the two
     tabs and the active one; the close button closes the tab; on the record `cat` with no
