@@ -671,8 +671,8 @@ one time, in Task 9, on the end of the slice, each under a 6 GB memory cap:
 | `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 86 passed, then 2 passed | 2 min 29 s |
 | `pixi run pytest -q tests/test_guide.py tests/test_readme.py`, after the documents | 29 passed, 1 deselected | 36 s |
 
-After the fix wave of the final review the counts are: server tests 102, page unit tests 368
-(39 files), end-to-end steps on recorded messages 98, on a real server 2. The tiers ran one
+After the fix wave of the final review the counts are: server tests 102, page unit tests 369
+(39 files), end-to-end steps on recorded messages 99, on a real server 2. The tiers ran one
 time on the end of the wave, each under a 6 GB memory cap. The whole default tier of the core
 did not run again (S31: no file of the core changed); four of its files ran:
 
@@ -680,9 +680,9 @@ did not run again (S31: no file of the core changed); four of its files ran:
 |---|---|---|
 | `pixi run -e studio test-studio` | 102 passed | 91 s |
 | `pixi run -e studio typecheck-studio`, `lint-studio` | 0 errors; all checks passed | 3 s |
-| `npm --prefix studio/web test` (vitest) | 368 passed (39 files) | 2 s |
+| `npm --prefix studio/web test` (vitest) | 369 passed (39 files) | 2 s |
 | `npm --prefix studio/web run check`, `run lint` | 0 errors, 0 warnings; formatting clean | 8 s |
-| `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 98 passed, then 2 passed | 2 min 47 s |
+| `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 99 passed, then 2 passed | 2 min 49 s |
 | `pixi run pytest -q tests/test_guide.py tests/test_readme.py tests/test_cli.py tests/test_import_boundary.py` | 123 passed, 1 deselected | 97 s |
 
 The fix wave added tests for each finding: `show.test.ts` (the own layers of a selected part
@@ -903,8 +903,10 @@ The layout:
 
 The tree, the panel and the chip:
 
-- After an isolation, a part that is not isolated can be selected from the tree: it is drawn
-  while it is selected (a selected thing is always drawn), and its own switches apply to it.
+- After an isolation, a part that is not isolated can be selected from the tree: the isolation
+  does not hide it while it is selected, and its own switches apply to it.
+- A selected part whose own Loft switch is off is not drawn, but Fit still shows for it and
+  fits the view to a part that is hidden.
 - A reference that was read, with its layer on and each of its CAD groups off, counts as
   drawn: `Fit` of the group `References` then shows and does nothing.
 - With no scene (a craft that waits for its cut), a copy of a piece shows no frame in the table
