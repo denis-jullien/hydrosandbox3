@@ -19,13 +19,15 @@
 //   08-small.png      --url        1280 x 800: rudder_port selected and the text card open
 //
 // `--gl hardware` (the default) launches Chrome with the GPU flags and refuses the run when the
-// GL renderer is SwiftShader (a software rasteriser), as scripts/measure_page.mjs does.
+// GL renderer is a software rasteriser (SwiftShader, llvmpipe, softpipe, a "Software"
+// renderer: renderer.mjs), as scripts/measure_page.mjs does.
 // `--gl software`: Chrome with no flag (SwiftShader), for a machine with no GPU. The script
 // prints the GL renderer, each request to another host, and each console error of the page.
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
+import { refuseSoftware, rendererOf } from "./renderer.mjs";
 
 const LIMIT_MS = 180_000;
 const LARGE = { width: 1600, height: 900 };
@@ -62,7 +64,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await opened(args.url, LARGE);
-  await refuseSoftware(page);
+  await refuseSoftwareOf(page);
   await shot(page, "01-open");
   await pickPart(page);
   await shot(page, "02-part");
@@ -146,22 +148,12 @@ async function opened(url, size, fault = false) {
   return page;
 }
 
-/** Throw when the GL renderer of `page` is SwiftShader and the run is not `--gl software`. */
-async function refuseSoftware(page) {
-  const renderer = await page.evaluate(() => {
-    const context = document.createElement("canvas").getContext("webgl2");
-    if (context === null) return null;
-    const info = context.getExtension("WEBGL_debug_renderer_info");
-    return context.getParameter(
-      info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER,
-    );
-  });
+/** Throw when the GL renderer of `page` is a software rasteriser and the run is not
+ *  `--gl software` (renderer.mjs). */
+async function refuseSoftwareOf(page) {
+  const renderer = await rendererOf(page);
   console.log(`GL ${args.gl}: ${renderer}`);
-  if (args.gl === "hardware" && /swiftshader/i.test(renderer ?? "swiftshader"))
-    throw new Error(
-      `the GL renderer is ${renderer}: a software rasteriser, not the GPU. ` +
-        "Run with --gl software to keep such a run under its own name.",
-    );
+  refuseSoftware(renderer, args.gl, "--gl software");
 }
 
 /** The tree card of `page`. */

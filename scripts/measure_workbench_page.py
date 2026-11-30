@@ -9,7 +9,8 @@ such run at a time:
 Each server runs under a memory cap of 6 GB (`systemd-run --user --scope`). The page runs in
 a headless Chrome through Playwright (`studio/web/scripts/measure_page.mjs`), with the WebGL2
 back end (`?gl=webgl2`). `--gl hardware` (the default) gives Chrome the flags of the GPU and
-refuses a run on a software rasteriser (SwiftShader); `--gl software` is a run on SwiftShader,
+refuses a run on a software rasteriser (SwiftShader, llvmpipe, softpipe, a "Software" renderer:
+`studio/web/scripts/renderer.mjs`); `--gl software` is a run on SwiftShader,
 for the record, under its own name. The GL renderer of each run is in the results. Each open is
 a new server process and a new browser; the time starts at the start of the navigation.
 
@@ -172,8 +173,8 @@ def main() -> int:
                         help="the folder of the results and of the kept results of the servers")
     parser.add_argument("--runs", type=int, default=5, help="the counted runs of each measure")
     parser.add_argument("--gl", choices=("hardware", "software"), default="hardware",
-                        help="hardware: the GL of the GPU (a run on SwiftShader is refused); "
-                             "software: SwiftShader, for the record")
+                        help="hardware: the GL of the GPU (a run on a software rasteriser is "
+                             "refused); software: SwiftShader, for the record")
     args = parser.parse_args()
     if find_spec("hydrosandbox_studio") is None:
         print("run it in the environment studio: pixi run -e studio python ...", file=sys.stderr)

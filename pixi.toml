@@ -51,7 +51,9 @@ make-tables = "python scripts/make_section_tables.py"
 nodejs = "24.*"
 
 [feature.studio.tasks]
-build-page = "npm --prefix studio/web run build"
+# Install the npm packages of package-lock.json, then build: after each update of the
+# repository the packages can differ, so the page is built again with this task.
+build-page = "npm --prefix studio/web ci && npm --prefix studio/web run build"
 test-page = "npm --prefix studio/web test"
 e2e-page = "npm --prefix studio/web run build && npm --prefix studio/web run e2e && npm --prefix studio/web run e2e:server"
 # The standard pictures of the page on running servers (studio/web/scripts/pictures.mjs):

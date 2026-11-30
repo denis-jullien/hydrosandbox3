@@ -13,12 +13,14 @@
 // open, 50 orbit steps and 20 picks.
 //
 // `gl`: "hardware" (the default) launches Chrome with the GPU flags (`HARDWARE_FLAGS`) and
-// refuses the run when the GL renderer is SwiftShader (a software rasteriser: its times are
-// not those of a machine with a GPU). "software": Chrome with no flag (SwiftShader), a run
-// for the record under its own name. The JSON has the GL renderer of the page
+// refuses the run when the GL renderer is a software rasteriser (SwiftShader, llvmpipe,
+// softpipe, a "Software" renderer: renderer.mjs; its times are not those of a machine with a
+// GPU). "software": Chrome with no flag (SwiftShader), a run for the record under its own
+// name. The JSON has the GL renderer of the page
 // (`UNMASKED_RENDERER_WEBGL`) and the long tasks of the main thread.
 import { writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
+import { refuseSoftware, rendererOf } from "./renderer.mjs";
 
 const LIMIT_MS = 180_000;
 const ORBIT_STEPS = 50;
@@ -99,22 +101,8 @@ try {
     JSON.parse(JSON.stringify(window.__studio.times)),
   );
   result.backend = await page.evaluate(() => window.__studio.backend);
-  result.renderer = await page.evaluate(() => {
-    const context = document.createElement("canvas").getContext("webgl2");
-    if (context === null) return null;
-    const info = context.getExtension("WEBGL_debug_renderer_info");
-    return context.getParameter(
-      info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER,
-    );
-  });
-  if (
-    gl === "hardware" &&
-    /swiftshader/i.test(result.renderer ?? "swiftshader")
-  )
-    throw new Error(
-      `the GL renderer is ${result.renderer}: a software rasteriser, not the GPU. ` +
-        "Run with gl software to keep such a run under its own name.",
-    );
+  result.renderer = await rendererOf(page);
+  refuseSoftware(result.renderer, gl, "gl software");
   result.long_tasks_open = await longTasks(page, 0);
   if (args.mode === "interact") {
     await page.waitForTimeout(1000); // the search trees of the references
