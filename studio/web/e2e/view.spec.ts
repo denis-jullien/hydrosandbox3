@@ -595,6 +595,126 @@ const expectSameView = (a: View, b: View) => {
   expect(at(a)).toEqual(at(b));
 };
 
+/** The place of the target on the screen, CSS pixels (`targetAt` times the window size). */
+async function targetOnScreen(page: Page): Promise<Point> {
+  const view = (await viewOf(page)) as View & { targetAt: number[] };
+  const { width, height } = page.viewportSize()!;
+  return { x: view.targetAt[0] * width, y: view.targetAt[1] * height };
+}
+
+/** The centre of the fit area: the larger of the strip at the left of the cube and the strip
+ *  under it, inside the free area. */
+async function fitCentreOf(page: Page): Promise<Point> {
+  const free = await freeOf(page);
+  const cube = await cubeRectOf(page);
+  const left = { x: free.x, y: free.y, w: cube.x - free.x, h: free.h };
+  const bottom = cube.y + cube.h;
+  const under = {
+    x: free.x,
+    y: bottom,
+    w: free.w,
+    h: free.y + free.h - bottom,
+  };
+  const a = left.w * left.h >= under.w * under.h ? left : under;
+  return { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+}
+
+/** The target is at the centre of the fit area (half a pixel). */
+async function expectTargetAtFitCentre(page: Page): Promise<void> {
+  const at = await targetOnScreen(page);
+  const centre = await fitCentreOf(page);
+  expect(
+    Math.abs(at.x - centre.x),
+    JSON.stringify({ at, centre }),
+  ).toBeLessThan(0.5);
+  expect(
+    Math.abs(at.y - centre.y),
+    JSON.stringify({ at, centre }),
+  ).toBeLessThan(0.5);
+}
+
+/** The box, CSS pixels of the window, of the pixels in `area` of a screenshot that are not the
+ *  view background (more than 8 of 255 off in a channel); null when each pixel is the view
+ *  background. The screenshot has the pixels of the device (2 for each CSS pixel at DPR 2). */
+async function drawnIn(page: Page, area: Rect): Promise<Rect | null> {
+  const png = await page.screenshot({
+    clip: { x: area.x, y: area.y, width: area.w, height: area.h },
+  });
+  return page.evaluate(
+    async ({ data, area }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const g = canvas.getContext("2d")!;
+      g.drawImage(image, 0, 0);
+      const px = g.getImageData(0, 0, canvas.width, canvas.height).data;
+      const hex = getComputedStyle(document.documentElement)
+        .getPropertyValue("--view-background")
+        .trim();
+      const ground = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+      let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let y = 0; y < canvas.height; y += 1)
+        for (let x = 0; x < canvas.width; x += 1) {
+          const i = 4 * (y * canvas.width + x);
+          if ([0, 1, 2].every((c) => Math.abs(px[i + c] - ground[c]) <= 8))
+            continue;
+          [x0, y0, x1, y1] = [
+            Math.min(x0, x),
+            Math.min(y0, y),
+            Math.max(x1, x),
+            Math.max(y1, y),
+          ];
+        }
+      if (x1 < 0) return null;
+      const scale = canvas.width / area.w; // device pixels for each CSS pixel
+      return {
+        x: area.x + x0 / scale,
+        y: area.y + y0 / scale,
+        w: (x1 - x0 + 1) / scale,
+        h: (y1 - y0 + 1) / scale,
+      };
+    },
+    { data: png.toString("base64"), area },
+  );
+}
+
+/** `rect` with `by` CSS pixels more on each side. */
+const grown = (rect: Rect, by: number): Rect => ({
+  x: rect.x - by,
+  y: rect.y - by,
+  w: rect.w + 2 * by,
+  h: rect.h + 2 * by,
+});
+
+/** The width and the height, CSS pixels, of the drawn rounded cube face on (the Top view), in
+ *  its element of 128 px. Measured on the picture of the Top view of the MiniPOC on the GPU at
+ *  a device pixel ratio of 1 (task 1, 02-top.png): 88 x 88, centred on the element. (The
+ *  camera of the package, 26 degrees at 7 half-widths, gives 92 px for a face of half-width 1
+ *  at its depth of 6; the face of the rounded cube is a little smaller.) */
+const FACE_ON_PX = 88;
+
+/** Check that the cube drawn face on is FACE_ON_PX wide and high (2 px) and centred on
+ *  `cube.rect()` (1.5 px). */
+async function expectCubeDrawnFaceOn(page: Page): Promise<void> {
+  const rect = await cubeRectOf(page);
+  const drawn = (await drawnIn(page, grown(rect, 6)))!;
+  expect(drawn, "the cube is drawn").not.toBeNull();
+  const facts = JSON.stringify({ rect, drawn });
+  expect(Math.abs(drawn.w - FACE_ON_PX), facts).toBeLessThanOrEqual(2);
+  expect(Math.abs(drawn.h - FACE_ON_PX), facts).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(drawn.x + drawn.w / 2 - (rect.x + rect.w / 2)),
+    facts,
+  ).toBeLessThanOrEqual(1.5);
+  expect(
+    Math.abs(drawn.y + drawn.h / 2 - (rect.y + rect.h / 2)),
+    facts,
+  ).toBeLessThanOrEqual(1.5);
+}
+
 test("a click on a face of the view cube gives the camera of its button; the cube follows the buttons; no frame 2 s after a click", async ({
   page,
 }) => {
@@ -771,8 +891,10 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
   const all = [...boxes.keys()];
   expect(all).toHaveLength(7);
   // the first view, settled (the catamaran in the 3/4 view: no part is under the cube also
-  // with no cover; the Side view below has one)
+  // with no cover; the Side view below has one). Its target is at the centre of the fit area:
+  // with no cover it is at the centre of the free area, about 68 px to the right.
   expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+  await expectTargetAtFitCentre(page);
   /** A fit of all in the whole free area, as with no cover: a part is under the cube. This
    *  shows that the next fit has a part to keep out. */
   const noCover = async () => {
@@ -817,6 +939,82 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
   await fit.click();
   await settles(page, before);
   expect(await partsUnderCube(page, boxes, ["rudder_port"])).toEqual([]);
+  await expectTargetAtFitCentre(page);
+});
+
+test("the buttons of the view and a click on a face of the cube put the target at the centre of the fit area, as Fit does: no part goes under the cube", async ({
+  page,
+}) => {
+  const record = await openedCat(page);
+  const boxes = cornersOfParts(record);
+  const all = [...boxes.keys()];
+  await viewButton(page, "Fit");
+  await expectTargetAtFitCentre(page);
+  for (const label of ["Top", "Side", "Front", "Back", "3/4"]) {
+    await viewButton(page, label);
+    await expectTargetAtFitCentre(page);
+  }
+  await viewButton(page, "Fit");
+  await viewButton(page, "Top");
+  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+  await viewButton(page, "3/4");
+  await viewButton(page, "Fit");
+  await clickFace(page, "z");
+  await expectTargetAtFitCentre(page);
+  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+});
+
+test("F9 hides the view cube with the cards: its element hides, it is not drawn, no frame comes; F9 again shows it", async ({
+  page,
+}) => {
+  await openedCat(page);
+  await viewButton(page, "Top");
+  await page.mouse.move(640, 790); // the pointer off the cube
+  const cube = page.locator("[data-view-cube]");
+  await expect(cube).toBeVisible();
+  await expectCubeDrawnFaceOn(page); // at DPR 1
+  const rect = await cubeRectOf(page);
+  await page.keyboard.press("F9");
+  await expect(cube).toBeHidden();
+  await quietFor2s(page);
+  expect(await drawnIn(page, rect)).toBeNull(); // only the view background
+  await page.keyboard.press("F9");
+  await expect(cube).toBeVisible();
+  await quietFor2s(page);
+  await expectCubeDrawnFaceOn(page);
+});
+
+test("an orbit with the mass labels shown does not place the view cube again", async ({
+  page,
+}) => {
+  await openedMass(page);
+  await massTree(page)
+    .getByRole("treeitem", { name: "Mass", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Fit: show all of the craft" })
+    .click();
+  await expect(page.locator("[data-mark-label]").first()).toBeVisible();
+  // the ended jobs leave the job status card 5 s after their end (a change of a card, which
+  // places the cube one time): wait for it
+  await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
+    timeout: 10_000,
+  });
+  await quietFor2s(page);
+  const placed = () =>
+    page.evaluate(() => (window as any).__studio.cube.placed());
+  const before = await placed();
+  const frames = await framesOf(page);
+  const free = await freeOf(page);
+  const y = free.y + free.h - 60;
+  const x = free.x + free.w / 2 - 150;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 300, y - 40, { steps: 30 });
+  await page.mouse.up();
+  await quietFor2s(page);
+  expect(await framesOf(page)).toBeGreaterThan(frames + 15);
+  expect(await placed()).toBe(before);
 });
 
 test("at 1280 x 800 with a part selected and the text card open the view cube is inside the window, in the free area and under no card", async ({
@@ -857,11 +1055,13 @@ test("at 1280 x 800 with a part selected and the text card open the view cube is
 test.describe("with a device pixel ratio of 2", () => {
   test.use({ deviceScaleFactor: 2, viewport: { width: 1600, height: 900 } });
 
-  test("the view cube keeps its size in CSS pixels and its place at the top right of the free area after a resize", async ({
+  test("the view cube keeps its size in CSS pixels and its place at the top right of the free area after a resize; it is drawn face on at the size of DPR 1, centred on its place", async ({
     page,
   }) => {
     await openedCat(page);
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
+    await viewButton(page, "Top");
+    await page.mouse.move(800, 890); // the pointer off the cube
     const placed = async () => {
       const box = (await cubeBoxOf(page))!;
       const free = await freeOf(page);
@@ -879,11 +1079,14 @@ test.describe("with a device pixel ratio of 2", () => {
       right: CUBE_GAP_PX,
     };
     expect(await placed()).toEqual(expected);
+    await expectCubeDrawnFaceOn(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect.poll(placed).toEqual(expected);
     const box = (await cubeBoxOf(page))!;
     const rect = await cubeRectOf(page);
     expect(Math.round(box.x)).toBe(Math.round(rect.x));
     expect(Math.round(box.y)).toBe(Math.round(rect.y));
+    await quietFor2s(page);
+    await expectCubeDrawnFaceOn(page);
   });
 });

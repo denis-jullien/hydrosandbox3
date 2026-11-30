@@ -11,10 +11,12 @@ import {
 } from "./camera.ts";
 import {
   axisEndOf,
+  coversMayChange,
   CUBE_SIZE_PX,
   cubeRect,
   faceOnScreen,
   FACE_WORDS,
+  fitAreaOf,
   viewOfPose,
   type AxisEnd,
   type GizmoPose,
@@ -134,6 +136,79 @@ test("the cube is at the top right of the free area, 8 px from its edges", () =>
     y: 48 + 8,
     w: 128,
     h: 128,
+  });
+});
+
+test("the fit area is the free area out of the shown cube: the larger of the strip at its left and the strip under it; with the cube hidden, the whole free area", () => {
+  const free = { x: 268, y: 136, w: 1012, h: 544 };
+  // left of the cube: 876 x 544; under it: 1012 x 408
+  expect(fitAreaOf(free, true)).toEqual({ x: 268, y: 136, w: 876, h: 544 });
+  const tall = { x: 0, y: 0, w: 600, h: 900 };
+  // left: 464 x 900; under: 600 x 764
+  expect(fitAreaOf(tall, true)).toEqual({ x: 0, y: 136, w: 600, h: 764 });
+  expect(fitAreaOf(free, false)).toEqual(free);
+});
+
+describe("the changes of the page that can move the free area", () => {
+  /** A page: a card with text, a bar of the view, the axes marker with its drawing, a mark
+   *  label beside the view, and the area of the cube. */
+  const page = () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <section data-card><p id="text">a</p></section>
+        <nav data-covers id="bar"><button>Top</button></nav>
+        <div data-covers id="marker"><svg id="arrows"><line /></svg></div>
+        <div id="labels"><span id="label" style="left: 1px">1 kg</span></div>
+        <div id="cube"><div id="gizmo"></div></div>
+      </div>`;
+    const at = (id: string) => document.getElementById(id)!;
+    return { at, still: [at("marker"), at("cube")] };
+  };
+  const record = (
+    type: "attributes" | "childList",
+    target: Node,
+    added: Node[] = [],
+    removed: Node[] = [],
+  ) => ({ type, target, addedNodes: added, removedNodes: removed });
+
+  test("a change in a card, a card that comes or goes, and a change of a container of the cards count", () => {
+    const { at, still } = page();
+    expect(coversMayChange(record("childList", at("text")), still)).toBe(true);
+    expect(
+      coversMayChange(record("attributes", at("app")), still), // a class of a container
+    ).toBe(true);
+    const card = document.createElement("section");
+    card.dataset.card = "";
+    expect(coversMayChange(record("childList", at("app"), [card]), still)).toBe(
+      true,
+    );
+    expect(
+      coversMayChange(record("childList", at("app"), [], [card]), still),
+    ).toBe(true);
+    // the marker itself is hidden or shown (F9)
+    expect(coversMayChange(record("attributes", at("marker")), still)).toBe(
+      true,
+    );
+  });
+
+  test("the drawing of the axes marker, a mark label and the cube itself do not count", () => {
+    const { at, still } = page();
+    expect(coversMayChange(record("childList", at("arrows")), still)).toBe(
+      false,
+    );
+    expect(coversMayChange(record("attributes", at("label")), still)).toBe(
+      false,
+    );
+    const label = document.createElement("span");
+    expect(
+      coversMayChange(record("childList", at("labels"), [label]), still),
+    ).toBe(false);
+    expect(
+      coversMayChange(record("childList", at("app"), [], [label]), still),
+    ).toBe(false);
+    expect(coversMayChange(record("attributes", at("gizmo")), still)).toBe(
+      false,
+    );
   });
 });
 

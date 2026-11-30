@@ -18,9 +18,11 @@
 //
 // The place. The element of the cube is in an area over the free area of the window (the area
 // does not take the pointer); the cube is at the top right of the area, CUBE_MARGIN_PX from its
-// edges. The area is set again after a resize and after a change of the page (a card opens or
-// closes), at most one time in each animation frame. The cube is not a cover for the cards; the
-// fit takes its rectangle as a cover (drawing.ts).
+// edges. The area is set again after a resize and after a change of the page that can move a
+// card or a bar (`coversMayChange`), at most one time in each animation frame. The cube is not a
+// cover for the cards. The fit area is the free area out of the cube (`fitAreaOf`): a fit, a
+// view button and a click on the cube put the target at its centre (drawing.ts). F9 hides the
+// cube with the cards (`show`): then it is not drawn and the fit area is the whole free area.
 import {
   ViewportGizmo,
   type GizmoOptions,
@@ -29,6 +31,7 @@ import {
 import {
   basis,
   distance,
+  freeIn,
   targetAtCentre,
   TOP_TILT,
   type Rect,
@@ -114,6 +117,44 @@ export function cubeRect(free: Rect): Rect {
   };
 }
 
+/** The free area of a fit: the larger of the strip at the left of the cube and the strip under
+ *  it, inside `free`; with the cube hidden, all of `free`. */
+export function fitAreaOf(free: Rect, shown: boolean): Rect {
+  return shown ? freeIn(free, [cubeRect(free)]) : free;
+}
+
+/** The cards and the bars of the page: the free area is between them (panels/covers.ts). */
+const COVERS = "[data-card], [data-covers]";
+
+/** True when a change of the page can move or resize a card or a bar, so the free area can
+ *  change: a change in a card or a bar, or of an element that holds one, or a card or a bar
+ *  that comes or goes. A change inside an element of `still` (but not of the element itself:
+ *  the axes marker, whose drawing changes with each view, and the area of the cube) does not
+ *  count; nor does a change of an element that holds no card and no bar (a mark label). */
+export function coversMayChange(
+  record: Pick<MutationRecord, "type" | "target"> & {
+    addedNodes: ArrayLike<Node>;
+    removedNodes: ArrayLike<Node>;
+  },
+  still: readonly Node[],
+): boolean {
+  const target = record.target;
+  if (still.some((element) => element !== target && element.contains(target)))
+    return false;
+  const element = target instanceof Element ? target : target.parentElement;
+  if (element === null) return false;
+  if (element.closest(COVERS) !== null) return true;
+  if (record.type === "attributes")
+    return element.querySelector(COVERS) !== null;
+  const holds = (node: Node) =>
+    node instanceof Element &&
+    (node.matches(COVERS) || node.querySelector(COVERS) !== null);
+  return (
+    Array.from(record.addedNodes).some(holds) ||
+    Array.from(record.removedNodes).some(holds)
+  );
+}
+
 /** The place in the window of the centre of the face `end` of a cube at `rect` in `view`; null
  *  when the face is not in sight. */
 export function faceOnScreen(
@@ -158,17 +199,23 @@ export class ViewCube {
   /** The `targetAt` of a turn of a click or a key (the centre of the free area, as the buttons
    *  of the view do); null for a drag. */
   private targetAt: readonly [number, number] | null = null;
+  /** False after F9: the cube is hidden and not drawn. */
+  private shown = true;
   private placeWanted = 0;
+  /** The count of the calls of `place` (a test hook: `placed`). */
+  private places = 0;
   private readonly observer: MutationObserver;
   private readonly unhooks: (() => void)[];
 
   /** `free`: the free area of the window now (the cube is not in it as a cover); `onperson`:
-   *  called after each turn of the view by the cube. */
+   *  called after each turn of the view by the cube; `still`: elements whose content changes
+   *  with no change of their size (the axes marker). */
   constructor(
     private readonly stage: Stage,
     private readonly free: () => Rect,
     look: CubeLook,
     onperson: () => void,
+    still: readonly Node[],
   ) {
     this.area = document.createElement("div");
     Object.assign(this.area.style, {
@@ -219,7 +266,7 @@ export class ViewCube {
     this.gizmo.addEventListener("invalidate", () => stage.invalidate());
     this.gizmo.addEventListener("start", ({ cause }) => {
       this.targetAt =
-        cause === "drag" ? null : targetAtCentre(this.free(), stage.size);
+        cause === "drag" ? null : targetAtCentre(this.fitArea(), stage.size);
     });
     this.gizmo.addEventListener("change", ({ pose }) => {
       const next = viewOfPose(pose, stage.view);
@@ -242,10 +289,13 @@ export class ViewCube {
         this.gizmo.target.set(...view.target);
         this.gizmo.update();
       }),
-      stage.afterDraw(() => this.gizmo.render()),
+      stage.afterDraw(() => {
+        if (this.shown) this.gizmo.render();
+      }),
     ];
+    const unmoved = [this.area, ...still];
     this.observer = new MutationObserver((records) => {
-      if (records.some((r) => !this.area.contains(r.target)))
+      if (records.some((r) => coversMayChange(r, unmoved)))
         this.schedulePlace();
     });
     this.observer.observe(document.body, {
@@ -256,6 +306,22 @@ export class ViewCube {
     });
     window.addEventListener("resize", this.schedulePlace);
     this.place();
+  }
+
+  /** Show or hide the cube (F9). A hidden cube stops its turn, takes no pointer, is not drawn
+   *  and is no cover of the fit. One frame shows the change. */
+  show(on: boolean): void {
+    if (on === this.shown) return;
+    this.shown = on;
+    this.area.hidden = !on;
+    if (!on && (this.gizmo.animating || this.gizmo.dragging))
+      this.gizmo.cancel();
+    this.stage.invalidate();
+  }
+
+  /** The free area of a fit, a view button and a click on the cube (`fitAreaOf`). */
+  fitArea(): Rect {
+    return fitAreaOf(this.free(), this.shown);
   }
 
   /** The place of the cube in the window now, CSS pixels. */
@@ -274,6 +340,11 @@ export class ViewCube {
     const target = this.gizmo.atTarget?.target;
     if (!target || target.kind !== "face") return null;
     return axisEndOf(target.direction);
+  }
+
+  /** The count of the times that the cube was placed (a test reads it). */
+  placed(): number {
+    return this.places;
   }
 
   dispose(): void {
@@ -295,6 +366,7 @@ export class ViewCube {
 
   /** Put the area of the cube on the free area; a new place draws a frame. */
   private place(): void {
+    this.places += 1;
     const free = this.free();
     const s = this.area.style;
     const next = {

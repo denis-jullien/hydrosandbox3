@@ -6,7 +6,8 @@
 // that is drawn, again for each new part or reference, until the person moves the camera or the
 // session is settled with its parts complete. Each fit uses the free area of the window that
 // the page gives, less the view cube (its largest part out of the cube): a fit does not put
-// the craft under the cube. `pick` gives the nearest shown thing at a place of the window (pick.ts).
+// the craft under the cube, and a view button puts the target at the centre of the same area.
+// `pick` gives the nearest shown thing at a place of the window (pick.ts).
 // `labels` gives the numbers beside the mass marks and their places (mass_labels.ts).
 import { Box3, Vector3 } from "three/webgpu";
 import type { Session } from "#lib/link/session.svelte.ts";
@@ -16,7 +17,6 @@ import { AxesMarker } from "./axes.ts";
 import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
 import {
   fit,
-  freeIn,
   metresPerPixel,
   preset,
   project,
@@ -108,6 +108,7 @@ export class Drawing {
         font: cssValue("--font"),
       },
       () => this.person(),
+      [this.marker.element],
     );
     // the pivot marks have one size on the screen: scaled for the view of each frame
     stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
@@ -301,15 +302,15 @@ export class Drawing {
       this.fitAll(this.stage.view, this.fitArea(), { box, points });
   }
 
-  /** The free area of a fit: the largest part of the free area out of the view cube. */
+  /** The free area of a fit: the free area out of the view cube (cube.ts, `fitAreaOf`). */
   private fitArea(): Rect {
-    return freeIn(this.free(), [this.cube.rect()]);
+    return this.cube.fitArea();
   }
 
-  /** A preset keeps the target; the target goes to the centre of the free area. */
+  /** A preset keeps the target; the target goes to the centre of the fit area, as for a fit. */
   preset(name: PresetName): void {
     const s = this.stage;
-    const targetAt = targetAtCentre(this.free(), s.size);
+    const targetAt = targetAtCentre(this.fitArea(), s.size);
     s.setView({ ...preset(name, s.view), targetAt });
   }
 

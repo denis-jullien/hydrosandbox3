@@ -67,6 +67,8 @@
       rect(): Rect;
       faceAt(end: AxisEnd): { x: number; y: number } | null;
       atTarget(): AxisEnd | null;
+      /** The count of the times that the cube was placed (on the free area). */
+      placed(): number;
     };
   };
 
@@ -185,6 +187,7 @@
             rect: () => d.cube.rect(),
             faceAt: (end) => d.cube.faceAt(end),
             atTarget: () => d.cube.atTarget(),
+            placed: () => d.cube.placed(),
           },
         };
         (window as { __studio?: Studio }).__studio = studio;
@@ -231,6 +234,15 @@
     untrack(() => drawing?.person());
   });
 
+  // The axes marker and the view cube hide with the cards (F9). (This effect comes before the
+  // effect of the covers: the fit of the first view after F9 does not keep out from under a
+  // hidden cube.)
+  $effect(() => {
+    if (drawing === null) return;
+    drawing.marker.element.hidden = !cardsShown;
+    drawing.cube.show(cardsShown);
+  });
+
   // The text card opens, closes or is made small, or F9 hides or shows the cards: the free
   // area changes with no act on the camera or the selection. The first view fits again while
   // it is open (first_view.ts); it does not end. (This effect runs after the cards are in
@@ -264,11 +276,6 @@
           shownOf(session.scene, layers, shows, selection.things),
         ),
       );
-  });
-
-  // The axes marker hides with the cards (F9).
-  $effect(() => {
-    if (drawing) drawing.marker.element.hidden = !cardsShown;
   });
 
   /** The place on the screen of the point of the box of a pick on a reference; it follows
