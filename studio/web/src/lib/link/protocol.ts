@@ -98,7 +98,8 @@ export type ThingKey = {
 };
 
 /** The prefix of the id of a thing that is a key of the top file: `top.values`, `top.body`.
- *  A group of the tree that is also a thing (Values) has the thing `TOP` + its id. */
+ *  A group of the tree of the craft that is also a thing (Values) has the thing `TOP` + its
+ *  id. In the tree of a piece the node of the group Values has its thing (`node.thing`). */
 export const TOP = "top.";
 
 /** The thing of the body (the row `mass/body`): the key `body` of the top file. The view gives
@@ -136,12 +137,26 @@ export type PieceValue = ThingKey & {
   replaces: string | null;
 };
 
-/** A thing of a piece, as its file writes it. `names`: its final names in the order of the
- *  copies (`rudder_stbd`, `rudder_port`); `in_craft`: the ids of the things of the craft in
- *  the same order (`frames.yaw_stbd`, ...). The thing of the values has `keys` of
- *  `PieceValue` rows, no `names`, and `in_craft` `top.values`. */
-export type PieceThing = Thing & {
+/** A part, a servo, a shaft or a frame of a piece, as its file writes it. It has no `keys`:
+ *  the keys as written are the same for each copy, and they are the `keys` of the thing of
+ *  the craft `in_craft[0]`. `names`: its final names in the order of the copies
+ *  (`rudder_stbd`, `rudder_port`); `in_craft`: the ids of the things of the craft in the same
+ *  order (`frames.yaw_stbd`, ...); the first is the copy as written. */
+export type PieceThing = Omit<Thing, "keys" | "kind"> & {
+  kind: "part" | "servo" | "shaft" | "frame";
   names: string[];
+  in_craft: string[];
+};
+
+/** The thing of the values of a piece, `piece.<use>.top.values` (the thing of the node of its
+ *  group Values): a row in `keys` for each value that the piece writes or reads. `file`: the
+ *  piece file when the piece writes a `values` key, else null. `key` is `["values"]`;
+ *  `written` and `in_piece` are null; `names` is empty; `in_craft` is `["top.values"]`. */
+export type PieceValuesThing = Omit<Thing, "keys" | "kind" | "file"> & {
+  kind: "values";
+  file: string | null;
+  keys: PieceValue[];
+  names: [];
   in_craft: string[];
 };
 
@@ -169,23 +184,27 @@ export type Placement = {
   copies: string[] | null;
 };
 
-/** The mark of a node of the tree of a piece: the mark of the copy as written, and the copy
- *  with a worse mark, if there is one. */
+/** A node of the tree of a piece where another copy has a worse mark: the mark of the copy as
+ *  written (null: none), and that copy with its mark. A copy as written with no mark has a
+ *  worse copy only for a fault. */
 export type PieceMark = {
   mark: Mark | null;
-  worse: { copy: string | null; mark: Mark } | null;
+  worse: { copy: string | null; mark: Mark };
 };
 
 /** A piece of the craft (a `use` entry), as its file writes it. `files`: the files of the
  *  session that are of the piece, its file first. `tree`: the sections SOURCES and
- *  `PIECE <use>`, each id after `piece/<use>/`. `marks`: by node id. */
+ *  `PIECE <use>`, each id after `piece/<use>/`; the node of the group Values has the id of the
+ *  thing of the values (`PieceValuesThing`). `marks`: by node id. */
 export type Piece = {
   use: string;
   file: string;
   files: string[];
   placement: Placement;
   tree: TreeNode[];
-  things: Record<string, PieceThing>;
+  things: Record<string, PieceThing | PieceValuesThing>;
+  /** Only the nodes where another copy has a worse mark (the mark of the copy as written is
+   *  on the node). */
   marks: Record<string, PieceMark>;
 };
 

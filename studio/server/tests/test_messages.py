@@ -631,8 +631,8 @@ def test_a_row_that_a_job_ends_has_the_mark_of_its_new_state(minipoc):
     owner, id = of_piece[part.part]
     (owner,) = [each for each in ended["pieces"] if each["use"] == owner["use"]]
     node = next(each for each in walk(owner["tree"]) if each["thing"] == id)
-    assert owner["marks"][node["id"]]["mark"] == "fault"
     assert node["mark"] == "fault" and node["note"] == "a test fault"
+    assert node["id"] not in owner["marks"]  # the two copies share the measure: none is worse
     # the row of a load job on no thing: failed, stopped
     for state, mark in (("failed", "fault"), ("stopped", "unchecked")):
         load = {"type": "craft", "tree": [], "checks": [row("step_cut", "waiting", None)],

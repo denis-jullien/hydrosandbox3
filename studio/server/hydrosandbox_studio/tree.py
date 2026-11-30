@@ -133,21 +133,24 @@ def listed(text: hs.craft.Text, names: Names | None) -> dict[str, Listed]:
 def piece_tree(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.HsError | None,
                needs: hs.NeedsKept | None, use: str, things: Mapping[str, Listed],
                frames: Mapping[str, Listed], carrier: str | None,
-               values: Sequence[str] | None) -> list[dict[str, Any]]:
+               values: Sequence[str] | None,
+               values_thing: str | None) -> list[dict[str, Any]]:
     """The two section nodes of the tree of the piece `use` (SOURCES, `PIECE <use>`), with the
     ids of the tree of the craft and no mark (`hydrosandbox_studio.pieces` adds the prefix and
     the marks). `things`: the parts, the servos and the shafts of the copy as written, by final
     name, each with its written name (`Listed`); `frames`: its frames, the same way;
     `carrier`: the final name of the frame that carries the copy (None with no craft: the
-    frames are a flat list); `values`: the names of its values (None: no list, no group).
+    frames are a flat list); `values`: the names of its values (None: no list, no group);
+    `values_thing`: the id of the thing of its values, on the node of the group Values (the
+    page reads the thing of a group from the node).
 
     A group with no row is not in the tree, but `Placement`; Mesh is in it when the piece has a
     part or Mesh is not `good`. A group has the state `error` for an error of a file of the
-    piece."""
+    piece; `Placement` for an error under `use.<use>` of the top file."""
     description = text.pieces[use]
     groups = {"placement": node("placement", ""),
               "sources": _sources(text, [(use, description)], own=use),
-              "values": _values(text, values or ()),
+              "values": {**_values(text, values or ()), "thing": values_thing},
               "parts": _parts(text, things, own=use),
               "joints": _joints(text, None if craft is None else craft.vessel.frames,
                                 carrier or hs.BODY.name, frames, alone=False),
@@ -161,8 +164,8 @@ def piece_tree(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.Hs
     # piece with a part, and of a piece whose Mesh is not good
     meshed = groups["parts"]["children"] or groups["mesh"]["state"] != "good"
     always = {"placement"} | ({"mesh"} if meshed else set())
-    return _sections(sections, PIECE_GROUPS, groups, _failed(text, craft, failure, files),
-                     always)
+    return _sections(sections, PIECE_GROUPS, groups,
+                     _failed(text, craft, failure, files, use), always)
 
 
 def piece_files(text: hs.craft.Text, use: str) -> list[Path]:
@@ -179,8 +182,12 @@ def piece_files(text: hs.craft.Text, use: str) -> list[Path]:
 def _tables(text: hs.craft.Text, description: Any) -> list[Path]:
     """The tables that the values of `description` name: each value that is a path, from the
     folder of the file that holds it (`Description.folder_of`), of a table that the text read
-    (`Text.tables`), in the order of the values. The core has no public list of the tables of
-    one description."""
+    (`Text.tables`), in the order of the values.
+
+    This is a copy of a rule of the core (ruling P13): the core reads a table at
+    `parts.<name>.stations` or `parts.<name>.curve` and keeps the tables of each piece in
+    `place.Piece.tables`; the text pass (`Text.tables`) merges them. Remove it when the text
+    pass gives the tables of each piece."""
     found: list[Path] = []
     for path in description.origins:
         value = value_at(description.data, path)
@@ -204,15 +211,20 @@ class Failed:
 
 
 def _failed(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.HsError | None,
-            files: set[Path] | None) -> Failed:
+            files: set[Path] | None, use: str | None = None) -> Failed:
     """The groups of the errors (`error_groups`) of the files `files` (None: all errors). An
-    error of no one group (a fault of a whole file) puts each group but Mesh in error."""
-    found = [(group, error["message"])
-             for entry, group, error in zip(entries(text, failure),
-                                            error_groups(text, craft, failure),
-                                            errors(text, failure), strict=True)
-             if files is None or (entry.get("file") is not None
-                                  and Path(entry["file"]).resolve() in files)]
+    error of no one group (a fault of a whole file) puts each group but Mesh in error. `use`:
+    an error under `use.<use>` of the top file (the placement of that piece) is of the group
+    `placement`."""
+    found: list[tuple[str | None, str | None]] = []
+    for entry, group, error in zip(entries(text, failure), error_groups(text, craft, failure),
+                                   errors(text, failure), strict=True):
+        path = list(entry.get("path") or [])
+        if use is not None and path[:2] == ["use", use]:
+            found.append(("placement", error["message"]))
+        elif files is None or (entry.get("file") is not None
+                               and Path(entry["file"]).resolve() in files):
+            found.append((group, error["message"]))
     first: dict[str | None, str | None] = {}
     for group, words in found:
         first.setdefault(group, words)

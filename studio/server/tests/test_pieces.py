@@ -10,11 +10,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 from hydrosandbox_studio.craft import names_of, things
+from hydrosandbox_studio.jobs import NO_CUT_NOTE, Outcome, final_craft
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import session_message, text_names
 from hydrosandbox_studio.pieces import with_checks
 from hydrosandbox_studio.scene import scene_message
-from hydrosandbox_studio.tree import find
+from hydrosandbox_studio.tree import NEEDS_NOTE, find
 
 import hydrosandbox as hs
 
@@ -58,8 +59,9 @@ def cat_mass(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def small(tmp_path_factory):
-    """The small craft of `tests/piece_craft.py` (pieces `aft`, `fin` on `rake_stbd`, `keel`),
-    loaded by its path: the tests of the server do not import the tests of the core."""
+    """The small craft of `tests/piece_craft.py` (pieces `aft`; `fin` on `rake_stbd`, with a
+    radar and a propeller; `keel` with no mirror; `vals` with no frame and no part), loaded by
+    its path: the tests of the server do not import the tests of the core."""
     spec = importlib.util.spec_from_file_location("piece_craft", PIECE_CRAFT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -154,7 +156,8 @@ def test_a_thing_of_a_piece_has_its_final_names_and_a_thing_of_the_craft_its_wri
     assert rudder["in_craft"] == ["rudder_stbd", "rudder_port"]
     assert (rudder["kind"], rudder["file"], rudder["key"]) == ("part", "aft.yaml",
                                                               ["parts", "rudder"])
-    assert rudder["keys"] == message["things"]["rudder_stbd"]["keys"]  # keys as written
+    # no keys: the keys as written are those of the thing of the craft `in_craft[0]`
+    assert "keys" not in rudder and message["things"]["rudder_stbd"]["keys"]
     yaw = aft["things"]["piece.aft.frames.yaw"]
     assert (yaw["kind"], yaw["names"], yaw["in_craft"]) == (
         "frame", ["yaw_stbd", "yaw_port"], ["frames.yaw_stbd", "frames.yaw_port"])
@@ -199,9 +202,19 @@ def test_the_values_of_a_piece_give_the_value_in_effect_and_its_file(cat_mass):
     strut = piece(message, "front_strut")
     assert [row["id"] for row in at(strut["tree"], "piece/front_strut/values")["children"]] == [
         "piece/front_strut/values/z_foil_m"]
-    (row,) = strut["things"]["piece.front_strut.top.values"]["keys"]
+    values = strut["things"]["piece.front_strut.top.values"]
+    (row,) = values["keys"]
     assert row == {"key": "z_foil_m", "text": "0.4", "origin": "typed", "result": 0.4,
                    "file": "cat.yaml", "line": 12, "replaces": None}
+    # front_strut writes no `values` key: no file holds the thing of its values
+    assert (values["kind"], values["file"], values["names"], values["in_craft"]) == (
+        "values", None, [], ["top.values"])
+    # the node of the group Values has the thing (the page reads it from the node)
+    assert at(strut["tree"], "piece/front_strut/values")["thing"] == (
+        "piece.front_strut.top.values")
+    # the Values of the craft keep no thing on the node: the page selects a node by its thing
+    # first (`targetOf`), so a thing there opens another card until Task 5 changes the page
+    assert at(message["tree"], "values")["thing"] is None
     assert find(piece(message, "aft")["tree"], "piece/aft/values") is None
 
 
@@ -212,6 +225,7 @@ def test_a_value_that_the_top_file_replaces_says_what_the_piece_wrote(small):
     assert (rows["tip_z_m"]["text"], rows["tip_z_m"]["result"], rows["tip_z_m"]["file"],
             rows["tip_z_m"]["replaces"]) == ("0.12", 0.12, "top.yaml", "0.15")
     assert (rows["spare_m"]["file"], rows["spare_m"]["replaces"]) == ("aft.yaml", None)
+    assert aft["things"]["piece.aft.top.values"]["file"] == "aft.yaml"
     assert (rows["depth_m"]["text"], rows["depth_m"]["origin"], rows["depth_m"]["result"],
             rows["depth_m"]["replaces"]) == ("base_m + 0.2", "formula",
                                              pytest.approx(0.3), None)
@@ -261,6 +275,8 @@ def test_the_scene_of_a_piece_has_the_records_of_the_copy_as_written(cat_mass):
 
 def test_the_scene_of_a_piece_gives_its_radar_in_the_axes_of_the_piece(small):
     fin = small.scene_message()["pieces"]["fin"]
+    assert [(each["name"], each["signal"]) for each in fin["propellers"]] == [
+        ("prop", "drive.speed")]
     (radar,) = fin["radars"]
     assert (radar["name"], radar["frame"]) == ("sensor", "body")
     assert radar["position_m"] == pytest.approx([0.0, 0.05, 0.0], abs=1e-12)
@@ -348,10 +364,10 @@ def test_the_mark_of_a_piece_is_the_copy_as_written_and_a_worse_copy_says_so(cat
     assert aft["marks"]["piece/aft/parts/rudder"] == {
         "mark": mark, "worse": {"copy": "port", "mark": "fault"}}
     assert aft["marks"]["piece/aft/parts"]["worse"] == {"copy": "port", "mark": "fault"}
-    assert aft["marks"]["piece/aft/parts/elevator"] == {"mark": mark, "worse": None}
-    # with no change the marks of the piece are those of the copy as written in the craft
-    assert all(each["worse"] is None
-               for each in piece(message, "aft")["marks"].values())
+    # `marks` holds only the nodes with a worse copy; the mark is on the node
+    assert "piece/aft/parts/elevator" not in aft["marks"]
+    assert at(aft["tree"], "piece/aft/parts/elevator")["mark"] == mark
+    assert piece(message, "aft")["marks"] == {}
     assert aft["marks"]["piece/aft/mesh/" + gate["name"]]["worse"] == {
         "copy": "port", "mark": "fault"}
     # a fault of the copy as written is the mark itself
@@ -360,10 +376,45 @@ def test_the_mark_of_a_piece_is_the_copy_as_written_and_a_worse_copy_says_so(cat
     aft = piece({"pieces": with_checks(message["pieces"], rows)}, "aft")
     rudder = at(aft["tree"], "piece/aft/parts/rudder")
     assert (rudder["mark"], rudder["note"]) == ("fault", "a test fault")
-    assert aft["marks"]["piece/aft/parts/rudder"] == {"mark": "fault", "worse": None}
+    assert "piece/aft/parts/rudder" not in aft["marks"]
     # the marks of the other piece do not change
-    assert all(mark["worse"] is None for mark in piece({"pieces": pieces},
-                                                       "front_strut")["marks"].values())
+    assert piece({"pieces": pieces}, "front_strut")["marks"] == {}
+
+
+def test_a_copy_as_written_with_no_mark_has_a_worse_copy_only_for_a_fault(cat_mass):
+    message = cat_mass.message()
+    for state, worse in (("good", None), ("waiting", None),
+                         ("error", {"copy": "port", "mark": "fault"})):
+        rows = [{"name": "normals", "state": state, "mark": None, "value": None,
+                 "limit": None, "thing": "rudder_port", "message": "a test row"}]
+        aft = piece({"pieces": with_checks(message["pieces"], rows)}, "aft")
+        assert at(aft["tree"], "piece/aft/parts/rudder")["mark"] is None, state
+        assert aft["marks"].get("piece/aft/parts/rudder", {}).get("worse") == worse, state
+
+
+def test_an_error_of_the_use_entry_marks_the_placement_of_its_piece():
+    texts = {CAT: CAT.read_text().replace("    file: aft.yaml\n",
+                                          "    file: aft.yaml\n    colour: red\n")}
+    text = hs.craft.read(CAT, texts)
+    (error,) = text.errors
+    assert error["path"][:2] == ["use", "aft"]
+    message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
+    placement = at(piece(message, "aft")["tree"], "piece/aft/placement")
+    assert (placement["state"], placement["mark"], placement["note"]) == (
+        "error", "fault", error["message"])
+    assert at(piece(message, "front_strut")["tree"], "piece/front_strut/placement")[
+        "state"] == "good"
+
+
+def test_after_a_failed_load_the_mesh_of_a_piece_says_what_the_mesh_of_the_craft_says():
+    needs = hs.NeedsKept("a test needs a kept cut", data={"kind": "step_cut"})
+    message = craft_message(1, hs.craft.read(CAT), None, None, old=False,
+                            names=text_names(CAT, {}), needs=needs)
+    assert at(piece(message, "aft")["tree"], "piece/aft/mesh")["note"] == NEEDS_NOTE
+    out = final_craft(message, [], [Outcome("load", "", "failed", "a test fault")])
+    assert at(out["tree"], "mesh")["note"] == NO_CUT_NOTE
+    for each in out["pieces"]:
+        assert at(each["tree"], f"piece/{each['use']}/mesh")["note"] == NO_CUT_NOTE
 
 
 def test_the_things_of_the_craft_and_of_a_text_pass_agree(cat):

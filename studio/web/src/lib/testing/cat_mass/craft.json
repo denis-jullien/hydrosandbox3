@@ -552,52 +552,7 @@
      "front_strut.yaml",
      "front_strut.stations.csv"
     ],
-    "marks": {
-     "piece/front_strut/mesh": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/chordwise_min": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/junction_clearance": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/loft_min_thickness": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/loft_volume_positive": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/normals": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/ring_aspect": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/ring_min_width": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/mesh/step_ratio": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/parts": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/front_strut/parts/front_strut": {
-      "mark": "checked",
-      "worse": null
-     }
-    },
+    "marks": {},
     "placement": {
      "at_m": {
       "file": "cat.yaml",
@@ -654,26 +609,6 @@
        "parts",
        "front_strut"
       ],
-      "keys": [
-       {
-        "key": "kind",
-        "origin": "typed",
-        "result": null,
-        "text": "strut"
-       },
-       {
-        "key": "stations",
-        "origin": "typed",
-        "result": null,
-        "text": "front_strut.stations.csv"
-       },
-       {
-        "key": "frame",
-        "origin": "default",
-        "result": null,
-        "text": "body"
-       }
-      ],
       "kind": "part",
       "names": [
        "front_strut_stbd",
@@ -685,7 +620,7 @@
      },
      "piece.front_strut.top.values": {
       "copy": null,
-      "file": "front_strut.yaml",
+      "file": null,
       "in_craft": [
        "top.values"
       ],
@@ -769,7 +704,7 @@
         "mark": null,
         "note": null,
         "state": "good",
-        "thing": null
+        "thing": "piece.front_strut.top.values"
        },
        {
         "children": [
@@ -951,56 +886,7 @@
      "rudder.stations.csv",
      "elevator.stations.csv"
     ],
-    "marks": {
-     "piece/aft/mesh": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/chordwise_min": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/junction_clearance": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/loft_min_thickness": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/loft_volume_positive": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/normals": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/ring_aspect": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/ring_min_width": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/mesh/step_ratio": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/parts": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/parts/elevator": {
-      "mark": "checked",
-      "worse": null
-     },
-     "piece/aft/parts/rudder": {
-      "mark": "checked",
-      "worse": null
-     }
-    },
+    "marks": {},
     "placement": {
      "at_m": {
       "file": "cat.yaml",
@@ -1057,38 +943,6 @@
        "parts",
        "elevator"
       ],
-      "keys": [
-       {
-        "key": "kind",
-        "origin": "typed",
-        "result": null,
-        "text": "foil"
-       },
-       {
-        "key": "frame",
-        "origin": "typed",
-        "result": null,
-        "text": "rake"
-       },
-       {
-        "key": "from.source",
-        "origin": "typed",
-        "result": null,
-        "text": "aft"
-       },
-       {
-        "key": "stations",
-        "origin": "typed",
-        "result": null,
-        "text": "elevator.stations.csv"
-       },
-       {
-        "key": "from.incidence_deg",
-        "origin": "default",
-        "result": 0.0,
-        "text": "0.0"
-       }
-      ],
       "kind": "part",
       "names": [
        "elevator_stbd",
@@ -1109,62 +963,6 @@
       "key": [
        "frames",
        "rake"
-      ],
-      "keys": [
-       {
-        "key": "parent",
-        "origin": "typed",
-        "result": null,
-        "text": "yaw"
-       },
-       {
-        "key": "at_m.0",
-        "origin": "typed",
-        "result": 0.0,
-        "text": "0.0"
-       },
-       {
-        "key": "at_m.1",
-        "origin": "typed",
-        "result": 0.0,
-        "text": "0.0"
-       },
-       {
-        "key": "at_m.2",
-        "origin": "typed",
-        "result": 0.05,
-        "text": "0.05"
-       },
-       {
-        "key": "joint.axis.0",
-        "origin": "typed",
-        "result": 0.0,
-        "text": "0"
-       },
-       {
-        "key": "joint.axis.1",
-        "origin": "typed",
-        "result": 1.0,
-        "text": "1"
-       },
-       {
-        "key": "joint.axis.2",
-        "origin": "typed",
-        "result": 0.0,
-        "text": "0"
-       },
-       {
-        "key": "joint.servo",
-        "origin": "typed",
-        "result": null,
-        "text": "rake"
-       },
-       {
-        "key": "joint.mirror_command",
-        "origin": "default",
-        "result": null,
-        "text": "symmetric"
-       }
       ],
       "kind": "frame",
       "names": [
@@ -1187,50 +985,6 @@
        "frames",
        "yaw"
       ],
-      "keys": [
-       {
-        "key": "at_m",
-        "origin": "formula",
-        "result": null,
-        "text": "rudder.first.qc"
-       },
-       {
-        "key": "joint.axis.0",
-        "origin": "typed",
-        "result": 0.0,
-        "text": "0"
-       },
-       {
-        "key": "joint.axis.1",
-        "origin": "typed",
-        "result": 0.0,
-        "text": "0"
-       },
-       {
-        "key": "joint.axis.2",
-        "origin": "typed",
-        "result": 1.0,
-        "text": "1"
-       },
-       {
-        "key": "joint.servo",
-        "origin": "typed",
-        "result": null,
-        "text": "yaw"
-       },
-       {
-        "key": "joint.mirror_command",
-        "origin": "typed",
-        "result": null,
-        "text": "antisymmetric"
-       },
-       {
-        "key": "parent",
-        "origin": "default",
-        "result": null,
-        "text": "body"
-       }
-      ],
       "kind": "frame",
       "names": [
        "yaw_stbd",
@@ -1251,26 +1005,6 @@
       "key": [
        "servos",
        "rake"
-      ],
-      "keys": [
-       {
-        "key": "time_constant_s",
-        "origin": "typed",
-        "result": 0.05,
-        "text": "0.05"
-       },
-       {
-        "key": "limits_deg.0",
-        "origin": "typed",
-        "result": -4.0,
-        "text": "-4"
-       },
-       {
-        "key": "limits_deg.1",
-        "origin": "typed",
-        "result": 6.0,
-        "text": "6"
-       }
       ],
       "kind": "servo",
       "names": [
@@ -1293,44 +1027,6 @@
        "parts",
        "rudder"
       ],
-      "keys": [
-       {
-        "key": "kind",
-        "origin": "typed",
-        "result": null,
-        "text": "strut"
-       },
-       {
-        "key": "frame",
-        "origin": "typed",
-        "result": null,
-        "text": "rake"
-       },
-       {
-        "key": "upper",
-        "origin": "typed",
-        "result": null,
-        "text": "starboard"
-       },
-       {
-        "key": "from.source",
-        "origin": "typed",
-        "result": null,
-        "text": "aft"
-       },
-       {
-        "key": "stations",
-        "origin": "typed",
-        "result": null,
-        "text": "rudder.stations.csv"
-       },
-       {
-        "key": "from.incidence_deg",
-        "origin": "default",
-        "result": 0.0,
-        "text": "0.0"
-       }
-      ],
       "kind": "part",
       "names": [
        "rudder_stbd",
@@ -1352,32 +1048,6 @@
        "parts",
        "rudder_mass"
       ],
-      "keys": [
-       {
-        "key": "kind",
-        "origin": "typed",
-        "result": null,
-        "text": "point_mass"
-       },
-       {
-        "key": "frame",
-        "origin": "typed",
-        "result": null,
-        "text": "rake"
-       },
-       {
-        "key": "mass_kg",
-        "origin": "typed",
-        "result": 0.4,
-        "text": "0.4"
-       },
-       {
-        "key": "position_m",
-        "origin": "formula",
-        "result": null,
-        "text": "rudder.at(0.5).te"
-       }
-      ],
       "kind": "part",
       "names": [
        "rudder_mass_stbd",
@@ -1398,26 +1068,6 @@
       "key": [
        "servos",
        "yaw"
-      ],
-      "keys": [
-       {
-        "key": "time_constant_s",
-        "origin": "typed",
-        "result": 0.05,
-        "text": "0.05"
-       },
-       {
-        "key": "limits_deg.0",
-        "origin": "typed",
-        "result": -20.0,
-        "text": "-20"
-       },
-       {
-        "key": "limits_deg.1",
-        "origin": "typed",
-        "result": 20.0,
-        "text": "20"
-       }
       ],
       "kind": "servo",
       "names": [

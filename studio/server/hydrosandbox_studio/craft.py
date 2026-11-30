@@ -117,33 +117,41 @@ def top_keys(text: hs.craft.Text, names: Names | None) -> list[str]:
 
 def things(text: hs.craft.Text, names: Names | None) -> dict[str, dict[str, Any]]:
     """Each thing by its id (module docstring): `kind`, `file`, `key`, `piece`, `copy`, `note`,
-    `keys`, `written` and `in_piece` (`thing_of`). The keys of the top file that are a thing
-    come first (`top_keys`); the references of the top file come after the frames. `{}` with
-    no names (the top file or one of its includes is not a correct craft file)."""
+    `written` and `in_piece` (`thing_of`), and `keys` (`keys_of`). The keys of the top file
+    that are a thing come first (`top_keys`); the references of the top file come after the
+    frames. `{}` with no names (the top file or one of its includes is not a correct craft
+    file)."""
     if names is None:
         return {}
+
+    def thing(kind: str, key: tuple[Any, ...], file: Path, piece: str | None,
+              copy: str | None) -> dict[str, Any]:
+        return {**thing_of(text, kind, key, file, piece, copy),
+                "keys": keys_of(text, key, piece)}
+
     found = {}
     for top in top_keys(text, names):
         key = (top,)
-        found[top_id(top)] = thing_of(text, top, key, Path(text.description.origin(key).file),
-                                      None, None)
+        found[top_id(top)] = thing(top, key, Path(text.description.origin(key).file), None,
+                                   None)
     for made_names in (names.vessel, names.frames):
-        found.update({thing_id(made.kind, name): thing_of(text, made.kind, made.key, made.file,
-                                                          made.piece, made.copy)
+        found.update({thing_id(made.kind, name): thing(made.kind, made.key, made.file,
+                                                       made.piece, made.copy)
                       for name, made in made_names.items()})
     for name in named(text.description.data, "references"):
         key = ("references", name)
-        found[f"references.{name}"] = thing_of(
-            text, "reference", key, Path(text.description.origin(key).file), None, None)
+        found[f"references.{name}"] = thing(
+            "reference", key, Path(text.description.origin(key).file), None, None)
     return found
 
 
-def thing_of(text: hs.craft.Text, kind: str, key: tuple[Any, ...], file: Path,
+def thing_of(text: hs.craft.Text, kind: str, key: tuple[Any, ...], file: Path | None,
              piece: str | None, copy: str | None) -> dict[str, Any]:
     """The thing of the key `key` of the file `file` (of the piece `piece`, else of the top
-    file). A thing from a piece has `written`, its name as the piece file writes it (the
-    second step of its key, `Made.key[1]`), and `in_piece`, the id of the thing of the piece
-    that stands for it (`piece_id`); else both are None."""
+    file; None: no file holds the key), with no `keys` (`things` adds them). A thing from a
+    piece has `written`, its name as the piece file writes it (the second step of its key,
+    `Made.key[1]`), and `in_piece`, the id of the thing of the piece that stands for it
+    (`piece_id`); else both are None."""
     folder = text.top.parent
     note = written_name = in_piece = None
     if piece is not None:
@@ -153,8 +161,8 @@ def thing_of(text: hs.craft.Text, kind: str, key: tuple[Any, ...], file: Path,
         if len(key) > 1:
             written_name = str(key[1])
             in_piece = piece_id(piece, thing_id(kind, written_name))
-    return {"kind": kind, "file": relative(file, folder), "key": list(key), "piece": piece,
-            "copy": copy, "note": note, "keys": keys_of(text, key, piece),
+    return {"kind": kind, "file": None if file is None else relative(file, folder),
+            "key": list(key), "piece": piece, "copy": copy, "note": note,
             "written": written_name, "in_piece": in_piece}
 
 

@@ -10,25 +10,35 @@ Each piece has `use`, `file`, `files`, `placement`, `tree`, `things` and `marks`
   default); `offset_m` and `copies` (`hs.craft.Placement`). A result comes from the built
   craft: `at_m` gives the offset, `frame` the final name of the frame that carries the copy as
   written, `file` the piece file. With no craft each result is None.
-- `tree`: the tree of the tab (`tree.piece_tree`), each id after `piece/<use>/`.
-- `things`: each thing of the piece by its id (`craft.piece_id`), in the form of the things
-  of the craft (`craft.thing_of`), with `names` (its final names, in the order of the copies)
-  and `in_craft` (the ids of the things of the craft, in the same order). The thing
-  `piece.<use>.top.values` has a row in `keys` for each value of the piece (`piece_values`):
-  `key`, `text`, `origin`, `result`, `file`, `line` and `replaces`.
-- `marks`: for each node that has a mark in a copy, the mark of the copy as written (`mark`)
-  and `worse`: `{copy, mark}` when another copy has a worse mark, else None (`with_checks`).
+- `tree`: the tree of the tab (`tree.piece_tree`), each id after `piece_prefix(use)`. The node
+  of the group Values has the id of the thing of the values.
+- `things`: each thing of the piece by its id (`craft.piece_id`), in the form of the things of
+  the craft (`craft.thing_of`) with no `keys` (the keys as written are the keys of the thing
+  of the craft `in_craft[0]`), with `names` (its final names, in the order of the copies) and
+  `in_craft` (the ids of the things of the craft, in the same order). The thing of the values
+  `piece.<use>.top.values` has `keys`: a row for each value of the piece (`piece_values`) with
+  `key`, `text`, `origin`, `result`, `file`, `line` and `replaces`; its `file` is the piece
+  file when the piece writes a `values` key, else None; `names` is empty and `in_craft` is
+  `["top.values"]`.
+- `marks`: for each node where another copy has a worse mark than the copy as written:
+  `{mark, worse}` (`with_checks`). The mark of the copy as written is on the node.
 
-No rule of the core is here. Which things belong to a piece and their written names come
-from the keys that make the final names (`hs.craft.Made`: its `piece`, its `key`), their
-final names from `Craft.placements` (with no craft: from the names of the text pass, in their
-order), the values from `hs.craft.piece_values`. With no craft the tree and the things come
-from the text: no number, and no `Values` (`piece_values` needs a built craft).
+No rule of the core is here. With a craft, the things of a piece, their written names and
+their final names come from `Placement.written`, and the kind of each from the key that makes
+it (`hs.craft.Made`); with no craft, from the names of the text pass (`Made.piece`,
+`Made.key`). The values come from `hs.craft.piece_values`. With no craft the tree and the
+things come from the text: no number, and no `Values` (`piece_values` needs a built craft).
+
+The copy as written is the first of the final names of a written name: `Placement.written`
+gives them "in the order of `copies`", `copies` is `("stbd", "port")`, and `place.Copy` says
+that `stbd` is "the copy as written of a mirrored piece" (with no mirror there is one copy).
+With no craft the text pass gives the names in the same order (`made_by` goes through
+`Piece.copies`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 import hydrosandbox as hs
@@ -77,24 +87,24 @@ def with_checks(found: Sequence[dict[str, Any]],
     `rows` of `checks` (`tree.with_checks`). The rows of copy `k` are those on the `k`-th
     thing of the craft of each thing of the piece (`in_craft`), each on the thing of the piece;
     the rows on no thing are in each copy. The tree has the marks of the copy as written (the
-    first). `worse` is the worst mark of the other copies, when it is worse (`tree.worst`)."""
+    first). A node has `worse` when another copy has a mark that is worse in the order of
+    `tree.worst`, but a copy as written with no mark has a worse copy only for a fault."""
     out = []
     for piece in found:
-        prefix = piece_prefix(piece["use"])
         copies = piece["placement"]["copies"] or []
         on: list[dict[str, str]] = []
-        for id, thing in piece["things"].items():
+        for key, thing in piece["things"].items():
             for k, name in enumerate(thing["in_craft"] if thing["names"] else ()):
                 while len(on) <= k:
                     on.append({})
-                on[k][name] = id
+                on[k][name] = key
         trees = []
         for k in range(max(1, len(on))):
             by_name = on[k] if on else {}
             of_copy = [{**row, "thing": by_name[row["thing"]]} if row["thing"] is not None
                        else row for row in rows
                        if row["thing"] is None or row["thing"] in by_name]
-            trees.append(tree_with_checks(piece["tree"], of_copy, prefix))
+            trees.append(tree_with_checks(piece["tree"], of_copy, piece_prefix(piece["use"])))
         marks: dict[str, dict[str, Any]] = {}
         others = [{each["id"]: each["mark"] for each in walk(tree)} for tree in trees[1:]]
         for each in walk(trees[0]):
@@ -102,10 +112,13 @@ def with_checks(found: Sequence[dict[str, Any]],
             worse = None
             for k, other in enumerate(others, start=1):
                 theirs = other.get(each["id"])
-                if theirs != mark and worst([mark, theirs]) == theirs and (
-                        worse is None or worst([worse["mark"], theirs]) != worse["mark"]):
+                if theirs is None or theirs == mark or worst([mark, theirs]) != theirs:
+                    continue
+                if mark is None and theirs != "fault":
+                    continue
+                if worse is None or worst([worse["mark"], theirs]) != worse["mark"]:
                     worse = {"copy": copies[k] if k < len(copies) else None, "mark": theirs}
-            if mark is not None or worse is not None:
+            if worse is not None:
                 marks[each["id"]] = {"mark": mark, "worse": worse}
         out.append({**piece, "tree": trees[0], "marks": marks})
     return out
@@ -114,23 +127,21 @@ def with_checks(found: Sequence[dict[str, Any]],
 def _piece(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.HsError | None,
            names: Names, needs: hs.NeedsKept | None, use: str) -> dict[str, Any]:
     folder = text.top.parent
+    description = text.pieces[use]
     placement = None if craft is None else craft.placements[use]
-    finals = _finals(names.vessel, use, placement)
-    frame_finals = _finals(names.frames, use, placement)
-    # the things of the copy as written (the first of the copies), by final name
-    things: dict[str, Listed] = {}
-    for name, each in listed(text, names).items():
-        written_name = str(each.made.key[1]) if each.made.piece == use else None
-        if written_name is not None and finals[written_name][0] == name:
-            things[name] = Listed(written_name, piece_id(use, written_name), each.kind,
-                                  each.made)
-    frames = {name: Listed(str(made.key[1]), piece_id(use, frame_id(str(made.key[1]))),
-                           "frame", made)
-              for name, made in names.frames.items()
-              if made.piece == use and frame_finals[str(made.key[1])][0] == name}
+    finals, frame_finals = _finals(names, use, placement)
+    kinds = listed(text, names)
+    # the things of the copy as written (the first final name: module docstring)
+    things = {final[0]: Listed(written_name, piece_id(use, written_name),
+                               kinds[final[0]].kind, kinds[final[0]].made)
+              for written_name, final in finals.items()}
+    frames = {final[0]: Listed(written_name, piece_id(use, frame_id(written_name)), "frame",
+                               names.frames[final[0]])
+              for written_name, final in frame_finals.items()}
     values = None if craft is None else hs.craft.piece_values(craft, use)
+    values_id = piece_id(use, top_id("values")) if values else None
     nodes = piece_tree(text, craft, failure, needs, use, things, frames,
-                       None if placement is None else placement.frame, values)
+                       None if placement is None else placement.frame, values, values_id)
     found: dict[str, dict[str, Any]] = {}
     for each, final in [*((each, finals) for each in things.values()),
                         *((each, frame_finals) for each in frames.values())]:
@@ -139,31 +150,38 @@ def _piece(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.HsErro
             **thing_of(text, made.kind, made.key, made.file, use, None),
             "names": final[each.name],
             "in_craft": [thing_id(made.kind, name) for name in final[each.name]]}
-    if values:  # a thing when the group Values has a row
-        description = text.pieces[use]
-        found[piece_id(use, top_id("values"))] = {
-            **thing_of(text, "values", ("values",), description.top, use, None),
+    if values_id is not None and values:  # a thing when the group Values has a row
+        writes = ("values",) in description.origins
+        found[values_id] = {
+            **thing_of(text, "values", ("values",), description.top if writes else None, use,
+                       None),
             "keys": _values(text, use, values), "names": [],
             "in_craft": [top_id("values")] if "values" in top_keys(text, names) else []}
-    return {"use": use, "file": relative(text.pieces[use].top, folder),
+    return {"use": use, "file": relative(description.top, folder),
             "files": [relative(path, folder) for path in piece_files(text, use)
                       if path.suffix.lower() in KINDS],
             "placement": _placement(text, use, placement),
             "tree": prefixed(nodes, piece_prefix(use)), "things": found, "marks": {}}
 
 
-def _finals(made_names: Mapping[str, hs.craft.Made], use: str,
-            placement: hs.craft.Placement | None) -> dict[str, list[str]]:
-    """The final names of each written name of the piece `use` among `made_names` (the names of
-    the vessel or of the frames): those of `Placement.written` (in the order of the copies);
-    with no craft those of the text pass, in their order."""
-    found: dict[str, list[str]] = {}
-    for name, made in made_names.items():
-        if made.piece == use:
-            found.setdefault(str(made.key[1]), []).append(name)
-    if placement is None:
-        return found
-    return {written_name: list(placement.written[written_name]) for written_name in found}
+def _finals(names: Names, use: str, placement: hs.craft.Placement | None,
+            ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """The final names of each written name of the piece `use`, in the order of the copies:
+    of its parts, servos and shafts, and of its frames (a frame and a servo can have one
+    written name). With a craft, those of `Placement.written` (one source); with no craft,
+    those of the text pass (`Made.piece`, `Made.key`), in their order."""
+    if placement is not None:
+        written_finals = {key: list(final) for key, final in placement.written.items()}
+    else:
+        written_finals = {}
+        for made_names in (names.vessel, names.frames):
+            for name, made in made_names.items():
+                if made.piece == use:
+                    final = written_finals.setdefault(str(made.key[1]), [])
+                    if name not in final:
+                        final.append(name)
+    return ({key: final for key, final in written_finals.items() if final[0] in names.vessel},
+            {key: final for key, final in written_finals.items() if final[0] in names.frames})
 
 
 def _placement(text: hs.craft.Text, use: str,

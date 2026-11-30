@@ -24,7 +24,7 @@ from typing import Any
 import hydrosandbox as hs
 from hydrosandbox.craft.steps import Waiting
 from hydrosandbox_studio import pieces
-from hydrosandbox_studio.craft import WAITING_GATE, marked
+from hydrosandbox_studio.craft import WAITING_GATE, marked, piece_prefix
 from hydrosandbox_studio.messages import craft_message
 from hydrosandbox_studio.picture import Picture
 from hydrosandbox_studio.scene import reference_error, reference_message
@@ -145,7 +145,7 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
       did not end `done`.
     - The row of a load that waits for a kept cut: `error` with the message of the `load` job
       when it failed, or when it was done and the cut is still not kept; `missing` when it was
-      stopped. Mesh then has the note `NO_CUT_NOTE`.
+      stopped. Mesh (of the craft and of each piece) then has the note `NO_CUT_NOTE`.
     - Each row has the mark of its new state (`marked`). The gates of Mesh and all marks of
       the tree and of the trees of the pieces follow the rows (`with_checks`)."""
     out = copy.deepcopy(dict(craft))
@@ -184,7 +184,10 @@ def final_craft(craft: Mapping[str, Any], waiting: Sequence[Waiting],
     out["checks"] = marked(out["checks"])
     out["tree"] = with_checks(out["tree"], out["checks"])
     out["pieces"] = pieces.with_checks(out["pieces"], out["checks"])
-    mesh = find(out["tree"], "mesh")
-    if mesh is not None and mesh["note"] == NEEDS_NOTE:
-        mesh["note"] = NO_CUT_NOTE
+    # the Mesh of the craft and the Mesh of each piece say the same
+    for nodes, prefix in [(out["tree"], ""), *((piece["tree"], piece_prefix(piece["use"]))
+                                               for piece in out["pieces"])]:
+        mesh = find(nodes, f"{prefix}mesh")
+        if mesh is not None and mesh["note"] == NEEDS_NOTE:
+            mesh["note"] = NO_CUT_NOTE
     return out
