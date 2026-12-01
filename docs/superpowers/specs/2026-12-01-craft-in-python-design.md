@@ -507,10 +507,12 @@ history, the save and the question on a changed file are not built.
 
 ## 10. What is deleted
 
-- The YAML loader: `src/hydrosandbox/craft/` but what 6 and 7 name (the references and
-  distances, the steps, the cut of a solid, the read of an open-water curve, the reflection
-  rules), which move to modules with no YAML; its 392 tests; `hs build`, `hs stations`,
-  `hs schema`; the guide `docs/write-a-craft.md`, written again for a craft in Python.
+- The YAML loader: `src/hydrosandbox/craft/`, with its 392 tests; `hs build`, `hs stations`,
+  `hs schema`; the guide `docs/write-a-craft.md`, written again for a craft in Python. What
+  stays of it, on built objects: the distances to a reference, the named points, the
+  reflection rules (stage 0 moved them). The steps, the cut of a solid, the read of an
+  open-water curve and the upper-side rule had no caller without the loader: stage 0 deleted
+  them (ruling Z1) and stage 3 writes what it needs again from the code of commit 6f546ba.
 - `vessels/minipoc/define.py`, `make_tables.py`, the YAML and CSV files; `vessels/minipoc/minipoc.py`
   is the craft. The kitefoil the same.
 - `hs.Vessel`, the tuple classes of parts, `hs.Servo`, `hs.Shaft`, `MeshPlan`, `PartPlan`,
@@ -621,3 +623,76 @@ Risks:
 20. The place of a junction on the other part is its nearest corner, break or section
     station when one is within 5 % of the chord, else the nearest station line.
 21. Tables given by hand stay possible; the tests use them.
+
+## Results of stage 0 (2026-12-01)
+
+Stage 0 is done on the branch `craft-python`, commits a748f60 to e12ed36 (17 commits). Plan:
+`docs/superpowers/plans/2026-12-01-craft-python-stage0.md`. Records of the run (ledger, briefs,
+reports, reviews): `~/claude-scratch/2026-12-01/python-craft/stage0-sdd/`.
+
+### What exists
+
+- No `hydrosandbox.craft`. 121 files changed against `main`, 20 443 lines deleted, 1 303 added.
+- `hs.reference.distances(specs, mesh, ...)` (`reference/distances.py`): the measure of the
+  loader on built objects. It refuses a part name of `match` that the mesh does not have, a
+  group name that the reference does not have (with the nearest name), and two specs of one
+  name. It gives no note from a text.
+- `hs.export.points(vessel)` (`export/points.py`): `first` and `last` are the two ends of the
+  span (ruling Z3).
+- `hydrosandbox.definition.reflection`: `reflect`, `reflected_axis`.
+- The `hs` command has `new-reference`, `describe`, `check`, `mesh`, `project types`,
+  `cad solids`, `studio`. Each of the first five takes a project folder only.
+- Test crafts built in Python: `tests/built_crafts.py` (`two_masses`, `twin_elevators`,
+  `saved_minipoc`), `tests/minipoc_reference.py` (the references of the MiniPOC).
+- `ruamel.yaml` is no longer a dependency.
+
+### Tests
+
+- The whole core tier, one run, on ec2c46b: 2058 passed, 1 skipped, 171 deselected, 532 s,
+  under a 6 GB cap (2652 passed on `main`: the YAML tests are gone, less the new tests). After
+  the fix wave only the covering tests ran on e12ed36: 134 passed, and 14 of the Rhino export.
+- No tolerance and no expected number changed. The distances of the MiniPOC to its STEP file
+  on the saved MiniPOC stay inside each bound (95th percentile: front foil 2.629 mm, struts
+  1.033 and 0.433 mm, rudders 0.312 and 0.317 mm, elevators 0.115 mm).
+- Twelve general behaviours had their only test in a YAML test. The reviews found them and
+  each has a test again on a built craft: four of the distance measure (two references, the
+  default cap, the text of the nearest groups, a matched group with no triangle), the size
+  limit of a STEP file, an empty `match` list in one of two references, the cap in the key of
+  a kept distance, the loft of a pod, the pose of a parent frame on a point mass, the two
+  tests of `station_points`, the box of the hull, the pickle of an error.
+
+### Rulings of the run (Denis ruled on none)
+
+- Z1: the steps, the cut of a solid, the open-water read and the upper-side rule are deleted,
+  not moved (above).
+- Z2: `hs references`, `hs distance`, `hs pose`, `hs export rhino` are deleted until stage 4
+  (they took a YAML file only; a project folder holds no references).
+- Z3: `first` and `last` of a part are the ends of its span.
+- Z4: the test crafts are new typed crafts, not copies of the YAML crafts.
+- R1: `tests/minipoc_reference.py` copies the values of the YAML file as literals.
+- R2: one test of the distances has no band on a percentile (no flat part in the fixture).
+- R3: `two_masses` has a parent frame for each rake frame, so that the pose of a parent frame
+  on a point mass keeps its test.
+- R4: the general distance function checks the group names of `match`.
+- R5: `pixi run lint` has six import-order errors in `studio/server/`; `studio/` is off on
+  the branch until stage 5; the lint gate until then is `ruff check src tests scripts vessels
+  examples`.
+- R6, R7, R8: the lost tests above are written again in stage 0, also where the plan had
+  told to delete the YAML test; one fix wave after the final review.
+- R9: no second whole tier after the fix wave.
+
+### Carry-over
+
+- Stage 1: the lint gate of R5; a baseline of arrays of each typed craft at e12ed36 (lattice
+  nodes, loft points, `station_points`, `hs.export.points`, captive loads), with `two_masses`
+  and `twin_elevators`, before a reader changes; the two fixture files in `KEY_PATHS` of
+  `tests/oracle.py` if stored results use them.
+- Stage 2: `_plan` is written in two test files; `_source` of `project/typegen.py` has six
+  parameters for one caller.
+- Stage 3: the deleted code to write again is at 6f546ba (`craft/steps.py`, `craft/sources.py`
+  `cut_step` and `open_water`); the CAD axes map of the MiniPOC is typed in three test files.
+- Stage 4: the four commands of Z2, with the tests of `tests/test_cli.py` at 6f546ba as the
+  list of what they did; `hs check foo.yaml` says "project folder"; the docstrings of
+  `reference/distances.py` say `measure: true`.
+- Stage 5: the studio server and its six lint errors; the README studio section and two
+  studio scripts name YAML files.
