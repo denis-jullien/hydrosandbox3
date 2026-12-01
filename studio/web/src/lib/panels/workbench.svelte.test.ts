@@ -10,6 +10,7 @@ import type {
   CraftMessage,
   SceneMessage,
   SessionMessage,
+  TreeNode,
 } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Tabs } from "#lib/state/tabs.svelte.ts";
@@ -224,6 +225,77 @@ test("a text with an error and no piece keeps the tab with one line in its tree;
   tabs.active.selection.select(["front_foil"], "tree");
   flushSync();
   expect(foot()).not.toContain("no longer in the craft");
+});
+
+test("in a piece tab the card of a part shows the jobs of its copy as written (M5 of the final review)", () => {
+  const { session, tabs } = mounted();
+  session.receive(
+    {
+      type: "job",
+      t_s: 0,
+      id: 2,
+      name: "measure rudder_stbd and rudder_port against their source",
+      state: "running",
+      fraction: null,
+      message: null,
+      thing: "rudder_stbd",
+      things: ["rudder_stbd", "rudder_port"],
+    },
+    {},
+  );
+  const jobs = () =>
+    document.querySelector('[data-panel="selection"] [data-job="2"]')
+      ?.textContent ?? "";
+  tabs.active.selection.select(["rudder_stbd"], "tree");
+  flushSync();
+  expect(jobs()).toContain("measure rudder_stbd");
+  const aft = tabs.open("aft");
+  aft.selection.select(["piece.aft.rudder"], "tree");
+  flushSync();
+  expect(jobs()).toContain("measure rudder_stbd");
+  // a part of the piece with no job: none
+  aft.selection.select(["piece.aft.elevator"], "tree");
+  flushSync();
+  expect(jobs()).toBe("");
+});
+
+test("a piece tab of a craft that builds and whose mesh failed says that the view needs a mesh that is good, not a craft that builds (M9 of the final review)", () => {
+  const { session, tabs, send } = mounted();
+  session.receive(sceneMessage, {});
+  tabs.open("aft");
+  flushSync();
+  const failure: CraftMessage["errors"][number] = {
+    kind: "MeshError",
+    message: "a test failure of the mesh",
+    file: null,
+    line: null,
+    column: null,
+    path: [],
+    group: "mesh",
+  };
+  const meshFailed = (nodes: TreeNode[]): TreeNode[] =>
+    nodes.map((n) => ({
+      ...n,
+      ...(n.id === "mesh" ? { state: "error" as const, error: 0 } : {}),
+      children: meshFailed(n.children),
+    }));
+  send({
+    ...craft,
+    generation: 95,
+    errors: [failure],
+    tree: meshFailed(craft.tree),
+  });
+  expect(session.scene).toBe(null); // the server sends no scene for a mesh that failed
+  expect(tabs.active.use).toBe("aft");
+  expect(document.body.textContent).toContain(
+    "The view of a piece needs a mesh that is good.",
+  );
+  expect(document.body.textContent).not.toContain("needs a craft that builds");
+  // a craft that does not build: the words of the build
+  send({ ...craft, generation: 96, vessel: null, errors: [failure] });
+  expect(document.body.textContent).toContain(
+    "The view of a piece needs a craft that builds.",
+  );
 });
 
 test("the cards read the scene of the active tab at each change of tab: the pivot of a frame in body axes in the craft tab, in the axes of the piece in the piece tab; what a servo of the piece drives", async () => {

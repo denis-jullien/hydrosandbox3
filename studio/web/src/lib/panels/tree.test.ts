@@ -50,6 +50,7 @@ const node = (
   inside: null,
   group: null,
   gate: null,
+  error: null,
   children,
 });
 
@@ -131,6 +132,7 @@ test("the groups of a reference are rows below its row inside SOURCES after its 
     inside: null,
     group: null,
     gate: null,
+    error: null,
     children: [],
   });
   expect(ancestorsOf(after, "references/planform/front_foil_planform")).toEqual(

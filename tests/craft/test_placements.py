@@ -82,6 +82,22 @@ def test_the_placements_are_read_only(small):
         small.placements["aft"].frame = "rake_stbd"  # type: ignore[misc]
 
 
+def test_an_at_m_that_cannot_be_worked_out_stops_the_load_also_for_a_piece_with_only_values(
+        tmp_path):
+    # P15 (the loader): `Craft.placements` reads the `at_m` of each piece, so a piece with no
+    # part and no frame stops the load too, at the item of `at_m` that has the fault
+    top = piece_craft.write(tmp_path)
+    (tmp_path / "only.yaml").write_text("header:\n  format: 1\n\nvalues:\n  only_m: 0.3\n")
+    good = top.read_text() + "  only:\n    file: only.yaml\n    at_m: [0, 0, 0]\n"
+    top.write_text(good)
+    assert hs.craft.load(top).placements["only"].offset_m == (0.0, 0.0, 0.0)
+    top.write_text(good.replace("at_m: [0, 0, 0]", "at_m: [0, 1/0, 0]"))
+    with pytest.raises(hs.InvalidCraft) as raised:
+        hs.craft.load(top)
+    (error,) = raised.value.data["errors"]
+    assert (error["kind"], error["path"]) == ("Formula", ["use", "only", "at_m", 1])
+
+
 def test_a_mirrored_piece_with_no_frame_and_no_part_at_y_0_loads(small):
     # The side check (y > 0 with `mirror: true`) is for a piece with a point: a piece with a part
     # at y = 0 is still refused (tests/craft/test_place.py

@@ -25,10 +25,12 @@ test("the group of an error comes from the server: the record has the field", ()
   expect(mistake.craft.errors.every((e) => !("step" in e))).toBe(true);
 });
 
-test("the first error of a group gives its file and its offset", () => {
+test("the first error of a group is the error at the index of its node, with its file and its offset", () => {
   const { errors, tree } = mistake.craft;
   const files = mistake.session.files;
-  const found = firstErrorOf("parts", errors, tree, files);
+  const parts = findNode(tree, "parts")!;
+  expect(parts.error).toBe(0); // the server gives the index
+  const found = firstErrorOf(parts, errors, files);
   expect(found).not.toBe(null);
   expect(found!.error.kind).toBe("UnknownKey");
   expect(found!.file).toBe("mistake_key.yaml");
@@ -36,41 +38,53 @@ test("the first error of a group gives its file and its offset", () => {
   const text = textOf(mistake, "mistake_key.yaml");
   expect(text.slice(found!.offset!).startsWith("symetric: true")).toBe(true);
   // a group with no error
-  expect(firstErrorOf("values", errors, tree, files)).toBe(null);
-  // an error of no one group (a whole file) belongs to each group in error
-  const whole: CraftError[] = [{ ...errors[0], group: null }];
-  expect(firstErrorOf("parts", whole, tree, files)?.line).toBe(8);
-  const values = mapped(tree, (n) =>
-    n.id === "values"
-      ? { ...n, state: "error" as const, mark: "fault" as const }
-      : n,
-  );
-  expect(firstErrorOf("values", whole, values, files)?.line).toBe(8);
-  const click = faultOfNode(
-    findNode(values, "values")!,
-    values,
-    { ...mistake.craft, errors: whole, tree: values },
-    new Map(),
-    files,
-  );
-  expect(click?.line).toBe(8); // a click on any group with the fault finds it
-  // an error of its own group comes first
-  const both: CraftError[] = [...whole, { ...errors[0], line: 9 }];
-  expect(firstErrorOf("parts", both, tree, files)?.line).toBe(9);
-  // an error of another group is not the error of Parts
-  const other: CraftError[] = [{ ...errors[0], group: "values" }];
-  expect(firstErrorOf("parts", other, tree, files)).toBe(null);
+  const values = findNode(tree, "values")!;
+  expect(values.error).toBe(null);
+  expect(firstErrorOf(values, errors, files)).toBe(null);
   // a group whose mark is not a fault has no first error (the page reads the mark)
-  const good = mapped(tree, (n) =>
-    n.id === "parts" ? { ...n, mark: "checked" as const } : n,
-  );
-  expect(firstErrorOf("parts", errors, good, files)).toBe(null);
+  expect(firstErrorOf({ ...parts, mark: "checked" }, errors, files)).toBe(null);
+  // an index of no error: none
+  expect(firstErrorOf({ ...parts, error: 1 }, errors, files)).toBe(null);
   // an error in a file that the session does not have: no offset
   const away = [{ ...errors[0], file: "gone.yaml" }];
-  expect(firstErrorOf("parts", away, tree, files)).toMatchObject({
+  expect(firstErrorOf(parts, away, files)).toMatchObject({
     file: "gone.yaml",
     offset: null,
   });
+});
+
+test("a group of a piece tree gives the error that the server names on its node, and null (not another error) when it names none", () => {
+  // I1 of the final review: the ids of a piece tree have the prefix `piece/<use>/`, and the
+  // group of an error is an id of the craft tree; the node carries the index of its error
+  const { craft, session } = mistake;
+  const files = session.files;
+  const whole: CraftError = { ...craft.errors[0], path: [], group: null };
+  const rudder: CraftError = {
+    kind: "InvalidCraft",
+    message: "parts.rudder.kind: a test error",
+    file: "aft.yaml",
+    line: 26,
+    column: 5,
+    path: ["parts", "rudder", "kind"],
+    group: "parts",
+  };
+  const errors = [whole, rudder];
+  const aft = craft.pieces.find((p) => p.use === "aft")!;
+  const tree = mapped(aft.tree, (n) =>
+    n.id === "piece/aft/parts"
+      ? { ...n, state: "error" as const, mark: "fault" as const, error: 1 }
+      : n.id === "piece/aft/joints"
+        ? { ...n, mark: "fault" as const, error: null } // a fault of its rows
+        : n,
+  );
+  const at = (id: string) =>
+    faultOfNode(findNode(tree, id)!, { ...craft, errors }, new Map(), files);
+  const found = at("piece/aft/parts");
+  expect(found).toMatchObject({ file: "aft.yaml", line: 26 });
+  expect(found!.error).toBe(rudder);
+  expect(found!.offset).not.toBe(null); // aft.yaml is a file of the session
+  // a group whose fault is not an error of the text: none, not the error of the whole file
+  expect(at("piece/aft/joints")).toBe(null);
 });
 
 /** The references of the MiniPOC with `lifting_surfaces` failed to read. */
@@ -144,10 +158,10 @@ test("the fault of a node: a group with an error of the craft, else of a failed 
   const node = findNode(tree, "references")!;
   expect(node.icon).toBe("group");
   const at = (n: TreeNode, errors: CraftError[] = []) =>
-    faultOfNode(n, tree, { ...craft, errors }, references, session.files);
+    faultOfNode(n, { ...craft, errors }, references, session.files);
   // the group References: no error of the craft, so its failed reference
   expect(at(node)?.error.kind).toBe("ReferenceRead");
-  // an error of the craft of that step comes first
+  // an error of the craft of that step (the server gives the node its index) comes first
   const own: CraftError = {
     kind: "MissingFile",
     message: "no file",
@@ -157,7 +171,7 @@ test("the fault of a node: a group with an error of the craft, else of a failed 
     path: ["references", "lifting_surfaces", "file"],
     group: "references",
   };
-  expect(at(node, [own])?.error.kind).toBe("MissingFile");
+  expect(at({ ...node, error: 0 }, [own])?.error.kind).toBe("MissingFile");
   // the node of the failed reference (the server gives it the mark fault in the marks of its
   // reference message)
   const file: TreeNode = {

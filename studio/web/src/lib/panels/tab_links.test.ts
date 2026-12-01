@@ -111,6 +111,39 @@ test("toTop: the craft tab opens its text card at the line; a value selects its 
   expect(home.text.line).toEqual({ file: "cat.yaml", line: 12 });
 });
 
+test("goToSelected (F8, Show text): in a piece tab a value whose value in effect is in the top file goes to the craft tab at its line; a thing of the piece opens the text card of its tab (M8 of the final review)", async () => {
+  const { tabs, links, home } = made();
+  links.openPiece("front_strut");
+  const strut = tabs.active;
+  // the row of z_foil_m in the tree of the piece: its value in effect is in cat.yaml, line 12
+  strut.selection.selectGroup("values", "tree", "z_foil_m");
+  links.goToSelected();
+  await settled();
+  expect(tabs.active).toBe(home);
+  expect(home.text.open).toBe(true);
+  expect(home.text.line).toEqual({ file: "cat.yaml", line: 12 });
+  expect(home.selection.group).toBe("values");
+  expect(home.selection.inside).toBe("z_foil_m");
+  expect(strut.text.open).toBe(false);
+  // a thing of the piece (its place is in a file of the piece): the card of the piece tab
+  links.openPiece("aft");
+  const aft = tabs.active;
+  aft.selection.select(["piece.aft.rudder"], "tree");
+  const asked = aft.text.asked;
+  links.goToSelected();
+  expect(tabs.active).toBe(aft);
+  expect(aft.text.open).toBe(true);
+  expect(aft.text.asked).toBe(asked + 1);
+  // the craft tab: its own card, also for a value
+  tabs.go("craft");
+  home.text.close();
+  home.selection.selectGroup("values", "tree", "z_foil_m");
+  links.goToSelected();
+  expect(tabs.active).toBe(home);
+  expect(home.text.open).toBe(true);
+  expect(home.text.line).toBe(null);
+});
+
 test("the totals link selects Mass in the craft tab; pieceView is null for the craft tab and a piece that went", async () => {
   const { tabs, links, home } = made();
   expect(links.pieceView(null)).toBe(null);

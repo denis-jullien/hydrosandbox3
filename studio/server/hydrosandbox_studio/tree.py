@@ -3,9 +3,10 @@ order of the work (design 7 of the studio page redesign).
 
 Each node has `id`, `label`, `state`, `count`, `note`, `thing` and `children`, and the fields
 of the page: `icon` (`section`, `group`, or the kind of the row), `mark` (`checked`, `fault`,
-`busy`, `unchecked`, or None), and the key that the selection can hold: `thing`, `inside` (a
-key path inside the thing or the group), `group` and `gate`. The page makes no key and has no
-copy of these tables.
+`busy`, `unchecked`, or None), the key that the selection can hold: `thing`, `inside` (a
+key path inside the thing or the group), `group` and `gate`, and `error`: on a group in error,
+the index of its first error in the `errors` of the `craft` message (None on each other node).
+The page makes no key and has no copy of these tables.
 
 A group with no row is not in the tree, unless an error has that group. An error of no one
 group (a fault of a whole file) is in each group but Mesh, as step 1 put it in each text step.
@@ -205,11 +206,18 @@ def _tables(text: hs.craft.Text, description: Any) -> list[Path]:
 class Failed:
     """The errors of a tree: `groups`, the groups of the errors; `whole`, True for an error of
     no one group (a fault of a whole file: each group but Mesh is in error); `first`, the
-    message of the first error of each group (None for no one group)."""
+    first error of each group (None for no one group): its index in the `errors` of the
+    `craft` message and its message."""
 
     groups: set[str]
     whole: bool
-    first: dict[str | None, str | None]
+    first: dict[str | None, tuple[int, str | None]]
+
+    def of(self, group: str) -> tuple[int, str | None] | None:
+        """The first error of the group `group` in error: its own first error, else (not
+        Mesh) the first error of no one group. None for a group with no error."""
+        own = self.first.get(group)
+        return own if own is not None or group == "mesh" else self.first.get(None)
 
 
 def _failed(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.HsError | None,
@@ -217,28 +225,30 @@ def _failed(text: hs.craft.Text, craft: hs.craft.Craft | None, failure: hs.HsErr
     """The groups of the errors (`error_groups`) of the files `files` (None: all errors). An
     error of no one group (a fault of a whole file) puts each group but Mesh in error. `use`:
     an error under `use.<use>` of the top file (the placement of that piece) is of the group
-    `placement`."""
-    found: list[tuple[str | None, str | None]] = []
-    for entry, group, error in zip(entries(text, failure), error_groups(text, craft, failure),
-                                   errors(text, failure), strict=True):
+    `placement`. The index of an error is its index in all errors (`craft.errors`)."""
+    found: list[tuple[str | None, int, str | None]] = []
+    for k, (entry, group, error) in enumerate(zip(
+            entries(text, failure), error_groups(text, craft, failure), errors(text, failure),
+            strict=True)):
         path = list(entry.get("path") or [])
         if use is not None and path[:2] == ["use", use]:
-            found.append(("placement", error["message"]))
+            found.append(("placement", k, error["message"]))
         elif files is None or (entry.get("file") is not None
                                and Path(entry["file"]).resolve() in files):
-            found.append((group, error["message"]))
-    first: dict[str | None, str | None] = {}
-    for group, words in found:
-        first.setdefault(group, words)
-    return Failed({group for group, _ in found if group is not None}, None in first, first)
+            found.append((group, k, error["message"]))
+    first: dict[str | None, tuple[int, str | None]] = {}
+    for group, k, words in found:
+        first.setdefault(group, (k, words))
+    return Failed({group for group, _, _ in found if group is not None}, None in first, first)
 
 
 def _sections(sections: Sequence[tuple[str, str, tuple[str, ...]]],
               labelled: Sequence[tuple[str, str]], groups: dict[str, dict[str, Any]],
               failed: Failed, always: set[str]) -> list[dict[str, Any]]:
     """The section nodes `sections` with their groups (`labelled`: id and label). A group in
-    error (`failed`) has the state `error` and the message of its first error as its note
-    (not Mesh). A group with no row is not shown, unless it is in error or in `always`."""
+    error (`failed`) has the state `error`, the index of its first error (`Failed.of`) as
+    `error`, and the message of that error as its note (not Mesh). A group with no row is not
+    shown, unless it is in error or in `always`."""
     labels = dict(labelled)
     out = []
     for section, label, ids in sections:
@@ -246,14 +256,14 @@ def _sections(sections: Sequence[tuple[str, str, tuple[str, ...]]],
         for group in ids:
             each = groups[group]
             each.update(label=labels[group], icon="group", group=group)
-            error = group in failed.groups or (failed.whole and group != "mesh")
-            if error:
+            first = failed.of(group)
+            if first is not None:
                 each["state"] = "error"
+                # the page shows this error at a click on the group (the one rule)
+                each["error"] = first[0]
                 if group != "mesh" and each["note"] is None:
-                    # the note of a group in error: the message of its first error (the hover
-                    # of `fault`), else of the first error of no one group
-                    each["note"] = failed.first.get(group, failed.first.get(None))
-            if each["children"] or error or group in always:
+                    each["note"] = first[1]  # the hover of `fault`
+            if each["children"] or first is not None or group in always:
                 shown.append(each)
         out.append(node(f"s/{section}", label, icon="section", children=shown))
     return out
@@ -331,10 +341,11 @@ def node(id: str, label: str, state: str = "good", count: int | None = None,
          children: Iterable[dict[str, Any]] = (), *, icon: str = "group",
          mark: str | None = None, inside: str | None = None, group: str | None = None,
          gate: str | None = None) -> dict[str, Any]:
-    """A node of the tree."""
+    """A node of the tree. `error` is None: `_sections` gives a group in error the index of
+    its first error."""
     return {"id": id, "label": label, "state": state, "count": count, "note": note,
             "thing": thing, "icon": icon, "mark": mark, "inside": inside, "group": group,
-            "gate": gate, "children": list(children)}
+            "gate": gate, "error": None, "children": list(children)}
 
 
 def error_groups(text: hs.craft.Text, craft: hs.craft.Craft | None,

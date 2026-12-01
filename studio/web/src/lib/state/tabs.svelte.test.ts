@@ -270,6 +270,30 @@ test("a craft with an error of the text closes no tab and writes nothing; the ne
   });
 });
 
+test("a craft whose text is good but whose build or mesh failed closes no tab: only a craft with no error at all prunes the tabs (P16, P26)", () => {
+  const tabs = new Tabs();
+  tabs.take(crafts[1]);
+  tabs.open("aft");
+  // the text has no error; the error of the message is the failure of the build or the mesh
+  const failure = {
+    kind: "MeshError",
+    message: "a test failure of the mesh",
+    file: null,
+    line: null,
+    column: null,
+    path: [],
+    group: "mesh",
+  };
+  const failed: CraftMessage = {
+    ...crafts[1],
+    errors: [failure],
+    pieces: crafts[1].pieces.filter((p) => p.use !== "aft"),
+  };
+  expect(tabs.take(failed)).toEqual([]);
+  expect(tabs.list.map((tab) => tab.id)).toEqual(["craft", "piece:aft"]);
+  expect(tabs.gone).toEqual([]);
+});
+
 test("the list of open tabs and the active one come back with the same key; a stored piece that the craft does not have is dropped", () => {
   const first = new Tabs();
   first.remember(KEY);
@@ -310,7 +334,7 @@ test("another top file has its own list; the tabs of the last one stay in its ke
   tabs.remember(KEY);
   tabs.take(crafts[0]);
   tabs.open("aft");
-  expect(tabs.remember(other)).toEqual(["aft"]);
+  tabs.remember(other);
   expect(tabs.list.map((tab) => tab.id)).toEqual(["craft"]);
   expect(tabs.active.id).toBe("craft");
   expect(JSON.parse(localStorage.getItem(KEY)!).open).toEqual(["aft"]);

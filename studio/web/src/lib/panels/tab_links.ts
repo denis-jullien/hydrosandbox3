@@ -9,6 +9,7 @@ import { GROUP, type CraftMessage, type TreeNode } from "#lib/link/protocol.ts";
 import { CRAFT_TAB, type TabState, type Tabs } from "#lib/state/tabs.svelte.ts";
 import type { Fault } from "#lib/text/faults.ts";
 import {
+  awayOf,
   faultTabOf,
   pieceNamed,
   pieceOf,
@@ -110,6 +111,19 @@ export class TabLinks {
       }
       target.text.goToLine(file, line);
     });
+  }
+
+  /** F8 and `Show text`: open the text card of the active tab at the selection. In a piece tab
+   *  a selection whose place is not in the files of the piece (tabs.ts `awayOf`: a value whose
+   *  value in effect is in the top file) goes to the craft tab at that line (`toTop`), as a
+   *  click on its row in the table of the card. */
+  goToSelected(): void {
+    const active = this.#source.tabs().active;
+    const piece = pieceNamed(this.#source.craft(), active.use);
+    const away = piece === null ? null : awayOf(piece, active.selection);
+    if (piece !== null && away !== null)
+      this.toTop(away.file, away.line, away.value, piece.use);
+    else active.text.goToSelected();
   }
 
   /** Go to the craft tab and select its group Mass (the totals of the craft). */

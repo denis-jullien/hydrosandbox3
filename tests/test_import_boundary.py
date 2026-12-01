@@ -200,7 +200,7 @@ LAYERS = {
     "reference": 5,                     # reads a reference file; may import definition, mesh, cad and rhino
     "validation": 5,
     "describe": 6,
-    "craft": 6,                         # reads craft files; may import store, definition, mesh, cad, importers, reference
+    "craft": 6,                         # reads craft files; may import store, definition, mesh, cad, importers, reference, project, export
     "cli": 7,
     "": 8,                              # hydrosandbox/__init__.py: the public surface
 }

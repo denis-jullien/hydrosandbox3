@@ -26,7 +26,7 @@ import {
   type Drawn,
 } from "./ribbon.ts";
 import { subjectOf } from "./shell.ts";
-import { pieceCraft } from "./tabs.ts";
+import { finalOf, pieceCraft } from "./tabs.ts";
 import { tabOf } from "#lib/testing/drawn.ts";
 import { craftScene, sceneOfTab, type TabScene } from "#lib/view/tab_scene.ts";
 import { findNode, nodeOfSelection, targetOf, type Selected } from "./tree.ts";
@@ -528,8 +528,8 @@ test("each tool that the ribbon can show has an action", () => {
           for (const layers of [new Layers(), own])
             for (const tab of [
               CRAFT_TOOLS,
-              { inPiece: false, open: "aft" },
-              { inPiece: true, open: null },
+              { inPiece: false, open: "aft", final: null },
+              { inPiece: true, open: null, final: selected.things[0] ?? null },
             ])
               for (const tool of toolsOf(
                 selected,
@@ -564,7 +564,7 @@ test("each tool that the ribbon can show has an action", () => {
 });
 
 test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or a piece row of a piece; Show in craft and no Isolate in a piece tab", () => {
-  const open = { inPiece: false, open: "aft" };
+  const open = { inPiece: false, open: "aft", final: null };
   expect(shown(toolsFor(things("rudder_port")))).not.toContain(
     "Thing: open_in_tab",
   );
@@ -585,13 +585,17 @@ test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or 
   // piece (view/tab_scene.ts) and the id of the thing of the piece (aft of cat_mass). Show in
   // craft after Show text, no Isolate, no Open in tab; Fit and the layer switches of the part,
   // keyed by the id of the thing of the piece
-  const inPiece = { inPiece: true, open: "aft" };
   const { craft: massCraft, scene: massScene } = recordedScene("cat_mass");
   const tab = sceneOfTab(massScene, massCraft, "aft")!;
-  const aft = pieceCraft(
-    massCraft,
-    massCraft.pieces.find((p) => p.use === "aft")!,
-  );
+  const aftPiece = massCraft.pieces.find((p) => p.use === "aft")!;
+  const aft = pieceCraft(massCraft, aftPiece);
+  /** The tab as Workbench.svelte gives it for the selected thing `thing`. */
+  const inPieceOf = (thing: string | null) => ({
+    inPiece: true,
+    open: "aft",
+    final: thing === null ? null : finalOf(aftPiece, thing),
+  });
+  const inPiece = inPieceOf("piece.aft.rudder");
   const drawnAft: Drawn = {
     lattice: new Set(["piece.aft.rudder", "piece.aft.elevator"]),
     references: new Set(),
@@ -639,7 +643,7 @@ test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or 
         tab,
         new Layers(),
         drawnAft,
-        inPiece,
+        inPieceOf("piece.aft.frames.yaw"),
       ),
     ),
   ).toEqual(["Thing: show_text", "Thing: show_in_craft", "Thing: fit"]);
@@ -653,8 +657,34 @@ test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or 
     ),
   ).toEqual(["piece.aft.frames.yaw"]);
   expect(
-    shown(toolsOf(NOTHING, aft, tab, new Layers(), drawnAft, inPiece)),
+    shown(toolsOf(NOTHING, aft, tab, new Layers(), drawnAft, inPieceOf(null))),
   ).toEqual([]);
+});
+
+test("Show in craft is in the ribbon of a piece tab only when the selected thing has a copy in the craft (M7 of the final review)", () => {
+  const { craft: massCraft, scene: massScene } = recordedScene("cat_mass");
+  const strut = massCraft.pieces.find((p) => p.use === "front_strut")!;
+  const id = "piece.front_strut.top.values";
+  // the thing of the values of a piece in a craft whose top file has no `values` key: no
+  // copy in the craft (`in_craft` is empty)
+  const alone = {
+    ...strut,
+    things: { ...strut.things, [id]: { ...strut.things[id], in_craft: [] } },
+  };
+  const tab = sceneOfTab(massScene, massCraft, "front_strut")!;
+  const ids = (piece: typeof strut) =>
+    toolsOf(
+      things(id),
+      pieceCraft(massCraft, piece),
+      tab,
+      new Layers(),
+      DRAWN,
+      { inPiece: true, open: null, final: finalOf(piece, id) },
+    ).map((t) => t.id);
+  expect(finalOf(strut, id)).toBe("top.values");
+  expect(ids(strut)).toEqual(["show_text", "show_in_craft"]);
+  expect(finalOf(alone, id)).toBe(null);
+  expect(ids(alone)).toEqual(["show_text"]);
 });
 
 test("each tool id is one time in the list", () => {

@@ -15,7 +15,7 @@
 // The browser keeps the list of the open piece tabs and the active tab for each top file
 // (`PersistedState` of runed, key `studio.tabs.<folder>/<top>`): only the `use` names and the id
 // of the active tab, no camera and no selection. A tab whose piece the craft does not have
-// closes when the craft comes (`keepPieces`).
+// closes when a craft with no error comes (`take`, `keepPieces`).
 import { PersistedState } from "runed";
 import { untrack } from "svelte";
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
@@ -193,10 +193,12 @@ export class Tabs {
   }
 
   /** A new craft (null: none yet): close the tabs whose piece went (`keepPieces`), and in each
-   *  tab keep what the craft still has (`TabState.take`). Only a craft whose text has no error
-   *  closes a tab: a text with an error can have no piece (a YAML error in the top file), and
-   *  the tab of a piece that it has not keeps its state until the text is good again. The
-   *  result: the `use` names of the tabs that closed; they are also in `gone`. */
+   *  tab keep what the craft still has (`TabState.take`). Only a craft with no error at all
+   *  closes a tab: no error of the text, of the build or of the mesh (the message does not
+   *  tell a text error from a failure). A text with an error can have no piece (a YAML error
+   *  in the top file); the tab of a piece that the craft has not keeps its state until the
+   *  craft builds and its mesh is good. The result: the `use` names of the tabs that closed;
+   *  they are also in `gone`. */
   take(craft: CraftMessage | null): string[] {
     this.#craft = craft;
     const good = craft !== null && craft.errors.length === 0;
@@ -217,10 +219,10 @@ export class Tabs {
 
   /** Keep the list of the open tabs under `key` (`studio.tabs.<folder>/<top>`), and show the
    *  list that the browser kept for it. The same key again (a new session message of the same
-   *  top file) changes nothing. A new key: the piece tabs of the last key close (they stay in
-   *  its storage); the result gives their `use` names. */
-  remember(key: string): string[] {
-    if (key === this.#key) return [];
+   *  top file) changes nothing. A new key: the piece tabs of the last key close with no line
+   *  in the foot (they stay in its storage and come back with their craft). */
+  remember(key: string): void {
+    if (key === this.#key) return;
     this.#key = key;
     this.#store = null; // the close below does not write in the storage of the last key
     // the craft of the last key is not that of the new key: a kept tab of the new key waits
@@ -228,13 +230,11 @@ export class Tabs {
     this.#craft = null;
     // a kept view is a camera of the last craft: each tab gets the first view of the new one
     for (const tab of this.#list) tab.view = null;
-    const gone = this.#list.filter((tab) => tab.use !== null);
-    this.#drop(gone);
+    this.#drop(this.#list.filter((tab) => tab.use !== null));
     this.#store = storeOf(key);
     const stored = storedOf(this.#store?.current) ?? NOTHING_STORED;
     for (const use of stored.open) this.#add(use);
     this.go(stored.active);
-    return gone.map((tab) => tab.use!);
   }
 
   /** The tab of `use`: the one that is open, else a new one at the end. */
@@ -252,7 +252,8 @@ export class Tabs {
     const craft = this.#craft;
     if (craft === null) return tab.take(null, false);
     const source = sourceOf(tab, craft);
-    // the piece is not in this text (it has an error): the tab keeps its state for it
+    // the piece is not in this craft (it has an error, so `take` closed no tab): the tab keeps
+    // its state for it
     if (source === null && tab.use !== null) return;
     tab.take(source, craft.vessel !== null);
   }

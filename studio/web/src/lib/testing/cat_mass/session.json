@@ -704,6 +704,7 @@
      {
       "children": [],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -720,6 +721,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "placement",
         "icon": "group",
@@ -736,6 +738,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": "values",
           "icon": "value",
@@ -749,6 +752,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "group",
@@ -765,6 +769,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -778,6 +783,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "parts",
         "icon": "group",
@@ -794,6 +800,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "loft_volume_positive",
           "group": null,
           "icon": "gate",
@@ -808,6 +815,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "loft_min_thickness",
           "group": null,
           "icon": "gate",
@@ -822,6 +830,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "chordwise_min",
           "group": null,
           "icon": "gate",
@@ -836,6 +845,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "ring_aspect",
           "group": null,
           "icon": "gate",
@@ -850,6 +860,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "ring_min_width",
           "group": null,
           "icon": "gate",
@@ -864,6 +875,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "junction_clearance",
           "group": null,
           "icon": "gate",
@@ -878,6 +890,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "normals",
           "group": null,
           "icon": "gate",
@@ -892,6 +905,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "step_ratio",
           "group": null,
           "icon": "gate",
@@ -905,6 +919,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "mesh",
         "icon": "group",
@@ -918,6 +933,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -1141,6 +1157,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": "sources",
           "icon": "source",
@@ -1154,6 +1171,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "sources",
         "icon": "group",
@@ -1167,6 +1185,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -1183,6 +1202,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "placement",
         "icon": "group",
@@ -1199,6 +1219,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -1213,6 +1234,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "foil",
@@ -1226,6 +1248,7 @@
          }
         ],
         "count": 2,
+        "error": null,
         "gate": null,
         "group": "parts",
         "icon": "group",
@@ -1246,6 +1269,7 @@
              {
               "children": [],
               "count": null,
+              "error": null,
               "gate": null,
               "group": null,
               "icon": "joint",
@@ -1259,6 +1283,7 @@
              }
             ],
             "count": null,
+            "error": null,
             "gate": null,
             "group": null,
             "icon": "joint",
@@ -1272,6 +1297,7 @@
            }
           ],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "frame",
@@ -1285,6 +1311,7 @@
          }
         ],
         "count": 3,
+        "error": null,
         "gate": null,
         "group": "joints",
         "icon": "group",
@@ -1301,6 +1328,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "servo",
@@ -1315,6 +1343,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "servo",
@@ -1328,6 +1357,7 @@
          }
         ],
         "count": 2,
+        "error": null,
         "gate": null,
         "group": "servos",
         "icon": "group",
@@ -1344,6 +1374,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "point_mass",
@@ -1357,6 +1388,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "mass",
         "icon": "group",
@@ -1373,6 +1405,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "loft_volume_positive",
           "group": null,
           "icon": "gate",
@@ -1387,6 +1420,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "loft_min_thickness",
           "group": null,
           "icon": "gate",
@@ -1401,6 +1435,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "chordwise_min",
           "group": null,
           "icon": "gate",
@@ -1415,6 +1450,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "ring_aspect",
           "group": null,
           "icon": "gate",
@@ -1429,6 +1465,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "ring_min_width",
           "group": null,
           "icon": "gate",
@@ -1443,6 +1480,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "junction_clearance",
           "group": null,
           "icon": "gate",
@@ -1457,6 +1495,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "normals",
           "group": null,
           "icon": "gate",
@@ -1471,6 +1510,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "step_ratio",
           "group": null,
           "icon": "gate",
@@ -1484,6 +1524,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "mesh",
         "icon": "group",
@@ -1497,6 +1538,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -4667,6 +4709,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "reference",
@@ -4680,6 +4723,7 @@
        }
       ],
       "count": 1,
+      "error": null,
       "gate": null,
       "group": "references",
       "icon": "group",
@@ -4696,6 +4740,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "sources",
         "icon": "source",
@@ -4709,6 +4754,7 @@
        }
       ],
       "count": 1,
+      "error": null,
       "gate": null,
       "group": "sources",
       "icon": "group",
@@ -4722,6 +4768,7 @@
      }
     ],
     "count": null,
+    "error": null,
     "gate": null,
     "group": null,
     "icon": "section",
@@ -4740,6 +4787,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -4754,6 +4802,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -4768,6 +4817,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -4782,6 +4832,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -4796,6 +4847,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -4810,6 +4862,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -4824,6 +4877,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -4837,6 +4891,7 @@
        }
       ],
       "count": 7,
+      "error": null,
       "gate": null,
       "group": "values",
       "icon": "group",
@@ -4855,6 +4910,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "flap",
@@ -4869,6 +4925,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "flap",
@@ -4882,6 +4939,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "foil",
@@ -4898,6 +4956,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -4912,6 +4971,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -4925,6 +4985,7 @@
          }
         ],
         "count": 2,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "piece",
@@ -4941,6 +5002,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -4955,6 +5017,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "foil",
@@ -4969,6 +5032,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -4983,6 +5047,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "foil",
@@ -4996,6 +5061,7 @@
          }
         ],
         "count": 4,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "piece",
@@ -5009,6 +5075,7 @@
        }
       ],
       "count": 7,
+      "error": null,
       "gate": null,
       "group": "parts",
       "icon": "group",
@@ -5029,6 +5096,7 @@
            {
             "children": [],
             "count": null,
+            "error": null,
             "gate": null,
             "group": null,
             "icon": "joint",
@@ -5042,6 +5110,7 @@
            }
           ],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "joint",
@@ -5058,6 +5127,7 @@
            {
             "children": [],
             "count": null,
+            "error": null,
             "gate": null,
             "group": null,
             "icon": "joint",
@@ -5071,6 +5141,7 @@
            }
           ],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "joint",
@@ -5084,6 +5155,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "frame",
@@ -5097,6 +5169,7 @@
        }
       ],
       "count": 5,
+      "error": null,
       "gate": null,
       "group": "joints",
       "icon": "group",
@@ -5113,6 +5186,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -5127,6 +5201,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -5141,6 +5216,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -5155,6 +5231,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -5169,6 +5246,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -5183,6 +5261,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -5196,6 +5275,7 @@
        }
       ],
       "count": 6,
+      "error": null,
       "gate": null,
       "group": "servos",
       "icon": "group",
@@ -5212,6 +5292,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "body",
@@ -5226,6 +5307,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "point_mass",
@@ -5240,6 +5322,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "point_mass",
@@ -5253,6 +5336,7 @@
        }
       ],
       "count": 3,
+      "error": null,
       "gate": null,
       "group": "mass",
       "icon": "group",
@@ -5269,6 +5353,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "radar",
@@ -5282,6 +5367,7 @@
        }
       ],
       "count": 1,
+      "error": null,
       "gate": null,
       "group": "sensors",
       "icon": "group",
@@ -5298,6 +5384,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "loft_volume_positive",
         "group": null,
         "icon": "gate",
@@ -5312,6 +5399,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "loft_min_thickness",
         "group": null,
         "icon": "gate",
@@ -5326,6 +5414,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "chordwise_min",
         "group": null,
         "icon": "gate",
@@ -5340,6 +5429,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "ring_aspect",
         "group": null,
         "icon": "gate",
@@ -5354,6 +5444,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "ring_min_width",
         "group": null,
         "icon": "gate",
@@ -5368,6 +5459,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "junction_clearance",
         "group": null,
         "icon": "gate",
@@ -5382,6 +5474,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "normals",
         "group": null,
         "icon": "gate",
@@ -5396,6 +5489,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "step_ratio",
         "group": null,
         "icon": "gate",
@@ -5409,6 +5503,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": "mesh",
       "icon": "group",
@@ -5422,6 +5517,7 @@
      }
     ],
     "count": null,
+    "error": null,
     "gate": null,
     "group": null,
     "icon": "section",
@@ -7190,6 +7286,7 @@
      {
       "children": [],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -7206,6 +7303,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "placement",
         "icon": "group",
@@ -7222,6 +7320,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": "values",
           "icon": "value",
@@ -7235,6 +7334,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "group",
@@ -7251,6 +7351,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -7264,6 +7365,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "parts",
         "icon": "group",
@@ -7280,6 +7382,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "loft_volume_positive",
           "group": null,
           "icon": "gate",
@@ -7294,6 +7397,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "loft_min_thickness",
           "group": null,
           "icon": "gate",
@@ -7308,6 +7412,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "chordwise_min",
           "group": null,
           "icon": "gate",
@@ -7322,6 +7427,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "ring_aspect",
           "group": null,
           "icon": "gate",
@@ -7336,6 +7442,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "ring_min_width",
           "group": null,
           "icon": "gate",
@@ -7350,6 +7457,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "junction_clearance",
           "group": null,
           "icon": "gate",
@@ -7364,6 +7472,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "normals",
           "group": null,
           "icon": "gate",
@@ -7378,6 +7487,7 @@
          {
           "children": [],
           "count": 1,
+          "error": null,
           "gate": "step_ratio",
           "group": null,
           "icon": "gate",
@@ -7391,6 +7501,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "mesh",
         "icon": "group",
@@ -7404,6 +7515,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -7627,6 +7739,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": "sources",
           "icon": "source",
@@ -7640,6 +7753,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "sources",
         "icon": "group",
@@ -7653,6 +7767,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -7669,6 +7784,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "placement",
         "icon": "group",
@@ -7685,6 +7801,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -7699,6 +7816,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "foil",
@@ -7712,6 +7830,7 @@
          }
         ],
         "count": 2,
+        "error": null,
         "gate": null,
         "group": "parts",
         "icon": "group",
@@ -7732,6 +7851,7 @@
              {
               "children": [],
               "count": null,
+              "error": null,
               "gate": null,
               "group": null,
               "icon": "joint",
@@ -7745,6 +7865,7 @@
              }
             ],
             "count": null,
+            "error": null,
             "gate": null,
             "group": null,
             "icon": "joint",
@@ -7758,6 +7879,7 @@
            }
           ],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "frame",
@@ -7771,6 +7893,7 @@
          }
         ],
         "count": 3,
+        "error": null,
         "gate": null,
         "group": "joints",
         "icon": "group",
@@ -7787,6 +7910,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "servo",
@@ -7801,6 +7925,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "servo",
@@ -7814,6 +7939,7 @@
          }
         ],
         "count": 2,
+        "error": null,
         "gate": null,
         "group": "servos",
         "icon": "group",
@@ -7830,6 +7956,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "point_mass",
@@ -7843,6 +7970,7 @@
          }
         ],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": "mass",
         "icon": "group",
@@ -7859,6 +7987,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "loft_volume_positive",
           "group": null,
           "icon": "gate",
@@ -7873,6 +8002,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "loft_min_thickness",
           "group": null,
           "icon": "gate",
@@ -7887,6 +8017,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "chordwise_min",
           "group": null,
           "icon": "gate",
@@ -7901,6 +8032,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "ring_aspect",
           "group": null,
           "icon": "gate",
@@ -7915,6 +8047,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "ring_min_width",
           "group": null,
           "icon": "gate",
@@ -7929,6 +8062,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "junction_clearance",
           "group": null,
           "icon": "gate",
@@ -7943,6 +8077,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "normals",
           "group": null,
           "icon": "gate",
@@ -7957,6 +8092,7 @@
          {
           "children": [],
           "count": 2,
+          "error": null,
           "gate": "step_ratio",
           "group": null,
           "icon": "gate",
@@ -7970,6 +8106,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "mesh",
         "icon": "group",
@@ -7983,6 +8120,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": null,
       "icon": "section",
@@ -11153,6 +11291,7 @@
        {
         "children": [],
         "count": 1,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "reference",
@@ -11166,6 +11305,7 @@
        }
       ],
       "count": 1,
+      "error": null,
       "gate": null,
       "group": "references",
       "icon": "group",
@@ -11182,6 +11322,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "sources",
         "icon": "source",
@@ -11195,6 +11336,7 @@
        }
       ],
       "count": 1,
+      "error": null,
       "gate": null,
       "group": "sources",
       "icon": "group",
@@ -11208,6 +11350,7 @@
      }
     ],
     "count": null,
+    "error": null,
     "gate": null,
     "group": null,
     "icon": "section",
@@ -11226,6 +11369,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -11240,6 +11384,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -11254,6 +11399,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -11268,6 +11414,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -11282,6 +11429,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -11296,6 +11444,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -11310,6 +11459,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": "values",
         "icon": "value",
@@ -11323,6 +11473,7 @@
        }
       ],
       "count": 7,
+      "error": null,
       "gate": null,
       "group": "values",
       "icon": "group",
@@ -11341,6 +11492,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "flap",
@@ -11355,6 +11507,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "flap",
@@ -11368,6 +11521,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "foil",
@@ -11384,6 +11538,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -11398,6 +11553,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -11411,6 +11567,7 @@
          }
         ],
         "count": 2,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "piece",
@@ -11427,6 +11584,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -11441,6 +11599,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "foil",
@@ -11455,6 +11614,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "strut",
@@ -11469,6 +11629,7 @@
          {
           "children": [],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "foil",
@@ -11482,6 +11643,7 @@
          }
         ],
         "count": 4,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "piece",
@@ -11495,6 +11657,7 @@
        }
       ],
       "count": 7,
+      "error": null,
       "gate": null,
       "group": "parts",
       "icon": "group",
@@ -11515,6 +11678,7 @@
            {
             "children": [],
             "count": null,
+            "error": null,
             "gate": null,
             "group": null,
             "icon": "joint",
@@ -11528,6 +11692,7 @@
            }
           ],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "joint",
@@ -11544,6 +11709,7 @@
            {
             "children": [],
             "count": null,
+            "error": null,
             "gate": null,
             "group": null,
             "icon": "joint",
@@ -11557,6 +11723,7 @@
            }
           ],
           "count": null,
+          "error": null,
           "gate": null,
           "group": null,
           "icon": "joint",
@@ -11570,6 +11737,7 @@
          }
         ],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "frame",
@@ -11583,6 +11751,7 @@
        }
       ],
       "count": 5,
+      "error": null,
       "gate": null,
       "group": "joints",
       "icon": "group",
@@ -11599,6 +11768,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -11613,6 +11783,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -11627,6 +11798,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -11641,6 +11813,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -11655,6 +11828,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -11669,6 +11843,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "servo",
@@ -11682,6 +11857,7 @@
        }
       ],
       "count": 6,
+      "error": null,
       "gate": null,
       "group": "servos",
       "icon": "group",
@@ -11698,6 +11874,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "body",
@@ -11712,6 +11889,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "point_mass",
@@ -11726,6 +11904,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "point_mass",
@@ -11739,6 +11918,7 @@
        }
       ],
       "count": 3,
+      "error": null,
       "gate": null,
       "group": "mass",
       "icon": "group",
@@ -11755,6 +11935,7 @@
        {
         "children": [],
         "count": null,
+        "error": null,
         "gate": null,
         "group": null,
         "icon": "radar",
@@ -11768,6 +11949,7 @@
        }
       ],
       "count": 1,
+      "error": null,
       "gate": null,
       "group": "sensors",
       "icon": "group",
@@ -11784,6 +11966,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "loft_volume_positive",
         "group": null,
         "icon": "gate",
@@ -11798,6 +11981,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "loft_min_thickness",
         "group": null,
         "icon": "gate",
@@ -11812,6 +11996,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "chordwise_min",
         "group": null,
         "icon": "gate",
@@ -11826,6 +12011,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "ring_aspect",
         "group": null,
         "icon": "gate",
@@ -11840,6 +12026,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "ring_min_width",
         "group": null,
         "icon": "gate",
@@ -11854,6 +12041,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "junction_clearance",
         "group": null,
         "icon": "gate",
@@ -11868,6 +12056,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "normals",
         "group": null,
         "icon": "gate",
@@ -11882,6 +12071,7 @@
        {
         "children": [],
         "count": 7,
+        "error": null,
         "gate": "step_ratio",
         "group": null,
         "icon": "gate",
@@ -11895,6 +12085,7 @@
        }
       ],
       "count": null,
+      "error": null,
       "gate": null,
       "group": "mesh",
       "icon": "group",
@@ -11908,6 +12099,7 @@
      }
     ],
     "count": null,
+    "error": null,
     "gate": null,
     "group": null,
     "icon": "section",

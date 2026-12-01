@@ -180,6 +180,7 @@ test("a row with a label of 80 characters has a hover text with the full label",
       inside: null,
       group: null,
       gate: null,
+      error: null,
       children: [],
     };
     const tree = message.tree.map((section) => ({
@@ -491,6 +492,7 @@ function withLongNames() {
       inside: null,
       group: null,
       gate: null,
+      error: null,
     };
     const piece = {
       ...node,

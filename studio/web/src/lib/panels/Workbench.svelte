@@ -19,8 +19,8 @@
   // the craft tab (a copy of a thing, a line of the top file, the totals of the craft) go to the
   // craft tab and act there (tab_links.ts). The scene of the active tab comes from the page
   // (`scene`, view/tab_scene.ts): the ribbon and the panel card read it. A piece tab with no
-  // scene (the craft does not build, or the text has not its piece) has a line in the view:
-  // `pieceViewWords`.
+  // scene (the craft does not build, the text has not its piece, or the mesh failed) has a line
+  // in the view: `pieceViewLine`.
   import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
   import { watchActs, type Tabs } from "#lib/state/tabs.svelte.ts";
@@ -69,7 +69,7 @@
     pieceCraft,
     pieceNamed,
     pieceOf,
-    pieceViewWords,
+    pieceViewLine,
     samePaths,
     tabDomId,
     WORK_AREA,
@@ -253,17 +253,24 @@
   const openable = $derived(
     tab.use === null ? pieceOf(craft, tab.selection, pieceRow) : null,
   );
+  /** In a piece tab, the thing of the craft that `Show in craft` selects: the copy as written
+   *  of the first selected thing; null when it has none (no `Show in craft`). */
+  const final = $derived.by(() => {
+    const first = tab.selection.things[0];
+    return piece === null || first === undefined ? null : finalOf(piece, first);
+  });
   const tools = $derived(
     toolsOf(tab.selection, shown, scene, tab.layers, drawn, {
       inPiece: tab.use !== null,
       open: openable,
+      final,
     }),
   );
   const actions = $derived(
     actionsOf({
       layers: tab.layers,
       things: () => tab.selection.things,
-      showText: () => tab.text.goToSelected(),
+      showText: () => links.goToSelected(),
       fit: () => {
         const { selection, layers } = tab;
         onfitthings(fitTargets(selection, shown, scene, layers, drawn));
@@ -272,9 +279,6 @@
         if (openable !== null) links.openPiece(openable);
       },
       showInCraft: () => {
-        const first = tab.selection.things[0];
-        const final =
-          piece === null || first === undefined ? null : finalOf(piece, first);
         if (final !== null) links.showInCraft(final);
       },
     }),
@@ -377,6 +381,12 @@
   // the page reads it at a click on the view: a click outside a popover only closes it
   $effect(() => void (popoverOpen = layersOpen || stateOpen || piecesOpen));
 
+  /** Open the text card at the selection (the key F8 of the page; tab_links.ts
+   *  `goToSelected`: in a piece tab a value of the top file goes to the craft tab). */
+  export function showSelected(): void {
+    links.goToSelected();
+  }
+
   /** A click on the row `id` of the tree: select what the row holds (a gate, a thing with
    *  the place inside it, a group with the place inside it). A section and a piece select
    *  nothing. A group or a reference with a fault of the text or of its read also shows that
@@ -389,13 +399,7 @@
     const target = targetOf(node);
     if (target !== null) selection.selectTarget(target, "tree");
     tab.clickedActs = selection.acts;
-    const fault = faultOfNode(
-      node,
-      tree,
-      shown,
-      session.references,
-      session.files,
-    );
+    const fault = faultOfNode(node, shown, session.references, session.files);
     if (fault !== null) links.faultTo(fault, true);
   }
 
@@ -550,7 +554,7 @@
           {groupState}
           piece={pieceView}
           onrow={pickCrumb}
-          ontext={() => tab.text.goToSelected()}
+          ontext={() => links.goToSelected()}
           onclose={() => tab.selection.clear()}
           bind:width={() => panelDrawn, (w) => (panelWidth = w)}
         />
@@ -568,7 +572,7 @@
         bind:layersOpen
       />
       {#if tab.use !== null && scene === null}
-        <p class="view-line" role="status">{pieceViewWords}</p>
+        <p class="view-line" role="status">{pieceViewLine(craft)}</p>
       {/if}
     </div>
 

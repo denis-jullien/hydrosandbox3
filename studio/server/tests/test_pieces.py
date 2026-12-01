@@ -405,6 +405,63 @@ def test_an_error_of_the_use_entry_marks_the_placement_of_its_piece():
         "state"] == "good"
 
 
+def test_a_group_in_error_gives_the_index_of_its_first_error_in_the_craft_and_in_each_piece():
+    # I1 of the final review (ruling P25): the page reads the error of a group from its node
+    aft_file, strut_file = GUIDE / "aft.yaml", GUIDE / "front_strut.yaml"
+    texts = {CAT: CAT.read_text().replace("    file: aft.yaml\n",
+                                          "    file: aft.yaml\n    colour: red\n"),
+             aft_file: aft_file.read_text().replace("    kind: strut\n",
+                                                    "    kind: strut\n    colour: blue\n"),
+             strut_file: strut_file.read_text() + "colour: green\n"}
+    text = hs.craft.read(CAT, texts)
+    message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
+    errors = message["errors"]
+
+    def index(test):
+        (found,) = [k for k, error in enumerate(errors) if test(error)]
+        return found
+
+    use = index(lambda error: error["path"][:2] == ["use", "aft"])
+    parts = index(lambda error: error["file"] == "aft.yaml")
+    strut = index(lambda error: error["file"] == "front_strut.yaml")
+    aft = piece(message, "aft")["tree"]
+    assert at(aft, "piece/aft/placement")["error"] == use
+    assert at(aft, "piece/aft/parts")["error"] == parts
+    # no group of aft has the error of the whole file of front_strut
+    assert at(aft, "piece/aft/joints")["error"] is None
+    assert at(aft, "piece/aft/parts/rudder")["error"] is None  # a group only
+    assert at(aft, "piece/aft/mesh")["error"] is None
+    # a fault of the whole file of front_strut: each group of its tree but Mesh has it
+    assert errors[strut]["group"] is None
+    assert strut != 0  # an index in `craft.errors`, not in the errors of the piece
+    front = piece(message, "front_strut")["tree"]
+    for group in ("placement", "parts", "servos"):
+        assert at(front, f"piece/front_strut/{group}")["error"] == strut, group
+    assert at(front, "piece/front_strut/mesh")["error"] is None
+    # the tree of the craft: the first error of each group
+    assert at(message["tree"], "parts")["error"] == min(use, parts)
+    assert at(message["tree"], "mesh")["error"] is None
+
+
+def test_an_error_of_no_one_group_gives_its_index_to_each_group_but_mesh_after_their_own():
+    texts = {GUIDE / "aft.yaml": (GUIDE / "aft.yaml").read_text() + "\n  : [\n"}
+    text = hs.craft.read(CAT, texts)
+    message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
+    groups = [error["group"] for error in message["errors"]]
+    whole, own = groups.index(None), groups.index("references")
+    assert whole < own
+    tree = message["tree"]
+    assert at(tree, "references")["error"] == own
+    assert at(tree, "parts")["error"] == whole
+    assert at(tree, "values")["error"] == whole
+    assert at(tree, "mesh")["error"] is None
+    # the record mistake_key: the one error is of Parts
+    mistake = hs.craft.read(MISTAKE_KEY)
+    tree = craft_message(1, mistake, None, None, old=False,
+                         names=text_names(MISTAKE_KEY, {}))["tree"]
+    assert (at(tree, "parts")["error"], at(tree, "values")["error"]) == (0, None)
+
+
 def test_after_a_failed_load_the_mesh_of_a_piece_says_what_the_mesh_of_the_craft_says():
     needs = hs.NeedsKept("a test needs a kept cut", data={"kind": "step_cut"})
     message = craft_message(1, hs.craft.read(CAT), None, None, old=False,

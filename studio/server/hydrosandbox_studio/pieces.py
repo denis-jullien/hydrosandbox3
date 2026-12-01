@@ -18,8 +18,8 @@ Each piece has `use`, `file`, `files`, `placement`, `tree`, `things` and `marks`
   `in_craft` (the ids of the things of the craft, in the same order). The thing of the values
   `piece.<use>.top.values` has `keys`: a row for each value of the piece (`piece_values`) with
   `key`, `text`, `origin`, `result`, `file`, `line` and `replaces`; its `file` is the piece
-  file when the piece writes a `values` key, else None; `names` is empty and `in_craft` is
-  `["top.values"]`.
+  file when the piece writes a `values` key, else None; `names` is empty; `in_craft` is
+  `["top.values"]` when the top file has a `values` thing (`top_keys`), else `[]`.
 - `marks`: for each node where another copy has a worse mark than the copy as written:
   `{mark, worse}` (`with_checks`). The mark of the copy as written is on the node.
 

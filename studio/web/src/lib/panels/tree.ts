@@ -94,6 +94,7 @@ export function withReferenceGroups(
         inside: null,
         group: null,
         gate: null,
+        error: null,
         children: [],
       }));
       return { ...file, thing, children: groups };

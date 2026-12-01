@@ -33,7 +33,7 @@
   import CheckRows from "./CheckRows.svelte";
   import { ledgerOf, massRows, thingTotals } from "./mass.ts";
   import PanelPlacement from "./PanelPlacement.svelte";
-  import { copiesOf, worseOf, type PieceView } from "./tabs.ts";
+  import { copiesOf, finalOf, worseOf, type PieceView } from "./tabs.ts";
   import PanelMass from "./PanelMass.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
@@ -143,8 +143,15 @@
   const labelOf = (thing: string) =>
     firstNode(tree, (n) => n.thing === thing && n.inside === null)?.label ??
     displayName(thing);
+  /** The thing of the craft that the jobs of this thing name: the thing itself, or in a piece
+   *  tab its copy as written (a job names the things of the craft). */
+  const jobThing = $derived(
+    name === null || piece === null ? name : finalOf(piece.piece, name),
+  );
   const thingJobs = $derived(
-    name === null ? [] : jobs.filter((job) => job.things.includes(name)),
+    jobThing === null
+      ? []
+      : jobs.filter((job) => job.things.includes(jobThing)),
   );
 
   /** The act of the part link of a gate row: select the row of its part in the tree. Null

@@ -90,6 +90,9 @@ export type TreeNode = {
   group: string | null;
   /** The name of the gate of a gate row below Mesh. */
   gate: string | null;
+  /** On a group in error: the index of its first error in `CraftMessage.errors` (a click on
+   *  the group shows it). Null on each other node. */
+  error: number | null;
   children: TreeNode[];
 };
 
@@ -150,7 +153,8 @@ export type PieceThing = Omit<Thing, "keys" | "kind"> & {
 /** The thing of the values of a piece, `piece.<use>.top.values` (the thing of the node of its
  *  group Values): a row in `keys` for each value that the piece writes or reads. `file`: the
  *  piece file when the piece writes a `values` key, else null. `key` is `["values"]`;
- *  `written` and `in_piece` are null; `names` is empty; `in_craft` is `["top.values"]`. */
+ *  `written` and `in_piece` are null; `names` is empty; `in_craft` is `["top.values"]` when
+ *  the craft has the thing of the values of the top file, else empty. */
 export type PieceValuesThing = Omit<Thing, "keys" | "kind" | "file"> & {
   kind: "values";
   file: string | null;

@@ -7,7 +7,7 @@
 // button; one tab for a craft with no stored tab and for a craft with no piece; the header at
 // 1280 px with three tabs.
 import { expect, test, type Page } from "@playwright/test";
-import type { CraftMessage } from "../src/lib/link/protocol.ts";
+import type { CraftMessage, TreeNode } from "../src/lib/link/protocol.ts";
 import { recordedCraft } from "../src/lib/testing/crafts.ts";
 import { recorded, type Recorded } from "../src/lib/testing/record.ts";
 import { framesOf, replay, viewOf } from "./replay.ts";
@@ -666,6 +666,63 @@ test("the view of the tab aft draws the copy as written alone, in the axes of th
   await tab(page, "cat_mass").click();
   await page.waitForTimeout(300);
   expect(await viewOf(page)).toEqual(craftView);
+});
+
+test("a click on a group of a piece tab with an error of the text opens the text card of the tab at the line of that error (I1 of the final review)", async ({
+  page,
+}) => {
+  // mistake_key with one more error, in aft.yaml (the second error): the server gives the
+  // group Parts of the piece aft the state error, the mark fault and the index 1 of its error
+  const mistake = recordedCraft("mistake_key");
+  const rudder = {
+    kind: "InvalidCraft",
+    message: "parts.rudder.kind: a test error",
+    file: "aft.yaml",
+    line: 26,
+    column: 5,
+    path: ["parts", "rudder", "kind"],
+    group: "parts",
+  };
+  const mark = (nodes: TreeNode[]): TreeNode[] =>
+    nodes.map((n) => ({
+      ...n,
+      ...(n.id === "piece/aft/parts"
+        ? { state: "error" as const, mark: "fault" as const, error: 1 }
+        : {}),
+      children: mark(n.children),
+    }));
+  const craft: CraftMessage = {
+    ...mistake.craft,
+    errors: [...mistake.craft.errors, rudder],
+    pieces: mistake.craft.pieces.map((p) =>
+      p.use === "aft" ? { ...p, tree: mark(p.tree) } : p,
+    ),
+  };
+  const { open, send } = await replay(page, [
+    { message: mistake.session, frames: [] },
+    { message: craft, frames: [] },
+  ]);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, 2);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio?.crafts))
+    .toBe(1);
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
+  const text = page.locator('[data-panel="text"]');
+  await expect(text).toHaveCount(0); // the text card of the new tab is closed
+  await row(page, "Parts").click();
+  await expect(text.getByRole("tab", { selected: true })).toHaveText(
+    "aft.yaml",
+  );
+  await expect(text.locator(".cm-error-line")).toHaveText(/^\s*kind: strut/);
+  await expect(text.locator(".text-fault")).toContainText(
+    "InvalidCraft: parts.rudder.kind: a test error",
+  );
+  // the tab stays: the error is in a file of the piece
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
 });
 
 test("a craft that does not build (mistake_key): a piece tab has its tree from the text and the line of the view, and the view draws no part (Review Focus 2)", async ({

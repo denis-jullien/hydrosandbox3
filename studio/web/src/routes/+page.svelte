@@ -113,6 +113,8 @@
   const pointed = new Pointed();
   const times = new OpenTimes();
   let canvas: HTMLCanvasElement;
+  /** The cards of the page: F8 opens the text card through it (`showSelected`). */
+  let workbench = $state.raw<ReturnType<typeof Workbench> | null>(null);
   let drawing = $state.raw<Drawing | null>(null);
   /** The view state of the stage, for the bar. */
   let view = $state.raw<ViewState>(START_VIEW);
@@ -434,7 +436,8 @@
   }
 
   /** The key F8 and the switch of the ribbon: close the text card when it shows whole; else
-   *  open it at the line of the selected thing (a small card and hidden cards show again). */
+   *  open it at the line of the selected thing (a small card and hidden cards show again; in a
+   *  piece tab a value of the top file goes to the craft tab: Workbench `showSelected`). */
   function toggleText(): void {
     const focus = tabs.active.text;
     if (focus.open && !focus.small && cardsShown) {
@@ -442,7 +445,7 @@
       return;
     }
     cardsShown = true;
-    focus.goToSelected();
+    workbench?.showSelected();
   }
 
   /** The key F9 and the tool `Hide the cards` of Quick find. */
@@ -464,6 +467,7 @@
 <MarkLabels labels={markLabels} {covered} />
 
 <Workbench
+  bind:this={workbench}
   {session}
   {tabs}
   {scene}

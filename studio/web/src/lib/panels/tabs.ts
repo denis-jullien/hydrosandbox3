@@ -5,14 +5,16 @@
 // no id and no name. The functions are pure; Workbench.svelte and TabStrip.svelte show their
 // result. The state of each tab is in state/tabs.svelte.ts.
 import { markWord } from "#lib/blocks/marks.ts";
-import type {
-  Check,
-  CraftMessage,
-  Mark,
-  Piece,
-  SessionFile,
-  Thing,
-  TreeNode,
+import { meshFailed } from "#lib/link/session.svelte.ts";
+import {
+  GROUP,
+  type Check,
+  type CraftMessage,
+  type Mark,
+  type Piece,
+  type SessionFile,
+  type Thing,
+  type TreeNode,
 } from "#lib/link/protocol.ts";
 import { firstNode, type Selected } from "./tree.ts";
 
@@ -187,6 +189,28 @@ export function filesOfPiece(
   );
 }
 
+/** A place of the top file that the selection of a piece tab names: the file, the line and the
+ *  name of the value. */
+export type Away = { file: string; line: number; value: string };
+
+/** The place of the selection of a piece tab when it is not in a file of `piece`: the row of a
+ *  value of the piece (the group Values with that value inside) whose value in effect is in
+ *  another file (the top file, `PieceValue.file`). Null for each other selection. */
+export function awayOf(
+  piece: Piece,
+  selection: Pick<Selected, "group" | "inside">,
+): Away | null {
+  if (selection.group !== GROUP.values || selection.inside === null)
+    return null;
+  for (const thing of Object.values(piece.things)) {
+    if (thing.kind !== "values") continue;
+    const row = thing.keys.find((each) => each.key === selection.inside);
+    if (row !== undefined && !piece.files.includes(row.file))
+      return { file: row.file, line: row.line, value: row.key };
+  }
+  return null;
+}
+
 /** The `use` of the tab that shows a fault of the text in `file`: the active piece tab
  *  (`active`) when the file is a file of its piece, else null (the craft tab). */
 export function faultTabOf(
@@ -220,14 +244,25 @@ export const faultWords = "The text has an error: see the craft tab.";
 export const goneWords = (use: string): string =>
   `the piece '${use}' is no longer in the craft`;
 
-/** The line of the tree of a piece tab whose piece the text has not now (a text with an
- *  error: the tab stays until a text with no error). */
+/** The line of the tree of a piece tab whose piece the craft has not now (a craft with an
+ *  error: the tab stays until a craft with no error of the text, the build or the mesh). */
 export const absentWords = (use: string): string =>
   `The piece '${use}' is not in the craft now.`;
 
-/** The line of the view of a piece tab with no scene: the craft does not build, or the text
- *  has not its piece (design 6.2). */
+/** The line of the view of a piece tab with no scene (design 6.2): the craft does not build,
+ *  or the text has not its piece. */
 export const pieceViewWords = "The view of a piece needs a craft that builds.";
+
+/** The line of the view of a piece tab with no scene when the craft builds and its mesh
+ *  failed (the server sends no scene then). */
+export const pieceMeshWords = "The view of a piece needs a mesh that is good.";
+
+/** The line of the view of a piece tab with no scene, for the craft `craft`. */
+export function pieceViewLine(craft: CraftMessage | null): string {
+  return craft !== null && craft.vessel !== null && meshFailed(craft)
+    ? pieceMeshWords
+    : pieceViewWords;
+}
 
 /** The words of the foot line of a piece tab, beside the place in the text. */
 export const asWrittenWords = (use: string): string =>

@@ -205,17 +205,27 @@ function isIsolated(things: readonly string[], layers: Layers): boolean {
   return things.every((thing) => isolated.includes(thing));
 }
 
-/** What the tab gives the ribbon: `inPiece`, true in a piece tab (`Show in craft`, no
- *  `Isolate`); `open`, in the craft tab the `use` of the piece that the selection can open
- *  in a tab (tabs.ts `pieceOf`), else null. */
-export type TabTools = { inPiece: boolean; open: string | null };
+/** What the tab gives the ribbon: `inPiece`, true in a piece tab (no `Isolate`); `open`, in
+ *  the craft tab the `use` of the piece that the selection can open in a tab (tabs.ts
+ *  `pieceOf`), else null; `final`, in a piece tab the thing of the craft that `Show in craft`
+ *  selects (tabs.ts `finalOf` of the first selected thing), else null: no `Show in craft`. */
+export type TabTools = {
+  inPiece: boolean;
+  open: string | null;
+  final: string | null;
+};
 
 /** The craft tab with a selection that opens no tab. */
-export const CRAFT_TOOLS: TabTools = { inPiece: false, open: null };
+export const CRAFT_TOOLS: TabTools = {
+  inPiece: false,
+  open: null,
+  final: null,
+};
 
 /**
  * The tools of the selection, in their order (design 9; design 9 of the piece tabs). A thing:
- * Show text; in a piece tab, Show in craft (it selects the copy as written in the craft tab);
+ * Show text; in a piece tab, Show in craft when the thing has a copy in the craft (it selects
+ * the copy as written in the craft tab: `tab.final`);
  * in the craft tab, Isolate when each
  * selected thing is a part with a loft or a reference that was read (a mass item, a radar, a
  * propeller and a shaft have no loft: Isolate hides parts); Fit when the view draws something
@@ -252,7 +262,7 @@ export function toolsOf(
       pressed: null,
       title: key === null ? "Show text" : `Show text (${key})`,
     });
-    if (tab.inPiece)
+    if (tab.inPiece && tab.final !== null)
       tools.push({
         id: "show_in_craft",
         label: "Show in craft",

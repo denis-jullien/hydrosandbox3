@@ -162,6 +162,7 @@ test("at most 50 hits", () => {
     inside: `v${k}`,
     group: "values",
     gate: null,
+    error: null,
     children: [],
   });
   const many: TreeNode[] = [
