@@ -245,6 +245,16 @@ def test_a_moved_reference_gives_the_move(tmp_path, boat_mesh):
     assert s.against == ("ref: elevator",)
 
 
+def test_two_references_of_one_name_are_refused_before_a_file_is_read(tmp_path, boat_mesh):
+    # The references are kept by their name: with two of one name, the second file would
+    # replace the first with no message. The files do not exist: the check comes first.
+    specs = [_spec(tmp_path / "a.stl", name="ref"), _spec(tmp_path / "b.stl", name="ref"),
+             _spec(tmp_path / "c.stl", name="other")]
+    with pytest.raises(hs.DuplicateName, match="ref") as caught:
+        hs.reference.distances(specs, boat_mesh, tolerance_m=1e-3)
+    assert caught.value.data["duplicates"] == ["ref"]
+
+
 def test_a_match_part_that_the_mesh_does_not_have(tmp_path, boat_mesh):
     stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator")
     spec = _spec(stl, match={"elevatr": ("elevator",), "front_foil": ()})

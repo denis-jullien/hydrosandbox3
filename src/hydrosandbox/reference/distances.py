@@ -5,6 +5,8 @@ measure, no physics).
 measures each foil, strut and pod of the mesh against the references of `specs` with
 `measure: true`. It knows no craft file: it takes built objects only.
 
+- Each spec of `specs` has its own name: two specs of one name raise `DuplicateName`, before
+  a file is read. The name is the key of a reference in `references` and in the notes.
 - The points of a part are all vertices of its loft (`Mesh.lofts`), body axes at zero joint
   angles. The flat end faces of a loft add no vertex of their own.
 - The measure goes one way: from each vertex of the built part to the nearest triangle of the
@@ -49,7 +51,7 @@ from typing import Any
 
 import numpy as np
 
-from hydrosandbox.errors import InvalidDefinition, UnknownKeys, nearest
+from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.reference.measure import JOIN, KIND, Distance, PartSummary, smallest, summary
 from hydrosandbox.reference.measure import distance as point_distance
@@ -74,13 +76,20 @@ def distances(specs: Sequence[ReferenceSpec], mesh: Mesh, *, tolerance_m: float,
               ) -> dict[str, tuple[Distance | None, PartSummary]]:
     """The distance of each foil, strut and pod of `mesh` to the references of `specs` with
     `measure: true`, and its numbers, by the name of the part in the order of the mesh
-    (module docstring). `{}` when no reference has `measure: true`. The cap applies only to a
-    part that `match` does not limit. The measure goes one way, from each vertex of the built
-    part to the nearest triangle: a surface of the reference that no built vertex is near is
-    not seen, so a part that is shorter than its CAD reads as right."""
+    (module docstring). `{}` when no reference has `measure: true`. Two specs of one name raise
+    `DuplicateName`. The cap applies only to a part that `match` does not limit. The measure
+    goes one way, from each vertex of the built part to the nearest triangle: a surface of the
+    reference that no built vertex is near is not seen, so a part that is shorter than its CAD
+    reads as right."""
     if cap_m is not None and not (isinstance(cap_m, int | float) and cap_m > 0.0):
         raise InvalidDefinition(f"cap_m={cap_m!r} must be a number > 0 (metres)",
                                 data={"cap_m": repr(cap_m)})
+    names = [spec.name for spec in specs]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        raise DuplicateName(f"specs: two references named {', '.join(twice)}; give each "
+                            "reference its own name",
+                            data={"argument": "specs", "duplicates": twice})
     specs = [spec for spec in specs if spec.measure]
     if not specs:
         return {}
