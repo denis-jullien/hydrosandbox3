@@ -1,0 +1,166 @@
+"""The shape of a lifting part: the interface that each kind of shape gives.
+
+A lifting part (a `Foil` or a `Strut`) holds one shape, `part.shape`. Each reader of the
+geometry of a part asks its shape. Stage 1 has one kind, the typed shape
+(`hydrosandbox.definition.typed_shape.TypedShape`): the sections that the person gives, with the
+station rule. Stage 3 adds other kinds (a spline, a solid) in higher layers. They give the same
+calls. Design section 6.1.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox._checks import check_real, refused
+from hydrosandbox.definition.airfoil import Airfoil
+
+
+@dataclass(frozen=True, eq=False)
+class Corner:
+    """A place where the part bends or where its leading-edge line turns.
+
+    - `eta`: the place, a fraction of the length of the leading-edge line.
+    - `where`: the text that names the place in an error, for example `"section 3"`.
+    - `turn_rad`: the turn of the 3-D line through the leading edges at the place.
+    - `lateral` (2, 3): the unit lateral direction before and after the place.
+    - `mitre`: the mitre scale `sigma` of the station rule at the place.
+
+    A corner is a computed value: it compares and hashes by identity.
+    """
+
+    eta: float
+    where: str
+    turn_rad: float
+    lateral: NDArray[np.float64]
+    mitre: float
+
+
+@dataclass(frozen=True, eq=False)
+class Station:
+    """The frame of a part at one `eta`, in body axes at zero joint angles.
+
+    - `eta`: the place, a fraction of the length of the leading-edge line.
+    - `le_m` (3,): the leading edge.
+    - `chord_m`: the chord.
+    - `twist_rad`: the twist.
+    - `lateral` (3,): the unit lateral direction `m`, the normal of the section plane.
+    - `chord` (3,): the unit chord direction before the mitre (`StationFrames.c`).
+
+    A station is a computed value: it compares and hashes by identity.
+    """
+
+    eta: float
+    le_m: NDArray[np.float64]
+    chord_m: float
+    twist_rad: float
+    lateral: NDArray[np.float64]
+    chord: NDArray[np.float64]
+
+
+class Shape(ABC):
+    """The shape of a lifting part. Each kind of shape gives these calls, for any `eta` in
+    [0, 1]. `eta` is the fraction of the arc length of the leading-edge line: 0 at the first
+    end, 1 at the other end.
+
+    - `owner`: the text that names the part in an error, `foil 'wing'` or `strut 'mast'`.
+    - `declared_at`: the declaration site of the part.
+    - `length_m`: the length of the leading-edge line.
+    - `mean_chord_m`: the mean chord over the length of the leading-edge line.
+    - `stations`: the `eta` of the own stations of the shape, in increasing order, 0.0 first and
+      1.0 last. A reader that asks at an own station gets the exact value there. Read-only.
+    - `corners`: each place where the part bends or where the leading-edge line turns, with the
+      turn angle, the two lateral directions and the mitre scale.
+    - `airfoils`: `(eta, airfoil)` at each place where the shape gives an airfoil, with `eta`
+      increasing. The drag tables read it.
+    - `mean_surface(eta, x_over_c)`: the points of the mean surface `(e, x, 3)` and the upper
+      vector `(e, 3)` at each `eta` (the lattice).
+    - `surface(eta, s)`: the points of the upper and of the lower surface, `(e, s, 3)` each (the
+      loft). `s` is the chordwise parameter: 0 at the leading edge, 1 at the trailing edge.
+    - `chord_line(eta, fraction)`: the point at `fraction` of the chord on the chord line at each
+      `eta` `(e, 3)`: the surface at `y = 0`.
+    - `station(eta)`: the frame at `eta`: leading edge, chord, twist, lateral direction and
+      chord direction.
+    - `airfoil(eta)`: the airfoil at `eta`. A kind can refuse a place where it has no one
+      airfoil.
+
+    Stage 2 adds `breaks` (each `eta` where one element ends and the next starts, with the two
+    names) and `elements` (the names of the elements and their `eta` ranges): their first
+    readers come in stage 2 (design sections 6.1, 6.4 and 11).
+
+    A value of a geometry that is not correct (for example two sections with one leading edge)
+    is refused by the first call that needs it, not when the shape is made.
+    """
+
+    owner: str
+    declared_at: str
+
+    @property
+    @abstractmethod
+    def length_m(self) -> float:
+        """The length of the leading-edge line."""
+
+    @property
+    @abstractmethod
+    def mean_chord_m(self) -> float:
+        """The mean chord over the length of the leading-edge line."""
+
+    @property
+    @abstractmethod
+    def stations(self) -> NDArray[np.float64]:
+        """The `eta` of the own stations, 0.0 first, 1.0 last. Read-only."""
+
+    @property
+    @abstractmethod
+    def corners(self) -> tuple[Corner, ...]:
+        """Each place where the part bends or where the leading-edge line turns."""
+
+    @property
+    @abstractmethod
+    def airfoils(self) -> tuple[tuple[float, Airfoil], ...]:
+        """`(eta, airfoil)` at each place where the shape gives an airfoil, `eta` increasing."""
+
+    @abstractmethod
+    def mean_surface(
+        self, eta: ArrayLike, x_over_c: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The nodes of the mean surface `(e, x, 3)` and the upper vector `(e, 3)`."""
+
+    @abstractmethod
+    def surface(
+        self, eta: ArrayLike, s: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The upper and the lower surface, `(e, s, 3)` each."""
+
+    @abstractmethod
+    def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]:
+        """The point at `fraction` of the chord on the chord line at each `eta` `(e, 3)`."""
+
+    @abstractmethod
+    def station(self, eta: float) -> Station:
+        """The frame at `eta`."""
+
+    @abstractmethod
+    def airfoil(self, eta: float) -> Airfoil:
+        """The airfoil at `eta`."""
+
+    def _fractions(self, label: str, values: ArrayLike, site: str) -> NDArray[np.float64]:
+        """`values` as a 1-D array of float64. Refuses an array that is not 1-D or that has a
+        value outside [0, 1]."""
+        array = np.asarray(values, dtype=np.float64)
+        if array.ndim != 1 or not np.all((array >= 0.0) & (array <= 1.0)):
+            raise refused(
+                self.owner, f"{label} must be a 1-D array of values in [0, 1]", site, field=label
+            )
+        return array
+
+    def _fraction(self, label: str, value: object, site: str) -> float:
+        """`value` as one float in [0, 1]. Refuses a value that is not a real number or that is
+        outside [0, 1]."""
+        number = check_real(self.owner, label, value, site)
+        if not 0.0 <= number <= 1.0:
+            raise refused(self.owner, f"{label}={number:g} must be in [0, 1]", site, field=label)
+        return number

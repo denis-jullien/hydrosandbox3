@@ -37,6 +37,7 @@ sign.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 from itertools import pairwise
 from typing import cast
 
@@ -59,6 +60,8 @@ from hydrosandbox._checks import (
 )
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.shape import Shape
+from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.handles import BODY, Control, Frame, Signal
 
 Vec3 = tuple[float, float, float]
@@ -288,6 +291,12 @@ class Foil:
         _set(self, "flaps", flaps)
         check_type(owner, "frame", self.frame, Frame, site)
 
+    @cached_property
+    def shape(self) -> Shape:
+        """The shape of the foil: the typed shape of its sections. It is made at the first ask
+        and kept. It is not a field: `==`, the hash, `repr` and the document do not read it."""
+        return TypedShape(self.sections, owner_text("foil", self.name), self.declared_at)
+
 
 @dataclass(frozen=True)
 class Strut:
@@ -307,6 +316,12 @@ class Strut:
         owner = owner_text("strut", self.name)
         _set(self, "sections", _sections(owner, self.sections, site))
         check_type(owner, "frame", self.frame, Frame, site)
+
+    @cached_property
+    def shape(self) -> Shape:
+        """The shape of the strut: the typed shape of its sections. It is made at the first ask
+        and kept. It is not a field: `==`, the hash, `repr` and the document do not read it."""
+        return TypedShape(self.sections, owner_text("strut", self.name), self.declared_at)
 
 
 # Bodies of revolution and thrust

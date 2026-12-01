@@ -32,6 +32,8 @@ from hydrosandbox.definition.section_table import (
     read_section_tables,
     section_id,
 )
+from hydrosandbox.definition.shape import Shape
+from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import (
@@ -135,6 +137,7 @@ __all__ = [
     "SectionTable",
     "Servo",
     "Shaft",
+    "Shape",
     "Signal",
     "Simulator",
     "Sine",
@@ -146,6 +149,7 @@ __all__ = [
     "Trim",
     "TrimFailed",
     "TrimProblem",
+    "TypedShape",
     "UnitMismatch",
     "UnknownKeys",
     "Vec3",
