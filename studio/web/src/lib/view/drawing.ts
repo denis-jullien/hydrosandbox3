@@ -36,6 +36,7 @@ import {
   added,
   FIRST_VIEW,
   firstView,
+  keptView,
   partsComplete,
   settled,
   type FirstViewEvent,
@@ -286,6 +287,13 @@ export class Drawing {
    *  started (first_view.ts). */
   person(): void {
     this.first = firstView(this.first, { type: "person" }).state;
+  }
+
+  /** The view to keep for the tab that is left (state/tabs.svelte.ts): the view of the stage,
+   *  or null while the first view is open (first_view.ts). A tab left before its first fit
+   *  ended gets its first view again when it is entered. */
+  viewOfTab(): ViewState | null {
+    return keptView(this.first, this.stage.view);
   }
 
   /** Another tab of the page is entered (state/tabs.svelte.ts): its view, or null for a tab

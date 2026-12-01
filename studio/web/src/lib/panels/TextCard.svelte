@@ -14,7 +14,8 @@
   // selection and the text state of the tab that it was made for (also while it goes, when the
   // props already give the next tab). The open file and the place of each file are in the text
   // state of the tab: a card made again for a tab that it left opens its file at its place and
-  // does not go to the line of the selection.
+  // does not go to the line of the selection. The place of a file is its cursor (the selection
+  // of the text) and its scroll only: a change of tab loses an open search and the folds.
   //
   // The card takes the height of the box that the page gives it; the editor takes the room
   // that the title and the tabs leave (CSS, `fill` of the block Card). In a narrow window the

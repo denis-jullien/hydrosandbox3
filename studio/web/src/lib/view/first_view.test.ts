@@ -4,6 +4,7 @@ import {
   added,
   FIRST_VIEW,
   firstView,
+  keptView,
   partsComplete,
   settled,
   type FirstView,
@@ -187,4 +188,13 @@ test("a change of the covered rectangles fits while the phase is open and a part
   expect(run.fits).toEqual(["part", "covers"]);
   const ended = play([{ type: "person" }, { type: "covers" }], run.state);
   expect(ended.fits).toEqual([]);
+});
+
+test("the view that a tab keeps when it is left: none while the first view is open, the camera after it ended", () => {
+  const camera = { at: 1 };
+  expect(keptView(FIRST_VIEW, camera)).toBe(null);
+  const open = firstView(FIRST_VIEW, { type: "scene", generation: 1 }).state;
+  expect(keptView(open, camera)).toBe(null); // the camera is not yet the fit of all
+  const ended = firstView(open, { type: "person" }).state;
+  expect(keptView(ended, camera)).toBe(camera);
 });

@@ -1,8 +1,8 @@
-// The open rows of the tree card (design 7 of the page redesign) while the page lives: the rule
-// of a new tree (tree.ts `openNodes`), the rows above a row that must show, and a row that the
-// person opens or closes. Each tab of the page holds one (state/tabs.svelte.ts).
+// The open rows of the tree card (design 7 of the page redesign) while the page lives: the
+// rule of a new tree (panels/tree.ts `openNodes`), the rows above a row that must show, and a
+// row that the person opens or closes. Each tab of the page holds one (state/tabs.svelte.ts).
 import type { TreeNode } from "#lib/link/protocol.ts";
-import { ancestorsOf, openNodes } from "./tree.ts";
+import { ancestorsOf, openNodes } from "#lib/panels/tree.ts";
 
 export class TreeOpen {
   /** The ids of the open rows. */

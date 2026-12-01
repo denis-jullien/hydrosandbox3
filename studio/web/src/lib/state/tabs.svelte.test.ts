@@ -24,10 +24,16 @@ const viewAt = (d: number): ViewState => ({
 });
 
 /** A stage with no 3-D: it keeps the view that it was given, and the list of the views that
- *  each tab entered got (null: the first view of the tab). */
-function fakeStage(start: ViewState): TabView & {
-  now(): ViewState;
+ *  each tab entered got (null: the first view of the tab). `start`: the view at the wire
+ *  (null: the first view is open). `firstFit`: the view of a tab after its first view ended
+ *  (null: its first view stays open, as before the scene comes). `fit`: the first view ends at
+ *  `view`. */
+function fakeStage(
+  start: ViewState | null,
+  firstFit: ViewState | null = viewAt(-1),
+): TabView & {
   entered: (ViewState | null)[];
+  fit(view: ViewState): void;
 } {
   let view = start;
   const entered: (ViewState | null)[] = [];
@@ -36,7 +42,10 @@ function fakeStage(start: ViewState): TabView & {
     now: () => view,
     enter(next) {
       entered.push(next);
-      view = next ?? viewAt(-1); // the first fit of the tab
+      view = next ?? firstFit;
+    },
+    fit(next) {
+      view = next;
     },
   };
 }
@@ -105,6 +114,42 @@ test("go keeps the view of the tab that it leaves and gives the stage the view o
   tabs.go("piece:aft");
   tabs.go("piece:nothing");
   expect(stage.entered.length).toBe(count);
+});
+
+test("a tab that is left before its first view ended keeps no view: it gets its first view again, not a camera that was never fitted", () => {
+  // a reload with a kept active piece tab, before the scene comes
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({ open: ["aft"], active: "piece:aft" }),
+  );
+  const tabs = new Tabs();
+  const stage = fakeStage(null, null);
+  tabs.wire(stage);
+  tabs.remember(KEY);
+  expect(tabs.active.id).toBe("piece:aft");
+  expect(tabs.list[0].view).toBe(null); // the craft tab was left before its first fit
+  tabs.go("craft");
+  expect(stage.entered).toEqual([null, null]);
+  // a tab opened before the scene comes: the same
+  tabs.open("front_strut");
+  stage.fit(viewAt(3)); // the first view of front_strut ends
+  tabs.go("craft");
+  expect(tabs.list[0].view).toBe(null);
+  expect(tabs.list[2].view).toEqual(viewAt(3));
+  expect(stage.entered.at(-1)).toBe(null);
+});
+
+test("another top file: each tab that stays gets the first view of the new craft, not a camera of the last one", () => {
+  const tabs = new Tabs();
+  tabs.remember(KEY);
+  const stage = fakeStage(viewAt(5));
+  tabs.wire(stage);
+  tabs.open("aft"); // the craft tab keeps the view 5 of the craft of KEY
+  expect(tabs.list[0].view).toEqual(viewAt(5));
+  tabs.remember("studio.tabs.vessels/minipoc/minipoc.yaml");
+  expect(tabs.active.id).toBe("craft");
+  expect(stage.entered.at(-1)).toBe(null);
+  expect(tabs.active.view).toBe(null);
 });
 
 test("go with no stage (the 3-D view did not start) changes the tab and keeps no view", () => {

@@ -20,11 +20,11 @@ import { PersistedState } from "runed";
 import { untrack } from "svelte";
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
 import { keysOfTree } from "#lib/panels/tree.ts";
-import { TreeOpen } from "#lib/panels/tree_open.svelte.ts";
 import type { ViewState } from "#lib/view/camera.ts";
 import { Layers } from "./layers.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { TextFocus } from "./text.svelte.ts";
+import { TreeOpen } from "./tree_open.svelte.ts";
 
 /** The id of the craft tab. */
 export const CRAFT_TAB = "craft";
@@ -71,10 +71,12 @@ export class TabState {
   }
 }
 
-/** The stage as the tabs see it: the view now, and a view to give it when a tab is entered
- *  (null: the first view of that tab). */
+/** The stage as the tabs see it. `now`: the view now, or null while the first view of the
+ *  active tab is open (first_view.ts: the camera is not yet the fit of all, or the person did
+ *  not move it yet); a tab left then gets its first view again. `enter`: give the stage the
+ *  view of the tab that is entered (null: the first view of that tab). */
 export type TabView = {
-  now(): ViewState;
+  now(): ViewState | null;
   enter(view: ViewState | null): void;
 };
 
@@ -206,6 +208,8 @@ export class Tabs {
     // the craft of the last key is not that of the new key: a kept tab of the new key waits
     // for its own craft
     this.#craft = null;
+    // a kept view is a camera of the last craft: each tab gets the first view of the new one
+    for (const tab of this.#list) tab.view = null;
     const gone = this.#list.filter((tab) => tab.use !== null);
     this.#drop(gone);
     this.#store = storeOf(key);

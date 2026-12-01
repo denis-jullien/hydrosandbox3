@@ -87,6 +87,14 @@ export function firstView(
   }
 }
 
+/** The view that a tab of the page keeps when it is left (state/tabs.svelte.ts): none while
+ *  the first view is open (the camera is not yet the fit of all, or it is a fit that a later
+ *  part or reference changes), else the camera now. A tab with no kept view gets its first view
+ *  again when it is entered. */
+export function keptView<V>(state: FirstView, view: V): V | null {
+  return state.phase === "ended" ? view : null;
+}
+
 /**
  * True when no job waits or runs and each reference of the craft has its `reference` message
  * (with arrays or with an error). `things`: the keys of the `things` of the craft (a reference

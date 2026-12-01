@@ -278,7 +278,7 @@
   $effect(() => {
     const d = drawing;
     if (d === null) return;
-    return tabs.wire({ now: () => d.stage.view, enter: (v) => d.enter(v) });
+    return tabs.wire({ now: () => d.viewOfTab(), enter: (v) => d.enter(v) });
   });
 
   // An act of the person on the selection or in the text ends the first view (first_view.ts).
