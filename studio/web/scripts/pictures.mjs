@@ -27,6 +27,9 @@
 //   13-grid.png       --mass-url   the open craft in the 3/4 view: the grid and the axis lines
 //   14-triad.png      --url        the view cube and the triad of the body axes in the 3/4
 //                                  view, at 3 times their size (a device pixel ratio of 3)
+//   15-piece-tab.png  --mass-url   the tab of the piece aft (the tool Open in tab with
+//                                  rudder_port selected): the part rudder is selected
+//   16-placement.png  --mass-url   the tab of the piece aft: the row Placement selected
 //
 // `--gl hardware` (the default) launches Chrome with the GPU flags and refuses the run when the
 // GL renderer is a software rasteriser (SwiftShader, llvmpipe, softpipe, a "Software"
@@ -49,6 +52,11 @@ const CLOSE_MARGIN = 8;
 /** The part of the pictures of a part (MiniPOC) and the piece that holds it in the tree. */
 const PIECE = "aft";
 const PART = "rudder_port";
+/** The piece of pictures 15 and 16 (cat_mass), the part of the craft that opens its tab and
+ *  the count of its parts (rudder and elevator). */
+const MASS_PIECE = "aft";
+const MASS_PART = "rudder_port";
+const MASS_PIECE_PARTS = 2;
 /** The point mass of picture 10 (cat_mass) and the propeller of picture 11 (MiniPOC). */
 const POINT_MASS = "rudder_mass_port";
 const PROPELLER = "prop_port";
@@ -155,6 +163,24 @@ try {
   );
   await shot(cube, "12-cube-top");
   await cube.close();
+
+  const piece = await opened(args["mass-url"], LARGE);
+  await row(piece, MASS_PIECE).click();
+  await thing(piece, MASS_PART).click();
+  await piece
+    .locator('[data-area="ribbon"]')
+    .getByRole("button", { name: "Open in tab", exact: true })
+    .click();
+  await piece.waitForFunction(
+    (count) => window.__studio.drawnParts === count,
+    MASS_PIECE_PARTS,
+    { timeout: LIMIT_MS },
+  );
+  await fit(piece);
+  await shot(piece, "15-piece-tab");
+  await row(piece, "Placement").click();
+  await shot(piece, "16-placement");
+  await piece.close();
 
   const close = await opened(args.url, LARGE, false, CLOSE);
   const area = await close.evaluate(() => window.__studio.cube.rect());

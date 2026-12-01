@@ -10,7 +10,9 @@
   // state chip (StateChip.svelte) and Quick find, which the shell gives as snippets. In a
   // narrow header the crumb gets shorter before a tab is cut, and a long line takes the
   // ellipsis (its hover text has the whole line); the chip and Quick find stay whole. The
-  // header stays when F9 hides the cards.
+  // crumb is never narrower than the least widths of its steps (`least`): with no more to
+  // give, the tabs give their room (the strip scrolls). The header stays when F9 hides the
+  // cards.
   import type { Snippet } from "svelte";
   import type { BandLine } from "#lib/link/session.svelte.ts";
 
@@ -32,6 +34,31 @@
   /** A step with a label of at most this count of characters is never cut (`Craft`,
    *  `Parts`): to cut it gives no room worth its loss. */
   const SHORT = 8;
+
+  let steps = $state<HTMLOListElement | null>(null);
+  /** The least width of the crumb, px: the sum of the least widths of its steps (a short
+   *  step: its width; another step: the least width of its style). The style cannot give
+   *  this sum: the least width of words on one line is their whole width. */
+  let least = $state(0);
+
+  function measure() {
+    if (steps === null) return;
+    let sum = 0;
+    for (const step of steps.children)
+      sum += step.classList.contains("crumb-short")
+        ? step.getBoundingClientRect().width
+        : parseFloat(getComputedStyle(step).minWidth) || 0;
+    least = Math.ceil(sum);
+  }
+
+  // a change of the steps; the fonts of the page (the width of a short step)
+  $effect(() => {
+    void crumb.map((step) => step.label).join("\n");
+    measure();
+  });
+  $effect(() => {
+    void document.fonts?.ready.then(measure);
+  });
 </script>
 
 <header class="header-bar" data-area="header" data-covers>
@@ -40,8 +67,12 @@
     {@render strip()}
   </div>
   {#if crumb.length > 0}
-    <nav class="crumb" aria-label="Path of the selection">
-      <ol>
+    <nav
+      class="crumb"
+      aria-label="Path of the selection"
+      style:min-width={`${least}px`}
+    >
+      <ol bind:this={steps}>
         {#each crumb as step, k (k)}
           <li data-crumb class:crumb-short={step.label.length <= SHORT}>
             {#if k === crumb.length - 1}
@@ -99,10 +130,13 @@
   .header-bar {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     box-sizing: border-box;
     height: var(--header-height);
-    padding: 0 12px 0 16px;
+    /* 8 px each side, as the cards under it: the label of the first tab starts at 16 px (the
+       line of the words of the ribbon and of the foot line), Quick find ends at the edge of
+       the cards at the right */
+    padding: 0 var(--gap);
     background: var(--panel-background);
     color: var(--panel-text);
     border-bottom: 1px solid var(--panel-border);
@@ -118,14 +152,18 @@
     margin-right: auto;
   }
   /* the tabs give their width after the crumb: a tab is cut (the strip scrolls) only when the
-     crumb has no more to give */
+     crumb has no more to give. The place of the tabs goes over the rule at the foot of the
+     header: the active tab has no rule under it (TabStrip.svelte). */
   .tabs-place {
     flex: 0 1 auto;
     min-width: 0;
     align-self: stretch;
     display: flex;
     align-items: flex-end;
+    margin-bottom: -1px;
   }
+  /* the least width of the crumb is in its style attribute (`least`): with less room its
+     words went over the state chip */
   .crumb {
     flex: 0 1000 auto;
     min-width: 0;
@@ -158,7 +196,6 @@
   /* the last step is the selected row: it is cut only when the steps before it are */
   li:last-child {
     flex: 0 1 auto;
-    min-width: 0;
   }
   li.crumb-short {
     flex: none;

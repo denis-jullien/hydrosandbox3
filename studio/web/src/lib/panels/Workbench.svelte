@@ -659,7 +659,8 @@
     pointer-events: none;
   }
   /* the line of the view of a piece tab with no scene: under the bar of the view, centred; it
-     does not change the height of the place of the bar */
+     does not change the height of the place of the bar. A quiet note: the colour of the words
+     of an empty card (6.4:1 on its ground). */
   .view-line {
     position: absolute;
     top: calc(100% + var(--gap));
@@ -671,7 +672,7 @@
     border: 1px solid var(--panel-border);
     border-radius: var(--control-radius);
     background: var(--panel-background);
-    color: var(--panel-text);
+    color: var(--panel-muted);
   }
   /* the text card: under the row of the bar of the view (the bar can reach over the right
      side) */

@@ -138,13 +138,20 @@
     --tree-top: 38px;
     margin: 0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad) + 4px);
   }
+  /* a fault that the craft tab shows: a quiet line, as a link to the craft tab in each card
+     (the accent), with the sign of a fault on its first line; the state chip and the foot
+     line say the fault in the fault colour */
   .tree-alert {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
-    color: var(--fault-text);
+    color: var(--accent);
     text-align: start;
     cursor: pointer;
+  }
+  .tree-alert .tree-sign {
+    height: var(--line-height);
+    align-items: center;
   }
   .tree-alert:hover {
     text-decoration: underline;
