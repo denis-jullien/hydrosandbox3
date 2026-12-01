@@ -9,16 +9,18 @@ reader's default is 1.0245 mm, so the values can move by some hundredths of a mi
 front foil is 2.63 mm off at the 95th percentile because the simulator turns it 2 degrees nose up
 about its quarter chord and the CAD has it at 0.
 
-It reads the STEP file: marker `cad_slow`; run it under a memory cap
-(`systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ...`).
+The test of the STEP file reads the STEP file: marker `cad_slow`; run it under a memory cap
+(`systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ...`). The test of the hull
+reads the STL file only (no CAD kernel): it has no marker.
 """
 
 import math
 from typing import Any
 
+import numpy as np
 import pytest
 from built_crafts import saved_minipoc
-from minipoc_reference import lifting_surfaces
+from minipoc_reference import hull, lifting_surfaces
 
 import hydrosandbox as hs
 
@@ -48,3 +50,14 @@ def test_the_minipoc_against_its_step(summaries):
     assert s["front_foil"].against == (
         "lifting_surfaces: WingIBPort, WingIBStbd, WingOBPort, WingOBStbd",)
     assert all(summary.no_counterpart == 0 for summary in s.values())
+
+
+def test_the_hull_reference_is_in_metres_in_the_gomboc_root_frame():
+    # Ruling W20: MINIPOC_2m_cut.stl is in metres, x forward from the transom, y to port, z up
+    # from the base line; the point (x_ref_lcb_m, 0, z_datum_m) = (0.85, 0, 0.135) m is the body
+    # origin. So its box in body axes is x -0.85 to 1.15, y +-0.135, z 0.135 - 0.409 to
+    # 0.135 - 0.0024 (measured 2026-11-29). This test was in tests/vessels/test_minipoc_files.py
+    # (commit a748f60), on the spec of the deleted YAML file.
+    made = hs.reference.read(hull())
+    np.testing.assert_allclose(made.points.min(axis=0), [-0.85, -0.135, -0.274], atol=1e-3)
+    np.testing.assert_allclose(made.points.max(axis=0), [1.15, 0.135, 0.1326], atol=1e-3)
