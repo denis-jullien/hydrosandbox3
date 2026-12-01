@@ -34,10 +34,10 @@ def test_the_points_of_a_foil_with_dihedral_are_on_its_mean_surface_at_the_mitre
     # 10 degrees of dihedral, 3 degrees of twist at the centre, chord 0.2 m. The centre station
     # (section 1) is a mitre. The two halves have the same length, so the centre is at eta 0.5.
     # NACA 0012 has no camber: its chord line is its mean surface.
-    dihedral = math.radians(10.0)
+    dihedral, twist = math.radians(10.0), math.radians(3.0)
     foil = hs.Foil("wing", sections=(
         hs.Section((0.0, -math.cos(dihedral), -math.sin(dihedral)), 0.2, NACA0012),
-        hs.Section((0.0, 0.0, 0.0), 0.2, NACA0012, math.radians(3.0)),
+        hs.Section((0.0, 0.0, 0.0), 0.2, NACA0012, twist),
         hs.Section((0.0, math.cos(dihedral), -math.sin(dihedral)), 0.2, NACA0012),
     ))
     nodes, _ = mean_surface(foil, np.array([0.5]), np.array([0.0, 0.25, 1.0]))
@@ -45,4 +45,11 @@ def test_the_points_of_a_foil_with_dihedral_are_on_its_mean_surface_at_the_mitre
         centre = station_points(foil, fraction)[1]
         assert abs(centre[1]) < 1e-15  # on the centre plane
         np.testing.assert_allclose(centre, nodes[0, k], rtol=0.0, atol=1e-15)
+    # The station rule (module docstring of hydrosandbox.mesh.stations) at the centre: the
+    # segments are l = (0, cos d, +-sin d), so m = (0, 1, 0), u0 = (-X) x m = (0, 0, -1),
+    # sigma = 1 / (m . l) = 1 / cos d, and kappa = 0 (no sweep). The chord line is
+    # cos(tw) (-X) - sin(tw) sigma u0 = (-cos tw, 0, sin tw / cos d).
+    chord = 0.2 * np.array([-math.cos(twist), 0.0, math.sin(twist) / math.cos(dihedral)])
+    np.testing.assert_allclose(station_points(foil, 1.0)[1], chord, rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(station_points(foil, 0.25)[1], 0.25 * chord, rtol=0.0, atol=1e-15)
     np.testing.assert_array_equal(station_points(foil, 0.0)[2], foil.sections[2].le_m)
