@@ -58,3 +58,19 @@ def test_check_real_takes_a_zero_dimension_array_of_a_real_type():
     for value in (np.array(True), np.array(70.0 + 0j), np.array("70"), np.array([70.0]), np.array(np.nan)):
         with pytest.raises(InvalidDefinition, match="mass_kg"):
             check_real("body", "mass_kg", value, "here.py:1")
+
+
+# Added in the final fix wave of stage 0: `HsError.__reduce__` is deleted, so the default pickle
+# of an exception carries the error to a worker process and back. This test pins it.
+
+def test_an_error_goes_through_pickle_with_its_type_message_and_data():
+    import pickle
+
+    for error in (HsError("plain"),
+                  UnknownKeys("command has 1 unknown key",
+                              data={"argument": "command", "unknown": ["x"], "rows": (1, 2)})):
+        again = pickle.loads(pickle.dumps(error))
+        assert type(again) is type(error)
+        assert again.message == error.message and again.args == error.args
+        assert again.data == error.data
+        assert again.document() == error.document()
