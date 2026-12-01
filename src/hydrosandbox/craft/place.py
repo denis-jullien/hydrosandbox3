@@ -77,10 +77,10 @@ from hydrosandbox.craft.text import (
     value_errors,
 )
 from hydrosandbox.definition.parts import Section
+from hydrosandbox.definition.reflection import reflect
 from hydrosandbox.errors import InvalidCraft
 
-__all__ = ["THINGS", "Copy", "Move", "Piece", "PlacedCraft", "Placement", "moved", "placed",
-           "reflect", "reflected_axis"]
+__all__ = ["THINGS", "Copy", "Move", "Piece", "PlacedCraft", "Placement", "moved", "placed"]
 
 Vec3 = tuple[float, float, float]
 
@@ -90,37 +90,6 @@ THINGS = (("frames", "a frame"), ("servos", "a servo"), ("shafts", "a shaft"),
 
 
 # The reflection and the move (pure functions)
-
-
-def reflect(sections: Sequence[Section]) -> tuple[Section, ...]:
-    """The mirror image of the stations of a lifting part in the plane `y = 0`.
-
-    Each leading edge gets `y -> -y`; the chord, the twist, the airfoil and `declared_at` do not
-    change. The order is reversed: the upper side `c x m` of the image is the mirror image of
-    the upper side, and a positive twist or flap moves the trailing edge toward the lower side,
-    as on the part (`hydrosandbox.definition.parts`).
-    """
-    return tuple(Section((s.le_m[0], -s.le_m[1], s.le_m[2]), s.chord_m, s.airfoil, s.twist_rad,
-                         declared_at=s.declared_at) for s in reversed(sections))
-
-
-def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
-    """The axis of a joint of the reflected copy (ruling V21).
-
-    `mirror_command: symmetric` (the default): `(-ax, ay, -az)`, equal commands give
-    mirror-image motions. Two rake joints (axis y) both lift the nose; two rudders (axis z) turn
-    in opposite directions (both toe in or both toe out).
-
-    `mirror_command: antisymmetric` (`antisymmetric=True`): `(ax, -ay, az)`, equal commands give the
-    opposite of the mirror image. Two rudders (axis z) both turn the craft the same way. Two
-    rake joints (axis y) would pitch in opposite directions: it is not for a rake or an elevator
-    joint.
-
-    The hinge line is the mirror image in both cases; only its direction differs (the sign flag
-    `SgnDup` of AVL).
-    """
-    ax, ay, az = axis
-    return (ax, -ay, az) if antisymmetric else (-ax, ay, -az)
 
 
 def moved(sections: Sequence[Section], offset: Vec3) -> tuple[Section, ...]:

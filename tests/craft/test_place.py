@@ -14,7 +14,6 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.craft.geometry import Rows, point, upper_side
-from hydrosandbox.craft.place import reflect, reflected_axis
 from hydrosandbox.errors import InvalidCraft, InvalidGeometry
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.plan import station_eta
@@ -243,22 +242,6 @@ def test_antisymmetric_on_a_rake_axis_pitches_the_two_copies_in_opposite_directi
     assert np.all(pitch["stbd"] < 0.0) and np.all(pitch["port"] > 0.0)  # nose up, nose down
     # Opposite to first order in the angle (the terms in angle**2 keep their sign).
     assert np.allclose(pitch["port"], -pitch["stbd"][::-1], rtol=0.0, atol=0.01 ** 2 * 0.08)
-
-
-def test_a_canted_axis_with_each_rule():
-    assert reflected_axis((0.1, 0.2, 0.9), antisymmetric=True) == (0.1, -0.2, 0.9)
-    assert reflected_axis((0.1, 0.2, 0.9), antisymmetric=False) == (-0.1, 0.2, -0.9)
-
-
-def test_reflect_gives_the_mirror_image_in_the_reverse_order():
-    rows = (hs.Section((0.1, 0.2, 0.3), 0.1, hs.Airfoil.naca4("0012"), 0.01, declared_at="a:2"),
-            hs.Section((0.0, 0.5, 0.3), 0.2, hs.Airfoil.naca4("4412"), 0.02, declared_at="a:3"))
-    image = reflect(rows)
-    assert [s.le_m for s in image] == [(0.0, -0.5, 0.3), (0.1, -0.2, 0.3)]
-    assert [(s.chord_m, s.twist_rad, s.declared_at) for s in image] == [
-        (0.2, 0.02, "a:3"), (0.1, 0.01, "a:2")]
-    assert image[0].airfoil is rows[1].airfoil
-    assert reflect(image) == rows
 
 
 def test_first_names_the_reflected_station_on_the_port_copy():

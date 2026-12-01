@@ -78,7 +78,7 @@ from hydrosandbox.craft import output
 from hydrosandbox.craft.files import Description, KeyPath, Origin, Override, Table
 from hydrosandbox.craft.formula import FormulaError, Values
 from hydrosandbox.craft.keys import default_of
-from hydrosandbox.craft.place import Copy, Move, PlacedCraft, Placement, reflected_axis
+from hydrosandbox.craft.place import Copy, Move, PlacedCraft, Placement
 from hydrosandbox.craft.result import Made, Text, made_by, read_placed
 from hydrosandbox.craft.scope import FileScope
 from hydrosandbox.craft.sources import Replaced, StepCut
@@ -100,6 +100,7 @@ from hydrosandbox.definition.parts import (
     Shaft,
     Strut,
 )
+from hydrosandbox.definition.reflection import reflected_axis
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidCraft, InvalidGeometry
 from hydrosandbox.handles import BODY, Frame

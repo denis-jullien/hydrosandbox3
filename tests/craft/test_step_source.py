@@ -34,7 +34,7 @@ from cad.conftest import (
 import hydrosandbox as hs
 import hydrosandbox.craft.sources as craft_sources
 from hydrosandbox.cad import Binding, LiftingBinding, PodBinding, SolidInfo, apply, open_step
-from hydrosandbox.craft.place import reflect
+from hydrosandbox.definition.reflection import reflect
 from hydrosandbox.errors import HsError, InvalidCraft
 
 ROOT = Path(__file__).resolve().parents[2]
