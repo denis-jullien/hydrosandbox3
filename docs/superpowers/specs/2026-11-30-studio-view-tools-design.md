@@ -728,7 +728,9 @@ The fix wave (V17, V18) fixed these items of the final review and of the review 
   With the unknown factor, a square fade could read about 0.66 and pass. So no test is shown to
   guard that the fade of the grid is round in the material (`view/lines.ts`); the unit tests of
   `gridFade` test the pure function only. The fade is round on the head (measured in Task 2
-  when it was fixed; the pictures of Task 4).
+  when it was fixed; the pictures of Task 4). The guard exists now: Task 1 of the piece tabs
+  added it to `e2e/grid.spec.ts` (measured 0.986, with the bounds 0.7 to 1.26; a copy of the
+  page with a square fade gives 1.571 and fails).
 - A4: `measure_page.mjs` writes the results of the older measures before the measures of the
   view tools; a `--kept-from` that is not a folder stops the script with exit code 2; a run
   with a click that drew no frame (`ms` null) is left out of the median, with its count

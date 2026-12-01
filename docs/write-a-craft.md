@@ -404,7 +404,12 @@ then in the axes of the piece.
 
 **The keys of `use`:** `file`, `at_m`, `frame` (what `body` means inside the piece: the frame
 that carries it; the default is `body`) and `mirror`. A piece has the keys of a top file, except
-`use`, `body`, `name` and `mesh`.
+`use`, `body`, `name` and `mesh`. The loader computes the `at_m` of each piece, also of a piece
+with no part and no frame: an `at_m` that it cannot compute (a division by zero, the square root
+of a negative number) stops the load.
+
+**The tab of a piece.** In the studio, a piece can open in a tab of its own, with the names and
+the places that its file writes (section 14).
 
 **The names.** Inside a piece, a name means a thing of the same piece. With no `mirror`, the
 names of the piece stay as they are. With `mirror: true`, the loader makes the piece two times:
@@ -1332,10 +1337,12 @@ What the page shows:
   +z (down), a quarter of the size of the craft long. You cannot pick the grid or the axis
   lines, and Fit does not count them. On the MiniPOC the grid goes through the hull: its
   origin is the centre of gravity.
-- **The header** (at the top): the name of the craft; the path of the selection in the tree
-  (`Craft › Parts › aft › rudder_port`), where a step that selects something is a link (the
-  section, a piece and the last step, the selection itself, are words); a line with a sign
-  when there is something that you must know; the state chip; and Quick find. The line says:
+- **The header** (at the top): the page tabs (the craft tab with the name of the craft, a
+  piece tab for each piece that you opened, and the button `+`: see "A page tab for a piece"
+  below); the path of the selection in the tree (`Craft › Parts › aft › rudder_port`), where
+  a step that selects something is a link (the section, a piece and the last step, the
+  selection itself, are words); a line with a sign when there is something that you must know;
+  the state chip; and Quick find. The line says:
   no link to the server (`⚠`), a link that waits for the session or for the craft (`◷`: the
   server loads it), an old picture (`⚠`), or a craft that waits for the job that cuts its
   STEP solids (`◷`). A craft that does not build has no line: the state chip says it.
@@ -1352,10 +1359,11 @@ What the page shows:
   layers of all parts again. The switches of the selected part apply to it: Loft off hides its
   loft, also while it is selected. A reference that was read has Show text, Isolate and Fit; a
   reference that was not read has Show text. Another thing has Show text, and Fit when the
-  view draws it. A group or a gate has Fit when the view draws its things. With nothing
-  selected the ribbon has no tool. The switch Text, at the right, opens and closes the text
-  card.
-- **The tree card** (at the left) has two sections in the order of the work. SOURCES:
+  view draws it. A group or a gate has Fit when the view draws its things. In the craft tab, a
+  thing of a piece also has `Open in tab`. With nothing selected the ribbon has no tool. The
+  switch Text, at the right, opens and closes the text card.
+- **The tree card** (at the left) has two sections in the order of the work. In the craft tab,
+  SOURCES:
   References (each file, with its groups below it) and Source files. CRAFT: Values, Parts,
   Joints, Servos, Propulsion, Mass, Sensors and Mesh. A group with no row is not shown. Under
   Parts, a placed piece has its copies, and a foil has a row for each of its flaps. Under
@@ -1388,8 +1396,9 @@ What the page shows:
   its own switches (the ribbon of a part, the groups of a reference) apply. A click on the view
   while the card is open only closes the card.
 - **The text card** (at the right) is closed when the page opens. Each file of the craft is in
-  a tab. You can read it and copy from it. You cannot change it here. A close loses its
-  cursor, its scroll and the open tab: it opens again at the line of the selection.
+  a file tab of the card (in a piece tab of the page: each file of the piece). You can read it
+  and copy from it. You cannot change it here. A close loses its cursor, its scroll and the
+  open file tab: it opens again at the line of the selection.
 - **The job status card** (at the foot left) is small when the page opens: one line, `no job`
   or `<count> jobs, <count> running` (`1 job` for one job), with `, <count> failed` when a job
   failed. Click its title to open it. A slow step (the read of a
@@ -1484,10 +1493,81 @@ How to use it:
   arrows of the body axes. F9 again shows them.
 - Ctrl+K (or the button Quick find of the header) opens Quick find: type a part of a name to
   find a row of the tree, a tool of the ribbon, or a tool that is always there (Text, Fit all,
-  Top, Side, Front, Back, 3/4, Perspective, Orthographic, Layers, Hide the cards), then Enter
-  selects the row or runs the tool.
+  Top, Side, Front, Back, 3/4, Perspective, Orthographic, Layers, Hide the cards), or
+  `Open <use> in a tab` for a piece, then Enter selects the row or runs the tool. It finds the
+  rows of the active page tab first, then the rows of the other open page tabs: the hint of
+  such a row starts with `tab <name>`.
 - Each card can be made small: click its title. Drag the edge of the tree card, the panel card
   or the text card to change its width.
+
+A page tab for a piece. A piece (section 6) can open in a page tab of its own: the piece tab
+shows the piece as its file writes it, with nothing else of the craft.
+
+- **The page tabs** are at the left of the header. The first tab is the craft tab: it has the
+  name of the craft and no close button. Each other tab is a piece tab: the piece icon, the
+  `use` name of the piece (`aft`) and a close button. A click on a tab goes to it. On a tab
+  that has the focus, the arrow keys, Home and End go to another tab, and Delete closes a
+  piece tab. When the tabs do not fit, the strip scrolls and the active tab stays in sight; a
+  shadow at an edge of the strip shows that tabs are hidden there.
+- **Open a piece in a tab** in one of four ways:
+  - in the craft tab, select a thing of the piece (`rudder_port`), or click a piece row of the
+    tree with nothing selected, then click `Open in tab` in the ribbon;
+  - double-click a piece row of the craft tree (`aft` under `Parts`);
+  - click the button `+` after the tabs (`Open a piece in a tab`): its list has each piece of
+    the craft, also a piece with no part, which has no row in the tree;
+  - in Quick find, type the name of the piece and choose `Open aft in a tab`.
+
+  If the tab is open, the page goes to it. When you open a new tab while a thing of the piece
+  is selected (the starboard or the port copy), the new tab selects that thing under its
+  written name (`rudder`).
+- **What a piece tab shows.** Each name is the name that the piece file writes (`rudder`, `yaw`,
+  `rake`). Each place is in the axes of the piece: parallel to the body axes, from the origin of
+  the piece (section 6).
+  - The tree has two sections: SOURCES, with the source files of the geometry of the piece, and
+    `PIECE <use>`, with the groups Placement, Values, Parts, Joints, Servos, Propulsion, Mass,
+    Sensors and Mesh. A group with nothing in it is not shown, except Placement.
+  - The card of a thing gives its keys as the file writes them, and the group `In the craft`
+    with the final names of its copies (`rudder_stbd`, `rudder_port`). When the other copy has a
+    worse mark, the card says so (`The port copy: fault.`), with a link to that copy.
+  - The card of Placement gives the keys of the `use` entry (`file`, `at_m`, `frame`, `mirror`),
+    each with its text, its result, its chip and the file and the line that hold it. The group
+    `Offset` gives the place of the origin of the piece in the craft (`x, y, z (m, body axes)`).
+    The group `In the craft` gives each thing of the piece with the final name of each copy.
+  - Values gives each value that the piece writes or reads: the value in effect, and the file
+    and the line that hold it. When another file replaces a value of the piece, the row says
+    `replaces <text>`, with the text of the piece. With no craft that builds, a piece tab has no
+    Values.
+  - Mass gives the point masses of the piece, with their places in the axes of the piece. It
+    has no totals: the line `The totals of the craft are in the craft tab.` is a link to them.
+  - The text card has the files of the piece only, the piece file first.
+  - The path in the header starts with `Piece` (`Piece › Parts › rudder`). The foot line says
+    `piece <use>, as written` (`piece aft, as written`).
+  - The view draws the copy as written of the piece alone (for a mirrored piece, the starboard
+    copy), with its marks. The grid and the three axis lines are on the plane z = 0 of the axes
+    of the piece, from its origin. The hover text of the view cube and of the arrows is `Axes of
+    the piece: x forward, y starboard, z down, from the origin of the piece`. A reference of the
+    craft is a layer of the tab too, at its place around the piece; it is off when the tab
+    opens.
+  - The ribbon of a thing has Show text and `Show in craft`, Fit when the view draws the thing,
+    and for a part the switches of its own layers.
+- **What a piece tab does not show:** the port copy of a mirrored piece; the things of the top
+  file and of the other pieces; the group References; the totals of the mass (the disc of the
+  total, the rings, the result block); Isolate and `Open in tab`. The view, the layers and the
+  selection of a tab are its own: a change in one tab does not change another tab.
+- **Go back to the craft.** Click the craft tab. `Show in craft` in the ribbon goes to the craft
+  tab and selects there the copy as written of the selected thing. A final name under `In the
+  craft` goes to the craft tab and selects that copy. A link to a line of the top file (a key
+  of the `use` entry, a value of the top file) goes to the craft tab and opens its text card at
+  that line.
+- **A new load of the page** keeps the open tabs and the active tab, for each top file. It does
+  not keep the camera, the selection or the layers of a tab.
+- **An error in the text** keeps the open tabs. A piece tab whose piece is not in the text now
+  says `The piece 'aft' is not in the craft now.` in its tree card. When the error is in a file
+  that is not of the piece, the tree card of the piece tab says `The text has an error: see the
+  craft tab.`: click it to see the error there. With no craft that builds, the view of a piece
+  tab says `The view of a piece needs a craft that builds.`. When the text has no error and the
+  piece is not in the craft, its tab closes, and the foot line says `the piece 'aft' is no
+  longer in the craft` one time.
 
 What it does not do yet:
 
@@ -1497,7 +1577,9 @@ What it does not do yet:
 - No sliders for the joints: use `hs pose`. The totals of the mass are at zero joint angles.
 - No tool takes a mass item out of the body: change the numbers of the body in the file, in
   your editor (section 6).
-- No saved scenes: a new load of the page starts with the three-quarter view.
+- No saved scenes: a new load of the page starts with the three-quarter view. It keeps only
+  the open tabs and the active tab.
+- No edit in a piece tab, and no joint angles: a piece tab shows zero joint angles.
 
 Limits:
 
@@ -1529,6 +1611,14 @@ Limits:
 - To work on the page itself: its dev server (`npm --prefix studio/web run dev`, port 5173)
   sends the websocket to port 8790. Start the studio server with `--port 8790 --no-open` and the
   variable `HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173`.
+- In a piece tab a flap has no row in `Computed`.
+- A click on a piece row while a thing is selected keeps the selection, and the ribbon has no
+  `Open in tab`. Double-click the row, or use the button `+`.
+- In a piece tab the ball of a point mass has the size that it has in the craft tab: it is
+  large against one piece.
+- The mouse wheel does not scroll the page tabs. Use the list of the button `+` or the arrow
+  keys.
+- While the text has an error, the tab of a piece that you deleted stays open.
 
 ## 15. The editor
 

@@ -154,7 +154,9 @@ Anti-goals: those of the principles, and five of this design:
 The areas:
 
 - **Header**, one line. The name of the craft. The crumb: the path of the selection in the
-  tree; each step of it is a link. The state chip (section 11). Quick find.
+  tree; each step of it is a link. The state chip (section 11). Quick find. The piece-tabs
+  slice puts the tabs in the place of the name of the craft: the craft tab and a tab for each
+  open piece (`2026-11-30-studio-piece-tabs-design.md`, section 6.1).
 - **Ribbon**, one row under the header. At its left, the kind of the selected thing. Then the
   tools of that kind in groups, each an icon with a label (section 9). At its right, the
   switch of the text card. The header and the ribbon are solid bars. All other areas float
@@ -272,7 +274,8 @@ A section header (SOURCES, CRAFT) opens and closes; it is not selected.
 ## 8. What the selection shows
 
 One selection for the whole page (workbench design 9.3). This table is the whole of the
-"workspace": no other state picks what the screen shows.
+"workspace": no other state picks what the screen shows. The piece-tabs slice makes it one
+selection for each tab (`2026-11-30-studio-piece-tabs-design.md`, section 7.3).
 
 | Selected | Panel | View |
 |---|---|---|
@@ -327,7 +330,10 @@ step 1 has:
 Later slices add tools at the kind they belong to: the mass marks (2); the station table, the
 flap and the `+` actions (3); the distance colours and the cut (4); zero, least, most and the
 ghost (5). The actions of the panel of step 1 (Show text, Isolate, Fit) move to the ribbon; the
-panel has no buttons of its own for them. No action is only in a context menu (P16).
+panel has no buttons of its own for them. No action is only in a context menu (P16). The
+piece-tabs slice adds `Open in tab` (a thing of a piece in the craft tab) and `Show in craft`
+(a thing in a piece tab); a piece tab has no Isolate (`2026-11-30-studio-piece-tabs-design.md`,
+sections 6.1 and 6.2).
 
 Each tool has a name and a text form where the core has one (P12). Quick find (Ctrl K) lists
 each row of the tree and each tool by name, and runs or selects it.
@@ -509,6 +515,9 @@ Each slice gives a page that works.
 
 Later, each with its own design: Trim; Fly; stations proposed from the reference; the reverse
 distance.
+
+The piece-tabs slice (`2026-11-30-studio-piece-tabs-design.md`) comes before slice 3: the
+editor then edits in a tab.
 
 ## 17. What this design changes in the workbench design
 
