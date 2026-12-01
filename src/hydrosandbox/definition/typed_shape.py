@@ -112,9 +112,8 @@ class TypedShape(Shape):
     sections: tuple[Section, ...]
 
     def __init__(self, sections: Sequence[Section], owner: str, declared_at: str) -> None:
+        super().__init__(owner, declared_at)
         self.sections = tuple(sections)
-        self.owner = owner
-        self.declared_at = declared_at
 
     def __getstate__(self) -> dict[str, object]:
         """The state for `pickle` and `copy`: the sections, the owner and the site. A copy
@@ -265,13 +264,21 @@ class TypedShape(Shape):
     def corners(self) -> tuple[Corner, ...]:
         """One corner for each inner section where the leading-edge line turns (`turn_rad` is not
         0), where the mitre scale is not 1, or where the two lateral directions differ in one bit
-        or more."""
+        or more. It needs the frames, so it raises the errors of `frames` (ruling S9)."""
         return self._corners
+
+    @cached_property
+    def _lateral_cos(self) -> NDArray[np.float64]:
+        """The cosine of the two lateral directions at each inner section (n - 2,), clipped to
+        [-1, 1]: the expression of `gates.normals`, on all rows at one time."""
+        lateral = self.frames.lateral
+        return _read_only(np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0))
 
     @cached_property
     def _corners(self) -> tuple[Corner, ...]:
         frames = self.frames
         turns = self._turns
+        cosines = self._lateral_cos
         stations = self.stations
         found: list[Corner] = []
         for k in range(1, len(self.sections) - 1):
@@ -279,7 +286,9 @@ class TypedShape(Shape):
             lateral = frames.lateral[k - 1 : k + 1]
             mitre = float(frames.sigma[k])
             if turn != 0.0 or mitre != 1.0 or lateral[0].tobytes() != lateral[1].tobytes():
-                found.append(Corner(float(stations[k]), f"section {k}", turn, lateral, mitre))
+                where = f"section {k}"
+                cos = float(cosines[k - 1])
+                found.append(Corner(float(stations[k]), where, turn, lateral, mitre, cos))
         return tuple(found)
 
     @property

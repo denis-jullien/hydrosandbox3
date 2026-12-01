@@ -28,6 +28,8 @@ class Corner:
     - `turn_rad`: the turn of the 3-D line through the leading edges at the place.
     - `lateral` (2, 3): the unit lateral direction before and after the place.
     - `mitre`: the mitre scale `sigma` of the station rule at the place.
+    - `lateral_cos`: the cosine of the angle between the two lateral directions, clipped to
+      [-1, 1].
 
     A corner is a computed value: it compares and hashes by identity.
     """
@@ -37,6 +39,7 @@ class Corner:
     turn_rad: float
     lateral: NDArray[np.float64]
     mitre: float
+    lateral_cos: float
 
 
 @dataclass(frozen=True, eq=False)
@@ -97,6 +100,10 @@ class Shape(ABC):
 
     owner: str
     declared_at: str
+
+    def __init__(self, owner: str, declared_at: str) -> None:
+        self.owner = owner
+        self.declared_at = declared_at
 
     @property
     @abstractmethod
@@ -162,5 +169,7 @@ class Shape(ABC):
         outside [0, 1]."""
         number = check_real(self.owner, label, value, site)
         if not 0.0 <= number <= 1.0:
-            raise refused(self.owner, f"{label}={number:g} must be in [0, 1]", site, field=label)
+            raise refused(
+                self.owner, f"{label}={number:g} must be in [0, 1]", site, field=label, value=number
+            )
         return number

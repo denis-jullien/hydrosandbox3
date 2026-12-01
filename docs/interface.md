@@ -177,7 +177,7 @@ Python.
 - `class Shaft(name: str, time_constant_s: float, limits_revps: tuple[float, float], declared_at: str = <factory>)`
   - `property speed: Signal`
   - `property command: Control`
-- `class Shape()`
+- `class Shape(owner: str, declared_at: str)`
   - `property length_m: float`
   - `property mean_chord_m: float`
   - `property stations: NDArray[np.float64]`

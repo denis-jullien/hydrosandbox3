@@ -8,6 +8,7 @@ import functools
 import inspect
 import math
 import pickle
+from copy import deepcopy
 
 import numpy as np
 import pytest
@@ -143,11 +144,24 @@ def _holds_bends_today(part):
     return [int(k) for k in np.flatnonzero(bent)]
 
 
+def _normals_cosines_today(part):
+    """The `cosines` of `gates.normals`: its line, as it is today."""
+    lateral = station_frames(part).lateral
+    return np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0)
+
+
 def _normals_today(part):
     """The stations that `gates.normals` marks as bent: its lines, as they are today."""
-    lateral = station_frames(part).lateral
-    cosines = np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0)
+    cosines = _normals_cosines_today(part)
     return [int(k) for k in np.flatnonzero(cosines < 1.0 - _SAME_DIRECTION) + 1]
+
+
+def _turns_today(part):
+    """`np.arccos(cosines)` of `lattice._kinks`: its lines, as they are today."""
+    edges = np.array([section.le_m for section in part.sections], dtype=np.float64)
+    along = np.diff(edges, axis=0) / segment_lengths_m(part)[:, None]
+    cosines = np.clip(np.sum(along[:-1] * along[1:], axis=1), -1.0, 1.0)
+    return np.arccos(cosines)
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -167,10 +181,23 @@ def test_the_corners_give_the_kinks_and_the_bends_of_today(name):
         holds = sorted(index[c.eta] for c in corners
                        if abs(c.mitre - 1.0) > _STRAIGHT or np.max(np.abs(np.diff(c.lateral, axis=0))) > _STRAIGHT)
         assert holds == _holds_bends_today(part)
-        normals = sorted(index[c.eta] for c in corners
-                         if np.clip(np.sum(c.lateral[1] * c.lateral[0]), -1.0, 1.0) < 1.0 - _SAME_DIRECTION)
+        normals = sorted(index[c.eta] for c in corners if c.lateral_cos < 1.0 - _SAME_DIRECTION)
         assert normals == _normals_today(part)
         found += len(holds)
+        # Each value of each corner is the value of today, bit for bit; each inner section with no
+        # corner has no turn, a mitre of 1 and two equal lateral directions (the rule of the table).
+        frames, turns, cosines = station_frames(part), _turns_today(part), _normals_cosines_today(part)
+        at = {index[c.eta]: c for c in corners}
+        for k in range(1, len(part.sections) - 1):
+            if k in at:
+                corner = at[k]
+                same(np.float64(corner.turn_rad), turns[k - 1])
+                same(np.float64(corner.mitre), frames.sigma[k])
+                same(corner.lateral, frames.lateral[k - 1 : k + 1])
+                same(np.float64(corner.lateral_cos), cosines[k - 1])
+            else:
+                assert turns[k - 1] == 0.0 and frames.sigma[k] == 1.0
+                assert frames.lateral[k - 1].tobytes() == frames.lateral[k].tobytes()
     if name == "hard_part":
         assert found == 2  # sections 2 and 3 of the foil bend
 
@@ -202,11 +229,31 @@ def test_a_geometry_error_is_raised_by_the_first_call_that_needs_it():
     assert isinstance(error, InvalidGeometry)
     same_error(error, raised(lambda: station_eta(twice)))
     same_error(raised(lambda: twice.shape.stations), error)  # an error is not kept
+    # On `twice` each call that needs the lengths raises the error of the lengths.
+    same_error(raised(lambda: twice.shape.mean_chord_m), raised(lambda: mean_chord_m(twice)))
+    for call in (lambda: twice.shape.length_m, lambda: twice.shape.airfoils,
+                 lambda: twice.shape.airfoil(0.0), lambda: twice.shape.corners,
+                 lambda: twice.shape.station(0.0), lambda: typed_shape(twice).frames,
+                 lambda: twice.shape.chord_line(np.array([0.0]), 0.0)):
+        same_error(raised(call), error)
     for part, text in ((along_x, "along x"), (folded, "bends by 150 degrees")):
         error = raised(lambda part=part: typed_shape(part).frames)
         assert isinstance(error, InvalidDefinition) and text in str(error)
         same_error(error, raised(lambda part=part: station_frames(part)))
         assert error.data["site"] == part.declared_at
+        # The calls that need the frames raise the error of the frames.
+        for call in (lambda part=part: part.shape.corners, lambda part=part: part.shape.station(0.0),
+                     lambda part=part: part.shape.mean_surface(np.array([0.0]), X),
+                     lambda part=part: part.shape.surface(np.array([0.0]), S),
+                     lambda part=part: part.shape.chord_line(np.array([0.0]), 0.0)):
+            same_error(raised(call), error)
+        # The calls that need only the lengths give the values of today (ruling S7).
+        shape = part.shape
+        same(shape.stations, station_eta(part))
+        same(np.float64(shape.length_m), np.float64(float(np.sum(segment_lengths_m(part)))))
+        same(np.float64(shape.mean_chord_m), np.float64(mean_chord_m(part)))
+        assert shape.airfoils == tuple(zip(station_eta(part), [s.airfoil for s in part.sections], strict=True))
+        assert shape.airfoil(0.0) is part.sections[0].airfoil
 
 
 def test_an_eta_outside_0_1_is_refused_with_the_text_of_today_and_the_site_of_the_call():
@@ -224,8 +271,9 @@ def test_an_eta_outside_0_1_is_refused_with_the_text_of_today_and_the_site_of_th
     assert new.data == {**old.data, "site": site}
     with pytest.raises(InvalidDefinition, match=r"s must be .*test_typed_shape.py"):
         part.shape.surface(np.array([0.5]), np.array([-0.1]))
-    with pytest.raises(InvalidDefinition, match=r"eta=1.5 must be in \[0, 1\].*test_typed_shape.py"):
+    with pytest.raises(InvalidDefinition, match=r"eta=1.5 must be in \[0, 1\].*test_typed_shape.py") as caught:
         part.shape.station(1.5)
+    assert caught.value.data["field"] == "eta" and caught.value.data["value"] == 1.5
 
 
 def test_at_a_section_the_chord_line_and_the_station_keep_a_negative_zero():
@@ -282,10 +330,26 @@ def test_the_kept_shape_is_not_part_of_the_part_value():
         assert hs.to_document(part) == document and "shape" not in document
         assert hs.identity(hs.to_document(part)) == identity
         assert repr(part) == text and hash(part) == number
-        copy = pickle.loads(pickle.dumps(part))
-        assert copy == part
-        assert not copy.shape.stations.flags.writeable  # a copy computes its values again
-        same(copy.shape.stations, shape.stations)
+        # Ask the kept values first, so that the copy goes through `TypedShape.__getstate__`.
+        frames, corners = typed_shape(part).frames, shape.corners
+        assert {"frames", "_stations", "_corners"} <= set(vars(shape))
+        for copy in (pickle.loads(pickle.dumps(part)), deepcopy(part)):
+            assert copy == part
+            kept = typed_shape(copy)
+            assert kept is not shape and kept.sections == typed_shape(part).sections
+            assert not {"frames", "_lengths", "_stations", "_corners"} & set(vars(kept))  # not copied
+            assert not kept.stations.flags.writeable  # a copy computes its values again
+            same(kept.stations, shape.stations)
+            for array in FRAME_ARRAYS:
+                assert not getattr(kept.frames, array).flags.writeable
+                same(getattr(kept.frames, array), getattr(frames, array))
+            assert len(kept.corners) == len(corners)
+            for new, old in zip(kept.corners, corners, strict=True):
+                assert (new.eta, new.where) == (old.eta, old.where)
+                assert not new.lateral.flags.writeable
+                same(new.lateral, old.lateral)
+                same(np.array([new.turn_rad, new.mitre, new.lateral_cos]),
+                     np.array([old.turn_rad, old.mitre, old.lateral_cos]))
 
 
 def test_typed_shape_refuses_an_object_that_is_not_a_foil_or_a_strut():
