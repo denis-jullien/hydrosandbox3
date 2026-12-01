@@ -1,25 +1,30 @@
 <script lang="ts">
   // Quick find (design 9 of the page redesign): a button in the header, and the list of the
   // block Command that it opens (the key Ctrl K opens it too). The list holds the rows of the
-  // tree of the active tab, the tools of the ribbon of now, and `Open <use> in a tab` for each
-  // piece, whose label holds the typed words (find.ts). Enter runs the chosen hit: a row is
-  // selected as a click on it in the tree, a tool runs, a tab opens. Escape closes the list and
-  // changes nothing.
+  // tree of the active tab, the tools of the ribbon of now, `Open <use> in a tab` for each
+  // piece, then the rows of the other open tabs (each says its tab), whose label holds the typed
+  // words (find.ts). Enter runs the chosen hit: a row is selected as a click on it in the tree
+  // (a row of another tab: the page goes to that tab first), a tool runs, a tab opens. Escape
+  // closes the list and changes nothing.
   import Command from "#lib/blocks/Command.svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import { keyOf } from "#lib/keys.ts";
   import type { TreeNode } from "#lib/link/protocol.ts";
-  import { hitsOf } from "./find.ts";
+  import { hitsOf, type TabTree } from "./find.ts";
   import type { ToolSpec } from "./ribbon.ts";
 
   type Props = {
     /** True while the list is open. The page owns it: its key opens it. */
     open?: boolean;
+    /** The tree of the active tab. */
     tree: TreeNode[] | null;
+    /** The trees of the other open tabs, in the order of the tabs. */
+    others: readonly TabTree[];
     /** The tools of the ribbon of now. */
     tools: ToolSpec[];
-    /** Select the row `id`, as a click on it in the tree. */
-    onrow: (id: string) => void;
+    /** Select the row `id` of the tab `tab` (null: the active tab), as a click on it in the
+     *  tree. */
+    onrow: (id: string, tab: string | null) => void;
     /** Run the tool `id`. */
     ontool: (id: string) => void;
     /** The `use` names of the pieces of the craft: each has a hit that opens its tab. */
@@ -30,6 +35,7 @@
   let {
     open = $bindable(false),
     tree,
+    others,
     tools,
     onrow,
     ontool,
@@ -40,23 +46,19 @@
   const key = keyOf("quick_find");
   let query = $state("");
 
-  const hits = $derived(hitsOf(tree ?? [], tools, query, pieces));
-  /** The id of an item says what it runs: a row and a tool can have the same id. */
+  const hits = $derived(hitsOf(tree ?? [], tools, query, pieces, others));
+  /** The id of an item is the place of its hit in the list: two hits can have the same id
+   *  (a row and a tool, a row of two tabs). */
   const items = $derived(
-    hits.map((hit) => ({
-      id: `${hit.run}:${hit.id}`,
-      label: hit.label,
-      hint: hit.hint,
-    })),
+    hits.map((hit, k) => ({ id: String(k), label: hit.label, hint: hit.hint })),
   );
 
   function run(item: string) {
-    const cut = item.indexOf(":");
-    const id = item.slice(cut + 1);
-    const run = item.slice(0, cut);
-    if (run === "tool") ontool(id);
-    else if (run === "open") onopen(id);
-    else onrow(id);
+    const hit = hits[Number(item)];
+    if (hit === undefined) return;
+    if (hit.run === "tool") ontool(hit.id);
+    else if (hit.run === "open") onopen(hit.id);
+    else onrow(hit.id, hit.tab?.id ?? null);
   }
 </script>
 

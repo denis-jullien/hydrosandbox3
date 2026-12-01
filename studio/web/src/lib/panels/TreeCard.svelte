@@ -18,6 +18,9 @@
     /** A line in the place of the rows (a piece tab whose piece the text has not now), or
      *  null. */
     note?: string | null;
+    /** A line with a link above the rows (a fault of the text that the craft tab shows), or
+     *  null. */
+    alert?: { text: string; onclick: () => void } | null;
     /** The tree of the craft with the groups of the references, or null before a craft. */
     tree: TreeNode[] | null;
     /** The id of the row of the selection, or null. */
@@ -37,6 +40,7 @@
   let {
     craft,
     note = null,
+    alert = null,
     tree,
     selected,
     open,
@@ -69,6 +73,21 @@
         onchange={(value) => (filter = value)}
       />
     </div>
+    {#if alert !== null}
+      <p class="tree-words">
+        <button
+          type="button"
+          class="tree-alert"
+          data-alert
+          onclick={() => alert.onclick()}
+        >
+          <span class="tree-sign" aria-hidden="true">
+            <Mark mark="fault" />
+          </span>
+          {alert.text}
+        </button>
+      </p>
+    {/if}
     {#if note !== null}
       <p class="tree-words" role="status">{note}</p>
     {:else if tree === null}
@@ -118,6 +137,22 @@
   .tree-rows {
     --tree-top: 38px;
     margin: 0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad) + 4px);
+  }
+  .tree-alert {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fault-text);
+    text-align: start;
+    cursor: pointer;
+  }
+  .tree-alert:hover {
+    text-decoration: underline;
+  }
+  .tree-alert:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 2px;
   }
   .tree-sign {
     display: inline-flex;

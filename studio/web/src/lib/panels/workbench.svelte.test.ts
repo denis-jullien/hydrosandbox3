@@ -165,6 +165,8 @@ test("a fault of the text goes to the craft tab when its file is not of the acti
   expect(home.text.fault?.file).toBe("cat.yaml");
   expect(home.text.open).toBe(true);
   expect(aft.text.fault).toBe(null);
+  // the tree card of the piece tab says it, as a link to the craft tab
+  expect(tree()).toContain("The text has an error: see the craft tab.");
   // an error in a file of the piece: the piece tab gets it
   send({ ...craft, generation: 91, errors: [errorIn("aft.yaml")] });
   expect(aft.text.fault?.file).toBe("aft.yaml");

@@ -608,11 +608,12 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
     }),
   );
   // the tabs are at the place of the name of the craft (design 6.1 of the piece tabs): with
-  // the button `+` they take about 46 px more than the name did, and the selected step is cut
-  // by about 34 px at this width. It is cut only after each step before it gave all that it
-  // can: the long piece is at its least width (4em)
-  expect(widths[3].width).toBeGreaterThan(700);
-  expect(widths[2].width).toBeLessThanOrEqual(52.5);
+  // the button `+` they take about 46 px more than the name did, and the selected step was
+  // measured cut by 34 px at this width (ruling P17). It may be cut only after each step before
+  // it gave all that it can: the long piece is then at its least width, 4em = 52 px at the font
+  // size of 13 px (52.5 with the rounding of the layout)
+  expect(widths[3].width).toBeGreaterThanOrEqual(735);
+  if (widths[3].cut) expect(widths[2].width).toBeLessThanOrEqual(52.5);
   expect(widths[3].right).toBeLessThanOrEqual(1100);
   // the long piece before it is cut to no less than a few letters; a short step is whole
   expect(widths[2]).toMatchObject({ cut: true, ellipsis: "ellipsis" });

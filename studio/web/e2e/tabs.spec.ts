@@ -9,7 +9,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { CraftMessage } from "../src/lib/link/protocol.ts";
 import { recorded, type Recorded } from "../src/lib/testing/record.ts";
-import { replay } from "./replay.ts";
+import { framesOf, replay } from "./replay.ts";
 
 type Point = { x: number; y: number };
 
@@ -67,6 +67,9 @@ const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
 const projectOf = (page: Page, thing: string): Promise<Point> =>
   page.evaluate((t) => (window as any).__studio.project(t), thing);
+/** What a click at `p` would select in the active tab (`__studio.pickAt`). */
+const pickAt = (page: Page, p: Point) =>
+  page.evaluate(({ x, y }) => (window as any).__studio.pickAt(x, y), p);
 
 /** Select the port rudder in the tree of the craft tab (its piece is closed at the open). */
 async function pickRudder(page: Page) {
@@ -90,6 +93,18 @@ test("Open in tab: the tab of the piece with its thing under its written name; I
   await expect(tabs(page)).toHaveText(["cat_mass", "aft"]);
   await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
   await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "false");
+  // the tablist owns its tabs only: the close button is in the header, not in the tablist;
+  // each tab controls the work area, which has the name of the active tab
+  await expect(
+    header(page).getByRole("button", { name: "Close the tab aft" }),
+  ).toHaveCount(1);
+  await expect(strip(page).getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("tabpanel", { name: "aft" })).toHaveCount(1);
+  await expect(tab(page, "aft")).toHaveAttribute("aria-controls", "work-area");
+  // the heading of the page names the craft and the piece
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "cat_mass – piece aft",
+  );
   // the tree of the piece, its thing selected under its written name
   await expect(row(page, "PIECE aft")).toBeVisible();
   await expect(
@@ -236,13 +251,24 @@ test("each tab keeps its selection, its layers and its tree filter on the real p
   await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
   expect(await selectionOf(page)).toEqual({ things: [], from: null });
   // a pick in the view of the piece tab: a part of the piece gives its written thing; a part
-  // that is not of the piece selects nothing
+  // that is not of the piece selects nothing (`pickAt` gives null for it)
   const rudder = await projectOf(page, "rudder_stbd");
+  expect(await pickAt(page, rudder)).toEqual({
+    kind: "part",
+    name: "piece.aft.rudder",
+  });
+  expect(await pickAt(page, await projectOf(page, "front_foil"))).toBe(null);
+  // Parts closed first: the pick opens the rows above the row of the thing in the tree of
+  // the piece
+  await row(page, "Parts").locator(".twisty").click();
+  await expect(row(page, "rudder")).toHaveCount(0);
   await page.mouse.click(rudder.x, rudder.y);
   expect(await selectionOf(page)).toEqual({
     things: ["piece.aft.rudder"],
     from: "view",
   });
+  await expect(row(page, "rudder")).toBeInViewport();
+  await expect(row(page, "rudder")).toHaveAttribute("aria-selected", "true");
   const other = await projectOf(page, "front_foil");
   await page.mouse.click(other.x, other.y);
   expect(await selectionOf(page)).toEqual({
@@ -283,13 +309,14 @@ test("each tab keeps its selection, its layers and its tree filter on the real p
   await expect(tabs(page)).toHaveText(["cat_mass", "aft"]);
   await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
   await expect(row(page, "PIECE aft")).toBeVisible();
-  // the close button closes the tab: the craft tab is active again
+  // the close button closes the tab: the craft tab is active again, and has the focus
   await header(page).getByRole("button", { name: "Close the tab aft" }).click();
   await expect(tabs(page)).toHaveText(["cat_mass"]);
   await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "cat_mass")).toBeFocused();
 });
 
-test("Quick find opens the tab of a piece; the arrow keys move between the tabs and Delete closes a piece tab", async ({
+test("Quick find opens the tab of a piece; the arrow keys, Home and End move between the tabs and Delete closes a piece tab", async ({
   page,
 }) => {
   await opened(page);
@@ -314,11 +341,84 @@ test("Quick find opens the tab of a piece; the arrow keys move between the tabs 
     "aria-selected",
     "true",
   );
+  await page.keyboard.press("Home");
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "cat_mass")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(tab(page, "front_strut")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(tab(page, "front_strut")).toBeFocused();
+  // Delete ends as the close button does: the craft tab is active and has the focus
   await page.keyboard.press("Delete");
   await expect(tabs(page)).toHaveText(["cat_mass"]);
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "cat_mass")).toBeFocused();
 });
 
-test("the record cat with no stored tab has one tab; a craft with no piece has no Open in tab and no +", async ({
+test("Quick find finds in the active tab first, then in the other open tabs with the name of the tab; a hit of another tab goes there and selects its row", async ({
+  page,
+}) => {
+  await opened(page);
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  await tab(page, "cat_mass").click();
+  await header(page).getByRole("button", { name: "Quick find" }).click();
+  await page.keyboard.type("rudder");
+  const options = page.getByRole("dialog").getByRole("option");
+  await expect(options).toHaveText([
+    /^rudder_stbd\s*Craft › Parts › aft\s*$/,
+    /^rudder_port\s*Craft › Parts › aft\s*$/,
+    /^rudder_mass_stbd\s*Craft › Mass\s*$/,
+    /^rudder_mass_port\s*Craft › Mass\s*$/,
+    /^y_rudder_m\s*Craft › Values\s*$/,
+    /^x_rudder_m\s*Craft › Values\s*$/,
+    /^z_rudder_m\s*Craft › Values\s*$/,
+    /^rudder\s*tab aft · Piece › Parts\s*$/,
+    /^rudder_mass\s*tab aft · Piece › Mass\s*$/,
+  ]);
+  await options.nth(7).click();
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
+  expect(await selectionOf(page)).toEqual({
+    things: ["piece.aft.rudder"],
+    from: "tree",
+  });
+  await expect(title(page)).toHaveText("rudder");
+});
+
+test("a change of tab draws frames until the view of the tab is drawn, then none; a pointer over the tabs and the list of the + draw no frame", async ({
+  page,
+}) => {
+  await opened(page);
+  const still = async () => {
+    await page.waitForTimeout(1500);
+    const now = await framesOf(page);
+    await page.waitForTimeout(2000);
+    expect(await framesOf(page)).toBe(now);
+    return now;
+  };
+  let before = await still();
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  let after = await still();
+  expect(after).toBeGreaterThan(before);
+  await tab(page, "cat_mass").click();
+  before = after;
+  after = await still();
+  expect(after).toBeGreaterThan(before);
+  // the pointer over the tabs and the list of the +: no frame
+  await tab(page, "aft").hover();
+  await header(page).getByRole("button", { name: "Close the tab aft" }).hover();
+  await plus(page).click();
+  await expect(pieceList(page)).toBeVisible();
+  await pieceList(page).getByRole("button", { name: "front_strut" }).hover();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(after);
+});
+
+test("the record cat with no stored tab has one tab and a +", async ({
   page,
 }) => {
   await opened(page, recorded("cat"));

@@ -26,6 +26,7 @@ import {
   type Drawn,
 } from "./ribbon.ts";
 import { subjectOf } from "./shell.ts";
+import { pieceCraft } from "./tabs.ts";
 import { findNode, nodeOfSelection, targetOf, type Selected } from "./tree.ts";
 
 /** The MiniPOC after its measures. The record has no scene message. */
@@ -572,24 +573,26 @@ test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or 
   expect(
     shown(toolsOf(NOTHING, craft, scene, new Layers(), DRAWN, open)),
   ).toEqual(["Thing: open_in_tab"]);
-  // a piece tab: Show in craft after Show text, no Isolate, no Open in tab
+  // a piece tab, as the page gives it: the piece in the form of the craft and the id of the
+  // thing of the piece. Show in craft after Show text, no Isolate, no Open in tab. Fit and the
+  // layer switches of a part are not there today (the scene is keyed by the final name):
+  // Task 6 brings them back with the scene of the piece.
   const inPiece = { inPiece: true, open: "aft" };
-  const tools = toolsOf(
-    things("rudder_port"),
+  const aft = pieceCraft(
     craft,
+    craft.pieces.find((p) => p.use === "aft")!,
+  );
+  const tools = toolsOf(
+    things("piece.aft.rudder"),
+    aft,
     scene,
     new Layers(),
     DRAWN,
     inPiece,
   );
-  expect(shown(tools).slice(0, 3)).toEqual([
-    "Thing: show_text",
-    "Thing: show_in_craft",
-    "Thing: fit",
-  ]);
-  expect(shown(tools).join()).not.toMatch(/isolate|open_in_tab/);
+  expect(shown(tools)).toEqual(["Thing: show_text", "Thing: show_in_craft"]);
   expect(
-    shown(toolsOf(NOTHING, craft, scene, new Layers(), DRAWN, inPiece)),
+    shown(toolsOf(NOTHING, aft, scene, new Layers(), DRAWN, inPiece)),
   ).toEqual([]);
 });
 

@@ -9,12 +9,15 @@ import {
   filesOfPiece,
   finalOf,
   goneWords,
+  headingOf,
   hitOfTab,
   openWords,
   pieceCraft,
   pieceNamed,
   pieceOf,
   pieceRowOf,
+  samePaths,
+  tabDomId,
   worseOf,
   writtenOf,
 } from "./tabs.ts";
@@ -179,4 +182,15 @@ test("the piece row of a piece in the tree of the craft, and the crumb of a piec
   expect(
     crumbLinks(shown.tree, "piece/aft/parts/rudder").map((s) => s.label),
   ).toEqual(["Piece", "Parts", "rudder"]);
+});
+
+test("the heading of the page, the id of the element of a tab, and two lists of paths", () => {
+  expect(headingOf("cat_mass", null)).toBe("cat_mass");
+  expect(headingOf("cat_mass", "aft")).toBe("cat_mass – piece aft");
+  expect(tabDomId("craft")).toBe("tab-craft");
+  expect(tabDomId("piece:aft")).toBe("tab-piece%3Aaft");
+  expect(samePaths(["a.yaml", "b.csv"], ["a.yaml", "b.csv"])).toBe(true);
+  expect(samePaths(["a.yaml", "b.csv"], ["b.csv", "a.yaml"])).toBe(false);
+  expect(samePaths(["a.yaml"], ["a.yaml", "b.csv"])).toBe(false);
+  expect(samePaths([], [])).toBe(true);
 });

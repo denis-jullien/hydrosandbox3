@@ -144,3 +144,25 @@ test("faultTo: a fault of a file of the active piece goes to its tab; another fa
   links.faultTo(faultIn("aft.yaml"), false);
   expect(home.text.fault?.file).toBe("aft.yaml");
 });
+
+test("a fault that went to the craft tab while a piece tab is active is told in the piece tab; its link shows it in the craft tab", async () => {
+  const { tabs, links, home } = made();
+  expect(links.faultElsewhere()).toBe(null);
+  links.openPiece("aft");
+  const aft = tabs.active;
+  links.faultTo(faultIn("aft.yaml"), false); // a file of the piece: shown in its tab
+  expect(links.faultElsewhere()).toBe(null);
+  links.faultTo(faultIn("cat.yaml"), false);
+  expect(links.faultElsewhere()?.file).toBe("cat.yaml");
+  home.text.close(); // the person closed the card of the craft tab: the fault went with it
+  expect(links.faultElsewhere()).toBe(null);
+  links.faultTo(faultIn("cat.yaml"), false);
+  links.showFaultInCraft();
+  expect(tabs.active).toBe(home);
+  await settled();
+  expect(home.text.open).toBe(true);
+  expect(home.text.fault?.file).toBe("cat.yaml");
+  // in the craft tab nothing is told
+  expect(links.faultElsewhere()).toBe(null);
+  expect(aft.text.fault?.file).toBe("aft.yaml");
+});

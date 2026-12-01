@@ -15,8 +15,9 @@
   // In a piece tab (design 6.2 of the piece tabs; `inCraft` is not null) the thing is the thing
   // of the piece as its file writes it: the line of a worse copy (`The port copy: fault.`, with
   // the copy as a link), its keys, the group `In the craft` with the final name of each copy as
-  // a link to the craft tab, and its checks (of the copy as written). `Computed` gives numbers
-  // in body axes: it is not in a piece tab (the numbers of a piece come with its view).
+  // a link to the craft tab, and its checks (of the copy as written). `Computed` is not in a
+  // piece tab today: its facts look up the scene of the craft by the final name, and the frame
+  // pivot is in body axes. Task 6 brings it back with the scene of the piece.
   import { untrack } from "svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";

@@ -16,9 +16,10 @@
   // the design names: a thing has the group `In the craft` and the line of a worse copy;
   // `Placement` has its card (PanelPlacement.svelte); Mass has the point masses of the piece
   // and a link to the totals of the craft; a value of the top file is a link to the craft tab.
-  // The groups with numbers of the scene in body axes (what a servo drives, the mass on the
-  // frame of a part, the totals of a point mass, Computed) are not in a piece tab: the numbers
-  // of a piece come with its view.
+  // The totals of a point mass are not in a piece tab (design 6.2: the totals are in the craft
+  // tab). What a servo drives and the mass on the frame of a part are not there today: they look
+  // up the scene of the craft by the final name, and a piece tab selects the id of the thing of
+  // the piece. Task 6 brings them back with the scene of the piece.
   import Card from "#lib/blocks/Card.svelte";
   import {
     GROUP,
@@ -253,8 +254,9 @@
         {craft}
         {scene}
         {onrow}
-        files={piece?.piece.files ?? null}
-        ontop={(file, line, value) => piece?.ontop(file, line, value)}
+        away={piece === null
+          ? null
+          : { files: piece.piece.files, ontop: piece.ontop }}
       />
     {/if}
   </Card>

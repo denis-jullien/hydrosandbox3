@@ -15,6 +15,9 @@
   import type { BandLine } from "#lib/link/session.svelte.ts";
 
   type Props = {
+    /** The heading of the page (a heading of level 1 that only a screen reader reads): the
+     *  name of the craft, and in a piece tab the piece too. */
+    heading: string;
     /** The path of the selection: the section first, the selected row last. A step with the
      *  id "" cannot be selected (a section, a piece): it is not a link. */
     crumb: { id: string; label: string }[];
@@ -24,7 +27,7 @@
     chip?: Snippet;
     find?: Snippet;
   };
-  let { crumb, oncrumb, lines, strip, chip, find }: Props = $props();
+  let { heading, crumb, oncrumb, lines, strip, chip, find }: Props = $props();
 
   /** A step with a label of at most this count of characters is never cut (`Craft`,
    *  `Parts`): to cut it gives no room worth its loss. */
@@ -32,6 +35,7 @@
 </script>
 
 <header class="header-bar" data-area="header" data-covers>
+  <h1 class="heading-hidden">{heading}</h1>
   <div class="tabs-place" class:tabs-alone={crumb.length === 0}>
     {@render strip()}
   </div>
@@ -80,6 +84,18 @@
 </header>
 
 <style>
+  /* out of sight, read by a screen reader */
+  .heading-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
   .header-bar {
     display: flex;
     align-items: center;

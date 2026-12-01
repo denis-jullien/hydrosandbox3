@@ -197,7 +197,7 @@ export function pieceCraft(craft: CraftMessage, piece: Piece): CraftMessage {
  *  first). */
 export function filesOfPiece(
   files: readonly SessionFile[],
-  piece: Pick<Piece, "files">,
+  piece: { files: readonly string[] },
 ): SessionFile[] {
   return piece.files.flatMap(
     (path) => files.find((file) => file.path === path) ?? [],
@@ -213,6 +213,25 @@ export function faultTabOf(
   if (active === null || file === null) return null;
   return active.files.includes(file) ? active.use : null;
 }
+
+/** The id of the work area of the page (the cards under the header): each tab controls it. */
+export const WORK_AREA = "work-area";
+
+/** The id in the document of the element of the tab `id` (`craft`, `piece:<use>`). */
+export const tabDomId = (id: string): string => `tab-${encodeURIComponent(id)}`;
+
+/** True when the two lists of paths are the same, in the same order. */
+export function samePaths(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((path, k) => path === b[k]);
+}
+
+/** The heading of the page: the name of the craft, and in a piece tab `<craft> – piece <use>`. */
+export const headingOf = (craft: string, use: string | null): string =>
+  use === null ? craft : `${craft} – piece ${use}`;
+
+/** The line of the tree card of a piece tab when the text has an error that is shown in the
+ *  craft tab (its file is not of the piece). */
+export const faultWords = "The text has an error: see the craft tab.";
 
 /** The line of the foot for a tab that closed because its piece went (design 6.1). */
 export const goneWords = (use: string): string =>

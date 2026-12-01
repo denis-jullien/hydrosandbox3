@@ -27,6 +27,7 @@
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
+  import type { TabTree } from "./find.ts";
   import { notGood, type NotGood } from "./notgood.ts";
   import { pageActionsOf } from "./page_tools.ts";
   import PanelCard from "./PanelCard.svelte";
@@ -56,12 +57,17 @@
   import {
     absentWords,
     asWrittenWords,
+    faultWords,
     filesOfPiece,
     finalOf,
     goneWords,
+    headingOf,
     pieceCraft,
     pieceNamed,
     pieceOf,
+    samePaths,
+    tabDomId,
+    WORK_AREA,
   } from "./tabs.ts";
   import TextCard from "./TextCard.svelte";
   import TreeCard from "./TreeCard.svelte";
@@ -155,18 +161,23 @@
   );
   /** The tree of the active tab. */
   const tree = $derived(tab.use === null ? craftTree : (shown?.tree ?? null));
+  /** The paths of the files of a piece tab (none while the text has not its piece), or null in
+   *  the craft tab. A new craft with the same paths gives the same list (`samePaths`), so the
+   *  text card does not take its files again. */
+  let keptPaths: readonly string[] | null = null;
+  const piecePaths = $derived.by(() => {
+    const now = tab.use === null ? null : (piece?.files ?? []);
+    if (now !== null && keptPaths !== null && samePaths(now, keptPaths))
+      return keptPaths;
+    keptPaths = now;
+    return now;
+  });
   /** The files of the active tab: each file of the session, or the files of the piece (the
-   *  piece file first; none while the text has not its piece). The paths as one text: a new
-   *  craft with the same files of the piece gives no new list. */
-  const piecePaths = $derived(
-    tab.use === null ? null : (piece?.files.join("\n") ?? ""),
-  );
+   *  piece file first). */
   const files = $derived(
     piecePaths === null
       ? session.files
-      : piecePaths === ""
-        ? []
-        : filesOfPiece(session.files, { files: piecePaths.split("\n") }),
+      : filesOfPiece(session.files, { files: piecePaths }),
   );
   /** The row of the selection in the tree. */
   const row = $derived.by(() => {
@@ -209,6 +220,20 @@
       label: each.use ?? title,
       closable: each.use !== null,
     })),
+  );
+  /** The trees of the open tabs that are not active, for Quick find: the tree of the craft,
+   *  and of each piece that the craft has. */
+  const otherTrees = $derived(
+    tabs.list.flatMap((each): TabTree[] => {
+      if (each === tab) return [];
+      const nodes =
+        each.use === null
+          ? craftTree
+          : (pieceNamed(craft, each.use)?.tree ?? null);
+      return nodes === null
+        ? []
+        : [{ tab: { id: each.id, name: each.use ?? title }, tree: nodes }];
+    }),
   );
   /** The `use` names of the pieces of the craft, in the order of `use`. */
   const pieceNames = $derived(craft?.pieces.map((each) => each.use) ?? []);
@@ -399,6 +424,9 @@
     tabs.forgetGone();
   }
 
+  /** A fault of the text that went to the craft tab while a piece tab is active: the tree card
+   *  of the piece tab says it, as a link. */
+  const faultElsewhere = $derived(links.faultElsewhere());
   /** What the cards of a piece tab need beyond its piece in the form of the craft. */
   const pieceView = $derived(
     piece === null ? null : links.pieceView(piece.use),
@@ -415,7 +443,12 @@
   style:--view-bar-height={`${barHeight}px`}
 >
   <div class="header-place">
-    <Header {crumb} oncrumb={pickCrumb} {lines}>
+    <Header
+      heading={headingOf(title, tab.use)}
+      {crumb}
+      oncrumb={pickCrumb}
+      {lines}
+    >
       {#snippet strip()}
         <TabStrip
           tabs={stripTabs}
@@ -442,8 +475,10 @@
         <QuickFind
           bind:open={findOpen}
           {tree}
+          others={otherTrees}
           {tools}
-          onrow={pickCrumb}
+          onrow={(id, other) =>
+            other === null ? pickCrumb(id) : links.goRow(other, id)}
           ontool={runToolById}
           pieces={pieceNames}
           onopen={(use) => links.openPiece(use)}
@@ -454,7 +489,12 @@
 
   <!-- F9 hides all but the header; the cards keep their state (widths, small, open rows,
        filter) -->
-  <div hidden={!cardsShown}>
+  <div
+    hidden={!cardsShown}
+    id={WORK_AREA}
+    role="tabpanel"
+    aria-labelledby={tabDomId(tab.id)}
+  >
     <div class="ribbon-place">
       <Ribbon
         kind={kindWord(tab.selection, subject, row)}
@@ -469,6 +509,9 @@
       <TreeCard
         craft={tab.use ?? title}
         note={absent && tab.use !== null ? absentWords(tab.use) : null}
+        alert={faultElsewhere === null
+          ? null
+          : { text: faultWords, onclick: () => links.showFaultInCraft() }}
         {tree}
         selected={row?.id ?? pieceRow?.id ?? null}
         open={tab.treeOpen.open}

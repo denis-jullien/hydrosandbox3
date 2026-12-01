@@ -6,12 +6,18 @@
   // `tablist` with one `tab` in the tab order (the active one, `aria-selected`); the arrow
   // keys, Home and End move to a tab and choose it; Delete closes a piece tab. The active tab
   // has the accent text and a bar at its foot: not a colour only. The close button of the
-  // active tab is in the tab order. The strip scrolls when it is wider than its room, and the
+  // active tab is in the tab order. The tablist owns its tabs only: it has `display: contents`,
+  // so that its tabs and the close buttons (after it in the document) are items of one row,
+  // each close button after its tab (CSS `order`). Each tab controls the work area of the page
+  // (`aria-controls`, the id `WORK_AREA`). After a close (the close button, or Delete), the
+  // focus goes to the tab that is now active. The strip scrolls when it is wider than its room, and the
   // active tab comes into view. The button `+` at the end (its name: `Open a piece in a tab`)
   // lists each piece of the craft in the order of `use`; a choice opens its tab or goes to it.
   // With no piece there is no `+`. (The look is for a later task.)
+  import { tick } from "svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import Popover from "#lib/blocks/Popover.svelte";
+  import { tabDomId, WORK_AREA } from "./tabs.ts";
 
   /** A tab: its id, its label, and true when it can close (a piece tab). */
   type Tab = { id: string; label: string; closable: boolean };
@@ -39,6 +45,7 @@
   }: Props = $props();
 
   let strip: HTMLDivElement;
+  const uid = $props.id();
 
   // The active tab comes into view. Only the strip moves, not the page around it.
   $effect(() => {
@@ -67,12 +74,16 @@
     else if (event.key === "ArrowLeft") choose(k - 1);
     else if (event.key === "Home") choose(0);
     else if (event.key === "End") choose(tabs.length - 1);
-    else if (event.key === "Delete" && tab.closable) {
-      onclose(tab.id);
-      // the focus goes to the tab before it
-      choose(Math.max(0, k - 1));
-    } else return;
+    else if (event.key === "Delete" && tab.closable) void close(tab.id);
+    else return;
     event.preventDefault();
+  }
+
+  /** Close the tab `id`; the focus goes to the tab that is now active. */
+  async function close(id: string) {
+    onclose(id);
+    await tick();
+    strip.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }
 
   function pick(use: string) {
@@ -83,16 +94,20 @@
 
 <div class="tab-strip">
   <div class="tab-room" bind:this={strip}>
-    <div class="tab-list" role="tablist" aria-label="Tabs of the page">
-      {#each tabs as tab, k (tab.id)}
-        {@const chosen = tab.id === active}
-        <div class="tab-item" class:tab-chosen={chosen}>
+    <div class="tab-row">
+      <div class="tab-list" role="tablist" aria-label="Tabs of the page">
+        {#each tabs as tab, k (tab.id)}
+          {@const chosen = tab.id === active}
           <button
             type="button"
             role="tab"
             class="tab-name"
+            class:tab-chosen={chosen}
+            style:order={2 * k}
+            id={tabDomId(tab.id)}
             data-tab={tab.id}
             aria-selected={chosen}
+            aria-controls={WORK_AREA}
             aria-keyshortcuts={tab.closable ? "Delete" : undefined}
             tabindex={chosen ? 0 : -1}
             title={tab.closable ? `The piece ${tab.label}` : tab.label}
@@ -101,19 +116,23 @@
           >
             {tab.label}
           </button>
-          {#if tab.closable}
-            <button
-              type="button"
-              class="tab-close"
-              aria-label={`Close the tab ${tab.label}`}
-              title={`Close the tab ${tab.label}`}
-              tabindex={chosen ? 0 : -1}
-              onclick={() => onclose(tab.id)}
-            >
-              <Icon name="close" />
-            </button>
-          {/if}
-        </div>
+        {/each}
+      </div>
+      {#each tabs as tab, k (tab.id)}
+        {#if tab.closable}
+          <button
+            type="button"
+            class="tab-close"
+            class:tab-chosen={tab.id === active}
+            style:order={2 * k + 1}
+            aria-label={`Close the tab ${tab.label}`}
+            title={`Close the tab ${tab.label}`}
+            tabindex={tab.id === active ? 0 : -1}
+            onclick={() => close(tab.id)}
+          >
+            <Icon name="close" />
+          </button>
+        {/if}
       {/each}
     </div>
   </div>
@@ -124,8 +143,8 @@
           <Icon name="plus" />
         {/snippet}
         <div class="piece-list" data-panel="open-piece">
-          <h3 class="piece-title">Open a piece in a tab</h3>
-          <ul>
+          <p class="piece-title" id={`${uid}-pieces`}>Open a piece in a tab</p>
+          <ul aria-labelledby={`${uid}-pieces`}>
             {#each pieces as use (use)}
               <li>
                 <button
@@ -157,32 +176,38 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .tab-list {
+  /* one row: the tabs and their close buttons (the tablist gives its tabs to the row) */
+  .tab-row {
     display: flex;
     align-items: stretch;
-    gap: 2px;
   }
-  .tab-item {
-    display: flex;
+  .tab-list {
+    display: contents;
+  }
+  .tab-name,
+  .tab-close {
     flex: none;
-    align-items: center;
-    height: 32px;
+    box-sizing: border-box;
+    height: 34px;
     border-bottom: 2px solid transparent;
   }
   /* the active tab: the accent text, a heavier weight and a bar at its foot */
-  .tab-item.tab-chosen {
+  .tab-name.tab-chosen,
+  .tab-close.tab-chosen {
     border-bottom-color: var(--accent);
   }
+  .tab-name:not(:first-child) {
+    margin-left: 2px;
+  }
   .tab-name {
-    height: 100%;
     padding: 0 8px;
-    border-radius: var(--control-radius);
+    border-radius: var(--control-radius) var(--control-radius) 0 0;
     color: var(--panel-muted);
     font-size: var(--font-size);
     white-space: nowrap;
     cursor: pointer;
   }
-  .tab-chosen .tab-name {
+  .tab-name.tab-chosen {
     color: var(--accent);
     font-weight: 600;
   }
@@ -201,9 +226,9 @@
     align-items: center;
     justify-content: center;
     width: 20px;
-    height: 20px;
     margin-right: 2px;
-    border-radius: var(--control-radius);
+    padding: 0;
+    border-radius: var(--control-radius) var(--control-radius) 0 0;
     color: var(--panel-muted);
     cursor: pointer;
   }

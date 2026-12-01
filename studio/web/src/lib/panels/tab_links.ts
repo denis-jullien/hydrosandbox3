@@ -179,6 +179,24 @@ export class TabLinks {
     else tabs.list[0].text.showFault(fault);
   }
 
+  /** The fault of the text that went to the craft tab while a piece tab is active (its text
+   *  card cannot show it), or null. */
+  faultElsewhere(): Fault | null {
+    const tabs = this.#source.tabs();
+    const active = tabs.active;
+    if (active.use === null) return null;
+    const fault = tabs.list[0].text.fault;
+    if (fault === null) return null;
+    const piece = pieceNamed(this.#source.craft(), active.use);
+    return faultTabOf(fault.file, piece) === null ? fault : null;
+  }
+
+  /** Go to the craft tab and show there the fault of `faultElsewhere`. */
+  showFaultInCraft(): void {
+    const fault = this.faultElsewhere();
+    if (fault !== null) this.inCraft((target) => target.text.showFault(fault));
+  }
+
   /** What the cards of the piece tab of `use` need beyond its piece in the form of the craft;
    *  null with no craft or a piece that the craft has not. */
   pieceView(use: string | null): PieceView | null {

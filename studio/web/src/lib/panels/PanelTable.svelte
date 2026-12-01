@@ -36,11 +36,13 @@
     scene: SceneMessage | null;
     /** Select the row `id` of the tree. */
     onrow: (id: string) => void;
-    /** The files of the tab (a piece tab), or null: each file of the session. */
-    files?: readonly string[] | null;
-    /** A value in a file that is not of the tab: go to the craft tab at `file`:`line`, with
-     *  the value `value`. */
-    ontop?: (file: string, line: number, value: string) => void;
+    /** In a piece tab: its files, and the link of a value in a file that is not of the tab
+     *  (go to the craft tab at `file`:`line`, with the value `value`); null in the craft tab
+     *  (each file of the session). */
+    away?: {
+      files: readonly string[];
+      ontop: (file: string, line: number, value: string) => void;
+    } | null;
   };
   let {
     group,
@@ -49,8 +51,7 @@
     craft,
     scene,
     onrow,
-    files = null,
-    ontop = () => {},
+    away = null,
   }: Props = $props();
 
   const top = $derived(
@@ -78,9 +79,9 @@
     // the values thing of a piece has `PieceValue` rows (protocol.ts)
     const keys: readonly (ThingKey | PieceValue)[] = own?.keys ?? [];
     const value = keys.find((k) => k.key === key);
-    if (files !== null && value !== undefined && "line" in value)
-      if (!files.includes(value.file))
-        return ontop(value.file, value.line, key);
+    if (away !== null && value !== undefined && "line" in value)
+      if (!away.files.includes(value.file))
+        return away.ontop(value.file, value.line, key);
     pickPlace(key);
   }
 
