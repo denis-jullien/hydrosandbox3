@@ -9,12 +9,12 @@ The file is an output. Nothing reads it back as a craft: the craft is what its d
 
 Layers and names (a person browses them in the layer panel of Rhino):
 
-- `built`, the top layer. Under it one layer for each foil, strut and pod with its final name
-  (`built::rudder_port`), in the order of the parts of the vessel. It holds the loft as one mesh
-  `<part> loft` (its quads as quads, its triangles as triangles); for a foil or a strut the
+- `built`, the top layer. Under it one layer for each foil, strut and pod with the name of the
+  part (`built::rudder_port`), in the order of the parts of the vessel. It holds the loft as one
+  mesh `<part> loft` (its quads as quads, its triangles as triangles); for a foil or a strut the
   outline of each station as a closed curve `<part> station <k>` (k from 1, in the order of the
   built sections); each named point of that part that the caller gives (a point object with
-  the name of a formula, as `rudder.first.le`); for each flap its hinge line
+  the name of the point, as `rudder.first.le` of `hs.export.points`); for each flap its hinge line
   `<part> flap <n> hinge` (n from 1, in the order of the flaps of the foil).
 - `built::<propeller>` for each propeller: a point `<propeller> centre`, a line
   `<propeller> axis` along its thrust direction with the length of its radius, and its disc as a
@@ -25,7 +25,7 @@ Layers and names (a person browses them in the layer panel of Rhino):
 
 Each part and propeller layer has a colour of `LAYER_COLOURS`, in turn; `frames` is
 `FRAMES_COLOUR`. The texts of the document: `vessel_id`, `axes` and `unit` in words, `made_by`;
-the caller adds or replaces keys (the command adds `top_file`).
+the caller adds or replaces keys (`text`).
 """
 
 from __future__ import annotations

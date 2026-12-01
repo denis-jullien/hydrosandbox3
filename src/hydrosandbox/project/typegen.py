@@ -133,7 +133,7 @@ def retyped[P: tuple[Any, ...]](
 ) -> Vessel[P]:
     """`vessel` with its parts as an instance of `parts_class` (as `load_typed`). `where` names
     the source of the vessel in a message (`project folder <path>`), `place` gives it in the
-    data (`{"folder": ...}` or `{"file": ...}`), `command` makes the class again."""
+    data (`{"folder": ...}`), `command` makes the class again."""
     names = _names(parts_class, place, command)
     _matched(where, place, vessel, parts_class, names, command)
     parts = cast(P, cast(Any, parts_class)(*vessel.parts))

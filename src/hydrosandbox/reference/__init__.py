@@ -11,6 +11,11 @@ axes and metres, with their `Group`s (`hydrosandbox.reference.reader`). With a s
 and `summary` the numbers of one part (the module `hydrosandbox.reference.measure`).
 `distances(specs, mesh, tolerance_m=...)` measures each foil, strut and pod of a mesh against the
 references of `specs` (the module `hydrosandbox.reference.distances`).
+
+`hs.reference.distances` is the function: it hides the module of the same name as an attribute
+of the package, so `import hydrosandbox.reference.distances as m` also gives the function. Import
+a name of the module by its full path: `from hydrosandbox.reference.distances import
+CAP_OF_SIZE`.
 """
 
 from hydrosandbox.reference.distances import distances

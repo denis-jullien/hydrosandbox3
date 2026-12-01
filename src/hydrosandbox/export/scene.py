@@ -8,7 +8,7 @@ geometry.
 
 - `scene(vessel, mesh)`: the picture at zero joint angles, body axes (+x forward, +y starboard,
   +z down), metres. One record for each part with a loft, each frame, each propeller, each point
-  mass and each height radar, by its final name, and one record for the rigid body.
+  mass and each height radar, by its name in the vessel, and one record for the rigid body.
 - `pose(scene, angles)`: the motion for a set of servo angles. The rotation `R` and the
   position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a thing of that frame,
   in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move

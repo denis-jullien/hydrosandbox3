@@ -22,14 +22,13 @@ def reflect(sections: Sequence[Section]) -> tuple[Section, ...]:
 def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
     """The axis of a joint of the reflected copy (ruling V21).
 
-    `mirror_command: symmetric` (the default): `(-ax, ay, -az)`, equal commands give
-    mirror-image motions. Two rake joints (axis y) both lift the nose; two rudders (axis z) turn
-    in opposite directions (both toe in or both toe out).
+    `antisymmetric=False`: `(-ax, ay, -az)`, equal commands give mirror-image motions. Two
+    rake joints (axis y) both lift the nose; two rudders (axis z) turn in opposite directions
+    (both toe in or both toe out).
 
-    `mirror_command: antisymmetric` (`antisymmetric=True`): `(ax, -ay, az)`, equal commands give the
-    opposite of the mirror image. Two rudders (axis z) both turn the craft the same way. Two
-    rake joints (axis y) would pitch in opposite directions: it is not for a rake or an elevator
-    joint.
+    `antisymmetric=True`: `(ax, -ay, az)`, equal commands give the opposite of the mirror image.
+    Two rudders (axis z) both turn the craft the same way. Two rake joints (axis y) would pitch
+    in opposite directions: it is not for a rake or an elevator joint.
 
     The hinge line is the mirror image in both cases; only its direction differs (the sign flag
     `SgnDup` of AVL).
