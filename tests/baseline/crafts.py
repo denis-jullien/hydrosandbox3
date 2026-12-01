@@ -6,8 +6,13 @@ gives the import report of a saved craft or of `defined_minipoc` (the mesh gives
 `source_position`), and
 `tables(name)` gives the section tables of a craft that has them, else None.
 
-This module calls no function of `mesh/stations.py` and no span function of `mesh/plan.py`: the
-craft `hard_part` is made from coordinates.
+`defined_kitefoil` is the kitefoil of `vessels/kitefoil/define.py`: it opens the STEP file and
+cuts each part through the CAD binding (about 70 s). Its test has the mark `cad_slow`
+(`CAD_CRAFTS`), so the default tier does not run it.
+
+This module calls no function of the station rule (`hydrosandbox.definition.typed_shape`;
+`mesh/stations.py` before stage 1) and no span function of `mesh/plan.py`: the craft
+`hard_part` is made from coordinates.
 Body axes: +x forward, +y starboard, +z down.
 """
 
@@ -27,12 +32,16 @@ from hydrosandbox.validation.wings import elliptic, rectangular
 from tests.built_crafts import saved_minipoc, twin_elevators, two_masses
 from tests.helpers import BODY_PART, USER_PLAN, tee, tip_plates, user_boat
 from tests.table_fixture import make_table
+from vessels.kitefoil import define as kitefoil_define
 from vessels.minipoc import define as minipoc_define
 
 ROOT = Path(__file__).resolve().parents[2]
 TEST_TABLES = ROOT / "tests" / "data" / "tables"
 
 type Craft = tuple[hs.Vessel[Any], hs.MeshPlan]
+
+CAD_CRAFTS = ("defined_kitefoil",)
+"""The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
 
 
 def _for_vessel(vessel: hs.Vessel[Any]) -> hs.MeshPlan:
@@ -87,6 +96,19 @@ def saved_kitefoil() -> Craft:
 def defined_minipoc() -> Craft:
     vessel = minipoc_define.minipoc()
     return vessel, minipoc_define.mesh_plan(vessel)
+
+
+@functools.cache
+def _kitefoil_project() -> hs.Project:
+    """The project of `vessels/kitefoil/define.py` (`project()`: the vessel, its mesh plan, its
+    import report and its CAD binding), made one time in a process. It opens the STEP file:
+    about 2 s for the file and the binding, 29 s for the cuts, 36 s for the import report."""
+    return kitefoil_define.project()
+
+
+def defined_kitefoil() -> Craft:
+    project = _kitefoil_project()
+    return project.vessel, project.plan
 
 
 def rectangular_wing() -> Craft:
@@ -166,6 +188,7 @@ def crafts() -> dict[str, Callable[[], Craft]]:
         "saved_minipoc": saved_minipoc,
         "saved_kitefoil": saved_kitefoil,
         "defined_minipoc": defined_minipoc,
+        "defined_kitefoil": defined_kitefoil,
         "rectangular": rectangular_wing,
         "elliptic": elliptic_wing,
         "hard_part": hard_part,
@@ -176,9 +199,16 @@ def import_report(name: str, vessel: hs.Vessel[Any]) -> hs.ImportReport | None:
     """The import report of the craft `name`, which the mesh gets; else None. A saved craft
     gives the report of its project, as the tests give it to the mesh. `defined_minipoc` makes
     its report from `vessel` (`vessels.minipoc.define.import_report`: the deviation of each
-    lifting part from the Gomboc surfaces, about 3 s)."""
+    lifting part from the Gomboc surfaces, about 3 s). `defined_kitefoil` gives the report of
+    its project, which `kitefoil_define.project()` made with `vessel` (the deviation of each
+    lifting part from the CAD surface: `hydrosandbox.cad.binding.deviation`)."""
     if name == "defined_minipoc":
         return minipoc_define.import_report(vessel)
+    if name == "defined_kitefoil":
+        project = _kitefoil_project()
+        if vessel is not project.vessel:
+            raise ValueError("crafts: the report of defined_kitefoil is for the vessel of its project")
+        return project.import_report
     folder = {"saved_minipoc": "minipoc", "saved_kitefoil": "kitefoil"}.get(name)
     return None if folder is None else _project(folder).import_report
 
