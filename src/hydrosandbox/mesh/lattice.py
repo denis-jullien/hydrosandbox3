@@ -273,7 +273,9 @@ def hard_points(
     nearer than `SAME_ETA` are one (the first in that order is kept). The short end segment rule
     can leave out a hard point of this tuple in the lattice (module docstring).
 
-    A value of `junctions` that is not a finite number from 0 to 1 is refused.
+    A value of `junctions` that is not a finite number from 0 to 1 is refused. The kinks need the
+    corners of the shape: for a part that the station rule refuses (for example a segment along
+    x), this function raises the refusal of the station rule (ruling S9 of stage 1).
     """
     owner, site = part.shape.owner, part.declared_at
     values: list[float] = []

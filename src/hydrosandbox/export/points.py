@@ -7,8 +7,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.definition.shape import CHORD_POINTS
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.mesh.stations import CHORD_POINTS, station_points
 
 __all__ = ["points"]
 
@@ -21,15 +21,18 @@ def points(vessel: Vessel[Any]) -> Mapping[str, NDArray[np.float64]]:
     `first` is section 0 of the part and `last` is its last section: the two ends of the span
     (ruling Z3 of stage 0). For a symmetric foil, listed from port to starboard, `first` is the
     port tip. `le` is the leading edge, `te` the trailing edge and `qc` the point at a quarter
-    of the chord, on the chord line of the built part
-    (`hydrosandbox.mesh.stations.station_points`): the points are on the loft.
+    of the chord, on the chord line of the built part (`Shape.chord_line` at `eta` 0 and 1):
+    the points are on the loft.
     """
     found: dict[str, NDArray[np.float64]] = {}
     for part in vessel.lifting_parts():
-        edges = {edge: station_points(part, CHORD_POINTS[edge]) for edge in ("le", "te", "qc")}
-        for place, station in (("first", 0), ("last", -1)):
-            for edge, stations in edges.items():
-                point = np.array(stations[station], dtype=np.float64)
+        ends = np.array([0.0, 1.0])
+        edges = {
+            edge: part.shape.chord_line(ends, CHORD_POINTS[edge]) for edge in ("le", "te", "qc")
+        }
+        for place, row in (("first", 0), ("last", 1)):
+            for edge, rows in edges.items():
+                point = np.array(rows[row], dtype=np.float64)
                 point.setflags(write=False)
                 found[f"{part.name}.{place}.{edge}"] = point
     return MappingProxyType(found)

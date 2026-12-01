@@ -44,6 +44,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.definition.shape import BEND_LIMIT_RAD
 from hydrosandbox.mesh.junctions import (
     JUNCTION_FRACTION,
     grid_triangles,
@@ -54,7 +55,6 @@ from hydrosandbox.mesh.junctions import (
 from hydrosandbox.mesh.lattice import MIN_WIDTH_FRACTION, SAME_ETA, LatticeMesh, hard_points
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.plan import MeshPlan, PartPlan
-from hydrosandbox.mesh.stations import BEND_LIMIT_RAD
 
 # First settings of a mesh guard, not physics. Stage 2 measures the error over the speed range
 # and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`. The limit of `ring_min_width`

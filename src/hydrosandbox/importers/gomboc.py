@@ -63,9 +63,7 @@ from hydrosandbox.definition.parts import Foil, Strut, Vec3
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
-from hydrosandbox.mesh.stations import surface_loops
 
 __all__ = [
     "LOFT_AROUND",
@@ -1211,9 +1209,11 @@ def surface_deviation(
     layer does not see `hydrosandbox.project`). `reference` is the text of the report row.
     """
     site = caller_site()
-    span = np.array([section.le_m[surface.axis] for section in part.sections])
+    shape = part.shape
+    eta = shape.stations
+    span = np.array([shape.station(float(e)).le_m[surface.axis] for e in eta])
     xy = surface.section.base_xy()
-    count = STATION_FACTOR * len(part.sections)
+    count = STATION_FACTOR * len(eta)
     low, high = (span[0], span[-1]) if span[-1] >= span[0] else (span[-1], span[0])
     sample = np.linspace(span[0], span[-1], count)
     source = surface.cut(sample).points(xy).reshape(-1, 3)
@@ -1233,10 +1233,9 @@ def surface_deviation(
         if beyond else 0.0
     )
 
-    eta = station_eta(part)
     mid_eta = 0.5 * (eta[:-1] + eta[1:])
     s = loft_chord_parameter(LOFT_AROUND)
-    loft_upper, loft_lower = surface_loops(part, mid_eta, s)
+    loft_upper, loft_lower = shape.surface(mid_eta, s)
     shape_upper, shape_lower = shape_at(xy, s)
     mid = surface.cut(0.5 * (span[:-1] + span[1:]))
     on_surface = np.concatenate([

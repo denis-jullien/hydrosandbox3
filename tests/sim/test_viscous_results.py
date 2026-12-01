@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.validity import DragCheck, DragEvent
 from hydrosandbox.solver.drag_tables import StripDrag, read_strip_drag, strip_tables
@@ -157,7 +156,7 @@ def test_the_tripped_tables_against_the_formula_at_zero_lift(name):
     for index, part in enumerate(vessel.lifting_parts()):
         rows = np.flatnonzero(lay.strip_part == index)
         thickness = [section.airfoil.thickness_ratio for section in part.sections]
-        ratio = np.interp(lay.strip_eta[rows], station_eta(part), thickness)
+        ratio = np.interp(lay.strip_eta[rows], part.shape.stations, thickness)
         re = speed * lay.strip_chord_m[rows] / NU
         cf = 0.075 / (np.log10(re) - 2.0) ** 2
         want = 2.0 * cf * (1.0 + 1.2 * ratio + 180.0 * ratio**4)

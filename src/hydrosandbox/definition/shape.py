@@ -9,14 +9,27 @@ calls. Design section 6.1.
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from types import MappingProxyType
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, refused
 from hydrosandbox.definition.airfoil import Airfoil
+
+BEND_LIMIT_RAD = 0.75 * math.pi
+"""The largest angle between the lateral directions of two successive segments: 135 degrees.
+A first setting of a mesh guard, not physics, with no source in the corpus. A larger bend makes
+a mitre more than 2.6 times the section; a bend of 180 degrees folds the surface back on
+itself. Each kind of shape has this limit: the typed shape refuses a larger bend, and the gate
+`normals` uses it for the pairs of rings across a bend."""
+
+CHORD_POINTS = MappingProxyType({"le": 0.0, "qc": 0.25, "te": 1.0})
+"""The named points of a station, as a fraction of the chord on its chord line
+(`Shape.chord_line`): the leading edge, the quarter chord and the trailing edge."""
 
 
 @dataclass(frozen=True, eq=False)

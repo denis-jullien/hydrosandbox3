@@ -36,7 +36,7 @@ from hydrosandbox.definition.parts import Flap, Foil, RigidBody, Section, Servo
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import KINK_RAD
-from hydrosandbox.mesh.plan import TIP_INSET, MeshPlan, PartPlan, mean_chord_m, segment_lengths_m
+from hydrosandbox.mesh.plan import TIP_INSET, MeshPlan, PartPlan
 
 _THICKNESS_RATIO = 0.01
 """The largest thickness over chord of the section around the camber line. The lattice uses
@@ -114,7 +114,7 @@ def rectangular(
     flaps = () if flap_chord_ratio is None else (1.0 - flap_chord_ratio,)
     vessel = _vessel("rectangular", y, chords, quarter_x, airfoil, flaps)
     # The two halves of a swept wing have the same length: one strip width on the whole span.
-    length_m = float(np.sum(segment_lengths_m(vessel.parts.wing)))
+    length_m = vessel.parts.wing.shape.length_m
     width_m = length_m / (spanwise + 2.0 * tip_inset)
     return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, 1, chord_m, speed_ms)
 
@@ -153,7 +153,7 @@ def elliptic(
     y = 0.5 * span_m * np.sin(np.linspace(-end_rad, end_rad, 2 * spanwise + 1))
     chords = root_chord_m * np.sqrt(1.0 - (2.0 * y / span_m) ** 2)
     vessel = _vessel("elliptic", y, chords, np.zeros_like(y), _cambered(0.0), ())
-    length_m = float(np.sum(segment_lengths_m(vessel.parts.wing)))
+    length_m = vessel.parts.wing.shape.length_m
     width_m = length_m / (spanwise + 2.0 * tip_inset)
     return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, spanwise,
                          math.pi * root_chord_m / 4.0, speed_ms)
@@ -193,7 +193,7 @@ def _plan(
     """The mesh plan of a wing: `max_ring_aspect` is the strip width `width_m` (along the
     leading edge) over the mean ring chord of the part; `step_chord_m` is the chord `c` of
     `dt_s = c / (N U)`."""
-    aspect = width_m * chordwise / mean_chord_m(wing) * (1.0 + _ASPECT_MARGIN)
+    aspect = width_m * chordwise / wing.shape.mean_chord_m * (1.0 + _ASPECT_MARGIN)
     part_plan = PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=tip_inset,
                          least_strips=least_strips)
     return MeshPlan(

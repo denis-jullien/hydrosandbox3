@@ -10,10 +10,9 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.importers.gomboc import loft_chord_parameter, shape_at
 from hydrosandbox.mesh.gates import step_ratios
-from hydrosandbox.mesh.plan import station_eta
-from hydrosandbox.mesh.stations import mean_surface, station_frames, surface_loops
 from vessels.minipoc.define import (
     TABLES,
     _read_files,
@@ -289,9 +288,9 @@ def test_mean_and_p95_of_a_deviation_are_over_the_on_surface_distances(saved, ve
     docstring): computed again here for the front foil, the same rule as the importer."""
     part = vessel.parts.front_foil
     surface = _sources(_read_files()).front_foil
-    eta = station_eta(part)
+    eta = part.shape.stations
     s = loft_chord_parameter()
-    upper, lower = surface_loops(part, 0.5 * (eta[:-1] + eta[1:]), s)
+    upper, lower = part.shape.surface(0.5 * (eta[:-1] + eta[1:]), s)
     shape_upper, shape_lower = shape_at(surface.section.base_xy(), s)
     values = np.array([section.le_m[1] for section in part.sections])
     mid = surface.cut(0.5 * (values[:-1] + values[1:]))
@@ -327,7 +326,7 @@ def test_the_strut_feet_end_on_the_mean_surface_of_the_front_foil(vessel):
         # The front foil has a section where the strut meets it.
         k = int(np.argmin(np.abs(edges[:, 1] - foot[1])))
         assert edges[k, 1] == pytest.approx(foot[1], abs=1e-12)
-        nodes, _ = mean_surface(foil, np.array([stations[k]]), x_over_c)
+        nodes, _ = foil.shape.mean_surface(np.array([stations[k]]), x_over_c)
         under = nodes[0][(nodes[0, :, 0] <= foot[0]) & (nodes[0, :, 0] >= foot[0] - strut[-1].chord_m)]
         assert under.size > 0
         highest = under[:, 2].min()
@@ -367,7 +366,7 @@ def test_the_sections_are_where_the_old_plant_puts_them(saved, old_plant):
     for name, old_name in OLD_NAMES.items():
         part = getattr(saved.vessel.parts, name)
         axis = 1 if isinstance(part, hs.Foil) else 2
-        frames = station_frames(part)
+        frames = typed_shape(part).frames
         le = frames.edge
         te = le + frames.chord_m[:, None] * frames.c()
         old = old_plant["wings"][old_name]
@@ -429,7 +428,7 @@ def test_no_part_bends_and_a_bend_swept_the_same_way_is_refused(vessel):
     from vessels.minipoc.define import _check_bends
 
     for part in vessel.lifting_parts():
-        lateral = station_frames(part).lateral
+        lateral = typed_shape(part).frames.lateral
         assert np.all(np.sum(lateral[1:] * lateral[:-1], axis=1) > 1.0 - 1e-12), part.name
         _check_bends(part)
     airfoil = hs.Airfoil.naca4("0012")

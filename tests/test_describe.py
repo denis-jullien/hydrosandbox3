@@ -7,7 +7,6 @@ import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.mesh.gates import mean_trailing_ring_chord_m, step_ratio, step_ratios
 from hydrosandbox.mesh.mesh import lattices
-from hydrosandbox.mesh.plan import mean_chord_m
 
 
 def test_describe_needs_no_mesh_and_reports_the_step_ratio():
@@ -69,7 +68,7 @@ def test_describe_plan_rows_are_the_lattice_counts_and_the_gate_values():
         lat = made[part.name]
         assert row["chordwise"] == plan.of(part).chordwise == lat.x_over_c.size - 1
         assert row["spanwise"] == lat.eta.size - 1
-        assert row["mean_chord_m"] == pytest.approx(mean_chord_m(part), rel=1e-12)
+        assert row["mean_chord_m"] == pytest.approx(part.shape.mean_chord_m, rel=1e-12)
         assert row["step_ratio"] == pytest.approx(list(step_ratios(lat, plan)), rel=1e-12)
         gate = step_ratio(lat, plan)
         assert gate.value == pytest.approx(max(row["step_ratio"], key=lambda r: max(0.5 / r, r / 2.0)))

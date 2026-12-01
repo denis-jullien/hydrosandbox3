@@ -11,7 +11,7 @@ A binding is for one file: `apply` and `deviation` refuse a session whose file h
 SHA-256, another unit or another axes map than the binding.
 
 A lifting part (`LiftingBinding`: a `Foil` or a `Strut`, with no flap) is cut by the station rule
-of `hydrosandbox.mesh.stations`:
+of `hydrosandbox.definition.typed_shape`:
 
 1. First pass: at each station, a cut with the plane normal to the `lateral` axis. Its leading
    edge gives `E_k`.
@@ -85,13 +85,12 @@ from hydrosandbox.cad.session import (
 )
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Section, Strut
+from hydrosandbox.definition.typed_shape import StationFrames, typed_shape
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, InvalidGeometry, UnknownKeys
 from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.plan import mean_chord_m, station_eta
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
-from hydrosandbox.mesh.stations import StationFrames, station_frames, surface_loops
 
 KINDS = ("foil", "strut")
 """The kinds of a `LiftingBinding`."""
@@ -465,7 +464,7 @@ def _frames(item: LiftingBinding, edges: NDArray[np.float64]) -> StationFrames:
     sections = tuple(Section(_vec3(edge), 1.0, airfoil, declared_at=item.declared_at)
                      for edge in edges)
     kind = Foil if item.kind == "foil" else Strut
-    return station_frames(kind(item.name, sections, declared_at=item.declared_at))
+    return typed_shape(kind(item.name, sections, declared_at=item.declared_at)).frames
 
 
 def _inverse(
@@ -581,7 +580,8 @@ def deviation(
     m = DEVIATION_AROUND // 2
     s = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
     s[-1] = 1.0
-    upper, lower = surface_loops(part, station_eta(part), s)
+    shape = part.shape
+    upper, lower = shape.surface(shape.stations, s)
     middle_upper = 0.5 * (upper[:-1] + upper[1:])
     middle_lower = 0.5 * (lower[:-1, 1:] + lower[1:, 1:])  # the leading edge is on the upper
     candidates = np.concatenate(
@@ -590,11 +590,11 @@ def deviation(
     pick = np.unique(np.round(np.linspace(0.0, len(candidates) - 1.0, count)).astype(np.intp))
     on_surface = session.distance_m(index, candidates[pick])
 
-    spacing = COVERAGE_SPACING * mean_chord_m(part)
+    spacing = COVERAGE_SPACING * shape.mean_chord_m
     cloud = session.surface_points(index, spacing)
-    frames = station_frames(part)
-    inside = ((cloud - frames.edge[0]) @ frames.m[0] >= 0.0) & (
-        (cloud - frames.edge[-1]) @ frames.m[-1] <= 0.0)
+    first, last = shape.station(0.0), shape.station(1.0)
+    inside = ((cloud - first.le_m) @ first.lateral >= 0.0) & (
+        (cloud - last.le_m) @ last.lateral <= 0.0)
     if not inside.any():
         raise InvalidGeometry(
             f"{owner}: no point of the surface of solid {index} is between the end section "

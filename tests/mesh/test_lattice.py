@@ -20,8 +20,6 @@ from hydrosandbox.mesh.lattice import (
     hard_points,
     lattice,
 )
-from hydrosandbox.mesh.plan import mean_chord_m, segment_lengths_m
-from hydrosandbox.mesh.stations import mean_surface
 
 V = hs.reference_boat(); P = V.parts
 
@@ -238,7 +236,7 @@ def panel_normals(lat, part):
     n = lat.nodes
     normals = np.cross(n[1:, 1:] - n[:-1, :-1], n[1:, :-1] - n[:-1, 1:])
     normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
-    upper = mean_surface(part, lat.eta, lat.x_over_c)[1]
+    upper = part.shape.mean_surface(lat.eta, lat.x_over_c)[1]
     upper = 0.5 * (upper[:-1] + upper[1:])[:, None, :]
     return normals * np.where(np.sum(normals * upper, -1, keepdims=True) < 0.0, -1.0, 1.0), upper
 
@@ -297,11 +295,11 @@ def test_normals_of_a_flat_untwisted_part_do_not_change():
 def aft_half_normals(lat, part):
     """The rule of item 1b written out again: the unit diagonal normal of the quadrilateral on
     the mean surface at the middle and at the aft edge of each panel, on the upper side."""
-    half = mean_surface(part, lat.eta, 0.5 * (lat.x_over_c[:-1] + lat.x_over_c[1:]))[0]
+    half = part.shape.mean_surface(lat.eta, 0.5 * (lat.x_over_c[:-1] + lat.x_over_c[1:]))[0]
     n = lat.nodes
     normals = np.cross(n[1:, 1:] - half[:-1], half[1:] - n[:-1, 1:])
     normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
-    upper = mean_surface(part, lat.eta, lat.x_over_c)[1]
+    upper = part.shape.mean_surface(lat.eta, lat.x_over_c)[1]
     upper = 0.5 * (upper[:-1] + upper[1:])[:, None, :]
     return normals * np.where(np.sum(normals * upper, -1, keepdims=True) < 0.0, -1.0, 1.0), upper
 
@@ -737,6 +735,28 @@ def test_more_strips_than_the_strip_limit_by_the_least_strip_count_are_refused()
     assert caught.value.data["limit"] == STRIP_LIMIT
 
 
+def test_a_part_that_the_station_rule_refuses_raises_that_refusal_first():
+    # Ruling S9 of stage 1: the hard points need the corners of the shape, and the corners need
+    # the frames of the station rule. So `hard_points` of a strut with a segment along x raises
+    # the refusal of the station rule, and `lattice` raises it before the strip limit.
+    af = hs.Airfoil.naca4("0012")
+    along = hs.Strut("along", sections=(hs.Section((0.0, 0.0, 0.45), 0.10, af),
+                                        hs.Section((-0.2, 0.0, 0.45), 0.10, af)))
+    pattern = r"strut 'along': sections 0 and 1: the segment between them is along x.*test_lattice.py"
+    with pytest.raises(InvalidDefinition, match=pattern) as caught:
+        hard_points(along, (), ())
+    assert caught.value.data["segment"] == 0 and caught.value.data["length_m"] == 0.2
+    too_many = hs.PartPlan(chordwise=4, least_strips=STRIP_LIMIT + 1)
+    with pytest.raises(InvalidDefinition, match=pattern):
+        lattice(along, too_many)
+    # The same plan on a strut across x has the strip limit fault only.
+    across = hs.Strut("across", sections=(hs.Section((0.0, 0.0, 0.45), 0.10, af),
+                                          hs.Section((0.0, 0.0, 0.65), 0.10, af)))
+    with pytest.raises(InvalidDefinition, match=r"the limit is 2000 strips") as caught:
+        lattice(across, too_many)
+    assert caught.value.data["limit"] == STRIP_LIMIT
+
+
 # Design 19.13, item 4: the short end rule leaves out each hard point whose rest is narrower than
 # the least ring width, one after the other, and the hard point can be a flap end, a junction or
 # a kink. The expected stations come from the formulas of design 19.13 (`count`, `stations`).
@@ -875,8 +895,14 @@ def test_the_layout_holds_its_rules_on_random_parts():
             continue
         laid += 1
         eta = lat.eta
-        span_m = float(np.sum(segment_lengths_m(part)))
-        widest_m = min(plan.max_ring_aspect * mean_chord_m(part) / plan.chordwise, span_m / plan.least_strips)
+        # The span length and the mean chord from the sections: the leading-edge polyline, and
+        # the chord linear between two sections.
+        edges = np.array([section.le_m for section in part.sections])
+        chords = np.array([section.chord_m for section in part.sections])
+        lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
+        span_m = float(lengths.sum())
+        mean_chord_m = float(np.sum(lengths * 0.5 * (chords[:-1] + chords[1:]))) / span_m
+        widest_m = min(plan.max_ring_aspect * mean_chord_m / plan.chordwise, span_m / plan.least_strips)
         d = np.diff(eta)
         assert (d > 0).all() and eta[0] >= 0.0 and eta[-1] <= 1.0, case
         assert (d * span_m <= widest_m * (1.0 + WIDTH_TOLERANCE)).all(), case

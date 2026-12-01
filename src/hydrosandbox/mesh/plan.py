@@ -4,9 +4,7 @@
 the time step to the chordwise panel: Δt = c / (N·U). So N = c / (U·Δt), rounded and kept in
 2 to 12, with c the mean chord of the part.
 
-`eta` is the fraction of the span length. The span length is the sum of the distances between
-the leading edges of successive sections. The mean chord is the mean over the span length, with
-the chord linear between two sections.
+The mean chord is the mean chord of the shape of the part (`Shape.mean_chord_m`).
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ from types import MappingProxyType
 from typing import Any, cast
 
 import numpy as np
-from numpy.typing import NDArray
 
 from hydrosandbox._checks import (
     check_items,
@@ -26,13 +23,12 @@ from hydrosandbox._checks import (
     check_range,
     check_real,
     check_type,
-    owner_text,
     refused,
 )
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Strut
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.errors import DuplicateName, InvalidGeometry, UnknownKeys, nearest
+from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
 
 _CHORDWISE_LIMITS = (2, 12)
 """Smallest and largest chordwise count that `MeshPlan.for_vessel` gives. A first setting of a
@@ -65,44 +61,6 @@ and then the source does not cover it fully; and a strut with two free ends (rul
 image in that foil."""
 
 
-# Span geometry of a lifting part
-
-
-def part_owner(part: LiftingPart) -> str:
-    """The text that names a lifting part in an error: `foil 'name'` or `strut 'name'`."""
-    return owner_text("foil" if isinstance(part, Foil) else "strut", part.name)
-
-
-def segment_lengths_m(part: LiftingPart) -> NDArray[np.float64]:
-    """The distance between the leading edges of successive sections. Each one is > 0."""
-    edges = np.array([section.le_m for section in part.sections], dtype=np.float64)
-    lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
-    if not np.all(lengths > 0.0):
-        index = int(np.argmin(lengths))
-        owner = part_owner(part)
-        raise InvalidGeometry(
-            f"{owner}: sections {index} and {index + 1} have the same leading edge, "
-            f"declared at {part.declared_at}",
-            data={"owner": owner, "segment": index, "site": part.declared_at},
-        )
-    return lengths
-
-
-def station_eta(part: LiftingPart) -> NDArray[np.float64]:
-    """`eta` of each section: 0 at the first section, 1 at the last."""
-    lengths = segment_lengths_m(part)
-    eta = np.concatenate(([0.0], np.cumsum(lengths) / np.sum(lengths)))
-    eta[-1] = 1.0
-    return eta
-
-
-def mean_chord_m(part: LiftingPart) -> float:
-    """The mean chord over the span length. The chord is linear between two sections."""
-    lengths = segment_lengths_m(part)
-    chords = np.array([section.chord_m for section in part.sections], dtype=np.float64)
-    return float(np.sum(lengths * 0.5 * (chords[:-1] + chords[1:])) / np.sum(lengths))
-
-
 # Plans
 
 
@@ -121,7 +79,7 @@ class PartPlan:
       mean ring chord of the part (the mean chord over `chordwise`). The default 4.0 is a first
       setting of a mesh guard, not physics, with no source in the corpus; stage 2 sets it.
     - `tip_inset`: the free tip width over the strip width, from 0 to below 1. At each free tip
-      (an end section that is not a junction end) the outermost ring edge is `tip_inset` strip
+      (an end station that is not a junction end) the outermost ring edge is `tip_inset` strip
       widths inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
       `walree1999` §2.5; 0 gives no inset. The source changes the free tip width to put the
       trailing vortex lines of two foils in line; only 0.25 has a source as a value.

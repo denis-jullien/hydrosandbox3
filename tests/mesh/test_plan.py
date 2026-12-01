@@ -6,7 +6,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
-from hydrosandbox.mesh.plan import LEAST_STRIPS, STRUT_LEAST_STRIPS, TIP_INSET, mean_chord_m
+from hydrosandbox.mesh.plan import LEAST_STRIPS, STRUT_LEAST_STRIPS, TIP_INSET
 
 
 def test_plan_ties_the_chordwise_count_to_the_time_step():
@@ -72,8 +72,8 @@ def test_mean_chord_is_the_mean_over_the_span_length():
     foil = hs.Foil("f", sections=(hs.Section((0.0, -0.1, 0.4), 0.10, AF),
                                   hs.Section((0.0, 0.0, 0.4), 0.20, AF),
                                   hs.Section((0.0, 0.3, 0.4), 0.20, AF)))
-    assert np.isclose(mean_chord_m(foil), (0.1 * 0.15 + 0.3 * 0.20) / 0.4)
-    assert np.isclose(mean_chord_m(P.front_foil), 0.12)
+    assert np.isclose(foil.shape.mean_chord_m, (0.1 * 0.15 + 0.3 * 0.20) / 0.4)
+    assert np.isclose(P.front_foil.shape.mean_chord_m, 0.12)
 
 
 def test_plans_refuse_bad_values_and_name_this_file():

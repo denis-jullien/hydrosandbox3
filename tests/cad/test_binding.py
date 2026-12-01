@@ -38,9 +38,9 @@ from hydrosandbox.cad import (
     section_of,
 )
 from hydrosandbox.cli import main
+from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, InvalidGeometry, UnknownKeys
 from hydrosandbox.mesh.position import position_limit_m
-from hydrosandbox.mesh.stations import station_frames
 
 NEAR_TIP = 0.9 * V_HALF  # the stations near the tips of the V foils
 
@@ -108,7 +108,7 @@ def test_a_v_foil_comes_back(step_files):
         cornerless = lifting_part(apply(binding(session, tips), session), "v")
         cut_corner = deviation(cornerless, binding(session, tips), session)
     assert found.on_surface_max_m < 5e-5 and found.coverage_max_m < 5e-5
-    assert station_frames(part).sigma[1] == pytest.approx(1.0 / math.cos(DIHEDRAL), abs=1e-6)
+    assert typed_shape(part).frames.sigma[1] == pytest.approx(1.0 / math.cos(DIHEDRAL), abs=1e-6)
     assert cut_corner.coverage_max_m > position_limit_m(cornerless)
 
 
@@ -139,7 +139,7 @@ def test_the_binding_is_the_inverse_of_the_station_rule(step_files, name):
         assert np.linalg.norm(off - (off @ along) * along) < 1e-6  # on the leading edge
         assert section.le_m[1] == pytest.approx((k - 1) * NEAR_TIP, abs=2e-4)
         assert distance_to_polyline(selig(section.airfoil), shape).max() < 1e-5
-    frames, expected = station_frames(part), station_frames(nominal)
+    frames, expected = typed_shape(part).frames, typed_shape(nominal).frames
     assert frames.sigma[1] == pytest.approx(expected.sigma[1], abs=1e-6)
     assert frames.kappa[1] == pytest.approx(expected.kappa[1], abs=1e-6)
     assert found.on_surface_max_m < 5e-5 and found.coverage_max_m < 5e-5

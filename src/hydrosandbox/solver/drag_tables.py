@@ -30,7 +30,6 @@ from hydrosandbox.definition.section_table import (
 )
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
-from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.solver.layout import Layout
 
 
@@ -314,9 +313,10 @@ def _hinge_text(hinge: float | None) -> str:
 def _table_for(
     part: LiftingPart, section_index: int, flap_hinge: float | None, viscous: ViscousRecord
 ) -> int:
-    """The index in `viscous.tables` of the table of one section of `part`, for a strip that
-    has the flap with hinge `flap_hinge` (None: no flap). Raise `MissingKeys` when there is no
-    table of the section, or none with the hinge that is needed.
+    """The index in `viscous.tables` of the table of section `section_index` of `part` (its
+    airfoil in `Shape.airfoils`), for a strip that has the flap with hinge `flap_hinge` (None:
+    no flap). Raise `MissingKeys` when there is no table of the section, or none with the hinge
+    that is needed.
 
     A strip with no flap takes a table with no hinge. Else it takes the table of the hinge of
     the flap of its part, and else the table of the one hinge that the tables of the section
@@ -325,7 +325,7 @@ def _table_for(
     (`read_strip_drag`; a flap angle 0 outside the flap axis of the table gives the flap line
     of `sim.validity.DragCheck`). Two foils with one section and two hinge places are refused:
     `scripts/make_section_tables.py` writes one table for each section (`<section>.npz`)."""
-    airfoil = part.sections[section_index].airfoil
+    airfoil = part.shape.airfoils[section_index][1]
     sid = section_id(airfoil)
     same = [i for i, table in enumerate(viscous.tables) if table.section == sid]
     part_hinge = part.flaps[0].hinge_x_over_c if isinstance(part, Foil) and part.flaps else None
@@ -377,12 +377,12 @@ def strip_tables(
     """Match the tables of `viscous` to the strips of `lay`, and make the arrays of the engines.
 
     Rule (design 19.36): a strip takes the tables of the two sections around its `strip_eta`
-    (by `station_eta` of its part), with `strip_mix` linear in `eta` between them. A table
-    matches a section when `section == section_id(airfoil)` and its hinge is the hinge of the
-    flap of the strip (None for a strip with no flap; a table with a hinge also serves a strip
-    with no flap of a part that has that hinge, at flap angle 0). Raise `MissingKeys` for a
-    section with no table and for a table with another hinge; the message names the part, the
-    section and `scripts/make_section_tables.py`.
+    (by the places of `Shape.airfoils` of its part), with `strip_mix` linear in `eta` between
+    them. A table matches a section when `section == section_id(airfoil)` and its hinge is the
+    hinge of the flap of the strip (None for a strip with no flap; a table with a hinge also
+    serves a strip with no flap of a part that has that hinge, at flap angle 0). Raise
+    `MissingKeys` for a section with no table and for a table with another hinge; the message
+    names the part, the section and `scripts/make_section_tables.py`.
 
     The notes (the second value, one text for each part and table that a strip uses): a branch
     of the chosen setting with `confidence_min` below `CONFIDENCE_NOTE` (the note gives the
@@ -400,7 +400,7 @@ def strip_tables(
     strip_mix = np.zeros(count)
     used: dict[tuple[int, int], None] = {}
     for p, part in enumerate(parts):
-        stations = station_eta(part)
+        stations = np.array([eta for eta, _ in part.shape.airfoils])
         for s in np.flatnonzero(lay.strip_part == p):
             flap = int(lay.strip_flap[s])
             hinge = hinges[flap] if flap >= 0 else None

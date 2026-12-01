@@ -35,8 +35,8 @@ class Conventions:
     """Section order, section plane and upper side. The lateral direction `l` of a segment is
     the direction from one leading edge to the next with its x component removed; `m` of a
     section is `l` at an end section and the bisector of the two segments at a middle section
-    (`hydrosandbox.mesh.stations`). A foil listed from port to starboard has its upper side up
-    (-z)."""
+    (`hydrosandbox.definition.typed_shape`). A foil listed from port to starboard has its upper
+    side up (-z)."""
     twist: str = (
         "in the section plane, right-hand about m through the leading edge; positive moves the "
         "trailing edge to the lower side"

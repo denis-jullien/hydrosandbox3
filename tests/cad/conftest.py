@@ -196,7 +196,7 @@ def _ruled_loft(wires):
 
 def _foil_wires(foil):
     """One closed wire per section of `foil`: its station curves by the station rule
-    (`surface_loops`), V_POINTS intervals per side, as two B-splines of degree 2 that meet at
+    (`Shape.surface`), V_POINTS intervals per side, as two B-splines of degree 2 that meet at
     the leading edge and at the trailing edge. The points are the control points.
 
     A B-spline is in the convex hull of its control points, and it starts and ends at its
@@ -208,12 +208,10 @@ def _foil_wires(foil):
     are uniform, so the same parameter is the same `s` on each wire, and the ruled loft joins
     the points of the same `s`, as the station rule does. The wire is within 4e-6 of the chord
     of the station curve."""
-    from hydrosandbox.mesh.plan import station_eta
-    from hydrosandbox.mesh.stations import surface_loops
 
     s = 0.5 * (1.0 - np.cos(np.pi * np.arange(V_POINTS + 1) / V_POINTS))
     s[-1] = 1.0
-    upper, lower = surface_loops(foil, station_eta(foil), s)
+    upper, lower = foil.shape.surface(foil.shape.stations, s)
     wires = []
     for k in range(len(foil.sections)):
         assert np.linalg.norm(upper[k, -1] - lower[k, -1]) < 1e-12  # a closed trailing edge

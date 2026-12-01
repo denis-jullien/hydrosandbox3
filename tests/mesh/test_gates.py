@@ -8,10 +8,10 @@ import pytest
 from helpers import BODY_PART, SERVO, Small
 
 import hydrosandbox as hs
+from hydrosandbox.definition.shape import BEND_LIMIT_RAD
 from hydrosandbox.errors import GateFailed, UnknownKeys
 from hydrosandbox.mesh import gates, junctions
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.stations import BEND_LIMIT_RAD, mean_surface
 
 PLAN: dict[str, Any] = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
 
@@ -191,7 +191,7 @@ def test_lofts_share_the_lattice_stations_and_mappings_are_read_only():
         assert L.points.shape[0] == 40 * (lat.eta.size + first + last)
         inner = L.points.reshape(-1, 40, 3)[first:first + lat.eta.size, 0]
         # The loft keeps the definition: the snap of design 19.23 (rule F) moves the lattice only.
-        defined = mean_surface(part, lat.eta, lat.x_over_c)[0]
+        defined = part.shape.mean_surface(lat.eta, lat.x_over_c)[0]
         assert np.allclose(inner, defined[:, -1], atol=1e-9)
     with pytest.raises(TypeError):
         M.lattices["x"] = M.of(V.parts.rudder)  # pyright: ignore[reportIndexIssue]
@@ -524,13 +524,13 @@ def curved_wing(flaps=()):
 def test_a_flipped_normal_next_to_a_small_bend_fails_by_name():
     # The strips cross the small bends (a section is not a ring edge, design 19.13, item 1); a flap
     # end at station 2 puts a ring edge on the bend there.
-    edge = float(station_eta_of(curved_wing())[2])
+    edge = float(curved_wing().shape.stations[2])
     foil = curved_wing(flaps=(hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=edge),))
     made = meshed(foil)
     assert made.report.passed, made.report.table()
     lat = made.of(foil)
     row = gates.normals(foil, lat)
-    inner = station_eta_of(foil)[1:-1]
+    inner = foil.shape.stations[1:-1]
     at_bend = sum(bool(np.min(np.abs(inner - value)) <= 1e-9) for value in lat.eta[1:-1])
     assert 1 <= at_bend < inner.size
     assert f"{lat.eta.size - 2} of {lat.eta.size - 2} spanwise pair(s) of strips judged" in row.message
@@ -543,11 +543,6 @@ def test_a_flipped_normal_next_to_a_small_bend_fails_by_name():
     result = gates.normals(foil, dataclasses.replace(lat, normals=flipped))
     assert not result.passed and result.value < -0.9
     assert "across the bend at section 2" in result.message and "degrees" in result.message
-
-
-def station_eta_of(foil):
-    from hydrosandbox.mesh.plan import station_eta
-    return station_eta(foil)
 
 
 def test_a_flipped_normal_inside_a_segment_of_a_winglet_still_fails():

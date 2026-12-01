@@ -7,7 +7,6 @@ import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.stations import mean_surface
 
 P = hs.reference_boat().parts
 
@@ -235,7 +234,7 @@ def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
         assert np.allclose(loops[[0, -1]], sections[[0, -1]], rtol=0.0, atol=1e-12), part.name
         inner = loops[first:first + lat.eta.size, 0]                          # the loops at the lattice stations
         # The loft keeps the definition: the snap of design 19.23 (rule F) moves the lattice only.
-        defined = mean_surface(part, lat.eta, lat.x_over_c)[0]
+        defined = part.shape.mean_surface(lat.eta, lat.x_over_c)[0]
         assert np.allclose(inner, defined[:, -1], atol=1e-9)
 
 
@@ -258,7 +257,6 @@ def test_a_tip_inset_below_the_same_eta_limit_moves_the_end_stations_onto_the_ti
 # two tips.
 
 def test_a_bent_part_meshes_with_strips_across_its_bends_and_its_loft_has_each_section_station():
-    from hydrosandbox.mesh.plan import station_eta
     af = hs.Airfoil.naca4("0012")
     y = np.linspace(-0.4, 0.4, 9)
     bent = hs.Foil("bent", sections=tuple(hs.Section((0.0, float(a), 0.45 + 0.3 * float(a) ** 2), 0.12, af)
@@ -266,7 +264,7 @@ def test_a_bent_part_meshes_with_strips_across_its_bends_and_its_loft_has_each_s
     v = hs.Vessel("bent", Small(BODY_PART, bent, SERVO))
     made = hs.mesh(v, hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
     lat = made.of(bent)
-    stations = station_eta(bent)
+    stations = bent.shape.stations
     inner = stations[1:-1]
     crossed = [k for k, value in enumerate(inner) if np.any((lat.eta[:-1] < value - 1e-9) & (lat.eta[1:] > value + 1e-9))]
     assert len(crossed) >= len(inner) - 1                       # 16 strips: only the middle station is a ring edge

@@ -1,13 +1,15 @@
 # tests/definition/test_typed_shape.py
-"""The typed shape gives the values of the functions of today (`mesh/stations.py`, the span
-functions of `mesh/plan.py`, `lattice._kinks`), bit for bit, on each lifting part of each typed
-craft of the baseline (stage 1 of the craft in Python, Task 2)."""
+"""The typed shape: its contract on each lifting part of each typed craft of the baseline, and on
+parts made here (stage 1 of the craft in Python, Tasks 2 and 4). The values of the station rule
+are in `tests/definition/test_station_rule.py` and `tests/baseline`; the comparison tests of
+Task 2 with the functions of stage 0 went with those functions (Task 4)."""
 
 import dataclasses
 import functools
 import inspect
 import math
 import pickle
+import re
 from copy import deepcopy
 
 import numpy as np
@@ -17,10 +19,7 @@ import hydrosandbox as hs
 from hydrosandbox.definition.typed_shape import TypedShape, typed_shape
 from hydrosandbox.errors import HsError, InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.gates import _SAME_DIRECTION
-from hydrosandbox.mesh.lattice import KINK_RAD, _kinks
 from hydrosandbox.mesh.loft import _STRAIGHT
-from hydrosandbox.mesh.plan import mean_chord_m, segment_lengths_m, station_eta
-from hydrosandbox.mesh.stations import mean_surface, station_frames, station_points, surface_loops
 from tests.baseline.crafts import crafts
 from tests.baseline.record import FRAME_ARRAYS
 
@@ -68,60 +67,29 @@ def foil(name, edges, chords=(0.1, 0.1, 0.1), airfoils=None):
         hs.Section(edge, chord, airfoil) for edge, chord, airfoil in zip(edges, chords, airfoils, strict=True)))
 
 
-# Each lifting part of each typed craft: the values of today, bit for bit
+# Each lifting part of each typed craft
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_the_span_measure_is_the_one_of_today(name):
+def test_the_span_measure_is_kept_and_read_only(name):
     for part in lifting(name):
         shape = part.shape
         assert isinstance(shape, hs.Shape) and isinstance(shape, hs.TypedShape)
         assert shape.owner == f"{'foil' if isinstance(part, hs.Foil) else 'strut'} {part.name!r}"
         assert shape.declared_at == part.declared_at
-        same(shape.stations, station_eta(part))
-        assert not shape.stations.flags.writeable
-        same(np.float64(shape.length_m), np.float64(float(np.sum(segment_lengths_m(part)))))
+        assert shape.stations is shape.stations and not shape.stations.flags.writeable
+        assert shape.stations[0] == 0.0 and shape.stations[-1] == 1.0
         assert type(shape.length_m) is float and type(shape.mean_chord_m) is float
-        same(np.float64(shape.mean_chord_m), np.float64(mean_chord_m(part)))
-
-
-@pytest.mark.parametrize("name", NAMES)
-def test_the_frames_are_the_ones_of_today(name):
-    for part in lifting(name):
-        new, old = typed_shape(part).frames, station_frames(part)
+        frames = typed_shape(part).frames
+        assert typed_shape(part) is part.shape and frames is typed_shape(part).frames
         for array in FRAME_ARRAYS:
-            same(getattr(new, array), getattr(old, array))
-            assert not getattr(new, array).flags.writeable
-        same(new.c(), old.c())
-        same(new.u(), old.u())
-        assert typed_shape(part) is part.shape
-
-
-@pytest.mark.parametrize("name", NAMES)
-def test_the_surfaces_are_the_ones_of_today(name):
-    for part in lifting(name):
-        shape = part.shape
-        eta = np.union1d(np.linspace(0, 1, 17), station_eta(part))
-        new, old = shape.mean_surface(eta, X), mean_surface(part, eta, X)
-        same(new[0], old[0])
-        same(new[1], old[1])
-        new, old = shape.surface(eta, S), surface_loops(part, eta, S)
-        same(new[0], old[0])
-        same(new[1], old[1])
-
-
-@pytest.mark.parametrize("name", NAMES)
-def test_the_chord_line_at_the_stations_is_station_points(name):
-    for part in lifting(name):
-        shape = part.shape
-        for fraction in (0.0, 0.25, 1.0):
-            same(shape.chord_line(shape.stations, fraction), station_points(part, fraction))
+            assert not getattr(frames, array).flags.writeable
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_the_station_at_a_section_is_the_row_of_the_frames(name):
     for part in lifting(name):
-        shape, frames = part.shape, station_frames(part)
+        shape, frames = part.shape, typed_shape(part).frames
         chord = frames.c()
         n = len(part.sections)
         asked = [(float(shape.stations[k]), k) for k in range(n)] + [(0.0, 0), (1.0, n - 1)]
@@ -136,8 +104,8 @@ def test_the_station_at_a_section_is_the_row_of_the_frames(name):
 
 
 def _holds_bends_today(part):
-    """The stations that `loft._holds_bends` marks: its lines, as they are today."""
-    frames = station_frames(part)
+    """The stations that `loft._holds_bends` marks: its lines, as they were before Task 3."""
+    frames = typed_shape(part).frames
     turn = np.max(np.abs(np.diff(frames.lateral, axis=0)), axis=1, initial=0.0)
     bent = np.abs(frames.sigma - 1.0) > _STRAIGHT
     bent[1:-1] |= turn > _STRAIGHT
@@ -145,27 +113,29 @@ def _holds_bends_today(part):
 
 
 def _normals_cosines_today(part):
-    """The `cosines` of `gates.normals`: its line, as it is today."""
-    lateral = station_frames(part).lateral
+    """The `cosines` of `gates.normals`: its line, as it was before Task 3."""
+    lateral = typed_shape(part).frames.lateral
     return np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0)
 
 
 def _normals_today(part):
-    """The stations that `gates.normals` marks as bent: its lines, as they are today."""
+    """The stations that `gates.normals` marks as bent: its lines, as they were before Task 3."""
     cosines = _normals_cosines_today(part)
     return [int(k) for k in np.flatnonzero(cosines < 1.0 - _SAME_DIRECTION) + 1]
 
 
 def _turns_today(part):
-    """`np.arccos(cosines)` of `lattice._kinks`: its lines, as they are today."""
+    """`np.arccos(cosines)` of `lattice._kinks`: its lines, as they were before Task 3, with the
+    segment lengths of `segment_lengths_m` of stage 0 from the leading edges."""
     edges = np.array([section.le_m for section in part.sections], dtype=np.float64)
-    along = np.diff(edges, axis=0) / segment_lengths_m(part)[:, None]
+    lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
+    along = np.diff(edges, axis=0) / lengths[:, None]
     cosines = np.clip(np.sum(along[:-1] * along[1:], axis=1), -1.0, 1.0)
     return np.arccos(cosines)
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_the_corners_give_the_kinks_and_the_bends_of_today(name):
+def test_the_corners_give_the_kinks_and_the_bends_of_stage_0(name):
     found = 0
     for part in lifting(name):
         shape = part.shape
@@ -177,16 +147,15 @@ def test_the_corners_give_the_kinks_and_the_bends_of_today(name):
             k = index[corner.eta]
             assert 0 < k < len(part.sections) - 1 and corner.where == f"section {k}"
             assert corner.lateral.shape == (2, 3)
-        assert [c.eta for c in corners if c.turn_rad > KINK_RAD] == _kinks(part)
         holds = sorted(index[c.eta] for c in corners
                        if abs(c.mitre - 1.0) > _STRAIGHT or np.max(np.abs(np.diff(c.lateral, axis=0))) > _STRAIGHT)
         assert holds == _holds_bends_today(part)
         normals = sorted(index[c.eta] for c in corners if c.lateral_cos < 1.0 - _SAME_DIRECTION)
         assert normals == _normals_today(part)
         found += len(holds)
-        # Each value of each corner is the value of today, bit for bit; each inner section with no
+        # Each value of each corner is the value of stage 0, bit for bit; each inner section with no
         # corner has no turn, a mitre of 1 and two equal lateral directions (the rule of the table).
-        frames, turns, cosines = station_frames(part), _turns_today(part), _normals_cosines_today(part)
+        frames, turns, cosines = typed_shape(part).frames, _turns_today(part), _normals_cosines_today(part)
         at = {index[c.eta]: c for c in corners}
         for k in range(1, len(part.sections) - 1):
             if k in at:
@@ -206,7 +175,7 @@ def test_the_corners_give_the_kinks_and_the_bends_of_today(name):
 def test_the_airfoils_are_the_sections_at_their_stations(name):
     for part in lifting(name):
         shape = part.shape
-        assert shape.airfoils == tuple(zip(station_eta(part), [s.airfoil for s in part.sections], strict=True))
+        assert shape.airfoils == tuple(zip(shape.stations, [s.airfoil for s in part.sections], strict=True))
         assert all(type(eta) is float for eta, _ in shape.airfoils)
         for k, section in enumerate(part.sections):
             assert shape.airfoil(shape.stations[k]) is section.airfoil
@@ -226,49 +195,59 @@ def test_a_geometry_error_is_raised_by_the_first_call_that_needs_it():
     for part in (twice, along_x, folded):
         assert isinstance(part.shape, TypedShape)
     error = raised(lambda: twice.shape.stations)
+    site = twice.declared_at
     assert isinstance(error, InvalidGeometry)
-    same_error(error, raised(lambda: station_eta(twice)))
+    assert str(error) == f"foil 'twice': sections 0 and 1 have the same leading edge, declared at {site}"
+    assert error.data == {"owner": "foil 'twice'", "segment": 0, "site": site}
     same_error(raised(lambda: twice.shape.stations), error)  # an error is not kept
     # On `twice` each call that needs the lengths raises the error of the lengths.
-    same_error(raised(lambda: twice.shape.mean_chord_m), raised(lambda: mean_chord_m(twice)))
-    for call in (lambda: twice.shape.length_m, lambda: twice.shape.airfoils,
-                 lambda: twice.shape.airfoil(0.0), lambda: twice.shape.corners,
-                 lambda: twice.shape.station(0.0), lambda: typed_shape(twice).frames,
-                 lambda: twice.shape.chord_line(np.array([0.0]), 0.0)):
+    for call in (lambda: twice.shape.mean_chord_m, lambda: twice.shape.length_m,
+                 lambda: twice.shape.airfoils, lambda: twice.shape.airfoil(0.0),
+                 lambda: twice.shape.corners, lambda: twice.shape.station(0.0),
+                 lambda: typed_shape(twice).frames, lambda: twice.shape.chord_line(np.array([0.0]), 0.0)):
         same_error(raised(call), error)
-    for part, text in ((along_x, "along x"), (folded, "bends by 150 degrees")):
+    expected = (
+        (along_x, (r"foil 'along_x': sections 0 and 1: the segment between them is along x \(lateral "
+                  r"length 0 m of 0\.2 m\), so it has no lateral direction"),
+         {"owner": "foil 'along_x'", "segment": 0, "lateral_m": 0.0, "length_m": 0.2}),
+        (folded, (r"foil 'folded': section 1: the part bends by 150 degrees between sections 0, 1 and "
+                 r"2, more than the bend limit of 135 degrees"),
+         {"owner": "foil 'folded'", "section": 1, "bend_rad": pytest.approx(math.radians(150.0), abs=1e-12),
+          "limit_rad": 0.75 * math.pi}),
+    )
+    for part, pattern, data in expected:
         error = raised(lambda part=part: typed_shape(part).frames)
-        assert isinstance(error, InvalidDefinition) and text in str(error)
-        same_error(error, raised(lambda part=part: station_frames(part)))
-        assert error.data["site"] == part.declared_at
+        assert isinstance(error, InvalidDefinition)
+        assert re.match(pattern, str(error)) and str(error).endswith(f", declared at {part.declared_at}")
+        assert error.data == {**data, "site": part.declared_at}
         # The calls that need the frames raise the error of the frames.
         for call in (lambda part=part: part.shape.corners, lambda part=part: part.shape.station(0.0),
                      lambda part=part: part.shape.mean_surface(np.array([0.0]), X),
                      lambda part=part: part.shape.surface(np.array([0.0]), S),
                      lambda part=part: part.shape.chord_line(np.array([0.0]), 0.0)):
             same_error(raised(call), error)
-        # The calls that need only the lengths give the values of today (ruling S7).
+    # The calls that need only the lengths give their values (ruling S7). `along_x`: segments of
+    # 0.2 m and 0.6 m; `folded`: two segments of 0.3 m. Each chord is 0.1 m.
+    for part, stations, length_m in ((along_x, [0.0, 0.25, 1.0], 0.8), (folded, [0.0, 0.5, 1.0], 0.6)):
         shape = part.shape
-        same(shape.stations, station_eta(part))
-        same(np.float64(shape.length_m), np.float64(float(np.sum(segment_lengths_m(part)))))
-        same(np.float64(shape.mean_chord_m), np.float64(mean_chord_m(part)))
-        assert shape.airfoils == tuple(zip(station_eta(part), [s.airfoil for s in part.sections], strict=True))
+        np.testing.assert_allclose(shape.stations, stations, rtol=0.0, atol=1e-15)
+        assert shape.stations[0] == 0.0 and shape.stations[-1] == 1.0
+        assert shape.length_m == pytest.approx(length_m, rel=0.0, abs=1e-15)
+        assert shape.mean_chord_m == pytest.approx(0.1, rel=0.0, abs=1e-15)
+        assert shape.airfoils == tuple((float(eta), N0012) for eta in shape.stations)
         assert shape.airfoil(0.0) is part.sections[0].airfoil
 
 
-def test_an_eta_outside_0_1_is_refused_with_the_text_of_today_and_the_site_of_the_call():
+def test_an_eta_outside_0_1_is_refused_with_the_site_of_the_call():
     part = foil("wing", ((0.0, -0.3, 0.0), (0.0, 0.0, 0.0), (0.0, 0.3, 0.0)))
     frame = inspect.currentframe()
     assert frame is not None
     line = frame.f_lineno + 1
     new = raised(lambda: part.shape.mean_surface(np.array([0.5, 1.2]), X))
-    old = raised(lambda: mean_surface(part, np.array([0.5, 1.2]), X))
     site = f"{__file__}:{line}"
-    assert isinstance(new, InvalidDefinition) and new.data["site"] == site
-    assert "eta must be a 1-D array of values in [0, 1]" in str(new)
-    assert type(new) is type(old)
-    assert str(new) == str(old).replace(str(old.data["site"]), site)
-    assert new.data == {**old.data, "site": site}
+    assert isinstance(new, InvalidDefinition)
+    assert str(new) == f"foil 'wing': eta must be a 1-D array of values in [0, 1], declared at {site}"
+    assert new.data == {"owner": "foil 'wing'", "field": "eta", "site": site}
     with pytest.raises(InvalidDefinition, match=r"s must be .*test_typed_shape.py"):
         part.shape.surface(np.array([0.5]), np.array([-0.1]))
     with pytest.raises(InvalidDefinition, match=r"eta=1.5 must be in \[0, 1\].*test_typed_shape.py") as caught:
@@ -278,17 +257,19 @@ def test_an_eta_outside_0_1_is_refused_with_the_text_of_today_and_the_site_of_th
 
 def test_at_a_section_the_chord_line_and_the_station_keep_a_negative_zero():
     # Review Focus 3: at t = 1 the blend 0.0 * (+0.0) + 1.0 * (-0.0) gives +0.0. The row of the
-    # section keeps -0.0, as `station_points` of today does.
+    # section keeps -0.0, as `station_points` of stage 0 did. The strut is vertical with no twist:
+    # the chord direction is -X (with -0.0 in y and z), so the point at `fraction` of the chord
+    # is the leading edge moved by -0.1 x fraction along x.
     part = hs.Strut("mast", sections=(hs.Section((0.0, 0.0, 0.0), 0.1, N0012),
                                       hs.Section((0.0, -0.0, 0.3), 0.1, N0012)))
     shape = part.shape
     for fraction in (0.0, 0.25, 1.0):
-        old = station_points(part, fraction)
-        assert np.signbit(old[-1, 1])  # the case is real
-        same(shape.chord_line(shape.stations, fraction), old)
-        same(shape.chord_line(np.array([1.0, 0.0]), fraction), old[::-1])
+        expected = np.array([[0.0 - 0.1 * fraction, 0.0, 0.0], [0.0 - 0.1 * fraction, -0.0, 0.3]])
+        assert np.signbit(expected[-1, 1])  # the case is real
+        same(shape.chord_line(shape.stations, fraction), expected)
+        same(shape.chord_line(np.array([1.0, 0.0]), fraction), expected[::-1])
     assert np.signbit(shape.station(1.0).le_m[1])
-    same(shape.station(1.0).le_m, station_frames(part).edge[-1])
+    same(shape.station(1.0).le_m, np.array([0.0, -0.0, 0.3]))
 
 
 def test_between_two_sections_the_station_is_the_linear_blend():

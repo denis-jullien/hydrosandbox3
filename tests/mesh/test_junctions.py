@@ -7,7 +7,6 @@ from helpers import BODY_PART, tee
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, junction_ends, junction_stations
-from hydrosandbox.mesh.plan import station_eta
 
 ROOT = Path(__file__).resolve().parents[2]
 AF = hs.Airfoil.naca4("0012")
@@ -35,7 +34,7 @@ def test_minipoc_front_foil_has_a_station_at_each_strut_and_each_elevator_at_its
     parts = saved("minipoc").lifting_parts()
     found = junction_stations(parts)
     front = next(part for part in parts if part.name == "front_foil")
-    assert found["front_foil"] == tuple(float(value) for value in station_eta(front)[[1, 3]])
+    assert found["front_foil"] == tuple(float(value) for value in front.shape.stations[[1, 3]])
     assert found["front_foil"] == pytest.approx((0.2656, 0.7344), abs=5e-5)
     for name in ("elevator_port", "elevator_stbd"):                # 0.5 to round-off of the import
         assert found[name] == pytest.approx((0.5,), abs=1e-12), name

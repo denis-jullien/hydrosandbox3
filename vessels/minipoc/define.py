@@ -40,8 +40,8 @@ Parts.
   middle is too far from the source is split in two (`_refined`). The import report gives the
   distance of each part to its source. A part made from nominal sections, as here, is as a part
   written by hand: at a bend whose two sides are swept the same way the station rule is not
-  exact (`hydrosandbox.mesh.stations`). No part of the MiniPOC bends; `_check_bends` refuses a
-  bend whose two sides are swept the same way.
+  exact (`hydrosandbox.definition.typed_shape`). No part of the MiniPOC bends; `_check_bends`
+  refuses a bend whose two sides are swept the same way.
 - Placement. The source surface of the import report is placed by the same script as the part,
   so a wrong origin, mirror or incidence is in both and the `source_position` row does not see
   it: that row measures the reader and the section count. The placement is tested against the
@@ -86,6 +86,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
+from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.importers.gomboc import (
     STATION_FACTOR,
     GombocElement,
@@ -98,7 +99,6 @@ from hydrosandbox.importers.gomboc import (
     surface_deviation,
 )
 from hydrosandbox.mesh.position import POSITION_LIMIT
-from hydrosandbox.mesh.stations import station_frames
 from vessels._project import sited
 
 HERE = Path(__file__).parent
@@ -365,8 +365,8 @@ def _strut_foot(sources: _Sources, airfoil: hs.Airfoil) -> _Foot:
     of the front foil under the chord of the strut foot of the file. The front foil is a prism
     (one chord, one twist, one section, a straight leading edge), so its mean surface is the
     same at each span station; it is `edge + chord (x c + camber(x) u)`, the rule of the mesh
-    (`hydrosandbox.mesh.stations`). The strut foot is a horizontal chord line, so it then is not
-    below the mean surface at any x."""
+    (`hydrosandbox.definition.typed_shape`). The strut foot is a horizontal chord line, so it
+    then is not below the mean surface at any x."""
     strut = sources.front_strut_stbd
     _, deepest = strut.range_m()
     foot = strut.cut([deepest])
@@ -395,8 +395,9 @@ def _check_bends(part: hs.Foil | hs.Strut) -> None:
     """Refuse a bend of `part` whose two sides are swept the same way along the span. The
     station rule is exact for nominal sections at a bend with mirrored sweeps and at a bend of
     an unswept part; at other bends each point moves along x by up to 0.5 tan(bend / 2)
-    |tan(sweep_in) + tan(sweep_out)| |b|max of the chord (`hydrosandbox.mesh.stations`)."""
-    frames = station_frames(part)
+    |tan(sweep_in) + tan(sweep_out)| |b|max of the chord
+    (`hydrosandbox.definition.typed_shape`)."""
+    frames = typed_shape(part).frames
     lateral = frames.lateral
     edges = frames.edge
     across = np.diff(edges, axis=0)

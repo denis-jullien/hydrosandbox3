@@ -10,7 +10,6 @@ from helpers import BODY_PART, USER_PLAN, user_boat
 from table_fixture import make_table
 
 import hydrosandbox as hs
-from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.solver.drag_tables import (
     StripTables,
     branch_of,
@@ -105,7 +104,7 @@ def test_a_strip_between_two_shapes_mixes():
     lay = layout(vessel, mesh)
     viscous = hs.Viscous((_table(NACA0012), _table(NACA4412)))
     tables, _ = strip_tables(vessel, lay, viscous)
-    stations = station_eta(wing)
+    stations = wing.shape.stations
     assert stations.shape == (3,)
     for i, eta in enumerate(lay.strip_eta):
         k = min(int(np.searchsorted(stations, eta, side="right")) - 1, 1)

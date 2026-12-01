@@ -1,7 +1,57 @@
-"""The typed shape: the shape of a lifting part made from the sections that the person gives.
+"""The typed shape: the shape of a lifting part made from the sections that the person gives, by
+the station rule. The rule gives the section plane at each section and the surface between two
+sections. The vortex lattice (`hydrosandbox.mesh.lattice`) and the loft
+(`hydrosandbox.mesh.loft`) use this one rule, through `Shape`.
 
-The station rule is in the docstring of `hydrosandbox.mesh.stations`. It moves to this module
-when the functions of that module go (stage 1, Task 4).
+A part has sections k = 0 .. n-1: leading edge `E_k`, chord `ch_k`, twist `tw_k`, airfoil
+`A_k`. `X` is the body x axis.
+
+- Lateral direction of segment k: `l_k = unit(d_k - (d_k . X) X)`, with `d_k = E_{k+1} - E_k`.
+  A segment along x has no lateral direction: it is refused.
+- Lateral direction of station k: `m_0 = l_0`, `m_{n-1} = l_{n-2}`, else
+  `m_k = unit(l_{k-1} + l_k)`. The section plane of station k holds `X` and is normal to `m_k`.
+- In-plane normal of station k: `u0_k = (-X) x m_k`, the upper side of a section with no twist.
+- Mitre scale: `sigma_k = 1 / (m_k . l)`, with `l` one of the two segments at the station (the
+  two give the same value). It is 1 at an end station and at a station with no bend.
+- Shear: `kappa_k` is the mean, over the segments j at the station, of
+  `[(n_j . m_k) / (l_j . m_k)] (d_j . X) / |d_j - (d_j . X) X|`, with `n_j = unit(-X x l_j)`.
+  It is 0 at an end station and at a station with no bend. It moves a section point along x in
+  proportion to its height, so that each side of a swept bend keeps its own section.
+- Twist first: the section turns by the twist in its own axes, `a = x cos(tw_k) + y sin(tw_k)`,
+  `b = y cos(tw_k) - x sin(tw_k)`, with `(x, y)` in the unit-chord axes of the airfoil:
+  `y = camber(x)` for the mean surface, `y = surface(x, side)` for the loft.
+- Station curve: `P_k(x, y) = E_k + ch_k [a (-X) + b (sigma_k u0_k - kappa_k X)]`. With no bend
+  this is `E_k + ch_k (x c_k + y u_k)`, with `c_k = -X cos(tw_k) + (m_k x -X) sin(tw_k)` and
+  `u_k = c_k x m_k`: the chord turned by the twist in the section plane, right-hand about `m_k`.
+  A positive twist moves the trailing edge toward the lower side. At a bend, the twist of the
+  station is the twist of each of the two sides in its own streamwise plane.
+- Between two stations the surface is ruled: `(1 - t) P_k + t P_{k+1}`, point to point, with `t`
+  the fraction of `eta` between the two stations. `eta` is the fraction of the length along the
+  leading edges (`TypedShape.stations`).
+- A bend is refused when `l_{k-1} . l_k < cos(BEND_LIMIT_RAD)`.
+
+When the rule is exact. Take a side of a bend with the same chord, twist and airfoil at its two
+stations. The rule makes that side the prism of its own section (the airfoil cut normal to the
+lateral direction of that side, at its twist) when the two sides of the bend mirror each other
+in the section plane of the station: the root of a V foil, with sweep and twist, and any bend of
+an unswept part. When the two sides are swept the same way along the span (a swept wing that
+goes on into a swept winglet, a swept wing with a dihedral kink), one flat station curve cannot
+serve both sides. The mean shear is used. Then each point of a side is moved along x from the
+prism of its section by up to `0.5 tan(bend / 2) |tan(sweep_in) + tan(sweep_out)| |b|max` of
+the chord, with the sweeps signed along the span; its distance from the prism, normal to the
+side, is this value times the cosine of the sweep of the side. It is 0 for mirrored sweeps.
+Distance from the prism, NACA 4412: 4.3e-3 chord for a 10 degree kink of a wing swept 30
+degrees; 4.9e-2 chord for a 90 degree corner with both sides swept 30 degrees. With taper the
+side is a ruled surface, not a prism, and the same comparison gives 4e-3 chord for a taper of 2
+to 1 on a 30 degree V.
+
+A part cut by the CAD binding (`hydrosandbox.cad.binding`) has no such error at its stations:
+the binding stores each cut with the inverse of this rule (the height divided by `sigma`, the
+shear taken out), so the loft gives the cut back at every station, whatever the sweep. The error
+above is about a part made from nominal airfoils: a part that a person writes, or a part that a
+script makes from nominal sections (the MiniPOC from its `.foil` files, which has no bend).
+
+The design records the rule in its section 18 ("Sections and bends").
 """
 
 from __future__ import annotations
@@ -18,17 +68,11 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.shape import Corner, Shape, Station
+from hydrosandbox.definition.shape import BEND_LIMIT_RAD, Corner, Shape, Station
 from hydrosandbox.errors import InvalidGeometry
 
 if TYPE_CHECKING:
     from hydrosandbox.definition.parts import LiftingPart, Section
-
-BEND_LIMIT_RAD = 0.75 * math.pi
-"""The largest angle between the lateral directions of two successive segments: 135 degrees.
-A first setting of a mesh guard, not physics, with no source in the corpus. A larger bend makes
-a mitre more than 2.6 times the section; a bend of 180 degrees folds the surface back on
-itself."""
 
 _ALONG_X = 1e-9
 """A segment is along x when its lateral length is less than this fraction of its length.

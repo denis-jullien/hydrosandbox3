@@ -15,15 +15,16 @@ names the chain of joints that MOVES the part. `FrameTree.motion(frame, angles)`
 that moves a point from its place at zero joint angles to its place at `angles`. A `fixed`
 frame gives no motion; it is a step in a chain of joints.
 
-Section order and section plane (the mesh uses them, `hydrosandbox.mesh.stations`): the
-sections go along the span, from the first section to the last. The lateral direction `l` of a
-segment is the direction from one leading edge to the next, with its x component removed. The
-lateral direction `m` of a section is `l` of its segment at an end section, and the bisector of
-the two segments at a middle section. The section plane holds the body x axis and is normal to
-`m`: the airfoil is the shape of the part in this plane. Where the part bends, the two sides
-meet in a mitre. Between two sections the surface is ruled. The chord direction `c` goes from
-the leading edge to the trailing edge. The upper side of a section is `c x m`. List a foil from
-port to starboard to have its upper side up.
+Section order and section plane (the typed shape uses them,
+`hydrosandbox.definition.typed_shape`): the sections go along the span, from the first section
+to the last. The lateral direction `l` of a segment is the direction from one leading edge to
+the next, with its x component removed. The lateral direction `m` of a section is `l` of its
+segment at an end section, and the bisector of the two segments at a middle section. The
+section plane holds the body x axis and is normal to `m`: the airfoil is the shape of the part
+in this plane. Where the part bends, the two sides meet in a mitre. Between two sections the
+surface is ruled. The chord direction `c` goes from the leading edge to the trailing edge. The
+upper side of a section is `c x m`. List a foil from port to starboard to have its upper side
+up.
 
 Twist: `Section.twist_rad` turns the chord in the section plane, right-hand about `m`, through
 the leading edge. A positive twist moves the trailing edge toward the lower side (`-(c x m)`).
@@ -268,8 +269,8 @@ class Foil:
 
     Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
     The flaps share one `hinge_x_over_c` and do not overlap in `eta`. A foil can bend (a V
-    foil, a winglet): at a bend the two sides meet in a mitre. The mesh refuses a bend of more
-    than 135 degrees (`hydrosandbox.mesh.stations.BEND_LIMIT_RAD`).
+    foil, a winglet): at a bend the two sides meet in a mitre. The shape refuses a bend of more
+    than 135 degrees (`hydrosandbox.definition.shape.BEND_LIMIT_RAD`).
     """
 
     name: str

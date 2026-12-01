@@ -27,7 +27,6 @@ import dataclasses
 
 from hydrosandbox.errors import GateFailed, InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.gates import GATES
-from hydrosandbox.mesh.plan import mean_chord_m
 from hydrosandbox.mesh.position import POSITION_LIMIT
 from hydrosandbox.project.document import identity, to_document
 
@@ -167,7 +166,8 @@ def test_a_report_that_names_an_unknown_or_a_non_lifting_part_is_refused():
 def test_the_limit_is_one_percent_of_the_mean_chord():
     v, _ = _boat()
     assert POSITION_LIMIT == 0.01
-    assert position_limit_m(v.parts.elevator) == pytest.approx(0.01 * mean_chord_m(v.parts.elevator))
+    # The elevator of the reference boat has the chord 0.08 m at each of its three sections.
+    assert position_limit_m(v.parts.elevator) == pytest.approx(0.01 * 0.08)
 
 
 def test_a_degenerate_triangle_is_its_longest_edge():

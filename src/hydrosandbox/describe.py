@@ -27,7 +27,7 @@ from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.mesh import lattices
-from hydrosandbox.mesh.plan import MeshPlan, mean_chord_m
+from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.mesh.position import position_limit_m
 
 
@@ -176,7 +176,7 @@ def _plan_rows(vessel: Vessel[Any], plan: MeshPlan) -> list[dict[str, Any]]:
                 "chordwise": int(lat.x_over_c.size - 1),
                 "spanwise": int(lat.eta.size - 1),
                 "upper": _axis_text(lat.normals.reshape(-1, 3).mean(axis=0)),
-                "mean_chord_m": mean_chord_m(part),
+                "mean_chord_m": part.shape.mean_chord_m,
                 "mean_trailing_ring_chord_m": mean_trailing_ring_chord_m(lat),
                 "step_ratio": list(step_ratios(lat, plan)),
                 "step_ratio_local": list(local_step_ratios(lat, plan)),

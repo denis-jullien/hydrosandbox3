@@ -36,7 +36,6 @@ from hydrosandbox.definition.parts import Pod, Strut
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
-from hydrosandbox.mesh.stations import station_frames
 from hydrosandbox.sim.config import Viscous
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.step import onset_of_body
@@ -167,11 +166,10 @@ def appendages(vessel: Vessel, mesh: Mesh, lay: Layout) -> Appendages:
                 "so it has no junction drag term"
             )
             continue
-        k = 0 if record.end == 0 else len(part.sections) - 1
-        section = part.sections[k]
-        ratio = section.airfoil.thickness_ratio
-        frames = station_frames(part)
-        point = frames.edge[k] + 0.5 * section.chord_m * frames.c()[k]
+        end = 0.0 if record.end == 0 else 1.0  # the junction end of the strut
+        station = part.shape.station(end)
+        ratio = part.shape.airfoil(end).thickness_ratio
+        point = station.le_m + 0.5 * station.chord_m * station.chord
         coefficient = junction_coefficient(ratio)
         if ratio < THIN_STRUT:
             notes.append(
@@ -184,7 +182,7 @@ def appendages(vessel: Vessel, mesh: Mesh, lay: Layout) -> Appendages:
                 part_index=lay.part_names.index(part.name),
                 point_m=point,
                 frame=part.frame,
-                thickness_m=ratio * section.chord_m,
+                thickness_m=ratio * station.chord_m,
                 t_over_c=ratio,
                 coefficient=coefficient,
             )

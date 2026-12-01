@@ -1698,7 +1698,8 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
   MiniPOC, which has no bend): each side is not the prism of its own section. For a 10 degree
   kink of a wing swept 30 degrees, the error is 4.3e-3 of the chord. A part cut by the CAD
   binding has no such error at its stations: the binding stores each cut with the inverse of
-  the rule. The docstring of `hydrosandbox.mesh.stations` gives the rule and more numbers.
+  the rule. The docstring of `hydrosandbox.definition.typed_shape` gives the rule and more
+  numbers.
 
 ## Conventions
 

@@ -17,7 +17,7 @@ as the kernel gives it. A cut (`CadSession.cut`, or `section_of` of a loop) is t
 the section of a lifting part. The trailing-edge point of a cut is the middle of the
 trailing-edge base (a blunt section) or the aft one of the two points of the loop farthest apart
 (a sharp section); the leading edge is the point of the loop farthest from it (`SectionCut`).
-The twist and the shape follow the station rule of `hydrosandbox.mesh.stations`: the twist
+The twist and the shape follow the station rule of `hydrosandbox.definition.typed_shape`: the twist
 is the angle of the chord line in the cut plane from the direction of -X in that plane, positive
 when the trailing edge is toward the lower side; `xy` is in the unit-chord axes of the section,
 in Selig order, so that `Airfoil.from_points(name, cut.xy)` makes the airfoil of the cut. The

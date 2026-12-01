@@ -1,13 +1,13 @@
-# tests/mesh/test_stations.py
+# tests/definition/test_station_rule.py
 import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.shape import BEND_LIMIT_RAD
+from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.plan import station_eta
-from hydrosandbox.mesh.stations import mean_surface, station_frames, surface_loops
 
 V = hs.reference_boat(); P = V.parts
 X = np.array([1.0, 0.0, 0.0])
@@ -41,7 +41,7 @@ def v_foil(h=0.4, a_deg=30.0):
 
 def test_a_straight_part_keeps_its_stage_1a_nodes():
     for part in (P.front_foil, P.rudder):
-        nodes, _ = mean_surface(part, station_eta(part), XC)
+        nodes, _ = part.shape.mean_surface(part.shape.stations, XC)
         for k, section in enumerate(part.sections):
             c, u = stage_1a_frame(part, section.twist_rad)
             camber = section.airfoil.camber(XC)
@@ -54,7 +54,7 @@ def test_the_four_lattices_of_the_reference_boat_keep_their_stage_1a_nodes():
     # the airfoil of the nearer section. Each part of the reference boat has one airfoil.
     for part in V.lifting_parts():
         lat = lattice(part, hs.PartPlan(chordwise=4))
-        stations = station_eta(part)
+        stations = part.shape.stations
         edges = np.array([section.le_m for section in part.sections])
         chords = np.array([section.chord_m for section in part.sections])
         twists = np.array([section.twist_rad for section in part.sections])
@@ -71,9 +71,9 @@ def test_the_four_lattices_of_the_reference_boat_keep_their_stage_1a_nodes():
 def test_a_v_foil_has_its_camber_normal_to_each_half():
     a = np.radians(30.0)
     foil = v_foil()
-    frames = station_frames(foil)
+    frames = typed_shape(foil).frames
     assert np.allclose(frames.sigma, [1.0, 1.0 / np.cos(a), 1.0], rtol=0.0, atol=1e-12)
-    nodes, _ = mean_surface(foil, np.array([0.25, 0.5, 0.75]), XC)
+    nodes, _ = foil.shape.mean_surface(np.array([0.25, 0.5, 0.75]), XC)
     assert np.allclose(nodes[1, :, 1], 0.0, rtol=0.0, atol=1e-9)
     edges = np.array([section.le_m for section in foil.sections])
     for row, half in ((0, 0), (2, 1)):                          # eta 0.25 and 0.75
@@ -87,7 +87,7 @@ def test_a_v_foil_has_its_camber_normal_to_each_half():
 def test_two_airfoils_blend_along_the_segment():
     part = hs.Foil("blend", sections=(hs.Section((0.0, 0.0, 0.0), 0.12, N4412),
                                       hs.Section((0.0, 0.5, 0.0), 0.12, N0012)))
-    nodes, upper = mean_surface(part, np.array([0.25, 0.5]), XC)
+    nodes, upper = part.shape.mean_surface(np.array([0.25, 0.5]), XC)
     assert np.allclose(upper, [[0.0, 0.0, -1.0], [0.0, 0.0, -1.0]], rtol=0.0, atol=1e-12)
     camber = 0.12 * N4412.camber(XC)
     assert np.allclose(-nodes[1, :, 2], 0.5 * camber, rtol=0.0, atol=1e-9)     # upper side is -z
@@ -105,13 +105,13 @@ def test_twist_is_an_angle_in_the_section_plane():
     strut = hs.Strut("raked", sections=(hs.Section((0.0, 0.0, 0.0), 0.10, N0012, twist_rad=0.05),
                                         hs.Section((-0.45 * np.tan(a), 0.0, 0.45), 0.10, N0012,
                                                    twist_rad=0.05)))
-    frames = station_frames(strut)
+    frames = typed_shape(strut).frames
     for k in range(2):
         assert np.allclose(frames.c()[k], [-np.cos(0.05), -np.sin(0.05), 0.0], rtol=0.0, atol=1e-12)
 
 
 def test_a_swept_foil_has_streamwise_sections():
-    frames = station_frames(P.front_foil)
+    frames = typed_shape(P.front_foil).frames
     assert np.allclose(frames.u(), [[0.0, 0.0, -1.0]] * 3, rtol=0.0, atol=1e-12)
     assert np.allclose(frames.sigma, 1.0, rtol=0.0, atol=1e-12)
 
@@ -120,7 +120,7 @@ def test_a_winglet_corner_is_a_mitre():
     winglet = hs.Foil("winglet", sections=(hs.Section((0.0, 0.0, 0.0), 0.10, N0012),
                                            hs.Section((0.0, 0.4, 0.0), 0.10, N0012),
                                            hs.Section((0.0, 0.4, -0.1), 0.10, N0012)))
-    frames = station_frames(winglet)
+    frames = typed_shape(winglet).frames
     assert np.isclose(frames.sigma[1], np.sqrt(2.0), rtol=0.0, atol=1e-12)
     assert np.allclose(frames.u()[1], np.array([0.0, -1.0, -1.0]) / np.sqrt(2.0), rtol=0.0, atol=1e-12)
 
@@ -128,13 +128,13 @@ def test_a_winglet_corner_is_a_mitre():
 def test_a_fold_and_a_segment_along_x_are_refused():
     folded = hs.Foil("folded", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, N0012)
                                               for y in (-0.4, 0.4, 0.0)))
-    with pytest.raises(InvalidDefinition, match=r"bend.*test_stations.py") as caught:
-        station_frames(folded)
+    with pytest.raises(InvalidDefinition, match=r"bend.*test_station_rule.py") as caught:
+        _ = typed_shape(folded).frames
     assert caught.value.data["section"] == 1
     along = hs.Strut("along", sections=(hs.Section((0.0, 0.0, 0.45), 0.10, N0012),
                                         hs.Section((-0.2, 0.0, 0.45), 0.10, N0012)))
-    with pytest.raises(InvalidDefinition, match=r"sections 0 and 1: .*along x.*test_stations.py"):
-        station_frames(along)
+    with pytest.raises(InvalidDefinition, match=r"sections 0 and 1: .*along x.*test_station_rule.py"):
+        _ = typed_shape(along).frames
 
 
 def test_the_loft_of_a_v_foil_is_closed_and_meets_at_the_root():
@@ -149,15 +149,15 @@ def test_the_loft_of_a_v_foil_is_closed_and_meets_at_the_root():
     assert np.allclose(loops[1, :, 1], 0.0, rtol=0.0, atol=1e-12)
 
 
-def test_surface_loops_join_the_two_surfaces_at_the_leading_edge():
-    upper, lower = surface_loops(v_foil(), np.array([0.0, 0.3, 0.5]), np.linspace(0.0, 1.0, 21))
+def test_the_surface_joins_the_two_sides_at_the_leading_edge():
+    upper, lower = v_foil().shape.surface(np.array([0.0, 0.3, 0.5]), np.linspace(0.0, 1.0, 21))
     assert upper.shape == lower.shape == (3, 21, 3)
     assert np.array_equal(upper[:, 0], lower[:, 0])
     assert (np.sum((upper[:, 1:-1] - lower[:, 1:-1]) ** 2, axis=-1) > 0.0).all()
 
 
-def test_station_frames_are_read_only():
-    frames = station_frames(v_foil())
+def test_the_frames_are_read_only():
+    frames = typed_shape(v_foil()).frames
     assert frames.lateral.shape == (2, 3) and frames.m.shape == (3, 3)
     for name in ("edge", "chord_m", "twist_rad", "m", "u0", "sigma", "kappa", "lateral"):
         with pytest.raises(ValueError, match="read-only"):
@@ -172,9 +172,8 @@ def bent(degrees):
 
 
 def test_the_bend_limit_is_135_degrees():
-    from hydrosandbox.mesh.stations import BEND_LIMIT_RAD
     assert np.isclose(BEND_LIMIT_RAD, np.radians(135.0), rtol=0.0, atol=1e-15)
-    frames = station_frames(bent(130.0))
+    frames = typed_shape(bent(130.0)).frames
     assert np.isclose(frames.sigma[1], 1.0 / np.cos(np.radians(65.0)), rtol=0.0, atol=1e-12)
     with pytest.raises(InvalidDefinition, match=r"section 1: the part bends by 140 degrees.*bend limit of 135 degrees") as caught:
         lattice(bent(140.0), hs.PartPlan(chordwise=4))
@@ -185,12 +184,12 @@ def test_the_bend_limit_is_135_degrees():
 
 def test_eta_and_the_chordwise_parameter_out_of_0_1_are_refused():
     foil = v_foil()
-    with pytest.raises(InvalidDefinition, match=r"eta must be .* in \[0, 1\].*test_stations.py"):
-        mean_surface(foil, np.array([0.0, 1.5]), XC)
+    with pytest.raises(InvalidDefinition, match=r"eta must be .* in \[0, 1\].*test_station_rule.py"):
+        foil.shape.mean_surface(np.array([0.0, 1.5]), XC)
     with pytest.raises(InvalidDefinition, match=r"x_over_c must be"):
-        mean_surface(foil, np.array([0.0, 1.0]), np.array([-0.1, 0.5]))
+        foil.shape.mean_surface(np.array([0.0, 1.0]), np.array([-0.1, 0.5]))
     with pytest.raises(InvalidDefinition, match=r"s must be"):
-        surface_loops(foil, np.array([0.0, 1.0]), np.array([[0.0, 1.0]]))
+        foil.shape.surface(np.array([0.0, 1.0]), np.array([[0.0, 1.0]]))
 
 
 
@@ -210,7 +209,7 @@ def v_part(sweep_m=0.0, twist=0.0, h=0.4, a_deg=30.0):
 def prism_departure(part):
     """The largest distance, over the chord, of a station-to-station vector of the upper and the
     lower surface (41 chordwise stations) from the direction of its segment."""
-    upper, lower = surface_loops(part, station_eta(part), np.linspace(0.0, 1.0, 41))
+    upper, lower = part.shape.surface(part.shape.stations, np.linspace(0.0, 1.0, 41))
     edges = np.array([section.le_m for section in part.sections])
     worst = 0.0
     for k in range(len(edges) - 1):
@@ -224,7 +223,7 @@ def prism_departure(part):
 
 def test_each_half_of_a_swept_v_is_the_prism_of_its_section():
     part = v_part(sweep_m=0.15)
-    frames = station_frames(part)
+    frames = typed_shape(part).frames
     assert np.isclose(frames.kappa[1], -0.216506, rtol=0.0, atol=1e-6)
     assert frames.kappa[0] == 0.0 and frames.kappa[2] == 0.0
     assert prism_departure(part) < 1e-12
@@ -244,11 +243,11 @@ def test_a_straight_twisted_part_is_e_plus_ch_x_c_plus_y_u():
         hs.Section((0.0, 0.0, 0.45), 0.14, N4412, twist_rad=0.03),
         hs.Section((-0.05, 0.4, 0.45), 0.10, N4412, twist_rad=-0.01),
     ))
-    frames = station_frames(part)
+    frames = typed_shape(part).frames
     assert np.allclose(frames.kappa, 0.0, rtol=0.0, atol=1e-15)
     s = np.linspace(0.0, 1.0, 21)
-    nodes, _ = mean_surface(part, station_eta(part), XC)
-    upper, lower = surface_loops(part, station_eta(part), s)
+    nodes, _ = part.shape.mean_surface(part.shape.stations, XC)
+    upper, lower = part.shape.surface(part.shape.stations, s)
     for k, section in enumerate(part.sections):
         c, u = stage_1a_frame(part, section.twist_rad)
         assert np.allclose(frames.c()[k], c, rtol=0.0, atol=1e-15)
@@ -274,7 +273,7 @@ def test_a_swept_winglet_corner_is_off_a_prism_by_the_stated_limit():
     winglet = hs.Foil("winglet", sections=(hs.Section((0.05, 0.0, 0.0), 0.12, N4412),
                                            hs.Section((0.0, 0.4, 0.0), 0.12, N4412),
                                            hs.Section((-0.05, 0.4, -0.4), 0.12, N4412)))
-    frames = station_frames(winglet)
+    frames = typed_shape(winglet).frames
     assert np.isclose(frames.kappa[1], 0.0, rtol=0.0, atol=1e-15)
     assert 1.0e-2 < prism_departure(winglet) < 1.5e-2
 
@@ -307,7 +306,7 @@ def x_shift(part):
     """The largest move along x, over the chord, that puts a point of the upper or the lower
     surface (41 chordwise stations) of the tip curve of a segment on the line from the point of
     the root curve along the segment."""
-    upper, lower = surface_loops(part, station_eta(part), np.linspace(0.0, 1.0, 41))
+    upper, lower = part.shape.surface(part.shape.stations, np.linspace(0.0, 1.0, 41))
     edges = np.array([section.le_m for section in part.sections])
     worst = 0.0
     for k in range(len(edges) - 1):

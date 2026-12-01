@@ -50,11 +50,10 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.mesh.junctions import junction_stations
 from hydrosandbox.mesh.lattice import hard_points
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.plan import mean_chord_m, segment_lengths_m, station_eta
-from hydrosandbox.mesh.stations import mean_surface, station_frames, station_points, surface_loops
 from hydrosandbox.sim.appendages import JunctionItem, PodItem, appendages
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver.drag_tables import strip_tables
@@ -91,15 +90,16 @@ LAYOUT_OBJECTS = ("group_frames", "flap_signals", "joint_signals", "frames")
 
 def shape_arrays(part: LiftingPart) -> dict[str, Value]:
     """The span measure and the station rule of `part`, by a key below `shape/<part>/`. This is
-    the one block of the recorder that calls the functions of `mesh/stations.py` and the span
-    functions of `mesh/plan.py`."""
-    stations = station_eta(part)
+    the one block of the recorder that asks the shape of the part (`part.shape`, and the frames
+    of its typed shape). The keys keep the names of the functions of stage 0."""
+    shape = part.shape
+    stations = shape.stations
     found: dict[str, Value] = {
         "station_eta": stations,
-        "mean_chord_m": mean_chord_m(part),
-        "length_m": float(np.sum(segment_lengths_m(part))),
+        "mean_chord_m": shape.mean_chord_m,
+        "length_m": shape.length_m,
     }
-    frames = station_frames(part)
+    frames = typed_shape(part).frames
     for name in FRAME_ARRAYS:
         found[f"frames/{name}"] = getattr(frames, name)
     found["frames/c"] = frames.c()
@@ -107,14 +107,14 @@ def shape_arrays(part: LiftingPart) -> dict[str, Value]:
     eta = np.union1d(np.linspace(0, 1, 17), stations)
     x = np.linspace(0, 1, 9)
     s = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 21)))
-    nodes, upper = mean_surface(part, eta, x)
+    nodes, upper = shape.mean_surface(eta, x)
     found["mean_surface/nodes"] = nodes
     found["mean_surface/upper"] = upper
-    upper_side, lower_side = surface_loops(part, eta, s)
+    upper_side, lower_side = shape.surface(eta, s)
     found["surface/upper"] = upper_side
     found["surface/lower"] = lower_side
     for fraction in (0.0, 0.25, 1.0):
-        found[f"station_points/{fraction!r}"] = station_points(part, fraction)
+        found[f"station_points/{fraction!r}"] = shape.chord_line(stations, fraction)
     return found
 
 

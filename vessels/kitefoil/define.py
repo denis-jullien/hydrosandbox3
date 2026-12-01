@@ -74,7 +74,6 @@ from hydrosandbox.cad import (
     open_step,
 )
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.plan import station_eta
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
 from vessels._project import sited
 
@@ -300,7 +299,7 @@ def _body() -> hs.RigidBody:
 
 def _flap_eta(foil: hs.Foil) -> tuple[float, float]:
     """The `eta` of the two stations at the ends of the elevator."""
-    eta = station_eta(foil)
+    eta = foil.shape.stations
     y = np.array([section.le_m[1] for section in foil.sections])
     ends = []
     for value in (-_FLAP_END_Y, _FLAP_END_Y):
