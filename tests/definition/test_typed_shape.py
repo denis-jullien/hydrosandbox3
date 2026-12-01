@@ -228,6 +228,21 @@ def test_an_eta_outside_0_1_is_refused_with_the_text_of_today_and_the_site_of_th
         part.shape.station(1.5)
 
 
+def test_at_a_section_the_chord_line_and_the_station_keep_a_negative_zero():
+    # Review Focus 3: at t = 1 the blend 0.0 * (+0.0) + 1.0 * (-0.0) gives +0.0. The row of the
+    # section keeps -0.0, as `station_points` of today does.
+    part = hs.Strut("mast", sections=(hs.Section((0.0, 0.0, 0.0), 0.1, N0012),
+                                      hs.Section((0.0, -0.0, 0.3), 0.1, N0012)))
+    shape = part.shape
+    for fraction in (0.0, 0.25, 1.0):
+        old = station_points(part, fraction)
+        assert np.signbit(old[-1, 1])  # the case is real
+        same(shape.chord_line(shape.stations, fraction), old)
+        same(shape.chord_line(np.array([1.0, 0.0]), fraction), old[::-1])
+    assert np.signbit(shape.station(1.0).le_m[1])
+    same(shape.station(1.0).le_m, station_frames(part).edge[-1])
+
+
 def test_between_two_sections_the_station_is_the_linear_blend():
     # Ruling S3.
     part = foil("straight", ((0.0, -0.2, 0.0), (0.0, 0.2, 0.0)), chords=(0.2, 0.1))
