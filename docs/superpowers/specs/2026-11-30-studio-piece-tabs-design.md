@@ -863,12 +863,18 @@ first.
   with no error at all (text, build or mesh). Cost: the tab of a piece that went stays open
   until the craft builds and its mesh is good.
 - P27: `Tabs.remember` gives no result. Cost: when another top file is opened, the piece tabs of
-  the last one close with no line in the foot (they come back with their craft).
+  the last one close with no line in the foot (they come back with their craft). Review Focus 4
+  of the plan has one case less (no foot line for another top file).
 - P28: the fix wave took I1, M1, M2, M3, M4, M5, M7, M8, M9; M6 (the server sends the links and
   the written signal of a flap: Option B of P19), M10, M11, M12 wait. Cost: after the merge
   Option B needs a new protocol number and a record run.
+- P29: no second fix wave. The four document items of the re-review of the fix wave (N1, N4,
+  N5, N6) are in the last commit of documents, which the controller wrote, with the line of the
+  whole tiers. N2 and N3 wait (item 8). Cost: two fields with no reader in a private record of
+  the server until the next slice; the F8 wiring in a piece tab is held only by a unit test of
+  the class; the document edits of the controller had no review.
 
-Denis has ruled on none of P25 to P28.
+Denis has ruled on none of P25 to P29.
 
 ### 7. What waits for Denis
 
@@ -894,13 +900,19 @@ Denis has ruled on none of P25 to P28.
    change and new records. Before the merge it needs no new protocol number (protocol 4 is new
    on this branch); after the merge it needs one (M6 of the final review, P28). Parked for the
    editor slice.
+7. The two other questions of Task 7 for him (`task-7-report.md`, item 12): the close sign of a
+   tab that is not active (light at rest now, or hidden until a hover or a focus), and the line
+   `The text has an error: see the craft tab.` (a link in the accent with the fault sign now, or
+   muted words).
 
 ### 8. The final review and the fix wave
 
 The final review read the whole branch at 7cb2ef3 (`final-review.md` in the folder of the run of
 the plan). Verdict: ready after fixes. 0 Critical, 1 Important, 12 Minor.
 
-What the fix wave fixed (each with a test written first; P25 to P28):
+What the fix wave fixed (P25 to P28). I1, M5, M7, M8 and M9 each have a test that was written
+first and that failed before the fix. M1 and M4 have guard tests that pass also before the wave.
+M2 and M3 have no new test.
 
 - I1: in a piece tab a click on a group with a fault of the text showed no fault, or the fault
   of another file. Now each group node in error carries the index of its first error in
@@ -916,8 +928,9 @@ What the fix wave fixed (each with a test written first; P25 to P28):
   values, `at_m: [0, 1/0, 0]`: a `Formula` error at `use.only.at_m.1`); no change in `src/`.
 - M5: in a piece tab the card of a part shows the jobs of its copy as written.
 - M7: `Show in craft` is in the ribbon only when the selected thing has a copy in the craft.
-- M8: in a piece tab, F8 and `Show text` on a value whose value in effect is in the top file go
-  to the craft tab at its line (`TabLinks.goToSelected`), as the table of the card does.
+- M8: in a piece tab, F8 and the switch `Text` of the ribbon on a value whose value in effect is
+  in the top file go to the craft tab at its line (`TabLinks.goToSelected`), as the table of the
+  card does.
 - M9: a piece tab of a craft that builds and whose mesh failed says `The view of a piece needs
   a mesh that is good.`.
 
@@ -935,8 +948,23 @@ end-to-end steps 145 on recorded messages (144 + 1) and 3 on a real server, serv
 (124 + 2). The core default tier has one test more than item 2 gives (M4); by P25 it does not
 run again.
 
-Whole tiers after the fix wave: (the controller fills this in)
-7. The two other questions of Task 7 for him (`task-7-report.md`, item 12): the close sign of a
-   tab that is not active (light at rest now, or hidden until a hover or a focus), and the line
-   `The text has an error: see the craft tab.` (a link in the accent with the fault sign now, or
-   muted words).
+Whole tiers after the fix wave, one time each, on the code tree `6439776` (tracked tree clean,
+each under the 6 GB cap): `pixi run -e studio test-studio` gave `126 passed in 101.56s`;
+`pixi run -e studio e2e-page` gave `145 passed (8.9m)` on recorded messages, then `3 passed
+(15.5s)` on a real server. The counts are the expected ones. The core default tier did not run
+again (P25).
+
+The re-review of the fix wave (`final-rereview.md`): ready, 0 Critical, 0 Important, 6 Minor.
+Each item of the wave is fixed as ruled. Four Minor items were words of the documents and are
+fixed in this commit (P29). What waits from it:
+
+- N2: the fields `groups` and `whole` of the record `Failed` (`tree.py` of the server) have no
+  reader after the wave.
+- N3: no test fails if the F8 wiring of M8 in the page goes back (the unit test checks the
+  class `TabLinks`; no end-to-end step presses F8 on a value of the top file in a piece tab).
+- Not proved end to end: a run in which a real server gives the index for a real fault in a
+  piece file and the page opens it (the server half and the page half each have their tests);
+  no page test clicks `Placement` in error.
+- Seen in that review, older than the wave, a reading that was not run: when the craft builds
+  and its mesh fails, the tree card of a piece tab says `The text has an error: see the craft
+  tab.`, and a click on the Mesh of the piece in error shows nothing.

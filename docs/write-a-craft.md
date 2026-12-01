@@ -1559,8 +1559,8 @@ shows the piece as its file writes it, with nothing else of the craft.
   tab and selects there the copy as written of the selected thing (the tool is there only when
   the thing has a copy in the craft). A final name under `In the craft` goes to the craft tab
   and selects that copy. A link to a line of the top file (a key of the `use` entry, a value of
-  the top file) goes to the craft tab and opens its text card at that line. F8 and `Show text`
-  on the row of a value of the top file do the same.
+  the top file) goes to the craft tab and opens its text card at that line. F8 and the switch
+  `Text` of the ribbon on the row of a value of the top file do the same.
 - **A new load of the page** keeps the open tabs and the active tab, for each top file. It does
   not keep the camera, the selection or the layers of a tab.
 - **An error** of the text, of the build or of the mesh keeps the open tabs. A piece tab whose
