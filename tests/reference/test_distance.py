@@ -1,11 +1,13 @@
 # tests/reference/test_distance.py
 """The distance of the built parts to a reference (design 7.4 of the studio workbench):
-`hs.reference.distance`, `hs.reference.summary` (module `hydrosandbox.reference.measure`) and
-`hs.craft.distances`.
+`hs.reference.distance`, `hs.reference.summary` (module `hydrosandbox.reference.measure`),
+`hs.reference.distances` and `hs.craft.distances`.
 
 The references of the point tests are made by hand (a `Reference` record). The craft tests use
 copies of the catamaran of the guide (`tests/craft/data/guide/`), whose reference is a small
-STL file. No test here reads a STEP file (`tests/vessels/test_minipoc_reference.py` does).
+STL file. The tests of `hs.reference.distances` use the reference boat and an STL file of the
+loft of one of its parts. No test here reads a STEP file
+(`tests/vessels/test_minipoc_reference.py` does).
 """
 
 import dataclasses
@@ -409,7 +411,7 @@ def test_a_group_with_faces_that_gave_no_triangles_is_a_note():
     ref = _by_hand(("plate", *SQUARE))
     holed = dataclasses.replace(ref, groups=(dataclasses.replace(
         ref.groups[0], faces=3, faces_with_no_triangles=1),))
-    importer = importlib.import_module("hydrosandbox.craft.references")
+    importer = importlib.import_module("hydrosandbox.reference.distances")
     assert importer.lacking_notes("ref", holed, None) == (
         "ref: the group plate has 1 of 3 faces with no triangles: its surface is not complete",)
     assert importer.lacking_notes("ref", ref, None) == ()
@@ -446,6 +448,132 @@ def test_points_that_are_not_finite_are_refused():
         distance(np.zeros((2, 2)), ref, cap_m=0.05)
     empty = distance(np.zeros((0, 3)), ref, cap_m=0.05)
     assert empty.distance_m.shape == (0,)
+
+
+# The distance of the parts of a mesh (hs.reference.distances): built objects, no craft file
+
+
+D_M = 0.004
+"""The move of the reference along z in the tests of a moved reference, metres."""
+IDENTITY = hs.cad.AxesMap("+x", "+y", "+z", (0.0, 0.0, 0.0))
+"""The axes of an STL file written in body axes."""
+
+
+@pytest.fixture(scope="module")
+def boat_mesh():
+    boat = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(boat, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    return hs.mesh(boat, plan)
+
+
+def _loft_stl(path, made, name, dz_m=0.0):
+    """A text STL of the loft `made` (body axes, metres), moved by `dz_m` along z. The values
+    are written with `repr`, so that the read gives the same float64 values."""
+    points = (made.points + np.array([0.0, 0.0, dz_m])).tolist()
+    lines = [f"solid {name}"]
+    for triangle in _skin(made):
+        lines += ["  facet normal 0 0 0", "    outer loop"]
+        lines += [f"      vertex {points[k][0]!r} {points[k][1]!r} {points[k][2]!r}"
+                  for k in triangle]
+        lines += ["    endloop", "  endfacet"]
+    lines.append(f"endsolid {name}")
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def _spec(path, name="ref", match=None):
+    return hs.reference.ReferenceSpec(name, path, "m", IDENTITY, True, match or {}, None)
+
+
+def test_a_part_against_the_stl_of_its_own_loft(tmp_path, boat_mesh):
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator")
+    found = hs.reference.distances([_spec(stl)], boat_mesh, tolerance_m=1e-3)
+    assert list(found) == list(boat_mesh.lofts)
+    d, s = found["elevator"]
+    assert d is not None and len(d.distance_m) == len(boat_mesh.lofts["elevator"].points)
+    assert d.distance_m.max() < 1e-9
+    assert s.measured and s.max_m is not None and s.max_m < 1e-9 and s.within == 1.0
+    assert s.against == ("ref: elevator 100 %",) and s.notes == ()
+
+
+def test_a_moved_reference_gives_the_move(tmp_path, boat_mesh):
+    # Ruling R2: each distance is at most the move; the part is outside a tolerance of d / 100.
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator", D_M)
+    spec = _spec(stl, match={"elevator": ("elevator",)})
+    d, s = hs.reference.distances([spec], boat_mesh, tolerance_m=D_M / 100)["elevator"]
+    assert d is not None and d.cap_m == math.inf
+    assert (d.distance_m <= D_M + 1e-9).all()
+    assert d.distance_m.max() > 0.0
+    assert s.max_m is not None and s.max_m > D_M / 100
+    assert s.within is not None and s.within < 1.0
+    assert s.against == ("ref: elevator",)
+
+
+def test_a_match_part_that_the_mesh_does_not_have(tmp_path, boat_mesh):
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator")
+    spec = _spec(stl, match={"elevatr": ("elevator",), "front_foil": ()})
+    with pytest.raises(hs.UnknownKeys, match="elevatr") as caught:
+        hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3)
+    assert caught.value.data["unknown"] == ["elevatr"]
+    assert caught.value.data["nearest"] == {"elevatr": "elevator"}
+
+
+def test_a_cap_below_the_move(tmp_path, boat_mesh):
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator", D_M)
+    cap_m = D_M / 2
+    d, s = hs.reference.distances([_spec(stl)], boat_mesh, tolerance_m=1e-3,
+                                  cap_m=cap_m)["elevator"]
+    assert d is not None and d.cap_m == cap_m
+    assert np.array_equal(d.no_counterpart, d.distance_m > cap_m)
+    assert s.no_counterpart == int(np.count_nonzero(d.distance_m > cap_m)) > 0
+    assert s.max_m is not None and s.max_m <= cap_m
+    assert s.points + s.no_counterpart == len(d.distance_m)
+
+
+def test_a_second_call_with_the_store_reads_no_file_again(tmp_path, boat_mesh, monkeypatch):
+    # The file reader (`hydrosandbox.reference.stl.read`) and libigl are counted: `read` itself
+    # is called each time, and it takes the triangles from the store.
+    import igl
+
+    files, measures = [], []
+    stl_module = importlib.import_module("hydrosandbox.reference.stl")
+    read_file, measure_points = stl_module.read, igl.point_mesh_squared_distance
+
+    def counted_read(*args):
+        files.append(args[0])
+        return read_file(*args)
+
+    def counted_measure(*args):
+        measures.append(len(args[0]))
+        return measure_points(*args)
+
+    monkeypatch.setattr(stl_module, "read", counted_read)
+    monkeypatch.setattr(igl, "point_mesh_squared_distance", counted_measure)
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator", D_M)
+    store = Store()
+    first = hs.reference.distances([_spec(stl)], boat_mesh, tolerance_m=1e-3, store=store)
+    assert len(files) == 1 and measures
+    count = len(measures)
+    again = hs.reference.distances([_spec(stl)], boat_mesh, tolerance_m=1e-3, store=store)
+    assert len(files) == 1 and len(measures) == count
+    assert first.keys() == again.keys()
+    for name, (d, s) in first.items():
+        kept, s_again = again[name]
+        assert s == s_again and d is not None and kept is not None
+        assert np.array_equal(d.distance_m, kept.distance_m)
+
+
+def test_a_part_with_no_group_in_match_is_not_measured(tmp_path, boat_mesh):
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator")
+    spec = _spec(stl, match={"front_strut": ()})
+    found = hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3)
+    d, s = found["front_strut"]
+    assert d is None and not s.measured and s.against == () and s.nearest == ()
+    assert (s.points, s.mean_m, s.p95_m, s.max_m, s.within) == (0, None, None, None, None)
+    assert s.notes == ("an empty match list in references.ref",)
+    d, s = found["rudder"]
+    assert d is not None and s.measured
 
 
 # Ruling W3: the points of a part are all vertices of its loft

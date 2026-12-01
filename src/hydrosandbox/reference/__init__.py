@@ -8,13 +8,15 @@ identity of the vessel does not depend on it. `ReferenceSpec` is the record of o
 `Group`s (`hydrosandbox.reference.reader`). With a store, `key(spec, budget)` names the result of
 a read (`BUDGET` is the default budget) and `kept(name, key, store)` gives it back with no read
 of the file. `distance(points_body_m, reference, cap_m=...)` gives the distance of points to its
-triangles and `summary` the numbers of one part (the module `hydrosandbox.reference.measure`;
-`hydrosandbox.craft.distances` measures the parts of a craft).
+triangles and `summary` the numbers of one part (the module `hydrosandbox.reference.measure`).
+`distances(specs, mesh, tolerance_m=...)` measures each foil, strut and pod of a mesh against the
+references of `specs` (the module `hydrosandbox.reference.distances`).
 """
 
+from hydrosandbox.reference.distances import distances
 from hydrosandbox.reference.measure import Distance, PartSummary, distance, summary
 from hydrosandbox.reference.reader import BUDGET, Group, Reference, kept, key, read
 from hydrosandbox.reference.spec import ReferenceSpec
 
 __all__ = ["BUDGET", "Distance", "Group", "PartSummary", "Reference", "ReferenceSpec", "distance",
-           "kept", "key", "read", "summary"]
+           "distances", "kept", "key", "read", "summary"]
