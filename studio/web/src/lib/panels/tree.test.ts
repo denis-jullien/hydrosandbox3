@@ -423,6 +423,18 @@ test("the target of a row: a thing with its place inside, a group with its place
   expect(targetOf(at(minipoc, "joints/body"))).toBe(null);
 });
 
+test("a group node with a thing (Values: its table reads the thing of the node) selects the group, not the thing", () => {
+  const pieces = recordedCraft("minipoc").craft.pieces;
+  const strut = pieces.find((p) => p.use === "front_strut")!;
+  const own = findNode(strut.tree, "piece/front_strut/values")!;
+  expect(own.thing).toBe("piece.front_strut.top.values");
+  expect(targetOf(own)).toEqual({ group: "values", inside: null });
+  // the craft node has the thing too (the server gives it; the page makes no id)
+  const values = at(minipoc, "values");
+  expect(values.thing).toBe("top.values");
+  expect(targetOf(values)).toEqual({ group: "values", inside: null });
+});
+
 test("the node of each form of the selection on the MiniPOC tree", () => {
   const none = { things: [], inside: null, group: null, gate: null };
   // a place inside a thing: the row of the flap, also with no click

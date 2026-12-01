@@ -93,7 +93,9 @@ def tree(text: hs.craft.Text, craft: hs.craft.Craft | None, report: hs.GateRepor
     frames = {} if names is None else {
         name: Listed(name, frame_id(name), "frame", made) for name, made in names.frames.items()}
     groups = {"references": _references(text, craft, names),
-              "sources": _sources(text, descriptions(text)), "values": _values(text),
+              "sources": _sources(text, descriptions(text)),
+              "values": {**_values(text), "thing": top_id("values")
+                         if "values" in top_keys(text, names) else None},
               "parts": _parts(text, things),
               "joints": _joints(text, None if craft is None else craft.vessel.frames,
                                 hs.BODY.name, frames, alone=names is not None),

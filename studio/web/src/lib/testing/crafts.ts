@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  TOP,
+  BODY,
   type CraftMessage,
   type Matrix3,
   type SceneMessage,
@@ -57,7 +57,7 @@ export function minipocScene(): RecordedCraft & { scene: SceneMessage } {
   ];
   const ofKind = (kind: string) =>
     things.filter(([, thing]) => keyOf(thing, "kind")?.text === kind);
-  const body = record.craft.things[`${TOP}body`];
+  const body = record.craft.things[BODY];
   const mass_kg = result(body, "mass_kg");
   const row = (k: number): Vector3 => [
     result(body, `inertia_cg_kgm2.${k}.0`),

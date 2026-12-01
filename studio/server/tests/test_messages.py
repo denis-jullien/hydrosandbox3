@@ -117,7 +117,9 @@ def test_the_tree_has_two_sections_and_the_groups_in_the_order_of_the_work(cat):
     for group in (group for section in nodes for group in section["children"]):
         assert (group["icon"], group["group"], group["label"]) == (
             "group", group["id"], labels[group["id"]])
-        assert group["thing"] is None and group["inside"] is None
+        # only the group Values is a thing: the server gives it on the node
+        thing = "top.values" if group["id"] == "values" else None
+        assert group["thing"] == thing and group["inside"] is None
 
 
 def test_a_part_is_in_the_group_of_its_kind(minipoc):
@@ -678,7 +680,8 @@ def test_the_values_are_a_thing(minipoc):
     assert keys["x_front_m"]["origin"] == "formula"
     assert keys["x_front_m"]["result"] == pytest.approx(0.86759 - 0.85)
     nodes = tree(minipoc.text, minipoc.craft, minipoc.report)
-    assert not [each for each in walk(nodes) if each["thing"] == "top.values"]
+    # the one node of the thing is the node of the group Values (the page reads its table there)
+    assert [each["id"] for each in walk(nodes) if each["thing"] == "top.values"] == ["values"]
     assert all(each["group"] == "values" and each["inside"] == each["label"]
                for each in at(nodes, "values")["children"])
     # a craft with no value has no thing `top.values`

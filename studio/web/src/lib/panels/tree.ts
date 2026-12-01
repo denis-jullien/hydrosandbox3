@@ -214,12 +214,13 @@ export function findNode(
 }
 
 /** What the row `node` selects, from the keys that the server gives: its gate, else its
- *  thing, else its group. Null for a row with none of them (a section, a piece, a frame with
- *  no joint). */
+ *  group, else its thing. A group node with a thing (Values) selects the group: its table
+ *  reads the thing of the node. Null for a row with none of them (a section, a piece, a frame
+ *  with no joint). */
 export function targetOf(node: TreeNode): Target | null {
   if (node.gate !== null) return { gate: node.gate };
-  if (node.thing !== null) return { things: [node.thing], inside: node.inside };
   if (node.group !== null) return { group: node.group, inside: node.inside };
+  if (node.thing !== null) return { things: [node.thing], inside: node.inside };
   return null;
 }
 

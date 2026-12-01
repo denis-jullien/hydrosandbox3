@@ -212,9 +212,8 @@ def test_the_values_of_a_piece_give_the_value_in_effect_and_its_file(cat_mass):
     # the node of the group Values has the thing (the page reads it from the node)
     assert at(strut["tree"], "piece/front_strut/values")["thing"] == (
         "piece.front_strut.top.values")
-    # the Values of the craft keep no thing on the node: the page selects a node by its thing
-    # first (`targetOf`), so a thing there opens another card until Task 5 changes the page
-    assert at(message["tree"], "values")["thing"] is None
+    # the node of the Values of the craft has its thing too (the page makes no id of a group)
+    assert at(message["tree"], "values")["thing"] == "top.values"
     assert find(piece(message, "aft")["tree"], "piece/aft/values") is None
 
 

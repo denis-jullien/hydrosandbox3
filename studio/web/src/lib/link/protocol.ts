@@ -97,15 +97,11 @@ export type ThingKey = {
   result: number | null;
 };
 
-/** The prefix of the id of a thing that is a key of the top file: `top.values`, `top.body`.
- *  A group of the tree of the craft that is also a thing (Values) has the thing `TOP` + its
- *  id. In the tree of a piece the node of the group Values has its thing (`node.thing`). */
-export const TOP = "top.";
-
 /** The thing of the body (the row `mass/body`): the key `body` of the top file. The view gives
  *  it to the marks of the totals (the disc of the total centre of gravity, the hollow disc of
- *  the body, the rings of gyration). */
-export const BODY = `${TOP}body`;
+ *  the body, the rings of gyration). A group node that is also a thing (Values) has its thing
+ *  on the node (`TreeNode.thing`): the page makes no id of a group. */
+export const BODY = "top.body";
 
 /** A thing: a part, a servo, a shaft (its final name), a key of the top file that is a thing
  *  (`top.values`, `top.body`: the kind is the key), `frames.<name>` or `references.<name>`. A
