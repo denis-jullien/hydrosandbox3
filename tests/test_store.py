@@ -52,7 +52,7 @@ def test_a_second_store_gets_an_on_disk_kind_and_not_another_kind(tmp_path):
 
 
 def test_default_on_disk_is_the_module_constant(tmp_path):
-    assert ON_DISK == ("reference", "gomboc_distance", "step_cut")
+    assert ON_DISK == ("reference",)
     s = Store(tmp_path)
     for kind in ON_DISK:
         s.put(kind, "k", _arrays(), {})
@@ -211,13 +211,10 @@ def test_the_lists_that_are_typed_in_two_places_are_one():
     # One list typed in two places: a rename in one place only would fail here, not later.
     from hydrosandbox import rhino
     from hydrosandbox.cad import session
-    from hydrosandbox.craft import keys, steps
     from hydrosandbox.export import rhino as rhino_export
     from hydrosandbox.reference import reader
 
-    assert {reader.KIND, *steps.KINDS} <= set(ON_DISK)
-    assert (set(keys._UNIT) == set(session.UNITS) == set(rhino.UNIT_NAMES.values())
+    assert reader.KIND in ON_DISK
+    assert (set(session.UNITS) == set(rhino.UNIT_NAMES.values())
             == set(rhino_export.ORIGIN_DECIMALS))
-    assert len(keys._UNIT) == len(rhino.UNIT_NAMES) == 3
-    assert sorted(keys.REFERENCE) == sorted(reader.STL_SUFFIXES + reader.STEP_SUFFIXES
-                                            + reader.RHINO_SUFFIXES)
+    assert len(session.UNITS) == len(rhino.UNIT_NAMES) == 3

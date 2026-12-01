@@ -4,7 +4,6 @@ through `hydrosandbox.reference.rhino`. Each test makes its file in `tmp_path` w
 (`tests/rhino_files.py`); no test reads a large file."""
 
 import importlib
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -14,16 +13,13 @@ import pytest
 r: Any = importlib.import_module("rhino3dm")  # its stubs miss calls that it has
 import rhino_files as rf
 
-import hydrosandbox as hs
 from hydrosandbox import rhino
 from hydrosandbox.cad import AxesMap
-from hydrosandbox.cli import main
 from hydrosandbox.errors import HsError, OverBudget, UnitMismatch
 from hydrosandbox.reference import ReferenceSpec, read, reader, stl
 from hydrosandbox.reference import rhino as rhino_reference
 from hydrosandbox.store import Store
 
-ROOT = Path(__file__).resolve().parents[2]
 BODY_AS_FILE = AxesMap(forward="+x", starboard="+y", down="+z", origin=(0.0, 0.0, 0.0))
 TRIANGLE = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
 
@@ -331,23 +327,6 @@ def test_a_rhino_reference_is_kept_and_not_read_again(tmp_path, monkeypatch):
         read(_spec(path, deflection_mm=0.25), store=Store(tmp_path / "kept"))
 
 
-def test_a_unit_mismatch_is_placed_at_the_unit_key(tmp_path):
-    folder = tmp_path / "twin"
-    shutil.copytree(ROOT / "tests" / "craft" / "data" / "twin", folder)
-    path = _cylinder_file(tmp_path / "wing.3dm")
-    top = folder / "twin.yaml"
-    top.write_text(top.read_text() + "\naxes:\n  cad:\n    forward: +x\n    starboard: +y\n"
-                   "    down: +z\n    origin_m: [0.0, 0.0, 0.0]\n\nreferences:\n  ref:\n"
-                   f"    file: {path}\n    unit: m\n    axes: cad\n")
-    craft = hs.craft.load(top, costly="kept")
-    with pytest.raises(UnitMismatch) as error:
-        hs.craft.reference(craft, "ref")
-    line = top.read_text().splitlines().index("    unit: m") + 1
-    assert (error.value.data["line"], error.value.data["path"]) == (line, ["references", "ref",
-                                                                           "unit"])
-    assert error.value.message.startswith(f"{top}:{line}: references.ref.unit: Rhino file ")
-
-
 def test_a_change_of_the_match_groups_reads_a_rhino_file_again(tmp_path, monkeypatch):
     # The groups that `match` names choose the faces made from their exact surface: they are in
     # the key of a Rhino file; the names of the parts are not.
@@ -392,33 +371,3 @@ def test_match_is_not_in_the_key_of_an_stl(tmp_path, monkeypatch):
     monkeypatch.setattr(stl, "read", no_read)
     again = read(_spec(path, match={"front_foil": ("plate",)}), store=store)
     np.testing.assert_array_equal(again.points, first.points)
-
-
-def test_hs_references_and_hs_distance_say_which_faces_are_evaluated(tmp_path, capsys):
-    folder = tmp_path / "twin"
-    shutil.copytree(ROOT / "tests" / "craft" / "data" / "twin", folder)
-    made = rf.model()
-    made.Objects.AddBrep(rf.whole_brep(rf.quarter_cylinder()), rf.attributes("skin"))
-    made.Objects.AddBrep(rf.whole_brep(rf.quarter_cylinder()), rf.attributes("other"))
-    made.Objects.AddMesh(rf.mesh(TRIANGLE, [(0, 1, 2)]), rf.attributes("tag"))
-    path = rf.add_stored_meshes(rf.write(made, tmp_path / "wing.3dm"), {"skin", "other"})
-    top = folder / "twin.yaml"
-    base = top.read_text() + ("\naxes:\n  cad:\n    forward: +x\n    starboard: +y\n"
-                              "    down: +z\n    origin_m: [0.0, 0.0, 0.0]\n\nreferences:\n"
-                              f"  ref:\n    file: {path}\n    unit: mm\n    axes: cad\n"
-                              "    deflection_mm: 0.05\n")
-    top.write_text(base)
-    assert main(["references", str(top)]) == 0
-    out = capsys.readouterr().out
-    assert ("  deflection: none: the meshes stored in the file for 2 faces and 1 mesh objects"
-            in out.splitlines())
-    top.write_text(base + "    match:\n      front_foil: [skin]\n")
-    assert main(["references", str(top)]) == 0
-    out = capsys.readouterr().out
-    assert ("  deflection: 0.05 mm for 1 faces made from their exact surface; the meshes stored "
-            "in the file for 1 faces and 1 mesh objects" in out.splitlines())
-    assert main(["distance", str(top)]) == 0
-    out = capsys.readouterr().out
-    assert ("  ref: 1 faces within 0.05 mm of the CAD surface (deflection); for the other faces "
-            "the meshes that the file stored: their distance to the surface is not known"
-            in out.splitlines())

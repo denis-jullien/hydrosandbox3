@@ -37,5 +37,5 @@ What each file is:
   shells with the names of the Gomboc elements (`AftStrut`, `AftElevatorStbd`,
   `AftElevatorPort`, `WingOBStbd`, `WingOBPort`, `WingIBStbd`, `WingIBPort`, `StrutStbd`,
   `StrutPort`) and 144 points. Its axes and its unit are not stated in the file name.
-  `hs distance vessels/minipoc/minipoc.yaml` measures the parts built from the two `.foil`
+  `tests/vessels/test_minipoc_reference.py` measures the parts built from the two `.foil`
   files against its shells. The STL file is the hull (ASCII STL).

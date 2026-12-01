@@ -9,26 +9,15 @@ from __future__ import annotations
 import difflib
 import math
 from collections.abc import Iterable, Mapping
-from typing import Any
 
 
 class HsError(Exception):
     """The base of all hydrosandbox errors. It holds a message and a data dictionary."""
 
-    text: Any = None
-    """The text of a craft (`hydrosandbox.craft.result.Text`) when `hs.craft.load` raised the error,
-    else None."""
-
     def __init__(self, message: str, *, data: dict[str, object] | None = None) -> None:
         super().__init__(message)
         self.message: str = message
         self.data: dict[str, object] = dict(data) if data is not None else {}
-
-    def __reduce__(self) -> tuple[Any, ...]:
-        """Pickle the kind, the message and the data; `text` is dropped (it is None after
-        `pickle.loads`): it holds read-only maps that cannot be pickled."""
-        state = {key: value for key, value in self.__dict__.items() if key != "text"}
-        return type(self), self.args, state
 
     @property
     def kind(self) -> str:
@@ -73,27 +62,6 @@ class GateFailed(HsError):
 
 class InvalidDefinition(HsError):
     """A definition is not valid for a reason that no other kind names."""
-
-
-class InvalidCraft(HsError):
-    """The files of a craft have one error or more. `data["errors"]` is a list with one dictionary
-    for each error: `kind`, `message`, `file`, `line`, `column`, `path` and, where it applies,
-    `nearest`, `row` and `column_name`. The message has one line for each error:
-    `<file>:<line>: <message>`."""
-
-    @classmethod
-    def from_errors(cls, errors: list[dict[str, object]]) -> InvalidCraft:
-        """The error for a list of error dictionaries. The list must not be empty."""
-        lines = [f"{item['file']}:{item['line']}: {item['message']}" for item in errors]
-        return cls("\n".join(lines), data={"errors": list(errors)})
-
-
-class NeedsKept(HsError):
-    """`hs.craft.load(..., costly="kept")` needs a result that the store does not have, and the
-    craft cannot be made without it (the cut of a STEP solid gives the sections of a part). The
-    data has `kind` and `key` (of the store), `job` (JSON data: `hs.craft.steps.run(kind, job)`
-    makes the result) and the place of the source in the file (`file`, `line`, `column`, `path`).
-    Run the step, put its result in the store, and load again."""
 
 
 class OverBudget(HsError):

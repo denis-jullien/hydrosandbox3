@@ -3,7 +3,7 @@ No physics.
 
 `read(spec, budget=..., store=...)` gives a `Reference`: the points, the triangles, the group of
 each triangle and the groups (design 7.3 of the studio workbench). An error names the file of
-the reference; `hydrosandbox.craft.reference` places it in the craft file.
+the reference.
 
 - STL (`.stl`): `hydrosandbox.reference.stl`, one group. The points of the file are in its unit:
   they are made metres with the unit of the spec.

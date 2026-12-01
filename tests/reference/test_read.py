@@ -13,7 +13,6 @@ import ctypes
 import importlib
 import os
 import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -29,7 +28,6 @@ from minipoc_reference import lifting_surfaces
 
 import hydrosandbox as hs
 from hydrosandbox.cad import AxesMap, kernel
-from hydrosandbox.cli import main
 from hydrosandbox.errors import HsError, OverBudget
 from hydrosandbox.reference import Reference, ReferenceSpec, read, reader, stl
 from hydrosandbox.store import Store
@@ -722,113 +720,16 @@ def test_the_kitefoil_names_are_in_the_order_of_the_kernel():
 
 
 
-# Errors placed in the craft file (`hs.craft.reference`)
-
-TWIN = ROOT / "tests" / "craft" / "data" / "twin"
-
-
-def _craft(tmp_path, file, deflection_mm=None):
-    """The twin test craft with one reference `ref` to `file` (millimetres, x forward, y to
-    port, z up)."""
-    folder = tmp_path / "twin"
-    shutil.copytree(TWIN, folder)
-    top = folder / "twin.yaml"
-    extra = ("\naxes:\n  cad:\n    forward: +x\n    starboard: -y\n    down: -z\n"
-             "    origin_m: [0.0, 0.0, 0.0]\n\nreferences:\n  ref:\n"
-             f"    file: {file}\n    unit: mm\n    axes: cad\n")
-    if deflection_mm is not None:
-        extra += f"    deflection_mm: {deflection_mm}\n"
-    top.write_text(top.read_text() + extra)
-    return top
-
-
-def _line_of(top, text):
-    return top.read_text().splitlines().index(text) + 1
-
-
-def _placed(top, name, **kwargs):
-    with pytest.raises(HsError) as error:
-        hs.craft.reference(hs.craft.load(top, costly="kept"), name, **kwargs)
-    assert error.value.text is not None
-    return error.value
-
-
-def test_a_fault_of_the_file_is_placed_at_its_file_key(tmp_path):
-    stl_path = _text_stl(tmp_path / "plate.stl", TWO)
-    stl_path.write_text(stl_path.read_text().replace("endsolid plate\n", ""))
-    top = _craft(tmp_path, stl_path)
-    error = _placed(top, "ref")
-    line = _line_of(top, f"    file: {stl_path}")
-    assert (error.data["file"], error.data["line"]) == (str(top), line)
-    assert error.data["path"] == ["references", "ref", "file"]
-    assert error.data["reference_file"] == str(stl_path)
-    assert error.message.startswith(f"{top}:{line}: references.ref.file: STL file {stl_path}: "
-                                    "the file is cut short")
-    with pytest.raises(HsError, match="no reference 'reff'; did you mean 'ref'"):
-        hs.craft.reference(hs.craft.load(top, costly="kept"), "reff")
-
-
-def test_a_unit_fault_of_the_deflection_is_placed_at_its_key_in_millimetres(tmp_path,
-                                                                            small_steps):
-    top = _craft(tmp_path, small_steps.named, deflection_mm="0.000001")
-    error = _placed(top, "ref")
-    line = _line_of(top, "    deflection_mm: 0.000001")
-    assert (error.data["line"], error.data["path"]) == (line, ["references", "ref",
-                                                                "deflection_mm"])
-    # The box of OpenCascade is a little larger than 200 mm: 0.0002001, rounded up.
-    assert re.fullmatch(
-        rf"{re.escape(str(top))}:{line}: references\.ref\.deflection_mm: deflection_mm 1e-06: "
-        r"under (0\.0002\d*) mm, 1e-06 of the size of the shapes of the file \(200(\.\d)? mm\): "
-        r"a value that small is a unit fault\. The value is in millimetres: write \1 or more "
-        r"\(with no deflection_mm the deflection is 0\.1 mm\)", error.message), error.message
-
-
-def test_over_the_budget_is_placed_at_the_deflection_or_at_the_entry(tmp_path, sphere):
-    top = _craft(tmp_path / "a", sphere, deflection_mm="0.001")
-    error = _placed(top, "ref")
-    assert isinstance(error, OverBudget)
-    line = _line_of(top, "    deflection_mm: 0.001")
-    assert (error.data["line"], error.data["path"]) == (line, ["references", "ref",
-                                                                "deflection_mm"])
-    finest_m = error.data["finest_deflection_m"]
-    assert isinstance(finest_m, float)
-    finest_mm = finest_m * 1000.0
-    assert re.fullmatch(
-        rf"{re.escape(str(top))}:{line}: references\.ref\.deflection_mm: deflection_mm 0\.001: "
-        r"face 1 of the group shape_1 would have about \d+ triangles, more than the budget of "
-        r"500000 for one face \(an estimate from the count at the default deflection, 0\.1 mm\)"
-        r"\. Write deflection_mm: (0\.00\d+) or more", error.message)
-    written = float(error.message.rsplit("deflection_mm: ", 1)[1].split()[0])
-    assert finest_mm <= written < finest_mm * 1.001  # rounded up to 4 digits
-    # With no deflection_mm: at the entry.
-    top = _craft(tmp_path / "b", _text_stl(tmp_path / "two.stl", TWO))
-    error = _placed(top, "ref", budget=1)
-    assert isinstance(error, OverBudget)
-    assert error.data["path"] == ["references", "ref"]
-    assert error.data["line"] == _line_of(top, "  ref:")
+# A file over its size limit
 
 
 def _not_called(*args, **kwargs):
     raise AssertionError("the reader opened a file that is over its size limit")
 
 
-def test_a_step_or_a_rhino_file_over_its_size_is_refused_before_it_is_read(tmp_path, small_steps,
-                                                                          monkeypatch):
-    # The limit (a module constant) is made smaller than the file: OverBudget with the size, the
-    # limit and what to do, placed at references.<name>.file; no reader is called.
-    size_mb = small_steps.named.stat().st_size / 1e6
-    monkeypatch.setattr(kernel, "LARGEST_STEP_FILE_MB", size_mb / 2.0)
-    monkeypatch.setattr(kernel, "triangles", _not_called)
-    top = _craft(tmp_path, small_steps.named)
-    error = _placed(top, "ref")
-    assert isinstance(error, OverBudget)
-    line = _line_of(top, f"    file: {small_steps.named}")
-    assert (error.data["line"], error.data["path"]) == (line, ["references", "ref", "file"])
-    assert (error.data["size_mb"], error.data["largest_mb"]) == (size_mb, size_mb / 2.0)
-    assert error.message == (
-        f"{top}:{line}: references.ref.file: {small_steps.named}: the file is {size_mb:.4g} MB, "
-        f"over the limit of {size_mb / 2.0:.4g} MB for a STEP file. Make the file smaller: "
-        "export only the parts to compare")
+def test_a_rhino_file_over_its_size_is_refused_before_it_is_read(tmp_path, monkeypatch):
+    # The limit (a module constant) is made smaller than the file: OverBudget with the size and
+    # the limit; no reader is called.
     model = tmp_path / "model.3dm"
     model.write_bytes(bytes(1000))
     monkeypatch.setattr(reader, "LARGEST_RHINO_FILE_MB", 999 / 1e6)
@@ -842,19 +743,3 @@ def test_a_step_or_a_rhino_file_over_its_size_is_refused_before_it_is_read(tmp_p
     assert (kernel.LARGEST_STEP_FILE_MB, reader.LARGEST_RHINO_FILE_MB) != (150.0, 500.0)
     monkeypatch.undo()
     assert (kernel.LARGEST_STEP_FILE_MB, reader.LARGEST_RHINO_FILE_MB) == (150.0, 500.0)
-
-
-def test_hs_references_marks_a_group_with_faces_with_no_triangles(tmp_path, small_steps,
-                                                                    monkeypatch, capsys):
-    top = _craft(tmp_path, small_steps.named, deflection_mm="1")
-    made = kernel.triangles(str(small_steps.named), 1e-3, 0.1, 100, "test")
-    first = made.shapes[0]
-    lacking = kernel.ShapeTriangles(first.name, first.points, first.triangles, 7, 1,
-                                    first.deflection_m)
-    monkeypatch.setattr(kernel, "triangles", lambda *args: kernel.FileTriangles(
-        (lacking, *made.shapes[1:]), made.deflection_m, made.size_m))
-    assert main(["references", str(top)]) == 0
-    out = capsys.readouterr().out.splitlines()
-    assert "    Block    12  (1 of 7 faces gave no triangles)" in out
-    assert "    Plate    2" in out
-    assert out[-1] == "  note: group Block: 1 of 7 faces gave no triangles at a deflection of 1 mm"

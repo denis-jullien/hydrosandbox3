@@ -8,9 +8,6 @@ the source in a file; then a type checker knows `load().parts.front_foil` as `hs
 `load` calls `load_typed`. `load_typed` loads the project, checks the document against the
 class, and builds the vessel again with an instance of the class (`retyped`). The check is in
 the package, so an old generated file gets each correction of the check.
-
-`typed_craft_module` writes the same class for the vessel of a craft of files; its `load` reads
-the top file with `hydrosandbox.craft.load_typed`, which calls `retyped`.
 """
 
 from __future__ import annotations
@@ -69,23 +66,6 @@ def typed_module(project: Project, *, folder: str = ".") -> str:
         f"folder: str | Path = {folder!r}",
         "The vessel of the project in `folder`",
         "folder",
-    )
-
-
-def typed_craft_module(vessel: Vessel[Any], *, top: str) -> str:
-    """The source of a module with the class `<Name>Parts(NamedTuple)` of the vessel of a craft
-    of files and `def load(top: str | Path = <top>) -> hs.Vessel[<Name>Parts]`, which loads the
-    craft of the top file `top` (`hydrosandbox.craft.load_typed`). As `typed_module`."""
-    return _source(
-        vessel,
-        [
-            "After a change of the craft, make this file again with `hs project types <top>`.",
-            "<top> is the top file of the craft, the default of `load`.",
-        ],
-        "from hydrosandbox.craft import load_typed",
-        f"top: str | Path = {top!r}",
-        "The vessel of the craft of the top file `top`",
-        "top",
     )
 
 

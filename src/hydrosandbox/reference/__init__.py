@@ -1,14 +1,14 @@
 """References: a CAD or mesh file of the whole craft, to measure the built parts against.
 
-A reference is a file (`.stp`, `.step`, `.stl` or `.3dm`) that a person gives under the top key
-`references` of a craft file. `hs distance` measures the distance of the built parts to it, and
-`hs references` lists it. No part is made from it, and it does not change the vessel: the
-identity of the vessel does not depend on it. `ReferenceSpec` is the record of one entry.
-`read(spec)` gives a `Reference`: the triangles of the file in body axes and metres, with their
-`Group`s (`hydrosandbox.reference.reader`). With a store, `key(spec, budget)` names the result of
-a read (`BUDGET` is the default budget) and `kept(name, key, store)` gives it back with no read
-of the file. `distance(points_body_m, reference, cap_m=...)` gives the distance of points to its
-triangles and `summary` the numbers of one part (the module `hydrosandbox.reference.measure`).
+A reference is a file (`.stp`, `.step`, `.stl` or `.3dm`) that a person gives with a craft.
+`distances` measures the distance of the built parts to it. No part is made from it, and it does
+not change the vessel: the identity of the vessel does not depend on it. `ReferenceSpec` is the
+record of one reference. `read(spec)` gives a `Reference`: the triangles of the file in body
+axes and metres, with their `Group`s (`hydrosandbox.reference.reader`). With a store,
+`key(spec, budget)` names the result of a read (`BUDGET` is the default budget) and
+`kept(name, key, store)` gives it back with no read of the file.
+`distance(points_body_m, reference, cap_m=...)` gives the distance of points to its triangles
+and `summary` the numbers of one part (the module `hydrosandbox.reference.measure`).
 `distances(specs, mesh, tolerance_m=...)` measures each foil, strut and pod of a mesh against the
 references of `specs` (the module `hydrosandbox.reference.distances`).
 """

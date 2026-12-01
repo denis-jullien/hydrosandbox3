@@ -21,7 +21,7 @@ check, no physics (design 7.4 of the studio workbench).
 The triangles of a CAD reference can be up to `Reference.deflection_m` from the CAD surface,
 so a difference under that value can come from the triangles: a `Distance` holds the value,
 and each display of a distance states it. This module knows no craft:
-`hydrosandbox.craft.distances` measures the parts of a craft.
+`hydrosandbox.reference.distances` measures the parts of a mesh.
 """
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ class PartSummary:
     - `no_counterpart`: the count of points farther than the cap.
     - `measured`: False when no reference measures the part (each gives an empty `match`).
     - `against`: what the part was measured against, one text for each reference, as the
-      caller gives it (`hydrosandbox.craft.distances`: the reference and the groups that
+      caller gives it (`hydrosandbox.reference.distances`: the reference and the groups that
       `match` names, or the groups that hold the nearest triangles with their share).
     - `nearest`: `(group, share)` for each group that holds the nearest triangle of a point in
       the numbers, the largest share first (a name of `Distance.groups`; shares 0 to 1, their

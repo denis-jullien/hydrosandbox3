@@ -1,25 +1,21 @@
-"""The commands on a project folder or a top file: `hs new-reference`, `describe`, `schema`,
-`project types` and `cad solids`."""
+"""The commands on a project folder: `hs new-reference`, `describe` and `project types`; and
+`hs cad solids`."""
 
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Any, cast
 
 from hydrosandbox.cad.session import AxesMap, open_step
 from hydrosandbox.cli.output import SUCCESS, emit, vec
-from hydrosandbox.craft.build import load
-from hydrosandbox.craft.keys import json_schema, piece_schema
-from hydrosandbox.craft.output import merged, merged_yaml, overrides
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.describe import describe
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import PLAN_FILE, REPORT_FILE, VESSEL_FILE, Project
-from hydrosandbox.project.typegen import typed_craft_module, typed_module
+from hydrosandbox.project.typegen import typed_module
 
 REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
@@ -31,9 +27,8 @@ CAD_SOLIDS_SITE = "hs cad solids"
 """The declaration site of the axes map and the CAD session that `hs cad solids` makes: the
 command, not the line of the launcher script of one machine."""
 
-TOP_SUFFIXES = (".yaml", ".yml")
-"""A path with one of these suffixes is a top file of a craft; another path is a folder."""
-TARGET = "a project folder, or the top file of a craft (a .yaml or .yml file)"
+TARGET = "a project folder (it holds vessel.json and mesh_plan.json)"
+"""The help text of the folder argument of `hs describe`, `check`, `mesh` and `project types`."""
 
 
 # Commands
@@ -86,35 +81,9 @@ def _sited[T](obj: T) -> T:
     return cast(T, from_document(cast(dict[str, Any], site(to_document(obj)))))
 
 
-def is_top(path: Path) -> bool:
-    return path.suffix.lower() in TOP_SUFFIXES
-
-
-
 def run_describe(args: argparse.Namespace) -> int:
-    if not is_top(args.folder):
-        if args.merged or args.overrides:
-            raise InvalidDefinition(
-                f"{args.folder}: --merged and --overrides take a top file (a .yaml file), not "
-                "a project folder", data={"folder": str(args.folder)})
-        project = Project.load(args.folder)
-        description = describe(project.vessel, project.plan, project.import_report)
-    else:
-        craft = load(args.folder)
-        if args.merged:
-            if args.json:
-                emit(merged(craft))
-            else:
-                print(merged_yaml(craft), end="")
-            return SUCCESS
-        if args.overrides:
-            listed = overrides(craft)
-            if args.json:
-                emit({"overrides": listed})
-            else:
-                print("\n".join(_override_lines(listed)) or "no value is overridden")
-            return SUCCESS
-        description = describe(craft.vessel, craft.plan, craft.import_report)
+    project = Project.load(args.folder)
+    description = describe(project.vessel, project.plan, project.import_report)
     if args.json:
         emit(description.document())
     else:
@@ -122,29 +91,8 @@ def run_describe(args: argparse.Namespace) -> int:
     return SUCCESS
 
 
-def _override_lines(listed: list[dict[str, Any]]) -> list[str]:
-    lines: list[str] = []
-    for item in listed:
-        where = f"piece {item['piece']}: " if item["piece"] is not None else ""
-        winner = item["winner"]
-        value = "removed" if item["removed"] else json.dumps(winner["value"])
-        lines.append(f"{where}{item['path']} = {value} at {winner['at']}")
-        lines += [f"  replaces {loser}" for loser in item["losers"]]
-    return lines
-
-
-
-def run_schema(args: argparse.Namespace) -> int:
-    emit(piece_schema() if args.piece else json_schema())
-    return SUCCESS
-
-
-
 def run_types(args: argparse.Namespace) -> int:
-    if is_top(args.folder):
-        source = typed_craft_module(load(args.folder).vessel, top=str(args.folder))
-    else:
-        source = typed_module(Project.load(args.folder), folder=str(args.folder))
+    source = typed_module(Project.load(args.folder), folder=str(args.folder))
     if args.json:
         emit({"module": source})
     else:

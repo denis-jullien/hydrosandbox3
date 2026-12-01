@@ -1,8 +1,0 @@
-# A mistake for docs/write-a-craft.md: a key with a typo.
-header:
-  format: 1
-  includes: [cat.yaml]
-
-parts:
-  front_foil:
-    symetric: true

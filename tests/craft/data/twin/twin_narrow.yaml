@@ -1,7 +1,0 @@
-# A variant of the twin test craft: the hulls are closer. Only what uses beam_m moves.
-header:
-  format: 1
-  includes: [twin.yaml]
-
-values:
-  beam_m: 1.0

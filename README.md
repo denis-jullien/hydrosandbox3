@@ -97,38 +97,10 @@ print(mesh.report.table())  # with a source_position row for each lifting part
 `pixi run python examples/saved_craft.py` prints the description and the gate table of the two
 saved craft.
 
-## A craft in text files
+## A craft defined in Python
 
-You can also write a craft in YAML and CSV files with a text editor, with no Python
-(`hydrosandbox.craft`). A value can be a formula of other values. A piece (an aft unit, a strut)
-is written one time and placed as a mirrored pair. A variant is a small file that includes the
-base and changes values. A foil or a strut comes from a table of stations, from a Gomboc `.foil`
-file or from a solid of a STEP file.
-
-Part of `tests/craft/data/guide/cat.yaml`:
-
-```yaml
-values:
-  beam_m: 0.94                        # between the centrelines of the two hulls
-  y_foil_m: beam_m / 2 - 0.098        # the front struts are inboard of the hull centrelines
-  y_rudder_m: beam_m / 2 - 0.088459   # the same for the rudders
-  x_foil_m: 0.02                      # the leading edge of the front foil
-  z_foil_m: 0.40
-  x_rudder_m: -0.765                  # the origin of the aft piece and of its .foil file
-  z_rudder_m: 0.069
-```
-
-`pixi run hs check <top>.yaml` loads the craft and gives each error with its file and its line;
-`pixi run hs build <top>.yaml` writes the vessel to `build/<top>/`. In Python,
-`hs.craft.load(path).vessel` is the same `hs.Vessel`. To check the built craft against a CAD
-model of it (a reference file, the key `references`):
-
-- `pixi run hs references <top>.yaml`: read each reference file; list its triangles and groups.
-- `pixi run hs distance <top>.yaml`: measure each built part against the references, in mm.
-- `pixi run hs pose <top>.yaml --set rake=2deg`: move a joint; print the frames and the points.
-- `pixi run hs export rhino <top>.yaml`: write the built craft as a Rhino file over the CAD model.
-
-The guide, with the full example (a small catamaran) and each key: `docs/write-a-craft.md`.
+A craft is defined in Python only. The YAML craft files and their loader are deleted. This branch
+is in work: a later stage gives the new definition of a craft and its guide.
 
 ## Run a case
 
@@ -1621,12 +1593,11 @@ that of its server, or 128 + the number of a signal that stopped it (SIGTERM, SI
 
 Run them with `pixi run`, for example `pixi run hs check boat`.
 
-`hs describe`, `hs check`, `hs mesh` and `hs project types` also take the top file of a craft in
-text files (a `.yaml` file); `hs build`, `hs stations`, `hs schema`, `hs references`,
-`hs distance`, `hs pose`, `hs export rhino` and `hs studio` are for those files (section "A
-craft in text files"). See `docs/write-a-craft.md`.
-
 ## The studio
+
+On this branch the studio does not work: it reads the YAML craft files, and their loader is
+deleted. A later stage makes it show a craft that is defined in Python. The text below tells
+what it did before.
 
 `hs studio <top.yaml>` shows a craft in text files in a page of your browser: the built parts,
 the lattice, the frames and the CAD references. Cards float over the view: the tree of the
@@ -1756,5 +1727,3 @@ The ParaView files use display axes, z up. `index.json` names this frame.
   the design of its page: `docs/superpowers/specs/2026-11-29-studio-page-redesign-design.md`.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.
-- Write a craft in text files: `docs/write-a-craft.md`. Its key reference is made again with
-  `pixi run python scripts/craft_keys.py`.

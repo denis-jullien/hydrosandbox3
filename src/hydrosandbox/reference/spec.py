@@ -1,5 +1,5 @@
-"""`ReferenceSpec`: the record of one entry of the top key `references` of a craft, and
-`numbered`: the rule of the names of the groups that `match` gives."""
+"""`ReferenceSpec`: the record of one reference file of a craft, and `numbered`: the rule of
+the names of the groups that `match` gives."""
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -13,7 +13,7 @@ __all__ = ["ReferenceSpec", "numbered"]
 
 @dataclass(frozen=True)
 class ReferenceSpec:
-    """One reference of a craft (the key `references.<name>`).
+    """One reference file of a craft.
 
     - `name`: the name of the entry.
     - `file`: the path of the file, resolved. The file is not copied.

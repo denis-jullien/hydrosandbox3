@@ -57,9 +57,9 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     from hydrosandbox.importers import gomboc
     parts = text.split("\n## ")
     assert [part.splitlines()[0] for part in parts[1:]] == [
-        "`hydrosandbox.cad`", "`hydrosandbox.craft`", "`hydrosandbox.export`",
-        "`hydrosandbox.importers.gomboc`", "`hydrosandbox.reference`"]
-    for part, module in zip(parts, (hs, hs.cad, hs.craft, hs.export, gomboc, hs.reference), strict=True):
+        "`hydrosandbox.cad`", "`hydrosandbox.export`", "`hydrosandbox.importers.gomboc`",
+        "`hydrosandbox.reference`"]
+    for part, module in zip(parts, (hs, hs.cad, hs.export, gomboc, hs.reference), strict=True):
         lines = [line for line in part.splitlines() if line.startswith("- ")]
         assert len(lines) == len(module.__all__)
         for line, name in zip(lines, module.__all__, strict=True):

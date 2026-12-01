@@ -8,8 +8,6 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
-from hydrosandbox.errors import InvalidCraft
-
 SUCCESS, GATE_FAILED, ERROR = 0, 1, 2
 """The exit codes."""
 
@@ -31,10 +29,6 @@ def line(kind: str, message: str) -> str:
 def fail(document: dict[str, Any], *, as_json: bool, code: int = ERROR) -> int:
     if as_json:
         emit({"error": document})
-    elif document["kind"] == InvalidCraft.__name__:
-        for item in document["data"]["errors"]:
-            message = " ".join(part.strip() for part in item["message"].splitlines())
-            print(f"{item['file']}:{item['line']}: {message}", file=sys.stderr)
     else:
         print(line(document["kind"], document["message"]), file=sys.stderr)
     return code

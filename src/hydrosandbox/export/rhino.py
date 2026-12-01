@@ -2,10 +2,10 @@
 
 `write(vessel, mesh, path, axes=..., unit=...)` writes the craft at zero joint angles in the
 axes and the unit of a CAD model, so that it lies on that model when both are open in Rhino.
-The numbers that a person reads in Rhino are then in the axes of the CAD; the craft files keep
-body axes (+x forward, +y starboard, +z down) and metres.
+The numbers that a person reads in Rhino are then in the axes of the CAD; the definition of the
+craft keeps body axes (+x forward, +y starboard, +z down) and metres.
 
-The file is an output. Nothing reads it back as a craft: the craft is what its text files say.
+The file is an output. Nothing reads it back as a craft: the craft is what its definition says.
 
 Layers and names (a person browses them in the layer panel of Rhino):
 
@@ -80,7 +80,7 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
     position goes from body axes to the axes of `axes` (`AxesMap.to_cad`; its origin is in
     `unit`), then to `unit` (`mm`, `m` or `inch`; the unit of the file). With no `axes`, the
     file is in body axes. `points`: named points in body axes and metres, as
-    `hs.craft.points(craft)` gives them; `<part>.first.le` goes on the layer of `<part>`. With
+    `hs.export.points(vessel)` gives them; `<part>.first.le` goes on the layer of `<part>`. With
     none, no named point is written. `text`: texts of the document to add or replace. A `path`
     that does not end with `.3dm` (in any case) is refused.
     """

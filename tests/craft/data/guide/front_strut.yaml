@@ -1,9 +1,0 @@
-# A front strut: a piece. cat.yaml places it as a mirrored pair. The origin of the piece is
-# the top of the leading edge of the strut. The axes are parallel to body axes.
-header:
-  format: 1
-
-parts:
-  front_strut:                        # from the top to the foot, on the front foil
-    kind: strut
-    stations: front_strut.stations.csv

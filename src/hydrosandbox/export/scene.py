@@ -18,14 +18,11 @@ geometry.
   about the hinge line of the layout.
 - `mass_totals(scene, angles)`: the totals of the mass of the vessel of `scene`
   (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
-- `PieceScene`: the picture of one piece of a craft as its file writes it. The craft package
-  makes it (`hs.craft.piece_scene`): it knows which thing belongs to a piece.
-- `display_plan(vessel)`: the mesh plan of a craft with no `mesh` key (the values of the
-  reference boat).
+- `display_plan(vessel)`: a mesh plan for display of a vessel that has no mesh plan (the
+  values of the reference boat).
 
-A point of a part by the name of a formula (`rudder.first.le`) is not here: on a symmetric foil
-and on the reflected copy of a mirrored piece, the rows that the name follows are known only to
-the craft loader (`hs.craft.points`).
+A named point of a part (`rudder.first.le`) is not here: `hs.export.points(vessel)` gives the
+named points (`hydrosandbox.export.points`).
 
 The records are frozen. Their arrays are read-only and their mappings are read-only.
 """
@@ -72,7 +69,6 @@ __all__ = [
     "FlapScene",
     "FrameScene",
     "PartScene",
-    "PieceScene",
     "PointMassScene",
     "Poses",
     "PropellerScene",
@@ -280,48 +276,6 @@ class Scene:
 
 
 @dataclass(frozen=True, eq=False)
-class PieceScene:
-    """The picture of one piece of a craft, as its file writes it, at zero joint angles
-    (`hs.craft.piece_scene` makes it from a `Scene`): the copy as written, in the axes of the
-    piece (parallel to body axes, from the origin of the piece), under the written names.
-
-    - `use`: the name of the `use` entry of the piece. `offset_m`: the origin of the piece in
-      body axes (`hs.craft.Placement.offset_m`).
-    - `frame`: the final name of the frame that carries the copy as written in the craft
-      (`hs.craft.Placement.frame`). In the piece scene its place is the root frame `body`.
-    - `parts`, `frames`, `point_masses`, `radars`, `propellers`: the records of the scene of the
-      craft for the things of the piece, in the order of that scene. Each place is the place
-      in body axes less `offset_m` (the points of the loft and of the lattice, the outlines,
-      the ends of a hinge, a trailing edge, a pivot, a centre, a position); a direction (an
-      axis, a boresight) and the indices do not change. Each name is the written name: the
-      names of the things, the `frame` of a thing, the `parent` of a frame and the signals
-      (`rake.angle`, not `rake_stbd.angle`). `frames` starts with `body` at the origin of the
-      piece (no parent, no joint); a frame of the piece whose parent is the frame that carries
-      the piece has the parent `body`. A signal of a servo or a shaft of the top file (a piece
-      can name one) keeps the name of the top file.
-    - `final`: for each written name of a frame and of a part of the piece, the final name of
-      the copy as written (`rudder` -> `rudder_stbd`; with no mirror the name itself).
-      Read-only.
-
-    Not in it: the copy that is not the one as written (the `_port` copy); the things of the
-    top file and of the other pieces; the rigid body of the craft and the totals of the mass
-    (they belong to the craft, not to a piece); the vessel and the layout of a `Scene`, so
-    `pose` and `mass_totals` do not take a piece scene (they would give the motion and the
-    totals of the craft under final names).
-    """
-
-    use: str
-    offset_m: tuple[float, float, float]
-    frame: str
-    parts: tuple[PartScene, ...]
-    frames: tuple[FrameScene, ...]
-    point_masses: tuple[PointMassScene, ...]
-    radars: tuple[RadarScene, ...]
-    propellers: tuple[PropellerScene, ...]
-    final: Mapping[str, str] = field(repr=False)
-
-
-@dataclass(frozen=True, eq=False)
 class FlapPose:
     """The rings behind the hinge of a flap and its trailing edge, turned about the hinge line
     by the flap angle, for display. In the frame of the part at zero joint angles: with
@@ -367,7 +321,7 @@ class Poses:
 
 
 def display_plan(vessel: Vessel[Any]) -> MeshPlan:
-    """The mesh plan of a craft with no `mesh` key, for display: `MeshPlan.for_vessel` with the
+    """A mesh plan for display of a vessel that has no mesh plan: `MeshPlan.for_vessel` with the
     values of the reference boat, step 5 ms, reference speed 6 m/s, speed range 4 to 10 m/s."""
     return MeshPlan.for_vessel(
         vessel,

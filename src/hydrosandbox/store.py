@@ -23,7 +23,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox.errors import HsError
 
-ON_DISK = ("reference", "gomboc_distance", "step_cut")
+ON_DISK = ("reference",)
 """The kinds that a `Store` with a folder writes to disk when `on_disk` is not given."""
 
 _BLOCK = 1 << 20

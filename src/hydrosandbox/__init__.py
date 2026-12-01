@@ -1,6 +1,6 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
-from hydrosandbox import cad, craft, export, importers, reference, store
+from hydrosandbox import cad, export, importers, reference, store
 from hydrosandbox._version import __version__
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
@@ -39,12 +39,10 @@ from hydrosandbox.errors import (
     GateFailed,
     HsError,
     IllPosedTrim,
-    InvalidCraft,
     InvalidDefinition,
     InvalidGeometry,
     LooksLikeDegrees,
     MissingKeys,
-    NeedsKept,
     NoDevice,
     OverBudget,
     RankDeficient,
@@ -97,7 +95,6 @@ __all__ = [
     "HsError",
     "IllPosedTrim",
     "ImportReport",
-    "InvalidCraft",
     "InvalidDefinition",
     "InvalidGeometry",
     "Jacobian",
@@ -115,7 +112,6 @@ __all__ = [
     "MeshPlan",
     "MissingKeys",
     "Motion",
-    "NeedsKept",
     "NoDevice",
     "OpenWater",
     "Outputs",
@@ -160,7 +156,6 @@ __all__ = [
     "build",
     "cad",
     "compare",
-    "craft",
     "describe",
     "export",
     "flight",

@@ -1,6 +1,6 @@
 """The references of the MiniPOC as Python records, for the tests. The values are copies of the
-keys `axes` and `references` of `vessels/minipoc/minipoc.yaml` (ruling R1 of stage 0): this
-module does not read that file. Body axes: +x forward, +y starboard, +z down.
+keys `axes` and `references` of `vessels/minipoc/minipoc.yaml` at commit 6f546ba (ruling R1 of
+stage 0; stage 0 deletes that file). Body axes: +x forward, +y starboard, +z down.
 """
 
 from pathlib import Path
