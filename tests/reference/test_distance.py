@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from built_crafts import saved_minipoc
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError, InvalidDefinition
@@ -444,6 +445,59 @@ def test_a_matched_group_with_no_triangle_is_a_note_and_the_others_are_measured(
             "complete") in s.notes
 
 
+# Fix round 1 of stage 0 (ruling R7): two more behaviours of the tests of commit 6f546ba.
+
+
+def test_a_part_with_an_empty_list_in_one_reference_is_measured_against_the_other(tmp_path,
+                                                                                    boat_mesh):
+    elevator = boat_mesh.lofts["elevator"]
+    first = _spec(_loft_stl(tmp_path / "first.stl", elevator, "elevator"), name="first",
+                  match={"elevator": ()})
+    second = _spec(_loft_stl(tmp_path / "second.stl", elevator, "elevator", D_M), name="second")
+    found = hs.reference.distances([first, second], boat_mesh, tolerance_m=1e-3)
+    d, s = found["elevator"]
+    assert d is not None and s.measured
+    alone = distance(elevator.points, hs.reference.read(second), cap_m=d.cap_m)
+    assert np.array_equal(d.distance_m, alone.distance_m) and d.groups == ("elevator",)
+    assert s.against == ("second: elevator 100 %",)
+    assert "an empty match list in references.first" not in s.notes
+    assert s.points == len(elevator.points)            # each distance is at most D_M < the cap
+    d, s = found["rudder"]                              # not in match: against both references
+    assert d is not None and s.measured and [text.split(":")[0] for text in s.against] == [
+        "first", "second"]
+
+
+def test_a_kept_distance_with_another_cap_is_computed_again(tmp_path, boat_mesh, monkeypatch):
+    import igl
+
+    calls = []
+    original = igl.point_mesh_squared_distance
+
+    def counted(*args):
+        calls.append(len(args[0]))
+        return original(*args)
+
+    monkeypatch.setattr(igl, "point_mesh_squared_distance", counted)
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator", D_M)
+    store = Store()
+    first = hs.reference.distances([_spec(stl)], boat_mesh, tolerance_m=1e-3, store=store)
+    assert calls
+    count = len(calls)
+    hs.reference.distances([_spec(stl)], boat_mesh, tolerance_m=1e-3, cap_m=D_M / 2,
+                           store=store)
+    assert len(calls) > count                                  # another cap: computed again
+    count = len(calls)
+    again = hs.reference.distances([_spec(stl)], boat_mesh, tolerance_m=1e-3, store=store)
+    assert len(calls) == count                                 # the first cap: kept
+    assert first.keys() == again.keys()
+    for name, (d, s) in first.items():
+        kept, s_again = again[name]
+        assert s == s_again and d is not None and kept is not None
+        assert np.array_equal(d.distance_m, kept.distance_m)
+    assert measure.KIND == "reference_distance"
+    assert measure.KIND not in hs.store.ON_DISK
+
+
 # Ruling W3: the points of a part are all vertices of its loft
 
 
@@ -462,6 +516,10 @@ def test_the_end_faces_of_a_loft_add_no_vertex_of_their_own():
     plan = hs.MeshPlan.for_vessel(boat, dt_s=0.005, reference_speed_ms=6.0,
                                   speed_range_ms=(4.0, 10.0))
     _end_faces_add_no_vertex(boat, hs.mesh(boat, plan))
+    # The saved MiniPOC has pods, which the reference boat does not have.
+    vessel, plan = saved_minipoc()
+    assert any(isinstance(part, hs.Pod) for part in vessel.parts)
+    _end_faces_add_no_vertex(vessel, hs.mesh_unchecked(vessel, plan))
 
 
 def test_a_missing_libigl_names_the_package_and_the_pixi_line(monkeypatch):

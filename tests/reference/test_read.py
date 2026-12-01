@@ -727,9 +727,27 @@ def _not_called(*args, **kwargs):
     raise AssertionError("the reader opened a file that is over its size limit")
 
 
-def test_a_rhino_file_over_its_size_is_refused_before_it_is_read(tmp_path, monkeypatch):
-    # The limit (a module constant) is made smaller than the file: OverBudget with the size and
-    # the limit; no reader is called.
+def test_a_step_or_a_rhino_file_over_its_size_is_refused_before_it_is_read(tmp_path, small_steps,
+                                                                          monkeypatch):
+    # The limit (a module constant) is made smaller than the file: OverBudget with the size, the
+    # limit and what to do; no reader is called.
+    size_mb = small_steps.named.stat().st_size / 1e6
+    monkeypatch.setattr(kernel, "LARGEST_STEP_FILE_MB", size_mb / 2.0)
+    monkeypatch.setattr(kernel, "triangles", _not_called)
+    with pytest.raises(OverBudget) as caught:
+        read(_spec(small_steps.named, unit="mm"))
+    error = caught.value
+    assert error.data["file"] == str(small_steps.named)
+    assert (error.data["size_mb"], error.data["largest_mb"]) == (size_mb, size_mb / 2.0)
+    assert error.message == (
+        f"{small_steps.named}: the file is {size_mb:.4g} MB, over the limit of "
+        f"{size_mb / 2.0:.4g} MB for a STEP file. Make the file smaller: export only the parts "
+        "to compare")
+    # The same limit holds when the CAD session opens a STEP file (`hs.cad.open_step`).
+    with pytest.raises(OverBudget, match=re.escape(
+            f"over the limit of {size_mb / 2.0:.4g} MB for a STEP file. Make the file smaller: "
+            "export only the solids that the craft cuts")):
+        hs.cad.open_step(small_steps.named, unit="mm", axes=SAME, declared_at="test")
     model = tmp_path / "model.3dm"
     model.write_bytes(bytes(1000))
     monkeypatch.setattr(reader, "LARGEST_RHINO_FILE_MB", 999 / 1e6)
