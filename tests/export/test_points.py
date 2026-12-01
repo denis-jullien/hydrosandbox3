@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.mesh.stations import station_points
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +25,13 @@ def test_the_last_trailing_edge_of_the_rudder_is_on_its_last_section(boat):
     vessel, named = boat
     rudder = vessel.part("rudder")
     assert isinstance(rudder, hs.Strut)
-    np.testing.assert_array_equal(named["rudder.last.te"], station_points(rudder, 1.0)[-1])
+    last = rudder.sections[-1]
+    assert last.twist_rad == 0.0  # with no twist the chord line is along -x
+    le = np.array(last.le_m)
+    np.testing.assert_allclose(named["rudder.last.te"], le + [-last.chord_m, 0.0, 0.0],
+                               rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(named["rudder.last.qc"], le + [-0.25 * last.chord_m, 0.0, 0.0],
+                               rtol=0.0, atol=1e-15)
 
 
 def test_the_first_leading_edge_of_the_front_foil_is_its_port_tip(boat):
