@@ -1360,8 +1360,9 @@ What the page shows:
   loft, also while it is selected. A reference that was read has Show text, Isolate and Fit; a
   reference that was not read has Show text. Another thing has Show text, and Fit when the
   view draws it. A group or a gate has Fit when the view draws its things. In the craft tab, a
-  thing of a piece also has `Open in tab`. With nothing selected the ribbon has no tool. The
-  switch Text, at the right, opens and closes the text card.
+  thing of a piece also has `Open in tab`. With nothing selected the ribbon has no tool; after a
+  click on a piece row of the craft tab it has `Open in tab`. The switch Text, at the right,
+  opens and closes the text card.
 - **The tree card** (at the left) has two sections in the order of the work. In the craft tab,
   SOURCES:
   References (each file, with its groups below it) and Source files. CRAFT: Values, Parts,
@@ -1612,12 +1613,13 @@ Limits:
   sends the websocket to port 8790. Start the studio server with `--port 8790 --no-open` and the
   variable `HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173`.
 - In a piece tab a flap has no row in `Computed`.
-- A click on a piece row while a thing is selected keeps the selection, and the ribbon has no
-  `Open in tab`. Double-click the row, or use the button `+`.
+- A click on a piece row while a thing is selected keeps the selection: `Open in tab` then
+  opens the piece of the selected thing (or is not there when that thing is not of a piece),
+  not the piece of the row. Double-click the row, or use the button `+`.
 - In a piece tab the ball of a point mass has the size that it has in the craft tab: it is
   large against one piece.
-- The mouse wheel does not scroll the page tabs. Use the list of the button `+` or the arrow
-  keys.
+- A plain turn of the mouse wheel does not scroll the page tabs. Use the list of the button `+`
+  or the arrow keys.
 - While the text has an error, the tab of a piece that you deleted stays open.
 
 ## 15. The editor

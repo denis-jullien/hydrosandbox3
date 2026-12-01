@@ -354,9 +354,9 @@ and the guard of the round fade), Task 2 (the core), Task 3 (the server, protoco
 state of the page for each tab), Task 5 (the tabs, the tree, the panel and the text of a piece
 tab), Task 6 (the view of a piece tab), Task 7 (the look) and Task 8 (the times, the whole tiers
 one time, the documents). Each of Tasks 1 to 7 had a review; Tasks 2 to 7 each had one fix round
-and a second review of the fix. The text above is the design as Denis approved it, with the
-changes that the facts of the server made during the build (commit 5f29204: the button `+`, no
-old picture, no `Values` for `aft`). Where the build differs from it, item 4 says so. Each
+and a second review of the fix. The text above is the design that Denis approved, plus the
+changes of commit 5f29204 (the facts of the server: the button `+`, no old picture, no `Values`
+for `aft`), which he has not seen (P11). Where the build differs from it, item 4 says so. Each
 number says how it was found: "measured in Task 8" (the logs are in
 `~/claude-scratch/2026-11-30/studio-piece-tabs/task8/`, below `task8/`), or "reported by Task
 N" (the report of that task). The records of the run (the ledger, the reports, the reviews, the
@@ -445,8 +445,8 @@ The page (`studio/web/`; Tasks 4 to 7):
   from the origin of the piece`. A reference is a layer of the tab, off at the start. With no
   scene the view says `The view of a piece needs a craft that builds.`.
 - `e2e/view.spec.ts` is in three files (`view.spec.ts` 483 lines, `cube.spec.ts` 984,
-  `grid.spec.ts` 697, with `view_helpers.ts`), with the guard of the round fade of the grid (V20
-  of the view tools): measured 0.986, bounds 0.7 to 1.26; a copy of the page with a square fade
+  `grid.spec.ts` 697 after Task 1 and 700 now, with `view_helpers.ts`), with the guard of the
+  round fade of the grid (V20 of the view tools): measured 0.986, bounds 0.7 to 1.26; a copy of the page with a square fade
   gives 1.571 and fails (reported by Task 1).
 - `studio/web/scripts/pictures.mjs` makes two new pictures: `15-piece-tab.png` (the tab `aft`
   with `rudder` selected) and `16-placement.png` (the card `Placement`).
@@ -477,14 +477,16 @@ memory cap, in this order (logs in `task8/logs/`; the ledger of the runs is `tas
 | `pixi run -e studio lint-studio` | all checks passed | under 1 s |
 | `pixi run -e studio test-studio` | 124 passed | 102 s |
 | `pixi run -e studio e2e-page` (build, `e2e`, `e2e:server`) | 144 passed (8.9 min), then 3 passed (15.6 s) | 557 s |
-| `pixi run pytest -q` (the core default tier, on the GPU) | 2652 passed, 1 skipped, 173 deselected (the slow marks of `pyproject.toml`) | 721 s |
+| `pixi run pytest -q` (the core default tier) | 2652 passed, 1 skipped, 173 deselected (the slow marks of `pyproject.toml`) | 721 s |
 | `pixi run pytest -q tests/test_guide.py tests/test_readme.py`, after the documents | 29 passed, 1 deselected | 35 s |
 
 No tier failed, so no test ran a second time. `e2e-page` builds the page into `studio/web/build`
 (the folder that a studio server of the checkout serves) before its tests. Its replay part took
 8.9 minutes for 144 steps (the view tools: 7.9 minutes for 133 steps on `0d4b61a`). The core
-tier ran the tests of the new core functions and of the guide on the head. The reason of its one
-skipped test was not read (`-q` does not print it).
+tier ran the tests of the new core functions on e8b5d7d, and the tests of the guide on the old
+guide text; Step 5 ran the tests of the guide on the new text (the last row of the table). The
+reason of the one skipped test was not read (`-q` does not print it). It is not new: the earlier
+whole runs had the same one skip (the page design, the results of slices 1 and 2).
 
 The focused runs of the tasks (reported by each task; each on the tree of that task):
 
@@ -538,16 +540,17 @@ What the new tests hold (reported by each task):
 
 ### 3. The times
 
-All measured in Task 8, one run, interleaved with `main`. A is `main` (e7fa2f1), B the head
-(e8b5d7d). The protocol changed (3 to 4) and the core changed, so each page had the server and
-the core of its own tree:
+All measured in Task 8, one run, interleaved with `main`. A is `main` (e7fa2f1), B the code tree
+e8b5d7d (the head before the commit of these documents). The protocol changed (3 to 4) and the
+core changed, so each page had the server and the core of its own tree:
 
 - A: the page built in a git worktree of `main` (`npm ci`, `npm run build`; copied to
   `task8/build-A`), served by the server and the core of that worktree: the server ran with the
   pixi environment of the checkout and `PYTHONPATH` set to the folders `src` and `studio/server`
   of the worktree.
 - B: the page that the tier `e2e-page` built from e8b5d7d into `studio/web/build`, copied to
-  `task8/build-B`, served by the server and the core of the checkout.
+  `task8/build-B`, served by the server and the core of the checkout. It was built with the npm
+  packages installed in the checkout (`e2e-page` runs no `npm ci`); A was built after `npm ci`.
 - The proof of the code of each round: the `session` message that each page received gives
   `protocol: 3` in each A round and `protocol: 4` in each B round (10 of 10 rounds;
   `task8/ab/table.txt`). The A pages show no tab, the B pages one tab or more.
@@ -595,12 +598,13 @@ The times more than 10 % slower than A, with what the data shows:
   is not shown. The difference is one step of the clock of the page (0.1 ms); with `Mass` the
   change is the other way (0.4 to 0.3 ms). The view tools measured the same +33 % on this row
   (their item 3).
-- **The first click that clears the selection (21.0 to 29.2 ms, +39 %).** The data shows the
-  cause: the wait for the display frame. In each first click the drawn frame starts 4.4 to 14.6
-  ms after the click on A and on B (A 4.4, 6.6, 13.7, 4.8, 4.9 ms; B 5.2, 14.4, 12.6, 5.3, 14.6
-  ms), as the click falls in the frame of 16.7 ms; the work of that frame is the same (A 1.7 to
-  2.5 ms, B 2.0 to 2.6 ms), and the next frame comes 16.6 to 16.7 ms later on both. Three of the
-  five first clicks of B fell late in the frame, one of A.
+- **The first click that clears the selection (21.0 to 29.2 ms, +39 %).** The extra time is
+  before the drawn frame starts: in each first click the drawn frame starts 4.4 to 14.6 ms after
+  the click (A 4.4, 6.6, 13.7, 4.8, 4.9 ms; B 5.2, 14.4, 12.6, 5.3, 14.6 ms). The work of that
+  frame is the same (A 1.7 to 2.5 ms, B 2.0 to 2.6 ms), and the next frame comes 16.6 to 16.7 ms
+  later on both. This agrees with the wait for the display frame (a click falls in a frame of
+  16.7 ms: three first clicks of B came late in it, one of A). The measure does not split the
+  work of the click handler from that wait, so the cause is not shown.
 
 The open with results kept is not slower on B. Its first frame comes either 8 to 40 ms after
 the second reference (1.87 to 1.96 s) or 278 to 289 ms after it (2.13 to 2.17 s), on A and
@@ -612,7 +616,8 @@ The change of tab (new, B only; MiniPOC, the piece `aft` with its two parts; `ta
 more page of each B round: the first open of the tab from the list of `+`, then 10 changes each
 way by a click on a tab). The time starts at the `click` event (capture phase on the window) and
 ends at the stamp that the page puts after the draw of the stage (`__studio.times.lastFrame`);
-"the next frame" is the next animation frame after that stamp, as the orbit step measures.
+"the next frame" is the animation frame after the one that sees the stamp (the script looks for
+the stamp in each animation frame).
 
 | Change | To the first frame (median; least to most) | To the next frame after it | Frames in 1 s | Parts drawn in the first frame | Count |
 |---|---|---|---|---|---|
@@ -630,14 +635,14 @@ frame (up to 16.7 ms) and the part of the work of the change (the part objects m
 not measured apart.
 
 The size of the JSON messages of the open (bytes of the text of each websocket frame, as the page
-received it; the same on each round within 1 B):
+received it; each message the same on each round within 1 B; `task8/ab/table.txt`):
 
 | Message | A | B | Change |
 |---|---|---|---|
 | MiniPOC, `craft` (the first; the open sends it two times) | 101 744 | 119 135 | +17 391 (+17.1 %) |
 | MiniPOC, `craft` (the second) | 101 724 | 119 115 | +17 391 (+17.1 %) |
 | MiniPOC, `scene` | 4 047 | 5 114 | +1 067 (+26.4 %) |
-| MiniPOC, all JSON frames of the open (until the first frame with all parts and references, then 1 s) | 226 556 | 262 405 | +35 849 (+15.8 %) |
+| MiniPOC, all JSON frames of the open (until the first frame with all parts and references, then 1 s; `websocket_at_open` of `page_times.json`, median of the 5 rounds: A 226 555 to 226 557, B 262 402 to 262 408) | 226 556 | 262 405 | +35 849 (+15.8 %) |
 | `cat_mass`, `craft` (the first, before its jobs end) | 63 838 | 78 960 | +15 122 (+23.7 %) |
 | `cat_mass`, `craft` (the last, after its jobs) | 67 441 | 82 571 | +15 130 (+22.4 %) |
 | `cat_mass`, `scene` | 3 775 | 4 913 | +1 138 (+30.1 %) |
@@ -663,7 +668,8 @@ shown.
 
 ### 4. What differs from the design
 
-Found in Task 8, section by section, against the head (`e8b5d7d`):
+Found in Task 8, section by section, against the code tree `e8b5d7d` (the head before the commit
+of these documents):
 
 - Section 6.1, the ways to open a tab: the button `+` at the end of the tab strip is new (P11).
   The first form of the design opened a tab from "the row of a piece file under `Source
@@ -732,8 +738,10 @@ These are the limits that a person can meet. The limits of slices 1 and 2 and of
 stay.
 
 - A flap has no `Computed` row in a piece tab: no field gives the written name of its signal.
-- A click on a piece row while a thing is selected keeps the selection and shows no `Open in
-  tab` (the old rule: a piece row selects nothing). A double click opens the tab.
+- A click on a piece row while a thing is selected keeps the selection (the old rule: a piece
+  row selects nothing): `Open in tab` then opens the piece of the selected thing, not the piece
+  of the row, and it is not there when the selected thing is not of a piece. A double click
+  opens the tab of the row.
 - The ball of a point mass has the same size in metres in the two tabs, so it is large against a
   single piece (about 86 px on a rudder of about 70 px chord in the picture of Task 7).
 - `Drives` and the marks of a servo in a piece tab depend on the form of a signal name (P21).
@@ -742,8 +750,10 @@ stay.
   name of 80 characters it is whole at 1100 px and cut by 25.6 px at 1280 px (P17; reported by
   Task 7).
 - Each piece tab is about 23 px wider than before Task 7 (the icon, a wider close button): at
-  1280 px with seven piece tabs one tab is hidden that was in sight before (P24). A plain mouse
-  wheel cannot reach a hidden tab; the list of `+` and the arrow keys can.
+  1280 px with eight tabs (seven piece tabs) `keel_fin` is hidden by about 67 px and
+  `rudder_port` is cut by 19.9 px; before Task 7 all were in sight (P24; reported by Task 7). A
+  plain turn of the mouse wheel cannot reach a hidden tab; the list of `+` and the arrow keys
+  can.
 - A reload keeps the open tabs and the active tab, not the camera, the selection or the layers of
   a tab.
 - With a YAML error in the top file a piece tab shows two lines (`The piece '<use>' is not in
@@ -838,7 +848,7 @@ first.
 1. The merge of `studio-piece-tabs`. He sees the pictures first: `final/15-piece-tab.png`,
    `final/16-placement.png`, and the header in each other picture of `final/`.
 2. The rulings marked (D): P11 (the button `+`) and P15 (the loader stops on an `at_m` that
-   cannot be worked out).
+   cannot be worked out). The other rulings of item 6 wait for his check too; (D) first.
 3. `In the craft` of the card `Placement` (M6 of Task 7): the longest row needs 411 px in a card
    of 314 px, so two aligned link columns do not fit at the default width. The three options of
    Task 7: (a) each row on two lines, the links in two aligned columns under the name (about
@@ -846,8 +856,9 @@ first.
    port column lines up at the right; a row that has no room puts its links on a second line).
    Built: (c).
 4. The piece icon of a piece tab (P24): about 18 px for each piece tab (with the close button 4 px
-   wider, about 23 px); with seven piece tabs about 134 px more, of which the header padding and
-   the smaller `+` give back about 22 px. Keep it, or drop it (the head `PIECE`, the crumb and the
+   wider, about 23 px). Measured by Task 7 at 1280 px with eight tabs: `keel_fin` is hidden by
+   about 67 px and `rudder_port` is cut by 19.9 px; before Task 7 all were in sight. Keep it, or
+   drop it (the head `PIECE`, the crumb and the
    foot line still say it)?
 5. The ball of a point mass in a piece tab: about 86 px on a rudder of about 70 px chord. Keep
    the scale of the craft, or scale it by the size of the piece?

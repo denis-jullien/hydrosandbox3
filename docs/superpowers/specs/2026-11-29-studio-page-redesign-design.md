@@ -331,9 +331,9 @@ Later slices add tools at the kind they belong to: the mass marks (2); the stati
 flap and the `+` actions (3); the distance colours and the cut (4); zero, least, most and the
 ghost (5). The actions of the panel of step 1 (Show text, Isolate, Fit) move to the ribbon; the
 panel has no buttons of its own for them. No action is only in a context menu (P16). The
-piece-tabs slice adds `Open in tab` (a thing of a piece in the craft tab) and `Show in craft`
-(a thing in a piece tab); a piece tab has no Isolate (`2026-11-30-studio-piece-tabs-design.md`,
-sections 6.1 and 6.2).
+piece-tabs slice adds `Open in tab` (a thing of a piece, or a piece row, in the craft tab) and
+`Show in craft` (a thing in a piece tab); a piece tab has no Isolate
+(`2026-11-30-studio-piece-tabs-design.md`, sections 6.1 and 6.2).
 
 Each tool has a name and a text form where the core has one (P12). Quick find (Ctrl K) lists
 each row of the tree and each tool by name, and runs or selects it.

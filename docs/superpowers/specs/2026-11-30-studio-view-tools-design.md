@@ -580,7 +580,8 @@ V21 after the review of the wave.
   crossing near an axis, at the same distance from the origin, in the same view: the ratio is
   about 1 for a round fade and about 2 for a square one) goes into the first step of the next
   slice. Cost if wrong: a later change of the grid material could make the fade square again
-  and no test would say so; the effect is a look fault (the grid ends in a square).
+  and no test would say so; the effect is a look fault (the grid ends in a square). (Closed:
+  Task 1 of the piece tabs, see A3 in item 8.)
 - V21: the controller wrote the last commit of the branch, with documents and comments only:
   V20 and V21, the gap of A3, the last whole run, and the sentences and comment lines that the
   review of the wave named. Cost if wrong: a sentence that no reviewer read.
