@@ -1,0 +1,198 @@
+"""The typed crafts of the baseline, each with its mesh plan (stage 1 of the craft in Python).
+
+Each craft is made by the helper of the existing tests where one is there. `crafts()` gives a
+function for each craft name; the function gives `(vessel, plan)`. `import_report(name)` gives
+the import report of a saved craft (the mesh gives it to the gate `source_position`), and
+`tables(name)` gives the section tables of a craft that has them, else None.
+
+This module calls no function of `mesh/stations.py` and no span function of `mesh/plan.py`: the
+craft `hard_part` is made from coordinates.
+Body axes: +x forward, +y starboard, +z down.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import functools
+import math
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import numpy as np
+
+import hydrosandbox as hs
+from hydrosandbox.validation.wings import elliptic, rectangular
+from tests.built_crafts import saved_minipoc, twin_elevators, two_masses
+from tests.helpers import BODY_PART, USER_PLAN, tee, tip_plates, user_boat
+from tests.table_fixture import make_table
+from vessels.minipoc import define as minipoc_define
+
+ROOT = Path(__file__).resolve().parents[2]
+TEST_TABLES = ROOT / "tests" / "data" / "tables"
+
+type Craft = tuple[hs.Vessel[Any], hs.MeshPlan]
+
+
+def _for_vessel(vessel: hs.Vessel[Any]) -> hs.MeshPlan:
+    """The plan of `MeshPlan.for_vessel` with dt 5 ms, 6 m/s and the range 4 to 10 m/s."""
+    return hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+
+
+@functools.cache
+def _project(folder: str) -> hs.Project:
+    """The saved project `vessels/<folder>/project`, loaded one time in a process."""
+    return hs.Project.load(ROOT / "vessels" / folder / "project")
+
+
+def reference_boat() -> Craft:
+    vessel = hs.reference_boat()
+    return vessel, _for_vessel(vessel)
+
+
+def small_reference_boat() -> Craft:
+    """The craft and the plan of `helpers.small_reference_boat`. The helper gives the layout and
+    not the plan, so these lines are a copy of its plan lines."""
+    vessel = hs.reference_boat()
+    plan = _for_vessel(vessel)
+    plan = plan.with_(vessel.parts.front_foil, least_strips=4)
+    plan = plan.with_(vessel.parts.elevator, least_strips=4)
+    return vessel, plan
+
+
+def user() -> Craft:
+    vessel = user_boat()
+    return vessel, hs.MeshPlan.for_vessel(vessel, **USER_PLAN)
+
+
+def tee_craft() -> Craft:
+    """The flat T with no gap, `tee(0.0)`: the plan is the plan of its mesh."""
+    vessel, made = tee(0.0)
+    return vessel, made.plan
+
+
+def tip_plates_craft() -> Craft:
+    """The wing between two tip plates, `tip_plates(16, 8)`: the plan is the plan of its mesh."""
+    vessel, made = tip_plates(16, 8)
+    return vessel, made.plan
+
+
+def saved_kitefoil() -> Craft:
+    project = _project("kitefoil")
+    return project.vessel, project.plan
+
+
+def defined_minipoc() -> Craft:
+    vessel = minipoc_define.minipoc()
+    return vessel, minipoc_define.mesh_plan(vessel)
+
+
+def rectangular_wing() -> Craft:
+    """The swept rectangular wing of `tests/validation/test_wings.py` (aspect ratio 6, 8 by 8
+    rings, sweep 45 degrees: a kink at the root)."""
+    return rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=8, speed_ms=6.0,
+                       sweep_rad=np.pi / 4)
+
+
+def elliptic_wing() -> Craft:
+    """The elliptic wing of `tests/validation/test_wings.py` (aspect ratio 20, 8 by 8 rings)."""
+    return elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=8, speed_ms=6.0)
+
+
+class HardParts(NamedTuple):
+    body: hs.RigidBody
+    wing: hs.Foil
+    mast: hs.Strut
+
+
+HARD_BEND_RAD = math.radians(40.0)
+"""The turn of the leading-edge line of the foil of `hard_part` at its section 2."""
+HARD_SECOND_BEND_RAD = math.radians(10.0)
+"""A smaller turn at section 3: below `KINK_RAD`, but the mitre is not 1 there."""
+HARD_SWEEP_RAD = math.radians(10.0)
+NACA4412 = hs.Airfoil.naca4("4412")
+NACA0012 = hs.Airfoil.naca4("0012")
+
+
+def _unit(vector: np.ndarray) -> np.ndarray:
+    return vector / np.linalg.norm(vector)
+
+
+def _turned(direction: np.ndarray, toward: np.ndarray, angle_rad: float) -> np.ndarray:
+    """`direction` turned by `angle_rad` in the plane of `direction` and `toward`."""
+    normal = _unit(toward - np.dot(toward, direction) * direction)
+    return math.cos(angle_rad) * direction + math.sin(angle_rad) * normal
+
+
+def hard_part() -> Craft:
+    """One foil of 5 sections and one strut. The foil goes from the port tip (section 0) to the
+    starboard tip (section 4). Sections 0 to 2 are on one straight line, swept by 10 degrees. At
+    section 2 the line turns by 40 degrees (down and aft), at section 3 by 10 degrees more. The
+    chord tapers to the two tips, the twist is different at each section, sections 0 to 2 are
+    NACA 4412 and sections 3 and 4 are NACA 0012. The strut goes from z = 0 down to section 1 of
+    the foil (an inner section): same leading edge, same chord, NACA 0012."""
+    root = np.array([0.0, 0.0, 0.5])
+    inboard = np.array([math.sin(HARD_SWEEP_RAD), math.cos(HARD_SWEEP_RAD), 0.0])
+    outboard = _turned(inboard, np.array([-0.5, 0.0, 1.0]), HARD_BEND_RAD)
+    tip = _turned(outboard, np.array([0.0, 1.0, 0.0]), HARD_SECOND_BEND_RAD)
+    edges = (root - 0.4 * inboard, root - 0.2 * inboard, root, root + 0.2 * outboard,
+             root + 0.2 * outboard + 0.2 * tip)
+    chords = (0.10, 0.12, 0.14, 0.11, 0.08)
+    twists = (0.01, 0.03, 0.05, 0.02, -0.01)
+    airfoils = (NACA4412, NACA4412, NACA4412, NACA0012, NACA0012)
+    wing = hs.Foil("wing", sections=tuple(
+        hs.Section((float(e[0]), float(e[1]), float(e[2])), chord, airfoil, twist_rad=twist)
+        for e, chord, twist, airfoil in zip(edges, chords, twists, airfoils, strict=True)))
+    foot = edges[1]
+    mast = hs.Strut("mast", sections=(
+        hs.Section((float(foot[0]) + 0.02, float(foot[1]), 0.0), chords[1], NACA0012),
+        hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)))
+    vessel = hs.Vessel("hard_part", HardParts(BODY_PART, wing, mast))
+    return vessel, _for_vessel(vessel)
+
+
+def crafts() -> dict[str, Callable[[], Craft]]:
+    """The function that makes each craft and its plan, by craft name."""
+    return {
+        "reference_boat": reference_boat,
+        "small_reference_boat": small_reference_boat,
+        "user_boat": user,
+        "tee": tee_craft,
+        "tip_plates": tip_plates_craft,
+        "two_masses": two_masses,
+        "twin_elevators": twin_elevators,
+        "saved_minipoc": saved_minipoc,
+        "saved_kitefoil": saved_kitefoil,
+        "defined_minipoc": defined_minipoc,
+        "rectangular": rectangular_wing,
+        "elliptic": elliptic_wing,
+        "hard_part": hard_part,
+    }
+
+
+def import_report(name: str) -> hs.ImportReport | None:
+    """The import report of a saved craft, as the tests give it to the mesh; else None."""
+    folder = {"saved_minipoc": "minipoc", "saved_kitefoil": "kitefoil"}.get(name)
+    return None if folder is None else _project(folder).import_report
+
+
+def _formula_table(airfoil: hs.Airfoil) -> hs.SectionTable:
+    """The formula table of `tests/table_fixture.py` for `airfoil`, with no hinge."""
+    table = make_table(hinge=None)
+    return dataclasses.replace(table, section=hs.section_id(airfoil), name=airfoil.name)
+
+
+def tables(name: str) -> tuple[hs.SectionTable, ...] | None:
+    """The section tables of the craft `name`, or None for a craft with no tables: the tables of
+    the saved project for the two saved crafts, the tables of `tests/data/tables` for the
+    reference boat and the user boat, and formula tables for `hard_part` (two airfoils on one
+    foil: the strips between sections 2 and 3 mix two tables)."""
+    if name in ("saved_minipoc", "saved_kitefoil"):
+        folder = "minipoc" if name == "saved_minipoc" else "kitefoil"
+        return hs.read_section_tables(ROOT / "vessels" / folder / "project" / "tables")
+    if name in ("reference_boat", "user_boat"):
+        return hs.read_section_tables(TEST_TABLES / ("boat" if name == "reference_boat" else "user"))
+    if name == "hard_part":
+        return (_formula_table(NACA4412), _formula_table(NACA0012))
+    return None
