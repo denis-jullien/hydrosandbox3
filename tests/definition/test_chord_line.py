@@ -24,10 +24,12 @@ def test_the_trailing_edge_follows_the_twist():
     ))
     le = np.array(foil.sections[-1].le_m)
     chord = foil.sections[-1].chord_m * np.array([-math.cos(angle), 0.0, math.sin(angle)])
-    np.testing.assert_allclose(foil.shape.chord_line(foil.shape.stations, 1.0)[-1], le + chord, rtol=0.0, atol=1e-15)
-    np.testing.assert_allclose(foil.shape.chord_line(foil.shape.stations, 0.25)[-1], le + 0.25 * chord, rtol=0.0,
-                               atol=1e-15)
-    np.testing.assert_array_equal(foil.shape.chord_line(foil.shape.stations, 0.0)[-1], le)
+    stations = foil.shape.stations
+    np.testing.assert_allclose(foil.shape.chord_line(stations, 1.0)[-1], le + chord,
+                               rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(foil.shape.chord_line(stations, 0.25)[-1], le + 0.25 * chord,
+                               rtol=0.0, atol=1e-15)
+    np.testing.assert_array_equal(foil.shape.chord_line(stations, 0.0)[-1], le)
 
 
 def test_the_points_of_a_foil_with_dihedral_are_on_its_mean_surface_at_the_mitre():
@@ -40,9 +42,10 @@ def test_the_points_of_a_foil_with_dihedral_are_on_its_mean_surface_at_the_mitre
         hs.Section((0.0, 0.0, 0.0), 0.2, NACA0012, twist),
         hs.Section((0.0, math.cos(dihedral), -math.sin(dihedral)), 0.2, NACA0012),
     ))
+    stations = foil.shape.stations
     nodes, _ = foil.shape.mean_surface(np.array([0.5]), np.array([0.0, 0.25, 1.0]))
     for k, fraction in enumerate((0.0, 0.25, 1.0)):
-        centre = foil.shape.chord_line(foil.shape.stations, fraction)[1]
+        centre = foil.shape.chord_line(stations, fraction)[1]
         assert abs(centre[1]) < 1e-15  # on the centre plane
         np.testing.assert_allclose(centre, nodes[0, k], rtol=0.0, atol=1e-15)
     # The station rule (module docstring of hydrosandbox.definition.typed_shape) at the centre: the
@@ -50,6 +53,8 @@ def test_the_points_of_a_foil_with_dihedral_are_on_its_mean_surface_at_the_mitre
     # sigma = 1 / (m . l) = 1 / cos d, and kappa = 0 (no sweep). The chord line is
     # cos(tw) (-X) - sin(tw) sigma u0 = (-cos tw, 0, sin tw / cos d).
     chord = 0.2 * np.array([-math.cos(twist), 0.0, math.sin(twist) / math.cos(dihedral)])
-    np.testing.assert_allclose(foil.shape.chord_line(foil.shape.stations, 1.0)[1], chord, rtol=0.0, atol=1e-15)
-    np.testing.assert_allclose(foil.shape.chord_line(foil.shape.stations, 0.25)[1], 0.25 * chord, rtol=0.0, atol=1e-15)
-    np.testing.assert_array_equal(foil.shape.chord_line(foil.shape.stations, 0.0)[2], foil.sections[2].le_m)
+    np.testing.assert_allclose(foil.shape.chord_line(stations, 1.0)[1], chord,
+                               rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(foil.shape.chord_line(stations, 0.25)[1], 0.25 * chord,
+                               rtol=0.0, atol=1e-15)
+    np.testing.assert_array_equal(foil.shape.chord_line(stations, 0.0)[2], foil.sections[2].le_m)
