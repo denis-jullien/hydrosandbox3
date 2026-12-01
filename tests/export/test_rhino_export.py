@@ -2,10 +2,10 @@
 """`hs.export.rhino`: the built craft as a Rhino file, in the axes and the unit of a CAD model.
 Each test reads the written file back with `hydrosandbox.rhino.open_file`."""
 
-from pathlib import Path
-
 import numpy as np
 import pytest
+from built_crafts import saved_minipoc
+from minipoc_reference import lifting_surfaces
 
 import hydrosandbox as hs
 from hydrosandbox import rhino
@@ -14,9 +14,6 @@ from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export import rhino as built
 from hydrosandbox.export.scene import scene
 
-ROOT = Path(__file__).resolve().parents[2]
-REFERENCE = ROOT / "vessels" / "reference" / "reference.yaml"
-MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 MINIPOC_CAD_MM = AxesMap("+x", "-y", "-z", (850.0, 0.0, 0.0))
 """The axes of the MiniPOC STEP file: x forward from the transom, y to port, z up; the file
 point (0.85, 0, 0) m is the body origin."""
@@ -25,9 +22,10 @@ SITE = "test"
 
 @pytest.fixture(scope="module")
 def boat():
-    craft = hs.craft.load(REFERENCE)
-    assert craft.plan is not None
-    return craft, hs.mesh(craft.vessel, craft.plan)
+    vessel = hs.reference_boat()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    return vessel, hs.mesh(vessel, plan)
 
 
 def _objects(path):
@@ -52,10 +50,10 @@ def _to_mm(points_body_m):
 
 
 def test_the_layers_and_the_names_of_the_reference_boat(boat, tmp_path):
-    craft, mesh = boat
-    picture = scene(craft.vessel, mesh)
-    named = hs.craft.points(craft)
-    path = built.write(craft.vessel, mesh, tmp_path / "boat.3dm", points=named)
+    vessel, mesh = boat
+    picture = scene(vessel, mesh)
+    named = hs.export.points(vessel)
+    path = built.write(vessel, mesh, tmp_path / "boat.3dm", points=named)
     opened = rhino.open_file(path, SITE)
     assert path == tmp_path / "boat.3dm"
     assert opened.unit == "m"
@@ -88,8 +86,8 @@ def test_the_layers_and_the_names_of_the_reference_boat(boat, tmp_path):
 
 
 def test_the_loft_is_one_mesh_of_its_quads_and_triangles_in_body_axes(boat, tmp_path):
-    craft, mesh = boat
-    _, objects = _objects(built.write(craft.vessel, mesh, tmp_path / "boat.3dm"))
+    vessel, mesh = boat
+    _, objects = _objects(built.write(vessel, mesh, tmp_path / "boat.3dm"))
     for name in ("front_foil", "rudder"):
         loft = mesh.lofts[name]
         item = objects[f"{name} loft"]
@@ -104,9 +102,9 @@ def test_the_loft_is_one_mesh_of_its_quads_and_triangles_in_body_axes(boat, tmp_
 
 
 def test_a_named_point_is_at_its_place_on_the_layer_of_its_part(boat, tmp_path):
-    craft, mesh = boat
-    named = hs.craft.points(craft)
-    path = built.write(craft.vessel, mesh, tmp_path / "boat.3dm",
+    vessel, mesh = boat
+    named = hs.export.points(vessel)
+    path = built.write(vessel, mesh, tmp_path / "boat.3dm",
                        points={"rudder.first.le": named["rudder.first.le"]})
     _, objects = _objects(path)
     point = objects["rudder.first.le"]
@@ -114,7 +112,7 @@ def test_a_named_point_is_at_its_place_on_the_layer_of_its_part(boat, tmp_path):
     np.testing.assert_array_equal(_points(point), [named["rudder.first.le"]])
     assert not any(name.startswith("front_foil.") for name in objects)
     with pytest.raises(InvalidDefinition) as error:
-        built.write(craft.vessel, mesh, tmp_path / "bad.3dm", points={"keel.first.le": (0, 0, 0)})
+        built.write(vessel, mesh, tmp_path / "bad.3dm", points={"keel.first.le": (0, 0, 0)})
     assert error.value.data["point"] == "keel.first.le" and "keel" in error.value.message
     assert not (tmp_path / "bad.3dm").exists()
 
@@ -123,8 +121,8 @@ def test_a_named_point_is_at_its_place_on_the_layer_of_its_part(boat, tmp_path):
 
 
 def test_the_axes_and_the_unit_of_a_cad_model(boat, tmp_path):
-    craft, mesh = boat
-    path = built.write(craft.vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
+    vessel, mesh = boat
+    path = built.write(vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
                        points={"rudder.first.le": (0.0, 0.1, 0.2)})
     opened, objects = _objects(path)
     assert opened.unit == "mm"
@@ -137,9 +135,9 @@ def test_the_axes_and_the_unit_of_a_cad_model(boat, tmp_path):
 
 
 def test_a_station_outline_is_a_closed_curve_of_the_ring_of_the_loft(boat, tmp_path):
-    craft, mesh = boat
-    picture = scene(craft.vessel, mesh)
-    _, objects = _objects(built.write(craft.vessel, mesh, tmp_path / "cad.3dm",
+    vessel, mesh = boat
+    picture = scene(vessel, mesh)
+    _, objects = _objects(built.write(vessel, mesh, tmp_path / "cad.3dm",
                                       axes=MINIPOC_CAD_MM, unit="mm"))
     part = picture.parts[0]
     for k in (1, 10, 19):
@@ -152,8 +150,8 @@ def test_a_station_outline_is_a_closed_curve_of_the_ring_of_the_loft(boat, tmp_p
 
 
 def test_a_frame_pivot_and_the_direction_of_its_axis_line(boat, tmp_path):
-    craft, mesh = boat
-    _, objects = _objects(built.write(craft.vessel, mesh, tmp_path / "cad.3dm",
+    vessel, mesh = boat
+    _, objects = _objects(built.write(vessel, mesh, tmp_path / "cad.3dm",
                                       axes=MINIPOC_CAD_MM, unit="mm"))
     np.testing.assert_allclose(_points(objects["aft_yaw pivot"]), [[20.0, 0.0, 0.0]], rtol=0,
                                atol=1e-9)  # body x -0.83 m is 20 mm ahead of the transom
@@ -170,9 +168,9 @@ def test_a_frame_pivot_and_the_direction_of_its_axis_line(boat, tmp_path):
 
 
 def test_a_flap_hinge_line(boat, tmp_path):
-    craft, mesh = boat
-    flaps = scene(craft.vessel, mesh).parts[0].flaps
-    _, objects = _objects(built.write(craft.vessel, mesh, tmp_path / "cad.3dm",
+    vessel, mesh = boat
+    flaps = scene(vessel, mesh).parts[0].flaps
+    _, objects = _objects(built.write(vessel, mesh, tmp_path / "cad.3dm",
                                       axes=MINIPOC_CAD_MM, unit="mm"))
     for n, flap in enumerate(flaps, start=1):
         line = objects[f"front_foil flap {n} hinge"]
@@ -183,16 +181,16 @@ def test_a_flap_hinge_line(boat, tmp_path):
 
 
 def test_the_document_text(boat, tmp_path):
-    craft, mesh = boat
-    path = built.write(craft.vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
+    vessel, mesh = boat
+    path = built.write(vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
                        text={"top_file": "reference.yaml", "made_by": "a test"})
     texts = dict(rhino.open_file(path, SITE).texts)
-    assert texts["vessel_id"] == craft.vessel.id == "d805c2868bf965e9"
+    assert texts["vessel_id"] == vessel.id == "d805c2868bf965e9"
     assert texts["top_file"] == "reference.yaml"
     assert texts["made_by"] == "a test"                   # the caller replaces a key
     assert texts["unit"] == "mm"
     assert texts["axes"] == "file x forward, y port, z up; body origin at file (850, 0, 0) mm"
-    plain = dict(rhino.open_file(built.write(craft.vessel, mesh, tmp_path / "body.3dm"),
+    plain = dict(rhino.open_file(built.write(vessel, mesh, tmp_path / "body.3dm"),
                                  SITE).texts)
     assert plain["made_by"] == f"hydrosandbox {hs.__version__}"
     assert plain["axes"] == "body axes: x forward, y starboard, z down"
@@ -211,31 +209,30 @@ def test_the_axes_in_words_name_each_file_axis_and_the_origin_to_a_micrometre():
 
 
 def test_a_wrong_path_or_point_is_refused_before_a_file_is_written(boat, tmp_path):
-    craft, mesh = boat
+    vessel, mesh = boat
     with pytest.raises(InvalidDefinition) as error:
-        built.write(craft.vessel, mesh, tmp_path / "boat.txt")
+        built.write(vessel, mesh, tmp_path / "boat.txt")
     assert error.value.data["argument"] == "path" and ".3dm" in error.value.message
     for value in ((0.0, float("nan"), 0.0), (1.0, 2.0), "abc", None):
         with pytest.raises(InvalidDefinition) as error:
-            built.write(craft.vessel, mesh, tmp_path / "boat.3dm",
+            built.write(vessel, mesh, tmp_path / "boat.3dm",
                         points={"rudder.first.le": value})  # pyright: ignore[reportArgumentType]
         assert error.value.data == {"argument": "points", "point": "rudder.first.le"}
         assert "rudder.first.le" in error.value.message and "3 finite numbers" in error.value.message
     assert list(tmp_path.iterdir()) == []
-    built.write(craft.vessel, mesh, tmp_path / "BOAT.3DM")  # the suffix in any case
+    built.write(vessel, mesh, tmp_path / "BOAT.3DM")  # the suffix in any case
 
 
 def test_the_propellers_of_the_minipoc(tmp_path):
-    craft = hs.craft.load(MINIPOC)
-    assert craft.plan is not None
-    mesh = hs.mesh(craft.vessel, craft.plan)
-    first = craft.references[0]
+    vessel, plan = saved_minipoc()
+    mesh = hs.mesh(vessel, plan)
+    first = lifting_surfaces()
     assert (first.unit, first.axes) == ("mm", MINIPOC_CAD_MM)
-    path = built.write(craft.vessel, mesh, tmp_path / "minipoc.3dm", axes=first.axes,
-                       unit=first.unit, points=hs.craft.points(craft))
+    path = built.write(vessel, mesh, tmp_path / "minipoc.3dm", axes=first.axes,
+                       unit=first.unit, points=hs.export.points(vessel))
     opened, objects = _objects(path)
     assert ("built", "prop_port") in opened.layers and ("built", "prop_stbd") in opened.layers
-    for propeller in scene(craft.vessel, mesh).propellers:
+    for propeller in scene(vessel, mesh).propellers:
         name, radius_mm = propeller.name, propeller.diameter_m * 500.0
         centre = _to_mm([propeller.centre_m])[0]
         np.testing.assert_allclose(_points(objects[f"{name} centre"]), [centre], atol=1e-9)
@@ -248,7 +245,8 @@ def test_the_propellers_of_the_minipoc(tmp_path):
         np.testing.assert_allclose(np.linalg.norm(disc - centre, axis=1), radius_mm, rtol=1e-12)
         np.testing.assert_allclose(disc[:, 0], centre[0], atol=1e-9)  # the plane across +x
     assert _points(objects["prop_stbd centre"])[0][1] < 0.0       # starboard is file -y
-    # The leading edge of the centre section of the front foil: about 948 mm from the transom.
+    # The leading edge of section 0 of the front foil (ruling Z3: the port tip, file y +532 mm):
+    # about 948 mm from the transom. The centre section has the same x and z: only y moved.
     le = _points(objects["front_foil.first.le"])[0]
     assert le[0] == pytest.approx(948.17, abs=0.01) and le[2] < 0.0  # the foils are below z 0
 

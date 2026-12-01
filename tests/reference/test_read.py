@@ -25,6 +25,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from minipoc_reference import lifting_surfaces
 
 import hydrosandbox as hs
 from hydrosandbox.cad import AxesMap, kernel
@@ -34,7 +35,6 @@ from hydrosandbox.reference import Reference, ReferenceSpec, read, reader, stl
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
-MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 MINIPOC_CAD = AxesMap(forward="+x", starboard="-y", down="-z", origin=(850.0, 0.0, 0.0))
 KITEFOIL = ROOT / "vessels" / "kitefoil" / "assets" / "V05_final_view_003_clean2.STEP"
 SAME = AxesMap(forward="+x", starboard="+y", down="+z", origin=(0.0, 0.0, 0.0))
@@ -688,14 +688,9 @@ def test_the_estimate_accepts_the_minipoc_at_a_quarter_millimetre():
     assert kernel.estimated_count(MINIPOC_COUNT, MINIPOC_DEFAULT_M, 0.2e-3) > budget
 
 
-def _minipoc_spec(name):
-    craft = hs.craft.load(MINIPOC, costly="kept")
-    return next(spec for spec in craft.references if spec.name == name)
-
-
 @pytest.mark.cad_slow
 def test_the_minipoc_step():
-    ref = read(_minipoc_spec("lifting_surfaces"))
+    ref = read(lifting_surfaces())
     assert 500_000 <= len(ref.triangles) <= 1_500_000        # 839 416 measured; a unit fault fails this
     assert [g.name for g in ref.groups] == ["shell_1", "StrutPort", "StrutStbd", "WingIBPort", "WingIBStbd",
         "WingOBPort", "WingOBStbd", "AftElevatorStbd", "AftStrut", "AftElevatorPort", "AftStrut#2",
@@ -709,7 +704,7 @@ def test_the_minipoc_step():
 
 @pytest.mark.cad_slow
 def test_the_minipoc_step_at_a_quarter_millimetre():
-    ref = read(replace(_minipoc_spec("lifting_surfaces"), deflection_m=0.25e-3))
+    ref = read(replace(lifting_surfaces(), deflection_m=0.25e-3))
     estimate = kernel.estimated_count(MINIPOC_COUNT, MINIPOC_DEFAULT_M, 0.25e-3)
     assert 1_000_000 <= len(ref.triangles) <= 1_200_000 < estimate
 
