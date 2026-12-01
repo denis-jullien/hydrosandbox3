@@ -20,11 +20,12 @@ from hydrosandbox.definition.typed_shape import TypedShape, typed_shape
 from hydrosandbox.errors import HsError, InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.gates import _SAME_DIRECTION
 from hydrosandbox.mesh.loft import _STRAIGHT
-from tests.baseline.crafts import crafts
+from tests.baseline.crafts import CAD_CRAFTS, crafts
 from tests.baseline.record import FRAME_ARRAYS
 
-SAVED = ("saved_minipoc", "saved_kitefoil")
-"""Slow to load; `defined_minipoc` covers the MiniPOC."""
+SAVED = ("saved_minipoc", "saved_kitefoil", *CAD_CRAFTS)
+"""Slow to load; `defined_minipoc` covers the MiniPOC. A craft of `CAD_CRAFTS` opens a STEP file
+(about 70 s): its test in `tests/baseline` has the mark `cad_slow`."""
 NAMES = [name for name in crafts() if name not in SAVED]
 
 X = np.linspace(0, 1, 9)
@@ -104,7 +105,9 @@ def test_the_station_at_a_section_is_the_row_of_the_frames(name):
 
 
 def _holds_bends_today(part):
-    """The stations that `loft._holds_bends` marks: its lines, as they were before Task 3."""
+    """The stations that `loft._holds_bends` marks: its rule before Task 3, on the frames of the
+    shape. This checks the rows that each corner reads (`k` and `k - 1 : k + 1`); the baseline
+    holds the values (`bends/*`)."""
     frames = typed_shape(part).frames
     turn = np.max(np.abs(np.diff(frames.lateral, axis=0)), axis=1, initial=0.0)
     bent = np.abs(frames.sigma - 1.0) > _STRAIGHT
@@ -113,13 +116,17 @@ def _holds_bends_today(part):
 
 
 def _normals_cosines_today(part):
-    """The `cosines` of `gates.normals`: its line, as it was before Task 3."""
+    """The `cosines` of `gates.normals`: its rule before Task 3, on the frames of the shape.
+    This checks the row that each corner reads (`k - 1`); the baseline holds the values
+    (`mesh/gate/normals/*`)."""
     lateral = typed_shape(part).frames.lateral
     return np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0)
 
 
 def _normals_today(part):
-    """The stations that `gates.normals` marks as bent: its lines, as they were before Task 3."""
+    """The stations that `gates.normals` marks as bent: its rule before Task 3, on the frames of
+    the shape. This checks the rows that each corner reads; the baseline holds the values
+    (`mesh/gate/normals/*`)."""
     cosines = _normals_cosines_today(part)
     return [int(k) for k in np.flatnonzero(cosines < 1.0 - _SAME_DIRECTION) + 1]
 
@@ -168,7 +175,17 @@ def test_the_corners_give_the_kinks_and_the_bends_of_stage_0(name):
                 assert turns[k - 1] == 0.0 and frames.sigma[k] == 1.0
                 assert frames.lateral[k - 1].tobytes() == frames.lateral[k].tobytes()
     if name == "hard_part":
-        assert found == 2  # sections 2 and 3 of the foil bend
+        # Written out, not from the frames: the foil bends at sections 2 (40 degrees) and 3
+        # (10 degrees), and the mast is straight (the measure of Task 1).
+        assert found == 2
+        wing, mast = lifting(name)
+        stations = list(wing.shape.stations)
+        assert [stations.index(c.eta) for c in wing.shape.corners] == [2, 3]
+        assert [c.where for c in wing.shape.corners] == ["section 2", "section 3"]
+        assert [math.degrees(c.turn_rad) for c in wing.shape.corners] == pytest.approx([40.0, 10.0])
+        assert _holds_bends_today(wing) == [2, 3]
+        assert _normals_today(wing) == [2, 3]
+        assert mast.shape.corners == ()
 
 
 @pytest.mark.parametrize("name", NAMES)
