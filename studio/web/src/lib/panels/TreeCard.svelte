@@ -13,8 +13,11 @@
   import { branchIds, filterTree, rowsOf } from "./tree.ts";
 
   type Props = {
-    /** The name of the craft, for the name of the tree. */
+    /** The name of the craft or of the piece, for the name of the tree. */
     craft: string;
+    /** A line in the place of the rows (a piece tab whose piece the text has not now), or
+     *  null. */
+    note?: string | null;
     /** The tree of the craft with the groups of the references, or null before a craft. */
     tree: TreeNode[] | null;
     /** The id of the row of the selection, or null. */
@@ -24,6 +27,8 @@
     ontoggle: (id: string, open: boolean) => void;
     /** A click on the row `id`, or Enter on it. */
     onrow: (id: string) => void;
+    /** A double click on the row `id` (a piece row opens its tab). */
+    onopen?: (id: string) => void;
     /** The text of the filter. */
     filter?: string;
     small?: boolean;
@@ -31,11 +36,13 @@
   };
   let {
     craft,
+    note = null,
     tree,
     selected,
     open,
     ontoggle,
     onrow,
+    onopen,
     filter = $bindable(""),
     small = $bindable(false),
     width = $bindable(260),
@@ -62,7 +69,9 @@
         onchange={(value) => (filter = value)}
       />
     </div>
-    {#if tree === null}
+    {#if note !== null}
+      <p class="tree-words" role="status">{note}</p>
+    {:else if tree === null}
       <p class="tree-words">
         <!-- the words beside the mark say it: a screen reader does not say it two times -->
         <span class="tree-sign" aria-hidden="true"><Mark mark="busy" /></span>
@@ -78,6 +87,7 @@
           open={openNow}
           label={`The tree of ${craft}`}
           onselect={onrow}
+          {onopen}
           ontoggle={toggle}
         />
       </div>

@@ -145,8 +145,12 @@ export function openNodes(
     open.add(id);
     for (const above of ancestorsOf(tree, id)) open.add(above);
   }
-  if (builds && !builtBefore && findNode(tree, GROUP.parts) !== null)
-    open.add(GROUP.parts);
+  // the group Parts by its group id: in the tree of a piece its node id has a prefix
+  const parts = firstNode(
+    tree,
+    (n) => n.group === GROUP.parts && n.inside === null,
+  );
+  if (builds && !builtBefore && parts !== null) open.add(parts.id);
   return open;
 }
 
@@ -281,8 +285,9 @@ export function nodeOfSelection(
 }
 
 /** The crumb of the row `id`: each row from its section down to it. The first item is the
- *  section, with the id "" and its label with one capital ("Craft", "Sources"). Empty when
- *  `id` is not in the tree. */
+ *  section, with the id "" and the first word of its label with one capital ("Craft",
+ *  "Sources"; the section `PIECE aft` of a piece tab gives "Piece"). Empty when `id` is not
+ *  in the tree. */
 export function crumbOf(
   tree: TreeNode[],
   id: string,
@@ -294,7 +299,7 @@ export function crumbOf(
     node,
   ];
   const [section, ...below] = rows;
-  const label = section.label;
+  const label = section.label.split(" ")[0];
   return [
     {
       id: "",

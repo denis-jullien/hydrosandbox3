@@ -1,12 +1,15 @@
 <script lang="ts" module>
   import type { Component } from "svelte";
+  import AppWindowIcon from "@lucide/svelte/icons/app-window";
   import BoxIcon from "@lucide/svelte/icons/box";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FocusIcon from "@lucide/svelte/icons/focus";
   import GridIcon from "@lucide/svelte/icons/grid-3x3";
   import LayersIcon from "@lucide/svelte/icons/layers";
+  import LocateIcon from "@lucide/svelte/icons/locate";
   import PanelRightIcon from "@lucide/svelte/icons/panel-right";
+  import PlusIcon from "@lucide/svelte/icons/plus";
   import ScanIcon from "@lucide/svelte/icons/scan";
   import SearchIcon from "@lucide/svelte/icons/search";
   import SplineIcon from "@lucide/svelte/icons/spline";
@@ -59,6 +62,9 @@
     find: SearchIcon,
     stop: SquareIcon,
     close: XIcon,
+    open_tab: AppWindowIcon,
+    show_in_craft: LocateIcon,
+    plus: PlusIcon,
     chevron: ChevronDownIcon,
   };
 

@@ -168,3 +168,19 @@ test("at most 50 hits", () => {
   expect(hits).toHaveLength(50);
   expect(hits[0].label).toBe("Values"); // the group row is first in the tree
 });
+
+test("each piece of the craft has a hit that opens its tab, after the tools", () => {
+  const pieces = ["front_strut", "aft"];
+  const hits = hitsOf(tree, [], "in a tab", pieces);
+  expect(hits.map((h) => [h.label, h.id, h.run, h.hint])).toEqual([
+    ["Open front_strut in a tab", "front_strut", "open", "tab"],
+    ["Open aft in a tab", "aft", "open", "tab"],
+  ]);
+  expect(hitsOf(tree, [], "aft in", pieces).map((h) => h.label)).toEqual([
+    "Open aft in a tab",
+  ]);
+  // an empty text: the tools, then the pieces, then the groups
+  const all = hitsOf(tree, [], "", pieces).map((h) => h.run);
+  expect(all.indexOf("open")).toBe(all.lastIndexOf("tool") + 1);
+  expect(hitsOf(tree, [], "in a tab")).toEqual([]);
+});

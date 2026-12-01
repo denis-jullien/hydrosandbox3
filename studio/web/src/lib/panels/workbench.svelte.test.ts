@@ -1,7 +1,9 @@
 // The shell of the page with two tabs, mounted with no 3-D view: each card shows the state of
 // the active tab, also after a change of tab and back. A reader that kept the state of the first
 // tab (a reference taken at the mount) fails here, and so does a text card that is not made
-// again for each tab (the `{#key tab}` of Workbench.svelte).
+// again for each tab (the `{#key tab}` of Workbench.svelte). Then the tabs and the text: a
+// fault of the text goes to the tab of its file, a tab whose piece the text has not now keeps
+// its place with one line in its tree, and the foot line says one time which tab closed.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import type { CraftMessage, SessionMessage } from "#lib/link/protocol.ts";
@@ -65,39 +67,131 @@ test("each card shows the active tab: the panel, the tree filter and the open fi
       oncards: () => {},
     },
   });
-  // the craft tab: rudder_port (in aft.yaml), a filter, the text card open
+  // the craft tab: front_foil (in cat.yaml), a filter, the text card open
   const first = tabs.active;
-  first.selection.select(["rudder_port"], "tree");
-  first.filter = "rud";
+  first.selection.select(["front_foil"], "tree");
+  first.filter = "fro";
   first.text.goToSelected();
-  flushSync();
-  await vi.waitFor(() => expect(shown().file).toBe("aft.yaml"));
-  expect(shown().panel).toContain("rudder_port");
-  expect(shown().filter).toBe("rud");
-  // a second tab: front_foil (in cat.yaml), no filter, its own text card
-  const second = tabs.open("aft");
-  second.selection.select(["front_foil"], "tree");
-  second.text.goToSelected();
   flushSync();
   await vi.waitFor(() => expect(shown().file).toBe("cat.yaml"));
   expect(shown().panel).toContain("front_foil");
-  expect(shown().panel).not.toContain("rudder_port");
+  expect(shown().filter).toBe("fro");
+  // a second tab: the rudder of the piece (in aft.yaml), no filter, its own text card
+  const second = tabs.open("aft");
+  second.selection.select(["piece.aft.rudder"], "tree");
+  second.text.goToSelected();
+  flushSync();
+  await vi.waitFor(() => expect(shown().file).toBe("aft.yaml"));
+  expect(shown().panel).toContain("rudder");
+  expect(shown().panel).toContain("In the craft");
+  expect(shown().panel).not.toContain("front_foil");
   expect(shown().filter).toBe("");
   // back to the craft tab, and again to the second
   tabs.go("craft");
   flushSync();
-  await vi.waitFor(() => expect(shown().file).toBe("aft.yaml"));
-  expect(shown().panel).toContain("rudder_port");
-  expect(shown().filter).toBe("rud");
-  tabs.go("piece:aft");
-  flushSync();
   await vi.waitFor(() => expect(shown().file).toBe("cat.yaml"));
   expect(shown().panel).toContain("front_foil");
+  expect(shown().filter).toBe("fro");
+  tabs.go("piece:aft");
+  flushSync();
+  await vi.waitFor(() => expect(shown().file).toBe("aft.yaml"));
+  expect(shown().panel).toContain("In the craft");
   // a tab with its text card closed shows no text card
   second.text.close();
   flushSync();
   expect(shown().file).toBe(null);
   tabs.go("craft");
   flushSync();
-  await vi.waitFor(() => expect(shown().file).toBe("aft.yaml"));
+  await vi.waitFor(() => expect(shown().file).toBe("cat.yaml"));
+});
+
+/** Mount the shell on the record `cat` with its first craft; the page takes each craft as
+ *  +page.svelte does (`tabs.take`). */
+function mounted() {
+  const session = new Session();
+  session.receive(sessionMessage, {});
+  session.receive(craft, {});
+  const tabs = new Tabs();
+  tabs.take(craft);
+  shell = mount(Workbench, {
+    target: document.body,
+    props: {
+      session,
+      tabs,
+      ortho: false,
+      cardsShown: true,
+      grid: null,
+      onfit: () => {},
+      onpreset: () => {},
+      oncamera: () => {},
+      onfitthings: () => {},
+      ontext: () => {},
+      oncards: () => {},
+    },
+  });
+  /** A new craft message, as the page takes it. */
+  const send = (next: CraftMessage) => {
+    session.receive(next, {});
+    tabs.take(next);
+    flushSync();
+  };
+  return { session, tabs, send };
+}
+
+/** An error of the text in `file`. */
+const errorIn = (file: string): CraftMessage["errors"][number] => ({
+  kind: "yaml",
+  message: `a test error in ${file}`,
+  file,
+  line: 2,
+  column: 1,
+  path: [],
+  group: null,
+});
+
+const tree = () =>
+  document.querySelector('[data-panel="tree"]')?.textContent ?? "";
+const foot = () =>
+  document.querySelector('[data-area="foot"]')?.textContent ?? "";
+
+test("a fault of the text goes to the craft tab when its file is not of the active piece tab, to the piece tab when it is; a fix clears it in each tab", () => {
+  const { tabs, send } = mounted();
+  const aft = tabs.open("aft");
+  const home = tabs.list[0];
+  flushSync();
+  // an error in the top file: the craft tab gets it; the piece tab stays active, with no fault
+  send({ ...craft, generation: 90, errors: [errorIn("cat.yaml")] });
+  expect(tabs.active).toBe(aft);
+  expect(home.text.fault?.file).toBe("cat.yaml");
+  expect(home.text.open).toBe(true);
+  expect(aft.text.fault).toBe(null);
+  // an error in a file of the piece: the piece tab gets it
+  send({ ...craft, generation: 91, errors: [errorIn("aft.yaml")] });
+  expect(aft.text.fault?.file).toBe("aft.yaml");
+  // the text is fixed: no tab keeps a fault (also the tab that is not active)
+  send({ ...craft, generation: 92, errors: [] });
+  expect(aft.text.fault).toBe(null);
+  expect(home.text.fault).toBe(null);
+});
+
+test("a text with an error and no piece keeps the tab with one line in its tree; a text with no error and no piece closes it and the foot line says it one time", () => {
+  const { tabs, send } = mounted();
+  tabs.open("aft");
+  flushSync();
+  expect(tree()).toContain("PIECE aft");
+  send({ ...craft, generation: 93, errors: [errorIn("cat.yaml")], pieces: [] });
+  expect(tabs.active.use).toBe("aft");
+  expect(tree()).toContain("The piece 'aft' is not in the craft now.");
+  expect(tree()).not.toContain("PIECE aft");
+  send({
+    ...craft,
+    generation: 94,
+    pieces: craft.pieces.filter((p) => p.use !== "aft"),
+  });
+  expect(tabs.active.use).toBe(null);
+  expect(foot()).toContain("the piece 'aft' is no longer in the craft");
+  // an act of the person: the words go
+  tabs.active.selection.select(["front_foil"], "tree");
+  flushSync();
+  expect(foot()).not.toContain("no longer in the craft");
 });

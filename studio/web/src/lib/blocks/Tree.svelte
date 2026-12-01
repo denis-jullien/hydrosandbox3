@@ -21,7 +21,8 @@
   // never closes it (a click to select an open group does not hide its rows). The chevron of
   // a row opens and closes it. A click on a header opens or closes it (a header is not
   // selected). Enter and the space key select a row and do not open or close it; the arrow
-  // keys do that. The page owns the open rows and the selection.
+  // keys do that. A double click on a row that is not a header gives it to `onopen` (a piece
+  // row opens its tab). The page owns the open rows and the selection.
   //
   // The selected row scrolls into view one time when the selection changes or comes to show.
   // When the open rows or the rows change, it stays in view if it was in view. A scroll of the
@@ -42,8 +43,11 @@
     label: string;
     ontoggle: (id: string, open: boolean) => void;
     onselect: (id: string) => void;
+    /** A double click on the row `id`. */
+    onopen?: (id: string) => void;
   };
-  let { rows, open, selected, label, ontoggle, onselect }: Props = $props();
+  let { rows, open, selected, label, ontoggle, onselect, onopen }: Props =
+    $props();
   const uid = $props.id();
 
   let host: HTMLDivElement;
@@ -182,6 +186,9 @@
       data-row={row.id}
       style:--depth={Math.max(0, level - 2)}
       onclick={() => click(row)}
+      ondblclick={() => {
+        if (!row.header) onopen?.(row.id);
+      }}
       onfocus={() => (focus = row.id)}
     >
       <!-- svelte-ignore a11y_no_static_element_interactions -->

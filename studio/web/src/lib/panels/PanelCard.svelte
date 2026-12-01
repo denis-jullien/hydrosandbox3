@@ -10,6 +10,15 @@
   // - another group: PanelTable.svelte (the table of the group);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
   // The card is read-only. The actions of a thing (Show text, Isolate, Fit) are in the ribbon.
+  //
+  // A piece tab (`piece` is not null; design 6.2 of the piece tabs) gives the card its piece in
+  // the form of the craft (`craft`, `tree`), so the same parts show it. What differs is what
+  // the design names: a thing has the group `In the craft` and the line of a worse copy;
+  // `Placement` has its card (PanelPlacement.svelte); Mass has the point masses of the piece
+  // and a link to the totals of the craft; a value of the top file is a link to the craft tab.
+  // The groups with numbers of the scene in body axes (what a servo drives, the mass on the
+  // frame of a part, the totals of a point mass, Computed) are not in a piece tab: the numbers
+  // of a piece come with its view.
   import Card from "#lib/blocks/Card.svelte";
   import {
     GROUP,
@@ -22,7 +31,9 @@
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import CheckRows from "./CheckRows.svelte";
-  import { ledgerOf, massRows, thingTotals } from "./mass.ts";
+  import { ledgerOf, massRows, pieceLedger, thingTotals } from "./mass.ts";
+  import PanelPlacement from "./PanelPlacement.svelte";
+  import { copiesOf, worseOf, type PieceView } from "./tabs.ts";
   import PanelMass from "./PanelMass.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
@@ -63,6 +74,9 @@
     ontext: () => void;
     /** The close button: clear the selection. */
     onclose: () => void;
+    /** A piece tab: its piece, its scene and its links to the craft tab; null in the craft
+     *  tab. */
+    piece?: PieceView | null;
     small?: boolean;
     width?: number;
   };
@@ -84,6 +98,7 @@
     onrow,
     ontext,
     onclose,
+    piece = null,
     small = $bindable(false),
     width = $bindable(340),
   }: Props = $props();
@@ -96,14 +111,46 @@
   );
   /** The thing of a place inside it (a flap of its foil), as a link, or null. */
   const owner = $derived(name === null ? null : ownerOf(tree, name, inside));
-  /** What a servo drives, as links (empty for another thing). */
-  const drives = $derived(name === null ? [] : drivesOf(tree, scene, name));
-  /** The point masses on the frame of a part, as links (empty for another thing). */
-  const masses = $derived(name === null ? [] : massOf(tree, scene, name));
-  /** The totals of the craft for the body and a point mass (an item of the ledger). */
-  const totals = $derived(
-    name === null ? null : thingTotals(ledgerOf(scene, massRows(tree)), name),
+  /** What a servo drives, as links (empty for another thing, and in a piece tab). */
+  const drives = $derived(
+    name === null || piece !== null ? [] : drivesOf(tree, scene, name),
   );
+  /** The point masses on the frame of a part, as links (empty for another thing, and in a
+   *  piece tab). */
+  const masses = $derived(
+    name === null || piece !== null ? [] : massOf(tree, scene, name),
+  );
+  /** The ledger of the group Mass: of the craft, or of the piece (no totals). */
+  const ledger = $derived(
+    piece === null
+      ? ledgerOf(scene, massRows(tree))
+      : pieceLedger(piece.scene, massRows(tree), craft.things),
+  );
+  /** The totals of the craft for the body and a point mass (an item of the ledger); not in a
+   *  piece tab. */
+  const totals = $derived(
+    name === null || piece !== null ? null : thingTotals(ledger, name),
+  );
+  /** The row of the thing itself in the tree. */
+  const ownRow = $derived(
+    name === null
+      ? null
+      : firstNode(tree, (n) => n.thing === name && n.inside === null),
+  );
+  /** In a piece tab: the copies of the thing in the craft, and a worse copy. */
+  const inCraft = $derived(
+    piece === null || name === null ? null : copiesOf(piece.piece, name),
+  );
+  const worse = $derived(
+    piece === null || ownRow === null
+      ? null
+      : worseOf(piece.piece, piece.craft, ownRow),
+  );
+  /** The name of a thing on the screen: the label of its row (the written name in a piece
+   *  tab), else its key with no prefix. */
+  const labelOf = (thing: string) =>
+    firstNode(tree, (n) => n.thing === thing && n.inside === null)?.label ??
+    displayName(thing);
   const thingJobs = $derived(
     name === null ? [] : jobs.filter((job) => job.things.includes(name)),
   );
@@ -173,18 +220,42 @@
         {totals}
         {onrow}
         {ontext}
+        {inCraft}
+        {worse}
+        oncopy={(thing) => piece?.oncopy(thing)}
       />
     {:else if gate !== null}
       <CheckRows
         rows={rowsOfGate(craft, gate)}
         label={(check) =>
-          check.thing === null ? check.name : displayName(check.thing)}
+          check.thing === null ? check.name : labelOf(check.thing)}
         {pickOf}
       />
     {:else if group === GROUP.mass}
-      <PanelMass {tree} {scene} {groupState} {onrow} />
+      <PanelMass
+        {ledger}
+        {groupState}
+        {onrow}
+        ontotals={piece === null ? null : piece.ontotals}
+      />
+    {:else if group === GROUP.placement && piece !== null}
+      <PanelPlacement
+        piece={piece.piece}
+        {groupState}
+        ontop={(file, line) => piece.ontop(file, line, null)}
+        oncopy={(thing) => piece.oncopy(thing)}
+      />
     {:else if group !== null}
-      <PanelTable {group} {inside} {tree} {craft} {scene} {onrow} />
+      <PanelTable
+        {group}
+        {inside}
+        {tree}
+        {craft}
+        {scene}
+        {onrow}
+        files={piece?.piece.files ?? null}
+        ontop={(file, line, value) => piece?.ontop(file, line, value)}
+      />
     {/if}
   </Card>
 </div>

@@ -16,6 +16,7 @@ import {
   metresText,
   hasPointMass,
   NO_NUMBER,
+  pieceLedger,
   POINT_MASS_NOTE,
   rowName,
   thingTotals,
@@ -248,4 +249,28 @@ test("the name of a row of the ledger for a screen reader says each number with 
   // with no scene the row has no number: the name says so
   const empty = ledgerOf(null, massRows(craft.tree));
   expect(rowName(empty.items[0])).toBe("body: no mass, no place, no frame");
+});
+
+test("the ledger of the piece aft: its point mass under its written name, with the numbers of the scene of the piece and no total", () => {
+  const aft = craft.pieces.find((p) => p.use === "aft")!;
+  const ledger = pieceLedger(scene.pieces.aft, massRows(aft.tree), aft.things);
+  expect(ledger.total).toBe(null);
+  expect(ledger.items).toEqual([
+    {
+      id: "piece/aft/mass/rudder_mass",
+      thing: "piece.aft.rudder_mass",
+      label: "rudder_mass",
+      kind: "point_mass",
+      mass_kg: 0.4,
+      at_m: scene.pieces.aft.point_masses[0].position_m,
+      frame: "rake",
+    },
+  ]);
+  // in the axes of the piece: not the place in body axes
+  const [, stbd] = ledgerOf(scene, massRows(craft.tree)).items;
+  expect(ledger.items[0].at_m).not.toEqual(stbd.at_m);
+  // with no scene: no number
+  expect(
+    pieceLedger(null, massRows(aft.tree), aft.things).items[0].mass_kg,
+  ).toBe(null);
 });

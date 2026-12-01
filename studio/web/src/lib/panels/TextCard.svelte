@@ -1,14 +1,17 @@
 <script lang="ts">
   // The text card at the right of the window (design 12 of the page redesign). It is in the
   // page only while it is open (`focus.open`): the page opens it with the switch of the
-  // ribbon, the key F8, `Show text`, or a fault. It has a tab for each file of the session and
-  // its read-only text (text/editor.ts). It shows the selection of its tab of the page: a
+  // ribbon, the key F8, `Show text`, or a fault. It has a tab for each file of its tab of the
+  // page (each file of the session in the craft tab; the files of the piece, the piece file
+  // first, in a piece tab) and its read-only text (text/editor.ts). It reads the craft in the
+  // form of its tab (the things of the piece in a piece tab). It shows the selection of its tab
+  // of the page: a
   // selection from the tree or the view opens the file of the first thing, scrolls its key to
   // the middle and marks it; a selection from the text marks it and does not scroll. The cursor in the
   // text selects the things of its key, or the group of a value with that value inside
-  // (text/places.ts, `targetAt`). A card that opens goes to the line of the selected thing, or
-  // of the fault that opened it. A fault that goes (the errors are fixed) takes its line mark
-  // with it.
+  // (text/places.ts, `targetAt`). A card that opens goes to the line of the selected thing, of
+  // the fault that opened it, or of a line that a link asked (`focus.line`). A fault that goes
+  // (the errors are fixed) takes its line mark with it.
   //
   // Workbench.svelte makes the card again for each tab of the page. The card keeps the
   // selection and the text state of the tab that it was made for (also while it goes, when the
@@ -25,16 +28,21 @@
   import { onMount, untrack } from "svelte";
   import Card from "#lib/blocks/Card.svelte";
   import Tabs from "#lib/blocks/Tabs.svelte";
-  import type { Session } from "#lib/link/session.svelte.ts";
+  import type { CraftMessage, SessionFile } from "#lib/link/protocol.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { TextFocus } from "#lib/state/text.svelte.ts";
   import type { TextEditor } from "#lib/text/editor.ts";
-  import { targetAt } from "#lib/text/places.ts";
+  import { offsetOf, targetAt } from "#lib/text/places.ts";
   import { marksOf, tabsOf } from "#lib/text/shown.ts";
   import { GAP, VIEW_LEAST } from "./shell.ts";
 
   type Props = {
-    session: Session;
+    /** The craft in the form of the tab, or null before a craft. */
+    craft: CraftMessage | null;
+    /** The files of the tab, in their order. */
+    files: readonly SessionFile[];
+    /** The first file of the tab (the top file, or the piece file). */
+    top: string | null;
     selection: Selection;
     focus: TextFocus;
     /** The right edge of the cards at the left and the gap after them, CSS pixels. */
@@ -43,7 +51,9 @@
     width?: number;
   };
   let {
-    session,
+    craft,
+    files,
+    top,
     selection: selectionOfTab,
     focus: focusOfTab,
     freeLeft,
@@ -67,16 +77,11 @@
   let editor: TextEditor | null = null;
   let ready = $state(false);
 
-  const tabs = $derived(tabsOf(session.files, session.top));
+  const tabs = $derived(tabsOf(files, top));
   const shown = $derived(
-    session.craft === null
+    craft === null
       ? { marks: [], missing: [] }
-      : marksOf(
-          selection.things,
-          session.craft.things,
-          session.craft.places,
-          session.files,
-        ),
+      : marksOf(selection.things, craft.things, craft.places, files),
   );
 
   // CodeMirror is a chunk of its own (about 340 kB): the page and its view do not wait for
@@ -98,9 +103,8 @@
 
   /** The person put the cursor at `offset` of the open file. */
   function cursor(offset: number) {
-    const craft = session.craft;
     const file = editor?.file;
-    const text = session.files.find((f) => f.path === file)?.text;
+    const text = files.find((f) => f.path === file)?.text;
     if (!craft || !file || text === undefined) return;
     selection.fromText(targetAt(file, offset, text, craft, craft.tree));
   }
@@ -115,20 +119,26 @@
   function show(go: boolean) {
     if (editor === null) return;
     const fault = focus.fault;
+    const asked = focus.line;
     const { marks } = shown;
-    if (go) open(fault?.file ?? marks[0]?.file ?? null);
+    if (go) open(fault?.file ?? asked?.file ?? marks[0]?.file ?? null);
     const active = focus.file;
     const here = marks.filter((m) => m.file === active);
     const error = fault !== null && fault.file === active ? fault.line : null;
     editor.mark({ things: here, error });
     if (go) {
+      const text = files.find((f) => f.path === active)?.text;
       const at = fault
         ? fault.file === active
           ? fault.offset
           : null
-        : marks[0]?.file === active
-          ? marks[0].from
-          : null;
+        : asked
+          ? asked.file === active && text !== undefined
+            ? offsetOf(text, asked.line, 1)
+            : null
+          : marks[0]?.file === active
+            ? marks[0].from
+            : null;
       if (at !== null) editor.scrollTo(at);
     }
     focus.shown =
@@ -140,12 +150,12 @@
   // The files of the session: a new text of a file replaces its state. The open file of the
   // tab opens; with none (or a file that went), the top file.
   $effect(() => {
-    const files = session.files;
+    const now = files;
     if (!ready) return;
     untrack(() => {
-      editor!.setFiles(files);
+      editor!.setFiles(now);
       const kept = focus.file;
-      if (kept !== null && files.some((f) => f.path === kept)) open(kept);
+      if (kept !== null && now.some((f) => f.path === kept)) open(kept);
       else open(tabs[0]?.id ?? null);
       show(false);
     });

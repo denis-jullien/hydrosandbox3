@@ -9,6 +9,7 @@ import type {
   Check,
   CraftMessage,
   Mark,
+  PieceValue,
   ReferenceMessage,
   SceneFrame,
   SceneMessage,
@@ -26,12 +27,16 @@ export type Fact = { name: string; text: string; full: string };
 
 /** A key of a thing as a row: the key as the server gives it (`flaps.port_half.servo`), its
  *  text in the file, the word of the chip of its origin (`typed`, `formula`, `file`,
- *  `default`, `computed`), and the result of a formula as text (null for another origin). */
+ *  `default`, `computed`), and the result of a formula as text (null for another origin). A
+ *  value of a piece (`PieceValue`) also has the file and the line that hold the value in effect
+ *  (`place`, `cat.yaml:12`) and the text of the piece that the file replaces; else null. */
 export type KeyRow = {
   key: string;
   text: string;
   origin: string | null;
   result: string | null;
+  place: string | null;
+  replaces: string | null;
 };
 
 /** A group of the keys of a thing: its id (the first steps of its keys, `from`,
@@ -164,7 +169,7 @@ function originWord(origin: string): string | null {
 
 /** The keys of a thing as rows: the origin as the word of its chip; a formula has its
  *  result. */
-export function keyRows(keys: readonly ThingKey[]): KeyRow[] {
+export function keyRows(keys: readonly (ThingKey | PieceValue)[]): KeyRow[] {
   return keys.map((k) => ({
     key: k.key,
     text: k.text ?? "",
@@ -173,6 +178,8 @@ export function keyRows(keys: readonly ThingKey[]): KeyRow[] {
       k.origin === "formula" && k.result !== null
         ? formatNumber(k.result)
         : null,
+    place: "line" in k ? `${k.file}:${k.line}` : null,
+    replaces: "replaces" in k ? k.replaces : null,
   }));
 }
 

@@ -17,6 +17,9 @@ export class TextFocus {
   asked = $state(0);
   /** The error that the card shows (a click on a group with an error), or null. */
   fault = $state.raw<Fault | null>(null);
+  /** A line that the card goes to (a key of the top file from a link of a piece tab), or
+   *  null. It has no mark. */
+  line = $state.raw<{ file: string; line: number } | null>(null);
   /** The mark that the card shows: the file and the line of the key of the first selected
    *  thing in the open file, or null. */
   shown = $state.raw<{ file: string; line: number } | null>(null);
@@ -31,6 +34,7 @@ export class TextFocus {
     this.open = true;
     this.small = false;
     this.fault = null;
+    this.line = null;
     this.asked += 1;
   }
 
@@ -39,12 +43,23 @@ export class TextFocus {
     this.open = true;
     this.small = false;
     this.fault = fault;
+    this.line = null;
     this.asked += 1;
   }
 
-  /** The selection changed: the card shows the selection, not the fault. */
+  /** Go to the line `line` of `file`: the card opens, also when it is small. */
+  goToLine(file: string, line: number): void {
+    this.open = true;
+    this.small = false;
+    this.fault = null;
+    this.line = { file, line };
+    this.asked += 1;
+  }
+
+  /** The selection changed: the card shows the selection, not the fault or the line. */
   clearFault(): void {
     this.fault = null;
+    this.line = null;
   }
 
   /** Close the card: it leaves the page and shows no mark. The open file and the places go:
@@ -52,6 +67,7 @@ export class TextFocus {
   close(): void {
     this.open = false;
     this.fault = null;
+    this.line = null;
     this.shown = null;
     this.file = null;
     this.places.clear();

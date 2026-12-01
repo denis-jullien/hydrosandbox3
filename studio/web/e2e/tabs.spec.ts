@@ -1,0 +1,370 @@
+// The tabs of the page (design 6 of the piece tabs) on the recorded session of the catamaran
+// with the point masses (cat_mass, pieces `front_strut` and `aft`), replayed on a routed
+// websocket: the tab strip in the header, the ways to open a tab (`Open in tab`, a double
+// click on a piece row, the button `+`, Quick find), what a piece tab shows (the tree `PIECE
+// aft`, the card with `In the craft`, the text card with the files of the piece, the crumb and
+// the foot line), `Show in craft`, the state of each tab on the real page, a reload, the close
+// button; one tab for a craft with no stored tab and for a craft with no piece; the header at
+// 1280 px with three tabs.
+import { expect, test, type Page } from "@playwright/test";
+import type { CraftMessage } from "../src/lib/link/protocol.ts";
+import { recorded, type Recorded } from "../src/lib/testing/record.ts";
+import { replay } from "./replay.ts";
+
+type Point = { x: number; y: number };
+
+/** Open the page on `record` (cat_mass by default), replay all of it, wait for the parts. The
+ *  result sends the whole record again after a reload. */
+async function opened(page: Page, record: Recorded[] = recorded("cat_mass")) {
+  const { open, send, end, sent } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForTimeout(300);
+  /** Reload the page and replay the record on the new socket. */
+  return async function reload() {
+    const opens = sent.filter((m) => m.type === "open").length;
+    await page.reload();
+    await expect
+      .poll(() => sent.filter((m) => m.type === "open").length)
+      .toBe(opens + 1);
+    send(0, end);
+    await page.waitForFunction(
+      () => (window as any).__studio?.drawnParts === 7,
+    );
+  };
+}
+
+const header = (page: Page) => page.locator('[data-area="header"]');
+const strip = (page: Page) =>
+  header(page).getByRole("tablist", { name: "Tabs of the page" });
+const tabs = (page: Page) => strip(page).getByRole("tab");
+const tab = (page: Page, name: string) =>
+  strip(page).getByRole("tab", { name, exact: true });
+const tree = (page: Page) => page.locator('[data-panel="tree"]');
+const row = (page: Page, name: string) =>
+  tree(page).getByRole("treeitem", { name, exact: true });
+const ribbon = (page: Page) => page.locator('[data-area="ribbon"]');
+const tool = (page: Page, name: string) =>
+  ribbon(page).getByRole("button", { name, exact: true });
+const panel = (page: Page) => page.locator('[data-panel="selection"]');
+const title = (page: Page) => panel(page).locator("[data-card-title]");
+/** The links of the group `In the craft` (its head is a button too). */
+const inCraft = (page: Page) =>
+  panel(page).locator('[data-group="in-craft"] li');
+const plus = (page: Page) =>
+  header(page).getByRole("button", { name: "Open a piece in a tab" });
+const pieceList = (page: Page) => page.locator('[data-panel="open-piece"]');
+const crumb = (page: Page) =>
+  header(page)
+    .getByRole("navigation", { name: "Path of the selection" })
+    .locator("[data-crumb]");
+const foot = (page: Page) => page.locator('[data-area="foot"]');
+const textTabs = (page: Page) =>
+  page.locator('[data-panel="text"]').getByRole("tab");
+const selectionOf = (page: Page) =>
+  page.evaluate(() => (window as any).__studio.selection);
+const projectOf = (page: Page, thing: string): Promise<Point> =>
+  page.evaluate((t) => (window as any).__studio.project(t), thing);
+
+/** Select the port rudder in the tree of the craft tab (its piece is closed at the open). */
+async function pickRudder(page: Page) {
+  await row(page, "aft").click();
+  await row(page, "rudder_port").click();
+  await expect(title(page)).toHaveText("rudder_port");
+}
+
+test("Open in tab: the tab of the piece with its thing under its written name; In the craft, Show in craft and the + go both ways", async ({
+  page,
+}) => {
+  await opened(page);
+  // one tab at the start: the craft, with no close button
+  await expect(tabs(page)).toHaveText(["cat_mass"]);
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  await expect(
+    header(page).getByRole("button", { name: /^Close/ }),
+  ).toHaveCount(0);
+  await pickRudder(page);
+  await tool(page, "Open in tab").click();
+  await expect(tabs(page)).toHaveText(["cat_mass", "aft"]);
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "false");
+  // the tree of the piece, its thing selected under its written name
+  await expect(row(page, "PIECE aft")).toBeVisible();
+  await expect(
+    tree(page).locator('[role="treeitem"][aria-selected="true"]'),
+  ).toHaveText("rudder");
+  await expect(title(page)).toHaveText("rudder");
+  expect(await selectionOf(page)).toMatchObject({
+    things: ["piece.aft.rudder"],
+  });
+  await expect(crumb(page)).toHaveText(["Piece", "Parts", "rudder"]);
+  await expect(foot(page)).toContainText("piece aft, as written");
+  // no Isolate in a piece tab; Show in craft is there
+  await expect(tool(page, "Isolate")).toHaveCount(0);
+  await expect(tool(page, "Open in tab")).toHaveCount(0);
+  await expect(tool(page, "Show in craft")).toBeVisible();
+  // In the craft: the final name of each copy, a link to the craft tab
+  await expect(inCraft(page).getByRole("button")).toHaveText([
+    "rudder_stbd",
+    "rudder_port",
+  ]);
+  await inCraft(page).getByRole("button", { name: "rudder_port" }).click();
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  expect(await selectionOf(page)).toMatchObject({ things: ["rudder_port"] });
+  await expect(title(page)).toHaveText("rudder_port");
+  // back to the tab: its selection stayed; Show in craft selects the copy as written
+  await tab(page, "aft").click();
+  await expect(title(page)).toHaveText("rudder");
+  await tool(page, "Show in craft").click();
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  expect(await selectionOf(page)).toMatchObject({ things: ["rudder_stbd"] });
+  // the +: each piece of the craft in the order of `use`; a choice goes to its tab
+  await plus(page).click();
+  await expect(pieceList(page).getByRole("button")).toHaveText([
+    "front_strut",
+    "aft",
+  ]);
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
+  await expect(tabs(page)).toHaveText(["cat_mass", "aft"]);
+  // the text card of the tab: the files of the piece only, the piece file first
+  await tool(page, "Text").click();
+  await expect(textTabs(page)).toHaveText([
+    "aft_mass.yaml",
+    "aft.yaml",
+    "rudder.stations.csv",
+    "elevator.stations.csv",
+  ]);
+});
+
+test("a piece tab: the card Placement and a link to a line of the top file, the values of the piece, and Mass with no totals", async ({
+  page,
+}) => {
+  await opened(page);
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  // Placement: the keys of the use entry, each with the file and the line that hold it
+  await row(page, "Placement").click();
+  await expect(title(page)).toHaveText("Placement");
+  const use = panel(page).locator('[data-group="use"]');
+  await expect(use.locator("[data-key]")).toHaveCount(4);
+  await expect(use.locator('[data-key="at_m"]')).toContainText(
+    "[x_rudder_m, y_rudder_m, z_rudder_m]",
+  );
+  await expect(use.locator('[data-key="file"]').getByRole("button")).toHaveText(
+    "cat_mass.yaml:12",
+  );
+  await expect(panel(page).locator("[data-offset]")).toContainText(
+    "-0.765, 0.381541, 0.069",
+  );
+  // the final names of each thing in each copy, as links
+  await expect(
+    panel(page).locator('[data-group="in-craft"] li').first(),
+  ).toContainText("elevator_stbd");
+  // a line of the top file: the craft tab, its text card at the line, the piece row
+  await use.locator('[data-key="at_m"]').getByRole("button").click();
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.locator('[data-panel="text"] [role="tab"][aria-selected="true"]'),
+  ).toHaveText("cat.yaml");
+  // the line of the key is in sight in the text card
+  await expect(
+    page
+      .locator('[data-panel="text"] .cm-content')
+      .getByText("at_m: [x_rudder_m, y_rudder_m, z_rudder_m]"),
+  ).toBeInViewport();
+  await expect(
+    tree(page).locator('[role="treeitem"][aria-selected="true"]'),
+  ).toHaveText("aft");
+  await expect(tool(page, "Open in tab")).toBeVisible();
+  // Mass of the piece: its point mass in the axes of the piece, no totals, a link to them
+  await tab(page, "aft").click();
+  await row(page, "Mass").click();
+  const ledger = panel(page).locator('[data-row="rudder_mass"]');
+  await expect(ledger).toContainText("0.400 kg");
+  await expect(ledger).toContainText("rake");
+  await expect(
+    panel(page).getByRole("heading", { name: /Totals of the craft/ }),
+  ).toHaveCount(0);
+  await panel(page)
+    .getByRole("button", {
+      name: "The totals of the craft are in the craft tab.",
+    })
+    .click();
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  expect(await selectionOf(page)).toMatchObject({ things: [] });
+  await expect(title(page)).toHaveText("Mass");
+  // the values of front_strut: the value in effect and its file; a value of the top file is a
+  // link to the craft tab
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "front_strut" }).click();
+  await row(page, "Values").click();
+  const value = panel(page).locator('[data-key="z_foil_m"]');
+  await expect(value).toContainText("cat.yaml:12");
+  await value.getByRole("button").click();
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  await expect(title(page)).toHaveText("z_foil_m");
+  await expect(
+    page.locator('[data-panel="text"] [role="tab"][aria-selected="true"]'),
+  ).toHaveText("cat.yaml");
+});
+
+test("each tab keeps its selection, its layers and its tree filter on the real page; a pick in the view of each tab; a reload keeps the tabs; the close button closes", async ({
+  page,
+}) => {
+  const reload = await opened(page);
+  // the craft tab: a part picked in the view
+  const foil = await projectOf(page, "front_foil");
+  expect(
+    await page.evaluate(
+      ({ x, y }) => (window as any).__studio.pickAt(x, y),
+      foil,
+    ),
+  ).toEqual({ kind: "part", name: "front_foil" });
+  await page.mouse.click(foil.x, foil.y);
+  expect(await selectionOf(page)).toEqual({
+    things: ["front_foil"],
+    from: "view",
+  });
+  // a double click on a piece row opens its tab
+  await row(page, "aft").dblclick();
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+  // a pick in the view of the piece tab: a part of the piece gives its written thing; a part
+  // that is not of the piece selects nothing
+  const rudder = await projectOf(page, "rudder_stbd");
+  await page.mouse.click(rudder.x, rudder.y);
+  expect(await selectionOf(page)).toEqual({
+    things: ["piece.aft.rudder"],
+    from: "view",
+  });
+  const other = await projectOf(page, "front_foil");
+  await page.mouse.click(other.x, other.y);
+  expect(await selectionOf(page)).toEqual({
+    things: ["piece.aft.rudder"],
+    from: "view",
+  });
+  // a layer switch and a tree filter in the piece tab
+  await page.evaluate(() =>
+    (window as any).__studio.layers.set("lattice", true),
+  );
+  await tree(page).getByLabel("Filter the tree").fill("rud");
+  // the craft tab has its own
+  await tab(page, "cat_mass").click();
+  expect(await selectionOf(page)).toEqual({
+    things: ["front_foil"],
+    from: "view",
+  });
+  expect(
+    await page.evaluate(() =>
+      (window as any).__studio.layers.visibleOf("lattice", "front_foil"),
+    ),
+  ).toBe(false);
+  await expect(tree(page).getByLabel("Filter the tree")).toHaveValue("");
+  await expect(row(page, "CRAFT")).toBeVisible();
+  // and the piece tab kept its own
+  await tab(page, "aft").click();
+  expect(await selectionOf(page)).toMatchObject({
+    things: ["piece.aft.rudder"],
+  });
+  expect(
+    await page.evaluate(() =>
+      (window as any).__studio.layers.visibleOf("lattice", "rudder_stbd"),
+    ),
+  ).toBe(true);
+  await expect(tree(page).getByLabel("Filter the tree")).toHaveValue("rud");
+  // a reload keeps the two tabs and the active one (not the selection)
+  await reload();
+  await expect(tabs(page)).toHaveText(["cat_mass", "aft"]);
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
+  await expect(row(page, "PIECE aft")).toBeVisible();
+  // the close button closes the tab: the craft tab is active again
+  await header(page).getByRole("button", { name: "Close the tab aft" }).click();
+  await expect(tabs(page)).toHaveText(["cat_mass"]);
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+});
+
+test("Quick find opens the tab of a piece; the arrow keys move between the tabs and Delete closes a piece tab", async ({
+  page,
+}) => {
+  await opened(page);
+  await header(page).getByRole("button", { name: "Quick find" }).click();
+  await page.keyboard.type("front_strut in a tab");
+  await page.keyboard.press("Enter");
+  await expect(tab(page, "front_strut")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(row(page, "PIECE front_strut")).toBeVisible();
+  // the keys of a tablist: one tab in the tab order, the arrows move and choose
+  await expect(strip(page).locator('[role="tab"][tabindex="0"]')).toHaveCount(
+    1,
+  );
+  await tab(page, "front_strut").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "cat_mass")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tab(page, "front_strut")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Delete");
+  await expect(tabs(page)).toHaveText(["cat_mass"]);
+});
+
+test("the record cat with no stored tab has one tab; a craft with no piece has no Open in tab and no +", async ({
+  page,
+}) => {
+  await opened(page, recorded("cat"));
+  await expect(tabs(page)).toHaveText(["cat"]);
+  await expect(plus(page)).toBeVisible();
+});
+
+test("a craft whose message has no piece: one tab, no + and no Open in tab for a part that the craft names from a piece (Review Focus 1)", async ({
+  page,
+}) => {
+  const record = recorded("cat").map(({ message, frames }) =>
+    message.type === "craft"
+      ? { message: { ...(message as CraftMessage), pieces: [] }, frames }
+      : { message, frames },
+  );
+  await opened(page, record);
+  await expect(tabs(page)).toHaveText(["cat"]);
+  await expect(plus(page)).toHaveCount(0);
+  await pickRudder(page);
+  await expect(tool(page, "Show text")).toBeVisible();
+  await expect(tool(page, "Open in tab")).toHaveCount(0);
+  await row(page, "aft").dblclick();
+  await expect(tabs(page)).toHaveText(["cat"]);
+});
+
+test("at 1280 x 800 with three tabs the header keeps Quick find and the state chip in the window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await opened(page);
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "front_strut" }).click();
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  await tab(page, "cat_mass").click();
+  await pickRudder(page);
+  await expect(tabs(page)).toHaveText(["cat_mass", "front_strut", "aft"]);
+  await expect(crumb(page)).toHaveCount(4);
+  const inWindow = async (selector: string) => {
+    const box = (await header(page).locator(selector).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  };
+  await inWindow("[data-state-chip]");
+  await inWindow('button[aria-label="Quick find"]');
+  // each tab shows whole: the strip does not scroll at this width
+  const scroll = await strip(page).evaluate((list) => {
+    const box = list.parentElement!;
+    return box.scrollWidth - box.clientWidth;
+  });
+  expect(scroll).toBe(0);
+});

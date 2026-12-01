@@ -1,28 +1,30 @@
 <script lang="ts">
   // The header of the page (design 6 of the page redesign): one line, a solid bar at the top.
-  // The name of the craft; the crumb, which is the path of the selection in the tree (each
+  // The tabs of the page (TabStrip.svelte, a snippet of the shell: the first tab has the name
+  // of the craft; design 6.1 of the piece tabs); the crumb, which is the path of the selection
+  // in the tree of the active tab (each
   // step that can be selected is a link; each step has a hover text with its whole label; in
   // a header with no room the steps before the last take the ellipsis first, so that the
   // selected step stays readable); the lines of a state that a person must see (no
   // link, an old picture, a craft that waits for its cut), in the fault colour with a sign; the
   // state chip (StateChip.svelte) and Quick find, which the shell gives as snippets. In a
-  // narrow header a long line takes the ellipsis (its hover text has the whole line); the
-  // chip and Quick find stay whole. The header stays when F9 hides the cards.
+  // narrow header the crumb gets shorter before a tab is cut, and a long line takes the
+  // ellipsis (its hover text has the whole line); the chip and Quick find stay whole. The
+  // header stays when F9 hides the cards.
   import type { Snippet } from "svelte";
   import type { BandLine } from "#lib/link/session.svelte.ts";
 
   type Props = {
-    /** The name of the craft. */
-    title: string;
     /** The path of the selection: the section first, the selected row last. A step with the
      *  id "" cannot be selected (a section, a piece): it is not a link. */
     crumb: { id: string; label: string }[];
     oncrumb: (id: string) => void;
     lines: BandLine[];
+    strip: Snippet;
     chip?: Snippet;
     find?: Snippet;
   };
-  let { title, crumb, oncrumb, lines, chip, find }: Props = $props();
+  let { crumb, oncrumb, lines, strip, chip, find }: Props = $props();
 
   /** A step with a label of at most this count of characters is never cut (`Craft`,
    *  `Parts`): to cut it gives no room worth its loss. */
@@ -30,9 +32,9 @@
 </script>
 
 <header class="header-bar" data-area="header" data-covers>
-  <h1 class="craft-name" class:craft-alone={crumb.length === 0} {title}>
-    {title}
-  </h1>
+  <div class="tabs-place" class:tabs-alone={crumb.length === 0}>
+    {@render strip()}
+  </div>
   {#if crumb.length > 0}
     <nav class="crumb" aria-label="Path of the selection">
       <ol>
@@ -95,22 +97,21 @@
   }
   /* the last item at the left takes the free room: the lines, the chip and Quick find are at
      the right (an auto margin costs no gap, as an empty item does) */
-  .craft-name.craft-alone,
+  .tabs-place.tabs-alone,
   .crumb {
     margin-right: auto;
   }
-  .craft-name {
-    flex: none;
-    max-width: 30%;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: var(--font-size-title);
-    line-height: 22px;
-    font-weight: 600;
+  /* the tabs give their width after the crumb: a tab is cut (the strip scrolls) only when the
+     crumb has no more to give */
+  .tabs-place {
+    flex: 0 1 auto;
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    align-items: flex-end;
   }
   .crumb {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     min-width: 0;
   }
   ol {

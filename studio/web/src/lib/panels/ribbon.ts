@@ -202,14 +202,26 @@ function isIsolated(things: readonly string[], layers: Layers): boolean {
   return things.every((thing) => isolated.includes(thing));
 }
 
+/** What the tab gives the ribbon: `inPiece`, true in a piece tab (`Show in craft`, no
+ *  `Isolate`); `open`, in the craft tab the `use` of the piece that the selection can open
+ *  in a tab (tabs.ts `pieceOf`), else null. */
+export type TabTools = { inPiece: boolean; open: string | null };
+
+/** The craft tab with a selection that opens no tab. */
+export const CRAFT_TOOLS: TabTools = { inPiece: false, open: null };
+
 /**
- * The tools of the selection, in their order (design 9). A thing: Show text; Isolate when each
+ * The tools of the selection, in their order (design 9; design 9 of the piece tabs). A thing:
+ * Show text; in a piece tab, Show in craft (it selects the copy as written in the craft tab);
+ * in the craft tab, Isolate when each
  * selected thing is a part with a loft or a reference that was read (a mass item, a radar, a
  * propeller and a shaft have no loft: Isolate hides parts); Fit when the view draws something
  * of the selection. One part with a loft: the switches of its own layers too (the
  * lattice only when its arrays have one, the hinge lines only when it has flaps: else the
  * switch draws nothing), then `As all` when the part has layer values of its own. A group or a
- * gate: Fit when the view draws something of its rows. Nothing selected, or no craft: no tool.
+ * gate: Fit when the view draws something of its rows. In the craft tab, `Open in tab` after
+ * Fit when the selection (a thing, or a piece row with nothing selected) is of a piece of the
+ * craft (`tab.open`). Nothing selected, or no craft: no tool.
  */
 export function toolsOf(
   selection: Selected,
@@ -217,6 +229,7 @@ export function toolsOf(
   scene: SceneMessage | null,
   layers: Layers,
   drawn: Drawn,
+  tab: TabTools = CRAFT_TOOLS,
 ): ToolSpec[] {
   if (craft === null) return [];
   const { things } = selection;
@@ -233,8 +246,18 @@ export function toolsOf(
       pressed: null,
       title: key === null ? "Show text" : `Show text (${key})`,
     });
+    if (tab.inPiece)
+      tools.push({
+        id: "show_in_craft",
+        label: "Show in craft",
+        icon: "show_in_craft",
+        group: "Thing",
+        pressed: null,
+        title: "Show in craft: select the copy as written in the craft tab",
+      });
     const shown = shownFor(selection, scene, layers, drawn);
-    const isolable = things.every((thing) => hasLoft(thing, shown, true));
+    const isolable =
+      !tab.inPiece && things.every((thing) => hasLoft(thing, shown, true));
     if (isolable) {
       const pressed = isIsolated(things, layers);
       tools.push({
@@ -262,6 +285,15 @@ export function toolsOf(
           : `Fit: show all of ${name}`,
     });
   }
+  if (!tab.inPiece && tab.open !== null)
+    tools.push({
+      id: "open_in_tab",
+      label: "Open in tab",
+      icon: "open_tab",
+      group: "Thing",
+      pressed: null,
+      title: `Open in tab: work on the piece ${tab.open} alone`,
+    });
   const part = partOf(things, scene);
   if (part !== null) {
     for (const { layer, label, icon, words } of LAYER_TOOLS) {
@@ -290,12 +322,16 @@ export function toolsOf(
   return tools;
 }
 
-/** The functions of the page that the tools run. `things`: the selected things now. */
+/** The functions of the page that the tools run. `things`: the selected things now.
+ *  `openInTab`: open the tab of the piece of the selection; `showInCraft`: go to the craft
+ *  tab with the copy as written selected. */
 export type ToolRun = {
   layers: Layers;
   things: () => readonly string[];
   showText: () => void;
   fit: () => void;
+  openInTab: () => void;
+  showInCraft: () => void;
 };
 
 /**
@@ -310,6 +346,8 @@ export function actionsOf(
   const part = () => run.things()[0];
   return {
     show_text: () => run.showText(),
+    show_in_craft: () => run.showInCraft(),
+    open_in_tab: () => run.openInTab(),
     isolate: (tool) =>
       tool.pressed ? layers.showAll() : layers.isolate(run.things()),
     fit: () => run.fit(),

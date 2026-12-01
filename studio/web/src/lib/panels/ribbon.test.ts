@@ -18,6 +18,7 @@ import { minipocScene, recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
 import {
   actionsOf,
+  CRAFT_TOOLS,
   drawnOf,
   fitTargets,
   kindWord,
@@ -402,6 +403,8 @@ test("As all shows when the part has layers of its own, after the switches", () 
     things: () => ["rudder_port"],
     showText: () => {},
     fit: () => {},
+    openInTab: () => {},
+    showInCraft: () => {},
   });
   actions.as_all(tools.at(-1)!);
   expect(layers.ofPart("rudder_port")).toEqual({});
@@ -417,6 +420,8 @@ test("the actions of the switches: a layer of the part, isolate and show all", (
     things: () => ["rudder_port"],
     showText: () => {},
     fit: () => {},
+    openInTab: () => {},
+    showInCraft: () => {},
   });
   const tool = (id: string) =>
     toolsFor(things("rudder_port"), layers).find((t) => t.id === id)!;
@@ -482,6 +487,8 @@ test("each tool that the ribbon can show has an action", () => {
     things: () => [],
     showText: () => {},
     fit: () => {},
+    openInTab: () => {},
+    showInCraft: () => {},
   });
   const session = played();
   const cat = {
@@ -510,14 +517,20 @@ test("each tool that the ribbon can show has an action", () => {
           own.isolate(selected.things);
           for (const thing of selected.things) own.set("hinges", true, thing);
           for (const layers of [new Layers(), own])
-            for (const tool of toolsOf(
-              selected,
-              record,
-              shownScene,
-              layers,
-              drawn,
-            ))
-              ids.add(tool.id);
+            for (const tab of [
+              CRAFT_TOOLS,
+              { inPiece: false, open: "aft" },
+              { inPiece: true, open: null },
+            ])
+              for (const tool of toolsOf(
+                selected,
+                record,
+                shownScene,
+                layers,
+                drawn,
+                tab,
+              ))
+                ids.add(tool.id);
         }
         walk(node.children);
       }
@@ -532,11 +545,52 @@ test("each tool that the ribbon can show has an action", () => {
       "isolate",
       "lattice",
       "loft",
+      "open_in_tab",
       "outlines",
+      "show_in_craft",
       "show_text",
     ].sort(),
   );
   for (const id of ids) expect(actions[id], id).toBeTypeOf("function");
+});
+
+test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or a piece row of a piece; Show in craft and no Isolate in a piece tab", () => {
+  const open = { inPiece: false, open: "aft" };
+  expect(shown(toolsFor(things("rudder_port")))).not.toContain(
+    "Thing: open_in_tab",
+  );
+  const withOpen = shown(
+    toolsOf(things("rudder_port"), craft, scene, new Layers(), DRAWN, open),
+  );
+  expect(withOpen.slice(0, 4)).toEqual([
+    "Thing: show_text",
+    "Thing: isolate [false]",
+    "Thing: fit",
+    "Thing: open_in_tab",
+  ]);
+  // a piece row with nothing selected: the one tool
+  expect(
+    shown(toolsOf(NOTHING, craft, scene, new Layers(), DRAWN, open)),
+  ).toEqual(["Thing: open_in_tab"]);
+  // a piece tab: Show in craft after Show text, no Isolate, no Open in tab
+  const inPiece = { inPiece: true, open: "aft" };
+  const tools = toolsOf(
+    things("rudder_port"),
+    craft,
+    scene,
+    new Layers(),
+    DRAWN,
+    inPiece,
+  );
+  expect(shown(tools).slice(0, 3)).toEqual([
+    "Thing: show_text",
+    "Thing: show_in_craft",
+    "Thing: fit",
+  ]);
+  expect(shown(tools).join()).not.toMatch(/isolate|open_in_tab/);
+  expect(
+    shown(toolsOf(NOTHING, craft, scene, new Layers(), DRAWN, inPiece)),
+  ).toEqual([]);
 });
 
 test("each tool id is one time in the list", () => {

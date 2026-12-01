@@ -70,3 +70,26 @@ test("a closed card shows no mark and no fault; it opens again at the next ask",
   focus.goToSelected();
   expect(focus.open).toBe(true);
 });
+
+test("a line of the top file opens the card there with no fault; a fault, Show text, a new selection and a close take the line away", () => {
+  const focus = new TextFocus();
+  focus.small = true;
+  focus.goToLine("cat.yaml", 41);
+  expect(focus.open).toBe(true);
+  expect(focus.small).toBe(false);
+  expect(focus.line).toEqual({ file: "cat.yaml", line: 41 });
+  expect(focus.fault).toBe(null);
+  expect(focus.asked).toBe(1);
+  focus.showFault(fault);
+  expect(focus.line).toBe(null);
+  focus.goToLine("cat.yaml", 41);
+  expect(focus.fault).toBe(null);
+  focus.goToSelected();
+  expect(focus.line).toBe(null);
+  focus.goToLine("cat.yaml", 41);
+  focus.clearFault();
+  expect(focus.line).toBe(null);
+  focus.goToLine("cat.yaml", 41);
+  focus.close();
+  expect(focus.line).toBe(null);
+});

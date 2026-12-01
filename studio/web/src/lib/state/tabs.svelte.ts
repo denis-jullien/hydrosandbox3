@@ -50,6 +50,10 @@ export class TabState {
   /** The row of the last click in the tree: a thing can have more than one row (a foil and its
    *  flaps). */
   clicked = $state<string | null>(null);
+  /** The count of the acts of the selection (`Selection.acts`) at the last click in the tree: a
+   *  piece row is the row of the selection while the selection is empty and has no act after
+   *  the click (a piece row selects nothing). */
+  clickedActs = $state(0);
   /** The text card: open or not, the open file and the place of each file. */
   readonly text = new TextFocus();
   /** The camera when the tab was left; null before its first view. Nothing draws it. */
@@ -187,14 +191,26 @@ export class Tabs {
   }
 
   /** A new craft (null: none yet): close the tabs whose piece went (`keepPieces`), and in each
-   *  tab keep what the craft still has (`TabState.take`). The result: the `use` names of the
-   *  tabs that closed. */
+   *  tab keep what the craft still has (`TabState.take`). Only a craft whose text has no error
+   *  closes a tab: a text with an error can have no piece (a YAML error in the top file), and
+   *  the tab of a piece that it has not keeps its state until the text is good again. The
+   *  result: the `use` names of the tabs that closed; they are also in `gone`. */
   take(craft: CraftMessage | null): string[] {
     this.#craft = craft;
-    const gone =
-      craft === null ? [] : this.keepPieces(craft.pieces.map((p) => p.use));
+    const good = craft !== null && craft.errors.length === 0;
+    const gone = good ? this.keepPieces(craft.pieces.map((p) => p.use)) : [];
+    if (gone.length > 0) this.gone = gone;
     for (const tab of this.#list) this.#takeCraft(tab);
     return gone;
+  }
+
+  /** The `use` names of the tabs that the last craft closed because their piece went: the foot
+   *  line says it one time. Empty after `forgetGone`. */
+  gone = $state.raw<readonly string[]>([]);
+
+  /** The person acted: the foot line no longer says which tabs closed. */
+  forgetGone(): void {
+    if (this.gone.length > 0) this.gone = [];
   }
 
   /** Keep the list of the open tabs under `key` (`studio.tabs.<folder>/<top>`), and show the
@@ -232,8 +248,11 @@ export class Tabs {
 
   #takeCraft(tab: TabState): void {
     const craft = this.#craft;
-    if (craft === null) tab.take(null, false);
-    else tab.take(sourceOf(tab, craft), craft.vessel !== null);
+    if (craft === null) return tab.take(null, false);
+    const source = sourceOf(tab, craft);
+    // the piece is not in this text (it has an error): the tab keeps its state for it
+    if (source === null && tab.use !== null) return;
+    tab.take(source, craft.vessel !== null);
   }
 
   /** Take `tabs` out; when the active tab is one of them, the craft tab is entered. */

@@ -57,10 +57,12 @@ test("Tab from the header reaches each tool of the ribbon in its order with a vi
   await expect(
     ribbon(page).getByRole("group", { name: "Display" }),
   ).toBeVisible();
+  // `Open in tab`: the part is of the piece aft (design 9 of the piece tabs)
   const order = [
     "Show text",
     "Isolate",
     "Fit",
+    "Open in tab",
     "Loft",
     "Lattice",
     "Outlines",
@@ -176,8 +178,13 @@ test("the button Quick find opens the list with the tools first; Enter on a tool
   // group rows
   const options = list.getByRole("option");
   await expect(options.first()).toHaveText(/^Show text\s*tool\s*$/);
-  await expect(options.nth(6)).toHaveText(/^Text\s*tool, F8\s*$/);
-  await expect(options.nth(17)).toHaveText(/^References/);
+  // the tools of the ribbon have `Open in tab` (the part is of a piece), and the hits that
+  // open the tab of each piece come after the tools (design 6.1 of the piece tabs)
+  await expect(options.nth(7)).toHaveText(/^Text\s*tool, F8\s*$/);
+  await expect(options.nth(18)).toHaveText(
+    /^Open front_strut in a tab\s*tab\s*$/,
+  );
+  await expect(options.nth(20)).toHaveText(/^References/);
   await page.keyboard.type("isol");
   await expect(options).toHaveText([/^Isolate\s*tool\s*$/]);
   await page.keyboard.press("Enter");
@@ -356,9 +363,11 @@ test("a point mass: Show text and Fit, no Isolate", async ({ page }) => {
   await tree(page)
     .getByRole("treeitem", { name: /^rudder_mass_stbd/ })
     .click();
+  // the point mass is of the piece aft: `Open in tab` (design 9 of the piece tabs)
   await expect(ribbon(page).getByRole("button")).toHaveText([
     "Show text",
     "Fit",
+    "Open in tab",
     "Text",
   ]);
 });

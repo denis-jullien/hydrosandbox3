@@ -11,6 +11,12 @@
   // the rows of `checks` of the thing. Each group can be made small; the card keeps that by
   // the kind of the thing. With a place inside (a flap), the group of that place is full and
   // comes into view.
+  //
+  // In a piece tab (design 6.2 of the piece tabs; `inCraft` is not null) the thing is the thing
+  // of the piece as its file writes it: the line of a worse copy (`The port copy: fault.`, with
+  // the copy as a link), its keys, the group `In the craft` with the final name of each copy as
+  // a link to the craft tab, and its checks (of the copy as written). `Computed` gives numbers
+  // in body axes: it is not in a piece tab (the numbers of a piece come with its view).
   import { untrack } from "svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
@@ -41,6 +47,7 @@
     type Fact,
     type Link,
   } from "./thing.ts";
+  import type { Copy, Worse } from "./tabs.ts";
 
   type Props = {
     /** The key of the thing in `craft.things`. */
@@ -68,6 +75,13 @@
     onrow: (id: string) => void;
     /** Open the text at the line of the thing. */
     ontext: () => void;
+    /** In a piece tab: the copies of the thing in the craft (the group `In the craft`);
+     *  null in the craft tab. */
+    inCraft?: Copy[] | null;
+    /** In a piece tab: the other copy when its mark is worse, or null. */
+    worse?: Worse | null;
+    /** Go to the craft tab and select the thing `thing` of the craft. */
+    oncopy?: (thing: string) => void;
   };
   let {
     name,
@@ -85,6 +99,9 @@
     totals,
     onrow,
     ontext,
+    inCraft = null,
+    worse = null,
+    oncopy = () => {},
   }: Props = $props();
 
   const place = $derived(placeOf(name, craft.things, craft.places));
@@ -128,7 +145,11 @@
 
   /** The facts that `Computed` shows: not those that a key row shows (ruling L5). */
   const computed = $derived(
-    typeof facts === "string" ? facts : newFacts(facts, thing.keys),
+    inCraft !== null
+      ? []
+      : typeof facts === "string"
+        ? facts
+        : newFacts(facts, thing.keys),
   );
 
   /** The small state of the group `id`, kept by the kind of the thing. */
@@ -153,6 +174,23 @@
   </p>
 {/if}
 
+{#if worse !== null}
+  <p class="copy-line" data-worse>
+    <span class="copy-note">{worse.words}</span>
+    {#if worse.thing !== null}
+      {@const copy = worse.thing}
+      <button
+        type="button"
+        class="place-link"
+        title="Select this copy in the craft tab"
+        onclick={() => oncopy(copy)}
+      >
+        {displayName(copy)}
+      </button>
+    {/if}
+  </p>
+{/if}
+
 {#each groups as group (group.id)}
   <PanelGroup
     id={group.id}
@@ -165,6 +203,30 @@
     <KeyRows rows={group.rows} label={(key) => shortKey(group, key)} />
   </PanelGroup>
 {/each}
+
+{#if inCraft !== null && inCraft.length > 0}
+  <PanelGroup
+    id="in-craft"
+    title="In the craft"
+    count={inCraft.length}
+    bind:small={() => isSmall("in-craft"), (on) => setSmall("in-craft", on)}
+  >
+    <ul class="drive-rows">
+      {#each inCraft as copy (copy.thing)}
+        <li>
+          <button
+            type="button"
+            class="drive-row"
+            title={`Select ${copy.name} in the craft tab`}
+            onclick={() => oncopy(copy.thing)}
+          >
+            <span class="drive-name">{copy.name}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </PanelGroup>
+{/if}
 
 {#if drives.length > 0}
   <PanelGroup

@@ -5,7 +5,9 @@
   //   mark and its note (`<good> of <count> good`); a row selects its gate;
   // - a group whose node has a thing (Values: the server gives `top.values`, or the values
   //   thing of a piece): the table of its keys (name, text, result); the row of the place
-  //   inside is marked; a row selects its value;
+  //   inside is marked; a row selects its value. In a piece tab a value has its file and
+  //   line and the text that it replaces; a value of a file that is not of the piece (the top
+  //   file) is a link to the craft tab (`ontop`);
   // - rows of places with no thing (Source files): name, and the file below it; a row selects
   //   its source;
   //   the source of the place inside has the things made from it, as links;
@@ -14,7 +16,9 @@
   import Mark from "#lib/blocks/Mark.svelte";
   import type {
     CraftMessage,
+    PieceValue,
     SceneMessage,
+    ThingKey,
     TreeNode,
   } from "#lib/link/protocol.ts";
   import KeyRows from "./KeyRows.svelte";
@@ -32,8 +36,22 @@
     scene: SceneMessage | null;
     /** Select the row `id` of the tree. */
     onrow: (id: string) => void;
+    /** The files of the tab (a piece tab), or null: each file of the session. */
+    files?: readonly string[] | null;
+    /** A value in a file that is not of the tab: go to the craft tab at `file`:`line`, with
+     *  the value `value`. */
+    ontop?: (file: string, line: number, value: string) => void;
   };
-  let { group, inside, tree, craft, scene, onrow }: Props = $props();
+  let {
+    group,
+    inside,
+    tree,
+    craft,
+    scene,
+    onrow,
+    files = null,
+    ontop = () => {},
+  }: Props = $props();
 
   const top = $derived(
     firstNode(tree, (n) => n.group === group && n.inside === null),
@@ -53,6 +71,18 @@
   /** The id of the row of the thing `thing` in the tree, or null. */
   const rowOf = (thing: string) =>
     firstNode(tree, (n) => n.thing === thing && n.inside === null)?.id ?? null;
+
+  /** A click on the value `key` of the table: in a file of the tab, select its row; else go
+   *  to the craft tab. */
+  function pickValue(key: string) {
+    // the values thing of a piece has `PieceValue` rows (protocol.ts)
+    const keys: readonly (ThingKey | PieceValue)[] = own?.keys ?? [];
+    const value = keys.find((k) => k.key === key);
+    if (files !== null && value !== undefined && "line" in value)
+      if (!files.includes(value.file))
+        return ontop(value.file, value.line, key);
+    pickPlace(key);
+  }
 
   /** Select the row of the place `place` of this group. */
   function pickPlace(place: string) {
@@ -86,7 +116,7 @@
     {/each}
   </ul>
 {:else if own !== null}
-  <KeyRows rows={keyRows(own.keys)} marked={inside} onpick={pickPlace} />
+  <KeyRows rows={keyRows(own.keys)} marked={inside} onpick={pickValue} />
 {:else if places.length > 0}
   <ul class="entry-rows place-table">
     {#each places as place (place.id)}

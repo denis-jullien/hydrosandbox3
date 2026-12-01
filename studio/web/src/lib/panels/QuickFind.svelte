@@ -1,9 +1,10 @@
 <script lang="ts">
   // Quick find (design 9 of the page redesign): a button in the header, and the list of the
   // block Command that it opens (the key Ctrl K opens it too). The list holds the rows of the
-  // tree and the tools of the ribbon of now whose label holds the typed words (find.ts). Enter
-  // runs the chosen hit: a row is selected as a click on it in the tree, a tool runs. Escape
-  // closes the list and changes nothing.
+  // tree of the active tab, the tools of the ribbon of now, and `Open <use> in a tab` for each
+  // piece, whose label holds the typed words (find.ts). Enter runs the chosen hit: a row is
+  // selected as a click on it in the tree, a tool runs, a tab opens. Escape closes the list and
+  // changes nothing.
   import Command from "#lib/blocks/Command.svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import { keyOf } from "#lib/keys.ts";
@@ -21,13 +22,25 @@
     onrow: (id: string) => void;
     /** Run the tool `id`. */
     ontool: (id: string) => void;
+    /** The `use` names of the pieces of the craft: each has a hit that opens its tab. */
+    pieces: readonly string[];
+    /** Open the tab of the piece `use` (or go to it). */
+    onopen: (use: string) => void;
   };
-  let { open = $bindable(false), tree, tools, onrow, ontool }: Props = $props();
+  let {
+    open = $bindable(false),
+    tree,
+    tools,
+    onrow,
+    ontool,
+    pieces,
+    onopen,
+  }: Props = $props();
 
   const key = keyOf("quick_find");
   let query = $state("");
 
-  const hits = $derived(hitsOf(tree ?? [], tools, query));
+  const hits = $derived(hitsOf(tree ?? [], tools, query, pieces));
   /** The id of an item says what it runs: a row and a tool can have the same id. */
   const items = $derived(
     hits.map((hit) => ({
@@ -40,7 +53,9 @@
   function run(item: string) {
     const cut = item.indexOf(":");
     const id = item.slice(cut + 1);
-    if (item.slice(0, cut) === "tool") ontool(id);
+    const run = item.slice(0, cut);
+    if (run === "tool") ontool(id);
+    else if (run === "open") onopen(id);
     else onrow(id);
   }
 </script>

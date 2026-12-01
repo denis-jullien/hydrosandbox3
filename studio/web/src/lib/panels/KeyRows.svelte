@@ -7,7 +7,8 @@
   // own below the key, and wraps there; a long key takes the ellipsis. The hover text of a row
   // is its whole key, its text, its result and its origin. A marked row (the value
   // of the selection) has the ground of the selection and comes into view. With `onpick`, a
-  // row is a button.
+  // row is a button. A value of a piece has a second line: the file and the line of the value
+  // in effect, and the text of the piece that it replaces.
   import { tick } from "svelte";
   import Chip from "#lib/blocks/Chip.svelte";
   import type { KeyRow } from "./thing.ts";
@@ -41,7 +42,9 @@
   const hoverOf = (row: KeyRow) =>
     `${row.key}: ${row.text}` +
     (row.result === null ? "" : ` = ${row.result}`) +
-    (row.origin === null ? "" : ` (${row.origin})`);
+    (row.origin === null ? "" : ` (${row.origin})`) +
+    (row.place === null ? "" : `, ${row.place}`) +
+    (row.replaces === null ? "" : `, replaces ${row.replaces}`);
 </script>
 
 {#snippet cells(row: KeyRow)}
@@ -55,6 +58,13 @@
           = {row.result}
         </span>{/if}
     </span>
+    {#if row.place !== null}
+      <span class="key-place" data-place>
+        {row.place}{#if row.replaces !== null}{" "}<span class="key-replaces">
+            replaces {row.replaces}
+          </span>{/if}
+      </span>
+    {/if}
   </span>
   <span class="key-origin">
     {#if row.origin !== null && row.origin !== PLAIN}<Chip
@@ -158,6 +168,11 @@
     min-width: 0;
     overflow-wrap: anywhere;
     text-align: end;
+    font-family: var(--font-numbers);
+  }
+  .key-place {
+    flex: 1 0 100%;
+    color: var(--panel-muted);
     font-family: var(--font-numbers);
   }
   .key-result {

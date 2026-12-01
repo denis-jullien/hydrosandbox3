@@ -225,6 +225,51 @@ test("a new craft keeps in each tab the selection and the isolation that it stil
   expect(strut.treeOpen.open.size).toBeGreaterThan(0);
 });
 
+test("a craft with an error of the text closes no tab and writes nothing; the next craft with no error closes the tab whose piece went, and says it one time", () => {
+  const tabs = new Tabs();
+  tabs.remember(KEY);
+  tabs.take(crafts[1]);
+  const aft = tabs.open("aft");
+  aft.selection.select(["piece.aft.rudder"], "tree");
+  const stored = localStorage.getItem(KEY);
+  // a YAML error in the top file: the message has no piece
+  const error = {
+    kind: "yaml",
+    message: "a test error",
+    file: "cat.yaml",
+    line: 3,
+    column: 1,
+    path: [],
+    group: null,
+  };
+  const broken: CraftMessage = { ...crafts[1], errors: [error], pieces: [] };
+  expect(tabs.take(broken)).toEqual([]);
+  expect(tabs.list.map((tab) => tab.id)).toEqual(["craft", "piece:aft"]);
+  expect(tabs.active).toBe(aft);
+  expect(aft.selection.things).toEqual(["piece.aft.rudder"]); // kept for its piece
+  expect(localStorage.getItem(KEY)).toBe(stored);
+  expect(tabs.gone).toEqual([]);
+  // the text is fixed: the piece is back, the tab stays
+  expect(tabs.take(crafts[1])).toEqual([]);
+  expect(aft.selection.things).toEqual(["piece.aft.rudder"]);
+  // a text with no error and no piece `aft`: the tab closes, the foot says it one time
+  const noAft: CraftMessage = {
+    ...crafts[1],
+    pieces: crafts[1].pieces.filter((p) => p.use !== "aft"),
+  };
+  expect(tabs.take(noAft)).toEqual(["aft"]);
+  expect(tabs.list.map((tab) => tab.id)).toEqual(["craft"]);
+  expect(tabs.gone).toEqual(["aft"]);
+  tabs.take(noAft); // a later craft does not say it again, nor drop it
+  expect(tabs.gone).toEqual(["aft"]);
+  tabs.forgetGone();
+  expect(tabs.gone).toEqual([]);
+  expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({
+    open: [],
+    active: "craft",
+  });
+});
+
 test("the list of open tabs and the active one come back with the same key; a stored piece that the craft does not have is dropped", () => {
   const first = new Tabs();
   first.remember(KEY);

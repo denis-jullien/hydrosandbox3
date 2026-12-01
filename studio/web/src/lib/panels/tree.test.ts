@@ -320,6 +320,9 @@ test("Parts opens at the first craft that builds, also after crafts that did not
   expect(
     openNodes(closed, crafts[1].tree, crafts[1].tree, true, true).has("parts"),
   ).toBe(false);
+  // the tree of a piece: its Parts by its group (the id has the prefix of the piece)
+  const aft = crafts[1].pieces.find((p) => p.use === "aft")!.tree;
+  expect(openNodes(null, null, aft, true).has("piece/aft/parts")).toBe(true);
 });
 
 test("a row shows its label alone; its hover gives the word of its mark, its note and its count", () => {

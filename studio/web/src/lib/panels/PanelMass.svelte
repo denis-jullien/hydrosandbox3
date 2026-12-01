@@ -7,36 +7,37 @@
   // point mass, that a point mass has no inertia of its own; then what the total is. With no
   // scene the rows have no number, and the result block says that the totals need a craft
   // that builds. The page computes no number: each comes from the `scene` message.
+  //
+  // In a piece tab (`ontotals` is not null) the ledger has the point masses of the piece, with
+  // their numbers in the axes of the piece (mass.ts `pieceLedger`), and no totals: one line
+  // says that the totals are in the craft tab, as a link (design 6.2 of the piece tabs).
   import Icon from "#lib/blocks/Icon.svelte";
-  import {
-    GROUP,
-    type SceneMessage,
-    type TreeNode,
-  } from "#lib/link/protocol.ts";
+  import { GROUP } from "#lib/link/protocol.ts";
   import {
     hasPointMass,
-    ledgerOf,
-    massRows,
     massText,
     metresText,
     NO_NUMBER,
     POINT_MASS_NOTE,
     rowName,
+    type Ledger,
   } from "./mass.ts";
   import MassTotals from "./MassTotals.svelte";
   import PanelGroup from "./PanelGroup.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
 
   type Props = {
-    tree: readonly TreeNode[];
-    scene: SceneMessage | null;
+    /** The ledger of the group (mass.ts `ledgerOf`, or `pieceLedger` in a piece tab). */
+    ledger: Ledger;
     groupState: PanelState;
     /** Select the row `id` of the tree. */
     onrow: (id: string) => void;
+    /** In a piece tab: go to the totals of the craft in the craft tab; null in the craft
+     *  tab. */
+    ontotals?: (() => void) | null;
   };
-  let { tree, scene, groupState, onrow }: Props = $props();
+  let { ledger, groupState, onrow, ontotals = null }: Props = $props();
 
-  const ledger = $derived(ledgerOf(scene, massRows(tree)));
   const pointNote = $derived(hasPointMass(ledger));
 
   /** A place as `x, y, z` with 4 decimals; `–` with no place. */
@@ -91,22 +92,35 @@
   </ul>
 </PanelGroup>
 
-<PanelGroup
-  id="totals"
-  title="Totals of the craft"
-  bind:small={() => isSmall("totals"), (on) => setSmall("totals", on)}
->
-  <MassTotals total={ledger.total} />
-  {#if pointNote || ledger.total !== null}
-    <p class="ledger-note">
-      {#if pointNote}{POINT_MASS_NOTE}{/if}
-      {#if ledger.total !== null}
-        The total is the body plus the point masses. If the mass of the body is
-        the mass of the whole craft, take each item out of it.
-      {/if}
-    </p>
-  {/if}
-</PanelGroup>
+{#if ontotals !== null}
+  <p class="ledger-note">
+    <button
+      type="button"
+      class="ledger-link"
+      data-totals
+      onclick={() => ontotals()}
+    >
+      The totals of the craft are in the craft tab.
+    </button>
+  </p>
+{:else}
+  <PanelGroup
+    id="totals"
+    title="Totals of the craft"
+    bind:small={() => isSmall("totals"), (on) => setSmall("totals", on)}
+  >
+    <MassTotals total={ledger.total} />
+    {#if pointNote || ledger.total !== null}
+      <p class="ledger-note">
+        {#if pointNote}{POINT_MASS_NOTE}{/if}
+        {#if ledger.total !== null}
+          The total is the body plus the point masses. If the mass of the body
+          is the mass of the whole craft, take each item out of it.
+        {/if}
+      </p>
+    {/if}
+  </PanelGroup>
+{/if}
 
 <style>
   /* one grid for all rows (each row is a subgrid): the columns line up. A row has two lines:
@@ -190,5 +204,18 @@
   .ledger-note {
     margin: 8px 0 0;
     color: var(--panel-muted);
+  }
+  .ledger-link {
+    color: var(--accent);
+    text-align: start;
+    cursor: pointer;
+  }
+  .ledger-link:hover {
+    text-decoration: underline;
+  }
+  .ledger-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 2px;
   }
 </style>

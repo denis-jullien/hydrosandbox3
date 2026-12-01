@@ -77,12 +77,16 @@ test("the keys of a thing as rows: the origin is the word of the chip, a formula
     text: "strut",
     origin: "typed",
     result: null,
+    place: null,
+    replaces: null,
   });
   expect(rows.at(-1)).toEqual({
     key: "from.incidence_deg",
     text: "0.0",
     origin: "default",
     result: null,
+    place: null,
+    replaces: null,
   });
   // the origin `source` of the server is the chip `file`; a typed number has no result
   expect(
@@ -92,9 +96,53 @@ test("the keys of a thing as rows: the origin is the word of the chip, a formula
       { key: "z", text: null, origin: "computed", result: null },
     ]),
   ).toEqual([
-    { key: "y", text: "beam_m / 2", origin: "formula", result: "0.47" },
-    { key: "x", text: "1.5", origin: "file", result: null },
-    { key: "z", text: "", origin: "computed", result: null },
+    {
+      key: "y",
+      text: "beam_m / 2",
+      origin: "formula",
+      result: "0.47",
+      place: null,
+      replaces: null,
+    },
+    {
+      key: "x",
+      text: "1.5",
+      origin: "file",
+      result: null,
+      place: null,
+      replaces: null,
+    },
+    {
+      key: "z",
+      text: "",
+      origin: "computed",
+      result: null,
+      place: null,
+      replaces: null,
+    },
+  ]);
+  // a value of a piece: the file and the line of the value in effect, and what it replaces
+  expect(
+    keyRows([
+      {
+        key: "tip_z_m",
+        text: "0.2",
+        origin: "typed",
+        result: 0.2,
+        file: "cat.yaml",
+        line: 12,
+        replaces: "0.15",
+      },
+    ]),
+  ).toEqual([
+    {
+      key: "tip_z_m",
+      text: "0.2",
+      origin: "typed",
+      result: null,
+      place: "cat.yaml:12",
+      replaces: "0.15",
+    },
   ]);
 });
 
@@ -117,6 +165,8 @@ test("the groups of the front foil of the catamaran: Keys, then one group for ea
     text: "body",
     origin: "default",
     result: null,
+    place: null,
+    replaces: null,
   });
   expect(groups[1].rows.map((r) => r.key)).toEqual([
     "flaps.front_flap_port.servo",
@@ -144,6 +194,8 @@ test("a formula row of the MiniPOC front foil has its result; `from` is a group 
     text: "1 - flap_eta",
     origin: "formula",
     result: "0.0216165",
+    place: null,
+    replaces: null,
   });
   expect(groups[1].rows.map((r) => r.key)).toEqual([
     "from.source",

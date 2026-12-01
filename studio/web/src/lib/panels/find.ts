@@ -5,16 +5,18 @@
 import type { TreeNode } from "#lib/link/protocol.ts";
 import { PAGE_TOOLS } from "./page_tools.ts";
 import type { ToolSpec } from "./ribbon.ts";
+import { openWords } from "./tabs.ts";
 import { crumbOf, targetOf } from "./tree.ts";
 
-/** A hit of Quick find. `id`: the id of the row, or the id of the tool. `hint`: the crumb of a
- *  row as text (`Craft › Parts › aft`), `tool` for a tool (`tool, F8` for a tool with a key).
- *  `run`: what Enter does: select the row, or run the tool. */
+/** A hit of Quick find. `id`: the id of the row, the id of the tool, or the `use` of a
+ *  piece. `hint`: the crumb of a row as text (`Craft › Parts › aft`), `tool` for a tool
+ *  (`tool, F8` for a tool with a key), `tab` for the tab of a piece. `run`: what Enter does:
+ *  select the row, run the tool, or open the tab of the piece. */
 export type Hit = {
   id: string;
   label: string;
   hint: string | null;
-  run: "row" | "tool";
+  run: "row" | "tool" | "open";
 };
 
 /** The most hits in the list: a longer list is not read. */
@@ -48,15 +50,17 @@ function rowHits(tree: TreeNode[]): { hit: Hit; group: boolean }[] {
 
 /**
  * The hits of Quick find for the text `query`: each tool of the ribbon of now (`tools`), then
- * each tool that is always there (`PAGE_TOOLS`), then each row of `tree` that selects
- * something, whose label holds each word of the text (case ignored). The hits whose label
- * starts with the whole text come first; else the order stays. An empty text gives the tools,
- * then the group rows. At most 50 hits.
+ * each tool that is always there (`PAGE_TOOLS`), then `Open <use> in a tab` for each piece of
+ * the craft (`pieces`, in the order of `use`), then each row of `tree` (the tree of the
+ * active tab) that selects something, whose label holds each word of the text (case ignored).
+ * The hits whose label starts with the whole text come first; else the order stays. An empty
+ * text gives the tools, the pieces, then the group rows. At most 50 hits.
  */
 export function hitsOf(
   tree: TreeNode[],
   tools: ToolSpec[],
   query: string,
+  pieces: readonly string[] = [],
 ): Hit[] {
   const text = query.trim().toLowerCase();
   const toolHits = [
@@ -68,6 +72,13 @@ export function hitsOf(
     hint: tool.key === null ? "tool" : `tool, ${tool.key}`,
     run: "tool",
   }));
+  const openHits = pieces.map((use): Hit => ({
+    id: use,
+    label: openWords(use),
+    hint: "tab",
+    run: "open",
+  }));
+  toolHits.push(...openHits);
   const rows = rowHits(tree);
   if (text === "")
     return [

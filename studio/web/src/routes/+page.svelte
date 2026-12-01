@@ -12,6 +12,7 @@
   import MarkLabels from "#lib/panels/MarkLabels.svelte";
   import PickLabels from "#lib/panels/PickLabels.svelte";
   import { coveredRects, freeNow } from "#lib/panels/covers.ts";
+  import { hitOfTab, pieceNamed } from "#lib/panels/tabs.ts";
   import { massShown, meshShown } from "#lib/panels/tree.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
   import type { Layers } from "#lib/state/layers.svelte.ts";
@@ -61,7 +62,9 @@
     readonly crafts: number;
     /** The keys of the things whose mass marks are visible now (view/mass_marks.ts). */
     readonly marks: string[];
-    /** What a click at (x, y), CSS pixels of the window, would pick now (no change). */
+    /** What a click at (x, y), CSS pixels of the window, would select now in the active tab
+     *  (no change): in a piece tab, the thing of the piece (its written id), or null for a
+     *  thing that is not of the piece. */
     pickAt(x: number, y: number): { kind: string; name: string } | null;
     /** The view cube and the body axes under it (view/cube.ts, view/axes.ts): the place of
      *  the cube and the triad in the window, the place of the cube only, the lines of the triad
@@ -143,10 +146,10 @@
           click: (x, y) => {
             if (popoverOpen) return;
             const { layers, selection } = tabs.active;
-            pointed.click(
+            const hit = tabHit(
               d.pick(x, y, session, layers, selection.things, shows),
-              selection,
             );
+            if (hit !== "outside") pointed.click(hit, selection);
           },
           hover: (x, y) => {
             const { layers, selection } = tabs.active;
@@ -202,8 +205,12 @@
           },
           pickAt(x: number, y: number) {
             const { layers, selection } = tabs.active;
-            const hit = d.pick(x, y, session, layers, selection.things, shows);
-            return hit && { kind: hit.kind, name: hit.name };
+            const hit = tabHit(
+              d.pick(x, y, session, layers, selection.things, shows),
+            );
+            return hit === "outside" || hit === null
+              ? null
+              : { kind: hit.kind, name: hit.name };
           },
           get marks() {
             return [...d.mass.objects]
@@ -370,6 +377,21 @@
     if (JSON.stringify(labels) !== JSON.stringify(markLabels))
       markLabels = labels;
     if (JSON.stringify(rects) !== JSON.stringify(covered)) covered = rects;
+  }
+
+  /**
+   * What a pick in the view selects in the active tab (panels/tabs.ts `hitOfTab`): in a piece
+   * tab, the thing of the piece, or `"outside"` for a thing that is not of the piece (the
+   * click does nothing). A piece tab whose piece the text has not now takes no pick. (The view
+   * of a piece tab draws the craft until it has its own scene.)
+   */
+  function tabHit<T extends { kind: string; name: string }>(
+    hit: T | null,
+  ): T | null | "outside" {
+    const { use } = tabs.active;
+    if (use === null) return hit;
+    const piece = pieceNamed(session.craft, use);
+    return piece === null ? "outside" : hitOfTab(piece, hit);
   }
 
   /** The free area of the window now: between the bars and the cards that show. */

@@ -9,7 +9,9 @@ import {
   BODY,
   GROUP,
   type Matrix3,
+  type PieceScene,
   type SceneMessage,
+  type Thing,
   type TreeNode,
   type Vector3,
 } from "#lib/link/protocol.ts";
@@ -107,6 +109,36 @@ export function ledgerOf(
     ];
   });
   return { items, total: scene?.mass.total ?? null };
+}
+
+/**
+ * The ledger of the group Mass of a piece tab: one item for each point mass of the rows of the
+ * group (`massRows` of the tree of the piece), with its numbers from the point mass of the
+ * scene of the piece (`scene.pieces[use]`, in the axes of the piece) whose name is the written
+ * name of its thing (`things[...].written`). No total: the totals are those of the craft.
+ */
+export function pieceLedger(
+  scene: Pick<PieceScene, "point_masses"> | null,
+  rows: readonly TreeNode[],
+  things: Readonly<Record<string, Pick<Thing, "written">>>,
+): Ledger {
+  const items = rows.flatMap((row): LedgerRow[] => {
+    if (row.thing === null || row.inside !== null) return [];
+    const written = things[row.thing]?.written ?? null;
+    const point = scene?.point_masses.find((m) => m.name === written);
+    return [
+      {
+        id: row.id,
+        thing: row.thing,
+        label: row.label,
+        kind: row.icon,
+        mass_kg: point?.mass_kg ?? null,
+        at_m: point?.position_m ?? null,
+        frame: point?.frame ?? null,
+      },
+    ];
+  });
+  return { items, total: null };
 }
 
 /** True when the ledger has one point mass or more: the card of Mass then says

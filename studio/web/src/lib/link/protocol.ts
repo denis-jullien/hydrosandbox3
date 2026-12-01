@@ -21,15 +21,16 @@ export type State = "good" | "missing" | "error" | "waiting";
  *  a check did not run, a check is good. The server gives it; null: nothing to say. */
 export type Mark = "fault" | "busy" | "unchecked" | "checked";
 
-/** The ids of the groups of the tree that the page names. They are the ids of `GROUPS` of
- *  the server (studio/server/hydrosandbox_studio/tree.py) and a part of the protocol: the page
- *  finds References, opens Parts, draws the lattice for Mesh and the mass marks for Mass by
- *  these ids. */
+/** The ids of the groups of the tree that the page names. They are the ids of `GROUPS` and
+ *  `PIECE_GROUPS` of the server (studio/server/hydrosandbox_studio/tree.py) and a part of the
+ *  protocol: the page finds References, opens Parts, draws the lattice for Mesh and the mass
+ *  marks for Mass, and shows the card of the Placement of a piece by these ids. */
 export const GROUP = {
   references: "references",
   parts: "parts",
   mass: "mass",
   mesh: "mesh",
+  placement: "placement",
 } as const;
 
 // From the page
