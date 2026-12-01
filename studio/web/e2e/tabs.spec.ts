@@ -681,7 +681,6 @@ test("a click on a group of a piece tab with an error of the text opens the text
     line: 26,
     column: 5,
     path: ["parts", "rudder", "kind"],
-    group: "parts",
   };
   const mark = (nodes: TreeNode[]): TreeNode[] =>
     nodes.map((n) => ({

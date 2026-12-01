@@ -432,7 +432,7 @@ def test_a_group_in_error_gives_the_index_of_its_first_error_in_the_craft_and_in
     assert at(aft, "piece/aft/parts/rudder")["error"] is None  # a group only
     assert at(aft, "piece/aft/mesh")["error"] is None
     # a fault of the whole file of front_strut: each group of its tree but Mesh has it
-    assert errors[strut]["group"] is None
+    assert errors[strut]["path"] == ["colour"]  # a top key: of no one group
     assert strut != 0  # an index in `craft.errors`, not in the errors of the piece
     front = piece(message, "front_strut")["tree"]
     for group in ("placement", "parts", "servos"):
@@ -447,8 +447,8 @@ def test_an_error_of_no_one_group_gives_its_index_to_each_group_but_mesh_after_t
     texts = {GUIDE / "aft.yaml": (GUIDE / "aft.yaml").read_text() + "\n  : [\n"}
     text = hs.craft.read(CAT, texts)
     message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
-    groups = [error["group"] for error in message["errors"]]
-    whole, own = groups.index(None), groups.index("references")
+    heads = [error["path"][:1] for error in message["errors"]]
+    whole, own = heads.index([]), heads.index(["references"])  # the YAML error has no path
     assert whole < own
     tree = message["tree"]
     assert at(tree, "references")["error"] == own

@@ -48,6 +48,6 @@ test("errorsKey changes with the file, the line or the message of an error, and 
   expect(withErrors([{ ...first, file: "cat.yaml" }])).not.toBe(key);
   expect(withErrors([other])).not.toBe(key);
   expect(withErrors([first, other])).not.toBe(withErrors([other, first]));
-  // the column and the group are not in the key
-  expect(withErrors([{ ...first, column: 1, group: null }])).toBe(key);
+  // the column is not in the key
+  expect(withErrors([{ ...first, column: 1 }])).toBe(key);
 });

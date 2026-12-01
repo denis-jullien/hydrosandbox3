@@ -19,7 +19,7 @@ from typing import Any
 import hydrosandbox as hs
 from hydrosandbox_studio.craft import Names, checks, errors, names_of, places, things
 from hydrosandbox_studio.pieces import pieces
-from hydrosandbox_studio.tree import error_groups, tree
+from hydrosandbox_studio.tree import tree
 
 
 def craft_message(generation: int, text: hs.craft.Text, craft: hs.craft.Craft | None,
@@ -31,21 +31,18 @@ def craft_message(generation: int, text: hs.craft.Text, craft: hs.craft.Craft | 
     report of its mesh (None with no mesh). `failure` is the error of the build (craft None)
     or of the mesh (craft given), when the text is good. `names`: the final names (None: those
     of `craft`); with no craft, those of the text pass give the things and the tree. `old`:
-    this text has an error and the last good picture stays on the page. Each error has its
-    `group` (`hydrosandbox_studio.tree.error_groups`: the id of its group of the tree, or None
-    for an error of no one group). `needs`: the load
+    this text has an error and the last good picture stays on the page. A group node of the
+    tree in error has the index of its first error in `errors` (`hydrosandbox_studio.tree`).
+    `needs`: the load
     stopped for a kept cut that is not there yet (craft None): not an error, one check that
     waits for its job. `pieces`: each piece as its file writes it, with the marks of the
     rows of `checks` (`hydrosandbox_studio.pieces`)."""
     names = names_of(craft) if names is None else names
     rows = checks(craft, report, needs)
-    listed = [{**error, "group": group}
-              for error, group in zip(errors(text, failure), error_groups(text, craft, failure),
-                                      strict=True)]
     return {"type": "craft", "generation": generation,
             "vessel": None if craft is None else {"name": craft.vessel.name,
                                                   "id": craft.vessel.id},
-            "old": old, "errors": listed,
+            "old": old, "errors": errors(text, failure),
             "tree": tree(text, craft, report, failure, names, needs),
             "things": things(text, names), "places": places(text), "checks": rows,
             "pieces": pieces(text, craft, failure, names, needs, rows)}

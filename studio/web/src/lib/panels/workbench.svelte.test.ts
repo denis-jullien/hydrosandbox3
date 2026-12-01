@@ -163,7 +163,6 @@ const errorIn = (file: string): CraftMessage["errors"][number] => ({
   line: 2,
   column: 1,
   path: [],
-  group: null,
 });
 
 const tree = () =>
@@ -271,7 +270,6 @@ test("a piece tab of a craft that builds and whose mesh failed says that the vie
     line: null,
     column: null,
     path: [],
-    group: "mesh",
   };
   const meshFailed = (nodes: TreeNode[]): TreeNode[] =>
     nodes.map((n) => ({

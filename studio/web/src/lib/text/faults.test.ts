@@ -20,8 +20,8 @@ const mapped = (
 ): TreeNode[] =>
   nodes.map((n) => change({ ...n, children: mapped(n.children, change) }));
 
-test("the group of an error comes from the server: the record has the field", () => {
-  expect(mistake.craft.errors.map((e) => e.group)).toEqual(["parts"]);
+test("an error of the record has no group and no step: the node of its group gives its index", () => {
+  expect(mistake.craft.errors.every((e) => !("group" in e))).toBe(true);
   expect(mistake.craft.errors.every((e) => !("step" in e))).toBe(true);
 });
 
@@ -55,10 +55,10 @@ test("the first error of a group is the error at the index of its node, with its
 
 test("a group of a piece tree gives the error that the server names on its node, and null (not another error) when it names none", () => {
   // I1 of the final review: the ids of a piece tree have the prefix `piece/<use>/`, and the
-  // group of an error is an id of the craft tree; the node carries the index of its error
+  // group of an error was an id of the craft tree; the node carries the index of its error
   const { craft, session } = mistake;
   const files = session.files;
-  const whole: CraftError = { ...craft.errors[0], path: [], group: null };
+  const whole: CraftError = { ...craft.errors[0], path: [] };
   const rudder: CraftError = {
     kind: "InvalidCraft",
     message: "parts.rudder.kind: a test error",
@@ -66,7 +66,6 @@ test("a group of a piece tree gives the error that the server names on its node,
     line: 26,
     column: 5,
     path: ["parts", "rudder", "kind"],
-    group: "parts",
   };
   const errors = [whole, rudder];
   const aft = craft.pieces.find((p) => p.use === "aft")!;
@@ -125,7 +124,6 @@ test("a reference that failed to read: its error at the line of its key", () => 
       kind: "ReferenceRead",
       message: "the STEP file has no shell",
       path: ["references", "lifting_surfaces"],
-      group: "references",
     },
   });
   const text = textOf(minipoc, "minipoc.yaml");
@@ -169,7 +167,6 @@ test("the fault of a node: a group with an error of the craft, else of a failed 
     line: 135,
     column: 11,
     path: ["references", "lifting_surfaces", "file"],
-    group: "references",
   };
   expect(at({ ...node, error: 0 }, [own])?.error.kind).toBe("MissingFile");
   // the node of the failed reference (the server gives it the mark fault in the marks of its

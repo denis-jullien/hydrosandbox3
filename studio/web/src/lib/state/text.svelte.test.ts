@@ -10,7 +10,6 @@ const fault = {
     line: 8,
     column: 5,
     path: ["parts"],
-    group: "parts",
   },
   file: "a.yaml",
   line: 8,

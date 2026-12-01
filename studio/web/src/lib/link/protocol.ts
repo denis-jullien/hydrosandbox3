@@ -56,9 +56,9 @@ export type SessionMessage = Timed & {
   files: SessionFile[];
 };
 
-/** An error of the text or of the build. `path` is the key path in the description. `group`:
- *  the id of the group of the tree that the error belongs to (the server decides it), or null
- *  for an error of no one group (a fault of a whole file). */
+/** An error of the text, of the build or of the mesh. `path` is the key path in the
+ *  description. The group of the tree that an error belongs to is on the node of the group
+ *  (`TreeNode.error`, the index of its first error): the server decides it. */
 export type CraftError = {
   kind: string | null;
   message: string | null;
@@ -66,7 +66,6 @@ export type CraftError = {
   line: number | null;
   column: number | null;
   path: (string | number)[];
-  group: string | null;
 };
 
 /** A row of the tree (design 7): a section (`s/<id>`), a group, or a row below a group. The

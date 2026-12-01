@@ -354,7 +354,7 @@ def error_groups(text: hs.craft.Text, craft: hs.craft.Craft | None,
     first key of its path (`GROUP_OF_KEY`), an error under `parts.<name>` by the kind of that
     part (`GROUP_OF_KIND`) when the text gives it; a table or the geometry is `parts`; when
     the craft builds and its mesh fails, `mesh`. None for an error of no one group (a fault
-    of a whole file). The `group` of each error of the `craft` message."""
+    of a whole file). `_failed` reads it to mark the group nodes and to give their `error`."""
     found: list[str | None] = []
     for entry in entries(text, failure):
         path = entry.get("path") or []

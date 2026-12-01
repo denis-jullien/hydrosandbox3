@@ -240,7 +240,6 @@ test("a craft with an error of the text closes no tab and writes nothing; the ne
     line: 3,
     column: 1,
     path: [],
-    group: null,
   };
   const broken: CraftMessage = { ...crafts[1], errors: [error], pieces: [] };
   expect(tabs.take(broken)).toEqual([]);
@@ -282,7 +281,6 @@ test("a craft whose text is good but whose build or mesh failed closes no tab: o
     line: null,
     column: null,
     path: [],
-    group: "mesh",
   };
   const failed: CraftMessage = {
     ...crafts[1],

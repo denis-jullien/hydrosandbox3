@@ -36,7 +36,6 @@ const faultIn = (file: string): Fault => ({
     line: 2,
     column: 1,
     path: [],
-    group: null,
   },
   file,
   line: 2,

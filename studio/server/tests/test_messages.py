@@ -321,11 +321,12 @@ def test_an_error_of_no_group_marks_each_group_but_mesh():
     texts = {CAT: "".join(lines)}
     message = craft_message(1, hs.craft.read(CAT, texts), None, None, old=False,
                             names=text_names(CAT, texts))
-    assert [error["group"] for error in message["errors"]] == [None]
+    assert len(message["errors"]) == 1
     groups = [group for section in message["tree"] for group in section["children"]]
     assert [group["id"] for group in groups] == [id for id, _ in GROUPS]
-    assert all(group["mark"] == "fault" and group["state"] == "error" for group in groups
-               if group["id"] != "mesh")
+    assert all(group["mark"] == "fault" and group["state"] == "error" and group["error"] == 0
+               for group in groups if group["id"] != "mesh")
+    assert at(message["tree"], "mesh")["error"] is None
     assert (at(message["tree"], "mesh")["state"], at(message["tree"], "mesh")["mark"]) == (
         "missing", "unchecked")
     # a syntax error in a piece: the groups with rows also have the fault
@@ -333,8 +334,9 @@ def test_an_error_of_no_group_marks_each_group_but_mesh():
     texts = {aft: aft.read_text().replace("servos:\n", "servos:\n a: b: c\n", 1)}
     message = craft_message(1, hs.craft.read(CAT, texts), None, None, old=False,
                             names=text_names(CAT, texts))
-    assert None in [error["group"] for error in message["errors"]]
     assert at(message["tree"], "values")["children"]
+    # Values has no error of its own: its error is the fault of the whole file (no path)
+    assert message["errors"][at(message["tree"], "values")["error"]]["path"] == []
     assert all(group["mark"] == "fault" for section in message["tree"]
                for group in section["children"] if group["id"] != "mesh")
 
@@ -695,12 +697,12 @@ def test_a_text_error_marks_its_group_and_keeps_the_tree():
     assert message["vessel"] is None
     assert message["errors"] == [{
         "kind": "UnknownKey", "message": text.errors[0]["message"], "file": "mistake_key.yaml",
-        "line": 8, "column": 5, "path": ["parts", "front_foil", "symetric"],
-        "group": "parts"}]
+        "line": 8, "column": 5, "path": ["parts", "front_foil", "symetric"]}]
     assert all("step" not in error for error in message["errors"])
     assert [section["id"] for section in message["tree"]] == ["s/sources", "s/craft"]
     parts = at(message["tree"], "parts")
-    assert (parts["state"], parts["mark"], parts["children"]) == ("error", "fault", [])
+    assert (parts["state"], parts["mark"], parts["error"], parts["children"]) == (
+        "error", "fault", 0, [])
     assert at(message["tree"], "mesh")["mark"] == "unchecked"
     assert message["things"] == {} and message["checks"] == []
 
@@ -709,9 +711,9 @@ def test_an_error_under_body_shows_the_mass_group(cat):
     texts = {CAT: CAT.read_text().replace("  mass_kg: 71.1", "  mass_kgg: 71.1")}
     text = hs.craft.read(CAT, texts)
     message = craft_message(1, text, None, None, old=False, names=text_names(CAT, texts))
-    assert [error["group"] for error in message["errors"]] == ["mass"]
+    assert len(message["errors"]) == 1
     mass = at(message["tree"], "mass")
-    assert (mass["state"], mass["mark"]) == ("error", "fault")
+    assert (mass["state"], mass["mark"], mass["error"]) == ("error", "fault", 0)
     # a text error marks the group, not the row: the mark of a row comes from `checks`
     body = at(message["tree"], "mass/body")
     assert [each["id"] for each in mass["children"]] == ["mass/body"]
@@ -728,9 +730,10 @@ def test_an_error_under_a_radar_goes_to_sensors(minipoc):
     text = hs.craft.read(MINIPOC, texts)
     message = craft_message(1, text, None, None, old=False, names=text_names(MINIPOC, texts))
     assert [error["path"] for error in message["errors"]] == [["parts", "radar_port", "colour"]]
-    assert [error["group"] for error in message["errors"]] == ["sensors"]
-    assert at(message["tree"], "sensors")["mark"] == "fault"
-    assert at(message["tree"], "parts")["state"] == "good"
+    assert (at(message["tree"], "sensors")["mark"], at(message["tree"], "sensors")["error"]) == (
+        "fault", 0)
+    assert (at(message["tree"], "parts")["state"], at(message["tree"], "parts")["error"]) == (
+        "good", None)
     # a radar of a piece: its kind is in the file of the piece, not in the top file
     aft = CAT.parent / "aft.yaml"
     texts = {aft: aft.read_text().replace("parts:\n", "parts:\n  radar_aft:\n    kind: radar\n"
@@ -751,8 +754,10 @@ def test_an_error_of_the_build_has_its_place_without_the_path_of_the_machine():
     assert (error["kind"], error["file"], error["line"]) == ("InvalidGeometry",
                                                             "mistake_upper.yaml", 7)
     assert error["message"].startswith("the foil `wing`")
-    assert at(message["tree"], "parts")["state"] == "error"
-    assert error["group"] == "parts"  # an error of the build is of Parts
+    # an error of the build is of Parts
+    assert (at(message["tree"], "parts")["state"], at(message["tree"], "parts")["error"]) == (
+        "error", 0)
+    assert "group" not in error  # the page reads the index on the node (P25)
 
 
 def _ids(nodes):

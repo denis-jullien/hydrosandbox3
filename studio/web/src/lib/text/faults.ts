@@ -70,7 +70,7 @@ export function firstFault(
 
 /**
  * The fault of the reference `name` when its read failed (its `reference` message has an
- * `error`), as an error of the group References with the path `references.<name>`. Its place:
+ * `error`), as an error with the path `references.<name>`. Its place:
  * the place of the error when it is in a file of the session, else the key of the reference.
  */
 export function referenceFault(
@@ -90,7 +90,6 @@ export function referenceFault(
     line,
     column,
     path: ["references", name],
-    group: GROUP.references,
   };
   if (line !== null && files.some((f) => f.path === file))
     return faultAt(error, file, line, column, files);

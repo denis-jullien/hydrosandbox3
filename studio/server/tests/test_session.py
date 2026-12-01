@@ -78,7 +78,7 @@ def test_a_top_file_with_a_syntax_error_opens_with_its_error(tmp_path):
     assert craft["vessel"] is None and craft["old"] is False
     assert craft["errors"][0]["line"] == 3 and craft["errors"][0]["file"] == "cat.yaml"
     assert craft["errors"][0]["kind"] == "YamlSyntax"
-    assert craft["errors"][0]["group"] is None  # a whole file: no one group
+    assert step(craft, "values")["error"] == 0  # a whole file: each group but Mesh has it
     assert [section["id"] for section in craft["tree"]] == ["s/sources", "s/craft"]
     assert (step(craft, "mesh")["state"], step(craft, "mesh")["mark"]) == ("missing", "unchecked")
     # it is in each group but Mesh (ruling S9)
@@ -341,7 +341,7 @@ def test_a_mesh_that_raises_keeps_the_craft_and_sends_no_scene(tmp_path, monkeyp
     assert (step(craft, "mesh")["state"], step(craft, "mesh")["mark"]) == ("error", "fault")
     assert step(craft, "mesh")["children"] == []  # no gate ran
     assert craft["errors"][0]["kind"] == "InvalidGeometry"
-    assert craft["errors"][0]["group"] == "mesh"  # the craft builds and its mesh fails
+    assert step(craft, "mesh")["error"] == 0  # the craft builds and its mesh fails
 
 
 def test_a_fault_of_the_studio_in_the_scene_is_an_error_of_the_craft_and_is_kept(
