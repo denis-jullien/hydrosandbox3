@@ -1,11 +1,11 @@
 # tests/export/test_scene.py
 import dataclasses
 import math
-from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 import pytest
+from built_crafts import saved_minipoc, twin_elevators, two_masses
 
 import hydrosandbox as hs
 from hydrosandbox.errors import GateFailed, InvalidDefinition, LooksLikeDegrees, UnknownKeys
@@ -28,11 +28,6 @@ from hydrosandbox.export.scene import (
 from hydrosandbox.handles import Frame
 from hydrosandbox.sim import body
 from hydrosandbox.solver.layout import layout
-
-ROOT = Path(__file__).resolve().parents[2]
-TWIN = ROOT / "tests" / "craft" / "data" / "twin" / "twin.yaml"
-GUIDE = ROOT / "tests" / "craft" / "data" / "guide"
-MINIPOC = ROOT / "vessels" / "minipoc" / "minipoc.yaml"
 
 
 def _plan(vessel, dt_s=0.005):
@@ -240,15 +235,14 @@ def test_a_failed_gate_still_gives_a_scene(reference):
     assert pose(s, {"yaw.angle": 0.1}).frames["aft_yaw"][0][0, 1] == pytest.approx(-math.sin(0.1))
 
 
-def test_a_craft_with_no_mesh_key_uses_the_display_plan():
-    craft = hs.craft.load(TWIN)
-    assert craft.plan is None
-    plan = display_plan(craft.vessel)
+def test_a_vessel_with_no_plan_uses_the_display_plan():
+    vessel = hs.reference_boat()
+    plan = display_plan(vessel)
     assert (plan.dt_s, plan.reference_speed_ms, plan.speed_range_ms) == (0.005, 6.0, (4.0, 10.0))
-    assert plan.id == _plan(craft.vessel).id
-    made = hs.mesh_unchecked(craft.vessel, plan)
-    assert scene(craft.vessel, made, plan_is_display=True).plan_is_display is True
-    assert scene(craft.vessel, made).plan_is_display is False
+    assert plan.id == _plan(vessel).id
+    made = hs.mesh_unchecked(vessel, plan)
+    assert scene(vessel, made, plan_is_display=True).plan_is_display is True
+    assert scene(vessel, made).plan_is_display is False
 
 
 def test_an_unknown_signal_is_an_error_with_the_nearest_name(reference):
@@ -275,21 +269,28 @@ def test_an_angle_outside_the_servo_limits_is_shown_and_named(reference):
 
 
 @pytest.fixture(scope="module")
-def cat_mass():
-    craft = hs.craft.load(GUIDE / "cat_mass.yaml")
-    return scene(craft.vessel, hs.mesh(craft.vessel, craft.plan))
+def masses():
+    vessel, plan = two_masses()
+    return scene(vessel, hs.mesh(vessel, plan))
 
 
-def test_scene_has_the_body_the_point_masses_and_the_radars(cat_mass):
-    s = cat_mass
+def _total_mass_kg(s):
+    """The mass of the whole craft from its definition: the rigid body and the point masses."""
+    parts = s.vessel.parts
+    return parts.body.mass_kg + parts.rudder_mass_stbd.mass_kg + parts.rudder_mass_port.mass_kg
+
+
+def test_scene_has_the_body_the_point_masses_and_the_radars(masses):
+    s = masses
+    parts = s.vessel.parts
     rigid = s.vessel.rigid_body()
     assert isinstance(s.body, BodyScene)
-    assert s.body.mass_kg == pytest.approx(71.1 - 0.8)
+    assert s.body.mass_kg == parts.body.mass_kg                     # the point masses are not in it
     np.testing.assert_array_equal(s.body.cg_m, rigid.cg_m)
     np.testing.assert_array_equal(s.body.inertia_cg_kgm2, rigid.inertia_cg_kgm2)
     assert all(isinstance(item, PointMassScene) for item in s.point_masses)
     assert [m.name for m in s.point_masses] == ["rudder_mass_stbd", "rudder_mass_port"]
-    assert [m.mass_kg for m in s.point_masses] == [0.4, 0.4]
+    assert [m.mass_kg for m in s.point_masses] == [parts.rudder_mass_stbd.mass_kg, parts.rudder_mass_port.mass_kg]
     assert [m.frame for m in s.point_masses] == ["rake_stbd", "rake_port"]
     frames = {part.name: part.frame for part in s.parts}
     assert [m.frame for m in s.point_masses] == [frames["rudder_stbd"], frames["rudder_port"]]
@@ -299,7 +300,7 @@ def test_scene_has_the_body_the_point_masses_and_the_radars(cat_mass):
     (radar,) = s.radars
     assert isinstance(radar, RadarScene)
     assert (radar.name, radar.frame) == ("radar", "body")
-    np.testing.assert_array_equal(radar.position_m, [0.9, 0.0, -0.07])
+    np.testing.assert_array_equal(radar.position_m, parts.radar.position_m)
     np.testing.assert_array_equal(radar.boresight, [0.0, 0.0, 1.0])
     arrays = [s.body.cg_m, s.body.inertia_cg_kgm2, *(m.position_m for m in s.point_masses),
               radar.position_m, radar.boresight]
@@ -321,12 +322,12 @@ def test_a_boresight_of_the_scene_is_a_unit_vector(reference):
     np.testing.assert_allclose(s.radars[0].boresight, [np.sqrt(0.5), 0.0, np.sqrt(0.5)], rtol=0.0, atol=1e-15)
 
 
-def test_mass_totals_of_the_sample_craft(cat_mass):
-    totals = hs.export.mass_totals(cat_mass)
+def test_mass_totals_of_a_craft_with_two_point_masses(masses):
+    totals = hs.export.mass_totals(masses)
     assert isinstance(totals, body.MassTotals)
-    assert totals.mass_kg == pytest.approx(71.1)
+    assert totals.mass_kg == pytest.approx(_total_mass_kg(masses))
     assert totals.cg_m[1] == pytest.approx(0.0, abs=1e-12)        # symmetric craft
-    vessel = cat_mass.vessel
+    vessel = masses.vessel
     zero = {signal: 0.0 for signal in vessel.frames.joint_signals()}
     expected = body.totals_of(body.mass_matrix(vessel, zero))
     assert totals.mass_kg == expected.mass_kg
@@ -336,12 +337,12 @@ def test_mass_totals_of_the_sample_craft(cat_mass):
     assert totals.cg_m[0] < 0.0 and totals.cg_m[2] > 0.0
 
 
-def test_mass_totals_of_a_craft_with_no_point_mass_is_the_body():
-    craft = hs.craft.load(GUIDE / "cat.yaml")
-    s = scene(craft.vessel, hs.mesh(craft.vessel, craft.plan))
+def test_mass_totals_of_a_craft_with_no_point_mass_is_the_body(reference):
+    boat, mesh = reference
+    s = scene(boat, mesh)
     assert s.point_masses == () and s.radars == ()
     totals = mass_totals(s)
-    rigid = craft.vessel.rigid_body()
+    rigid = boat.rigid_body()
     assert totals.mass_kg == rigid.mass_kg == s.body.mass_kg
     np.testing.assert_allclose(totals.cg_m, rigid.cg_m, rtol=0.0, atol=1e-15)
     np.testing.assert_allclose(totals.inertia_cg_kgm2, rigid.inertia_cg_kgm2, rtol=0.0, atol=1e-12)
@@ -349,37 +350,37 @@ def test_mass_totals_of_a_craft_with_no_point_mass_is_the_body():
 
 
 def test_a_propeller_of_the_scene_names_its_shaft_signal():
-    craft = hs.craft.load(MINIPOC)
-    s = scene(craft.vessel, hs.mesh_unchecked(craft.vessel, craft.plan))
+    vessel, plan = saved_minipoc()
+    s = scene(vessel, hs.mesh_unchecked(vessel, plan))
     assert [(p.name, p.signal) for p in s.propellers] == [
         ("prop_port", "shaft_port.speed"), ("prop_stbd", "shaft_stbd.speed")]
     assert s.point_masses == ()                                     # the MiniPOC has no point mass
     assert [r.name for r in s.radars] == ["radar_port", "radar_stbd"]
 
 
-def test_mass_totals_moves_a_point_mass_with_its_frame(cat_mass):
-    s = cat_mass
-    angles = {"yaw_stbd.angle": 0.2, "yaw_port.angle": 0.2}
+def test_mass_totals_moves_a_point_mass_with_its_frame(masses):
+    s = masses
+    angles = {"rake_stbd.angle": 0.2, "rake_port.angle": 0.2}
     moved = pose(s, angles)
     shift = np.zeros(3)
     for mass in s.point_masses:
         rotation, position = moved.frames[mass.frame]
         move = rotation @ mass.position_m + position - mass.position_m
-        assert np.linalg.norm(move) > 0.01                          # the yaw moves the mass
+        assert np.linalg.norm(move) > 0.01                          # the rake moves the mass
         shift += mass.mass_kg * move
     rest, turned = mass_totals(s), mass_totals(s, angles)
     assert turned.mass_kg == rest.mass_kg
-    np.testing.assert_allclose(turned.cg_m - rest.cg_m, shift / 71.1, rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(turned.cg_m - rest.cg_m, shift / _total_mass_kg(s), rtol=0.0, atol=1e-15)
     assert np.linalg.norm(turned.cg_m - rest.cg_m) > 1e-5
 
 
-def test_mass_totals_takes_the_angles_with_the_rules_of_pose(cat_mass):
-    with pytest.raises(UnknownKeys, match=r"yaw_stbd\.angel.*did you mean yaw_stbd\.angle\?"):
-        mass_totals(cat_mass, {"yaw_stbd.angel": 0.1})
-    with pytest.raises(InvalidDefinition, match="yaw_stbd.angle"):
-        mass_totals(cat_mass, {"yaw_stbd.angle": "0.1"})  # type: ignore[dict-item]
+def test_mass_totals_takes_the_angles_with_the_rules_of_pose(masses):
+    with pytest.raises(UnknownKeys, match=r"rake_stbd\.angel.*did you mean rake_stbd\.angle\?"):
+        mass_totals(masses, {"rake_stbd.angel": 0.1})
+    with pytest.raises(InvalidDefinition, match="rake_stbd.angle"):
+        mass_totals(masses, {"rake_stbd.angle": "0.1"})  # type: ignore[dict-item]
     with pytest.raises(LooksLikeDegrees):
-        mass_totals(cat_mass, {"yaw_stbd.angle": 5.0})
+        mass_totals(masses, {"rake_stbd.angle": 5.0})
 
 
 def test_the_records_are_read_only(reference):
@@ -440,7 +441,12 @@ def test_a_pod_has_its_loft_and_no_lattice(reference):
 
 # Fix 1: the formulas of the doc texts, flaps on every copy, a flap with its joint.
 
-REFERENCE_TOP = ROOT / "vessels" / "reference" / "reference.yaml"
+
+@pytest.fixture(scope="module")
+def twin():
+    vessel, plan = twin_elevators()
+    mesh = hs.mesh_unchecked(vessel, plan)
+    return scene(vessel, mesh), mesh
 
 
 def _rodrigues(axis, angle):
@@ -483,15 +489,14 @@ def _flap_rows(s, part_name, number):
     return part, offset + part.flaps[number].rings
 
 
-def test_the_flap_sign_on_a_reflected_copy_and_on_the_port_half_of_a_symmetric_foil():
+def test_the_flap_sign_on_a_reflected_copy_and_on_the_port_half_of_a_symmetric_foil(twin, reference):
     # definition/parts.py, "Flap sign": a positive flap angle moves the trailing edge toward the
     # lower side; these foils have their upper side up (-z), so the aft corners go to +z. The
-    # reflected copy keeps the sign of its flap (craft/place.py, "A flap keeps its sign").
-    craft = hs.craft.load(TWIN)
-    twin = scene(craft.vessel, hs.mesh_unchecked(craft.vessel, display_plan(craft.vessel)))
-    craft = hs.craft.load(REFERENCE_TOP)                            # front_foil: symmetric: true
-    symmetric = scene(craft.vessel, hs.mesh(craft.vessel, craft.plan))  # type: ignore[arg-type]
-    cases = [(twin, "elevator_stbd", 0, 1.0), (twin, "elevator_port", 0, -1.0),
+    # mirror image (elevator_port: y -> -y, the sections in the opposite order) has a flap of the
+    # same sign. The front foil of the reference boat is symmetric in y.
+    mirrored, _ = twin
+    symmetric = scene(*reference)
+    cases = [(mirrored, "elevator_stbd", 0, 1.0), (mirrored, "elevator_port", 0, -1.0),
              (symmetric, "front_foil", 0, -1.0)]                    # side: the sign of y
     for s, name, number, side in cases:
         part, rings = _flap_rows(s, name, number)
@@ -517,15 +522,13 @@ def _on_polyline(points, line):
     return np.min(np.linalg.norm(points[:, None] - (start + t[..., None] * along), axis=-1), axis=1)
 
 
-def test_the_trailing_edge_of_a_flap_turns_about_the_hinge_line(reference):
+def test_the_trailing_edge_of_a_flap_turns_about_the_hinge_line(twin, reference):
     # The nodes of FlapScene.trailing_edge are on the trailing edge of the loft (at each loft
     # station: the trailing-edge point of a closed trailing edge, the middle of the upper and the
     # lower trailing-edge point of an open one), not a quarter of a ring chord behind it. Each
     # node moves on a circle about the hinge line: by 2 d sin(angle / 2), with d its distance to
     # the line. A trailing-edge node of the same part outside the flap does not move.
-    craft = hs.craft.load(TWIN)
-    mesh = hs.mesh_unchecked(craft.vessel, display_plan(craft.vessel))
-    s = scene(craft.vessel, mesh)
+    s, mesh = twin
     part = next(p for p in s.parts if p.name == "elevator_stbd")
     flap = part.flaps[0]                                              # eta 0 to 0.4 of the span
     at_edge = (part.loft_around == 0.0) | (part.loft_around == 1.0)    # Loft.places: 0 and 1 at the edge
@@ -564,19 +567,19 @@ def test_the_trailing_edge_of_a_flap_turns_about_the_hinge_line(reference):
     assert np.all(np.linalg.norm(p.flaps["front_foil.flaps[1]"].trailing_edge - stbd.trailing_edge, axis=1) > 1e-4)
 
 
-def test_a_flap_moved_with_the_joint_of_its_frame():
-    # The flap of elevator_stbd turns about its hinge, and its frame yaw_stbd moves with rake_stbd
-    # and yaw_stbd. FlapPose is in the frame of the part at zero angles: the frame pose then moves
-    # it to the place of the simulator (Layout.geometry at the same angles).
-    craft = hs.craft.load(TWIN)
-    s = scene(craft.vessel, hs.mesh_unchecked(craft.vessel, display_plan(craft.vessel)))
+def test_a_flap_moved_with_the_joint_of_its_frame(twin):
+    # The flap of elevator_stbd turns about its hinge, and its frame rake_stbd moves with rake_stbd
+    # and its parent yaw_stbd. FlapPose is in the frame of the part at zero angles: the frame pose
+    # then moves it to the place of the simulator (Layout.geometry at the same angles).
+    s, _ = twin
     angles = {"flap_stbd.angle": 0.12, "rake_stbd.angle": 0.05, "yaw_stbd.angle": -0.1}
     p = pose(s, angles)
     part, rings = _flap_rows(s, "elevator_stbd", 0)
     rotation, position = p.frames[part.frame]
     turned = p.flaps["elevator_stbd.flaps[0]"]
     geometry = s.layout.geometry({_signal(s, k): v for k, v in angles.items()})
-    # Measured: 2.2e-16 for the normals, 2.2e-16 m for the corners. Bound: 10 x the measured value.
+    # Measured: 1.1e-16 for the normals, 1.1e-16 m for the corners (2.2e-16 on the YAML twin of
+    # before). Bound: 10 x the value of the YAML twin.
     assert np.abs(turned.normals @ rotation.T - geometry.normals_kinematic[rings]).max() <= 2.2e-15
     number = list(s.layout.flap_signals).index(_signal(s, "flap_stbd.angle"))
     hinge = rotation @ s.layout.hinge_point[number] + position
