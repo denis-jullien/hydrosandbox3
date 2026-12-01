@@ -5,17 +5,27 @@ key such as `mesh/lattice/front_foil/nodes`:
 
 - `shape/<part>/...`: the span measure and the station rule of each lifting part
   (`shape_arrays`), and `shape/<part>/hard_points` with the junction stations of the parts;
+- `bends/<part>`: for a part with 3 sections or more, `loft` with the two ends only: "refused"
+  with the `eta` of each missing bent station, or "not refused";
+- `loft_default/<part>/...`: `loft(part)` with no `eta` (the section stations);
+- `ids/vessel` and `ids/plan`: the vessel id and the plan id of the mesh;
+- `plan/...`: each setting of the plan and each part plan, with no site;
+- `import/deviation/<part>/...`: each deviation of the import report, with no site and no
+  reference text;
 - `mesh/...`: each array and number of each lattice, each loft and each junction record of the
-  mesh, the snapped ends and the junction notes, and the value and the pass of each gate result;
+  mesh, the snapped ends and the junction notes, and each field of each gate result;
+- `describe/...`: each value of the document of `hs.describe(vessel, plan, report)`, with no
+  `declared_at`;
 - `points/...`: `hs.export.points`;
 - `layout/...`: each array of the solver layout, and its part names;
 - `appendages/...`: each number, text and array of `appendages`;
-- `tables/...`: `strip_table` and `strip_mix` of `strip_tables`, for a craft with tables;
+- `tables/...`: `strip_table`, `strip_mix` and the notes of `strip_tables`, for a craft with
+  tables;
 - `captive/plain/...` and `captive/tables/...`: each array of one captive solve of the reference
   engine, and the wrench of each part.
 
 The mesh is `hs.mesh_unchecked`: some crafts of the tests fail a gate (`twin_elevators`, the
-T and the tip plates). The value and the pass of each gate are in the record.
+T and the tip plates). Each field of each gate result is in the record.
 
 `digest(array)` is the SHA-256 of `dtype.str`, the shape and the bytes of the C-contiguous array.
 The JSON keeps a text, an int and a bool as it is, a float as its `repr`, and None as null.
@@ -33,7 +43,7 @@ import json
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,6 +52,7 @@ import hydrosandbox as hs
 from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.mesh.junctions import junction_stations
 from hydrosandbox.mesh.lattice import hard_points
+from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.plan import mean_chord_m, segment_lengths_m, station_eta
 from hydrosandbox.mesh.stations import mean_surface, station_frames, station_points, surface_loops
 from hydrosandbox.sim.appendages import JunctionItem, PodItem, appendages
@@ -65,6 +76,14 @@ OBJECT_FIELDS: dict[type, tuple[str, ...]] = {
     PodItem: ("pod", "frame"),
 }
 """Fields that hold a part or a frame of the definition, not a computed value: not recorded."""
+
+SITE_FIELDS: dict[type, tuple[str, ...]] = {
+    hs.MeshPlan: ("declared_at",),
+    hs.PartPlan: ("declared_at",),
+    hs.PartDeviation: ("declared_at", "reference"),
+}
+"""Fields that hold a site (a file and a line) or prose of a person, not a computed value: not
+recorded. A later task can move a line of a file with no change of the geometry."""
 
 LAYOUT_OBJECTS = ("group_frames", "flap_signals", "joint_signals", "frames")
 """Fields of `Layout` that hold frames and signals, not arrays: not recorded."""
@@ -133,7 +152,7 @@ def _walk(found: dict[str, Value], key: str, value: object) -> None:
     elif isinstance(value, float | np.floating):
         found[key] = float(value)
     elif dataclasses.is_dataclass(value) and not isinstance(value, type):
-        skipped = OBJECT_FIELDS.get(type(value), ())
+        skipped = OBJECT_FIELDS.get(type(value), ()) + SITE_FIELDS.get(type(value), ())
         for field in dataclasses.fields(value):
             if field.name not in skipped:
                 _walk(found, f"{key}/{field.name}", getattr(value, field.name))
@@ -147,6 +166,44 @@ def _walk(found: dict[str, Value], key: str, value: object) -> None:
         raise TypeError(f"recorder: {key} is a {type(value).__name__}, not a value to record")
 
 
+def _document(found: dict[str, Value], key: str, value: object) -> None:
+    """Put each value of a JSON document (dicts, lists and plain values) in `found`, below `key`.
+    A `declared_at` key is not recorded (a site)."""
+    if isinstance(value, dict):
+        for name, item in value.items():  # pyright: ignore[reportUnknownVariableType]
+            if name != "declared_at":
+                _document(found, f"{key}/{name}", item)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType]
+            _document(found, f"{key}/{index}", item)
+    else:
+        _walk(found, key, value)
+
+
+def _plan(found: dict[str, Value], plan: hs.MeshPlan) -> None:
+    """Each setting of `plan`, and each part plan by part name, with no site."""
+    for field in dataclasses.fields(plan):
+        if field.name == "plans":
+            for part, part_plan in plan.plans:
+                _walk(found, f"plan/part/{part}", part_plan)
+        elif field.name not in SITE_FIELDS[hs.MeshPlan]:
+            _walk(found, f"plan/{field.name}", getattr(plan, field.name))
+
+
+def _bends(found: dict[str, Value], part: LiftingPart) -> None:
+    """`loft` with the two ends only: the eta of each bent station that it refuses as
+    missing, or "not refused". Only for a part with 3 sections or more."""
+    if len(part.sections) < 3:
+        return
+    try:
+        loft(part, around=8, eta=[0.0, 1.0])
+    except hs.InvalidDefinition as error:
+        found[f"bends/{part.name}"] = "refused"
+        _walk(found, f"bends/{part.name}/missing", tuple(cast(list[float], error.data["missing"])))
+    else:
+        found[f"bends/{part.name}"] = "not refused"
+
+
 def _layout(found: dict[str, Value], lay: Layout) -> None:
     for field in dataclasses.fields(lay):
         if field.name not in LAYOUT_OBJECTS:
@@ -156,8 +213,8 @@ def _layout(found: dict[str, Value], lay: Layout) -> None:
 def _mesh(found: dict[str, Value], made: hs.Mesh) -> None:
     for name, lat in made.lattices.items():
         _walk(found, f"mesh/lattice/{name}", lat)
-    for name, loft in made.lofts.items():
-        _walk(found, f"mesh/loft/{name}", loft)
+    for name, made_loft in made.lofts.items():
+        _walk(found, f"mesh/loft/{name}", made_loft)
     _walk(found, "mesh/junctions", made.junctions)
     _walk(found, "mesh/junction_notes", made.junction_notes)
     _walk(found, "mesh/snapped_ends", made.snapped_ends)
@@ -167,6 +224,8 @@ def _mesh(found: dict[str, Value], made: hs.Mesh) -> None:
             raise ValueError(f"recorder: two gate results {key}")
         found[f"{key}/value"] = float(result.value)
         found[f"{key}/passed"] = bool(result.passed)
+        found[f"{key}/limit"] = result.limit
+        found[f"{key}/message"] = result.message
 
 
 def _captive(found: dict[str, Value], key: str, lay: Layout, **options: Any) -> None:
@@ -189,8 +248,18 @@ def arrays(name: str) -> dict[str, Value]:
         flaps = part.flaps if isinstance(part, Foil) else ()
         found[f"shape/{part.name}/hard_points"] = np.array(
             hard_points(part, flaps, junctions[part.name]), dtype=np.float64)
-    made = hs.mesh_unchecked(vessel, plan, import_report=import_report(name))
+        _bends(found, part)
+        _walk(found, f"loft_default/{part.name}", loft(part))
+    report = import_report(name, vessel)
+    made = hs.mesh_unchecked(vessel, plan, import_report=report)
+    found["ids/vessel"] = made.vessel_id
+    found["ids/plan"] = made.plan.id
+    _plan(found, made.plan)
+    if report is not None:
+        for deviation in report.deviations:
+            _walk(found, f"import/deviation/{deviation.part}", deviation)
     _mesh(found, made)
+    _document(found, "describe", hs.describe(vessel, plan, report).document())
     for key, point in hs.export.points(vessel).items():
         found[f"points/{key}"] = point
     lay = layout(vessel, made)
@@ -199,9 +268,10 @@ def arrays(name: str) -> dict[str, Value]:
     _captive(found, "captive/plain", lay)
     section_tables = tables(name)
     if section_tables is not None:
-        strips, _ = strip_tables(vessel, lay, hs.Viscous(section_tables))
+        strips, notes = strip_tables(vessel, lay, hs.Viscous(section_tables))
         found["tables/strip_table"] = strips.strip_table
         found["tables/strip_mix"] = strips.strip_mix
+        _walk(found, "tables/notes", notes)
         _captive(found, "captive/tables", lay, tables=strips)
     return found
 

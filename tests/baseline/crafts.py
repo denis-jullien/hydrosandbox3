@@ -1,8 +1,9 @@
 """The typed crafts of the baseline, each with its mesh plan (stage 1 of the craft in Python).
 
 Each craft is made by the helper of the existing tests where one is there. `crafts()` gives a
-function for each craft name; the function gives `(vessel, plan)`. `import_report(name)` gives
-the import report of a saved craft (the mesh gives it to the gate `source_position`), and
+function for each craft name; the function gives `(vessel, plan)`. `import_report(name, vessel)`
+gives the import report of a saved craft or of `defined_minipoc` (the mesh gives it to the gate
+`source_position`), and
 `tables(name)` gives the section tables of a craft that has them, else None.
 
 This module calls no function of `mesh/stations.py` and no span function of `mesh/plan.py`: the
@@ -171,8 +172,13 @@ def crafts() -> dict[str, Callable[[], Craft]]:
     }
 
 
-def import_report(name: str) -> hs.ImportReport | None:
-    """The import report of a saved craft, as the tests give it to the mesh; else None."""
+def import_report(name: str, vessel: hs.Vessel[Any]) -> hs.ImportReport | None:
+    """The import report of the craft `name`, which the mesh gets; else None. A saved craft
+    gives the report of its project, as the tests give it to the mesh. `defined_minipoc` makes
+    its report from `vessel` (`vessels.minipoc.define.import_report`: the deviation of each
+    lifting part from the Gomboc surfaces, about 3 s)."""
+    if name == "defined_minipoc":
+        return minipoc_define.import_report(vessel)
     folder = {"saved_minipoc": "minipoc", "saved_kitefoil": "kitefoil"}.get(name)
     return None if folder is None else _project(folder).import_report
 

@@ -26,7 +26,10 @@ def test_the_craft_gives_the_values_of_the_baseline(name):
     want = BASELINE[name]
     more = sorted(set(found) - set(want))
     less = sorted(set(want) - set(found))
-    changed = sorted(key for key in set(found) & set(want) if found[key] != want[key])
+    # The type is part of the value: in Python `True == 1`, so an int in the place of a bool
+    # fails too.
+    changed = sorted(key for key in set(found) & set(want)
+                     if (type(found[key]), found[key]) != (type(want[key]), want[key]))
     faults = ([f"key more: {key}" for key in more] + [f"key less: {key}" for key in less]
               + [f"value changed: {key}" for key in changed])
     assert not faults, (f"{name}: {len(more)} keys more, {len(less)} keys less, "
