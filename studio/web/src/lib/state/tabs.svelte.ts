@@ -203,6 +203,9 @@ export class Tabs {
     if (key === this.#key) return [];
     this.#key = key;
     this.#store = null; // the close below does not write in the storage of the last key
+    // the craft of the last key is not that of the new key: a kept tab of the new key waits
+    // for its own craft
+    this.#craft = null;
     const gone = this.#list.filter((tab) => tab.use !== null);
     this.#drop(gone);
     this.#store = storeOf(key);

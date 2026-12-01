@@ -214,15 +214,19 @@ test("the list of open tabs and the active one come back with the same key; a st
 });
 
 test("another top file has its own list; the tabs of the last one stay in its key", () => {
+  const other = "studio.tabs.vessels/minipoc/minipoc.yaml";
+  localStorage.setItem(other, JSON.stringify({ open: [], active: "craft" }));
   const tabs = new Tabs();
   tabs.remember(KEY);
+  tabs.take(crafts[0]);
   tabs.open("aft");
-  expect(tabs.remember("studio.tabs.vessels/minipoc/minipoc.yaml")).toEqual([
-    "aft",
-  ]);
+  expect(tabs.remember(other)).toEqual(["aft"]);
   expect(tabs.list.map((tab) => tab.id)).toEqual(["craft"]);
   expect(tabs.active.id).toBe("craft");
   expect(JSON.parse(localStorage.getItem(KEY)!).open).toEqual(["aft"]);
+  // a tab of the new key does not take the craft of the last key: it waits for its own
+  const aft = tabs.open("aft");
+  expect(aft.treeOpen.open.size).toBe(0);
 });
 
 test("a stored value of a wrong form is not used", () => {
