@@ -607,9 +607,9 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
       };
     }),
   );
-  // the tabs are at the place of the name of the craft (design 6.1 of the piece tabs): with
-  // the button `+` they take about 46 px more than the name did, and the selected step was
-  // measured cut by 34 px at this width (ruling P17). It may be cut only after each step before
+  // the tabs are at the place of the name of the craft (design 6.1 of the piece tabs). With the
+  // first look of the tabs the selected step was cut by 34 px at this width (ruling P17); the
+  // look of task 7 gave the room back, and it is whole now. It may be cut only after each step before
   // it gave all that it can: the long piece is then at its least width, 4em = 52 px at the font
   // size of 13 px (52.5 with the rounding of the layout)
   expect(widths[3].width).toBeGreaterThanOrEqual(735);

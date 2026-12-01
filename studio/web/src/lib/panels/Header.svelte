@@ -162,6 +162,16 @@
     align-items: flex-end;
     margin-bottom: -1px;
   }
+  /* a thin rule between the tabs and the crumb (the `+` has no box): on the line of the labels;
+     with its margins it takes 1 px more than the gap alone */
+  .tabs-place:not(.tabs-alone)::after {
+    content: "";
+    flex: none;
+    width: 1px;
+    height: var(--line-height);
+    margin: 0 -4px 10px 4px;
+    background: var(--panel-border);
+  }
   /* the least width of the crumb is in its style attribute (`least`): with less room its
      words went over the state chip */
   .crumb {

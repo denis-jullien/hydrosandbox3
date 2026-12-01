@@ -58,8 +58,10 @@
   let strip: HTMLDivElement;
   const uid = $props.id();
 
-  /** The width of the fade at a cut edge of the strip, px (the style has the same value). */
+  /** The widths of the fades at the left and at the right cut edge of the strip, px (the style
+   *  has the same values). */
   const FADE = 24;
+  const FADE_END = 32;
   /** True when tabs are hidden at the left (under the craft tab) or at the right. */
   let moreStart = $state(false);
   let moreEnd = $state(false);
@@ -78,7 +80,7 @@
       const left = tab.getBoundingClientRect().left;
       const right = (close ?? tab).getBoundingClientRect().right;
       const from = view.left + first.getBoundingClientRect().width + FADE;
-      const to = view.right - FADE;
+      const to = view.right - FADE_END;
       if (left < from) strip.scrollLeft -= from - left;
       else if (right > to) strip.scrollLeft += right - to;
     }
@@ -380,7 +382,8 @@
   }
   /* A fade at a cut edge: tabs are hidden there. At the left it starts at the craft tab. It is
      as wide as a close button and solid for its first 8 px: a cut close button does not show
-     beside the craft tab (that tab has no close button). */
+     beside the craft tab (that tab has no close button). A shadow at the cut edge is the sign
+     that does not depend on what is under the fade (a hidden tab can be wholly under it). */
   .tab-name:first-child::after,
   .tab-window::after {
     content: "";
@@ -399,14 +402,19 @@
       var(--panel-background) 8px,
       transparent
     );
+    box-shadow: inset 6px 0 6px -4px var(--edge-shadow);
   }
+  /* at the right it is longer: it covers the sign of a cut tab too, so that no sign stands
+     alone beside the `+` */
   .tab-window::after {
     right: 0;
+    width: 32px;
     background: linear-gradient(
       to left,
       var(--panel-background) 8px,
       transparent
     );
+    box-shadow: inset -6px 0 6px -4px var(--edge-shadow);
   }
   .more-start .tab-name:first-child::after,
   .more-end.tab-window::after {

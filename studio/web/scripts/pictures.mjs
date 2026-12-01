@@ -49,13 +49,12 @@ const SMALL = { width: 1280, height: 800 };
  *  pixels. */
 const CLOSE = 3;
 const CLOSE_MARGIN = 8;
-/** The part of the pictures of a part (MiniPOC) and the piece that holds it in the tree. */
+/** The part of the pictures of a part (MiniPOC) and the piece that holds it in the tree. The
+ *  catamaran cat_mass has the same piece and part: they open its piece tab (15, 16). */
 const PIECE = "aft";
 const PART = "rudder_port";
-/** The piece of pictures 15 and 16 (cat_mass), the part of the craft that opens its tab and
- *  the count of its parts (rudder and elevator). */
-const MASS_PIECE = "aft";
-const MASS_PART = "rudder_port";
+/** The count of the parts of the piece `PIECE` of cat_mass (rudder and elevator): its tab
+ *  draws them (pictures 15 and 16). */
 const MASS_PIECE_PARTS = 2;
 /** The point mass of picture 10 (cat_mass) and the propeller of picture 11 (MiniPOC). */
 const POINT_MASS = "rudder_mass_port";
@@ -165,8 +164,8 @@ try {
   await cube.close();
 
   const piece = await opened(args["mass-url"], LARGE);
-  await row(piece, MASS_PIECE).click();
-  await thing(piece, MASS_PART).click();
+  await row(piece, PIECE).click();
+  await thing(piece, PART).click();
   await piece
     .locator('[data-area="ribbon"]')
     .getByRole("button", { name: "Open in tab", exact: true })

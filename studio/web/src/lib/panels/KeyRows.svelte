@@ -8,7 +8,9 @@
   // is its whole key, its text, its result and its origin. A marked row (the value
   // of the selection) has the ground of the selection and comes into view. With `onpick`, a
   // row is a button. A value of a piece has a second line: the file and the line of the value
-  // in effect, and the text of the piece that it replaces.
+  // in effect, and the text of the piece that it replaces. With `placeLink` (rows that are not
+  // buttons), that second line is a link (the accent): the card of Placement goes to the craft
+  // tab at that line. The chip is on the first line of its row, also when the text wraps.
   import { tick } from "svelte";
   import Chip from "#lib/blocks/Chip.svelte";
   import type { KeyRow } from "./thing.ts";
@@ -21,8 +23,17 @@
     marked?: string | null;
     /** A click on a row; null: the rows are not buttons. */
     onpick?: ((key: string) => void) | null;
+    /** The place line of a row as a link (only when `onpick` is null): its hover text and
+     *  what a click does with the key of the row. Null: the place line is words. */
+    placeLink?: { title: string; go: (key: string) => void } | null;
   };
-  let { rows, label = null, marked = null, onpick = null }: Props = $props();
+  let {
+    rows,
+    label = null,
+    marked = null,
+    onpick = null,
+    placeLink = null,
+  }: Props = $props();
 
   let list: HTMLElement;
 
@@ -60,7 +71,16 @@
     </span>
     {#if row.place !== null}
       <span class="key-place" data-place>
-        {row.place}{#if row.replaces !== null}{" "}<span class="key-replaces">
+        {#if placeLink !== null && onpick === null}<button
+            type="button"
+            class="key-place-link"
+            title={placeLink.title}
+            onclick={() => placeLink.go(row.key)}
+          >
+            {row.place}
+          </button>{:else}{row.place}{/if}{#if row.replaces !== null}{" "}<span
+            class="key-replaces"
+          >
             replaces {row.replaces}
           </span>{/if}
       </span>
@@ -179,9 +199,26 @@
     color: var(--panel-muted);
     white-space: nowrap;
   }
+  /* the chip is on the first line of the row: a box of one row height at the top */
   .key-origin {
     display: flex;
+    align-self: start;
+    align-items: center;
     justify-content: flex-end;
+    height: var(--row-height);
     min-width: 0;
+  }
+  .key-place-link {
+    color: var(--accent);
+    font-family: var(--font-numbers);
+    cursor: pointer;
+  }
+  .key-place-link:hover {
+    text-decoration: underline;
+  }
+  .key-place-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 2px;
   }
 </style>

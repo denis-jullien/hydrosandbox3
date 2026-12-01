@@ -79,7 +79,9 @@
   --panel-text: #1b2430; /* 15.7:1 on the card */
   --panel-muted: #55606e; /* 6.4:1 on the card, 5.2:1 on --chosen-background */
   --panel-border: #cdd4dc; /* the thin border of a card, a rule between rows */
-  --control-border: #808b99; /* the edge of an input, a switch that is off: 3.5:1 on the card */
+  /* the edge of an input, a switch that is off, the sign of a quiet icon button at rest (the
+     close button of a tab that is not active): 3.5:1 on the card, a sign that is not text */
+  --control-border: #808b99;
   --hover-background: #eef1f4; /* a row or a control under the pointer */
   --chosen-background: #dde8fa; /* the selected row, a tool that is on */
   --accent: #1c58c7; /* the one accent: 6.4:1 on the card, 5.2:1 on --chosen-background */
@@ -88,6 +90,8 @@
   --control-radius: 4px;
   --card-shadow:
     0 1px 2px rgb(27 36 48 / 8%), 0 6px 16px -4px rgb(27 36 48 / 14%);
+  /* the shadow at a cut edge of a strip that scrolls (the tabs): things are hidden there */
+  --edge-shadow: rgb(27 36 48 / 32%);
 
   /* The marks of the state of a thing. Each has a shape and a word too (a colour is never
      the only signal). Ratios on the card, on --hover-background, on --chosen-background. */

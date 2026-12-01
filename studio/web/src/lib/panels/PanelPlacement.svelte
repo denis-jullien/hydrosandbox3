@@ -11,20 +11,20 @@
   // there; the texts stay. The page computes no number: each comes from the `craft` message
   // (`piece.placement`).
   //
-  // The look is that of the other cards. A key row is a row of KeyRows.svelte: the key and its
-  // text in the font of the files, the chip of the origin in its column, the place in the text
-  // on a second line under the key (here a link: the font of the files, the accent). The offset
+  // The look is that of the other cards. The keys are rows of KeyRows.svelte (one layout): the
+  // key and its text in the font of the files, the chip of the origin in its column, the place
+  // in the text on a second line under the key, here as a link to the craft tab. The offset
   // is a fact row (a name in the text font, a number in the font of the files). A row of `In
   // the craft` has the sign of its kind, and its links are names of things: the text font, the
   // accent, as a link to a thing in each other card.
-  import Chip from "#lib/blocks/Chip.svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import type { Piece, PlacementKey, TreeNode } from "#lib/link/protocol.ts";
   import type { PanelState } from "./panel_state.svelte.ts";
+  import KeyRows from "./KeyRows.svelte";
   import PanelGroup from "./PanelGroup.svelte";
   import { kindText } from "./shell.ts";
   import { copiesOf, type Copy } from "./tabs.ts";
-  import { formatNumber } from "./thing.ts";
+  import { formatNumber, type KeyRow } from "./thing.ts";
 
   type Props = {
     piece: Piece;
@@ -50,12 +50,35 @@
     return String(result);
   }
 
+  const KEYS = ["file", "at_m", "frame", "mirror"] as const;
+  const entryOf = (key: string) =>
+    piece.placement[key as (typeof KEYS)[number]] as PlacementKey<unknown>;
+  /** The keys of the `use` entry as key rows: a result that is the text is not shown again;
+   *  the place is the file and the line that hold the key (a default has none). */
   const keys = $derived(
-    (["file", "at_m", "frame", "mirror"] as const).map((key) => ({
-      key,
-      entry: piece.placement[key] as PlacementKey<unknown>,
-    })),
+    KEYS.map((key): KeyRow => {
+      const entry = entryOf(key);
+      const result = resultText(entry.result);
+      return {
+        key,
+        text: entry.text ?? "",
+        origin: entry.origin,
+        result: result === entry.text ? null : result,
+        place:
+          entry.file !== null && entry.line !== null
+            ? `${entry.file}:${entry.line}`
+            : null,
+        replaces: null,
+      };
+    }),
   );
+  const placeLink = {
+    title: "Show this line in the text of the craft tab",
+    go: (key: string) => {
+      const { file, line } = entryOf(key);
+      if (file !== null && line !== null) ontop(file, line);
+    },
+  };
   const offset = $derived(piece.placement.offset_m);
   /** Each thing of the piece with its copies in the craft, in the order of the rows of its
    *  tree (the row of the thing itself: its label and its kind). */
@@ -85,41 +108,7 @@
   count={keys.length}
   bind:small={() => isSmall("use"), (on) => setSmall("use", on)}
 >
-  <ul class="place-rows">
-    {#each keys as { key, entry } (key)}
-      {@const result = resultText(entry.result)}
-      {@const file = entry.file}
-      {@const line = entry.line}
-      <li class="place-row" data-key={key}>
-        <span class="place-main">
-          <span class="place-key">{key}</span>
-          <span class="place-value">
-            {entry.text ??
-              ""}{#if result !== null && result !== entry.text}{" "}<span
-                class="place-result"
-              >
-                = {result}
-              </span>{/if}
-          </span>
-          {#if file !== null && line !== null}
-            <span class="place-at">
-              <button
-                type="button"
-                class="place-link"
-                title="Show this line in the text of the craft tab"
-                onclick={() => ontop(file, line)}
-              >
-                {file}:{line}
-              </button>
-            </span>
-          {/if}
-        </span>
-        <span class="place-origin">
-          {#if entry.origin !== "typed"}<Chip text={entry.origin} />{/if}
-        </span>
-      </li>
-    {/each}
-  </ul>
+  <KeyRows rows={keys} {placeLink} />
 </PanelGroup>
 
 <PanelGroup
@@ -171,61 +160,8 @@
 {/if}
 
 <style>
-  /* one grid for the rows of the keys (each row is a subgrid): the chips have one column, so
-     the texts end at one line (as KeyRows.svelte) */
-  .place-rows {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .place-row {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: subgrid;
-    align-items: center;
-    min-height: var(--row-height);
-    padding: 0 2px;
-  }
-  .place-row + .place-row,
   .copy-row + .copy-row {
     border-top: 1px solid var(--hover-background);
-  }
-  /* the key at the left, its text at the right; a text with no room beside the key goes to
-     the next line; the file and the line that hold the key are on a line of their own */
-  .place-main {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    column-gap: 12px;
-    min-width: 0;
-    padding: 4px 0;
-  }
-  .place-key {
-    color: var(--panel-muted);
-    font-family: var(--font-numbers);
-  }
-  .place-value {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    text-align: end;
-    font-family: var(--font-numbers);
-  }
-  .place-result {
-    color: var(--panel-muted);
-    white-space: nowrap;
-  }
-  .place-at {
-    flex: 1 0 100%;
-  }
-  .place-origin {
-    display: flex;
-    justify-content: flex-end;
-    min-width: 0;
   }
   /* the offset: a name and a number, as a row of Computed */
   .place-offset {
@@ -241,6 +177,13 @@
   }
   .place-name {
     color: var(--panel-muted);
+  }
+  .place-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: end;
+    font-family: var(--font-numbers);
   }
   /* words in the place of the number: the text font, quiet */
   .place-wait {
@@ -278,19 +221,13 @@
     gap: 2px 12px;
     margin-left: auto;
   }
-  .place-link,
   .copy-link {
     color: var(--accent);
     cursor: pointer;
   }
-  .place-link {
-    font-family: var(--font-numbers);
-  }
-  .place-link:hover,
   .copy-link:hover {
     text-decoration: underline;
   }
-  .place-link:focus-visible,
   .copy-link:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
