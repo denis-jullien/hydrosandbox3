@@ -1,7 +1,8 @@
 # tests/definition/test_no_section_reader.py
 """Each reader of the geometry of a lifting part asks its shape (stage 1 of the craft in Python,
-Task 4). Only the typed shape reads the sections. A module that makes typed parts can ask for the
-typed shape of a part."""
+Task 4). Only the typed shape reads the sections. Only the CAD binding asks for the typed shape
+of a part, and only `definition/`, the CAD binding and the package `__init__.py` import the
+module of the typed shape (ruling S10: no module of `mesh/` imports it)."""
 
 import ast
 from pathlib import Path
@@ -9,15 +10,42 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "hydrosandbox"
 
 SECTION_READERS = {"definition/parts.py", "definition/typed_shape.py"}
-"""The modules that can read the attribute `.sections`."""
+"""The modules that can read the attribute `sections` (`.sections` or `getattr(x, "sections")`)."""
 
-TYPED_SHAPE_CALLERS = ("definition/", "cad/binding.py", "importers/gomboc.py")
-"""The modules that can call `typed_shape(`: they make typed parts."""
+TYPED_SHAPE_CALLERS = ("definition/", "cad/binding.py")
+"""The modules that can call `typed_shape(`. The CAD binding needs the full frame record for the
+inverse of the station rule (`u0`, `sigma`, `kappa`); `Shape` does not give it."""
+
+TYPED_SHAPE_MODULE = "hydrosandbox.definition.typed_shape"
+
+TYPED_SHAPE_IMPORTERS = ("definition/", "cad/binding.py", "__init__.py")
+"""The modules that can import `TYPED_SHAPE_MODULE`: `definition/`, the CAD binding and the
+package `__init__.py` (it exports `TypedShape` and `StationFrames`). `__init__.py` is the file of
+the package folder only, not the `__init__.py` of a subpackage."""
+
+
+def _allowed(name: str, allowed: tuple[str, ...]) -> bool:
+    """True when the module `name` is a folder of `allowed` (a name that ends in "/") or one of
+    its files (an exact name)."""
+    return any(name.startswith(item) if item.endswith("/") else name == item for item in allowed)
+
+
+def _imports_typed_shape(node: ast.AST) -> bool:
+    """True when `node` imports the module of the typed shape, or a name from it."""
+    if isinstance(node, ast.Import):
+        return any(alias.name == TYPED_SHAPE_MODULE
+                   or alias.name.startswith(TYPED_SHAPE_MODULE + ".") for alias in node.names)
+    if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module is not None:
+        if node.module == TYPED_SHAPE_MODULE:
+            return True
+        return any(f"{node.module}.{alias.name}" == TYPED_SHAPE_MODULE for alias in node.names)
+    return False
 
 
 def _findings_in(name: str, source: str) -> list[tuple[str, int, str]]:
-    """`(module, line, what)` for each read of `.sections` and each call of `typed_shape(` that
-    the module `name` (a path from the package folder) cannot make."""
+    """`(module, line, what)` for each read of the sections, each call of `typed_shape(` and
+    each import of the module of the typed shape that the module `name` (a path from the package
+    folder) cannot make."""
     found: list[tuple[str, int, str]] = []
     for node in ast.walk(ast.parse(source, filename=name)):
         if (
@@ -27,11 +55,23 @@ def _findings_in(name: str, source: str) -> list[tuple[str, int, str]]:
             and name not in SECTION_READERS
         ):
             found.append((name, node.lineno, "reads .sections"))
-        if isinstance(node, ast.Call) and not name.startswith(TYPED_SHAPE_CALLERS):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and len(node.args) >= 2
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value == "sections"
+            and name not in SECTION_READERS
+        ):
+            found.append((name, node.lineno, "reads .sections"))
+        if isinstance(node, ast.Call) and not _allowed(name, TYPED_SHAPE_CALLERS):
             func = node.func
             called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
             if called == "typed_shape":
                 found.append((name, node.lineno, "calls typed_shape("))
+        if _imports_typed_shape(node) and not _allowed(name, TYPED_SHAPE_IMPORTERS):
+            found.append((name, node.lineno, "imports the typed shape"))
     return sorted(found)
 
 
@@ -51,6 +91,44 @@ def test_the_walk_finds_a_section_read_and_a_typed_shape_call():
     ]
     assert _findings_in("definition/typed_shape.py", source) == []
     assert _findings_in("cad/binding.py", source) == [("cad/binding.py", 1, "reads .sections")]
+    # The gomboc importer makes typed parts but does not call `typed_shape(` (Task 4 M3).
+    assert _findings_in("importers/gomboc.py", source) == [
+        ("importers/gomboc.py", 1, "reads .sections"),
+        ("importers/gomboc.py", 2, "calls typed_shape("),
+        ("importers/gomboc.py", 3, "calls typed_shape("),
+    ]
+
+
+def test_the_walk_finds_a_getattr_of_the_sections():
+    source = 'a = getattr(part, "sections")\nb = getattr(part, "sections", ())\nc = getattr(part, name)\n'
+    assert _findings_in("mesh/new.py", source) == [
+        ("mesh/new.py", 1, "reads .sections"),
+        ("mesh/new.py", 2, "reads .sections"),
+    ]
+    assert _findings_in("definition/parts.py", source) == []
+
+
+def test_the_walk_finds_an_import_of_the_typed_shape():
+    # An alias does not hide the import (Task 4 M4).
+    source = (
+        "from hydrosandbox.definition.typed_shape import typed_shape as ts\n"
+        "import hydrosandbox.definition.typed_shape\n"
+        "from hydrosandbox.definition import typed_shape\n"
+        "from hydrosandbox.definition import shape\n"
+        "from hydrosandbox.definition.shape import Shape\n"
+    )
+    assert _findings_in("mesh/new.py", source) == [
+        ("mesh/new.py", 1, "imports the typed shape"),
+        ("mesh/new.py", 2, "imports the typed shape"),
+        ("mesh/new.py", 3, "imports the typed shape"),
+    ]
+    for name in ("definition/parts.py", "cad/binding.py", "__init__.py"):
+        assert _findings_in(name, source) == []
+    assert _findings_in("cad/__init__.py", source) == [
+        ("cad/__init__.py", 1, "imports the typed shape"),
+        ("cad/__init__.py", 2, "imports the typed shape"),
+        ("cad/__init__.py", 3, "imports the typed shape"),
+    ]
 
 
 def test_the_package_has_modules():
