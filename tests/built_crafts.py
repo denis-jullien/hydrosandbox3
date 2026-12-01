@@ -1,16 +1,19 @@
-"""Small crafts built in Python for the tests of the scene. They are not real crafts and they
-are not copies of a YAML craft. Body axes: +x forward, +y starboard, +z down.
+"""Crafts built in Python for the tests: small crafts made from typed sections, and the saved
+MiniPOC project. The small crafts are not real crafts and they are not copies of a YAML craft.
+Body axes: +x forward, +y starboard, +z down.
 
-The port copy of a mirrored part is the mirror image of the starboard copy in the plane y = 0:
-each leading edge gets y -> -y and the sections go in the opposite order, so the upper side
-stays up (`_mirror`). The eta range of a flap names the mirrored place: (1 - to, 1 - from). The
-axis of a mirrored joint is (-ax, ay, -az): equal angles give mirror-image motions.
+The port copy of a mirrored part is the mirror image of the starboard copy in the plane y = 0
+(`hydrosandbox.definition.reflection.reflect`): each leading edge gets y -> -y and the sections
+go in the opposite order, so the upper side stays up. The eta range of a flap names the mirrored
+place: (1 - to, 1 - from). The axis of a mirrored joint is `reflected_axis(axis, False)`,
+(-ax, ay, -az): equal angles give mirror-image motions.
 """
 
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import hydrosandbox as hs
+from hydrosandbox.definition.reflection import reflect, reflected_axis
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,10 +31,10 @@ def _plan(vessel: hs.Vessel[Any]) -> hs.MeshPlan:
                                   speed_range_ms=(4.0, 10.0))
 
 
-def _mirror(sections: tuple[hs.Section, ...]) -> tuple[hs.Section, ...]:
-    """The sections of the mirror image: y -> -y, in the opposite order."""
-    return tuple(hs.Section((s.le_m[0], -s.le_m[1], s.le_m[2]), s.chord_m, s.airfoil, s.twist_rad)
-                 for s in reversed(sections))
+YAW_AXIS = (0.0, 0.0, 1.0)
+"""The axis of a starboard yaw joint: z."""
+RAKE_AXIS = (0.0, 1.0, 0.0)
+"""The axis of a starboard rake joint: y."""
 
 
 class TwoMassesParts(NamedTuple):
@@ -61,20 +64,20 @@ def two_masses() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
     rake_port = hs.Servo("rake_port", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
     motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
     frames = hs.FrameTree()
-    yaw_s = frames.revolute("yaw_stbd", at_m=(-0.8, 0.3, 0.0), axis=(0.0, 0.0, 1.0),
+    yaw_s = frames.revolute("yaw_stbd", at_m=(-0.8, 0.3, 0.0), axis=YAW_AXIS,
                             angle=yaw_stbd.angle)
-    yaw_p = frames.revolute("yaw_port", at_m=(-0.8, -0.3, 0.0), axis=(0.0, 0.0, -1.0),
-                            angle=yaw_port.angle)
-    stbd = frames.revolute("rake_stbd", parent=yaw_s, at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
+    yaw_p = frames.revolute("yaw_port", at_m=(-0.8, -0.3, 0.0),
+                            axis=reflected_axis(YAW_AXIS, False), angle=yaw_port.angle)
+    stbd = frames.revolute("rake_stbd", parent=yaw_s, at_m=(0.0, 0.0, 0.0), axis=RAKE_AXIS,
                            angle=rake_stbd.angle)
-    port = frames.revolute("rake_port", parent=yaw_p, at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
-                           angle=rake_port.angle)
+    port = frames.revolute("rake_port", parent=yaw_p, at_m=(0.0, 0.0, 0.0),
+                           axis=reflected_axis(RAKE_AXIS, False), angle=rake_port.angle)
     sections = (hs.Section((-0.8, 0.3, 0.0), 0.08, NACA0012),     # from the top to the foot
                 hs.Section((-0.8, 0.3, 0.4), 0.08, NACA0012))
     parts = TwoMassesParts(
         body=_body(),
         rudder_stbd=hs.Strut("rudder_stbd", sections=sections, frame=stbd),
-        rudder_port=hs.Strut("rudder_port", sections=_mirror(sections), frame=port),
+        rudder_port=hs.Strut("rudder_port", sections=reflect(sections), frame=port),
         rudder_mass_stbd=hs.PointMass("rudder_mass_stbd", 0.5, (-0.88, 0.3, 0.2), frame=stbd),
         rudder_mass_port=hs.PointMass("rudder_mass_port", 0.5, (-0.88, -0.3, 0.2), frame=port),
         radar=hs.HeightRadar("radar", (0.5, 0.0, -0.05)),
@@ -109,19 +112,24 @@ def twin_elevators() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
     twisted) on the frame `rake_<side>` (axis y), a child of the frame `yaw_<side>` (axis z on
     starboard, -z on port, pivots at (-0.8, +-0.6, 0)). The elevator has one flap (hinge at
     0.75 chord, eta 0 to 0.4 on starboard, from its inboard end) that its servo turns. The
-    rudder foot stands on the middle section of the elevator."""
+    rudder foot stands on the middle section of the elevator.
+
+    The plan fails the gate `step_ratio` on the two elevators (U dt / trailing ring chord above 2
+    at 10 m/s), so `hs.mesh` raises `GateFailed`: a test meshes it with `hs.mesh_unchecked`."""
     servos = {name: hs.Servo(name, time_constant_s=0.05, limits_rad=limits) for name, limits in (
         ("flap_stbd", (-0.26, 0.26)), ("flap_port", (-0.26, 0.26)), ("yaw_stbd", (-0.35, 0.35)),
         ("yaw_port", (-0.35, 0.35)), ("rake_stbd", (-0.17, 0.17)), ("rake_port", (-0.17, 0.17)))}
     frames = hs.FrameTree()
-    yaw_stbd = frames.revolute("yaw_stbd", at_m=(-0.8, 0.6, 0.0), axis=(0.0, 0.0, 1.0),
+    yaw_stbd = frames.revolute("yaw_stbd", at_m=(-0.8, 0.6, 0.0), axis=YAW_AXIS,
                                angle=servos["yaw_stbd"].angle)
-    yaw_port = frames.revolute("yaw_port", at_m=(-0.8, -0.6, 0.0), axis=(0.0, 0.0, -1.0),
+    yaw_port = frames.revolute("yaw_port", at_m=(-0.8, -0.6, 0.0),
+                               axis=reflected_axis(YAW_AXIS, False),
                                angle=servos["yaw_port"].angle)
     rake_stbd = frames.revolute("rake_stbd", parent=yaw_stbd, at_m=(0.0, 0.0, 0.05),
-                                axis=(0.0, 1.0, 0.0), angle=servos["rake_stbd"].angle)
+                                axis=RAKE_AXIS, angle=servos["rake_stbd"].angle)
     rake_port = frames.revolute("rake_port", parent=yaw_port, at_m=(0.0, 0.0, 0.05),
-                                axis=(0.0, 1.0, 0.0), angle=servos["rake_port"].angle)
+                                axis=reflected_axis(RAKE_AXIS, False),
+                                angle=servos["rake_port"].angle)
     rudder = (hs.Section((-0.79, 0.6, 0.05), 0.07, NACA0012),    # from the top to the foot
               hs.Section((-0.79, 0.6, 0.45), 0.07, NACA0012))
     elevator = (hs.Section((-0.80, 0.42, 0.45), 0.06, NACA4412, twist_rad=0.03),  # port to stbd
@@ -132,8 +140,8 @@ def twin_elevators() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
         rudder_stbd=hs.Strut("rudder_stbd", sections=rudder, frame=rake_stbd),
         elevator_stbd=hs.Foil("elevator_stbd", sections=elevator, frame=rake_stbd, flaps=(
             hs.Flap(servos["flap_stbd"].angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.4),)),
-        rudder_port=hs.Strut("rudder_port", sections=_mirror(rudder), frame=rake_port),
-        elevator_port=hs.Foil("elevator_port", sections=_mirror(elevator), frame=rake_port, flaps=(
+        rudder_port=hs.Strut("rudder_port", sections=reflect(rudder), frame=rake_port),
+        elevator_port=hs.Foil("elevator_port", sections=reflect(elevator), frame=rake_port, flaps=(
             hs.Flap(servos["flap_port"].angle, hinge_x_over_c=0.75, eta_from=0.6, eta_to=1.0),)),
         flap_stbd=servos["flap_stbd"],
         flap_port=servos["flap_port"],
