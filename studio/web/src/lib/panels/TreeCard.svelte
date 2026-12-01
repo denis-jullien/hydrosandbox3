@@ -3,7 +3,8 @@
   // groups as the server gives them, each row with its icon, its label and its mark; a filter
   // box at the top. A click on a row gives its id to the page: the page selects what the row
   // holds (a thing, a group, a gate), and shows the fault of a group in error. (The block Tree
-  // opens a closed row with rows below it at a click; its chevron opens and closes it.)
+  // opens a closed row with rows below it at a click; its chevron opens and closes it.) The
+  // open rows and the text of the filter are of the tab of the page: the page owns them.
   import Card from "#lib/blocks/Card.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
   import TextInput from "#lib/blocks/TextInput.svelte";
@@ -23,6 +24,8 @@
     ontoggle: (id: string, open: boolean) => void;
     /** A click on the row `id`, or Enter on it. */
     onrow: (id: string) => void;
+    /** The text of the filter. */
+    filter?: string;
     small?: boolean;
     width?: number;
   };
@@ -33,11 +36,10 @@
     open,
     ontoggle,
     onrow,
+    filter = $bindable(""),
     small = $bindable(false),
     width = $bindable(260),
   }: Props = $props();
-
-  let filter = $state("");
 
   const filtering = $derived(filter.trim() !== "");
   const shown = $derived(tree === null ? [] : filterTree(tree, filter));

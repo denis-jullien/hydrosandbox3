@@ -1,6 +1,7 @@
-// The one selection of the page (design 9.3, page redesign 7.4). It has three forms: things, a
-// group, a gate. A thing is a key of `craft.things`: the final name of a part, a servo or a
-// shaft, `frames.<name>` or `references.<name>`. A group and a gate are keys that the tree of
+// The selection of a tab of the page (design 9.3, page redesign 7.4; each tab has one:
+// state/tabs.svelte.ts). It has three forms: things, a group, a gate. A thing is a key of
+// `craft.things`: the final name of a part, a servo or a shaft, `frames.<name>` or
+// `references.<name>`. A group and a gate are keys that the tree of
 // the server gives (`TreeNode.group`, `TreeNode.gate`). A thing or a group can have a place
 // inside it (`TreeNode.inside`: the path of a flap, the name of a value). The tree, the view
 // and the text set it; all of them show it.

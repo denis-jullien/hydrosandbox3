@@ -1,3 +1,4 @@
+import { EditorSelection } from "@codemirror/state";
 import { expect, test } from "vitest";
 import { TextFocus } from "./text.svelte.ts";
 
@@ -53,10 +54,19 @@ test("a closed card shows no mark and no fault; it opens again at the next ask",
   const focus = new TextFocus();
   focus.showFault(fault);
   focus.shown = { file: "a.yaml", line: 8 };
+  focus.file = "a.yaml";
+  focus.places.set("a.yaml", {
+    text: "a: 1\n",
+    selection: EditorSelection.single(0),
+    scroll: null,
+  });
   focus.close();
   expect(focus.open).toBe(false);
   expect(focus.fault).toBe(null);
   expect(focus.shown).toBe(null);
+  // a close loses the open file and the place of each file: the card opens at the top file
+  expect(focus.file).toBe(null);
+  expect(focus.places.size).toBe(0);
   focus.goToSelected();
   expect(focus.open).toBe(true);
 });

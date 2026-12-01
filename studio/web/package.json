@@ -48,8 +48,14 @@
     "@taulabs/three-viewport-gizmo": "3.0.0",
     "bits-ui": "2.22.0",
     "cn": "0.5.2",
+    "runed": "0.35.1",
     "tailwind-variants": "4.1.0",
     "three": "0.187.0",
     "three-mesh-bvh": "0.10.0"
+  },
+  "overrides": {
+    "runed": {
+      "@sveltejs/kit": "$@sveltejs/kit"
+    }
   }
 }

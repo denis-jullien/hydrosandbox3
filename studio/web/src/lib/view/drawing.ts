@@ -288,6 +288,20 @@ export class Drawing {
     this.first = firstView(this.first, { type: "person" }).state;
   }
 
+  /** Another tab of the page is entered (state/tabs.svelte.ts): its view, or null for a tab
+   *  that had no view yet. Null starts the first view again (first_view.ts): the next `update`
+   *  fits all that is drawn, as at the first scene of the session. A kept view ends it. */
+  enter(view: ViewState | null): void {
+    if (view !== null) {
+      this.first = { ...this.first, phase: "ended" };
+      this.stage.setView(view);
+      return;
+    }
+    this.first = FIRST_VIEW;
+    this.drawnParts = new Set();
+    this.drawnReferences = new Set();
+  }
+
   /** The rectangles that the cards cover changed (the text card, the key F9): a fit while the first view
    *  is open (first_view.ts). */
   covers(): void {

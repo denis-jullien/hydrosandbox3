@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The page of the studio: the link to the server, the drawn view (view/drawing.ts) with the
-  // layers and the one selection, the shell over it (panels/Workbench.svelte: the header, the
-  // ribbon, the cards, the foot line), the numbers beside the mass marks, the texts of the
-  // pointer, and the key map (keys.ts).
+  // The page of the studio: the link to the server, the tabs (state/tabs.svelte.ts: the state
+  // of the work in each tab), the drawn view (view/drawing.ts) with the layers and the selection
+  // of the active tab, the shell over it (panels/Workbench.svelte: the header, the ribbon, the
+  // cards, the foot line), the numbers beside the mass marks, the texts of the pointer, and the
+  // key map (keys.ts). Each reader takes `tabs.active` at the time of use.
   import { untrack } from "svelte";
   import { Vector3 } from "three/webgpu";
   import { keyHandler } from "#lib/keys.ts";
@@ -11,12 +12,11 @@
   import MarkLabels from "#lib/panels/MarkLabels.svelte";
   import PickLabels from "#lib/panels/PickLabels.svelte";
   import { coveredRects, freeNow } from "#lib/panels/covers.ts";
-  import { keysOfTree, massShown, meshShown } from "#lib/panels/tree.ts";
+  import { massShown, meshShown } from "#lib/panels/tree.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
-  import { Layers } from "#lib/state/layers.svelte.ts";
+  import type { Layers } from "#lib/state/layers.svelte.ts";
   import { Pointed } from "#lib/state/pointed.svelte.ts";
-  import { Selection } from "#lib/state/selection.svelte.ts";
-  import { TextFocus } from "#lib/state/text.svelte.ts";
+  import { Tabs, watchActs } from "#lib/state/tabs.svelte.ts";
   import { OpenTimes } from "#lib/state/times.ts";
   import {
     START_VIEW,
@@ -94,10 +94,8 @@
   };
 
   const session = new Session();
-  const selection = new Selection();
-  const layers = new Layers();
+  const tabs = new Tabs();
   const pointed = new Pointed();
-  const focus = new TextFocus();
   const times = new OpenTimes();
   let canvas: HTMLCanvasElement;
   let drawing = $state.raw<Drawing | null>(null);
@@ -144,17 +142,20 @@
         pointer = new ViewPointer(canvas, {
           click: (x, y) => {
             if (popoverOpen) return;
+            const { layers, selection } = tabs.active;
             pointed.click(
               d.pick(x, y, session, layers, selection.things, shows),
               selection,
             );
           },
-          hover: (x, y) =>
+          hover: (x, y) => {
+            const { layers, selection } = tabs.active;
             pointed.hovered(
               d.pick(x, y, session, layers, selection.things, shows, "hover"),
               x,
               y,
-            ),
+            );
+          },
           leave: () => pointed.hovered(null, 0, 0),
         });
         made = d;
@@ -176,12 +177,16 @@
             return free();
           },
           get selection() {
+            const { selection } = tabs.active;
             return { things: [...selection.things], from: selection.from };
           },
           get text() {
-            return focus.shown === null ? null : { ...focus.shown };
+            const { shown } = tabs.active.text;
+            return shown === null ? null : { ...shown };
           },
-          layers,
+          get layers() {
+            return tabs.active.layers;
+          },
           toScreen: (body) => s.toScreen(new Vector3(...body)),
           project: (thing) => d.screenOf(thing),
           get treeMs() {
@@ -196,6 +201,7 @@
             return crafts;
           },
           pickAt(x: number, y: number) {
+            const { layers, selection } = tabs.active;
             const hit = d.pick(x, y, session, layers, selection.things, shows);
             return hit && { kind: hit.kind, name: hit.name };
           },
@@ -241,33 +247,45 @@
     };
   });
 
-  // The layers follow the references of the session; the selection and the isolation keep
-  // the things of a new craft by name. (These come before the effect of the view: it reads them.)
+  // The layers of each tab follow the references of the session (a new tab too); a new craft
+  // closes the tabs whose piece went, and in each tab the selection, the isolation and the open
+  // rows keep what it still has, by name (tabs.svelte.ts). (These come before the effect of the
+  // view: it reads them.)
   $effect(() => {
     const references = new Map(session.references);
-    untrack(() => layers.takeReferences(references));
+    const list = tabs.list;
+    untrack(() => {
+      for (const tab of list) tab.layers.takeReferences(references);
+    });
+  });
+  // The session gives the key of the kept list of tabs: the top file. A new session message of
+  // the same top file (a new connection, new files) keeps the tabs. (This comes before the
+  // effect of the craft: the craft of the same flush closes a kept tab whose piece went.)
+  $effect(() => {
+    const { folder, top } = session;
+    if (folder === null || top === null) return;
+    untrack(() => tabs.remember(`studio.tabs.${folder}/${top}`));
   });
   /** The count of the craft messages that the page took (`__studio.crafts`). */
   let crafts = 0;
   $effect(() => {
     const craft = session.craft;
     if (craft !== null) crafts += 1;
-    const names = Object.keys(craft?.things ?? {});
-    const { groups, gates, places } = keysOfTree(craft?.tree ?? []);
-    untrack(() => {
-      selection.keep(names, groups, gates, places);
-      layers.keepIsolated(names);
-    });
+    untrack(() => tabs.take(craft));
+  });
+  // The view of each tab: the stage gives its view to the tab that is left, and gets the view
+  // of the tab that is entered (no view yet: the first view of that tab).
+  $effect(() => {
+    const d = drawing;
+    if (d === null) return;
+    return tabs.wire({ now: () => d.stage.view, enter: (v) => d.enter(v) });
   });
 
   // An act of the person on the selection or in the text ends the first view (first_view.ts).
-  let lastActs = 0;
-  $effect(() => {
-    const acts = selection.acts;
-    if (acts === lastActs) return;
-    lastActs = acts;
-    untrack(() => drawing?.person());
-  });
+  watchActs(
+    () => tabs.active.selection,
+    () => drawing?.person(),
+  );
 
   // The view cube and the body axes hide with the cards (F9). (This effect comes before the
   // effect of the covers: the fit of the first view after F9 does not keep out from under a
@@ -283,7 +301,8 @@
   // the page or out of it: the fit reads their rectangles.)
   let lastCovers = "";
   $effect(() => {
-    const covers = `${focus.open} ${focus.small} ${cardsShown}`;
+    const { open, small } = tabs.active.text;
+    const covers = `${open} ${small} ${cardsShown}`;
     if (covers === lastCovers) return;
     lastCovers = covers;
     untrack(() => {
@@ -295,19 +314,25 @@
   // The view follows the session, the layers and the selection.
   // Mesh or a gate is selected: the lattice of each part shows; Mass: each mark of the mass.
   const shows = $derived<Shows>({
-    mesh: meshShown(selection),
-    mass: massShown(selection),
+    mesh: meshShown(tabs.active.selection),
+    mass: massShown(tabs.active.selection),
   });
   /** The step of the grid of the view (view/grid.ts), or null before the view starts. */
   let gridStep = $state<number | null>(null);
   /** The words of the foot line for the grid: null when its layer is off. */
   const gridWords = $derived(
     gridStep !== null &&
-      shownOf(session.scene, layers, shows, selection.things).grid
+      shownOf(
+        session.scene,
+        tabs.active.layers,
+        shows,
+        tabs.active.selection.things,
+      ).grid
       ? gridText(gridStep)
       : null,
   );
   $effect(() => {
+    const { layers, selection } = tabs.active;
     const removed = drawing?.update(session, layers, selection.things, shows);
     if (drawing) untrack(() => times.applied(session, performance.now()));
     if (drawing)
@@ -339,6 +364,7 @@
    *  the bars, and the area of the view cube and the triad while it shows), as they are now. A
    *  new value only for a change (this runs after each frame). */
   function relabel(d: Drawing): void {
+    const { layers, selection } = tabs.active;
     const labels = d.labels(session, layers, selection.things, shows);
     const rects = labels.length > 0 ? d.cube.labelCovers(coveredRects()) : [];
     if (JSON.stringify(labels) !== JSON.stringify(markLabels))
@@ -365,6 +391,7 @@
   /** The key F8 and the switch of the ribbon: close the text card when it shows whole; else
    *  open it at the line of the selected thing (a small card and hidden cards show again). */
   function toggleText(): void {
+    const focus = tabs.active.text;
     if (focus.open && !focus.small && cardsShown) {
       focus.close();
       return;
@@ -393,9 +420,7 @@
 
 <Workbench
   {session}
-  {selection}
-  {layers}
-  {focus}
+  {tabs}
   ortho={view.ortho}
   {cardsShown}
   grid={gridWords}

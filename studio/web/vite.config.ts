@@ -26,6 +26,9 @@ export default defineConfig({
     //   HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173
     proxy: { "/ws": { target: "ws://127.0.0.1:8790", ws: true } },
   },
+  // The unit tests take the browser build of svelte (its effects run, as in the page); the
+  // build of the page is not changed.
+  resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
   test: {
     include: ["src/**/*.test.ts"],
     environment: "happy-dom",

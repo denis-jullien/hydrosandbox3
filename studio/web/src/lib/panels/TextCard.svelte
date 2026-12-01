@@ -2,13 +2,19 @@
   // The text card at the right of the window (design 12 of the page redesign). It is in the
   // page only while it is open (`focus.open`): the page opens it with the switch of the
   // ribbon, the key F8, `Show text`, or a fault. It has a tab for each file of the session and
-  // its read-only text (text/editor.ts). It shows the one selection of the page: a selection
-  // from the tree or the view opens the file of the first thing, scrolls its key to the middle
-  // and marks it; a selection from the text marks it and does not scroll. The cursor in the
+  // its read-only text (text/editor.ts). It shows the selection of its tab of the page: a
+  // selection from the tree or the view opens the file of the first thing, scrolls its key to
+  // the middle and marks it; a selection from the text marks it and does not scroll. The cursor in the
   // text selects the things of its key, or the group of a value with that value inside
   // (text/places.ts, `targetAt`). A card that opens goes to the line of the selected thing, or
   // of the fault that opened it. A fault that goes (the errors are fixed) takes its line mark
   // with it.
+  //
+  // Workbench.svelte makes the card again for each tab of the page. The card keeps the
+  // selection and the text state of the tab that it was made for (also while it goes, when the
+  // props already give the next tab). The open file and the place of each file are in the text
+  // state of the tab: a card made again for a tab that it left opens its file at its place and
+  // does not go to the line of the selection.
   //
   // The card takes the height of the box that the page gives it; the editor takes the room
   // that the title and the tabs leave (CSS, `fill` of the block Card). In a narrow window the
@@ -37,11 +43,14 @@
   };
   let {
     session,
-    selection,
-    focus,
+    selection: selectionOfTab,
+    focus: focusOfTab,
     freeLeft,
     width = $bindable(420),
   }: Props = $props();
+  // the state of the tab of this card (see above)
+  const selection = untrack(() => selectionOfTab);
+  const focus = untrack(() => focusOfTab);
 
   /** The least width of the text card, CSS pixels. */
   const LEAST = 280;
@@ -56,8 +65,6 @@
   /** The editor (not reactive: CodeMirror owns its state). */
   let editor: TextEditor | null = null;
   let ready = $state(false);
-  /** The path of the open file. */
-  let active = $state<string | null>(null);
 
   const tabs = $derived(tabsOf(session.files, session.top));
   const shown = $derived(
@@ -77,7 +84,7 @@
     let gone = false;
     void import("#lib/text/editor.ts").then(({ TextEditor }) => {
       if (gone) return;
-      editor = new TextEditor(host, cursor);
+      editor = new TextEditor(host, cursor, focus.places);
       ready = true;
     });
     return () => {
@@ -99,7 +106,7 @@
 
   /** Open `path` when the session has it. */
   function open(path: string | null) {
-    if (path !== null && editor?.show(path)) active = path;
+    if (path !== null && editor?.show(path)) focus.file = path;
   }
 
   /** Mark the selection and the fault in the open file. `go`: first open the file of the
@@ -109,6 +116,7 @@
     const fault = focus.fault;
     const { marks } = shown;
     if (go) open(fault?.file ?? marks[0]?.file ?? null);
+    const active = focus.file;
     const here = marks.filter((m) => m.file === active);
     const error = fault !== null && fault.file === active ? fault.line : null;
     editor.mark({ things: here, error });
@@ -128,14 +136,16 @@
         : null;
   }
 
-  // The files of the session: a new text of a file replaces its state; the top file opens.
+  // The files of the session: a new text of a file replaces its state. The open file of the
+  // tab opens; with none (or a file that went), the top file.
   $effect(() => {
     const files = session.files;
     if (!ready) return;
     untrack(() => {
       editor!.setFiles(files);
-      if (active === null || !files.some((f) => f.path === active))
-        open(tabs[0]?.id ?? null);
+      const kept = focus.file;
+      if (kept !== null && files.some((f) => f.path === kept)) open(kept);
+      else open(tabs[0]?.id ?? null);
       show(false);
     });
   });
@@ -143,10 +153,12 @@
   // The selection, a new craft, and the asks of `focus`. Each pick in the tree or the view
   // (`selection.picks`, also of the same thing again) goes to the line; a selection from the
   // text and a new craft only mark. The first run is the open of the card: it goes to the
-  // line (the ask that opened the card came before the card was in the page).
-  let lastThings: readonly string[] = [];
-  let lastAsked = -1;
-  let lastPicks = 0;
+  // line (the ask that opened the card came before the card was in the page). A card made again
+  // for a tab that had its file open (a change of tab) only marks: the file stays at its place.
+  const back = focus.file !== null;
+  let lastThings: readonly string[] = back ? selection.things : [];
+  let lastAsked = back ? focus.asked : -1;
+  let lastPicks = back ? selection.picks : 0;
   $effect(() => {
     const things = selection.things;
     const from = selection.from;
@@ -192,7 +204,7 @@
     maxWidth={900}
   >
     <div class="text-head">
-      <Tabs {tabs} value={active} ariaLabel="files" onchange={choose} />
+      <Tabs {tabs} value={focus.file} ariaLabel="files" onchange={choose} />
       {#if focus.fault}
         <p class="text-fault" role="status">
           <span class="fault-sign" aria-hidden="true">✗</span>

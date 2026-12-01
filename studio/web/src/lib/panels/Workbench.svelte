@@ -5,16 +5,16 @@
   // the left with the job status card below it; the panel card beside the tree, only when
   // something is selected; the bar of the view at the top centre of the strip right of them;
   // the text card at the right, below the row of that bar, only while it is open. Between them
-  // is the view. Each area is a file of its own. This file holds the one tree of the page (its
-  // open rows: tree_open.svelte.ts; the row of the selection, the crumb) and the widths of the
-  // cards. The words of the selection, of the header and of the link are rules of shell.ts;
-  // which tools the ribbon has is a rule of ribbon.ts, and the tools that are always there are
-  // in page_tools.ts. This file gives each tool its action.
+  // is the view. Each area is a file of its own. This file holds the tree of the page (the row
+  // of the selection, the crumb) and the widths of the cards. The state of the work (the
+  // selection, the layers, the open rows and the filter of the tree, the text card) is that of
+  // the active tab (state/tabs.svelte.ts): each reader takes `tab` at the time of use. The
+  // words of the selection, of the header and of the link are rules of shell.ts; which tools
+  // the ribbon has is a rule of ribbon.ts, and the tools that are always there are in
+  // page_tools.ts. This file gives each tool its action.
   import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
-  import type { Layers } from "#lib/state/layers.svelte.ts";
-  import type { Selection } from "#lib/state/selection.svelte.ts";
-  import type { TextFocus } from "#lib/state/text.svelte.ts";
+  import { watchActs, type Tabs } from "#lib/state/tabs.svelte.ts";
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import { errorsKey, FaultOpen } from "./fault_open.ts";
@@ -55,13 +55,11 @@
     targetOf,
     withReferenceGroups,
   } from "./tree.ts";
-  import { TreeOpen } from "./tree_open.svelte.ts";
 
   type Props = {
     session: Session;
-    selection: Selection;
-    layers: Layers;
-    focus: TextFocus;
+    /** The tabs of the page: each card shows the active one. */
+    tabs: Tabs;
     ortho: boolean;
     /** False after F9: only the header shows. The cards keep their state. */
     cardsShown: boolean;
@@ -84,9 +82,7 @@
   };
   let {
     session,
-    selection,
-    layers,
-    focus,
+    tabs,
     ortho,
     cardsShown,
     grid,
@@ -115,10 +111,8 @@
   let stateOpen = $state(false);
   /** Which groups of the panel card are small, by kind: it lives while the page is open. */
   const groupState = new PanelState();
-  /** The row of the last click: a thing can have more than one row (a foil and its flaps). */
-  let clicked = $state<string | null>(null);
-  /** The open rows of the tree (tree_open.svelte.ts). */
-  const rows = new TreeOpen();
+  /** The active tab. */
+  const tab = $derived(tabs.active);
 
   const craft = $derived(session.craft);
   const tree = $derived(
@@ -128,12 +122,12 @@
   /** The row of the selection in the tree. */
   const row = $derived.by(() => {
     if (tree === null) return null;
-    const id = nodeOfSelection(tree, selection, clicked);
+    const id = nodeOfSelection(tree, tab.selection, tab.clicked);
     return id === null ? null : findNode(tree, id);
   });
   /** What is selected, in words (shell.ts): the one subject of the ribbon, the panel card,
    *  the crumb and the foot line. Null when nothing is selected. */
-  const subject = $derived(subjectOf(craft, selection, row));
+  const subject = $derived(subjectOf(craft, tab.selection, row));
   /** The key of the selected thing, or null (nothing, a group, a gate). */
   const name = $derived(subject?.thing ?? null);
   const place = $derived(placeWords(craft, name));
@@ -154,15 +148,17 @@
   // tools that are always there and their actions (page_tools.ts).
   const drawn = $derived(drawnOf(session.parts, session.references));
   const tools = $derived(
-    toolsOf(selection, craft, session.scene, layers, drawn),
+    toolsOf(tab.selection, craft, session.scene, tab.layers, drawn),
   );
   const actions = $derived(
     actionsOf({
-      layers,
-      things: () => selection.things,
-      showText: () => focus.goToSelected(),
-      fit: () =>
-        onfitthings(fitTargets(selection, craft, session.scene, layers, drawn)),
+      layers: tab.layers,
+      things: () => tab.selection.things,
+      showText: () => tab.text.goToSelected(),
+      fit: () => {
+        const { selection, layers } = tab;
+        onfitthings(fitTargets(selection, craft, session.scene, layers, drawn));
+      },
     }),
   );
 
@@ -208,14 +204,6 @@
    *  card starts below it. */
   let barHeight = $state(32);
 
-  // The open rows at each new tree (tree_open.svelte.ts).
-  $effect(() => {
-    const now = craft?.tree;
-    if (!now) return;
-    const builds = craft.vessel !== null;
-    untrack(() => rows.take(now, builds));
-  });
-
   // New errors of the text open the text card at the first error with no click, one time for
   // the same errors (fault_open.ts): a person who closed the card does not get it again when
   // the same errors come in the next generation. Each craft message goes to the rule, also
@@ -228,25 +216,26 @@
       if (now === null) return;
       const act = faultOpen.take(key);
       // the errors changed: the old fault goes (a craft with no error leaves none)
-      if (act === "clear") focus.clearFault();
+      if (act === "clear") tab.text.clearFault();
       if (act !== "open") return;
       const fault = firstFault(now, session.files);
-      if (fault !== null) focus.showFault(fault);
+      if (fault !== null) tab.text.showFault(fault);
     });
   });
 
   // A new selection that did not come from the tree (the view, the text): the nodes above its
   // node open, so that the tree shows it (the block Tree scrolls it into view). Only an act of
-  // the person runs it: a new tree does not open again a row that the person closed.
-  $effect(() => {
-    void selection.acts;
-    untrack(() => {
+  // the person runs it: a new tree does not open again a row that the person closed, and a
+  // change of tab is not an act.
+  watchActs(
+    () => tabs.active.selection,
+    (selection) => {
       const from = selection.from;
       if (tree === null || from === null || from === "tree") return;
       const id = nodeOfSelection(tree, selection, null);
-      if (id !== null) rows.above(tree, id);
-    });
-  });
+      if (id !== null) tab.treeOpen.above(tree, id);
+    },
+  );
 
   // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
   // a popover at the end of the document, outside the box that F9 hides, and it stays closed
@@ -267,7 +256,8 @@
   function pickRow(id: string) {
     const node = tree === null ? null : findNode(tree, id);
     if (craft === null || tree === null || node === null) return;
-    clicked = id;
+    const { selection, text } = tab;
+    tab.clicked = id;
     const target = targetOf(node);
     if (target !== null) selection.selectTarget(target, "tree");
     const fault = faultOfNode(
@@ -277,14 +267,14 @@
       session.references,
       session.files,
     );
-    if (fault !== null) focus.showFault(fault);
+    if (fault !== null) text.showFault(fault);
   }
 
   /** A click on a step of the crumb or on a link of the panel card: as a click on its row;
    *  the tree shows the row. */
   function pickCrumb(id: string) {
     pickRow(id);
-    if (tree !== null) rows.above(tree, id);
+    if (tree !== null) tab.treeOpen.above(tree, id);
   }
 
   /** A click on a row of the list of the state chip: an error opens the text at its line; a
@@ -292,7 +282,7 @@
   function pickNotGood(item: NotGood) {
     if (item.error !== null) {
       const fault = firstFault({ errors: [item.error] }, session.files);
-      if (fault !== null) focus.showFault(fault);
+      if (fault !== null) tab.text.showFault(fault);
     } else if (item.row !== null) pickCrumb(item.row);
   }
 </script>
@@ -336,10 +326,10 @@
   <div hidden={!cardsShown}>
     <div class="ribbon-place">
       <Ribbon
-        kind={kindWord(selection, subject, row)}
+        kind={kindWord(tab.selection, subject, row)}
         {tools}
         onrun={runTool}
-        textOpen={focus.open}
+        textOpen={tab.text.open}
         {ontext}
       />
     </div>
@@ -349,8 +339,9 @@
         craft={title}
         {tree}
         selected={row?.id ?? null}
-        open={rows.open}
-        ontoggle={(id, isOpen) => rows.set(id, isOpen)}
+        open={tab.treeOpen.open}
+        ontoggle={(id, isOpen) => tab.treeOpen.set(id, isOpen)}
+        bind:filter={tab.filter}
         onrow={pickRow}
         bind:width={treeWidth}
       />
@@ -364,19 +355,19 @@
           kind={subject.kind}
           {name}
           inside={subject.inside}
-          group={selection.group}
-          gate={selection.gate}
-          picks={selection.picks}
+          group={tab.selection.group}
+          gate={tab.selection.gate}
+          picks={tab.selection.picks}
           {craft}
           {tree}
           scene={session.scene}
           references={session.references}
-          {layers}
+          layers={tab.layers}
           jobs={session.jobs}
           {groupState}
           onrow={pickCrumb}
-          ontext={() => focus.goToSelected()}
-          onclose={() => selection.clear()}
+          ontext={() => tab.text.goToSelected()}
+          onclose={() => tab.selection.clear()}
           bind:width={() => panelDrawn, (w) => (panelWidth = w)}
         />
       </div>
@@ -388,21 +379,24 @@
         {onfit}
         {onpreset}
         {oncamera}
-        {layers}
+        layers={tab.layers}
         references={session.references}
         bind:layersOpen
       />
     </div>
 
-    {#if focus.open}
+    {#if tab.text.open}
       <div class="text-place">
-        <TextCard
-          {session}
-          {selection}
-          {focus}
-          {freeLeft}
-          bind:width={textWidth}
-        />
+        <!-- made again for each tab: the card holds the editor of the text of its tab -->
+        {#key tab}
+          <TextCard
+            {session}
+            selection={tab.selection}
+            focus={tab.text}
+            {freeLeft}
+            bind:width={textWidth}
+          />
+        {/key}
       </div>
     {/if}
 
