@@ -183,6 +183,12 @@ test("a text with an error and no piece keeps the tab with one line in its tree;
   expect(tabs.active.use).toBe("aft");
   expect(tree()).toContain("The piece 'aft' is not in the craft now.");
   expect(tree()).not.toContain("PIECE aft");
+  // its text card has no file: no file of the top shows in a piece tab
+  tabs.active.text.goToSelected();
+  flushSync();
+  const card = document.querySelector('[data-panel="text"]');
+  expect(card).not.toBe(null);
+  expect(card!.querySelectorAll('[role="tab"]')).toHaveLength(0);
   send({
     ...craft,
     generation: 94,

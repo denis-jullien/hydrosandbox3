@@ -24,13 +24,15 @@ export type Mark = "fault" | "busy" | "unchecked" | "checked";
 /** The ids of the groups of the tree that the page names. They are the ids of `GROUPS` and
  *  `PIECE_GROUPS` of the server (studio/server/hydrosandbox_studio/tree.py) and a part of the
  *  protocol: the page finds References, opens Parts, draws the lattice for Mesh and the mass
- *  marks for Mass, and shows the card of the Placement of a piece by these ids. */
+ *  marks for Mass, shows the card of the Placement of a piece, and finds the row of a value of
+ *  the craft from a piece tab by these ids. */
 export const GROUP = {
   references: "references",
   parts: "parts",
   mass: "mass",
   mesh: "mesh",
   placement: "placement",
+  values: "values",
 } as const;
 
 // From the page

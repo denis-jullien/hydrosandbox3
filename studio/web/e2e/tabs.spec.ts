@@ -160,9 +160,12 @@ test("a piece tab: the card Placement and a link to a line of the top file, the 
     "-0.765, 0.381541, 0.069",
   );
   // the final names of each thing in each copy, as links
-  await expect(
-    panel(page).locator('[data-group="in-craft"] li').first(),
-  ).toContainText("elevator_stbd");
+  const rudder = panel(page).locator('[data-group="in-craft"] li').first();
+  await expect(rudder).toContainText("rudder strut");
+  await expect(rudder.getByRole("button")).toHaveText([
+    "rudder_stbd",
+    "rudder_port",
+  ]);
   // a line of the top file: the craft tab, its text card at the line, the piece row
   await use.locator('[data-key="at_m"]').getByRole("button").click();
   await expect(tab(page, "cat_mass")).toHaveAttribute("aria-selected", "true");

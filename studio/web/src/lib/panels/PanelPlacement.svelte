@@ -5,14 +5,16 @@
   // as a link: the keys of one entry can be in two files, and each of them is a file of the top,
   // so the link goes to the craft tab and opens its text card at that line. A default has no
   // line. The group `Offset` has the origin of the piece in body axes, a result of the craft.
-  // The group `In the craft` has, for each thing of the piece, the final name of each copy as a
-  // link to the craft tab. With no craft the results are not there; the texts stay. The page
+  // The group `In the craft` has, for each thing of the piece in the order of its tree, its
+  // written name and the kind of its row (a joint and its servo can have one name), and the
+  // final name of each copy as a link to the craft tab. With no craft the results are not there; the texts stay. The page
   // computes no number: each comes from the `craft` message (`piece.placement`).
   import Chip from "#lib/blocks/Chip.svelte";
-  import type { Piece, PlacementKey } from "#lib/link/protocol.ts";
+  import type { Piece, PlacementKey, TreeNode } from "#lib/link/protocol.ts";
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelGroup from "./PanelGroup.svelte";
-  import { copiesOf } from "./tabs.ts";
+  import { kindText } from "./shell.ts";
+  import { copiesOf, type Copy } from "./tabs.ts";
   import { formatNumber } from "./thing.ts";
 
   type Props = {
@@ -46,14 +48,26 @@
     })),
   );
   const offset = $derived(piece.placement.offset_m);
-  /** Each thing of the piece with its copies in the craft, in the order of the things. */
-  const things = $derived(
-    Object.entries(piece.things).flatMap(([id, thing]) =>
-      thing.kind === "values"
-        ? []
-        : [{ id, name: thing.written ?? id, copies: copiesOf(piece, id) }],
-    ),
-  );
+  /** Each thing of the piece with its copies in the craft, in the order of the rows of its
+   *  tree (the row of the thing itself: its label and its kind). */
+  const things = $derived.by(() => {
+    const found: { id: string; name: string; kind: string; copies: Copy[] }[] =
+      [];
+    const walk = (nodes: readonly TreeNode[]) => {
+      for (const node of nodes) {
+        const id = node.thing;
+        const own = id !== null && node.inside === null && node.group === null;
+        if (own && !found.some((each) => each.id === id)) {
+          const copies = copiesOf(piece, id);
+          if (copies.length > 0)
+            found.push({ id, name: node.label, kind: node.icon, copies });
+        }
+        walk(node.children);
+      }
+    };
+    walk(piece.tree);
+    return found;
+  });
 </script>
 
 <PanelGroup
@@ -121,8 +135,11 @@
   >
     <ul class="place-rows">
       {#each things as thing (thing.id)}
-        <li class="copy-row">
-          <span class="place-key">{thing.name}</span>
+        <li class="copy-row" data-thing={thing.name}>
+          <span class="place-key">
+            {thing.name}
+            <span class="copy-kind">{kindText(thing.kind)}</span>
+          </span>
           <span class="copy-links">
             {#each thing.copies as copy (copy.thing)}
               <button
@@ -191,6 +208,9 @@
     justify-content: space-between;
     column-gap: 12px;
     padding: 4px 2px;
+  }
+  .copy-kind {
+    font-family: var(--font);
   }
   .copy-links {
     display: flex;

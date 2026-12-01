@@ -166,13 +166,17 @@
   /** The tree of the active tab. */
   const tree = $derived(tab.use === null ? craftTree : (shown?.tree ?? null));
   /** The files of the active tab: each file of the session, or the files of the piece (the
-   *  piece file first). The paths as one text: a new craft with the same files of the piece
-   *  gives no new list. */
-  const piecePaths = $derived(piece === null ? null : piece.files.join("\n"));
+   *  piece file first; none while the text has not its piece). The paths as one text: a new
+   *  craft with the same files of the piece gives no new list. */
+  const piecePaths = $derived(
+    tab.use === null ? null : (piece?.files.join("\n") ?? ""),
+  );
   const files = $derived(
     piecePaths === null
       ? session.files
-      : filesOfPiece(session.files, { files: piecePaths.split("\n") }),
+      : piecePaths === ""
+        ? []
+        : filesOfPiece(session.files, { files: piecePaths.split("\n") }),
   );
   /** The row of the selection in the tree. */
   const row = $derived.by(() => {
@@ -450,7 +454,7 @@
             ? pieceRowOf(craft, nodes, use)
             : firstNode(
                 nodes,
-                (n) => n.group === "values" && n.inside === value,
+                (n) => n.group === GROUP.values && n.inside === value,
               );
         if (node !== null && targetOf(node) === null) target.selection.clear();
         if (node !== null) selectRow(target, nodes, node.id);
