@@ -1,10 +1,11 @@
 // What the pointer in the view shows (design 9.5): the name of the thing under the cursor
-// (the hover), and the small box of a pick on a reference (its group and the point in body
-// axes). A click on a part or on a mass mark selects its thing; a click on empty space clears the selection; a click on
-// a reference does not change the selection: it shows the box. Each click closes the box that
-// was open. The box and the hover go when the drawn object of their thing goes or is made
-// again (a new craft, a new reference message), and when the drawing is disposed. The box goes
-// when its group is no longer shown (a switch of the layers, an isolation).
+// (the hover), and the small box of a pick on a reference (its group and the point in the
+// axes of the tab). A click on a part or on a mass mark selects its thing; a click on empty
+// space clears the selection; a click on a reference does not change the selection: it shows
+// the box. Each click closes the box that was open. The box and the hover go when the drawn
+// object of their thing goes or is made again (a new craft, a new reference message), when
+// the drawing is disposed, and at a change of tab (the page clears them). The box goes when
+// its group is no longer shown (a switch of the layers, an isolation).
 import type { Vec3 } from "#lib/view/camera.ts";
 import {
   hoverText,
@@ -25,7 +26,7 @@ export type Label = {
 };
 
 /** The box of a pick on a reference: its text, the full values for its title, and the point
- *  in body axes (the page puts the box at its place on the screen). */
+ *  in the axes of the tab (the page puts the box at its place on the screen). */
 export type PointBox = {
   text: string;
   title: string;
@@ -61,28 +62,35 @@ export class Pointed {
   hover = $state.raw<Label | null>(null);
   box = $state.raw<PointBox | null>(null);
 
-  /** A click in the view at (x, y) that picked `hit` (null: empty space). */
-  click(hit: Hit | null, selection: Selection): void {
+  /** A click in the view at (x, y) that picked `hit` (null: empty space; its point in the axes
+   *  of the tab). `axes`: the words of those axes (tab_scene.ts, `Axes.words`). */
+  click(hit: Hit | null, selection: Selection, axes: string): void {
     this.box = null;
     if (hit === null) selection.clear();
     else if (hit.kind !== "reference") selection.select([hit.name], "view");
     else
       this.box = {
-        text: pointText(hit),
-        title: pointTitle(hit.point),
+        text: pointText(hit, axes),
+        title: pointTitle(hit.point, axes),
         point: hit.point,
         reference: hit.name,
         group: hit.group,
       };
   }
 
-  /** The pointer is at (x, y) over `hit` (null: nothing). A new value only for a change. */
-  hovered(hit: Hit | null, x: number, y: number): void {
+  /** The pointer is at (x, y) over `hit` (null: nothing). `names`: the names on the screen of
+   *  the things of the tab (tab_scene.ts). A new value only for a change. */
+  hovered(
+    hit: Hit | null,
+    x: number,
+    y: number,
+    names: ReadonlyMap<string, string>,
+  ): void {
     if (hit === null) {
       this.hover = null;
       return;
     }
-    const text = hoverText(hit);
+    const text = hoverText(hit, names);
     const old = this.hover;
     if (old && old.text === text && old.x === x && old.y === y) return;
     this.hover = { text, x, y, kind: hit.kind, name: hit.name };

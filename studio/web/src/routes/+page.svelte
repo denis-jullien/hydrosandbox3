@@ -1,9 +1,11 @@
 <script lang="ts">
   // The page of the studio: the link to the server, the tabs (state/tabs.svelte.ts: the state
-  // of the work in each tab), the drawn view (view/drawing.ts) with the layers and the selection
-  // of the active tab, the shell over it (panels/Workbench.svelte: the header, the ribbon, the
-  // cards, the foot line), the numbers beside the mass marks, the texts of the pointer, and the
-  // key map (keys.ts). Each reader takes `tabs.active` at the time of use.
+  // of the work in each tab), the scene of the active tab (view/tab_scene.ts: the one place that
+  // decides it; the view and the cards read it), the drawn view (view/drawing.ts) with the
+  // layers and the selection of the active tab, the shell over it (panels/Workbench.svelte: the
+  // header, the ribbon, the cards, the foot line), the numbers beside the mass marks, the texts
+  // of the pointer, and the key map (keys.ts). Each reader takes `tabs.active` and the scene
+  // of the tab at the time of use.
   import { untrack } from "svelte";
   import { Vector3 } from "three/webgpu";
   import { keyHandler } from "#lib/keys.ts";
@@ -12,7 +14,6 @@
   import MarkLabels from "#lib/panels/MarkLabels.svelte";
   import PickLabels from "#lib/panels/PickLabels.svelte";
   import { coveredRects, freeNow } from "#lib/panels/covers.ts";
-  import { hitOfTab, pieceNamed } from "#lib/panels/tabs.ts";
   import { massShown, meshShown } from "#lib/panels/tree.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
   import type { Layers } from "#lib/state/layers.svelte.ts";
@@ -32,6 +33,7 @@
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { gridText } from "#lib/view/grid.ts";
   import { shownOf, type Shows } from "#lib/view/show.ts";
+  import { BODY_AXES, sceneOfTab } from "#lib/view/tab_scene.ts";
   import type { Frame } from "#lib/view/stage.ts";
   import { startStage } from "#lib/view/start.ts";
 
@@ -41,6 +43,9 @@
     readonly frames: number;
     readonly view: ViewState;
     readonly drawnParts: number;
+    /** The final names of the `part` messages whose arrays the view draws (the same arrays:
+     *  found by identity). */
+    readonly drawnArrays: string[];
     /** The free area of the window now. */
     readonly free: Rect;
     readonly selection: { things: readonly string[]; from: string | null };
@@ -48,8 +53,9 @@
      *  when the card is closed). */
     readonly text: { file: string; line: number } | null;
     readonly layers: Layers;
-    /** The place in CSS pixels of a point in body axes, as the camera draws it. */
-    toScreen(body: [number, number, number]): { x: number; y: number };
+    /** The place in CSS pixels of a point in the axes of the tab (the body axes, or the axes
+     *  of a piece), as the camera draws it. */
+    toScreen(point: [number, number, number]): { x: number; y: number };
     /** The place in CSS pixels of the centre of the box of a shown part, or null. */
     project(thing: string): { x: number; y: number } | null;
     /** The time of the build of the search tree of each reference, ms (a measure). */
@@ -63,8 +69,8 @@
     /** The keys of the things whose mass marks are visible now (view/mass_marks.ts). */
     readonly marks: string[];
     /** What a click at (x, y), CSS pixels of the window, would select now in the active tab
-     *  (no change): in a piece tab, the thing of the piece (its written id), or null for a
-     *  thing that is not of the piece. */
+     *  (no change): in a piece tab, the thing of the piece (its written id); null for empty
+     *  space. */
     pickAt(x: number, y: number): { kind: string; name: string } | null;
     /** The view cube and the body axes under it (view/cube.ts, view/axes.ts): the place of
      *  the cube and the triad in the window, the place of the cube only, the lines of the triad
@@ -86,13 +92,15 @@
      *  GPU. Linear colours (no output conversion), the first row at the top. It draws no frame
      *  of the canvas: `frames` does not change. */
     capture(): Promise<Frame>;
-    /** The grid (view/grid.ts): the size of the craft that its step comes from (null: no
-     *  size), the step, the count of its lines and the count of the drawn segments. */
+    /** The grid (view/grid.ts): the size of what the tab draws that its step comes from (null:
+     *  no size), the step, the count of its lines and the count of the drawn segments, and the
+     *  place in CSS pixels where the three axis lines start. */
     readonly grid: {
       size_m: number | null;
       step_m: number;
       lines: number;
       segments: number;
+      axisStart(): { x: number; y: number };
     };
   };
 
@@ -146,20 +154,19 @@
           click: (x, y) => {
             if (popoverOpen) return;
             const { layers, selection } = tabs.active;
-            const hit = tabHit(
-              d.pick(x, y, session, layers, selection.things, shows),
-            );
-            if (hit !== "outside") pointed.click(hit, selection);
+            const hit = d.pick(x, y, scene, layers, selection.things, shows);
+            pointed.click(hit, selection, (scene?.axes ?? BODY_AXES).words);
           },
           hover: (x, y) => {
             const { layers, selection } = tabs.active;
             pointed.hovered(
-              d.pick(x, y, session, layers, selection.things, shows, "hover"),
+              d.pick(x, y, scene, layers, selection.things, shows, "hover"),
               x,
               y,
+              scene?.names ?? NO_NAMES,
             );
           },
-          leave: () => pointed.hovered(null, 0, 0),
+          leave: () => pointed.hovered(null, 0, 0, NO_NAMES),
         });
         made = d;
         drawing = d;
@@ -176,6 +183,14 @@
           get drawnParts() {
             return d.craft.parts.size;
           },
+          get drawnArrays() {
+            return [...d.craft.parts.values()].flatMap(({ loft }) => {
+              const points = loft.geometry.getAttribute("position").array;
+              return [...session.parts]
+                .filter(([, data]) => data.arrays.loft_points === points)
+                .map(([name]) => name);
+            });
+          },
           get free() {
             return free();
           },
@@ -190,7 +205,7 @@
           get layers() {
             return tabs.active.layers;
           },
-          toScreen: (body) => s.toScreen(new Vector3(...body)),
+          toScreen: (point) => s.toScreen(new Vector3(...point)),
           project: (thing) => d.screenOf(thing),
           get treeMs() {
             return Object.fromEntries(d.craft.treeMs);
@@ -205,12 +220,8 @@
           },
           pickAt(x: number, y: number) {
             const { layers, selection } = tabs.active;
-            const hit = tabHit(
-              d.pick(x, y, session, layers, selection.things, shows),
-            );
-            return hit === "outside" || hit === null
-              ? null
-              : { kind: hit.kind, name: hit.name };
+            const hit = d.pick(x, y, scene, layers, selection.things, shows);
+            return hit === null ? null : { kind: hit.kind, name: hit.name };
           },
           get marks() {
             return [...d.mass.objects]
@@ -235,6 +246,10 @@
               step_m: g.step_m,
               lines: g.lines,
               segments: g.segments,
+              axisStart: () => {
+                s.scene.updateMatrixWorld();
+                return s.toScreen(s.root.worldToLocal(g.axisStart()));
+              },
             };
           },
         };
@@ -288,6 +303,16 @@
     return tabs.wire({ now: () => d.viewOfTab(), enter: (v) => d.enter(v) });
   });
 
+  // A change of tab: the hover and the box of a pick of the tab that was left go (the box is
+  // at a place of the view of that tab).
+  let pointedTab = tabs.active.id;
+  $effect(() => {
+    const id = tabs.active.id;
+    if (id === pointedTab) return;
+    pointedTab = id;
+    untrack(() => pointed.clear());
+  });
+
   // An act of the person on the selection or in the text ends the first view (first_view.ts).
   watchActs(
     () => tabs.active.selection,
@@ -320,6 +345,13 @@
 
   // The view follows the session, the layers and the selection.
   // Mesh or a gate is selected: the lattice of each part shows; Mass: each mark of the mass.
+  /** The scene of the active tab (view/tab_scene.ts): the one place that decides it. The view,
+   *  the pick, the labels, the foot line and the cards read it at the time of use. */
+  const scene = $derived(
+    sceneOfTab(session.scene, session.craft, tabs.active.use),
+  );
+  /** No name on the screen: a tab with no scene. */
+  const NO_NAMES: ReadonlyMap<string, string> = new Map();
   const shows = $derived<Shows>({
     mesh: meshShown(tabs.active.selection),
     mass: massShown(tabs.active.selection),
@@ -329,18 +361,20 @@
   /** The words of the foot line for the grid: null when its layer is off. */
   const gridWords = $derived(
     gridStep !== null &&
-      shownOf(
-        session.scene,
-        tabs.active.layers,
-        shows,
-        tabs.active.selection.things,
-      ).grid
+      shownOf(scene, tabs.active.layers, shows, tabs.active.selection.things)
+        .grid
       ? gridText(gridStep)
       : null,
   );
   $effect(() => {
     const { layers, selection } = tabs.active;
-    const removed = drawing?.update(session, layers, selection.things, shows);
+    const removed = drawing?.update(
+      session,
+      scene,
+      layers,
+      selection.things,
+      shows,
+    );
     if (drawing) untrack(() => times.applied(session, performance.now()));
     if (drawing)
       untrack(() => {
@@ -352,9 +386,7 @@
     if (removed) untrack(() => pointed.forget(removed));
     if (drawing)
       untrack(() =>
-        pointed.keepShown(
-          shownOf(session.scene, layers, shows, selection.things),
-        ),
+        pointed.keepShown(shownOf(scene, layers, shows, selection.things)),
       );
   });
 
@@ -372,26 +404,11 @@
    *  new value only for a change (this runs after each frame). */
   function relabel(d: Drawing): void {
     const { layers, selection } = tabs.active;
-    const labels = d.labels(session, layers, selection.things, shows);
+    const labels = d.labels(scene, layers, selection.things, shows);
     const rects = labels.length > 0 ? d.cube.labelCovers(coveredRects()) : [];
     if (JSON.stringify(labels) !== JSON.stringify(markLabels))
       markLabels = labels;
     if (JSON.stringify(rects) !== JSON.stringify(covered)) covered = rects;
-  }
-
-  /**
-   * What a pick in the view selects in the active tab (panels/tabs.ts `hitOfTab`): in a piece
-   * tab, the thing of the piece, or `"outside"` for a thing that is not of the piece (the
-   * click does nothing). A piece tab whose piece the text has not now takes no pick. (The view
-   * of a piece tab draws the craft until it has its own scene.)
-   */
-  function tabHit<T extends { kind: string; name: string }>(
-    hit: T | null,
-  ): T | null | "outside" {
-    const { use } = tabs.active;
-    if (use === null) return hit;
-    const piece = pieceNamed(session.craft, use);
-    return piece === null ? "outside" : hitOfTab(piece, hit);
   }
 
   /** The free area of the window now: between the bars and the cards that show. */
@@ -443,13 +460,14 @@
 <Workbench
   {session}
   {tabs}
+  {scene}
   ortho={view.ortho}
   {cardsShown}
   grid={gridWords}
   onfit={() => byPerson((d) => d.fitAll())}
   onpreset={(name: PresetName) => byPerson((d) => d.preset(name))}
   oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
-  onfitthings={(things) => byPerson((d) => d.fitThings(things, session))}
+  onfitthings={(things) => byPerson((d) => d.fitThings(things, scene))}
   ontext={toggleText}
   oncards={toggleCards}
   bind:findOpen

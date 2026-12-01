@@ -12,13 +12,13 @@ import type {
   PieceValue,
   ReferenceMessage,
   SceneFrame,
-  SceneMessage,
   ScenePart,
   Thing,
   ThingKey,
   TreeNode,
 } from "#lib/link/protocol.ts";
 import { drivenFrames, drivenParts } from "#lib/view/sets.ts";
+import { thingOfFrame, type TabScene } from "#lib/view/tab_scene.ts";
 import { massOn } from "./mass.ts";
 import { firstNode } from "./tree.ts";
 
@@ -82,8 +82,13 @@ export function displayName(thing: string): string {
   return thing.replace(/^(frames|references|top)\./, "");
 }
 
-/** The facts of a frame of the scene. */
-export function frameFacts(frame: SceneFrame): Fact[] {
+/** The facts of a frame of the scene of a tab: its pivot and its axis in the axes of the tab
+ *  (`scene.axes`: the body axes, or the axes of a piece), its signal as the tab names it. */
+export function frameFacts(
+  frame: SceneFrame,
+  scene: Pick<TabScene, "axes" | "signals">,
+): Fact[] {
+  const axes = scene.axes.words;
   const plain = (name: string, text: string): Fact => ({
     name,
     text,
@@ -93,16 +98,16 @@ export function frameFacts(frame: SceneFrame): Fact[] {
     plain("parent", frame.parent ?? "none"),
     plain("kind", frame.kind ?? "no joint"),
     {
-      name: "pivot x, y, z (m, body axes)",
+      name: `pivot x, y, z (m, ${axes})`,
       text: frame.pivot.map((v) => formatNumber(v)).join(", "),
-      full: `${frame.pivot.join(", ")} (m, body axes)`,
+      full: `${frame.pivot.join(", ")} (m, ${axes})`,
     },
   ];
   if (frame.axis) {
     facts.push({
-      name: "axis x, y, z (body axes)",
+      name: `axis x, y, z (${axes})`,
       text: frame.axis.map((v) => formatNumber(v)).join(", "),
-      full: `${frame.axis.join(", ")} (unit vector, body axes)`,
+      full: `${frame.axis.join(", ")} (unit vector, ${axes})`,
     });
   }
   if (frame.limits_rad) {
@@ -113,18 +118,27 @@ export function frameFacts(frame: SceneFrame): Fact[] {
       full: `${frame.limits_rad.join(" to ")} rad`,
     });
   }
-  if (frame.signal) facts.push(plain("signal", frame.signal));
+  const signal =
+    frame.signal === null ? undefined : scene.signals.get(frame.signal);
+  if (signal !== undefined) facts.push(plain("signal", signal));
   return facts;
 }
 
-/** The facts of a part of the scene: its kind, its frame, its flaps. */
-export function partFacts(part: ScenePart): Fact[] {
+/** The facts of a part of the scene of a tab: its kind, its frame, its flaps. A flap shows the
+ *  text of its signal in the tab (`scene.signals`); a flap whose signal has no text there (a
+ *  flap of a piece: no field gives its written signal) has no row. */
+export function partFacts(
+  part: ScenePart,
+  scene: Pick<TabScene, "signals">,
+): Fact[] {
   const facts = [
     { name: "kind", text: part.kind, full: part.kind },
     { name: "frame", text: part.frame, full: part.frame },
   ];
   for (const flap of part.flaps) {
-    const text = `${flap.signal}, eta ${flap.eta.map((v) => formatNumber(v)).join(" to ")}`;
+    const signal = scene.signals.get(flap.signal);
+    if (signal === undefined) continue;
+    const text = `${signal}, eta ${flap.eta.map((v) => formatNumber(v)).join(" to ")}`;
     facts.push({ name: "flap", text, full: text });
   }
   return facts;
@@ -268,7 +282,7 @@ export function madeFrom(
  *  (`rake`), not the frame of the copy (`rake_port`): with no scene it has none. */
 function frameOf(
   craft: CraftMessage,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   key: string,
 ): string | null {
   const drawn =
@@ -289,7 +303,7 @@ function frameOf(
 export function tableOfGroup(
   tree: readonly TreeNode[],
   craft: CraftMessage,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   group: string,
 ): TableRow[] {
   const top = firstNode(tree, (n) => n.group === group && n.inside === null);
@@ -330,11 +344,13 @@ function linkOf(tree: readonly TreeNode[], thing: string): Link | null {
  */
 export function drivesOf(
   tree: readonly TreeNode[],
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   servo: string,
 ): Link[] {
   const things = [
-    ...drivenFrames(scene, servo).map((frame) => `frames.${frame}`),
+    ...drivenFrames(scene, servo).flatMap(
+      (frame) => thingOfFrame(scene, frame) ?? [],
+    ),
     ...drivenParts(scene, servo),
   ];
   return things.flatMap((thing) => linkOf(tree, thing) ?? []);
@@ -368,7 +384,7 @@ export function ownerOf(
  */
 export function massOf(
   tree: readonly TreeNode[],
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   part: string,
 ): Link[] {
   const frame = scene?.parts.find((p) => p.name === part)?.frame;

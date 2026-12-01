@@ -10,7 +10,6 @@ import {
   finalOf,
   goneWords,
   headingOf,
-  hitOfTab,
   openWords,
   pieceCraft,
   pieceNamed,
@@ -152,24 +151,6 @@ test("the words of a tab", () => {
   expect(absentWords("aft")).toBe("The piece 'aft' is not in the craft now.");
   expect(asWrittenWords("aft")).toBe("piece aft, as written");
   expect(openWords("aft")).toBe("Open aft in a tab");
-});
-
-test("a click in the view of a piece tab selects the thing of the piece, or nothing for a thing of another piece", () => {
-  const part = { kind: "part", name: "rudder_port" };
-  expect(hitOfTab(null, part)).toBe(part);
-  expect(hitOfTab(aft, part)).toEqual({
-    kind: "part",
-    name: "piece.aft.rudder",
-  });
-  expect(hitOfTab(aft, { kind: "mark", name: "rudder_mass_stbd" })).toEqual({
-    kind: "mark",
-    name: "piece.aft.rudder_mass",
-  });
-  expect(hitOfTab(aft, { kind: "part", name: "front_foil" })).toBe("outside");
-  expect(hitOfTab(aft, { kind: "mark", name: "top.body" })).toBe("outside");
-  const reference = { kind: "reference", name: "planform" };
-  expect(hitOfTab(aft, reference)).toBe(reference);
-  expect(hitOfTab(aft, null)).toBe(null);
 });
 
 test("the piece row of a piece in the tree of the craft, and the crumb of a piece tab", () => {

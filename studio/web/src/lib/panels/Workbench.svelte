@@ -17,12 +17,16 @@
   // piece tab gives the cards its piece in the form of the craft (tabs.ts `pieceCraft`: its
   // tree, its things, its checks), so the same cards show the craft and a piece. The links to
   // the craft tab (a copy of a thing, a line of the top file, the totals of the craft) go to the
-  // craft tab and act there (tab_links.ts).
+  // craft tab and act there (tab_links.ts). The scene of the active tab comes from the page
+  // (`scene`, view/tab_scene.ts): the ribbon and the panel card read it. A piece tab with no
+  // scene (the craft does not build, or the text has not its piece) has a line in the view:
+  // `pieceViewWords`.
   import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
   import { watchActs, type Tabs } from "#lib/state/tabs.svelte.ts";
   import { faultOfNode, firstFault } from "#lib/text/faults.ts";
   import type { PresetName } from "#lib/view/camera.ts";
+  import type { TabScene } from "#lib/view/tab_scene.ts";
   import { errorsKey, FaultOpen } from "./fault_open.ts";
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
@@ -65,6 +69,7 @@
     pieceCraft,
     pieceNamed,
     pieceOf,
+    pieceViewWords,
     samePaths,
     tabDomId,
     WORK_AREA,
@@ -84,6 +89,8 @@
     session: Session;
     /** The tabs of the page: each card shows the active one. */
     tabs: Tabs;
+    /** The scene of the active tab (view/tab_scene.ts), or null. */
+    scene: TabScene | null;
     ortho: boolean;
     /** False after F9: only the header shows. The cards keep their state. */
     cardsShown: boolean;
@@ -108,6 +115,7 @@
   let {
     session,
     tabs,
+    scene,
     ortho,
     cardsShown,
     grid,
@@ -240,13 +248,13 @@
 
   // The tools of the selection and the action of each, by the id of the tool (ribbon.ts); the
   // tools that are always there and their actions (page_tools.ts).
-  const drawn = $derived(drawnOf(session.parts, session.references));
+  const drawn = $derived(drawnOf(scene, session.parts, session.references));
   /** The piece that the selection of the craft tab can open in a tab (`Open in tab`). */
   const openable = $derived(
     tab.use === null ? pieceOf(craft, tab.selection, pieceRow) : null,
   );
   const tools = $derived(
-    toolsOf(tab.selection, shown, session.scene, tab.layers, drawn, {
+    toolsOf(tab.selection, shown, scene, tab.layers, drawn, {
       inPiece: tab.use !== null,
       open: openable,
     }),
@@ -258,7 +266,7 @@
       showText: () => tab.text.goToSelected(),
       fit: () => {
         const { selection, layers } = tab;
-        onfitthings(fitTargets(selection, shown, session.scene, layers, drawn));
+        onfitthings(fitTargets(selection, shown, scene, layers, drawn));
       },
       openInTab: () => {
         if (openable !== null) links.openPiece(openable);
@@ -326,7 +334,6 @@
     tabs: () => tabs,
     craft: () => session.craft,
     craftTree: () => craftTree,
-    scene: () => session.scene,
   });
   $effect(() => {
     const now = craft;
@@ -536,7 +543,7 @@
           picks={tab.selection.picks}
           craft={shown}
           {tree}
-          scene={session.scene}
+          {scene}
           references={session.references}
           layers={tab.layers}
           jobs={session.jobs}
@@ -560,6 +567,9 @@
         references={session.references}
         bind:layersOpen
       />
+      {#if tab.use !== null && scene === null}
+        <p class="view-line" role="status">{pieceViewWords}</p>
+      {/if}
     </div>
 
     {#if tab.text.open}
@@ -647,6 +657,21 @@
     left: var(--free-left);
     right: var(--gap);
     pointer-events: none;
+  }
+  /* the line of the view of a piece tab with no scene: under the bar of the view, centred; it
+     does not change the height of the place of the bar */
+  .view-line {
+    position: absolute;
+    top: calc(100% + var(--gap));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--control-radius);
+    background: var(--panel-background);
+    color: var(--panel-text);
   }
   /* the text card: under the row of the bar of the view (the bar can reach over the right
      side) */

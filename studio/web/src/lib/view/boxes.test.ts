@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { Box3, Group, Vector3 } from "three/webgpu";
 import { BODY } from "#lib/link/protocol.ts";
-import { drawn } from "#lib/testing/drawn.ts";
+import { drawn, tabOf } from "#lib/testing/drawn.ts";
 import { minipocScene } from "#lib/testing/crafts.ts";
 import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
 import {
@@ -14,13 +14,14 @@ import {
 } from "./camera.ts";
 import { ballRadius } from "./mark_shapes.ts";
 import { craftSize, MassMarks } from "./mass_marks.ts";
+import { craftScene } from "./tab_scene.ts";
 
 /** A drawn view under a root turned as the stage turns it (body axes shown with z up). */
 function rooted(...args: Parameters<typeof drawn>) {
   const d = drawn(...args);
   const root = new Group();
   root.rotation.x = Math.PI;
-  root.add(d.view.group, d.marks.group, d.mass.group);
+  root.add(d.moved, d.marks.group, d.mass.group);
   root.updateMatrixWorld();
   return { ...d, root };
 }
@@ -79,7 +80,12 @@ test("a group that the message hides is not in the box; a reference with one sho
   close(shownBox(d.view), group);
   // the Fit of the thing panel for the reference: its shown groups too
   close(
-    boxOfThings(["references.planform"], d.view, d.session.scene, d.root),
+    boxOfThings(
+      ["references.planform"],
+      d.view,
+      tabOf(d.session.scene),
+      d.root,
+    ),
     group,
   );
 });
@@ -87,14 +93,19 @@ test("a group that the message hides is not in the box; a reference with one sho
 test("the box of a part is its loft; of a frame its pivot; a servo has none", () => {
   const d = rooted();
   d.apply();
-  const box = boxOfThings(["rudder_port"], d.view, d.session.scene, d.root);
+  const box = boxOfThings(
+    ["rudder_port"],
+    d.view,
+    tabOf(d.session.scene),
+    d.root,
+  );
   close(box, new Box3().setFromObject(d.view.parts.get("rudder_port")!.loft));
   expect(box.min.y).toBeGreaterThan(0); // port: -y body, +y view
   const rake = d.session.scene!.frames.find((f) => f.name === "rake_port")!;
   const pivot = boxOfThings(
     ["frames.rake_port"],
     d.view,
-    d.session.scene,
+    tabOf(d.session.scene),
     d.root,
   );
   expect(pivot.min.x).toBeCloseTo(rake.pivot[0], 6);
@@ -102,7 +113,12 @@ test("the box of a part is its loft; of a frame its pivot; a servo has none", ()
   expect(pivot.min.z).toBeCloseTo(-rake.pivot[2], 6);
   expect(pivot.max.equals(pivot.min)).toBe(true);
   expect(
-    boxOfThings(["rake_port"], d.view, d.session.scene, d.root).isEmpty(),
+    boxOfThings(
+      ["rake_port"],
+      d.view,
+      tabOf(d.session.scene),
+      d.root,
+    ).isEmpty(),
   ).toBe(true);
 });
 
@@ -113,10 +129,10 @@ const boxOf = (points: Vec3[]): Box3 =>
 test("the points of a point mass hold its ball; the points of the body are on the rings and at the two centres; a thing with a mark and a shaft add no box", () => {
   const d = rooted(undefined, "cat_mass");
   d.apply();
-  const scene = d.session.scene!;
-  const size = craftSize(d.view.parts, scene);
+  const scene = d.scene!;
+  const size = craftSize(d.session.scene, d.session.parts);
   const mass = scene.point_masses.find((m) => m.name === "rudder_mass_port")!;
-  const r = ballRadius(mass.mass_kg, scene.mass.total.mass_kg, size);
+  const r = ballRadius(mass.mass_kg, scene.mass!.total.mass_kg, size);
   const [x, y, z] = mass.position_m;
   const centre = new Vector3(x, -y, -z); // view axes
   close(
@@ -130,9 +146,9 @@ test("the points of a point mass hold its ball; the points of the body are on th
   const body = pointsOfThings([BODY], d.mass, scene).map(
     (p) => new Vector3(...p),
   );
-  const { cg_m, axes, gyration_m } = scene.mass.total;
+  const { cg_m, axes, gyration_m } = scene.mass!.total;
   const cg = new Vector3(cg_m[0], -cg_m[1], -cg_m[2]);
-  const own = scene.mass.body.cg_m;
+  const own = scene.mass!.body.cg_m;
   const far = (p: Vector3) => Math.min(...body.map((q) => q.distanceTo(p)));
   expect(far(cg)).toBeLessThan(1e-6);
   expect(far(new Vector3(own[0], -own[1], -own[2]))).toBeLessThan(1e-6);
@@ -155,7 +171,7 @@ test("the points of a point mass hold its ball; the points of the body are on th
   const cube = boxOf(body.map((p): Vec3 => [p.x, p.y, p.z]));
   expect(far(cube.max)).toBeGreaterThan(0.1);
   // a shaft: the points of the propellers that it drives (the MiniPOC)
-  const minipoc = minipocScene().scene;
+  const minipoc = craftScene(minipocScene().scene);
   const marks = new MassMarks();
   marks.sync(minipoc, 2);
   d.root.add(marks.group);
@@ -214,4 +230,21 @@ test("the fit of all that is shown holds each mass mark that is shown, and no hi
   d.layers.set("mass", false);
   d.apply(["rudder_mass_port"]);
   expect(shownPoints(d.mass)).toEqual(d.mass.pointsOf("rudder_mass_port"));
+});
+
+test("the tab aft: the box that Fit uses for the rudder and the elevator is the box of the two parts of the craft minus the offset", () => {
+  const d = drawn(undefined, "cat_mass", "aft");
+  const root = new Group();
+  root.add(d.moved, d.marks.group, d.mass.group);
+  root.updateMatrixWorld(true);
+  const things = ["piece.aft.rudder", "piece.aft.elevator"];
+  const box = boxOfThings(things, d.view, d.scene, root);
+  const offset = new Vector3(...d.session.scene!.pieces.aft.offset_m);
+  const expected = new Box3();
+  for (const final of ["rudder_stbd", "elevator_stbd"])
+    expected.union(
+      new Box3().setFromArray(d.session.parts.get(final)!.arrays.loft_points),
+    );
+  expected.translate(offset.negate());
+  close(box, expected);
 });

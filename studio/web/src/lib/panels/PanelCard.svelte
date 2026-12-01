@@ -17,22 +17,21 @@
   // `Placement` has its card (PanelPlacement.svelte); Mass has the point masses of the piece
   // and a link to the totals of the craft; a value of the top file is a link to the craft tab.
   // The totals of a point mass are not in a piece tab (design 6.2: the totals are in the craft
-  // tab). What a servo drives and the mass on the frame of a part are not there today: they look
-  // up the scene of the craft by the final name, and a piece tab selects the id of the thing of
-  // the piece. Task 6 brings them back with the scene of the piece.
+  // tab). The scene is the scene of the tab (view/tab_scene.ts): in a piece tab, what a servo
+  // drives, the mass on the frame of a part and the ledger read the scene of the piece.
   import Card from "#lib/blocks/Card.svelte";
   import {
     GROUP,
     type Check,
     type CraftMessage,
     type JobMessage,
-    type SceneMessage,
     type TreeNode,
   } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
+  import type { TabScene } from "#lib/view/tab_scene.ts";
   import CheckRows from "./CheckRows.svelte";
-  import { ledgerOf, massRows, pieceLedger, thingTotals } from "./mass.ts";
+  import { ledgerOf, massRows, thingTotals } from "./mass.ts";
   import PanelPlacement from "./PanelPlacement.svelte";
   import { copiesOf, worseOf, type PieceView } from "./tabs.ts";
   import PanelMass from "./PanelMass.svelte";
@@ -64,7 +63,8 @@
     picks: number;
     craft: CraftMessage;
     tree: readonly TreeNode[];
-    scene: SceneMessage | null;
+    /** The scene of the active tab (view/tab_scene.ts). */
+    scene: TabScene | null;
     references: ReadonlyMap<string, ReferenceData>;
     layers: Layers;
     jobs: readonly JobMessage[];
@@ -112,21 +112,12 @@
   );
   /** The thing of a place inside it (a flap of its foil), as a link, or null. */
   const owner = $derived(name === null ? null : ownerOf(tree, name, inside));
-  /** What a servo drives, as links (empty for another thing, and in a piece tab). */
-  const drives = $derived(
-    name === null || piece !== null ? [] : drivesOf(tree, scene, name),
-  );
-  /** The point masses on the frame of a part, as links (empty for another thing, and in a
-   *  piece tab). */
-  const masses = $derived(
-    name === null || piece !== null ? [] : massOf(tree, scene, name),
-  );
-  /** The ledger of the group Mass: of the craft, or of the piece (no totals). */
-  const ledger = $derived(
-    piece === null
-      ? ledgerOf(scene, massRows(tree))
-      : pieceLedger(piece.scene, massRows(tree), craft.things),
-  );
+  /** What a servo drives, as links (empty for another thing). */
+  const drives = $derived(name === null ? [] : drivesOf(tree, scene, name));
+  /** The point masses on the frame of a part, as links (empty for another thing). */
+  const masses = $derived(name === null ? [] : massOf(tree, scene, name));
+  /** The ledger of the group Mass, of the scene of the tab (a piece has no totals). */
+  const ledger = $derived(ledgerOf(scene, massRows(tree)));
   /** The totals of the craft for the body and a point mass (an item of the ledger); not in a
    *  piece tab. */
   const totals = $derived(

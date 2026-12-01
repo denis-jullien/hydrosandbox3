@@ -16,12 +16,12 @@ import {
   type Material,
   type Mesh,
 } from "three/webgpu";
-import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { Vec3 } from "./camera.ts";
 import type { CraftView } from "./craft.ts";
 import type { MassMarks } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
 import { drivenPropellers } from "./sets.ts";
+import { frameOfThing, type TabScene } from "./tab_scene.ts";
 
 type View = Pick<CraftView, "parts" | "references">;
 
@@ -83,7 +83,7 @@ export function shownPoints(
 export function pointsOfThings(
   things: readonly string[],
   marks: Pick<MassMarks, "pointsOf">,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
 ): Vec3[] {
   return things.flatMap(
     (thing) =>
@@ -99,7 +99,7 @@ export function pointsOfThings(
 export function boxOfThings(
   things: readonly string[],
   view: View,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   root: { localToWorld(v: Vector3): Vector3 },
 ): Box3 {
   const box = new Box3();
@@ -114,11 +114,9 @@ export function boxOfThings(
         if (mesh.visible) box.union(groupBox(mesh));
       continue;
     }
-    if (thing.startsWith("frames.")) {
-      const frame = scene?.frames.find((f) => f.name === thing.slice(7));
-      if (frame)
-        box.expandByPoint(root.localToWorld(new Vector3(...frame.pivot)));
-    }
+    const frame = frameOfThing(scene, thing);
+    if (frame)
+      box.expandByPoint(root.localToWorld(new Vector3(...frame.pivot)));
   }
   return box;
 }

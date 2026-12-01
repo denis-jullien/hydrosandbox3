@@ -19,7 +19,6 @@ function made(message: CraftMessage = craft) {
     tabs: () => tabs,
     craft: () => message,
     craftTree: () => tree,
-    scene: () => null,
     settle: () => Promise.resolve(),
   });
   return { tabs, links, home: tabs.list[0] };

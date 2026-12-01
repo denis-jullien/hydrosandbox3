@@ -15,20 +15,17 @@
   // In a piece tab (design 6.2 of the piece tabs; `inCraft` is not null) the thing is the thing
   // of the piece as its file writes it: the line of a worse copy (`The port copy: fault.`, with
   // the copy as a link), its keys, the group `In the craft` with the final name of each copy as
-  // a link to the craft tab, and its checks (of the copy as written). `Computed` is not in a
-  // piece tab today: its facts look up the scene of the craft by the final name, and the frame
-  // pivot is in body axes. Task 6 brings it back with the scene of the piece.
+  // a link to the craft tab, and its checks (of the copy as written). `Computed` reads the
+  // scene of the tab (view/tab_scene.ts): in a piece tab its names are the written names and a
+  // place is in the axes of the piece.
   import { untrack } from "svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
-  import type {
-    CraftMessage,
-    SceneMessage,
-    Thing,
-  } from "#lib/link/protocol.ts";
+  import type { CraftMessage, Thing } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import { placeOf } from "#lib/text/places.ts";
+  import { frameOfThing, type TabScene } from "#lib/view/tab_scene.ts";
   import CheckRows from "./CheckRows.svelte";
   import KeyRows from "./KeyRows.svelte";
   import { POINT_MASS_NOTE, type LedgerTotal } from "./mass.ts";
@@ -61,7 +58,8 @@
     /** A new number: a pick of the selection (the group of `inside` comes into view). */
     picks: number;
     craft: CraftMessage;
-    scene: SceneMessage | null;
+    /** The scene of the tab (view/tab_scene.ts). */
+    scene: TabScene | null;
     references: ReadonlyMap<string, ReferenceData>;
     layers: Layers;
     groupState: PanelState;
@@ -132,25 +130,23 @@
 
   function factsOf(key: string): Fact[] | string {
     const shown = displayName(key);
-    if (key.startsWith("frames.")) {
-      const frame = scene?.frames.find((f) => f.name === shown);
-      return frame ? frameFacts(frame) : "the scene has no such frame";
+    if (thing.kind === "frame") {
+      const frame = frameOfThing(scene, key);
+      return frame && scene
+        ? frameFacts(frame, scene)
+        : "the scene has no such frame";
     }
     if (key.startsWith("references.")) {
       const data = references.get(shown);
       return data ? referenceFacts(data.message) : "waiting for its file";
     }
     const part = scene?.parts.find((p) => p.name === key);
-    return part ? partFacts(part) : [];
+    return part && scene ? partFacts(part, scene) : [];
   }
 
   /** The facts that `Computed` shows: not those that a key row shows (ruling L5). */
   const computed = $derived(
-    inCraft !== null
-      ? []
-      : typeof facts === "string"
-        ? facts
-        : newFacts(facts, thing.keys),
+    typeof facts === "string" ? facts : newFacts(facts, thing.keys),
   );
 
   /** The small state of the group `id`, kept by the kind of the thing. */

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { Matrix4 } from "three/webgpu";
 import { drawn } from "#lib/testing/drawn.ts";
 import { START_VIEW, type ViewState } from "./camera.ts";
 import {
@@ -91,7 +92,7 @@ test("the outline of a selected part: its station outlines and its silhouette; n
     outline.group.children.filter((l) => l.visible).map((l) => l.name);
   expect(outline.set(new Set(["rudder_port"]), view.parts)).toBe(true);
   expect(outline.set(new Set(["rudder_port"]), view.parts)).toBe(false); // no change
-  outline.update(START_VIEW);
+  outline.update(START_VIEW, new Matrix4());
   expect(lines().sort()).toEqual([
     "selection casing",
     "selection casing",
@@ -101,4 +102,40 @@ test("the outline of a selected part: its station outlines and its silhouette; n
   expect(outline.set(new Set(), view.parts)).toBe(true);
   expect(lines()).toEqual([]);
   outline.dispose();
+});
+
+test("the tab aft: the silhouette of the rudder of the piece is the silhouette of the rudder of the craft seen from the same place relative to it (the camera goes into the axes of the arrays)", () => {
+  const piece = drawn(undefined, "cat_mass", "aft");
+  const craft = drawn(undefined, "cat_mass");
+  const [ox, oy, oz] = piece.session.scene!.pieces.aft.offset_m;
+  const view: ViewState = { ...START_VIEW, ortho: false };
+  // the same camera in the craft: moved by the offset (view axes: x, -y, -z)
+  const shift = (p: readonly number[]): [number, number, number] => [
+    p[0] + ox,
+    p[1] - oy,
+    p[2] - oz,
+  ];
+  const moved: ViewState = {
+    ...view,
+    position: shift(view.position),
+    target: shift(view.target),
+  };
+  const silhouette = (
+    d: ReturnType<typeof drawn>,
+    part: string,
+    at: ViewState,
+  ) => {
+    const outline = new SelectionOutline();
+    outline.set(new Set([part]), d.view.parts);
+    outline.update(at, d.moved.matrix);
+    const line = outline.group.children.find(
+      (l) => l.name === "selection selection" && l.visible,
+    ) as unknown as { geometry: { instanceCount: number } };
+    const count = line.geometry.instanceCount;
+    outline.dispose();
+    return count;
+  };
+  const a = silhouette(piece, "piece.aft.rudder", view);
+  expect(a).toBeGreaterThan(0);
+  expect(a).toBe(silhouette(craft, "rudder_stbd", moved));
 });

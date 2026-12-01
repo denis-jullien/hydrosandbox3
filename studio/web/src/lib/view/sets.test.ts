@@ -2,9 +2,11 @@ import { expect, test } from "vitest";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { framesUnder, isolation, marked } from "./sets.ts";
+import { craftScene } from "./tab_scene.ts";
 
-const scene = recorded().find((r) => r.message.type === "scene")!
-  .message as SceneMessage;
+const scene = craftScene(
+  recorded().find((r) => r.message.type === "scene")!.message as SceneMessage,
+);
 const sorted = (set: Set<string> | undefined) => [...(set ?? [])].sort();
 
 test("the frames under a frame: itself and each child frame, from the parents of the scene", () => {

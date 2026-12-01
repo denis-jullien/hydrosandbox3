@@ -11,7 +11,12 @@
 // part is not drawn); the silhouette is drawn over all (it shows where the selected part is,
 // also behind another part). Both come after the ghost of the references, so the ghost does
 // not wash them out, and before the marks of the frames.
-import { Group, type ColorRepresentation } from "three/webgpu";
+import {
+  Group,
+  Matrix4,
+  Vector3,
+  type ColorRepresentation,
+} from "three/webgpu";
 import type { Vec3, ViewState } from "./camera.ts";
 import { LineBatch, type LineStyleName } from "./lines.ts";
 import type { PartObjects } from "./parts.ts";
@@ -86,8 +91,8 @@ export function edgeTable(
   return { points, faces, edges };
 }
 
-/** The camera of `view` in body axes: its place and the direction in which it looks. A view
- *  point (x, y, z) is the body point (x, -y, -z). */
+/** The camera of `view` in the axes of the root of the stage (the axes of the tab): its place
+ *  and the direction in which it looks. A view point (x, y, z) is the point (x, -y, -z). */
 export function bodyCamera(view: ViewState): {
   eye: Vec3;
   forward: Vec3;
@@ -143,11 +148,13 @@ type Outlined = {
 };
 
 export class SelectionOutline {
-  /** The lines, in body axes. The page adds the group to the root of the stage. */
+  /** The lines, in body axes. The page adds the group to the group of the arrays (drawing.ts,
+   *  tab_scene.ts `placeArrays`). */
   readonly group = new Group();
   private readonly outlined = new Map<string, Outlined>();
   private readonly sections: LineBatch[];
   private view: ViewState | null = null;
+  private readonly place = new Matrix4();
 
   constructor(
     private readonly colour: ColorRepresentation = "#1c58c7",
@@ -196,11 +203,18 @@ export class SelectionOutline {
     return changed;
   }
 
-  /** Before each frame: the silhouettes for `view`, when the view or the parts changed. */
-  update(view: ViewState): void {
-    if (view === this.view) return;
+  /** Before each frame: the silhouettes for `view`, when the view, the place or the parts
+   *  changed. `place`: the matrix of the group of the arrays in the axes of the tab (tab_scene.ts,
+   *  `placeArrays`): the camera goes back into the axes of the arrays. */
+  update(view: ViewState, place: Matrix4): void {
+    if (view === this.view && place.equals(this.place)) return;
     this.view = view;
+    this.place.copy(place);
     const camera = bodyCamera(view);
+    const eye = new Vector3(...camera.eye).applyMatrix4(
+      new Matrix4().copy(place).invert(),
+    );
+    camera.eye = [eye.x, eye.y, eye.z];
     for (const item of this.outlined.values()) {
       const segments = silhouetteSegments(item.table, camera);
       for (const batch of item.silhouette) batch.set(segments);

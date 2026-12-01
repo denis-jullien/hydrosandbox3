@@ -166,6 +166,9 @@ export class BodyTriad {
   /** The triad; the cube adds it to its area. */
   readonly element: HTMLDivElement;
   private readonly svg: SVGSVGElement;
+  /** The start of the accessible name: the name of the axes of the tab (tab_scene.ts). */
+  private name = "Body axes";
+  private last: ViewState | null = null;
 
   constructor(private readonly colours: AxisColours = AXIS_COLOURS) {
     this.element = document.createElement("div");
@@ -188,8 +191,18 @@ export class BodyTriad {
     this.element.append(this.svg);
   }
 
+  /** The name of the axes that the triad shows (`Body axes`, `Axes of the piece`): the start
+   *  of its accessible name. The directions are the same: the axes of a piece are parallel to
+   *  the body axes. */
+  setName(name: string): void {
+    if (name === this.name) return;
+    this.name = name;
+    if (this.last !== null) this.update(this.last);
+  }
+
   /** Draw the arrows for `view`. */
   update(view: ViewState): void {
+    this.last = view;
     const { arrows, lines, signs, letters } = triadLayout(view);
     // all the casings first: a casing drawn after a line cuts it at the common start
     const casings: string[] = [];
@@ -245,7 +258,7 @@ export class BodyTriad {
       words.push(`${arrow.label} points ${where}`);
     }
     this.svg.innerHTML = [...casings, ...parts].join("");
-    this.svg.setAttribute("aria-label", `Body axes: ${words.join("; ")}`);
+    this.svg.setAttribute("aria-label", `${this.name}: ${words.join("; ")}`);
   }
 }
 

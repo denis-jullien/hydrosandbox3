@@ -1,7 +1,9 @@
 // The marks of the scene: for each frame its pivot as a point and, for a revolute joint, its
 // axis as a line of 0.1 m through the pivot; for each part with flaps the hinge line of each
-// flap. All in body axes, from the `scene` message. The marks are drawn over the lofts and the
-// ghost (no depth test, drawn last): a pivot and a hinge are inside a part.
+// flap, from the scene of the tab (tab_scene.ts). The frames are in the axes of the scene (the
+// body axes, or the axes of a piece); the hinge lines are in body axes (the records of the craft
+// parts), in a group of their own that the page moves with the arrays. The marks are drawn over
+// the lofts and the ghost (no depth test, drawn last): a pivot and a hinge are inside a part.
 //
 // The pivot is a cross of three lines along x, y and z. The cross has the same size on the
 // screen at each distance: `scalePivots` sets its scale from the view before each frame, so
@@ -9,13 +11,10 @@
 // pixels too (lines.ts). The axis line keeps its length of 0.1 m: it is a length of the craft.
 import { Group, type ColorRepresentation } from "three/webgpu";
 import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
-import type {
-  SceneFrame,
-  SceneMessage,
-  ScenePart,
-} from "#lib/link/protocol.ts";
+import type { SceneFrame, ScenePart } from "#lib/link/protocol.ts";
 import { metresPerPixel, type Size, type ViewState } from "./camera.ts";
 import { LineBatch, type LineStyleName } from "./lines.ts";
+import type { TabScene } from "./tab_scene.ts";
 
 /** The length of the line of a joint axis, metres. */
 export const AXIS_LENGTH_M = 0.1;
@@ -28,7 +27,8 @@ const UNIT_CROSS = new Float32Array([
   -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1,
 ]);
 
-/** The axis of a revolute joint, centred on the pivot, in body axes; none for another frame. */
+/** The axis of a revolute joint, centred on the pivot, in the axes of the scene; none for another
+ *  frame. */
 export function axisSegments(frame: SceneFrame): Float32Array {
   if (frame.kind !== "revolute" || !frame.axis) return new Float32Array(0);
   const [x, y, z] = frame.pivot;
@@ -62,11 +62,15 @@ export function markLines(
 type FrameMark = { group: Group; cross: LineBatch; axis: LineBatch | null };
 
 export class SceneMarks {
-  /** The marks, in body axes. The page adds the group to the root of the stage. */
+  /** The marks of the frames, in the axes of the scene. The page adds the group to the root of
+   *  the stage. */
   readonly group = new Group();
+  /** The hinge lines, in body axes (the records of the parts of the craft): the page puts the
+   *  group in the group of the arrays (tab_scene.ts, `placeArrays`). */
+  readonly hingeGroup = new Group();
   private readonly frameMarks = new Map<string, FrameMark>();
   private readonly hingeLines = new Map<string, LineBatch>();
-  private scene: SceneMessage | null = null;
+  private scene: TabScene | null = null;
   private readonly frameColour: ColorRepresentation;
   private readonly hingeColour: ColorRepresentation;
 
@@ -75,6 +79,7 @@ export class SceneMarks {
     hingeColour: ColorRepresentation = "#cc3311",
   ) {
     this.group.name = "marks";
+    this.hingeGroup.name = "hinge lines";
     this.frameColour = frameColour;
     this.hingeColour = hingeColour;
   }
@@ -95,7 +100,7 @@ export class SceneMarks {
   }
 
   /** Make the marks of `scene` (null: none). True when the marks changed. */
-  sync(scene: SceneMessage | null): boolean {
+  sync(scene: TabScene | null): boolean {
     if (scene === this.scene) return false;
     this.clear();
     this.scene = scene;
@@ -116,7 +121,7 @@ export class SceneMarks {
     }
     for (const part of scene?.parts ?? []) {
       if (part.flaps.length === 0) continue;
-      const batch = this.batch("hinge", this.hingeColour, this.group);
+      const batch = this.batch("hinge", this.hingeColour, this.hingeGroup);
       batch.set(hingeSegments(part));
       batch.lines.name = `${part.name}:hinges`;
       this.hingeLines.set(part.name, batch);
@@ -125,7 +130,7 @@ export class SceneMarks {
   }
 
   /** Scale each cross so that its arms are PIVOT_PX pixels long in `view` on a window of
-   *  `window` CSS pixels. A pivot is in body axes; the view point is (x, -y, -z). */
+   *  `window` CSS pixels. A pivot is in the axes of the tab; the view point is (x, -y, -z). */
   scalePivots(view: ViewState, window: Size): void {
     for (const { cross } of this.frameMarks.values()) {
       const p = cross.lines.position;

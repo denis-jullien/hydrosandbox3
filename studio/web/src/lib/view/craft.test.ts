@@ -15,6 +15,7 @@ import type {
 } from "#lib/link/protocol.ts";
 import { Session, type ReferenceData } from "#lib/link/session.svelte.ts";
 import { recorded, type Recorded } from "#lib/testing/record.ts";
+import { tabOf } from "#lib/testing/drawn.ts";
 import { fakeSockets, type FakeSocket } from "#lib/testing/socket.ts";
 
 afterEach(() => {
@@ -42,7 +43,7 @@ function synced() {
   socket.play(record);
   const view = new CraftView();
   const sync = () =>
-    view.sync(session.scene, session.parts, session.references);
+    view.sync(tabOf(session.scene), session.parts, session.references);
   return { session, socket, view, sync };
 }
 

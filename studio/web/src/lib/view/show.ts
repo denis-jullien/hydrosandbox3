@@ -25,7 +25,7 @@
 // more opaque; no part is dimmed for it. The selected row of the tree (a bar at its left) and
 // the title of the panel card give the name: the colour is not the only signal.
 import { Color, type MeshBasicNodeMaterial } from "three/webgpu";
-import type { SceneMessage } from "#lib/link/protocol.ts";
+import type { TabScene } from "./tab_scene.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { CraftView } from "./craft.ts";
 import type { GridAxes } from "./grid.ts";
@@ -79,7 +79,7 @@ export type Shows = { mesh?: boolean; mass?: boolean };
  * whatever its layer says. The mass marks and `faint`: the rules at the top of this file.
  */
 export function shownOf(
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   layers: Layers,
   shows: Shows = {},
   selected: readonly string[] = [],
@@ -128,7 +128,7 @@ export function shownOf(
 /** The parts that have the outline of the selection: each part that `selected` marks (sets.ts,
  *  `marked`), that is in `drawn` and whose loft `shown` shows. */
 export function outlinedOf(
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   shown: Shown,
   selected: readonly string[],
   drawn: Iterable<string>,
@@ -149,7 +149,7 @@ export function applyShown(
   marks: SceneMarks,
   mass: Pick<MassMarks, "objects" | "choose">,
   grid: Pick<GridAxes, "group">,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   layers: Layers,
   selected: readonly string[],
   shows: Shows = {},

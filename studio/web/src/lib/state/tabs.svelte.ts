@@ -42,7 +42,8 @@ export class TabState {
   /** The `use` name of the piece, or null for the craft tab. */
   readonly use: string | null;
   readonly selection = new Selection();
-  readonly layers = new Layers();
+  /** The layers; a reference is off at the start in a piece tab (design 6.2). */
+  readonly layers: Layers;
   /** The open rows of the tree. */
   readonly treeOpen = new TreeOpen();
   /** The text of the filter of the tree. */
@@ -62,6 +63,7 @@ export class TabState {
   constructor(use: string | null) {
     this.use = use;
     this.id = use === null ? CRAFT_TAB : pieceTab(use);
+    this.layers = new Layers(use === null);
   }
 
   /** A new craft: keep the selection and the isolation of what `source` (the tree and the

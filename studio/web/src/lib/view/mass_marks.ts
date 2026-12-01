@@ -1,7 +1,8 @@
 // The drawn marks of the mass, of the radars and of the propellers (page redesign 13.2): which
 // items of the `scene` message have a mark, and the class `MassMarks` that makes and keeps
 // their objects in the view. The numbers of each shape are in mark_shapes.ts; the pick of the
-// shapes is in mark_pick.ts. The marks, in body axes at zero joint angles:
+// shapes is in mark_pick.ts. The marks, in the axes of the scene of the tab (the body axes, or
+// the axes of a piece: view/tab_scene.ts) at zero joint angles:
 //   - the total centre of gravity: a disc in four quarters, two dark and two light, that turns
 //     to the camera, with one size on the screen at each zoom (as the pivot of a frame);
 //   - the body alone: a smaller hollow disc, only when it is more than 1 mm from the total. It
@@ -22,7 +23,7 @@
 //
 // Each mark is in the group of its frame (the frame of the item; the marks of the totals are in
 // the root frame), so that it moves with its frame. At zero joint angles each frame group has
-// no transform: the numbers are in body axes. The marks are drawn over the lofts and the ghost
+// no transform: the numbers are in the axes of the scene. The marks are drawn over the lofts and the ghost
 // (no depth test, drawn last), as the marks of the frames (marks.ts), in the order of `ORDER`.
 // Each line and each solid mark is on a light casing, which parts it from a part of the same
 // tone. Before each frame the discs turn to the camera (`faceCamera`) and the marks of a fixed
@@ -41,6 +42,7 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  Matrix4,
   DoubleSide,
   FrontSide,
   Group,
@@ -61,6 +63,7 @@ import {
   type SceneMessage,
   type SceneRadar,
 } from "#lib/link/protocol.ts";
+import type { PartData } from "#lib/link/session.svelte.ts";
 import {
   metresPerPixel,
   type Size,
@@ -85,6 +88,7 @@ import {
 import { MARK_ORDER, markLines } from "./marks.ts";
 import type { PartObjects } from "./parts.ts";
 import { rootFrame } from "./sets.ts";
+import { craftScene, type TabScene } from "./tab_scene.ts";
 
 /** The radius on the screen of the disc of the total centre of gravity, CSS pixels: the ink
  *  disc. Its light quarters are smaller by the rim. */
@@ -168,27 +172,34 @@ const finiteVector = (v: readonly unknown[] | null | undefined): boolean =>
 const direction = (v: readonly unknown[] | null | undefined): boolean =>
   finiteVector(v) && Math.hypot(...(v as number[])) > 0;
 
-/** Each item of the scene that has a kind of mark, by its thing: the body, each point mass,
- *  each radar, each propeller (also one with a number that is not finite). */
-export function itemsOf(scene: SceneMessage | null): Map<string, MarkKind> {
+/** Each item of the scene that has a kind of mark, by its thing: the body (only a scene with
+ *  the totals: not a piece), each point mass, each radar, each propeller (also one with a
+ *  number that is not finite). */
+export function itemsOf(scene: TabScene | null): Map<string, MarkKind> {
   const items = new Map<string, MarkKind>();
   if (scene === null) return items;
-  items.set(BODY, "mass");
+  if (scene.mass !== null) items.set(BODY, "mass");
   for (const m of scene.point_masses) items.set(m.name, "mass");
   for (const r of scene.radars) items.set(r.name, "radar");
   for (const p of scene.propellers) items.set(p.name, "propeller");
   return items;
 }
 
-/** The items of the scene that have a mark: those whose numbers are finite. */
-export function marksOf(scene: SceneMessage | null): Map<string, MarkKind> {
+/** The items of the scene that have a mark: those whose numbers are finite. The body needs
+ *  the totals (a piece has none); a ball needs the scale of the balls, the total mass of the
+ *  craft (tab_scene.ts, `scale_kg`). */
+export function marksOf(scene: TabScene | null): Map<string, MarkKind> {
   const marks = new Map<string, MarkKind>();
   if (scene === null) return marks;
-  const total = scene.mass.total;
-  const totalOk = finite(total.mass_kg) && finiteVector(total.cg_m);
-  if (totalOk) marks.set(BODY, "mass");
+  const total = scene.mass?.total;
+  if (total && finite(total.mass_kg) && finiteVector(total.cg_m))
+    marks.set(BODY, "mass");
   for (const m of scene.point_masses)
-    if (totalOk && finite(m.mass_kg) && finiteVector(m.position_m))
+    if (
+      finite(scene.scale_kg) &&
+      finite(m.mass_kg) &&
+      finiteVector(m.position_m)
+    )
       marks.set(m.name, "mass");
   for (const r of scene.radars)
     if (finiteVector(r.position_m) && direction(r.boresight))
@@ -213,23 +224,45 @@ export function bodyApart(mass: SceneMass): boolean {
   return new Vector3(...body).distanceTo(new Vector3(...total)) > APART_M;
 }
 
-/** The size of the craft for the marks, metres: the largest side of the box of the lofts of
- *  the drawn parts and of the places of the marks. The parts come after the scene: until then
- *  the places give the size. */
-export function craftSize(
+/** The boxes of the lofts of the drawn parts in the axes of the tab: `place` is the matrix of
+ *  the group of the arrays (tab_scene.ts, `placeArrays`; the identity in the craft tab). */
+export function loftBoxes(
   parts: ReadonlyMap<string, Pick<PartObjects, "loft">>,
-  scene: SceneMessage | null,
-): number {
-  const box = new Box3();
-  for (const { loft } of parts.values()) {
+  place: Matrix4,
+): Box3[] {
+  return [...parts.values()].map(({ loft }) => {
     if (loft.geometry.boundingBox === null) loft.geometry.computeBoundingBox();
-    box.union(loft.geometry.boundingBox!); // the lofts are in body axes
-  }
+    return loft.geometry.boundingBox!.clone().applyMatrix4(place);
+  });
+}
+
+/** The size of the whole craft for the marks, metres, in each tab: the size (`sizeOf`) of the
+ *  loft points of each part of `scene` whose arrays came (the hash of the scene), and of the
+ *  marks of the scene. So a ball and the beam of a radar have the same size in each tab. */
+export function craftSize(
+  scene: SceneMessage | null,
+  parts: ReadonlyMap<string, PartData>,
+): number {
+  if (scene === null) return sizeOf([], null);
+  const boxes = scene.parts.flatMap((part) => {
+    const data = parts.get(part.name);
+    if (data === undefined || data.hash !== part.hash) return [];
+    return [new Box3().setFromArray(data.arrays.loft_points)];
+  });
+  return sizeOf(boxes, craftScene(scene));
+}
+
+/** The size of a drawing, metres: the largest side of the box of `boxes` (the lofts, in the
+ *  axes of the scene) and of the places of the marks of `scene`. The parts come after the
+ *  scene: until then the places give the size. */
+export function sizeOf(boxes: Iterable<Box3>, scene: TabScene | null): number {
+  const box = new Box3();
+  for (const each of boxes) box.union(each);
   const add = (v: readonly unknown[]) => {
     if (finiteVector(v)) box.expandByPoint(new Vector3(...(v as number[])));
   };
   if (scene !== null) {
-    add(scene.mass.total.cg_m);
+    if (scene.mass !== null) add(scene.mass.total.cg_m);
     for (const m of scene.point_masses) add(m.position_m);
     for (const r of scene.radars) add(r.position_m);
     for (const p of scene.propellers) add(p.centre_m);
@@ -307,7 +340,7 @@ type Item = {
 };
 
 export class MassMarks {
-  /** The marks, in body axes. The page adds the group to the root of the stage. */
+  /** The marks, in the axes of the scene. The page adds the group to the root of the stage. */
   readonly group = new Group();
   private readonly frameGroups = new Map<string, Group>();
   private readonly items = new Map<string, Item>();
@@ -327,7 +360,7 @@ export class MassMarks {
     device: MeshStandardNodeMaterial;
     chosen: MeshStandardNodeMaterial;
   };
-  private scene: SceneMessage | null = null;
+  private scene: TabScene | null = null;
   private size = 0;
   private totalDisc: Object3D | null = null;
   private bodyDisc: Object3D | null = null;
@@ -407,15 +440,16 @@ export class MassMarks {
 
   /** Make the marks of `scene` (null: none) for a craft of `size_m`. True when they changed.
    *  New marks are not chosen. */
-  sync(scene: SceneMessage | null, size_m: number): boolean {
+  sync(scene: TabScene | null, size_m: number): boolean {
     if (scene === this.scene && size_m === this.size) return false;
     this.clear();
     this.scene = scene;
     this.size = size_m;
     if (scene === null) return true;
     const marks = marksOf(scene);
-    if (marks.has(BODY)) this.bodyMarks(scene.mass, rootFrame(scene));
-    const total = scene.mass.total.mass_kg;
+    if (marks.has(BODY) && scene.mass !== null)
+      this.bodyMarks(scene.mass, rootFrame(scene));
+    const total = scene.scale_kg;
     for (const m of scene.point_masses) {
       if (!marks.has(m.name)) continue;
       const radius = ballRadius(m.mass_kg, total, size_m);

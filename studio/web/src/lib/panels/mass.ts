@@ -4,18 +4,18 @@
 // gravity and no inertia: the totals are the numbers of the `scene` message (`mass.total`),
 // never a sum made here. A number that the message does not give (no scene, an item that the
 // scene does not have, a number that is not finite) is null, and shows as `–`.
+// The scene is the scene of the tab (view/tab_scene.ts): in a piece tab the places are in the
+// axes of the piece and there is no total (the totals of the craft are in the craft tab).
 // Body axes: +x forward, +y starboard, +z down, metres. The totals are at zero joint angles.
 import {
   BODY,
   GROUP,
   type Matrix3,
-  type PieceScene,
-  type SceneMessage,
-  type Thing,
   type TreeNode,
   type Vector3,
 } from "#lib/link/protocol.ts";
 import { rootFrame } from "#lib/view/sets.ts";
+import type { TabScene } from "#lib/view/tab_scene.ts";
 import { firstNode } from "./tree.ts";
 
 /** An item of the ledger: the id of its row in the tree (null for a row of `massOn`, which
@@ -62,7 +62,7 @@ export const POINT_MASS_NOTE = "A point mass has no inertia of its own.";
  *  name in the scene. With no scene, or a scene that does not have it, the item has no
  *  number. */
 function pointRow(
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   id: string | null,
   thing: string,
   label: string,
@@ -85,17 +85,17 @@ function pointRow(
  * row with a thing is an item, with the icon of its row as its kind: the body (the thing
  * `BODY`) with the mass and the centre of gravity of `scene.mass.body`, another item with its
  * row of `scene.point_masses` (found by name). The total is `scene.mass.total`. With no
- * scene: the items have no number and there is no total.
+ * scene, and in a piece tab, there is no total; with no scene the items have no number.
  */
 export function ledgerOf(
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   rows: readonly TreeNode[],
 ): Ledger {
   const items = rows.flatMap((row): LedgerRow[] => {
     if (row.thing === null || row.inside !== null) return [];
     if (row.thing !== BODY)
       return [pointRow(scene, row.id, row.thing, row.label, row.icon)];
-    const body = scene?.mass.body;
+    const body = scene?.mass?.body;
     return [
       {
         id: row.id,
@@ -108,37 +108,7 @@ export function ledgerOf(
       },
     ];
   });
-  return { items, total: scene?.mass.total ?? null };
-}
-
-/**
- * The ledger of the group Mass of a piece tab: one item for each point mass of the rows of the
- * group (`massRows` of the tree of the piece), with its numbers from the point mass of the
- * scene of the piece (`scene.pieces[use]`, in the axes of the piece) whose name is the written
- * name of its thing (`things[...].written`). No total: the totals are those of the craft.
- */
-export function pieceLedger(
-  scene: Pick<PieceScene, "point_masses"> | null,
-  rows: readonly TreeNode[],
-  things: Readonly<Record<string, Pick<Thing, "written">>>,
-): Ledger {
-  const items = rows.flatMap((row): LedgerRow[] => {
-    if (row.thing === null || row.inside !== null) return [];
-    const written = things[row.thing]?.written ?? null;
-    const point = scene?.point_masses.find((m) => m.name === written);
-    return [
-      {
-        id: row.id,
-        thing: row.thing,
-        label: row.label,
-        kind: row.icon,
-        mass_kg: point?.mass_kg ?? null,
-        at_m: point?.position_m ?? null,
-        frame: point?.frame ?? null,
-      },
-    ];
-  });
-  return { items, total: null };
+  return { items, total: scene?.mass?.total ?? null };
 }
 
 /** True when the ledger has one point mass or more: the card of Mass then says
@@ -162,7 +132,7 @@ export function thingTotals(
 
 /** The point masses that the frame `frame` moves, in the order of the scene (the group "Mass
  *  on its frame" of the card of a part). None with no scene. */
-export function massOn(scene: SceneMessage | null, frame: string): LedgerRow[] {
+export function massOn(scene: TabScene | null, frame: string): LedgerRow[] {
   return (scene?.point_masses ?? [])
     .filter((m) => m.frame === frame)
     .map((m) => pointRow(scene, null, m.name, m.name, "point_mass"));

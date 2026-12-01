@@ -6,10 +6,15 @@
 // its place with one line in its tree, and the foot line says one time which tab closed.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
-import type { CraftMessage, SessionMessage } from "#lib/link/protocol.ts";
+import type {
+  CraftMessage,
+  SceneMessage,
+  SessionMessage,
+} from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Tabs } from "#lib/state/tabs.svelte.ts";
 import { recorded } from "#lib/testing/record.ts";
+import { sceneOfTab } from "#lib/view/tab_scene.ts";
 import Workbench from "./Workbench.svelte";
 
 const messages = recorded().map((r) => r.message);
@@ -17,6 +22,9 @@ const sessionMessage = messages.find(
   (m): m is SessionMessage => m.type === "session",
 )!;
 const craft = messages.filter((m): m is CraftMessage => m.type === "craft")[0];
+const sceneMessage = messages.find(
+  (m): m is SceneMessage => m.type === "scene",
+)!;
 
 let shell: ReturnType<typeof mount> | null = null;
 afterEach(() => {
@@ -56,6 +64,10 @@ test("each card shows the active tab: the panel, the tree filter and the open fi
     props: {
       session,
       tabs,
+      // the one place of the page that decides the scene of the active tab (+page.svelte)
+      get scene() {
+        return sceneOfTab(session.scene, session.craft, tabs.active.use);
+      },
       ortho: false,
       cardsShown: true,
       grid: null,
@@ -118,6 +130,10 @@ function mounted() {
     props: {
       session,
       tabs,
+      // the one place of the page that decides the scene of the active tab (+page.svelte)
+      get scene() {
+        return sceneOfTab(session.scene, session.craft, tabs.active.use);
+      },
       ortho: false,
       cardsShown: true,
       grid: null,
@@ -202,4 +218,57 @@ test("a text with an error and no piece keeps the tab with one line in its tree;
   tabs.active.selection.select(["front_foil"], "tree");
   flushSync();
   expect(foot()).not.toContain("no longer in the craft");
+});
+
+test("the cards read the scene of the active tab at each change of tab: the pivot of a frame in body axes in the craft tab, in the axes of the piece in the piece tab; what a servo of the piece drives", async () => {
+  const session = new Session();
+  session.receive(sessionMessage, {});
+  session.receive(craft, {});
+  session.receive(sceneMessage, {});
+  const tabs = new Tabs();
+  tabs.take(craft);
+  shell = mount(Workbench, {
+    target: document.body,
+    props: {
+      session,
+      tabs,
+      get scene() {
+        return sceneOfTab(session.scene, session.craft, tabs.active.use);
+      },
+      ortho: false,
+      cardsShown: true,
+      grid: null,
+      onfit: () => {},
+      onpreset: () => {},
+      oncamera: () => {},
+      onfitthings: () => {},
+      ontext: () => {},
+      oncards: () => {},
+    },
+  });
+  const computed = () =>
+    document.querySelector('[data-group="computed"]')?.textContent ?? "";
+  tabs.active.selection.select(["frames.yaw_port"], "tree");
+  flushSync();
+  expect(computed()).toContain("pivot x, y, z (m, body axes)");
+  const piece = tabs.open("aft");
+  piece.selection.select(["piece.aft.frames.yaw"], "tree");
+  flushSync();
+  expect(computed()).toContain("pivot x, y, z (m, axes of the piece)");
+  expect(computed()).toContain("-0.001815, 0, 0");
+  expect(computed()).not.toContain("body axes");
+  tabs.go("craft");
+  flushSync();
+  expect(computed()).toContain("pivot x, y, z (m, body axes)");
+  expect(computed()).toContain("-0.766815");
+  tabs.go("piece:aft");
+  flushSync();
+  expect(computed()).toContain("axes of the piece");
+  // a servo of the piece drives the frame of the piece: a link to its row
+  piece.selection.select(["piece.aft.yaw"], "tree");
+  flushSync();
+  const drives = document.querySelector('[data-group="drives"]');
+  expect(
+    drives?.querySelector("[data-drives]")?.getAttribute("data-drives"),
+  ).toBe("yaw");
 });

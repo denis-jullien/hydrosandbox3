@@ -8,10 +8,14 @@
 // 1280 px with three tabs.
 import { expect, test, type Page } from "@playwright/test";
 import type { CraftMessage } from "../src/lib/link/protocol.ts";
+import { recordedCraft } from "../src/lib/testing/crafts.ts";
 import { recorded, type Recorded } from "../src/lib/testing/record.ts";
-import { framesOf, replay } from "./replay.ts";
+import { framesOf, replay, viewOf } from "./replay.ts";
 
 type Point = { x: number; y: number };
+
+/** The line of the view of a piece tab with no scene (design 6.2). */
+const PIECE_VIEW_WORDS = "The view of a piece needs a craft that builds.";
 
 /** Open the page on `record` (cat_mass by default), replay all of it, wait for the parts. The
  *  result sends the whole record again after a reload. */
@@ -22,8 +26,9 @@ async function opened(page: Page, record: Recorded[] = recorded("cat_mass")) {
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
   await page.waitForTimeout(300);
-  /** Reload the page and replay the record on the new socket. */
-  return async function reload() {
+  /** Reload the page and replay the record on the new socket; `parts`: the count of the
+   *  parts that the active tab draws. */
+  return async function reload(parts = 7) {
     const opens = sent.filter((m) => m.type === "open").length;
     await page.reload();
     await expect
@@ -31,7 +36,8 @@ async function opened(page: Page, record: Recorded[] = recorded("cat_mass")) {
       .toBe(opens + 1);
     send(0, end);
     await page.waitForFunction(
-      () => (window as any).__studio?.drawnParts === 7,
+      (n) => (window as any).__studio?.drawnParts === n,
+      parts,
     );
   };
 }
@@ -251,13 +257,13 @@ test("each tab keeps its selection, its layers and its tree filter on the real p
   await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
   expect(await selectionOf(page)).toEqual({ things: [], from: null });
   // a pick in the view of the piece tab: a part of the piece gives its written thing; a part
-  // that is not of the piece selects nothing (`pickAt` gives null for it)
-  const rudder = await projectOf(page, "rudder_stbd");
+  // that is not of the piece is not drawn
+  const rudder = await projectOf(page, "piece.aft.rudder");
   expect(await pickAt(page, rudder)).toEqual({
     kind: "part",
     name: "piece.aft.rudder",
   });
-  expect(await pickAt(page, await projectOf(page, "front_foil"))).toBe(null);
+  expect(await projectOf(page, "front_foil")).toBe(null);
   // Parts closed first: the pick opens the rows above the row of the thing in the tree of
   // the piece
   await row(page, "Parts").locator(".twisty").click();
@@ -269,12 +275,13 @@ test("each tab keeps its selection, its layers and its tree filter on the real p
   });
   await expect(row(page, "rudder")).toBeInViewport();
   await expect(row(page, "rudder")).toHaveAttribute("aria-selected", "true");
-  const other = await projectOf(page, "front_foil");
-  await page.mouse.click(other.x, other.y);
-  expect(await selectionOf(page)).toEqual({
-    things: ["piece.aft.rudder"],
-    from: "view",
-  });
+  // a click on empty space clears the selection, as in the craft tab
+  const free = await page.evaluate(() => (window as any).__studio.free);
+  const empty = { x: free.x + 20, y: free.y + 20 };
+  expect(await pickAt(page, empty)).toBe(null);
+  await page.mouse.click(empty.x, empty.y);
+  expect(await selectionOf(page)).toEqual({ things: [], from: null });
+  await page.mouse.click(rudder.x, rudder.y);
   // a layer switch and a tree filter in the piece tab
   await page.evaluate(() =>
     (window as any).__studio.layers.set("lattice", true),
@@ -300,12 +307,13 @@ test("each tab keeps its selection, its layers and its tree filter on the real p
   });
   expect(
     await page.evaluate(() =>
-      (window as any).__studio.layers.visibleOf("lattice", "rudder_stbd"),
+      (window as any).__studio.layers.visibleOf("lattice", "piece.aft.rudder"),
     ),
   ).toBe(true);
   await expect(tree(page).getByLabel("Filter the tree")).toHaveValue("rud");
-  // a reload keeps the two tabs and the active one (not the selection)
-  await reload();
+  // a reload keeps the two tabs and the active one (not the selection): the view draws the
+  // two parts of the piece
+  await reload(2);
   await expect(tabs(page)).toHaveText(["cat_mass", "aft"]);
   await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
   await expect(row(page, "PIECE aft")).toBeVisible();
@@ -470,4 +478,139 @@ test("at 1280 x 800 with three tabs the header keeps Quick find and the state ch
     return box.scrollWidth - box.clientWidth;
   });
   expect(scroll).toBe(0);
+});
+
+/** The hooks of the drawn view (`__studio`). */
+const studioOf = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as any).__studio;
+    return {
+      drawnArrays: [...s.drawnArrays].sort() as string[],
+      origin: s.toScreen([0, 0, 0]) as Point,
+      axisStart: s.grid.axisStart() as Point,
+      grid: { size_m: s.grid.size_m, step_m: s.grid.step_m },
+      marks: s.marks as string[],
+      free: s.free as { x: number; y: number; w: number; h: number },
+    };
+  });
+const cubeArea = (page: Page) => page.locator("[data-cube-area]");
+/** True when `p` is in the rectangle `r`. */
+const inside = (p: Point, r: { x: number; y: number; w: number; h: number }) =>
+  p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+test("the view of the tab aft draws the copy as written alone, in the axes of the piece: the arrays of rudder_stbd and elevator_stbd, the grid and the axis lines at the origin of the piece, the pick and the hover give the written names, the camera of each tab stays", async ({
+  page,
+}) => {
+  await opened(page);
+  // the craft tab: the grid of the craft (its size 1.735 m, from the radar at x = 0.9 m to the
+  // rudder masses); the box of a pick on the reference
+  const craft = await studioOf(page);
+  expect(craft.grid.step_m).toBe(0.1);
+  await expect(foot(page)).toContainText("grid 0.1 m");
+  await expect(cubeArea(page)).toHaveAttribute(
+    "title",
+    "Body axes: x forward, y starboard, z down",
+  );
+  const foil = await projectOf(page, "front_foil");
+  await page.evaluate(() => (window as any).__studio.layers.set("loft", false));
+  await page.mouse.click(foil.x, foil.y);
+  await expect(page.locator("[data-point-box]")).toBeVisible();
+  await expect(page.locator("[data-point-box]")).toContainText("m body axes");
+  await page.evaluate(() => (window as any).__studio.layers.set("loft", true));
+  await page.mouse.move(5, 300);
+  // the tab aft
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  await page.waitForFunction(() => (window as any).__studio.drawnParts === 2);
+  // the box of the pick in the craft tab does not stay in the tab aft
+  await expect(page.locator("[data-point-box]")).toHaveCount(0);
+  const aft = await studioOf(page);
+  expect(aft.drawnArrays).toEqual(["elevator_stbd", "rudder_stbd"]);
+  await expect(row(page, "rudder")).toBeVisible();
+  await expect(row(page, "elevator")).toBeVisible();
+  // the point mass of the piece, and no mark of the totals
+  await page.evaluate(() => (window as any).__studio.layers.set("mass", true));
+  await expect
+    .poll(async () => (await studioOf(page)).marks)
+    .toEqual(["piece.aft.rudder_mass"]);
+  // the three axis lines start at the origin of the piece
+  expect(Math.abs(aft.axisStart.x - aft.origin.x)).toBeLessThan(0.5);
+  expect(Math.abs(aft.axisStart.y - aft.origin.y)).toBeLessThan(0.5);
+  // the grid of the piece: its size is the size of the piece (0.351 m), its step 0.02 m
+  expect(aft.grid.size_m).toBeCloseTo(0.3511, 3);
+  expect(aft.grid.step_m).toBe(0.02);
+  await expect(foot(page)).toContainText("grid 0.02 m");
+  await expect(cubeArea(page)).toHaveAttribute(
+    "title",
+    "Axes of the piece: x forward, y starboard, z down, from the origin of the piece",
+  );
+  // the triad has the name of the axes of the piece; its directions are those of the body
+  await expect(page.locator("[data-body-axes] svg")).toHaveAttribute(
+    "aria-label",
+    /^Axes of the piece: x forward points /,
+  );
+  // the first view of the tab: the two parts in the free area
+  const rudder = await projectOf(page, "piece.aft.rudder");
+  const elevator = await projectOf(page, "piece.aft.elevator");
+  expect(inside(rudder, aft.free)).toBe(true);
+  expect(inside(elevator, aft.free)).toBe(true);
+  expect(await projectOf(page, "front_foil")).toBe(null);
+  // the hover gives the written name; a click selects the thing of the piece
+  await page.mouse.move(rudder.x, rudder.y);
+  await expect(page.locator("[data-hover]")).toHaveText("rudder");
+  await page.mouse.click(rudder.x, rudder.y);
+  expect(await selectionOf(page)).toEqual({
+    things: ["piece.aft.rudder"],
+    from: "view",
+  });
+  // Fit and the layer switches of the part are back; the key of a layer of the part is the
+  // id that the selection holds
+  await expect(tool(page, "Fit")).toBeVisible();
+  await tool(page, "Lattice").click();
+  expect(
+    await page.evaluate(() =>
+      (window as any).__studio.layers.visibleOf("lattice", "piece.aft.rudder"),
+    ),
+  ).toBe(true);
+  // the camera of each tab stays
+  await page.mouse.move(rudder.x, rudder.y + 200);
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(300);
+  const aftView = await viewOf(page);
+  await tab(page, "cat_mass").click();
+  await page.waitForTimeout(300);
+  const craftView = await viewOf(page);
+  expect(craftView).not.toEqual(aftView);
+  await expect(foot(page)).toContainText("grid 0.1 m");
+  await tab(page, "aft").click();
+  await page.waitForTimeout(300);
+  expect(await viewOf(page)).toEqual(aftView);
+  await tab(page, "cat_mass").click();
+  await page.waitForTimeout(300);
+  expect(await viewOf(page)).toEqual(craftView);
+});
+
+test("a craft that does not build (mistake_key): a piece tab has its tree from the text and the line of the view, and the view draws no part (Review Focus 2)", async ({
+  page,
+}) => {
+  const mistake = recordedCraft("mistake_key");
+  const { open, send } = await replay(page, [
+    { message: mistake.session, frames: [] },
+    { message: mistake.craft, frames: [] },
+  ]);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, 2);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio?.crafts))
+    .toBe(1);
+  await expect(page.getByText(PIECE_VIEW_WORDS)).toHaveCount(0);
+  await plus(page).click();
+  await pieceList(page).getByRole("button", { name: "aft" }).click();
+  await expect(tab(page, "aft")).toHaveAttribute("aria-selected", "true");
+  await expect(row(page, "PIECE aft")).toBeVisible();
+  await expect(page.getByText(PIECE_VIEW_WORDS)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__studio.drawnParts)).toBe(
+    0,
+  );
 });

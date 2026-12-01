@@ -27,7 +27,11 @@ import { ballRadius } from "./mark_shapes.ts";
 import { CG_DISC_PX, MassMarks } from "./mass_marks.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
 import { shownOf } from "./show.ts";
-import { drawn } from "#lib/testing/drawn.ts";
+import { craftScene } from "./tab_scene.ts";
+
+/** No name on the screen of the tab: the names of the keys. */
+const NONE: ReadonlyMap<string, string> = new Map();
+import { drawn, tabOf } from "#lib/testing/drawn.ts";
 import { Pointed } from "#lib/state/pointed.svelte.ts";
 import { Selection } from "#lib/state/selection.svelte.ts";
 
@@ -243,8 +247,11 @@ test("the text of a pick on a reference: its group and the point, 3 decimals, in
     group: "StrutPort",
     point: [0.94812, -0.37249, 0.2880001] as const,
   };
-  expect(pointText(hit)).toBe(
+  expect(pointText(hit, "body axes")).toBe(
     "lifting_surfaces: StrutPort at (0.948, -0.372, 0.288) m body axes",
+  );
+  expect(pointText(hit, "axes of the piece")).toBe(
+    "lifting_surfaces: StrutPort at (0.948, -0.372, 0.288) m axes of the piece",
   );
   const zero = {
     ...hit,
@@ -252,20 +259,25 @@ test("the text of a pick on a reference: its group and the point, 3 decimals, in
     group: "g",
     point: [-0.0001, 0, 1] as const,
   };
-  expect(pointText(zero)).toBe("r: g at (0.000, 0.000, 1.000) m body axes");
+  expect(pointText(zero, "body axes")).toBe(
+    "r: g at (0.000, 0.000, 1.000) m body axes",
+  );
 });
 
 test("the text of a hover: the final name of a part, or the reference and its group", () => {
   expect(
-    hoverText({ kind: "part", name: "rudder_port", point: [0, 0, 0] }),
+    hoverText({ kind: "part", name: "rudder_port", point: [0, 0, 0] }, NONE),
   ).toBe("rudder_port");
   expect(
-    hoverText({
-      kind: "reference",
-      name: "hull",
-      group: "Deck",
-      point: [0, 0, 0],
-    }),
+    hoverText(
+      {
+        kind: "reference",
+        name: "hull",
+        group: "Deck",
+        point: [0, 0, 0],
+      },
+      NONE,
+    ),
   ).toBe("hull: Deck");
 });
 
@@ -284,19 +296,19 @@ test("a click on a part that only the selection draws hits it and keeps the sele
     new Vector3(centre.x, centre.y - 10, centre.z),
     new Vector3(0, 1, 0),
   );
-  const shown = shownOf(session.scene, layers, {}, selection.things);
+  const shown = shownOf(tabOf(session.scene), layers, {}, selection.things);
   const hit = nearest(ray, view.parts, view.references, shown);
   expect(hit?.kind).toBe("part");
   expect(hit?.name).toBe("rudder_port");
   const pointed = new Pointed();
-  pointed.click(hit, selection);
+  pointed.click(hit, selection, "body axes");
   expect(selection.things).toEqual(["rudder_port"]);
   // with the rule of the layers alone the rudder is not picked
   const missed = nearest(
     ray,
     view.parts,
     view.references,
-    shownOf(session.scene, layers),
+    shownOf(tabOf(session.scene), layers),
   );
   expect(missed?.kind === "part" && missed.name === "rudder_port").toBe(false);
 });
@@ -313,10 +325,10 @@ test("the box of a selected reference that only the selection draws stays", () =
     group: "front_foil_planform",
   };
   pointed.keepShown(
-    shownOf(session.scene, layers, {}, ["references.planform"]),
+    shownOf(tabOf(session.scene), layers, {}, ["references.planform"]),
   );
   expect(pointed.box).not.toBe(null);
-  pointed.keepShown(shownOf(session.scene, layers));
+  pointed.keepShown(shownOf(tabOf(session.scene), layers));
   expect(pointed.box).toBe(null);
 });
 
@@ -364,9 +376,9 @@ test("a shown mark on the ray wins over a part at any depth; between marks the n
   ).toMatchObject({ kind: "mark", name: "low" });
   // a click on a mark selects its thing, as a part
   const selection = new Selection();
-  new Pointed().click(hit, selection);
+  new Pointed().click(hit, selection, "body axes");
   expect(selection.things).toEqual(["high"]);
-  expect(hoverText({ kind: "mark", name: BODY, point: [0, 0, 0] })).toBe(
+  expect(hoverText({ kind: "mark", name: BODY, point: [0, 0, 0] }, NONE)).toBe(
     "body",
   );
 });
@@ -408,10 +420,10 @@ test("a point mass at the total centre of gravity is picked; beside its ball the
   const scene = recorded("cat_mass").find((r) => r.message.type === "scene")!
     .message as SceneMessage;
   const cg = scene.mass.total.cg_m;
-  const atCentre: SceneMessage = {
+  const atCentre = craftScene({
     ...scene,
     point_masses: [{ ...scene.point_masses[0], position_m: [...cg] }],
-  };
+  });
   const marks = new MassMarks();
   const r = root();
   r.add(marks.group);
@@ -442,4 +454,29 @@ test("a point mass at the total centre of gravity is picked; beside its ball the
   // out of the disc and far from each ring: nothing
   expect(hit(cg[0] + 1.5 * CG_DISC_PX * pixel, cg[1])).toBeNull();
   marks.dispose();
+});
+
+test("the tab aft: a ray through the rudder of the copy as written gives the thing of the piece; its hover text is the written name", () => {
+  const d = drawn(undefined, "cat_mass", "aft");
+  d.apply();
+  d.moved.updateMatrixWorld(true);
+  const loft = d.view.parts.get("piece.aft.rudder")!.loft;
+  loft.geometry.computeBoundingBox();
+  const centre = loft.geometry
+    .boundingBox!.clone()
+    .applyMatrix4(loft.matrixWorld)
+    .getCenter(new Vector3());
+  // along +y of the piece, from its port side
+  const ray = new Ray(
+    new Vector3(centre.x, centre.y - 10, centre.z),
+    new Vector3(0, 1, 0),
+  );
+  const hit = nearest(
+    ray,
+    d.view.parts,
+    d.view.references,
+    shownOf(d.scene, d.layers),
+  );
+  expect(hit).toMatchObject({ kind: "part", name: "piece.aft.rudder" });
+  expect(hoverText(hit!, d.scene!.names)).toBe("rudder");
 });

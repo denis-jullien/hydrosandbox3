@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
+import { craftScene } from "./tab_scene.ts";
 import {
   basis,
   project,
@@ -16,8 +17,9 @@ import {
   SceneMarks,
 } from "./marks.ts";
 
-const scene = recorded().find((r) => r.message.type === "scene")!
-  .message as SceneMessage;
+const scene = craftScene(
+  recorded().find((r) => r.message.type === "scene")!.message as SceneMessage,
+);
 
 test("a frame: a revolute axis of 0.1 m through its pivot, in body axes; a frame with no joint has none", () => {
   const rake = scene.frames.find((f) => f.name === "rake_port")!;
@@ -75,9 +77,12 @@ test("the marks follow the scene: one object for each frame and for each part wi
   expect(marks.sync(scene)).toBe(true);
   expect([...marks.frames.keys()]).toEqual(scene.frames.map((f) => f.name));
   expect([...marks.hinges.keys()]).toEqual(["front_foil"]);
-  expect(marks.group.children.length).toBe(scene.frames.length + 1);
+  // the hinge lines are in a group of their own (the page moves it with the arrays)
+  expect(marks.group.children.length).toBe(scene.frames.length);
+  expect(marks.hingeGroup.children.length).toBe(1);
   expect(marks.sync(scene)).toBe(false); // the same scene: no change
   expect(marks.sync(null)).toBe(true);
   expect(marks.group.children.length).toBe(0);
+  expect(marks.hingeGroup.children.length).toBe(0);
   marks.dispose();
 });

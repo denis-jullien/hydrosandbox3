@@ -1,8 +1,10 @@
-// The sets of drawn things that an isolation shows and that a selection marks, from the
-// `scene` message. A thing is a key of `craft.things`: a part (its final name), a servo, a
-// shaft, `frames.<name>` or `references.<name>`. The frame tree comes from `frames[].parent`.
-// One rule gives what a servo or a shaft drives: the things whose signal is a signal of it.
-import type { SceneMessage } from "#lib/link/protocol.ts";
+// The sets of drawn things that an isolation shows and that a selection marks, from the scene
+// of the tab (tab_scene.ts). A thing is a key of the things of the tab: a part, a servo, a
+// shaft, a frame or a reference (`references.<name>`). The frame of a thing and the servo or
+// the shaft of a signal are links of the scene of the tab (`frameOfThing`, `drives`): this file
+// has no rule of the names. The frame tree comes from `frames[].parent`.
+import type { TabScene } from "./tab_scene.ts";
+import { drives, frameOfThing } from "./tab_scene.ts";
 
 /** Names of drawn things: parts, frames (their marks), references. */
 export type DrawnSets = {
@@ -11,18 +13,15 @@ export type DrawnSets = {
   references: Set<string>;
 };
 
-/** The root frame of the scene (the frame with no parent): the frame of the body. Null with no
- *  such frame. */
-export function rootFrame(scene: SceneMessage): string | null {
+/** The root frame of the scene (the frame with no parent): the frame of the body, or the frame
+ *  that carries a piece. Null with no such frame. */
+export function rootFrame(scene: Pick<TabScene, "frames">): string | null {
   return scene.frames.find((f) => f.parent === null)?.name ?? null;
 }
 
 /** The frame `name` and each frame under it (its children, their children, ...). Empty when
  *  the scene has no such frame. */
-export function framesUnder(
-  scene: SceneMessage | null,
-  name: string,
-): Set<string> {
+export function framesUnder(scene: TabScene | null, name: string): Set<string> {
   const frames = scene?.frames ?? [];
   if (!frames.some((f) => f.name === name)) return new Set();
   const under = new Set([name]);
@@ -44,47 +43,35 @@ export function framesUnder(
 }
 
 /** The parts of the scene on one of `frames`. */
-function partsOn(scene: SceneMessage | null, frames: Set<string>): Set<string> {
+function partsOn(scene: TabScene | null, frames: Set<string>): Set<string> {
   return new Set(
     (scene?.parts ?? []).filter((p) => frames.has(p.frame)).map((p) => p.name),
   );
 }
 
-/** True when `signal` is a signal of the servo or the shaft `name` (`<name>.angle`,
- *  `<name>.speed`). */
-function drives(signal: string | null, name: string): boolean {
-  return signal !== null && signal.split(".")[0] === name;
-}
-
-/** The frames whose signal a servo `name` drives (`<name>.angle`). */
-export function drivenFrames(
-  scene: SceneMessage | null,
-  name: string,
-): string[] {
+/** The frames whose signal the servo `name` drives. */
+export function drivenFrames(scene: TabScene | null, name: string): string[] {
   return (scene?.frames ?? [])
-    .filter((f) => drives(f.signal, name))
+    .filter((f) => drives(scene, f.signal, name))
     .map((f) => f.name);
 }
 
 /** The parts of the scene with a flap whose signal the servo `name` drives (the scene names
  *  no flap, only its signal). */
-export function drivenParts(
-  scene: SceneMessage | null,
-  name: string,
-): string[] {
+export function drivenParts(scene: TabScene | null, name: string): string[] {
   return (scene?.parts ?? [])
-    .filter((p) => p.flaps.some((flap) => drives(flap.signal, name)))
+    .filter((p) => p.flaps.some((flap) => drives(scene, flap.signal, name)))
     .map((p) => p.name);
 }
 
-/** The propellers whose signal the shaft `name` drives (`<name>.speed`, design 8: "a
- *  propeller or a shaft"). */
+/** The propellers whose signal the shaft `name` drives (design 8: "a propeller or a
+ *  shaft"). */
 export function drivenPropellers(
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   name: string,
 ): string[] {
   return (scene?.propellers ?? [])
-    .filter((p) => drives(p.signal, name))
+    .filter((p) => drives(scene, p.signal, name))
     .map((p) => p.name);
 }
 
@@ -94,7 +81,7 @@ export function drivenPropellers(
  * isolates the frames that it drives. Null when nothing is isolated.
  */
 export function isolation(
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   isolated: readonly string[] | null,
 ): DrawnSets | null {
   if (isolated === null) return null;
@@ -109,17 +96,18 @@ export function isolation(
     for (const part of partsOn(scene, under)) shown.parts.add(part);
   };
   for (const thing of isolated) {
+    const frame = frameOfThing(scene, thing);
     if (thing.startsWith("references.")) {
       shown.references.add(thing.slice(11));
-    } else if (thing.startsWith("frames.")) {
-      addFrame(thing.slice(7));
+    } else if (frame !== undefined) {
+      addFrame(frame.name);
     } else {
       const part = scene?.parts.find((p) => p.name === thing);
       if (part) {
         shown.parts.add(part.name);
         shown.frames.add(part.frame);
       } else {
-        for (const frame of drivenFrames(scene, thing)) addFrame(frame);
+        for (const driven of drivenFrames(scene, thing)) addFrame(driven);
       }
     }
   }
@@ -133,7 +121,7 @@ export function isolation(
  * drive no frame and mark nothing.
  */
 export function marked(
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   selected: readonly string[],
 ): DrawnSets {
   const sets: DrawnSets = {
@@ -142,16 +130,16 @@ export function marked(
     references: new Set(),
   };
   const addFrame = (name: string) => {
-    if (!(scene?.frames ?? []).some((f) => f.name === name)) return;
     sets.frames.add(name);
     for (const part of partsOn(scene, framesUnder(scene, name)))
       sets.parts.add(part);
   };
   for (const thing of selected) {
+    const frame = frameOfThing(scene, thing);
     if (thing.startsWith("references.")) sets.references.add(thing.slice(11));
-    else if (thing.startsWith("frames.")) addFrame(thing.slice(7));
+    else if (frame !== undefined) addFrame(frame.name);
     else if (scene?.parts.some((p) => p.name === thing)) sets.parts.add(thing);
-    else for (const frame of drivenFrames(scene, thing)) addFrame(frame);
+    else for (const driven of drivenFrames(scene, thing)) addFrame(driven);
   }
   return sets;
 }

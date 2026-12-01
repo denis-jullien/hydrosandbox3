@@ -3,6 +3,7 @@ import { Color, Vector3, type Object3D } from "three/webgpu";
 import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
+import { craftScene, type TabScene } from "./tab_scene.ts";
 import { minipocScene } from "#lib/testing/crafts.ts";
 import {
   basis,
@@ -24,8 +25,10 @@ import {
   PUCK_PX,
 } from "./mass_marks.ts";
 
-const scene = recorded("cat_mass").find((r) => r.message.type === "scene")!
-  .message as SceneMessage;
+const scene = craftScene(
+  recorded("cat_mass").find((r) => r.message.type === "scene")!
+    .message as SceneMessage,
+);
 
 /** The points of a flat array of numbers, three by three. */
 function points(values: Float32Array): Vector3[] {
@@ -38,7 +41,7 @@ function points(values: Float32Array): Vector3[] {
 test("the marks draw ring k with the sign k: its colour and its dash, a thin line on a light casing", () => {
   const marks = new MassMarks();
   marks.sync(scene, 2);
-  const { cg_m, axes, gyration_m } = scene.mass.total;
+  const { cg_m, axes, gyration_m } = scene.mass!.total;
   const body = marks.objects.get(BODY)!;
   for (let k = 0; k < 3; k += 1) {
     const ring = body.getObjectByName(`ring:${k + 1}`) as LineSegments2;
@@ -87,7 +90,7 @@ test("the disc of the total, the hollow disc of the body and the puck of a radar
   marks.sync(scene, 2);
   marks.group.updateMatrixWorld(true);
   const window = { w: 1600, h: 900 };
-  const [x, y, z] = scene.mass.total.cg_m;
+  const [x, y, z] = scene.mass!.total.cg_m;
   expect(BODY_DISC_PX).toBeLessThan(CG_DISC_PX);
   for (const ortho of [false, true]) {
     for (const d of [1, 10]) {
@@ -117,12 +120,12 @@ test("the disc of the total, the hollow disc of the body and the puck of a radar
 
 test("the hollow disc of the body is not made when the body is at the total centre", () => {
   // cat_mass: the body is 9.8 mm from the total centre
-  expect(bodyApart(scene.mass)).toBe(true);
-  const total = scene.mass.total.cg_m;
+  expect(bodyApart(scene.mass!)).toBe(true);
+  const total = scene.mass!.total.cg_m;
   const near = {
-    ...scene.mass,
+    ...scene.mass!,
     body: {
-      ...scene.mass.body,
+      ...scene.mass!.body,
       cg_m: [total[0] + 0.0009, total[1], total[2]] as [number, number, number],
     },
   };
@@ -149,7 +152,7 @@ test("the short line of a propeller is on its axis, through its centre, longer t
   expect(along.length()).toBeLessThan(2 * propeller.diameter_m!);
   // the mark: a rim and the axis as lines on a casing, and a light disc
   const marks = new MassMarks();
-  marks.sync(minipocScene().scene, 2);
+  marks.sync(craftScene(minipocScene().scene), 2);
   const mark = marks.objects.get(propeller.name)!;
   const lines = mark.getObjectByName("rim") as LineSegments2;
   expect(lines.geometry.instanceCount).toBeGreaterThan(24); // the rim and one segment
@@ -175,7 +178,7 @@ test("each item has a mark, and each mark is in the group of its frame; a number
       scene.point_masses[1],
     ],
     radars: [{ ...scene.radars[0], boresight: [0, 0, null] }],
-  } as unknown as SceneMessage;
+  } as unknown as TabScene;
   expect([...marksOf(broken).keys()].sort()).toEqual(
     [BODY, "rudder_mass_port"].sort(),
   );
@@ -241,27 +244,27 @@ test("the anchor of a mark for its label: its place and its room; the hollow dis
   marks.sync(scene, 2);
   marks.group.updateMatrixWorld(true);
   const body = marks.anchorOf(BODY)!;
-  expect(body.point.toArray()).toEqual(scene.mass.total.cg_m);
+  expect(body.point.toArray()).toEqual(scene.mass!.total.cg_m);
   expect(body.clear.m).toBe(0);
   expect(body.clear.px).toBeGreaterThan(CG_DISC_PX); // the disc and its casing
   expect(body.others).toHaveLength(1);
-  expect(body.others[0].point.toArray()).toEqual(scene.mass.body.cg_m);
+  expect(body.others[0].point.toArray()).toEqual(scene.mass!.body.cg_m);
   expect(body.others[0].clear.px).toBeGreaterThan(BODY_DISC_PX);
   // a ball: its radius in metres and the half width of its edge in pixels
   const mass = scene.point_masses[0];
   const ball = marks.anchorOf(mass.name)!;
   expect(ball.point.toArray()).toEqual(mass.position_m);
   expect(ball.clear.m).toBe(
-    ballRadius(mass.mass_kg, scene.mass.total.mass_kg, 2),
+    ballRadius(mass.mass_kg, scene.mass!.total.mass_kg, 2),
   );
   expect(ball.others).toEqual([]);
   expect(marks.anchorOf("no such thing")).toBeNull();
   // the body at the total: no hollow disc, no other mark
-  const total = scene.mass.total.cg_m;
+  const total = scene.mass!.total.cg_m;
   marks.sync(
     {
       ...scene,
-      mass: { ...scene.mass, body: { ...scene.mass.body, cg_m: total } },
+      mass: { ...scene.mass!, body: { ...scene.mass!.body, cg_m: total } },
     },
     2,
   );

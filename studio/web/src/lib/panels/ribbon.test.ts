@@ -27,6 +27,8 @@ import {
 } from "./ribbon.ts";
 import { subjectOf } from "./shell.ts";
 import { pieceCraft } from "./tabs.ts";
+import { tabOf } from "#lib/testing/drawn.ts";
+import { craftScene, sceneOfTab, type TabScene } from "#lib/view/tab_scene.ts";
 import { findNode, nodeOfSelection, targetOf, type Selected } from "./tree.ts";
 
 /** The MiniPOC after its measures. The record has no scene message. */
@@ -68,7 +70,7 @@ const MASS = {
 };
 /** A scene of the MiniPOC: each part with a loft (the pods too), the front foil with its two
  *  flaps, and the four frames of the joints. */
-const scene: SceneMessage = {
+const message: SceneMessage = {
   type: "scene",
   t_s: 0,
   generation: 1,
@@ -101,6 +103,7 @@ const scene: SceneMessage = {
   ],
   pieces: {}, // the ribbon does not read the pieces
 };
+const scene = craftScene(message);
 
 /** What the page draws of the MiniPOC: each part has a lattice but the pods (no
  *  `lattice_corners`); both references were read. */
@@ -119,7 +122,7 @@ const toolsFor = (
   selected: Selected,
   layers = new Layers(),
   drawn = DRAWN,
-  shown: SceneMessage | null = scene,
+  shown: TabScene | null = scene,
 ) => toolsOf(selected, craft, shown, layers, drawn);
 const fitFor = (selected: Selected, layers = new Layers(), drawn = DRAWN) =>
   fitTargets(selected, craft, scene, layers, drawn);
@@ -451,7 +454,11 @@ function played(): Session {
 
 test("what the page draws: the parts with a lattice, the references that were read", () => {
   const session = played();
-  const drawn = drawnOf(session.parts, session.references);
+  const drawn = drawnOf(
+    tabOf(session.scene),
+    session.parts,
+    session.references,
+  );
   expect([...drawn.lattice].sort()).toEqual([...session.parts.keys()].sort());
   expect([...drawn.references]).toEqual(["planform"]);
   // a pod has no `lattice_corners`; a reference with an error has no arrays
@@ -476,6 +483,7 @@ test("what the page draws: the parts with a lattice, the references that were re
     current: true,
   };
   const other = drawnOf(
+    scene,
     new Map([["pod_port", { ...pod, arrays }]]),
     new Map([["hull", failed]]),
   );
@@ -494,8 +502,8 @@ test("each tool that the ribbon can show has an action", () => {
   const session = played();
   const cat = {
     craft: session.craft as CraftMessage,
-    scene: session.scene,
-    drawn: drawnOf(session.parts, session.references),
+    scene: tabOf(session.scene),
+    drawn: drawnOf(tabOf(session.scene), session.parts, session.references),
   };
   const ids = new Set<string>();
   for (const { craft: record, scene: shownScene, drawn } of [
@@ -573,26 +581,77 @@ test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or 
   expect(
     shown(toolsOf(NOTHING, craft, scene, new Layers(), DRAWN, open)),
   ).toEqual(["Thing: open_in_tab"]);
-  // a piece tab, as the page gives it: the piece in the form of the craft and the id of the
-  // thing of the piece. Show in craft after Show text, no Isolate, no Open in tab. Fit and the
-  // layer switches of a part are not there today (the scene is keyed by the final name):
-  // Task 6 brings them back with the scene of the piece.
+  // a piece tab, as the page gives it: the piece in the form of the craft, the scene of the
+  // piece (view/tab_scene.ts) and the id of the thing of the piece (aft of cat_mass). Show in
+  // craft after Show text, no Isolate, no Open in tab; Fit and the layer switches of the part,
+  // keyed by the id of the thing of the piece
   const inPiece = { inPiece: true, open: "aft" };
+  const mass = recorded("cat_mass");
+  const massCraft = mass.filter((r) => r.message.type === "craft").at(-1)!
+    .message as CraftMessage;
+  const massScene = mass.find((r) => r.message.type === "scene")!
+    .message as SceneMessage;
+  const tab = sceneOfTab(massScene, massCraft, "aft")!;
   const aft = pieceCraft(
-    craft,
-    craft.pieces.find((p) => p.use === "aft")!,
+    massCraft,
+    massCraft.pieces.find((p) => p.use === "aft")!,
   );
+  const drawnAft: Drawn = {
+    lattice: new Set(["piece.aft.rudder", "piece.aft.elevator"]),
+    references: new Set(),
+  };
+  const layers = new Layers();
   const tools = toolsOf(
     things("piece.aft.rudder"),
     aft,
-    scene,
-    new Layers(),
-    DRAWN,
+    tab,
+    layers,
+    drawnAft,
     inPiece,
   );
-  expect(shown(tools)).toEqual(["Thing: show_text", "Thing: show_in_craft"]);
+  expect(shown(tools)).toEqual([
+    "Thing: show_text",
+    "Thing: show_in_craft",
+    "Thing: fit",
+    "Display: loft [true]",
+    "Display: lattice [false]",
+    "Display: outlines [true]",
+  ]);
+  const run = actionsOf({
+    layers,
+    things: () => ["piece.aft.rudder"],
+    showText: () => {},
+    fit: () => {},
+    openInTab: () => {},
+    showInCraft: () => {},
+  });
+  run.lattice(tools.find((t) => t.id === "lattice")!);
+  expect(layers.visibleOf("lattice", "piece.aft.rudder")).toBe(true);
+  expect(layers.visibleOf("lattice", "rudder_stbd")).toBe(false);
+  // a frame of the piece: Fit to its pivot
   expect(
-    shown(toolsOf(NOTHING, aft, scene, new Layers(), DRAWN, inPiece)),
+    shown(
+      toolsOf(
+        things("piece.aft.frames.yaw"),
+        aft,
+        tab,
+        new Layers(),
+        drawnAft,
+        inPiece,
+      ),
+    ),
+  ).toEqual(["Thing: show_text", "Thing: show_in_craft", "Thing: fit"]);
+  expect(
+    fitTargets(
+      things("piece.aft.frames.yaw"),
+      aft,
+      tab,
+      new Layers(),
+      drawnAft,
+    ),
+  ).toEqual(["piece.aft.frames.yaw"]);
+  expect(
+    shown(toolsOf(NOTHING, aft, tab, new Layers(), drawnAft, inPiece)),
   ).toEqual([]);
 });
 
@@ -608,11 +667,11 @@ test("each tool id is one time in the list", () => {
 });
 
 test("the body, a radar, a propeller and a shaft: Show text, and Fit when their mark is drawn; no Isolate", () => {
-  const marked: SceneMessage = {
-    ...scene,
+  const marked = craftScene({
+    ...message,
     propellers: minipocScene().scene.propellers,
     radars: minipocScene().scene.radars,
-  };
+  });
   const tools = (selected: Selected, layers = new Layers()) =>
     shown(toolsOf(selected, craft, marked, layers, DRAWN));
   const fit = (selected: Selected, layers = new Layers()) =>

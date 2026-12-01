@@ -24,8 +24,8 @@
 // made here, by name.
 //
 // Axes. The ray is in view axes (the world of the stage). The geometry of each drawn object is
-// in body axes and the object has no transform of its own under the turned root, so the hit
-// point in the frame of the object is the point in body axes.
+// in body axes and the object has no transform of its own, so the hit point in the frame of the
+// object is the point in body axes (drawing.ts takes it into the axes of the tab).
 //
 // three-mesh-bvh patches the prototypes of `Mesh` and `BufferGeometry` of the package `three`.
 // `three/webgpu` uses the same classes (both builds import them from `three.core.js`): one copy
@@ -56,7 +56,8 @@ BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
 
 /** A pick: a part by its final name, a mark by the key of its thing, or a group of a
- *  reference. `point`: body axes, metres. */
+ *  reference. `point`: in the frame of the object (body axes for a part and a reference, the
+ *  axes of the scene for a mark), metres. */
 export type Hit =
   | { kind: "part"; name: string; point: Vec3 }
   | { kind: "mark"; name: string; point: Vec3 }
@@ -205,22 +206,33 @@ function bodyPoint(object: Mesh, hit: Intersection): Vec3 {
   return [p.x, p.y, p.z];
 }
 
-/** The text of a hover: the final name of a part, the name of the thing of a mark, or
+/** The text of a hover: the name on the screen of the thing of a part or of a mark (`names`:
+ *  the names of the scene of the tab, tab_scene.ts; the written name in a piece tab), else the
+ *  name of a part and the name of the thing of a mark with no prefix; or
  *  `<reference>: <group>`. */
-export function hoverText(hit: Hit): string {
+export function hoverText(
+  hit: Hit,
+  names: ReadonlyMap<string, string>,
+): string {
   if (hit.kind === "reference") return `${hit.name}: ${hit.group}`;
+  const name = names.get(hit.name);
+  if (name !== undefined) return name;
   return hit.kind === "mark" ? displayName(hit.name) : hit.name;
 }
 
-/** The text of the small box of a pick on a reference: its group and the point, 3 decimals. */
-export function pointText(hit: Extract<Hit, { kind: "reference" }>): string {
+/** The text of the small box of a pick on a reference: its group and the point, 3 decimals,
+ *  in the axes `axes` (the words of the axes of the tab: `body axes`, `axes of the piece`). */
+export function pointText(
+  hit: Extract<Hit, { kind: "reference" }>,
+  axes: string,
+): string {
   const [x, y, z] = hit.point.map(decimals3);
-  return `${hit.name}: ${hit.group} at (${x}, ${y}, ${z}) m body axes`;
+  return `${hit.name}: ${hit.group} at (${x}, ${y}, ${z}) m ${axes}`;
 }
 
 /** The full values of the point, for the title of the box. */
-export function pointTitle(point: Vec3): string {
-  return `(${point.join(", ")}) m body axes`;
+export function pointTitle(point: Vec3, axes: string): string {
+  return `(${point.join(", ")}) m ${axes}`;
 }
 
 function decimals3(value: number): string {

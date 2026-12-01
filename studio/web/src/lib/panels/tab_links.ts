@@ -5,12 +5,7 @@
 // tree of the craft tab as getters, read at the time of each act. The rules of a piece (which
 // thing, which copy) are those of tabs.ts.
 import { tick } from "svelte";
-import {
-  GROUP,
-  type CraftMessage,
-  type SceneMessage,
-  type TreeNode,
-} from "#lib/link/protocol.ts";
+import { GROUP, type CraftMessage, type TreeNode } from "#lib/link/protocol.ts";
 import { CRAFT_TAB, type TabState, type Tabs } from "#lib/state/tabs.svelte.ts";
 import type { Fault } from "#lib/text/faults.ts";
 import {
@@ -31,7 +26,6 @@ export type LinkSource = {
   craft: () => CraftMessage | null;
   /** The tree of the craft tab (the tree of the craft with the groups of the references). */
   craftTree: () => TreeNode[] | null;
-  scene: () => SceneMessage | null;
   settle?: () => Promise<void>;
 };
 
@@ -207,7 +201,6 @@ export class TabLinks {
     return {
       piece,
       craft,
-      scene: this.#source.scene()?.pieces[name] ?? null,
       oncopy: (thing) => this.showInCraft(thing),
       ontop: (file, line, value) => this.toTop(file, line, value, name),
       ontotals: () => this.toTotals(),

@@ -10,22 +10,20 @@ import type {
   CraftMessage,
   Mark,
   Piece,
-  PieceScene,
   SessionFile,
   Thing,
   TreeNode,
 } from "#lib/link/protocol.ts";
 import { firstNode, type Selected } from "./tree.ts";
 
-/** What the cards of a piece tab need beyond the piece in the form of the craft: the piece, the
- *  message of the craft (the copies of a thing), the scene of the piece (in the axes of the
- *  piece; null with no scene), and the links to the craft tab: select a thing of the craft
- *  (`oncopy`), open its text card at a line of the top file (`ontop`, with the value of that
- *  line, or null), go to the totals of the craft (`ontotals`). */
+/** What the cards of a piece tab need beyond the piece in the form of the craft and the scene of
+ *  the tab (view/tab_scene.ts): the piece, the message of the craft (the copies of a thing),
+ *  and the links to the craft tab: select a thing of the craft (`oncopy`), open its text card
+ *  at a line of the top file (`ontop`, with the value of that line, or null), go to the totals
+ *  of the craft (`ontotals`). */
 export type PieceView = {
   piece: Piece;
   craft: CraftMessage;
-  scene: PieceScene | null;
   oncopy: (thing: string) => void;
   ontop: (file: string, line: number, value: string | null) => void;
   ontotals: () => void;
@@ -83,21 +81,6 @@ export function pieceRowOf(
           child.thing !== null && craft.things[child.thing]?.piece === use,
       ),
   );
-}
-
-/**
- * What a click in the view selects in a tab, from `hit` (what the view picked; null: empty
- * space). In the craft tab (`piece` null), the hit itself. In a piece tab: a part or a mark of
- * this piece gives the thing of the piece (its written id, `writtenOf`); a reference stays as
- * it is (its box shows); another thing gives `"outside"`: the click does nothing.
- */
-export function hitOfTab<T extends { kind: string; name: string }>(
-  piece: Piece | null,
-  hit: T | null,
-): T | null | "outside" {
-  if (piece === null || hit === null || hit.kind === "reference") return hit;
-  const written = writtenOf(piece, hit.name);
-  return written === null ? "outside" : { ...hit, name: written };
 }
 
 /** The id of the thing of `piece` that stands for the thing `final` of the craft (any copy:
@@ -241,6 +224,10 @@ export const goneWords = (use: string): string =>
  *  error: the tab stays until a text with no error). */
 export const absentWords = (use: string): string =>
   `The piece '${use}' is not in the craft now.`;
+
+/** The line of the view of a piece tab with no scene: the craft does not build, or the text
+ *  has not its piece (design 6.2). */
+export const pieceViewWords = "The view of a piece needs a craft that builds.";
 
 /** The words of the foot line of a piece tab, beside the place in the text. */
 export const asWrittenWords = (use: string): string =>

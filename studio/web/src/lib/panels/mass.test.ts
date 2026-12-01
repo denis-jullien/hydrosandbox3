@@ -6,6 +6,7 @@ import {
 } from "#lib/link/protocol.ts";
 import { minipocScene, recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
+import { craftScene, sceneOfTab } from "#lib/view/tab_scene.ts";
 import {
   inertiaScale,
   inertiaText,
@@ -16,7 +17,6 @@ import {
   metresText,
   hasPointMass,
   NO_NUMBER,
-  pieceLedger,
   POINT_MASS_NOTE,
   rowName,
   thingTotals,
@@ -25,8 +25,9 @@ import {
 const record = recorded("cat_mass");
 const craft = record.filter((r) => r.message.type === "craft").at(-1)!
   .message as CraftMessage;
-const scene = record.find((r) => r.message.type === "scene")!
+const message = record.find((r) => r.message.type === "scene")!
   .message as SceneMessage;
+const scene = craftScene(message);
 
 test("the ledger of cat_mass: the body, then the two rudder masses, then the total of the message", () => {
   const ledger = ledgerOf(scene, massRows(craft.tree));
@@ -37,7 +38,7 @@ test("the ledger of cat_mass: the body, then the two rudder masses, then the tot
   ]);
   const [body, stbd, port] = ledger.items;
   expect(body.mass_kg).toBe(70.3);
-  expect(body.at_m).toEqual(scene.mass.body.cg_m);
+  expect(body.at_m).toEqual(message.mass.body.cg_m);
   // the body is on the root frame of the scene
   expect(body.frame).toBe("body");
   expect([stbd.mass_kg, stbd.frame]).toEqual([0.4, "rake_stbd"]);
@@ -46,7 +47,7 @@ test("the ledger of cat_mass: the body, then the two rudder masses, then the tot
   expect(stbd.at_m![1]).toBeGreaterThan(0);
   expect(port.at_m).toEqual([stbd.at_m![0], -stbd.at_m![1], stbd.at_m![2]]);
   // the total is the total of the message, with its axes and radii
-  expect(ledger.total).toEqual(scene.mass.total);
+  expect(ledger.total).toEqual(message.mass.total);
   expect(ledger.total!.mass_kg).toBeCloseTo(71.1, 12);
   expect(ledger.total!.cg_m![1]).toBe(0);
 });
@@ -92,22 +93,27 @@ test("the card of Mass says that a point mass has no inertia of its own only whe
     .message as CraftMessage;
   const catScene = cat.find((r) => r.message.type === "scene")!
     .message as SceneMessage;
-  expect(hasPointMass(ledgerOf(catScene, massRows(catCraft.tree)))).toBe(false);
+  expect(
+    hasPointMass(ledgerOf(craftScene(catScene), massRows(catCraft.tree))),
+  ).toBe(false);
   // with no scene the items are the rows of the tree
   expect(hasPointMass(ledgerOf(null, massRows(craft.tree)))).toBe(true);
 });
 
 test("the total of the ledger is read from the message, not summed in the page", () => {
-  const other: SceneMessage = {
-    ...scene,
-    mass: { ...scene.mass, total: { ...scene.mass.total, mass_kg: 5 } },
-  };
+  const other = craftScene({
+    ...message,
+    mass: { ...message.mass, total: { ...message.mass.total, mass_kg: 5 } },
+  });
   expect(ledgerOf(other, massRows(craft.tree)).total!.mass_kg).toBe(5);
 });
 
 test("the ledger of the MiniPOC: the body only, and the total is the body", () => {
   const minipoc = minipocScene();
-  const ledger = ledgerOf(minipoc.scene, massRows(minipoc.craft.tree));
+  const ledger = ledgerOf(
+    craftScene(minipoc.scene),
+    massRows(minipoc.craft.tree),
+  );
   expect(ledger.items).toEqual([
     {
       id: "mass/body",
@@ -146,7 +152,7 @@ test("the ledger with no scene: the rows of the tree with no number, and no tota
     }
   }
   // a row of the tree that the scene does not have gets no number
-  const thin: SceneMessage = { ...scene, point_masses: [] };
+  const thin = craftScene({ ...message, point_masses: [] });
   const ledger = ledgerOf(thin, massRows(craft.tree));
   expect(ledger.items.map((row) => row.mass_kg)).toEqual([70.3, null, null]);
 });
@@ -227,7 +233,10 @@ test("the scale of an inertia is its largest term without its sign; null with no
       [0.1594, 0, 10.93],
     ]),
   ).toBe(11.29);
-  expect(inertiaScale(scene.mass.total.inertia_cg_kgm2)).toBeCloseTo(11.29, 2);
+  expect(inertiaScale(message.mass.total.inertia_cg_kgm2)).toBeCloseTo(
+    11.29,
+    2,
+  );
   expect(inertiaScale(null)).toBe(null);
   expect(
     inertiaScale([
@@ -253,7 +262,10 @@ test("the name of a row of the ledger for a screen reader says each number with 
 
 test("the ledger of the piece aft: its point mass under its written name, with the numbers of the scene of the piece and no total", () => {
   const aft = craft.pieces.find((p) => p.use === "aft")!;
-  const ledger = pieceLedger(scene.pieces.aft, massRows(aft.tree), aft.things);
+  const ledger = ledgerOf(
+    sceneOfTab(message, craft, "aft"),
+    massRows(aft.tree),
+  );
   expect(ledger.total).toBe(null);
   expect(ledger.items).toEqual([
     {
@@ -270,7 +282,5 @@ test("the ledger of the piece aft: its point mass under its written name, with t
   const [, stbd] = ledgerOf(scene, massRows(craft.tree)).items;
   expect(ledger.items[0].at_m).not.toEqual(stbd.at_m);
   // with no scene: no number
-  expect(
-    pieceLedger(null, massRows(aft.tree), aft.things).items[0].mass_kg,
-  ).toBe(null);
+  expect(ledgerOf(null, massRows(aft.tree)).items[0].mass_kg).toBe(null);
 });

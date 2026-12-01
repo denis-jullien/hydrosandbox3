@@ -3,11 +3,11 @@
 // hash or a new reference message, and it frees each object that goes. The visible flags are
 // those of the layer state: the page applies them after each sync (show.ts).
 import { Group } from "three/webgpu";
-import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import type { Removed } from "#lib/state/pointed.svelte.ts";
 import { disposePart, partObjects, type PartObjects } from "./parts.ts";
 import { buildTree } from "./pick.ts";
+import type { TabScene } from "./tab_scene.ts";
 import {
   disposeReference,
   referenceObjects,
@@ -51,7 +51,8 @@ export const afterFirstFrame: Later = (job) => {
 };
 
 export class CraftView {
-  /** The objects, in body axes. The page adds the group to the root of the stage. */
+  /** The objects, in body axes. The page adds the group to the group of the arrays (drawing.ts,
+   *  tab_scene.ts `placeArrays`). */
   readonly group = new Group();
 
   private readonly partObjects = new Map<string, PartObjects>();
@@ -95,21 +96,28 @@ export class CraftView {
     return this.referenceMeshes;
   }
 
-  /** Make the objects equal to the session: a part of `scene` whose arrays have the hash of
-   *  the scene, and each reference that was read. True when an object was added or removed. */
+  /** Make the objects equal to the session: a part of `scene` (the scene of the tab) whose
+   *  arrays have the hash of the scene: the arrays of its part of the craft
+   *  (`scene.craftParts`; the same arrays, no copy), with the colour of the place of that part
+   *  in the scene of the craft; and each reference that was read. True when an object was
+   *  added or removed. */
   sync(
-    scene: SceneMessage | null,
+    scene: TabScene | null,
     parts: ReadonlyMap<string, PartData>,
     references: ReadonlyMap<string, ReferenceData>,
   ): boolean {
     let changed = false;
     const removed = { parts: new Set<string>(), references: new Set<string>() };
     this.removed = removed;
-    const wanted = new Map<string, { index: number; data: PartData }>();
+    const wanted = new Map<
+      string,
+      { index: number; colour: number; data: PartData }
+    >();
     (scene?.parts ?? []).forEach((part, index) => {
-      const data = parts.get(part.name);
-      if (data && data.hash === part.hash)
-        wanted.set(part.name, { index, data });
+      const craft = scene!.craftParts.get(part.name);
+      const data = craft === undefined ? undefined : parts.get(craft.name);
+      if (craft && data && data.hash === part.hash)
+        wanted.set(part.name, { index, colour: craft.index, data });
     });
     for (const [name, objects] of this.partObjects) {
       if (wanted.get(name)?.data.hash === this.partHashes.get(name)) continue;
@@ -119,10 +127,10 @@ export class CraftView {
       removed.parts.add(name);
       changed = true;
     }
-    for (const [name, { index, data }] of wanted) {
+    for (const [name, { index, colour: k, data }] of wanted) {
       if (this.partObjects.has(name)) continue;
       const part = scene!.parts[index];
-      const colour = this.colours[index % this.colours.length];
+      const colour = this.colours[k % this.colours.length];
       const objects = partObjects(part, data.arrays, colour);
       this.group.add(objects.loft, objects.lattice, objects.outlines);
       this.partObjects.set(name, objects);

@@ -205,14 +205,24 @@ test("gridDrawn: the lines of gridLines cut at the circle of 6 sizes; a line at 
   expect(all).toHaveLength(2 * (2 * 119 + 1));
 });
 
-test("gridSize: no scene, or a scene with no loft yet, is no size (the step 0.1 m); with lofts it is the size of craftSize", () => {
-  const { session, view } = drawn();
-  const scene = session.scene!;
-  expect(gridSize(view.parts, null)).toBeNaN();
-  expect(gridSize(new Map(), scene)).toBeNaN();
-  expect(gridStep(gridSize(new Map(), scene))).toBe(0.1);
-  expect(gridSize(view.parts, scene)).toBe(craftSize(view.parts, scene));
-  expect(gridSize(view.parts, scene)).toBeCloseTo(1.06, 6);
+test("gridSize: no scene, or a scene with no loft yet, is no size (the step 0.1 m); with lofts it is the size of what the tab draws: the craft (craftSize), or the piece aft (0.351 m, the step 0.02 m)", () => {
+  const { session, view, scene, moved } = drawn();
+  const place = moved.matrix;
+  expect(gridSize(view.parts, null, place)).toBeNaN();
+  expect(gridSize(new Map(), scene, place)).toBeNaN();
+  expect(gridStep(gridSize(new Map(), scene, place))).toBe(0.1);
+  // the boxes of the drawn lofts (their search trees widen them by about 1e-7 m) and the boxes
+  // of the arrays
+  expect(gridSize(view.parts, scene, place)).toBeCloseTo(
+    craftSize(session.scene, session.parts),
+    6,
+  );
+  expect(gridSize(view.parts, scene, place)).toBeCloseTo(1.06, 6);
+  // the piece aft of cat_mass: its two parts moved by minus the offset, and its point mass
+  const aft = drawn(undefined, "cat_mass", "aft");
+  const size = gridSize(aft.view.parts, aft.scene, aft.moved.matrix);
+  expect(size).toBeCloseTo(0.3511, 4);
+  expect(gridStep(size)).toBe(0.02);
 });
 
 test("GridAxes: made again only for a new size; a craft with no size has the step 0.1 m and lines for 2 m; the fade of the material is 3 to 6 sizes and 10 to 30 degrees of the line of sight; the grid lines are transparent and 1 px wide, the axis lines opaque and 1.5 px wide", () => {

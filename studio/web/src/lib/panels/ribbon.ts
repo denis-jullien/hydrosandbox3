@@ -1,22 +1,20 @@
 // The tools of the ribbon (design 9 of the page redesign) as data: which tools the selection
 // has, their state, the action of each, and the word at the left of the ribbon. The rules read
-// only what the page holds (the selection, the craft, the scene, the layers, what the view
-// draws): a part with a loft is a part of `scene.parts`; a part has a lattice when its arrays
-// have one; a reference is drawn when it was read; a reference and a frame are things with the
-// prefix of their key; a mass mark (of the body, a point mass, a radar, a propeller) is drawn
+// only what the page holds (the selection, the craft, the scene of the tab, the layers, what
+// the view draws): a part with a loft is a part of `scene.parts`; a part has a lattice when its
+// arrays have one; a reference is drawn when it was read; a reference is a thing with the
+// prefix of its key; a frame is a frame of the scene of the tab (view/tab_scene.ts,
+// `frameOfThing`); a mass mark (of the body, a point mass, a radar, a propeller) is drawn
 // when the one rule of the view says so (view/show.ts, `shownOf`), and a shaft when the disc of
 // one of its propellers is. Ribbon.svelte draws the tools; Workbench.svelte gives the functions
 // of the page to `actionsOf`.
 import { keyOf } from "#lib/keys.ts";
-import type {
-  CraftMessage,
-  SceneMessage,
-  TreeNode,
-} from "#lib/link/protocol.ts";
+import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import type { LayerName, Layers } from "#lib/state/layers.svelte.ts";
 import { drivenPropellers } from "#lib/view/sets.ts";
 import { shownOf, type ShownLayers } from "#lib/view/show.ts";
+import { frameOfThing, type TabScene } from "#lib/view/tab_scene.ts";
 import { kindText, type Subject } from "./shell.ts";
 import { displayName, rowsOfGate } from "./thing.ts";
 import { firstNode, massShown, type Selected } from "./tree.ts";
@@ -41,16 +39,23 @@ export type Drawn = {
   references: ReadonlySet<string>;
 };
 
-/** What the view draws, from the part arrays and the references of the session. */
+/** What the view of a tab draws, from the scene of the tab (its parts, each with the part of
+ *  the craft whose arrays it draws: `scene.craftParts`), the part arrays and the references
+ *  of the session. */
 export function drawnOf(
+  scene: TabScene | null,
   parts: ReadonlyMap<string, PartData>,
   references: ReadonlyMap<string, ReferenceData>,
 ): Drawn {
+  const arrays = (name: string) => {
+    const craft = scene?.craftParts.get(name);
+    return craft === undefined ? undefined : parts.get(craft.name)?.arrays;
+  };
   return {
     lattice: new Set(
-      [...parts]
-        .filter(([, part]) => part.arrays.lattice_corners !== undefined)
-        .map(([name]) => name),
+      (scene?.parts ?? [])
+        .filter((part) => arrays(part.name)?.lattice_corners !== undefined)
+        .map((part) => part.name),
     ),
     references: new Set(
       [...references]
@@ -60,9 +65,8 @@ export function drawnOf(
   };
 }
 
-/** The prefixes of the keys of `craft.things` for a reference and a frame (protocol.ts). */
+/** The prefix of the key of a reference in `craft.things` (protocol.ts). */
 const REFERENCE = "references.";
-const FRAME = "frames.";
 
 /** The layer tools of one part: the layer, the label, the icon (the hinge lines have the
  *  drawing of a flap) and the hover words. The id of each tool is its layer. */
@@ -91,7 +95,7 @@ export const LAYER_TOOLS: readonly {
 /** The view state that tells what a fit can show. `view`: what the view shows for the
  *  selection (view/show.ts, `shownOf`). */
 type Shown = {
-  scene: SceneMessage | null;
+  scene: TabScene | null;
   layers: Layers;
   drawn: Drawn;
   view: ShownLayers;
@@ -100,7 +104,7 @@ type Shown = {
 /** The view state of `selection`. */
 function shownFor(
   selection: Selected,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   layers: Layers,
   drawn: Drawn,
 ): Shown {
@@ -135,8 +139,7 @@ function hasLoft(key: string, shown: Shown, selected: boolean): boolean {
  */
 function isDrawn(key: string, shown: Shown, selected: boolean): boolean {
   const { scene, view } = shown;
-  if (key.startsWith(FRAME))
-    return scene?.frames.some((f) => FRAME + f.name === key) ?? false;
+  if (frameOfThing(scene, key) !== undefined) return true;
   if (view.mass(key)) return true;
   if (drivenPropellers(scene, key).some((p) => view.mass(p))) return true;
   return hasLoft(key, shown, selected);
@@ -166,7 +169,7 @@ function thingsUnder(node: TreeNode, craft: CraftMessage): string[] {
 export function fitTargets(
   selection: Selected,
   craft: CraftMessage | null,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   layers: Layers,
   drawn: Drawn,
 ): string[] {
@@ -190,7 +193,7 @@ export function fitTargets(
 }
 
 /** The one selected part with a loft, or null: its layers have switches in the ribbon. */
-function partOf(things: readonly string[], scene: SceneMessage | null) {
+function partOf(things: readonly string[], scene: TabScene | null) {
   if (things.length !== 1) return null;
   return scene?.parts.find((p) => p.name === things[0]) ?? null;
 }
@@ -226,7 +229,7 @@ export const CRAFT_TOOLS: TabTools = { inPiece: false, open: null };
 export function toolsOf(
   selection: Selected,
   craft: CraftMessage | null,
-  scene: SceneMessage | null,
+  scene: TabScene | null,
   layers: Layers,
   drawn: Drawn,
   tab: TabTools = CRAFT_TOOLS,

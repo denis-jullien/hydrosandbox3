@@ -17,10 +17,10 @@
   import type {
     CraftMessage,
     PieceValue,
-    SceneMessage,
     ThingKey,
     TreeNode,
   } from "#lib/link/protocol.ts";
+  import type { TabScene } from "#lib/view/tab_scene.ts";
   import KeyRows from "./KeyRows.svelte";
   import { kindText } from "./shell.ts";
   import { keyRows, madeFrom, tableOfGroup } from "./thing.ts";
@@ -33,7 +33,8 @@
     inside: string | null;
     tree: readonly TreeNode[];
     craft: CraftMessage;
-    scene: SceneMessage | null;
+    /** The scene of the active tab (view/tab_scene.ts). */
+    scene: TabScene | null;
     /** Select the row `id` of the tree. */
     onrow: (id: string) => void;
     /** In a piece tab: its files, and the link of a value in a file that is not of the tab

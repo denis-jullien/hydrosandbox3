@@ -9,8 +9,9 @@
   // that builds. The page computes no number: each comes from the `scene` message.
   //
   // In a piece tab (`ontotals` is not null) the ledger has the point masses of the piece, with
-  // their numbers in the axes of the piece (mass.ts `pieceLedger`), and no totals: one line
-  // says that the totals are in the craft tab, as a link (design 6.2 of the piece tabs).
+  // their numbers in the axes of the piece (mass.ts `ledgerOf` of the scene of the piece), and
+  // no totals: one line says that the totals are in the craft tab, as a link (design 6.2 of
+  // the piece tabs).
   import Icon from "#lib/blocks/Icon.svelte";
   import { GROUP } from "#lib/link/protocol.ts";
   import {
@@ -27,7 +28,7 @@
   import type { PanelState } from "./panel_state.svelte.ts";
 
   type Props = {
-    /** The ledger of the group (mass.ts `ledgerOf`, or `pieceLedger` in a piece tab). */
+    /** The ledger of the group (mass.ts `ledgerOf` of the scene of the tab). */
     ledger: Ledger;
     groupState: PanelState;
     /** Select the row `id` of the tree. */

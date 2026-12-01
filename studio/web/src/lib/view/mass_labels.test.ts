@@ -3,11 +3,14 @@ import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { minipocScene } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
+import { craftScene } from "./tab_scene.ts";
 import { labelPlace, labelTexts, LABEL_GAP_PX } from "./mass_labels.ts";
 import { shownOf } from "./show.ts";
 
-const scene = recorded("cat_mass").find((r) => r.message.type === "scene")!
-  .message as SceneMessage;
+const scene = craftScene(
+  recorded("cat_mass").find((r) => r.message.type === "scene")!
+    .message as SceneMessage,
+);
 
 test("the label of the total is its mass in the message; a point mass has a label only when it is selected", () => {
   const layers = new Layers();
@@ -31,13 +34,13 @@ test("the label of the total is its mass in the message; a point mass has a labe
   // the page computes no number: the label is the number of the message
   const other = {
     ...scene,
-    mass: { ...scene.mass, total: { ...scene.mass.total, mass_kg: 5 } },
+    mass: { ...scene.mass!, total: { ...scene.mass!.total, mass_kg: 5 } },
   };
   expect([...labelTexts(other, shownOf(other, layers, {}, []), [])]).toEqual([
     [BODY, "5.000 kg"],
   ]);
   // a radar and a propeller have no number beside them
-  const minipoc = minipocScene().scene;
+  const minipoc = craftScene(minipocScene().scene);
   expect([
     ...labelTexts(minipoc, shownOf(minipoc, layers, {}, ["prop_port"]), [
       "prop_port",

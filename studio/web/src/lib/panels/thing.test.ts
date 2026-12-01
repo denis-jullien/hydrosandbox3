@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import type { CraftMessage, SceneMessage } from "#lib/link/protocol.ts";
 import { recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
+import { craftScene, sceneOfTab } from "#lib/view/tab_scene.ts";
+import { pieceCraft } from "./tabs.ts";
 import {
   checksOf,
   displayName,
@@ -23,8 +25,9 @@ import {
 const record = recorded();
 const craft = record.filter((r) => r.message.type === "craft").at(-1)!
   .message as CraftMessage;
-const scene = record.find((r) => r.message.type === "scene")!
-  .message as SceneMessage;
+const scene = craftScene(
+  record.find((r) => r.message.type === "scene")!.message as SceneMessage,
+);
 /** The MiniPOC after its measures: a craft message with no scene. */
 const minipoc = recordedCraft("minipoc").craft;
 
@@ -40,7 +43,7 @@ test("a number on the screen: 6 significant digits at most, no digit made up, th
 
 test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in degrees, signal", () => {
   const rake = scene.frames.find((f) => f.name === "rake_port")!;
-  const facts = frameFacts(rake);
+  const facts = frameFacts(rake, scene);
   expect(facts.map((f) => [f.name, f.text])).toEqual([
     ["parent", "yaw_port"],
     ["kind", "revolute"],
@@ -53,7 +56,7 @@ test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in
   expect(facts[2].full).toBe(
     "-0.766815, -0.38154099999999996, 0.11900000000000001 (m, body axes)",
   );
-  const body = frameFacts(scene.frames[0]);
+  const body = frameFacts(scene.frames[0], scene);
   expect(body.map((f) => [f.name, f.text])).toEqual([
     ["parent", "none"],
     ["kind", "no joint"],
@@ -378,7 +381,7 @@ test("a key of three named steps outside `flaps` goes to the group of its first 
 
 test("Computed leaves out a fact that a key row shows with the same name and text", () => {
   const part = scene.parts.find((p) => p.name === "rudder_port")!;
-  const facts = partFacts(part);
+  const facts = partFacts(part, scene);
   expect(facts.map((f) => [f.name, f.text])).toEqual([
     ["kind", "strut"],
     ["frame", "rake_port"],
@@ -389,7 +392,7 @@ test("Computed leaves out a fact that a key row shows with the same name and tex
   ).toEqual([["frame", "rake_port"]]);
   // a foil on the body: its kind and its frame go, its flaps stay
   const foil = scene.parts.find((p) => p.name === "front_foil")!;
-  const left = newFacts(partFacts(foil), craft.things.front_foil.keys);
+  const left = newFacts(partFacts(foil, scene), craft.things.front_foil.keys);
   expect(left.map((f) => f.name)).not.toContain("kind");
   expect(left.map((f) => f.name)).not.toContain("frame");
 });
@@ -411,8 +414,9 @@ test("the mass on the frame of a part, as links to the rows of the mass items; n
   const massRecord = recorded("cat_mass");
   const massCraft = massRecord.filter((r) => r.message.type === "craft").at(-1)!
     .message as CraftMessage;
-  const massScene = massRecord.find((r) => r.message.type === "scene")!
-    .message as SceneMessage;
+  const massScene = craftScene(
+    massRecord.find((r) => r.message.type === "scene")!.message as SceneMessage,
+  );
   const link = {
     id: "mass/rudder_mass_port",
     name: "rudder_mass_port",
@@ -438,4 +442,44 @@ test("the owner of a place inside a thing: the kind of the row of the place and 
   expect(ownerOf(craft.tree, "front_foil", null)).toBe(null);
   expect(ownerOf(craft.tree, "front_foil", "flaps.gone")).toBe(null);
   expect(ownerOf([], "front_foil", "flaps.front_flap_port")).toBe(null);
+});
+
+test("a piece tab (aft of cat_mass): the pivot of a frame in the axes of the piece with its written parent and signal; what a servo drives and the mass on the frame of a part, as links to the rows of the piece", () => {
+  const massRecord = recorded("cat_mass");
+  const massCraft = massRecord.filter((r) => r.message.type === "craft").at(-1)!
+    .message as CraftMessage;
+  const message = massRecord.find((r) => r.message.type === "scene")!
+    .message as SceneMessage;
+  const tab = sceneOfTab(message, massCraft, "aft")!;
+  const aft = pieceCraft(
+    massCraft,
+    massCraft.pieces.find((p) => p.use === "aft")!,
+  );
+  const rake = tab.frames.find((f) => f.name === "rake")!;
+  expect(frameFacts(rake, tab).map((f) => [f.name, f.text])).toEqual([
+    ["parent", "yaw"],
+    ["kind", "revolute"],
+    ["pivot x, y, z (m, axes of the piece)", "-0.001815, 0, 0.05"],
+    ["axis x, y, z (axes of the piece)", "0, 1, 0"],
+    ["limits", "-4° to 6°"],
+    ["signal", "rake.angle"],
+  ]);
+  for (const fact of frameFacts(rake, tab))
+    expect(fact.name + fact.full).not.toContain("body axes");
+  // the rudder: its written frame
+  const rudder = tab.parts.find((p) => p.name === "piece.aft.rudder")!;
+  expect(partFacts(rudder, tab).map((f) => [f.name, f.text])).toEqual([
+    ["kind", "strut"],
+    ["frame", "rake"],
+  ]);
+  expect(drivesOf(aft.tree, tab, "piece.aft.rake")).toEqual([
+    { id: "piece/aft/joints/rake", name: "rake", kind: "joint" },
+  ]);
+  expect(massOf(aft.tree, tab, "piece.aft.rudder")).toEqual([
+    {
+      id: "piece/aft/mass/rudder_mass",
+      name: "rudder_mass",
+      kind: "point_mass",
+    },
+  ]);
 });
