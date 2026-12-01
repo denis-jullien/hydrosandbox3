@@ -83,7 +83,7 @@ def test_the_public_surface_exports_the_types_and_lists_the_verbs():
     import hydrosandbox as hs
     for name in ("LatticeMesh", "Loft", "GateReport", "GateResult", "Description", "Joint", "Part",
                  "LiftingPart", "Vec3", "Mat3", "to_document", "from_document", "identity",
-                 "Shape", "TypedShape"):
+                 "Shape", "TypedShape", "Corner", "Station", "StationFrames"):
         assert name in hs.__all__ and hasattr(hs, name), name
     text = (Path(__file__).parents[1] / "docs" / "interface.md").read_text()
     for verb in ("classmethod for_vessel(", "def with_(", "def of(self, part: LiftingPart) -> PartPlan",

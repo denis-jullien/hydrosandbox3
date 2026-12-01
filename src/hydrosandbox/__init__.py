@@ -32,8 +32,8 @@ from hydrosandbox.definition.section_table import (
     read_section_tables,
     section_id,
 )
-from hydrosandbox.definition.shape import Shape
-from hydrosandbox.definition.typed_shape import TypedShape
+from hydrosandbox.definition.shape import Corner, Shape, Station
+from hydrosandbox.definition.typed_shape import StationFrames, TypedShape
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import (
@@ -81,6 +81,7 @@ __all__ = [
     "Config",
     "Control",
     "Conventions",
+    "Corner",
     "Description",
     "DuplicateName",
     "Flap",
@@ -144,6 +145,8 @@ __all__ = [
     "SineGust",
     "SourceFile",
     "State",
+    "Station",
+    "StationFrames",
     "Step",
     "Strut",
     "Trim",

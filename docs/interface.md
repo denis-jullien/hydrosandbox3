@@ -38,6 +38,7 @@ Python.
 - `class Config(dt_s: float, model: Lattice = Lattice(te_fraction=0.2, wake_length_m=None, wake_core=1.0, free_wake_m=0.0), density_kgm3: float = 1025.0, viscous: Viscous | None = None, declared_at: str = <factory>)`
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
+- `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
 - `class Description(content: dict[str, Any])`
   - `def document(self) -> dict[str, Any]`
   - `def text(self) -> str`
@@ -223,6 +224,10 @@ Python.
   - `property mass_added: WrenchMatrix`
   - `property faulted: bool`
   - `def copy(self) -> State`
+- `class Station(eta: float, le_m: NDArray[np.float64], chord_m: float, twist_rad: float, lateral: NDArray[np.float64], chord: NDArray[np.float64])`
+- `class StationFrames(edge: NDArray[np.float64], chord_m: NDArray[np.float64], twist_rad: NDArray[np.float64], m: NDArray[np.float64], u0: NDArray[np.float64], sigma: NDArray[np.float64], kappa: NDArray[np.float64], lateral: NDArray[np.float64])`
+  - `def c(self) -> NDArray[np.float64]`
+  - `def u(self) -> NDArray[np.float64]`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
 - `class Strut(name: str, sections: tuple[Section, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
   - `property shape: Shape`
