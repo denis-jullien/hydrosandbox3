@@ -696,3 +696,109 @@ reports, reviews): `~/claude-scratch/2026-12-01/python-craft/stage0-sdd/`.
   `reference/distances.py` say `measure: true`.
 - Stage 5: the studio server and its six lint errors; the README studio section and two
   studio scripts name YAML files.
+
+## Results of stage 1 (2026-12-01)
+
+Stage 1 is done on the branch `craft-python`, commits 1d784b3 to 6388b2d. Plan:
+`docs/superpowers/plans/2026-12-01-craft-python-stage1.md`. Records of the run (ledger, briefs,
+reports, reviews): `~/claude-scratch/2026-12-01/python-craft/stage1-sdd/`.
+
+### What exists
+
+- `hs.Shape` (`definition/shape.py`): the interface of section 6.1 without breaks and elements.
+  Members: `length_m`, `mean_chord_m`, `stations`, `corners`, `airfoils`, `mean_surface`,
+  `surface`, `chord_line`, `station`, `airfoil`. Records `hs.Corner` (`eta`, `where`, `turn_rad`,
+  `lateral`, `mitre`, `lateral_cos`) and `hs.Station`. `BEND_LIMIT_RAD` is there.
+- `hs.TypedShape` (`definition/typed_shape.py`): the typed kind. It holds the station rule that
+  `mesh/stations.py` had, with no change of an expression, and `hs.StationFrames`.
+- `Foil.shape` and `Strut.shape`: made at the first ask, not a field. The field `sections` stays
+  (ruling S1), so no document, no id and no saved project changed in this stage.
+- Each reader of `src/hydrosandbox` asks the shape. `mesh/stations.py` and `segment_lengths_m`,
+  `station_eta`, `mean_chord_m`, `part_owner` of `mesh/plan.py` are deleted. A guard test
+  (`tests/definition/test_no_section_reader.py`) refuses a read of `.sections` outside
+  `definition/parts.py` and `definition/typed_shape.py`, a call of `typed_shape(` outside
+  `definition/` and `cad/binding.py`, and an import of the typed kind by `mesh/`.
+
+### The gate: each typed craft, difference exactly 0
+
+- `tests/baseline`: 8258 digests over 14 crafts (reference boat, small reference boat, user boat,
+  tee, tip plates, two masses, twin elevators, the saved MiniPOC and kitefoil, the MiniPOC and
+  the kitefoil of their `define.py`, a rectangular and an elliptic validation wing, and
+  `hard_part`: 5 sections, bends of 40 and 10 degrees, sweep, twist, taper, two airfoils, a
+  strut on an inner section). Recorded: the station rule of each part, the lattices, the lofts,
+  the junctions, each field of each gate result, the named points, the solver layout, the
+  appendages, the strip tables and their mix, a captive solve with and without tables, the
+  plan, the ids, the `describe` document, the deviations of the import reports.
+- The digests were made by the code of stage 0 (the recorder gave the same file on an extract
+  of the `src/` of e12ed36). The file never lost or changed a line after that. The final tree
+  gives each digest: the difference is exactly 0, bit for bit.
+- Not in the baseline: crafts that a test builds inline (their tests cover them, and the task
+  reviews compared each moved expression line by line); the 36 stored reference results of the
+  tests were made again on the new code, not compared with stage 0.
+
+### Tests
+
+- The whole core tier, one run, on f9f4b39: 2132 passed, 1 skipped, 171 deselected, 543 s,
+  under a 6 GB cap (stage 0: 2058 passed, 532 s).
+- The CAD tier, one run, on f9f4b39: 96 passed, 153 s.
+- After the fix wave only the covering tests ran, on 6388b2d: `tests/baseline` with the CAD
+  craft 15 passed (77 s); `tests/definition`, the readme and the import boundary 178 passed.
+- No tolerance and no expected number changed. No test of `tests/mesh` changed in Task 3.
+
+### Rulings of the run (Denis ruled on none)
+
+- S1: `sections` stays a field of `Foil` and `Strut`; `shape` is made at the first ask.
+- S2: `Shape` is a base class in `definition`; the kinds of stage 3 are in higher layers.
+- S3: a typed shape gives `station(eta)` between two sections as a linear blend; no reader asks
+  there.
+- S4: `airfoil(eta)` of a typed shape is refused between two sections with different airfoils.
+- S5: `breaks` and `elements` wait for stage 2.
+- S6: the measure of the time to make each id and stored result again (section 12) moves to
+  stage 2: no id changed in stage 1.
+- S7: a geometry error is raised by the first call that needs the value, as before.
+- S8: `Corner.lateral_cos` (the normals gate needs it; no sum made again for one row).
+- S9: on a part with a fault of the station rule and a second fault, `hard_points`,
+  `lattice()`, `mesh.lattices`, `gates.ring_min_width` and `gomboc.surface_deviation` raise
+  the refusal of the station rule first. `hs.mesh` does not change.
+- S10: `BEND_LIMIT_RAD` is in `definition/shape.py`; `mesh/` does not import the typed kind.
+- S11: known limit: with two stations that round to one `eta` (a segment below about 1e-16 of
+  the span) `station` gives the row of the first of them. Such a part already failed before.
+- B1 to B3 (the baseline): tables of each craft where it has them; each craft is meshed
+  unchecked and each field of each gate result is recorded; numbers and texts are recorded too.
+- F1: the kitefoil of its `define.py` is in the baseline under `cad_slow`; `tests/baseline` is
+  in the `test-cad` task (about 70 s more).
+- The whole tiers ran before the final review; after the fix wave (docstrings, tests, exports,
+  one baseline craft) only the covering tests ran.
+
+### Carry-over
+
+- Stage 2:
+  - the plan says which baseline keys may change (`ids/*`, the id values in `describe`,
+    `part_id`, gate messages that say "section station");
+  - the recorder calls `junction_stations`, `MeshPlan`, `Config`, `Viscous`, `Vessel`, which
+    stage 2 deletes: its rewrite is a reviewed task before a reader moves; the arrays of stage
+    0 are in `~/claude-scratch/2026-12-01/python-craft/baseline-e12ed36/` for a check by array;
+  - the owner text of an error lives in the shape; a shape made before its part does not know
+    the part name;
+  - `Shape` has no id (sections 6.6, 6.7 key the samples by the shape id);
+  - `to_document(part)` still walks `sections` (the identity of the position gate, `part_id`);
+  - refuse stations that do not increase strictly (S11);
+  - the junction search takes the ruled triangles between station lines as the surface of the
+    other part: exact for a typed part only;
+  - `breaks` and `elements`; the lattice and the loft read them;
+  - the measure of S6.
+- Stage 3:
+  - `airfoils` has no law between its entries and the drag tables mix linearly: a spline needs
+    steps with no mix (6.2);
+  - `stations` is the default sampling of the loft: define the own stations of a spline and of
+    a solid, and add the corners and breaks to the loft by name;
+  - members with a typed meaning: `Corner.mitre`, `Corner.where`, `Station.chord` "before the
+    mitre", the jump of `Station.lateral` at a typed section;
+  - `lateral_cos` of a new kind is the clipped dot product of the two rows of `Corner.lateral`;
+  - the binding and the Gomboc deviation take the middle of two stations (exact for a ruled
+    surface only); they go with the import report;
+  - a solid kind needs kept samples (the lattice asks `mean_surface` two times, the junction
+    search reads all stations two times); a kind with kept values drops them in its pickle;
+  - `scripts/make_section_tables.py` and `scripts/validate_stage2a.py` read `.sections`;
+  - the CAD binding makes a typed part to get the frames: decide if it stays when the kitefoil
+    becomes a solid craft.
