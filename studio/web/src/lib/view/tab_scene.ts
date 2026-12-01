@@ -151,9 +151,10 @@ export function sceneOfTab(
 
 /**
  * The scene of the copy as written of `piece`. Each key comes from the fields of the messages:
- * a thing of the piece by its `written` name and its `kind`, or by the thing of the craft of
- * its copy as written (`in_craft[0]`); an item of the craft by the links of the scene of the
- * craft.
+ * a thing of the piece by its `written` name and its `kind`, by the final name of its copy as
+ * written (`names[0]`), or by the thing of the craft of that copy (`in_craft[0]`). The one
+ * thing that no field gives is the driver of a signal: the piece reads the `drivers` of the
+ * scene of the craft (the one rule of the owner of a signal is reused, not copied).
  */
 function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
   const craft = craftScene(scene);
@@ -169,9 +170,9 @@ function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
     id === undefined
       ? undefined
       : things.find((e) => e.thing.in_craft[0] === id);
-  /** The frame of the craft of the thing of the craft `id`. */
-  const craftFrame = (id: string): SceneFrame | undefined =>
-    scene.frames.find((f) => craft.frameThings.get(f.name) === id);
+  /** The thing of the piece of `kind` whose copy as written has the final name `final`. */
+  const ofFinal = (kind: PieceThing["kind"], final: string) =>
+    things.find((e) => e.thing.kind === kind && e.thing.names[0] === final);
   /** The thing of the piece that drives the signal of the craft `signal`. */
   const driverOf = (signal: string | null) =>
     signal === null ? undefined : ofCraft(craft.drivers.get(signal))?.id;
@@ -194,8 +195,9 @@ function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
     if (frame.signal === null) continue;
     // the signal as written; its servo through the frame of the craft of the copy as written
     signals.set(frame.signal, frame.signal);
+    const final = found.thing.names[0];
     const driver = driverOf(
-      craftFrame(found.thing.in_craft[0])?.signal ?? null,
+      scene.frames.find((f) => f.name === final)?.signal ?? null,
     );
     if (driver !== undefined) drivers.set(frame.signal, driver);
   }
@@ -206,8 +208,7 @@ function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
     if (index < 0 || found === undefined) return [];
     const part = scene.parts[index];
     // the frame as written; a part on the frame that carries the piece is on its root
-    const frame =
-      ofCraft(craft.frameThings.get(part.frame))?.thing.written ?? root;
+    const frame = ofFinal("frame", part.frame)?.thing.written ?? root;
     names.set(found.id, name);
     craftParts.set(found.id, { name: final, index });
     // a flap: its servo through the link of the craft; its signal has no written text

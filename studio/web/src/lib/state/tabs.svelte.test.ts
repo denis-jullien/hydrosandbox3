@@ -371,3 +371,24 @@ test("a consumer of the active selection follows a change of tab; a change of ta
   ]);
   stop();
 });
+
+test("a reference is on at the start in the craft tab and off at the start in a piece tab (design 6.2)", () => {
+  const record = recorded();
+  const reference = record.find((r) => r.message.type === "reference")!;
+  const references = new Map([
+    [
+      "planform",
+      {
+        message: reference.message as never,
+        arrays: null,
+        current: true,
+      },
+    ],
+  ]);
+  const tabs = new Tabs();
+  const craft = tabs.active;
+  const piece = tabs.open("aft");
+  for (const tab of [craft, piece]) tab.layers.takeReferences(references);
+  expect(craft.layers.referenceVisible("planform")).toBe(true);
+  expect(piece.layers.referenceVisible("planform")).toBe(false);
+});
