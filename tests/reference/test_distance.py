@@ -12,6 +12,7 @@ import dataclasses
 import importlib
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,7 @@ from hydrosandbox.reference import (
     measure,
     summary,
 )
+from hydrosandbox.reference.distances import CAP_OF_SIZE, NEAREST_SHOWN
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -197,12 +199,14 @@ def boat_mesh():
     return hs.mesh(boat, plan)
 
 
-def _loft_stl(path, made, name, dz_m=0.0):
-    """A text STL of the loft `made` (body axes, metres), moved by `dz_m` along z. The values
-    are written with `repr`, so that the read gives the same float64 values."""
+def _loft_stl(path, made, name, dz_m=0.0, keep=None):
+    """A text STL of the loft `made` (body axes, metres), moved by `dz_m` along z; with `keep`
+    (a mask of the triangles of `_skin(made)`), only those triangles. The values are written
+    with `repr`, so that the read gives the same float64 values."""
     points = (made.points + np.array([0.0, 0.0, dz_m])).tolist()
+    triangles = _skin(made) if keep is None else _skin(made)[keep]
     lines = [f"solid {name}"]
-    for triangle in _skin(made):
+    for triangle in triangles:
         lines += ["  facet normal 0 0 0", "    outer loop"]
         lines += [f"      vertex {points[k][0]!r} {points[k][1]!r} {points[k][2]!r}"
                   for k in triangle]
@@ -325,6 +329,119 @@ def test_a_part_with_no_group_in_match_is_not_measured(tmp_path, boat_mesh):
     assert s.notes == ("an empty match list in references.ref",)
     d, s = found["rudder"]
     assert d is not None and s.measured
+
+
+# Ruling R6 of stage 0: the behaviours of `hs.reference.distances` that only the tests through
+# the YAML loader had (commit 6f546ba), on the reference boat.
+
+
+def _default_cap(made):
+    """The default cap of `distances`: `CAP_OF_SIZE` of the longest side of the box of all
+    lofts of the mesh `made`."""
+    every = np.vstack([each.points for each in made.lofts.values()])
+    return CAP_OF_SIZE * float((every.max(axis=0) - every.min(axis=0)).max())
+
+
+def _strips(made, count, name="strips"):
+    """The loft `made` as a `Reference` made by hand with `count` groups `strip_1` ...: the
+    triangles of `_skin(made)` in the order of the y of their centre, cut in `count` parts of
+    about the same size. Each group holds the points of the loft."""
+    triangles = _skin(made)
+    order = np.argsort(made.points[triangles].mean(axis=1)[:, 1], kind="stable")
+    return _by_hand(*((f"strip_{k + 1}", made.points, triangles[part])
+                      for k, part in enumerate(np.array_split(order, count))), name=name)
+
+
+def test_two_references_the_smallest_distance_wins(tmp_path, boat_mesh):
+    # `level` holds the starboard half of the elevator at its place, `moved` all of it moved by
+    # D_M: a starboard point is on `level` (0 m) and a port point farther than D_M from the
+    # centre plane is nearer to `moved` (at most D_M) than to `level` (more than D_M).
+    elevator = boat_mesh.lofts["elevator"]
+    starboard = (elevator.points[_skin(elevator)][:, :, 1] >= 0.0).all(axis=1)
+    level = _spec(_loft_stl(tmp_path / "level.stl", elevator, "elevator_stbd", keep=starboard),
+                  name="level")
+    moved = _spec(_loft_stl(tmp_path / "moved.stl", elevator, "elevator", D_M), name="moved")
+    d, s = hs.reference.distances([level, moved], boat_mesh, tolerance_m=1e-3)["elevator"]
+    assert d is not None and d.cap_m == _default_cap(boat_mesh) > D_M
+    each = [distance(elevator.points, hs.reference.read(spec), cap_m=d.cap_m).distance_m
+            for spec in (level, moved)]
+    assert np.array_equal(d.distance_m, np.minimum(each[0], each[1]))
+    on_level = each[0] <= each[1]                   # a tie goes to the first reference
+    assert on_level.any() and (~on_level).any()     # each reference wins somewhere
+    assert (on_level[elevator.points[:, 1] >= 0.0]).all()
+    assert (~on_level[elevator.points[:, 1] < -D_M]).all()
+    assert d.groups == ("level/elevator_stbd", "moved/elevator")
+    assert {d.groups[k] for k in d.group[on_level]} == {"level/elevator_stbd"}
+    assert {d.groups[k] for k in d.group[~on_level]} == {"moved/elevator"}
+    assert not d.no_counterpart.any()               # each distance is at most D_M, under the cap
+    share = float(on_level.mean())
+    assert s.against == (f"level: elevator_stbd {share * 100:.0f} %",
+                         f"moved: elevator {(1 - share) * 100:.0f} %")
+    assert dict(s.nearest) == pytest.approx({"level/elevator_stbd": share,
+                                             "moved/elevator": 1 - share})
+
+
+def test_the_default_cap_is_a_share_of_the_size_of_the_lofts(tmp_path, boat_mesh):
+    elevator = boat_mesh.lofts["elevator"]
+    cap_m = _default_cap(boat_mesh)
+    assert D_M < cap_m
+    near = _spec(_loft_stl(tmp_path / "near.stl", elevator, "elevator", D_M))
+    d, s = hs.reference.distances([near], boat_mesh, tolerance_m=1e-3)["elevator"]
+    assert d is not None and d.cap_m == pytest.approx(cap_m, rel=1e-12)
+    assert not d.no_counterpart.any() and s.points == len(elevator.points)
+    # Moved by its own height and two caps, the loft is farther than two caps from each point.
+    height_m = float(np.ptp(elevator.points[:, 2]))
+    far = _spec(_loft_stl(tmp_path / "far.stl", elevator, "elevator", height_m + 2 * cap_m))
+    d, s = hs.reference.distances([far], boat_mesh, tolerance_m=1e-3)["elevator"]
+    assert d is not None and d.cap_m == pytest.approx(cap_m, rel=1e-12)
+    assert (d.distance_m >= 2 * cap_m - 1e-9).all()
+    assert np.array_equal(d.no_counterpart, d.distance_m > d.cap_m) and d.no_counterpart.all()
+    assert (s.points, s.no_counterpart) == (0, len(elevator.points))
+    assert (s.mean_m, s.p95_m, s.max_m, s.within) == (None, None, None, None)
+    assert s.against == ("ref: no point within the cap",) and s.nearest == ()
+
+
+@pytest.mark.parametrize("count", [NEAREST_SHOWN, NEAREST_SHOWN + 2])
+def test_against_names_at_most_the_groups_shown_then_the_others(tmp_path, boat_mesh, count):
+    elevator = boat_mesh.lofts["elevator"]
+    strips = _strips(elevator, count)
+    found = hs.reference.distances([_spec(tmp_path / "strips.stl", name="strips")], boat_mesh,
+                                   tolerance_m=1e-3, references={"strips": strips})
+    _, s = found["elevator"]
+    assert len(s.nearest) == count                  # each strip holds nearest triangles
+    assert sum(share for _, share in s.nearest) == pytest.approx(1.0)
+    assert [share for _, share in s.nearest] == sorted((share for _, share in s.nearest),
+                                                       reverse=True)
+    (text,) = s.against
+    shown = [f"{name} {share * 100:.0f} %" for name, share in s.nearest[:NEAREST_SHOWN]]
+    if count <= NEAREST_SHOWN:
+        assert text == f"strips: {', '.join(shown)}"
+        assert "others" not in text
+    else:
+        rest = sum(share for _, share in s.nearest[NEAREST_SHOWN:])
+        assert text == f"strips: {', '.join(shown)}, others {rest * 100:.0f} %"
+        assert re.fullmatch(rf"strips: (strip_\d \d+ %, ){{{NEAREST_SHOWN}}}others \d+ %", text)
+
+
+def test_a_matched_group_with_no_triangle_is_a_note_and_the_others_are_measured(tmp_path,
+                                                                                boat_mesh):
+    elevator = boat_mesh.lofts["elevator"]
+    made = _by_hand(("elevator", elevator.points, _skin(elevator)),
+                    ("hole", np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)))
+    groups = tuple(dataclasses.replace(group, faces=2, faces_with_no_triangles=2)
+                   if group.name == "hole" else group for group in made.groups)
+    made = dataclasses.replace(made, groups=groups)
+    spec = _spec(tmp_path / "ref.stl", match={"elevator": ("hole",)})
+    found = hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3, references={"ref": made})
+    d, s = found["elevator"]
+    assert d is None and not s.measured and s.against == () and s.nearest == ()
+    assert (s.points, s.mean_m, s.p95_m, s.max_m, s.within) == (0, None, None, None, None)
+    assert s.notes == (("references.ref: hole gave no triangles (each of their faces gave "
+                        "none): the part is not measured against this reference"),)
+    d, s = found["rudder"]
+    assert d is not None and s.measured
+    assert ("ref: the group hole has 2 of 2 faces with no triangles: its surface is not "
+            "complete") in s.notes
 
 
 # Ruling W3: the points of a part are all vertices of its loft
