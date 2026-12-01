@@ -1556,19 +1556,23 @@ shows the piece as its file writes it, with nothing else of the craft.
   total, the rings, the result block); Isolate and `Open in tab`. The view, the layers and the
   selection of a tab are its own: a change in one tab does not change another tab.
 - **Go back to the craft.** Click the craft tab. `Show in craft` in the ribbon goes to the craft
-  tab and selects there the copy as written of the selected thing. A final name under `In the
-  craft` goes to the craft tab and selects that copy. A link to a line of the top file (a key
-  of the `use` entry, a value of the top file) goes to the craft tab and opens its text card at
-  that line.
+  tab and selects there the copy as written of the selected thing (the tool is there only when
+  the thing has a copy in the craft). A final name under `In the craft` goes to the craft tab
+  and selects that copy. A link to a line of the top file (a key of the `use` entry, a value of
+  the top file) goes to the craft tab and opens its text card at that line. F8 and `Show text`
+  on the row of a value of the top file do the same.
 - **A new load of the page** keeps the open tabs and the active tab, for each top file. It does
   not keep the camera, the selection or the layers of a tab.
-- **An error in the text** keeps the open tabs. A piece tab whose piece is not in the text now
-  says `The piece 'aft' is not in the craft now.` in its tree card. When the error is in a file
-  that is not of the piece, the tree card of the piece tab says `The text has an error: see the
-  craft tab.`: click it to see the error there. With no craft that builds, the view of a piece
-  tab says `The view of a piece needs a craft that builds.`. When the text has no error and the
-  piece is not in the craft, its tab closes, and the foot line says `the piece 'aft' is no
-  longer in the craft` one time.
+- **An error** of the text, of the build or of the mesh keeps the open tabs. A piece tab whose
+  piece is not in the text now says `The piece 'aft' is not in the craft now.` in its tree card.
+  When the error is in a file that is not of the piece, the tree card of the piece tab says
+  `The text has an error: see the craft tab.`: click it to see the error there. When the error
+  is in a file of the piece, click the group with the fault mark: the text card of the tab opens
+  at the error. With no craft that builds, the view of a piece tab says `The view of a piece
+  needs a craft that builds.`. When the craft builds and its mesh fails, it says `The view of a
+  piece needs a mesh that is good.`. When the craft has no error at all and the piece is not in
+  the craft, its tab closes, and the foot line says `the piece 'aft' is no longer in the craft`
+  one time.
 
 What it does not do yet:
 
@@ -1612,7 +1616,8 @@ Limits:
 - To work on the page itself: its dev server (`npm --prefix studio/web run dev`, port 5173)
   sends the websocket to port 8790. Start the studio server with `--port 8790 --no-open` and the
   variable `HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173`.
-- In a piece tab a flap has no row in `Computed`.
+- In a piece tab a flap has no row in `Computed`: the core gives the written name of the signal
+  of a flap, but the server does not send it.
 - A click on a piece row while a thing is selected keeps the selection: `Open in tab` then
   opens the piece of the selected thing (or is not there when that thing is not of a piece),
   not the piece of the row. Double-click the row, or use the button `+`.
@@ -1620,7 +1625,8 @@ Limits:
   large against one piece.
 - A plain turn of the mouse wheel does not scroll the page tabs. Use the list of the button `+`
   or the arrow keys.
-- While the text has an error, the tab of a piece that you deleted stays open.
+- While the craft has an error (of the text, the build or the mesh), the tab of a piece that you
+  deleted stays open.
 
 ## 15. The editor
 

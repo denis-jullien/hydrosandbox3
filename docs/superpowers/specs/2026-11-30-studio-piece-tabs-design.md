@@ -362,7 +362,8 @@ number says how it was found: "measured in Task 8" (the logs are in
 N" (the report of that task). The records of the run (the ledger, the reports, the reviews, the
 list of rulings, the pictures, the logs) are outside the repository, in
 `~/claude-scratch/2026-11-30/studio-piece-tabs/` and in the folder of the run of the plan. A
-final review of the whole branch comes after Task 8 (P23).
+final review of the whole branch came after Task 8 (P23), then one fix wave: item 8 gives them.
+Items 1 to 7 give the branch before the fix wave, with the words that the fix wave corrected.
 
 ### 1. What exists
 
@@ -400,7 +401,9 @@ The server (`studio/server/hydrosandbox_studio/`; Task 3), protocol 4:
   `piece.front_strut.top.values`); a node of a piece tree has the prefix `piece/<use>/`
   (`craft.piece_prefix`). Each thing of the craft has `written` and `in_piece`; each thing of a
   piece has `names` and `in_craft` (the copy as written first). A thing of a piece has no `keys`,
-  except the values thing (P14). A group node that has a thing carries its `thing` id (P12).
+  except the values thing (P14). A group node that has a thing carries its `thing` id (P12). A
+  group node in error carries the index of its first error in `errors` (`error`; the fix wave,
+  P25).
 - The `scene` message has `pieces`: for each piece `offset_m`, `frames`, `point_masses`,
   `radars` and `propellers` in the axes of the piece with the written names, and `parts` (each
   written name to the final name of the part of the craft whose arrays the page draws). The
@@ -443,7 +446,9 @@ The page (`studio/web/`; Tasks 4 to 7):
   in the axes of the piece; the grid and the axis lines are on the plane z = 0 of the piece, from
   its origin; the hover text of the cube is `Axes of the piece: x forward, y starboard, z down,
   from the origin of the piece`. A reference is a layer of the tab, off at the start. With no
-  scene the view says `The view of a piece needs a craft that builds.`.
+  scene the view says `The view of a piece needs a craft that builds.`; after the fix wave,
+  when the craft builds and its mesh failed, `The view of a piece needs a mesh that is good.`
+  (M9).
 - `e2e/view.spec.ts` is in three files (`view.spec.ts` 483 lines, `cube.spec.ts` 984,
   `grid.spec.ts` 697 after Task 1 and 700 now, with `view_helpers.ts`), with the guard of the
   round fade of the grid (V20 of the view tools): measured 0.986, bounds 0.7 to 1.26; a copy of the page with a square fade
@@ -694,8 +699,8 @@ of these documents):
 - Section 6.2, a text with an error after a good picture: there is no old picture (P10). The
   server never sends `old: true`; a text error gives a `craft` message with no vessel and no
   scene, and the page drops its scene. A piece tab keeps or loses its numbers with the scene, as
-  the craft tab does. With an error in the text, the open tabs stay (P16): a piece tab whose
-  piece is not in the message says `The piece '<use>' is not in the craft now.`, and a piece tab
+  the craft tab does. With an error in the message (of the text, the build or the mesh), the
+  open tabs stay (P16, P26): a piece tab whose piece is not in the message says `The piece '<use>' is not in the craft now.`, and a piece tab
   whose error is in a file of the craft says `The text has an error: see the craft tab.` (a
   link).
 - Section 6.2, the view: the objects in body axes (the arrays of the parts, the hinge lines, the
@@ -705,7 +710,8 @@ of these documents):
 - Section 6.2, what a piece tab does not show: the port copy; the things of the top file and of
   the other pieces; the group `References`; the totals of the mass (the disc
   of the total, the disc of the body, the rings; the result block); `Isolate` and `Open in tab`
-  in the ribbon; the `Computed` row of a flap (no field gives the written name of its signal).
+  in the ribbon; the `Computed` row of a flap (the core gives the written name of its signal,
+  `result.py` `piece_scene`; the server does not send it, `scene.py` `pieces_of`).
   The ball of a point mass keeps the size of the craft tab (item 5).
 - Section 6.3, Quick find: as the design says, after the fix round of Task 5 (the active tab
   first, then the other open tabs, `tab <name> · ` in the hint).
@@ -737,7 +743,9 @@ of these documents):
 These are the limits that a person can meet. The limits of slices 1 and 2 and of the view tools
 stay.
 
-- A flap has no `Computed` row in a piece tab: no field gives the written name of its signal.
+- A flap has no `Computed` row in a piece tab: the core gives the written name of its signal
+  (`result.py` `piece_scene`), but the server does not send it (`scene.py` `pieces_of`; M6 of
+  the final review).
 - A click on a piece row while a thing is selected keeps the selection (the old rule: a piece
   row selects nothing): `Open in tab` then opens the piece of the selected thing, not the piece
   of the row, and it is not there when the selected thing is not of a piece. A double click
@@ -745,7 +753,8 @@ stay.
 - The ball of a point mass has the same size in metres in the two tabs, so it is large against a
   single piece (about 86 px on a rudder of about 70 px chord in the picture of Task 7).
 - `Drives` and the marks of a servo in a piece tab depend on the form of a signal name (P21).
-- A tab of a piece that was truly deleted stays open while the text has an error (P16).
+- A tab of a piece that was truly deleted stays open while the craft has an error: of the text,
+  the build or the mesh (P16, P26).
 - At a narrow window with a very long craft name the last step of the crumb is not whole: with a
   name of 80 characters it is whole at 1100 px and cut by 25.6 px at 1280 px (P17; reported by
   Task 7).
@@ -769,7 +778,8 @@ stay.
 
 ### 6. The rulings of the run
 
-The controller made these rulings; Denis has not ruled on them. Each is in the words of the list
+The controller made these rulings (P25 to P28 in the fix wave after the final review); Denis has
+not ruled on them. Each is in the words of the list
 of rulings of the run (`rulings.md` in the folder of the run of the plan), with its cost if it is
 wrong. "(D)" marks a ruling that changes what the approved design says, or that Denis must see
 first.
@@ -809,9 +819,10 @@ first.
 - P15 (D, the loader): a piece with no part and no frame whose `at_m` cannot be worked out (1/0,
   the root of a negative number, overflow) now stops the load with a Formula error. Cost: such a
   file loaded before and stops now.
-- P16: the tabs are pruned only by a `craft` message whose text has no error (`Tabs.take`). With
-  an error, a piece tab whose piece is not in the message stays open with one line in its tree
-  card. Cost: a tab of a piece that is truly gone stays until the text is good.
+- P16 (words corrected by P26): the tabs are pruned only by a `craft` message with no error at
+  all: of the text, the build or the mesh (`Tabs.take`). With an error, a piece tab whose piece
+  is not in the message stays open with one line in its tree card. Cost: a tab of a piece that
+  is truly gone stays until the craft builds and its mesh is good.
 - P17: at 1100 px with a craft name of 80 characters the selected step of the crumb was cut by
   about 34 px after the tabs came; accepted for Task 5, and the look task gave the room back (the
   step is whole at 1100 px; at 1280 px it is still cut by 25.6 px, it was 61.6). Cost: at a
@@ -842,6 +853,21 @@ first.
   the craft tab at a glance. Cost: about 18 px for each piece tab; at 1280 px with seven piece
   tabs one tab is hidden that was in sight before the look task (a fade shows it; the `+` list and
   the arrow keys reach it). Denis decides.
+- P25: the fix of I1 of the final review: each group node in error carries the index of its
+  first error in `errors`; the page reads it; the protocol stays 4; the records are made again.
+  Cost: page and server code changed after the whole tiers of Task 8, so the server tier and the
+  page end-to-end tier run one more time; the core tier does not run again (no change in
+  `src/`).
+- P26: the gate of P16 stays; its words change: the tabs are pruned only by a `craft` message
+  with no error at all (text, build or mesh). Cost: the tab of a piece that went stays open
+  until the craft builds and its mesh is good.
+- P27: `Tabs.remember` gives no result. Cost: when another top file is opened, the piece tabs of
+  the last one close with no line in the foot (they come back with their craft).
+- P28: the fix wave took I1, M1, M2, M3, M4, M5, M7, M8, M9; M6 (the server sends the links and
+  the written signal of a flap: Option B of P19), M10, M11, M12 wait. Cost: after the merge
+  Option B needs a new protocol number and a record run.
+
+Denis has ruled on none of P25 to P28.
 
 ### 7. What waits for Denis
 
@@ -864,7 +890,46 @@ first.
    the scale of the craft, or scale it by the size of the piece?
 6. Option B of P19 (and of P21): the server sends the links of the scene (the thing of each
    frame, the servo or the shaft of each signal, the written signal of a flap). It is a server
-   change, a new protocol and new records; parked for the editor slice.
+   change and new records. Before the merge it needs no new protocol number (protocol 4 is new
+   on this branch); after the merge it needs one (M6 of the final review, P28). Parked for the
+   editor slice.
+
+### 8. The final review and the fix wave
+
+The final review read the whole branch at 7cb2ef3 (`final-review.md` in the folder of the run of
+the plan). Verdict: ready after fixes. 0 Critical, 1 Important, 12 Minor.
+
+What the fix wave fixed (each with a test written first; P25 to P28):
+
+- I1: in a piece tab a click on a group with a fault of the text showed no fault, or the fault
+  of another file. Now each group node in error carries the index of its first error in
+  `errors` (in the craft tree and in each piece tree; an error under `use.<use>` goes to the
+  `Placement` of that piece). The page reads that index (`text/faults.ts`); the lookup by
+  `group` and its fallback are gone. The protocol stays 4. The records were made again: the
+  JSON of `cat`, `cat_mass` (both files), `minipoc` and `mistake_key` changed (the field
+  `error` only); no `.bin` frame changed.
+- M1: the words of the gate of P16 (P26). M2: `Tabs.remember` gives no result (P27).
+- M3: three false comments. M4: a test holds the stop of the load of P15 (a piece with only
+  values, `at_m: [0, 1/0, 0]`: a `Formula` error at `use.only.at_m.1`); no change in `src/`.
+- M5: in a piece tab the card of a part shows the jobs of its copy as written.
+- M7: `Show in craft` is in the ribbon only when the selected thing has a copy in the craft.
+- M8: in a piece tab, F8 and `Show text` on a value whose value in effect is in the top file go
+  to the craft tab at its line (`TabLinks.goToSelected`), as the table of the card does.
+- M9: a piece tab of a craft that builds and whose mesh failed says `The view of a piece needs
+  a mesh that is good.`.
+
+What waits (P28):
+
+- M6: the server does not send the written signal of a flap nor the links of the scene (Option
+  B of P19); before the merge that is a field and a record run, after it a new protocol too.
+- M10: a new piece tab before its scene says `needs a craft that builds` for a moment.
+- M11: the page splits the check rows of each copy again (`pieceCraft`), as the server does.
+- M12: one test of Task 4 cannot fail; no test of the place of a hinge line in a piece tab.
+
+The focused runs of the fix wave are in `final-fix-report.md` (the folder of the run of the
+plan); the page unit tests are 559 now (53 files).
+
+Whole tiers after the fix wave: (the controller fills this in)
 7. The two other questions of Task 7 for him (`task-7-report.md`, item 12): the close sign of a
    tab that is not active (light at rest now, or hidden until a hover or a focus), and the line
    `The text has an error: see the craft tab.` (a link in the accent with the fault sign now, or
