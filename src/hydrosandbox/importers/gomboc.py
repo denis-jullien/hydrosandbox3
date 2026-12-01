@@ -1192,50 +1192,30 @@ def surface_deviation(
     *,
     part_id: str,
     reference: str,
-    values: ArrayLike | None = None,
-    kept: ArrayLike | None = None,
 ) -> PartDeviation:
     """The distance between `loft(part, around=LOFT_AROUND)` (no eta) and the source surface,
     in the two directions (`hydrosandbox.mesh.import_report`), and the uncovered distance.
 
-    - `values`: the span coordinate (`surface.axis`) of each section of the part on the source;
-      the default is the coordinate of its leading edge. The sections must run along the span
-      coordinate, in one direction.
-    - `kept`: for each segment between two sections, True if it is measured; the default is
-      all. A segment next to a section that the user changed on purpose is left out.
+    - The span coordinate of a section on the source is the coordinate `surface.axis` of its
+      leading edge. The sections must run along the span coordinate, in one direction.
     - Coverage: the source points at `STATION_FACTOR` x (number of sections) span coordinates,
       evenly from the first to the last section, at the points of the base shape of
-      `surface.section`, that are on a measured segment; their distance to the loft.
-    - On surface: the loft points at the middle station of each measured segment (the middle
-      `eta`), to the source points at the same span coordinate and chordwise parameter (an upper
-      bound of the true distance). `mean_m` and `p95_m` are over these distances.
+      `surface.section`; their distance to the loft.
+    - On surface: the loft points at the middle station of each segment (the middle `eta`), to
+      the source points at the same span coordinate and chordwise parameter (an upper bound of
+      the true distance). `mean_m` and `p95_m` are over these distances.
     - Uncovered: from the source points at span coordinates beyond the end sections of the
       part, at the same station spacing, to the loft.
 
     `part_id` is the identity of the part that the report names (the caller makes it: this
     layer does not see `hydrosandbox.project`). `reference` is the text of the report row.
     """
-    site, owner = caller_site(), f"surface_deviation of {part.name!r}"
-    span = np.array([section.le_m[surface.axis] for section in part.sections]) if (
-        values is None) else np.asarray(values, dtype=np.float64)
-    segments = len(part.sections) - 1
-    keep = np.ones(segments, dtype=bool) if kept is None else np.asarray(kept, dtype=bool)
-    if span.shape != (len(part.sections),) or keep.shape != (segments,):
-        raise refused(owner, f"values of shape {span.shape} and kept of shape {keep.shape}; "
-                      f"give one value per section and one flag per segment", site)
-    if not keep.any():
-        raise refused(owner, "no segment is measured (kept is all False)", site, field="kept")
+    site = caller_site()
+    span = np.array([section.le_m[surface.axis] for section in part.sections])
     xy = surface.section.base_xy()
     count = STATION_FACTOR * len(part.sections)
     low, high = (span[0], span[-1]) if span[-1] >= span[0] else (span[-1], span[0])
     sample = np.linspace(span[0], span[-1], count)
-    if not keep.all():
-        inside = np.zeros(count, dtype=bool)
-        for k in np.flatnonzero(keep):
-            a, b = sorted((span[k], span[k + 1]))
-            inside |= (sample >= a) & (sample <= b)
-        ends = span[np.unique(np.concatenate([np.flatnonzero(keep), np.flatnonzero(keep) + 1]))]
-        sample = np.concatenate([sample[inside], ends])
     source = surface.cut(sample).points(xy).reshape(-1, 3)
     triangles = loft_triangles(loft(part, around=LOFT_AROUND))
     coverage = distance_to_triangles(source, triangles)
@@ -1254,11 +1234,11 @@ def surface_deviation(
     )
 
     eta = station_eta(part)
-    mid_eta = (0.5 * (eta[:-1] + eta[1:]))[keep]
+    mid_eta = 0.5 * (eta[:-1] + eta[1:])
     s = loft_chord_parameter(LOFT_AROUND)
     loft_upper, loft_lower = surface_loops(part, mid_eta, s)
     shape_upper, shape_lower = shape_at(xy, s)
-    mid = surface.cut((0.5 * (span[:-1] + span[1:]))[keep])
+    mid = surface.cut(0.5 * (span[:-1] + span[1:]))
     on_surface = np.concatenate([
         np.linalg.norm(loft_upper - mid.points(shape_upper), axis=-1).ravel(),
         np.linalg.norm(loft_lower - mid.points(shape_lower), axis=-1).ravel(),

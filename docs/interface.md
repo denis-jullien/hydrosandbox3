@@ -369,7 +369,7 @@ Python.
 - `def piece_name(piece: GombocPiece) -> str`
 - `def read_foil(path: str | Path) -> GombocFoil`
 - `def shape_at(xy: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
-- `def surface_deviation(part: Foil | Strut, surface: GombocSurface, *, part_id: str, reference: str, values: ArrayLike | None = None, kept: ArrayLike | None = None) -> PartDeviation`
+- `def surface_deviation(part: Foil | Strut, surface: GombocSurface, *, part_id: str, reference: str) -> PartDeviation`
 
 ## `hydrosandbox.reference`
 
