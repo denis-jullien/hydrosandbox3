@@ -359,14 +359,27 @@ def test_a_propeller_of_the_scene_names_its_shaft_signal():
 
 
 def test_mass_totals_moves_a_point_mass_with_its_frame(masses):
+    # Only the yaw joints turn. Each point mass is on a rake frame, a child of a yaw frame: it
+    # moves with the pose of the parent frame. The expected move comes from the definition: a
+    # turn of `angle` about the axis of the yaw joint through its pivot (the parent of the yaw
+    # frame is the body, so its `at_m` is in body axes).
     s = masses
-    angles = {"rake_stbd.angle": 0.2, "rake_port.angle": 0.2}
+    frames, parts = s.vessel.frames, s.vessel.parts
+    angle = 0.2
+    angles = {"yaw_stbd.angle": angle, "yaw_port.angle": angle}
     moved = pose(s, angles)
     shift = np.zeros(3)
-    for mass in s.point_masses:
+    for mass, side in zip(s.point_masses, ("stbd", "port"), strict=True):
+        yaw = Frame(f"yaw_{side}")
+        assert frames.parent(Frame(mass.frame)) == yaw
+        joint = frames.joint(yaw)
+        assert joint is not None and joint.axis is not None and joint.parent == Frame("body")
+        at = np.array(getattr(parts, f"rudder_mass_{side}").position_m)
+        pivot = np.array(joint.at_m)
+        move = _rodrigues(np.array(joint.axis), angle) @ (at - pivot) + pivot - at
+        assert np.linalg.norm(move) > 0.01                          # the yaw moves the mass
         rotation, position = moved.frames[mass.frame]
-        move = rotation @ mass.position_m + position - mass.position_m
-        assert np.linalg.norm(move) > 0.01                          # the rake moves the mass
+        np.testing.assert_allclose(rotation @ mass.position_m + position - mass.position_m, move, rtol=0.0, atol=1e-15)
         shift += mass.mass_kg * move
     rest, turned = mass_totals(s), mass_totals(s, angles)
     assert turned.mass_kg == rest.mass_kg

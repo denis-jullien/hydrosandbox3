@@ -41,6 +41,8 @@ class TwoMassesParts(NamedTuple):
     rudder_mass_stbd: hs.PointMass
     rudder_mass_port: hs.PointMass
     radar: hs.HeightRadar
+    yaw_stbd: hs.Servo
+    yaw_port: hs.Servo
     rake_stbd: hs.Servo
     rake_port: hs.Servo
     motor: hs.Shaft
@@ -49,16 +51,23 @@ class TwoMassesParts(NamedTuple):
 
 def two_masses() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
     """Two rudders, each on a revolute rake frame (`rake_stbd`, `rake_port`, axis y, pivots at
-    (-0.8, +-0.3, 0)). A point mass of 0.5 kg on each rake frame, half way down its rudder at the
-    trailing edge: aft of and below the centre of gravity of the body. A height radar on the
-    body, a shaft and its propeller."""
+    (-0.8, +-0.3, 0)). The parent of each rake frame is a revolute yaw frame (`yaw_stbd` axis z,
+    `yaw_port` axis -z) with the same pivot. A point mass of 0.5 kg on each rake frame, half way
+    down its rudder at the trailing edge: aft of and below the centre of gravity of the body. A
+    height radar on the body, a shaft and its propeller."""
+    yaw_stbd = hs.Servo("yaw_stbd", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
+    yaw_port = hs.Servo("yaw_port", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
     rake_stbd = hs.Servo("rake_stbd", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
     rake_port = hs.Servo("rake_port", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
     motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
     frames = hs.FrameTree()
-    stbd = frames.revolute("rake_stbd", at_m=(-0.8, 0.3, 0.0), axis=(0.0, 1.0, 0.0),
+    yaw_s = frames.revolute("yaw_stbd", at_m=(-0.8, 0.3, 0.0), axis=(0.0, 0.0, 1.0),
+                            angle=yaw_stbd.angle)
+    yaw_p = frames.revolute("yaw_port", at_m=(-0.8, -0.3, 0.0), axis=(0.0, 0.0, -1.0),
+                            angle=yaw_port.angle)
+    stbd = frames.revolute("rake_stbd", parent=yaw_s, at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
                            angle=rake_stbd.angle)
-    port = frames.revolute("rake_port", at_m=(-0.8, -0.3, 0.0), axis=(0.0, 1.0, 0.0),
+    port = frames.revolute("rake_port", parent=yaw_p, at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
                            angle=rake_port.angle)
     sections = (hs.Section((-0.8, 0.3, 0.0), 0.08, NACA0012),     # from the top to the foot
                 hs.Section((-0.8, 0.3, 0.4), 0.08, NACA0012))
@@ -69,6 +78,8 @@ def two_masses() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
         rudder_mass_stbd=hs.PointMass("rudder_mass_stbd", 0.5, (-0.88, 0.3, 0.2), frame=stbd),
         rudder_mass_port=hs.PointMass("rudder_mass_port", 0.5, (-0.88, -0.3, 0.2), frame=port),
         radar=hs.HeightRadar("radar", (0.5, 0.0, -0.05)),
+        yaw_stbd=yaw_stbd,
+        yaw_port=yaw_port,
         rake_stbd=rake_stbd,
         rake_port=rake_port,
         motor=motor,
