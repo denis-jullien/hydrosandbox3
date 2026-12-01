@@ -30,16 +30,16 @@ def _allowed(name: str, allowed: tuple[str, ...]) -> bool:
     return any(name.startswith(item) if item.endswith("/") else name == item for item in allowed)
 
 
-def _imports_typed_shape(node: ast.AST) -> bool:
+def _imports_typed_shape(node: ast.Import | ast.ImportFrom) -> bool:
     """True when `node` imports the module of the typed shape, or a name from it."""
     if isinstance(node, ast.Import):
         return any(alias.name == TYPED_SHAPE_MODULE
                    or alias.name.startswith(TYPED_SHAPE_MODULE + ".") for alias in node.names)
-    if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module is not None:
-        if node.module == TYPED_SHAPE_MODULE:
-            return True
-        return any(f"{node.module}.{alias.name}" == TYPED_SHAPE_MODULE for alias in node.names)
-    return False
+    if node.level != 0 or node.module is None:
+        return False
+    if node.module == TYPED_SHAPE_MODULE:
+        return True
+    return any(f"{node.module}.{alias.name}" == TYPED_SHAPE_MODULE for alias in node.names)
 
 
 def _findings_in(name: str, source: str) -> list[tuple[str, int, str]]:
@@ -70,7 +70,11 @@ def _findings_in(name: str, source: str) -> list[tuple[str, int, str]]:
             called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
             if called == "typed_shape":
                 found.append((name, node.lineno, "calls typed_shape("))
-        if _imports_typed_shape(node) and not _allowed(name, TYPED_SHAPE_IMPORTERS):
+        if (
+            isinstance(node, ast.Import | ast.ImportFrom)
+            and _imports_typed_shape(node)
+            and not _allowed(name, TYPED_SHAPE_IMPORTERS)
+        ):
             found.append((name, node.lineno, "imports the typed shape"))
     return sorted(found)
 
