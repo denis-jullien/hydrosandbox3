@@ -13,8 +13,10 @@ measures each foil, strut and pod of the mesh against the references of `specs` 
 - `match` of a reference: for a part that is a key of it, an empty list means "not measured
   against this reference" and a list of names "against these groups only"; a part that is not a
   key is measured against all groups. A key that is not a part of the mesh raises
-  `UnknownKeys`. Named groups that have no triangle (each of their faces gave none) do not stop
-  the measure: the part is not measured against that reference, and a note says so.
+  `UnknownKeys`. A group name that the reference does not have raises `UnknownKeys`, with the
+  nearest group name or else the groups of the file (ruling R4). Named groups that have no
+  triangle (each of their faces gave none) do not stop the measure: the part is not measured
+  against that reference, and a note says so.
 - Several references: the distance of a point is the smallest over them
   (`hs.reference.measure.smallest`). A part with an empty list in each reference is not
   measured: its `Distance` is None and its notes say why.
@@ -90,6 +92,7 @@ def distances(specs: Sequence[ReferenceSpec], mesh: Mesh, *, tolerance_m: float,
     given = dict(references or {})
     made = {spec.name: given[spec.name] if spec.name in given
             else read(spec, budget=budget, store=store) for spec in specs}
+    _check_groups(specs, made)
 
     # The references and the groups of each part, why a reference does not measure it, its cap.
     used: dict[str, list[tuple[ReferenceSpec, tuple[str, ...] | None]]] = {}
@@ -179,6 +182,27 @@ def _check_parts(specs: Sequence[ReferenceSpec], lofts: Mapping[str, Any]) -> No
         f"the match of a reference names parts that the mesh does not have: {hints}. The "
         f"foils, struts and pods of the mesh are {', '.join(lofts) or 'none'}",
         data={"unknown": unknown, "nearest": near, "known": list(lofts)})
+
+
+def _check_groups(specs: Sequence[ReferenceSpec], made: Mapping[str, Reference]) -> None:
+    """Each group name of `match` is a group of its reference (ruling R4): else `UnknownKeys`
+    with the nearest group name, or with the groups of the file when no name is near."""
+    lines: list[str] = []
+    unknown: list[dict[str, str | None]] = []
+    for spec in specs:
+        names = [group.name for group in made[spec.name].groups]
+        for part, groups in spec.match.items():
+            for group in groups:
+                if group in names:
+                    continue
+                near = nearest(group, names)
+                hint = f" Did you mean `{near}`?" if near else f" Its groups: {', '.join(names)}."
+                lines.append(f"the reference `{spec.name}` has no group `{group}` "
+                             f"({spec.file.name}).{hint}")
+                unknown.append({"reference": spec.name, "part": part, "group": group,
+                                "nearest": near})
+    if lines:
+        raise UnknownKeys(f"match: {' '.join(lines)}", data={"unknown": unknown})
 
 
 def _against(name: str, groups: tuple[str, ...] | None, numbers: PartSummary,

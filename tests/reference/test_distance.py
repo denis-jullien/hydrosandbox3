@@ -519,6 +519,27 @@ def test_a_match_part_that_the_mesh_does_not_have(tmp_path, boat_mesh):
     assert caught.value.data["nearest"] == {"elevatr": "elevator"}
 
 
+def test_a_match_group_that_the_reference_does_not_have(tmp_path, boat_mesh):
+    # Ruling R4: a wrong group name is refused, with the nearest group name.
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator")
+    spec = _spec(stl, match={"elevator": ("elevatr",)})
+    with pytest.raises(hs.UnknownKeys) as caught:
+        hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3)
+    message = str(caught.value)
+    assert "`ref`" in message and "elevator.stl" in message
+    assert "`elevatr`" in message and "Did you mean `elevator`?" in message
+
+
+def test_a_match_group_near_no_group_lists_the_groups(tmp_path, boat_mesh):
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator")
+    spec = _spec(stl, match={"rudder": ("xyzzy",)})
+    with pytest.raises(hs.UnknownKeys) as caught:
+        hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3)
+    message = str(caught.value)
+    assert "`xyzzy`" in message and "Its groups: elevator." in message
+    assert "Did you mean" not in message
+
+
 def test_a_cap_below_the_move(tmp_path, boat_mesh):
     stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator", D_M)
     cap_m = D_M / 2
