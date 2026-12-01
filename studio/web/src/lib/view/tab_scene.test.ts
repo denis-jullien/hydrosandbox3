@@ -1,31 +1,25 @@
 import { expect, test } from "vitest";
 import type {
-  CraftMessage,
   SceneFrame,
   SceneMessage,
   ScenePart,
 } from "#lib/link/protocol.ts";
-import { minipocScene, recordedCraft } from "#lib/testing/crafts.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { minipocScene } from "#lib/testing/crafts.ts";
+import { recordedScene } from "#lib/testing/record.ts";
 import { partFacts } from "#lib/panels/thing.ts";
 import { drivenFrames, drivenParts, drivenPropellers, marked } from "./sets.ts";
 import {
+  axesOfTab,
   BODY_AXES,
   craftScene,
   frameOfThing,
   PIECE_AXES,
+  referencesOfTab,
   sceneOfTab,
   thingOfFrame,
 } from "./tab_scene.ts";
 
-const catMass = (() => {
-  const record = recorded("cat_mass");
-  const scene = record.find((r) => r.message.type === "scene")!
-    .message as SceneMessage;
-  const crafts = record.filter((r) => r.message.type === "craft");
-  const craft = crafts[crafts.length - 1].message as CraftMessage;
-  return { scene, craft };
-})();
+const catMass = recordedScene("cat_mass");
 
 /** The MiniPOC with the frames of its joints and the flaps of its front foil (the record has
  *  no scene: minipocScene gives its propellers and its radars). */
@@ -184,6 +178,40 @@ test("the scene of a tab: none with no scene, with no craft for a piece, and for
   expect(sceneOfTab(scene, craft, null)).toBe(craftScene(scene));
 });
 
+test("the axes of a tab come from the tab: a piece tab says the axes of the piece also with no scene, and never the words body axes; a piece tab with no scene draws no reference", () => {
+  const { scene, craft } = catMass;
+  expect(axesOfTab(null)).toBe(BODY_AXES);
+  expect(axesOfTab("aft")).toBe(PIECE_AXES);
+  expect(sceneOfTab(scene, craft, null)!.axes).toBe(axesOfTab(null));
+  expect(sceneOfTab(scene, craft, "aft")!.axes).toBe(axesOfTab("aft"));
+  // no scene in the piece tab: the axes are still those of the piece
+  expect(sceneOfTab(null, craft, "aft")).toBe(null);
+  for (const words of Object.values(axesOfTab("aft")))
+    expect(words.toLowerCase()).not.toContain("body axes");
+  const references = new Map([["planform", 1]]);
+  expect(referencesOfTab("aft", null, references).size).toBe(0);
+  const tab = sceneOfTab(scene, craft, "aft");
+  expect(referencesOfTab("aft", tab, references)).toBe(references);
+  expect(referencesOfTab(null, null, references)).toBe(references);
+});
+
+test("the servos of aft drive their frames in both halves (ruling P21: a change of the form of a signal fails here for the craft and for the piece)", () => {
+  const { scene, craft } = catMass;
+  const craftTab = craftScene(scene);
+  const pieceTab = sceneOfTab(scene, craft, "aft")!;
+  expect(drivenFrames(craftTab, "yaw_stbd")).toEqual(["yaw_stbd"]);
+  expect(drivenFrames(pieceTab, "piece.aft.yaw")).toEqual(["yaw"]);
+  expect(drivenFrames(pieceTab, "piece.aft.rake")).toEqual(["rake"]);
+  expect([...marked(craftTab, ["rake_stbd"]).parts].sort()).toEqual([
+    "elevator_stbd",
+    "rudder_stbd",
+  ]);
+  expect([...marked(pieceTab, ["piece.aft.rake"]).parts].sort()).toEqual([
+    "piece.aft.elevator",
+    "piece.aft.rudder",
+  ]);
+});
+
 test("a flap of a part of a piece: its servo of the piece drives it through the link of the craft; its signal has no written name, so its row of Computed is left out", () => {
   const { scene, craft } = catMass;
   const servo = craft.things["rake_stbd"];
@@ -211,6 +239,10 @@ test("a flap of a part of a piece: its servo of the piece drives it through the 
   expect(drivenParts(tab, "piece.aft.rake")).toEqual(["piece.aft.rudder"]);
   const rudder = tab.parts.find((p) => p.name === "piece.aft.rudder")!;
   expect(partFacts(rudder, tab).map((f) => f.name)).toEqual(["kind", "frame"]);
+  // a part of a piece with no written frame (an empty frame): no frame row, never a final name
+  expect(partFacts({ ...rudder, frame: "" }, tab).map((f) => f.name)).toEqual([
+    "kind",
+  ]);
   // in the craft the row is there, with the signal
   const craftTab = craftScene(flapped);
   const final = craftTab.parts.find((p) => p.name === "rudder_stbd")!;

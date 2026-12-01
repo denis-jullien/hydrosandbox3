@@ -111,7 +111,7 @@ export function craftScene(scene: SceneMessage): TabScene {
     drivers: new Map(signals.map((s) => [s, s.split(".")[0]])),
     names: new Map(),
     signals: new Map(signals.map((s) => [s, s])),
-    axes: BODY_AXES,
+    axes: axesOfTab(null),
   };
   crafts.set(scene, made);
   return made;
@@ -123,6 +123,21 @@ const pieces = new WeakMap<
   SceneMessage,
   Map<string, { things: string; made: TabScene }>
 >();
+
+/** The axes of the tab `use` (the craft tab: null): from the tab, so a piece tab says the axes
+ *  of the piece also with no scene. */
+export const axesOfTab = (use: string | null): Axes =>
+  use === null ? BODY_AXES : PIECE_AXES;
+
+/** The references that the view of the tab `use` draws: none in a piece tab with no scene (its
+ *  view draws nothing: design 6.2), else each reference of the session. */
+export function referencesOfTab<T>(
+  use: string | null,
+  scene: TabScene | null,
+  references: ReadonlyMap<string, T>,
+): ReadonlyMap<string, T> {
+  return use !== null && scene === null ? new Map() : references;
+}
 
 /**
  * The scene of the active tab: of the craft (`use` null), or of the copy as written of the
@@ -173,7 +188,12 @@ function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
   /** The thing of the piece of `kind` whose copy as written has the final name `final`. */
   const ofFinal = (kind: PieceThing["kind"], final: string) =>
     things.find((e) => e.thing.kind === kind && e.thing.names[0] === final);
-  /** The thing of the piece that drives the signal of the craft `signal`. */
+  /** The thing of the piece that drives the signal of the craft `signal`. An exception to
+   *  ruling P19, by ruling P21: the piece reads the `drivers` of the scene of the craft (the one
+   *  rule of the owner of a signal, `split(".")[0]`) through `in_craft[0]`. Why: to read the
+   *  keys `joint.servo` and `shaft` here would be a second copy of a rule of the core, and a
+   *  flap has no such key. The cure: the server sends the driver of each signal (Option B); then
+   *  this line and the craft rule go. */
   const driverOf = (signal: string | null) =>
     signal === null ? undefined : ofCraft(craft.drivers.get(signal))?.id;
   const root = own.frames.find((f) => f.parent === null)?.name ?? null;
@@ -207,8 +227,9 @@ function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
     const found = written("part", name);
     if (index < 0 || found === undefined) return [];
     const part = scene.parts[index];
-    // the frame as written; a part on the frame that carries the piece is on its root
-    const frame = ofFinal("frame", part.frame)?.thing.written ?? root;
+    // the frame as written; a part on the frame that carries the piece is on its root. Never a
+    // final name: with neither, the frame is empty and the card shows no frame row
+    const frame = ofFinal("frame", part.frame)?.thing.written ?? root ?? "";
     names.set(found.id, name);
     craftParts.set(found.id, { name: final, index });
     // a flap: its servo through the link of the craft; its signal has no written text
@@ -216,7 +237,7 @@ function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
       const driver = driverOf(flap.signal);
       if (driver !== undefined) drivers.set(flap.signal, driver);
     }
-    return [{ ...part, name: found.id, frame: frame ?? part.frame }];
+    return [{ ...part, name: found.id, frame }];
   });
   const propellers = own.propellers.map((propeller) => {
     const item = named(propeller);
@@ -243,7 +264,7 @@ function pieceScene(scene: SceneMessage, piece: Piece): TabScene {
     drivers,
     names,
     signals,
-    axes: PIECE_AXES,
+    axes: axesOfTab(piece.use),
   };
 }
 

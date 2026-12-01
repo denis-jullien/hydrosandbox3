@@ -193,13 +193,19 @@ test("a fault of the text goes to the craft tab when its file is not of the acti
 });
 
 test("a text with an error and no piece keeps the tab with one line in its tree; a text with no error and no piece closes it and the foot line says it one time", () => {
-  const { tabs, send } = mounted();
+  const { session, tabs, send } = mounted();
+  session.receive(sceneMessage, {});
   tabs.open("aft");
   flushSync();
+  const viewLine = "The view of a piece needs a craft that builds.";
   expect(tree()).toContain("PIECE aft");
+  expect(document.body.textContent).not.toContain(viewLine);
   send({ ...craft, generation: 93, errors: [errorIn("cat.yaml")], pieces: [] });
   expect(tabs.active.use).toBe("aft");
   expect(tree()).toContain("The piece 'aft' is not in the craft now.");
+  // the scene is there, the piece is not: the view of the tab says that it needs a craft
+  expect(session.scene).not.toBe(null);
+  expect(document.body.textContent).toContain(viewLine);
   expect(tree()).not.toContain("PIECE aft");
   // its text card has no file: no file of the top shows in a piece tab
   tabs.active.text.goToSelected();

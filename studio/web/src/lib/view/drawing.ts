@@ -58,7 +58,12 @@ import { nearest, type Hit, type PickMode } from "./pick.ts";
 import { applyShown, outlinedOf, shownOf, type Shows } from "./show.ts";
 import type { Stage } from "./stage.ts";
 import { cssValue, partColours } from "./start.ts";
-import { BODY_AXES, placeArrays, type TabScene } from "./tab_scene.ts";
+import {
+  axesOfTab,
+  placeArrays,
+  referencesOfTab,
+  type TabScene,
+} from "./tab_scene.ts";
 
 export class Drawing {
   readonly craft: CraftView;
@@ -154,26 +159,29 @@ export class Drawing {
     stage.watchView(onview);
   }
 
-  /** Make the view equal to the session, the scene of the active tab (`scene`: tab_scene.ts,
-   *  null with none), the layers and the selection; one frame for each change. `shows`: what
-   *  a selected group shows (show.ts). The result names the parts and references that went or
-   *  were made again. */
+  /** Make the view equal to the session, the active tab (`tab`: its `use`, null for the craft
+   *  tab, and its scene, tab_scene.ts, null with none), the layers and the selection; one frame
+   *  for each change. `shows`: what a selected group shows (show.ts). The result names the
+   *  parts and references that went or were made again. */
   update(
     session: Session,
-    scene: TabScene | null,
+    tab: { use: string | null; scene: TabScene | null },
     layers: Layers,
     selected: readonly string[],
     shows: Shows = {},
   ): Removed {
     const { stage, craft, marks, mass } = this;
+    const { use, scene } = tab;
+    const references = referencesOfTab(use, scene, session.references);
     let changed = placeArrays(this.arrays, scene);
-    changed = craft.sync(scene, session.parts, session.references) || changed;
+    changed = craft.sync(scene, session.parts, references) || changed;
     changed = marks.sync(scene) || changed;
-    changed = mass.sync(scene, this.craftSize(session)) || changed;
+    changed = mass.sync(scene, this.marksSize(session)) || changed;
     // made again before the layers apply: the layer owns the visible flag of its group
     const size = gridSize(craft.parts, scene, this.arrays.matrix);
     changed = this.grid.sync(size) || changed;
-    this.cube.setAxes(scene?.axes ?? BODY_AXES);
+    // the words of the axes come from the tab: a piece tab with no scene has them too
+    this.cube.setAxes(axesOfTab(use));
     changed =
       applyShown(
         craft,
@@ -305,6 +313,37 @@ export class Drawing {
     return { x: rect.left + at.x, y: rect.top + at.y };
   }
 
+  /** The rectangle in CSS pixels of the window of the eight corners of the box of a shown part
+   *  (a test hook), or null. */
+  screenBoxOf(thing: string): Rect | null {
+    const part = this.craft.parts.get(thing);
+    if (part === undefined || !part.loft.visible) return null;
+    const s = this.stage;
+    s.scene.updateMatrixWorld();
+    const box = boxOfThings([thing], this.craft, null, s.root);
+    const rect = this.canvas.getBoundingClientRect();
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const x of [box.min.x, box.max.x])
+      for (const y of [box.min.y, box.max.y])
+        for (const z of [box.min.z, box.max.z]) {
+          const at = project([x, y, z], s.view, s.size);
+          xs.push(rect.left + at.x);
+          ys.push(rect.top + at.y);
+        }
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+
+  /** The place in CSS pixels of the window of the mark of the thing `key` (a test hook), or
+   *  null when it has none. */
+  markOf(key: string): { x: number; y: number } | null {
+    const anchor = this.mass.anchorOf(key);
+    if (anchor === null) return null;
+    const s = this.stage;
+    return s.toScreen(s.root.worldToLocal(anchor.point.clone()));
+  }
+
   /** An act of the person (the camera, a selection, the text): the first view ends, when it
    *  started (first_view.ts). */
   person(): void {
@@ -369,7 +408,7 @@ export class Drawing {
 
   /** The size of the whole craft for the mass marks (mass_marks.ts, `craftSize`), made again
    *  only for a new scene or new part data. */
-  private craftSize(session: Session): number {
+  private marksSize(session: Session): number {
     const { scene, parts } = session;
     const data = (scene?.parts ?? []).map((part) => parts.get(part.name));
     const kept = this.sized;

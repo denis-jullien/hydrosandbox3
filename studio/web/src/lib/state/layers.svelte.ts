@@ -91,8 +91,9 @@ export class Layers {
   }
 
   /** Follow the references of the session: a new reference is on or off as the constructor
-   *  says, a new group takes the visibility of the message; a known one keeps the choice of the person; a reference
-   *  that goes is forgotten. A reference with an error has no group. */
+   *  says (`referenceVisible`), a new group takes the visibility of the message; a known one
+   *  keeps the choice of the person; a reference that goes is forgotten. A reference with an
+   *  error has no group. */
   takeReferences(references: ReadonlyMap<string, ReferenceData>): void {
     for (const name of Object.keys(this.references)) {
       if (!references.has(name)) delete this.references[name];
@@ -103,10 +104,7 @@ export class Layers {
       for (const group of "groups" in message ? message.groups : []) {
         groups[group.name] = known?.groups[group.name] ?? group.visible;
       }
-      this.references[name] = {
-        visible: known?.visible ?? this.referencesOn,
-        groups,
-      };
+      this.references[name] = { visible: this.referenceVisible(name), groups };
     }
   }
 
@@ -115,8 +113,10 @@ export class Layers {
     return Object.keys(this.references);
   }
 
+  /** The switch of the reference `name`: the choice of the person, else the switch of a new
+   *  reference of this tab (the one place of that default). */
   referenceVisible(name: string): boolean {
-    return this.references[name]?.visible ?? true;
+    return this.references[name]?.visible ?? this.referencesOn;
   }
 
   /** The switch of the group itself (the switch of its reference is apart). */

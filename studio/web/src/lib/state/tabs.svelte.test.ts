@@ -388,6 +388,9 @@ test("a reference is on at the start in the craft tab and off at the start in a 
   const tabs = new Tabs();
   const craft = tabs.active;
   const piece = tabs.open("aft");
+  // before the tab takes the references: the same default (one place, Layers)
+  expect(craft.layers.referenceVisible("planform")).toBe(true);
+  expect(piece.layers.referenceVisible("planform")).toBe(false);
   for (const tab of [craft, piece]) tab.layers.takeReferences(references);
   expect(craft.layers.referenceVisible("planform")).toBe(true);
   expect(piece.layers.referenceVisible("planform")).toBe(false);

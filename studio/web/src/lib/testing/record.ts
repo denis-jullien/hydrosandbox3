@@ -4,7 +4,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ServerMessage } from "#lib/link/protocol.ts";
+import type {
+  CraftMessage,
+  SceneMessage,
+  ServerMessage,
+} from "#lib/link/protocol.ts";
 
 const FOLDER = dirname(fileURLToPath(import.meta.url));
 
@@ -29,4 +33,15 @@ export function recorded(name: "cat" | "cat_mass" = "cat"): Recorded[] {
     }
     return { message, frames };
   });
+}
+
+/** The scene message and the last craft message of the record `name`. */
+export function recordedScene(name: "cat" | "cat_mass" = "cat"): {
+  scene: SceneMessage;
+  craft: CraftMessage;
+} {
+  const messages = recorded(name).map((r) => r.message);
+  const scene = messages.find((m): m is SceneMessage => m.type === "scene")!;
+  const craft = messages.filter((m): m is CraftMessage => m.type === "craft");
+  return { scene, craft: craft[craft.length - 1] };
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { CraftMessage, SceneMessage } from "#lib/link/protocol.ts";
 import { recordedCraft } from "#lib/testing/crafts.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recorded, recordedScene } from "#lib/testing/record.ts";
 import { craftScene, sceneOfTab } from "#lib/view/tab_scene.ts";
 import { pieceCraft } from "./tabs.ts";
 import {
@@ -411,12 +411,8 @@ test("what a servo drives, as links: the frame of its joint, or the foil of its 
 });
 
 test("the mass on the frame of a part, as links to the rows of the mass items; none on a part of a frame with no point mass, none with no scene", () => {
-  const massRecord = recorded("cat_mass");
-  const massCraft = massRecord.filter((r) => r.message.type === "craft").at(-1)!
-    .message as CraftMessage;
-  const massScene = craftScene(
-    massRecord.find((r) => r.message.type === "scene")!.message as SceneMessage,
-  );
+  const { craft: massCraft, scene: message } = recordedScene("cat_mass");
+  const massScene = craftScene(message);
   const link = {
     id: "mass/rudder_mass_port",
     name: "rudder_mass_port",
@@ -445,11 +441,7 @@ test("the owner of a place inside a thing: the kind of the row of the place and 
 });
 
 test("a piece tab (aft of cat_mass): the pivot of a frame in the axes of the piece with its written parent and signal; what a servo drives and the mass on the frame of a part, as links to the rows of the piece", () => {
-  const massRecord = recorded("cat_mass");
-  const massCraft = massRecord.filter((r) => r.message.type === "craft").at(-1)!
-    .message as CraftMessage;
-  const message = massRecord.find((r) => r.message.type === "scene")!
-    .message as SceneMessage;
+  const { craft: massCraft, scene: message } = recordedScene("cat_mass");
   const tab = sceneOfTab(message, massCraft, "aft")!;
   const aft = pieceCraft(
     massCraft,

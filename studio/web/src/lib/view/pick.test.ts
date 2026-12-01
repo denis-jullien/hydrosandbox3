@@ -28,12 +28,12 @@ import { CG_DISC_PX, MassMarks } from "./mass_marks.ts";
 import { referenceObjects, type ReferenceMeshes } from "./references.ts";
 import { shownOf } from "./show.ts";
 import { craftScene } from "./tab_scene.ts";
-
-/** No name on the screen of the tab: the names of the keys. */
-const NONE: ReadonlyMap<string, string> = new Map();
 import { drawn, tabOf } from "#lib/testing/drawn.ts";
 import { Pointed } from "#lib/state/pointed.svelte.ts";
 import { Selection } from "#lib/state/selection.svelte.ts";
+
+/** No name on the screen of the tab: the names of the keys. */
+const NONE: ReadonlyMap<string, string> = new Map();
 
 /** A unit square (two triangles) at body height `z`, from (0, 0) to (1, 1) in x and y. */
 function square(z: number): number[] {

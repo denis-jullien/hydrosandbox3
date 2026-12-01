@@ -237,7 +237,10 @@ export function toolsOf(
   if (craft === null) return [];
   const { things } = selection;
   // the tools act on all selected things: one thing is named, more are "the selection"
-  const name = things.length === 1 ? displayName(things[0]) : null;
+  // the name on the screen: the written name of a thing of a piece (`scene.names`)
+  const nameOf = (thing: string) =>
+    scene?.names.get(thing) ?? displayName(thing);
+  const name = things.length === 1 ? nameOf(things[0]) : null;
   const tools: ToolSpec[] = [];
   if (things.length > 0) {
     const key = keyOf("toggle_text");
@@ -308,7 +311,7 @@ export function toolsOf(
         icon,
         group: "Display",
         pressed: layers.visibleOf(layer, part.name),
-        title: `${words} of ${part.name}`,
+        title: `${words} of ${nameOf(part.name)}`,
       });
     }
     // one click on a switch gives the part a value of its own for good: this is the way back

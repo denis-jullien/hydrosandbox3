@@ -494,6 +494,36 @@ const studioOf = (page: Page) =>
     };
   });
 const cubeArea = (page: Page) => page.locator("[data-cube-area]");
+type Box = { x: number; y: number; w: number; h: number };
+/** The screen box of a drawn part (`__studio.screenBox`), or null. */
+const screenBoxOf = (page: Page, thing: string): Promise<Box | null> =>
+  page.evaluate((t) => (window as any).__studio.screenBox(t), thing);
+/** The screen place of the mark of a thing (`__studio.markAt`), or null. */
+const markAt = (page: Page, key: string): Promise<Point | null> =>
+  page.evaluate((k) => (window as any).__studio.markAt(k), key);
+/** The box that holds the two boxes. */
+const span = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+  };
+};
+/** `box` made larger by `px` on each side. */
+const grown = (box: Box, px: number): Box => ({
+  x: box.x - px,
+  y: box.y - px,
+  w: box.w + 2 * px,
+  h: box.h + 2 * px,
+});
+/** The place of `p` in `box`, as fractions of its width and height. */
+const within = (p: Point, box: Box) => ({
+  u: (p.x - box.x) / box.w,
+  v: (p.y - box.y) / box.h,
+});
 /** True when `p` is in the rectangle `r`. */
 const inside = (p: Point, r: { x: number; y: number; w: number; h: number }) =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -505,6 +535,15 @@ test("the view of the tab aft draws the copy as written alone, in the axes of th
   // the craft tab: the grid of the craft (its size 1.735 m, from the radar at x = 0.9 m to the
   // rudder masses); the box of a pick on the reference
   const craft = await studioOf(page);
+  // the first view of the craft: the screen boxes of the rudder and the elevator of the copy as
+  // written, and the place of the ball of its point mass (the measures of the first fit of the
+  // piece and of the place of the ball on the rudder, below)
+  const craftRudder = (await screenBoxOf(page, "rudder_stbd"))!;
+  const craftPiece = span(
+    craftRudder,
+    (await screenBoxOf(page, "elevator_stbd"))!,
+  );
+  const craftBall = (await markAt(page, "rudder_mass_stbd"))!;
   expect(craft.grid.step_m).toBe(0.1);
   await expect(foot(page)).toContainText("grid 0.1 m");
   await expect(cubeArea(page)).toHaveAttribute(
@@ -533,9 +572,42 @@ test("the view of the tab aft draws the copy as written alone, in the axes of th
   await expect
     .poll(async () => (await studioOf(page)).marks)
     .toEqual(["piece.aft.rudder_mass"]);
-  // the three axis lines start at the origin of the piece
+  // the first fit of the tab (no wheel, no orbit): the piece fills the free area. With the
+  // camera of the craft the piece keeps the size that it has in the craft view
+  const aftRudder = (await screenBoxOf(page, "piece.aft.rudder"))!;
+  const aftPiece = span(
+    aftRudder,
+    (await screenBoxOf(page, "piece.aft.elevator"))!,
+  );
+  const aftBall = (await markAt(page, "piece.aft.rudder_mass"))!;
+  // Measured at 1280 x 800 (fix1/e2e-probe.log): the height of the piece on the screen is
+  // 173 px in the craft view and 519 px after the first fit of the tab (2.99 times; 0.81 of
+  // the height of the free area, 640 px). With the camera of the craft it stays near 1 time
+  // and 0.27 of the free area. Bounds: more than 2 times, and more than 0.6 of the free area.
+  expect(aftPiece.h).toBeGreaterThan(2 * craftPiece.h);
+  expect(aftPiece.h).toBeGreaterThan(0.6 * aft.free.h);
+  expect(inside({ x: aftPiece.x, y: aftPiece.y }, aft.free)).toBe(true);
+  expect(
+    inside(
+      { x: aftPiece.x + aftPiece.w, y: aftPiece.y + aftPiece.h },
+      aft.free,
+    ),
+  ).toBe(true);
+  // P20 on the page: the ball of rudder_mass is on the rudder, at the place relative to the
+  // rudder that it has in the craft view. Measured: (0.31, 0.46) of the screen box of the
+  // rudder in the craft view, (0.19, 0.49) in the tab. The nearer camera of the tab gives the
+  // 3-D box another shape on the screen: the tolerance is 0.15 of the box. A ball moved a
+  // second time (by the offset, 0.85 m) is far out of the box.
+  expect(inside(aftBall, aftRudder)).toBe(true);
+  const inCraft = within(craftBall, craftRudder);
+  const inTab = within(aftBall, aftRudder);
+  expect(Math.abs(inTab.u - inCraft.u)).toBeLessThan(0.15);
+  expect(Math.abs(inTab.v - inCraft.v)).toBeLessThan(0.15);
+  // the three axis lines start at the origin of the piece; the origin is on the top of the
+  // rudder (its box in the axes of the piece starts at z = 0, round x = 0, y = 0)
   expect(Math.abs(aft.axisStart.x - aft.origin.x)).toBeLessThan(0.5);
   expect(Math.abs(aft.axisStart.y - aft.origin.y)).toBeLessThan(0.5);
+  expect(inside(aft.axisStart, grown(aftRudder, 2))).toBe(true);
   // the grid of the piece: its size is the size of the piece (0.351 m), its step 0.02 m
   expect(aft.grid.size_m).toBeCloseTo(0.3511, 3);
   expect(aft.grid.step_m).toBe(0.02);
@@ -555,9 +627,15 @@ test("the view of the tab aft draws the copy as written alone, in the axes of th
   expect(inside(rudder, aft.free)).toBe(true);
   expect(inside(elevator, aft.free)).toBe(true);
   expect(await projectOf(page, "front_foil")).toBe(null);
-  // the hover gives the written name; a click selects the thing of the piece
+  // the hover gives the written name and draws no frame; a click selects the thing of the piece
+  await page.waitForTimeout(1500);
+  const before = await framesOf(page);
   await page.mouse.move(rudder.x, rudder.y);
   await expect(page.locator("[data-hover]")).toHaveText("rudder");
+  await page.mouse.move(elevator.x, elevator.y);
+  await expect(page.locator("[data-hover]")).toHaveText("elevator");
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(before);
   await page.mouse.click(rudder.x, rudder.y);
   expect(await selectionOf(page)).toEqual({
     things: ["piece.aft.rudder"],
@@ -612,5 +690,14 @@ test("a craft that does not build (mistake_key): a piece tab has its tree from t
   await expect(page.getByText(PIECE_VIEW_WORDS)).toBeVisible();
   expect(await page.evaluate(() => (window as any).__studio.drawnParts)).toBe(
     0,
+  );
+  // the axes are those of the tab, also with no scene: never the words body axes
+  await expect(cubeArea(page)).toHaveAttribute(
+    "title",
+    "Axes of the piece: x forward, y starboard, z down, from the origin of the piece",
+  );
+  await expect(page.locator("[data-body-axes] svg")).toHaveAttribute(
+    "aria-label",
+    /^Axes of the piece: /,
   );
 });

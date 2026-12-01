@@ -15,7 +15,7 @@ import {
 import { Session, type ReferenceData } from "#lib/link/session.svelte.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { minipocScene, recordedCraft } from "#lib/testing/crafts.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recorded, recordedScene } from "#lib/testing/record.ts";
 import {
   actionsOf,
   CRAFT_TOOLS,
@@ -586,11 +586,7 @@ test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or 
   // craft after Show text, no Isolate, no Open in tab; Fit and the layer switches of the part,
   // keyed by the id of the thing of the piece
   const inPiece = { inPiece: true, open: "aft" };
-  const mass = recorded("cat_mass");
-  const massCraft = mass.filter((r) => r.message.type === "craft").at(-1)!
-    .message as CraftMessage;
-  const massScene = mass.find((r) => r.message.type === "scene")!
-    .message as SceneMessage;
+  const { craft: massCraft, scene: massScene } = recordedScene("cat_mass");
   const tab = sceneOfTab(massScene, massCraft, "aft")!;
   const aft = pieceCraft(
     massCraft,
@@ -617,6 +613,12 @@ test("the tools of a tab: Open in tab after Fit in the craft tab for a thing or 
     "Display: lattice [false]",
     "Display: outlines [true]",
   ]);
+  // the titles give the written name, not the id of the thing of the piece
+  expect(tools.find((t) => t.id === "fit")!.title).toBe(
+    "Fit: show all of rudder",
+  );
+  expect(tools.find((t) => t.id === "loft")!.title).toBe("Loft of rudder");
+  for (const each of tools) expect(each.title ?? "").not.toContain("piece.");
   const run = actionsOf({
     layers,
     things: () => ["piece.aft.rudder"],

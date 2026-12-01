@@ -131,10 +131,10 @@ export function partFacts(
   part: ScenePart,
   scene: Pick<TabScene, "signals">,
 ): Fact[] {
-  const facts = [
-    { name: "kind", text: part.kind, full: part.kind },
-    { name: "frame", text: part.frame, full: part.frame },
-  ];
+  const facts = [{ name: "kind", text: part.kind, full: part.kind }];
+  // a part of a piece with no written frame has an empty frame: no row (tab_scene.ts)
+  if (part.frame !== "")
+    facts.push({ name: "frame", text: part.frame, full: part.frame });
   for (const flap of part.flaps) {
     const signal = scene.signals.get(flap.signal);
     if (signal === undefined) continue;

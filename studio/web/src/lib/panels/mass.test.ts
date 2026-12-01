@@ -5,7 +5,7 @@ import {
   type SceneMessage,
 } from "#lib/link/protocol.ts";
 import { minipocScene, recordedCraft } from "#lib/testing/crafts.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recorded, recordedScene } from "#lib/testing/record.ts";
 import { craftScene, sceneOfTab } from "#lib/view/tab_scene.ts";
 import {
   inertiaScale,
@@ -22,11 +22,7 @@ import {
   thingTotals,
 } from "./mass.ts";
 
-const record = recorded("cat_mass");
-const craft = record.filter((r) => r.message.type === "craft").at(-1)!
-  .message as CraftMessage;
-const message = record.find((r) => r.message.type === "scene")!
-  .message as SceneMessage;
+const { craft, scene: message } = recordedScene("cat_mass");
 const scene = craftScene(message);
 
 test("the ledger of cat_mass: the body, then the two rudder masses, then the total of the message", () => {

@@ -33,7 +33,7 @@
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { gridText } from "#lib/view/grid.ts";
   import { shownOf, type Shows } from "#lib/view/show.ts";
-  import { BODY_AXES, sceneOfTab } from "#lib/view/tab_scene.ts";
+  import { axesOfTab, sceneOfTab } from "#lib/view/tab_scene.ts";
   import type { Frame } from "#lib/view/stage.ts";
   import { startStage } from "#lib/view/start.ts";
 
@@ -58,6 +58,10 @@
     toScreen(point: [number, number, number]): { x: number; y: number };
     /** The place in CSS pixels of the centre of the box of a shown part, or null. */
     project(thing: string): { x: number; y: number } | null;
+    /** The rectangle in CSS pixels of the box of a shown part, or null. */
+    screenBox(thing: string): Rect | null;
+    /** The place in CSS pixels of the mark of a thing (a ball, a puck), or null. */
+    markAt(key: string): { x: number; y: number } | null;
     /** The time of the build of the search tree of each reference, ms (a measure). */
     readonly treeMs: Record<string, number>;
     /** A test hook: fit all in `free` as if panels covered the rest of the window. */
@@ -155,7 +159,7 @@
             if (popoverOpen) return;
             const { layers, selection } = tabs.active;
             const hit = d.pick(x, y, scene, layers, selection.things, shows);
-            pointed.click(hit, selection, (scene?.axes ?? BODY_AXES).words);
+            pointed.click(hit, selection, axesOfTab(tabs.active.use).words);
           },
           hover: (x, y) => {
             const { layers, selection } = tabs.active;
@@ -207,6 +211,8 @@
           },
           toScreen: (point) => s.toScreen(new Vector3(...point)),
           project: (thing) => d.screenOf(thing),
+          screenBox: (thing) => d.screenBoxOf(thing),
+          markAt: (key) => d.markOf(key),
           get treeMs() {
             return Object.fromEntries(d.craft.treeMs);
           },
@@ -343,8 +349,6 @@
     });
   });
 
-  // The view follows the session, the layers and the selection.
-  // Mesh or a gate is selected: the lattice of each part shows; Mass: each mark of the mass.
   /** The scene of the active tab (view/tab_scene.ts): the one place that decides it. The view,
    *  the pick, the labels, the foot line and the cards read it at the time of use. */
   const scene = $derived(
@@ -352,6 +356,7 @@
   );
   /** No name on the screen: a tab with no scene. */
   const NO_NAMES: ReadonlyMap<string, string> = new Map();
+  // Mesh or a gate is selected: the lattice of each part shows; Mass: each mark of the mass.
   const shows = $derived<Shows>({
     mesh: meshShown(tabs.active.selection),
     mass: massShown(tabs.active.selection),
@@ -366,11 +371,12 @@
       ? gridText(gridStep)
       : null,
   );
+  // The view follows the session, the active tab with its scene, the layers and the selection.
   $effect(() => {
-    const { layers, selection } = tabs.active;
+    const { layers, selection, use } = tabs.active;
     const removed = drawing?.update(
       session,
-      scene,
+      { use, scene },
       layers,
       selection.things,
       shows,
