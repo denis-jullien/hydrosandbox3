@@ -927,7 +927,10 @@ What waits (P28):
 - M12: one test of Task 4 cannot fail; no test of the place of a hinge line in a piece tab.
 
 The focused runs of the fix wave are in `final-fix-report.md` (the folder of the run of the
-plan); the page unit tests are 559 now (53 files).
+plan); the page unit tests are 559 now (53 files). The counts to expect in the whole tiers:
+end-to-end steps 145 on recorded messages (144 + 1) and 3 on a real server, server tests 126
+(124 + 2). The core default tier has one test more than item 2 gives (M4); by P25 it does not
+run again.
 
 Whole tiers after the fix wave: (the controller fills this in)
 7. The two other questions of Task 7 for him (`task-7-report.md`, item 12): the close sign of a
