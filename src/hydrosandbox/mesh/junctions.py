@@ -42,8 +42,8 @@ from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, hard_points, rings_
 JUNCTION_FRACTION = 0.05
 """Two station lines touch when they are not farther apart than this fraction of the chord of the
 inner station. It is also the limit of a junction end (`junction_ends`): an end station is a
-junction end when one point of its line is not farther than this fraction of the chord of the
-end section from the mean surface of another part (one point of the line is enough). And it is
+junction end when one point of its line is not farther than this fraction of the chord at
+that end from the mean surface of another part (one point of the line is enough). And it is
 the limit of the gate `junction_clearance` (`hydrosandbox.mesh.gates` imports it): the smallest
 distance from a collocation point to a ring edge or to a collocation point of another part, as a
 fraction of the ring chord. A first setting of a mesh guard, not physics, with no source in the
@@ -71,7 +71,7 @@ plan, design 19.24). Round-off only, no source."""
 @dataclass(frozen=True)
 class Junction:
     """The record of one junction (design 19.23, rules E and F). `part` is the part A with the
-    junction end, `end` is 0 (its first section) or 1 (its last section), `other` is the part B
+    junction end, `end` is 0 (its first station) or 1 (its last station), `other` is the part B
     that the end is on, `line` is the span node index of the node line of B that the end is on,
     `moved_m` is the largest move of a node of the end by the foot snap, and `lean_rad` is the
     largest angle, over the nodes of the end row, between the line from the node at the nearest

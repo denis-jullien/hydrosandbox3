@@ -80,10 +80,11 @@ SAME_ETA = 1e-9
 """Two hard points nearer than this in `eta` are one hard point."""
 
 KINK_RAD = math.radians(30.0)
-"""An inner section where the leading-edge line turns by more than this angle is a kink: a hard
-point of the strip layout (design 19.13, item 1). A first setting of a mesh guard, not physics,
-with no source in the corpus. The largest turn of a smooth line on the saved craft is 20.6
-degrees; the root of a wing with 45 degrees of sweep turns by 90 degrees."""
+"""A corner of the shape where the leading-edge line turns by more than this angle
+(`Corner.turn_rad`) is a kink: a hard point of the strip layout (design 19.13, item 1). A first
+setting of a mesh guard, not physics, with no source in the corpus. The largest turn of a smooth
+line on the saved craft is 20.6 degrees; the root of a wing with 45 degrees of sweep turns by 90
+degrees."""
 
 MIN_WIDTH_FRACTION = 0.1
 """The least ring width over the mean ring chord: the limit of the gate `ring_min_width` and of
