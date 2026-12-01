@@ -44,6 +44,11 @@ class Corner:
     - `lateral_cos`: the cosine of the angle between the two lateral directions, clipped to
       [-1, 1].
 
+    A kind can give a corner whose turn is only round-off. The typed shape gives one at each
+    inner section that is not exactly straight: a turn of about 1e-8 rad, a mitre that is not
+    exactly 1, or two lateral directions that differ in one bit. A reader applies its own limit
+    (for example `KINK_RAD` of the lattice).
+
     A corner is a computed value: it compares and hashes by identity.
     """
 
@@ -64,7 +69,15 @@ class Station:
     - `chord_m`: the chord.
     - `twist_rad`: the twist.
     - `lateral` (3,): the unit lateral direction `m`, the normal of the section plane.
-    - `chord` (3,): the unit chord direction before the mitre (`StationFrames.c`).
+    - `chord` (3,): the unit chord direction before the mitre (`StationFrames.c`). At a bend
+      with a twist it is not on the surface: `le_m + f * chord_m * chord` is a point of the
+      surface only where the station has no mitre and no shear (an end, or a station with no
+      bend). For a point of the surface use `Shape.chord_line` or `Shape.mean_surface`.
+
+    Between two sections of a typed shape the station is a blend (ruling S3): the linear blend
+    of the leading edge, the chord and the twist, with the lateral direction of the segment. At a
+    section the lateral direction is the mitre direction `m` of the section, so it jumps there
+    on a bent part.
 
     A station is a computed value: it compares and hashes by identity.
     """
@@ -89,7 +102,9 @@ class Shape(ABC):
     - `stations`: the `eta` of the own stations of the shape, in increasing order, 0.0 first and
       1.0 last. A reader that asks at an own station gets the exact value there. Read-only.
     - `corners`: each place where the part bends or where the leading-edge line turns, with the
-      turn angle, the two lateral directions and the mitre scale.
+      turn angle, the two lateral directions and the mitre scale. A kind can give a corner whose
+      turn is only round-off (the typed shape gives one at each inner section that is not
+      exactly straight). A reader applies its own limit.
     - `airfoils`: `(eta, airfoil)` at each place where the shape gives an airfoil, with `eta`
       increasing. The drag tables read it.
     - `mean_surface(eta, x_over_c)`: the points of the mean surface `(e, x, 3)` and the upper
@@ -99,7 +114,9 @@ class Shape(ABC):
     - `chord_line(eta, fraction)`: the point at `fraction` of the chord on the chord line at each
       `eta` `(e, 3)`: the surface at `y = 0`.
     - `station(eta)`: the frame at `eta`: leading edge, chord, twist, lateral direction and
-      chord direction.
+      chord direction before the mitre. The chord direction is not on the surface at a bend with
+      a twist: for a point of the surface use `chord_line` or `mean_surface`. Between two
+      sections of a typed shape the station is a blend (`Station`).
     - `airfoil(eta)`: the airfoil at `eta`. A kind can refuse a place where it has no one
       airfoil.
 
@@ -161,7 +178,8 @@ class Shape(ABC):
 
     @abstractmethod
     def station(self, eta: float) -> Station:
-        """The frame at `eta`."""
+        """The frame at `eta`. `Station.chord` is the chord direction before the mitre: use
+        `chord_line` for a point of the surface."""
 
     @abstractmethod
     def airfoil(self, eta: float) -> Airfoil:

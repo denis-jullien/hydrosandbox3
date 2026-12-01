@@ -51,7 +51,8 @@ shear taken out), so the loft gives the cut back at every station, whatever the 
 above is about a part made from nominal airfoils: a part that a person writes, or a part that a
 script makes from nominal sections (the MiniPOC from its `.foil` files, which has no bend).
 
-The design records the rule in its section 18 ("Sections and bends").
+The simulator design (`docs/superpowers/specs/2026-11-19-simulator-design.md`) records the
+rule in its section 18 ("Sections and bends").
 """
 
 from __future__ import annotations

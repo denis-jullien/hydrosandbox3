@@ -4,7 +4,8 @@
 the time step to the chordwise panel: Δt = c / (N·U). So N = c / (U·Δt), rounded and kept in
 2 to 12, with c the mean chord of the part.
 
-The mean chord is the mean chord of the shape of the part (`Shape.mean_chord_m`).
+The mean chord is the mean chord of the shape of the part (`Shape.mean_chord_m`). The span
+length of a part is the length of the leading-edge line of its shape (`Shape.length_m`).
 """
 
 from __future__ import annotations
@@ -83,12 +84,13 @@ class PartPlan:
       widths inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
       `walree1999` §2.5; 0 gives no inset. The source changes the free tip width to put the
       trailing vortex lines of two foils in line; only 0.25 has a source as a value.
-    - `least_strips`: 1 or more. It sets the strip limit `span length / least_strips`: no
-      strip is wider than this (with the limit of `max_ring_aspect`). The count rule is
-      `L / (n + t * tip_inset) <= limit` for a segment of length `L` with `t` free tips, so with
-      a `tip_inset` of 0.5 or more a part can get one strip less than `least_strips`; the default
-      inset gives the count. The default `LEAST_STRIPS` (16) is from `walree1999` §3.2; 1 gives
-      the count of `max_ring_aspect` only. Design 19.13, item 3.
+    - `least_strips`: 1 or more. It sets the strip limit `Shape.length_m / least_strips` (the
+      span length over `least_strips`): no strip is wider than this (with the limit of
+      `max_ring_aspect`). The count rule is `L / (n + t * tip_inset) <= limit` for a segment of
+      length `L` with `t` free tips, so with a `tip_inset` of 0.5 or more a part can get one
+      strip less than `least_strips`; the default inset gives the count. The default
+      `LEAST_STRIPS` (16) is from `walree1999` §3.2; 1 gives the count of `max_ring_aspect`
+      only. Design 19.13, item 3.
     """
 
     chordwise: int
