@@ -602,7 +602,8 @@ The server (`studio/server/hydrosandbox_studio/`), protocol 2:
   sensors 2, servos 6, 8 gate names under Mesh.
 - Each row of `checks` has `mark` (`craft.marked`, from `MARK_OF_STATE` of `craft.py`). Each
   `reference` message has `marks` for its row and for `References`. Each error has `group`,
-  not `step`. A thing row with a fault has the message of its first failed check in its
+  not `step` (the piece tabs, P25, deleted `group`: a group node in error has `error`, the
+  index of its first error). A thing row with a fault has the message of its first failed check in its
   `note`, and a group with an error of the text the message of its first error; a gate row
   has its count of good parts, and a group whose fault comes from its rows has no message of
   its own. `Mesh` always has a note of its own (what it shows, why it is missing, or the

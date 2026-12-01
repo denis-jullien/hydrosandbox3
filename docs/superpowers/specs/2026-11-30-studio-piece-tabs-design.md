@@ -854,7 +854,8 @@ first.
   tabs one tab is hidden that was in sight before the look task (a fade shows it; the `+` list and
   the arrow keys reach it). Denis decides.
 - P25: the fix of I1 of the final review: each group node in error carries the index of its
-  first error in `errors`; the page reads it; the protocol stays 4; the records are made again.
+  first error in `errors`; the page reads it; the `group` field of an error, which no code
+  reads after the fix, is deleted; the protocol stays 4; the records are made again.
   Cost: page and server code changed after the whole tiers of Task 8, so the server tier and the
   page end-to-end tier run one more time; the core tier does not run again (no change in
   `src/`).
@@ -905,9 +906,11 @@ What the fix wave fixed (each with a test written first; P25 to P28):
   of another file. Now each group node in error carries the index of its first error in
   `errors` (in the craft tree and in each piece tree; an error under `use.<use>` goes to the
   `Placement` of that piece). The page reads that index (`text/faults.ts`); the lookup by
-  `group` and its fallback are gone. The protocol stays 4. The records were made again: the
-  JSON of `cat`, `cat_mass` (both files), `minipoc` and `mistake_key` changed (the field
-  `error` only); no `.bin` frame changed.
+  `group` and its fallback are gone. Then no code read the `group` field of an error, so it
+  is deleted (`CraftError` has no `group`; the server keeps its own rule to mark the group
+  nodes). The protocol stays 4. The records were made again: the JSON of `cat`, `cat_mass`
+  (both files), `minipoc` and `mistake_key` changed (the field `error` of the nodes; in
+  `mistake_key` also no `group` on its error); no `.bin` frame changed.
 - M1: the words of the gate of P16 (P26). M2: `Tabs.remember` gives no result (P27).
 - M3: three false comments. M4: a test holds the stop of the load of P15 (a piece with only
   values, `at_m: [0, 1/0, 0]`: a `Formula` error at `use.only.at_m.1`); no change in `src/`.
