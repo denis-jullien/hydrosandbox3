@@ -38,6 +38,8 @@
 - **S5.** `breaks` and `elements` (design 6.1, 6.4) are not in the interface of stage 1: their first readers come in stage 2 (design section 11).
 - **S6.** The design says that the plan of stage 1 measures the time to make each id and each stored result again. With S1 no id changes in stage 1; the measure moves to stage 2.
 - **S7.** A geometry error (two sections with one leading edge, a segment along x, a bend above the limit) is raised by the first call that needs the value, as today, with the type, the text and the site of today. Making the part and reading `part.shape` raise none of them.
+- **S8 (after the review of Task 2).** `Corner` has the field `lateral_cos`: `gates.normals` needs the cosine of the two lateral directions, and a sum made again for one row is not allowed (Global Constraints).
+- **S9 (after the review of Task 2).** `corners` needs the frames; `lattice._kinks` of today does not. So `hard_points` of a part that the station rule refuses raises that refusal (today it gives the points, and the refusal comes at the next call). `hs.mesh` does not change. Cost if wrong: the order of two errors on a part with two faults.
 
 ## The interface (binding names; Tasks 2 to 4 use them)
 
@@ -50,6 +52,7 @@ class Corner:
     turn_rad: float                # the turn of the 3-D line through the leading edges
     lateral: NDArray[np.float64]   # (2, 3): the unit lateral direction before and after
     mitre: float                   # sigma of the station rule at the corner
+    lateral_cos: float             # the cosine of the two lateral directions, clipped to [-1, 1]
 
 @dataclass(frozen=True, eq=False)
 class Station:
@@ -93,7 +96,7 @@ The typed kind, what each call is today:
 | `length_m` | `float(np.sum(segment_lengths_m(part)))` |
 | `mean_chord_m` | `mean_chord_m(part)` |
 | `stations` | `station_eta(part)` |
-| `corners` | one record for each inner section k where `turn_rad != 0.0`, or `mitre != 1.0`, or the two lateral directions differ in one bit. `turn_rad` is the value `np.arccos(cosines)[k - 1]` of `lattice._kinks`; `lateral` is `frames.lateral[k - 1 : k + 1]`; `mitre` is `frames.sigma[k]`; `where` is `f"section {k}"` |
+| `corners` | one record for each inner section k where `turn_rad != 0.0`, or `mitre != 1.0`, or the two lateral directions differ in one bit. `turn_rad` is the value `np.arccos(cosines)[k - 1]` of `lattice._kinks`; `lateral` is `frames.lateral[k - 1 : k + 1]`; `mitre` is `frames.sigma[k]`; `lateral_cos` is the value `cosines[k - 1]` of `gates.normals` (`np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0)`, computed one time on all rows); `where` is `f"section {k}"` |
 | `airfoils` | `(station_eta[k], sections[k].airfoil)` for each section |
 | `mean_surface`, `surface` | `mean_surface(part, ...)`, `surface_loops(part, ...)` |
 | `chord_line(eta, f)` | at the `eta` of a section: the row of `station_points(part, f)`; between two sections: the blend `(1 - t) P_k + t P_{k+1}` of these rows |
@@ -183,7 +186,7 @@ In this task the functions of `mesh/stations.py` and `mesh/plan.py` stay and no 
 - Consumes: the block "The interface".
 - Produces: no module of `mesh/` but `stations.py` and the three span functions of `plan.py` reads `part.sections` or calls `station_frames`, `mean_surface`, `surface_loops`, `station_points`, `segment_lengths_m`, `station_eta`, `mean_chord_m`. The public calls of `mesh/` (`mesh`, `lattice`, `loft`, `hard_points`, the gates, `junction_stations`, `junction_ends`) keep their names and signatures.
 
-- [ ] **Step 1: move each reader** by the table of "The interface". Facts: recon-core section A, the tables of `mesh/plan.py` to `mesh/position.py`. The limits stay in the readers: `KINK_RAD` in `lattice.py` (`corner.turn_rad > KINK_RAD`), `_STRAIGHT` in `loft.py` (`abs(corner.mitre - 1.0) > _STRAIGHT or np.max(np.abs(corner.lateral[1] - corner.lateral[0])) > _STRAIGHT`), `_SAME_DIRECTION` in `gates.py` (the cosine of the two lateral directions of the corner). An error text that says `section {k}` uses `corner.where`. `junctions.py` reads the chord of a station as `shape.station(shape.stations[k]).chord_m`. `position.py` keeps `identity(to_document(part))`: it reads the document, not the sections.
+- [ ] **Step 1: move each reader** by the table of "The interface". Facts: recon-core section A, the tables of `mesh/plan.py` to `mesh/position.py`. The limits stay in the readers: `KINK_RAD` in `lattice.py` (`corner.turn_rad > KINK_RAD`), `_STRAIGHT` in `loft.py` (`abs(corner.mitre - 1.0) > _STRAIGHT or np.max(np.abs(corner.lateral[1] - corner.lateral[0])) > _STRAIGHT`), `_SAME_DIRECTION` in `gates.py` (`corner.lateral_cos < 1.0 - _SAME_DIRECTION`; the angle of the message is `math.acos(corner.lateral_cos)`, as today). An error text that says `section {k}` uses `corner.where`. `junctions.py` reads the chord of a station as `shape.station(shape.stations[k]).chord_m`. `position.py` keeps `identity(to_document(part))`: it reads the document, not the sections.
 - [ ] **Step 2: no test changes its expected value.** Change a test line only where it calls a private function whose arguments changed. List each changed test line in the report.
 - [ ] **Step 3: run** `systemd-run ... pixi run pytest -q tests/mesh tests/baseline tests/definition/test_typed_shape.py` (all pass; the baseline JSON is not changed), the lint gate, `pixi run typecheck`.
 - [ ] **Step 4: commit.**
