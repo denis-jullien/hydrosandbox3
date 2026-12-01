@@ -56,7 +56,6 @@ from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.mesh.gates import PAIR_BLOCK, GateResult
 from hydrosandbox.mesh.import_report import PartDeviation
 from hydrosandbox.mesh.loft import Loft
-from hydrosandbox.mesh.plan import mean_chord_m
 
 POSITION_LIMIT = 0.01
 """`source_position`: the largest distance between the loft and its source, as a fraction of
@@ -224,7 +223,7 @@ def loft_triangles(loft: Loft) -> NDArray[np.float64]:
 def position_limit_m(part: LiftingPart) -> float:
     """The largest distance between the loft of `part` and its source: `POSITION_LIMIT` x the
     mean chord of the part."""
-    return POSITION_LIMIT * mean_chord_m(part)
+    return POSITION_LIMIT * part.shape.mean_chord_m
 
 
 def _mm(value_m: float) -> str:
@@ -242,7 +241,7 @@ def source_position(part: LiftingPart, deviation: PartDeviation) -> GateResult:
     # function, as `MeshPlan.id` does.
     from hydrosandbox.project.document import identity, to_document
 
-    chord = mean_chord_m(part)
+    chord = part.shape.mean_chord_m
     limit = POSITION_LIMIT * chord
     largest = max(deviation.on_surface_max_m, deviation.coverage_max_m)
     now = identity(to_document(part))

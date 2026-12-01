@@ -1,25 +1,26 @@
 """Junction stations and junction ends of the lifting parts (design 19.13, item 1; design 19.17,
-rule A). A junction station is an inner section station of a lifting part that a section
-station of another lifting part touches: a hard point of the strip layout, where the lattice
-keeps a ring edge. A junction end is an end section station of a lifting part that the mean
+rule A). The stations of a part are the own stations of its shape (`Shape.stations`; for a typed
+shape, one station at each section). A junction station is an inner station of a lifting part
+that a station of another lifting part touches: a hard point of the strip layout, where the
+lattice keeps a ring edge. A junction end is an end station of a lifting part that the mean
 surface of another lifting part touches: the lattice puts no free tip width there. The names of
 the parts must be unique (the result is by part name; a `Vessel` makes sure of this).
 
-- The line of a station is its mean line, `mean_surface(part, eta_k, x)` with `x` at
+- The line of a station is its mean line, `part.shape.mean_surface(eta_k, x)` with `x` at
   `_CHORD_POINTS` values from 0 to 1. The lines are in body axes at zero joint angles, as the
   lattice.
 - Station `k` of part A is a junction when it is an inner station (not an end) and, for a
   station `m` of another part B (an end station or an inner station), the smallest distance from
   the points of the line of B to the polyline of the line of A is not more than
-  `JUNCTION_FRACTION` times the chord of section `k` of A.
-- A part that meets another part where the other part has no section gets no station there. The
+  `JUNCTION_FRACTION` times the chord of A at station `k` (`Shape.station`).
+- A part that meets another part where the other part has no station gets no station there. The
   gate `junction_clearance` reports that junction.
-- The first or the last section station of part A is a junction end when the smallest distance
-  from the points of its line to the mean surface of another part B is not more than
-  `JUNCTION_FRACTION` times the chord of that end section of A. The mean surface of B is the
-  triangles between the lines of its section stations, two triangles for each cell of four
-  neighbour points (the surface between two sections is ruled, `hydrosandbox.mesh.stations`).
-  So an end is a junction end also where B has no section.
+- The first or the last station of part A is a junction end when the smallest distance from the
+  points of its line to the mean surface of another part B is not more than `JUNCTION_FRACTION`
+  times the chord of A at that end. The mean surface of B is the triangles between the lines of
+  its stations, two triangles for each cell of four neighbour points (for a typed shape the
+  surface between two sections is ruled). So an end is a junction end also where B has no
+  station.
 
 The foot snap (design 19.23, rule F, with the rulings R7 to R9, R15 and R16 of the plan;
 `snap_junction_ends`) moves the nodes of each junction end onto the lattice of the other part and
@@ -37,8 +38,6 @@ from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, hard_points, rings_and_collocation
-from hydrosandbox.mesh.plan import station_eta
-from hydrosandbox.mesh.stations import mean_surface
 
 JUNCTION_FRACTION = 0.05
 """Two station lines touch when they are not farther apart than this fraction of the chord of the
@@ -88,11 +87,11 @@ class Junction:
 
 
 def junction_stations(parts: Sequence[LiftingPart]) -> dict[str, tuple[float, ...]]:
-    """For each part name: the `eta` (increasing) of each inner section station that a section
+    """For each part name: the `eta` (increasing) of each inner station of the shape that a
     station of another part of `parts` touches (module docstring). A part with no such station
     has an empty tuple."""
     x = np.linspace(0.0, 1.0, _CHORD_POINTS)
-    lines = [mean_surface(part, station_eta(part), x)[0] for part in parts]
+    lines = [part.shape.mean_surface(part.shape.stations, x)[0] for part in parts]
     found: dict[str, tuple[float, ...]] = {}
     for i, part in enumerate(parts):
         others = [line.reshape(-1, 3) for j, line in enumerate(lines) if j != i]
@@ -100,26 +99,28 @@ def junction_stations(parts: Sequence[LiftingPart]) -> dict[str, tuple[float, ..
             found[part.name] = ()
             continue
         points = np.concatenate(others)
-        eta = station_eta(part)
+        shape = part.shape
+        eta = shape.stations
         found[part.name] = tuple(
             float(eta[k])
-            for k in range(1, len(part.sections) - 1)
-            if _distance(points, lines[i][k]) <= JUNCTION_FRACTION * part.sections[k].chord_m
+            for k in range(1, eta.size - 1)
+            if _distance(points, lines[i][k])
+            <= JUNCTION_FRACTION * shape.station(eta[k]).chord_m
         )
     return found
 
 
 def junction_ends(parts: Sequence[LiftingPart]) -> dict[str, tuple[bool, bool]]:
-    """For each part name: whether the first and the last section station of the part is a
-    junction end, the mean surface of another part of `parts` touches it (module docstring). A
+    """For each part name: whether the first and the last station of the shape is a junction
+    end, the mean surface of another part of `parts` touches it (module docstring). A
     part with no other part has two free ends."""
     x = np.linspace(0.0, 1.0, _CHORD_POINTS)
-    lines = [mean_surface(part, station_eta(part), x)[0] for part in parts]
+    lines = [part.shape.mean_surface(part.shape.stations, x)[0] for part in parts]
     surfaces = [grid_triangles(line)[0] for line in lines]
     found: dict[str, tuple[bool, bool]] = {}
     for i, part in enumerate(parts):
         others = [surface for j, surface in enumerate(surfaces) if j != i]
-        first, last = part.sections[0].chord_m, part.sections[-1].chord_m
+        first, last = part.shape.station(0.0).chord_m, part.shape.station(1.0).chord_m
         found[part.name] = (
             _touches(lines[i][0], JUNCTION_FRACTION * first, others),
             _touches(lines[i][-1], JUNCTION_FRACTION * last, others),

@@ -232,8 +232,9 @@ class MeshPlan:
     ) -> MeshPlan:
         """One `PartPlan` per lifting part of `vessel`, in field order.
 
-        `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms * dt_s))))`: the
-        time step is tied to the chordwise panel (`walree1999` §5.2).
+        `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms * dt_s))))`, with
+        the mean chord of the shape (`Shape.mean_chord_m`): the time step is tied to the
+        chordwise panel (`walree1999` §5.2).
 
         `tip_inset` is `TIP_INSET` (0.25) for each lifting part, strut or foil. The lattice puts
         the free tip width at the free ends only: a junction end (a strut foot on a foil) gets
@@ -254,7 +255,7 @@ class MeshPlan:
             (
                 part.name,
                 PartPlan(
-                    chordwise=min(high, max(low, round(mean_chord_m(part) / step_m))),
+                    chordwise=min(high, max(low, round(part.shape.mean_chord_m / step_m))),
                     tip_inset=TIP_INSET,
                     # A strut is one half of a foil with its image (design 19.17, rule B).
                     least_strips=LEAST_STRIPS if isinstance(part, Foil) else STRUT_LEAST_STRIPS,

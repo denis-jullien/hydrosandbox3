@@ -38,7 +38,7 @@ from hydrosandbox.mesh.junctions import Junction, junction_stations, snap_juncti
 from hydrosandbox.mesh.junctions import junction_ends as find_junction_ends
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
-from hydrosandbox.mesh.plan import MeshPlan, station_eta
+from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.mesh.position import source_position
 
 _AROUND = 40
@@ -222,12 +222,12 @@ def _snapped(
 
 
 def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:
-    """The loft stations of a lifting part: each section station, each lattice station and the
-    two tips (design 19.13, item 5). With a tip inset the lattice ends inside each free tip; the
-    loft keeps the full span (design 19.11, item 1a; design 19.17, rule A). Two stations nearer
-    than `SAME_ETA` are one, and a station nearer than `SAME_ETA` to a tip is the tip, so that
-    the loft has no band of zero width."""
-    values = np.sort(np.concatenate((station_eta(part), lat.eta)))
+    """The loft stations of a lifting part: each own station of the shape (`Shape.stations`), each
+    lattice station and the two tips (design 19.13, item 5). With a tip inset the lattice ends
+    inside each free tip; the loft keeps the full span (design 19.11, item 1a; design 19.17,
+    rule A). Two stations nearer than `SAME_ETA` are one, and a station nearer than `SAME_ETA` to
+    a tip is the tip, so that the loft has no band of zero width."""
+    values = np.sort(np.concatenate((part.shape.stations, lat.eta)))
     inner = values[(values > SAME_ETA) & (values < 1.0 - SAME_ETA)]
     kept: list[float] = [0.0]
     for value in inner:

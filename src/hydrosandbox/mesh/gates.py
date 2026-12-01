@@ -53,8 +53,8 @@ from hydrosandbox.mesh.junctions import (
 )
 from hydrosandbox.mesh.lattice import MIN_WIDTH_FRACTION, SAME_ETA, LatticeMesh, hard_points
 from hydrosandbox.mesh.loft import Loft
-from hydrosandbox.mesh.plan import MeshPlan, PartPlan, mean_chord_m, station_eta
-from hydrosandbox.mesh.stations import BEND_LIMIT_RAD, station_frames
+from hydrosandbox.mesh.plan import MeshPlan, PartPlan
+from hydrosandbox.mesh.stations import BEND_LIMIT_RAD
 
 # First settings of a mesh guard, not physics. Stage 2 measures the error over the speed range
 # and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`. The limit of `ring_min_width`
@@ -213,7 +213,7 @@ def loft_volume_positive(loft: Loft) -> GateResult:
 def loft_min_thickness(part: LiftingPart, loft: Loft) -> GateResult:
     """The loft of a lifting part is thicker than 1e-4 x its mean chord."""
     thickness = loft.min_thickness_m()
-    limit = _THICKNESS_FRACTION * mean_chord_m(part)
+    limit = _THICKNESS_FRACTION * part.shape.mean_chord_m
     passed = thickness > limit
     return GateResult(
         "loft_min_thickness",
@@ -252,7 +252,7 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResu
     """
     widths = np.linalg.norm(np.diff(lat.nodes[:, 0], axis=0), axis=-1)
     strip = int(np.argmax(widths))
-    mean_ring_chord = mean_chord_m(part) / (lat.x_over_c.size - 1)
+    mean_ring_chord = part.shape.mean_chord_m / (lat.x_over_c.size - 1)
     largest = float(widths[strip]) / mean_ring_chord
     limit = plan.max_ring_aspect * _ASPECT_MARGIN
     passed = largest <= limit
@@ -285,7 +285,7 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh, junctions: Sequence[floa
     strip = int(np.unravel_index(int(np.argmin(widths)), widths.shape)[0])
     narrowest = float(np.min(widths))
     count = lat.x_over_c.size - 1
-    limit = MIN_WIDTH_FRACTION * mean_chord_m(part) / count
+    limit = MIN_WIDTH_FRACTION * part.shape.mean_chord_m / count
     passed = narrowest >= limit
     start, end = float(lat.eta[strip]), float(lat.eta[strip + 1])
     a, b = _eta_text(start), _eta_text(end)
@@ -411,23 +411,22 @@ def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     """Each normal is unit within 1e-9, and each pair of neighbours (along the span and along the
     chord) has a dot product above its limit. The value is the smallest dot product of a pair.
 
-    The limit is 0 for each pair, except for a pair of spanwise neighbours across a station
-    where the part bends (a station whose two lateral directions differ, `station_frames`).
-    Those two normals differ by the bend, which the station rule allows up to `BEND_LIMIT_RAD`
-    (135 degrees): their limit is `cos(BEND_LIMIT_RAD)`, about -0.707. So a winglet of 90 or 120
-    degrees passes, and a flipped normal next to a small bend (dot near -1) fails. No pair is
-    left out. A failure across a bend names the station and its bend angle.
+    The limit is 0 for each pair, except for a pair of spanwise neighbours across a corner of
+    the shape where the part bends (a corner whose two lateral directions differ,
+    `Corner.lateral_cos`). Those two normals differ by the bend, which the station rule allows up
+    to `BEND_LIMIT_RAD` (135 degrees): their limit is `cos(BEND_LIMIT_RAD)`, about -0.707. So a
+    winglet of 90 or 120 degrees passes, and a flipped normal next to a small bend (dot near -1)
+    fails. No pair is left out. A failure across a bend names the place (`Corner.where`) and its
+    bend angle.
     """
     n = lat.normals
     unit_error = float(np.max(np.abs(np.linalg.norm(n, axis=-1) - 1.0)))
-    lateral = station_frames(part).lateral
-    cosines = np.clip(np.sum(lateral[1:] * lateral[:-1], axis=1), -1.0, 1.0)
-    bent = np.flatnonzero(cosines < 1.0 - _SAME_DIRECTION) + 1  # the stations that bend
-    bend_eta = station_eta(part)[bent]
+    # The corners that bend.
+    bent = [c for c in part.shape.corners if c.lateral_cos < 1.0 - _SAME_DIRECTION]
     edges = lat.eta[1:-1]  # the edge between strip j and strip j + 1
-    station = np.full(edges.size, -1)  # the bent station at each edge, or -1
-    for k, value in zip(bent, bend_eta, strict=True):
-        station[np.abs(edges - value) <= SAME_ETA] = k
+    station = np.full(edges.size, -1)  # the index in `bent` of the corner at each edge, or -1
+    for index, corner in enumerate(bent):
+        station[np.abs(edges - corner.eta) <= SAME_ETA] = index
     bend_cos = math.cos(BEND_LIMIT_RAD)
     limits = np.where(station >= 0, bend_cos, 0.0)
     span = np.sum(n[1:] * n[:-1], axis=-1)  # (edges, chordwise)
@@ -443,10 +442,10 @@ def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
         f"against cos(bend limit) {bend_cos:.4g}, the others against 0"
     )
     for j in np.flatnonzero(~np.all(span_ok, axis=1) & (station >= 0)):
-        k = int(station[j])
-        angle = math.degrees(math.acos(float(cosines[k - 1])))
+        corner = bent[int(station[j])]
+        angle = math.degrees(math.acos(corner.lateral_cos))
         message += (
-            f"; across the bend at section {k} ({angle:.3g} degrees) the dot is "
+            f"; across the bend at {corner.where} ({angle:.3g} degrees) the dot is "
             f"{float(np.min(span[j])):.4g}, below {bend_cos:.4g}: a normal is flipped"
         )
     return GateResult(

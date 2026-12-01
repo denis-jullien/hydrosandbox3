@@ -1,9 +1,9 @@
 """Vortex lattice of a lifting part: panels on the mean surface and their vortex rings.
 
-The panel corners (`nodes`) are on the mean surface of the station rule
-(`hydrosandbox.mesh.stations`), in body axes at zero joint angles: the section coordinates as
-the part gives them (`hydrosandbox.definition.parts`, "Part coordinates"). The frame of the part
-moves the lattice (`FrameTree.motion`); this module applies no motion.
+The panel corners (`nodes`) are on the mean surface of the shape of the part
+(`Shape.mean_surface`), in body axes at zero joint angles: the coordinates as the part gives
+them (`hydrosandbox.definition.parts`, "Part coordinates"). The frame of the part moves the
+lattice (`FrameTree.motion`); this module applies no motion.
 
 Ring and collocation placement (`katz1991` §12.3): the leading segment of the vortex ring of a
 panel is on the quarter-chord line of the panel; the collocation point is the centre of the
@@ -25,11 +25,11 @@ Chordwise edges: uniform, as `walree1999` §5.2 ties the time step to the chordw
 flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to the hinge and
 `N - n_fore` uniform panels from the hinge to the trailing edge.
 
-Spanwise edges (design 19.13, items 1 to 4). The section stations of a part give its shape;
-they are not ring edges. A ring edge is kept at each hard point (`hard_points`) only: the two ends
-of the part, each flap end, each kink and each junction. A kink is an inner section where the
-leading-edge line (the 3-D line through the `le_m` of the sections) turns by more than `KINK_RAD`.
-A junction is an inner section station that a section station of another lifting part touches
+Spanwise edges (design 19.13, items 1 to 4). The own stations of the shape (`Shape.stations`)
+are not ring edges. A ring edge is kept at each hard point (`hard_points`) only: the two ends
+of the part, each flap end, each kink and each junction. A kink is a corner of the shape
+(`Shape.corners`) where the leading-edge line turns by more than `KINK_RAD`. A junction is an
+inner station of the shape that a station of another lifting part touches
 (`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`). Two hard points nearer
 than `SAME_ETA` are one.
 
@@ -42,7 +42,7 @@ times the mean ring chord and the span length over `least_strips` (`walree1999` 
 M=16 are required for errors less than 1% in lift"; design 19.13, item 3).
 
 The free tip width is at a free end only (design 19.17, rule A). An end of the part is a
-junction end when its end section station touches the mean surface of another lifting part
+junction end when its end station touches the mean surface of another lifting part
 (`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`); each other end is a free
 tip. At a free tip the free tip width is `tip_inset` of the part plan: the outermost ring edge is
 `tip_inset * w` inside the tip (`walree1999` §2.5, after Hough 1976). At a junction end the free
@@ -74,14 +74,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, refused
 from hydrosandbox.definition.parts import Flap, Foil, LiftingPart
-from hydrosandbox.mesh.plan import (
-    PartPlan,
-    mean_chord_m,
-    part_owner,
-    segment_lengths_m,
-    station_eta,
-)
-from hydrosandbox.mesh.stations import mean_surface
+from hydrosandbox.mesh.plan import PartPlan
 
 SAME_ETA = 1e-9
 """Two hard points nearer than this in `eta` are one hard point."""
@@ -201,10 +194,10 @@ def lattice(
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
     x_over_c, hinge_index = _chordwise(part, plan, flaps)
     eta, left_out = _spanwise(part, plan, flaps, junctions, junction_ends)
-    nodes, upper = mean_surface(part, eta, x_over_c)
+    nodes, upper = part.shape.mean_surface(eta, x_over_c)
     ring_nodes, collocation = rings_and_collocation(nodes)
 
-    half = mean_surface(part, eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
+    half = part.shape.mean_surface(eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
     first = nodes[1:, 1:] - half[:-1]
     second = half[1:] - nodes[:-1, 1:]
     normals = np.cross(first, second)
@@ -257,7 +250,7 @@ def _chordwise(
         return np.linspace(0.0, 1.0, count + 1), -1
     if count < 2:
         raise refused(
-            part_owner(part),
+            part.shape.owner,
             f"chordwise={count}: a part with flaps needs chordwise >= 2 to put the hinge on a "
             "ring edge",
             part.declared_at,
@@ -281,7 +274,7 @@ def hard_points(
 
     A value of `junctions` that is not a finite number from 0 to 1 is refused.
     """
-    owner, site = part_owner(part), part.declared_at
+    owner, site = part.shape.owner, part.declared_at
     values: list[float] = []
     for value in junctions:
         number = check_real(owner, "junctions", value, site)
@@ -303,14 +296,10 @@ def hard_points(
 
 
 def _kinks(part: LiftingPart) -> list[float]:
-    """The `eta` of each inner section where the leading-edge line turns by more than
-    `KINK_RAD`: the angle between the unit vectors of the segments `k - 1 -> k` and `k -> k + 1`
-    of the 3-D line through the leading edges."""
-    edges = np.array([section.le_m for section in part.sections], dtype=np.float64)
-    along = np.diff(edges, axis=0) / segment_lengths_m(part)[:, None]
-    cosines = np.clip(np.sum(along[:-1] * along[1:], axis=1), -1.0, 1.0)
-    eta = station_eta(part)
-    return [float(eta[k + 1]) for k in np.flatnonzero(np.arccos(cosines) > KINK_RAD)]
+    """The `eta` of each corner of the shape where the leading-edge line turns by more than
+    `KINK_RAD` (`Corner.turn_rad`). The corners need the frames of the shape, so a part that the
+    station rule refuses raises that refusal here (ruling S9 of stage 1)."""
+    return [corner.eta for corner in part.shape.corners if corner.turn_rad > KINK_RAD]
 
 
 # A segment of the layout: (start, end, free tip width at the start, at the end). The free tip
@@ -327,8 +316,8 @@ def _spanwise(
 ) -> tuple[NDArray[np.float64], list[float]]:
     """The ring edges of the strip layout (module docstring) and the hard points that the short
     end segment rule left out."""
-    span_m = float(np.sum(segment_lengths_m(part)))
-    ring_chord_m = mean_chord_m(part) / plan.chordwise
+    span_m = part.shape.length_m
+    ring_chord_m = part.shape.mean_chord_m / plan.chordwise
     widest_m = min(plan.max_ring_aspect * ring_chord_m, span_m / plan.least_strips)
     least_m = MIN_WIDTH_FRACTION * ring_chord_m
     # The free tip width of the first and the last end: 0 at a junction end (design 19.17).
@@ -428,9 +417,9 @@ def _strip_counts(
         ]
     needed = sum(counts) if counts else sum(estimates)
     if needed > STRIP_LIMIT:
-        mean_m = mean_chord_m(part)
+        mean_m = part.shape.mean_chord_m
         raise refused(
-            part_owner(part),
+            part.shape.owner,
             f"about {needed:.4g} spanwise strips are needed (span {span_m:.4g} m, mean chord "
             f"{mean_m:.4g} m, widest strip {widest_m:.4g} m, least_strips {plan.least_strips}); "
             f"the limit is {STRIP_LIMIT} strips: check the units (metres) of the sections, or "
@@ -453,7 +442,7 @@ def _no_strip(
     left_out: list[float],
 ) -> Exception:
     """The refusal of a flap that gets no strip of the layout."""
-    span_m = float(np.sum(segment_lengths_m(part)))
+    span_m = part.shape.length_m
     near_start = item.eta_from + item.eta_to < 1.0
     tip, free_eta = ("0", float(eta[0])) if near_start else ("1", 1.0 - float(eta[-1]))
     strip = float(eta[1] - eta[0]) if near_start else float(eta[-1] - eta[-2])
@@ -470,7 +459,7 @@ def _no_strip(
         )
     problem += "; move the flap end away from the tip, or give a larger least_strips"
     return refused(
-        part_owner(part),
+        part.shape.owner,
         problem,
         part.declared_at,
         field="flaps",
