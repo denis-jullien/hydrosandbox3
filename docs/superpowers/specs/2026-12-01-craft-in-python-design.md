@@ -1,0 +1,623 @@
+# A craft in Python, a shape apart from its sampling, a viewer
+
+2026-12-01. One design for one change, built in stages on one branch and merged one time.
+It is planned on `main` at 6f546ba. It replaces the editor design
+(`2026-12-01-studio-editor-text-design.md` on the branch `studio-editor-text`, not merged):
+the parts of that design that stay are written again here (section 9). The rules of the
+simulator design (`2026-11-19-simulator-design.md`: body axes, no invented physics, the gates)
+and the rules for tests, pictures and times of the studio designs apply here.
+
+The facts of the code are in three reports, with file and line, in
+`~/claude-scratch/2026-12-01/python-craft/`: `recon-core.md`, `recon-items.md`,
+`recon-corpus.md`. This design cites them as (core A to J), (items 1 to 12), (corpus).
+
+Words. A **craft** is the whole description of a boat. A **shape** is the geometry of one
+lifting part, as a thing that answers at any place of its span. The **sampling** is each
+choice of the solver about where it reads a shape: the strips of the lattice, the stations
+of the drawn surface, the places of the airfoils for the drag tables. The **mechanism** is
+what can move: a joint, a flap, a propeller. The **actuation** is what moves it and how
+fast. A **layer** is one of: shape, mechanism, mass, propulsion, sensors, actuation, and
+the solve settings. A **kept result** is a result that a later run takes again; it is
+**out of date** when one of its inputs changed.
+
+## 1. Intent and the reason
+
+Denis stepped back from the editor on 2026-12-01: "we got the workflow wrong". The talk of
+that day went from the page to the file format, then to the core. Its findings:
+
+- The files ask the person for things that are choices of the solver. A part made from a
+  Gomboc `.foil` file needs a table of stations, though the file is a continuous spline. "it's
+  more part of same category as the latice, closer to solver configuration than geometry
+  definition. and even for typed geometry, it would be better to decorelate the two".
+- The format hides the chain. Denis had to ask why `front_foil.stations.csv` exists, why
+  `use:` exists, why `kind` exists.
+- The craft is moved to the centre of gravity by formulas. "i would rather have the 0
+  matching cad and a non 0 cg placment".
+- A servo is both a signal and an actuator model. "what if later we introduce more complex
+  actuation scheme like hydrolycs".
+- A data file cannot hold a boat that is a function; his older boats were Python functions
+  (FoilSandbox) and the Gomboc projects are code. "should be keep python with view only ?"
+  then "yes that looks better".
+- The update cycle must be clear, as in StarCCM+: each thing that is computed from another
+  says when it is out of date, and it is made again in the background.
+
+The decision: a craft is defined in Python. The studio shows it and does not change it. The
+core keeps the shape apart from its sampling and the mechanism apart from the actuation.
+"let's work on the proper complete change in one step, no half measure"; "put all in the
+design, no half measure".
+
+## 2. Decisions of Denis (2026-12-01)
+
+1. Python is the definition; the studio is a viewer with parameters. No YAML authoring, no
+   format 2, no editor in the page.
+2. The geometry of a part is apart from the sampling of the solver, for a part from a file
+   and for a typed part.
+3. The origin is the origin of the CAD model; the centre of gravity is a point that is not
+   zero.
+4. The actuation is apart from the mechanism.
+5. A change of a source is loaded again in the background with a visible mark; the sources
+   and the references are one tree with an eye mark; a source opens in its own tab.
+6. All the core items of section 5 are in this design.
+7. Not now: hull forces, windage, a motor model, the thrust deduction ("no additional
+   hull/windage etc for now"). The corpus report stays for later. A rate limit with latency
+   for an actuator is out too.
+8. The MiniPOC has 55.54 kg and its centre of gravity at (0.794, 0, 0.185) in the axes of
+   the CAD model, as `Parameters.bic` of the Gomboc project (not 71.1 kg at (0.85, 0, 0.135)).
+9. The hinge of a flap on a part from a `.foil` file is the hinge of the file (0.5948 for the
+   MiniPOC front flap, not 0.618).
+10. A twist law of a `.foil` element that is not zero stays refused until a rule exists.
+11. The work is done in a worktree outside the checkout, so that the studio of Denis on
+    `main` works until the merge.
+
+## 3. Goals, non-goals, anti-goals
+
+Goals:
+
+- One definition of a craft: a Python file with a function `craft(p)`. The MiniPOC is about
+  90 lines (it is 800 lines of `define.py` and 8 YAML and CSV files today).
+- Each number of the definition is a number of the CAD model or of the Gomboc project, in
+  the axes of the CAD model.
+- A part from a `.foil` file needs no station from the person. The lattice lies on the
+  spline.
+- A typed craft gives the same numbers as today, to the last digit.
+- A change of one layer makes again only what reads that layer. A change of a mass makes no
+  new mesh.
+- Each kept result, down to a trim, says when it is out of date.
+- The studio follows the files in under 0.5 s for the shape, and marks what waits.
+
+Non-goals:
+
+- An edit of the definition from the studio. The studio writes one file only: the values
+  of the parameters (section 7.4).
+- Hull forces, windage, a motor, the thrust deduction, a new actuator model (decision 7).
+  The actuation layer has room for more models; this design builds the first-order model
+  that exists.
+- The flap hinge moment and the thrust in a joint load (they are left out today, items 4).
+- The twist law of a `.foil` element that is not zero: the reader refuses it today, and no
+  source says how Gomboc applies it. It stays refused, with its message (section 12).
+- A trim or a flight in the studio. The studio lists the kept results and their state.
+- The lattice of one part alone.
+
+Anti-goals:
+
+- **A typed craft that moves.** A typed craft must give results that differ by exactly 0
+  from today, through each stage. The typed crafts are: the reference boat, the validation
+  wings, each craft that a test builds from sections, and the MiniPOC and the kitefoil as
+  their `define.py` makes them today (until stage 3 replaces these two by craft files).
+- **An old result shown as new.** A kept result that is taken for inputs that changed.
+- **A second definition.** No file beside the Python file describes the craft. The saved
+  project is written from it and never by hand.
+- **A sampling choice in the craft.** No station, no strip count and no table place in
+  `hs.Craft`. The solve settings are another object (6.8).
+- **A junction that is lost with no word.** Today an end more than 5 % of its chord from
+  another part is a free tip with no message.
+- **A half state on `main`.** The branch is merged when all stages are done.
+
+## 4. What exists (the facts that shape the design)
+
+- A lifting part holds `sections`. Each reader takes the straight blend of surface points
+  between two sections; two airfoils are never blended into one (core B1). The readers are
+  in `mesh/` (plan, stations, lattice, loft, junctions, gates, position),
+  `solver/drag_tables.py`, `sim/appendages.py`, `cad/binding.py`, `describe.py`,
+  `project/document.py` (core A, surprise 10).
+- The span place `eta` is the fraction of the length of the line through the leading edges
+  of the sections (core B4). A Gomboc `t` is a spline parameter, not a length.
+- A junction place exists only where the other part has a section (core surprise 3). One
+  rule of 5 % of the chord finds the junction stations, the junction ends and the clearance
+  gate; the `.foil` file has no key for a join (items 3).
+- A Gomboc element gives its quarter-chord curve, chord, sweep, twist and section index at
+  any `t` (0.43 ms for a call). The cut to sections refuses a twist law that is not zero,
+  takes one airfoil for a surface, and reads no flap shape and no hinge place of the file
+  (core C).
+- The MiniPOC front wing of the file is straight with a constant chord; only the elevator
+  has a curved planform. The hinge of the file is 0.5948 of the chord; the definition of
+  today has 0.618 (core surprises 6, 7).
+- Only a `Servo` and a `Shaft` make a signal. Commands, trim unknowns, the columns of the
+  linear model and `joint_load_of` are keyed by servo or shaft. A flap has no name (core E).
+- `Vessel.id` is one hash of the whole vessel, computed at each read. The mesh reads the
+  shape only, but `build`, `scene` and `distances` compare the whole id (items 1).
+- No trim, linear model or case result is kept. `__version__` is fixed, so no result sees a
+  change of the code (items 2).
+- The time step is in the mesh plan and in the config; the build refuses a difference
+  (items 8).
+- Each wrench is about the body origin in body axes; nothing needs the centre of gravity at
+  the origin; `r x F` is written inline in about 6 places (items 5).
+- A joint place is in the axes of its parent; a part point is in body axes (items 4).
+- A section drag table is keyed by the hash of the airfoil points and is made by a script
+  in the `tables` environment (core D).
+- The studio server needs the YAML text in `craft.py`, `messages.py`, `picture.py`,
+  `pieces.py`, `tree.py`, `values.py`, `session.py`; the page in `text/`, the piece tabs and
+  the key rows (core G). 392 tests are of the YAML loader (core I).
+- Measured on the MiniPOC (6f546ba): a load after an edit 0.652 s, of it 45 % the Gomboc
+  sections made again, 20 % the `.foil` read, 13 % the vessel id; the mesh 0.373 s, of it
+  the lattices and junctions 240 ms, the gates 74 ms, the vessel id 50 ms, the drawn surface
+  10 ms.
+- The pivot of the MiniPOC rudder is the origin of the aft file: `Parameters.bic` of the
+  Gomboc project says of `XRud, YRud, ZRud` "Point of rotation centre measured in Rhino".
+  The definition of today has the top leading edge of the rudder, 21.4 mm ahead.
+
+## 5. What this design builds (the list of Denis)
+
+| # | Item | Section |
+|---|---|---|
+| 1 | A part is a shape; the sampling is in the solve settings | 6.1, 6.2 |
+| 2 | A `.foil` file read as it is; a STEP solid cut where the solver asks | 6.1 |
+| 3 | Declared junctions | 6.3 |
+| 4 | Loads for each element | 6.4 |
+| 5 | Drag tables as an automatic kept step | 6.5 |
+| 6 | One identity for each layer; the code in each identity | 6.6 |
+| 7 | Kept results and out-of-date marks down to a trim | 6.7 |
+| 8 | One solve-settings object | 6.8 |
+| 9 | Results in chosen axes and about a chosen point; one wrench type | 6.9 |
+| 10 | The Python definition: CAD axes, one placement type, signals on the mechanism, actuators apart, joint loads about the pivot of the definition | 7.1 to 7.3 |
+| 11 | Parameters with a range; load cases; sensitivities | 7.4 |
+| 12 | The viewer | 8 |
+| 13 | The deletions | 10 |
+
+## 6. The core
+
+### 6.1 The shape
+
+A lifting part holds one shape. A shape answers, for any `eta` in 0 to 1:
+
+- the points of the mean surface at `(eta, x/c)` and the upper vector at `eta` (the lattice);
+- the points of the surface at `(eta, s, side)` (the drawn surface, the gates);
+- the station at `eta`: leading edge, chord, twist, lateral direction, airfoil (the drag
+  tables, the junction drag, the named points, the mean chord);
+- its corners: each `eta` where the tangent of the leading-edge line jumps, with the angle;
+- its breaks: each `eta` where one element ends and the next starts, with the two names;
+- its length and its mean chord.
+
+It answers with points, not only with chord and twist, because the typed rule blends
+surface points (core B1): only so can a typed part stay equal to today.
+
+**One span measure.** `eta` is the fraction of the arc length of the leading-edge line. For
+a typed part this is the `eta` of today. A shape from a spline makes the table from `t` to
+arc length one time.
+
+**Three kinds:**
+
+| Kind | Made from | Between two asked places |
+|---|---|---|
+| typed | sections that the person gives (leading edge, chord, twist, airfoil) | the straight blend of today, by the code of today |
+| spline | the laws of the elements of a `.foil` file, with its place and an incidence | the laws; the lateral direction is the true tangent |
+| solid | a solid of a STEP file with its binding | a cut of the solid at the asked place, kept by its key |
+
+- A spline shape of several elements joins them end to end. Two ends that do not meet
+  within 1e-9 m are refused, with the distance.
+- The airfoil of a spline shape is the section of the file at the rounded section index,
+  as the file gives it: it changes in steps.
+- The hinge of a flap on a spline shape is the hinge of the section of the file, unless the
+  definition gives one.
+- A cut of a solid is costly. The solve settings hold the rule for a shape that is costly to
+  ask: the cuts are made at the places of the lattice lines; if the plan measures a cut
+  above 50 ms, the rule is a set of cuts by a tolerance, with the straight blend between
+  them, and the tolerance is a solve setting.
+- The kitefoil becomes a solid craft in stage 3, with the origin of its CAD file (its
+  `define.py` moves the origin by 88 mm and has 40 stations by hand). Its numbers move then;
+  the report of stage 3 gives by how much.
+- The check "distance of the part to its source" and the import report go: a spline part
+  lies on its source. For a solid with the tolerance rule, the distance of the blend to the
+  solid is a gate of the mesh.
+
+### 6.2 The sampling
+
+Each reader of a part asks the shape and no reader reads `sections`:
+
+- **The lattice** asks the mean surface at its strip lines. Its hard points are the ends,
+  the flap ends, the corners above the limit of today (30 degrees), the junction places and
+  the breaks.
+- **The loft of the mesh** (the gates and the buoyancy read it) has its stations at the
+  lattice lines, the corners, the breaks and the two tips. A typed part adds the stations of
+  its sections and nothing more: the rule of today, so its buoyancy does not move. A spline
+  or solid part adds places until two neighbours differ by less than a tolerance of the
+  solve settings.
+- **The first surface of the viewer** (section 8) is for the eye only: the shape at the
+  corners, the breaks and places by the same tolerance, with no lattice. No number is read
+  from it.
+- **The drag tables** take an airfoil at each place where the airfoil of the shape changes:
+  the sections of a typed part (as today, with the linear mix between two), the steps of the
+  section index of a spline part (no mix inside one step), the cuts of a solid.
+- **The junction drag and the pod drag** ask the station at the end.
+
+### 6.3 Junctions are declared
+
+A part says on which part an end stands: `ends_on` (section 7.2). The core finds the place
+on the other part, which becomes a hard point of that part. Distances are measured as
+today: from the points of the line of the end to the mean surface of the other part, and to
+the line of a station of it.
+
+- When a corner, a break or a section station of the other part has its line within 5 % of
+  the end chord from the line of the end, the place is the nearest of these. So the
+  junctions of a typed craft are where they are today, and a rudder that stands on the
+  joint of two elevator elements stands on that joint.
+- Else the place is the `eta` whose station line is nearest to the line of the end.
+- An end that is declared and is more than 5 % of its chord from the mean surface of the
+  other part is refused, with the distance.
+- An end that is not declared and is within 5 % of its chord from another part gives a
+  warning that names both parts: it is a free tip.
+- The move of the end rows onto the other part (the foot snap) stays as it is.
+- The search of junction stations and of junction ends is deleted.
+
+### 6.4 Elements
+
+A shape keeps the names of its elements and their `eta` ranges (a typed part has one
+element with the name of the part). A result gives the loads of each element: the strips
+of its range. No strip crosses a break.
+
+### 6.5 Drag tables are made by a step
+
+A solve with section drag needs the table of each airfoil that 6.2 lists. A table is a kept
+result: its key is the hash of the airfoil points, the hinge, the flap range, the Reynolds
+range, the two transition settings and the version of the table maker (a number raised by
+hand). The flap range is the travel of the flap. The Reynolds range comes from the speed
+range of the solve settings and the chords of the strips that use the airfoil, with the
+margins of the script of today (0.8 and 1.25), then rounded outward on a fixed grid so that
+a small change of a speed or of a chord makes no new table; the plan picks the grid. A
+table that is not kept is made by a job in the `tables` environment (NeuralFoil, as the
+script of today) and kept on the disk. Until it is there the solve waits, with a mark; it
+is not an error.
+
+Tables can also be given by hand in the solve settings; they are then taken as they are.
+The typed crafts of the tests do this with the table files of today, so their results do
+not move and the default test environment needs no NeuralFoil. The script
+`make_section_tables.py` and the folders of tables beside the MiniPOC and the kitefoil are
+deleted in stage 3.
+
+### 6.6 One identity for each layer
+
+| Layer | What it holds | Who reads it |
+|---|---|---|
+| shape | each shape, each pod, each flap place and hinge, each junction, the name of the joint of each part (the foot snap reads it) | mesh, scene, tables, all below |
+| mechanism | each joint (pivot, axis, limits), the limits of each flap and of each propeller speed | engine build, trim, advance, scene |
+| mass | the body, the point masses | trim, advance, scene |
+| propulsion | each propeller and its curve | trim, advance, scene |
+| sensors | each radar | scene |
+| actuation | each actuator | advance, linear model |
+| solve | mesh settings, flow settings, viscous settings (three ids) | mesh, engine |
+| code | the bytes of the source files of the package | the mesh, each trim, linear model and case result |
+
+- A craft gives the id of each layer. Each is computed one time for a craft object.
+- Each object that is made from a craft records the ids of the layers that it read. A
+  consumer compares those ids only. The mesh records the shape id and the mesh-settings id:
+  a mesh is good for each craft with that shape.
+- The id of the whole craft stays, for the saved project.
+- The code id replaces the fixed `__version__` in each `made_by`, and it is in the key of
+  each result of the solver (6.7). A result that is costly and whose maker changes seldom (a
+  cut of a solid, a reference read, a distance, a drag table) keeps the version by hand of
+  its maker in its key, as today, and not the code id: else each commit would make them
+  again.
+- The name of the device is recorded in a result; it is not in an id.
+
+### 6.7 Kept results
+
+Rule K0 (keep by construction): a function whose result is kept takes plain, resolved
+inputs only, and its key is the hash of all of them: the ids of the layers that it reads,
+the ids of its settings, its own arguments, and the code id or the version of its maker
+(6.6). No key is made from a text or from a name alone.
+
+| Kept | Key | Where |
+|---|---|---|
+| the read of a `.foil` file | the hash of its bytes | memory |
+| the arc-length table and the samples of a shape | the shape id, the asked places | memory |
+| a cut of a solid | as today | disk |
+| a reference read, a distance | as today | disk, memory |
+| a mesh | shape id, mesh-settings id, code id | memory, disk |
+| a drag table | 6.5 | disk |
+| a trim | the ids of all layers but actuation and sensors, the solve ids, the trim problem, the engine, the code id | disk |
+| a linear model | the key of its trim, the actuation id | disk |
+| the result of a case | the ids, the case, the engine, the code id | disk |
+
+A trim reads no actuator: the limits that it reads (the travel of a joint and of a flap,
+the speed range of a propeller) are in the mechanism layer.
+
+- A kept trim holds its solution, its loads and the settled state of the flow, so that a
+  linear model can start from it. The plan measures its size.
+- `hs.status(craft)` lists each kept result of a craft with its state: current, or out of
+  date with the layer that changed.
+- The holder in memory has at most 16 keys for each kind.
+
+The test of K0: for each edit of a list, a run with warm kept results gives the same
+result as a run with none, with a difference of exactly 0. The list has one edit or more in
+each layer, and an undo of each.
+
+### 6.8 One solve-settings object
+
+`hs.Solve` holds what `MeshPlan`, `PartPlan`, `Config`, `Lattice` and `Viscous` hold today:
+the time step one time, the reference speed and the speed range, the fields of a part plan
+by part name, the flow settings, the density, the transition and the viscosity, the engine,
+and the new sampling settings (the tolerance of the loft, the rule for a costly shape),
+and tables given by hand. It gives three ids: mesh, flow, viscous. The old objects are
+deleted. It is not a part of `hs.Craft`: each call that meshes or solves takes the craft and
+the settings.
+
+### 6.9 Results
+
+- One wrench type: a force and a moment about a named point in named axes, with `about(point)`
+  and `in_axes(axes)`. The inline `r x F` goes.
+- A result is about the body origin in body axes, as today. It also gives each wrench about
+  the centre of gravity, and in the axes of the craft file.
+- A joint load is asked by its joint, about the pivot of the definition. What it leaves out
+  stays as today.
+
+## 7. The definition in Python
+
+The sketch of the MiniPOC is `~/claude-scratch/2026-12-01/studio-editor/minipoc_sketch.py`
+(second version). It shows the form; the names of this section are the binding ones.
+
+### 7.1 The file and its axes
+
+A craft file is a Python file with a function `craft(p: hs.Params) -> hs.Craft`. It can
+have a second function `solve(p: hs.Params) -> hs.Solve`: the solve settings that the boat
+is used with by default (the commands and the studio take them). Nothing happens at import.
+`hs.load(path, params=None)` runs the file and gives the craft, the solve settings (None
+with no `solve`) and the parameters.
+
+- `hs.Craft(name, axes, body, parts, actuators, references)` is frozen. It replaces
+  `hs.Vessel` and the tuple class of parts; `craft.part(name)` gives a part.
+- `axes=hs.Axes(forward, starboard, down)` says in which axes the file is written: signed
+  axis words, a rotation, as `AxesMap` today. Each place, direction, axis and inertia of the
+  definition is turned to body axes when the craft is made. The origin does not move: the
+  body origin is the origin of the file.
+- `hs.Placement(at_m, axes, unit)` is the one way to place an outside file: `at_m` is where
+  the origin of the file is, in the axes of the craft file. The reading "the body origin in
+  the file" of the STEP sources of today is deleted.
+- `hs.Body(mass_kg, cg_m, gyradius_m)` or `inertia_cg_kgm2`.
+
+### 7.2 Parts, mechanism, actuation
+
+- `hs.FoilFile(path, at_m)` reads a `.foil` file. `.foil(name, elements, incidence_deg,
+  flaps, on, ends_on)` and `.strut(name, elements, on, ends_on)` give a part with a spline
+  shape. `elements` is in the order of the span; the file as a whole, both sides, is one
+  list of its elements.
+- `hs.Foil(name, sections, ...)` and `hs.Strut(...)` stay for a typed part. `hs.Solid(...)`
+  gives a part from a STEP solid.
+- `hs.Joint(name, at_m, axis, limits_deg, parent=None)`: `at_m` is in the axes of the craft
+  file at zero angles, also for a joint with a parent. A part is on a joint by `on=joint`.
+  The frame tree is made from the joints.
+- `ends_on` is the only way to declare a junction: a mapping from an end (`"first"`,
+  `"last"`) to the part that the end stands on.
+- `hs.Flap(name, hinge_x_over_c, limits_deg, span_m or eta)`: a flap has a name. `span_m`
+  gives, for each element, the range in metres along the element, from its end that is
+  nearer to the centre plane of the craft (for an element with both ends at one distance:
+  from its first end in the order of the part). So the numbers of Gomboc (`Stops`) are
+  used as they are, the same on the port and the starboard element.
+- `hs.Propeller(..., limits_revps)`: the speed range of a propeller is with the propeller.
+- The signal belongs to what moves: `joint.angle`, `flap.angle`, `propeller.speed`. The
+  command of each is `<name>_cmd`.
+- An actuator names what it drives, by object: `hs.FirstOrder(name, drives,
+  time_constant_s, limits=None)`. `drives` is one thing or several; several get one
+  command, `<name>_cmd`. The model is the first-order law of today.
+- A thing with no actuator follows its command at once, inside its limits.
+- The limits of the mechanism are the travel: the state is kept inside them, and the trim
+  and the checks read them. A limit of an actuator is optional, must be inside the travel
+  (else it is refused), and only clips the command in a time march.
+- `hs.Servo` and `hs.Shaft` are deleted. A state and a joint load are keyed by the joint,
+  the flap or the propeller. A trim unknown and a column of the linear model are keyed by
+  the command: the things that one actuator drives are one unknown.
+- A unit that exists two times is a function that is called two times. There is no mirror
+  key. `hs.reflected(part)` gives the reflection of a typed part about the centre plane.
+
+### 7.3 References
+
+`hs.Reference(path, placement, measure=True, match=None)`. A shell of the file whose name
+is the name of an element of a part is matched to that part; `match` gives the rest.
+
+### 7.4 Parameters, load cases, sensitivities
+
+- `p.number(name, value, low, high)` gives the value of a parameter and makes it known. With
+  no other source the value is the one written.
+- The values that the studio or a study chooses are in one file beside the craft file,
+  `<name>.params.json`: named sets of values and the name of the set in use. A set is a load
+  case. `hs.load(path)` takes the set in use when the file exists; `params="ballast"` takes
+  a set by name; a mapping gives values directly, and an empty mapping gives the values
+  written in the craft file.
+- `hs.sensitivity(path, of, to)` gives the derivative of the outputs of a trim to each
+  parameter by central differences, with the kept results. It reports the result with two
+  step sizes; the step is a fraction of the range of the parameter.
+
+### 7.5 The commands
+
+Each command that took a YAML top file takes a craft file: `describe`, `check`, `mesh`,
+`references`, `distance`, `pose`, `export rhino`, `studio`, `project types`. `hs build`,
+`hs stations` and `hs schema` are deleted. `hs status` is new (6.7). The saved project
+folder stays as the written form of a craft (it holds the laws of a spline shape, so that it
+is complete without the `.foil` file); it is written by a command, never by hand.
+
+## 8. The viewer
+
+`hs studio craft.py`. The page shows; it changes only the parameters.
+
+```
+ minipoc | front_251017_v4.foil ×
+ ┌ Tree ─────────────────┐                                   ┌ Parameters ─────────┐
+ │ SOURCES               │                                   │ set: default ▾      │
+ │  ◉ front…v4.foil  ▣   │        (the view)                 │ mass_kg      71.1   │
+ │  ◉ aft…5cm.foil   ▣   │                                   │ ├───────●──────┤    │
+ │  ◉ surfaces.stp       │                                   │ incidence_deg  2    │
+ │  ○ hull.stl           │                                   └─────────────────────┘
+ │ CRAFT                 │   ┌ Code ──────────────────────────────────────────────┐
+ │  Body                 │   │ 41  yaw = hs.Joint(f"yaw_{side}", at_m=file.at_m,  │
+ │  Foils  Struts  Pods  │   │ 42 ✗    axis=(0.013361, 0.0),                      │
+ │  Joints  Actuators    │   │         axis: give three numbers                   │
+ │ SOLVE                 │   └────────────────────────────────────────────────────┘
+ │  Mesh ◌ waiting       │   band: old: the craft file has 1 error
+ │  Checks ◌ waiting     │
+ │ RESULTS               │
+ │  trim 6 m/s  out of date: mass
+ └───────────────────────┘
+```
+
+- **The tree** has four groups. SOURCES lists each outside file, the sources and the
+  references in one list; a file that a part is built from has a mark (▣); each has an eye
+  that shows or hides it in the view. CRAFT lists the body, the parts by kind, the joints
+  and the actuators. SOLVE lists the settings, the mesh and the checks. RESULTS lists each
+  kept result of the craft with its state.
+- **A source opens in its own tab**: the file alone in its axes; for a `.foil` file its
+  elements, its curves of chord, sweep, twist and section along the span, and its sections;
+  for a reference its groups. The panel shows its placement. There are no piece tabs.
+- **The code card** shows the craft file and the files of its folder that it imports, read
+  only. A click on a part shows the line that makes it; the cursor on that line selects the
+  part. An error is on its line, from the traceback or from the place that the core records.
+- **The parameters card** has a slider and a number for each parameter and the list of the
+  sets. A change goes to the params file and gives a new picture.
+- **The loop.** The server watches the craft file, the Python files of its folder, the
+  params file and each outside file that the craft read. A change runs `craft(p)` in a
+  worker process that has the package loaded. The picture comes in two parts: the shape at
+  once (the drawn surface, the tree, the panels), then the mesh and its checks, which have
+  the state `waiting` until they come. A part or a reference is sent again only when it
+  changed; a job continues unless its input changed.
+- **An error** of the craft file keeps the last good picture, with less colour and the band.
+  The selection, the isolation and the tabs stay.
+- **Out of date** is told by the ids of 6.6: a node of SOLVE or RESULTS says which layer
+  changed.
+
+Times, hard bands (MiniPOC, one run, the median of 5 changes): from the save of the craft
+file, or the move of a slider, to the frame that shows the shape: under 0.5 s, for a change
+of a mass, of the incidence and of a place of a file. The time to the mesh is reported. A
+miss is a failed gate of the stage: it is reported with its numbers and Denis rules; the
+band and the measure are not changed to pass.
+
+## 9. What stays from the editor design
+
+Rule K0 and its test; the two parts of a picture; the last good picture with its band; the
+watch of the files; "nothing is sent again or stopped unless its input changed"; the line
+ends and the pause do not apply (no text is typed in the page). The buffers, the undo
+history, the save and the question on a changed file are not built.
+
+## 10. What is deleted
+
+- The YAML loader: `src/hydrosandbox/craft/` but what 6 and 7 name (the references and
+  distances, the steps, the cut of a solid, the read of an open-water curve, the reflection
+  rules), which move to modules with no YAML; its 392 tests; `hs build`, `hs stations`,
+  `hs schema`; the guide `docs/write-a-craft.md`, written again for a craft in Python.
+- `vessels/minipoc/define.py`, `make_tables.py`, the YAML and CSV files; `vessels/minipoc/minipoc.py`
+  is the craft. The kitefoil the same.
+- `hs.Vessel`, the tuple classes of parts, `hs.Servo`, `hs.Shaft`, `MeshPlan`, `PartPlan`,
+  `Config`, `Lattice`, `Viscous` as separate objects, the import report and the gate
+  `source_position`, the search of junctions, `scripts/make_section_tables.py`.
+- In the studio: the server modules of the YAML text, the piece tabs, the key rows, the
+  places of keys, the text card of YAML files. Protocol 5.
+
+## 11. The stages
+
+One branch, `craft-python`, merged one time at the end. Each stage has its own plan and
+ends with the whole core tier, one time. The studio does not work on the branch between
+stage 0 and stage 5.
+
+| Stage | What | Gate |
+|---|---|---|
+| 0 | Delete the YAML loader, its tests and its commands; move what stays (section 10) | the tests that stay pass |
+| 1 | The shape interface and the typed kind; each reader asks the shape | each typed craft: difference exactly 0 |
+| 2 | `hs.Craft`, `hs.Solve`, axes and placement, signals on the mechanism, actuators, declared junctions, breaks, the ids of the layers, the code id, the wrench type; the saved project in its new form | each typed craft: difference exactly 0 |
+| 3 | The spline kind and the solid kind; the tables step; the MiniPOC and the kitefoil as craft files | the two tests of a spline (below); the report of stage 3 |
+| 4 | Kept results down to a trim, `hs.status`, parameters, load cases, sensitivities, the commands | the test of K0 |
+| 5 | The viewer | the times of section 8; the whole studio tiers |
+| 6 | The guide; the last deletions | whole tiers on the final tree |
+
+In stages 1 and 2 the MiniPOC and the kitefoil stay typed: their `define.py` is moved to
+the new objects with its sections as they are, and their saved projects are written again
+from it (the save and the load of a project move to the new form in stage 2). Stage 3
+deletes the two `define.py` files.
+
+The two tests of a spline (stage 3): (1) a made `.foil` file of a straight, tapered wing
+with no twist and one airfoil gives the lattice nodes of the typed part with a section at
+each end, within 1e-12 m; (2) on a made `.foil` file with a curved chord law and a curved
+quarter-chord line, the chord and the quarter-chord point of each lattice line are those of
+the laws of the reader at that place, within 1e-12 m.
+
+The report of stage 3: the MiniPOC as a craft file against the saved typed MiniPOC of
+today, on the same captive cases and one trim at 6 m/s: the difference of each load and of
+each trim unknown, part by part. It gives the effect of each change alone, in this order:
+the spline shapes (with the mass, the pivot and the hinge of today); then the pivot at the
+origin of the aft file, with its effect on the joint loads; then the hinge of the file;
+then the mass and the centre of gravity of decision 8. No band: the last step gives the new
+reference values. The same report gives the kitefoil as a solid craft against its typed
+form of today.
+
+## 12. What is not known, and the risks
+
+Not known:
+
+1. **The place of the front file.** `yFoil` is 0.372125; the definition of today uses
+   0.3719999999999999 to close the centre. With the whole file as one part, the plan reads
+   from the file where its two halves meet and says what the right place is (Denis: ok).
+2. **The twist law of a `.foil` element**: how Gomboc applies it (decision 10).
+3. **The radii of gyration** are those of today (0.338 x 1.08, 0.195 x 2, 0.191 x 2 m), which
+   `Parameters.bic` has too.
+
+Risks:
+
+- **The size.** The change deletes or rewrites the definition layer, the mesh inputs, the
+  keys of the simulator and most of the studio server. The gates of exactly 0 on the typed
+  crafts are what makes it safe; a stage that cannot hold them stops.
+- **Each id changes**, so each saved project, kept result and the store of reference
+  results of the tests are made again. The plan of stage 1 measures the time of that.
+- **A cut of a solid for each lattice line** can be slow; 6.1 has the fallback.
+- **The code id** puts each kept mesh, trim and case result out of date at each change of
+  the package. This is honest and it costs the time of those results after each update.
+- **The kept state of a trim** can be large.
+- **Arbitrary code in the worker.** A craft file can loop or take memory. The worker has the
+  memory limit of the jobs and a time limit; a stop ends the process.
+- **Declared junctions on a typed craft** must land on the places of today (6.3); the gate
+  of stage 2 shows it.
+
+## 13. Left to the builder
+
+- The form of the shape interface (a protocol or a base class) and the names of its calls.
+- How the frame tree is made from the joints, and the form of the document of each new
+  object.
+- The form of the holder of kept results and of `hs.status`.
+- How the worker of the viewer starts and stays warm.
+- The look of the cards, with the tokens of the page.
+- The display tolerance of the drawn surface.
+
+## 14. My calls, for Denis to check
+
+1. One branch, merged one time; the studio is off on the branch until stage 5.
+2. `hs.Craft` replaces `hs.Vessel`; the parts are a list, asked by name.
+3. `eta` is the arc length of the leading-edge line for each kind of shape.
+4. A junction is declared; an end near a part with no declaration is a free tip with a
+   warning.
+5. The hinge of a flap comes from the `.foil` file unless given.
+6. A thing with no actuator follows its command at once.
+7. One actuator can drive several things with one command.
+8. A joint place is in the axes of the craft file, also under a parent.
+9. A load case is a named set of parameter values in the params file; this file is the only
+   one that the studio writes.
+10. The drag tables are made by a job when a solve needs one.
+11. The code id is a hash of the source files of the package.
+12. The saved project stays, written by a command.
+13. A solid is cut where the lattice asks, with a tolerance rule as the fallback.
+14. No unit tab in the studio; a source tab only.
+15. The solve settings are not in the craft: a craft file can give them in a second
+    function `solve(p)`.
+16. The kitefoil becomes a solid craft at the origin of its CAD file; its numbers move and
+    stage 3 reports them.
+17. The range of a flap on an element is measured from the end nearer to the centre plane.
+18. The speed range of a propeller is with the propeller, not with its actuator.
+19. The costly geometry results (cuts, reference reads, drag tables) keep a version by hand
+    in their key; the solver results take the hash of the code.
+20. The place of a junction on the other part is its nearest corner, break or section
+    station when one is within 5 % of the chord, else the nearest station line.
+21. Tables given by hand stay possible; the tests use them.
