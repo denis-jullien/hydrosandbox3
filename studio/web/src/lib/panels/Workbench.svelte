@@ -17,17 +17,11 @@
   // piece tab gives the cards its piece in the form of the craft (tabs.ts `pieceCraft`: its
   // tree, its things, its checks), so the same cards show the craft and a piece. The links to
   // the craft tab (a copy of a thing, a line of the top file, the totals of the craft) go to the
-  // craft tab and act there.
-  import { tick, untrack } from "svelte";
-  import { GROUP, type TreeNode } from "#lib/link/protocol.ts";
+  // craft tab and act there (tab_links.ts).
+  import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
-  import {
-    CRAFT_TAB,
-    watchActs,
-    type TabState,
-    type Tabs,
-  } from "#lib/state/tabs.svelte.ts";
-  import { faultOfNode, firstFault, type Fault } from "#lib/text/faults.ts";
+  import { watchActs, type Tabs } from "#lib/state/tabs.svelte.ts";
+  import { faultOfNode, firstFault } from "#lib/text/faults.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import { errorsKey, FaultOpen } from "./fault_open.ts";
   import FootLine from "./FootLine.svelte";
@@ -57,20 +51,17 @@
     VIEW_LEAST,
   } from "./shell.ts";
   import StateChip from "./StateChip.svelte";
+  import { TabLinks } from "./tab_links.ts";
   import TabStrip from "./TabStrip.svelte";
   import {
     absentWords,
     asWrittenWords,
-    faultTabOf,
     filesOfPiece,
     finalOf,
     goneWords,
     pieceCraft,
     pieceNamed,
     pieceOf,
-    pieceRowOf,
-    writtenOf,
-    type PieceView,
   } from "./tabs.ts";
   import TextCard from "./TextCard.svelte";
   import TreeCard from "./TreeCard.svelte";
@@ -78,7 +69,6 @@
   import {
     crumbLinks,
     findNode,
-    firstNode,
     nodeOfSelection,
     targetOf,
     withReferenceGroups,
@@ -246,13 +236,13 @@
         onfitthings(fitTargets(selection, shown, session.scene, layers, drawn));
       },
       openInTab: () => {
-        if (openable !== null) openPiece(openable);
+        if (openable !== null) links.openPiece(openable);
       },
       showInCraft: () => {
         const first = tab.selection.things[0];
         const final =
           piece === null || first === undefined ? null : finalOf(piece, first);
-        if (final !== null) showInCraft(final);
+        if (final !== null) links.showInCraft(final);
       },
     }),
   );
@@ -306,6 +296,13 @@
   // tab of its file (`faultTo`) with no change of tab; a craft with no error clears the fault
   // of each tab.
   const faultOpen = new FaultOpen();
+  /** The links between the tabs (tab_links.ts). */
+  const links = new TabLinks({
+    tabs: () => tabs,
+    craft: () => session.craft,
+    craftTree: () => craftTree,
+    scene: () => session.scene,
+  });
   $effect(() => {
     const now = craft;
     const key = errorsKey(now);
@@ -316,20 +313,9 @@
       if (act === "clear") for (const each of tabs.list) each.text.clearFault();
       if (act !== "open") return;
       const fault = firstFault(now, session.files);
-      if (fault !== null) faultTo(fault, false);
+      if (fault !== null) links.faultTo(fault, false);
     });
   });
-
-  /** Show `fault` in the text card of the tab of its file (tabs.ts `faultTabOf`): the active
-   *  piece tab when the file is a file of its piece, else the craft tab (the text card of a
-   *  piece tab has the files of the piece only). `go`: an act of the person, the page goes to
-   *  the craft tab; else the craft tab gets the fault and the active tab stays. */
-  function faultTo(fault: Fault, go: boolean) {
-    if (tab.use === null || faultTabOf(fault.file, piece) !== null)
-      return tab.text.showFault(fault);
-    if (go) inCraft((target) => target.text.showFault(fault));
-    else tabs.list[0].text.showFault(fault);
-  }
 
   // A new selection that did not come from the tree (the view, the text): the nodes above its
   // node open in the tree of the active tab, so that the tree shows it (the block Tree scrolls
@@ -359,18 +345,6 @@
   // the page reads it at a click on the view: a click outside a popover only closes it
   $effect(() => void (popoverOpen = layersOpen || stateOpen || piecesOpen));
 
-  /** Select in the tab `target` what the row `id` of its tree `nodes` holds, as a click on it
-   *  (the click is kept: a thing can have more rows), and open the rows above it. */
-  function selectRow(target: TabState, nodes: TreeNode[], id: string) {
-    const node = findNode(nodes, id);
-    if (node === null) return;
-    target.clicked = id;
-    const picked = targetOf(node);
-    if (picked !== null) target.selection.selectTarget(picked, "tree");
-    target.clickedActs = target.selection.acts;
-    target.treeOpen.above(nodes, id);
-  }
-
   /** A click on the row `id` of the tree: select what the row holds (a gate, a thing with
    *  the place inside it, a group with the place inside it). A section and a piece select
    *  nothing. A group or a reference with a fault of the text or of its read also shows that
@@ -390,7 +364,7 @@
       session.references,
       session.files,
     );
-    if (fault !== null) faultTo(fault, true);
+    if (fault !== null) links.faultTo(fault, true);
   }
 
   /** A click on a step of the crumb or on a link of the panel card: as a click on its row;
@@ -406,86 +380,11 @@
     const id = item.row;
     if (item.error !== null) {
       const fault = firstFault({ errors: [item.error] }, session.files);
-      if (fault !== null) faultTo(fault, true);
+      if (fault !== null) links.faultTo(fault, true);
     } else if (id !== null) {
       if (tab.use === null) pickCrumb(id);
-      else
-        inCraft((target) => {
-          if (craftTree !== null) selectRow(target, craftTree, id);
-        });
+      else links.selectInCraft(id);
     }
-  }
-
-  /** Go to the craft tab, then act on it when its cards are in the page: a text card made
-   *  again for the tab then sees the ask of `act`. */
-  function inCraft(act: (target: TabState) => void) {
-    const target = tabs.list[0];
-    tabs.go(CRAFT_TAB);
-    void tick().then(() => act(target));
-  }
-
-  /** Go to the craft tab and select the thing `thing` of the craft there (its row). */
-  function showInCraft(thing: string) {
-    inCraft((target) => {
-      const nodes = craftTree;
-      const id =
-        nodes === null
-          ? undefined
-          : firstNode(nodes, (n) => n.thing === thing && n.inside === null)?.id;
-      if (nodes !== null && id !== undefined) selectRow(target, nodes, id);
-      else target.selection.select([thing], "tree");
-    });
-  }
-
-  /** Go to the craft tab and open its text card at `file`:`line` (a key of the top file). The
-   *  row of the value `value` is selected when the craft tree has one; with no value, the piece
-   *  row of `use` (a piece row selects nothing: the selection is cleared). */
-  function toTop(
-    file: string,
-    line: number,
-    value: string | null,
-    use: string,
-  ) {
-    inCraft((target) => {
-      const nodes = craftTree;
-      if (craft !== null && nodes !== null) {
-        const node =
-          value === null
-            ? pieceRowOf(craft, nodes, use)
-            : firstNode(
-                nodes,
-                (n) => n.group === GROUP.values && n.inside === value,
-              );
-        if (node !== null && targetOf(node) === null) target.selection.clear();
-        if (node !== null) selectRow(target, nodes, node.id);
-      }
-      target.text.goToLine(file, line);
-    });
-  }
-
-  /** Open the tab of the piece `use`, or go to it. A new tab takes the thing that the craft
-   *  tab has selected when it is of that piece, under its written name (`writtenOf`); a tab
-   *  that is open keeps its own selection. */
-  function openPiece(use: string) {
-    const found = pieceNamed(craft, use);
-    if (found === null) return;
-    const opened = tabs.list.some((each) => each.use === use);
-    const from = tabs.active;
-    const first = from.use === null ? from.selection.things[0] : undefined;
-    const written = first === undefined ? null : writtenOf(found, first);
-    const next = tabs.open(use);
-    tabs.forgetGone();
-    if (opened || written === null) return;
-    next.selection.select([written], "tree");
-    const id = nodeOfSelection(found.tree, next.selection, null);
-    if (id !== null) next.treeOpen.above(found.tree, id);
-  }
-
-  /** A double click on the row `id` of the tree: a piece row of the craft tab opens its tab. */
-  function openRow(id: string) {
-    if (tab.use !== null || tree === null) return;
-    const use = pieceOf(craft, { things: [] }, findNode(tree, id));
-    if (use !== null) openPiece(use);
   }
 
   /** Go to the tab `id` (the tab strip). */
@@ -501,29 +400,9 @@
   }
 
   /** What the cards of a piece tab need beyond its piece in the form of the craft. */
-  const pieceView = $derived.by((): PieceView | null => {
-    if (craft === null || piece === null) return null;
-    const use = piece.use;
-    return {
-      piece,
-      craft,
-      scene: session.scene?.pieces[use] ?? null,
-      oncopy: showInCraft,
-      ontop: (file, line, value) => toTop(file, line, value, use),
-      ontotals: () =>
-        inCraft((target) => {
-          const mass =
-            craftTree === null
-              ? null
-              : firstNode(
-                  craftTree,
-                  (n) => n.group === GROUP.mass && n.inside === null,
-                );
-          if (craftTree !== null && mass !== null)
-            selectRow(target, craftTree, mass.id);
-        }),
-    };
-  });
+  const pieceView = $derived(
+    piece === null ? null : links.pieceView(piece.use),
+  );
 </script>
 
 <svelte:window bind:innerWidth />
@@ -544,7 +423,7 @@
           pieces={pieceNames}
           ongo={goTab}
           onclose={closeTab}
-          onopen={openPiece}
+          onopen={(use) => links.openPiece(use)}
           bind:listOpen={piecesOpen}
         />
       {/snippet}
@@ -567,7 +446,7 @@
           onrow={pickCrumb}
           ontool={runToolById}
           pieces={pieceNames}
-          onopen={openPiece}
+          onopen={(use) => links.openPiece(use)}
         />
       {/snippet}
     </Header>
@@ -596,7 +475,7 @@
         ontoggle={(id, isOpen) => tab.treeOpen.set(id, isOpen)}
         bind:filter={tab.filter}
         onrow={pickRow}
-        onopen={openRow}
+        onopen={(id) => links.openRow(id)}
         bind:width={treeWidth}
       />
       <JobCard jobs={session.jobs} onstop={(job) => session.stop(job)} />
