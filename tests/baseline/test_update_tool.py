@@ -1,5 +1,6 @@
 """The update tool of the baseline (`tests/baseline/update.py`), on a small made-up file."""
 
+import difflib
 import json
 
 import pytest
@@ -22,6 +23,11 @@ def _file(tmp_path, record=None):
     path = tmp_path / "base.json"
     path.write_text(json.dumps(OLD if record is None else record, indent=1) + "\n")
     return path
+
+
+def _removed(old_lines, new_lines):
+    """The count of lines of `old_lines` that a line diff removes (as `git diff --numstat`)."""
+    return sum(1 for line in difflib.ndiff(old_lines, new_lines) if line.startswith("- "))
 
 
 def _found(**changes):
@@ -95,7 +101,7 @@ def test_add_writes_the_new_keys_in_front_and_no_old_line_changes(tmp_path):
     assert list(written["boat"])[:2] == ["sim/trim/pitch", "sim/trim/steps"]
     assert {key: written["boat"][key] for key in OLD["boat"]} == OLD["boat"]
     new_lines = path.read_text().splitlines()
-    assert [line for line in new_lines if line in old_lines] == old_lines  # no line removed
+    assert _removed(old_lines, new_lines) == 0
 
 
 @pytest.mark.parametrize(("changes", "fault"), [
@@ -130,3 +136,14 @@ def test_a_skipped_key_is_not_compared_and_does_not_change(tmp_path):
     written = json.loads(path.read_text())
     assert written["boat"]["sim/trim/steps"] == 12
     assert written["boat"]["ids/plan"] == "bbb"
+
+
+def test_add_writes_a_new_craft_in_front_and_no_old_line_changes(tmp_path):
+    path = _file(tmp_path)
+    old_lines = path.read_text().splitlines()
+    found = {**_found(), "plate": {"ids/plan": "ddd"}}
+    assert apply(path, found, prefixes=None) == 0
+    written = json.loads(path.read_text())
+    assert list(written) == ["plate", "boat", "wing"]
+    new_lines = path.read_text().splitlines()
+    assert _removed(old_lines, new_lines) == 0

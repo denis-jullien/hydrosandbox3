@@ -15,8 +15,8 @@ craft of the file that the run did not record does not change.
 With a fault, `apply` gives the list and writes nothing. The tool never deletes a key outside
 the prefixes. A run can skip some keys (`skipped`, the slow keys of `--no-flight`): those
 keys are not compared and do not change. A new key goes in front of the old keys of its craft: the lines of the old keys do
-not change (with `indent=1` a key after the last old key adds a comma to its line). A key that is
-written again keeps its place.
+not change (with `indent=1` a key after the last old key adds a comma to its line). A new craft
+goes in front of the old crafts. A key that is written again keeps its place.
 """
 
 from __future__ import annotations
@@ -84,6 +84,9 @@ def merge(old: Record, found: Record, prefixes: Sequence[str] | None,
         kept = {key: (values[key] if key in changed and allowed(key) else whole[key])
                 for key in whole if not (key in gone and allowed(key))}
         record[name] = {**{key: values[key] for key in written}, **kept}
+    # A new craft goes in front of the old crafts, for the same reason as a new key.
+    new_crafts = [name for name in found if name not in old]
+    out.record = {name: record[name] for name in [*new_crafts, *old]}
     return out
 
 
