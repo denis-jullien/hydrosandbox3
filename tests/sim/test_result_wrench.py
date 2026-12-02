@@ -177,11 +177,11 @@ def test_a_result_goes_through_pickle_and_deepcopy():
     import copy
 
     sim, vessel, rake = _sim()
-    for make in (pickle.loads, copy.deepcopy):
+    for how in ("pickle", "deepcopy"):
         out = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {rake.angle: RAKE_RAD}))
         assert out._cg_resolve is not None  # the centre of gravity is not read before the copy
-        state = pickle.dumps(out) if make is pickle.loads else out
-        back = make(state)
+        back: hs.Result = (pickle.loads(pickle.dumps(out)) if how == "pickle"
+                           else copy.deepcopy(out))
         assert back._cg_resolve is None and back._craft is None
         assert _bits(back.cg_m) == _bits(out.cg_m)
         assert _bits(back.total_wrench_body) == _bits(out.total_wrench_body)
