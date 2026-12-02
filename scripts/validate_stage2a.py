@@ -507,7 +507,7 @@ ENGINE_BEAM_FLOW = (0.0, BOAT_SPEED_MS, 0.0, 0.0, 0.0, 0.0)
   the proof probe of design 19.25), `ENGINE_STEPS` steps each. The craft of `ENGINE_CRAFT`: the
   reference boat with the default plan, the saved MiniPOC, and the T shapes of
   `ENGINE_TEE_SHAPES` (the keywords of `tee`) with no gap at `ENGINE_TEE_MESH` (foil strips,
-  strut strips, chordwise rings); `hs.Solve` of the solve, `hs.Solve` with the wake
+  strut strips, chordwise rings); the solve of the mesh (`mesh.solve`) with the wake
   settings of the case and `free_wake_m=FREE_WAKE_M`. `ENGINE_NO_CORE_RUN` has `wake_core` 0:
   outside the band by rulings P6 and P13 (the reference says that this state is not valid).
 - `ENGINE_CAPTIVE`: the captive cases of `tests/solver/device/test_captive.py` (`CAPTIVE`;
@@ -4304,9 +4304,10 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          f"{settings['minipoc_ms']:g} m/s with an incidence of 2 deg, and the five T shapes of "
          "the proof probe of design 19.25 with no gap at "
          f"{_wake_mesh_label('_'.join(str(n) for n in settings['tee_mesh']))} (surge {surge:g}, "
-         f"heave {heave:g}, sway {sway:g} m/s); `hs.Solve` with the time step of the mesh "
-         "plan. Force (moment) is the largest difference of a force (moment) component of a "
-         "part, over all steps of a march, over the largest part force (moment) magnitude of "
+         f"heave {heave:g}, sway {sway:g} m/s); the solve of the mesh (`mesh.solve`) with "
+         "the engine of the run. Force (moment) is the largest difference of a force (moment) "
+         "component of a part, over all steps of a march, over the largest part force (moment) "
+         "magnitude of "
          "the reference (the scale columns). Residual is the largest relative residual "
          "|b - A x| / |b| of the solve on the GPU (each step of a march; the last run of a "
          "captive case). Device lines are the health lines of the GPU result that the "
@@ -5306,7 +5307,9 @@ def _force_balance_step_time_section(record: dict[str, Any]) -> list[str]:
          "`hs.Solve`), the craft of `tests/trim_craft.py` (item 17). The 1-minute load "
          f"average of the machine: {item['load_average_before'][0]:.2f} at the start, "
          f"{item['load_average_after'][0]:.2f} at the end; the load of each case is in the "
-         "table and has the process of the run in it."),
+         "table and has the process of the run in it. The `made_by` of each case has the "
+         "keys of before `hs.Solve` (`mesh_plan`, `config`): this item is a time measure, made "
+         "alone on a quiet machine, and it was not made again after that change."),
         "",
         *_table(("Craft, 6 m/s", "Whole `advance` (ms)", "Flow step (ms)", "Host part (ms)",
                  "Load average, 1 min"), _step_rows(item)),

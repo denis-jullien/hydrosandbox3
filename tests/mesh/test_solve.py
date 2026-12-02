@@ -7,9 +7,12 @@ before (inventory A.2): none changes. The tests of the time step against the cho
 (`walree1999` §5.2) and of the counts of a part are those of the mesh plan of before.
 """
 
+import copy
 import dataclasses
 import json
 import math
+import pickle
+import sys
 from typing import Any, cast
 
 import numpy as np
@@ -17,7 +20,7 @@ import pytest
 from table_fixture import make_table
 
 import hydrosandbox as hs
-from hydrosandbox.errors import InvalidDefinition, UnknownKeys
+from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
 from hydrosandbox.mesh.solve import (
     LEAST_STRIPS,
     STRUT_LEAST_STRIPS,
@@ -34,6 +37,13 @@ AF = hs.Airfoil.naca4("0012")
 
 def _solve(**fields: Any) -> hs.Solve:
     return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), **fields)
+
+
+def _site_below(lines: int = 1) -> str:
+    """`path:line` of the line `lines` below the line of this call: the site that a call on that
+    line gives (`caller_site`)."""
+    frame = sys._getframe(1)
+    return f"{frame.f_code.co_filename}:{frame.f_lineno + lines}"
 
 
 def _other_table():
@@ -113,6 +123,51 @@ def test_with_part_changes_only_the_given_counts_and_keeps_the_rule_for_the_othe
     assert changed.dt_s == SOLVE.dt_s and changed.speed_range_ms == SOLVE.speed_range_ms
 
 
+def test_with_part_needs_a_count_and_names_the_line_of_its_call():
+    site = _site_below(2)
+    with pytest.raises(InvalidDefinition, match="gives no count") as caught:
+        SOLVE.with_part("rudder")
+    assert caught.value.data["site"] == site
+    site = _site_below(2)
+    with pytest.raises(InvalidDefinition, match="least_strips") as caught:
+        SOLVE.with_part("rudder", least_strips=0)
+    assert caught.value.data["site"] == site
+    site = _site_below()
+    changed = SOLVE.with_part("rudder", chordwise=4)
+    assert changed.declared_at == site and SOLVE.declared_at != site
+
+
+def test_with_changes_the_given_fields_and_its_errors_name_the_line_of_its_call():
+    site = _site_below()
+    changed = SOLVE.with_(wake_core=0.5, engine="reference")
+    assert changed.declared_at == site
+    assert (changed.wake_core, changed.engine) == (0.5, "reference")
+    assert changed == _solve(wake_core=0.5, engine="reference")
+    assert (SOLVE.wake_core, SOLVE.engine) == (WAKE_CORE, "warp")                # not changed
+    for bad in ({"wake_core": -1.0}, {"te_fraction": 0.5}, {"engine": "numpy"},
+                {"transition": "laminar"}, {"tables": ("not a table",)}, {"dt_s": -0.005}):
+        site = _site_below(2)
+        with pytest.raises(InvalidDefinition) as caught:
+            SOLVE.with_(**bad)
+        assert caught.value.data["site"] == site, bad
+        assert site in str(caught.value), bad
+    site = _site_below(2)
+    with pytest.raises(UnknownKeys, match="wake_cor; did you mean wake_core") as unknown:
+        SOLVE.with_(wake_cor=0.5)
+    assert unknown.value.data["site"] == site
+    with pytest.raises(UnknownKeys, match="declared_at"):
+        SOLVE.with_(declared_at="elsewhere")
+
+
+def test_part_refuses_an_object_that_is_not_a_vessel_or_a_name_that_is_not_a_text():
+    with pytest.raises(InvalidDefinition, match="vessel.*test_solve.py") as caught:
+        SOLVE.part(cast(Any, "reference boat"), "rudder")
+    assert caught.value.data["field"] == "vessel"
+    with pytest.raises(InvalidDefinition, match="part name.*test_solve.py") as caught:
+        SOLVE.part(V, cast(Any, P.rudder))
+    assert caught.value.data["field"] == "name"
+
+
 def test_part_names_the_nearest_lifting_part_and_the_mesh_refuses_an_unknown_name():
     with pytest.raises(UnknownKeys, match=r"front_foyl; did you mean front_foil\?") as caught:
         SOLVE.part(V, "front_foyl")
@@ -163,7 +218,48 @@ def test_the_rule_and_the_same_counts_given_by_hand_are_two_mesh_ids_and_one_mes
     for part in V.lifting_parts():
         assert np.array_equal(a.of(part).nodes, b.of(part).nodes), part.name
     assert dict(a.part_meshes) == dict(b.part_meshes)
+    # The order of the craft (the baseline reads it), not the order of the names of `parts`.
+    order = ("front_foil", "front_strut", "elevator", "rudder")
+    assert tuple(a.part_meshes) == order and tuple(b.part_meshes) == order
+    with pytest.raises(TypeError):
+        cast(Any, a.part_meshes)["rudder"] = hs.PartMesh(chordwise=2)          # read-only
     assert a.made_by["mesh"] == SOLVE.mesh_id and b.made_by["mesh"] == by_hand.mesh_id
+
+
+def test_the_mesh_id_does_not_depend_on_the_order_of_the_given_parts():
+    a = hs.PartMesh(chordwise=4)
+    b = hs.PartMesh(chordwise=3, least_strips=8)
+    first = _solve(parts={"rudder": b, "elevator": a})
+    second = _solve(parts={"elevator": a, "rudder": b})
+    assert first.mesh_id == second.mesh_id and first == second
+    assert tuple(first.parts or ()) == ("elevator", "rudder")               # by part name
+    by_part = SOLVE.with_part("rudder", chordwise=4).with_part("elevator", chordwise=5)
+    other_order = SOLVE.with_part("elevator", chordwise=5).with_part("rudder", chordwise=4)
+    assert by_part.mesh_id == other_order.mesh_id
+
+
+def test_the_flow_id_and_the_viscous_id_of_one_solve():
+    # A change of these literals is a change of the canonical text of the ids (a new field that
+    # is not left out at its default, another `layer` key, another field order): each saved id
+    # of a flow or of a viscous record then changes. Make them again only for such a change.
+    solve = _solve(wake_core=0.5, density_kgm3=1000.0, engine="reference", transition="free",
+                   viscosity_m2s=1.3e-6)
+    assert (solve.flow_id, solve.viscous_id) == ("5fe61f73d625f4d2", "8ad65ea0fa5c7485")
+
+
+def test_a_solve_with_given_parts_goes_through_pickle_and_deepcopy():
+    solve = _solve(parts={"elevator": hs.PartMesh(chordwise=5)}, wake_core=0.5).with_part(
+        "rudder", tip_inset=0.0)
+    for back in (pickle.loads(pickle.dumps(solve)), copy.deepcopy(solve), copy.copy(solve)):
+        assert back == solve
+        assert (back.mesh_id, back.flow_id, back.viscous_id) == (
+            solve.mesh_id, solve.flow_id, solve.viscous_id)
+        assert back.declared_at == solve.declared_at
+        assert back.part(V, "rudder") == solve.part(V, "rudder")
+        assert isinstance((back.parts or {})["rudder"], PartChange)
+        with pytest.raises(TypeError):
+            cast(Any, back.parts)["rudder"] = hs.PartMesh(chordwise=2)       # read-only
+    assert pickle.loads(pickle.dumps(SOLVE)) == SOLVE
 
 
 def test_equal_solves_have_one_hash():
@@ -193,8 +289,9 @@ def test_part_meshes_refuse_bad_values_and_name_this_file():
 
 
 def test_the_solve_refuses_bad_values_and_names_this_file():
-    with pytest.raises(InvalidDefinition, match="dt_s.*test_solve.py"):
-        hs.Solve(dt_s=0.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    for dt_s in (0.0, -0.005):
+        with pytest.raises(InvalidDefinition, match="dt_s.*test_solve.py"):
+            hs.Solve(dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     with pytest.raises(InvalidDefinition, match="speed_range_ms.*low < high"):
         hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(10.0, 4.0))
     with pytest.raises(InvalidDefinition, match="katz1991"):
@@ -208,6 +305,19 @@ def test_the_solve_refuses_bad_values_and_names_this_file():
     with pytest.raises(InvalidDefinition, match="'numpy'") as caught:
         _solve(engine="numpy")
     assert caught.value.data["field"] == "engine"
+
+
+def test_a_part_named_two_times_raises_duplicate_name():
+    # As `MeshPlan` before Task 3 (DuplicateName, with the names and the site).
+    pairs = (("front_foil", hs.PartMesh(chordwise=4)),) * 2
+    site = _site_below(2)
+    with pytest.raises(DuplicateName, match="two part meshes for the part 'front_foil'") as caught:
+        hs.Solve(0.005, 6.0, (4.0, 10.0), parts=cast(Any, pairs))
+    assert caught.value.data["names"] == ["front_foil"] and caught.value.data["site"] == site
+    doc = hs.to_document(_solve(parts={"front_foil": hs.PartMesh(chordwise=4)}))
+    doc["parts"] = doc["parts"] * 2                               # a solve.json edited by hand
+    with pytest.raises(DuplicateName, match="two part meshes for the part 'front_foil'"):
+        hs.from_document(json.loads(json.dumps(doc)))
 
 
 def test_the_solve_refuses_a_wrong_setting_and_two_tables_of_one_section():

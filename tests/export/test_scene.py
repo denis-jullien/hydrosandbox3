@@ -235,12 +235,12 @@ def test_a_failed_gate_still_gives_a_scene(reference):
     assert pose(s, {"yaw.angle": 0.1}).frames["aft_yaw"][0][0, 1] == pytest.approx(-math.sin(0.1))
 
 
-def test_a_vessel_with_no_plan_uses_the_display_plan():
+def test_a_vessel_with_no_solve_uses_the_display_solve():
     vessel = hs.reference_boat()
-    plan = display_solve()
-    assert (plan.dt_s, plan.reference_speed_ms, plan.speed_range_ms) == (0.005, 6.0, (4.0, 10.0))
-    assert plan.mesh_id == _plan(vessel).mesh_id
-    made = hs.mesh_unchecked(vessel, plan)
+    solve = display_solve()
+    assert (solve.dt_s, solve.reference_speed_ms, solve.speed_range_ms) == (0.005, 6.0, (4.0, 10.0))
+    assert solve.mesh_id == _plan(vessel).mesh_id
+    made = hs.mesh_unchecked(vessel, solve)
     assert scene(vessel, made, plan_is_display=True).plan_is_display is True
     assert scene(vessel, made).plan_is_display is False
 

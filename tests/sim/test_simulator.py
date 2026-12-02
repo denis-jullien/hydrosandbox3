@@ -87,6 +87,15 @@ def test_a_solve_with_other_mesh_settings_than_the_mesh_is_refused():
         hs.build(vessel, mesh, plan.with_part("rudder", chordwise=2))
     flow = dataclasses.replace(plan, wake_core=0.5, density_kgm3=1000.0, engine="reference")
     assert hs.build(vessel, mesh, flow).solve is flow
+    # A solve of `with_` has the site of that call: the refusal names its line.
+    with pytest.raises(hs.InvalidDefinition, match=r"mesh\.solve\.with_") as error:
+        hs.build(vessel, mesh, mesh.solve.with_(dt_s=0.004))  # the with_ of this test
+    assert error.value.data["site"] == f"{__file__}:{_line_of('# the with_ of this test')}"
+    # The id holds 9 significant digits; the three values of the engine must be equal too.
+    near = mesh.solve.with_(dt_s=0.005 * (1.0 + 1e-12), engine="reference")
+    assert near.mesh_id == mesh.solve.mesh_id and near.dt_s != mesh.solve.dt_s
+    with pytest.raises(hs.InvalidDefinition, match="mesh settings of the solve"):
+        hs.build(vessel, mesh, near)
 
 
 def test_te_fraction_outside_the_source_range_is_refused():
@@ -230,8 +239,11 @@ def test_result_document_has_the_parts_by_name_and_the_made_by():
     assert doc["type"] == "Result" and doc["time_s"] is None
     assert [part["name"] for part in doc["parts"]] == [p.name for p in vessel.lifting_parts()]
     assert doc["made_by"]["case"] == hs.identity(hs.to_document(case))
+    # The ids of a solve made apart with the same settings, not of the solve of the simulator.
+    apart = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     engine="reference")
     assert {key: doc["made_by"][key] for key in ("mesh", "flow", "viscous")} == {
-        "mesh": sim.solve.mesh_id, "flow": sim.solve.flow_id, "viscous": sim.solve.viscous_id}
+        "mesh": apart.mesh_id, "flow": apart.flow_id, "viscous": apart.viscous_id}
     assert "mesh_plan" not in doc["made_by"] and "config" not in doc["made_by"]
     hs.identity(doc)  # plain data
 

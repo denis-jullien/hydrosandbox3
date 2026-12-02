@@ -72,6 +72,32 @@ def test_load_refuses_a_folder_with_a_missing_file(tmp_path):
     with pytest.raises(MissingKeys, match="solve.json") as caught:
         hs.Project.load(tmp_path)
     assert caught.value.data["missing"] == ["solve.json"]
+    assert "form of before" not in caught.value.message
+
+
+def test_load_of_an_old_folder_says_that_it_has_the_old_form(tmp_path):
+    # A folder of before `hs.Solve`: `mesh_plan.json` and no `solve.json`.
+    _project().save(tmp_path)
+    (tmp_path / "solve.json").rename(tmp_path / "mesh_plan.json")
+    with pytest.raises(MissingKeys, match="solve.json is missing") as caught:
+        hs.Project.load(tmp_path)
+    text = caught.value.message
+    assert "form of before `hs.Solve` (mesh_plan.json)" in text and "define.py" in text
+
+
+def test_project_refuses_a_solve_with_tables_and_keeps_the_good_folder(tmp_path):
+    from table_fixture import make_table
+
+    project = _project()
+    project.save(tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    with pytest.raises(InvalidDefinition, match="the solve has section tables") as caught:
+        hs.Project(project.vessel, project.solve.with_(tables=(make_table(),))).save(tmp_path)
+    text = caught.value.message
+    assert "read_section_tables" in text and "project.solve.with_(tables=...)" in text
+    assert "test_project.py" in text
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+    assert hs.Project.load(tmp_path).id == project.id
 
 
 def test_load_refuses_a_solve_that_does_not_match_the_vessel(tmp_path):

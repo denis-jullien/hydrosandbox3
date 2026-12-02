@@ -82,7 +82,9 @@ with tempfile.TemporaryDirectory() as folder:
 (design 6.8). The counts of the lattice of a lifting part come from the rule of
 `solve.part(vessel, "front_foil")` (the chordwise count from the time step, 16 strips on a foil,
 8 on a strut) or from `hs.PartMesh` in `parts=`; `solve.with_part("front_foil", chordwise=5)`
-changes some counts of one part. A solve gives three ids: `mesh_id`, `flow_id` and `viscous_id`.
+changes some counts of one part, and `solve.with_(wake_core=0.0)` changes other fields. The two
+give a copy whose errors name the line of that call. A solve gives three ids: `mesh_id`,
+`flow_id` and `viscous_id`.
 `mesh.of(vessel.parts.front_foil)` takes the part object, not its name. `pixi run python
 examples/reference_boat.py` prints the description of the reference boat.
 
@@ -1002,8 +1004,6 @@ A trim with three rows: the MiniPOC with its tables, at 6 m/s. Run this from the
 repository:
 
 ```python
-import dataclasses
-
 import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
@@ -1011,7 +1011,7 @@ vessel, solve = project.vessel, project.solve
 p = vessel.parts
 tables = hs.read_section_tables("vessels/minipoc/project/tables")
 mesh = hs.mesh(vessel, solve, import_report=project.import_report)
-sim = hs.build(vessel, mesh, dataclasses.replace(solve, tables=tables))  # "tripped"
+sim = hs.build(vessel, mesh, solve.with_(tables=tables))  # "tripped"
 problem = sim.trim_problem(
     motion=hs.STRAIGHT,
     ties={
