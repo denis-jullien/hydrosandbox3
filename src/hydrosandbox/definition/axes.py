@@ -38,17 +38,23 @@ things of each actuator are turned too: the turned parts stand on turned parts, 
 actuator drives the turned things. An object is turned one time (by its identity), so two parts
 on one joint stay on one joint.
 
-A second turn. The turn does not know if an object is in body axes already (an object of
-`craft.part`, `craft.parts`, `craft.thing` or `craft.body`): it turns it again, with no error
-(`hs.Craft` docstring). A record of the turned objects would be state of the module, and the
-package keeps none.
+A second turn. The turn writes a fixed mark, `TURNED_MARK`, after the declaration site of each
+object that it makes: a part, a section, a joint, a mount and the body (`"file.py:12, turned to
+body axes"`). The reader of a craft document in other axes writes the same mark
+(`hydrosandbox.project.document`). `declared_at` is in no identity and in no equality, and
+`dataclasses.replace`, the reflection, `pickle` and `copy` keep it. So an object of
+`craft.part`, `craft.parts`, `craft.thing`, `craft.body` or of a loaded project carries the
+mark, and `hs.Craft` with axes other than the body axes refuses it (`marked_objects`): a second
+turn would put the numbers of the file in the place of body numbers. The package keeps no
+record of the turned objects. A route stays open: an object that a person makes again field by
+field (a new `hs.Joint(...)` from the fields of a turned joint) has a new site and no mark.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from collections.abc import Sequence
-from typing import cast
+from typing import Final, cast
 
 from hydrosandbox.axes import Axes, turn_of
 from hydrosandbox.definition.parts import (
@@ -72,6 +78,78 @@ from hydrosandbox.definition.parts import (
 )
 
 type Turn = tuple[tuple[int, bool], ...]
+
+TURNED_MARK: Final = ", turned to body axes"
+"""The text that the turn writes after the declaration site of each object that it makes
+(module docstring). It reads well in an error that gives the site."""
+
+TURNED_TYPES: Final = frozenset(
+    {"Foil", "Strut", "Pod", "Propeller", "PointMass", "HeightRadar", "Section", "Joint", "Mount",
+     "Body"}
+)
+"""The record types that the turn makes again, so that their site carries `TURNED_MARK`. A flap,
+an airfoil, an open-water record and an actuator are not turned."""
+
+
+def marked(site: str) -> str:
+    """`site` with `TURNED_MARK` after it, one time: a site that has the mark stays."""
+    return site if TURNED_MARK in site else site + TURNED_MARK
+
+
+def has_mark(site: object) -> bool:
+    """True when the declaration site `site` carries `TURNED_MARK`."""
+    return isinstance(site, str) and TURNED_MARK in site
+
+
+def marked_objects(parts: Sequence[object], body: object, actuators: object) -> list[str]:
+    """A text for each given object whose site carries `TURNED_MARK` (an object in body axes
+    already): the parts, their sections, the joints and the mounts of their `on` chains, the
+    parts of their `ends_on`, the body and the things of the actuators. A section is named only
+    when its part has no mark. Each object one time, in the order of the parts."""
+    found: list[str] = []
+    seen: set[int] = set()
+
+    def frame(item: object) -> None:
+        if not isinstance(item, Joint | Mount) or id(item) in seen:
+            return
+        seen.add(id(item))
+        frame(item.parent)
+        if has_mark(item.declared_at):
+            kind = "joint" if isinstance(item, Joint) else "mount"
+            found.append(f"the {kind} {item.name!r} (declared at {item.declared_at})")
+
+    def part(item: object) -> None:
+        if not isinstance(item, Foil | Strut | Pod | Propeller | PointMass | HeightRadar):
+            return
+        if id(item) in seen:
+            return
+        seen.add(id(item))
+        frame(item.on)
+        if isinstance(item, Foil | Strut) and item.ends_on is not None:
+            for other in item.ends_on.values():
+                part(other)
+        kind = type(item).__name__.lower()
+        if has_mark(item.declared_at):
+            found.append(f"the {kind} {item.name!r} (declared at {item.declared_at})")
+        elif isinstance(item, Foil | Strut):
+            for index, section in enumerate(item.sections):
+                if has_mark(section.declared_at):
+                    found.append(
+                        f"section {index} of the {kind} {item.name!r} (declared at "
+                        f"{section.declared_at})"
+                    )
+
+    for item in parts:
+        part(item)
+    if isinstance(body, Body) and has_mark(body.declared_at):
+        found.append(f"the body (declared at {body.declared_at})")
+    if isinstance(actuators, list | tuple):
+        for actuator in cast(Sequence[object], actuators):
+            if isinstance(actuator, FirstOrder):
+                for thing in actuator.drives:
+                    frame(thing)
+                    part(thing)
+    return found
 
 
 def turned(
@@ -154,20 +232,25 @@ class _Turn:
             return cast(Joint | Mount, done)
         parent = self.frame(item.parent)
         made: Joint | Mount
+        site = marked(item.declared_at)
         if isinstance(item, Joint):
             made = dataclasses.replace(
-                item, at_m=self._vector(item.at_m), axis=self._vector(item.axis), parent=parent
+                item, at_m=self._vector(item.at_m), axis=self._vector(item.axis), parent=parent,
+                declared_at=site,
             )
         else:
             rotation = None if item.rotation is None else turn_matrix(self._turn, item.rotation)
             made = dataclasses.replace(
-                item, at_m=self._vector(item.at_m), rotation=rotation, parent=parent
+                item, at_m=self._vector(item.at_m), rotation=rotation, parent=parent,
+                declared_at=site,
             )
         self._done[id(item)] = made
         return made
 
     def _section(self, section: Section) -> Section:
-        return dataclasses.replace(section, le_m=self._vector(section.le_m))
+        return dataclasses.replace(
+            section, le_m=self._vector(section.le_m), declared_at=marked(section.declared_at)
+        )
 
     def part(self, part: Part) -> Part:
         """The turned part: its places and its directions, its `on` chain and the parts of its
@@ -177,6 +260,7 @@ class _Turn:
         if done is not None:
             return cast(Part, done)
         on = self.frame(part.on)
+        site = marked(part.declared_at)
         made: Part
         if isinstance(part, Foil | Strut):
             ends = None
@@ -184,20 +268,26 @@ class _Turn:
                 ends = {end: cast(Foil | Strut, self.part(other))
                         for end, other in part.ends_on.items()}
             sections = tuple(self._section(section) for section in part.sections)
-            made = dataclasses.replace(part, sections=sections, on=on, ends_on=ends)
+            made = dataclasses.replace(
+                part, sections=sections, on=on, ends_on=ends, declared_at=site
+            )
         elif isinstance(part, Pod):
-            made = dataclasses.replace(part, nose_m=self._vector(part.nose_m), on=on)
+            made = dataclasses.replace(
+                part, nose_m=self._vector(part.nose_m), on=on, declared_at=site
+            )
         elif isinstance(part, Propeller):
             made = dataclasses.replace(
                 part, position_m=self._vector(part.position_m), axis=self._direction(part.axis),
-                on=on,
+                on=on, declared_at=site,
             )
         elif isinstance(part, PointMass):
-            made = dataclasses.replace(part, position_m=self._vector(part.position_m), on=on)
+            made = dataclasses.replace(
+                part, position_m=self._vector(part.position_m), on=on, declared_at=site
+            )
         elif isinstance(part, HeightRadar):
             made = dataclasses.replace(
                 part, position_m=self._vector(part.position_m),
-                boresight=self._direction(part.boresight), on=on,
+                boresight=self._direction(part.boresight), on=on, declared_at=site,
             )
         else:
             raise TypeError(
@@ -231,4 +321,4 @@ class _Turn:
         """The turned body: its centre of gravity and its inertia (`R I R^T`)."""
         return Body(body.mass_kg, self._vector(body.cg_m),
                     inertia_cg_kgm2=turn_matrix(self._turn, body.inertia_cg_kgm2),
-                    declared_at=body.declared_at)
+                    declared_at=marked(body.declared_at))

@@ -247,12 +247,18 @@ order of the body axes. A zero of the file is +0.0 in body axes.
   `mesh.of` and `mesh.loft_of` do not (a mesh is good for each craft with its shape, and it does
   not know the axes of a file): give them `craft.part(name)`.
 - A second turn. `craft.part(name)`, `craft.parts`, `craft.thing(name)` and `craft.body` are in
-  body axes. These routes give objects in body axes: a craft made from `craft.parts` with
+  body axes. The turn writes a mark after the site of each object that it makes
+  (`"define.py:12, turned to body axes"`), and a craft with axes other than `hs.Axes.BODY`
+  refuses an object with the mark (`hs.InvalidDefinition`: the object is in body axes already).
+  These routes keep the mark and are refused: a craft made from `craft.parts` with
   `axes=craft.axes`; `dataclasses.replace(craft.part(name), ...)` put into a new craft in other
-  axes; `hydrosandbox.definition.reflection` applied to `craft.part(name)`; the parts of a loaded
-  project. A craft made from them takes `axes=hs.Axes.BODY`. Nothing detects a second turn. For a
-  map that is its own inverse (z up: `hs.Axes("+x", "-y", "-z")`) a second turn gives no error
-  and puts the boat upside down.
+  axes; `hydrosandbox.definition.reflection` applied to the sections of `craft.part(name)`; the
+  parts of a loaded project. Give the objects as the file writes them, or make the craft with
+  `axes=hs.Axes.BODY` (the same boat). One route stays open: an object that you make again field
+  by field (for example a new `hs.Joint(...)` from the fields of a turned joint) has a new site
+  and no mark; for a map that is its own inverse (z up: `hs.Axes("+x", "-y", "-z")`) a second
+  turn of it gives no error and puts that object upside down. The mark is in no id and in no
+  equality.
 - The document and the saved project hold the turned parts and the axes of the file; a load gives
   the same craft. One boat written in two axes has one id for each layer (a mesh of one is good
   for the other) and two whole ids.

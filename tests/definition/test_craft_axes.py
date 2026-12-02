@@ -34,6 +34,7 @@ from trim_craft import solve as trim_solve
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import BodyDirection
+from hydrosandbox.definition.reflection import reflect
 from hydrosandbox.errors import InvalidDefinition
 from tests.baseline import record
 from tests.baseline.crafts import (
@@ -270,7 +271,8 @@ def test_the_radii_of_gyration_follow_the_order_of_the_body_axes(axes, order, pe
         want = hs.Body(70.0, (0.0, 0.0, 0.0), gyradius_m=(radii[order[0]], radii[order[1]],
                                                           radii[order[2]]))
         assert _bits(craft.body.inertia_cg_kgm2) == _bits(want.inertia_cg_kgm2)
-        assert craft.body == want and craft.body.declared_at == body.declared_at
+        assert craft.body == want
+        assert craft.body.declared_at == f"{body.declared_at}, turned to body axes"  # (I3)
 
 
 def test_a_default_direction_is_a_body_direction_and_a_given_one_is_turned():
@@ -348,7 +350,9 @@ def test_the_body_axes_give_the_objects_back_and_other_axes_give_turned_objects(
     assert craft.actuators[0].drives == (turned_joint,) and craft.actuators[0].name == "joint"
     assert craft.actuators[0].declared_at == actuator.declared_at
     assert craft.part("strut", hs.Strut).ends_on == {"last": craft.part("foil")}
-    assert craft.part("foil").declared_at == foil.declared_at
+    # The turned objects carry the mark of the turn after the site of the person (review I3).
+    assert craft.part("foil").declared_at == f"{foil.declared_at}, turned to body axes"
+    assert turned_joint.declared_at == f"{joint.declared_at}, turned to body axes"
     assert craft.controls() == same.controls() and craft.signals() == same.signals()
 
 
@@ -560,13 +564,23 @@ def test_the_document_of_a_craft_in_other_axes_holds_the_turned_parts_and_the_fi
     doc = hs.to_document(craft)
     assert doc["axes"] == ["+x", "-y", "-z"]
     # The parts and the body of the document are in body axes: the document of the boat in the
-    # body axes, but for the axes.
-    assert {**doc, "axes": ["+x", "+y", "+z"]} == hs.to_document(twin)
+    # body axes, but for the axes and the mark of the turn after each site that the turn made
+    # (review I3).
+    text = json.dumps(doc)
+    turned_records = [item for item in _records(doc) if item["type"] in (
+        "Foil", "Strut", "Pod", "Propeller", "PointMass", "HeightRadar", "Section", "Joint",
+        "Mount", "Body")]
+    assert len(turned_records) == 24                # 8 parts, 7 sections, 8 frames, the body
+    assert all(r["declared_at"].endswith(", turned to body axes") for r in turned_records)
+    assert text.count(", turned to body axes") == 24
+    plain = json.loads(text.replace(", turned to body axes", ""))
+    assert {**plain, "axes": ["+x", "+y", "+z"]} == hs.to_document(twin)
     # A round trip through JSON gives the same craft: the same ids, the same parts, the axes of
     # the file, no second turn.
     again = hs.from_document(json.loads(json.dumps(doc)))
     assert again.axes == Z_UP and isinstance(again.axes, hs.Axes)
     assert again.ids == craft.ids and again.parts == craft.parts and again.body == craft.body
+    assert hs.to_document(again) == doc                          # the mark is written one time
     assert again.mechanism == craft.mechanism and again.actuators == craft.actuators
     # A pickle and a copy keep the turned parts and the axes, with no second turn.
     copied = pickle.loads(pickle.dumps(craft))
@@ -579,6 +593,20 @@ def test_the_document_of_a_craft_in_other_axes_holds_the_turned_parts_and_the_fi
     assert craft.ids._replace(whole="") == twin.ids._replace(whole="")
     assert craft.ids.whole != twin.ids.whole
     assert hs.compare(twin, craft) == ["axes[1]: \"+y\" -> \"-y\"", "axes[2]: \"+z\" -> \"-z\""]
+
+
+def _records(doc: object) -> list[dict[str, Any]]:
+    """Each record (a dict with a `type`) of the document `doc`, at each depth."""
+    found: list[dict[str, Any]] = []
+    if isinstance(doc, dict):
+        if "type" in doc:
+            found.append(doc)
+        for value in doc.values():
+            found += _records(value)
+    elif isinstance(doc, list):
+        for value in doc:
+            found += _records(value)
+    return found
 
 
 def zup_wrench(vector: Vec) -> Vec:
@@ -784,6 +812,83 @@ def test_a_craft_in_body_axes_from_the_turned_parts_is_the_same_boat():
     assert again.body is craft.body and again.mechanism == craft.mechanism
     assert again.ids._replace(whole="") == craft.ids._replace(whole="")
     assert again.ids._replace(whole="") == twin.ids._replace(whole="")
+
+
+MARK = ", turned to body axes"
+
+
+def _second_turn(make: Callable[[], object]) -> str:
+    """The text of the error of a second turn that `make()` raises."""
+    with pytest.raises(InvalidDefinition, match="already in body axes") as caught:
+        make()
+    text = str(caught.value)
+    assert "give the objects as the file writes them, or give axes=hs.Axes.BODY" in text
+    assert caught.value.data["field"] == "axes"
+    return text
+
+
+def test_a_second_turn_is_refused_on_each_route_with_the_mark(tmp_path):
+    # Review I3 (ruling U12): the turn writes a mark after the site of each object that it
+    # makes. A craft in other axes refuses an object with the mark: a second turn of a z-up map
+    # (its own inverse) would give an upside-down boat with no error.
+    twin, solve = jointed("jointed")
+    craft, mine = written(twin, Z_UP, zup, zup_matrix)
+    front = craft.part("front", hs.Foil)
+    assert front.declared_at.endswith(MARK) and front.sections[0].declared_at.endswith(MARK)
+    # 1. The parts of the craft, with the same axes.
+    text = _second_turn(lambda: hs.Craft("again", list(craft.parts), body=craft.body, axes=Z_UP,
+                                         actuators=list(craft.actuators)))
+    assert f"the foil 'front' (declared at {front.declared_at})" in text
+    assert f"the joint 'rake' (declared at {craft.thing('rake').declared_at})" in text
+    assert f"the body (declared at {craft.body.declared_at})" in text
+    # 2. `dataclasses.replace` of a part of the craft: the site stays, so the mark stays.
+    lighter = dataclasses.replace(craft.part("battery", hs.PointMass), mass_kg=3.0)
+    assert lighter.declared_at == craft.part("battery").declared_at
+    text = _second_turn(lambda: hs.Craft("lighter", [lighter], body=mine_body(twin), axes=Z_UP))
+    assert "the pointmass 'battery'" in text and "the joint 'rake'" in text
+    # 3. The reflection of the sections of a part of the craft keeps their sites.
+    mirrored = hs.Foil("mirrored", sections=reflect(front.sections))
+    text = _second_turn(lambda: hs.Craft("m", [mirrored], body=mine_body(twin), axes=Z_UP))
+    assert "section 0 of the foil 'mirrored'" in text
+    # 4. The parts of a loaded project: the reader writes the mark again, also after a site was
+    # written again (`vessels/_project.sited` writes one site in each record).
+    hs.Project(craft, solve).save(tmp_path / "project")
+    loaded = hs.Project.load(tmp_path / "project").craft
+    assert loaded.part("front").declared_at == front.declared_at
+    _second_turn(lambda: hs.Craft("loaded", list(loaded.parts), body=loaded.body, axes=Z_UP))
+    doc = hs.to_document(craft)
+    for item in _records(doc):
+        if "declared_at" in item:
+            item["declared_at"] = "define.py"
+    resited = hs.from_document(doc)
+    assert resited.part("front").declared_at == "define.py" + MARK
+    assert resited.ids == craft.ids
+    _second_turn(lambda: hs.Craft("resited", [resited.part("front")], body=BODY_PART,
+                                  axes=Z_UP))
+    # A craft in body axes from the turned objects is accepted: the same boat, no second turn.
+    again = hs.Craft("again", list(craft.parts), body=craft.body, actuators=list(craft.actuators))
+    assert again.ids._replace(whole="") == twin.ids._replace(whole="")
+    # The objects as the person writes them are accepted, and `own` finds them.
+    assert craft.own(mine["front"]) is front and craft.own(mine["rake"]) is craft.thing("rake")
+    assert hs.Craft("written", [mine["front"], mine["mast"]], body=mine_body(twin),
+                    axes=Z_UP).part("front") == front
+    # The route that stays open: an object made again field by field has a new site.
+    joint = craft.thing("rake", hs.Joint)
+    rebuilt = hs.Joint("rake", joint.at_m, joint.axis, limits_rad=joint.limits_rad)
+    assert not rebuilt.declared_at.endswith(MARK)
+
+
+def mine_body(craft: hs.Craft) -> hs.Body:
+    """The body of `craft` (body axes) as a file in Z_UP writes it."""
+    return hs.Body(craft.body.mass_kg, zup(craft.body.cg_m),
+                   inertia_cg_kgm2=zup_matrix(craft.body.inertia_cg_kgm2))
+
+
+def test_the_mark_changes_no_document_and_no_id_of_a_craft_in_body_axes():
+    # The body axes make no object, so no mark: the document of a craft in body axes has none.
+    craft, _ = jointed("jointed")
+    assert ", turned to body axes" not in json.dumps(hs.to_document(craft))
+    assert ", turned to body axes" not in json.dumps(hs.to_document(hs.reference_boat()))
 
 
 def test_a_force_down_in_the_body_is_minus_z_in_a_file_with_z_up():

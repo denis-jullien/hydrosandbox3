@@ -35,17 +35,22 @@ that it got, with no copy. What a person must know:
   take the objects of the file too. `mesh.of` and `mesh.loft_of` do not: a mesh is good for each
   craft with its shape and does not know the axes of a file. Give them `craft.part(name)`.
 - A second turn. `craft.part(name)`, `craft.parts`, `craft.thing(name)` and `craft.body` are in
-  body axes. Each of these routes gives objects in body axes, and a craft with `axes=craft.axes`
-  turns them a second time:
+  body axes. The turn writes a mark after the declaration site of each object that it makes (a
+  part, a section, a joint, a mount, the body: `hydrosandbox.definition.axes.TURNED_MARK`), and
+  the reader of a craft document in other axes writes it too. A craft with axes that are not the
+  body axes refuses a given object with the mark (`InvalidDefinition`, field `axes`, with each
+  object and its site). These routes keep the mark, so they are refused:
   - a craft made from `craft.parts` (or from `craft.part(name)`) with `axes=craft.axes`;
   - `dataclasses.replace(craft.part(name), ...)` put into a new craft in other axes;
-  - `hydrosandbox.definition.reflection` applied to `craft.part(name)`, put into a craft in
-    other axes;
+  - `hydrosandbox.definition.reflection` applied to the sections of `craft.part(name)`, put
+    into a craft in other axes;
   - the parts of a loaded project (`hs.Project.load(...).craft.parts`), put into a craft in
     other axes.
-  A craft made from these objects takes `axes=hs.Axes.BODY`. Nothing detects a second turn. For
-  a map that is its own inverse (`hs.Axes("+x", "-y", "-z")`) a second turn gives the numbers of
-  the file as body numbers: no error, and the boat is upside down.
+  A craft made from these objects takes `axes=hs.Axes.BODY`. One route stays open: an object
+  made again field by field (a new `hs.Joint(...)` from the fields of a turned joint) has a new
+  site and no mark. For a map that is its own inverse (`hs.Axes("+x", "-y", "-z")`) a second
+  turn of it gives the numbers of the file as body numbers, with no error. The mark is in no
+  identity and in no equality: it changes no id.
 - A wrench of a result is in body axes; `wrench.in_axes(craft.axes)` gives it in the axes of the
   file (`result.wrench(part, about=...).in_axes(craft.axes)`).
 - `hydrosandbox.definition.reflection` mirrors in the plane `y = 0` of the numbers that it gets:
@@ -100,7 +105,7 @@ from typing import NamedTuple, cast, get_args, overload
 from hydrosandbox._checks import check_name, check_type, owner_text, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.axes import Axes, turn_of
-from hydrosandbox.definition.axes import turned, turned_item
+from hydrosandbox.definition.axes import marked_objects, turned, turned_item
 from hydrosandbox.definition.frames import FrameTree, frame_tree
 from hydrosandbox.definition.parts import (
     BODY_NAME,
@@ -218,6 +223,7 @@ class Craft:
         check_type(owner, "body", body, Body, site)
         given_axes = _file_axes(owner, axes, site)
         if given_axes != Axes.BODY:
+            _refuse_marked(owner, given_axes, items, body, actuators, site)
             items, body, acts_given = turned(given_axes, items, body, actuators)
             actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
         _ends_on_parts(owner, items, site)
@@ -643,6 +649,28 @@ def _file_axes(owner: str, axes: object, site: str) -> Axes:
     except InvalidDefinition as error:
         raise refused(owner, error.message, site, field="axes", axes=list(axes)) from None
     return axes
+
+
+def _refuse_marked(
+    owner: str, axes: Axes, items: Sequence[Part], body: Body, actuators: object, site: str
+) -> None:
+    """Refuse (`InvalidDefinition`) a craft in the axes `axes` (not the body axes) with a given
+    object that is in body axes already: its site carries the mark of the turn
+    (`hydrosandbox.definition.axes.TURNED_MARK`). A second turn would give the numbers of the
+    file as body numbers."""
+    found = marked_objects(items, body, actuators)
+    if not found:
+        return
+    raise refused(
+        owner,
+        f"{'; '.join(found)}: already in body axes (it came from craft.part, craft.parts, "
+        f"craft.thing, craft.body or a loaded project), and axes={tuple(axes)} would turn it a "
+        "second time; give the objects as the file writes them, or give axes=hs.Axes.BODY",
+        site,
+        field="axes",
+        axes=list(axes),
+        turned=found,
+    )
 
 
 def craft_of_document(

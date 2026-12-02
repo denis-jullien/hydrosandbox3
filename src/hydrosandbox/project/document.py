@@ -78,6 +78,7 @@ from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.axes import TURNED_TYPES, marked
 from hydrosandbox.definition.craft import Craft, CraftIds, craft_of_document, walk
 from hydrosandbox.definition.parts import (
     Body,
@@ -405,6 +406,11 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
     axes_path, parts_path = _child(path, "axes"), _child(path, "parts")
     words = _list(record["axes"], axes_path)
     axes = _built(axes_path, lambda: axes_of(cast(list[str], words)))
+    if axes != Axes.BODY:
+        # The parts and the body of the document are turned already: they get the mark of the
+        # turn, as the craft gave it (`hydrosandbox.definition.axes`).
+        record = {**record, "body": _turned_mark(record["body"]),
+                  "parts": _turned_mark(record["parts"])}
     body_path = _child(path, "body")
     body = _decode(record["body"], body_path)
     if not isinstance(body, Body):
@@ -430,6 +436,23 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
             record["name"], parts, body=body, axes=axes, actuators=actuators, declared_at=site
         ),
     )
+
+
+def _turned_mark(value: object) -> Any:
+    """`value` (a part of a craft document) with the mark of the turn after the site of each
+    record that the turn makes (`TURNED_TYPES`); a record with no site gets `"document"` with
+    the mark. A site that has the mark stays. A site that is not a text stays (`_site` refuses
+    it)."""
+    if isinstance(value, Mapping):
+        record = cast(Mapping[str, object], value)
+        out = {key: _turned_mark(item) for key, item in record.items()}
+        site = record.get(_SITE, _NO_SITE)
+        if record.get("type") in TURNED_TYPES and isinstance(site, str):
+            out[_SITE] = marked(site)
+        return out
+    if isinstance(value, list):
+        return [_turned_mark(item) for item in cast(list[object], value)]
+    return value
 
 
 def _parts(items: list[object], keys: list[str], path: str) -> list[Any]:
