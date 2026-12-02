@@ -220,12 +220,6 @@ class Craft:
         """The commands, in the order of `command_map()`."""
         return self._controls
 
-    def laws(self) -> tuple[FirstOrder | None, ...]:
-        """The actuator of each entry of `command_map()`, in its order; None for a thing with no
-        actuator. The time march reads it for the law of each command (made one time, with the
-        craft)."""
-        return self._laws
-
     def things(self) -> tuple[Thing, ...]:
         """The things that move (joints, flaps, propellers), in the order of `command_map()`."""
         return self._things
@@ -332,6 +326,13 @@ class Craft:
                 "site": self._declared_at,
             },
         )
+
+
+def laws_of(craft: Craft) -> tuple[FirstOrder | None, ...]:
+    """The actuator of each entry of `craft.command_map()`, in its order; None for a thing with
+    no actuator (inside the package only). The time march reads it for the law of each command;
+    the craft makes it one time."""
+    return craft._laws
 
 
 def frame_tree_of(craft: Craft) -> FrameTree:

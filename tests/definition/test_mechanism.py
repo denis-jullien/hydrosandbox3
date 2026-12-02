@@ -10,7 +10,7 @@ import pytest
 from helpers import BODY_PART, SEC
 
 import hydrosandbox as hs
-from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.definition.craft import frame_tree_of, laws_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.project.document import from_document, identity, to_document
@@ -414,13 +414,13 @@ def test_a_thing_by_a_kind_that_is_not_a_class_of_a_thing_is_refused():
 
 
 def test_the_laws_follow_the_command_map():
-    """`Craft.laws()`: the actuator of each entry of the command map, None for a thing with no
+    """`laws_of(craft)`: the actuator of each entry of the command map, None for a thing with no
     actuator (`flap_a` and the propeller of `_ordered`)."""
     craft = _ordered()
     assert [str(entry.command) for entry in craft.command_map()] == [
         "yaw_s_cmd", "yaw_p_cmd", "rake_s_cmd", "rake_p_cmd", "flap_b_cmd", "flap_a_cmd",
         "prop_cmd"]
-    assert [None if law is None else law.name for law in craft.laws()] == [
+    assert [None if law is None else law.name for law in laws_of(craft)] == [
         "yaw_s", "yaw_p", "rake_s", "rake_p", "flap_b", None, None]
 
 

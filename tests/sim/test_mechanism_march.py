@@ -10,7 +10,7 @@ from flight_craft import ARM_M, MASS_KG, mass_on_joint
 from trim_craft import boat_craft, propelled_boat, propelled_boat_craft, twin_boat
 
 import hydrosandbox as hs
-from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.definition.craft import frame_tree_of, laws_of
 from hydrosandbox.handles import Frame
 from hydrosandbox.sim.linearize import _commands, _shafts
 from hydrosandbox.sim.trim import _common, _limit_subject
@@ -35,7 +35,7 @@ def test_the_joint_load_at_the_jump_of_a_joint_with_no_actuator() -> None:
     of `tests/sim/test_advance.py::test_the_joint_load_of_a_point_mass`."""
     boat, _ = mass_on_joint()
     craft = _without(boat, "rake", name="mass_no_rake_actuator")
-    assert [None if law is None else law.name for law in craft.laws()][-1] is None
+    assert [None if law is None else law.name for law in laws_of(craft)][-1] is None
     setup = boat_craft(vessel=craft)
     sim = setup.sim
     trim = sim.trim_problem(motion=hs.STRAIGHT).solve(setup.pins)

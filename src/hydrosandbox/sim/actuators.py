@@ -32,7 +32,7 @@ from types import MappingProxyType
 from typing import Any
 
 from hydrosandbox._checks import is_real
-from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.craft import Craft, laws_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
@@ -182,7 +182,7 @@ def actuator_step(
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}
     health: list[str] = []
-    for entry, actuator in zip(craft.command_map(), craft.laws(), strict=True):
+    for entry, actuator in zip(craft.command_map(), laws_of(craft), strict=True):
         value_cmd = command[entry.command]
         unit = SHAFT_UNIT if entry.unit == SHAFT_UNIT else "rad"
         for thing, travel in zip(entry.things, entry.travels, strict=True):
