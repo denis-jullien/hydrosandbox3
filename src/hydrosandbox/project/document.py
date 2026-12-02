@@ -16,6 +16,9 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 - A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
   or a mount hold the whole record (so the document of a part holds the chain of its frames). A
   `Flap` gives its name, hinge, travel (`limits_rad`) and `eta`.
+- The `ends_on` of a `Foil` or a `Strut` (design 6.3) gives the name of each other part:
+  `{"last": "front_foil"}`, or `null`. It is read only in the parts of a `Craft`: the names
+  find the parts of the craft, and a part is made after the parts that it stands on.
 - A `FirstOrder` gives `"name"`, `"drives"` (the names of its things), `"time_constant_s"`,
   `"limits"` and `"declared_at"`. It is read only in the `"actuators"` of a craft: the names
   find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`).
@@ -71,12 +74,14 @@ from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
     Flap,
+    Foil,
     Joint,
     Mount,
     OpenWater,
     Part,
     Propeller,
     Section,
+    Strut,
 )
 from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
@@ -221,6 +226,10 @@ def to_document(obj: object) -> dict[str, Any]:
             continue
         if kind is Propeller and item.name == "open_water" and value is None:
             continue  # a propeller with no open-water record has the document of before
+        if kind in (Foil, Strut) and item.name == "ends_on" and value is not None:
+            ends = cast(Mapping[str, Foil | Strut], value)
+            doc["ends_on"] = {end: other.name for end, other in ends.items()}
+            continue
         doc[item.name] = _value(value)
     if kind is Solve and doc["free_wake_m"] == math.inf:
         doc["free_wake_m"] = _INF  # JSON has no infinity
@@ -284,6 +293,12 @@ def _decode(doc: object, path: str) -> Any:
             data={"path": path, "type": kind},
         )
     cls = _RECORDS[kind]
+    if cls in (Foil, Strut) and record.get("ends_on") is not None:
+        raise InvalidDefinition(
+            f"{_where(path)}: a {kind} document with ends_on is read only in the parts of a "
+            "Craft: the names in ends_on find the other parts of the craft",
+            data={"path": _child(path, "ends_on"), "type": kind},
+        )
     fields = [item for item in dataclasses.fields(cls) if item.name != _SITE]
     names = [item.name for item in dataclasses.fields(cls)]
     required = [item.name for item in fields if not _has_default(item)]
@@ -364,7 +379,7 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
         )
     items = _list(record["parts"], parts_path)
     keys, _ = _list_keys(items)
-    parts = [_decode(item, f"{parts_path}[{key}]") for key, item in zip(keys, items, strict=True)]
+    parts = _parts(items, keys, parts_path)
     site = _site(record, path)
     _, things = _built(parts_path, lambda: walk(f"craft {record['name']!r}", parts, site))
     actuators_path = _child(path, "actuators")
@@ -380,6 +395,64 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
             record["name"], parts, body=body, axes=axes, actuators=actuators, declared_at=site
         ),
     )
+
+
+def _parts(items: list[object], keys: list[str], path: str) -> list[Any]:
+    """The parts of a craft document. A foil or a strut with `ends_on` (end to part name) is
+    made first with no `ends_on`; then each name finds its part, a part before the part that
+    stands on it. A name that is not a part is refused (`UnknownKeys`), and so is a loop (two
+    parts that each stand on the other: Python cannot make such parts either)."""
+    parts: list[Any] = []
+    named: dict[int, dict[str, str]] = {}
+    for index, (key, item) in enumerate(zip(keys, items, strict=True)):
+        where = f"{path}[{key}]"
+        record = _record(item, where)
+        given = record.get("ends_on")
+        if given is not None and record.get("type") in ("Foil", "Strut"):
+            named[index] = _end_names(given, _child(where, "ends_on"))
+            record = {name: value for name, value in record.items() if name != "ends_on"}
+        parts.append(_decode(record, where))
+    by_name = {getattr(part, "name", None): index for index, part in enumerate(parts)}
+    made: set[int] = set()
+
+    def make(index: int, chain: tuple[int, ...]) -> Any:
+        if index not in named or index in made:
+            return parts[index]
+        where = f"{path}[{keys[index]}]"
+        if index in chain:
+            loop = [str(getattr(parts[i], "name", i)) for i in (*chain, index)]
+            raise InvalidDefinition(
+                f"{_child(where, 'ends_on')}: the parts {' -> '.join(loop)} stand on each other "
+                "in a loop; an end stands on a part that is made before it",
+                data={"path": _child(where, "ends_on"), "loop": loop},
+            )
+        others: dict[str, Any] = {}
+        for end, name in named[index].items():
+            if name not in by_name:
+                known = [str(n) for n in by_name if isinstance(n, str)]
+                raise _unknown(_child(_child(where, "ends_on"), end), "part", [name], known)
+            others[end] = make(by_name[name], (*chain, index))
+        part = parts[index]
+        parts[index] = _built(where, lambda: dataclasses.replace(part, ends_on=others))
+        made.add(index)
+        return parts[index]
+
+    for index in named:
+        make(index, ())
+    return parts
+
+
+def _end_names(value: object, path: str) -> dict[str, str]:
+    """The `ends_on` of a part document: a mapping from an end name to a part name."""
+    if not isinstance(value, Mapping) or not all(
+        isinstance(end, str) and isinstance(name, str)
+        for end, name in cast(Mapping[object, object], value).items()
+    ):
+        raise InvalidDefinition(
+            f"{path}: give a mapping from an end ('first' or 'last') to a part name",
+            data={"path": path, "given": type(value).__name__},
+        )
+    return dict(cast(Mapping[str, str], value))
 
 
 def _actuator(doc: object, path: str, things: Mapping[str, Any]) -> FirstOrder:

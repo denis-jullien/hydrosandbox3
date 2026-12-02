@@ -100,6 +100,17 @@ class TrimFailed(HsError):
     has the data of the march and `column` and `sign` (the column whose march failed)."""
 
 
+class JunctionWarning(UserWarning):
+    """An end of a lifting part is near another lifting part, and the craft does not declare it
+    (`ends_on`, design 6.3). The end is a free tip. The mesh gives this warning (Python
+    `warnings`) one time for each such end; the message names the two parts, the end and the
+    distance. `pytest.warns(hs.JunctionWarning)` or `warnings.catch_warnings(record=True)` reads
+    it. It is not an `HsError`: the mesh goes on."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
 def _plain(value: object) -> object:
     """A copy of `value` made of `None`, `bool`, `int`, `float`, `str`, lists and dictionaries."""
     if value is None or isinstance(value, bool | str):

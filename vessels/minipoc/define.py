@@ -424,10 +424,6 @@ def minipoc() -> hs.Craft:
     strut_top, _ = sources.front_strut_stbd.range_m()
     strut_z = _refined(sources.front_strut_stbd, [strut_top, foot.z_m])
     strut_stbd_sections = _sections(sources.front_strut_stbd, strut_z, strut_airfoil)
-    front_strut_stbd = hs.Strut("front_strut_stbd", sections=strut_stbd_sections)
-    front_strut_port = hs.Strut(
-        "front_strut_port", sections=tuple(_mirror(s) for s in strut_stbd_sections)
-    )
 
     # Front foil: the starboard half (centre, strut junction, tip) and its mirror.
     _, tip_y = sources.front_foil.range_m()
@@ -466,6 +462,15 @@ def minipoc() -> hs.Craft:
         ),
     )
     flap_port, flap_stbd = front_foil.flaps
+    # The foot of each front strut is its last end, declared on the front foil (design 6.3).
+    front_strut_stbd = hs.Strut(
+        "front_strut_stbd", sections=strut_stbd_sections, ends_on={"last": front_foil}
+    )
+    front_strut_port = hs.Strut(
+        "front_strut_port",
+        sections=tuple(_mirror(s) for s in strut_stbd_sections),
+        ends_on={"last": front_foil},
+    )
 
     # Rake and yaw axes (physical.py:59-67): Gomboc bearing axes (z up) times diag(1, -1, -1);
     # the yaw axis is signed to point down.
@@ -511,10 +516,13 @@ def minipoc() -> hs.Craft:
         else:
             rudder_sections = tuple(_mirror(s) for s in rudder_stbd_sections)
             elevator_sections = tuple(_mirror(s) for s in reversed(elevator_stbd_sections))
-        aft_parts[side] = (
-            hs.Strut(f"rudder_{side}", sections=rudder_sections, on=rakes[side]),
-            hs.Foil(f"elevator_{side}", sections=elevator_sections, on=rakes[side]),
+        # The foot of each rudder is its last end, declared on its elevator (design 6.3).
+        elevator = hs.Foil(f"elevator_{side}", sections=elevator_sections, on=rakes[side])
+        rudder = hs.Strut(
+            f"rudder_{side}", sections=rudder_sections, on=rakes[side],
+            ends_on={"last": elevator},
         )
+        aft_parts[side] = (rudder, elevator)
 
     # Pods (definition.py:194-201): the bulb runs forward from the propeller.
     prop_stbd_at = (

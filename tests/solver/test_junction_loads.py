@@ -187,12 +187,14 @@ def _pi_foil(strut_chord_m):
     """A foil of span 0.8 m and chord 0.1 m at z = 0.45 m (NACA 0012, leading edges at x = 0,
     sections at y = -0.4, -0.025, 0.025 and 0.4 m) with two struts "port" and "stbd" (NACA
     0012, chord `strut_chord_m`, leading edges at x = 0) at y = -0.025 and 0.025 m, from z = 0
-    to 0.45 m. `least_strips` 16 on the foil and 8 on each strut, `chordwise` 4: one foil strip
-    between the two strut lines (final review of the branch, `probe_double`, a)."""
+    to 0.45 m, their feet declared on the foil. `least_strips` 16 on the foil and 8 on each
+    strut, `chordwise` 4: one foil strip between the two strut lines (final review of the branch,
+    `probe_double`, a)."""
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF)
                                           for y_m in (-0.4, -0.025, 0.025, 0.4)))
     struts = tuple(hs.Strut(name, sections=(hs.Section((0.0, y_m, 0.0), strut_chord_m, AF),
-                                            hs.Section((0.0, y_m, 0.45), strut_chord_m, AF)))
+                                            hs.Section((0.0, y_m, 0.45), strut_chord_m, AF)),
+                            ends_on={"last": foil})
                    for name, y_m in (("port", -0.025), ("stbd", 0.025)))
     vessel = hs.Craft("pi", [foil, *struts], body=BODY_PART)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))

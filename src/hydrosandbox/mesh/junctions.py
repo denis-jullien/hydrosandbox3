@@ -1,31 +1,39 @@
-"""Junction stations and junction ends of the lifting parts (design 19.13, item 1; design 19.17,
-rule A). The stations of a part are the own stations of its shape (`Shape.stations`; for a typed
-shape, one station at each section). A junction station is an inner station of a lifting part
-that a station of another lifting part touches: a hard point of the strip layout, where the
-lattice keeps a ring edge. A junction end is an end station of a lifting part that the mean
-surface of another lifting part touches: the lattice puts no free tip width there. The names of
-the parts must be unique (the result is by part name; a `Craft` makes sure of this).
+"""Declared junctions of the lifting parts (design 6.3; design 19.17, rule A) and the foot snap
+(design 19.23, rule F). The names of the parts must be unique (the result is by part name; a
+`Craft` makes sure of this).
 
-- The line of a station is its mean line, `part.shape.mean_surface(eta_k, x)` with `x` at
+A part says on which part an end stands: `ends_on` of a `Foil` or a `Strut`, a mapping from an
+end (`"first"`: the end at `eta` 0; `"last"`: the end at `eta` 1) to the other part.
+`declared_junctions` finds the place of each declared end on the other part. That place is a hard
+point of the strip layout of the other part, where its lattice keeps a ring edge. A joined end
+gets no free tip width.
+
+- The line of a station is its mean line, `part.shape.mean_surface(eta, x)` with `x` at
   `_CHORD_POINTS` values from 0 to 1. The lines are in body axes at zero joint angles, as the
-  lattice.
-- Station `k` of part A is a junction when it is an inner station (not an end) and, for a
-  station `m` of another part B (an end station or an inner station), the smallest distance from
-  the points of the line of B to the polyline of the line of A is not more than
-  `JUNCTION_FRACTION` times the chord of A at station `k` (`Shape.station`).
-- A part that meets another part where the other part has no station gets no station there. The
-  gate `junction_clearance` reports that junction.
-- The first or the last station of part A is a junction end when the smallest distance from the
-  points of its line to the mean surface of another part B is not more than `JUNCTION_FRACTION`
-  times the chord of A at that end. The mean surface of B is the triangles between the lines of
-  its stations, two triangles for each cell of four neighbour points (for a typed shape the
-  surface between two sections is ruled). So an end is a junction end also where B has no
-  station.
+  lattice. The line of an end is the line of the end station of the part.
+- The mean surface of a part is the triangles between the lines of its own stations
+  (`Shape.stations`), two triangles for each cell of four neighbour points (for a typed shape
+  the surface between two sections is ruled).
+- The distance of an end to a part is the smallest distance from the points of the line of the
+  end to the mean surface of the part. A declared end that is farther than `JUNCTION_FRACTION`
+  times the chord of the part at that end (the end chord) is refused, with the distance.
+- The place on the other part: each own station, corner and break of the other part
+  (`Shape.stations`, `Shape.corners`, `Shape.breaks`) whose line is not farther than
+  `JUNCTION_FRACTION` times the end chord from the line of the end (the smallest distance from
+  the points of the line of the end to the polyline of the line of the station) is a candidate;
+  the place is the nearest candidate. With no candidate, the place is the `eta` whose station line
+  is nearest to the line of the end (`_nearest_eta`).
+- An end on an end: when the place is an end of the other part (`eta` 0 or 1), that end of the
+  other part is joined too if the mean surface of the declaring part is not farther than
+  `JUNCTION_FRACTION` times its end chord (the rule of the junction ends before design 6.3).
+  It gets the snap, and its note says that the declaring part is joined on it.
+- An end that is not declared and is not farther than `JUNCTION_FRACTION` times its chord from
+  another part is a free tip. The mesh gives a `JunctionWarning` that names the two parts.
 
 The foot snap (design 19.23, rule F, with the rulings R7 to R9, R15 and R16 of the plan;
-`snap_junction_ends`) moves the nodes of each junction end onto the lattice of the other part and
+`snap_joined_ends`) moves the nodes of each joined end onto the lattice of the other part and
 welds them onto a node line of it at a hard point of its strip layout, and makes a `Junction`
-record of each welded junction end.
+record of each welded end.
 """
 
 from __future__ import annotations
@@ -36,22 +44,35 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Foil, LiftingPart, frame_of
+from hydrosandbox._checks import owner_text, refused
+from hydrosandbox.definition.parts import END_NAMES, Foil, LiftingPart, frame_of
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, hard_points, rings_and_collocation
 
 JUNCTION_FRACTION = 0.05
-"""Two station lines touch when they are not farther apart than this fraction of the chord of the
-inner station. It is also the limit of a junction end (`junction_ends`): an end station is a
-junction end when one point of its line is not farther than this fraction of the chord at
-that end from the mean surface of another part (one point of the line is enough). And it is
-the limit of the gate `junction_clearance` (`hydrosandbox.mesh.gates` imports it): the smallest
-distance from a collocation point to a ring edge or to a collocation point of another part, as a
-fraction of the ring chord. A first setting of a mesh guard, not physics, with no source in the
-corpus."""
+"""An end stands on another part when it is not farther than this fraction of its end chord from
+the mean surface of the other part (one point of the line of the end is enough): a declared end
+farther away is refused, and an end that is not declared and is nearer gives a warning. A station,
+a corner or a break of the other part is a place of the end when its line is not farther than
+this fraction of the end chord from the line of the end. It is also the limit of the gate
+`junction_clearance` (`hydrosandbox.mesh.gates` imports it): the smallest distance from a
+collocation point to a ring edge or to a collocation point of another part, as a fraction of
+the ring chord. A first setting of a mesh guard, not physics, with no source in the corpus."""
 
 _CHORD_POINTS = 17
 """The count of points along the chord on the line of a station (design 19.13, item 1). A mesh
 guard with no source."""
+
+_SEARCH_SAMPLES = 200
+"""The search of the nearest station line (`_nearest_eta`) first samples the other part at this
+count of equal steps of `eta`, plus its own stations. A setting of the search, no source."""
+
+_SEARCH_TOL = 1e-12
+"""The search of the nearest station line stops when its bracket is not wider than this, in
+`eta` (a thousandth of `SAME_ETA`). A setting of the search, no source."""
+
+_GOLDEN = 0.5 * (np.sqrt(5.0) - 1.0)
+"""The golden section ratio of the bracket search, about 0.618."""
 
 _BORDER = 1e-9
 """Round-off on the barycentric coordinates of a point in the plane of a triangle: a point on the
@@ -86,50 +107,248 @@ class Junction:
     lean_rad: float
 
 
-def junction_stations(parts: Sequence[LiftingPart]) -> dict[str, tuple[float, ...]]:
-    """For each part name: the `eta` (increasing) of each inner station of the shape that a
-    station of another part of `parts` touches (module docstring). A part with no such station
-    has an empty tuple."""
+@dataclass(frozen=True)
+class JoinedEnd:
+    """One joined end (module docstring). `part` and `end` (0: the first end, 1: the last end)
+    name the end; `other` is the part that it stands on; `eta` is the place on `other`.
+    `declared` is True for an end that `ends_on` of `part` declares, and False for an end of
+    `part` that is the place of a declared end of `other` (an end on an end)."""
+
+    part: str
+    end: int
+    other: str
+    eta: float
+    declared: bool
+
+
+@dataclass(frozen=True)
+class Junctions:
+    """The junctions of a set of lifting parts (`declared_junctions`).
+
+    - `ends`: each joined end, in the order of the parts, then end 0 before end 1.
+    - `free`: the text of each end that is not declared and is near another part (a free tip;
+      the mesh gives each as a `JunctionWarning`), in the same order.
+    """
+
+    ends: tuple[JoinedEnd, ...]
+    free: tuple[str, ...]
+
+    def places(self, name: str) -> tuple[float, ...]:
+        """The places on the part `name` that are not an end of it (`eta` between 0 and 1),
+        increasing, each one time: hard points of its strip layout."""
+        found = {item.eta for item in self.ends if item.other == name and 0.0 < item.eta < 1.0}
+        return tuple(sorted(found))
+
+    def joined(self, name: str) -> tuple[bool, bool]:
+        """Whether the first and the last end of the part `name` is a joined end."""
+        ends = {item.end for item in self.ends if item.part == name}
+        return (0 in ends, 1 in ends)
+
+    def other(self, name: str, end: int) -> str | None:
+        """The part that the end `end` of the part `name` stands on, or None for a free end."""
+        for item in self.ends:
+            if item.part == name and item.end == end:
+                return item.other
+        return None
+
+
+def declared_junctions(parts: Sequence[LiftingPart]) -> Junctions:
+    """The joined ends of `parts`, the place of each and the free ends near another part (module
+    docstring). Each part of `ends_on` of a part must be in `parts` (a `Craft` makes sure of
+    this). A declared end that is too far from the other part is refused (`InvalidDefinition`)
+    with the distance, the two part names and the site of the declaration."""
     x = np.linspace(0.0, 1.0, _CHORD_POINTS)
-    lines = [part.shape.mean_surface(part.shape.stations, x)[0] for part in parts]
-    found: dict[str, tuple[float, ...]] = {}
-    for i, part in enumerate(parts):
-        others = [line.reshape(-1, 3) for j, line in enumerate(lines) if j != i]
-        if not others:
-            found[part.name] = ()
+    lines = {part.name: part.shape.mean_surface(part.shape.stations, x)[0] for part in parts}
+    surfaces = {name: grid_triangles(line)[0] for name, line in lines.items()}
+    by_name = {part.name: part for part in parts}
+    found: list[JoinedEnd] = []
+    for part in parts:
+        for end, (end_name, other) in _declared(part).items():
+            owner = owner_text(type(part).__name__.lower(), part.name)
+            if by_name.get(other.name) != other:
+                raise refused(
+                    owner,
+                    f"ends_on[{end_name!r}] is the part {other.name!r}, which is not one of the "
+                    "lifting parts of the mesh",
+                    part.declared_at,
+                    field="ends_on",
+                    end=end_name,
+                    other=other.name,
+                )
+            points = lines[part.name][0 if end == 0 else -1]
+            chord_m = part.shape.station(float(end)).chord_m
+            limit_m = JUNCTION_FRACTION * chord_m
+            distance_m = _surface_distance(points, surfaces[other.name])
+            if distance_m > limit_m:
+                raise refused(
+                    owner,
+                    f"ends_on[{end_name!r}]: the {end_name} end is {distance_m:.4g} m "
+                    f"({distance_m / chord_m:.3g} x its chord) from the mean surface of "
+                    f"{other.shape.owner}, more than {JUNCTION_FRACTION:g} x its chord "
+                    f"({limit_m:.4g} m); move the end onto {other.name!r} or do not declare it",
+                    part.declared_at,
+                    field="ends_on",
+                    end=end_name,
+                    part=part.name,
+                    other=other.name,
+                    distance_m=distance_m,
+                    limit_m=limit_m,
+                )
+            eta = _place(points, limit_m, other.shape, lines[other.name], x)
+            found.append(JoinedEnd(part.name, end, other.name, eta, True))
+    found += _ends_on_ends(found, by_name, lines, surfaces)
+    order = {part.name: index for index, part in enumerate(parts)}
+    found.sort(key=lambda item: (order[item.part], item.end))
+    joined = {(item.part, item.end) for item in found}
+    free: list[str] = []
+    for part in parts:
+        for end in (0, 1):
+            if (part.name, end) in joined:
+                continue
+            text = _free_text(part, end, lines[part.name], [
+                (other, surfaces[other.name]) for other in parts if other.name != part.name
+            ])
+            if text is not None:
+                free.append(text)
+    return Junctions(tuple(found), tuple(free))
+
+
+def _declared(part: LiftingPart) -> dict[int, tuple[str, LiftingPart]]:
+    """The declared ends of `part`: end index (0 or 1) to the end name and the other part."""
+    if part.ends_on is None:
+        return {}
+    return {
+        index: (name, part.ends_on[name])
+        for index, name in enumerate(END_NAMES)
+        if name in part.ends_on
+    }
+
+
+def _ends_on_ends(
+    declared: list[JoinedEnd],
+    by_name: Mapping[str, LiftingPart],
+    lines: Mapping[str, NDArray[np.float64]],
+    surfaces: Mapping[str, Triangles],
+) -> list[JoinedEnd]:
+    """The ends on an end (module docstring): for each declared end whose place is an end of the
+    other part, that end of the other part when it is not declared and touches the declaring
+    part."""
+    taken = {(item.part, item.end) for item in declared}
+    found: list[JoinedEnd] = []
+    for item in declared:
+        if SAME_ETA < item.eta < 1.0 - SAME_ETA:
             continue
-        points = np.concatenate(others)
-        shape = part.shape
-        eta = shape.stations
-        found[part.name] = tuple(
-            float(eta[k])
-            for k in range(1, eta.size - 1)
-            if _distance(points, lines[i][k])
-            <= JUNCTION_FRACTION * shape.station(eta[k]).chord_m
-        )
+        end = 0 if item.eta <= SAME_ETA else 1
+        if (item.other, end) in taken:
+            continue
+        other = by_name[item.other]
+        points = lines[other.name][0 if end == 0 else -1]
+        limit_m = JUNCTION_FRACTION * other.shape.station(float(end)).chord_m
+        if _surface_distance(points, surfaces[item.part]) <= limit_m:
+            place = 0.0 if item.end == 0 else 1.0
+            found.append(JoinedEnd(other.name, end, item.part, place, False))
+            taken.add((other.name, end))
     return found
 
 
-def junction_ends(parts: Sequence[LiftingPart]) -> dict[str, tuple[bool, bool]]:
-    """For each part name: whether the first and the last station of the shape is a junction
-    end, the mean surface of another part of `parts` touches it (module docstring). A
-    part with no other part has two free ends."""
-    x = np.linspace(0.0, 1.0, _CHORD_POINTS)
-    lines = [part.shape.mean_surface(part.shape.stations, x)[0] for part in parts]
-    surfaces = [grid_triangles(line)[0] for line in lines]
-    found: dict[str, tuple[bool, bool]] = {}
-    for i, part in enumerate(parts):
-        others = [surface for j, surface in enumerate(surfaces) if j != i]
-        first, last = part.shape.station(0.0).chord_m, part.shape.station(1.0).chord_m
-        found[part.name] = (
-            _touches(lines[i][0], JUNCTION_FRACTION * first, others),
-            _touches(lines[i][-1], JUNCTION_FRACTION * last, others),
-        )
-    return found
+def _free_text(
+    part: LiftingPart,
+    end: int,
+    lines: NDArray[np.float64],
+    others: list[tuple[LiftingPart, Triangles]],
+) -> str | None:
+    """The warning text of the end `end` of `part` when it is not farther than
+    `JUNCTION_FRACTION` times its chord from another part (the nearest is named), else None."""
+    points = lines[0 if end == 0 else -1]
+    chord_m = part.shape.station(float(end)).chord_m
+    limit_m = JUNCTION_FRACTION * chord_m
+    near = [(_surface_distance(points, surface), other) for other, surface in others]
+    near = [(distance, other) for distance, other in near if distance <= limit_m]
+    if not near:
+        return None
+    distance_m, other = min(near, key=lambda pair: pair[0])
+    name = END_NAMES[end]
+    return (
+        f"{part.shape.owner}: the {name} end is {distance_m:.4g} m ({distance_m / chord_m:.3g} x "
+        f"its chord) from the mean surface of {other.shape.owner}, and no ends_on declares it: "
+        f"it is a free tip. If it stands on {other.name!r}, give "
+        f"ends_on={{{name!r}: {other.name}}}; declared at {part.declared_at}"
+    )
 
 
-def snap_junction_ends(
-    parts: Sequence[LiftingPart], lattices: Mapping[str, LatticeMesh]
+def _surface_distance(points: NDArray[np.float64], surface: Triangles) -> float:
+    """The smallest distance from `points` (n, 3) to the triangles `surface`."""
+    return float(np.min(point_triangle_distances(points, surface)[1]))
+
+
+def _place(
+    points: NDArray[np.float64],
+    limit_m: float,
+    shape: Shape,
+    lines: NDArray[np.float64],
+    x: NDArray[np.float64],
+) -> float:
+    """The place on the other part of the end with the line `points` (module docstring). `lines`
+    holds the line of each own station of `shape`."""
+    stations = shape.stations
+    candidates: list[tuple[float, NDArray[np.float64]]] = [
+        (float(eta), lines[k]) for k, eta in enumerate(stations)
+    ]
+    known = {value for value, _ in candidates}
+    extra = [float(item.eta) for item in (*shape.corners, *shape.breaks)]
+    for eta in extra:
+        if eta not in known:
+            candidates.append((eta, shape.mean_surface([eta], x)[0][0]))
+            known.add(eta)
+    near = [(_distance(points, line), eta) for eta, line in candidates]
+    near = [(distance, eta) for distance, eta in near if distance <= limit_m]
+    if near:
+        return min(near, key=lambda pair: pair[0])[1]
+    return _nearest_eta(points, shape, x)
+
+
+def _nearest_eta(points: NDArray[np.float64], shape: Shape, x: NDArray[np.float64]) -> float:
+    """The `eta` of the station line of `shape` nearest to `points` (the smallest distance from
+    the points to the polyline of the line). The search samples `eta` at `_SEARCH_SAMPLES` equal
+    steps and at the own stations, then narrows the bracket around the nearest sample by the
+    golden section until it is not wider than `_SEARCH_TOL`. It gives the nearest `eta` that it
+    measured. Near the nearest line the distance can be flat to round-off (a foot above the
+    line: `sqrt(gap^2 + offset^2)`), so the search can stop a little beside the true place. A
+    result that is not farther than `SAME_ETA` from a sample is that sample (two hard points
+    nearer than `SAME_ETA` are one): a foot over the middle of a foil gets 0.5, not 0.5 minus
+    round-off."""
+
+    def distance(eta: float) -> float:
+        return _distance(points, shape.mean_surface([eta], x)[0][0])
+
+    grid = np.unique(np.concatenate((shape.stations, np.linspace(0.0, 1.0, _SEARCH_SAMPLES + 1))))
+    sampled = shape.mean_surface(grid, x)[0]
+    measured = [_distance(points, line) for line in sampled]
+    k = int(np.argmin(measured))
+    best, place = measured[k], float(grid[k])
+    low, high = float(grid[max(k - 1, 0)]), float(grid[min(k + 1, grid.size - 1)])
+    left = high - _GOLDEN * (high - low)
+    right = low + _GOLDEN * (high - low)
+    at_left, at_right = distance(left), distance(right)
+    while True:
+        for value, eta in ((at_left, left), (at_right, right)):
+            if value < best:
+                best, place = value, eta
+        if high - low <= _SEARCH_TOL:
+            nearest = int(np.argmin(np.abs(grid - place)))
+            return float(grid[nearest]) if abs(grid[nearest] - place) <= SAME_ETA else place
+        if at_left <= at_right:
+            high, right, at_right = right, left, at_left
+            left = high - _GOLDEN * (high - low)
+            at_left = distance(left)
+        else:
+            low, left, at_left = left, right, at_right
+            right = low + _GOLDEN * (high - low)
+            at_right = distance(right)
+
+
+def snap_joined_ends(
+    parts: Sequence[LiftingPart], lattices: Mapping[str, LatticeMesh], junctions: Junctions
 ) -> tuple[
     dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...], tuple[tuple[str, int, str], ...]
 ]:
@@ -139,26 +358,26 @@ def snap_junction_ends(
     not depend on the order of the parts. `snapped` holds `(part, end, other)` for each junction
     end that moves in 1, with a record or with a note (ruling R16).
 
-    For each junction end (`junction_ends`), with the limit `JUNCTION_FRACTION` times the end
-    chord (the distance from the first to the last node of the end row):
+    For each joined end of `junctions` (`declared_junctions`), with the limit
+    `JUNCTION_FRACTION` times the end chord (the distance from the first to the last node of the
+    end row):
 
     1. Each node of the end row moves along its line (the direction from its inner neighbour
        node to it) to the nearest crossing (both senses) of that line with the triangles
-       (`grid_triangles`) of the node grid of another part, as built, when the move is not more
-       than the limit. The other part of the end is the part with the most crossings. No
-       crossing: no move, a note and no record. When the end line is the weld line of a record
-       of another part (an L junction on a cambered foil), the note says that this part is
-       joined on the end.
+       (`grid_triangles`) of the node grid of the other part of the end, as built, when the
+       move is not more than the limit. No crossing: no move, a note and no record. When the
+       end line is the weld line of a record of another part (an end on an end: an L junction
+       on a cambered foil), the note says that this part is joined on the end.
     2. Two parts on different frames: a note and no record. Else the node line of the other part
        (as built) nearest to the moved nodes that have a crossing, of the node lines that can
        take the weld (ruling R15): a node line at a hard point of the strip layout of the other
-       part (`hard_points` with the flaps and the junction stations of that part), or a node line
+       part (`hard_points` with the flaps and the junction places of that part), or a node line
        that is not farther than `_AT_THE_FOOT_M` from these nodes. When the largest distance of
        these nodes to its polyline is not more than the limit, each of them moves to the nearest
        point of the polyline (the weld) and the end gets a `Junction` record; else a note (with
-       the distance to that line, or that no line can take the weld) and no record. So a
-       junction with no station on the other part gets no record (design 19.23), and the place
-       of a weld does not change with the strip count.
+       the distance to that line, or that no line can take the weld) and no record. The place
+       of the end on the other part is a hard point (design 6.3), so the place of a weld does
+       not change with the strip count.
     3. A node with no crossing gets the total move of the nearest node (by chord index) that has
        one.
     4. The rows from the nearest hard point of the strip layout (`hard_points`) to the end move
@@ -174,8 +393,7 @@ def snap_junction_ends(
        ends at the trailing-edge node, is not on the side of its own ring.
 
     `normals`, `eta` and `flap` stay (a node moves in the surface of its part)."""
-    ends = junction_ends(parts)
-    stations = junction_stations(parts)
+    by_name = {part.name: part for part in parts}
     grids = {part.name: np.asarray(lattices[part.name].nodes) for part in parts}
     surfaces = {name: grid_triangles(grid)[0] for name, grid in grids.items()}
     snapped = dict(lattices)
@@ -186,31 +404,31 @@ def snap_junction_ends(
     for part in parts:
         built = grids[part.name]
         lat = lattices[part.name]
-        others = [other for other in parts if other.name != part.name]
         moves = np.zeros_like(built)
         ring_snaps: list[tuple[int, Triangles, float]] = []
         for end in (0, 1):
-            if not ends[part.name][end]:
+            name = junctions.other(part.name, end)
+            if name is None:
                 continue
+            other = by_name[name]
             label = f"{part.name} end {end}"
             row, inner = (0, 1) if end == 0 else (-1, -2)
             points = built[row]
             limit_m = JUNCTION_FRACTION * float(np.linalg.norm(points[-1] - points[0]))
             step, source = _line_moves(
-                points, _unit(points - built[inner]), [surfaces[o.name] for o in others], limit_m
+                points, _unit(points - built[inner]), [surfaces[other.name]], limit_m
             )
             hit = np.flatnonzero(source >= 0)
             if hit.size == 0:
                 no_lattice.append((len(notes), part.name, end))
                 notes.append(f"{label}: no lattice of another part under it")
                 continue
-            other = others[int(np.argmax(np.bincount(source[hit], minlength=len(others))))]
             snapped_ends.append((part.name, end, other.name))
             welded: int | None = None
             if frame_of(other) != frame_of(part):
                 notes.append(f"{label}: {other.name} is on another frame, no wake rule")
             else:
-                hard = _at_hard_points(other, lattices[other.name].eta, stations[other.name])
+                hard = _at_hard_points(other, lattices[other.name].eta, junctions.places(name))
                 line, distance_m = _nearest_line(points[hit] + step[hit], grids[other.name], hard)
                 if line < 0:
                     notes.append(
@@ -227,7 +445,7 @@ def snap_junction_ends(
                     step[hit] = feet - points[hit]
                     welded = line
             step = step[_nearest_of(hit, len(points))]
-            share = _share(part, lat.eta, end, stations[part.name])
+            share = _share(part, lat.eta, end, junctions.places(part.name))
             if welded is not None:
                 moved_m = float(np.max(np.linalg.norm(step, axis=-1)))
                 lean_rad = _lean(built, row, share, step)
@@ -305,7 +523,7 @@ def _share(
 ) -> NDArray[np.float64]:
     """The fraction of the move of junction end `end` that each row of the lattice (at `eta`)
     gets: 1 at the end, 0 at the nearest hard point of the strip layout (`hard_points` with the
-    flaps and the junction stations of the part) and on the other side of it, linear in `eta`
+    flaps and the junction places on the part) and on the other side of it, linear in `eta`
     between."""
     flaps = part.flaps if isinstance(part, Foil) else ()
     points = hard_points(part, flaps, junctions)
@@ -354,7 +572,7 @@ def _at_hard_points(
     part: LiftingPart, eta: NDArray[np.float64], junctions: Sequence[float]
 ) -> NDArray[np.bool_]:
     """For each node line of the lattice of `part` (at `eta`): whether it is at a hard point of
-    the strip layout of `part` (`hard_points` with the flaps and the `junctions` stations of the
+    the strip layout of `part` (`hard_points` with the flaps and the `junctions` places on the
     part), within `SAME_ETA`."""
     flaps = part.flaps if isinstance(part, Foil) else ()
     points = np.asarray(hard_points(part, flaps, junctions))
@@ -473,11 +691,3 @@ def grid_triangles(grid: NDArray[np.float64]) -> tuple[Triangles, NDArray[np.boo
     keep = size > 0.0
     return (a[keep], b[keep], c[keep], normal[keep] / size[keep, None]), keep
 
-
-def _touches(points: NDArray[np.float64], limit_m: float, surfaces: list[Triangles]) -> bool:
-    """Whether the smallest distance from `points` (n, 3) to one of `surfaces` is not more than
-    `limit_m`."""
-    return any(
-        float(np.min(point_triangle_distances(points, surface)[1])) <= limit_m
-        for surface in surfaces
-    )

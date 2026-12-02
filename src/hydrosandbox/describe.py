@@ -23,7 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Joint, Mount
+from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.mesh import lattices
@@ -37,7 +37,8 @@ class Description:
 
     `document()` gives a copy of the document. Its keys: `craft` (`name`, `id`,
     `declared_at`, `body`: the mass, the centre of gravity and the inertia of the body),
-    `parts` (each with the name of its joint or mount `on`, or None), `frames` (the body, then
+    `parts` (each with the name of its joint or mount `on`, or None, and its `ends_on` by the
+    names of the other parts, or None), `frames` (the body, then
     each joint and mount in the order of the frames, with its place and axis in the axes of the
     craft), `controls` (each command of the command map: its unit, its limits, the things that
     it drives, their travels, its actuator and time constant), `signals`, `plan` (one row per
@@ -104,7 +105,7 @@ def describe(
     `speed_range_ms`) and `step_ratio_local` (the smallest and the largest local value: each
     strip with its own trailing ring chord, at the two ends of the speed range). The lattice of
     each row is the lattice of the mesh (`hydrosandbox.mesh.mesh.lattices`, with the junction
-    stations of the part). A part whose lattice cannot be made raises the error of the lattice.
+    places on the part). A part whose lattice cannot be made raises the error of the lattice.
 
     With an import report, each part that it names gets a row: `part`, `on_surface_max_mm`,
     `coverage_max_mm`, `limit_mm` (the limit of the `source_position` gate; None for a name
@@ -154,6 +155,7 @@ def describe(
                 "name": part.name,
                 "type": type(part).__name__,
                 "on": None if part.on is None else part.on.name,
+                "ends_on": _ends_on(part),
                 "declared_at": part.declared_at,
             }
             for part in craft.parts
@@ -166,6 +168,14 @@ def describe(
         "import_report": None if import_report is None else _report(craft, import_report),
     }
     return Description(content)
+
+
+def _ends_on(part: Part) -> dict[str, str] | None:
+    """The `ends_on` of a foil or a strut, by the names of the other parts; None for a part with
+    none or of another kind."""
+    if not isinstance(part, Foil | Strut) or part.ends_on is None:
+        return None
+    return {end: other.name for end, other in part.ends_on.items()}
 
 
 def _show(vector: Sequence[float]) -> str:
@@ -199,7 +209,7 @@ def _frame_row(item: Joint | Mount) -> dict[str, Any]:
 
 def _plan_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    made = lattices(craft, solve)  # the lattices of the mesh, with their junction stations
+    made = lattices(craft, solve)  # the lattices of the mesh, with their junction places
     for part in craft.lifting_parts():
         lat = made[part.name]
         rows.append(

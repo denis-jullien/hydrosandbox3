@@ -47,20 +47,24 @@ def test_a_sliver_strip_fails_its_gate():
     assert bad[0].message.startswith("the hard points (an end, a flap end, a kink or a junction) at eta 0.5 and "
                                      "eta 0.501 are too close")
 
-def test_a_foot_with_no_section_under_it_fails_the_junction_gate():
+def test_a_declared_foot_with_no_section_under_it_gets_a_ring_edge_and_passes_the_junction_gate():
+    # Ruling T13 (design 6.3): the elevator has its two end sections only. Before, the rudder foot
+    # got no ring edge under it (no section there): with an odd ring count a control point of the
+    # elevator was at y = 0, under the rudder, and the gate junction_clearance failed. Declared,
+    # the place of the foot (eta 0.5, y = 0) is a hard point of the elevator: a ring edge there,
+    # an even ring count, and the gates pass.
     af = hs.Airfoil.naca4("0012")
-    # Span 0.5 m: 5 strips of 0.5 / 5.5 m with the free tip width (widest ring 4 x 0.08 / 3 m;
-    # least_strips 1).
     elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, af),
                                              hs.Section((-0.85, 0.25, 0.45), 0.08, af)))
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, af),
-                                          hs.Section((-0.85, 0.0, 0.45), 0.08, af)))
+                                          hs.Section((-0.85, 0.0, 0.45), 0.08, af)),
+                      ends_on={"last": elevator})
     v = hs.Craft("tee", [elevator, rudder], body=BODY_PART)
     plan = hs.Solve(**PLAN).with_part(elevator.name, least_strips=1)
-    lat = hs.mesh_unchecked(v, plan).of(elevator)
-    assert (lat.nodes.shape[0] - 1) % 2 == 1          # an odd ring count: a control point at y = 0, under the rudder
-    failed = {(g.name, g.part) for g in hs.mesh_unchecked(v, plan).report.failed()}
-    assert ("junction_clearance", "elevator") in failed
+    made = hs.mesh_unchecked(v, plan)
+    lat = made.of(elevator)
+    assert 0.5 in lat.eta and (lat.nodes.shape[0] - 1) % 2 == 0
+    assert made.report.passed, made.report.table()
 
 def test_a_time_step_too_long_for_the_chord_fails_the_step_ratio_gate():
     v = hs.reference_boat()
@@ -288,18 +292,24 @@ def test_a_hard_point_near_a_free_tip_is_left_out_and_with_no_inset_names_the_tw
 
 def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two_causes():
     # Span 0.5 m: an odd strip count (5, least_strips 1), so a collocation point is under the
-    # rudder foot.
+    # rudder foot. The foot is not declared (a free tip and a JunctionWarning) and the rudder has
+    # no free tip width (tip_inset 0): its ring edges end on the elevator. Design 6.3: the words
+    # of the first cause say that the junction is not declared (before: "give elevator and rudder
+    # each a section there").
     elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, AF), hs.Section((-0.85, 0.25, 0.45), 0.08, AF)))
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, AF), hs.Section((-0.85, 0.0, 0.45), 0.08, AF)))
 
     v = hs.Craft("tee", [elevator, rudder], body=BODY_PART)
-    report = hs.mesh_unchecked(v, hs.Solve(**PLAN).with_part(elevator.name, least_strips=1)).report
+    plan = hs.Solve(**PLAN).with_part(elevator.name, least_strips=1).with_part(rudder.name, tip_inset=0.0)
+    with pytest.warns(hs.JunctionWarning, match="strut 'rudder': the last end is 0 m"):
+        report = hs.mesh_unchecked(v, plan).report
     bad = [g for g in report.failed() if (g.name, g.part) == ("junction_clearance", "elevator")]
     assert bad and "from a ring edge of rudder, limit 0.00133 m" in bad[0].message
     assert ("the collocation point of elevator is on or next to a ring edge of rudder: either elevator and "
-            "rudder do not each have a section where they meet (a ring edge is made at a section station of a "
-            "part only where a section station of the other part touches it: give elevator and rudder each a "
-            "section there), or one part passes through the mean surface of the other") in bad[0].message
+            "rudder meet with no declared junction (a ring edge is made on a part at a junction only at the "
+            "place of an end of the other part that is declared on it: give the end that stands on the other "
+            "part ends_on), or one part passes through the mean surface of the other (a cross junction has no "
+            "ring edge: make each side its own part, with its end declared on the other part)") in bad[0].message
     good = [g for g in M.report.results if g.name == "junction_clearance"]
     assert all("either" not in g.message for g in good)
 
@@ -316,7 +326,8 @@ def flat_foil(name="f", airfoil=AF, y=(-0.4, 0.0, 0.4), chord=0.12):
 def test_two_lattices_on_top_of_each_other_fail_the_junction_gate():
     f, g = flat_foil("f", CAMBERED), flat_foil("g", CAMBERED)
     v = hs.Craft("copy", [f, g], body=BODY_PART)
-    report = hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
+    with pytest.warns(hs.JunctionWarning):                       # each end touches the other part
+        report = hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
     bad = {g_.part: g_ for g_ in report.failed() if g_.name == "junction_clearance"}
     assert set(bad) == {"f", "g"} and bad["f"].value == 0.0
     assert "from a collocation point of g" in bad["f"].message
@@ -324,14 +335,16 @@ def test_two_lattices_on_top_of_each_other_fail_the_junction_gate():
 
 
 def test_a_strut_that_passes_through_a_foil_fails_and_a_foot_on_the_foil_passes():
-    def report(foot_z):
-        strut = hs.Strut("s", sections=(hs.Section((0.0, 0.0, 0.0), 0.12, AF), hs.Section((0.0, 0.0, foot_z), 0.12, AF)))
-        v = hs.Craft("through", [flat_foil(), strut], body=BODY_PART)
+    def report(foot_z, declared=False):
+        foil = flat_foil()
+        strut = hs.Strut("s", sections=(hs.Section((0.0, 0.0, 0.0), 0.12, AF), hs.Section((0.0, 0.0, foot_z), 0.12, AF)),
+                         ends_on={"last": foil} if declared else None)
+        v = hs.Craft("through", [foil, strut], body=BODY_PART)
         return hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
     through = [g for g in report(0.50).failed() if g.name == "junction_clearance"]
     assert [g.part for g in through] == ["s"] and through[0].value == 0.0
     assert "a ring edge of s passes through a panel of f at (" in through[0].message
-    assert report(0.45).passed                                  # the foot stands on the foil
+    assert report(0.45, declared=True).passed                   # the foot stands on the foil
     assert report(0.40).passed                                  # a gap: no junction, no crossing
 
 
@@ -392,12 +405,19 @@ def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
 # Added in plan 1b, task 2: the crossing is judged by the depth of the two ends (re-review N1),
 # a cross junction is valid and the crossing text gives its causes (N2).
 
-def strut_report(foil, foot_z, below=None):
-    """The report of a strut from z = 0 to `foot_z` on `foil`; with `below`, the strut goes on
-    past `foot_z` to `below` (a cross junction: a section on the foil)."""
-    zs = (0.0, foot_z) if below is None else (0.0, foot_z, below)
-    strut = hs.Strut("s", sections=tuple(hs.Section((0.0, 0.0, z), 0.12, AF) for z in zs))
-    v = hs.Craft("junction", [foil, strut], body=BODY_PART)
+def strut_report(foil, foot_z, below=None, declared=False):
+    """The mesh of a strut from z = 0 to `foot_z` on `foil`, with its last end declared on the
+    foil when `declared`. With `below`, a cross junction made of two parts (design 6.3): the
+    strut "s" (its last end declared on the foil) and the strut "s_below" from `foot_z` to
+    `below` (its first end declared on the foil)."""
+    strut = hs.Strut("s", sections=tuple(hs.Section((0.0, 0.0, z), 0.12, AF) for z in (0.0, foot_z)),
+                     ends_on={"last": foil} if declared or below is not None else None)
+    parts = [foil, strut]
+    if below is not None:
+        parts.append(hs.Strut("s_below", sections=tuple(hs.Section((0.0, 0.0, z), 0.12, AF)
+                                                        for z in (foot_z, below)),
+                              ends_on={"first": foil}))
+    v = hs.Craft("junction", parts, body=BODY_PART)
     return hs.mesh_unchecked(v, hs.Solve(**PLAN))
 
 
@@ -412,12 +432,13 @@ def test_a_foot_that_touches_the_top_of_a_cambered_foil_passes_and_a_deep_one_pa
     peak = float(lat.nodes[root, :, 2].min())                   # the highest point of the mean line (-z is up)
     assert 0.4453 < peak < 0.4454
     for foot in (peak, peak + 0.05e-3):                         # on the top, 0.05 mm into the foil
-        rows = junction(strut_report(foil, foot).report)
+        rows = junction(strut_report(foil, foot, declared=True).report)
         assert len(rows) == 2 and all(g.passed and "passes through" not in g.message for g in rows), rows
     # Design 19.23, rule F: a foot 5 mm into the foil (inside the snap limit, 0.05 x 0.12 m =
     # 6 mm) is moved onto the foil lattice and passes. A foot 15 mm into the foil is no junction
-    # end (each point of its line is farther than 6 mm from the mean surface): no snap, it fails.
-    snapped = strut_report(foil, peak + 5e-3)
+    # end (each point of its line is farther than 6 mm from the mean surface; a declaration is
+    # refused, design 6.3): no snap, it fails.
+    snapped = strut_report(foil, peak + 5e-3, declared=True)
     assert [j.part for j in snapped.junctions] == ["s"]
     assert all(g.passed for g in junction(snapped.report))
     deep = [g for g in junction(strut_report(foil, peak + 15e-3).report) if not g.passed]
@@ -426,7 +447,9 @@ def test_a_foot_that_touches_the_top_of_a_cambered_foil_passes_and_a_deep_one_pa
 
 
 def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_distance_the_limit_and_the_causes():
-    for below in (0.50, 0.55, 0.60):                            # a section on the foil, then 5 to 15 cm past it
+    # Design 6.3: a cross junction is two parts, each with its end declared on the foil (before:
+    # one strut with a section on the foil).
+    for below in (0.50, 0.55, 0.60):                            # on the foil, then 5 to 15 cm past it
         report = strut_report(flat_foil(), 0.45, below).report
         assert report.passed, report.table()
     through = [g for g in junction(strut_report(flat_foil(), 0.50).report) if not g.passed]
@@ -437,9 +460,8 @@ def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_dista
     assert re.search(r"its two ends are [0-9.e-]+ m and [0-9.e-]+ m from the surface of f, on opposite sides, "
                      r"limit 0\.0003 m \(0\.01 x the panel chord\)", text), text
     assert ("either the foot of s is below the surface of f (set the end section of s on the surface), or s "
-            "goes on past f (a cross junction) and the two parts do not each have a section there (a ring edge "
-            "is made at a section station of a part only where a section station of the other part touches it: "
-            "give s and f each a section where they cross)") in text
+            "goes on past f (a cross junction: it has no ring edge on either part; make each side of s its own "
+            "part, with its end declared on f by ends_on)") in text
 
 
 # Added in the fix wave of stage 1b (amended): the `normals` gate and the bend limit agree. A
@@ -542,46 +564,48 @@ def test_a_flipped_normal_inside_a_segment_of_a_winglet_still_fails():
     assert row.passed and "0 across a bend" in row.message
 
 
-# Design 19.13, item 1: a section station of a foil that a strut stands on is a junction, a ring
-# edge of the foil. A strut that stands where the foil has no section gets no ring edge under it.
+# Design 6.3 (design 19.13, item 1): the place of a declared strut foot on a foil is a junction,
+# a ring edge of the foil: a section of the foil when one is near, else the own line of the foot.
 
-def test_a_strut_on_a_section_of_the_foil_passes_and_off_a_section_fails_with_the_cause():
+def test_a_strut_on_a_section_of_the_foil_passes_and_off_a_section_gets_a_ring_edge_too():
     width = 1.0 / 16.5                                          # 16 strips, free tip width 0.25
     y_section = -0.5 + 8.75 * width                             # a strip centre with no hard point
     foil = hs.Foil("f", sections=tuple(hs.Section((0.0, y, 0.45), 0.12, AF) for y in (-0.5, y_section, 0.5)))
 
     def tee(y_strut):
-        strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, AF) for z in (0.0, 0.45)))
+        strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, AF) for z in (0.0, 0.45)),
+                         ends_on={"last": foil})
         v = hs.Craft("tee", [foil, strut], body=BODY_PART)
         return hs.mesh_unchecked(v, hs.Solve(**PLAN))
 
     on = tee(y_section)
     assert on.report.passed, on.report.table()
     assert np.isclose(on.of(foil).nodes[:, 0, 1], y_section, rtol=0.0, atol=1e-12).any()   # a ring edge
+    # Ruling T13: before, a strut off a section got no ring edge under it, a collocation point of
+    # the foil was under the foot and the gate failed. Now the own line of the foot is the place.
     y_off = -0.5 + 3.75 * width                                 # a strip centre of the layout with no junction
     off = tee(y_off)
-    assert np.isclose(off.of(foil).collocation[:, 0, 1], y_off, rtol=0.0, atol=1e-12).any()
-    bad = [g for g in junction(off.report) if not g.passed]
-    assert [g.part for g in bad] == ["f"]
-    assert ("the collocation point of f is on or next to a ring edge of s: either f and s do not each have a "
-            "section where they meet (a ring edge is made at a section station of a part only where a section "
-            "station of the other part touches it: give f and s each a section there), or one part passes "
-            "through the mean surface of the other") in bad[0].message
+    assert off.report.passed, off.report.table()
+    assert np.isclose(off.of(foil).nodes[:, 0, 1], y_off, rtol=0.0, atol=1e-12).any()
 
 
-def test_a_cross_junction_with_a_section_of_the_strut_only_fails_and_asks_for_a_section_of_the_foil():
-    # Design 19.13, item 1: a ring edge is made at a section station of a part only where a section
-    # station of the other part touches it. The strut has a section on the foil at z 0.45; the foil
-    # has its two tip sections only, so neither part gets a ring edge there, and a ring edge of the
-    # strut crosses the foil. The text asks for a section of each part, so also of the foil.
+def test_a_cross_junction_of_one_strut_fails_and_asks_for_two_parts():
+    # Design 6.3: a ring edge is made on a part at a junction only at the place of a declared end.
+    # A strut that goes on past the foil has no end there: whatever its sections (before, a
+    # section of each part at the junction passed), neither part gets a ring edge there and a
+    # ring edge of the strut crosses the foil. The text asks for two parts, each with its end
+    # declared on the foil.
     def cross(foil_ys):
         foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in foil_ys))
         strut = hs.Strut("strut", sections=tuple(hs.Section((0.0, 0.0, z), 0.10, AF) for z in (0.0, 0.45, 0.6)))
         v = hs.Craft("cross", [foil, strut], body=BODY_PART)
         return hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
 
-    assert cross((-0.4, 0.0, 0.4)).passed                       # each part has a section at the junction
-    bad = [g for g in junction(cross((-0.4, 0.4))) if not g.passed]
-    assert [g.part for g in bad] == ["strut"] and bad[0].value == 0.0
-    assert "a ring edge of strut passes through a panel of foil" in bad[0].message
-    assert "give strut and foil each a section where they cross" in bad[0].message
+    for foil_ys in ((-0.4, 0.0, 0.4), (-0.4, 0.4)):
+        bad = [g for g in junction(cross(foil_ys)) if not g.passed]
+        assert "strut" in [g.part for g in bad], foil_ys
+        (crossing,) = [g for g in bad if g.part == "strut"]
+        assert crossing.value == 0.0
+        assert "a ring edge of strut passes through a panel of foil" in crossing.message
+        assert ("make each side of strut its own part, with its end declared on foil by ends_on"
+                in crossing.message)

@@ -742,7 +742,8 @@ def test_wake_core_0_with_a_snapped_end_and_no_record_gives_the_health_line():
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.14, AF)
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=(hs.Section((-0.01, 0.0, 0.0), 0.1, AF),
-                                        hs.Section((-0.01, 0.0, 0.448), 0.1, AF)), on=hinge)
+                                        hs.Section((-0.01, 0.0, 0.448), 0.1, AF)), on=hinge,
+                     ends_on={"last": foil})
     vessel = hs.Craft("hinged_tee", [foil, strut], body=BODY_PART,
                       actuators=[hs.FirstOrder("rake", hinge, 0.05)])
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))

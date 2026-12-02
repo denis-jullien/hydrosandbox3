@@ -62,7 +62,7 @@ def test_rows_to_the_hard_point_move_with_the_end_and_normals_stay():
     vessel, mesh = tee(0.002)
     snapped = mesh.lattices["strut"]
     built = lattice(vessel.part("strut", hs.Strut), mesh.part_meshes["strut"],
-                    junction_ends=(False, True))
+                    joined_ends=(False, True))
     share = np.asarray(built.eta)
     np.testing.assert_allclose(snapped.nodes[..., 2] - built.nodes[..., 2],
                                0.002 * share[:, None] * np.ones((1, built.nodes.shape[1])),
@@ -122,39 +122,49 @@ def test_end_near_a_node_line_is_welded_onto_it():
     assert mesh.junction_notes == ()
 
 
-def test_end_beside_a_node_line_gets_a_note():
-    # A foil chord of 0.3 m: the foil station at y 0 is a junction station (8 mm < 0.05 x 0.3 m),
-    # so its node line is a hard point and can take the weld; 8 mm > 0.05 x 0.1 m.
+def test_end_beside_a_section_of_a_wide_foil_is_welded_at_its_own_place():
+    # Ruling T13 (design 6.3): a foil chord of 0.3 m, the foot 8 mm beside the foil section at
+    # y 0. Before, that section was a junction station (8 mm < 0.05 x 0.3 m, the chord of the
+    # foil) and the foot got the note "beside the node lines of foil (8.000 mm)". Now the limit is
+    # 0.05 x the end chord (0.1 m: 5 mm), so the section is not the place: the place is the own
+    # line of the foot (y 8 mm), a hard point of the foil, and the foot is welded there.
     _, mesh = tee(0.0, foil_chord_m=0.3, strut_y_m=0.008)
-    assert mesh.junctions == ()
-    (note,) = mesh.junction_notes
-    assert "beside the node lines of foil" in note
-    assert note == "strut end 1: beside the node lines of foil (8.000 mm), no wake rule"
-    assert np.abs(_foot(mesh)[:, 1] - 0.008).max() <= 1e-12     # no weld
+    (record,) = mesh.junctions
+    line = _line_at(mesh.lattices["foil"], 0.008)
+    assert (record.part, record.end, record.other, record.line) == ("strut", 1, "foil", line)
+    assert record.moved_m <= 1e-12
+    assert mesh.junction_notes == ()
+    assert np.abs(_foot(mesh)[:, 1] - 0.008).max() <= 1e-12
 
 
 @pytest.mark.parametrize("foil_strips", [16, 32, 64, 128])
-def test_end_beside_a_hard_point_gets_a_note_at_each_strip_count(foil_strips):
+def test_end_off_a_section_is_welded_at_its_place_at_each_strip_count(foil_strips):
     # Ruling R15: the weld takes a node line of the other part only when it is a hard point of
     # its strip layout or is at the foot within round-off. The strut is at y 20 mm and the foil
-    # has no section there; its section at y 0 is not a junction station (20 mm > 7 mm) and its
-    # tips have a free tip width, so no node line of the foil is at a hard point. At 52f8c26 the
-    # foot went onto a node line that is not a hard point from 32 strips: y 24.615, 24.806 and
-    # 18.677 mm at 32, 64 and 128 strips, and all gates passed.
+    # has no section there (its section at y 0 is 20 mm > 5 mm away). Ruling T13 (design 6.3):
+    # before, no node line of the foil was at a hard point, the foot got the note "no node line
+    # of foil at a hard point or at the foot" and the gate junction_clearance failed. Now the
+    # place of the declared foot is its own line (y 20 mm), a hard point of the foil: the foot is
+    # welded there at each strip count (at 52f8c26 the weld moved with the strip count) and the
+    # gates pass.
     _, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, strut_y_m=0.02,
                   foil_strips=foil_strips, strut_strips=foil_strips // 2)
-    assert mesh.junctions == ()
-    assert mesh.junction_notes == (
-        "strut end 1: no node line of foil at a hard point or at the foot, no wake rule",)
-    assert np.abs(_foot(mesh)[:, 1] - 0.02).max() <= 1e-12       # no weld
-    assert {gate.name for gate in mesh.report.failed()} == {"junction_clearance"}
+    (record,) = mesh.junctions
+    assert record.line == _line_at(mesh.lattices["foil"], 0.02)
+    assert record.moved_m <= 1e-12
+    assert mesh.junction_notes == ()
+    assert np.abs(_foot(mesh)[:, 1] - 0.02).max() <= 1e-12
+    assert mesh.report.passed, mesh.report.table()
     assert mesh.snapped_ends == (("strut", 1, "foil"),)
 
 
-def test_end_on_a_node_line_with_no_section_is_welded():
-    # Ruling R15, round-off part: the foil has its two end sections only, so its node line at
-    # y 0 is not a hard point; the strut foot is on it (within round-off) and gets the record.
+def test_end_on_a_foil_with_no_section_there_is_welded_at_its_place():
+    # Ruling T13 (design 6.3): the foil has its two end sections only. Before, its node line at
+    # y 0 was not a hard point and the foot got the weld by the round-off part of ruling R15.
+    # Declared, the place of the foot is the station line of the foil at y 0 (eta 0.5): a hard
+    # point of the foil, with a node line there.
     _, mesh = tee(0.0, middle_section=False, foil_strips=16, strut_strips=8)
+    assert 0.5 in mesh.lattices["foil"].eta
     (record,) = mesh.junctions
     assert (record.part, record.end, record.other) == ("strut", 1, "foil")
     assert record.line == _line_at(mesh.lattices["foil"], 0.0)
@@ -189,16 +199,23 @@ def test_foil_end_of_an_l_on_a_cambered_foil_says_the_strut_is_joined_on_it(stru
     assert mesh.junction_notes == (note,)
 
 
-def test_parts_on_two_frames_are_snapped_and_get_a_note():
+def _hinged_tee():
+    """The flat T with the strut on a joint `rake` and the foil on the body; the foot is
+    declared on the foil, 2 mm above it. `hs.mesh_unchecked` of the default plan."""
     hinge = hs.Joint("rake", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF)
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), 0.1, AF),
-                                        hs.Section((0.0, 0.0, 0.448), 0.1, AF)), on=hinge)
+                                        hs.Section((0.0, 0.0, 0.448), 0.1, AF)), on=hinge,
+                     ends_on={"last": foil})
     vessel = hs.Craft("hinged_tee", [foil, strut], body=BODY_PART,
                       actuators=[hs.FirstOrder("rake", hinge, 0.05)])
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    mesh = hs.mesh_unchecked(vessel, plan)
+    return hs.mesh_unchecked(vessel, plan)
+
+
+def test_parts_on_two_frames_are_snapped_and_get_a_note():
+    mesh = _hinged_tee()
     assert np.abs(_foot(mesh)[:, 2] - 0.45).max() <= 1e-12
     assert mesh.junctions == ()
     assert mesh.junction_notes == ("strut end 1: foil is on another frame, no wake rule",)
@@ -258,10 +275,10 @@ def test_the_gate_report_tells_the_records_and_the_notes():
     assert lines[-1] == "junction: rudder end 1 on elevator line 8, moved 0.000 mm, lean 0.00 deg"
     assert lines[-2] == (
         "junction: front_strut end 1 on front_foil line 8, moved 4.340 mm, lean 0.00 deg")
-    _, beside = tee(0.0, foil_chord_m=0.3, strut_y_m=0.008)
-    assert beside.report.table().splitlines()[-1] == (
-        "junction: strut end 1: beside the node lines of foil (8.000 mm), no wake rule")
-    assert beside.report.document()["junctions"] == list(beside.junction_notes)
+    hinged = _hinged_tee()
+    assert hinged.report.table().splitlines()[-1] == (
+        "junction: strut end 1: foil is on another frame, no wake rule")
+    assert hinged.report.document()["junctions"] == list(hinged.junction_notes)
     _, wing = lone_wing(8)
     table = wing.report.table()
     assert "junction:" not in table and wing.report.junctions == ()
@@ -299,14 +316,16 @@ def test_junction_is_a_public_name():
     assert hs.Junction is type(mesh.junctions[0])
 
 
-def _strut_on_foil(points):
+def _strut_on_foil(points, end):
     """The flat T foil (NACA 0012, y = -0.4, 0 and 0.4 m at z = 0.45 m) with a strut through the
-    leading-edge `points` (x, y, z), NACA 0012 of chord 0.1 m; `hs.mesh_unchecked` of the default
-    plan (dt 5 ms, 6 m/s, range 4 to 10 m/s)."""
+    leading-edge `points` (x, y, z), NACA 0012 of chord 0.1 m, its end `end` ("first" or "last")
+    declared on the foil; `hs.mesh_unchecked` of the default plan (dt 5 ms, 6 m/s, range 4 to 10
+    m/s)."""
     foil_af = hs.Airfoil.naca4("0012")
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, foil_af)
                                           for y_m in (-0.4, 0.0, 0.4)))
-    strut = hs.Strut("strut", sections=tuple(hs.Section(point, 0.1, AF) for point in points))
+    strut = hs.Strut("strut", sections=tuple(hs.Section(point, 0.1, AF) for point in points),
+                     ends_on={end: foil})
     vessel = hs.Craft("tee", [foil, strut], body=BODY_PART)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return hs.mesh_unchecked(vessel, plan)
@@ -314,7 +333,7 @@ def _strut_on_foil(points):
 
 def test_a_strut_that_ends_at_its_first_section_leans_by_the_same_rule():
     # The strut runs from the foil (z 0.45, y 1 mm) up to z 0: its junction end is end 0.
-    mesh = _strut_on_foil([(0.0, 0.001, 0.45), (0.0, 0.0, 0.0)])
+    mesh = _strut_on_foil([(0.0, 0.001, 0.45), (0.0, 0.0, 0.0)], "first")
     (record,) = mesh.junctions
     assert record.end == 0
     assert record.moved_m == pytest.approx(0.001)
@@ -325,7 +344,7 @@ def test_a_strut_with_a_kink_leans_over_the_segment_between_the_kink_and_the_foo
     # The leading edge line turns by 45 degrees at the middle section (more than KINK_RAD), so
     # that section is a hard point with a node row. The last segment goes 0.2 m back in x and
     # 0.25 m in z from it; the foot at y = 1 mm moves 1 mm in y, at a right angle to the segment.
-    mesh = _strut_on_foil([(0.0, 0.0, 0.0), (0.2, 0.0, 0.2), (0.0, 0.001, 0.45)])
+    mesh = _strut_on_foil([(0.0, 0.0, 0.0), (0.2, 0.0, 0.2), (0.0, 0.001, 0.45)], "last")
     (record,) = mesh.junctions
     assert record.end == 1
     assert record.moved_m == pytest.approx(0.001)
@@ -335,7 +354,7 @@ def test_a_strut_with_a_kink_leans_over_the_segment_between_the_kink_and_the_foo
 def test_a_strut_with_a_kink_at_end_0_leans_over_the_segment_between_the_kink_and_the_foot():
     # The strut of the test before, in the other order: the foot is the first section and the
     # hard point (the kink, with a node row) is on the side of the last rows.
-    mesh = _strut_on_foil([(0.0, 0.001, 0.45), (0.2, 0.0, 0.2), (0.0, 0.0, 0.0)])
+    mesh = _strut_on_foil([(0.0, 0.001, 0.45), (0.2, 0.0, 0.2), (0.0, 0.0, 0.0)], "first")
     (record,) = mesh.junctions
     assert record.end == 0
     assert record.moved_m == pytest.approx(0.001)

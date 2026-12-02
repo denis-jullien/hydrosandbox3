@@ -42,6 +42,7 @@ sign.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import KW_ONLY, dataclass, field
 from functools import cached_property
 from itertools import pairwise
@@ -501,6 +502,102 @@ def _flap_rule(owner: str, flaps: tuple[Flap, ...], site: str) -> None:
             )
 
 
+END_NAMES = ("first", "last")
+"""The names of the two ends of a lifting part in `ends_on` (design 6.3): `"first"` is the end at
+`eta` 0 (the first section), `"last"` the end at `eta` 1 (the last section)."""
+
+
+class EndsOn(Mapping[str, "Foil | Strut"]):
+    """The ends of a lifting part that stand on other lifting parts (`ends_on` of a `Foil` or a
+    `Strut`, design 6.3): a read-only mapping from an end name (`END_NAMES`) to the part that the
+    end stands on, in the order of `END_NAMES`. It compares as a mapping, it hashes (so the part
+    stays hashable) and it goes through `pickle` and `copy`."""
+
+    __slots__ = ("_items",)
+
+    def __init__(self, items: Iterable[tuple[str, Foil | Strut]]) -> None:
+        self._items: tuple[tuple[str, Foil | Strut], ...] = tuple(items)
+
+    def __getitem__(self, end: str) -> Foil | Strut:
+        for name, part in self._items:
+            if name == end:
+                return part
+        raise KeyError(end)
+
+    def __iter__(self) -> Iterator[str]:
+        return (name for name, _ in self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __hash__(self) -> int:
+        return hash(self._items)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, EndsOn):
+            return self._items == other._items
+        return super().__eq__(other)
+
+    def __repr__(self) -> str:
+        return "{" + ", ".join(f"{name!r}: {part.name!r}" for name, part in self._items) + "}"
+
+    def __reduce__(self) -> tuple[type[EndsOn], tuple[tuple[tuple[str, Foil | Strut], ...]]]:
+        return (EndsOn, (self._items,))
+
+
+def _ends_on(owner: str, name: str, ends_on: object, site: str) -> EndsOn | None:
+    """`ends_on` as an `EndsOn`, or None for None and for an empty mapping. Refuses a value that
+    is not a mapping, an end name that is not in `END_NAMES`, a part that is not a `Foil` or a
+    `Strut`, and an end on a part with the name of this part."""
+    if ends_on is None:
+        return None
+    if not isinstance(ends_on, Mapping):
+        raise refused(
+            owner,
+            f"ends_on is {type(ends_on).__name__}, give a mapping from an end ('first' or "
+            "'last') to a Foil or a Strut, or None",
+            site,
+            field="ends_on",
+        )
+    given = cast(Mapping[object, object], ends_on)
+    unknown = [str(end) for end in given if end not in END_NAMES]
+    if unknown:
+        raise refused(
+            owner,
+            f"ends_on has the end(s) {', '.join(repr(end) for end in unknown)}; an end is "
+            "'first' (eta 0, the first section) or 'last' (eta 1, the last section)",
+            site,
+            field="ends_on",
+            unknown=unknown,
+            known=list(END_NAMES),
+        )
+    items: list[tuple[str, Foil | Strut]] = []
+    for end in END_NAMES:
+        if end not in given:
+            continue
+        other = given[end]
+        if not isinstance(other, Foil | Strut):
+            raise refused(
+                owner,
+                f"ends_on[{end!r}] is {type(other).__name__}, give the Foil or the Strut that "
+                "the end stands on",
+                site,
+                field="ends_on",
+                end=end,
+            )
+        if other.name == name:
+            raise refused(
+                owner,
+                f"ends_on[{end!r}] is a part with the name of this part; an end stands on "
+                "another part",
+                site,
+                field="ends_on",
+                end=end,
+            )
+        items.append((end, other))
+    return EndsOn(items) if items else None
+
+
 @dataclass(frozen=True)
 class Foil:
     """A lifting foil: sections from port to starboard, and its flaps.
@@ -509,12 +606,18 @@ class Foil:
     The flaps share one `hinge_x_over_c` and do not overlap in `eta`. A foil can bend (a V
     foil, a winglet): at a bend the two sides meet in a mitre. The shape refuses a bend of more
     than 135 degrees (`hydrosandbox.definition.shape.BEND_LIMIT_RAD`).
+
+    `ends_on` declares the junctions of the foil (design 6.3): a mapping from an end
+    (`"first"`: the end at `eta` 0; `"last"`: the end at `eta` 1) to the `Foil` or the `Strut`
+    that the end stands on, for example `ends_on={"last": front_foil}`. The mesh finds the place
+    on the other part (`hydrosandbox.mesh.junctions`). An empty mapping is None.
     """
 
     name: str
     sections: tuple[Section, ...]
     flaps: tuple[Flap, ...] = ()
     on: Joint | Mount | None = None
+    ends_on: Mapping[str, Foil | Strut] | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -529,12 +632,15 @@ class Foil:
         _flap_rule(owner, flaps, site)
         _set(self, "flaps", flaps)
         _check_on(owner, self.on, site)
+        _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
 
     @cached_property
     def shape(self) -> Shape:
         """The shape of the foil: the typed shape of its sections. It is made at the first ask
         and kept. It is not a field: `==`, the hash, `repr` and the document do not read it."""
-        return TypedShape(self.sections, owner_text("foil", self.name), self.declared_at)
+        return TypedShape(
+            self.sections, owner_text("foil", self.name), self.declared_at, name=self.name
+        )
 
 
 @dataclass(frozen=True)
@@ -542,11 +648,14 @@ class Strut:
     """A strut: a lifting surface with no flap, sections from root to tip.
 
     Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
+    `ends_on` declares the junctions of the strut, as for a `Foil`: for example
+    `ends_on={"last": front_foil}` for a strut whose last section stands on the front foil.
     """
 
     name: str
     sections: tuple[Section, ...]
     on: Joint | Mount | None = None
+    ends_on: Mapping[str, Foil | Strut] | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -555,12 +664,15 @@ class Strut:
         owner = owner_text("strut", self.name)
         _set(self, "sections", _sections(owner, self.sections, site))
         _check_on(owner, self.on, site)
+        _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
 
     @cached_property
     def shape(self) -> Shape:
         """The shape of the strut: the typed shape of its sections. It is made at the first ask
         and kept. It is not a field: `==`, the hash, `repr` and the document do not read it."""
-        return TypedShape(self.sections, owner_text("strut", self.name), self.declared_at)
+        return TypedShape(
+            self.sections, owner_text("strut", self.name), self.declared_at, name=self.name
+        )
 
 
 # Bodies of revolution and thrust

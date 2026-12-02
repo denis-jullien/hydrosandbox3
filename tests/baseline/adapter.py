@@ -49,7 +49,7 @@ from hydrosandbox.definition.parts import (
     Strut,
 )
 from hydrosandbox.handles import Control, Handle, Signal
-from hydrosandbox.mesh.junctions import junction_stations
+from hydrosandbox.mesh.junctions import declared_junctions
 from hydrosandbox.mesh.lattice import hard_points
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
@@ -192,13 +192,14 @@ def lifting_parts(craft: Craft) -> tuple[LiftingPart, ...]:
 
 
 def hard_points_of(craft: Craft) -> dict[str, NDArray[np.float64]]:
-    """The hard points of each lifting part, with the junction stations of the parts."""
+    """The hard points of each lifting part, with the junction places on the parts (the
+    declared junctions of Task 6 of stage 2; the junction stations of the search before)."""
     lifting = craft.lifting_parts()
-    junctions = junction_stations(lifting)
+    junctions = declared_junctions(lifting)
     found: dict[str, NDArray[np.float64]] = {}
     for part in lifting:
         flaps = part.flaps if isinstance(part, Foil) else ()
-        found[part.name] = np.array(hard_points(part, flaps, junctions[part.name]),
+        found[part.name] = np.array(hard_points(part, flaps, junctions.places(part.name)),
                                     dtype=np.float64)
     return found
 

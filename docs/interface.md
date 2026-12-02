@@ -33,6 +33,7 @@ Python.
   - `property thickness_ratio: float`
 - `class Axes(forward: str, starboard: str, down: str)`
 - `class Body(mass_kg: float, cg_m: Vec3, gyradius_m: Vec3 | None = None, inertia_cg_kgm2: Mat3 | None = None, *, declared_at: str | None = None)`
+- `class Break(eta: float, before: str, after: str)`
 - `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`
 - `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
@@ -64,6 +65,7 @@ Python.
 - `class DuplicateName(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class Element(name: str, eta_from: float, eta_to: float)`
 - `class FirstOrder(name: str, drives: Thing | tuple[Thing, ...] | list[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, declared_at: str | None = None)`
   - `property unit: str`
   - `property command: Control`
@@ -72,7 +74,7 @@ Python.
   - `property rate: Signal`
   - `property command: Control`
 - `class FlightQuantities()`
-- `class Foil(name: str, sections: tuple[Section, ...], flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, declared_at: str = <factory>)`
+- `class Foil(name: str, sections: tuple[Section, ...], flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -109,6 +111,7 @@ Python.
   - `property command: Control`
 - `class JointLoad(flow_nm: float, buoyancy_nm: float, weight_nm: float, inertia_nm: float, total_nm: float)`
 - `class Junction(part: str, end: int, other: str, line: int, moved_m: float, lean_rad: float)`
+- `class JunctionWarning(message: str)`
 - `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
 - `LiftingPart`: Union, `Foil | Strut`
 - `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal | tuple[Signal, ...], ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health: tuple[str, ...])`
@@ -183,6 +186,8 @@ Python.
   - `property stations: NDArray[np.float64]`
   - `property corners: tuple[Corner, ...]`
   - `property airfoils: tuple[tuple[float, Airfoil], ...]`
+  - `property elements: tuple[Element, ...]`
+  - `property breaks: tuple[Break, ...]`
   - `def mean_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def surface(self, eta: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
@@ -235,7 +240,7 @@ Python.
   - `def c(self) -> NDArray[np.float64]`
   - `def u(self) -> NDArray[np.float64]`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
-- `class Strut(name: str, sections: tuple[Section, ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
+- `class Strut(name: str, sections: tuple[Section, ...], on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `Thing`: Union, `Joint | Flap | Propeller`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
@@ -262,12 +267,14 @@ Python.
   - `def residual(self, wrench_flow: NDArray[np.float64], values: Mapping[Handle, float]) -> NDArray[np.float64]`
   - `def solve(self, pins: Mapping[Handle, float], guess: Mapping[Handle, float] | None = None) -> Trim`
   - `def unknowns(self, pins: Mapping[Handle, float], guess: Mapping[Handle, float]) -> tuple[Handle, ...]`
-- `class TypedShape(sections: Sequence[Section], owner: str, declared_at: str)`
+- `class TypedShape(sections: Sequence[Section], owner: str, declared_at: str, *, name: str)`
   - `property length_m: float`
   - `property mean_chord_m: float`
   - `property stations: NDArray[np.float64]`
   - `property corners: tuple[Corner, ...]`
   - `property airfoils: tuple[tuple[float, Airfoil], ...]`
+  - `property elements: tuple[Element, ...]`
+  - `property breaks: tuple[Break, ...]`
   - `def mean_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def surface(self, eta: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`

@@ -1,5 +1,6 @@
 # tests/project/test_document.py
 import copy
+import dataclasses
 
 import pytest
 
@@ -127,7 +128,8 @@ def test_round_trip_of_each_record_and_of_a_changed_solve():
     assert dict(doc["parts"])["elevator"]["least_strips"] == 8
     assert back.declared_at == changed.declared_at and dict(back.parts or {}) == dict(changed.parts or {})
     records = [v.body, v.part("front_foil", hs.Foil).sections[1], v.part("front_foil", hs.Foil).flaps[0],
-               v.thing("flap_port", hs.Flap), v.part("prop", hs.Propeller), v.part("prop", hs.Propeller), v.part("rudder", hs.Strut),
+               v.thing("flap_port", hs.Flap), v.part("prop", hs.Propeller), v.part("prop", hs.Propeller),
+               dataclasses.replace(v.part("rudder", hs.Strut), ends_on=None),  # ends_on: in a craft only
                hs.PointMass("ballast", mass_kg=3.0, position_m=(0.1, 0.0, 0.0)),
                hs.HeightRadar("radar", position_m=(0.5, 0.0, 0.0)), hs.Airfoil.naca4("0012"),
                hs.Signal("flap", "angle", "rad"), hs.Control("flap_cmd", "rad"),

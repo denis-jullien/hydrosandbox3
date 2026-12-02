@@ -161,7 +161,8 @@ def hard_part() -> Made:
     section 2 the line turns by 40 degrees (down and aft), at section 3 by 10 degrees more. The
     chord tapers to the two tips, the twist is different at each section, sections 0 to 2 are
     NACA 4412 and sections 3 and 4 are NACA 0012. The strut goes from z = 0 down to section 1 of
-    the foil (an inner section): same leading edge, same chord, NACA 0012."""
+    the foil (an inner section): same leading edge, same chord, NACA 0012. Its last end is
+    declared on the foil (`ends_on`)."""
     root = np.array([0.0, 0.0, 0.5])
     inboard = np.array([math.sin(HARD_SWEEP_RAD), math.cos(HARD_SWEEP_RAD), 0.0])
     outboard = _turned(inboard, np.array([-0.5, 0.0, 1.0]), HARD_BEND_RAD)
@@ -177,7 +178,8 @@ def hard_part() -> Made:
     foot = edges[1]
     mast = hs.Strut("mast", sections=(
         hs.Section((float(foot[0]) + 0.02, float(foot[1]), 0.0), chords[1], NACA0012),
-        hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)))
+        hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)),
+        ends_on={"last": wing})
     vessel = hs.Craft("hard_part", [wing, mast], body=BODY_PART)
     return vessel, _rule_solve(vessel)
 

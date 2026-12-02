@@ -1,6 +1,7 @@
 """Craft of the flight tests, shared by the tests of the rigid body and the flight (as
 `tests/trim_craft.py` is for the trim tests)."""
 
+import dataclasses
 import math
 from collections.abc import Callable, Mapping
 from typing import Any, NamedTuple
@@ -26,10 +27,11 @@ def with_parts(
     that name, the parts of `added` after the last part, the body `body` and the name `name`
     (None: the body and the name of `craft`). The actuators are those of `craft`, each made
     again on the things of the new parts with the same names (a changed propeller or flap keeps
-    its actuator), then `actuators`."""
+    its actuator), then `actuators`. The `ends_on` of each foil and strut is made again on the
+    new parts with the same names (a strut on a changed foil stands on the changed foil)."""
     unknown = sorted(set(changed) - set(craft.part_names()))
     assert not unknown, f"{craft.name} has no part {', '.join(unknown)}"
-    parts = [changed.get(part.name, part) for part in craft.parts]
+    parts = _rebound([changed.get(part.name, part) for part in craft.parts])
     _, things = walk(craft.name, [*parts, *added], craft.declared_at)
     kept = [
         hs.FirstOrder(a.name, tuple(things.get(t.name, t) for t in a.drives), a.time_constant_s,
@@ -38,6 +40,24 @@ def with_parts(
     ]
     return hs.Craft(craft.name if name is None else name, [*parts, *added],
                     body=craft.body if body is None else body, actuators=[*kept, *actuators])
+
+
+def _rebound(parts: list[hs.Part]) -> list[hs.Part]:
+    """`parts` with the `ends_on` of each foil and strut on the part of `parts` with the same
+    name (the other parts first)."""
+    by_name = {part.name: part for part in parts}
+    made: dict[str, hs.Part] = {}
+
+    def make(name: str) -> hs.Part:
+        if name not in made:
+            part = by_name[name]
+            if isinstance(part, hs.Foil | hs.Strut) and part.ends_on is not None:
+                ends = {end: make(other.name) for end, other in part.ends_on.items()}
+                part = dataclasses.replace(part, ends_on=ends)
+            made[name] = part
+        return made[name]
+
+    return [make(part.name) for part in parts]
 
 
 def mass_on_joint() -> tuple[hs.Craft, hs.Joint]:

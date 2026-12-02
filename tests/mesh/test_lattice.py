@@ -7,7 +7,7 @@ from helpers import BODY_PART, small
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError, InvalidDefinition, InvalidGeometry
-from hydrosandbox.mesh.junctions import junction_stations
+from hydrosandbox.mesh.junctions import declared_junctions
 from hydrosandbox.mesh.lattice import (
     KINK_RAD,
     MIN_WIDTH_FRACTION,
@@ -409,14 +409,14 @@ def test_strip_count_is_the_smallest_within_the_aspect_limit(aspect):
 def test_a_junction_end_gets_no_free_tip_width():
     part = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), 0.10, AF), hs.Section((0.0, 0.0, 0.45), 0.10, AF)))
     plan = hs.PartMesh(chordwise=4, tip_inset=0.25, least_strips=8)   # limit 0.45 / 8 m: 8 strips
-    foot = lattice(part, plan, junction_ends=(False, True))
+    foot = lattice(part, plan, joined_ends=(False, True))
     w = 1.0 / 8.25
     assert np.allclose(foot.eta, (0.25 + np.arange(9)) * w, rtol=0.0, atol=1e-12)
     assert foot.eta[0] == pytest.approx(0.25 * w, rel=0.0, abs=1e-15) and foot.eta[-1] == 1.0
-    both = lattice(part, plan, junction_ends=(True, True))
+    both = lattice(part, plan, joined_ends=(True, True))
     assert np.allclose(both.eta, np.arange(9) / 8.0, rtol=0.0, atol=1e-12)
     assert both.eta[0] == 0.0 and both.eta[-1] == 1.0
-    free = lattice(part, plan, junction_ends=(False, False))
+    free = lattice(part, plan, joined_ends=(False, False))
     assert np.array_equal(free.eta, lattice(part, plan).eta)
     assert np.array_equal(free.nodes, lattice(part, plan).nodes)
     assert np.allclose(free.eta, (0.25 + np.arange(9)) / 8.5, rtol=0.0, atol=1e-12)
@@ -430,10 +430,10 @@ def test_the_short_end_rule_does_not_act_at_a_junction_end():
     w = j / 16.25
     assert count(j, 0.25, 1.0 / 16) == 16 and (1.0 - j) / w == pytest.approx(0.3, abs=1e-12)
     free = lattice(straight(), plan, junctions=(j,))            # the short end rule acts
-    assert np.array_equal(free.eta, lattice(straight(), plan, junctions=(j,), junction_ends=(False, False)).eta)
+    assert np.array_equal(free.eta, lattice(straight(), plan, junctions=(j,), joined_ends=(False, False)).eta)
     expected = np.concatenate((layout((0.0, j, 16, 0.25, 0.0)), [1.0 - 0.25 * w]))
     assert np.allclose(free.eta, expected, rtol=0.0, atol=1e-12)
-    foot = lattice(straight(), plan, junctions=(j,), junction_ends=(False, True))
+    foot = lattice(straight(), plan, junctions=(j,), joined_ends=(False, True))
     expected = layout((0.0, j, 16, 0.25, 0.0), (j, 1.0, 1, 0.0, 0.0))
     assert np.allclose(foot.eta, expected, rtol=0.0, atol=1e-12)
     assert foot.eta[-2] == j and foot.eta[-1] == 1.0            # its own strip from j to 1
@@ -800,10 +800,11 @@ def test_a_kink_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
 def test_a_junction_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
     # A strut stands on a section of the foil 10 mm from its tip (span 1 m): a junction at 0.01.
     foil = straight(y=(-0.5, -0.49, 0.5))
-    strut = hs.Strut("strut", sections=(hs.Section((0.0, -0.49, 0.0), 0.10, AF), hs.Section((0.0, -0.49, 0.45), 0.10, AF)))
+    strut = hs.Strut("strut", sections=(hs.Section((0.0, -0.49, 0.0), 0.10, AF), hs.Section((0.0, -0.49, 0.45), 0.10, AF)),
+                     ends_on={"last": foil})
     vessel = hs.Craft("tee", [foil, strut], body=BODY_PART)
-    junctions = junction_stations(vessel.lifting_parts())
-    assert junctions["straight"] == pytest.approx((0.01,), abs=1e-12)
+    junctions = declared_junctions(vessel.lifting_parts())
+    assert junctions.places("straight") == pytest.approx((0.01,), abs=1e-12)
     limit = min(4.0 * RING_CHORD, 1.0 / 16)
     w_next = 0.99 / count(0.99, 0.25, limit)
     assert 0.01 < 1.25 * w_next and 0.01 - 0.25 * w_next < LEAST_WIDTH
@@ -876,7 +877,7 @@ def test_the_layout_holds_its_rules_on_random_parts():
         except HsError:
             continue                                            # a definition that the part refuses
         try:
-            lat = lattice(part, plan, junctions=junctions, junction_ends=ends)
+            lat = lattice(part, plan, junctions=junctions, joined_ends=ends)
         except HsError as error:                                # the two refusals of the layout only
             assert "gets no strip" in str(error) or "strips are needed" in str(error), (case, str(error))
             continue

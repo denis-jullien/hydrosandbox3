@@ -27,11 +27,12 @@ flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to th
 
 Spanwise edges (design 19.13, items 1 to 4). The own stations of the shape (`Shape.stations`)
 are not ring edges. A ring edge is kept at each hard point (`hard_points`) only: the two ends
-of the part, each flap end, each kink and each junction. A kink is a corner of the shape
-(`Shape.corners`) where the leading-edge line turns by more than `KINK_RAD`. A junction is an
-inner station of the shape that a station of another lifting part touches
-(`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`). Two hard points nearer
-than `SAME_ETA` are one.
+of the part, each flap end, each kink, each junction place and each break. A kink is a corner of
+the shape (`Shape.corners`) where the leading-edge line turns by more than `KINK_RAD`. A junction
+place is the place on the part of an end of another lifting part that is declared on it
+(`ends_on`, design 6.3; `hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`).
+A break is the place where one element of the shape ends and the next starts (`Shape.breaks`,
+design 6.4): no strip crosses a break. Two hard points nearer than `SAME_ETA` are one.
 
 Between two hard points the strips have one width: `walree1999` §2.5, after Hough 1976, vortex
 elements of a constant width. A segment of length `L` has the strip width
@@ -42,8 +43,8 @@ times the mean ring chord and the span length over `least_strips` (`walree1999` 
 M=16 are required for errors less than 1% in lift"; design 19.13, item 3).
 
 The free tip width is at a free end only (design 19.17, rule A). An end of the part is a
-junction end when its end station touches the mean surface of another lifting part
-(`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`); each other end is a free
+junction end when it is joined to another lifting part (a declared end, design 6.3;
+`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`); each other end is a free
 tip. At a free tip the free tip width is `tip_inset` of the part mesh: the outermost ring edge is
 `tip_inset * w` inside the tip (`walree1999` §2.5, after Hough 1976). At a junction end the free
 tip width is 0: the ring edge is exactly on the end, so the gate `junction_clearance` sees a
@@ -56,7 +57,8 @@ one strip of the rest. When the rest is narrower than the least ring width (`MIN
 times the mean ring chord), the hard point is left out: the end segment and the next segment are
 one segment, and the counts are made again. The rule does not act at a junction end. The rule
 looks at the next segment only, and it tests the two ends against the same layout (so the layout
-does not depend on the order of the sections). A flap that gets no strip is refused.
+does not depend on the order of the sections). A flap that gets no strip is refused, and so is a
+break that the rule leaves out (a strip would cross it).
 
 The two mesh guards of the layout, `KINK_RAD` and `MIN_WIDTH_FRACTION`, have no source.
 `WIDTH_TOLERANCE` is a numerical guard against round-off when a width is compared with a limit.
@@ -186,15 +188,26 @@ def lattice(
     part_mesh: PartMesh,
     *,
     junctions: Sequence[float] = (),
-    junction_ends: tuple[bool, bool] = (False, False),
+    joined_ends: tuple[bool, bool] = (False, False),
 ) -> LatticeMesh:
     """Make the vortex lattice of `part` with the counts `part_mesh`. `junctions` is the `eta` of
-    each junction station of the part (`hydrosandbox.mesh.junctions`): a hard point of the strip
-    layout. `junction_ends` tells whether the first and the last end of the part is a junction
+    each junction place on the part (`hydrosandbox.mesh.junctions`): a hard point of the strip
+    layout. `joined_ends` tells whether the first and the last end of the part is a junction
     end: it gets no free tip width and no short end rule (module docstring)."""
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
     x_over_c, hinge_index = _chordwise(part, part_mesh, flaps)
-    eta, left_out = _spanwise(part, part_mesh, flaps, junctions, junction_ends)
+    eta, left_out = _spanwise(part, part_mesh, flaps, junctions, joined_ends)
+    for item in part.shape.breaks:
+        if any(abs(value - item.eta) <= SAME_ETA for value in left_out):
+            raise refused(
+                part.shape.owner,
+                f"the break of the elements {item.before!r} and {item.after!r} at eta "
+                f"{item.eta:g} is too near a free tip: the short end segment rule leaves it out, "
+                "so a strip would cross it; give a smaller tip_inset or a larger least_strips",
+                part.declared_at,
+                field="breaks",
+                eta=item.eta,
+            )
     nodes, upper = part.shape.mean_surface(eta, x_over_c)
     ring_nodes, collocation = rings_and_collocation(nodes)
 
@@ -269,8 +282,9 @@ def hard_points(
     part: LiftingPart, flaps: Sequence[Flap], junctions: Sequence[float]
 ) -> tuple[float, ...]:
     """The hard points of the strip layout of `part`, in `eta`, increasing, from 0.0 to 1.0: the
-    two ends, each flap end, each kink (`KINK_RAD`) and each value of `junctions`. Two values
-    nearer than `SAME_ETA` are one (the first in that order is kept). The short end segment rule
+    two ends, each flap end, each kink (`KINK_RAD`), each value of `junctions` and each break of
+    the shape (`Shape.breaks`). Two values nearer than `SAME_ETA` are one (the first in that
+    order is kept). The short end segment rule
     can leave out a hard point of this tuple in the lattice (module docstring).
 
     A value of `junctions` that is not a finite number from 0 to 1 is refused. The kinks need the
@@ -292,7 +306,8 @@ def hard_points(
         values.append(number)
     points = [0.0, 1.0]
     ends = [value for item in flaps for value in (item.eta[0], item.eta[1])]
-    for value in (*ends, *_kinks(part), *values):
+    breaks = [item.eta for item in part.shape.breaks]
+    for value in (*ends, *_kinks(part), *values, *breaks):
         if min(abs(value - known) for known in points) > SAME_ETA:
             points.append(float(value))
     return tuple(sorted(points))
@@ -315,7 +330,7 @@ def _spanwise(
     part_mesh: PartMesh,
     flaps: tuple[Flap, ...],
     junctions: Sequence[float],
-    junction_ends: tuple[bool, bool],
+    joined_ends: tuple[bool, bool],
 ) -> tuple[NDArray[np.float64], list[float]]:
     """The ring edges of the strip layout (module docstring) and the hard points that the short
     end segment rule left out."""
@@ -324,7 +339,7 @@ def _spanwise(
     widest_m = min(part_mesh.max_ring_aspect * ring_chord_m, span_m / part_mesh.least_strips)
     least_m = MIN_WIDTH_FRACTION * ring_chord_m
     # The free tip width of the first and the last end: 0 at a junction end (design 19.17).
-    first, last = (0.0 if joined else part_mesh.tip_inset for joined in junction_ends)
+    first, last = (0.0 if joined else part_mesh.tip_inset for joined in joined_ends)
     points = list(hard_points(part, flaps, junctions))
     left_out: list[float] = []
     while True:

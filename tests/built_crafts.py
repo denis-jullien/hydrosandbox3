@@ -78,7 +78,8 @@ def twin_elevators() -> tuple[hs.Craft, hs.Solve]:
     starboard, -z on port, pivots at (-0.8, +-0.6, 0)); the rake joint is 0.05 m below its yaw
     joint, at (-0.8, +-0.6, 0.05). The elevator has one flap (hinge at 0.75 chord, eta 0 to 0.4
     on starboard, from its inboard end) with its actuator. The rudder foot stands on the middle
-    section of the elevator.
+    section of the elevator: declared by `ends_on` (the last end of the starboard rudder; the
+    first end of the port rudder, whose sections `reflect` lists in the other order).
 
     The plan fails the gate `step_ratio` on the two elevators (U dt / trailing ring chord above 2
     at 10 m/s), so `hs.mesh` raises `GateFailed`: a test meshes it with `hs.mesh_unchecked`."""
@@ -96,11 +97,17 @@ def twin_elevators() -> tuple[hs.Craft, hs.Solve]:
     elevator = (hs.Section((-0.80, 0.42, 0.45), 0.06, NACA4412, twist_rad=0.03),  # port to stbd
                 hs.Section((-0.79, 0.6, 0.45), 0.08, NACA4412, twist_rad=0.02),
                 hs.Section((-0.80, 0.84, 0.45), 0.06, NACA4412, twist_rad=0.01))
+    elevator_stbd = hs.Foil("elevator_stbd", sections=elevator, on=rake_stbd,
+                            flaps=(flap_stbd,))
+    elevator_port = hs.Foil("elevator_port", sections=reflect(elevator), on=rake_port,
+                            flaps=(flap_port,))
     parts = [
-        hs.Strut("rudder_stbd", sections=rudder, on=rake_stbd),
-        hs.Foil("elevator_stbd", sections=elevator, on=rake_stbd, flaps=(flap_stbd,)),
-        hs.Strut("rudder_port", sections=reflect(rudder), on=rake_port),
-        hs.Foil("elevator_port", sections=reflect(elevator), on=rake_port, flaps=(flap_port,)),
+        hs.Strut("rudder_stbd", sections=rudder, on=rake_stbd,
+                 ends_on={"last": elevator_stbd}),
+        elevator_stbd,
+        hs.Strut("rudder_port", sections=reflect(rudder), on=rake_port,
+                 ends_on={"first": elevator_port}),
+        elevator_port,
     ]
     actuators = [hs.FirstOrder(thing.name, thing, 0.05) for thing in (
         flap_stbd, flap_port, yaw_stbd, yaw_port, rake_stbd, rake_port)]

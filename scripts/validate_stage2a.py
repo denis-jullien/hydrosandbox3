@@ -1276,7 +1276,8 @@ def tee(
     `strut_end_z_m` (None: 0.45 m - `gap_m`). The plan of `hs.Solve` (`BOAT_DT_S`,
     `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`) with `chordwise` on the two parts and
     `least_strips` `foil_strips` and `strut_strips` (None: the plan default);
-    `hs.mesh_unchecked`. The same T as `tests/helpers.py::tee`."""
+    `hs.mesh_unchecked`. The foot of the strut (its last end) is declared on the foil
+    (`ends_on`). The same T as `tests/helpers.py::tee`."""
     section = hs.Airfoil.naca4("0012")
     foil_section = hs.Airfoil.naca4(foil_airfoil)
     end_z_m = 0.45 - gap_m if strut_end_z_m is None else strut_end_z_m
@@ -1285,7 +1286,8 @@ def tee(
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=(
         hs.Section((strut_x_m, strut_y_m, 0.0), strut_chord_m, section),
-        hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, section)))
+        hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, section)),
+        ends_on={"last": foil})
     vessel = hs.Craft("tee", [foil, strut], body=body)
     plan = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
                     speed_range_ms=BOAT_SPEED_RANGE_MS)
@@ -1447,12 +1449,13 @@ def junction_strut_strips(strut_strips: int) -> dict[str, Any]:
 
 
 
-def _tip_plate_wing() -> hs.Foil:
+def _tip_plate_wing(ends_on: dict[str, hs.Strut] | None = None) -> hs.Foil:
     """Item 12d: the wing of design 19.19, measure 1: at z = 0.45 m, chord 0.1 m, leading
-    edges at x = 0, NACA 0012, sections at the y of `TIP_PLATE_WING_Y_M` (span 0.6 m)."""
+    edges at x = 0, NACA 0012, sections at the y of `TIP_PLATE_WING_Y_M` (span 0.6 m), with
+    `ends_on`."""
     return hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.45), CHORD_M,
                                                      hs.Airfoil.naca4("0012"))
-                                          for y_m in TIP_PLATE_WING_Y_M))
+                                          for y_m in TIP_PLATE_WING_Y_M), ends_on=ends_on)
 
 
 def _tip_plate_mesh(vessel: hs.Craft, strips: dict[Any, int]) -> hs.Mesh:
@@ -1478,12 +1481,12 @@ def tip_plates(wing_strips: int, plate_strips: int) -> tuple[hs.Craft, hs.Mesh]:
     """Item 12d: the wing of `_tip_plate_wing` between two tip plates (design 19.19, measure
     1): struts "plate_port" and "plate_stbd" of chord 0.1 m, NACA 0012, leading edges at x =
     0, at the y of the two wing ends, sections at the z of `TIP_PLATE_Z_M` (0.2 m high, the wing
-    at the middle). `wing_strips` on the wing and `plate_strips` on each plate. The same vessel
-    as `tests/helpers.py::tip_plates`."""
-    wing = _tip_plate_wing()
+    at the middle). `wing_strips` on the wing and `plate_strips` on each plate. The wing ends
+    are declared on the plates (`ends_on`). The same vessel as `tests/helpers.py::tip_plates`."""
     plates = tuple(hs.Strut(name, sections=tuple(
         hs.Section((0.0, y_m, z_m), CHORD_M, hs.Airfoil.naca4("0012")) for z_m in TIP_PLATE_Z_M))
         for name, y_m in zip(("plate_port", "plate_stbd"), TIP_PLATE_WING_Y_M, strict=True))
+    wing = _tip_plate_wing({"first": plates[0], "last": plates[1]})
     vessel = hs.Craft("tip_plates", [wing, *plates], body=_junction_body())
     return vessel, _tip_plate_mesh(vessel, {wing: wing_strips, plates[0]: plate_strips,
                                             plates[1]: plate_strips})

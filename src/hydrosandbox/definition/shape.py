@@ -90,6 +90,39 @@ class Station:
     chord: NDArray[np.float64]
 
 
+@dataclass(frozen=True)
+class Element:
+    """One element of a shape (design 6.4): a named range of `eta`.
+
+    - `name`: the name of the element. The one element of a typed shape has the name of its
+      part.
+    - `eta_from`, `eta_to`: the range, `eta_from < eta_to`. The elements of a shape follow each
+      other along the span: the first starts at 0.0, the last ends at 1.0, and each next element
+      starts where the one before it ends (at a `Break`).
+    """
+
+    name: str
+    eta_from: float
+    eta_to: float
+
+
+@dataclass(frozen=True)
+class Break:
+    """The place where one element of a shape ends and the next starts (design 6.1, 6.4).
+
+    - `eta`: the place, the `eta_to` of the element before and the `eta_from` of the element
+      after.
+    - `before`, `after`: the names of the two elements.
+
+    The lattice has a ring edge at each break and the loft of the mesh a station there, so no
+    strip crosses a break (design 6.2).
+    """
+
+    eta: float
+    before: str
+    after: str
+
+
 class Shape(ABC):
     """The shape of a lifting part. Each kind of shape gives these calls, for any `eta` in
     [0, 1]. `eta` is the fraction of the arc length of the leading-edge line: 0 at the first
@@ -119,10 +152,12 @@ class Shape(ABC):
       sections of a typed shape the station is a blend (`Station`).
     - `airfoil(eta)`: the airfoil at `eta`. A kind can refuse a place where it has no one
       airfoil.
-
-    Stage 2 adds `breaks` (each `eta` where one element ends and the next starts, with the two
-    names) and `elements` (the names of the elements and their `eta` ranges): their first
-    readers come in stage 2 (design sections 6.1, 6.4 and 11).
+    - `elements`: the elements of the shape, in order along the span (`Element`: a name and an
+      `eta` range). They cover 0 to 1 with no gap. A result gives the loads of each element
+      (design 6.4).
+    - `breaks`: each place where one element ends and the next starts, with the two names
+      (`Break`), `eta` increasing: one fewer than the elements. The lattice and the loft of the
+      mesh hold each break (design 6.2).
 
     A value of a geometry that is not correct (for example two sections with one leading edge)
     is refused by the first call that needs it, not when the shape is made.
@@ -159,6 +194,16 @@ class Shape(ABC):
     @abstractmethod
     def airfoils(self) -> tuple[tuple[float, Airfoil], ...]:
         """`(eta, airfoil)` at each place where the shape gives an airfoil, `eta` increasing."""
+
+    @property
+    @abstractmethod
+    def elements(self) -> tuple[Element, ...]:
+        """The elements, in order along the span, from 0.0 to 1.0 with no gap."""
+
+    @property
+    @abstractmethod
+    def breaks(self) -> tuple[Break, ...]:
+        """Each place where one element ends and the next starts, `eta` increasing."""
 
     @abstractmethod
     def mean_surface(

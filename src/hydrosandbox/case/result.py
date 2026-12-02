@@ -17,7 +17,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Strut
-from hydrosandbox.errors import MissingKeys, UnknownKeys, nearest
+from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.wrench import ORIGIN, Wrench
 
 
@@ -185,6 +185,50 @@ class LoadsView:
             f"result: loads.of: {reason}. The lifting parts of the craft of the simulator are "
             f"{listed}; called at {site}",
             data={"keys": [key], "nearest": [hint], "known": known, "site": site},
+        )
+
+    def element(self, part_name: str, element_name: str) -> PartLoads:
+        """The loads of the element `element_name` (`Shape.elements`) of the lifting part
+        `part_name` (design 6.4): the strips of the element, the strips whose `eta` range is
+        inside the `eta` range of the element.
+
+        An element from `eta` 0 to 1 (the one element of a typed part, with the name of the
+        part) has all the strips of the part: it gives the loads of the part, the same record as
+        `of(part)`. An element that covers a part of the span is refused (`InvalidDefinition`):
+        the engines give the force of each strip but not its moment, so the wrench of a part of
+        the strips is not known (a shape with breaks comes in stage 3). A part name or an
+        element name that is not known raises `UnknownKeys` with the nearest name."""
+        site = caller_site()
+        loads = self._parts.get(part_name)
+        if loads is None:
+            hint = nearest(part_name, list(self._parts))
+            shown = f"; did you mean {hint}?" if hint is not None else ""
+            raise UnknownKeys(
+                f"result: loads.element: no loads of the lifting part {part_name!r}{shown}. The "
+                f"lifting parts are {', '.join(self._parts)}; called at {site}",
+                data={"keys": [part_name], "nearest": [hint], "known": list(self._parts),
+                      "site": site},
+            )
+        elements = loads.part.shape.elements
+        names = [item.name for item in elements]
+        found = next((item for item in elements if item.name == element_name), None)
+        if found is None:
+            hint = nearest(element_name, names)
+            shown = f"; did you mean {hint}?" if hint is not None else ""
+            raise UnknownKeys(
+                f"result: loads.element: the part {part_name!r} has no element "
+                f"{element_name!r}{shown}. Its elements are {', '.join(names)}; called at {site}",
+                data={"keys": [element_name], "nearest": [hint], "known": names, "site": site},
+            )
+        if found.eta_from == 0.0 and found.eta_to == 1.0:
+            return loads
+        raise InvalidDefinition(
+            f"result: loads.element: the element {element_name!r} of the part {part_name!r} "
+            f"covers eta {found.eta_from:g} to {found.eta_to:g}, a part of the span: the engines "
+            "give the force of each strip but not its moment, so the wrench of a part of the "
+            f"strips is not known; called at {site}",
+            data={"part": part_name, "element": element_name, "eta_from": found.eta_from,
+                  "eta_to": found.eta_to, "site": site},
         )
 
 

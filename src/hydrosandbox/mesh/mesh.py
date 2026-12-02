@@ -9,8 +9,10 @@ each lifting part that the report names.
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType
 
 import numpy as np
@@ -19,7 +21,7 @@ from numpy.typing import NDArray
 from hydrosandbox._version import code_id
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
-from hydrosandbox.errors import GateFailed, InvalidDefinition, UnknownKeys, nearest
+from hydrosandbox.errors import GateFailed, InvalidDefinition, JunctionWarning, UnknownKeys, nearest
 from hydrosandbox.mesh.gates import (
     GateReport,
     GateResult,
@@ -33,12 +35,19 @@ from hydrosandbox.mesh.gates import (
     step_ratio,
 )
 from hydrosandbox.mesh.import_report import ImportReport
-from hydrosandbox.mesh.junctions import Junction, junction_stations, snap_junction_ends
-from hydrosandbox.mesh.junctions import junction_ends as find_junction_ends
+from hydrosandbox.mesh.junctions import (
+    Junction,
+    Junctions,
+    declared_junctions,
+    snap_joined_ends,
+)
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.position import source_position
 from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts
+
+_PACKAGE = str(Path(__file__).resolve().parents[1])
+"""The folder of the package: a `JunctionWarning` names the first line of code outside it."""
 
 _AROUND = 40
 """Points in each loop of a loft that `mesh` makes. A display setting, not physics, with no
@@ -54,7 +63,7 @@ class Mesh:
     in the order of the craft (`Solve.part`: the given counts, else the rule). `import_report`
     is the import report that the gates read, or None. `junctions` holds a record of each junction
     that has the wake rule, and `junction_notes` tells each junction end that has no record and
-    why (design 19.23, rules E and F; `hydrosandbox.mesh.junctions.snap_junction_ends`).
+    why (design 19.23, rules E and F; `hydrosandbox.mesh.junctions.snap_joined_ends`).
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
     onto the lattice of the other part, with a record or with a note only (ruling R16 of the
     plan: the health line of `wake_core` 0 reads it).
@@ -122,11 +131,14 @@ def mesh_unchecked(
     """Make the mesh of `craft` with the mesh settings of `solve` and run the gates. Do not
     raise when a gate fails.
 
-    The lattice of each lifting part gets the junction stations of the part
-    (`hydrosandbox.mesh.junctions`): hard points of its strip layout (design 19.13, item 1). It
-    also gets the junction ends of the part: no free tip width there (design 19.17, rule A). The
-    nodes of each junction end move onto the lattice of the other part before the gates (design
-    19.23, rule F; `snap_junction_ends`): the gates see the moved lattices.
+    The junctions are declared (`ends_on`, design 6.3; `hydrosandbox.mesh.junctions`). The
+    lattice of each lifting part gets the junction places on the part: hard points of its strip
+    layout (design 19.13, item 1). It also gets its joined ends: no free tip width there (design
+    19.17, rule A). The nodes of each joined end move onto the lattice of the other part before
+    the gates (design 19.23, rule F; `snap_joined_ends`): the gates see the moved lattices. A
+    declared end that is too far from its other part is refused (`InvalidDefinition`). An end
+    that is near another part and is not declared gives a `JunctionWarning` (Python `warnings`):
+    it is a free tip.
 
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     An import report that names a part that the craft does not have, or a part that is not a
@@ -137,10 +149,10 @@ def mesh_unchecked(
     _named(craft, import_report)
     lifting = craft.lifting_parts()
     counts = _part_meshes(craft, solve)
-    junctions = junction_stations(lifting)
-    made, records, notes, snapped_ends = _snapped(
-        lifting, counts, junctions, find_junction_ends(lifting)
-    )
+    junctions = declared_junctions(lifting)
+    for text in junctions.free:
+        warnings.warn(text, JunctionWarning, skip_file_prefixes=(_PACKAGE,))
+    made, records, notes, snapped_ends = _snapped(lifting, counts, junctions)
     lofts: dict[str, Loft] = {}
     for part in craft.parts:
         if isinstance(part, Foil | Strut):
@@ -162,7 +174,7 @@ def mesh_unchecked(
             loft_min_thickness(part, lofts[part.name]),
             chordwise_min(lat),
             ring_aspect(part, lat, counts[part.name]),
-            ring_min_width(part, lat, junctions[part.name]),
+            ring_min_width(part, lat, junctions.places(part.name)),
         ]
         clearance = junction_clearance(lat, others)
         if clearance is not None:
@@ -193,23 +205,16 @@ def mesh_unchecked(
     )
 
 
-def lattices(
-    craft: Craft,
-    solve: Solve,
-    junctions: Mapping[str, tuple[float, ...]] | None = None,
-    junction_ends: Mapping[str, tuple[bool, bool]] | None = None,
-) -> dict[str, LatticeMesh]:
+def lattices(craft: Craft, solve: Solve) -> dict[str, LatticeMesh]:
     """The lattice of each lifting part of `craft` with the counts of `solve` (`Solve.part`),
-    by part name, in field order:
-    the lattices of `mesh` and `mesh_unchecked`. Each lattice gets the junction stations of its
-    part (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1),
-    and the junction ends of its part, with no free tip width (design 19.17, rule A). The nodes
-    of each junction end are on the lattice of the other part (design 19.23, rule F;
-    `snap_junction_ends`). `junctions` and `junction_ends` are the results of `junction_stations`
-    and `junction_ends` on the lifting parts, if the caller has them already; None makes them
-    here."""
+    by part name, in field order: the lattices of `mesh` and `mesh_unchecked`. Each lattice gets
+    the junction places on its part (`hydrosandbox.mesh.junctions`), hard points of its strip
+    layout (design 19.13, item 1), and the joined ends of its part, with no free tip width
+    (design 19.17, rule A). The nodes of each joined end are on the lattice of the other part
+    (design 19.23, rule F; `snap_joined_ends`). It gives no `JunctionWarning`: `mesh` does."""
     lifting = craft.lifting_parts()
-    return _snapped(lifting, _part_meshes(craft, solve), junctions, junction_ends)[0]
+    junctions = declared_junctions(lifting)
+    return _snapped(lifting, _part_meshes(craft, solve), junctions)[0]
 
 
 def _part_meshes(craft: Craft, solve: Solve) -> dict[str, PartMesh]:
@@ -220,32 +225,32 @@ def _part_meshes(craft: Craft, solve: Solve) -> dict[str, PartMesh]:
 
 
 def _snapped(
-    lifting: tuple[LiftingPart, ...],
-    counts: Mapping[str, PartMesh],
-    junctions: Mapping[str, tuple[float, ...]] | None,
-    junction_ends: Mapping[str, tuple[bool, bool]] | None,
+    lifting: tuple[LiftingPart, ...], counts: Mapping[str, PartMesh], junctions: Junctions
 ) -> tuple[
     dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...], tuple[tuple[str, int, str], ...]
 ]:
-    """`lattices` with the records, the notes and the snapped ends of `snap_junction_ends`."""
-    found = junction_stations(lifting) if junctions is None else junctions
-    ends = find_junction_ends(lifting) if junction_ends is None else junction_ends
+    """`lattices` with the records, the notes and the snapped ends of `snap_joined_ends`."""
     built = {
         part.name: lattice(
-            part, counts[part.name], junctions=found[part.name], junction_ends=ends[part.name]
+            part,
+            counts[part.name],
+            junctions=junctions.places(part.name),
+            joined_ends=junctions.joined(part.name),
         )
         for part in lifting
     }
-    return snap_junction_ends(lifting, built)
+    return snap_joined_ends(lifting, built, junctions)
 
 
 def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:
     """The loft stations of a lifting part: each own station of the shape (`Shape.stations`), each
-    lattice station and the two tips (design 19.13, item 5). With a tip inset the lattice ends
+    break of the shape (`Shape.breaks`, design 6.2), each lattice station and the two tips
+    (design 19.13, item 5). With a tip inset the lattice ends
     inside each free tip; the loft keeps the full span (design 19.11, item 1a; design 19.17,
     rule A). Two stations nearer than `SAME_ETA` are one, and a station nearer than `SAME_ETA` to
     a tip is the tip, so that the loft has no band of zero width."""
-    values = np.sort(np.concatenate((part.shape.stations, lat.eta)))
+    breaks = np.array([item.eta for item in part.shape.breaks], dtype=np.float64)
+    values = np.sort(np.concatenate((part.shape.stations, breaks, lat.eta)))
     inner = values[(values > SAME_ETA) & (values < 1.0 - SAME_ETA)]
     kept: list[float] = [0.0]
     for value in inner:

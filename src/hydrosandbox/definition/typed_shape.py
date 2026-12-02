@@ -69,7 +69,7 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.shape import BEND_LIMIT_RAD, Corner, Shape, Station
+from hydrosandbox.definition.shape import BEND_LIMIT_RAD, Break, Corner, Element, Shape, Station
 from hydrosandbox.errors import InvalidGeometry
 
 if TYPE_CHECKING:
@@ -155,15 +155,24 @@ class TypedShape(Shape):
     """
 
     sections: tuple[Section, ...]
+    name: str
 
-    def __init__(self, sections: Sequence[Section], owner: str, declared_at: str) -> None:
+    def __init__(
+        self, sections: Sequence[Section], owner: str, declared_at: str, *, name: str
+    ) -> None:
         super().__init__(owner, declared_at)
         self.sections = tuple(sections)
+        self.name = name
 
     def __getstate__(self) -> dict[str, object]:
-        """The state for `pickle` and `copy`: the sections, the owner and the site. A copy
-        computes each value again at its first ask."""
-        return {"sections": self.sections, "owner": self.owner, "declared_at": self.declared_at}
+        """The state for `pickle` and `copy`: the sections, the owner, the site and the part
+        name. A copy computes each value again at its first ask."""
+        return {
+            "sections": self.sections,
+            "owner": self.owner,
+            "declared_at": self.declared_at,
+            "name": self.name,
+        }
 
     def __repr__(self) -> str:
         return f"TypedShape({self.owner}, {len(self.sections)} sections)"
@@ -198,9 +207,30 @@ class TypedShape(Shape):
 
     @cached_property
     def _stations(self) -> NDArray[np.float64]:
+        """The `eta` of each section. Two sections with one `eta` are refused (ruling T15 of
+        stage 2): a segment so short against the span that the `eta` of its second section
+        rounds to the `eta` of its first."""
         lengths = self._lengths
         eta = np.concatenate(([0.0], np.cumsum(lengths) / np.sum(lengths)))
         eta[-1] = 1.0
+        same = np.diff(eta) <= 0.0
+        if same.any():
+            index = int(np.argmax(same))
+            owner = self.owner
+            raise InvalidGeometry(
+                f"{owner}: sections {index} and {index + 1} have one eta "
+                f"({float(eta[index]):.17g}): the segment between them "
+                f"({float(lengths[index]):.3g} m) is too short for the "
+                f"span ({float(np.sum(lengths)):.4g} m); merge the two sections, declared at "
+                f"{self.declared_at}",
+                data={
+                    "owner": owner,
+                    "sections": [index, index + 1],
+                    "eta": float(eta[index]),
+                    "length_m": float(lengths[index]),
+                    "site": self.declared_at,
+                },
+            )
         eta.setflags(write=False)
         return eta
 
@@ -347,6 +377,16 @@ class TypedShape(Shape):
             (float(eta), section.airfoil)
             for eta, section in zip(self.stations, self.sections, strict=True)
         )
+
+    @property
+    def elements(self) -> tuple[Element, ...]:
+        """One element with the name of the part, from 0.0 to 1.0 (design 6.4)."""
+        return (Element(self.name, 0.0, 1.0),)
+
+    @property
+    def breaks(self) -> tuple[Break, ...]:
+        """None: a typed shape has one element."""
+        return ()
 
     # Surfaces
 

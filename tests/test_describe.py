@@ -144,7 +144,7 @@ def test_describe_shows_the_upper_direction_of_each_lifting_part():
 
 
 # Fix round 1 of the review of task 2: describe shows the lattice that the mesh makes, with the
-# junction stations of each part (design 19.13, item 1).
+# junction places of each part (design 19.13, item 1; design 6.3).
 
 def test_describe_shows_the_lattice_of_the_mesh_with_its_junctions():
 
@@ -154,7 +154,8 @@ def test_describe_shows_the_lattice_of_the_mesh_with_its_junctions():
 
     y_strut = -0.5 + 8.75 / 16.5                 # a strip centre of the layout with no junction
     foil = hs.Foil("f", sections=tuple(hs.Section((0.0, y, 0.45), 0.12, af) for y in (-0.5, y_strut, 0.5)))
-    strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, af) for z in (0.0, 0.45)))
+    strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, af) for z in (0.0, 0.45)),
+                     ends_on={"last": foil})
     v = hs.Craft("tee", [foil, strut], body=BODY_PART)
     plan = _plan(v)
     lat = hs.mesh_unchecked(v, plan).of(foil)

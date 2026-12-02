@@ -108,15 +108,18 @@ def user_boat():
     )
     # The mast is raked 4 cm forward at the top. Its foot ends about 3 mm above the highest
     # point of the twisted camber line of the foil root under it (z = 0.5948 at x/c 0.3 to 0.4).
+    # The foot of the mast and of the rudder is the last end, declared on its foil.
     mast = hs.Strut("mast", sections=(hs.Section((0.03, 0.0, 0.0), 0.10, naca0012),
-                                      hs.Section((-0.01, 0.0, 0.592), 0.10, naca0012)))
+                                      hs.Section((-0.01, 0.0, 0.592), 0.10, naca0012)),
+                    ends_on={"last": main_foil})
     elevator = hs.Foil("elevator", sections=(
         hs.Section((-0.9, -0.2, 0.6), 0.07, naca0012),
         hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012),
         hs.Section((-0.9, 0.2, 0.6), 0.07, naca0012),
     ), on=pitch)
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.9, 0.0, 0.0), 0.07, naca0012),
-                                          hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012)), on=pitch)
+                                          hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012)), on=pitch,
+                      ends_on={"last": elevator})
     nacelle = hs.Pod("nacelle", nose_m=(0.12, 0.0, 0.62),
                      stations=((0.0, 0.0), (0.04, 0.025), (0.25, 0.025), (0.32, 0.0)), on=fuselage)
     battery = hs.PointMass("battery", mass_kg=4.0, position_m=(0.0, 0.0, 0.62), on=fuselage)
@@ -231,13 +234,15 @@ def reference():
 
 def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_section=True,
         foil_airfoil="0012", strut_end_z_m=None, strut_y_m=0.0, foil_strips=None,
-        strut_strips=None, chordwise=4):
+        strut_strips=None, chordwise=4, joined=True):
     """A T-foil (with the defaults the flat T of design 19.17, measure 2): `(vessel, mesh)`.
     Foil "foil": span 0.8 m at z = 0.45 m, chord `foil_chord_m`, leading edges at x = 0, NACA
     `foil_airfoil`, sections at y = -0.4, 0 and 0.4 m (with `middle_section` False, the two end
     sections only). Strut "strut": NACA 0012, chord `strut_chord_m`, leading edges at x =
     `strut_x_m`, at y = `strut_y_m`, from z = 0 to z = `strut_end_z_m` (None: 0.45 m -
-    `gap_m`). The solve dt 5 ms, 6 m/s, range 4 to 10 m/s, the counts of the rule with
+    `gap_m`). With `joined` the foot of the strut (its last end) is declared on the foil
+    (`ends_on`, design 6.3); with `joined` False it is not declared (a free tip). The solve dt 5
+    ms, 6 m/s, range 4 to 10 m/s, the counts of the rule with
     `chordwise` on the two parts and `least_strips` `foil_strips` and `strut_strips` (None:
     the rule); `hs.mesh_unchecked`. The record script makes the same T
     (`scripts/validate_stage2a.py::tee`)."""
@@ -248,7 +253,8 @@ def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_sec
                                           for y_m in y))
     strut = hs.Strut("strut", sections=(
         hs.Section((strut_x_m, strut_y_m, 0.0), strut_chord_m, AF),
-        hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, AF)))
+        hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, AF)),
+        ends_on={"last": foil} if joined else None)
     vessel = hs.Craft("tee", [foil, strut], body=BODY_PART)
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     for part, strips in ((foil, foil_strips), (strut, strut_strips)):
@@ -273,11 +279,11 @@ def small_reference_boat():
 # Design 19.19, measure 1: a wing between two tip plates.
 
 
-def _wing_foil():
+def _wing_foil(ends_on=None):
     """The wing of design 19.19, measure 1: span 0.6 m at z = 0.45 m, chord 0.1 m, leading
-    edges at x = 0, NACA 0012, sections at y = -0.3 and 0.3 m."""
+    edges at x = 0, NACA 0012, sections at y = -0.3 and 0.3 m, with `ends_on`."""
     return hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF)
-                                          for y_m in (-0.3, 0.3)))
+                                          for y_m in (-0.3, 0.3)), ends_on=ends_on)
 
 
 def _unchecked(vessel, strips):
@@ -303,12 +309,14 @@ def tip_plates(wing_strips, plate_strips, plate_chords_m=(0.1, 0.1)):
     "wing" as `lone_wing`; plates "plate_port" and "plate_stbd": struts of chord
     `plate_chords_m` (port, starboard), NACA 0012, leading edges at x = 0, at y = -0.3 and
     0.3 m, sections at z = 0.35, 0.45 and 0.55 m (0.2 m high, the wing at the middle).
-    `least_strips` `wing_strips` on the wing and `plate_strips` on each plate, `chordwise` 4."""
-    wing = _wing_foil()
+    `least_strips` `wing_strips` on the wing and `plate_strips` on each plate, `chordwise` 4. The
+    first end of the wing is declared on the port plate and the last end on the starboard plate
+    (`ends_on`, design 6.3)."""
     plates = tuple(hs.Strut(name, sections=tuple(hs.Section((0.0, y_m, z_m), chord_m, AF)
                                                  for z_m in (0.35, 0.45, 0.55)))
                    for name, y_m, chord_m in (("plate_port", -0.3, plate_chords_m[0]),
                                               ("plate_stbd", 0.3, plate_chords_m[1])))
+    wing = _wing_foil(ends_on={"first": plates[0], "last": plates[1]})
     vessel = hs.Craft("tip_plates", [wing, *plates], body=BODY_PART)
     return vessel, _unchecked(vessel, {wing: wing_strips, plates[0]: plate_strips,
                                        plates[1]: plate_strips})

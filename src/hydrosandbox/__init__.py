@@ -36,7 +36,7 @@ from hydrosandbox.definition.section_table import (
     read_section_tables,
     section_id,
 )
-from hydrosandbox.definition.shape import Corner, Shape, Station
+from hydrosandbox.definition.shape import Break, Corner, Element, Shape, Station
 from hydrosandbox.definition.typed_shape import StationFrames, TypedShape
 from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import (
@@ -46,6 +46,7 @@ from hydrosandbox.errors import (
     IllPosedTrim,
     InvalidDefinition,
     InvalidGeometry,
+    JunctionWarning,
     LooksLikeDegrees,
     MissingKeys,
     NoDevice,
@@ -80,6 +81,7 @@ __all__ = [
     "Airfoil",
     "Axes",
     "Body",
+    "Break",
     "Captive",
     "Command",
     "Control",
@@ -88,6 +90,7 @@ __all__ = [
     "Craft",
     "Description",
     "DuplicateName",
+    "Element",
     "FirstOrder",
     "Flap",
     "FlightQuantities",
@@ -107,6 +110,7 @@ __all__ = [
     "Joint",
     "JointLoad",
     "Junction",
+    "JunctionWarning",
     "LatticeMesh",
     "LiftingPart",
     "LinearModel",

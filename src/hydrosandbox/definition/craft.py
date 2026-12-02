@@ -28,6 +28,8 @@ The craft checks its values at construction:
 
 - each item of `parts` is a part; no two parts have the same name; no part has the name of the
   body (`"body"`; ruling T18);
+- each part in the `ends_on` of a foil or a strut is a part of the craft (design 6.3; the mesh
+  finds the place of each declared end and refuses an end that is too far);
 - two different joints or mounts with one name, and two different things with one name, are
   refused (`DuplicateName`);
 - each item of `actuators` is an `hs.FirstOrder`; a thing that it drives must be in the walk
@@ -128,6 +130,7 @@ class Craft:
         owner = owner_text("craft", name)
         items = _parts(owner, parts, site)
         _unique(owner, items, site)
+        _ends_on_parts(owner, items, site)
         check_type(owner, "body", body, Body, site)
         given_axes = _body_axes(owner, axes, site)
         frames, things = walk(owner, items, site)
@@ -391,6 +394,33 @@ def _unique(owner: str, items: tuple[Part, ...], site: str) -> None:
             "site": site,
         },
     )
+
+
+def _ends_on_parts(owner: str, items: tuple[Part, ...], site: str) -> None:
+    """Refuse an end (`ends_on` of a foil or a strut) on a part that is not a part of the craft:
+    no part with that name, or a part with that name and another definition."""
+    by_name = {part.name: part for part in items}
+    for part in items:
+        if not isinstance(part, Foil | Strut) or part.ends_on is None:
+            continue
+        for end, other in part.ends_on.items():
+            if by_name.get(other.name) == other:
+                continue
+            reason = (
+                "is not a part of the craft"
+                if other.name not in by_name
+                else "has the name of a part of the craft and another definition"
+            )
+            raise refused(
+                owner,
+                f"{owner_text(type(part).__name__.lower(), part.name)}: ends_on[{end!r}] is the "
+                f"part {other.name!r}, which {reason}; give the part object of the craft "
+                f"(part declared at {part.declared_at})",
+                site,
+                part=part.name,
+                end=end,
+                other=other.name,
+            )
 
 
 def _body_axes(owner: str, axes: object, site: str) -> Axes:
