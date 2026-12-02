@@ -35,6 +35,7 @@ from hydrosandbox.definition.parts import Foil, Pod, PointMass, Strut
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.wrench import Wrench
 
 G_MS2 = 9.80665
 """The acceleration of gravity in m/s2 (design 19.32)."""
@@ -150,9 +151,9 @@ def _wrench(
     down = attitude(roll_rad, pitch_rad).T @ np.array([0.0, 0.0, 1.0])
     out = np.zeros(6)
     for load in loads:
-        force = factor * load.value * down
-        out[:3] += force
-        out[3:] += np.cross(load.at_m, force)
+        wrench = Wrench.of_force(factor * load.value * down, load.at_m)
+        out[:3] += wrench.force_n
+        out[3:] += wrench.moment_nm
     return out
 
 

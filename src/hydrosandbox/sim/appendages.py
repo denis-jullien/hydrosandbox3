@@ -39,6 +39,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.config import Viscous
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.step import onset_of_body
+from hydrosandbox.wrench import Wrench
 
 THIN_STRUT = 0.054
 """Below this `t/c` the junction formula is negative (design 19.36)."""
@@ -232,8 +233,7 @@ def _moved(
 
 
 def _wrench(point: _Array, onset: _Array, drag: float, speed: float) -> _Array:
-    force = drag * onset / speed
-    return np.concatenate((force, np.cross(point, force)))
+    return Wrench.of_force(drag * onset / speed, point).as_array()
 
 
 def appendage_loads(

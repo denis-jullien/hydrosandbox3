@@ -70,6 +70,7 @@ from hydrosandbox.sim.trim import (
     settle,
     with_terms,
 )
+from hydrosandbox.wrench import Wrench
 
 if TYPE_CHECKING:
     from hydrosandbox.definition.vessel import Vessel
@@ -182,9 +183,9 @@ def _statics_columns(trim: Trim) -> NDArray[np.float64]:
     for column, down in enumerate(direction):
         for factor, points in loads:
             for load in points:
-                force = factor * load.value * down
-                out[:3, column] += force
-                out[3:, column] += np.cross(load.at_m, force)
+                wrench = Wrench.of_force(factor * load.value * down, load.at_m)
+                out[:3, column] += wrench.force_n
+                out[3:, column] += wrench.moment_nm
     return out
 
 

@@ -83,6 +83,7 @@ from hydrosandbox.sim.trim import (
     problem_of,
     terms_of,
 )
+from hydrosandbox.wrench import ORIGIN, Wrench
 
 
 @dataclass(frozen=True, eq=False)
@@ -694,23 +695,24 @@ class Outputs:
             wrench = wrench + step.viscous[joint.parts]
         if step.pod_wrench is not None:
             wrench = np.concatenate((wrench, step.pod_wrench[joint.pods]))
-        flow_nm = float(((wrench[:, 3:] - np.cross(place, wrench[:, :3])) @ axis).sum())
+        flow = Wrench(wrench[:, :3], wrench[:, 3:], ORIGIN).about(place)
+        flow_nm = float((flow.moment_nm @ axis).sum())
         g = statics.G_MS2
         buoyancy_nm = sum(
-            (float(np.cross(step.loft_places[i] - place,
-                            -table.density_kgm3 * g * table.lofts[i].value * step.down) @ axis)
+            (float(Wrench.of_force(-table.density_kgm3 * g * table.lofts[i].value * step.down,
+                                   step.loft_places[i], about_m=place).moment_nm @ axis)
              for i in joint.lofts),
             0.0,
         )
         weight_nm = sum(
-            (float(np.cross(step.mass_places[i] - place,
-                            table.point_masses[i].value * g * step.down) @ axis)
+            (float(Wrench.of_force(table.point_masses[i].value * g * step.down,
+                                   step.mass_places[i], about_m=place).moment_nm @ axis)
              for i in joint.masses),
             0.0,
         )
         inertia_nm = sum(
-            (float(np.cross(step.mass_places[i] - place,
-                            -table.point_masses[i].value * step.mass_accel[i]) @ axis)
+            (float(Wrench.of_force(-table.point_masses[i].value * step.mass_accel[i],
+                                   step.mass_places[i], about_m=place).moment_nm @ axis)
              for i in joint.masses),
             0.0,
         )
