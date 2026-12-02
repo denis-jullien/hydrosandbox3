@@ -162,7 +162,7 @@ does not move. The craft holds the turned objects: `craft.part(name)`, `craft.pa
 `craft.body` and `craft.thing(name)` are in body axes, and the mesh, the simulator and the
 scene read them. `craft.axes` keeps the axes of the file. A chord, a twist, a flap, a travel, a
 pod station and an airfoil are not turned. A body from radii of gyration gets its radii in the
-order of the body axes.
+order of the body axes. A zero of the file is +0.0 in body axes.
 
 - A twist and a flap angle keep their meaning after the turn: right-hand about the lateral
   direction `m`. A joint angle is right-hand about its axis as written: the axis is turned with
@@ -172,9 +172,20 @@ order of the body axes.
   the named points), as in body axes.
 - A propeller with no `axis` pushes forward and a radar with no `boresight` looks down, in each
   file. A given direction is in the axes of the file.
-- The objects of the file are not the turned objects. Give `craft.part(name)` and
-  `craft.thing(name)` to `mesh.of`, `result.loads.of`, `result.wrench` and `joint_load_of`.
-  `craft.parts` are in body axes: a craft made from them takes no `axes`.
+- The axis of a pod goes from its nose to body aft (-x of the body) in each file. Its stations
+  are a distance from the nose and a radius: they are not turned.
+- The objects of the file are not the turned objects. `craft.own(item)` gives the object of the
+  craft for a part or a thing as the file writes it. `result.loads.of`, `result.wrench`,
+  `out.loads.of`, `out.joint_load_of` and `trim.buoyancy_of` take the objects of the file too.
+  `mesh.of` and `mesh.loft_of` do not (a mesh is good for each craft with its shape, and it does
+  not know the axes of a file): give them `craft.part(name)`.
+- A second turn. `craft.part(name)`, `craft.parts`, `craft.thing(name)` and `craft.body` are in
+  body axes. These routes give objects in body axes: a craft made from `craft.parts` with
+  `axes=craft.axes`; `dataclasses.replace(craft.part(name), ...)` put into a new craft in other
+  axes; `hydrosandbox.definition.reflection` applied to `craft.part(name)`; the parts of a loaded
+  project. A craft made from them takes `axes=hs.Axes.BODY`. The craft refuses an object that a
+  turn made, but not a copy of it. For a map that is its own inverse (z up:
+  `hs.Axes("+x", "-y", "-z")`) a second turn gives no error and puts the boat upside down.
 - The document and the saved project hold the turned parts and the axes of the file; a load gives
   the same craft. One boat written in two axes has one id for each layer (a mesh of one is good
   for the other) and two whole ids.
@@ -194,9 +205,10 @@ radar = hs.HeightRadar("radar", (0.5, 0.0, 0.3))  # no boresight: it looks down
 body = hs.Body(70.0, (0.0, 0.0, -0.3), gyradius_m=(0.5, 0.8, 0.8))
 craft = hs.Craft("cad", [elevator, radar], body=body, axes=z_up)
 print(craft.part("elevator", hs.Foil).sections[0].le_m)  # (-0.8, -0.3, 0.6): body axes
-print(craft.thing("rake", hs.Joint).axis, craft.part("radar", hs.HeightRadar).boresight)
+print(craft.thing("rake", hs.Joint).axis)  # (0.0, -1.0, 0.0): a zero of the file is +0.0
+print(craft.part("radar", hs.HeightRadar).boresight)  # (0.0, 0.0, 1.0): body down
 lift = hs.Wrench((0.0, 0.0, -500.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))  # up is -z in the body
-print(lift.in_axes(craft.axes).force_n)  # up is +z in the file: [0, 0, 500]
+print(lift.in_axes(craft.axes).force_n)  # up is +z in the file: [0, -0, 500] (in_axes keeps -0)
 ```
 
 ## Run a case
