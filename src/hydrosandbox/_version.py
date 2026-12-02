@@ -10,7 +10,6 @@ package can read them.
 
 from __future__ import annotations
 
-import functools
 import hashlib
 from pathlib import Path
 
@@ -20,13 +19,9 @@ __version__ = "0.1.0"
 def code_id() -> str:
     """16 hex digits of the SHA-256 of the source files of the package: the relative path and
     the bytes of each `.py` file of the package folder, in the order of the relative paths. It
-    is made one time for a process, at the first call (not at import)."""
-    return _package_code_id()
-
-
-@functools.cache
-def _package_code_id() -> str:
-    return _code_id_of(Path(__file__).resolve().parent)
+    is made one time for a process, when the package is imported: so it is the id of the code
+    that runs, also when a source file changes later in a long process."""
+    return _CODE_ID
 
 
 def _code_id_of(folder: Path) -> str:
@@ -43,3 +38,7 @@ def _code_id_of(folder: Path) -> str:
         digest.update(f"{name}\0{len(data)}\0".encode())
         digest.update(data)
     return digest.hexdigest()[:16]
+
+
+_CODE_ID = _code_id_of(Path(__file__).resolve().parent)
+"""The code id of the package, made at import (`code_id`)."""

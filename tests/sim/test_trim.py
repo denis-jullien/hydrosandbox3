@@ -317,6 +317,7 @@ def test_the_result_names_each_role_and_prints(boat: Craft, boat_solved: Solved)
     assert "conditioning" in text and "weakest unknown" in text
     assert result.made_by["simulator"] == boat.sim.id
     assert result.made_by["engine"] == "warp-fp32"
+    assert result.made_by["code"] == hs.code_id() and "version" not in result.made_by
     lofted = [part for part in boat.vessel.parts if result_has_buoyancy(result, part)]
     assert lofted
     assert result.buoyancy_n == pytest.approx(sum(result.buoyancy_of(part) for part in lofted))
