@@ -244,11 +244,12 @@ def terms_of(
     poses: Mapping[Frame, Any] | None = None,
 ) -> Terms:
     """The junction and pod drag (with the section tables of the solve) and the loads of the
-    propellers (with an `OpenWater` record) at the body velocities `nu`, the joint and flap `angles`
-    and the shaft `speeds` (design 19.36, "Where the terms enter"). These terms are host functions:
-    they need no march. The one path of these terms for the trim, `linearize` and `advance`, so
-    that the three cannot differ. `poses`: the motion of the frames at `angles` that `advance`
-    has already (`StepTable.poses`, the same values), or None. Internal."""
+    propellers (with an `OpenWater` record) at the body velocities `nu`, the joint and flap
+    `angles` and the propeller `speeds` (design 19.36, "Where the terms enter"). These terms are
+    host functions: they need no march. The one path of these terms for the trim, `linearize`
+    and `advance`, so that the three cannot differ. `poses`: the motion of the frames at
+    `angles` that `advance` has already (`StepTable.poses`, the same values), or None. Internal.
+    """
     joints = _joints_of(context, angles)
     appendages = None
     if context.drag_solve is not None and context.appendages is not None:
@@ -522,12 +523,12 @@ class TrimProblem:
         full set of `values`.
 
         `values` has `flight.pitch`, `flight.speed` or `flight.surge`, each command of an angle that
-        is not tied and each shaft unknown that is not tied. `flight.height` is not read. The
+        is not tied and each speed unknown that is not tied. `flight.height` is not read. The
         angle of each joint and flap of the craft (also 0) is its command; a tied command has the
-        value of its target. The speed (rev/s) of each shaft of the craft is its command: the value
-        of the target for a tied shaft, the value in `values` for a pinned shaft, and 0.0 for a
-        shaft that is not pinned, not tied and not a candidate. An angle that looks like degrees is
-        refused (`LooksLikeDegrees`). The level path: `u = U cos(pitch)`, `w = U sin(pitch)` with
+        value of its target. The speed (rev/s) of each propeller is its command: the value of the
+        target for a tied command, the value in `values` for a pinned command, and 0.0 for a
+        command that is not pinned, not tied and not a candidate. An angle that looks like degrees
+        is refused (`LooksLikeDegrees`). The level path: `u = U cos(pitch)`, `w = U sin(pitch)` with
         the speed `U`, or `w = u tan(pitch)` with the surge `u`. Refused: a missing value
         (`MissingKeys`), a value for a tied command or both a speed and a surge
         (`IllPosedTrim`)."""

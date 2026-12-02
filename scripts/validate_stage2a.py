@@ -669,8 +669,8 @@ def march(
     stops early raises `RuntimeError` with its health lines."""
     mesh = (hs.mesh_unchecked if unchecked else hs.mesh)(craft, solve)
     flow_solve = solve.with_(density_kgm3=DENSITY_KGM3, te_fraction=te_fraction,
-                                 wake_length_m=wake_length_m, free_wake_m=free_wake_m,
-                                 engine="reference")
+                             wake_length_m=wake_length_m, free_wake_m=free_wake_m,
+                             engine="reference")
     result = hs.build(craft, mesh, flow_solve).prescribed(case)
     if result.time_s is None or len(result.time_s) != step_count(case.duration_s, solve.dt_s):
         raise RuntimeError(f"the march stopped early: {result.health}")
@@ -1058,7 +1058,7 @@ def _flap_start(
     of the bound circulation and of the wake circulation at each step from step 1. The march
     must give the lift of the `prescribed` run (`lift`, steps 0 to `FLAP_START_STEPS`)."""
     flow_solve = solve.with_(density_kgm3=DENSITY_KGM3, free_wake_m=FREE_WAKE_M,
-                                 engine="reference")
+                             engine="reference")
     sim = hs.build(craft, hs.mesh_unchecked(craft, solve), flow_solve)
     lay, dt = sim.layout, solve.dt_s
     steps = FLAP_START_STEPS + 1
@@ -1102,11 +1102,11 @@ def _craft_case(
     for part in project.craft.lifting_parts():
         old = solve.part(project.craft, part.name)
         solve = solve.with_part(part.name, max_ring_aspect=old.max_ring_aspect / factor,
-                              least_strips=old.least_strips * factor)
+                                least_strips=old.least_strips * factor)
     make = hs.mesh if factor == 1 else hs.mesh_unchecked
     mesh = make(project.craft, solve, import_report=project.import_report)
     flow_solve = solve.with_(wake_core=wake_core, free_wake_m=FREE_WAKE_M,
-                                 engine="reference")
+                             engine="reference")
     sim = hs.build(project.craft, mesh, flow_solve)
     motion = {hs.flight.surge: speed_ms * math.cos(CRAFT_INCIDENCE_RAD),
               hs.flight.heave: speed_ms * math.sin(CRAFT_INCIDENCE_RAD)}
@@ -1148,7 +1148,7 @@ def _reference_mesh(
     count that is given, that least strip count on the front foil and on the elevator."""
     craft = hs.reference_boat()
     solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                    speed_range_ms=BOAT_SPEED_RANGE_MS)
+                     speed_range_ms=BOAT_SPEED_RANGE_MS)
     for part, strips in ((craft.part("front_foil", hs.Foil), front_strips),
                          (craft.part("elevator", hs.Foil), elevator_strips)):
         if strips is not None:
@@ -1174,7 +1174,7 @@ def layout_boat(front_strips: int, elevator_strips: int, wake_core: float) -> di
     values of `_pitch_values`."""
     mesh, craft = _reference_mesh(front_strips, elevator_strips)
     solve = mesh.solve.with_(wake_core=wake_core, free_wake_m=FREE_WAKE_M,
-                                 engine="reference")
+                             engine="reference")
     sim = hs.build(craft, mesh, solve)
     result = sim.captive(hs.Captive({hs.flight.surge: BOAT_SPEED_MS}))
     front_foil, elevator = craft.part("front_foil", hs.Foil), craft.part("elevator", hs.Foil)
@@ -1397,16 +1397,17 @@ def tee_junction_line(shape: str, gap_m: float) -> dict[str, Any]:
     return _junction_line(craft, mesh, "foil", "strut")
 
 
-def _junction_boat(plan_name: str, strut_strips: int | None = None
+def _junction_boat(mesh_name: str, strut_strips: int | None = None
                    ) -> tuple[hs.Craft, hs.Mesh]:
-    """Item 12: the reference boat and its mesh (`hs.mesh`). `plan_name` `"default"`: the plan
-    of `hs.Solve`; `"fine"`: with `least_strips` `JUNCTION_FINE_STRIPS` on the two
-    foils and on the two struts. `strut_strips`: that `least_strips` on the two struts."""
+    """Item 12: the reference boat and its mesh (`hs.mesh`). `mesh_name` `"default"`: the
+    part counts of the rule of `hs.Solve`; `"fine"`: with `least_strips`
+    `JUNCTION_FINE_STRIPS` on the two foils and on the two struts. `strut_strips`: that
+    `least_strips` on the two struts."""
     craft = hs.reference_boat()
     solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                    speed_range_ms=BOAT_SPEED_RANGE_MS)
+                     speed_range_ms=BOAT_SPEED_RANGE_MS)
     foil_strips, strut_strips_fine = JUNCTION_FINE_STRIPS
-    if plan_name == "fine":
+    if mesh_name == "fine":
         for name, strips in (("front_foil", foil_strips), ("elevator", foil_strips),
                              ("front_strut", strut_strips_fine), ("rudder", strut_strips_fine)):
             solve = solve.with_part(name, least_strips=strips)
@@ -1416,20 +1417,20 @@ def _junction_boat(plan_name: str, strut_strips: int | None = None
     return craft, hs.mesh(craft, solve)
 
 
-def junction_boat(plan_name: str, variant: str) -> dict[str, Any]:
-    """Item 12b: the reference boat of `_junction_boat(plan_name)` captive at surge
+def junction_boat(mesh_name: str, variant: str) -> dict[str, Any]:
+    """Item 12b: the reference boat of `_junction_boat(mesh_name)` captive at surge
     `BOAT_SPEED_MS` and each sway of `JUNCTION_SWAYS_MS` (keys: the sway as text), in
     `variant`."""
-    craft, mesh = _junction_boat(plan_name)
+    craft, mesh = _junction_boat(mesh_name)
     return {f"{sway:g}": _junction_case(craft, mesh, {
         hs.flight.surge: BOAT_SPEED_MS, hs.flight.sway: sway}, variant)
         for sway in JUNCTION_SWAYS_MS}
 
 
-def boat_junction_line(plan_name: str) -> dict[str, Any]:
+def boat_junction_line(mesh_name: str) -> dict[str, Any]:
     """Item 12b: `_junction_line` of the front strut on the front foil (`"front"`) and of the
-    rudder on the elevator (`"aft"`) of `_junction_boat(plan_name)`."""
-    craft, mesh = _junction_boat(plan_name)
+    rudder on the elevator (`"aft"`) of `_junction_boat(mesh_name)`."""
+    craft, mesh = _junction_boat(mesh_name)
     return {"front": _junction_line(craft, mesh, "front_foil", "front_strut"),
             "aft": _junction_line(craft, mesh, "elevator", "rudder")}
 
@@ -1461,7 +1462,7 @@ def _tip_plate_mesh(craft: hs.Craft, strips: dict[Any, int]) -> hs.Mesh:
     (`BOAT_DT_S`, `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`), `chordwise` 4 and the `least_strips`
     of `strips` (by part) on each part."""
     solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                    speed_range_ms=BOAT_SPEED_RANGE_MS)
+                     speed_range_ms=BOAT_SPEED_RANGE_MS)
     for part, count in strips.items():
         solve = solve.with_part(part.name, chordwise=4, least_strips=count)
     return hs.mesh_unchecked(craft, solve)
@@ -2047,16 +2048,16 @@ def engines_item(reference: dict[str, Any]) -> dict[str, Any]:
             item[group][name] = {"craft": case.craft, **values}
             print(f"engines/{group}/{name}: force {values['force']:.2e}, moment "
                   f"{values['moment']:.2e}, residual {values['residual']:.2e}", flush=True)
-    for craft in ENGINE_CRAFT:
-        _, sim, dt_s = _engine_simulator(craft, "warp")
+    for name in ENGINE_CRAFT:
+        _, sim, dt_s = _engine_simulator(name, "warp")
         lay = sim.layout
-        item["crafts"][craft] = {
+        item["crafts"][name] = {
             "rings": len(lay.ring_part), "strips": len(lay.strip_part), "dt_s": dt_s,
-            "speed_range_ms": list(_engine_craft(craft)[1].solve.speed_range_ms),
+            "speed_range_ms": list(_engine_craft(name)[1].solve.speed_range_ms),
             "wake_rows": _device_engine(sim).capacity, "fp32_difference": sim.fp32_difference}
     item["timing"], health = engines_timing()
-    for craft, by_speed in health.items():
-        item["crafts"][craft]["timing_health"] = by_speed
+    for name, by_speed in health.items():
+        item["crafts"][name]["timing_health"] = by_speed
     return item
 
 
@@ -2129,8 +2130,7 @@ def free_wake_wing(chordwise: int) -> dict[str, Any]:
 def _free_sim(name: str, strips: int, free_wake_m: float | None) -> tuple[hs.Simulator, float]:
     """Item 15: the GPU simulator of the craft `name` ("boat", "kitefoil", "minipoc") with
     `strips` times the least strip counts (the boat only), `hs.Solve` with the time step of the
-    solve and
-    `free_wake_m=free_wake_m` of `hs.Solve`, and the time step."""
+    solve and `free_wake_m=free_wake_m` of `hs.Solve`, and the time step."""
     if name == "boat":
         craft, mesh = _validation("free_wake_craft").boat(strips=strips)
     elif name == "kitefoil":
@@ -2196,14 +2196,14 @@ def _sheet(lay: Layout, wake_corners: np.ndarray, source: str, at: str) -> dict[
 
 def _free_craft_case(name: str, free_wake_m: float | None) -> dict[str, Any]:
     """Item 15: the case `name` of `FREE_CRAFT` with `free_wake_m`."""
-    craft, speed, incidence_deg, strips, steps = FREE_CRAFT[name]
-    sim, dt_s = _free_sim(craft, strips, free_wake_m)
+    craft_name, speed, incidence_deg, strips, steps = FREE_CRAFT[name]
+    sim, dt_s = _free_sim(craft_name, strips, free_wake_m)
     angle = math.radians(incidence_deg)
     nu = np.array([speed * math.cos(angle), 0.0, speed * math.sin(angle), 0.0, 0.0, 0.0])
     wrench, lines, speeds, fields = _free_march(sim, np.tile(nu, (steps, 1)))
     lay = sim.layout
     mean = wrench[-20:].mean(axis=0)
-    source, aft = FREE_SHEETS[craft]
+    source, aft = FREE_SHEETS[craft_name]
     return {"fz_n": {part: float(mean[i, 2]) for i, part in enumerate(lay.part_names)},
             "sheet": {part: _sheet(lay, fields.wake_corners, source, part) for part in aft},
             "node_speed_ms": max(speeds) if speeds else None,
@@ -2234,11 +2234,11 @@ def _free_heave(amplitude_m: float, hertz: float, free_wake_m: float | None) -> 
             "node_speed_ms": max(speeds) if speeds else None, "health": lines}
 
 
-def _free_step_time(craft: str, free_wake_m: float | None) -> dict[str, Any]:
-    """Item 15: the step time of `craft` with `free_wake_m` (the method of task 6)."""
-    sim, _ = _free_sim(craft, 1, free_wake_m)
+def _free_step_time(name: str, free_wake_m: float | None) -> dict[str, Any]:
+    """Item 15: the step time of the craft `name` with `free_wake_m` (the method of task 6)."""
+    sim, _ = _free_sim(name, 1, free_wake_m)
     engine = _device_engine(sim)
-    motion = (_TEE_MOTION if craft == "boat" else _MINIPOC_MOTION)
+    motion = (_TEE_MOTION if name == "boat" else _MINIPOC_MOTION)
     nu = np.array([float(motion.get(q, 0.0)) for q in BODY_VELOCITIES])
     state, times = engine.new_state(), []
     for n in range(FREE_TIMING_STEPS):
@@ -2246,7 +2246,7 @@ def _free_step_time(craft: str, free_wake_m: float | None) -> dict[str, Any]:
         out = engine.step(state, nu, {})
         times.append(time.perf_counter() - start)
         if not hasattr(out, "part_wrench"):
-            raise RuntimeError(f"step {n} of {craft} has a fault: {out.health}")
+            raise RuntimeError(f"step {n} of {name} has a fault: {out.health}")
     steps_ms = np.array(times) * 1e3
     return {"p50_ms": float(np.percentile(steps_ms, 50)),
             "p90_ms": float(np.percentile(steps_ms, 90)), "capacity": engine.capacity,
@@ -2318,20 +2318,20 @@ def _test_module(name: str) -> Any:
 
 
 def _force_craft(name: str, transition: str | None) -> Any:
-    """Items 17 and 19: the `Craft` of `tests/trim_craft.py` (GPU engine, 6 m/s pinned):
+    """Items 17 and 19: the `TrimSetup` of `tests/trim_craft.py` (GPU engine, 6 m/s pinned):
     `"boat"` (the reference boat of stage 2), `"propelled_boat"`, `"minipoc"` (open-water
-    records, shafts tied) or `"minipoc_stage2"` (no open-water record), with the tables in the
-    setting `transition` (None: no viscous record)."""
-    craft = _test_module("trim_craft")
+    records, propeller commands tied) or `"minipoc_stage2"` (no open-water record), with the
+    tables in the setting `transition` (None: no viscous record)."""
+    module = _test_module("trim_craft")
     if name == "boat":
-        return craft.boat_craft()
+        return module.boat_craft()
     if name == "propelled_boat":
-        return craft.propelled_boat_craft(viscous=transition is not None,
-                                          transition=transition or "tripped")
+        return module.propelled_boat_craft(viscous=transition is not None,
+                                           transition=transition or "tripped")
     if name == "minipoc":
-        return craft.minipoc_craft(transition=transition)
+        return module.minipoc_craft(transition=transition)
     if name == "minipoc_stage2":
-        return craft.minipoc_craft(open_water=False)
+        return module.minipoc_craft(open_water=False)
     raise ValueError(f"unknown craft {name!r}")
 
 
@@ -2339,7 +2339,7 @@ def _setting_key(transition: str | None) -> str:
     return "none" if transition is None else transition
 
 
-def _shaft_commands(setup: Any) -> list[Any]:
+def _speed_commands(setup: Any) -> list[Any]:
     """The commands of the speeds of the propellers of the craft of `setup`, in the order of its
     commands."""
     return [entry.command for entry in setup.craft.command_map() if entry.unit == "rev/s"]
@@ -2421,73 +2421,73 @@ def _confidence_of(craft: Any, viscous: hs.Solve) -> dict[str, Any]:
     return out
 
 
-def _thrust_slope(craft: Any, trim: hs.Trim) -> float:
-    """Item 17: `dT/du` (N s/m) of the propellers of `craft` at `trim`: a central difference of
-    the summed thrust of `propeller_loads` with `THRUST_SLOPE_STEP_MS` on the surge, the shaft
-    speeds and the angles held."""
+def _thrust_slope(setup: Any, trim: hs.Trim) -> float:
+    """Item 17: `dT/du` (N s/m) of the propellers of the craft of `setup` at `trim`: a central
+    difference of the summed thrust of `propeller_loads` with `THRUST_SLOPE_STEP_MS` on the surge,
+    the propeller speeds and the angles held."""
     from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 
-    density = craft.sim.solve.density_kgm3
+    density = setup.sim.solve.density_kgm3
     thrust = []
     for sign in (1.0, -1.0):
         nu = np.array(trim.nu, dtype=np.float64)
         nu[0] += sign * THRUST_SLOPE_STEP_MS
-        props, _ = propeller_loads(propeller_items(craft.craft), frame_tree_of(craft.craft), nu,
+        props, _ = propeller_loads(propeller_items(setup.craft), frame_tree_of(setup.craft), nu,
                                    dict(trim.angles), trim.speeds, density)
         thrust.append(sum(load.thrust_n for load in props))
     return (thrust[0] - thrust[1]) / (2.0 * THRUST_SLOPE_STEP_MS)
 
 
-def _trim_values(craft: Any, trim: hs.Trim) -> dict[str, Any]:
+def _trim_values(setup: Any, trim: hs.Trim) -> dict[str, Any]:
     """Items 17 and 19: the solved values of a trim and the identities that made it."""
     return {"pitch_deg": math.degrees(trim[hs.flight.pitch]),
-            "rake_deg": math.degrees(trim[craft.rake]),
+            "rake_deg": math.degrees(trim[setup.rake]),
             "speed_ms": trim[hs.flight.speed],
             "shaft_revps": {str(h): v for h, v in trim.speeds.items()},
             # The record keeps the key "vessel": the id of the whole craft (`Craft.id`). Since
             # Task 7 of stage 2 a trim records the ids of the layers that it reads, not this id.
-            "made_by": {"vessel": craft.craft.id,
+            "made_by": {"vessel": setup.craft.id,
                         **{key: trim.made_by[key]
                            for key in ("mesh", "flow", "viscous", "engine")}}}
 
 
-def _linear_values(craft: Any, trim: hs.Trim) -> dict[str, Any]:
+def _linear_values(setup: Any, trim: hs.Trim) -> dict[str, Any]:
     """Item 17: the eigenvalues (1/s, sorted, as pairs of the real and the imaginary part) of the
-    linear model of `craft` at `trim`, the thrust slope, `a` of the surge over the surge and the
-    health lines of the model."""
-    model = craft.sim.linear_model(trim)
+    linear model of the craft of `setup` at `trim`, the thrust slope, `a` of the surge over the
+    surge and the health lines of the model."""
+    model = setup.sim.linear_model(trim)
     eigenvalues = np.sort_complex(np.asarray(model.eigenvalues, dtype=np.complex128))
     return {"eigenvalues": [[float(e.real), float(e.imag)] for e in eigenvalues],
-            "thrust_slope_nsm": _thrust_slope(craft, trim),
+            "thrust_slope_nsm": _thrust_slope(setup, trim),
             "a_surge_surge": model.a_of(hs.flight.surge, hs.flight.surge),
             "health": list(model.health)}
 
 
 def _force_trim_case(name: str, transition: str) -> dict[str, Any]:
     """Item 17: the trim of `name` in the setting `transition` (see `TRANSITIONS`), its terms,
-    the speed back with the shaft pinned, and for the MiniPOC its linear model."""
+    the speed back with the propeller speeds pinned, and for the MiniPOC its linear model."""
     solve = _test_module("trim_craft").solve
-    craft = _force_craft(name, transition)
-    solved = solve(craft)
+    setup = _force_craft(name, transition)
+    solved = solve(setup)
     trim = solved.trim
-    terms, props = _trim_terms(craft, solved)
+    terms, props = _trim_terms(setup, solved)
     drag = -(sum(terms["lattice"].values()) + sum(terms["section"].values())
              + terms["junction"] + terms["pod"] + terms["statics"])
-    solved_shafts = [c for c in _shaft_commands(craft) if trim.role(c) == "solved"]
-    pins = {h: v for h, v in craft.pins.items() if h is not hs.flight.speed}
-    pins.update({c: trim[c] for c in solved_shafts})
-    back = craft.sim.trim_problem(motion=hs.STRAIGHT, ties=craft.ties).solve(
+    solved_speeds = [c for c in _speed_commands(setup) if trim.role(c) == "solved"]
+    pins = {h: v for h, v in setup.pins.items() if h is not hs.flight.speed}
+    pins.update({c: trim[c] for c in solved_speeds})
+    back = setup.sim.trim_problem(motion=hs.STRAIGHT, ties=setup.ties).solve(
         pins, {hs.flight.surge: SPEED_BACK_GUESS_MS})
-    case = {**_trim_values(craft, trim),
+    case = {**_trim_values(setup, trim),
             "rows_left": {str(r): trim.row_left(r) for r in SOLVED_ROWS},
             "tolerance": {str(r): trim.tolerance_of(r) for r in SOLVED_ROWS},
             "steps": trim.steps, "solve_s": solved.wall_s,
             "force_x_n": terms, "drag_n": drag, "propellers": props,
             "speed_back_ms": back[hs.flight.speed], "speed_back_steps": back.steps,
             "health": list(trim.health),
-            "confidence": _confidence_of(craft.craft, craft.sim.solve)}
+            "confidence": _confidence_of(setup.craft, setup.sim.solve)}
     if name == "minipoc":
-        case["linear"] = _linear_values(craft, trim)
+        case["linear"] = _linear_values(setup, trim)
     return case
 
 
@@ -2498,10 +2498,10 @@ def force_balance_trim_item() -> dict[str, Any]:
         for transition in TRANSITIONS:
             item[name][transition] = _force_trim_case(name, transition)
             print(f"force_balance_trim/{name}/{transition}: done", flush=True)
-    craft = _force_craft("minipoc", None)
-    trim = _test_module("trim_craft").solve(craft).trim
-    item["minipoc"]["none"] = {**_trim_values(craft, trim),
-                               "linear": _linear_values(craft, trim)}
+    setup = _force_craft("minipoc", None)
+    trim = _test_module("trim_craft").solve(setup).trim
+    item["minipoc"]["none"] = {**_trim_values(setup, trim),
+                               "linear": _linear_values(setup, trim)}
     print("force_balance_trim/minipoc/none: done", flush=True)
     return item
 
@@ -2509,9 +2509,9 @@ def force_balance_trim_item() -> dict[str, Any]:
 def _release_step_time(name: str, transition: str | None) -> dict[str, Any]:
     """Item 19: the step times of a release of the trim of `name` with `advance` (see
     `STEP_TIME_CASES`)."""
-    craft = _force_craft(name, transition)
-    trim = _test_module("trim_craft").solve(craft).trim
-    sim = craft.sim
+    setup = _force_craft(name, transition)
+    trim = _test_module("trim_craft").solve(setup).trim
+    sim = setup.sim
     state, command, push = sim.state(trim), sim.command(trim), sim.thrust_of(trim)
     for _ in range(STEP_TIME_WARM_STEPS):
         sim.advance(state, command, outside=push)
@@ -2531,7 +2531,7 @@ def _release_step_time(name: str, transition: str | None) -> dict[str, Any]:
             "host_ms": [w - f for w, f in zip(whole, flow, strict=True)],
             "load_average_before": list(load_before), "load_average_after":
             list(os.getloadavg()), "free_wake_m": sim.solve.free_wake_m,
-            "health": sorted(lines), **_trim_values(craft, trim)}
+            "health": sorted(lines), **_trim_values(setup, trim)}
 
 
 def force_balance_step_time_item() -> dict[str, Any]:
@@ -2674,10 +2674,10 @@ def record_jobs(items: Sequence[str]) -> list[Job]:
                              (shape, gap)))
                 jobs += [(("junction", "tee", shape, gap_mm, variant), junction_tee,
                           (shape, gap, variant)) for variant in JUNCTION_VARIANTS]
-        for plan_name in ("default", "fine"):
-            jobs.append((("junction", "boat_line", plan_name), boat_junction_line, (plan_name,)))
-            jobs += [(("junction", "boat", plan_name, variant), junction_boat,
-                      (plan_name, variant)) for variant in JUNCTION_VARIANTS]
+        for mesh_name in ("default", "fine"):
+            jobs.append((("junction", "boat_line", mesh_name), boat_junction_line, (mesh_name,)))
+            jobs += [(("junction", "boat", mesh_name, variant), junction_boat,
+                      (mesh_name, variant)) for variant in JUNCTION_VARIANTS]
         jobs += [(("junction", "strut_strips", str(n)), junction_strut_strips, (n,))
                  for n in JUNCTION_STRUT_STRIPS]
         jobs += [(("junction", "tip_plates", f"{wing}_{plate}", variant), junction_tip_plates,
@@ -3860,12 +3860,12 @@ def _junction_boat_section(item: dict[str, Any]) -> list[str]:
     sways = [f"{v:g}" for v in JUNCTION_SWAYS_MS]
     last = sways[-1]
     rows = []
-    for plan_name in ("default", "fine"):
+    for mesh_name in ("default", "fine"):
         for k, variant in enumerate(JUNCTION_VARIANTS):
             for n, sway in enumerate(sways):
-                case = boat[plan_name][variant][sway]
+                case = boat[mesh_name][variant][sway]
                 part, total = case["parts"], case["total"]
-                rows.append([plan_name if k == 0 and n == 0 else "",
+                rows.append([mesh_name if k == 0 and n == 0 else "",
                              _JUNCTION_LABELS[variant] if n == 0 else "", sway,
                              _fixed(part["front_foil"][2]), _fixed(part["front_strut"][1]),
                              _fixed(part["front_strut"][2], sign=True),
@@ -3873,25 +3873,25 @@ def _junction_boat_section(item: dict[str, Any]) -> list[str]:
                              _fixed(total[1]), _fixed(total[2]),
                              _fixed(total[4]), _fixed(total[5]), _check_cell(case)])
 
-    def changes(plan_name: str, variant: str) -> tuple[float, float]:
-        cases = boat[plan_name][variant]
+    def changes(mesh_name: str, variant: str) -> tuple[float, float]:
+        cases = boat[mesh_name][variant]
         foil = cases[last]["parts"]["front_foil"][2] - cases["0"]["parts"]["front_foil"][2]
         strut = cases[last]["parts"]["front_strut"][2] - cases["0"]["parts"]["front_strut"][2]
         return foil, strut
 
-    def pair_change(plan_name: str, variant: str) -> str:
-        foil, strut = changes(plan_name, variant)
+    def pair_change(mesh_name: str, variant: str) -> str:
+        foil, strut = changes(mesh_name, variant)
         return (f"{_JUNCTION_LABELS[variant]} {foil:+.3f} N, {strut:+.3f} N and "
                 f"{foil + strut:+.3f} N")
 
-    def sum_moves(plan_name: str) -> float:
-        return abs(sum(changes(plan_name, JUNCTION_RULE_C))
-                   - sum(changes(plan_name, JUNCTION_WAKE_CORE_ONLY)))
+    def sum_moves(mesh_name: str) -> float:
+        return abs(sum(changes(mesh_name, JUNCTION_RULE_C))
+                   - sum(changes(mesh_name, JUNCTION_WAKE_CORE_ONLY)))
 
-    still = max(abs(a - b) for plan_name in ("default", "fine")
-                for name in boat[plan_name][JUNCTION_RULE_C]["0"]["parts"]
-                for a, b in zip(boat[plan_name][JUNCTION_RULE_C]["0"]["parts"][name],
-                                boat[plan_name][JUNCTION_WAKE_CORE_ONLY]["0"]["parts"][name],
+    still = max(abs(a - b) for mesh_name in ("default", "fine")
+                for name in boat[mesh_name][JUNCTION_RULE_C]["0"]["parts"]
+                for a, b in zip(boat[mesh_name][JUNCTION_RULE_C]["0"]["parts"][name],
+                                boat[mesh_name][JUNCTION_WAKE_CORE_ONLY]["0"]["parts"][name],
                                 strict=True))
     line = item["boat_line"]
     front, aft = line["default"]["front"], line["default"]["aft"]
@@ -3952,9 +3952,9 @@ def _junction_boat_section(item: dict[str, Any]) -> list[str]:
         "",
         ("The force check (the column; see 12a): the largest part difference with a sway of "
          + ", ".join(sways[1:]) + " m/s, rule C | no junction core | `wake_core` 0: "
-         + "; ".join(f"{plan_name} plan {s} m/s " + " | ".join(
-             _check_percent(boat[plan_name][v][s]) for v in JUNCTION_VARIANTS)
-             for plan_name in ("default", "fine") for s in sways[1:])
+         + "; ".join(f"{mesh_name} plan {s} m/s " + " | ".join(
+             _check_percent(boat[mesh_name][v][s]) for v in JUNCTION_VARIANTS)
+             for mesh_name in ("default", "fine") for s in sways[1:])
          + "."),
         "",
     ]
