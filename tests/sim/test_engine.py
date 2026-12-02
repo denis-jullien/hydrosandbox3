@@ -401,10 +401,21 @@ def _reference_values(name: str) -> dict[str, Any]:
     """The fields of the result of the march `name` of `_marches` on the reference engine
     (kept in the store of `tests/oracle.py`). A `Result` holds read-only mappings, which
     `pickle` does not take: they are stored as dictionaries. `step_time_s` is 0: a wall time
-    is not a result of the reference (`pytest --oracle check` compares each field)."""
-    result = _reference_boat().prescribed(_marches()[name])
+    is not a result of the reference (`pytest --oracle check` compares each field).
+    `made_by["code"]` is `STORED_CODE`: the code id reads `src/hydrosandbox/solver/device`, which
+    is not in the key of the store (`oracle.NOT_KEY`), so a change there must not fail the check."""
+    return _stored_fields(_reference_boat().prescribed(_marches()[name]))
+
+
+STORED_CODE = "stored"
+"""The `made_by["code"]` of a stored result (`_reference_values`)."""
+
+
+def _stored_fields(result: hs.Result) -> dict[str, Any]:
+    """The fields of `result` for the store (`_reference_values`)."""
     values = {field.name: getattr(result, field.name) for field in dataclasses.fields(result)}
     values["step_time_s"] = 0.0
+    values["made_by"] = {**result.made_by, "code": STORED_CODE}
     return {key: dict(value) if isinstance(value, Mapping) else value
             for key, value in values.items()}
 
@@ -429,11 +440,9 @@ def _surge_values(config: str) -> dict[str, Any]:
     `FREE_CONFIGS[config]` on the reference engine (kept in the store of `tests/oracle.py`), as
     `_reference_values`."""
     vessel, mesh, _ = _boat()
-    result = hs.build(vessel, mesh, FREE_CONFIGS[config], engine="reference").prescribed(SURGE)
-    values = {field.name: getattr(result, field.name) for field in dataclasses.fields(result)}
-    values["step_time_s"] = 0.0
-    return {key: dict(value) if isinstance(value, Mapping) else value
-            for key, value in values.items()}
+    return _stored_fields(
+        hs.build(vessel, mesh, FREE_CONFIGS[config], engine="reference").prescribed(SURGE)
+    )
 
 
 @pytest.mark.gpu
