@@ -5,12 +5,12 @@ the fp64 oracle, and a result has the same form on the two engines.
 The tests that run the GPU engine have the marker `gpu`: with no CUDA device they fail, they do
 not skip (decision 13)."""
 
+import copy
 import dataclasses
 import math
 import os
 import subprocess
 import sys
-from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -392,56 +392,44 @@ def _marches() -> dict[str, hs.Prescribed]:
 
 
 @stored
-def _reference_values(name: str) -> dict[str, Any]:
-    """The fields of the result of the march `name` of `_marches` on the reference engine
-    (kept in the store of `tests/oracle.py`). A `Result` holds read-only mappings, which
-    `pickle` does not take: they are stored as dictionaries. `step_time_s` is 0: a wall time
-    is not a result of the reference (`pytest --oracle check` compares each field).
-    `made_by["code"]` is `STORED_CODE`: the code id reads `src/hydrosandbox/solver/device`, which
-    is not in the key of the store (`oracle.NOT_KEY`), so a change there must not fail the check."""
-    return _stored_fields(_reference_boat().prescribed(_marches()[name]))
+def _reference_march(name: str) -> hs.Result:
+    """The result of the march `name` of `_marches` on the reference engine (kept in the store
+    of `tests/oracle.py`, as `_stored` gives it)."""
+    return _stored(_reference_boat().prescribed(_marches()[name]))
 
 
 STORED_CODE = "stored"
-"""The `made_by["code"]` of a stored result (`_reference_values`)."""
+"""The `made_by["code"]` of a stored result (`_stored`)."""
 
 
-def _stored_fields(result: hs.Result) -> dict[str, Any]:
-    """The fields of `result` for the store (`_reference_values`). The centre of gravity is
-    made here and kept as `_cg_m`: the resolver and `_craft` hold the vessel of the simulator and
-    are not kept in the store."""
-    values = {field.name: getattr(result, field.name) for field in dataclasses.fields(result)}
-    values["_cg_m"] = result.cg_m
-    values["_cg_resolve"] = None
-    values["_craft"] = None
-    values["step_time_s"] = 0.0
-    values["made_by"] = {**result.made_by, "code": STORED_CODE}
-    return {key: dict(value) if isinstance(value, Mapping) else value
-            for key, value in values.items()}
-
-
-def _reference_march(name: str) -> hs.Result:
-    """The result of the march `name` of `_marches` on the reference engine."""
-    return hs.Result(**_reference_values(name))
+def _stored(result: hs.Result) -> hs.Result:
+    """`result` as the store keeps it: a copy (`Result.__getstate__`: the centre of gravity is
+    made, with no resolver and no craft), so a result made in the session and a result read from
+    the store have the same fields (`pytest --oracle check` compares each field). `step_time_s`
+    is 0: a wall time is not a result of the reference. `made_by["code"]` is `STORED_CODE`: the
+    code id reads `src/hydrosandbox/solver/device`, which is not in the key of the store
+    (`oracle.NOT_KEY`), so a change there must not fail the check."""
+    kept = copy.deepcopy(result)
+    return dataclasses.replace(kept, step_time_s=0.0,
+                               made_by={**kept.made_by, "code": STORED_CODE})
 
 
 FREE_CONFIGS: dict[str, dict[str, Any]] = {"default": {}, "no free wake": {"free_wake_m": None}}
-"""The solve fields of `_surge_values`: the default (the free wake, `free_wake_m` 0) and the
+"""The solve fields of `_surge_result`: the default (the free wake, `free_wake_m` 0) and the
 wake of design 19.25 (`free_wake_m` None)."""
 
 SURGE = hs.Prescribed({FL.surge: 6.0}, duration_s=19 * 0.005)
-"""The march of `_surge_values`: 6 m/s, 20 steps."""
+"""The march of `_surge_result`: 6 m/s, 20 steps."""
 
 
 @stored
-def _surge_values(config: str) -> dict[str, Any]:
-    """The fields of the result of `SURGE` on the reference boat with the configuration
-    `FREE_CONFIGS[config]` on the reference engine (kept in the store of `tests/oracle.py`), as
-    `_reference_values`."""
-    vessel, mesh, _ = _boat()
-    return _stored_fields(
-        hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference",
-                                                   **FREE_CONFIGS[config])).prescribed(SURGE)
+def _surge_result(config: str) -> hs.Result:
+    """The result of `SURGE` on the reference boat with the solve fields `FREE_CONFIGS[config]`
+    on the reference engine (kept in the store of `tests/oracle.py`), as `_reference_march`."""
+    craft, mesh, _ = _boat()
+    return _stored(
+        hs.build(craft, mesh, mesh.solve.with_(engine="reference",
+                                               **FREE_CONFIGS[config])).prescribed(SURGE)
     )
 
 
@@ -453,8 +441,8 @@ def test_a_default_build_marches_the_free_wake_on_the_two_engines(gpu):
     vessel, mesh, _ = _boat()
     assert FREE_CONFIGS["default"] == {} and mesh.solve.free_wake_m == 0.0
     device = hs.build(vessel, mesh, mesh.solve).prescribed(SURGE)
-    reference = hs.Result(**_surge_values("default"))
-    fixed = hs.Result(**_surge_values("no free wake"))
+    reference = _surge_result("default")
+    fixed = _surge_result("no free wake")
     assert device.time_s is not None and len(device.time_s) == 20
     _same_form(device, reference, vessel)
     assert device.health == reference.health == ()

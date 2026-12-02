@@ -15,26 +15,41 @@ from pathlib import Path
 
 __version__ = "0.1.0"
 
+NO_SOURCE = "no-source"
+"""The code id when the source files cannot be read: the package folder has no `.py` file (a
+zip, a frozen application) or a `.py` file cannot be read. It is not a hash, so it does not
+identify the code. A kept-result key must never take a result made with this code id as
+current: such a result is always made again."""
+
 
 def code_id() -> str:
     """16 hex digits of the SHA-256 of the source files of the package: the relative path and
     the bytes of each `.py` file of the package folder, in the order of the relative paths. It
     is made one time for a process, when the package is imported: so it is the id of the code
-    that runs, also when a source file changes later in a long process."""
+    that runs, also when a source file changes later in a long process.
+
+    With no `.py` file in the package folder, or with a `.py` file that cannot be read, the code
+    id is `NO_SOURCE` (`"no-source"`), and the import does not stop. A result made with this
+    code id must never be taken as current by a kept-result key."""
     return _CODE_ID
 
 
 def _code_id_of(folder: Path) -> str:
     """The code id of the `.py` files below `folder` (`code_id`). A file in `__pycache__` is not
-    read."""
+    read. `NO_SOURCE` when there is no `.py` file or a `.py` file cannot be read."""
     files = sorted(
         (path.relative_to(folder).as_posix(), path)
         for path in folder.rglob("*.py")
         if "__pycache__" not in path.relative_to(folder).parts
     )
+    if not files:
+        return NO_SOURCE
     digest = hashlib.sha256()
     for name, path in files:
-        data = path.read_bytes()
+        try:
+            data = path.read_bytes()
+        except OSError:
+            return NO_SOURCE
         digest.update(f"{name}\0{len(data)}\0".encode())
         digest.update(data)
     return digest.hexdigest()[:16]

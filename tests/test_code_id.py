@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 import hydrosandbox as hs
-from hydrosandbox._version import _code_id_of
+from hydrosandbox._version import NO_SOURCE, _code_id_of
 
 PACKAGE = Path(hs.__file__).resolve().parent
 
@@ -37,3 +37,21 @@ def test_a_changed_byte_in_a_copy_gives_another_value(tmp_path):
     # A renamed file gives another value.
     (tmp_path / "wrench.py").rename(tmp_path / "wrench2.py")
     assert _code_id_of(tmp_path) != before
+
+
+def test_no_source_file_gives_the_fixed_text(tmp_path):
+    # Leftover N1 of the re-review of Tasks 2 and 3: a package with no `.py` file (a zip, a
+    # frozen application) gives `NO_SOURCE`, not the hash of nothing.
+    (tmp_path / "notes.txt").write_text("text")
+    assert _code_id_of(tmp_path) == NO_SOURCE == "no-source"
+    assert _code_id_of(tmp_path / "not_there") == NO_SOURCE
+
+
+def test_a_file_that_cannot_be_read_gives_the_fixed_text_and_no_error(tmp_path):
+    # A copy of two files of the package, not the package. A folder named `x.py` cannot be read
+    # as a file (also not by root, as a file with no read permission can be).
+    for name in ("_version.py", "wrench.py"):
+        shutil.copy(PACKAGE / name, tmp_path / name)
+    assert re.fullmatch(r"[0-9a-f]{16}", _code_id_of(tmp_path))
+    (tmp_path / "x.py").mkdir()
+    assert _code_id_of(tmp_path) == NO_SOURCE

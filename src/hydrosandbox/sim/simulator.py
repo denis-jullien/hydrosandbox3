@@ -610,7 +610,7 @@ class Simulator:
         (`DragCheck`: stall, Reynolds number, flap angle) come after those of the case, then the
         build lines (`viscous_line`, the notes of the tables and of the junctions). A captive
         result has no propeller term and no line for it, also for a craft with an open-water
-        record (a towed craft has no shaft speed)."""
+        record (a towed craft has no propeller speed)."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)

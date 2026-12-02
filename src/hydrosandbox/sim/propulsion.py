@@ -10,7 +10,8 @@ record, with the constants of its hub and axis. `propeller_loads` gives their lo
   axis are moved by the joint angles of the frame of the propeller. `w` is the wake fraction.
   The rate of a joint that carries the propeller is not in the advance speed (a limit of this
   build; `carried_notes` gives a build note for such a propeller).
-- Advance ratio: `J = U_a / (n D)`, with `n` the shaft speed in rev/s and `D` the diameter.
+- Advance ratio: `J = U_a / (n D)`, with `n` the speed of the propeller in rev/s and `D`
+  the diameter.
 - Thrust and torque: `T = rho n^2 D^4 K_T(J)`, `Q = rho n^2 D^5 K_Q(J)`, power `P = 2 pi n Q`
   (`walree1999` eq. 2.96 and 2.97). `K_T` and `K_Q` are cubics in `J` (`lewandowski2004`).
 - Force: `T` along the axis at the hub. Its moment about the body origin is `r x F` (`walree1999`
@@ -18,7 +19,7 @@ record, with the constants of its hub and axis. `propeller_loads` gives their lo
 - Limits: `J` is clipped to `j_range`, so a table is never read outside its axes. A clipped
   `J` gives a health line. With `n = 0` there is no force, `J` is `nan`, and the line says that
   the drag of a stopped propeller is not modelled. With `n < 0` there is no force and a line:
-  a reversed shaft is outside the range.
+  a reversed propeller is outside the range.
 - The torque is not applied to the craft: the definition has no direction of rotation.
 - The thrust is not in the load of a joint that carries the propeller (`advance.JointLoad`; a
   limit of this build, ruling F13 of the plan `2026-11-27-force-balance`).
@@ -134,15 +135,15 @@ def propeller_loads(
         n = float(speeds[prop.speed])
         if n == 0.0:
             lines.append(
-                f"propeller {prop.name}: the shaft is stopped, so there is no force; "
+                f"propeller {prop.name}: the propeller is stopped, so there is no force; "
                 "the drag of a stopped propeller is not modelled"
             )
             loads.append(_stopped(prop.name, float("nan")))
             continue
         if n < 0.0:
             lines.append(
-                f"propeller {prop.name}: the shaft speed {n:g} rev/s is negative; a reversed "
-                "shaft is outside the range, so there is no force"
+                f"propeller {prop.name}: the speed {n:g} rev/s is negative; a reversed "
+                "propeller is outside the range, so there is no force"
             )
             loads.append(_stopped(prop.name, 0.0))
             continue

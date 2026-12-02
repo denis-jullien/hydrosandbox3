@@ -10,10 +10,11 @@ columns are handles.
   (`with_terms`; design 19.36, "Where the terms enter"). The other values stay at the trim.
   The attitude stays at the trim too: the weight and the buoyancy do not change with a velocity
   or a rate, so those columns have the flow wrench only.
-- A shaft column (the command of a shaft that drives a propeller with an `OpenWater` record,
-  design 19.36): the central difference of the propeller wrench over the shaft speed, at the
-  body velocities and the angles of the trim. The shaft speed does not change the flow, so this
-  column has no march; the shaft speed replaces its command (the speed at a steady state).
+- A shaft column (a command of a speed that drives a propeller with an `OpenWater` record,
+  design 19.36): the central difference of the propeller wrench over the propeller speed, at
+  the body velocities and the angles of the trim. The propeller speed does not change the flow,
+  so this column has no march; the propeller speed replaces its command (the speed at a steady
+  state).
 - The roll and the pitch column: the weight and the buoyancy in closed form (`fossen2011`
   section 2.2.1 and section 4.1, Eq. 4.3 to 4.5). The derivative of `R^T (0, 0, 1)` is taken
   by hand. Their spread is 0. The junction, pod and propeller terms do not change with the
@@ -108,8 +109,9 @@ class Jacobian:
 
     - `rows`: the six rows (`hs.rows`). `columns`: `flight.surge`, `sway`, `heave`, `roll_rate`,
       `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each command of an angle of the craft in the
-      order of `craft.controls()`, then the command of each shaft that drives a propeller with
-      an `OpenWater` record, in the same order (design 19.36). Another shaft has no column.
+      order of `craft.controls()`, then each command of a speed that drives a propeller with
+      an `OpenWater` record, in the same order (design 19.36). Another command of a speed has
+      no column.
     - `matrix` (6, n): the derivative at the step `h`, in N or N m for each unit of the column
       (a velocity or rate column: flow part by central differences, with the junction, pod and
       propeller terms; a command of an angle column: that flow part plus statics part; a shaft
@@ -223,7 +225,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
     context = context_of(problem)
     engine = context.engine
     turns = _commands(context.craft)
-    shafts = _shafts(problem)
+    speed_entries = _shafts(problem)
     angle_step = math.radians(STEP_DEG)
     steps = velocity_steps(trim.nu, context.span_m)
     # (the column, the index of its place in `nu` or None, the step h)
@@ -235,7 +237,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
         *VELOCITIES,
         *ATTITUDES,
         *(entry.command for entry in turns),
-        *(shaft.command for shaft in shafts),
+        *(entry.command for entry in speed_entries),
     )
     matrices = [np.zeros((6, len(columns))), np.zeros((6, len(columns)))]
     count = 0
@@ -269,9 +271,9 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
             matrices[which][:, j] = (wrench[0] - wrench[1]) / (2.0 * size)
             if held:
                 matrices[which][:, j] += (held[0] - held[1]) / (2.0 * size)
-    for shaft in shafts:
-        j = columns.index(shaft.command)
-        props = [thing for thing in shaft.things if isinstance(thing, Propeller)]
+    for entry in speed_entries:
+        j = columns.index(entry.command)
+        props = [thing for thing in entry.things if isinstance(thing, Propeller)]
         for which, size in enumerate((SHAFT_STEP_REVPS, 2.0 * SHAFT_STEP_REVPS)):
             ends = [
                 with_terms(

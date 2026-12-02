@@ -112,6 +112,8 @@ _FLOW_FIELDS = (
 )
 _VISCOUS_FIELDS = ("tables", "transition", "viscosity_m2s")
 """The fields of the document of a `Solve` in each of its three ids."""
+_KEPT_IDS = ("mesh_id", "flow_id", "viscous_id")
+"""The three ids that a `Solve` keeps after their first ask (`functools.cached_property`)."""
 
 
 def check_wake_core(owner: str, value: object, site: str) -> float:
@@ -423,8 +425,12 @@ class Solve:
         return hash((self.mesh_id, self.flow_id, self.viscous_id))
 
     def __getstate__(self) -> dict[str, object]:
-        # `pickle` and `copy` cannot copy a read-only mapping: the state holds a plain dict.
+        # `pickle` and `copy` cannot copy a read-only mapping: the state holds a plain dict. The
+        # kept ids are not in the state: a copy makes them again at its first ask, so a pickle
+        # that other code loads gives the ids of that code.
         state = dict(self.__dict__)
+        for name in _KEPT_IDS:
+            state.pop(name, None)
         if self.parts is not None:
             state["parts"] = dict(self.parts)
         return state

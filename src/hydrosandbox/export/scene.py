@@ -201,8 +201,8 @@ class FrameScene:
 @dataclass(frozen=True, eq=False)
 class PropellerScene:
     """A propeller as a disc, body axes at zero joint angles: the centre of the disc, the unit
-    thrust direction, the diameter and the frame that moves it. `signal` is the name of its shaft
-    speed signal, as `shaft_port.speed`. After a motion the centre moves to
+    thrust direction, the diameter and the frame that moves it. `signal` is the name of its speed
+    signal, as `prop_port.speed`. After a motion the centre moves to
     `rotation @ centre_m + position` and the axis to `rotation @ axis`, with the pose of the
     frame."""
 

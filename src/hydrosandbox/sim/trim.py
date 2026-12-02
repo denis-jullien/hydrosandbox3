@@ -9,9 +9,9 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
   19.36, "The trim"). Roll, sway and the turn rate are 0. The other rows have a value in the
   result only.
 - The unknowns are `flight.pitch`, `flight.surge`, each command of an angle that is not tied (in the
-  order of `craft.controls()`) and, with the row `force_x`, each command of a shaft that drives
-  a propeller with an `OpenWater` record and is not tied (the shaft unknowns). Another shaft
-  command is not an unknown: no row depends on it. `flight.speed` can be pinned in place of the
+  order of `craft.controls()`) and, with the row `force_x`, each command of a speed that drives
+  a propeller with an `OpenWater` record and is not tied (the shaft unknowns). Another command
+  of a speed is not an unknown: no row depends on it. `flight.speed` can be pinned in place of the
   surge. A pin on `flight.height` or on a command of a speed that is not an unknown is taken; its
   role is "no effect".
 - A tie `{a: b}` gives the command `a` the value of the command `b`: a command of an angle to a
@@ -458,7 +458,7 @@ class TrimProblem:
 
     @property
     def shaft_unknowns(self) -> tuple[Control, ...]:
-        """The commands of the shafts that drive a propeller with an `OpenWater` record, in the
+        """The commands of speeds that drive a propeller with an `OpenWater` record, in the
         order of the craft. They are unknowns of the row `force_x` (design 19.36)."""
         return tuple(entry.command for entry in self._driven)
 
@@ -576,9 +576,9 @@ class TrimProblem:
         }
         self._context.check_angles(angles)
         speeds = {
-            thing.speed: float(values.get(self._ties.get(shaft.command, shaft.command), 0.0))
-            for shaft in self._speed_entries
-            for thing in _spun(shaft)
+            thing.speed: float(values.get(self._ties.get(entry.command, entry.command), 0.0))
+            for entry in self._speed_entries
+            for thing in _spun(entry)
         }
         return nu, angles, speeds
 
@@ -620,20 +620,20 @@ class TrimProblem:
 
     def _shaft_start(self, values: Mapping[Handle, float], command: Control) -> float:
         """The start of the free shaft unknown `command` with no guess, at the start `values`: the
-        shaft speed `n = (1 - w) U / (J D)` at which the advance ratio of the first propeller of
-        the shaft is the middle `J` of the range of its record, with the speed `U` of the start
-        point, clipped to the limits of the shaft. At a shaft speed of 0 there is no thrust and
-        the difference has no slope, so the start is never 0: with `U` = 0 (the trim refuses a
-        speed or a surge of 0; a guard only) or a clipped value of 0 or less, the start is the
-        upper limit of the shaft. Ruling F6 of the plan `2026-11-27-force-balance` (a call of
-        Task 8, no source; a start, not a physics term)."""
+        propeller speed `n = (1 - w) U / (J D)` at which the advance ratio of the first propeller
+        of the command is the middle `J` of the range of its record, with the speed `U` of the
+        start point, clipped to the common range of the travels of the command. At a propeller
+        speed of 0 there is no thrust and the difference has no slope, so the start is never 0:
+        with `U` = 0 (the trim refuses a speed or a surge of 0; a guard only) or a clipped value
+        of 0 or less, the start is the upper limit of that range. Ruling F6 of the plan
+        `2026-11-27-force-balance` (a call of Task 8, no source; a start, not a physics term)."""
         nu, _, _ = self.point(values)
-        shaft = next(s for s in self._driven if s.command == command)
-        driven = {thing.speed for thing in _spun(shaft)}
+        entry = next(s for s in self._driven if s.command == command)
+        driven = {thing.speed for thing in _spun(entry)}
         prop = next(p for p in self._propellers if p.speed in driven)
         record = prop.open_water
         assert record is not None
-        low, high = _common(shaft.travels)
+        low, high = _common(entry.travels)
         middle = 0.5 * (record.j_range[0] + record.j_range[1])
         speed = float(np.linalg.norm(nu[:3]))
         start = (1.0 - record.wake_fraction) * speed / (middle * prop.diameter_m)
@@ -768,11 +768,11 @@ class TrimProblem:
                         f"{_limit_subject(entry, thing.name)} is {angles[thing.angle]:g} rad, "
                         f"outside its limits ({low:g}, {high:g}) rad; the trim does not clip it"
                     )
-        for shaft in self._driven:
-            for thing, (low, high) in zip(_spun(shaft), shaft.travels, strict=True):
+        for entry in self._driven:
+            for thing, (low, high) in zip(_spun(entry), entry.travels, strict=True):
                 if not low <= speeds[thing.speed] <= high:
                     health.append(
-                        f"{_limit_subject(shaft, thing.name)} is {speeds[thing.speed]:g} rev/s, "
+                        f"{_limit_subject(entry, thing.name)} is {speeds[thing.speed]:g} rev/s, "
                         f"outside its limits ({low:g}, {high:g}) rev/s; the trim does not clip it"
                     )
         for row, value, tol in zip(ROW_ORDER, rows_now, self._tolerance, strict=True):
@@ -1349,11 +1349,14 @@ class Trim:
         key = name if isinstance(name, str) else repr(part)
         if not isinstance(part, str) and key in known:
             try:
-                craft.own(part)
+                own = craft.own(part)
             except UnknownKeys:
                 pass  # the refusal below names the parts with a buoyancy
             else:
-                return self._buoyancy_of[key]
+                # A thing can have the name of a part (a flap `elevator` on the foil
+                # `elevator`): `own` gives that thing, which is not the part.
+                if own is craft.part(key):
+                    return self._buoyancy_of[key]
         hint = nearest(key, known)
         if isinstance(part, str):
             reason = f"give the part object, not the text {key!r}"

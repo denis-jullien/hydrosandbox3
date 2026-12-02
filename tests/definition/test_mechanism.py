@@ -383,6 +383,33 @@ def test_an_actuator_on_another_thing_with_the_name_of_a_thing_of_the_craft_is_r
         hs.Craft("c", [foil], body=BODY_PART, actuators=[hs.FirstOrder("x", copy, 0.05)])
 
 
+def test_an_actuator_on_another_thing_and_a_missing_drive_come_in_one_error():
+    # Leftover of the review of Task 5 (craft.py): the two faults, not the first only.
+    flap_a, _ = _flaps()
+    foil = hs.Foil("foil", sections=SEC, flaps=(flap_a,))
+    copy = hs.Flap("flap_a", 0.75, limits_rad=(-0.1, 0.1), eta=(0.0, 0.5))
+    far = hs.Joint("tilt", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
+    with pytest.raises(hs.InvalidDefinition) as caught:
+        hs.Craft("c", [foil], body=BODY_PART, actuators=[
+            hs.FirstOrder("x", copy, 0.05), hs.FirstOrder("y", far, 0.05)])
+    text = str(caught.value)
+    assert "the actuator 'x' drives flap_a" in text
+    assert "another thing with this name is in the craft" in text
+    assert "an actuator drives tilt, which is in no part of the craft" in text
+    assert caught.value.data["things"] == ["flap_a"] and caught.value.data["unknown"] == ["tilt"]
+
+
+def test_a_joint_named_body_on_the_chains_of_two_parts_gives_one_line():
+    # Leftover of the review of Task 5 (craft.py): one line, not one line for each part.
+    joint = hs.Joint("body", (-0.8, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
+    with pytest.raises(hs.DuplicateName) as caught:
+        hs.Craft("c", [_strut("rudder", -0.8, 0.0, on=joint), _strut("fin", -0.8, 0.3, on=joint)],
+                 body=BODY_PART)
+    assert caught.value.data["clashes"] == [(
+        f"the joint 'body' has the name of the body; give it another name (declared at "
+        f"{joint.declared_at}, on the chain of the part 'rudder')")]
+
+
 def test_all_missing_drives_come_in_one_error_with_the_nearest_names_and_the_site():
     flap_a, _ = _flaps()
     foil = hs.Foil("foil", sections=SEC, flaps=(flap_a,))

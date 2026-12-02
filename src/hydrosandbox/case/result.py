@@ -30,6 +30,15 @@ def _read_only(values: ArrayLike, dtype: type) -> NDArray[Any]:
     return array
 
 
+def _restore(item: Any, state: dict[str, Any]) -> None:
+    """Set the fields of a frozen record from the state of `pickle` or `copy`, then make its
+    arrays read-only and its mappings read-only again (`__post_init__`): a copy of an array is
+    writable."""
+    for name, value in state.items():
+        object.__setattr__(item, name, value)
+    item.__post_init__()
+
+
 @dataclass(frozen=True, eq=False)
 class Fields:
     """The lattice and the wake of the last step, body axes. R rings, W wake rings.
@@ -56,6 +65,9 @@ class Fields:
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
         object.__setattr__(self, "ring_part", _read_only(self.ring_part, np.int64))
 
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        _restore(self, state)
+
 
 @dataclass(frozen=True, eq=False)
 class PartLoads:
@@ -78,6 +90,9 @@ class PartLoads:
         for name in ("wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n"):
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
 
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        _restore(self, state)
+
 
 @dataclass(frozen=True, eq=False)
 class PodLoads:
@@ -91,12 +106,15 @@ class PodLoads:
     def __post_init__(self) -> None:
         object.__setattr__(self, "wrench_body", _read_only(self.wrench_body, np.float64))
 
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        _restore(self, state)
+
 
 class PropellerLoad(NamedTuple):
     """The load of one propeller (`sim.propulsion.propeller_loads`, design 19.36).
     `advance_ratio` is the `J` that the curve used (clipped to the range), or `nan` for a stopped
-    shaft. `wrench_body` (6,) is the force and the moment about the body origin; it is zero for a
-    stopped or a reversed shaft."""
+    propeller. `wrench_body` (6,) is the force and the moment about the body origin; it is zero
+    for a stopped or a reversed propeller."""
 
     propeller: str
     thrust_n: float
@@ -280,8 +298,12 @@ class Result:
       of the result.
     - `_cg_resolve`: the function that makes `_cg_m` (a simulator gives it), or None. `cg_m`
       calls it at the first read only, keeps the value in `_cg_m` and then sets it to None. So a
-      case pays for the centre of gravity only when a caller reads it. A store of the fields of
-      a result reads `cg_m` first and keeps `_cg_m` with no resolver.
+      case pays for the centre of gravity only when a caller reads it.
+
+    `pickle` and `copy` take a result. The state has `cg_m` (made then if it was not read) and no
+    resolver, and it does not have `_craft`: the craft is for lookups only. So `loads.of` and
+    `wrench` of a loaded or copied result take a part of the craft (`craft.part(name)`) or an
+    equal part, not the object as a craft file in other axes writes it (`Craft.own`).
     """
 
     time_s: NDArray[np.float64] | None
@@ -309,6 +331,21 @@ class Result:
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
         if self._cg_m is not None:
             object.__setattr__(self, "_cg_m", _read_only(self._cg_m, np.float64))
+
+    def __getstate__(self) -> dict[str, Any]:
+        # `pickle` and `copy` cannot copy a read-only mapping or the resolver of a simulator: the
+        # state holds plain dicts, the centre of gravity and no craft (class docstring).
+        state = dict(self.__dict__)
+        if self._cg_resolve is not None:
+            state["_cg_m"] = self.cg_m
+        state["_cg_resolve"] = None
+        state["_craft"] = None
+        for name in ("_part_loads", "_pod_loads", "made_by"):
+            state[name] = dict(state[name])
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        _restore(self, state)
 
     @property
     def loads(self) -> LoadsView:

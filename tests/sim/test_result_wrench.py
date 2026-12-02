@@ -169,3 +169,28 @@ def test_the_made_by_of_the_mesh_and_of_a_result_hold_the_code_id():
     out = sim.captive({hs.flight.surge: 6.0})
     assert out.made_by["code"] == hs.code_id() and "version" not in out.made_by
     assert sim.mesh.made_by["code"] == hs.code_id()
+
+
+def test_a_result_goes_through_pickle_and_deepcopy():
+    # Leftover O1 of the re-review of Tasks 2 and 3: a result pickles and copies. The state has
+    # the centre of gravity (made then, as `cg_m` would make it), no resolver and no craft.
+    import copy
+
+    sim, vessel, rake = _sim()
+    for make in (pickle.loads, copy.deepcopy):
+        out = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {rake.angle: RAKE_RAD}))
+        assert out._cg_resolve is not None  # the centre of gravity is not read before the copy
+        state = pickle.dumps(out) if make is pickle.loads else out
+        back = make(state)
+        assert back._cg_resolve is None and back._craft is None
+        assert _bits(back.cg_m) == _bits(out.cg_m)
+        assert _bits(back.total_wrench_body) == _bits(out.total_wrench_body)
+        assert dict(back.made_by) == dict(out.made_by) and back.health == out.health
+        front = vessel.part("front_foil", hs.Foil)
+        assert _bits(back.loads.of(front).wrench_body) == _bits(out.loads.of(front).wrench_body)
+        assert _bits(back.fields.gamma) == _bits(out.fields.gamma)
+        for array in (back.total_wrench_body, back.cg_m, back.loads.of(front).wrench_body,
+                      back.loads.of(front).strip_force_n, back.fields.corners):
+            assert not array.flags.writeable
+        with pytest.raises(TypeError):
+            back.made_by["code"] = "x"  # type: ignore[index]

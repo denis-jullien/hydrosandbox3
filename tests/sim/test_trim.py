@@ -368,6 +368,24 @@ def test_a_row_and_a_part_are_read_by_handle(boat: TrimSetup, boat_solved: Solve
         assert not hasattr(result, name)
 
 
+def test_buoyancy_of_refuses_a_thing_with_the_name_of_a_part(monkeypatch) -> None:
+    """A craft has a foil `elevator` with a flap `elevator`: the flap is not the foil, so it
+    has no buoyancy. No solve: the lookup of `Trim.buoyancy_of` on a stand-in trim of this craft
+    (re-review of the fix round of Task 8)."""
+    af = hs.Airfoil.naca4("0012")
+    flap = hs.Flap("elevator", 0.75, limits_rad=(-0.2, 0.2))
+    foil = hs.Foil("elevator", sections=(hs.Section((-0.8, -0.3, 0.6), 0.08, af),
+                                         hs.Section((-0.8, 0.3, 0.6), 0.08, af)), flaps=(flap,))
+    craft = hs.Craft("c", [foil], body=hs.Body(70.0, (0.0, 0.0, 0.0), gyradius_m=(0.5, 0.8, 0.8)))
+    monkeypatch.setattr(trim_module, "context_of", lambda problem: problem)
+    stand_in = type("StandIn", (), {"_problem": type("Context", (), {"craft": craft})(),
+                                    "_buoyancy_of": {"elevator": 12.5}})()
+    assert hs.Trim.buoyancy_of(stand_in, craft.part("elevator")) == 12.5  # pyright: ignore[reportArgumentType]
+    assert hs.Trim.buoyancy_of(stand_in, foil) == 12.5  # pyright: ignore[reportArgumentType]
+    with pytest.raises(hs.UnknownKeys, match="not the part 'elevator' of the craft"):
+        hs.Trim.buoyancy_of(stand_in, craft.thing("elevator", hs.Flap))  # pyright: ignore[reportArgumentType]
+
+
 def test_the_arrays_of_a_trim_are_read_only_copies(boat_solved: Solved) -> None:
     """A write on the result raises, and the tolerance of the problem does not change (I3)."""
     result, problem = boat_solved.trim, boat_solved.problem

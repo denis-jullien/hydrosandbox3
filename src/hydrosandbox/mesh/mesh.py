@@ -101,6 +101,10 @@ class Mesh:
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
         object.__setattr__(self, "lofts", MappingProxyType(dict(self.lofts)))
         object.__setattr__(self, "_parts", MappingProxyType(dict(self._parts)))
+        # The shape id of each held part (`part_shape_id`), kept at its first use by `_name_of`.
+        # Not a field: not in `made_by` or a document. 9 parts of the MiniPOC take about 47 ms,
+        # so the mesh does not make them before a part needs them.
+        object.__setattr__(self, "_held_shape_ids", {})
 
     @property
     def made_by(self) -> dict[str, str]:
@@ -129,7 +133,10 @@ class Mesh:
         # the function, as the gate `source_position` does.
         from hydrosandbox.project.document import part_shape_id
 
-        if part_shape_id(held) == part_shape_id(part):
+        kept: dict[str, str] = self._held_shape_ids  # pyright: ignore[reportAttributeAccessIssue]
+        if name not in kept:
+            kept[name] = part_shape_id(held)
+        if kept[name] == part_shape_id(part):
             return name
         raise UnknownKeys(
             f"mesh: {call}: the given part {name!r} is not the part {name!r} that the mesh was "
@@ -268,19 +275,21 @@ def mesh_unchecked(
 
 def lattices(craft: Craft, solve: Solve) -> dict[str, LatticeMesh]:
     """The lattice of each lifting part of `craft` with the counts of `solve` (`Solve.part`),
-    by part name, in field order: the lattices of `mesh` and `mesh_unchecked`. Each lattice gets
-    the junction places on its part (`hydrosandbox.mesh.junctions`), hard points of its strip
-    layout (design 19.13, item 1), and the joined ends of its part, with no free tip width
-    (design 19.17, rule A). The nodes of each joined end are on the lattice of the other part
-    (design 19.23, rule F; `snap_joined_ends`). It gives no `JunctionWarning`: `mesh` does."""
+    by part name, in the order of the parts of the craft (`craft.lifting_parts()`): the lattices
+    of `mesh` and `mesh_unchecked`. Each lattice gets the junction places on its part
+    (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1),
+    and the joined ends of its part, with no free tip width (design 19.17, rule A). The nodes
+    of each joined end are on the lattice of the other part (design 19.23, rule F;
+    `snap_joined_ends`). It gives no `JunctionWarning`: `mesh` does."""
     lifting = craft.lifting_parts()
     junctions = declared_junctions(lifting)
     return _snapped(lifting, _part_meshes(craft, solve), junctions)[0]
 
 
 def _part_meshes(craft: Craft, solve: Solve) -> dict[str, PartMesh]:
-    """The counts of each lifting part of `craft` (`Solve.part`), by part name, in field order.
-    A name of `solve.parts` that is not a lifting part raises `UnknownKeys`."""
+    """The counts of each lifting part of `craft` (`Solve.part`), by part name, in the order
+    of the parts of the craft (`craft.lifting_parts()`). A name of `solve.parts` that is not a
+    lifting part raises `UnknownKeys`."""
     check_parts(solve, craft)
     return {part.name: solve.part(craft, part.name) for part in craft.lifting_parts()}
 

@@ -698,7 +698,8 @@ def walk(
                 chain.append(node)
                 node = node.parent
             for node in reversed(chain):
-                if node.name == BODY_NAME:
+                # One line for a frame named body, also when it is on the chains of several parts.
+                if node.name == BODY_NAME and BODY_NAME not in named:
                     clashes.append(
                         f"the {type(node).__name__.lower()} {BODY_NAME!r} has the name of the "
                         f"body; give it another name (declared at {node.declared_at}, on the "
@@ -735,7 +736,9 @@ def _actuators(
     owner: str, actuators: object, things: dict[str, Thing], site: str
 ) -> tuple[FirstOrder, ...]:
     """The actuators. Each thing that one drives must be a thing of the walk of the parts, and
-    no thing has two actuators."""
+    no thing has two actuators. All the faults come in one error: `InvalidDefinition` when a
+    driven thing is not the thing of the craft with its name or has two actuators (with the
+    missing things in the same text), else `UnknownKeys` for the missing things."""
     if not isinstance(actuators, list | tuple):
         raise refused(
             owner,
@@ -756,6 +759,8 @@ def _actuators(
     acts = cast(tuple[FirstOrder, ...], tuple(items))
     known = tuple(things)
     missing: list[str] = []
+    faults: list[str] = []
+    bad: list[str] = []
     owners: dict[str, FirstOrder] = {}
     for actuator in acts:
         for thing in actuator.drives:
@@ -764,34 +769,41 @@ def _actuators(
                 missing.append(thing.name)
                 continue
             if known_thing != thing:
-                raise refused(
-                    owner,
+                faults.append(
                     f"the actuator {actuator.name!r} drives {thing.name} (declared at "
                     f"{thing.declared_at}), but another thing with this name is in the craft "
-                    f"(declared at {known_thing.declared_at}); give the thing of the craft",
-                    site,
-                    field="actuators",
-                    thing=thing.name,
+                    f"(declared at {known_thing.declared_at}); give the thing of the craft"
                 )
+                bad.append(thing.name)
+                continue
             first = owners.setdefault(thing.name, actuator)
             if first is not actuator:
-                raise refused(
-                    owner,
+                faults.append(
                     f"the actuators {first.name!r} and {actuator.name!r} both drive "
-                    f"{thing.name}; give one actuator to a thing",
-                    site,
-                    field="actuators",
-                    thing=thing.name,
+                    f"{thing.name}; give one actuator to a thing"
                 )
-    if missing:
-        near = [nearest(name, known) for name in missing]
-        lines = ", ".join(
-            f"{name}{f' (did you mean {hint}?)' if hint is not None else ''}"
-            for name, hint in zip(missing, near, strict=True)
+                bad.append(thing.name)
+    near = [nearest(name, known) for name in missing]
+    lines = ", ".join(
+        f"{name}{f' (did you mean {hint}?)' if hint is not None else ''}"
+        for name, hint in zip(missing, near, strict=True)
+    )
+    not_found = (
+        f"an actuator drives {lines}, which is in no part of the craft and on no on= chain"
+    )
+    if faults:
+        raise refused(
+            owner,
+            "; ".join([*faults, *([not_found] if missing else [])]),
+            site,
+            field="actuators",
+            thing=bad[0],
+            things=bad,
+            unknown=missing,
         )
+    if missing:
         raise UnknownKeys(
-            f"{owner}: an actuator drives {lines}, which is in no part of the craft and on no "
-            f"on= chain, declared at {site}",
+            f"{owner}: {not_found}, declared at {site}",
             data={"owner": owner, "unknown": missing, "nearest": near, "known": list(known),
                   "site": site},
         )

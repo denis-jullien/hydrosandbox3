@@ -17,7 +17,8 @@ trim.
   `measure_inertia` gives at the settled state of the trim.
 - `D` is the derivative of `rotating_axes_term(M nu, nu)` over `nu` at the trim, by central
   differences of step 1e-6. The term is quadratic in `nu`: the difference is exact to rounding.
-- With an `OpenWater` record the thrust is in `J` (the velocity columns and the shaft columns).
+- With an `OpenWater` record the thrust is in `J` (the velocity columns and the columns of the
+  propeller speeds).
   With no record the wrench from outside (the stand-in thrust) is constant: it has no column and
   no term.
 
