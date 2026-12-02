@@ -51,8 +51,16 @@ ORIGIN.flags.writeable = False
 @dataclass(frozen=True, eq=False, init=False)
 class Wrench:
     """A force `force_n` and a moment `moment_nm` about the point `about_m`, in the axes `axes`
-    (module docstring). The arrays are read-only float64 views; the arrays of the caller stay
-    writeable."""
+    (module docstring). The arrays are read-only float64 copies: a later change of an array of
+    the caller does not change the wrench. `about_m` must broadcast to the shape of the force.
+
+    - `about(point_m)`: the same wrench about another point.
+    - `in_axes(axes)`: the same wrench in other axes.
+    - `of_force(force_n, at_m, *, about_m=None, axes=BODY)` (class method, public): the wrench
+      of a force at a point.
+    - `as_array()` (public): the force and the moment in one array (6,) or (..., 6).
+    - `a + b`: the sum of two wrenches in one set of axes about one point.
+    """
 
     force_n: NDArray[np.float64]
     moment_nm: NDArray[np.float64]
@@ -66,11 +74,12 @@ class Wrench:
         force = _read_only(force_n)
         moment = _read_only(moment_nm)
         about = _read_only(about_m)
-        if force.shape != moment.shape or force.shape[-1:] != (3,) or about.shape[-1:] != (3,):
+        if (force.shape != moment.shape or force.shape[-1:] != (3,) or about.shape[-1:] != (3,)
+                or not _broadcasts_to(about.shape, force.shape)):
             raise InvalidDefinition(
                 f"wrench: the shape of force_n {force.shape}, moment_nm {moment.shape} and "
                 f"about_m {about.shape} must be (..., 3), with one shape for the force and the "
-                f"moment; made at {caller_site()}",
+                f"moment and an about_m that broadcasts to it; made at {caller_site()}",
                 data={"force_n": list(force.shape), "moment_nm": list(moment.shape),
                       "about_m": list(about.shape)},
             )
@@ -78,7 +87,7 @@ class Wrench:
         object.__setattr__(self, "moment_nm", moment)
         object.__setattr__(self, "about_m", about)
         words = tuple(axes)
-        _turn(words)  # the error of axes that are not a rotation
+        _rotation(words, "made")  # the error of axes that are not a rotation
         object.__setattr__(self, "axes", words)
 
     @classmethod
@@ -109,7 +118,7 @@ class Wrench:
         target = tuple(axes)
         if target == self.axes:
             return self
-        turn = _turn(target)  # the error of axes that are not a rotation first
+        turn = _rotation(target, "turned")  # the error of axes that are not a rotation first
         source = _turn(self.axes)
         arrays = [self.force_n, self.moment_nm, self.about_m]
         if self.axes != BODY:
@@ -133,7 +142,7 @@ class Wrench:
                 f"{self.axes}; turn one with in_axes first; added at {caller_site()}",
                 data={"axes": [list(self.axes), list(other.axes)]},
             )
-        if not np.array_equal(other.about_m, self.about_m):
+        if not _same_point(self.about_m, other.about_m):
             raise InvalidDefinition(
                 f"wrench: cannot add a wrench about {other.about_m.tolist()} to a wrench about "
                 f"{self.about_m.tolist()}; move one with about first; added at {caller_site()}",
@@ -146,10 +155,42 @@ class Wrench:
 
 
 def _read_only(values: ArrayLike) -> NDArray[np.float64]:
-    """A read-only float64 view of `values`: the array of the caller stays writeable."""
-    view = np.asarray(values, dtype=np.float64).view()
-    view.flags.writeable = False
-    return view
+    """A read-only float64 copy of `values` (the values and the bits stay, also -0.0). The
+    array of the caller stays writeable, and a later change of it does not change the copy."""
+    array = np.array(values, dtype=np.float64)
+    array.setflags(write=False)
+    return array
+
+
+def _broadcasts_to(shape: tuple[int, ...], target: tuple[int, ...]) -> bool:
+    """True if an array of `shape` broadcasts to `target` with no change of `target`."""
+    try:
+        return np.broadcast_shapes(shape, target) == target
+    except ValueError:
+        return False
+
+
+def _same_point(a: NDArray[np.float64], b: NDArray[np.float64]) -> bool:
+    """True if the points `a` and `b` are equal after a broadcast (a (3,) point and a (K, 3)
+    batch with the same row in each row are the same point). Shapes that do not broadcast are
+    not the same point."""
+    try:
+        shape = np.broadcast_shapes(a.shape, b.shape)
+    except ValueError:
+        return False
+    return bool(np.array_equal(np.broadcast_to(a, shape), np.broadcast_to(b, shape)))
+
+
+def _rotation(axes: tuple[str, ...], verb: str) -> tuple[tuple[int, bool], ...]:
+    """`_turn(axes)`. A refusal names the site of the call (`caller_site`): `_turn` is cached and
+    cannot name it."""
+    try:
+        return _turn(axes)
+    except InvalidDefinition as error:
+        site = caller_site()
+        raise InvalidDefinition(
+            f"{error.message}; {verb} at {site}", data={**error.data, "site": site}
+        ) from None
 
 
 @functools.cache

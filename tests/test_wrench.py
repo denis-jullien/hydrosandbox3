@@ -142,6 +142,26 @@ def test_two_wrenches_add_only_in_one_set_of_axes_and_about_one_point():
         _ = one + two.about((1.0, 0.0, 0.0))
 
 
+def test_two_batch_wrenches_about_one_point_in_two_shapes_add():
+    # Review M3 of Task 2: about_m (3,) and (K, 3) with the same row in each row is one point.
+    point = np.array([0.5, -1.0, 2.0])
+    force, moment = RNG.normal(size=(2, 4, 3))
+    one = hs.Wrench(force, moment, point, BODY)
+    two = hs.Wrench(force, moment, np.tile(point, (4, 1)), BODY)
+    total = one + two
+    assert _bits(total.force_n) == _bits(force + force)
+    assert _bits(total.moment_nm) == _bits(moment + moment)
+    assert _bits(np.broadcast_to(total.about_m, (4, 3))) == _bits(np.tile(point, (4, 1)))
+    assert _bits((two + one).force_n) == _bits(force + force)
+    moved = np.tile(point, (4, 1))
+    moved[2, 0] = 0.0
+    with pytest.raises(hs.InvalidDefinition, match="about"):
+        _ = one + hs.Wrench(force, moment, moved, BODY)
+    five = RNG.normal(size=(5, 3))
+    with pytest.raises(hs.InvalidDefinition, match="about"):
+        _ = two + hs.Wrench(five, five, np.tile(point, (5, 1)), BODY)
+
+
 def test_a_wrench_is_frozen_and_its_arrays_are_read_only():
     force = np.array([1.0, 2.0, 3.0])
     wrench = hs.Wrench(force, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), BODY)
@@ -150,7 +170,24 @@ def test_a_wrench_is_frozen_and_its_arrays_are_read_only():
     with pytest.raises(ValueError):
         wrench.force_n[0] = 2.0
     force[0] = 7.0  # the array of the caller stays writeable
+    assert wrench.force_n[0] == 1.0  # and the wrench holds a copy (review M2 of Task 2)
+    point = np.array([1.0, 0.0, 0.0])
+    moved = wrench.about(point)
+    point[0] = 5.0
+    assert _bits(moved.about_m) == _bits([1.0, 0.0, 0.0])
     assert hs.Wrench((1.0, 2.0, 3.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)).axes == BODY
+
+
+def test_the_copy_keeps_each_bit_and_casts_to_float64():
+    # Review M2 of Task 2: the copy changes no value and no bit (-0.0, inf, nan stay).
+    force = np.array([-0.0, np.inf, np.nan])
+    moment = np.array([[-0.0, 1e-308, -3.5]], dtype=np.float32)
+    wrench = hs.Wrench(force, force, (0, 0, 0), BODY)
+    assert _bits(wrench.force_n) == force.tobytes() and wrench.force_n is not force
+    assert wrench.force_n.dtype == np.float64 and wrench.about_m.dtype == np.float64
+    batch = hs.Wrench(moment, moment, (0.0, 0.0, 0.0), BODY)
+    assert _bits(batch.moment_nm) == moment.astype(np.float64).tobytes()
+    assert np.signbit(batch.moment_nm[0, 0])
 
 
 @pytest.mark.parametrize(("axes", "reason"), [
@@ -160,8 +197,19 @@ def test_a_wrench_is_frozen_and_its_arrays_are_read_only():
     (("+x", "+y"), "three"),
 ])
 def test_axes_that_are_not_a_signed_rotation_are_refused(axes, reason):
-    with pytest.raises(hs.InvalidDefinition, match=reason):
-        hs.Wrench((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), axes)
+    # Each refusal names the site of the call (review M9 of Task 2), also a second time (the
+    # check is cached).
+    for _ in range(2):
+        with pytest.raises(hs.InvalidDefinition, match=reason) as made:
+            hs.Wrench((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), axes)
+        assert f"made at {__file__}:" in str(made.value)
+        assert str(made.value.data["site"]).startswith(f"{__file__}:")
+        with pytest.raises(hs.InvalidDefinition, match=reason) as turned:
+            hs.Wrench((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)).in_axes(axes)
+        assert f"turned at {__file__}:" in str(turned.value)
+        with pytest.raises(hs.InvalidDefinition, match=reason) as of_force:
+            hs.Wrench.of_force((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), axes=axes)
+        assert f"made at {__file__}:" in str(of_force.value)
 
 
 def test_arrays_of_the_wrong_shape_are_refused():
@@ -171,3 +219,8 @@ def test_arrays_of_the_wrong_shape_are_refused():
         hs.Wrench((1.0, 0.0), (0.0, 0.0), (0.0, 0.0, 0.0), BODY)
     with pytest.raises(hs.InvalidDefinition, match="shape"):
         hs.Wrench((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), BODY)
+    # Review M3 of Task 2: an about_m that does not broadcast to the force.
+    with pytest.raises(hs.InvalidDefinition, match="broadcasts"):
+        hs.Wrench(np.zeros((4, 3)), np.zeros((4, 3)), np.zeros((5, 3)), BODY)
+    with pytest.raises(hs.InvalidDefinition, match="broadcasts"):
+        hs.Wrench((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), np.zeros((2, 3)), BODY)
