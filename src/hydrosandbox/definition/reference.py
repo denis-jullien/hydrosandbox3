@@ -61,7 +61,7 @@ def reference_boat() -> Craft:
     # 4412 root (chord 0.14 m) rises 5.6 mm above its chord line, to z = 0.4444. A strut that is
     # defined through the mean surface of the foil puts its collocation points on the rings of
     # the foil. The mesh moves the nodes of the foot down onto the lattice of the foil, on its
-    # node line at y = 0 (design 19.23, rule F; 4.34 mm at most with the default plan), so in the
+    # node line at y = 0 (design 19.23, rule F; 4.34 mm at most with the default solve), so in the
     # lattice the foot is on the foil. The rudder ends at z = 0.45: the elevator is a symmetric
     # section. The foot of each strut is its last end, declared on its foil (design 6.3).
     front_strut = Strut(

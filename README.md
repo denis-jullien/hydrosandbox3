@@ -100,7 +100,8 @@ declarations, the joint or mount of each foil, strut and pod, in body axes), `me
 joints, the mounts, the travel of each flap and of each propeller speed, which command drives which
 thing), `mass` (the body and the point masses), `propulsion` (the propellers and their open-water
 records), `sensors` (the radars), `actuation` (the time constant and the limits of each actuator)
-and `whole` (the whole craft with the axes of its file: `craft.id`, the id of a saved project). The
+and `whole` (the whole craft with the axes of its file: `craft.id`, the craft id that the id of a
+saved project holds; `Project.id` is made from `craft.id` and the three ids of the solve). The
 craft makes the whole id and the ids of the layers each at its first ask, and keeps them: `craft.id`
 alone does not make the ids of the layers. A mesh records the shape id (`mesh.shape_id`), the mesh
 id of its solve and the code id (`mesh.made_by`): it is good for each craft with that shape.
@@ -1795,8 +1796,8 @@ A project is a folder with `craft.json` and `solve.json`, and `import_report.jso
 importer made the craft. A project made from a STEP file also has `cad_binding.json`: which
 solid makes which part. Add `--json` to a command to get one JSON document. The exit code is 0
 on success, 1 when a gate fails, and 2 on another error (a definition error, a usage error, or a
-file or folder that cannot be read or written). `hs studio` takes no `--json`; its exit code is
-that of its server, or 128 + the number of a signal that stopped it (SIGTERM, SIGHUP).
+file or folder that cannot be read or written). `hs studio` does not work on this branch (see
+"The studio").
 
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
 - `hs describe <folder>`: print the parts, the frames, the controls, the signals, the solve

@@ -397,6 +397,7 @@ def test_an_actuator_on_another_thing_and_a_missing_drive_come_in_one_error():
     assert "another thing with this name is in the craft" in text
     assert "an actuator drives tilt, which is in no part of the craft" in text
     assert caught.value.data["things"] == ["flap_a"] and caught.value.data["unknown"] == ["tilt"]
+    assert caught.value.data["nearest"] == [None]
 
 
 def test_a_joint_named_body_on_the_chains_of_two_parts_gives_one_line():

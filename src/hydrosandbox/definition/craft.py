@@ -152,8 +152,9 @@ class CraftIds(NamedTuple):
     - `propulsion`: the propellers and their open-water records.
     - `sensors`: the height radars.
     - `actuation`: the law of each actuator (its time constant and its limits).
-    - `whole`: the whole craft document (`Craft.id`; the id of the saved project), with the
-      axes of the craft file.
+    - `whole`: the whole craft document (`Craft.id`; the craft id that the id of a saved project
+      holds: `Project.id` is made from `craft.id` and the three ids of the solve), with the axes
+      of the craft file.
 
     Each layer is made from the parts and the body in body axes (as the craft holds them).
 
@@ -297,8 +298,9 @@ class Craft:
     @property
     def id(self) -> str:
         """The identity of the craft document: 16 hex digits (`hydrosandbox.project.document`).
-        It is `ids.whole`, the id of the saved project (ruling T17). The craft makes it at the
-        first ask and keeps it; it does not make the ids of the layers (`ids`)."""
+        It is `ids.whole`, the craft id that the id of a saved project holds (ruling T17;
+        `Project.id` is made from `craft.id` and the three ids of the solve). The craft makes it
+        at the first ask and keeps it; it does not make the ids of the layers (`ids`)."""
         if self._id is None:
             # Imported here: the document module imports this module.
             from hydrosandbox.project.document import identity, to_document
@@ -800,6 +802,7 @@ def _actuators(
             thing=bad[0],
             things=bad,
             unknown=missing,
+            nearest=near,
         )
     if missing:
         raise UnknownKeys(
