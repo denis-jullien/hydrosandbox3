@@ -1,4 +1,5 @@
-"""Documents: each definition object as plain data, and back; identity and compare.
+"""Documents: each definition object as plain data, and back; identity and compare; the
+documents of the layers of a craft (`layer_documents`, `craft_ids`; design 6.6).
 
 A document is a dictionary of plain values: `str`, `int`, `float`, `bool`, `None`, lists and
 dictionaries. `json.dumps` writes it with no custom encoder. Each record has the key `"type"`,
@@ -71,7 +72,7 @@ from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.craft import Craft, walk
+from hydrosandbox.definition.craft import Craft, CraftIds, walk
 from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
@@ -727,6 +728,195 @@ def identity(doc: Mapping[str, Any]) -> str:
     """
     body = {key: value for key, value in doc.items() if key != "format"}
     return hashlib.sha256(_canonical(body).encode()).hexdigest()[:16]
+
+
+# The layers of a craft (design 6.6)
+
+LAYERS: tuple[str, ...] = ("shape", "mechanism", "mass", "propulsion", "sensors", "actuation")
+"""The layers of a craft, in the order of the fields of `CraftIds` (the whole craft is apart)."""
+
+_SHAPE, _MECHANISM, _MASS, _PROPULSION, _SENSORS, _ACTUATION = LAYERS
+
+_CRAFT_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "name": (),  # a text for a person: no layer reads it (the whole id has it)
+    "axes": (_SHAPE,),
+    "body": (_MASS,),
+})
+"""The layers of each field of a craft document but `parts` and `actuators` (each part and
+each actuator goes in its layers by `_PART_LAYERS` and `_ACTUATOR_LAYERS`). Read-only."""
+
+_PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
+    "Foil": MappingProxyType({
+        "name": (_SHAPE, _MECHANISM),
+        "sections": (_SHAPE,),
+        "flaps": (_SHAPE, _MECHANISM),  # each field of a flap by `_FLAP_LAYERS`
+        "on": (_SHAPE, _MECHANISM),
+        "ends_on": (_SHAPE,),
+    }),
+    "Strut": MappingProxyType({
+        "name": (_SHAPE, _MECHANISM),
+        "sections": (_SHAPE,),
+        "on": (_SHAPE, _MECHANISM),
+        "ends_on": (_SHAPE,),
+    }),
+    "Pod": MappingProxyType({
+        "name": (_SHAPE, _MECHANISM),
+        "nose_m": (_SHAPE,),
+        "stations": (_SHAPE,),
+        "on": (_SHAPE, _MECHANISM),
+    }),
+    "Propeller": MappingProxyType({
+        "name": (_MECHANISM, _PROPULSION),
+        "position_m": (_PROPULSION,),
+        "diameter_m": (_PROPULSION,),
+        "limits_revps": (_MECHANISM,),
+        "axis": (_PROPULSION,),
+        "on": (_MECHANISM, _PROPULSION),
+        "open_water": (_PROPULSION,),
+    }),
+    "PointMass": MappingProxyType({
+        "name": (_MECHANISM, _MASS),
+        "mass_kg": (_MASS,),
+        "position_m": (_MASS,),
+        "on": (_MECHANISM, _MASS),
+    }),
+    "HeightRadar": MappingProxyType({
+        "name": (_MECHANISM, _SENSORS),
+        "position_m": (_SENSORS,),
+        "boresight": (_SENSORS,),
+        "on": (_MECHANISM, _SENSORS),
+    }),
+})
+"""The layers of each field of the document of each kind of part (design 6.6). A field that
+two layers read is in the two. A record in a field (a section, an airfoil, an open-water
+record) goes with all its fields. `on` is the whole record of the joint or the mount (with its
+parents) in the mechanism layer, and its name in another layer. Read-only."""
+
+_FLAP_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "name": (_MECHANISM,),
+    "hinge_x_over_c": (_SHAPE,),
+    "limits_rad": (_MECHANISM,),
+    "eta": (_SHAPE,),
+})
+"""The layers of each field of a flap: the mesh reads its place and its hinge; the mechanism
+holds the thing (its name) and its travel. Read-only."""
+
+_ACTUATOR_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "name": (_MECHANISM, _ACTUATION),
+    "drives": (_MECHANISM,),
+    "time_constant_s": (_ACTUATION,),
+    "limits": (_ACTUATION,),
+})
+"""The layers of each field of an actuator (ruling T5): which command drives which thing is
+in the mechanism; the law (the time constant, the limits) is in the actuation. Read-only."""
+
+_NOT_A_FIELD = ("type", "format", _SITE)
+"""The keys of a record that are not fields of a layer: the type goes in each record of a layer,
+and `identity` reads no `format` and no `declared_at`."""
+
+
+def layer_documents(doc: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The document of each layer (`LAYERS`) of the craft document `doc` (design 6.6).
+
+    Each field of `doc` goes in the layers of `_CRAFT_LAYERS`, each field of a part in those
+    of `_PART_LAYERS` (a flap by `_FLAP_LAYERS`), each field of an actuator in those of
+    `_ACTUATOR_LAYERS`. A part or an actuator is in a layer when it has a field there, other
+    than its name, that is not null and not an empty list; it keeps its `type` and its order.
+    So the mechanism layer has each part on a joint or a mount (its `on` with the whole chain),
+    each foil with flaps, each propeller and each actuator: the command map and the order of
+    the frames come from these alone (`hydrosandbox.definition.craft`).
+
+    Each layer document has `"type": "Craft"` and `"layer"`: two empty layers do not have one
+    identity. A field that has no layer (a field that a later change adds to a part, and not to
+    these tables) raises `InvalidDefinition`: no field of a craft is in no layer."""
+    layers: dict[str, dict[str, Any]] = {
+        name: {"type": "Craft", "layer": name} for name in LAYERS
+    }
+    for key, value in doc.items():
+        if key in _NOT_A_FIELD or key in ("parts", "actuators"):
+            continue
+        for layer in _layers_of("Craft", key, _CRAFT_LAYERS):
+            layers[layer][key] = value
+    for part in doc.get("parts", []):
+        kind = part["type"]
+        table = _PART_LAYERS.get(kind)
+        if table is None:
+            raise _no_layer(kind, "type")
+        _place(layers, "parts", kind, part, table)
+    for actuator in doc.get("actuators", []):
+        _place(layers, "actuators", "FirstOrder", actuator, _ACTUATOR_LAYERS)
+    return layers
+
+
+def _layers_of(
+    kind: str, key: str, table: Mapping[str, tuple[str, ...]]
+) -> tuple[str, ...]:
+    if key not in table:
+        raise _no_layer(kind, key)
+    return table[key]
+
+
+def _no_layer(kind: str, key: str) -> InvalidDefinition:
+    return InvalidDefinition(
+        f"the field {key!r} of a {kind} document is in no layer of a craft; add it to the "
+        "tables of the layers (hydrosandbox.project.document, design 6.6)",
+        data={"type": kind, "field": key},
+    )
+
+
+def _place(
+    layers: dict[str, dict[str, Any]],
+    group: str,
+    kind: str,
+    record: Mapping[str, Any],
+    table: Mapping[str, tuple[str, ...]],
+) -> None:
+    """Put the fields of `record` (a part or an actuator) in their layers, below `group`."""
+    entries: dict[str, dict[str, Any]] = {name: {"type": kind} for name in LAYERS}
+    for key, value in record.items():
+        if key in _NOT_A_FIELD:
+            continue
+        for layer in _layers_of(kind, key, table):
+            entries[layer][key] = _field_in(layer, key, value)
+    for layer, entry in entries.items():
+        if any(
+            value is not None and value != []
+            for key, value in entry.items()
+            if key not in ("type", "name")
+        ):
+            layers[layer].setdefault(group, []).append(entry)
+
+
+def _field_in(layer: str, key: str, value: Any) -> Any:
+    """The value of the field `key` in `layer`: the name of the joint or mount of `on` out of
+    the mechanism layer; the fields of each flap that are in `layer`; else the value."""
+    if key == "on" and layer != _MECHANISM:
+        return None if value is None else value["name"]
+    if key == "flaps":
+        flaps = cast(list[Mapping[str, Any]], value)
+        return [
+            {"type": "Flap", **{
+                name: item
+                for name, item in flap.items()
+                if name not in _NOT_A_FIELD and layer in _layers_of("Flap", name, _FLAP_LAYERS)
+            }}
+            for flap in flaps
+        ]
+    return value
+
+
+def layer_ids(doc: Mapping[str, Any]) -> tuple[dict[str, str], str]:
+    """The identity of each layer of the craft document `doc` (`layer_documents`), by layer
+    name, and the identity of the whole document."""
+    documents = layer_documents(doc)
+    return {name: identity(documents[name]) for name in LAYERS}, identity(doc)
+
+
+def craft_ids(craft: Craft) -> CraftIds:
+    """The identities of the layers of `craft` and of the whole craft (`Craft.ids`): one
+    document of the craft, then `layer_ids`."""
+    layers, whole = layer_ids(to_document(craft))
+    return CraftIds(**layers, whole=whole)
 
 
 def compare(old: object, new: object) -> list[str]:

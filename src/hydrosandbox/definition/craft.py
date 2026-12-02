@@ -41,6 +41,9 @@ The craft checks its values at construction:
 After construction nothing changes: the attributes are read-only. `craft.part(name)` gives a
 part by its name and `craft.thing(name)` a thing; with a kind (`hs.Foil`, `hs.Joint`, ...) the
 result has that kind. `resolve` is the one place where a text becomes a handle.
+
+`craft.ids` gives the id of each layer of the craft (`CraftIds`, design 6.6) and `craft.id` the id
+of the whole craft. The craft makes them at the first ask and keeps them.
 """
 
 from __future__ import annotations
@@ -88,6 +91,33 @@ class CommandEntry(NamedTuple):
         return unit_of(self.things[0])
 
 
+class CraftIds(NamedTuple):
+    """The identity of each layer of a craft (design 6.6): 16 hex digits each.
+
+    - `shape`: the shapes of the foils, the struts and the pods, the place and the hinge of
+      each flap, the junction declarations (`ends_on`), the name of the joint or mount of each
+      foil, strut and pod, and the axes of the craft file. The mesh reads this layer only.
+    - `mechanism`: each joint and each mount, the travel of each flap and of each propeller
+      speed, the joint or mount of each part, and which command drives which thing (the
+      actuators by name and the things that they drive; ruling T5).
+    - `mass`: the body and the point masses.
+    - `propulsion`: the propellers and their open-water records.
+    - `sensors`: the height radars.
+    - `actuation`: the law of each actuator (its time constant and its limits).
+    - `whole`: the whole craft document (`Craft.id`; the id of the saved project).
+
+    `hydrosandbox.project.document.layer_documents` gives the document of each layer, and the
+    table of each field."""
+
+    shape: str
+    mechanism: str
+    mass: str
+    propulsion: str
+    sensors: str
+    actuation: str
+    whole: str
+
+
 class Craft:
     """A craft: a name, a list of parts, a body, its mechanism and its actuators (module
     docstring).
@@ -103,6 +133,7 @@ class Craft:
         "_controls",
         "_declared_at",
         "_frames",
+        "_ids",
         "_laws",
         "_map",
         "_mechanism",
@@ -160,6 +191,14 @@ class Craft:
             else:
                 signals += [thing.angle, thing.rate]
         self._signals: tuple[Signal, ...] = tuple(signals)
+        self._ids: CraftIds | None = None
+
+    def __getstate__(self) -> tuple[None, dict[str, object]]:
+        """The state for `pickle` and `copy`: each slot, with no kept ids (a copy makes them
+        again at its first ask)."""
+        state: dict[str, object] = {name: getattr(self, name) for name in self.__slots__}
+        state["_ids"] = None
+        return None, state
 
     @property
     def name(self) -> str:
@@ -199,11 +238,21 @@ class Craft:
 
     @property
     def id(self) -> str:
-        """The identity of the craft document: 16 hex digits (`hydrosandbox.project.document`)."""
-        # Imported here: the document module imports this module.
-        from hydrosandbox.project.document import identity, to_document
+        """The identity of the craft document: 16 hex digits (`hydrosandbox.project.document`).
+        It is `ids.whole`, the id of the saved project (ruling T17)."""
+        return self.ids.whole
 
-        return identity(to_document(self))
+    @property
+    def ids(self) -> CraftIds:
+        """The identity of each layer of the craft (`CraftIds`, design 6.6). The craft makes
+        them at the first ask and keeps them: a craft does not change. The kept value is not
+        in the document and not in a pickle."""
+        if self._ids is None:
+            # Imported here: the document module imports this module.
+            from hydrosandbox.project.document import craft_ids
+
+            self._ids = craft_ids(self)
+        return self._ids
 
     def part_names(self) -> tuple[str, ...]:
         """The part names, in the order of the parts."""

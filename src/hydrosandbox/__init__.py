@@ -8,7 +8,7 @@ from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.case.result import Result
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.craft import Craft, CraftIds
 from hydrosandbox.definition.frames import Pose
 from hydrosandbox.definition.parts import (
     Body,
@@ -88,6 +88,7 @@ __all__ = [
     "Conventions",
     "Corner",
     "Craft",
+    "CraftIds",
     "Description",
     "DuplicateName",
     "Element",
