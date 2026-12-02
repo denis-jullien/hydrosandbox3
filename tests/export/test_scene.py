@@ -400,11 +400,16 @@ def test_the_records_are_read_only(reference):
         s.plan_is_display = True  # type: ignore[misc]
 
 
-def test_a_mesh_of_another_vessel_is_refused(reference):
+def test_a_mesh_of_another_shape_is_refused(reference):
     boat, mesh = reference
     other = _pod_boat(boat.part("front_foil", hs.Foil))
-    with pytest.raises(InvalidDefinition, match="the mesh was made for the vessel"):
+    with pytest.raises(InvalidDefinition, match="the shape layer differs") as error:
         scene(other, mesh)
+    assert error.value.data["layer"] == "shape"
+    # Task 7: a craft with the shape of the mesh and another mass has a scene of that mesh.
+    heavier = hs.Craft(boat.name, boat.parts, body=hs.Body(boat.body.mass_kg + 1.0, boat.body.cg_m,
+                       inertia_cg_kgm2=boat.body.inertia_cg_kgm2), actuators=boat.actuators)
+    assert scene(heavier, mesh).body.mass_kg == boat.body.mass_kg + 1.0
 
 
 def _body():

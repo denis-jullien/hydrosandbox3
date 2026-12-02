@@ -12,7 +12,7 @@ def test_project_folder_round_trip(tmp_path):
     back = hs.Project.load(tmp_path)
     assert back.id == project.id and back.solve.part(back.craft, "front_foil").chordwise == 5
     m = hs.mesh(back.craft, back.solve)
-    assert m.made_by == {"vessel": v.id, "mesh": back.solve.mesh_id, "code": hs.code_id()}
+    assert m.made_by == {"shape": v.ids.shape, "mesh": back.solve.mesh_id, "code": hs.code_id()}
 
 
 # Tests added after the brief: each ruling of task 11.
@@ -43,23 +43,24 @@ def test_save_makes_the_folder_and_writes_sorted_documents(tmp_path):
     assert hs.Project.load(str(folder)).id == project.id
 
 
-def test_project_id_is_the_identity_of_the_vessel_id_and_the_three_solve_ids():
+def test_project_id_is_the_identity_of_the_craft_id_and_the_three_solve_ids():
     project = _project()
     solve = project.solve
-    assert project.id == identity({"vessel": project.craft.id, "mesh": solve.mesh_id,
+    assert project.id == identity({"craft": project.craft.id, "mesh": solve.mesh_id,
                                    "flow": solve.flow_id, "viscous": solve.viscous_id})
     assert len(project.id) == 16
     other = hs.Project(project.craft, project.solve.with_part("rudder", chordwise=2))
     assert other.id != project.id and other.craft.id == project.craft.id
 
 
-def test_mesh_carries_the_vessel_id_and_made_by():
+def test_mesh_carries_the_shape_id_and_made_by():
+    # Task 7 (design 6.6): a mesh records the shape id of its craft, the mesh id and the code id.
     project = _project()
     m = hs.mesh(project.craft, project.solve)
-    assert m.vessel_id == project.craft.id
-    assert m.made_by == {"vessel": project.craft.id, "mesh": project.solve.mesh_id,
+    assert m.shape_id == project.craft.ids.shape and m.code_id == hs.code_id()
+    assert m.made_by == {"shape": project.craft.ids.shape, "mesh": project.solve.mesh_id,
                          "code": hs.code_id()}
-    assert hs.mesh_unchecked(project.craft, project.solve).vessel_id == project.craft.id
+    assert hs.mesh_unchecked(project.craft, project.solve).shape_id == project.craft.ids.shape
 
 
 def test_load_refuses_a_folder_with_a_missing_file(tmp_path):

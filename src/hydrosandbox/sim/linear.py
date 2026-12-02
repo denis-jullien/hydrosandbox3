@@ -76,7 +76,9 @@ class LinearModel:
       stands for its command, so no input is keyed by the command itself.
     - `a` (8, 8) and `b` (8, n): read-only. A row is a state, a column is a state or an input.
     - `eigenvalues` (8,): of `a`, complex, read-only.
-    - `made_by`: the identities of the simulator (the form of `Trim.made_by`).
+    - `made_by`: the identities of its trim (`Trim.made_by`). The model reads the trim and
+      no law of an actuator, so the actuation id is not in it (design 6.7 names it: an open
+      point).
     - `health`: the health lines of the `Jacobian` that the model was made from
       (`Jacobian.health`).
 

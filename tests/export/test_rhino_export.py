@@ -184,7 +184,11 @@ def test_the_document_text(boat, tmp_path):
     path = built.write(vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
                        text={"top_file": "reference.yaml", "made_by": "a test"})
     texts = dict(rhino.open_file(path, SITE).texts)
-    assert texts["vessel_id"] == vessel.id == "6188a161a53bdef4"  # the craft id: ends_on in the struts (Task 6)
+    # The ids of the layers that the file shows (Task 7): the parts, the frames, the propellers.
+    ids = vessel.ids
+    assert (texts["shape_id"], texts["mechanism_id"], texts["propulsion_id"]) == (
+        ids.shape, ids.mechanism, ids.propulsion)
+    assert "vessel_id" not in texts and ids.whole == "6188a161a53bdef4"
     assert texts["top_file"] == "reference.yaml"
     assert texts["made_by"] == "a test"                   # the caller replaces a key
     assert texts["unit"] == "mm"

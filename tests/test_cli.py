@@ -175,7 +175,7 @@ def test_mesh_json_lists_the_files_and_made_by(tmp_path, capsys):
     code, out, _ = run_all(capsys, "mesh", str(boat), "--out", str(out_dir), "--json")
     doc = json.loads(out)
     project = hs.Project.load(boat)
-    assert code == 0 and doc["made_by"]["vessel"] == project.craft.id
+    assert code == 0 and doc["made_by"]["shape"] == project.craft.ids.shape
     assert doc["made_by"]["mesh"] == project.solve.mesh_id
     assert doc["files"][-1] == str(out_dir / "index.json")
     assert all(Path(name).is_file() for name in doc["files"])

@@ -328,6 +328,12 @@ def test_the_result_names_each_role_and_prints(boat: TrimSetup, boat_solved: Sol
     assert "conditioning" in text and "weakest unknown" in text
     assert result.made_by["simulator"] == boat.sim.id
     assert result.made_by["engine"] == "warp-fp32"
+    # Task 7 (design 6.7): the layers of the craft that a trim reads: all but actuation, sensors.
+    ids = boat.vessel.ids
+    assert {key: result.made_by[key] for key in ("shape", "mechanism", "mass", "propulsion")} == {
+        "shape": ids.shape, "mechanism": ids.mechanism, "mass": ids.mass,
+        "propulsion": ids.propulsion}
+    assert not {"actuation", "sensors", "vessel"} & set(result.made_by)
     assert result.made_by["code"] == hs.code_id() and "version" not in result.made_by
     lofted = [part for part in boat.vessel.parts if result_has_buoyancy(result, part)]
     assert lofted

@@ -24,8 +24,10 @@ Layers and names (a person browses them in the layer panel of Rhino):
   joint or a fixed joint has its pivot only.
 
 Each part and propeller layer has a colour of `LAYER_COLOURS`, in turn; `frames` is
-`FRAMES_COLOUR`. The texts of the document: `vessel_id`, `axes` and `unit` in words, `made_by`;
-the caller adds or replaces keys (`text`).
+`FRAMES_COLOUR`. The texts of the document: `shape_id`, `mechanism_id` and `propulsion_id` (the
+ids of the layers of the craft that the file shows: the parts, the frames, the propellers;
+`Craft.ids`, design 6.6), `axes` and `unit` in words, `made_by`; the caller adds or replaces
+keys (`text`).
 """
 
 from __future__ import annotations
@@ -138,7 +140,9 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, axes: AxesMap | None = 
         if frame.kind == "joint" and frame.axis is not None:
             a, b = to_file([frame.pivot, frame.pivot + AXIS_LINE_LENGTH_M * frame.axis])
             out.add_line(a, b, name=f"{frame.name} axis", layer=layer)
-    texts = {"vessel_id": craft.id, "axes": axes_text(axes, unit), "unit": unit,
+    ids = craft.ids
+    texts = {"shape_id": ids.shape, "mechanism_id": ids.mechanism,
+             "propulsion_id": ids.propulsion, "axes": axes_text(axes, unit), "unit": unit,
              "made_by": f"hydrosandbox {code_id()}", **(text or {})}
     for key, value in texts.items():
         out.set_text(key, value)

@@ -198,7 +198,7 @@ APART = {
 }
 
 EXCEPTIONS = {
-    # `Craft.id` and `Solve.mesh_id` call the identity of the document module, inside the property.
+    # `Craft.ids` and `Solve.mesh_id` call the identity of the document module, inside the property.
     ("hydrosandbox.definition.craft", "hydrosandbox.project.document"),
     ("hydrosandbox.mesh.solve", "hydrosandbox.project.document"),
     # `section_id` names an airfoil with the number rule of the identity of the document module.
@@ -207,8 +207,8 @@ EXCEPTIONS = {
     ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
     # The deviation of a CAD binding records the identity of the part it measured.
     ("hydrosandbox.cad.binding", "hydrosandbox.project.document"),
-    # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the craft,
-    # the solve and the case.
+    # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the solve
+    # and the case (the craft gives its layer ids, `Craft.ids`).
     ("hydrosandbox.sim.simulator", "hydrosandbox.project.document"),
 }
 

@@ -18,6 +18,7 @@ from types import MappingProxyType
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._checks import refused
 from hydrosandbox._version import code_id
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
@@ -58,7 +59,9 @@ source in the corpus: the loft is for pictures and the thickness gates, not for 
 class Mesh:
     """The mesh of a craft. `lattices` and `lofts` are read-only mappings by part name.
 
-    `vessel_id` is the `id` of the craft that the mesh was made from. `solve` is the solve
+    `shape_id` is the shape id of the craft that the mesh was made from (`Craft.ids.shape`,
+    design 6.6): the mesh reads the shape layer only, so it is good for each craft with that
+    shape. `code_id` is the code id (`hs.code_id`) of the code that made it. `solve` is the solve
     that it was made with, and `part_meshes` holds the counts of each lifting part by part name,
     in the order of the craft (`Solve.part`: the given counts, else the rule). `import_report`
     is the import report that the gates read, or None. `junctions` holds a record of each junction
@@ -71,7 +74,8 @@ class Mesh:
     and hashes by identity.
     """
 
-    vessel_id: str
+    shape_id: str
+    code_id: str
     solve: Solve
     part_meshes: Mapping[str, PartMesh]
     lattices: Mapping[str, LatticeMesh]
@@ -89,9 +93,9 @@ class Mesh:
 
     @property
     def made_by(self) -> dict[str, str]:
-        """What made the mesh: the craft id, the mesh id of the solve (`Solve.mesh_id`) and the
-        code id (`hs.code_id`)."""
-        return {"vessel": self.vessel_id, "mesh": self.solve.mesh_id, "code": code_id()}
+        """What made the mesh: the shape id of the craft (`Craft.ids.shape`), the mesh id of the
+        solve (`Solve.mesh_id`) and the code id (`hs.code_id`) (design 6.6, 6.7)."""
+        return {"shape": self.shape_id, "mesh": self.solve.mesh_id, "code": self.code_id}
 
     def of(self, part: LiftingPart) -> LatticeMesh:
         """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
@@ -100,6 +104,27 @@ class Mesh:
     def loft_of(self, part: Foil | Strut | Pod) -> Loft:
         """The loft of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
         return _lookup("loft", self.lofts, part.name)
+
+
+def check_shape(caller: str, mesh: Mesh, craft: Craft, site: str) -> None:
+    """Refuse a mesh that was made for another shape: its shape id is not the shape id of
+    `craft` (`Craft.ids.shape`, design 6.6). The error names the shape layer and says what it
+    holds. An edit of another layer (a mass, a joint, a propeller, a radar, an actuator) keeps
+    the mesh good."""
+    shape = craft.ids.shape
+    if mesh.shape_id != shape:
+        raise refused(
+            caller,
+            f"the mesh was made for the shape {mesh.shape_id}, not for the shape of "
+            f"{craft.name!r} ({shape}): the shape layer differs (a section, a pod, the place or "
+            "the hinge of a flap, a junction, the joint or mount of a foil, a strut or a pod, "
+            "or the axes); make the mesh of this craft",
+            site,
+            field="mesh",
+            layer="shape",
+            mesh_shape=mesh.shape_id,
+            craft_shape=shape,
+        )
 
 
 def mesh(
@@ -184,7 +209,8 @@ def mesh_unchecked(
         if deviation is not None:
             results.append(source_position(part, deviation))
     return Mesh(
-        vessel_id=craft.id,
+        shape_id=craft.ids.shape,
+        code_id=code_id(),
         solve=solve,
         part_meshes=counts,
         lattices=made,

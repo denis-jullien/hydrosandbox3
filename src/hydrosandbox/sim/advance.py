@@ -352,8 +352,9 @@ class State:
     - `step_inertia`, `mass_added`: the `WrenchMatrix` of `K` and `Ma`.
     - `faulted`: True after a fault of a step (design 19.34, "A fault"); `advance` then makes no
       step.
-    - `made_by`: the identities of the simulator that made the state (the form of
-      `Trim.made_by`).
+    - `made_by`: the identities of the simulator that made the state: those of its trim
+      (`Trim.made_by`) and the id of the actuation layer of the craft (`Craft.ids.actuation`,
+      design 6.6): the time march reads the law of each actuator.
     - `copy()`: a copy with its own flow state. The two fly alone.
 
     The private fields that `advance` writes: the flow state; the last acceleration `a_{n-1}`;
@@ -408,8 +409,8 @@ class State:
 
     @property
     def made_by(self) -> Mapping[str, str]:
-        """The identities of the simulator that made the state: a read-only mapping of the form
-        of `Trim.made_by`."""
+        """The identities of the simulator that made the state: a read-only mapping, those of
+        its trim (`Trim.made_by`) and the actuation id of the craft."""
         return self._made_by
 
     @property
@@ -569,7 +570,8 @@ class Outputs:
     - `stepped`: True when the call made a step. False when it made none: a value of `outside`
       or of the command that is not finite, a state with a fault, or a fault of the flow step
       or of the body update in this call (ruling B11 of the run).
-    - `made_by`: the identities of the simulator (the form of `Trim.made_by`; design 6.2).
+    - `made_by`: the identities of the state of the step (`State.made_by`: those of the trim
+      and the actuation id).
 
     When `stepped` is False the state is as before (but after a fault of the body update: the
     flow state is one step ahead of the body). Then:
@@ -742,7 +744,8 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     yaw 0; `nu` and the joint and flap angles of the trim; joint and flap rates 0; the propeller
     speeds of the trim (`Trim.speeds`; 0 for a propeller that the trim does not have; design
     19.36: a start at 0 would give a jump of the whole thrust); a copy of the settled flow
-    state; `p = M nu`; `K` and `Ma` measured. The caller checked that the trim is its own."""
+    state; `p = M nu`; `K` and `Ma` measured. Its `made_by` is that of the trim with the
+    actuation id of the craft. The caller checked that the trim is its own."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)
@@ -757,7 +760,8 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
             angles[thing.angle] = trim.angles[thing.angle]
             rates[thing.rate] = 0.0
     state = State(
-        context=context, table=StepTable(context), made_by=trim.made_by, held=held_in_order,
+        context=context, table=StepTable(context),
+        made_by={**trim.made_by, "actuation": craft.ids.actuation}, held=held_in_order,
         nu=np.array(trim.nu, dtype=np.float64),
         attitude=body.quaternion(0.0, trim[flight.pitch]), angles=angles, rates=rates,
         speeds=speeds, flow=context.engine.copy_state(flow_state_of(trim)), momentum=None,

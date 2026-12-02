@@ -374,7 +374,7 @@ def test_the_writer_round_trip(tmp_path):
                   layer=("built", "front_foil"), closed=True)
     out.add_point([1.0, 2.0, 3.0], name="front_foil.first.qc", layer=("built", "points"))
     out.add_line([0, 0, 0], [0, 0, 7.5], name="flap hinge", layer=("built", "frames"))
-    out.set_text("hydrosandbox.vessel_id", "d805c2868bf965e9")
+    out.set_text("hydrosandbox.shape_id", "d805c2868bf965e9")
     path = out.write(tmp_path / "built.3dm")
     opened = rhino.open_file(path, SITE)
     assert opened.unit == "mm"
@@ -399,7 +399,7 @@ def test_the_writer_round_trip(tmp_path):
     assert station.IsClosed and station.PointCount == 4
     hinge = geometry[3]
     assert (hinge.PointAtEnd.Z, hinge.PointAtStart.Z) == (7.5, 0.0)
-    assert model.Strings["hydrosandbox.vessel_id"] == "d805c2868bf965e9"
+    assert model.Strings["hydrosandbox.shape_id"] == "d805c2868bf965e9"
 
 
 def test_the_writer_writes_quads_and_the_reader_gives_points_curves_and_texts(tmp_path):
@@ -409,10 +409,10 @@ def test_the_writer_writes_quads_and_the_reader_gives_points_curves_and_texts(tm
     out.add_curve([[0, 0, 0], [10, 0, 0], [10, 5, 0]], name="ring", layer=("a",), closed=True)
     out.add_line([0, 0, 0], [0, 0, 7.5], name="hinge", layer=("a",))
     out.add_point([1.0, 2.0, 3.0], name="le", layer=("a",))
-    out.set_text("vessel_id", "d805c2868bf965e9")
+    out.set_text("shape_id", "d805c2868bf965e9")
     out.set_text("top_file", "boat.yaml")
     opened = rhino.open_file(out.write(tmp_path / "plate.3dm"), SITE)
-    assert dict(opened.texts) == {"vessel_id": "d805c2868bf965e9", "top_file": "boat.yaml"}
+    assert dict(opened.texts) == {"shape_id": "d805c2868bf965e9", "top_file": "boat.yaml"}
     plate, ring, hinge, le = opened.objects()
     assert plate.stored_face_counts() == (1, 1)          # one quad and one triangle, as given
     assert plate.stored_size() == (5, 3)

@@ -2443,8 +2443,11 @@ def _trim_values(craft: Any, trim: hs.Trim) -> dict[str, Any]:
             "rake_deg": math.degrees(trim[craft.rake]),
             "speed_ms": trim[hs.flight.speed],
             "shaft_revps": {str(h): v for h, v in trim.speeds.items()},
-            "made_by": {key: trim.made_by[key]
-                        for key in ("vessel", "mesh", "flow", "viscous", "engine")}}
+            # The record keeps the key "vessel": the id of the whole craft (`Craft.id`). Since
+            # Task 7 of stage 2 a trim records the ids of the layers that it reads, not this id.
+            "made_by": {"vessel": craft.vessel.id,
+                        **{key: trim.made_by[key]
+                           for key in ("mesh", "flow", "viscous", "engine")}}}
 
 
 def _linear_values(craft: Any, trim: hs.Trim) -> dict[str, Any]:

@@ -123,12 +123,12 @@ class Project:
 
     @property
     def id(self) -> str:
-        """The identity of the craft and of the solve: `identity({"vessel": craft.id, "mesh":
-        solve.mesh_id, "flow": solve.flow_id, "viscous": solve.viscous_id})`. The key `"vessel"`
-        keeps its old name until Task 7 of stage 2 (a new key moves the id). The import report
-        and the binding are not part of it."""
+        """The identity of the craft and of the solve: `identity({"craft": craft.id, "mesh":
+        solve.mesh_id, "flow": solve.flow_id, "viscous": solve.viscous_id})`, with the id of the
+        whole craft (`Craft.id`, ruling T17). The import report and the binding are not part of
+        it."""
         solve = self.solve
-        return identity({"vessel": self.craft.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
+        return identity({"craft": self.craft.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
                          "viscous": solve.viscous_id})
 
 

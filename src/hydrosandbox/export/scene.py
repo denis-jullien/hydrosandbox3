@@ -37,7 +37,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._checks import is_real, refused
+from hydrosandbox._checks import is_real
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.frames import FrameJoint
@@ -55,7 +55,7 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.loft import Loft
-from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.body import MassTotals, mass_matrix, totals_of
 from hydrosandbox.sim.statics import point_masses
@@ -339,20 +339,14 @@ def scene(craft: Craft, mesh: Mesh, *, plan_is_display: bool = False) -> Scene:
     """The picture of `craft` at zero joint angles, from `mesh`, for display (`Scene`).
 
     `mesh` can be a mesh that fails a gate (`mesh_unchecked`): the picture shows it as it is.
-    A mesh made for another craft is refused (the identity of the craft is compared one time,
-    here). `plan_is_display` says that the mesh uses `display_solve`.
+    A mesh made for another shape is refused (`check_shape`: the shape id of the mesh and of
+    the craft are compared one time, here). The scene reads the lofts and the lattices from the
+    mesh, and the mechanism, the masses, the propellers and the radars from `craft`: a mesh of
+    a craft with the same shape and another mass is good. `plan_is_display` says that the mesh
+    uses `display_solve`.
     """
     site = caller_site()
-    if mesh.vessel_id != craft.id:
-        raise refused(
-            "scene",
-            f"the mesh was made for the vessel {mesh.vessel_id}, not for {craft.name!r} "
-            f"({craft.id}); make the mesh of this craft",
-            site,
-            field="mesh",
-            mesh_vessel=mesh.vessel_id,
-            craft=craft.id,
-        )
+    check_shape("scene", mesh, craft, site)
     lay = layout(craft, mesh)
     parts: list[PartScene] = []
     for part in craft.parts:

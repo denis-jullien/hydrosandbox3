@@ -33,6 +33,7 @@ Body axes: +x forward, +y starboard, +z down.
 from __future__ import annotations
 
 import functools
+import weakref
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -205,16 +206,32 @@ def hard_points_of(craft: Craft) -> dict[str, NDArray[np.float64]]:
     return found
 
 
+_CRAFT_OF: weakref.WeakKeyDictionary[hs.Mesh, Craft] = weakref.WeakKeyDictionary()
+"""The craft of each mesh that `mesh` made (a mesh hashes by its object): since Task 7 a mesh
+records the shape id of its craft and not the id of the whole craft, which `mesh_ids` gives."""
+
+
 def mesh(craft: Craft, plan: Plan, report: hs.ImportReport | None) -> hs.Mesh:
     """The mesh of `craft` with no gate check (`hs.mesh_unchecked`): some crafts of the tests
     fail a gate."""
-    return hs.mesh_unchecked(craft, plan, import_report=report)
+    made = hs.mesh_unchecked(craft, plan, import_report=report)
+    _CRAFT_OF[made] = craft
+    return made
 
 
 def mesh_ids(made: hs.Mesh) -> dict[str, str]:
-    """The ids that the mesh records: `vessel`, and `plan`: the mesh id of its solve
-    (`hs.Solve.mesh_id`)."""
-    return {"vessel": made.vessel_id, "plan": made.solve.mesh_id}
+    """The ids of the mesh `made` and of its craft: `vessel`, the id of the whole craft
+    (`hs.Craft.id`; the key name of before Task 7), `plan`, the mesh id of its solve
+    (`hs.Solve.mesh_id`), then the id of each layer of the craft (`hs.Craft.ids`, Task 7). The
+    shape id is the one that the mesh records."""
+    craft = _CRAFT_OF[made]
+    ids = craft.ids
+    if made.shape_id != ids.shape:
+        raise ValueError(f"adapter: the mesh of {craft.name} records the shape id "
+                         f"{made.shape_id}, the craft has {ids.shape}")
+    return {"vessel": ids.whole, "plan": made.solve.mesh_id, "shape": made.shape_id,
+            "mechanism": ids.mechanism, "mass": ids.mass, "propulsion": ids.propulsion,
+            "sensors": ids.sensors, "actuation": ids.actuation}
 
 
 PLAN_FIELDS = ("dt_s", "reference_speed_ms", "speed_range_ms")

@@ -151,7 +151,9 @@ def test_the_release_holds_the_trim(name: str, request: pytest.FixtureRequest) -
     print(f"\n{name}: largest change of nu {worst}, pitch {np.degrees(worst_pitch):.6f} deg, "
           f"roll {np.degrees(worst_roll):.6f} deg")
     assert state.steps == 400 and state.time_s == pytest.approx(400 * craft.sim.solve.dt_s)
-    assert outs[-1].made_by == state.made_by == trim.made_by
+    # Task 7: a state holds the ids of its trim and the actuation id (the march reads the laws).
+    assert outs[-1].made_by == state.made_by == {**trim.made_by,
+                                                 "actuation": craft.vessel.ids.actuation}
     # The position (design 19.34, "One step", item 6): step by step, `dt R(q_{n+1}) v_{n+1}`
     # with `R(q)` by hand; and against the trim held for 400 steps.
     assert np.abs(state.position_m - walked).max() < 1e-12 * np.abs(walked).max()

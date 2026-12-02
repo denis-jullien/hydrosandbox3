@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from flight_craft import with_parts
 from helpers import tee
 
 import hydrosandbox as hs
@@ -46,7 +45,13 @@ def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
     assert out.total_wrench_body[:3] @ onset > 0.0 and out.total_wrench_body[2] < 0.0
     front = out.loads.of(vessel.part("front_foil", hs.Foil))
     assert front.wrench_body[2] < 0.0
-    assert out.made_by["engine"] == "reference-numpy" and out.made_by["vessel"] == vessel.id
+    assert out.made_by["engine"] == "reference-numpy" and "vessel" not in out.made_by
+    # Task 7: the layers of the craft that a result reads (no actuation, no sensors).
+    ids = vessel.ids
+    assert {key: out.made_by[key] for key in ("shape", "mechanism", "mass", "propulsion")} == {
+        "shape": ids.shape, "mechanism": ids.mechanism, "mass": ids.mass,
+        "propulsion": ids.propulsion}
+    assert "actuation" not in out.made_by and "sensors" not in out.made_by
     assert out.health == ()
 
 
@@ -115,6 +120,25 @@ def test_simulator_identity_changes_with_the_configuration():
     a, _ = _reference_sim()
     b, _ = _reference_sim(density_kgm3=1000.0)
     assert a.id != b.id and "density_kgm3" in " ".join(hs.compare(a.document(), b.document()))
+
+
+def test_the_simulator_document_holds_the_ids_of_the_layers_that_it_reads():
+    # Task 7: the ids of the layers of the craft (no document of the craft), all but the sensors.
+    sim, vessel = _reference_sim()
+    ids = vessel.ids
+    assert sim.document()["craft"] == {"shape": ids.shape, "mechanism": ids.mechanism,
+                                       "mass": ids.mass, "propulsion": ids.propulsion,
+                                       "actuation": ids.actuation}
+    assert "vessel" not in sim.document()
+    _, mesh = _reference_mesh()
+    solve = dataclasses.replace(mesh.solve, engine="reference")
+    radar = hs.build(_edited(vessel, _SAME_SHAPE["a radar"]), mesh, solve)
+    assert radar.id == sim.id  # no code of the simulator reads a radar
+    slower = hs.build(_edited(vessel, _SAME_SHAPE["a time constant"]), mesh, solve)
+    assert slower.id != sim.id  # the time march reads the law of each actuator
+    line = (f"craft.actuation: {json.dumps(ids.actuation)} -> "
+            f"{json.dumps(slower.craft.ids.actuation)}")
+    assert hs.compare(sim.document(), slower.document()) == [line]
 
 
 # Added: the rulings of the dispatch and the parts of the simulator that the brief does not test.
@@ -221,13 +245,81 @@ def test_a_march_fault_gives_the_steps_before_it_and_the_fault_line(monkeypatch)
     assert "step 3: fault" in out.health[-1]
 
 
-def test_build_refuses_a_mesh_of_another_vessel_and_accepts_an_unchecked_mesh():
+def test_build_refuses_a_mesh_of_another_shape_and_accepts_an_unchecked_mesh():
+    # Task 7 (design 6.6): the build compares the shape id of the mesh with the shape id of the
+    # craft. A section of another chord is another shape: the error names the shape layer.
     vessel, mesh = _reference_mesh()
-    other = with_parts(vessel, name="other")
-    with pytest.raises(hs.InvalidDefinition, match="vessel"):
+    other = _edited(vessel, lambda doc: _set_records(doc, "Section", None, chord_m=0.11))
+    with pytest.raises(hs.InvalidDefinition, match="the shape layer differs") as error:
         hs.build(other, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    assert error.value.data["layer"] == "shape" and error.value.data["field"] == "mesh"
+    assert error.value.data["mesh_shape"] == mesh.shape_id == vessel.ids.shape
+    assert error.value.data["craft_shape"] == other.ids.shape != vessel.ids.shape
     unchecked = hs.mesh_unchecked(vessel, mesh.solve)
     assert hs.build(vessel, unchecked, dataclasses.replace(unchecked.solve, engine="reference")).id == hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference")).id
+
+
+def _edited(craft, edit):
+    """`craft` made again from its document after `edit(doc)`."""
+    doc = hs.to_document(craft)
+    edit(doc)
+    return hs.from_document(doc)
+
+
+def _set_records(doc, kind, name, **fields):
+    """Set `fields` in each record of the type `kind` (with the name `name`, or any name for
+    None) of `doc`, at each depth: a joint is in the chain of each part on it."""
+    if isinstance(doc, dict):
+        if doc.get("type") == kind and name in (None, doc.get("name")):
+            doc.update(fields)
+        for value in doc.values():
+            _set_records(value, kind, name, **fields)
+    elif isinstance(doc, list):
+        for value in doc:
+            _set_records(value, kind, name, **fields)
+
+
+_RADAR = {"type": "HeightRadar", "name": "radar", "position_m": [0.5, 0.0, -0.3]}
+_OPEN_WATER = {"type": "OpenWater", "kt": [0.5, -0.3, 0.0, 0.0], "kq": [0.05, -0.03, 0.0, 0.0],
+               "j_range": [0.2, 1.2]}
+
+_SAME_SHAPE = {
+    "the name of the craft": lambda doc: doc.update(name="other"),
+    "a mass of the body": lambda doc: doc["body"].update(mass_kg=71.0),
+    "a time constant": lambda doc: _set_records(doc, "FirstOrder", "rake", time_constant_s=0.07),
+    "a radar": lambda doc: doc["parts"].append(dict(_RADAR)),
+    "the place and the travel of a joint": lambda doc: _set_records(
+        doc, "Joint", "rake", at_m=[-0.84, 0.0, 0.01], limits_rad=[-0.3, 0.3]),
+    "the travel of a flap": lambda doc: _set_records(doc, "Flap", "flap_port",
+                                                     limits_rad=[-0.3, 0.3]),
+    "a propeller": lambda doc: _set_records(doc, "Propeller", "prop", position_m=[0.1, 0.0, 0.2],
+                                            open_water=dict(_OPEN_WATER)),
+    "a point mass on a joint": lambda doc: doc["parts"].append(
+        {"type": "PointMass", "name": "ballast", "mass_kg": 1.5, "position_m": [-1.1, 0.0, 0.0],
+         "on": next(part["on"] for part in doc["parts"] if part.get("on") is not None)}),
+}
+"""Edits of the reference boat that keep its shape: each layer but the shape."""
+
+
+@pytest.mark.parametrize("edit", list(_SAME_SHAPE))
+def test_a_mesh_is_good_for_a_craft_with_the_same_shape(edit):
+    # Task 7 (design 6.6): a mesh reads the shape layer only. The mesh of the edited craft is the
+    # mesh of the reference boat, bit for bit, and the build accepts the mesh of the boat.
+    vessel, mesh = _reference_mesh()
+    other = _edited(vessel, _SAME_SHAPE[edit])
+    assert other.ids.shape == vessel.ids.shape and other.id != vessel.id
+    again = hs.mesh_unchecked(other, mesh.solve)
+    assert again.made_by == mesh.made_by
+    for name, lattice in mesh.lattices.items():
+        for field in dataclasses.fields(lattice):
+            a, b = getattr(lattice, field.name), getattr(again.lattices[name], field.name)
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes(), (name, field.name)
+    for name, loft in mesh.lofts.items():
+        for field in dataclasses.fields(loft):
+            a, b = getattr(loft, field.name), getattr(again.lofts[name], field.name)
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes(), (name, field.name)
+    sim = hs.build(other, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    assert sim.craft is other and sim.mesh is mesh
 
 
 def test_result_document_has_the_parts_by_name_and_the_made_by():
@@ -285,7 +377,8 @@ def test_a_captive_angle_in_degrees_is_refused():
 def test_build_names_the_site_of_its_call_and_refuses_wrong_types():
     vessel, mesh = _reference_mesh()
     config = dataclasses.replace(mesh.solve, engine="reference")
-    other = with_parts(vessel, name="other")
+    # Another shape (Task 7: a craft with another name only has the shape of the mesh).
+    other = _edited(vessel, lambda doc: _set_records(doc, "Section", None, chord_m=0.11))
     with pytest.raises(hs.InvalidDefinition) as error:
         hs.build(other, mesh, config)  # the build call of this test
     assert error.value.data["site"] == f"{__file__}:{_line_of('# the build call of this test')}"

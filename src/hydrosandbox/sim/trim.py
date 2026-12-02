@@ -324,7 +324,9 @@ class TrimContext:
     - `craft`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `dt_s`,
       `wake_length_m` (the length of the wake of a march).
     - `made_by`: the identities of the simulator (the form of `Result.made_by`, with the key
-      `simulator` in place of `case`).
+      `simulator` in place of `case`): the layers of the craft that a trim reads (all but
+      `actuation` and `sensors`, design 6.7), the three ids of the solve, the engine and the
+      code id.
     - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
     - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
       the keys). It has no travel check. `TrimProblem.point` calls it, so a captive solve
@@ -1257,8 +1259,9 @@ class Trim:
       thing, not the limit of an actuator (design 7.2): a command that the limit of an actuator
       clips gets no line here, and it moves the state at the first step of a march (the march
       clips it, with a line).
-    - `made_by`: the identities of the simulator (the form of `Result.made_by`; `simulator` in
-      place of `case`). `nu` (6,) and `angles` (joint or flap angle signal to rad): the point.
+    - `made_by`: the identities of the simulator (`TrimContext.made_by`: the layers of the
+      craft that a trim reads, the solve ids, `simulator`, the engine and the code id). `nu`
+      (6,) and `angles` (joint or flap angle signal to rad): the point.
       `speeds` (propeller speed signal to rev/s): the propeller speeds of the point
       (`TrimProblem.point`).
 

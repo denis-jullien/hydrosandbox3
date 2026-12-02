@@ -94,7 +94,7 @@ from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
-from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
@@ -197,6 +197,29 @@ def _identity(doc: Mapping[str, Any]) -> str:
     from hydrosandbox.project.document import identity
 
     return identity(doc)
+
+
+SIMULATOR_LAYERS = ("shape", "mechanism", "mass", "propulsion", "actuation")
+"""The layers of a craft that a simulator reads (`Craft.ids`, design 6.6): the mesh and the
+layout read the shape, the frames and the command map read the mechanism, the trim and the
+time march read the mass and the propellers, and the time march reads the actuators. No code of
+the simulator reads a height radar (`sensors`)."""
+
+TRIM_LAYERS = ("shape", "mechanism", "mass", "propulsion")
+"""The layers of a craft that a trim reads (design 6.7): all but the actuation (a trim reads
+the travel of each thing, in the mechanism, and no law of an actuator) and the sensors. A
+Jacobian and a linear model keep the identities of their trim."""
+
+RESULT_LAYERS = ("shape", "mechanism", "mass", "propulsion")
+"""The layers of a craft that the result of a case reads: the lattice and the frames, the
+centre of gravity (`Result.cg_m`: the body and the point masses) and the notes of the
+propellers on a joint frame (the build lines). A case has no actuator."""
+
+
+def _layers(craft: Craft, names: tuple[str, ...]) -> dict[str, str]:
+    """The ids of the layers `names` of `craft`, by layer name (`Craft.ids`)."""
+    ids = craft.ids
+    return {name: getattr(ids, name) for name in names}
 
 
 def largest_span_m(layout: Layout) -> float:
@@ -393,11 +416,11 @@ class Simulator:
     """A craft, its mesh and its solve settings that run cases on an engine. Make it with
     `hs.build`.
 
-    `id` is the identity of `document()`: the documents of the craft and of the solve, and the
-    engine (its name in `ENGINES`; the device name is not in it, so two GPUs give the same
-    identity). `layout` holds the flat arrays of the lifting parts. `engine`
-    is `"warp"` or `"reference"`; `fp32_difference` is the difference of the test solve of a GPU
-    build (None with the engine `"reference"`).
+    `id` is the identity of `document()`: the ids of the layers of the craft that a simulator
+    reads, the document of the solve, and the engine (its name in `ENGINES`; the device name is
+    not in it, so two GPUs give the same identity). `layout` holds the flat arrays of the
+    lifting parts. `engine` is `"warp"` or `"reference"`; `fp32_difference` is the difference
+    of the test solve of a GPU build (None with the engine `"reference"`).
     """
 
     def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
@@ -425,16 +448,10 @@ class Simulator:
                 field="device",
                 value=device,
             )
-        if mesh.vessel_id != craft.id:
-            raise refused(
-                "build",
-                f"the mesh was made for the vessel {mesh.vessel_id}, not for {craft.name!r} "
-                f"({craft.id}); make the mesh of this craft",
-                site,
-                field="mesh",
-                mesh_vessel=mesh.vessel_id,
-                craft=craft.id,
-            )
+        # A mesh reads the shape layer of a craft and the mesh settings of a solve (design 6.6):
+        # it is good for each craft with its shape id and each solve with its mesh id. The two
+        # are compared together: two crafts with no given part counts share a mesh id.
+        check_shape("build", mesh, craft, site)
         made = mesh.solve
         if solve.mesh_id != made.mesh_id or (
             solve.dt_s, solve.reference_speed_ms, solve.speed_range_ms
@@ -443,11 +460,13 @@ class Simulator:
             raise refused(
                 "build",
                 f"the mesh settings of the solve (mesh id {solve.mesh_id}: dt_s={solve.dt_s!r} "
-                f"s) are not those of the mesh (mesh id {made.mesh_id}: dt_s={made.dt_s!r} s); "
-                "give the solve of the mesh, with other flow or viscous settings if needed "
-                "(`mesh.solve.with_(...)`), or make the mesh again with this solve",
+                f"s) are not those of the mesh (mesh id {made.mesh_id}: dt_s={made.dt_s!r} s): "
+                "the mesh layer of the solve differs; give the solve of the mesh, with other "
+                "flow or viscous settings if needed (`mesh.solve.with_(...)`), or make the mesh "
+                "again with this solve",
                 solve.declared_at,
                 field="solve",
+                layer="mesh",
                 mesh_id=solve.mesh_id,
                 mesh=mesh.solve.mesh_id,
             )
@@ -561,11 +580,13 @@ class Simulator:
         return self._engine.fp32_difference
 
     def document(self) -> dict[str, Any]:
-        """`type`, the documents of the craft and of the solve, and the engine (`ENGINES`).
-        `hs.compare` of two documents says what changed between two builds."""
+        """`type`, the ids of the layers of the craft that a simulator reads (`craft`: all but
+        `sensors`; `Craft.ids`, design 6.6), the document of the solve, and the engine
+        (`ENGINES`). `hs.compare` of two documents says what changed between two builds: the
+        layer of the craft, or the field of the solve."""
         return {
             "type": "Simulator",
-            "vessel": _document_of(self._craft),
+            "craft": _layers(self._craft, SIMULATOR_LAYERS),
             "solve": _document_of(self._solve),
             "engine": ENGINES[self._engine_name],
         }
@@ -771,9 +792,10 @@ class Simulator:
         return lines + captive_line(self._chord_check.parts(nu, angles))
 
     def _trim_made_by(self) -> dict[str, str]:
-        """The identities of a trim: those of `_made_by` with no case, and the simulator."""
+        """The identities of a trim (design 6.7): the layers of the craft that it reads
+        (`TRIM_LAYERS`), the three ids of the solve, the simulator, the engine and the code."""
         return {
-            "vessel": self._craft.id,
+            **_layers(self._craft, TRIM_LAYERS),
             "mesh": self._solve.mesh_id,
             "flow": self._solve.flow_id,
             "viscous": self._solve.viscous_id,
@@ -1041,8 +1063,10 @@ class Simulator:
         }
 
     def _made_by(self, case: Captive | Prescribed) -> dict[str, str]:
+        """The identities of the result of `case`: the layers of the craft that it reads
+        (`RESULT_LAYERS`), the three ids of the solve, the case, the engine and the code."""
         return {
-            "vessel": self._craft.id,
+            **_layers(self._craft, RESULT_LAYERS),
             "mesh": self._solve.mesh_id,
             "flow": self._solve.flow_id,
             "viscous": self._solve.viscous_id,
