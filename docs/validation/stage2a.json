@@ -1865,7 +1865,7 @@
           "engine": "warp-fp32",
           "flow": "1b7617dc16729ecd",
           "mesh": "496d91b130bb4407",
-          "vessel": "dd7fece0486df934",
+          "vessel": "dcd46566f4f4c9f7",
           "viscous": "c02b452e8a62d30f"
         },
         "pitch_deg": -2.7435347241,
@@ -1893,7 +1893,7 @@
           "prop_port.speed": 52.5026735517,
           "prop_stbd.speed": 52.5026735517
         },
-        "solve_s": 1.38325146772,
+        "solve_s": 1.39288624609,
         "speed_back_ms": 6.0000021491,
         "speed_back_steps": 328,
         "speed_ms": 6.0,
@@ -1948,7 +1948,7 @@
           "engine": "warp-fp32",
           "flow": "1b7617dc16729ecd",
           "mesh": "496d91b130bb4407",
-          "vessel": "dd7fece0486df934",
+          "vessel": "dcd46566f4f4c9f7",
           "viscous": "27aebdfc665980d3"
         },
         "pitch_deg": -2.72775327685,
@@ -2170,7 +2170,7 @@
           "engine": "warp-fp32",
           "flow": "1b7617dc16729ecd",
           "mesh": "496d91b130bb4407",
-          "vessel": "dd7fece0486df934",
+          "vessel": "dcd46566f4f4c9f7",
           "viscous": "c35f3aa918de44f9"
         },
         "pitch_deg": -2.75037270207,
@@ -2198,7 +2198,7 @@
           "prop_port.speed": 56.0634810109,
           "prop_stbd.speed": 56.0634810109
         },
-        "solve_s": 1.38669351209,
+        "solve_s": 1.40114857908,
         "speed_back_ms": 6.00000196765,
         "speed_back_steps": 329,
         "speed_ms": 6.0,
@@ -2314,7 +2314,7 @@
           "engine": "warp-fp32",
           "flow": "eb3e7b2ff1b7df8e",
           "mesh": "b19a5ca932c1e383",
-          "vessel": "0bb0de4480598133",
+          "vessel": "9b678f34b818b1d4",
           "viscous": "f29862ff7c668549"
         },
         "pitch_deg": 1.15866258597,
@@ -2335,7 +2335,7 @@
         "shaft_revps": {
           "prop.speed": 54.099302528
         },
-        "solve_s": 0.675194677897,
+        "solve_s": 0.677322979085,
         "speed_back_ms": 5.99999821789,
         "speed_back_steps": 329,
         "speed_ms": 6.0,
@@ -2449,7 +2449,7 @@
           "engine": "warp-fp32",
           "flow": "eb3e7b2ff1b7df8e",
           "mesh": "b19a5ca932c1e383",
-          "vessel": "0bb0de4480598133",
+          "vessel": "9b678f34b818b1d4",
           "viscous": "35c8418ce6c25e53"
         },
         "pitch_deg": 1.22853167243,
@@ -2470,7 +2470,7 @@
         "shaft_revps": {
           "prop.speed": 60.7318558848
         },
-        "solve_s": 0.673263795208,
+        "solve_s": 0.676510663703,
         "speed_back_ms": 5.99999888472,
         "speed_back_steps": 327,
         "speed_ms": 6.0,
