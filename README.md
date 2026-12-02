@@ -94,16 +94,16 @@ changes some counts of one part, and `solve.with_(wake_core=0.0)` changes other 
 give a copy whose errors name the line of that call. A solve gives three ids: `mesh_id`,
 `flow_id` and `viscous_id`.
 
-A craft gives one id for each layer (`craft.ids`, an `hs.CraftIds`; design 6.6): `shape` (the
-shapes of the foils, the struts and the pods, the place and the hinge of each flap, the junction
-declarations, the joint or mount of each foil, strut and pod, in body axes), `mechanism` (the joints,
-the mounts, the travel of each flap and of each propeller speed, which command drives which
-thing), `mass` (the body and the point masses), `propulsion` (the propellers and their
-open-water records), `sensors` (the radars), `actuation` (the time constant and the limits of
-each actuator) and `whole` (the whole craft with the axes of its file: `craft.id`, the id of a
-saved project). The craft
-makes them at the first ask and keeps them. A mesh records the shape id (`mesh.shape_id`), the
-mesh id of its solve and the code id (`mesh.made_by`): it is good for each craft with that shape.
+A craft gives one id for each layer (`craft.ids`, an `hs.CraftIds`; design 6.6): `shape` (the shapes
+of the foils, the struts and the pods, the place and the hinge of each flap, the junction
+declarations, the joint or mount of each foil, strut and pod, in body axes), `mechanism` (the
+joints, the mounts, the travel of each flap and of each propeller speed, which command drives which
+thing), `mass` (the body and the point masses), `propulsion` (the propellers and their open-water
+records), `sensors` (the radars), `actuation` (the time constant and the limits of each actuator)
+and `whole` (the whole craft with the axes of its file: `craft.id`, the id of a saved project). The
+craft makes the whole id and the ids of the layers each at its first ask, and keeps them: `craft.id`
+alone does not make the ids of the layers. A mesh records the shape id (`mesh.shape_id`), the mesh
+id of its solve and the code id (`mesh.made_by`): it is good for each craft with that shape.
 `hs.build` and the scene refuse a mesh of another shape and name the shape layer. A trim and the
 result of a case record in `made_by` the ids of the layers that they read.
 
@@ -122,6 +122,7 @@ assert heavier.ids.shape == craft.ids.shape and heavier.ids.mass != craft.ids.ma
 sim = hs.build(heavier, mesh, solve)  # the mesh of the boat is good: one shape
 print(mesh.made_by["shape"] == heavier.ids.shape, sim.document()["craft"]["mass"])
 ```
+
 `craft.part("front_foil")` gives a part by its name; `craft.part("front_foil", hs.Foil)` also
 checks that it is a foil, and the type checker then knows its kind. A name that is not a part
 gives `hs.UnknownKeys` with the nearest names. `mesh.of(craft.part("front_foil", hs.Foil))` takes
@@ -202,14 +203,15 @@ print(lift.in_axes(craft.axes).force_n)  # up is +z in the file: [0, 0, 500]
 
 `hs.build(craft, mesh, solve)` joins a craft, its mesh and its solve settings (`hs.Solve`; the
 shape id of the craft and the mesh settings of the solve must be those of the mesh, the other
-layers of the craft and the flow and the viscous settings can be other). It runs the cases on the engine of the solve: the GPU engine (`engine="warp"`, the
-default: fp32 on a CUDA device; `hs.build(..., device=)`, `"cuda:0"` when not given), or the
-fp64 NumPy reference on the host (`engine="reference"`: the test oracle, no GPU). With the
-default engine and no CUDA device, `hs.build` raises `hs.NoDevice`. The two engines give a result
-of the same form. On the cases of the bands of design 19.27 (with the wake core) each part load
-of the GPU engine is within 1e-4 of the largest part load of the reference (for a small
-`wake_core` at a welded strut foot, see the limits below). A GPU build solves one test case on
-the two engines: `sim.fp32_difference`, the difference of the circulation.
+layers of the craft and the flow and the viscous settings can be other). It runs the cases on
+the engine of the solve: the GPU engine (`engine="warp"`, the default: fp32 on a CUDA device;
+`hs.build(..., device=)`, `"cuda:0"` when not given), or the fp64 NumPy reference on the host
+(`engine="reference"`: the test oracle, no GPU). With the default engine and no CUDA device,
+`hs.build` raises `hs.NoDevice`. The two engines give a result of the same form. On the cases
+of the bands of design 19.27 (with the wake core) each part load of the GPU engine is within
+1e-4 of the largest part load of the reference (for a small `wake_core` at a welded strut foot,
+see the limits below). A GPU build solves one test case on the two engines:
+`sim.fp32_difference`, the difference of the circulation.
 
 A part that moves trailing edge first is outside the lattice model: the wake of the lattice
 leaves the trailing edge, so the model does not hold when the flow is more than 90 degrees from

@@ -961,11 +961,12 @@ def layer_ids(doc: Mapping[str, Any]) -> tuple[dict[str, str], str]:
     return {name: identity(documents[name]) for name in LAYERS}, identity(doc)
 
 
-def craft_ids(craft: Craft) -> CraftIds:
-    """The identities of the layers of `craft` and of the whole craft (`Craft.ids`): one
-    document of the craft, then `layer_ids`."""
-    layers, whole = layer_ids(to_document(craft))
-    return CraftIds(**layers, whole=whole)
+def craft_ids(doc: Mapping[str, Any], whole: str) -> CraftIds:
+    """The identities of the layers of the craft document `doc` (`layer_documents`) and the
+    whole id `whole`, `identity(doc)`, that the craft keeps (`Craft.ids`): the whole document is
+    not hashed two times."""
+    documents = layer_documents(doc)
+    return CraftIds(**{name: identity(documents[name]) for name in LAYERS}, whole=whole)
 
 
 def compare(old: object, new: object) -> list[str]:

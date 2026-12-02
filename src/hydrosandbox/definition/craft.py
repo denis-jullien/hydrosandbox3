@@ -168,6 +168,7 @@ class Craft:
         "_controls",
         "_declared_at",
         "_frames",
+        "_id",
         "_ids",
         "_laws",
         "_map",
@@ -229,12 +230,14 @@ class Craft:
             else:
                 signals += [thing.angle, thing.rate]
         self._signals: tuple[Signal, ...] = tuple(signals)
+        self._id: str | None = None
         self._ids: CraftIds | None = None
 
     def __getstate__(self) -> tuple[None, dict[str, object]]:
         """The state for `pickle` and `copy`: each slot, with no kept ids (a copy makes them
         again at its first ask)."""
         state: dict[str, object] = {name: getattr(self, name) for name in self.__slots__}
+        state["_id"] = None
         state["_ids"] = None
         return None, state
 
@@ -278,19 +281,28 @@ class Craft:
     @property
     def id(self) -> str:
         """The identity of the craft document: 16 hex digits (`hydrosandbox.project.document`).
-        It is `ids.whole`, the id of the saved project (ruling T17)."""
-        return self.ids.whole
+        It is `ids.whole`, the id of the saved project (ruling T17). The craft makes it at the
+        first ask and keeps it; it does not make the ids of the layers (`ids`)."""
+        if self._id is None:
+            # Imported here: the document module imports this module.
+            from hydrosandbox.project.document import identity, to_document
+
+            self._id = identity(to_document(self))
+        return self._id
 
     @property
     def ids(self) -> CraftIds:
         """The identity of each layer of the craft (`CraftIds`, design 6.6). The craft makes
-        them at the first ask and keeps them: a craft does not change. The kept value is not
-        in the document and not in a pickle."""
+        them at the first ask and keeps them: a craft does not change. `whole` is `id` (made one
+        time too). The kept values are not in the document and not in a pickle."""
         if self._ids is None:
             # Imported here: the document module imports this module.
-            from hydrosandbox.project.document import craft_ids
+            from hydrosandbox.project.document import craft_ids, identity, to_document
 
-            self._ids = craft_ids(self)
+            doc = to_document(self)
+            if self._id is None:
+                self._id = identity(doc)
+            self._ids = craft_ids(doc, self._id)
         return self._ids
 
     def part_names(self) -> tuple[str, ...]:

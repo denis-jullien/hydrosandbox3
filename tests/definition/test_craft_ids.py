@@ -5,6 +5,7 @@ and the whole craft. An edit of one layer changes the id of that layer and the w
 field of a craft document is in no layer.
 """
 
+import fnmatch
 import pickle
 from pathlib import Path
 from typing import Any
@@ -28,14 +29,14 @@ FULL_TAU_S = 0.05
 
 
 def full(*, chord_m=0.1, rake_limits=(-0.2, 0.2), battery_kg=4.0, kt=(0.5, -0.3, 0.0, 0.0),
-         radar_z_m=-0.3, tau_s=FULL_TAU_S, one_flap_actuator=True, radar=True):
+         radar_z_m=-0.3, tau_s=FULL_TAU_S, one_flap_actuator=True, radar=True,
+         fuselage_rotation=((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0))):
     """A craft with each kind of part and each optional record: two flaps, a declared foot
     (`ends_on`), a joint, a turned mount, a pod, a point mass on the joint, a propeller with an
     open-water record and a radar on the mount, an actuator with limits. The keywords edit one
     value each."""
     rake = hs.Joint("rake", (-0.8, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=rake_limits)
-    fuselage = hs.Mount("fuselage", (0.0, 0.0, 0.6),
-                        ((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
+    fuselage = hs.Mount("fuselage", (0.0, 0.0, 0.6), fuselage_rotation)
     flap_port = hs.Flap("flap_port", 0.75, limits_rad=(-0.3, 0.3), eta=(0.0, 0.5))
     flap_stbd = hs.Flap("flap_stbd", 0.75, limits_rad=(-0.3, 0.3), eta=(0.5, 1.0))
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.6), chord_m, AF),
@@ -84,6 +85,9 @@ def test_craft_ids_has_a_field_for_each_layer_and_the_whole_id_is_the_craft_id()
 @pytest.mark.parametrize(("layer", "edit"), [
     ("shape", {"chord_m": 0.11}),               # a section
     ("mechanism", {"rake_limits": (-0.25, 0.2)}),  # a joint travel
+    # A mount rotation (review M2): another proper rotation (determinant +1) of the mount of the
+    # pod, the propeller and the radar.
+    ("mechanism", {"fuselage_rotation": ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0))}),
     ("mass", {"battery_kg": 4.5}),              # a point mass
     ("propulsion", {"kt": (0.55, -0.3, 0.0, 0.0)}),  # an open-water curve
     ("sensors", {"radar_z_m": -0.35}),          # a radar
@@ -139,6 +143,27 @@ def test_the_ids_are_made_one_time_for_a_craft(monkeypatch):
     assert sorted(calls) == sorted((*LAYERS, "whole"))
     assert craft.ids is first and craft.id == first.whole and craft.ids.shape == first.shape
     assert len(calls) == len(LAYERS) + 1  # no identity at the second ask
+
+
+def test_the_whole_id_alone_does_not_make_the_ids_of_the_layers(monkeypatch):
+    # Review M5: `craft.id` makes the whole id only (one identity); `craft.ids` then makes the
+    # six layer ids and reads the kept whole id. Each is made one time for a craft object.
+    calls = []
+    real = document.identity
+
+    def counted(doc):
+        calls.append(doc.get("layer", "whole"))
+        return real(doc)
+
+    monkeypatch.setattr(document, "identity", counted)
+    craft = full()
+    whole = craft.id
+    assert calls == ["whole"]
+    assert craft.id is whole and calls == ["whole"]
+    ids = craft.ids
+    assert ids.whole is whole
+    assert sorted(calls) == sorted((*LAYERS, "whole"))  # the six layers, no second whole
+    assert craft.ids is ids and craft.id is whole and len(calls) == len(LAYERS) + 1
 
 
 def test_the_kept_ids_are_not_in_a_pickle_and_a_copy_makes_them_again():
@@ -215,19 +240,108 @@ def _other(value):
     return value + "_x"
 
 
+_ON_FRAME = "mechanism?"
+"""In `_FIELD_LAYERS`: the mechanism layer when the part is on a joint or a mount, or has a flap.
+The name of a part is the key of its entry in each layer where the part has an entry, and the
+mechanism has an entry for each part on a frame and each flap (design 6.6)."""
+
+_FIELD_LAYERS: dict[str, frozenset[str]] = {
+    # The craft. The name and the axes of the craft file are in the whole id only (Task 8: the
+    # parts of a document are in body axes, so one boat written in two axes has one id for each
+    # layer).
+    "name": frozenset(),
+    "axes": frozenset(),
+    "body.*": frozenset({"mass"}),
+    # Shape: each shape, each pod, each flap place and hinge, each junction.
+    "Foil.name": frozenset({"shape", _ON_FRAME}),
+    "Foil.sections.*": frozenset({"shape"}),
+    "Foil.flaps.eta": frozenset({"shape"}),
+    "Foil.flaps.hinge_x_over_c": frozenset({"shape"}),
+    "Foil.ends_on.*": frozenset({"shape"}),
+    "Strut.name": frozenset({"shape", _ON_FRAME}),
+    "Strut.sections.*": frozenset({"shape"}),
+    "Strut.ends_on.*": frozenset({"shape"}),
+    "Pod.name": frozenset({"shape", _ON_FRAME}),
+    "Pod.nose_m": frozenset({"shape"}),
+    "Pod.stations": frozenset({"shape"}),
+    # Mechanism: the limits of each flap (the flap is a thing: its name names it) and of each
+    # propeller speed.
+    "Foil.flaps.name": frozenset({"mechanism"}),
+    "Foil.flaps.limits_rad": frozenset({"mechanism"}),
+    "Propeller.limits_revps": frozenset({"mechanism"}),
+    # Propulsion: each propeller and its curve.
+    "Propeller.name": frozenset({"propulsion", "mechanism"}),
+    "Propeller.position_m": frozenset({"propulsion"}),
+    "Propeller.diameter_m": frozenset({"propulsion"}),
+    "Propeller.axis": frozenset({"propulsion"}),
+    "Propeller.open_water.*": frozenset({"propulsion"}),
+    # Mass: the body (above), the point masses.
+    "PointMass.name": frozenset({"mass", _ON_FRAME}),
+    "PointMass.mass_kg": frozenset({"mass"}),
+    "PointMass.position_m": frozenset({"mass"}),
+    # Sensors: each radar.
+    "HeightRadar.name": frozenset({"sensors", _ON_FRAME}),
+    "HeightRadar.position_m": frozenset({"sensors"}),
+    "HeightRadar.boresight": frozenset({"sensors"}),
+    # The joint or mount of a part: its name in the layer of the part (the foot snap of the mesh
+    # reads it for a foil, a strut or a pod), the whole record in the mechanism (pivot, axis,
+    # limits, rotation, the parent chain).
+    "Foil.on.name": frozenset({"shape", "mechanism"}),
+    "Strut.on.name": frozenset({"shape", "mechanism"}),
+    "Pod.on.name": frozenset({"shape", "mechanism"}),
+    "Propeller.on.name": frozenset({"propulsion", "mechanism"}),
+    "PointMass.on.name": frozenset({"mass", "mechanism"}),
+    "HeightRadar.on.name": frozenset({"sensors", "mechanism"}),
+    "*.on.*": frozenset({"mechanism"}),
+    # Actuation: each actuator. Which command drives which thing is in the mechanism (T5).
+    "FirstOrder.name": frozenset({"mechanism", "actuation"}),
+    "FirstOrder.drives": frozenset({"mechanism"}),
+    "FirstOrder.time_constant_s": frozenset({"actuation"}),
+    "FirstOrder.limits": frozenset({"actuation"}),
+}
+"""The layers of each field of a craft document, written here from design 6.6 (and the rulings
+T5 and the Task 8 axes), not from the tables of `hydrosandbox.project.document`. A key is the
+kind of the record below the craft (a part kind, `FirstOrder`) and the field path, or the field
+path of the craft. An exact key comes first, then the first pattern (`fnmatch`) in this order."""
+
+
+def _field_key(path, kinds):
+    """The key of a leaf in `_FIELD_LAYERS`: the kind of its part or actuator and its field path
+    with no list index; the field path for a field of the craft."""
+    keys = [key for key in path if isinstance(key, str)]
+    if keys[0] in ("parts", "actuators"):
+        return ".".join((kinds[1], *keys[1:]))
+    return ".".join(keys)
+
+
+def _expected_layers(key, record):
+    """The layers of the field `key` (`_FIELD_LAYERS`) of `record` (its part or actuator, None
+    for a field of the craft). A field that the table does not know fails the test."""
+    layers = _FIELD_LAYERS.get(key)
+    if layers is None:
+        layers = next((value for pattern, value in _FIELD_LAYERS.items()
+                       if "*" in pattern and fnmatch.fnmatchcase(key, pattern)), None)
+    if layers is None:
+        pytest.fail(f"the field {key} is not in the table of the layers of this test: add it to "
+                    "the table _FIELD_LAYERS (design 6.6)")
+    on_frame = record is not None and (record.get("on") is not None or bool(record.get("flaps")))
+    return {layer for layer in layers if layer != _ON_FRAME} | (
+        {"mechanism"} if _ON_FRAME in layers and on_frame else set())
+
+
 @pytest.mark.parametrize("make", [
     hs.reference_boat,
     lambda: hs.Project.load(ROOT / "vessels" / "minipoc" / "project").craft,
     user_boat,
     full,
 ], ids=["reference_boat", "minipoc", "user_boat", "full"])
-def test_each_field_of_a_craft_document_is_in_a_layer(make):
+def test_each_field_of_a_craft_document_is_in_its_layers(make):
     # For each field of each record of the document (each part, flap, joint, mount, section,
-    # airfoil, open-water record, body, actuator), a change of its value changes the id of one
-    # layer or more. A field that comes later is walked too. Only the name of the craft and the
-    # axes of the craft file are in the whole id alone (Task 8: the parts of a document are in
-    # body axes, so one boat written in two axes has one id for each layer). A null value is not
-    # changed (`full` gives each optional record a value).
+    # airfoil, open-water record, body, actuator), a change of its value changes the whole id and
+    # the ids of the layers of `_FIELD_LAYERS`, and no other id (review M2: a field in a wrong
+    # layer fails, not only a field in no layer). A field that comes later is walked too, and
+    # fails until the table has it. A null value is not changed (`full` gives each optional
+    # record a value).
     doc = to_document(make())
     before, whole = layer_ids(doc)
     seen = set()
@@ -239,15 +353,16 @@ def test_each_field_of_a_craft_document_is_in_a_layer(make):
         if value is None or signature in seen:
             continue
         seen.add(signature)
+        record = doc[path[0]][path[1]] if path[0] in ("parts", "actuators") else None
+        expected = _expected_layers(_field_key(path, kinds), record)
         holder[key] = _other(value)
         after, changed_whole = layer_ids(doc)
         holder[key] = value
         moved = {name for name in LAYERS if after[name] != before[name]}
         assert changed_whole != whole, path
-        if path == ("name",) or path[0] == "axes":
-            assert not moved, "the craft name and the axes of the file are in the whole id only"
-        else:
-            assert moved, f"the field {'.'.join(map(str, path))} ({' > '.join(kinds)}) is in no layer"
+        assert moved == expected, (
+            f"the field {'.'.join(map(str, path))} ({' > '.join(kinds)}) moved the layers "
+            f"{sorted(moved)}, design 6.6 gives {sorted(expected)}")
         walked += 1
     assert layer_ids(doc) == (before, whole)  # each value is back
     assert walked > 20
