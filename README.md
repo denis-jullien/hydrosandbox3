@@ -13,7 +13,10 @@ mesh. The mesh goes to ParaView files.
 
 A foil or a strut is a list of sections along the span. The section plane holds the body x axis
 and follows the local span direction. Where a part bends, the two sides meet in a mitre. Between
-two sections the surface is the straight-line loft of the two sections.
+two sections the surface is the straight-line loft of the two sections. A foil or a strut says on
+which part an end stands: `ends_on={"last": front_foil}` (`"first"` is the end of the first
+section, `"last"` the end of the last section). The mesh finds the place on the other part, and
+that place is a ring edge of the other part (design 6.3 of the craft in Python).
 
 Two importers bring real craft into this definition: a reader of Gomboc `.foil` files and a CAD
 session that reads STEP files. The folder `vessels/` holds two craft made with them.
@@ -588,6 +591,12 @@ run = sim.prescribed(case)  # 21 steps of 5 ms
 print(len(run.total_wrench_body), run.health, run.made_by["engine"])
 ```
 
+`level.loads.element("front_foil", "front_foil")` gives the loads of an element of a part (design
+6.4): the strips of its `eta` range. A typed part has one element with the name of the part, so
+this is the record of `level.loads.of(front_foil)`. An element that covers a part of the span (a
+shape with breaks, `shape.breaks`) is refused: the engines give the force of each strip but not
+its moment.
+
 The example stops at 0.1 s: the wake of the front foil reaches the elevator at 0.117 s (0.70 m at
 6 m/s). In a longer run the wake passes the elevator. With the wake core, from 0.5 s no
 one-step difference of the elevator load is above 2 % of its amplitude (record item 9), but the
@@ -695,19 +704,20 @@ What stage 2a is and is not:
     derived; on the boat it is open.
   - A junction end that is farther than `JUNCTION_FRACTION` of its end chord (after the snap) from
     each node line of the other part that can take the weld (a node line at a hard point of the
-    strip layout of the other part: a junction station, a flap end, a kink or an end, each fixed in
+    strip layout of the other part: a junction place, a flap end, a kink or an end, each fixed in
     the definition, ruling R18 of the plan; or a node line already at the foot within round-off), a
     junction end with no lattice of another part under it, and a junction of two parts on different
     frames get no record and so no rule E. The gate report table and `Mesh.junction_notes` say it.
     The end of an L junction that is the weld line of the other part (the foil end under a strut on
     a cambered foil) has no record of its own; its note says that the other part is joined on this
-    end, and the record of the other part gives the wake rule. A foot beside a node line where the
-    other part has no section (so no junction station) also fails the gate `junction_clearance`: a
-    strut at y 20 mm over a foil with its sections at y -0.4, 0 and 0.4 m gets the note and the
-    failed gate at 16, 32, 64 and 128 foil strips (ruling R15 of the plan; before it, from 32 strips
-    the weld moved the foot to y 24.6, 24.8 and 18.7 mm and all gates passed, design 19.24). The
-    strut on another frame is tested with a load case (the health line below); the other cases are
-    not.
+    end, and the record of the other part gives the wake rule. A declared foot where the other
+    part has no section gets its own line as its place (design 6.3), a hard point of the other part:
+    a strut at y 20 mm over a foil with its sections at y -0.4, 0 and 0.4 m is welded at y 20 mm at
+    16, 32, 64 and 128 foil strips, and the gates pass (before the declared junctions, the search
+    of junction stations gave it no hard point: the note and the failed gate `junction_clearance`,
+    ruling R15 of the plan; before R15, from 32 strips the weld moved the foot to y 24.6, 24.8 and
+    18.7 mm, design 19.24). The strut on another frame is tested with a load case (the health line
+    below); the other cases are not.
   - The weld of rule F leans the last segment of a strut by up to 5 % of its end chord (the
     MiniPOC front struts were 0.259 mm beside the node line of the foil). The ring node aft of
     the trailing edge of the end row is not snapped: the path of rule E starts a fraction of a
@@ -791,8 +801,9 @@ What stage 2a is and is not:
     the core of the foil points near it, and the wake line of the foil is in the core of the
     strut points near it (design 19.16).
   - The rule of `hs.Solve.part` gives each part `tip_inset` 0.25, and the mesher puts the free tip
-    width at free ends only (rule A): an end of a part that touches the mean surface of another
-    lifting part is a junction end, with no free tip width and no short end rule. A strut gets
+    width at free ends only (rule A): an end of a part that the craft declares on another lifting
+    part (`ends_on`, design 6.3) is a junction end, with no free tip width and no short end rule.
+    A strut gets
     `least_strips` 8 (rule B; `walree1999` §3.2 and §3.4: 8 spanwise elements with 4 chordwise
     for a rectangular, uncambered part; the struts of the MiniPOC and of the reference boat have 2
     or 3 chordwise rings (not in the record; design 19.18, correction 9), so the source does not
@@ -801,19 +812,23 @@ What stage 2a is and is not:
     the narrow rule C wait for a decision of Denis on the merge (he said "yes" to build the narrow
     rule C and the force check; design 19.19 (the force check is now a diagnostic with no health
     line, design 19.21)); rule C has no source.
-  - Rule A has two behaviours that no gate reports (design 19.18; not in the record, the probes
-    of the final review in `~/claude-scratch/2026-11-23/junction-loads/final-review/`,
-    `threshold_probe.py` and `ends_probe.py`). An end farther than 5 % of its end chord from the
-    mean surface of each other part is a free tip, with no message: on the flat T the strut Fy
-    with the core is -301.970 N at a gap of 2 mm, -297.128 N at 4 mm and -270.786 N at 5 mm (9 %
-    for 1 mm). So a strut that ends on the skin of a thick foil (half thickness 8.4 mm of a root
-    chord of 0.14 m at 12 %, against a limit of 5 mm) is a free tip, and an end on a pod or a
-    fuselage is a free tip: the kitefoil mast, whose foot is on the fuselage 44 mm above the
-    wing (mast Fy -0.2367 N before and -0.2211 N after, record item 6). And one point of the end
-    line within the limit makes a junction end: two foils in line with 3 mm between the trailing
-    edge of one and the leading edge of the other get four junction ends. The remedy belongs to
-    the next plan (the junction gate that measures from the definition, and a mesh report that
-    says which ends are junction ends); the rule is for Denis.
+  - Rule A with declared junctions (design 6.3; design 19.18 for the two behaviours of the search
+    before it, the probes of the final review in
+    `~/claude-scratch/2026-11-23/junction-loads/final-review/`, `threshold_probe.py` and
+    `ends_probe.py`). A declared end farther than 5 % of its end chord from the mean surface of
+    the other part is refused, with the distance (the mesh raises `InvalidDefinition`). An end
+    that is not declared is a free tip; when it is not farther than 5 % of its chord from another
+    part, the mesh gives a `hs.JunctionWarning` that names the two parts. The limit stays: on the
+    flat T the strut Fy with the core is -301.970 N at a gap of 2 mm, -297.128 N at 4 mm and
+    -270.786 N at 5 mm (9 % for 1 mm). So a strut that ends on the skin of a thick foil (half
+    thickness 8.4 mm of a root chord of 0.14 m at 12 %, against a limit of 5 mm) cannot be
+    declared on it, and an end on a pod or a fuselage is a free tip: the kitefoil mast, whose foot
+    is on the fuselage 44 mm above the wing (0.274 of its chord; not declared, no warning; mast Fy
+    -0.2367 N before and -0.2211 N after, record item 6). Two foils in line with 3 mm between the
+    trailing edge of one and the leading edge of the other have no junction end unless the craft
+    declares one (each near end gives the warning; the search before gave them four junction
+    ends). A cross junction (a part that goes on past another, with no end there) has no ring
+    edge: make each side its own part, with its end declared on the other part.
 - The flap by rotation of the normals gives too little effectiveness `d(alpha) / d(beta)`:
   -10.20 %, -5.41 %, -2.77 %, -1.40 % at 4, 8, 16 and 32 chordwise rings against
   `flap_effectiveness(0.25)` (`bisplinghoff1955` eq. 5-298; 2-D, flap of 0.25 chord, the hinge
@@ -1420,10 +1435,15 @@ steady bands are captive cases).
 Strip layout (design 19.13). The sections of a lifting part give its shape; they are not ring
 edges. The mesher keeps a ring edge at each hard point only: the two ends of the part, each flap
 end, each kink (an inner section where the leading-edge line turns by more than 30 degrees,
-`KINK_RAD`) and each junction (an inner section station that a section station of another lifting
-part touches: the two mean lines are not farther apart than 0.05 of the chord, `JUNCTION_FRACTION`,
-the fraction of the gate `junction_clearance`). So at a junction each of the two parts needs a
-section. Between two hard points the strips have one width, and at a free tip the outermost ring
+`KINK_RAD`), each junction place and each break of the shape (`Shape.breaks`, where one element
+ends and the next starts; a typed part has none). A junction place is the place on the part of an
+end of another lifting part that the craft declares on it (`ends_on`, design 6.3): the nearest
+own station, corner or break of the part whose mean line is not farther than 0.05 of the end
+chord (`JUNCTION_FRACTION`, the fraction of the gate `junction_clearance`) from the mean line of
+the end, else the `eta` whose station line is nearest to the line of the end (a search over
+`eta`: 200 samples and the own stations, then the golden section to 1e-12; a result within
+`SAME_ETA` of a sample is that sample). So a declared junction needs no section there. Between
+two hard points the strips have one width, and at a free tip the outermost ring
 edge is a quarter of a strip inside the tip: `walree1999` §2.5 (after Hough 1976), "the optimum
 free tip width is a quarter of the vortex element width when the vortex elements have a constant
 width". The source rule is one width on the whole span; one width in each segment between hard
@@ -1437,8 +1457,12 @@ foil and one swept, tapered foil, each alone; for cambered or flapped sections t
 ask for 32 chordwise and 16 spanwise elements). The count also lowers the error at a junction
 (design 19.13, item 3). The rule of `hs.Solve.part` gives each lifting part `tip_inset` 0.25, a foil
 `least_strips` 16 and a strut 8 (design 19.17, rules A and B). The free tip width is at free ends
-only (rule A): an end of a part is a junction end when its end station touches the mean surface of
-another lifting part (not farther than `JUNCTION_FRACTION` times the chord of its end section). A
+only (rule A): an end of a part is a junction end when the craft declares it on another lifting
+part (`ends_on`). A declared end farther than `JUNCTION_FRACTION` times the chord of its end
+section from the mean surface of the other part is refused; an end that is not declared and is
+nearer than that gives a `hs.JunctionWarning` and is a free tip. When the place of a declared end
+is an end of the other part (an L junction), that end of the other part is a junction end too
+when it touches the declaring part (the rule of the junction ends before design 6.3). A
 junction end gets no free tip width and no short end rule, so the foot of a strut stays at its
 section and the gate `junction_clearance` sees it. The foot snap (design 19.23, rule F; the weld,
 the rows that move with the end and the ring nodes of the end row are rulings of the plan of the
@@ -1447,7 +1471,7 @@ of the other part (the triangles of its node grid as built), when the move is no
 `JUNCTION_FRACTION` of the end chord, and then onto the nearest node line of the other part that
 can take the weld (a node line at a hard point of the strip layout of the other part, or one
 already at the foot within round-off; ruling R15 of the plan) when that line is not farther than
-the same limit (the weld). The hard points are the junction stations, the part ends, the flap
+the same limit (the weld). The hard points are the junction places, the part ends, the flap
 ends and the kinks of the other part; each is fixed in the definition (ruling R18 of the plan). A
 node with no lattice under it (a strut that ends behind the trailing edge of the foil) gets the move
 of the nearest node that has one. The rows from the nearest hard point of the strip layout to the
