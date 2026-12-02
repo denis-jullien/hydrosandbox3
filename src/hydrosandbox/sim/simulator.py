@@ -98,6 +98,7 @@ from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
+from hydrosandbox.sim.body import mass_matrix, totals_of
 from hydrosandbox.sim.config import Config
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, captive_line, march_lines
@@ -582,7 +583,7 @@ class Simulator:
         run = self._engine.captive(nu, angles)
         viscous = self._viscous_loads(run, nu, angles)
         lines = self._captive_lines(nu, angles) + (viscous.lines if viscous else ())
-        return self._result(case, run, lines, viscous)
+        return self._result(case, run, lines, viscous, angles)
 
     def trim_problem(
         self, *, motion: Motion, ties: Mapping[Control, Control] | None = None
@@ -828,7 +829,9 @@ class Simulator:
         done = len(run.time_s) if run.time_s is not None else steps
         lines = march_lines(self._chord_check.steps(nu[:done], angles[:done]))
         viscous = self._viscous_loads(run, nu[:done], angles[:done])
-        return self._result(case, run, lines + (viscous.lines if viscous else ()), viscous)
+        return self._result(
+            case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done]
+        )
 
     def _viscous_loads(
         self, run: EngineRun, nu: NDArray[np.float64],
@@ -880,11 +883,13 @@ class Simulator:
         return _ViscousLoads(wrench, strip, pods, lines)
 
     def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...],
-                viscous: _ViscousLoads | None = None) -> Result:
+                viscous: _ViscousLoads | None,
+                angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]]) -> Result:
         """The `Result` of `case` from the values `run` of the engine and its viscous loads
-        (None with no viscous record). The health: the lines of the engine, `lines` of the
-        case, the build lines (`junction_without_core`, the notes of the propellers on a joint
-        frame, `viscous_line`, the viscous notes), and the line of the
+        (None with no viscous record), at `angles` (one mapping for a settled run, one for
+        each step that was done for a run in time). The health: the lines of the engine,
+        `lines` of the case, the build lines (`junction_without_core`, the notes of the
+        propellers on a joint frame, `viscous_line`, the viscous notes), and the line of the
         test solve of the build (`FP32_LINE`) last."""
         total = run.part_wrench.sum(axis=-2)
         pods = [self._vessel.part(name) for name in self._vessel.part_names()]
@@ -905,7 +910,30 @@ class Simulator:
             _pod_loads={pod.name: PodLoads(pod, wrench[..., row, :])
                         for row, pod in enumerate(pods)},
             _viscous=viscous is not None,
+            _cg_m=self._cg_of(angles),
         )
+
+    def _cg_of(
+        self, angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]]
+    ) -> NDArray[np.float64]:
+        """The centre of gravity of all the masses, body axes, at the joint angles `angles`
+        (`body.totals_of` of `body.mass_matrix`; a missing joint angle is 0, as the viscous
+        loads take it): (3,) for one mapping, (K, 3) for K steps. Steps with the same joint
+        angles share one value."""
+        joints = self._layout.joint_signals
+        steps = [angles] if isinstance(angles, Mapping) else list(angles)
+        known: dict[tuple[float, ...], NDArray[np.float64]] = {}
+        rows: list[NDArray[np.float64]] = []
+        for step in steps:
+            values = tuple(float(step.get(signal, 0.0)) for signal in joints)
+            if values not in known:
+                known[values] = totals_of(
+                    mass_matrix(self._vessel, dict(zip(joints, values, strict=True)))
+                ).cg_m
+            rows.append(known[values])
+        if isinstance(angles, Mapping):
+            return rows[0]
+        return np.array(rows, dtype=np.float64).reshape(len(rows), 3)
 
     def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:
         """The body velocities (N, 6) of `motion` at `time_s`; a quantity not given is 0."""

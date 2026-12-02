@@ -1,0 +1,108 @@
+"""The wrench views of a result of a case (design 6.9, ruling T12 of stage 2): `Result.cg_m`
+and `Result.wrench(part, about=...)`, on the reference engine."""
+
+import dataclasses
+from functools import cache
+
+import numpy as np
+import pytest
+from flight_craft import MASS_KG, mass_in_body, mass_on_joint
+
+import hydrosandbox as hs
+from hydrosandbox.case.laws import law_values
+from hydrosandbox.sim import body, statics
+
+RAKE_RAD = 0.2
+
+
+@cache
+def _sim():
+    vessel, rake = mass_on_joint()
+    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                                  speed_range_ms=(4.0, 10.0))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
+    return sim, vessel, rake
+
+
+def _cg_with_the_mass_in_the_body(rake_rad):
+    """The centre of gravity of `mass_in_body(rake_rad)`, made from the masses: the sum of
+    `m r` over the sum of `m` (no joint is turned)."""
+    loads = statics.masses(mass_in_body(rake_rad), {})
+    total = sum(load.value for load in loads)
+    return sum(load.value * load.at_m for load in loads) / total
+
+
+def _bits(array):
+    return np.asarray(array, dtype=np.float64).tobytes()
+
+
+def test_a_captive_result_gives_each_wrench_about_the_origin_and_about_the_cg():
+    sim, vessel, rake = _sim()
+    out = sim.captive(hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.1},
+                                 {rake.angle: RAKE_RAD}))
+    # The centre of gravity moves with the mass on the rake joint.
+    assert out.cg_m.shape == (3,)
+    np.testing.assert_allclose(out.cg_m, _cg_with_the_mass_in_the_body(RAKE_RAD),
+                               rtol=0.0, atol=1e-12)
+    still = sim.captive(hs.Captive({hs.flight.surge: 6.0}))
+    np.testing.assert_allclose(still.cg_m, _cg_with_the_mass_in_the_body(0.0), rtol=0.0,
+                               atol=1e-12)
+    assert abs(still.cg_m[2] - out.cg_m[2]) > 0.1 * MASS_KG * 0.3 * np.sin(RAKE_RAD) / (
+        vessel.rigid_body().mass_kg + MASS_KG)
+    # About the origin: the arrays of the result, bit for bit.
+    total = out.wrench()
+    assert total.axes == ("+x", "+y", "+z")
+    assert _bits(total.as_array()) == _bits(out.total_wrench_body)
+    assert _bits(total.about_m) == _bits([0.0, 0.0, 0.0])
+    # About the centre of gravity: the force stays, the moment is M - r_g x F.
+    moved = out.wrench(about="cg")
+    force, moment = out.total_wrench_body[:3], out.total_wrench_body[3:]
+    assert _bits(moved.force_n) == _bits(force)
+    assert _bits(moved.about_m) == _bits(out.cg_m)
+    assert _bits(moved.moment_nm) == _bits(moment - np.cross(out.cg_m, force))
+    # A lifting part: its lattice wrench plus its viscous wrench (zero with no viscous record).
+    front = vessel.parts.front_foil
+    loads = out.loads.of(front)
+    part = out.wrench(front, about="cg")
+    expected = loads.wrench_body + loads.viscous_wrench_body
+    assert _bits(part.force_n) == _bits(expected[:3])
+    assert _bits(part.moment_nm) == _bits(expected[3:] - np.cross(out.cg_m, expected[:3]))
+    # The sum of the parts about the centre of gravity is the total about it.
+    parts = np.array([out.wrench(p, about="cg").as_array() for p in vessel.lifting_parts()])
+    np.testing.assert_allclose(parts.sum(axis=0), moved.as_array(), rtol=0.0, atol=1e-9)
+
+
+def test_the_views_refuse_a_wrong_key_and_a_result_with_no_cg():
+    sim, vessel, _ = _sim()
+    out = sim.captive({hs.flight.surge: 6.0})
+    with pytest.raises(hs.UnknownKeys, match="about="):
+        out.wrench(about="pivot")  # type: ignore[arg-type]
+    with pytest.raises(hs.UnknownKeys):
+        out.wrench(vessel.parts.prop)  # type: ignore[arg-type]
+    values = {field.name: getattr(out, field.name) for field in dataclasses.fields(out)}
+    values["_cg_m"] = None
+    bare = hs.Result(**values)
+    assert _bits(bare.wrench().as_array()) == _bits(out.total_wrench_body)
+    with pytest.raises(hs.MissingKeys, match="centre of gravity"):
+        bare.wrench(about="cg")
+
+
+def test_a_result_in_time_gives_the_cg_of_each_step():
+    sim, vessel, rake = _sim()
+    yaw = vessel.parts.yaw
+    law = hs.Sine(mean=0.0, amplitude=RAKE_RAD, frequency_hz=5.0)
+    out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rake.angle: law},
+                                       duration_s=0.02))
+    assert out.time_s is not None
+    steps = len(out.time_s)
+    assert out.cg_m.shape == (steps, 3)
+    angles = law_values(law, out.time_s)
+    assert len(set(angles.tolist())) == steps  # the mass moves at each step
+    for k in range(steps):
+        joints = {rake.angle: float(angles[k]), yaw.angle: 0.0}
+        cg = body.totals_of(body.mass_matrix(vessel, joints)).cg_m
+        assert _bits(out.cg_m[k]) == _bits(cg), k
+    moved = out.wrench(about="cg")
+    assert moved.moment_nm.shape == (steps, 3)
+    force, moment = out.total_wrench_body[:, :3], out.total_wrench_body[:, 3:]
+    assert _bits(moved.moment_nm) == _bits(moment - np.cross(out.cg_m, force))

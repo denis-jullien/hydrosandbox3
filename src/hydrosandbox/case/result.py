@@ -1,7 +1,8 @@
 """The result of a case: loads of each part, settled or in time, with what made them.
 
 A result is a computed value: it compares and hashes by identity. Its arrays are read-only.
-Forces in N, moments in N m about the body origin, body axes.
+Forces in N, moments in N m about the body origin, body axes. `Result.wrench` gives a wrench of
+the result as an `hs.Wrench`, about the body origin or about the centre of gravity (design 6.9).
 """
 
 from __future__ import annotations
@@ -9,14 +10,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, NamedTuple, overload
+from typing import Any, Literal, NamedTuple, overload
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Strut
-from hydrosandbox.errors import UnknownKeys, nearest
+from hydrosandbox.errors import MissingKeys, UnknownKeys, nearest
+from hydrosandbox.wrench import ORIGIN, Wrench
 
 
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[Any]:
@@ -204,6 +206,8 @@ class Result:
     - `made_by`: the identities of the vessel, the mesh plan, the configuration and the case,
       the engine (`"warp-fp32"` or `"reference-numpy"`) and the hydrosandbox version.
     - `fields`: the lattice and the wake of the last step.
+    - `_cg_m` (3,) or (K, 3): the centre of gravity of all the masses at the joint angles of the
+      case (one row for each step in time), or None. Private: read it with `cg_m`.
     """
 
     time_s: NDArray[np.float64] | None
@@ -215,6 +219,7 @@ class Result:
     fields: Fields
     _pod_loads: Mapping[str, PodLoads] = field(default_factory=dict, repr=False)
     _viscous: bool = False
+    _cg_m: NDArray[np.float64] | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.time_s is not None:
@@ -226,11 +231,56 @@ class Result:
         object.__setattr__(self, "_pod_loads", MappingProxyType(dict(self._pod_loads)))
         object.__setattr__(self, "health", tuple(self.health))
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
+        if self._cg_m is not None:
+            object.__setattr__(self, "_cg_m", _read_only(self._cg_m, np.float64))
 
     @property
     def loads(self) -> LoadsView:
         """The loads by part: `result.loads.of(part)`."""
         return LoadsView(self._part_loads, self._pod_loads)
+
+    @property
+    def cg_m(self) -> NDArray[np.float64]:
+        """The centre of gravity of all the masses (the rigid body and each point mass), body
+        axes, at the joint angles of the case: (3,) for a settled result, (K, 3) in time. A
+        result that was not made by a simulator has none: `MissingKeys`."""
+        if self._cg_m is None:
+            raise MissingKeys(
+                "result: no centre of gravity: the result was not made by a simulator",
+                data={"keys": ["cg_m"]},
+            )
+        return self._cg_m
+
+    def wrench(
+        self, part: LiftingPart | Pod | None = None, *,
+        about: Literal["origin", "cg"] = "origin",
+    ) -> Wrench:
+        """A wrench of the result in body axes: (3,) arrays settled, (K, 3) in time.
+
+        - `part` None: `total_wrench_body`. A lifting part: its lattice wrench plus its viscous
+          wrench (the two terms of the part in the total). A pod: its drag wrench. The part
+          object is the key, as for `loads.of`.
+        - `about="origin"`: about the body origin, the values of the result. `about="cg"`:
+          the same wrench about `cg_m` (`Wrench.about`; in time, about the centre of gravity
+          of each step).
+        """
+        if part is None:
+            values = self.total_wrench_body
+        else:
+            loads = self.loads.of(part)
+            values = loads.wrench_body
+            if isinstance(loads, PartLoads):
+                values = values + loads.viscous_wrench_body
+        wrench = Wrench(values[..., :3], values[..., 3:], ORIGIN)
+        if about == "origin":
+            return wrench
+        if about == "cg":
+            return wrench.about(self.cg_m)
+        raise UnknownKeys(
+            f"result: wrench: about={about!r} is not 'origin' or 'cg'; called at "
+            f"{caller_site()}",
+            data={"keys": [str(about)], "known": ["origin", "cg"]},
+        )
 
     def document(self) -> dict[str, Any]:
         """The result as plain data: `type`, `made_by`, `time_s` (a list or None),
