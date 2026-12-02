@@ -49,6 +49,7 @@
  "parts": [
   {
    "declared_at": "vessels/kitefoil/define.py",
+   "ends_on": null,
    "flaps": [],
    "name": "front_wing",
    "on": null,
@@ -15463,6 +15464,7 @@
   },
   {
    "declared_at": "vessels/kitefoil/define.py",
+   "ends_on": null,
    "flaps": [
     {
      "declared_at": "vessels/kitefoil/define.py",
@@ -29150,6 +29152,7 @@
   },
   {
    "declared_at": "vessels/kitefoil/define.py",
+   "ends_on": null,
    "name": "mast",
    "on": null,
    "sections": [

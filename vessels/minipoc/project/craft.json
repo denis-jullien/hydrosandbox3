@@ -119,6 +119,7 @@
  "parts": [
   {
    "declared_at": "vessels/minipoc/define.py",
+   "ends_on": null,
    "flaps": [
     {
      "declared_at": "vessels/minipoc/define.py",
@@ -6212,6 +6213,9 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
+   "ends_on": {
+    "last": "front_foil"
+   },
    "name": "front_strut_port",
    "on": null,
    "sections": [
@@ -7538,6 +7542,9 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
+   "ends_on": {
+    "last": "front_foil"
+   },
    "name": "front_strut_stbd",
    "on": null,
    "sections": [
@@ -8962,6 +8969,9 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
+   "ends_on": {
+    "last": "elevator_port"
+   },
    "name": "rudder_port",
    "on": {
     "at_m": [
@@ -12303,6 +12313,9 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
+   "ends_on": {
+    "last": "elevator_stbd"
+   },
    "name": "rudder_stbd",
    "on": {
     "at_m": [
@@ -15644,6 +15657,7 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
+   "ends_on": null,
    "flaps": [],
    "name": "elevator_port",
    "on": {
@@ -37090,6 +37104,7 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
+   "ends_on": null,
    "flaps": [],
    "name": "elevator_stbd",
    "on": {
