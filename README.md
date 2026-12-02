@@ -3,7 +3,8 @@
 `hydrosandbox` (import as `hs`) is the definition and mesh side of a simulator for hydrofoil
 craft. You define a craft (`hs.Craft`) as a list of typed parts, a rigid body (`hs.Body`) and its
 actuators. The parts are point masses, foils with named flaps (`hs.Flap`), struts, pods,
-propellers and height radars. Every part is given in body axes at zero joint angles. A part is on
+propellers and height radars. Every part is given at zero joint angles, in body axes or in the axes
+of the CAD model of the craft (see "A craft written in the axes of its CAD model"). A part is on
 a revolute joint (`hs.Joint`) or a fixed mount (`hs.Mount`) by `on=`; the craft makes its frame
 tree from them. The tree moves the parts; it does not place them. A joint, a flap and a propeller
 own their signals (`joint.angle`, `flap.angle`, `propeller.speed`) and their command
@@ -95,11 +96,12 @@ give a copy whose errors name the line of that call. A solve gives three ids: `m
 
 A craft gives one id for each layer (`craft.ids`, an `hs.CraftIds`; design 6.6): `shape` (the
 shapes of the foils, the struts and the pods, the place and the hinge of each flap, the junction
-declarations, the joint or mount of each foil, strut and pod, the axes), `mechanism` (the joints,
+declarations, the joint or mount of each foil, strut and pod, in body axes), `mechanism` (the joints,
 the mounts, the travel of each flap and of each propeller speed, which command drives which
 thing), `mass` (the body and the point masses), `propulsion` (the propellers and their
 open-water records), `sensors` (the radars), `actuation` (the time constant and the limits of
-each actuator) and `whole` (the whole craft: `craft.id`, the id of a saved project). The craft
+each actuator) and `whole` (the whole craft with the axes of its file: `craft.id`, the id of a
+saved project). The craft
 makes them at the first ask and keeps them. A mesh records the shape id (`mesh.shape_id`), the
 mesh id of its solve and the code id (`mesh.made_by`): it is good for each craft with that shape.
 `hs.build` and the scene refuse a mesh of another shape and name the shape layer. A trim and the
@@ -145,6 +147,56 @@ saved craft.
 
 A craft is defined in Python only. The YAML craft files and their loader are deleted. This branch
 is in work: a later stage gives the new definition of a craft and its guide.
+
+### A craft written in the axes of its CAD model
+
+`hs.Craft(..., axes=hs.Axes(forward, starboard, down))` says in which axes the numbers of the
+craft are written. Each word names the axis of the file that is body forward, body starboard and
+body down. A CAD model with x forward, y to port and z up is `hs.Axes("+x", "-y", "-z")`. The
+default is the body axes, `hs.Axes.BODY`. A mirror is not a rotation: it is refused.
+
+When the craft is made, it turns each place, direction, axis and inertia of the parts, the body,
+the joints and the mounts to body axes, by index and sign: the numbers stay exact. The origin
+does not move. The craft holds the turned objects: `craft.part(name)`, `craft.parts`,
+`craft.body` and `craft.thing(name)` are in body axes, and the mesh, the simulator and the
+scene read them. `craft.axes` keeps the axes of the file. A chord, a twist, a flap, a travel, a
+pod station and an airfoil are not turned. A body from radii of gyration gets its radii in the
+order of the body axes.
+
+- A twist and a flap angle keep their meaning after the turn: right-hand about the lateral
+  direction `m`. A joint angle is right-hand about its axis as written: the axis is turned with
+  the rest, so the motion is the same.
+- The order of the sections is judged in body axes: list a foil from port to starboard to have
+  its upper side up. A segment along body x is refused at the first use of the shape (the mesh,
+  the named points), as in body axes.
+- A propeller with no `axis` pushes forward and a radar with no `boresight` looks down, in each
+  file. A given direction is in the axes of the file.
+- The objects of the file are not the turned objects. Give `craft.part(name)` and
+  `craft.thing(name)` to `mesh.of`, `result.loads.of`, `result.wrench` and `joint_load_of`.
+  `craft.parts` are in body axes: a craft made from them takes no `axes`.
+- The document and the saved project hold the turned parts and the axes of the file; a load gives
+  the same craft. One boat written in two axes has one id for each layer (a mesh of one is good
+  for the other) and two whole ids.
+- A result is in body axes. `result.wrench(part, about="cg").in_axes(craft.axes)` gives the
+  wrench in the axes of the file.
+
+```python
+import hydrosandbox as hs
+
+naca = hs.Airfoil.naca4("0012")
+z_up = hs.Axes(forward="+x", starboard="-y", down="-z")  # x forward, y to port, z up
+rake = hs.Joint("rake", (-0.8, 0.0, -0.1), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))
+elevator = hs.Foil("elevator", sections=(hs.Section((-0.8, 0.3, -0.6), 0.08, naca),  # port
+                                         hs.Section((-0.8, -0.3, -0.6), 0.08, naca)),
+                   on=rake)
+radar = hs.HeightRadar("radar", (0.5, 0.0, 0.3))  # no boresight: it looks down
+body = hs.Body(70.0, (0.0, 0.0, -0.3), gyradius_m=(0.5, 0.8, 0.8))
+craft = hs.Craft("cad", [elevator, radar], body=body, axes=z_up)
+print(craft.part("elevator", hs.Foil).sections[0].le_m)  # (-0.8, -0.3, 0.6): body axes
+print(craft.thing("rake", hs.Joint).axis, craft.part("radar", hs.HeightRadar).boresight)
+lift = hs.Wrench((0.0, 0.0, -500.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))  # up is -z in the body
+print(lift.in_axes(craft.axes).force_n)  # up is +z in the file: [0, 0, 500]
+```
 
 ## Run a case
 
@@ -1794,8 +1846,9 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 - SI units. A field name carries its unit: `mass_kg`, `chord_m`, `limits_rad`.
 - Angles in radians.
 - A joint angle is positive by the right-hand rule about its declared axis.
-- Part coordinates are in body axes at zero joint angles. The joint or the mount of a part
-  (`on=`) moves it: the joint angles give the pose that moves a point of the part.
+- Part coordinates are in the axes of the craft file at zero joint angles: the body axes, or the
+  axes of `hs.Craft(axes=...)`, which the craft turns to body axes. The joint or the mount of a
+  part (`on=`) moves it: the joint angles give the pose that moves a point of the part.
 - Sections go along the span, from the first section to the last. The section plane holds the
   body x axis and is normal to the lateral direction `m` of the section: the direction to the
   next leading edge with its x part removed, the bisector of the two sides at a bend. The upper
