@@ -318,6 +318,11 @@ class Result:
         - `about="origin"`: about the body origin, the values of the result. `about="cg"`:
           the same wrench about `cg_m` (`Wrench.about`; in time, about the centre of gravity
           of each step).
+
+        In the axes of the craft file (design 6.9): `result.wrench(part, about=...)
+        .in_axes(craft.axes)` turns the force, the moment and the point by index and sign. The
+        origin of the file is the body origin. In a craft file in other axes, `part` is a part
+        of the craft (`craft.part(name)`), not the object of the file.
         """
         if part is None:
             values = self.total_wrench_body

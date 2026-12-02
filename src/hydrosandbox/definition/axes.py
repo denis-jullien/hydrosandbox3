@@ -1,0 +1,215 @@
+"""The turn of a craft definition from the axes of its file to body axes (design 7.1).
+
+`hs.Craft(name, parts, body=..., axes=hs.Axes(forward, starboard, down))` says in which axes the
+numbers of the craft are written (`hydrosandbox.axes`). The craft turns each place, direction,
+axis and inertia of its parts, its body, its joints and its mounts to body axes with `turned`.
+The origin does not move: the body origin is the origin of the file. The package reads the
+turned objects only.
+
+The turn is by index and sign (`hydrosandbox.axes.turn_of`): the body component `i` of a vector
+is its component `j` in the file, the axis that `axes` names for body axis `i`, with the sign of
+that word. A matrix gets the same turn on its rows and on its columns: `R M R^T`, the term
+`(i, k)` is the file term `(j_i, j_k)`, with a minus sign when the two signs are different. No
+matrix product is done: a product turns -0.0 into 0.0 and adds zeros. A sign change is exact.
+
+What is turned:
+
+- a place: `Section.le_m`, `Pod.nose_m`, `Propeller.position_m`, `PointMass.position_m`,
+  `HeightRadar.position_m`, `Joint.at_m`, `Mount.at_m`, `Body.cg_m`;
+- a direction: `Joint.axis`, a given `Propeller.axis`, a given `HeightRadar.boresight`;
+- a rotation: `Mount.rotation` (`R Q R^T`);
+- an inertia: `Body.inertia_cg_kgm2` (`R I R^T`). A body made from radii of gyration
+  (`gyradius_m`) is made again from its radii in the order of the body axes (a radius has no
+  sign), so that its inertia is `mass_kg * r * r` of each body axis, bit for bit.
+
+What is not turned: a chord, a twist, a flap (its hinge, its `eta`, its travel), the travel of a
+joint, the limits of a propeller speed, the stations of a pod (a distance from the nose and a
+radius), an airfoil, an open-water record, a mass, an actuator law. The axis of a pod is -x of
+the body (aft) in each file. A default direction (a propeller with no `axis`, a radar with no
+`boresight`) is a body direction (`hydrosandbox.definition.parts.BodyDirection`): it is not
+turned.
+
+The joints and the mounts on the chain of `on` and `parent`, the parts in `ends_on` and the
+things of each actuator are turned too: the turned parts stand on turned parts, and each
+actuator drives the turned things. An object is turned one time (by its identity), so two parts
+on one joint stay on one joint.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Sequence
+from typing import cast
+
+from hydrosandbox.axes import Axes, turn_of
+from hydrosandbox.definition.parts import (
+    Body,
+    BodyDirection,
+    FirstOrder,
+    Foil,
+    HeightRadar,
+    Joint,
+    Mat3,
+    Mount,
+    Part,
+    Pod,
+    PointMass,
+    Propeller,
+    Section,
+    Strut,
+    Thing,
+    Vec3,
+    radii_of,
+)
+
+type Turn = tuple[tuple[int, bool], ...]
+
+
+def turned(
+    axes: Axes, parts: tuple[Part, ...], body: Body, actuators: object
+) -> tuple[tuple[Part, ...], Body, object]:
+    """The parts, the body and the actuators of a craft file in the axes `axes`, turned to body
+    axes (module docstring). The axes are a rotation (the caller checks them) and not the body
+    axes. `actuators` is the value that the craft got: a list or a tuple gives a tuple with each
+    `hs.FirstOrder` made again on the turned things; another value comes back as it is (the craft
+    refuses it)."""
+    turn = _Turn(turn_of(tuple(axes)))
+    items = tuple(turn.part(part) for part in parts)
+    acts: object = actuators
+    if isinstance(actuators, list | tuple):
+        acts = tuple(turn.actuator(item) for item in cast(Sequence[object], actuators))
+    return items, turn.body(body), acts
+
+
+def turn_vector(turn: Turn, vector: Vec3) -> Vec3:
+    """`vector` in the file axes of `turn`, in body axes: body component `i` is the file
+    component `j` of body axis `i`, with its sign."""
+    (j0, n0), (j1, n1), (j2, n2) = turn
+    return (
+        -vector[j0] if n0 else vector[j0],
+        -vector[j1] if n1 else vector[j1],
+        -vector[j2] if n2 else vector[j2],
+    )
+
+
+def turn_matrix(turn: Turn, matrix: Mat3) -> Mat3:
+    """`R M R^T` of the matrix `matrix` (by rows) in the file axes of `turn`: the term `(i, k)`
+    is the file term `(j_i, j_k)`, with a minus sign when the signs of `i` and `k` differ. A term
+    of the diagonal keeps its sign."""
+
+    def row(i: int) -> Vec3:
+        j, negative = turn[i]
+        source = matrix[j]
+        (k0, n0), (k1, n1), (k2, n2) = turn
+        return (
+            -source[k0] if negative != n0 else source[k0],
+            -source[k1] if negative != n1 else source[k1],
+            -source[k2] if negative != n2 else source[k2],
+        )
+
+    return (row(0), row(1), row(2))
+
+
+class _Turn:
+    """The turn of the objects of one craft, each object one time (by its identity)."""
+
+    def __init__(self, turn: Turn) -> None:
+        self._turn = turn
+        self._done: dict[int, object] = {}
+
+    def _vector(self, vector: Vec3) -> Vec3:
+        return turn_vector(self._turn, vector)
+
+    def _direction(self, vector: Vec3) -> Vec3:
+        """A given direction is turned; a default direction (`BodyDirection`) is a body
+        direction and stays."""
+        return vector if isinstance(vector, BodyDirection) else self._vector(vector)
+
+    def frame(self, item: Joint | Mount | None) -> Joint | Mount | None:
+        """The turned joint or mount, with its turned parent; None stays None."""
+        if item is None:
+            return None
+        done = self._done.get(id(item))
+        if done is not None:
+            return cast(Joint | Mount, done)
+        parent = self.frame(item.parent)
+        made: Joint | Mount
+        if isinstance(item, Joint):
+            made = dataclasses.replace(
+                item, at_m=self._vector(item.at_m), axis=self._vector(item.axis), parent=parent
+            )
+        else:
+            rotation = None if item.rotation is None else turn_matrix(self._turn, item.rotation)
+            made = dataclasses.replace(
+                item, at_m=self._vector(item.at_m), rotation=rotation, parent=parent
+            )
+        self._done[id(item)] = made
+        return made
+
+    def _section(self, section: Section) -> Section:
+        return dataclasses.replace(section, le_m=self._vector(section.le_m))
+
+    def part(self, part: Part) -> Part:
+        """The turned part: its places and its directions, its `on` chain and the parts of its
+        `ends_on` (each made before the part that stands on it)."""
+        done = self._done.get(id(part))
+        if done is not None:
+            return cast(Part, done)
+        on = self.frame(part.on)
+        made: Part
+        if isinstance(part, Foil | Strut):
+            ends = None
+            if part.ends_on is not None:
+                ends = {end: cast(Foil | Strut, self.part(other))
+                        for end, other in part.ends_on.items()}
+            sections = tuple(self._section(section) for section in part.sections)
+            made = dataclasses.replace(part, sections=sections, on=on, ends_on=ends)
+        elif isinstance(part, Pod):
+            made = dataclasses.replace(part, nose_m=self._vector(part.nose_m), on=on)
+        elif isinstance(part, Propeller):
+            made = dataclasses.replace(
+                part, position_m=self._vector(part.position_m), axis=self._direction(part.axis),
+                on=on,
+            )
+        elif isinstance(part, PointMass):
+            made = dataclasses.replace(part, position_m=self._vector(part.position_m), on=on)
+        else:
+            assert isinstance(part, HeightRadar)
+            made = dataclasses.replace(
+                part, position_m=self._vector(part.position_m),
+                boresight=self._direction(part.boresight), on=on,
+            )
+        self._done[id(part)] = made
+        return made
+
+    def _thing(self, thing: object) -> object:
+        """The turned thing: a joint or a propeller is turned; a flap has no place, it stays.
+        Another value stays (the actuator refuses it)."""
+        if isinstance(thing, Joint):
+            return self.frame(thing)
+        if isinstance(thing, Propeller):
+            return self.part(thing)
+        return thing
+
+    def actuator(self, item: object) -> object:
+        """The actuator made again on the turned things, with its name, its time constant, its
+        limits and its site. A value that is not an `hs.FirstOrder` stays (the craft refuses
+        it)."""
+        if not isinstance(item, FirstOrder):
+            return item
+        drives = tuple(self._thing(thing) for thing in item.drives)
+        if all(a is b for a, b in zip(drives, item.drives, strict=True)):
+            return item
+        return dataclasses.replace(item, drives=cast(tuple[Thing, ...], drives))
+
+    def body(self, body: Body) -> Body:
+        """The turned body: its centre of gravity and its inertia (`R I R^T`); a body from radii
+        of gyration is made again from the radii in the order of the body axes."""
+        cg = self._vector(body.cg_m)
+        radii = radii_of(body)
+        if radii is not None:
+            (j0, _), (j1, _), (j2, _) = self._turn
+            return Body(body.mass_kg, cg, gyradius_m=(radii[j0], radii[j1], radii[j2]),
+                        declared_at=body.declared_at)
+        return Body(body.mass_kg, cg, inertia_cg_kgm2=turn_matrix(self._turn, body.inertia_cg_kgm2),
+                    declared_at=body.declared_at)

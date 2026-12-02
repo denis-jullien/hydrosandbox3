@@ -5,10 +5,40 @@
 - `parts` is a list or a tuple of parts, in the order of the craft file. The craft keeps this
   order: the order of `part_names()` and `lifting_parts()` is the order of the list.
 - `body` is the rigid body (`hs.Body`). It is not a part.
-- `axes` says in which axes the file is written. In this stage only the body axes
-  (`hs.Axes.BODY`) are accepted: a craft file in other axes comes in a later task.
+- `axes` says in which axes the file is written (`hs.Axes`; the default is the body axes,
+  +x forward, +y starboard, +z down). The parts, the body, the joints and the mounts are given
+  in these axes.
 - `actuators` is a list of actuators (`hs.FirstOrder`), each of which names the things that it
   drives.
+
+The axes of the file (design 7.1). For axes that are not the body axes the craft turns each
+place, direction, axis and inertia of the parts, the body, the joints and the mounts to body
+axes (`hydrosandbox.definition.axes`), and it holds the turned objects: `craft.part(name)`,
+`craft.parts`, `craft.body`, `craft.thing(name)`, `craft.mechanism` and the things of
+`craft.actuators` are in body axes, as each reader of the package expects. The origin does not
+move. `craft.axes` keeps the axes of the file. With the body axes the craft holds the objects
+that it got, with no copy. What a person must know:
+
+- A twist and a flap angle keep their meaning: right-hand about the lateral direction of the
+  section, after the turn. A joint angle is right-hand about the joint axis as written: the axis
+  is turned with the rest, so the motion is the same.
+- The rules of a lifting part are checked in body axes after the turn: the order of the sections
+  for "upper side up" (a foil listed from port to starboard), and the refusal of a segment along
+  body x (the first ask of the shape, as for a craft in body axes).
+- A default direction (a propeller with no `axis`: forward; a radar with no `boresight`: down)
+  is a body direction in each file. A given direction is in the axes of the file.
+- The objects that the person made are not the objects of the craft: give `craft.part(name)` and
+  `craft.thing(name)` to the calls that take a part or a joint (`mesh.of`, `result.loads.of`,
+  `result.wrench`, `joint_load_of`). `craft.parts` are in body axes: a craft made from them
+  takes no `axes` (the body axes).
+- A wrench of a result is in body axes; `wrench.in_axes(craft.axes)` gives it in the axes of the
+  file (`result.wrench(part, about=...).in_axes(craft.axes)`).
+- `hydrosandbox.definition.reflection` mirrors in the plane `y = 0` of the numbers that it gets:
+  the centre plane only when the file has starboard along +y or -y.
+- A mirror is not a set of axes: `hs.Axes` refuses it, and the craft checks the axes again.
+
+The document of a craft holds the parts and the body as the craft holds them (in body axes) and
+the axes of the file (`hydrosandbox.project.document`).
 
 The mechanism comes from the parts. A walk of the parts (each part in list order: the chain of
 its `on`, root first; then the flaps of a foil; then the part itself if it is a propeller) finds
@@ -54,7 +84,8 @@ from typing import NamedTuple, cast, get_args, overload
 
 from hydrosandbox._checks import check_name, check_type, owner_text, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.axes import Axes
+from hydrosandbox.axes import Axes, turn_of
+from hydrosandbox.definition.axes import turned
 from hydrosandbox.definition.frames import FrameTree, frame_tree
 from hydrosandbox.definition.parts import (
     BODY_NAME,
@@ -95,8 +126,9 @@ class CraftIds(NamedTuple):
     """The identity of each layer of a craft (design 6.6): 16 hex digits each.
 
     - `shape`: the shapes of the foils, the struts and the pods, the place and the hinge of
-      each flap, the junction declarations (`ends_on`), the name of the joint or mount of each
-      foil, strut and pod, and the axes of the craft file. The mesh reads this layer only.
+      each flap, the junction declarations (`ends_on`) and the name of the joint or mount of
+      each foil, strut and pod, in body axes. The mesh reads this layer only. The axes of the
+      craft file are not in it: one boat written in two axes has one shape.
     - `mechanism`: each joint and each mount, the travel of each flap and of each propeller
       speed, the joint or mount of each part, and which command drives which thing (the
       actuators by name and the things that they drive; ruling T5).
@@ -104,7 +136,10 @@ class CraftIds(NamedTuple):
     - `propulsion`: the propellers and their open-water records.
     - `sensors`: the height radars.
     - `actuation`: the law of each actuator (its time constant and its limits).
-    - `whole`: the whole craft document (`Craft.id`; the id of the saved project).
+    - `whole`: the whole craft document (`Craft.id`; the id of the saved project), with the
+      axes of the craft file.
+
+    Each layer is made from the parts and the body in body axes (as the craft holds them).
 
     `hydrosandbox.project.document.layer_documents` gives the document of each layer, and the
     table of each field."""
@@ -162,9 +197,12 @@ class Craft:
         owner = owner_text("craft", name)
         items = _parts(owner, parts, site)
         _unique(owner, items, site)
-        _ends_on_parts(owner, items, site)
         check_type(owner, "body", body, Body, site)
-        given_axes = _body_axes(owner, axes, site)
+        given_axes = _file_axes(owner, axes, site)
+        if given_axes != Axes.BODY:
+            items, body, acts_given = turned(given_axes, items, body, actuators)
+            actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
+        _ends_on_parts(owner, items, site)
         frames, things = walk(owner, items, site)
         acts = _actuators(owner, actuators, things, site)
         entries = _command_map(owner, acts, things, site)
@@ -217,7 +255,8 @@ class Craft:
 
     @property
     def axes(self) -> Axes:
-        """The axes of the craft file: `hs.Axes.BODY` in this stage."""
+        """The axes of the craft file. The parts, the body and the mechanism of the craft are in
+        body axes (module docstring)."""
         return self._axes
 
     @property
@@ -506,22 +545,35 @@ def _ends_on_parts(owner: str, items: tuple[Part, ...], site: str) -> None:
             )
 
 
-def _body_axes(owner: str, axes: object, site: str) -> Axes:
-    """`axes`. Refuse axes that are not an `hs.Axes`, and axes that are not the body axes: a
-    craft file in other axes comes in a later task."""
+def _file_axes(owner: str, axes: object, site: str) -> Axes:
+    """`axes`. Refuse axes that are not an `hs.Axes`, and check the words again: axes that are
+    not a rotation (a mirror made past the constructor of `hs.Axes`) are refused."""
     if not isinstance(axes, Axes):
         raise refused(
             owner, f"axes is {type(axes).__name__}, give hs.Axes", site, field="axes"
         )
-    if axes != Axes.BODY:
-        raise refused(
-            owner,
-            f"axes={tuple(axes)!r}: this version takes a craft file in body axes only "
-            f"({tuple(Axes.BODY)!r}); a craft file in other axes comes in a later task",
-            site,
-            field="axes",
-        )
+    try:
+        turn_of(tuple(axes))
+    except InvalidDefinition as error:
+        raise refused(owner, error.message, site, field="axes", axes=list(axes)) from None
     return axes
+
+
+def craft_of_document(
+    name: str,
+    parts: Sequence[Part],
+    *,
+    body: Body,
+    axes: Axes,
+    actuators: Sequence[FirstOrder],
+    declared_at: str,
+) -> Craft:
+    """The craft of a craft document (inside the package; `hydrosandbox.project.document`): the
+    parts, the body and the actuators are in body axes already, as the craft held them. The
+    craft turns nothing and keeps `axes` as the axes of its file."""
+    craft = Craft(name, parts, body=body, actuators=actuators, declared_at=declared_at)
+    craft._axes = _file_axes(owner_text("craft", name), axes, declared_at)
+    return craft
 
 
 def walk(

@@ -8,8 +8,10 @@ record (`FrameJoint`) that places it in its parent:
 - a joint: a point `at_m` in the parent and a rotation by the angle of its signal about a unit
   axis, by the right-hand rule. At zero angle the frame axes are the parent axes.
 
-The user gives the place and the axis of a joint and the place of a mount in body axes at zero
-joint angles (design 7.2); `frame_tree` computes the place and the axis in the parent.
+The user gives the place and the axis of a joint and the place of a mount in the axes of the
+craft file at zero joint angles (design 7.2); the craft turns them to body axes
+(`hydrosandbox.definition.axes`), and `frame_tree` computes the place and the axis in the parent
+from the turned joints and mounts.
 
 A pose maps coordinates of a frame to coordinates of its parent: `x_parent = R x + p`.
 `FrameTree.pose(frame)` composes the records from the body down to the frame, so it maps frame

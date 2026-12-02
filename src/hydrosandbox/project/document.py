@@ -25,9 +25,14 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`). Each field
   but `declared_at` is required; a field that comes later with a default follows the document
   rule below by `_FIRST_ORDER_DEFAULTS`.
-- A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words), `"body"`, `"parts"`
-  (a list, in the order of the craft), `"actuators"` (a list, in the order of the craft) and
-  `"declared_at"`. The frame tree is not written: the craft makes it from the parts. A document
+- A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words of the craft file),
+  `"body"`, `"parts"` (a list, in the order of the craft), `"actuators"` (a list, in the order
+  of the craft) and `"declared_at"`. The frame tree is not written: the craft makes it from the
+  parts. The body and the parts are in body axes, as the craft holds them (a craft file in
+  other axes is turned when the craft is made; `hydrosandbox.definition.axes`): `from_document`
+  turns nothing again (`craft_of_document`), and `"axes"` gives `craft.axes` back. So a craft
+  and its document give one craft with the same ids, and one boat written in two axes has one
+  document but for `"axes"`. A document
   of an old form is refused with a message that says so: `"type": "Vessel"` (a NamedTuple of
   parts with the body in it) and a craft with `"frames"` (actuators as parts, a frame
   tree; before Task 5 of stage 2).
@@ -66,13 +71,13 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, cast, get_args
 
-from hydrosandbox.axes import axes_of
+from hydrosandbox.axes import Axes, axes_of
 from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
 from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.craft import Craft, CraftIds, walk
+from hydrosandbox.definition.craft import Craft, CraftIds, craft_of_document, walk
 from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
@@ -412,7 +417,7 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
     ]
     return _built(
         path,
-        lambda: Craft(
+        lambda: craft_of_document(
             record["name"], parts, body=body, axes=axes, actuators=actuators, declared_at=site
         ),
     )
@@ -739,11 +744,21 @@ _SHAPE, _MECHANISM, _MASS, _PROPULSION, _SENSORS, _ACTUATION = LAYERS
 
 _CRAFT_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "name": (),  # a text for a person: no layer reads it (the whole id has it)
-    "axes": (_SHAPE,),
+    "axes": (),  # the axes of the craft file: the parts of the document are in body axes
     "body": (_MASS,),
 })
 """The layers of each field of a craft document but `parts` and `actuators` (each part and
-each actuator goes in its layers by `_PART_LAYERS` and `_ACTUATOR_LAYERS`). Read-only."""
+each actuator goes in its layers by `_PART_LAYERS` and `_ACTUATOR_LAYERS`). Read-only.
+
+The axes of the craft file are in the whole id only. The shape layer holds `"axes"` with the body
+axes, the axes of the parts of a craft document (`_PART_AXES`): one boat written in two axes has
+one id for each layer, and a mesh of one is good for the other. Before Task 8 of stage 2 the
+shape layer held the axes of the file, which were always the body axes: no id of a layer
+moved."""
+
+_PART_AXES: tuple[str, ...] = tuple(Axes.BODY)
+"""The axes of the parts and the body of a craft document: the body axes (the craft holds them
+turned). The shape layer holds them as `"axes"`."""
 
 _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
     "Foil": MappingProxyType({
@@ -820,8 +835,10 @@ def layer_documents(doc: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 
     Each field of `doc` goes in the layers of `_CRAFT_LAYERS`, each field of a part in those
     of `_PART_LAYERS` (a flap by `_FLAP_LAYERS`), each field of an actuator in those of
-    `_ACTUATOR_LAYERS`. A part or an actuator is in a layer when it has a field there, other
-    than its name, that is not null and not an empty list; it keeps its `type` and its order.
+    `_ACTUATOR_LAYERS`. The shape layer also holds `"axes"`: the body axes of the parts
+    (`_PART_AXES`), not the axes of the craft file. A part or an actuator is in a layer when it
+    has a field there, other than its name, that is not null and not an empty list; it keeps its
+    `type` and its order.
     So the mechanism layer has each part on a joint or a mount (its `on` with the whole chain),
     each foil with flaps, each propeller and each actuator: the command map and the order of
     the frames come from these alone (`hydrosandbox.definition.craft`).
@@ -832,6 +849,7 @@ def layer_documents(doc: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     layers: dict[str, dict[str, Any]] = {
         name: {"type": "Craft", "layer": name} for name in LAYERS
     }
+    layers[_SHAPE]["axes"] = list(_PART_AXES)
     for key, value in doc.items():
         if key in _NOT_A_FIELD or key in ("parts", "actuators"):
             continue

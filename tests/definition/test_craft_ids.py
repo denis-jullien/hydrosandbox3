@@ -222,10 +222,11 @@ def _other(value):
 ], ids=["reference_boat", "minipoc", "user_boat", "full"])
 def test_each_field_of_a_craft_document_is_in_a_layer(make):
     # For each field of each record of the document (each part, flap, joint, mount, section,
-    # airfoil, open-water record, body, actuator, the axes), a change of its value changes the
-    # id of one layer or more. A field that comes later is walked too. Only the name of the
-    # craft is in the whole id alone. A null value is not changed (`full` gives each optional
-    # record a value).
+    # airfoil, open-water record, body, actuator), a change of its value changes the id of one
+    # layer or more. A field that comes later is walked too. Only the name of the craft and the
+    # axes of the craft file are in the whole id alone (Task 8: the parts of a document are in
+    # body axes, so one boat written in two axes has one id for each layer). A null value is not
+    # changed (`full` gives each optional record a value).
     doc = to_document(make())
     before, whole = layer_ids(doc)
     seen = set()
@@ -242,8 +243,8 @@ def test_each_field_of_a_craft_document_is_in_a_layer(make):
         holder[key] = value
         moved = {name for name in LAYERS if after[name] != before[name]}
         assert changed_whole != whole, path
-        if path == ("name",):
-            assert not moved, "the craft name is in the whole id only"
+        if path == ("name",) or path[0] == "axes":
+            assert not moved, "the craft name and the axes of the file are in the whole id only"
         else:
             assert moved, f"the field {'.'.join(map(str, path))} ({' > '.join(kinds)}) is in no layer"
         walked += 1

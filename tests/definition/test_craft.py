@@ -233,14 +233,6 @@ def test_body_axes_give_the_craft_back_with_no_copy_of_a_part():
     assert hs.Craft(v.name, v.parts, body=v.body, actuators=v.actuators).id == v.id
 
 
-def test_other_axes_wait_for_a_later_task():
-    foil = hs.Foil("foil", sections=SEC)
-    with pytest.raises(InvalidDefinition, match="body axes only.*later task"):
-        hs.Craft("v", [foil], body=BODY_PART, axes=hs.Axes("-x", "+y", "-z"))
-    with pytest.raises(InvalidDefinition, match="axes is tuple, give hs.Axes"):
-        hs.Craft("v", [foil], body=BODY_PART, axes=("+x", "+y", "+z"))  # type: ignore[arg-type]
-
-
 def test_axes_are_three_signed_words_of_a_rotation():
     axes = hs.Axes("-x", "+y", "-z")
     assert axes == ("-x", "+y", "-z") and axes.forward == "-x" and axes.down == "-z"

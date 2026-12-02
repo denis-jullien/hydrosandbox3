@@ -11,13 +11,22 @@ A part keeps each sequence as a tuple, so it is hashable and compares by value. 
 by the caller becomes a tuple.
 
 Part coordinates (the one rule for each located part): each point and each direction of a part
-is in body axes at zero joint angles. This applies to the sections of a `Foil` and a `Strut`,
-`Pod.nose_m` and the pod axis, `PointMass.position_m`, `Propeller.position_m` and `axis`, and
+is in the axes of the craft file at zero joint angles. This applies to the sections of a `Foil`
+and a `Strut`, `Pod.nose_m`, `PointMass.position_m`, `Propeller.position_m` and `axis`, and
 `HeightRadar.position_m` and `boresight`. The `on` of a part does not place the part: it
 names the chain of joints that MOVES the part. `FrameTree.motion(frame, angles)` gives the pose
 that moves a point from its place at zero joint angles to its place at `angles`. A mount gives
-no motion; it is a step in a chain of joints. The place and the axis of a joint and the place of
-a mount are in body axes at zero joint angles too.
+no motion; it is a step in a chain of joints. The place and the axis of a joint, the place and
+the rotation of a mount, and the centre of gravity and the inertia of the body are in the axes of
+the craft file at zero joint angles too.
+
+The axes of the craft file are the body axes (+x forward, +y starboard, +z down) unless
+`hs.Craft(..., axes=hs.Axes(...))` names other axes. Then the craft turns each part, the body,
+each joint and each mount to body axes (`hydrosandbox.definition.axes`), and it holds the turned
+objects: `craft.part(name)`, `craft.parts` and `craft.body` are in body axes. The rules below are
+for the turned part, in body axes. The axis of a pod is -x of the body in each file. A default
+direction (`axis` of a propeller, `boresight` of a radar, when not given) is a body direction
+(`BodyDirection`): the craft does not turn it.
 
 Section order and section plane (the typed shape uses them,
 `hydrosandbox.definition.typed_shape`): the sections go along the span, from the first section
@@ -71,11 +80,28 @@ from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.handles import BODY, Control, Frame, Signal
 
 Vec3 = tuple[float, float, float]
-"""A vector of 3 components. In a located part: body axes at zero joint angles (see the
-module docstring, "Part coordinates")."""
+"""A vector of 3 components. In a located part: the axes of the craft file at zero joint angles
+(see the module docstring, "Part coordinates")."""
 
 Mat3 = tuple[Vec3, Vec3, Vec3]
 """A 3 x 3 matrix, by rows."""
+
+
+class BodyDirection(tuple[float, float, float]):
+    """A default direction of a part: a direction in body axes, also in a craft file in other
+    axes. The craft does not turn it (`hydrosandbox.definition.axes`); it turns a direction that
+    the person gives. It is equal to the plain tuple of its components, it hashes as that tuple,
+    and its document is that tuple: a part with a default direction has the document and the
+    identity of before."""
+
+    __slots__ = ()
+
+
+FORWARD = BodyDirection((1.0, 0.0, 0.0))
+"""Body forward (+x): the thrust direction of a propeller with no `axis`."""
+
+DOWN = BodyDirection((0.0, 0.0, 1.0))
+"""Body down (+z): the beam direction of a radar with no `boresight`."""
 
 _SYMMETRY_TOL = 1e-9
 """Largest asymmetry of an inertia matrix, as a fraction of its largest term."""
@@ -174,7 +200,9 @@ class Joint:
     - `parent`: the joint or the mount that carries this joint; None: the body.
 
     A part is on the joint by `on=joint`. The joint owns its signals: `angle` (rad, positive by
-    the right-hand rule about `axis`), `rate` (rad/s) and its command `<name>_cmd`.
+    the right-hand rule about `axis`), `rate` (rad/s) and its command `<name>_cmd`. In a craft
+    file in other axes the craft turns `at_m` and `axis` with the rest: the angle is right-hand
+    about the axis as written, and the motion is the same.
     """
 
     name: str
@@ -227,7 +255,8 @@ class Mount:
     """A fixed frame: a place `at_m` and a constant `rotation` (ruling T2).
 
     `at_m` is in the axes of the craft at zero joint angles, as the place of a joint.
-    `rotation` maps the axes of the mount to the axes of its parent (rows; None: no turn). A
+    `rotation` maps the axes of the mount to the axes of its parent (rows; None: no turn); in a
+    craft file in other axes the craft turns it to `R Q R^T` (`hydrosandbox.definition.axes`). A
     part on a mount does not move with it: its points are in the axes of the craft. A joint on
     a turned mount has its axis in the axes of the craft; the craft turns it into the mount.
     """
@@ -385,12 +414,13 @@ class FirstOrder:
 class Section:
     """A foil or strut section: leading-edge point, chord, airfoil and twist.
 
-    `le_m` is in body axes at zero joint angles (module docstring, "Part coordinates"). The
-    airfoil is the shape of the part in the section plane: the plane that holds the body x axis
-    and is normal to the lateral direction `m` of the section (module docstring, "Section
-    order and section plane"). `twist_rad` turns the chord in the section plane, right-hand
-    about `m`, through the leading edge: a positive twist moves the trailing edge toward the
-    lower side. At zero twist the chord direction is -x of the body.
+    `le_m` is in the axes of the craft file at zero joint angles (module docstring, "Part
+    coordinates"). The airfoil is the shape of the part in the section plane (after the turn of
+    a craft in other axes): the plane that holds the body x axis and is normal to the lateral
+    direction `m` of the section (module docstring, "Section order and section plane").
+    `twist_rad` turns the chord in the section plane, right-hand about `m`, through the leading
+    edge: a positive twist moves the trailing edge toward the lower side. At zero twist the chord
+    direction is -x of the body.
 
     Between two sections the surface is ruled: a straight line joins each point of one section
     to the point at the same chordwise place on the next. So the airfoil of a part with two
@@ -616,7 +646,8 @@ def _ends_on(owner: str, name: str, ends_on: object, site: str) -> EndsOn | None
 class Foil:
     """A lifting foil: sections from port to starboard, and its flaps.
 
-    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
+    Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
+    docstring).
     The flaps share one `hinge_x_over_c` and do not overlap in `eta`. A foil can bend (a V
     foil, a winglet): at a bend the two sides meet in a mitre. The shape refuses a bend of more
     than 135 degrees (`hydrosandbox.definition.shape.BEND_LIMIT_RAD`).
@@ -673,7 +704,8 @@ class Foil:
 class Strut:
     """A strut: a lifting surface with no flap, sections from root to tip.
 
-    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
+    Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
+    docstring).
     `ends_on` declares the junctions of the strut, as for a `Foil`: for example
     `ends_on={"last": front_foil}` for a strut whose last section stands on the front foil.
     One declaration makes a junction: when the place is an end of the other part (an L
@@ -715,7 +747,8 @@ class Pod:
     A station is `(x_from_nose_m, radius_m)`. Only the first and the last station can have
     radius 0.
 
-    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
+    Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
+    docstring).
     """
 
     name: str
@@ -857,12 +890,15 @@ class Propeller:
 
     `Propeller(name, position_m, diameter_m, *, limits_revps, axis=(1, 0, 0), on=None,
     open_water=None)`. `limits_revps` is the travel of its speed (rev/s), low < high. The
-    propeller owns its signal `speed` (rev/s) and its command `<name>_cmd`.
+    propeller owns its signal `speed` (rev/s) and its command `<name>_cmd`. With no `axis` the
+    thrust is along body +x (forward) in each craft file (`FORWARD`); a given `axis` is in the
+    axes of the craft file.
 
     `open_water` is the record of its thrust curve (`OpenWater`). With None the propeller has no
     thrust and no torque in the simulator.
 
-    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
+    Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
+    docstring).
     """
 
     name: str
@@ -870,7 +906,7 @@ class Propeller:
     diameter_m: float
     _: KW_ONLY
     limits_revps: tuple[float, float]
-    axis: Vec3 = (1.0, 0.0, 0.0)
+    axis: Vec3 = FORWARD
     on: Joint | Mount | None = None
     open_water: OpenWater | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
@@ -888,7 +924,8 @@ class Propeller:
         )
         check_range(owner, "limits_revps", limits, site)
         _set(self, "limits_revps", limits)
-        _set(self, "axis", check_direction(owner, "axis", self.axis, site))
+        if not isinstance(self.axis, BodyDirection):  # a default stays a body direction
+            _set(self, "axis", check_direction(owner, "axis", self.axis, site))
         check_on(owner, self.on, site)
         if self.open_water is not None:
             check_type(owner, "open_water", self.open_water, OpenWater, site)
@@ -915,13 +952,17 @@ BODY_NAME = "body"
 @dataclass(frozen=True, init=False)
 class Body:
     """The rigid body of a craft: its mass, its centre of gravity and its inertia about the
-    centre of gravity, in body axes. It is not a part: give it to `hs.Craft(..., body=...)`.
+    centre of gravity. It is not a part: give it to `hs.Craft(..., body=...)`.
 
     `Body(mass_kg, cg_m, gyradius_m=None, inertia_cg_kgm2=None)`: give exactly one of the two
     last. With `gyradius_m` (the radius of gyration about each body axis, m) the inertia is the
     diagonal `mass_kg * r * r` of each axis, in this order of the operations. The inertia must be
     symmetric and positive definite. The record keeps the inertia, not the radii: a body from
     radii and a body from the same inertia are equal, and they have one document.
+
+    `cg_m`, the inertia and the radii are in the axes of the craft file (module docstring, "Part
+    coordinates"). A craft in other axes turns the body; a body from radii is made again from its
+    radii in the order of the body axes (`radii_of`, `hydrosandbox.definition.axes`).
     """
 
     mass_kg: float
@@ -952,10 +993,12 @@ class Body:
                 site,
                 field="inertia_cg_kgm2",
             )
+        _set(self, "_radii_m", None)
         if gyradius_m is not None:
             r = check_vec3(owner, "gyradius_m", gyradius_m, site)
             for radius in r:
                 check_positive(owner, "gyradius_m", radius, site)
+            _set(self, "_radii_m", r)
             given: object = (
                 (mass * r[0] * r[0], 0.0, 0.0),
                 (0.0, mass * r[1] * r[1], 0.0),
@@ -989,11 +1032,20 @@ class Body:
         _set(self, "inertia_cg_kgm2", inertia)
 
 
+def radii_of(body: Body) -> Vec3 | None:
+    """The radii of gyration that `body` was made from, or None for a body from an inertia
+    (inside the package). They are not a field: `==`, the hash, `repr` and the document do not
+    read them. A body from a document, from `dataclasses.replace` or from a pickle of before has
+    none."""
+    return cast(Vec3 | None, body.__dict__.get("_radii_m"))
+
+
 @dataclass(frozen=True)
 class PointMass:
     """A point mass: a payload or a ballast, moved by a frame.
 
-    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
+    Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
+    docstring).
     """
 
     name: str
@@ -1016,14 +1068,17 @@ class PointMass:
 
 @dataclass(frozen=True)
 class HeightRadar:
-    """A height radar. `boresight` is the beam direction; the default is down.
+    """A height radar. `boresight` is the beam direction. With no `boresight` the beam is along
+    body +z (down) in each craft file (`DOWN`); a given `boresight` is in the axes of the craft
+    file.
 
-    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
+    Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
+    docstring).
     """
 
     name: str
     position_m: Vec3
-    boresight: Vec3 = (0.0, 0.0, 1.0)
+    boresight: Vec3 = DOWN
     on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
@@ -1032,7 +1087,8 @@ class HeightRadar:
         check_name("height radar", self.name, site)
         owner = owner_text("height radar", self.name)
         _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
-        _set(self, "boresight", check_direction(owner, "boresight", self.boresight, site))
+        if not isinstance(self.boresight, BodyDirection):  # a default stays a body direction
+            _set(self, "boresight", check_direction(owner, "boresight", self.boresight, site))
         check_on(owner, self.on, site)
 
 
