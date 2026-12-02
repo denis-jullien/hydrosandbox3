@@ -1188,7 +1188,7 @@ print(stopped.stepped, stopped.health)  # False, one line: no step, the state do
 lower = command.with_(rake.command, command[rake.command] - 0.02)  # a changed command, rad
 out = sim.advance(state, lower, outside=push)  # one step
 print(out[rake.angle], out[hs.flight.pitch_rate], out.acceleration_of(hs.flight.pitch_rate))
-print(out.joint_load_of(craft.thing("rake", hs.Joint)).total_nm)  # N m about the rake axis
+print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
 ```
 
 - **The state.** `sim.state(trim, held=())` makes a `hs.State` from a trim of its own simulator.

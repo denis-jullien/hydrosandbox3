@@ -204,9 +204,7 @@ def test_a_command_column_holds_the_flow_and_the_statics_part(
 
 def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: Solved) -> None:
     """Review Focus 4: the error names the two identities. No march is made."""
-    narrow = hs.reference_boat()
-    object.__setattr__(narrow.thing("rake", hs.Joint), "limits_rad", (-0.005, 0.005))
-    other = boat_craft(narrow).sim
+    other = boat_craft(_narrow_boat()).sim
     assert other.id != boat.sim.id
     with pytest.raises(hs.InvalidDefinition) as error:
         other.linearize(boat_solved.trim)
@@ -308,24 +306,24 @@ def test_the_shaft_column_is_the_slope_of_the_thrust(
     1e-6 relative. The propeller has the axis (1, 0, 0), so the column is that of a force along
     x on the thrust line: `moment_y = z force_x`, `moment_z = -y force_x`, the other rows 0."""
     trim, jac = propelled_solved.trim, propelled_linear.jac
-    motor, prop = propelled.vessel.part("prop", hs.Propeller), propelled.vessel.part("prop", hs.Propeller)
-    n = trim.speeds[motor.speed]
+    prop = propelled.vessel.part("prop", hs.Propeller)
+    n = trim.speeds[prop.speed]
     by_hand = (
         _thrust_wrench(propelled, propelled_solved, trim.nu, n + SHAFT_STEP_REVPS)
         - _thrust_wrench(propelled, propelled_solved, trim.nu, n - SHAFT_STEP_REVPS)
     ) / (2.0 * SHAFT_STEP_REVPS)
-    column = _column(jac, motor.command)
-    slope = jac.of(hs.rows.force_x, motor.command)
+    column = _column(jac, prop.command)
+    slope = jac.of(hs.rows.force_x, prop.command)
     print(
         f"shaft column at {n:.4f} rev/s: {np.array2string(column, precision=6)}; spread "
-        f"{np.array2string(jac.spread[:, jac.columns.index(motor.command)], precision=3)}"
+        f"{np.array2string(jac.spread[:, jac.columns.index(prop.command)], precision=3)}"
     )
     assert slope == pytest.approx(by_hand[0], rel=1e-6)
     assert np.max(np.abs(column - by_hand)) <= 1e-6 * abs(by_hand[0])
     _, y, z = prop.position_m
     line = np.array([slope, 0.0, 0.0, 0.0, z * slope, -y * slope])
     assert np.max(np.abs(column - line)) <= 1e-9 * abs(slope)
-    assert jac.of(hs.rows.moment_y, motor.command) == pytest.approx(z * slope, abs=1e-9 * slope)
+    assert jac.of(hs.rows.moment_y, prop.command) == pytest.approx(z * slope, abs=1e-9 * slope)
 
 
 def test_the_shaft_columns_of_the_minipoc_have_the_moment_of_the_thrust_line(
@@ -338,20 +336,33 @@ def test_the_shaft_columns_of_the_minipoc_have_the_moment_of_the_thrust_line(
     moment), and `moment_z` is the `force_x` entry times the lever y with the sign of the cross
     product. The rows `force_y`, `force_z` and `moment_x` are 0."""
     jac = minipoc_linear.jac
-    for shaft, prop in ((minipoc.vessel.part("prop_port", hs.Propeller), minipoc.vessel.part("prop_port", hs.Propeller)), (minipoc.vessel.part("prop_stbd", hs.Propeller), minipoc.vessel.part("prop_stbd", hs.Propeller))):
+    for prop in (minipoc.vessel.part("prop_port", hs.Propeller), minipoc.vessel.part("prop_stbd", hs.Propeller)):
         assert prop.on is None
-        column = _column(jac, shaft.command)
-        slope = jac.of(hs.rows.force_x, shaft.command)
+        column = _column(jac, prop.command)
+        slope = jac.of(hs.rows.force_x, prop.command)
         moment = np.cross(np.asarray(prop.position_m), np.array([slope, 0.0, 0.0]))
-        print(f"{shaft.name}: column {np.array2string(column, precision=6)}, r x F {moment}")
+        print(f"{prop.name}: column {np.array2string(column, precision=6)}, r x F {moment}")
         assert slope > 0.0
-        assert jac.of(hs.rows.moment_y, shaft.command) == pytest.approx(
+        assert jac.of(hs.rows.moment_y, prop.command) == pytest.approx(
             moment[1], abs=1e-9 * slope
         )
-        assert jac.of(hs.rows.moment_z, shaft.command) == pytest.approx(
+        assert jac.of(hs.rows.moment_z, prop.command) == pytest.approx(
             moment[2], abs=1e-9 * slope
         )
         assert np.max(np.abs(column[[1, 2, 3]])) <= 1e-9 * slope
     port = jac.of(hs.rows.moment_z, minipoc.vessel.part("prop_port", hs.Propeller).command)
     stbd = jac.of(hs.rows.moment_z, minipoc.vessel.part("prop_stbd", hs.Propeller).command)
     assert port > 0.0 > stbd and port == pytest.approx(-stbd, rel=1e-9)
+
+
+def _narrow_boat() -> hs.Craft:
+    """The reference boat with the travel of the rake joint 0.005 rad, made by its document (the
+    rake joint is the parent of the yaw joint that carries the elevator and the rudder): the
+    route of `tests/sim/test_trim.py`. A joint is not changed after the craft is made."""
+    doc = hs.to_document(hs.reference_boat())
+    for part in doc["parts"]:
+        if part.get("on") is not None:
+            part["on"]["parent"]["limits_rad"] = [-0.005, 0.005]
+    narrow = hs.from_document(doc)
+    assert narrow.thing("rake", hs.Joint).limits_rad == (-0.005, 0.005)
+    return narrow

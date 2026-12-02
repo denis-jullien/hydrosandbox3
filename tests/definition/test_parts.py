@@ -29,6 +29,10 @@ def test_degree_value_in_a_radian_field_is_refused():
     with pytest.raises(LooksLikeDegrees, match="limits_rad"):
         hs.Flap("a", 0.75, limits_rad=(-20, 20))
 
+
+FLAP_S = hs.Flap("s", 0.75, limits_rad=(-0.1, 0.1))
+
+
 @pytest.mark.parametrize("build", [
     lambda: hs.Foil("f", sections=(S0,)),
     lambda: hs.Section((0, 0, 0), -0.1, AF),
@@ -37,6 +41,8 @@ def test_degree_value_in_a_radian_field_is_refused():
     lambda: hs.Flap("s", 0.75, limits_rad=(0.1, -0.1)),
     lambda: hs.Propeller("p", (0.0, 0.0, 0.0), 0.1, limits_revps=(10.0, 0.0)),
     lambda: hs.FirstOrder("s", [], 0.05),
+    lambda: hs.FirstOrder("s", hs.Foil("f", sections=(S0, S1)), 0.05),  # type: ignore[arg-type]
+    lambda: hs.FirstOrder("s", [FLAP_S, FLAP_S], 0.05),  # one thing two times
     lambda: hs.FirstOrder("s", hs.Flap("s", 0.75, limits_rad=(-0.1, 0.1)), 0.05, limits=(0.1, -0.1)),
     lambda: hs.Body(mass_kg=-1.0, cg_m=(0, 0, 0), inertia_cg_kgm2=((1, 0, 0), (0, 1, 0), (0, 0, 1))),
     lambda: hs.Body(mass_kg=70.0, cg_m=(0, 0, 0), inertia_cg_kgm2=((1, 2, 0), (0, 1, 0), (0, 0, 1))),

@@ -184,6 +184,18 @@ def test_a_child_joint_at_the_place_of_its_parent_has_the_place_zero_in_it():
     assert yaw_record is not None and math.copysign(1.0, yaw_record.at_m[1]) == -1.0
 
 
+def test_a_child_joint_at_minus_zero_under_a_parent_at_plus_zero_has_the_place_plus_zero():
+    """A mirrored side can write a child at `-1 * 0.0 = -0.0` under a parent at `0.0`: the same
+    place, so the place in the parent is (+0.0, +0.0, +0.0), each bit."""
+    yaw = hs.Joint("yaw", (-0.8, 0.0, 0.0), (0.0, 0.0, 1.0), limits_rad=(-0.3, 0.3))
+    rake = hs.Joint("rake", (-0.8, -0.0, -0.0), (0.0, 1.0, 0.0), limits_rad=(-0.3, 0.3),
+                    parent=yaw)
+    craft = hs.Craft("c", [_strut("rudder", -0.8, 0.0, on=rake)], body=BODY_PART)
+    record = frame_tree_of(craft).joint(Frame("rake"))
+    assert record is not None and record.at_m == (0.0, 0.0, 0.0)
+    assert [math.copysign(1.0, value) for value in record.at_m] == [1.0, 1.0, 1.0]
+
+
 def test_a_child_joint_below_its_parent_has_the_difference_of_the_places():
     """The rake joint of `twin_elevators`: 0.05 m below its yaw joint."""
     yaw = hs.Joint("yaw", (-0.8, 0.6, 0.0), (0.0, 0.0, 1.0), limits_rad=(-0.35, 0.35))
@@ -290,6 +302,128 @@ def test_two_commands_with_one_name_are_refused():
                  actuators=[hs.FirstOrder("flap_a", [flap_b, flap_c], 0.05)])
 
 
+def test_an_actuator_on_things_with_no_common_travel_is_refused():
+    """One command cannot be inside two travels that do not overlap (field `drives`)."""
+    low = hs.Flap("low", 0.75, limits_rad=(-0.3, -0.1), eta=(0.0, 0.5))
+    high = hs.Flap("high", 0.75, limits_rad=(0.1, 0.3), eta=(0.5, 1.0))
+    with pytest.raises(hs.InvalidDefinition, match=r"the travels of low \(-0.3, -0.1\) rad and "
+                       r"high \(0.1, 0.3\) rad have no common range") as caught:
+        hs.FirstOrder("pair", [low, high], 0.05)
+    assert caught.value.data["field"] == "drives" and caught.value.data["things"] == ["low", "high"]
+    # Travels that only touch have no common range either: one command at 0.1 is the one value.
+    touch = hs.Flap("touch", 0.75, limits_rad=(-0.1, 0.1), eta=(0.5, 1.0))
+    with pytest.raises(hs.InvalidDefinition, match="no common range"):
+        hs.FirstOrder("pair", [touch, high], 0.05)
+
+
+def test_an_actuator_on_propellers_with_no_common_speed_range_is_refused():
+    slow = hs.Propeller("slow", (0.0, 0.1, 0.3), 0.1, limits_revps=(0.0, 50.0))
+    fast = hs.Propeller("fast", (0.0, -0.1, 0.3), 0.1, limits_revps=(60.0, 100.0))
+    with pytest.raises(hs.InvalidDefinition, match=r"the travels of slow \(0, 50\) rev/s and "
+                       r"fast \(60, 100\) rev/s have no common range") as caught:
+        hs.FirstOrder("pair", [slow, fast], 0.1)
+    assert caught.value.data["field"] == "drives"
+    both = hs.FirstOrder("pair", [slow, hs.Propeller("mid", (0.0, 0.2, 0.3), 0.1,
+                                                     limits_revps=(40.0, 100.0))], 0.1)
+    assert both.command == hs.Control("pair_cmd", "rev/s")
+
+
+@pytest.mark.parametrize("make", [
+    lambda: hs.Joint("body", (-0.8, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2)),
+    lambda: hs.Mount("body", (-0.8, 0.0, 0.0)),
+])
+def test_a_joint_or_a_mount_named_body_is_refused(make):
+    """Ruling T18: `body` is the name of the body. The error names the frame, its site and the
+    part on its chain."""
+    frame = make()
+    with pytest.raises(hs.DuplicateName, match=r"'body' has the name of the body; give it "
+                       r"another name \(declared at .*test_mechanism.py.*on the chain of the part "
+                       r"'rudder'\)"):
+        hs.Craft("c", [_strut("rudder", -0.8, 0.0, on=frame)], body=BODY_PART)
+
+
+def test_a_flap_belongs_to_one_foil():
+    """One flap (equal records) on two foils is refused: one actuator of several things drives
+    the flaps of two foils."""
+    flap = hs.Flap("f", 0.75, limits_rad=(-0.3, 0.3))
+    other = tuple(hs.Section((s.le_m[0], s.le_m[1], 0.6), s.chord_m, AF) for s in SEC)
+    with pytest.raises(hs.DuplicateName, match="the flap 'f' is on the foils 'a' and 'b'"):
+        hs.Craft("c", [hs.Foil("a", sections=SEC, flaps=(flap,)),
+                       hs.Foil("b", sections=other, flaps=(flap,))], body=BODY_PART)
+    # Two flaps with one name and other values on two foils: also refused.
+    with pytest.raises(hs.DuplicateName, match="two different frames or things have the name 'f'"):
+        hs.Craft("c", [hs.Foil("a", sections=SEC, flaps=(flap,)),
+                       hs.Foil("b", sections=other,
+                               flaps=(hs.Flap("f", 0.7, limits_rad=(-0.3, 0.3)),))],
+                 body=BODY_PART)
+
+
+@pytest.mark.parametrize(("frame", "thing_name", "kinds"), [
+    (hs.Mount("m", (-0.8, 0.0, 0.0)), "m", "a mount .* and a flap"),
+    (hs.Joint("m", (-0.8, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2)), "m",
+     "a joint .* and a flap"),
+])
+def test_a_frame_and_a_thing_have_one_name_space(frame, thing_name, kinds):
+    foil = hs.Foil("foil", sections=SEC, flaps=(hs.Flap(thing_name, 0.75, limits_rad=(-0.3, 0.3)),))
+    with pytest.raises(hs.DuplicateName, match=f"two different frames or things have the name "
+                       f"'m' \\({kinds}"):
+        hs.Craft("c", [_strut("s", -0.8, 0.0, on=frame), foil], body=BODY_PART)
+    # A joint and a propeller with one name.
+    joint = hs.Joint("p", (-0.8, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
+    prop = hs.Propeller("p", (0.0, 0.0, 0.3), 0.1, limits_revps=(0.0, 100.0))
+    with pytest.raises(hs.DuplicateName, match="a joint .* and a propeller"):
+        hs.Craft("c", [_strut("s", -0.8, 0.0, on=joint), prop], body=BODY_PART)
+
+
+def test_an_actuator_on_another_thing_with_the_name_of_a_thing_of_the_craft_is_refused():
+    flap_a, _ = _flaps()
+    foil = hs.Foil("foil", sections=SEC, flaps=(flap_a,))
+    copy = hs.Flap("flap_a", 0.75, limits_rad=(-0.1, 0.1), eta=(0.0, 0.5))
+    with pytest.raises(hs.InvalidDefinition, match="another thing with this name is in the craft"):
+        hs.Craft("c", [foil], body=BODY_PART, actuators=[hs.FirstOrder("x", copy, 0.05)])
+
+
+def test_all_missing_drives_come_in_one_error_with_the_nearest_names_and_the_site():
+    flap_a, _ = _flaps()
+    foil = hs.Foil("foil", sections=SEC, flaps=(flap_a,))
+    near = hs.Flap("flap_aa", 0.75, limits_rad=(-0.2, 0.2))
+    far = hs.Joint("tilt", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
+    with pytest.raises(hs.UnknownKeys) as caught:
+        hs.Craft("c", [foil], body=BODY_PART, actuators=[  # the craft of the missing drives
+            hs.FirstOrder("one", near, 0.05), hs.FirstOrder("two", far, 0.05)])
+    data = caught.value.data
+    assert data["unknown"] == ["flap_aa", "tilt"] and data["nearest"] == ["flap_a", None]
+    assert data["known"] == ["flap_a"] and str(data["site"]).endswith(
+        f"test_mechanism.py:{_line_of('# the craft of the missing drives')}")
+    assert "flap_aa (did you mean flap_a?), tilt, which is in no part" in str(caught.value)
+
+
+def _line_of(marker):
+    with open(__file__) as source:
+        lines = source.read().splitlines()
+    return next(i for i, line in enumerate(lines, 1) if marker in line and "_line_of" not in line)
+
+
+def test_a_thing_by_a_kind_that_is_not_a_class_of_a_thing_is_refused():
+    craft = _ordered()
+    with pytest.raises(hs.InvalidDefinition, match="kind=.* is not a class of a thing; give one "
+                       "of hs.Joint, hs.Flap, hs.Propeller"):
+        craft.thing("yaw_s", hs.Joint | hs.Flap)  # type: ignore[arg-type]
+    with pytest.raises(hs.InvalidDefinition, match="kind='Joint' is not a class of a thing"):
+        craft.thing("yaw_s", "Joint")  # type: ignore[arg-type]
+
+
+def test_the_laws_follow_the_command_map():
+    """`Craft.laws()`: the actuator of each entry of the command map, None for a thing with no
+    actuator (`flap_a` and the propeller of `_ordered`)."""
+    craft = _ordered()
+    assert [str(entry.command) for entry in craft.command_map()] == [
+        "yaw_s_cmd", "yaw_p_cmd", "rake_s_cmd", "rake_p_cmd", "flap_b_cmd", "flap_a_cmd",
+        "prop_cmd"]
+    assert [None if law is None else law.name for law in craft.laws()] == [
+        "yaw_s", "yaw_p", "rake_s", "rake_p", "flap_b", None, None]
+
+
 # One step of the actuators: the clip (ruling T6), no actuator, several things
 
 
@@ -325,7 +459,7 @@ def test_the_command_is_clipped_to_the_limit_of_the_actuator_then_lagged():
     craft = hs.Craft("c", [_strut("s", 0.0, 0.0, on=joint)], body=BODY_PART,
                      actuators=[hs.FirstOrder("servo", joint, 0.05, limits=(-0.1, 0.1))])
     step = _step(craft, {"tilt_cmd": 0.5})
-    assert step.angles[joint.angle] == pytest.approx(0.06321205588285577, rel=1e-15)
+    assert step.angles[joint.angle] == pytest.approx(0.06321205588285577, rel=1e-15, abs=0)
     assert step.health == (
         "the command tilt_cmd is 0.5 rad, outside its limits (-0.1, 0.1) rad; it is limited",)
 
@@ -339,10 +473,26 @@ def test_an_actuator_on_several_things_clips_the_command_to_each_travel():
                      body=BODY_PART, actuators=[hs.FirstOrder("flaps", [flap_a, flap_b], 0.05)])
     assert [str(c) for c in craft.controls()] == ["flaps_cmd"]
     step = _step(craft, {"flaps_cmd": 0.25})
-    assert step.angles[flap_a.angle] == pytest.approx(0.12642411176571153, rel=1e-15)
-    assert step.angles[flap_b.angle] == pytest.approx(0.15803013970713942, rel=1e-15)
+    assert step.angles[flap_a.angle] == pytest.approx(0.12642411176571153, rel=1e-15, abs=0)
+    assert step.angles[flap_b.angle] == pytest.approx(0.15803013970713942, rel=1e-15, abs=0)
     assert step.health == (
         "the command flaps_cmd is 0.25 rad, outside its limits (-0.2, 0.2) rad; it is limited",)
+
+
+def test_a_shared_command_over_two_travels_clips_each_thing_to_its_own_travel():
+    """One command 0.35 rad above both travels (+-0.2 and +-0.3), tau = dt: each flap goes to
+    its own upper limit times (1 - exp(-1)), 0.2 (1 - exp(-1)) = 0.12642411176571153 and
+    0.3 (1 - exp(-1)) = 0.1896361676485673, with one health line for each travel."""
+    flap_a, flap_b = _flaps()
+    craft = hs.Craft("c", [hs.Foil("foil", sections=SEC, flaps=(flap_a, flap_b))],
+                     body=BODY_PART, actuators=[hs.FirstOrder("flaps", [flap_a, flap_b], 0.05)])
+    step = _step(craft, {"flaps_cmd": 0.35})
+    assert step.angles[flap_a.angle] == pytest.approx(0.12642411176571153, rel=1e-15, abs=0)
+    assert step.angles[flap_b.angle] == pytest.approx(0.1896361676485673, rel=1e-15, abs=0)
+    assert step.health == (
+        "the command flaps_cmd is 0.35 rad, outside its limits (-0.2, 0.2) rad; it is limited",
+        "the command flaps_cmd is 0.35 rad, outside its limits (-0.3, 0.3) rad; it is limited",
+    )
 
 
 # The document
@@ -374,6 +524,22 @@ def test_the_document_holds_the_mechanism_and_reads_back():
             for e in back.command_map()] == [
         (str(e.command), [t.name for t in e.things], e.travels) for e in both.command_map()]
     assert [str(f) for f in frame_tree_of(back).frames()] == [str(f) for f in frame_tree_of(both).frames()]
+
+
+def test_an_actuator_document_needs_its_limits():
+    """`limits` is required (also at null): a document with no `limits` cannot have a second
+    identity. The identity keeps `"limits": null` (the ids of today)."""
+    doc = to_document(_ordered())
+    assert doc["actuators"][0]["limits"] is None
+    del doc["actuators"][0]["limits"]
+    with pytest.raises(hs.MissingKeys, match="limits"):
+        from_document(doc)
+
+
+@pytest.mark.parametrize("kind", ["Servo", "Shaft", "FrameTree", "RigidBody", "Vessel"])
+def test_a_document_of_an_old_type_names_the_old_form(kind):
+    with pytest.raises(hs.InvalidDefinition, match=f"a {kind} document is of the old form, before"):
+        from_document({"type": kind, "name": "rake"})
 
 
 def test_a_craft_document_with_frames_is_of_the_old_form():

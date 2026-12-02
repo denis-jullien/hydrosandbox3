@@ -319,3 +319,20 @@ def test_remove_goes_with_an_update_of_free_prefixes(tmp_path):
     remove = ("wing", ["sim", "captive/moved"])
     assert apply(path, found, prefixes=["ids"], remove=remove, ruling=RULING) == 0
     assert json.loads(path.read_text())["wing"] == {"ids/plan": "ddd", "mesh/count": 1}
+
+
+@pytest.mark.parametrize(("remove_prefix", "skipped"), [
+    ("sim", ["sim/trim"]),             # the remove prefix is above a skipped prefix
+    ("sim/trim/pitch", ["sim/trim"]),  # the remove prefix is below a skipped prefix
+    ("sim/trim", ["sim/trim"]),        # the same prefix
+])
+def test_remove_refuses_a_prefix_below_or_above_a_skipped_prefix(
+        tmp_path, capsys, remove_prefix, skipped):
+    """A run with `--no-flight` does not record the keys below its skipped prefixes: a remove
+    that covers them would keep some keys and write a wrong count."""
+    path, found = _with_wing(tmp_path)
+    before = path.read_text()
+    remove = ("wing", [remove_prefix])
+    assert apply(path, found, prefixes=[], skipped=skipped, remove=remove, ruling=RULING) == 1
+    assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
+    assert "below or above a skipped prefix" in capsys.readouterr().out

@@ -257,6 +257,25 @@ def test_a_flap_angle_law_in_degrees_is_refused():
                                      duration_s=0.3))
 
 
+def test_a_law_on_the_rate_of_a_joint_is_refused():
+    """Ruling T3 (amended): the rate stays a signal of the state and of the outputs; a joint owns
+    its angle, so a captive or a prescribed case cannot set its rate. The error is that of an
+    unknown key: it names the signal, and the known signals are the angles."""
+    sim, boat = _reference_sim()
+    rake = boat.thing("rake", hs.Joint)
+    cases = (
+        lambda: sim.captive(hs.Captive({hs.flight.surge: 6.0}, {rake.rate: 0.1})),
+        lambda: sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rake.rate: hs.Hold(0.1)},
+                                             duration_s=0.01)),
+    )
+    for case in cases:
+        with pytest.raises(hs.UnknownKeys, match="unknown angle signal.*rake.rate") as caught:
+            case()
+        assert caught.value.data["keys"] == ["rake.rate"]
+        known = [str(key) for key in caught.value.data["known"]]  # type: ignore[union-attr]
+        assert "rake.angle" in known and all(key.endswith(".angle") for key in known)
+
+
 def test_a_captive_angle_in_degrees_is_refused():
     p = hs.reference_boat()
     with pytest.raises(hs.LooksLikeDegrees):

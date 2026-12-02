@@ -269,9 +269,7 @@ def test_the_public_call_gives_the_same_model(
 
 
 def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: Solved) -> None:
-    narrow = hs.reference_boat()
-    object.__setattr__(narrow.thing("rake", hs.Joint), "limits_rad", (-0.005, 0.005))
-    other = boat_craft(narrow).sim
+    other = boat_craft(_narrow_boat()).sim
     assert other.id != boat.sim.id
     with pytest.raises(hs.InvalidDefinition) as error:
         other.linear_model(boat_solved.trim)
@@ -332,3 +330,16 @@ def test_the_models_of_today_do_not_change(boat: TrimSetup, boat_model: hs.Linea
     assert np.asarray(boat_model.b).shape == (8, 4)
     eigenvalues = np.sort_complex(np.asarray(boat_model.eigenvalues, dtype=np.complex128))
     assert np.allclose(eigenvalues, np.sort_complex(np.array(TODAY_BOAT)), atol=TODAY_BAND)
+
+
+def _narrow_boat() -> hs.Craft:
+    """The reference boat with the travel of the rake joint 0.005 rad, made by its document (the
+    rake joint is the parent of the yaw joint that carries the elevator and the rudder): the
+    route of `tests/sim/test_trim.py`. A joint is not changed after the craft is made."""
+    doc = hs.to_document(hs.reference_boat())
+    for part in doc["parts"]:
+        if part.get("on") is not None:
+            part["on"]["parent"]["limits_rad"] = [-0.005, 0.005]
+    narrow = hs.from_document(doc)
+    assert narrow.thing("rake", hs.Joint).limits_rad == (-0.005, 0.005)
+    return narrow

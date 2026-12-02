@@ -847,13 +847,13 @@ def random_part(rng):
         a = float(rng.choice([0.0, rng.uniform(0, 0.1), rng.uniform(0, 0.5)]))
         b = 1.0 - a if symmetric else float(rng.choice([1.0, 1 - rng.uniform(0, 0.1), rng.uniform(a + 0.01, 1.0)]))
         if b > a:
-            flaps = (hs.Flap("a", 0.75, limits_rad=(-0.35, 0.35), eta=(a, b)),)
+            flaps = (hs.Flap("a", 0.75, limits_rad=(-0.3, 0.3), eta=(a, b)),)
     elif r < 0.6:
         a = float(rng.choice([0.0, rng.uniform(0, 0.08), rng.uniform(0, 0.3)]))
         g = float(rng.choice([0.0, rng.uniform(0, 0.05), rng.uniform(0, 0.2)]))
         if a < 0.5 - g:
-            flaps = (hs.Flap("a", 0.75, limits_rad=(-0.35, 0.35), eta=(a, 0.5 - g)),
-                     hs.Flap("b", 0.75, limits_rad=(-0.35, 0.35), eta=(0.5 + g, 1.0 - a)))
+            flaps = (hs.Flap("a", 0.75, limits_rad=(-0.3, 0.3), eta=(a, 0.5 - g)),
+                     hs.Flap("b", 0.75, limits_rad=(-0.3, 0.3), eta=(0.5 + g, 1.0 - a)))
     part = hs.Foil("p", sections=tuple(hs.Section((float(x), float(y), 0.45 + float(z)), float(c), AF)
                                        for x, y, z, c in zip(xs, ys, zs, chords, strict=True)), flaps=flaps)
     plan = hs.PartMesh(chordwise=int(rng.integers(2, 13)), max_ring_aspect=float(10 ** rng.uniform(-0.3, 1.0)),

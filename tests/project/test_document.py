@@ -130,7 +130,7 @@ def test_round_trip_of_each_record_and_of_a_changed_solve():
     assert dict(doc["parts"])["elevator"]["least_strips"] == 8
     assert back.declared_at == changed.declared_at and dict(back.parts or {}) == dict(changed.parts or {})
     records = [v.body, v.part("front_foil", hs.Foil).sections[1], v.part("front_foil", hs.Foil).flaps[0],
-               v.thing("flap_port", hs.Flap), v.part("prop", hs.Propeller), v.part("prop", hs.Propeller),
+               v.thing("flap_port", hs.Flap), v.part("prop", hs.Propeller), v.thing("rake", hs.Joint),
                dataclasses.replace(v.part("rudder", hs.Strut), ends_on=None),  # ends_on: in a craft only
                hs.PointMass("ballast", mass_kg=3.0, position_m=(0.1, 0.0, 0.0)),
                hs.HeightRadar("radar", position_m=(0.5, 0.0, 0.0)), hs.Airfoil.naca4("0012"),
@@ -452,11 +452,15 @@ def test_compare_gives_no_line_for_a_missing_field_at_its_default():
     assert identity(no_twist) == identity(doc)
     assert compare(no_twist, doc) == [] == compare(doc, no_twist)
     written, removed = copy.deepcopy(doc), copy.deepcopy(doc)
-    written["parts"][2]["on"] = None                            # the default, written out
-    del removed["parts"][2]["on"]
-    assert identity(written) == identity(removed)
+    for index in (2, 3):                                        # the elevator and the rudder
+        written["parts"][index]["on"] = None                    # the default, written out
+        del removed["parts"][index]["on"]
+    for short in (written, removed):                            # no part on rake or yaw now
+        short["actuators"] = [a for a in short["actuators"] if a["name"] not in ("rake", "yaw")]
+    assert identity(written) == identity(removed) == from_document(removed).id
     assert compare(written, removed) == [] == compare(removed, written)
-    assert compare(doc, removed) == ["parts[elevator].on: removed"]
+    assert compare(doc, removed) == ["actuators[rake]: removed", "actuators[yaw]: removed",
+                                     "parts[elevator].on: removed", "parts[rudder].on: removed"]
     assert identity(doc) != identity(removed)                  # yaw is not the default
     plan = to_document(_explicit(v))
     short_plan = copy.deepcopy(plan)
