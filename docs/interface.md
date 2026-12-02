@@ -52,6 +52,7 @@ Python.
   - `property mechanism: tuple[Joint | Mount, ...]`
   - `property declared_at: str`
   - `property id: str`
+  - `property ids: CraftIds`
   - `def part_names(self) -> tuple[str, ...]`
   - `def command_map(self) -> tuple[CommandEntry, ...]`
   - `def controls(self) -> tuple[Control, ...]`
@@ -61,6 +62,7 @@ Python.
   - `def part(self, name: str, kind: type[Part] | None = None) -> Part`
   - `def thing(self, name: str, kind: type[Thing] | None = None) -> Thing`
   - `def resolve(self, text: str) -> Handle`
+- `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, whole: str)`
 - `class Description(content: dict[str, Any])`
   - `def document(self) -> dict[str, Any]`
   - `def text(self) -> str`
@@ -128,7 +130,7 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(vessel_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...])`
+- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...])`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`
