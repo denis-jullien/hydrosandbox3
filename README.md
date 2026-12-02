@@ -1816,36 +1816,10 @@ Run them with `pixi run`, for example `pixi run hs check boat`.
 
 ## The studio
 
-On this branch the studio does not work: it reads the YAML craft files, and their loader is
-deleted. A later stage makes it show a craft that is defined in Python. The text below tells
-what it did before.
-
-`hs studio <top.yaml>` shows a craft in text files in a page of your browser: the built parts,
-the lattice, the frames and the CAD references. Cards float over the view: the tree of the
-work (from the sources to the mesh, with a mark on each row that has something to say), a
-card of the selected thing, and the text of its files, closed until you open it (F8). The
-header gives the path of the selection, a state chip that counts what is not good, and Quick
-find (Ctrl+K); the ribbon gives the tools of the selected thing. You cannot edit the files in
-the page yet: edit them in your editor, then load the page again. It is a server on your
-machine (`studio/server/`, the package `hydrosandbox_studio`) and a page (`studio/web/`:
-SvelteKit, three.js, CodeMirror, and controls of `shadcn-svelte` with Tailwind). Both are in
-the pixi environment `studio`, not in the `hydrosandbox` package. The server answers on
-`127.0.0.1` only, for one craft. Options: `--port N`, `--no-open`, `--kept FOLDER` (the folder
-of the kept results) and `--memory-gb N` (the memory limit of the process of the slow steps,
-default 8). Build the page again after each update of the repository: `build-page` installs
-the npm packages of the page (Node.js is in the environment), then builds it.
-
-```bash
-pixi install -e studio
-pixi run -e studio build-page    # build the page again after each update of the repository
-pixi run -e studio hs studio vessels/minipoc/minipoc.yaml
-pixi run -e studio test-studio   # the tests of the server
-pixi run -e studio test-page     # the unit tests of the page
-pixi run -e studio e2e-page      # build the page, then its tests in the Chrome of the machine
-pixi run -e studio pictures-page --url URL --fault-url URL --mass-url URL --out FOLDER   # the standard pictures
-```
-
-Section 14 of `docs/write-a-craft.md` tells what the page shows and how to use it.
+On this branch the studio does not work: it read the YAML craft files, and their loader is
+deleted. A later stage (stage 5) makes it a viewer of a craft that is defined in Python. The
+server (`studio/server/`) and the page (`studio/web/`) are in the pixi environment `studio`, not
+in the `hydrosandbox` package.
 
 ## Importers
 
