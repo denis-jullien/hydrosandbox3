@@ -22,10 +22,10 @@ not the recorder. Each function hides one thing that changes:
 - the static loads, the actuators and the propellers: `masses`, `volumes`, `weight`,
   `buoyancy`, `mass_matrix`, `actuators`, `propulsion`.
 
-The neutral name of a moved thing is the name of its servo or shaft of today. Task 5 turns a
-servo into a joint or a flap with the same name, and a shaft into an actuator that drives a
-propeller with another name: this module then maps the old name to the new objects, so that no
-key of the baseline changes.
+The neutral name of a moved thing is the name of its servo or shaft before Task 5. Task 5 made
+each servo a joint or a flap with the same name, and each shaft an actuator of a propeller with
+another name (`SHAFT_OF`): this module maps the old name to the new objects, so that no key of
+the baseline changes.
 
 Body axes: +x forward, +y starboard, +z down.
 """
@@ -46,8 +46,6 @@ from hydrosandbox.definition.parts import (
     LiftingPart,
     Pod,
     Propeller,
-    Servo,
-    Shaft,
     Strut,
 )
 from hydrosandbox.handles import Control, Handle, Signal
@@ -323,81 +321,107 @@ def build(craft: Craft, made: hs.Mesh, config: hs.Solve, engine: str = ENGINE
 # The moved things by a neutral name.
 
 
-def _servos(craft: Craft) -> dict[str, Servo]:
-    return {p.name: p for p in craft.parts if isinstance(p, Servo)}
+SHAFT_OF = {"prop": "motor", "prop_port": "shaft_port", "prop_stbd": "shaft_stbd"}
+"""The neutral name of a propeller of a typed craft: the name of the shaft that drove it before
+Task 5 (a shaft `motor` drove the propeller `prop` of the reference boat, of `two_masses`, of
+`mass_on_joint` and of `tilted_propeller`; `shaft_port` and `shaft_stbd` drove `prop_port` and
+`prop_stbd` of the MiniPOC). A joint and a flap keep the name of their servo: their name is
+their neutral name."""
 
 
-def _shafts(craft: Craft) -> dict[str, Shaft]:
-    return {p.name: p for p in craft.parts if isinstance(p, Shaft)}
+def _neutral(thing: hs.Thing) -> str:
+    if isinstance(thing, Propeller):
+        return SHAFT_OF[thing.name]
+    return thing.name
+
+
+def _things(craft: Craft) -> dict[str, tuple[hs.Thing, Control]]:
+    """The thing of each moved thing and its command, by neutral name, in the order of the
+    command map. A command of several things has no neutral name (no typed craft has one)."""
+    found: dict[str, tuple[hs.Thing, Control]] = {}
+    for entry in craft.command_map():
+        if len(entry.things) != 1:
+            raise ValueError(f"adapter: the command {entry.command} of {craft.name} drives "
+                             "several things; a typed craft has none")
+        found[_neutral(entry.things[0])] = (entry.things[0], entry.command)
+    return found
 
 
 def moved(craft: Craft) -> tuple[str, ...]:
-    """The neutral name of each moved thing, in the order of the commands of today (the servos
-    and the shafts in the order of the fields of the craft; ruling T9 keeps it)."""
-    names = {**{s.command: s.name for s in _servos(craft).values()},
-             **{s.command: s.name for s in _shafts(craft).values()}}
-    return tuple(names[control] for control in craft.controls())
+    """The neutral name of each moved thing, in the order of the commands (the command map:
+    the actuators in the order of their list, which each typed craft gives in the order of its
+    servos and shafts of before; ruling T9)."""
+    return tuple(_things(craft))
 
 
 def turned(craft: Craft) -> tuple[str, ...]:
-    """The neutral names of the things that turn (a joint or a flap; a servo of today), in the
-    order of `moved`."""
-    servos = _servos(craft)
-    return tuple(name for name in moved(craft) if name in servos)
+    """The neutral names of the things that turn (a joint or a flap; a servo before Task 5), in
+    the order of `moved`."""
+    return tuple(name for name, (thing, _) in _things(craft).items()
+                 if not isinstance(thing, Propeller))
 
 
 def spun(craft: Craft) -> tuple[str, ...]:
-    """The neutral names of the things that spin (a shaft of today), in the order of `moved`."""
-    shafts = _shafts(craft)
-    return tuple(name for name in moved(craft) if name in shafts)
+    """The neutral names of the things that spin (a propeller; a shaft before Task 5), in the
+    order of `moved`."""
+    return tuple(name for name, (thing, _) in _things(craft).items()
+                 if isinstance(thing, Propeller))
 
 
 def jointed(craft: Craft) -> tuple[str, ...]:
-    """The neutral names of the things that turn exactly one revolute joint (a joint load
-    exists for each), in the order of `moved`."""
-    frames = craft.frames
-    count: dict[Signal, int] = {}
-    for frame in frames.frames()[1:]:
-        joint = frames.joint(frame)
-        if joint is not None and joint.axis is not None and joint.angle is not None:
-            count[joint.angle] = count.get(joint.angle, 0) + 1
-    servos = _servos(craft)
-    return tuple(name for name in turned(craft) if count.get(servos[name].angle) == 1)
+    """The neutral names of the joints (a joint load exists for each), in the order of
+    `moved`."""
+    return tuple(name for name, (thing, _) in _things(craft).items()
+                 if isinstance(thing, hs.Joint))
+
+
+def _turned_thing(craft: Craft, name: str) -> hs.Joint | hs.Flap:
+    thing = _things(craft)[name][0]
+    if isinstance(thing, Propeller):
+        raise KeyError(f"adapter: {name} of {craft.name} spins; it does not turn")
+    return thing
+
+
+def _spun_thing(craft: Craft, name: str) -> Propeller:
+    thing = _things(craft)[name][0]
+    if not isinstance(thing, Propeller):
+        raise KeyError(f"adapter: {name} of {craft.name} turns; it does not spin")
+    return thing
 
 
 def angle_of(craft: Craft, name: str) -> Signal:
     """The angle signal of the turned thing `name`."""
-    return _servos(craft)[name].angle
+    return _turned_thing(craft, name).angle
 
 
 def rate_of(craft: Craft, name: str) -> Signal:
     """The rate signal of the turned thing `name`."""
-    return _servos(craft)[name].rate
+    return _turned_thing(craft, name).rate
 
 
 def speed_of(craft: Craft, name: str) -> Signal:
-    """The speed signal of the spun thing `name`."""
-    # Task 5 maps the neutral name (the shaft of today, `shaft_port`) to the speed of the
-    # propeller that its actuator drives (`prop_port.speed`): the keys keep `speed/shaft_port`.
-    return _shafts(craft)[name].speed
+    """The speed signal of the spun thing `name`: the speed of the propeller that the shaft
+    `name` drove before Task 5 (`prop_port.speed` for `shaft_port`); the keys keep
+    `speed/shaft_port`."""
+    return _spun_thing(craft, name).speed
 
 
 def command_of(craft: Craft, name: str) -> Control:
     """The command of the moved thing `name`."""
-    servos, shafts = _servos(craft), _shafts(craft)
-    return servos[name].command if name in servos else shafts[name].command
+    return _things(craft)[name][1]
 
 
 def limits_of(craft: Craft, name: str) -> tuple[float, float]:
-    """The limits of the command of the moved thing `name` (rad or rev/s)."""
-    servos, shafts = _servos(craft), _shafts(craft)
-    return servos[name].limits_rad if name in servos else shafts[name].limits_revps
+    """The limits of the command of the moved thing `name` (rad or rev/s): the travel of the
+    thing (no actuator of a typed craft has limits of its own)."""
+    entry = next(e for e in craft.command_map() if e.command == command_of(craft, name))
+    return entry.travels[0]
 
 
 def time_constant_of(craft: Craft, name: str) -> float:
     """The time constant of the actuator of the moved thing `name`, in s."""
-    servos, shafts = _servos(craft), _shafts(craft)
-    return servos[name].time_constant_s if name in servos else shafts[name].time_constant_s
+    command = command_of(craft, name)
+    return next(a for a in craft.actuators if a.command == command).time_constant_s
 
 
 def neutral_names(craft: Craft) -> dict[Handle, str]:
@@ -545,8 +569,8 @@ def part_loads(out: Outputs, craft: Craft) -> dict[str, dict[str, Any]]:
 
 
 def joint_load(out: Outputs, craft: Craft, name: str) -> JointLoad:
-    """The joint load of one step of the joint that the turned thing `name` turns."""
-    return out.joint_load_of(_servos(craft)[name])
+    """The joint load of one step of the joint `name` (`Outputs.joint_load_of(joint)`)."""
+    return out.joint_load_of(craft.thing(name, hs.Joint))
 
 
 # The static loads, the actuators and the propellers.

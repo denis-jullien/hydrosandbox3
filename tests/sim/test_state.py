@@ -140,20 +140,19 @@ def test_a_state_starts_at_the_trim(
     assert not state.position_m.flags.writeable and not state.attitude.flags.writeable
     assert state.time_s == 0.0 and state.steps == 0 and not state.faulted
     assert state.held == () and state.made_by == trim.made_by
-    for part_name in craft.vessel.part_names():
-        part = craft.vessel.part(part_name)
-        if isinstance(part, hs.Servo):
-            assert state[part.angle] == trim.angles[part.angle]
-            assert state[part.rate] == 0.0
-        if isinstance(part, hs.Shaft):
-            # A state starts at the shaft speeds of the trim (design 19.36). The boat has two
-            # rows and no pin on the shaft: the speed is 0. The MiniPOC has an open-water record
-            # on its two propellers: three rows, the shaft speed is solved.
-            assert state[part.speed] == trim.speeds[part.speed]
+    for thing in craft.vessel.things():
+        if not isinstance(thing, hs.Propeller):
+            assert state[thing.angle] == trim.angles[thing.angle]
+            assert state[thing.rate] == 0.0
+        else:
+            # A state starts at the propeller speeds of the trim (design 19.36). The boat has two
+            # rows and no pin on the speed: the speed is 0. The MiniPOC has an open-water record
+            # on its two propellers: three rows, the speed is solved.
+            assert state[thing.speed] == trim.speeds[thing.speed]
             if name == "boat":
-                assert state[part.speed] == 0.0
+                assert state[thing.speed] == 0.0
             else:
-                assert state[part.speed] == trim[part.command] > 0.0
+                assert state[thing.speed] == trim[thing.command] > 0.0
     mass = body.mass_matrix(craft.vessel, trim.angles)
     assert np.array_equal(state._momentum, mass @ trim.nu)  # pyright: ignore[reportPrivateUsage]
     assert not state._accel.any()  # pyright: ignore[reportPrivateUsage]
@@ -202,7 +201,7 @@ def test_wrong_trims_and_wrong_held_keys_are_refused(
     assert sim.id in str(other.value) and minipoc_solved.trim.made_by["simulator"] in str(
         other.value
     )
-    rake = boat.vessel.part("rake", hs.Servo)
+    rake = boat.vessel.thing("rake", hs.Joint)
     for wrong in (hs.flight.roll, hs.flight.speed, rake.angle, hs.rows.force_x):
         with pytest.raises(hs.UnknownKeys, match=str(wrong)):
             sim.state(trim, held=(hs.flight.sway, wrong))
@@ -307,7 +306,7 @@ def test_a_copy_flies_alone(boat: TrimSetup, boat_solved: Solved) -> None:
     assert state.step_inertia.matrix.tobytes() == first
     # The servo angles, the momentum and the attitude of the copy are its own: a change of the
     # source after the copy does not show in the copy.
-    rake = boat.vessel.part("rake", hs.Servo)
+    rake = boat.vessel.thing("rake", hs.Joint)
     other = state.copy()
     kept = (other[rake.angle], other._momentum.copy(), other.attitude.copy())  # pyright: ignore[reportPrivateUsage]
     state._angles[rake.angle] += 0.01  # pyright: ignore[reportPrivateUsage]

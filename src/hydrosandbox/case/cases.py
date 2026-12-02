@@ -8,7 +8,7 @@ The motion keys are the six body velocity quantities of `hs.flight`: `surge`, `s
 (m/s) and `roll_rate`, `pitch_rate`, `yaw_rate` (rad/s). A quantity that is not given is 0.
 Stage 2 runs in unbounded water, so a case refuses height and attitude. The angle keys are
 signals; the simulator checks them against its craft (the joint signals of the frame tree and
-the flap angle signals, inside the `limits_rad` of the servo that owns each one).
+the flap angle signals, inside the travel `limits_rad` of the joint or the flap that owns each one).
 
 Stored form (the form of the document): `motion` and `angles` are tuples of `(key, value)`
 pairs, the motion in the order of the body velocities and the angles in the order of their
@@ -164,7 +164,7 @@ def _angles(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Sig
         raise refused(
             owner,
             f"angle key(s) {', '.join(wrong)} are not signals; give the angle signals of joints "
-            "and flaps (servo.angle)",
+            "and flaps (joint.angle, flap.angle)",
             site,
             keys=wrong,
         )

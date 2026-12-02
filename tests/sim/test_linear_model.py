@@ -181,25 +181,16 @@ def test_the_kinematic_rows_and_the_command_columns(
 @pytest.mark.parametrize("name", ["boat", "minipoc"])
 def test_the_inputs_and_the_handles(name: str, request: pytest.FixtureRequest) -> None:
     craft, _, model = _pick(name, request)
-    servos = [
-        part
-        for part in (craft.vessel.part(n) for n in craft.vessel.part_names())
-        if isinstance(part, hs.Servo)
-    ]
-    by_command = {s.command: s.angle for s in servos}
+    turned = [thing for thing in craft.vessel.things() if not isinstance(thing, hs.Propeller)]
+    by_command = {s.command: s.angle for s in turned}
     expected = tuple(by_command[c] for c in craft.vessel.controls() if c in by_command)
-    assert len(expected) == len(servos)
-    # Then the speed of each shaft that drives a propeller with an `OpenWater` record (design
-    # 19.36): the two shafts of the MiniPOC; the boat has no record.
-    recorded = {
-        prop.shaft_speed
-        for prop in (craft.vessel.part(n) for n in craft.vessel.part_names())
-        if isinstance(prop, hs.Propeller) and prop.open_water is not None
-    }
+    assert len(expected) == len(turned)
+    # Then the speed of each propeller with an `OpenWater` record (design 19.36): the two
+    # propellers of the MiniPOC; the boat has no record.
     shafts = tuple(
-        part.speed
-        for part in (craft.vessel.part(n) for n in craft.vessel.part_names())
-        if isinstance(part, hs.Shaft) and part.speed in recorded
+        thing.speed
+        for thing in craft.vessel.things()
+        if isinstance(thing, hs.Propeller) and thing.open_water is not None
     )
     assert len(shafts) == (2 if name == "minipoc" else 0)
     assert model.inputs == expected + shafts
@@ -256,8 +247,8 @@ def test_the_two_tied_flap_columns_are_not_a_copy(
 ) -> None:
     # The two flaps of the MiniPOC are tied in the trim but each has its own column of `b`:
     # a column copied from the other would give the same roll-rate entry, not the opposite one.
-    port = minipoc_model.b_of(F.roll_rate, minipoc.vessel.part("flap_port").angle)
-    stbd = minipoc_model.b_of(F.roll_rate, minipoc.vessel.part("flap_stbd").angle)
+    port = minipoc_model.b_of(F.roll_rate, minipoc.vessel.thing("flap_port", hs.Flap).angle)
+    stbd = minipoc_model.b_of(F.roll_rate, minipoc.vessel.thing("flap_stbd", hs.Flap).angle)
     print(f"roll-rate entry of b: port {port:.3f}, starboard {stbd:.3f} rad/s2 per rad")
     assert port * stbd < 0.0
     assert abs(port + stbd) < 0.01 * abs(port)
@@ -279,7 +270,7 @@ def test_the_public_call_gives_the_same_model(
 
 def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: Solved) -> None:
     narrow = hs.reference_boat()
-    object.__setattr__(narrow.part("rake", hs.Servo), "limits_rad", (-0.005, 0.005))
+    object.__setattr__(narrow.thing("rake", hs.Joint), "limits_rad", (-0.005, 0.005))
     other = boat_craft(narrow).sim
     assert other.id != boat.sim.id
     with pytest.raises(hs.InvalidDefinition) as error:
@@ -317,9 +308,8 @@ def test_the_linear_model_has_a_shaft_input_and_a_speed_mode(
     the thrust slope over `M + Ma`; the surge has a speed mode (`a` of the surge over the surge
     is below 0)."""
     vessel, trim = propelled.vessel, propelled_solved.trim
-    motor = vessel.part("motor", hs.Shaft)
-    servos = [vessel.part(n) for n in vessel.part_names()]
-    angles = tuple(p.angle for p in servos if isinstance(p, hs.Servo))
+    motor = vessel.part("prop", hs.Propeller)
+    angles = tuple(t.angle for t in vessel.things() if not isinstance(t, hs.Propeller))
     assert propelled_model.inputs == (*angles, motor.speed)
     mass = body.mass_matrix(vessel, trim.angles)
     left = np.linalg.inv(mass + propelled.sim.state(trim).mass_added.matrix)
@@ -338,7 +328,7 @@ def test_the_linear_model_has_a_shaft_input_and_a_speed_mode(
 
 def test_the_models_of_today_do_not_change(boat: TrimSetup, boat_model: hs.LinearModel) -> None:
     """The boat of today has the servo angles as inputs only and the eigenvalues of before."""
-    assert boat.vessel.part("motor", hs.Shaft).speed not in boat_model.inputs
+    assert boat.vessel.part("prop", hs.Propeller).speed not in boat_model.inputs
     assert np.asarray(boat_model.b).shape == (8, 4)
     eigenvalues = np.sort_complex(np.asarray(boat_model.eigenvalues, dtype=np.complex128))
     assert np.allclose(eigenvalues, np.sort_complex(np.array(TODAY_BOAT)), atol=TODAY_BAND)

@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from helpers import BODY_PART, SERVO
+from helpers import BODY_PART
 
 import hydrosandbox as hs
 from hydrosandbox.definition.shape import BEND_LIMIT_RAD
@@ -28,20 +28,19 @@ def test_a_part_with_almost_no_thickness_fails_its_gate():
     loop = np.concatenate([np.stack([x, y], 1), np.stack([x[::-1][1:], -y[::-1][1:]], 1)])
     film = hs.Airfoil.from_points("film", loop)                     # a valid section, but far too thin
     sec = (hs.Section((0.0, -0.4, 0.45), 0.10, film), hs.Section((0.0, 0.4, 0.45), 0.10, film))
-    v = hs.Craft("thin", [hs.Foil("foil", sections=sec), SERVO], body=BODY_PART)
+    v = hs.Craft("thin", [hs.Foil("foil", sections=sec)], body=BODY_PART)
     with pytest.raises(GateFailed, match="loft_min_thickness.*foil") as caught:
         hs.mesh(v, hs.Solve(**PLAN))
     assert caught.value.data["passed"] is False
 
 def test_a_sliver_strip_fails_its_gate():
-    servo = hs.Servo("flap", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
     af = hs.Airfoil.naca4("0012")
     sec = (hs.Section((0.0, -0.4, 0.45), 0.10, af), hs.Section((0.0, 0.0, 0.45), 0.10, af),
            hs.Section((0.0, 0.4, 0.45), 0.10, af))
     # Two flap ends 0.8 mm apart: two hard points (design 19.13, item 1), a strip of 0.8 mm.
-    flaps = (hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5),
-             hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.501, eta_to=1.0))
-    v = hs.Craft("sliver", [hs.Foil("foil", sections=sec, flaps=flaps), servo], body=BODY_PART)
+    flaps = (hs.Flap("flap_a", 0.75, limits_rad=(-0.35, 0.35), eta=(0.0, 0.5)),
+             hs.Flap("flap_b", 0.75, limits_rad=(-0.35, 0.35), eta=(0.501, 1.0)))
+    v = hs.Craft("sliver", [hs.Foil("foil", sections=sec, flaps=flaps)], body=BODY_PART)
     report = hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
     assert bad and bad[0].part == "foil"
@@ -81,7 +80,7 @@ AF = hs.Airfoil.naca4("0012")
 
 
 def lone_foil(foil, plan=PLAN):
-    v = hs.Craft("one", [foil, SERVO], body=BODY_PART)
+    v = hs.Craft("one", [foil], body=BODY_PART)
     return v, hs.Solve(**plan)
 
 
@@ -219,7 +218,7 @@ def test_ring_aspect_passes_on_a_lattice_made_by_its_own_rule():
     report = hs.mesh_unchecked(v, plan).report
     assert {g.name for g in report.failed()} == {"step_ratio"}         # the 0.75 / 0.25 hinge split does not fail
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)),
-                   flaps=(hs.Flap(SERVO.angle, hinge_x_over_c=0.75),))
+                   flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.35, 0.35)),))
     v, plan = lone_foil(foil)
     plan = plan.with_part(foil.name, chordwise=3)
     m = hs.mesh_unchecked(v, plan)
@@ -272,7 +271,7 @@ def test_a_hard_point_near_a_free_tip_is_left_out_and_with_no_inset_names_the_tw
     # segment rule leaves the flap end out (design 19.13, item 4): no narrow strip. With no free
     # tip width there is no short end rule: the strip of 2 mm fails, and the cause is the hard
     # point next to the tip; a larger max_ring_aspect cannot help (the segment has one strip).
-    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.998)
+    flap = hs.Flap("flap", 0.75, limits_rad=(-0.35, 0.35), eta=(0.0, 0.998))
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (-0.5, 0.5)),
                    flaps=(flap,))
     v, plan = lone_foil(foil)
@@ -363,7 +362,7 @@ def test_the_junction_distances_work_in_blocks_with_small_memory():
 def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
     foil = hs.Foil("f", sections=(hs.Section((0.0, -0.5, 0.45), 0.04, AF), hs.Section((0.0, 0.0, 0.45), 0.16, AF),
                                   hs.Section((0.0, 0.5, 0.45), 0.04, AF)))
-    v = hs.Craft("tapered", [foil, SERVO], body=BODY_PART)
+    v = hs.Craft("tapered", [foil], body=BODY_PART)
     plan = hs.Solve(**PLAN)
     rows = {g.name: g for g in hs.mesh_unchecked(v, plan).report.results}
     # 3 rings along the chord (mean chord 0.1 m); the root section is not a hard point, and
@@ -460,7 +459,7 @@ def winglet(bend_deg, airfoil=N0012):
 
 
 def meshed(foil, make=hs.mesh_unchecked):
-    v = hs.Craft("t", [foil, SERVO], body=BODY_PART)
+    v = hs.Craft("t", [foil], body=BODY_PART)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0))
     return make(v, plan)
 
@@ -506,7 +505,7 @@ def test_a_flipped_normal_next_to_a_small_bend_fails_by_name():
     # The strips cross the small bends (a section is not a ring edge, design 19.13, item 1); a flap
     # end at station 2 puts a ring edge on the bend there.
     edge = float(curved_wing().shape.stations[2])
-    foil = curved_wing(flaps=(hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=edge),))
+    foil = curved_wing(flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.35, 0.35), eta=(0.0, edge)),))
     made = meshed(foil)
     assert made.report.passed, made.report.table()
     lat = made.of(foil)

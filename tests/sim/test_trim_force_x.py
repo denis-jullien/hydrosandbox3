@@ -129,11 +129,11 @@ def test_three_rows_with_an_open_water_record(tripped: TrimSetup) -> None:
     assert problem.candidates == (
         hs.flight.pitch,
         hs.flight.surge,
-        tripped.vessel.part("flap_port", hs.Servo).command,
-        tripped.vessel.part("flap_stbd", hs.Servo).command,
-        tripped.vessel.part("rake", hs.Servo).command,
-        tripped.vessel.part("yaw", hs.Servo).command,
-        tripped.vessel.part("motor", hs.Shaft).command,
+        tripped.vessel.thing("flap_port", hs.Flap).command,
+        tripped.vessel.thing("flap_stbd", hs.Flap).command,
+        tripped.vessel.thing("rake", hs.Joint).command,
+        tripped.vessel.thing("yaw", hs.Joint).command,
+        tripped.vessel.part("prop", hs.Propeller).command,
     )
 
 
@@ -144,7 +144,7 @@ def test_the_trim_of_the_propelled_boat(setting: str, request: pytest.FixtureReq
     craft: TrimSetup = request.getfixturevalue(setting)
     solved: Solved = request.getfixturevalue(f"{setting}_solved")
     trim, sim = solved.trim, craft.sim
-    motor = craft.vessel.part("motor", hs.Shaft)
+    motor = craft.vessel.part("prop", hs.Propeller)
     for row in (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y):
         assert abs(trim.row_left(row)) <= trim.tolerance_of(row)
     shaft = trim[motor.command]
@@ -185,7 +185,7 @@ def test_the_free_setting_needs_a_lower_shaft_speed(
     tripped_solved: Solved, free_solved: Solved, tripped: TrimSetup
 ) -> None:
     """The free tables give less section drag: the shaft turns slower."""
-    motor = tripped.vessel.part("motor", hs.Shaft)
+    motor = tripped.vessel.part("prop", hs.Propeller)
     assert free_solved.trim[motor.command] < tripped_solved.trim[motor.command]
 
 
@@ -194,12 +194,12 @@ def test_the_shaft_pinned_and_the_surge_free_gives_the_speed_back(
 ) -> None:
     """The shaft is pinned at the value of the trim at 6 m/s and the surge is free (guess
     5.5 m/s): the trim finds 6 m/s again."""
-    shaft = tripped_solved.trim[tripped.vessel.part("motor", hs.Shaft).command]
+    shaft = tripped_solved.trim[tripped.vessel.part("prop", hs.Propeller).command]
     pins = {
-        tripped.vessel.part("flap_port", hs.Servo).command: 0.0,
-        tripped.vessel.part("flap_stbd", hs.Servo).command: 0.0,
-        tripped.vessel.part("yaw", hs.Servo).command: 0.0,
-        tripped.vessel.part("motor", hs.Shaft).command: shaft,
+        tripped.vessel.thing("flap_port", hs.Flap).command: 0.0,
+        tripped.vessel.thing("flap_stbd", hs.Flap).command: 0.0,
+        tripped.vessel.thing("yaw", hs.Joint).command: 0.0,
+        tripped.vessel.part("prop", hs.Propeller).command: shaft,
     }
     problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
     result = problem.solve(pins, {hs.flight.surge: 5.5})
@@ -208,10 +208,10 @@ def test_the_shaft_pinned_and_the_surge_free_gives_the_speed_back(
         f"{math.degrees(result[hs.flight.pitch]):.4f} deg, steps {result.steps}"
     )
     assert result[hs.flight.speed] == pytest.approx(SPEED_MS, abs=1e-3)
-    assert result.role(tripped.vessel.part("motor", hs.Shaft).command) == "pinned"
+    assert result.role(tripped.vessel.part("prop", hs.Propeller).command) == "pinned"
     assert result.role(hs.flight.surge) == "solved"
     assert result.role(hs.flight.speed) == "derived"
-    assert result.speeds == {tripped.vessel.part("motor", hs.Shaft).speed: shaft}
+    assert result.speeds == {tripped.vessel.part("prop", hs.Propeller).speed: shaft}
 
 
 # The MiniPOC with its data (Task 11 of the plan `2026-11-27-force-balance`)
@@ -249,10 +249,10 @@ def test_the_trim_of_the_minipoc_with_the_drag(setting: str, request: pytest.Fix
     assert trim[hs.flight.speed] == SPEED_MS
     for row in (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y):
         assert abs(trim.row_left(row)) <= trim.tolerance_of(row)
-    shaft = trim[craft.vessel.part("shaft_port", hs.Shaft).command]
-    assert trim.role(craft.vessel.part("shaft_port", hs.Shaft).command) == "solved"
-    assert trim[craft.vessel.part("shaft_stbd", hs.Shaft).command] == shaft
-    assert trim.speeds == {craft.vessel.part("shaft_port", hs.Shaft).speed: shaft, craft.vessel.part("shaft_stbd", hs.Shaft).speed: shaft}
+    shaft = trim[craft.vessel.part("prop_port", hs.Propeller).command]
+    assert trim.role(craft.vessel.part("prop_port", hs.Propeller).command) == "solved"
+    assert trim[craft.vessel.part("prop_stbd", hs.Propeller).command] == shaft
+    assert trim.speeds == {craft.vessel.part("prop_port", hs.Propeller).speed: shaft, craft.vessel.part("prop_stbd", hs.Propeller).speed: shaft}
     terms = _terms(craft, solved)
     drag = -sum(terms[k][0] for k in ("lattice", "section", "junction", "pod", "statics"))
     thrust = float(terms["thrust"][0])
@@ -282,11 +282,11 @@ def test_the_minipoc_with_its_shafts_pinned_and_the_surge_free_gives_the_speed_b
 ) -> None:
     """Design test 6 on the MiniPOC: the two shafts pinned at the value of the tripped trim at
     6 m/s and the surge free (guess 5.5 m/s): the trim finds 6 m/s again."""
-    shaft = minipoc_tripped_solved.trim[minipoc_tripped.vessel.part("shaft_port", hs.Shaft).command]
+    shaft = minipoc_tripped_solved.trim[minipoc_tripped.vessel.part("prop_port", hs.Propeller).command]
     pins = {
-        minipoc_tripped.vessel.part("flap_port", hs.Servo).command: 0.0,
-        minipoc_tripped.vessel.part("yaw_port", hs.Servo).command: 0.0,
-        minipoc_tripped.vessel.part("shaft_port", hs.Shaft).command: shaft,
+        minipoc_tripped.vessel.thing("flap_port", hs.Flap).command: 0.0,
+        minipoc_tripped.vessel.thing("yaw_port", hs.Joint).command: 0.0,
+        minipoc_tripped.vessel.part("prop_port", hs.Propeller).command: shaft,
     }
     problem = minipoc_tripped.sim.trim_problem(motion=hs.STRAIGHT, ties=minipoc_tripped.ties)
     result = problem.solve(pins, {hs.flight.surge: 5.5})
@@ -295,7 +295,7 @@ def test_the_minipoc_with_its_shafts_pinned_and_the_surge_free_gives_the_speed_b
         f"{math.degrees(result[hs.flight.pitch]):.4f} deg, steps {result.steps}"
     )
     assert result[hs.flight.speed] == pytest.approx(SPEED_MS, abs=1e-3)
-    assert result.role(minipoc_tripped.vessel.part("shaft_port", hs.Shaft).command) == "pinned"
+    assert result.role(minipoc_tripped.vessel.part("prop_port", hs.Propeller).command) == "pinned"
     assert result.role(hs.flight.surge) == "solved"
 
 
@@ -303,9 +303,9 @@ def test_a_wrong_count_is_refused(tripped: TrimSetup) -> None:
     """The speed and the shaft pinned: 2 free unknowns for 3 rows."""
     problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
     with pytest.raises(hs.IllPosedTrim) as error:
-        problem.solve({**tripped.pins, tripped.vessel.part("motor", hs.Shaft).command: 60.0})
+        problem.solve({**tripped.pins, tripped.vessel.part("prop", hs.Propeller).command: 60.0})
     assert error.value.data["rows"] == ["force_x", "force_z", "moment_y"]
-    assert error.value.data["free"] == [str(hs.flight.pitch), str(tripped.vessel.part("rake", hs.Servo).command)]
+    assert error.value.data["free"] == [str(hs.flight.pitch), str(tripped.vessel.thing("rake", hs.Joint).command)]
     for row in ("force_x", "force_z", "moment_y"):
         assert row in str(error.value)
 
@@ -317,29 +317,29 @@ def test_a_tie_of_two_shafts() -> None:
     problem = craft.sim.trim_problem(motion=hs.STRAIGHT)
     with pytest.raises(hs.IllPosedTrim) as error:
         problem.solve(craft.pins)
-    assert str(craft.vessel.part("motor_2", hs.Shaft).command) in error.value.data["free"]  # type: ignore[operator]
+    assert str(craft.vessel.part("prop_2", hs.Propeller).command) in error.value.data["free"]  # type: ignore[operator]
     tied = craft.sim.trim_problem(
-        motion=hs.STRAIGHT, ties={craft.vessel.part("motor_2", hs.Shaft).command: craft.vessel.part("motor", hs.Shaft).command}
+        motion=hs.STRAIGHT, ties={craft.vessel.part("prop_2", hs.Propeller).command: craft.vessel.part("prop", hs.Propeller).command}
     )
-    assert tied.candidates[-1] == craft.vessel.part("motor", hs.Shaft).command
+    assert tied.candidates[-1] == craft.vessel.part("prop", hs.Propeller).command
     trim = tied.solve(craft.pins)
-    shaft = trim[craft.vessel.part("motor", hs.Shaft).command]
+    shaft = trim[craft.vessel.part("prop", hs.Propeller).command]
     print(f"two shafts: {shaft:.4f} rev/s, steps {trim.steps}")
-    assert trim.role(craft.vessel.part("motor_2", hs.Shaft).command) == "derived"
-    assert trim[craft.vessel.part("motor_2", hs.Shaft).command] == shaft
-    assert trim.speeds == {craft.vessel.part("motor", hs.Shaft).speed: shaft, craft.vessel.part("motor_2", hs.Shaft).speed: shaft}
+    assert trim.role(craft.vessel.part("prop_2", hs.Propeller).command) == "derived"
+    assert trim[craft.vessel.part("prop_2", hs.Propeller).command] == shaft
+    assert trim.speeds == {craft.vessel.part("prop", hs.Propeller).speed: shaft, craft.vessel.part("prop_2", hs.Propeller).speed: shaft}
     assert abs(trim.row_left(hs.rows.force_x)) <= trim.tolerance_of(hs.rows.force_x)
     command = craft.sim.command(trim)
-    assert command[craft.vessel.part("motor", hs.Shaft).command] == command[craft.vessel.part("motor_2", hs.Shaft).command] == shaft
+    assert command[craft.vessel.part("prop", hs.Propeller).command] == command[craft.vessel.part("prop_2", hs.Propeller).command] == shaft
 
 
 def test_a_tie_of_a_shaft_to_a_servo_is_refused(tripped: TrimSetup) -> None:
-    for ties in ({tripped.vessel.part("motor", hs.Shaft).command: tripped.vessel.part("rake", hs.Servo).command}, {tripped.vessel.part("rake", hs.Servo).command: tripped.vessel.part("motor", hs.Shaft).command}):
+    for ties in ({tripped.vessel.part("prop", hs.Propeller).command: tripped.vessel.thing("rake", hs.Joint).command}, {tripped.vessel.thing("rake", hs.Joint).command: tripped.vessel.part("prop", hs.Propeller).command}):
         with pytest.raises(hs.IllPosedTrim) as error:
             tripped.sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
         keys = error.value.data["keys"]
         assert isinstance(keys, list)
-        assert set(keys) == {str(tripped.vessel.part("motor", hs.Shaft).command), str(tripped.vessel.part("rake", hs.Servo).command)}
+        assert set(keys) == {str(tripped.vessel.part("prop", hs.Propeller).command), str(tripped.vessel.thing("rake", hs.Joint).command)}
 
 
 def test_the_boat_with_the_viscous_record_and_no_propeller_needs_more_thrust() -> None:
@@ -371,8 +371,8 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     pins: dict[hs.Handle, Any] = {
         **tripped.pins,
         hs.flight.speed: STALL_SPEED_MS,
-        tripped.vessel.part("flap_port", hs.Servo).command: STALL_FLAP_RAD,
-        tripped.vessel.part("flap_stbd", hs.Servo).command: STALL_FLAP_RAD,
+        tripped.vessel.thing("flap_port", hs.Flap).command: STALL_FLAP_RAD,
+        tripped.vessel.thing("flap_stbd", hs.Flap).command: STALL_FLAP_RAD,
     }
     problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
     trim = problem.solve(pins)

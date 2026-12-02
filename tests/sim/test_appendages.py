@@ -11,6 +11,7 @@ import pytest
 from flight_craft import with_parts
 
 import hydrosandbox as hs
+from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.sim.appendages import (
     JunctionItem,
     appendage_loads,
@@ -195,12 +196,12 @@ def test_a_junction_on_a_rake_frame_moves_with_it(minipoc):
     vessel, items = minipoc
     index = next(i for i, item in enumerate(items.junctions) if item.part.name == "rudder_port")
     item = items.junctions[index]
-    signal = vessel.frames.joint_signal(item.part.frame)
+    signal = vessel.frames.joint_signal(frame_of(item.part))
     assert signal is not None
     angles = _zero_angles(vessel)
     angles[signal] = 0.15
     loads = appendage_loads(items, vessel.frames, FORWARD, angles, _viscous(), RHO)
-    pose = vessel.frames.motion(item.part.frame, angles)
+    pose = vessel.frames.motion(frame_of(item.part), angles)
     point = pose.rotation @ item.point_m + pose.position_m
     assert not np.allclose(point, item.point_m)
     force = loads.junction_wrench[index, :3]

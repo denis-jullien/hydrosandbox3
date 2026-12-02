@@ -183,7 +183,7 @@ def boat():
 def test_the_point_of_the_force_gives_the_moment(boat):
     vessel, _, sim = boat
     lay = sim.layout
-    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("flap_port", hs.Servo).angle: 0.1}
+    angles = {vessel.thing("rake", hs.Joint).angle: 0.05, vessel.thing("flap_port", hs.Flap).angle: 0.1}
     nu = np.array([6.0, 0.3, 0.2, 0.0, 0.0, 0.2])
     tables = sim._strip_tables
     solved = captive_solve(lay, sim.solve, nu, angles, largest_span_m(lay), tables=tables)
@@ -199,7 +199,7 @@ def test_the_point_of_the_force_gives_the_moment(boat):
     np.testing.assert_allclose(drag.part_wrench[:, :3], force, rtol=1e-12, atol=1e-15)
     # The flap of a strip goes to the table: the strips of the port flap read 0.1 rad.
     flap = np.zeros(len(lay.te_ring))
-    flap[lay.strip_flap == lay.flap_signals.index(vessel.part("flap_port", hs.Servo).angle)] = 0.1
+    flap[lay.strip_flap == lay.flap_signals.index(vessel.thing("flap_port", hs.Flap).angle)] = 0.1
     assert (flap > 0.0).any()
     read = read_strip_drag(tables, drag.strip_cl, drag.strip_speed_ms, lay.strip_chord_m, flap)
     np.testing.assert_allclose(_coefficient(lay, drag), read[0], rtol=1e-12)
@@ -210,7 +210,7 @@ def _boat_march(sim, tables=None, steps=3):
     no gust: `(march output, nu, angles)`."""
     settings = dataclasses.replace(sim._engine._settings, tables=tables)
     nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (steps, 1))
-    angles = tuple({sim.craft.part("rake", hs.Servo).angle: 0.01 * n} for n in range(steps))
+    angles = tuple({sim.craft.thing("rake", hs.Joint).angle: 0.01 * n} for n in range(steps))
     return march(sim.layout, MarchInput(nu, angles, None), settings), nu, angles
 
 

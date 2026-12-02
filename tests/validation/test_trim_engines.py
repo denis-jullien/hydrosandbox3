@@ -109,7 +109,7 @@ def test_the_heave_and_rake_columns_against_the_reference(
     problem, engine = on_reference.problem, context_of(on_reference.problem).engine
     angle = math.radians(STEP_DEG)
     speed = float(np.linalg.norm(trim.nu[:3]))
-    rake_signal = gpu.vessel.part("rake", hs.Servo).angle
+    rake_signal = gpu.vessel.thing("rake", hs.Joint).angle
     columns = {}
     for handle, size in ((hs.flight.heave, speed * math.tan(angle)), (gpu.rake, angle)):
         wrench = []

@@ -154,12 +154,12 @@ def test_a_report_that_names_an_unknown_or_a_non_lifting_part_is_refused():
     v, plan = _boat()
     good = _own_report(v.part("front_foil", hs.Foil)).deviations[0]
     ghost = dataclasses.replace(good, part="front_fiol")
-    servo = dataclasses.replace(good, part="flap_port")
+    prop = dataclasses.replace(good, part="prop")              # a part, not a lifting part
     with pytest.raises(InvalidDefinition, match="front_fiol") as caught:
-        hs.mesh_unchecked(v, plan, import_report=_report(good, ghost, servo))
+        hs.mesh_unchecked(v, plan, import_report=_report(good, ghost, prop))
     assert caught.value.data["unknown"] == ["front_fiol"]
-    assert caught.value.data["not_lifting"] == ["flap_port"]
-    assert "flap_port" in caught.value.message
+    assert caught.value.data["not_lifting"] == ["prop"]
+    assert "prop" in caught.value.message
     with pytest.raises(InvalidDefinition, match="ImportReport"):
         hs.mesh(v, plan, import_report="report.json")  # type: ignore[arg-type]
 

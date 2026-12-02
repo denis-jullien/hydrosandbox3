@@ -301,7 +301,7 @@ def test_a_moving_mass_gives_the_step_of_scheme_c(mass_craft: TrimSetup, mass_so
     the weight and the buoyancy at the attitude before the step."""
     trim = mass_solved.trim
     sim, vessel = mass_craft.sim, mass_craft.vessel
-    rake = vessel.part("rake", hs.Servo)
+    rake = vessel.thing("rake", hs.Joint)
     dt = sim.solve.dt_s
     command, push = sim.command(trim), sim.thrust_of(trim)
     stepped = command.with_(rake.command, command[rake.command] + 0.1)
@@ -347,14 +347,14 @@ def test_a_moving_mass_gives_the_step_of_scheme_c(mass_craft: TrimSetup, mass_so
 def test_all_six_held_is_a_prescribed_march(boat: TrimSetup, boat_solved: Solved) -> None:
     trim = boat_solved.trim
     sim, vessel = boat.sim, boat.vessel
-    rake = vessel.part("rake", hs.Servo)
+    rake = vessel.thing("rake", hs.Joint)
     state = sim.state(trim, held=VELOCITIES)
     push = sim.thrust_of(trim)
     base = sim.command(trim)
     engine = _engine(boat)
     reference = engine.copy_state(flow_state_of(trim))
     angles = dict(trim.angles)
-    speeds = {vessel.part("motor", hs.Shaft).speed: 0.0}
+    speeds = {vessel.part("prop", hs.Propeller).speed: 0.0}
     dt = sim.solve.dt_s
     weight_n = statics.G_MS2 * sum(load.value for load in statics.masses(vessel, angles))
     wired = {*sim.layout.joint_signals, *sim.layout.flap_signals}
@@ -408,8 +408,8 @@ def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: TrimSetup, boat_solve
     sim, vessel = boat.sim, boat.vessel
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
-    load = out.joint_load_of(vessel.part("rake", hs.Servo))
-    place, axis = _joint(vessel, "aft_rake")
+    load = out.joint_load_of(vessel.thing("rake", hs.Joint))
+    place, axis = _joint(vessel, "rake")
     # The axis of the rake joint is +y of the body: it does not turn with its own angle.
     terms = []
     for part in (vessel.part("elevator", hs.Foil), vessel.part("rudder", hs.Strut)):
@@ -431,12 +431,15 @@ def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: TrimSetup, boat_solve
     assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15)
     print(f"\nboat rake joint: flow {load.flow_nm:.6f} N m, buoyancy {load.buoyancy_nm:.6f} N m")
     # The yaw joint carries the same parts; the flaps have no joint load.
-    yaw = out.joint_load_of(vessel.part("yaw", hs.Servo))
+    yaw = out.joint_load_of(vessel.thing("yaw", hs.Joint))
     assert yaw.total_nm == yaw.flow_nm + yaw.buoyancy_nm
-    with pytest.raises(hs.UnknownKeys, match="flap"):
-        out.joint_load_of(vessel.part("flap_port", hs.Servo))
-    with pytest.raises(hs.UnknownKeys, match="motor"):
-        out.joint_load_of(vessel.part("motor", hs.Shaft))  # type: ignore[arg-type]
+    with pytest.raises(hs.UnknownKeys, match="flap_port'; a flap has no joint load"):
+        out.joint_load_of(vessel.thing("flap_port", hs.Flap))  # type: ignore[arg-type]
+    with pytest.raises(hs.UnknownKeys, match="joint_load_of takes a joint of the craft; not 'prop'"):
+        out.joint_load_of(vessel.part("prop", hs.Propeller))  # type: ignore[arg-type]
+    other = hs.Joint("rake", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.1, 0.1))
+    with pytest.raises(hs.UnknownKeys, match="the joints are rake, yaw"):
+        out.joint_load_of(other)                             # a joint of another craft
 
 
 def test_the_joint_load_of_a_joint_below_another_joint(boat: TrimSetup, boat_solved: Solved) -> None:
@@ -445,12 +448,12 @@ def test_the_joint_load_of_a_joint_below_another_joint(boat: TrimSetup, boat_sol
     +y); the flow moment is `(M_o - a x F) . e` of the two parts on the yaw frame."""
     trim = boat_solved.trim
     sim, vessel = boat.sim, boat.vessel
-    command = sim.command(trim).with_(vessel.part("rake", hs.Servo).command, -0.1).with_(vessel.part("yaw", hs.Servo).command, 0.1)
+    command = sim.command(trim).with_(vessel.thing("rake", hs.Joint).command, -0.1).with_(vessel.thing("yaw", hs.Joint).command, 0.1)
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, command, outside=sim.thrust_of(trim))
     for _ in range(59):
         out = sim.advance(state, command, outside=sim.thrust_of(trim))
-    rake = out[vessel.part("rake", hs.Servo).angle]
+    rake = out[vessel.thing("rake", hs.Joint).angle]
     assert abs(rake + 0.1) < 0.003  # 60 steps of a servo of 0.05 s: the angle is near the command
     # The rake joint: place (-0.83, 0, 0), axis +y. The yaw joint: place (0, 0, 0) and axis +z in
     # the frame of the rake joint. The rotation about +y by `rake` takes +z to (sin, 0, cos).
@@ -460,7 +463,7 @@ def test_the_joint_load_of_a_joint_below_another_joint(boat: TrimSetup, boat_sol
     for part in (vessel.part("elevator", hs.Foil), vessel.part("rudder", hs.Strut)):
         wrench = out.loads.of(part).wrench_body
         terms.append(float((wrench[3:] - np.cross(place, wrench[:3])) @ axis))
-    load = out.joint_load_of(vessel.part("yaw", hs.Servo))
+    load = out.joint_load_of(vessel.thing("yaw", hs.Joint))
     print(f"\nboat yaw joint at rake {rake:.5f} rad: flow {load.flow_nm:.9f} N m, terms {terms}")
     assert load.flow_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
     assert max(map(abs, terms)) > 1e-2  # the check has a size (the yaw angle is 0.1 rad)
@@ -470,8 +473,8 @@ def test_the_joint_load_of_a_joint_below_another_joint(boat: TrimSetup, boat_sol
 def test_the_joint_load_of_a_point_mass(mass_craft: TrimSetup, mass_solved: Solved) -> None:
     trim = mass_solved.trim
     sim, vessel = mass_craft.sim, mass_craft.vessel
-    rake = vessel.part("rake", hs.Servo)
-    place, axis = _joint(vessel, "aft_rake")
+    rake = vessel.thing("rake", hs.Joint)
+    place, axis = _joint(vessel, "rake")
     pitch = trim[hs.flight.pitch]
     down = statics.attitude(0.0, pitch).T @ np.array([0.0, 0.0, 1.0])
     dt = sim.solve.dt_s
@@ -562,13 +565,13 @@ def test_wrong_inputs_make_no_step(
         sim.advance(state, minipoc.sim.command(minipoc_solved.trim))
     # A command that is not complete names the missing control.
     partial = hs.Command(
-        {c: v for c, v in command.values.items() if c != boat.vessel.part("yaw", hs.Servo).command}, command.made_by
+        {c: v for c, v in command.values.items() if c != boat.vessel.thing("yaw", hs.Joint).command}, command.made_by
     )
     with pytest.raises(hs.MissingKeys, match="yaw"):
         sim.advance(state, partial)
     # A control that is not of the vessel.
     foreign = hs.Command(
-        {**command.values, minipoc.vessel.part("rake_port", hs.Servo).command: 0.0}, command.made_by
+        {**command.values, minipoc.vessel.thing("rake_port", hs.Joint).command: 0.0}, command.made_by
     )
     with pytest.raises(hs.UnknownKeys, match="rake_port"):
         sim.advance(state, foreign)
@@ -595,7 +598,7 @@ def test_wrong_inputs_make_no_step(
     with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
         out.loads.of(boat.vessel.part("elevator", hs.Foil))
     with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
-        out.joint_load_of(boat.vessel.part("rake", hs.Servo))
+        out.joint_load_of(boat.vessel.thing("rake", hs.Joint))
     unchanged()
     # The state goes on after it.
     sim.advance(state, command, outside=push)
@@ -608,7 +611,7 @@ def test_a_command_that_is_not_finite_makes_no_step(boat: TrimSetup, boat_solved
     next `advance` with a finite command makes a step."""
     trim = boat_solved.trim
     sim = boat.sim
-    rake = boat.vessel.part("rake", hs.Servo)
+    rake = boat.vessel.thing("rake", hs.Joint)
     state = sim.state(trim)
     command, push = sim.command(trim), sim.thrust_of(trim)
     sim.advance(state, command, outside=push)
@@ -632,7 +635,7 @@ def test_a_command_far_outside_the_limits_is_limited(boat: TrimSetup, boat_solve
     the limit with one health line, and the step is made."""
     trim = boat_solved.trim
     sim = boat.sim
-    rake = boat.vessel.part("rake", hs.Servo)
+    rake = boat.vessel.thing("rake", hs.Joint)
     low, high = rake.limits_rad
     state = sim.state(trim)
     command, push = sim.command(trim), sim.thrust_of(trim)
@@ -643,7 +646,8 @@ def test_a_command_far_outside_the_limits_is_limited(boat: TrimSetup, boat_solve
     (line,) = out.health
     assert "rake_cmd" in line and "100" in line and f"{low:g}" in line and f"{high:g}" in line
     dt = sim.solve.dt_s
-    expected = high + (start - high) * np.exp(-dt / rake.time_constant_s)
+    tau = next(a.time_constant_s for a in boat.vessel.actuators if a.name == "rake")
+    expected = high + (start - high) * np.exp(-dt / tau)
     assert out[rake.angle] == pytest.approx(expected, abs=1e-15)
 
 
@@ -734,7 +738,7 @@ def test_a_body_fault_holds_the_state(boat: TrimSetup, boat_solved: Solved) -> N
 
 def test_a_command_step_gives_a_finite_reaction(mass_craft: TrimSetup, mass_solved: Solved) -> None:
     trim = mass_solved.trim
-    rake = mass_craft.vessel.part("rake", hs.Servo)
+    rake = mass_craft.vessel.thing("rake", hs.Joint)
     fixed = boat_craft(vessel=mass_in_body(trim.angles[rake.angle]))
     fixed_trim = _solve(fixed).trim
     rates = []

@@ -83,19 +83,19 @@ def test_wake_core_zero_is_finite_on_the_flat_tee():
 
 
 def test_joint_angle_on_the_shared_frame():
-    # Reference boat, default plan: the rudder on the elevator, both on the frame `aft_yaw`,
+    # Reference boat, default plan: the rudder on the elevator, both on the joint `yaw`,
     # equal chordwise counts (3 and 3) and so equal aft corners: no patch there. The front strut
     # ends 30 mm ahead of the front foil and gets the patch.
     vessel = hs.reference_boat()
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
-    solved, sim = _solve(vessel, mesh, SWAY, angles={vessel.part("yaw", hs.Servo).angle: 0.1})
+    solved, sim = _solve(vessel, mesh, SWAY, angles={vessel.thing("yaw", hs.Joint).angle: 0.1})
     lay = sim.layout
     patched = {lay.part_names[part] for part in lay.strip_part[solved.junction.patch_strip]}
     assert patched == {"front_strut"}
     assert np.all(np.isfinite(solved.loads.part_wrench))
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5,
-                                     hs.flight.heave: 0.2}, angles={vessel.part("yaw", hs.Servo).angle: 0.1}))
+                                     hs.flight.heave: 0.2}, angles={vessel.thing("yaw", hs.Joint).angle: 0.1}))
     assert result.health == ()
     assert np.all(np.isfinite(result.total_wrench_body))
 

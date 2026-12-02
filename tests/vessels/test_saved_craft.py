@@ -15,8 +15,8 @@ def test_example_prints_the_description_and_the_gates_of_each_saved_craft(
     out = capsys.readouterr().out
     minipoc, kitefoil = out.split("craft: kitefoil")
     assert minipoc.startswith("craft: minipoc")
-    assert "parts (21):" in minipoc and "import report: gomboc" in minipoc
-    assert "parts (5):" in kitefoil and "import report: cad" in kitefoil
+    assert "parts (13):" in minipoc and "import report: gomboc" in minipoc
+    assert "parts (4):" in kitefoil and "import report: cad" in kitefoil
     for text, lifting in ((minipoc, 7), (kitefoil, 3)):
         rows = re.findall(r"^(\w+) +(\w+) +(pass|FAIL) ", text, re.MULTILINE)
         assert rows and all(result == "pass" for _, _, result in rows)

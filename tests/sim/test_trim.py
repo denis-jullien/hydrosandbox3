@@ -113,7 +113,7 @@ def test_the_settled_trim_holds_in_a_new_march(
         )
         assert _deg(result[pitch]) == pytest.approx(expected[0], abs=ANGLE_BAND_DEG)
         assert _deg(result[craft.rake]) == pytest.approx(expected[1], abs=ANGLE_BAND_DEG)
-    shaft = minipoc.vessel.part("shaft_port", hs.Shaft).command
+    shaft = minipoc.vessel.part("prop_port", hs.Propeller).command
     assert minipoc_solved.trim[shaft] == pytest.approx(MINIPOC[2], abs=SHAFT_BAND_REVPS)
     assert boat_solved.trim.thrust_needed_n == pytest.approx(BUOYANT_BOAT[2], abs=THRUST_BAND_N)
     # (a) with no buoyancy: the values of the probe of 19.32
@@ -139,7 +139,7 @@ def test_two_rows_with_no_record(boat: TrimSetup, boat_solved: Solved) -> None:
     the trim is 0. The values of `BUOYANT_BOAT` do not change (also
     `test_the_settled_trim_holds_in_a_new_march`)."""
     problem, result = boat_solved.problem, boat_solved.trim
-    motor = boat.vessel.part("motor", hs.Shaft)
+    motor = boat.vessel.part("prop", hs.Propeller)
     assert problem.solved_rows == (hs.rows.force_z, hs.rows.moment_y)
     assert motor.command not in problem.candidates
     assert result.speeds == {motor.speed: 0.0}
@@ -208,7 +208,7 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     limits; one flap at 0.02 rad and the other at 0 give the lines of the rows that are not
     solved."""
     problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
-    pins = {**boat.pins, boat.vessel.part("flap_port", hs.Servo).command: 0.02}
+    pins = {**boat.pins, boat.vessel.thing("flap_port", hs.Flap).command: 0.02}
     result = problem.solve(pins)
     text = "\n".join(result.health)
     print(text)
@@ -217,8 +217,14 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     assert text.count("not symmetric") == 3
     assert "force_x" not in text  # the thrust needed is not a fault
     assert "outside its limits" not in text
-    narrow = hs.reference_boat()
-    object.__setattr__(narrow.part("rake", hs.Servo), "limits_rad", (-0.005, 0.005))
+    # The reference boat with the travel of the rake joint 0.005 rad (in its document: the rake
+    # joint is the parent of the yaw joint that carries the elevator and the rudder).
+    doc = hs.to_document(hs.reference_boat())
+    for part in doc["parts"]:
+        if part.get("on") is not None:
+            part["on"]["parent"]["limits_rad"] = [-0.005, 0.005]
+    narrow = hs.from_document(doc)
+    assert narrow.thing("rake", hs.Joint).limits_rad == (-0.005, 0.005)
     craft = boat_craft(narrow)
     result = craft.sim.trim_problem(motion=hs.STRAIGHT).solve(craft.pins)
     rake = result[craft.rake]
@@ -232,9 +238,9 @@ def test_a_free_surge_with_the_rake_free(boat: TrimSetup, boat_solved: Solved) -
     good = boat_solved.trim
     pins = {
         hs.flight.pitch: good[hs.flight.pitch],
-        boat.vessel.part("flap_port", hs.Servo).command: 0.0,
-        boat.vessel.part("flap_stbd", hs.Servo).command: 0.0,
-        boat.vessel.part("yaw", hs.Servo).command: 0.0,
+        boat.vessel.thing("flap_port", hs.Flap).command: 0.0,
+        boat.vessel.thing("flap_stbd", hs.Flap).command: 0.0,
+        boat.vessel.thing("yaw", hs.Joint).command: 0.0,
     }
     problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
     result = problem.solve(pins, {hs.flight.surge: 5.5})
@@ -250,9 +256,9 @@ def test_a_craft_with_no_free_command(boat: TrimSetup, boat_solved: Solved) -> N
     good = boat_solved.trim
     pins = {
         boat.rake: good[boat.rake],
-        boat.vessel.part("flap_port", hs.Servo).command: 0.0,
-        boat.vessel.part("flap_stbd", hs.Servo).command: 0.0,
-        boat.vessel.part("yaw", hs.Servo).command: 0.0,
+        boat.vessel.thing("flap_port", hs.Flap).command: 0.0,
+        boat.vessel.thing("flap_stbd", hs.Flap).command: 0.0,
+        boat.vessel.thing("yaw", hs.Joint).command: 0.0,
     }
     problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
     result = problem.solve(pins, {hs.flight.surge: 5.5, hs.flight.pitch: good[hs.flight.pitch]})
@@ -304,7 +310,7 @@ def test_the_result_names_each_role_and_prints(boat: TrimSetup, boat_solved: Sol
     assert result.role(hs.flight.speed) == "pinned"
     assert result.role(hs.flight.pitch) == "solved"
     assert result.role(boat.rake) == "solved"
-    assert result.role(boat.vessel.part("flap_port", hs.Servo).command) == "pinned"
+    assert result.role(boat.vessel.thing("flap_port", hs.Flap).command) == "pinned"
     assert result.role(hs.flight.surge) == "derived"
     assert result.role(hs.flight.heave) == "derived"
     assert result[hs.flight.surge] == pytest.approx(SPEED_MS * math.cos(result[hs.flight.pitch]))
@@ -348,8 +354,8 @@ def test_a_row_and_a_part_are_read_by_handle(boat: TrimSetup, boat_solved: Solve
     assert error.value.data["keys"] == ["nothing"]
     assert result.buoyancy_of(boat.vessel.part("front_foil", hs.Foil)) > 0.0
     with pytest.raises(hs.UnknownKeys) as error:
-        result.buoyancy_of(boat.vessel.part("rake", hs.Servo))  # a servo: no loft
-    assert error.value.data["keys"] == [boat.vessel.part("rake", hs.Servo).name]
+        result.buoyancy_of(boat.vessel.thing("rake", hs.Joint))  # a servo: no loft
+    assert error.value.data["keys"] == [boat.vessel.thing("rake", hs.Joint).name]
     with pytest.raises(hs.UnknownKeys):
         result.buoyancy_of("front_foil")  # type: ignore[arg-type]
     for name in ("rows_left", "tolerance"):
@@ -372,11 +378,11 @@ def test_the_arrays_of_a_trim_are_read_only_copies(boat_solved: Solved) -> None:
 def test_the_roles_no_effect_and_derived(boat: TrimSetup, minipoc_solved: Solved) -> None:
     """A pinned height and a pinned shaft command have the role "no effect"; the height has the
     health line "no effect in unbounded water". A tied command has the role "derived"."""
-    pins = {**boat.pins, hs.flight.height: 0.4, boat.vessel.part("motor", hs.Shaft).command: 0.3}
+    pins = {**boat.pins, hs.flight.height: 0.4, boat.vessel.part("prop", hs.Propeller).command: 0.3}
     result = boat.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
     assert result.role(hs.flight.height) == "no effect"
-    assert result.role(boat.vessel.part("motor", hs.Shaft).command) == "no effect"
-    assert result.speeds == {boat.vessel.part("motor", hs.Shaft).speed: 0.3}  # the pinned value (19.34: `sim.command`)
+    assert result.role(boat.vessel.part("prop", hs.Propeller).command) == "no effect"
+    assert result.speeds == {boat.vessel.part("prop", hs.Propeller).speed: 0.3}  # the pinned value (19.34: `sim.command`)
     assert any("no effect in unbounded water" in line for line in result.health)
     tied = minipoc_solved.trim
     q = tied.role  # the MiniPOC ties its starboard commands to the port ones
@@ -387,7 +393,7 @@ def test_the_roles_no_effect_and_derived(boat: TrimSetup, minipoc_solved: Solved
 def test_a_pitch_in_degrees_names_its_handle(boat: TrimSetup) -> None:
     """A pitch pinned or guessed at 5 gives `LooksLikeDegrees` that names `pitch`, at once."""
     problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
-    pinned = {boat.vessel.part("flap_port", hs.Servo).command: 0.0, boat.vessel.part("flap_stbd", hs.Servo).command: 0.0, boat.vessel.part("yaw", hs.Servo).command: 0.0}
+    pinned = {boat.vessel.thing("flap_port", hs.Flap).command: 0.0, boat.vessel.thing("flap_stbd", hs.Flap).command: 0.0, boat.vessel.thing("yaw", hs.Joint).command: 0.0}
     with pytest.raises(hs.LooksLikeDegrees) as error:
         problem.solve({**pinned, hs.flight.pitch: 5.0}, {hs.flight.surge: 5.5})
     assert error.value.data["keys"] == [str(hs.flight.pitch)]
@@ -400,7 +406,7 @@ def test_a_speed_or_a_surge_at_or_below_zero_is_refused(boat: TrimSetup) -> None
     """A pinned speed, a pinned surge or a guess of the surge at or below 0 gives `IllPosedTrim`
     with its handle, before any solve."""
     problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
-    pinned = {boat.vessel.part("flap_port", hs.Servo).command: 0.0, boat.vessel.part("flap_stbd", hs.Servo).command: 0.0, boat.vessel.part("yaw", hs.Servo).command: 0.0}
+    pinned = {boat.vessel.thing("flap_port", hs.Flap).command: 0.0, boat.vessel.thing("flap_stbd", hs.Flap).command: 0.0, boat.vessel.thing("yaw", hs.Joint).command: 0.0}
     for speed in (0.0, -6.0):
         with pytest.raises(hs.IllPosedTrim) as error:
             problem.solve({**boat.pins, hs.flight.speed: speed})
@@ -409,7 +415,7 @@ def test_a_speed_or_a_surge_at_or_below_zero_is_refused(boat: TrimSetup) -> None
         problem.solve({**pinned, hs.flight.pitch: 0.02}, {hs.flight.surge: 0.0})
     assert error.value.data["keys"] == [str(hs.flight.surge)]
     with pytest.raises(hs.IllPosedTrim) as error:
-        problem.solve({**pinned, hs.flight.surge: -1.0, boat.vessel.part("rake", hs.Servo).command: 0.0})
+        problem.solve({**pinned, hs.flight.surge: -1.0, boat.vessel.thing("rake", hs.Joint).command: 0.0})
     assert error.value.data["keys"] == [str(hs.flight.surge)]
 
 
@@ -436,8 +442,8 @@ def _flaps_free_problem(boat: TrimSetup) -> tuple[TrimProblem, dict[hs.Handle, f
     pins = {
         hs.flight.speed: SPEED_MS,
         hs.flight.pitch: 0.02,
-        boat.vessel.part("rake", hs.Servo).command: 0.0,
-        boat.vessel.part("yaw", hs.Servo).command: 0.0,
+        boat.vessel.thing("rake", hs.Joint).command: 0.0,
+        boat.vessel.thing("yaw", hs.Joint).command: 0.0,
     }
     return problem, pins
 
@@ -461,7 +467,7 @@ def test_the_rank_ratios_are_far_from_the_tolerance(boat: TrimSetup, boat_solved
     more than a decade below the tolerance; the ratio of the sound trim of the boat (measured
     0.213) is more than two decades above it."""
     problem, pins = _flaps_free_problem(boat)
-    free = (boat.vessel.part("flap_port", hs.Servo).command, boat.vessel.part("flap_stbd", hs.Servo).command)
+    free = (boat.vessel.thing("flap_port", hs.Flap).command, boat.vessel.thing("flap_stbd", hs.Flap).command)
     at = {**pins, free[0]: 0.0, free[1]: 0.0}
     jacobian = trim_module.straight_jacobian(problem, at, free)
     scaled = trim_module._scaled(problem, jacobian, at, free, [2, 4])  # pyright: ignore

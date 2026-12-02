@@ -13,11 +13,18 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   pairs. The `parts` of a `Solve` are a list of `[part name, PartMesh or PartChange]` pairs.
   A `Solve`, an `ImportReport`, a `Binding` and a case also give `"format"`; `from_document`
   requires it in a top-level document only.
-- A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
+- A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
+  or a mount hold the whole record (so the document of a part holds the chain of its frames). A
+  `Flap` gives its name, hinge, travel (`limits_rad`) and `eta`.
+- A `FirstOrder` gives `"name"`, `"drives"` (the names of its things), `"time_constant_s"`,
+  `"limits"` and `"declared_at"`. It is read only in the `"actuators"` of a craft: the names
+  find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`).
 - A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words), `"body"`, `"parts"`
-  (a list, in the order of the craft), `"frames"` and `"declared_at"`. A document of the old
-  form (`"type": "Craft"`, a NamedTuple of parts with the body in it) is refused with a
-  message that says so.
+  (a list, in the order of the craft), `"actuators"` (a list, in the order of the craft) and
+  `"declared_at"`. The frame tree is not written: the craft makes it from the parts. A document
+  of an old form is refused with a message that says so: `"type": "Vessel"` (a NamedTuple of
+  parts with the body in it) and a craft with `"frames"` (actuators as parts, a frame
+  tree; before Task 5 of stage 2).
 - A `Body` gives its mass, its centre of gravity and its inertia. It does not keep the radii of
   gyration: a body from radii has the document of the same body from its inertia.
 
@@ -39,8 +46,8 @@ The document rule (so that a field added later breaks no saved file and changes 
   at that value on the other.
 
 Paths name a place in a document: `body.mass_kg`, `parts[front_foil].sections[0]`. A list of
-records that each have a different `name` is indexed by the name; a list of joints by the frame
-name; the part meshes of a solve by the part name; any other list by the position.
+records that each have a different `name` is indexed by the name; the part meshes of a solve
+by the part name; any other list by the position.
 """
 
 from __future__ import annotations
@@ -59,12 +66,21 @@ from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.frames import FrameTree, Joint
-from hydrosandbox.definition.parts import Body, Flap, OpenWater, Part, Propeller, Section
+from hydrosandbox.definition.craft import Craft, walk
+from hydrosandbox.definition.parts import (
+    Body,
+    FirstOrder,
+    Flap,
+    Joint,
+    Mount,
+    OpenWater,
+    Part,
+    Propeller,
+    Section,
+)
 from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
-from hydrosandbox.handles import Control, Frame, Quantity, Signal
+from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.solve import PartChange, PartMesh, Solve
 
@@ -98,12 +114,13 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         Body,
         Section,
         Flap,
+        Joint,
+        Mount,
         OpenWater,
         Airfoil,
         Signal,
         Control,
         Quantity,
-        Frame,
         Solve,
         PartMesh,
         PartChange,
@@ -126,7 +143,7 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
 })
 """The records that convert field by field: type name to class. Read-only."""
 
-_TYPES: tuple[str, ...] = (*_RECORDS, "Craft", "FrameTree", "Joint")
+_TYPES: tuple[str, ...] = (*_RECORDS, "Craft", "FirstOrder")
 
 _OLD_TYPES = ("Vessel",)
 """The record types of the old form of a craft document (before `hs.Craft`): refused with a
@@ -148,18 +165,15 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
     )
 
 
-_KINDS = ("fixed", "revolute")
-
-
 # To a document
 
 
 def to_document(obj: object) -> dict[str, Any]:
-    """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, an
-    `Airfoil`, a handle, a `FrameTree`, a `Craft`, a `Solve`, a `PartMesh`, an `ImportReport`, a
-    `PartDeviation`, a `SourceFile`, a record of a CAD binding (`Binding`, `LiftingBinding`,
-    `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`, `Prescribed`), a `SineGust` or a
-    law (`Hold`, `Sine`, `Step`, `Samples`).
+    """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
+    `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a `Solve`, a
+    `PartMesh`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a record of a CAD binding
+    (`Binding`, `LiftingBinding`, `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`,
+    `Prescribed`), a `SineGust` or a law (`Hold`, `Sine`, `Step`, `Samples`).
 
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
@@ -172,22 +186,25 @@ def to_document(obj: object) -> dict[str, Any]:
             "axes": list(obj.axes),
             "body": to_document(obj.body),
             "parts": [to_document(part) for part in obj.parts],
-            "frames": to_document(obj.frames),
+            "actuators": [to_document(actuator) for actuator in obj.actuators],
             _SITE: obj.declared_at,
         }
-    if isinstance(obj, FrameTree):
-        joints = (obj.joint(frame) for frame in obj.frames())
+    if isinstance(obj, FirstOrder):
         return {
-            "type": "FrameTree",
-            "joints": [_joint_document(joint) for joint in joints if joint is not None],
+            "type": "FirstOrder",
+            "name": obj.name,
+            "drives": [thing.name for thing in obj.drives],
+            "time_constant_s": obj.time_constant_s,
+            "limits": _value(obj.limits),
+            _SITE: obj.declared_at,
         }
     if isinstance(obj, SectionTable):
         return _table_document(obj)
     kind = type(obj)
     if _RECORDS.get(kind.__name__) is not kind:
         raise InvalidDefinition(
-            f"{kind.__name__} has no document form; give one of {', '.join(_TYPES[:-1])}",
-            data={"type": kind.__name__, "known": list(_TYPES[:-1])},
+            f"{kind.__name__} has no document form; give one of {', '.join(_TYPES)}",
+            data={"type": kind.__name__, "known": list(_TYPES)},
         )
     doc: dict[str, Any] = {"type": kind.__name__}
     if kind in _FORMATTED:
@@ -223,23 +240,6 @@ def _table_document(table: SectionTable) -> dict[str, Any]:
         "trip_x_over_c": table.trip_x_over_c,
         "digest": table.digest,
     }
-
-
-def _joint_document(joint: Joint) -> dict[str, Any]:
-    doc: dict[str, Any] = {
-        "type": "Joint",
-        "kind": joint.kind,
-        "frame": to_document(joint.frame),
-        "parent": to_document(joint.parent),
-        "at_m": _value(joint.at_m),
-    }
-    if joint.axis is None or joint.angle is None:
-        doc["rotation"] = _value(joint.rotation)
-    else:
-        doc["axis"] = _value(joint.axis)
-        doc["angle"] = to_document(joint.angle)
-    doc[_SITE] = joint.declared_at
-    return doc
 
 
 def _value(value: object) -> Any:
@@ -278,11 +278,9 @@ def _decode(doc: object, path: str) -> Any:
     kind = _type_of(record, path)
     if kind == "Craft":
         return _craft(record, path)
-    if kind == "FrameTree":
-        return _tree(record, path)
-    if kind == "Joint":
+    if kind == "FirstOrder":
         raise InvalidDefinition(
-            f"{_where(path)}: a Joint document is read only in the joints of a FrameTree",
+            f"{_where(path)}: a FirstOrder document is read only in the actuators of a Craft",
             data={"path": path, "type": kind},
         )
     cls = _RECORDS[kind]
@@ -346,7 +344,14 @@ def _format(record: Mapping[str, Any], path: str, what: str) -> None:
 
 def _craft(record: Mapping[str, Any], path: str) -> Craft:
     _format(record, path, "craft")
-    _keys(record, path, ["format", "name", "body", "parts", "frames"], ["axes", _SITE])
+    if "frames" in record:
+        raise InvalidDefinition(
+            f"{_where(path)}: a craft document with \"frames\" is of the old form, before the "
+            "joints, the mounts and the actuators (actuators as parts); make the "
+            "document again from its define.py: hs.Project(craft, solve).save(folder)",
+            data={"path": path, "type": "Craft"},
+        )
+    _keys(record, path, ["format", "name", "body", "parts"], ["axes", "actuators", _SITE])
     axes_path, parts_path = _child(path, "axes"), _child(path, "parts")
     words = _list(record.get("axes", list(Axes.BODY)), axes_path)
     axes = _built(axes_path, lambda: axes_of(cast(list[str], words)))
@@ -360,80 +365,51 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
     items = _list(record["parts"], parts_path)
     keys, _ = _list_keys(items)
     parts = [_decode(item, f"{parts_path}[{key}]") for key, item in zip(keys, items, strict=True)]
-    frames_path = _child(path, "frames")
-    tree = _decode(record["frames"], frames_path)
-    if not isinstance(tree, FrameTree):
-        raise InvalidDefinition(
-            f"{frames_path}: a {type(tree).__name__} document, give a FrameTree",
-            data={"path": frames_path, "type": type(tree).__name__},
-        )
     site = _site(record, path)
+    _, things = _built(parts_path, lambda: walk(f"craft {record['name']!r}", parts, site))
+    actuators_path = _child(path, "actuators")
+    acts = _list(record.get("actuators", []), actuators_path)
+    act_keys, _ = _list_keys(acts)
+    actuators = [
+        _actuator(item, f"{actuators_path}[{key}]", things)
+        for key, item in zip(act_keys, acts, strict=True)
+    ]
     return _built(
         path,
         lambda: Craft(
-            record["name"], parts, body=body, axes=axes, frames=tree, declared_at=site
+            record["name"], parts, body=body, axes=axes, actuators=actuators, declared_at=site
         ),
     )
 
 
-def _tree(record: Mapping[str, Any], path: str) -> FrameTree:
-    _keys(record, path, ["joints"], [])
-    joints_path = _child(path, "joints")
-    items = _list(record["joints"], joints_path)
-    tree = FrameTree()
-    keys, _ = _list_keys(items)
-    for key, item in zip(keys, items, strict=True):
-        _joint(tree, item, f"{joints_path}[{key}]")
-    return tree
-
-
-def _joint(tree: FrameTree, doc: object, path: str) -> None:
+def _actuator(doc: object, path: str, things: Mapping[str, Any]) -> FirstOrder:
+    """A `FirstOrder` from its document: the names of `drives` find the things of the parts."""
     record = _record(doc, path)
     kind = _type_of(record, path)
-    if kind != "Joint":
+    if kind != "FirstOrder":
         raise InvalidDefinition(
-            f"{path}: a {kind} document in the joints of a FrameTree; give a Joint",
+            f"{path}: a {kind} document in the actuators of a Craft; give a FirstOrder",
             data={"path": path, "type": kind},
         )
-    if "kind" not in record:
-        raise _missing(path, ["kind"])
-    joint_kind = record["kind"]
-    if joint_kind not in _KINDS:
-        raise _unknown(path, "joint kind", [str(joint_kind)], _KINDS)
-    shape = ["rotation"] if joint_kind == "fixed" else ["axis", "angle"]
-    _keys(record, path, ["kind", "frame", "parent", "at_m", *shape], [_SITE])
-    frame = _handle(record, "frame", path)
-    parent = _handle(record, "parent", path)
-    at_m = _plain(record["at_m"], _child(path, "at_m"))
+    _keys(record, path, ["name", "drives", "time_constant_s"], ["limits", _SITE])
+    drives_path = _child(path, "drives")
+    names = _list(record["drives"], drives_path)
+    unknown = [str(name) for name in names if not isinstance(name, str) or name not in things]
+    if unknown:
+        raise _unknown(drives_path, "thing", unknown, list(things))
+    limits = record.get("limits")
+    given = None if limits is None else _plain(limits, _child(path, "limits"))
     site = _site(record, path)
-    if joint_kind == "fixed":
-        rotation = _plain(record["rotation"], _child(path, "rotation"))
-        _built(
-            path,
-            lambda: tree.fixed(
-                frame.name, parent=parent, at_m=at_m, rotation=rotation, declared_at=site
-            ),
-        )
-        return
-    axis = _plain(record["axis"], _child(path, "axis"))
-    angle = _plain(record["angle"], _child(path, "angle"))
-    _built(
+    return _built(
         path,
-        lambda: tree.revolute(
-            frame.name, parent=parent, at_m=at_m, axis=axis, angle=angle, declared_at=site
+        lambda: FirstOrder(
+            record["name"],
+            tuple(things[cast(str, name)] for name in names),
+            record["time_constant_s"],
+            limits=given,
+            declared_at=site,
         ),
     )
-
-
-def _handle(record: Mapping[str, Any], key: str, path: str) -> Frame:
-    where = _child(path, key)
-    frame = _plain(record[key], where)
-    if not isinstance(frame, Frame):
-        raise InvalidDefinition(
-            f"{where}: a {type(frame).__name__}, give a Frame document",
-            data={"path": where, "type": type(frame).__name__},
-        )
-    return frame
 
 
 # Checks of a document
@@ -557,12 +533,6 @@ def _item_key(item: object) -> str | None:
     """The name that indexes `item` in a list, or None."""
     if isinstance(item, Mapping):
         record = cast(Mapping[str, Any], item)
-        if record.get("type") == "Joint":
-            frame = record.get("frame")
-            if isinstance(frame, Mapping):
-                name = cast(Mapping[str, Any], frame).get("name")
-                return name if isinstance(name, str) else None
-            return None
         name = record.get("name")
         return name if isinstance(name, str) else None
     if isinstance(item, list | tuple):

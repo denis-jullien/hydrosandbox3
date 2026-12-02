@@ -1,10 +1,13 @@
 # hydrosandbox
 
 `hydrosandbox` (import as `hs`) is the definition and mesh side of a simulator for hydrofoil
-craft. You define a craft (`hs.Craft`) as a list of typed parts and a rigid body (`hs.Body`).
-The parts are point masses, foils with flaps, struts, pods, servos, shafts, propellers and height
-radars. Every part is given in body axes at zero joint angles. A frame tree with fixed and revolute joints moves the parts; it does not
-place them. A solve sets the vortex-lattice size of each lifting part. `hs.mesh` makes the
+craft. You define a craft (`hs.Craft`) as a list of typed parts, a rigid body (`hs.Body`) and its
+actuators. The parts are point masses, foils with named flaps (`hs.Flap`), struts, pods,
+propellers and height radars. Every part is given in body axes at zero joint angles. A part is on
+a revolute joint (`hs.Joint`) or a fixed mount (`hs.Mount`) by `on=`; the craft makes its frame
+tree from them. The tree moves the parts; it does not place them. A joint, a flap and a propeller
+own their signals (`joint.angle`, `flap.angle`, `propeller.speed`) and their command
+(`<name>_cmd`); a first-order actuator (`hs.FirstOrder`) names what it drives. A solve sets the vortex-lattice size of each lifting part. `hs.mesh` makes the
 lattices and the lofts and runs the build gates. A gate reports a fault; it does not repair the
 mesh. The mesh goes to ParaView files.
 
@@ -565,9 +568,9 @@ rotation rate, or when each part has a free-stream force of zero (symmetric sect
 import hydrosandbox as hs
 
 craft = hs.reference_boat()
-flap_port = craft.part("flap_port", hs.Servo)
+flap_port = craft.thing("flap_port", hs.Flap)
 front_foil = craft.part("front_foil", hs.Foil)
-rake = craft.part("rake", hs.Servo)
+rake = craft.thing("rake", hs.Joint)
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 sim = hs.build(craft, hs.mesh(craft, solve), solve)
 
@@ -829,10 +832,10 @@ design. The flight of the craft from a trim is in the next section.
 import hydrosandbox as hs
 
 craft = hs.reference_boat()
-flap_port = craft.part("flap_port", hs.Servo)
-flap_stbd = craft.part("flap_stbd", hs.Servo)
-yaw = craft.part("yaw", hs.Servo)
-rake = craft.part("rake", hs.Servo)
+flap_port = craft.thing("flap_port", hs.Flap)
+flap_stbd = craft.thing("flap_stbd", hs.Flap)
+yaw = craft.thing("yaw", hs.Joint)
+rake = craft.thing("rake", hs.Joint)
 front_foil = craft.part("front_foil", hs.Foil)
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 sim = hs.build(craft, hs.mesh(craft, solve), solve)
@@ -881,8 +884,10 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   solved row, `hs.rows.force_x` ("Drag and thrust" below).
 - **The tolerance.** A force row is within `1e-5` of the weight. A moment row is within `1e-5`
   of the weight times the largest span. The tolerance has no source (design 19.32).
-- **The unknowns.** The pitch, the surge and each servo command that is not tied; with three
-  rows also each shaft command of a propeller with an open-water record. Pin the speed
+- **The unknowns.** The pitch, the surge and each command of an angle (a joint or a flap) that
+  is not tied, in the order of `craft.command_map()`; with three rows also each command of the
+  speed of a propeller with an open-water record. The things that one actuator drives are one
+  unknown (their one command). Pin the speed
   (`hs.flight.speed`) or the surge, not both. The count of free unknowns must be the count of
   rows that are solved (2 or 3): else `hs.IllPosedTrim` names the unknowns and the rows.
   A free surge needs a guess. A guess on a pinned handle is refused. An angle that looks like
@@ -896,7 +901,7 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   `hs.Trim` (`trim.nu`, `trim.weight_at_m`) is a read-only copy. `str(trim)` gives each value
   and row with its unit.
 - **The roles.** `trim.role(handle)` is `"pinned"`, `"solved"`, `"derived"` (the surge and the
-  heave when the speed is pinned, a tied command) or `"no effect"` (a shaft command of a
+  heave when the speed is pinned, a tied command) or `"no effect"` (the command of a
   propeller with no open-water record, a pinned height).
 - **The solve.** Stage 1 is Newton on the captive solve of the straight wake (8 tested points
   at most). Stage 2 marches from rest until the loads are settled, reads the rows and corrects
@@ -907,17 +912,17 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   build uses 4, because with 2 no march from rest can settle). At most 8 corrections. When a
   correction does not make the largest row smaller by a factor of 2, the Jacobian is made again
   by central differences on copies of the running march (`trim.fall_back`).
-- **The health.** `trim.health` has one line for: a command outside its servo limits (it is not
-  clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
+- **The health.** `trim.health` has one line for: a command outside the travel of its thing (it
+  is not clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
   its commands are not symmetric: this motion cannot trim it); a pinned height ("no effect in
   unbounded water"); each health line of the captive solve (a flow more than 90 degrees from a
   part, junction and rotation lines). With two rows there is no line for `force_x`. With the
   viscous record it also has the lines of the section tables at the trim point ("Drag and
   thrust" below).
 - **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over the
-  columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, each servo command, then
-  each shaft command of a propeller with an open-water record (the propeller term only; another
-  shaft has no column). `jac.of(row, column)` reads an entry. A flow column is the central
+  columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, each command of an
+  angle, then each command of the speed of a propeller with an open-water record (the propeller
+  term only; another propeller has no column). `jac.of(row, column)` reads an entry. A flow column is the central
   difference of two settled marches that go on from copies of the settled state of the trim. Each
   march is settled in each of the six rows, also a march of a column that moves no solved row (a
   sway, a roll rate, a yaw rate). The roll and pitch columns are the weight and the buoyancy in
@@ -1005,9 +1010,9 @@ engine.
   not stated).
 - **The third row.** A craft with a propeller that has an open-water record has three solved
   rows: `force_x`, `force_z` and `moment_y` (the tolerance of `force_x` is `1e-5` of the
-  weight). Each shaft command of such a propeller is a candidate unknown, after the servo
-  commands; a tie takes a shaft command. So the MiniPOC with the speed pinned needs its two
-  shafts tied (or one of them pinned). With the shafts pinned and the surge free, the trim
+  weight). The command of such a propeller is a candidate unknown, after the commands of
+  angles; a tie takes a command of a speed. So the MiniPOC with the speed pinned needs its two
+  propellers tied (or one of them pinned). With the propellers pinned and the surge free, the trim
   finds the speed. `trim.speeds` gives the shaft speeds, `sim.thrust_of(trim)` gives no force,
   and a state starts at the shaft speeds of the trim.
 
@@ -1019,14 +1024,13 @@ import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
 craft, solve = project.craft, project.solve
-flap_stbd = craft.part("flap_stbd", hs.Servo)
-flap_port = craft.part("flap_port", hs.Servo)
-yaw_stbd = craft.part("yaw_stbd", hs.Servo)
-yaw_port = craft.part("yaw_port", hs.Servo)
-rake_stbd = craft.part("rake_stbd", hs.Servo)
-rake_port = craft.part("rake_port", hs.Servo)
-shaft_stbd = craft.part("shaft_stbd", hs.Shaft)
-shaft_port = craft.part("shaft_port", hs.Shaft)
+flap_stbd = craft.thing("flap_stbd", hs.Flap)
+flap_port = craft.thing("flap_port", hs.Flap)
+yaw_stbd = craft.thing("yaw_stbd", hs.Joint)
+yaw_port = craft.thing("yaw_port", hs.Joint)
+rake_stbd = craft.thing("rake_stbd", hs.Joint)
+rake_port = craft.thing("rake_port", hs.Joint)
+prop_stbd = craft.part("prop_stbd", hs.Propeller)
 prop_port = craft.part("prop_port", hs.Propeller)
 tables = hs.read_section_tables("vessels/minipoc/project/tables")
 mesh = hs.mesh(craft, solve, import_report=project.import_report)
@@ -1037,12 +1041,12 @@ problem = sim.trim_problem(
         flap_stbd.command: flap_port.command,
         yaw_stbd.command: yaw_port.command,
         rake_stbd.command: rake_port.command,
-        shaft_stbd.command: shaft_port.command,  # the two shafts turn at one speed
+        prop_stbd.command: prop_port.command,  # the two propellers turn at one speed
     },
 )
 print(problem.solved_rows)  # force_x, force_z and moment_y
 trim = problem.solve({hs.flight.speed: 6.0, flap_port.command: 0.0, yaw_port.command: 0.0})
-print(f"shaft {trim[shaft_port.command]:.2f} rev/s")  # about 56.06
+print(f"propeller {trim[prop_port.command]:.2f} rev/s")  # about 56.06
 print(trim.row_left(hs.rows.force_x), trim.tolerance_of(hs.rows.force_x))  # N, N
 
 out = sim.advance(sim.state(trim), sim.command(trim))  # one step from the trim
@@ -1120,8 +1124,10 @@ left side is implicit and the right side uses the acceleration of the step befor
 force from outside. There is one flow step for each step of the flight. The sources are `fossen2011`
 Eq. 3.1 (the equation) and Eq. 3.44 (the mass matrix), and `akcabay2014` Eq. 18 and `knudsen2024`
 section 2.3 (the two-sided form). The estimate `K` is the choice of the writer: it is measured and
-it has no source. A servo is of the first order: its angle goes toward the command by the exact
-answer of a lag to a held command over one step. A point mass on a turning joint gives a reaction to
+it has no source. An actuator (`hs.FirstOrder`) is of the first order: the angle or the speed of
+its thing goes toward the command (clipped to the limits of the actuator, else to the travel of
+the thing) by the exact answer of a lag to a held command over one step. A thing with no
+actuator takes the clipped command at once. A point mass on a turning joint gives a reaction to
 the body, because the body and the mass are one system (`uicker2017` section 12.14); a craft that
 has no point mass has no such term. You can hold some of the six body velocities (`held=`); the
 force that the holder gives is in `out.held_wrench`. For a craft with no open-water record the
@@ -1135,10 +1141,10 @@ speeds of the trim.
 import hydrosandbox as hs
 
 craft = hs.reference_boat()
-flap_port = craft.part("flap_port", hs.Servo)
-flap_stbd = craft.part("flap_stbd", hs.Servo)
-yaw = craft.part("yaw", hs.Servo)
-rake = craft.part("rake", hs.Servo)
+flap_port = craft.thing("flap_port", hs.Flap)
+flap_stbd = craft.thing("flap_stbd", hs.Flap)
+yaw = craft.thing("yaw", hs.Joint)
+rake = craft.thing("rake", hs.Joint)
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 sim = hs.build(craft, hs.mesh(craft, solve), solve)
 trim = sim.trim_problem(motion=hs.STRAIGHT).solve(
@@ -1166,35 +1172,37 @@ print(stopped.stepped, stopped.health)  # False, one line: no step, the state do
 lower = command.with_(rake.command, command[rake.command] - 0.02)  # a changed command, rad
 out = sim.advance(state, lower, outside=push)  # one step
 print(out[rake.angle], out[hs.flight.pitch_rate], out.acceleration_of(hs.flight.pitch_rate))
-print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
+print(out.joint_load_of(craft.thing("rake", hs.Joint)).total_nm)  # N m about the rake axis
 ```
 
 - **The state.** `sim.state(trim, held=())` makes a `hs.State` from a trim of its own simulator.
-  `state[handle]` reads a body velocity, the roll, the pitch, the speed, a servo angle or rate or
-  a shaft speed. `state[hs.flight.heave] = v` is a kick (the stored momentum follows it).
+  `state[handle]` reads a body velocity, the roll, the pitch, the speed, the angle or the rate of
+  a joint or a flap, or the speed of a propeller. `state[hs.flight.heave] = v` is a kick (the stored momentum follows it).
   `state.position_m` and `state.attitude` (a unit quaternion, scalar first, body to NED) are
   read-only copies. `state.copy()` gives a state that flies alone. `state.step_inertia` is `K`
   and `state.mass_added` is `Ma` (the part of `K` that needs an acceleration): each is a
   `hs.WrenchMatrix` with `rows`, `columns` and `of(row, column)`. `sim.measure_inertia(state)`
   measures them again from the present state.
-- **The command.** `sim.command(trim)` gives a `hs.Command`: a value for each control (a servo
-  angle in rad, a shaft speed in rev/s). `command.with_(control, value)` gives a new command. It
+- **The command.** `sim.command(trim)` gives a `hs.Command`: a value for each control (an angle
+  in rad, a propeller speed in rev/s). `command.with_(control, value)` gives a new command. It
   raises only for a handle that is not a control (`hs.UnknownKeys`) and for a value that is not
   a real number, such as a text, a bool or None (`hs.InvalidDefinition`). `advance` refuses a
   command that is not complete (`hs.MissingKeys`) or that another simulator made
   (`hs.InvalidDefinition`). A command value is never refused for its size: a value outside the
-  limits of its servo or shaft (5 rad, 100 rad, a value in degrees) is limited, and the step
+  limits of its actuator or the travel of its thing (5 rad, 100 rad, a value in degrees) is
+  limited, and the step
   gives a health line with the handle, the value and the limits. A value that is not finite
   (nan, inf) gives a health line and no step (see "A fault").
 - **The step.** `sim.advance(state, command, outside=None)` makes one flow step and one body update
   and writes `state`. `outside` is a mapping by `hs.rows` (N and N m, body axes, about the body
   origin). It gives `hs.Outputs`: `out[handle]`, `out.time_s`, `out.acceleration_of(velocity)`,
   `out.loads.of(part)` (a lifting part, a pod, or a propeller with an open-water record: its thrust,
-  torque, power and advance ratio), `out.joint_load_of(servo)` (a `hs.JointLoad` with `flow_nm`,
+  torque, power and advance ratio), `out.joint_load_of(joint)` (a `hs.JointLoad` with `flow_nm`,
   `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`), `out.held_wrench`, `out.mass_rigid`,
   `out.mass_added`, `out.health`, `out.flow_step_s`, `out.stepped` (True when the call made a step)
   and `out.made_by` (the identities of the simulator). `total_nm` is the moment of the loads about
-  the axis of the joint; the servo applies minus that moment. A flap has no joint load.
+  the axis of the joint, about its pivot (`joint.at_m`); the actuator applies minus that moment.
+  A flap has no joint load.
 - **A speed outside the solve.** When the speed of a step (`hs.flight.speed` before the step) is
   below or above `Solve.speed_range_ms`, `out.health` gets one line with the speed and the range,
   at each such step. The ends of the range give no line. The mesh gates checked the step ratio of
@@ -1216,9 +1224,10 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
   (8 by 8) and `b` (8 by the inputs), read with `a_of(state_row, state_column)` and
   `b_of(state_row, input_column)`, its `eigenvalues` and its `health` (the health lines of the
   Jacobian that it was made from). The states are the six body velocities, the roll and the
-  pitch. The inputs are the servo angles, then the speed of each shaft that drives a propeller
-  with an open-water record. It uses `M + Ma` and
-  the Jacobian of `linearize`. It has no memory of the wake and no servo lag. The
+  pitch. The inputs are the angles of the commands of angles, then the speed of each propeller
+  with an open-water record (a command of several things gives the tuple of their signals). It
+  uses `M + Ma` and the Jacobian of `linearize`. It has no memory of the wake and no actuator
+  lag. The
   linearization is the algebra of the writer (no source). The trim must be straight (roll and
   rates 0).
 
@@ -1260,7 +1269,7 @@ and the MiniPOC with its open-water record and no viscous record):
   to 5.886 m/s, because the thrust is held. The largest rake is 0.79 deg and the largest flap
   0.16 deg.
 - **A lost flight.** The same flight with the sign of the roll loop reversed, 600 steps. The
-  first health line (a servo command outside its limits) comes at step 145, with a roll of 8.97
+  first health line (a command outside its limits) comes at step 145, with a roll of 8.97
   deg. The roll is 57.06 deg at step 223 and 171.65 deg at step 600 (largest 179.79 deg); the
   controller asks the flaps for up to 4.710 rad. The run goes on: each step gives its
   `Outputs` and its health lines, and no numerical fault comes in the 600 steps. From step 455
@@ -1320,7 +1329,7 @@ The limits of 19.34:
 - The scheme is of the first order. On a craft much lighter than `K` (the boat with a tenth of
   its mass) the largest difference from the iterated scheme after the kick is 22 % of the
   kick.
-- A joint is driven by its servo. A point mass has no inertia about its own centre: a leg needs
+- A joint is driven by its actuator. A point mass has no inertia about its own centre: a leg needs
   two or three point masses. No craft gives the mass of its moving parts: the rule is tested on
   a craft made for the test. A joint that moves under its loads comes later.
 - A flap has no joint load.
@@ -1349,7 +1358,7 @@ What the run found:
   costs 437 to 445 us for each step on the boat.
 - A `Step` law of a joint angle is a joint rate of 10 rad/s for one step (0.05 rad in 5 ms).
   The wake start now answers it. Two stored runs changed: "boat free turn" by 18.7 N in a part
-  force and "boat sway heave flap" by 1.2 N. In a flight the servo makes the rate finite.
+  force and "boat sway heave flap" by 1.2 N. In a flight the actuator makes the rate finite.
 - A matrix `M + K` that is nearly singular is expected to give finite values, not a fault (not
   tested). The reading of the final review: `M` is positive definite and the measured `K` is
   positive, so the sum does not come near a singular matrix in use.

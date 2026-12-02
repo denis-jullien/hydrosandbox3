@@ -1,8 +1,11 @@
 """Parts: the typed records of a craft.
 
 Each part is a frozen dataclass. It checks its values at construction and records the line of
-user code that declared it (`declared_at`). A part makes the handles of what it owns: a servo
-gives `angle`, `rate` and `command`; a shaft gives `speed` and `command`.
+user code that declared it (`declared_at`). The mechanism is here too (design 7.2): a joint
+(`Joint`) and a mount (`Mount`) are frames; a part is on one of them by `on=`. A thing that
+moves owns its handles: a joint and a flap give `angle`, `rate` and `command`; a propeller
+gives `speed` and `command`. An actuator (`FirstOrder`) is apart: it names the things that it
+drives.
 
 A part keeps each sequence as a tuple, so it is hashable and compares by value. A list given
 by the caller becomes a tuple.
@@ -10,10 +13,11 @@ by the caller becomes a tuple.
 Part coordinates (the one rule for each located part): each point and each direction of a part
 is in body axes at zero joint angles. This applies to the sections of a `Foil` and a `Strut`,
 `Pod.nose_m` and the pod axis, `PointMass.position_m`, `Propeller.position_m` and `axis`, and
-`HeightRadar.position_m` and `boresight`. The `frame` of a part does not place the part: it
+`HeightRadar.position_m` and `boresight`. The `on` of a part does not place the part: it
 names the chain of joints that MOVES the part. `FrameTree.motion(frame, angles)` gives the pose
-that moves a point from its place at zero joint angles to its place at `angles`. A `fixed`
-frame gives no motion; it is a step in a chain of joints.
+that moves a point from its place at zero joint angles to its place at `angles`. A mount gives
+no motion; it is a step in a chain of joints. The place and the axis of a joint and the place of
+a mount are in body axes at zero joint angles too.
 
 Section order and section plane (the typed shape uses them,
 `hydrosandbox.definition.typed_shape`): the sections go along the span, from the first section
@@ -37,7 +41,8 @@ sign.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import KW_ONLY, dataclass, field
 from functools import cached_property
 from itertools import pairwise
 from typing import cast
@@ -55,7 +60,6 @@ from hydrosandbox._checks import (
     check_real,
     check_type,
     check_vec3,
-    check_wired,
     owner_text,
     refused,
 )
@@ -80,83 +84,283 @@ def _set(record: object, name: str, value: object) -> None:
     object.__setattr__(record, name, value)
 
 
-# Actuators
+# The mechanism: joints, mounts and the actuators
 
 
-@dataclass(frozen=True)
-class Servo:
-    """A first-order servo that turns a surface or a joint. Its control is `<name>_cmd`."""
+_DEG = math.pi / 180.0
+"""Radians in one degree: `limits_deg` becomes radians by `value * _DEG`, the expression of the
+MiniPOC craft file (`DEG = math.pi / 180.0`), so that no limit moves by a bit (ruling T7)."""
 
-    name: str
-    time_constant_s: float
-    limits_rad: tuple[float, float]
-    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+_DEGREE_GUARD_RAD = 1.6
+"""The largest size of a limit in radians: the guard of `hydrosandbox.units.angle_rad`."""
 
-    def __post_init__(self) -> None:
-        site = self.declared_at
-        check_name("servo", self.name, site)
-        owner = owner_text("servo", self.name)
-        time_constant = check_positive(owner, "time_constant_s", self.time_constant_s, site)
-        _set(self, "time_constant_s", time_constant)
-        items = check_items(owner, "limits_rad", self.limits_rad, 2, site)
+_ROTATION_TOL = 1e-9
+"""Largest term of `R^T R - I` that a rotation matrix can have."""
+
+IDENTITY: Mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+"""The rotation that turns nothing."""
+
+
+def rotation_error(matrix: NDArray[np.float64]) -> str | None:
+    """Why `matrix` is not a proper rotation, or None if it is one."""
+    if matrix.shape != (3, 3):
+        return f"has the shape {matrix.shape}, give (3, 3)"
+    if not np.all(np.isfinite(matrix)):
+        return "has a term that is not finite"
+    deviation = float(np.max(np.abs(matrix.T @ matrix - np.eye(3))))
+    if deviation > _ROTATION_TOL:
+        return f"is not orthonormal (largest term of R^T R - I is {deviation:g})"
+    if np.linalg.det(matrix) < 0.0:
+        return "has determinant -1: it is a reflection"
+    return None
+
+
+def _limits_rad(
+    owner: str, limits_deg: object, limits_rad: object, site: str
+) -> tuple[float, float]:
+    """The travel in radians from exactly one of `limits_deg` and `limits_rad` (ruling T7).
+    Degrees become radians by `value * _DEG`. Each limit must be at most 1.6 rad in size."""
+    if (limits_deg is None) == (limits_rad is None):
+        count = "both" if limits_deg is not None else "none"
+        raise refused(
+            owner, f"give exactly one of limits_deg and limits_rad ({count} given)", site,
+            field="limits_rad",
+        )
+    if limits_rad is not None:
+        items = check_items(owner, "limits_rad", limits_rad, 2, site)
         limits = (
             check_angle(owner, "limits_rad", items[0], site),
             check_angle(owner, "limits_rad", items[1], site),
         )
         check_range(owner, "limits_rad", limits, site)
-        _set(self, "limits_rad", limits)
+        return limits
+    items = check_items(owner, "limits_deg", limits_deg, 2, site)
+    degrees = (
+        check_real(owner, "limits_deg", items[0], site),
+        check_real(owner, "limits_deg", items[1], site),
+    )
+    check_range(owner, "limits_deg", degrees, site)
+    limits = (degrees[0] * _DEG, degrees[1] * _DEG)
+    if max(abs(limits[0]), abs(limits[1])) > _DEGREE_GUARD_RAD:
+        raise refused(
+            owner,
+            f"limits_deg=({degrees[0]:g}, {degrees[1]:g}) is more than 1.6 rad in size; an "
+            "angle of a joint or a flap is at most 1.6 rad",
+            site,
+            field="limits_deg",
+        )
+    return limits
+
+
+def _frame_parent(owner: str, parent: object, site: str) -> None:
+    if parent is not None and not isinstance(parent, Joint | Mount):
+        raise refused(
+            owner, f"parent is {type(parent).__name__}, give hs.Joint, hs.Mount or None", site,
+            field="parent",
+        )
+
+
+@dataclass(frozen=True, init=False)
+class Joint:
+    """A revolute joint: a frame that turns about `axis` through `at_m` by its angle.
+
+    `Joint(name, at_m, axis, *, limits_deg=None, limits_rad=None, parent=None)`:
+
+    - `at_m` and `axis` are in the axes of the craft at zero joint angles, also for a joint
+      with a parent (design 7.2). The craft computes the place in the parent.
+    - The travel: give exactly one of `limits_deg` and `limits_rad` (ruling T7). The record
+      keeps radians (`limits_rad`).
+    - `parent`: the joint or the mount that carries this joint; None: the body.
+
+    A part is on the joint by `on=joint`. The joint owns its signals: `angle` (rad, positive by
+    the right-hand rule about `axis`), `rate` (rad/s) and its command `<name>_cmd`.
+    """
+
+    name: str
+    at_m: Vec3
+    axis: Vec3
+    limits_rad: tuple[float, float]
+    parent: Joint | Mount | None = None
+    declared_at: str = field(default="", compare=False, repr=False)
+
+    def __init__(
+        self,
+        name: str,
+        at_m: Vec3,
+        axis: Vec3,
+        *,
+        limits_deg: tuple[float, float] | None = None,
+        limits_rad: tuple[float, float] | None = None,
+        parent: Joint | Mount | None = None,
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        check_name("joint", name, site)
+        owner = owner_text("joint", name)
+        _set(self, "name", name)
+        _set(self, "at_m", check_vec3(owner, "at_m", at_m, site))
+        _set(self, "axis", check_direction(owner, "axis", axis, site))
+        _set(self, "limits_rad", _limits_rad(owner, limits_deg, limits_rad, site))
+        _frame_parent(owner, parent, site)
+        _set(self, "parent", parent)
+        _set(self, "declared_at", site)
 
     @property
     def angle(self) -> Signal:
-        """The servo angle, positive by the right-hand rule about the axis it turns: the axis of
-        a revolute joint, or for a flap the lateral direction `m` at the flap (a positive
-        flap angle moves the trailing edge toward the lower side). No code of this stage uses the
-        flap sign."""
+        """The joint angle, positive by the right-hand rule about `axis`."""
         return Signal(self.name, "angle", "rad")
 
     @property
     def rate(self) -> Signal:
-        """The servo angular rate."""
+        """The joint rate."""
         return Signal(self.name, "rate", "rad/s")
 
     @property
     def command(self) -> Control:
-        """The commanded angle: the servo control, `<name>_cmd`."""
+        """The command of the joint angle, `<name>_cmd` (ruling T5)."""
         return Control(f"{self.name}_cmd", "rad")
 
 
 @dataclass(frozen=True)
-class Shaft:
-    """A first-order shaft drive, for a propeller. Its control is `<name>_cmd`."""
+class Mount:
+    """A fixed frame: a place `at_m` and a constant `rotation` (ruling T2).
+
+    `at_m` is in the axes of the craft at zero joint angles, as the place of a joint.
+    `rotation` maps the axes of the mount to the axes of its parent (rows; None: no turn). A
+    part on a mount does not move with it: its points are in the axes of the craft. A joint on
+    a turned mount has its axis in the axes of the craft; the craft turns it into the mount.
+    """
 
     name: str
-    time_constant_s: float
-    limits_revps: tuple[float, float]
+    at_m: Vec3
+    rotation: Mat3 | None = None
+    _: KW_ONLY
+    parent: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         site = self.declared_at
-        check_name("shaft", self.name, site)
-        owner = owner_text("shaft", self.name)
-        time_constant = check_positive(owner, "time_constant_s", self.time_constant_s, site)
-        _set(self, "time_constant_s", time_constant)
-        items = check_items(owner, "limits_revps", self.limits_revps, 2, site)
-        limits = (
-            check_real(owner, "limits_revps", items[0], site),
-            check_real(owner, "limits_revps", items[1], site),
+        check_name("mount", self.name, site)
+        owner = owner_text("mount", self.name)
+        _set(self, "at_m", check_vec3(owner, "at_m", self.at_m, site))
+        if self.rotation is not None:
+            rows = check_items(owner, "rotation", self.rotation, 3, site)
+            matrix: Mat3 = (
+                check_vec3(owner, "rotation", rows[0], site),
+                check_vec3(owner, "rotation", rows[1], site),
+                check_vec3(owner, "rotation", rows[2], site),
+            )
+            problem = rotation_error(np.array(matrix))
+            if problem is not None:
+                raise refused(owner, f"rotation {problem}", site, field="rotation",
+                              rotation=matrix)
+            _set(self, "rotation", matrix)
+        _frame_parent(owner, self.parent, site)
+
+
+@dataclass(frozen=True, init=False)
+class FirstOrder:
+    """A first-order actuator: it drives one thing or several (a joint, a flap, a propeller).
+
+    `FirstOrder(name, drives, time_constant_s, *, limits=None)`:
+
+    - `drives`: one thing, or a list of things with one unit (rad, or rev/s). The record keeps a
+      tuple.
+    - The command: the command of the thing when it drives one thing (`<thing>_cmd`); else one
+      command `<name>_cmd` for all (ruling T5).
+    - `limits`: None, or a limit of the command in the unit of the things (rad or rev/s). It
+      must be inside the travel of each thing. In a time march the command is clipped to it,
+      else to the travel of each thing (ruling T6).
+    - The law: over a step the value goes from `v` to `c + (v - c) exp(-dt / tau)`, with `c`
+      the clipped command (`hydrosandbox.sim.actuators.first_order`).
+    """
+
+    name: str
+    drives: tuple[Thing, ...]
+    time_constant_s: float
+    limits: tuple[float, float] | None = None
+    declared_at: str = field(default="", compare=False, repr=False)
+
+    def __init__(
+        self,
+        name: str,
+        drives: Thing | tuple[Thing, ...] | list[Thing],
+        time_constant_s: float,
+        *,
+        limits: tuple[float, float] | None = None,
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        check_name("actuator", name, site)
+        owner = owner_text("actuator", name)
+        given: tuple[object, ...] = (
+            (drives,) if isinstance(drives, Joint | Flap | Propeller)
+            else check_items(owner, "drives", drives, None, site)
         )
-        check_range(owner, "limits_revps", limits, site)
-        _set(self, "limits_revps", limits)
+        if not given:
+            raise refused(owner, "drives is empty, give one thing or more", site,
+                          field="drives")
+        for thing in given:
+            if not isinstance(thing, Joint | Flap | Propeller):
+                raise refused(
+                    owner,
+                    f"drives holds a {type(thing).__name__}, give hs.Joint, hs.Flap or "
+                    "hs.Propeller",
+                    site,
+                    field="drives",
+                )
+        things = cast(tuple[Thing, ...], given)
+        names = [thing.name for thing in things]
+        twice = sorted({name for name in names if names.count(name) > 1})
+        if twice:
+            raise refused(owner, f"drives names {', '.join(twice)} two times", site,
+                          field="drives")
+        units = list(dict.fromkeys(unit_of(thing) for thing in things))
+        if len(units) > 1:
+            raise refused(
+                owner,
+                f"drives things with the units {' and '.join(units)}; one actuator drives "
+                "things of one unit",
+                site,
+                field="drives",
+            )
+        _set(self, "name", name)
+        _set(self, "drives", things)
+        _set(self, "time_constant_s",
+             check_positive(owner, "time_constant_s", time_constant_s, site))
+        if limits is not None:
+            items = check_items(owner, "limits", limits, 2, site)
+            pair = (
+                check_real(owner, "limits", items[0], site),
+                check_real(owner, "limits", items[1], site),
+            )
+            check_range(owner, "limits", pair, site)
+            for thing in things:
+                low, high = travel_of(thing)
+                if not low <= pair[0] < pair[1] <= high:
+                    raise refused(
+                        owner,
+                        f"limits=({pair[0]:g}, {pair[1]:g}) {units[0]} is not inside the "
+                        f"travel ({low:g}, {high:g}) {units[0]} of {thing.name}",
+                        site,
+                        field="limits",
+                        thing=thing.name,
+                    )
+            limits = pair
+        _set(self, "limits", limits)
+        _set(self, "declared_at", site)
 
     @property
-    def speed(self) -> Signal:
-        """The shaft speed."""
-        return Signal(self.name, "speed", "rev/s")
+    def unit(self) -> str:
+        """The unit of the things and of the command: `"rad"` or `"rev/s"`."""
+        return unit_of(self.drives[0])
 
     @property
     def command(self) -> Control:
-        """The commanded speed: the shaft control, `<name>_cmd`."""
-        return Control(f"{self.name}_cmd", "rev/s")
+        """The command: that of the thing for one thing, else `<name>_cmd` (ruling T5)."""
+        if len(self.drives) == 1:
+            return self.drives[0].command
+        return Control(f"{self.name}_cmd", self.unit)
 
 
 # Lifting surfaces
@@ -193,41 +397,75 @@ class Section:
         _set(self, "twist_rad", check_angle(owner, "twist_rad", self.twist_rad, site))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Flap:
-    """A trailing-edge flap, turned by a servo angle.
+    """A trailing-edge flap of a foil, with a name: a thing that turns.
 
-    `eta_from` and `eta_to` are fractions of the span length along the sections. A positive
-    flap angle is right-hand about the lateral direction `m` at the flap: it moves the trailing
-    edge toward the lower side. No code of this stage uses the sign.
+    `Flap(name, hinge_x_over_c, *, limits_deg=None, limits_rad=None, eta=(0.0, 1.0))`:
+
+    - `eta = (from, to)`: fractions of the span length along the sections,
+      `0 <= from < to <= 1`.
+    - The travel: give exactly one of `limits_deg` and `limits_rad` (ruling T7). The record
+      keeps radians (`limits_rad`).
+
+    The flap owns its signals: `angle` (rad), `rate` (rad/s) and its command `<name>_cmd`. A
+    positive flap angle is right-hand about the lateral direction `m` at the flap: it moves the
+    trailing edge toward the lower side. No code of this stage uses the sign.
     """
 
-    angle: Signal
+    name: str
     hinge_x_over_c: float
-    eta_from: float = 0.0
-    eta_to: float = 1.0
-    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+    limits_rad: tuple[float, float]
+    eta: tuple[float, float] = (0.0, 1.0)
+    declared_at: str = field(default="", compare=False, repr=False)
 
-    def __post_init__(self) -> None:
-        site = self.declared_at
-        owner = "flap"
-        check_wired(owner, self.angle, "rad", site)
-        hinge = check_real(owner, "hinge_x_over_c", self.hinge_x_over_c, site)
+    def __init__(
+        self,
+        name: str,
+        hinge_x_over_c: float,
+        *,
+        limits_deg: tuple[float, float] | None = None,
+        limits_rad: tuple[float, float] | None = None,
+        eta: tuple[float, float] = (0.0, 1.0),
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        check_name("flap", name, site)
+        owner = owner_text("flap", name)
+        hinge = check_real(owner, "hinge_x_over_c", hinge_x_over_c, site)
         if not 0.0 < hinge < 1.0:
             raise refused(owner, f"hinge_x_over_c={hinge:g} must be in (0, 1)", site, value=hinge)
-        eta_from = check_real(owner, "eta_from", self.eta_from, site)
-        eta_to = check_real(owner, "eta_to", self.eta_to, site)
+        items = check_items(owner, "eta", eta, 2, site)
+        eta_from = check_real(owner, "eta", items[0], site)
+        eta_to = check_real(owner, "eta", items[1], site)
         if not 0.0 <= eta_from < eta_to <= 1.0:
             raise refused(
                 owner,
-                f"eta_from={eta_from:g}, eta_to={eta_to:g}: give 0 <= eta_from < eta_to <= 1",
+                f"eta=({eta_from:g}, {eta_to:g}): give 0 <= from < to <= 1",
                 site,
                 eta_from=eta_from,
                 eta_to=eta_to,
             )
+        _set(self, "name", name)
         _set(self, "hinge_x_over_c", hinge)
-        _set(self, "eta_from", eta_from)
-        _set(self, "eta_to", eta_to)
+        _set(self, "limits_rad", _limits_rad(owner, limits_deg, limits_rad, site))
+        _set(self, "eta", (eta_from, eta_to))
+        _set(self, "declared_at", site)
+
+    @property
+    def angle(self) -> Signal:
+        """The flap angle (module docstring, "Flap sign")."""
+        return Signal(self.name, "angle", "rad")
+
+    @property
+    def rate(self) -> Signal:
+        """The flap rate."""
+        return Signal(self.name, "rate", "rad/s")
+
+    @property
+    def command(self) -> Control:
+        """The command of the flap angle, `<name>_cmd` (ruling T5)."""
+        return Control(f"{self.name}_cmd", "rad")
 
 
 def _sections(owner: str, sections: object, site: str) -> tuple[Section, ...]:
@@ -250,15 +488,15 @@ def _flap_rule(owner: str, flaps: tuple[Flap, ...], site: str) -> None:
             site,
             hinges=hinges,
         )
-    ordered = sorted(flaps, key=lambda flap: flap.eta_from)
+    ordered = sorted(flaps, key=lambda flap: flap.eta[0])
     for first, second in pairwise(ordered):
-        if second.eta_from < first.eta_to:
+        if second.eta[0] < first.eta[1]:
             raise refused(
                 owner,
-                f"the flaps at eta ({first.eta_from:g}, {first.eta_to:g}) and "
-                f"({second.eta_from:g}, {second.eta_to:g}) overlap",
+                f"the flaps at eta ({first.eta[0]:g}, {first.eta[1]:g}) and "
+                f"({second.eta[0]:g}, {second.eta[1]:g}) overlap",
                 site,
-                eta=[(first.eta_from, first.eta_to), (second.eta_from, second.eta_to)],
+                eta=[first.eta, second.eta],
                 flap_sites=[first.declared_at, second.declared_at],
             )
 
@@ -267,7 +505,7 @@ def _flap_rule(owner: str, flaps: tuple[Flap, ...], site: str) -> None:
 class Foil:
     """A lifting foil: sections from port to starboard, and its flaps.
 
-    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
     The flaps share one `hinge_x_over_c` and do not overlap in `eta`. A foil can bend (a V
     foil, a winglet): at a bend the two sides meet in a mitre. The shape refuses a bend of more
     than 135 degrees (`hydrosandbox.definition.shape.BEND_LIMIT_RAD`).
@@ -276,7 +514,7 @@ class Foil:
     name: str
     sections: tuple[Section, ...]
     flaps: tuple[Flap, ...] = ()
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -290,7 +528,7 @@ class Foil:
         flaps = tuple(flap for flap in items if isinstance(flap, Flap))
         _flap_rule(owner, flaps, site)
         _set(self, "flaps", flaps)
-        check_type(owner, "frame", self.frame, Frame, site)
+        _check_on(owner, self.on, site)
 
     @cached_property
     def shape(self) -> Shape:
@@ -303,12 +541,12 @@ class Foil:
 class Strut:
     """A strut: a lifting surface with no flap, sections from root to tip.
 
-    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
     """
 
     name: str
     sections: tuple[Section, ...]
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -316,7 +554,7 @@ class Strut:
         check_name("strut", self.name, site)
         owner = owner_text("strut", self.name)
         _set(self, "sections", _sections(owner, self.sections, site))
-        check_type(owner, "frame", self.frame, Frame, site)
+        _check_on(owner, self.on, site)
 
     @cached_property
     def shape(self) -> Shape:
@@ -335,13 +573,13 @@ class Pod:
     A station is `(x_from_nose_m, radius_m)`. Only the first and the last station can have
     radius 0.
 
-    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
     """
 
     name: str
     nose_m: Vec3
     stations: tuple[tuple[float, float], ...]
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -374,7 +612,7 @@ class Pod:
                     index=k,
                 )
         _set(self, "stations", tuple(stations))
-        check_type(owner, "frame", self.frame, Frame, site)
+        _check_on(owner, self.on, site)
 
 
 @dataclass(frozen=True)
@@ -473,20 +711,25 @@ class OpenWater:
 
 @dataclass(frozen=True)
 class Propeller:
-    """A propeller driven by a shaft speed. `axis` is the thrust direction.
+    """A propeller: a part and a thing that spins. `axis` is the thrust direction.
+
+    `Propeller(name, position_m, diameter_m, *, limits_revps, axis=(1, 0, 0), on=None,
+    open_water=None)`. `limits_revps` is the travel of its speed (rev/s), low < high. The
+    propeller owns its signal `speed` (rev/s) and its command `<name>_cmd`.
 
     `open_water` is the record of its thrust curve (`OpenWater`). With None the propeller has no
     thrust and no torque in the simulator.
 
-    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
     """
 
     name: str
-    shaft_speed: Signal
-    diameter_m: float
     position_m: Vec3
+    diameter_m: float
+    _: KW_ONLY
+    limits_revps: tuple[float, float]
     axis: Vec3 = (1.0, 0.0, 0.0)
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     open_water: OpenWater | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
@@ -494,13 +737,29 @@ class Propeller:
         site = self.declared_at
         check_name("propeller", self.name, site)
         owner = owner_text("propeller", self.name)
-        check_wired(owner, self.shaft_speed, "rev/s", site)
-        _set(self, "diameter_m", check_positive(owner, "diameter_m", self.diameter_m, site))
         _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
+        _set(self, "diameter_m", check_positive(owner, "diameter_m", self.diameter_m, site))
+        items = check_items(owner, "limits_revps", self.limits_revps, 2, site)
+        limits = (
+            check_real(owner, "limits_revps", items[0], site),
+            check_real(owner, "limits_revps", items[1], site),
+        )
+        check_range(owner, "limits_revps", limits, site)
+        _set(self, "limits_revps", limits)
         _set(self, "axis", check_direction(owner, "axis", self.axis, site))
-        check_type(owner, "frame", self.frame, Frame, site)
+        _check_on(owner, self.on, site)
         if self.open_water is not None:
             check_type(owner, "open_water", self.open_water, OpenWater, site)
+
+    @property
+    def speed(self) -> Signal:
+        """The speed of the propeller."""
+        return Signal(self.name, "speed", "rev/s")
+
+    @property
+    def command(self) -> Control:
+        """The command of the speed, `<name>_cmd` (ruling T5)."""
+        return Control(f"{self.name}_cmd", "rev/s")
 
 
 # Mass
@@ -592,13 +851,13 @@ class Body:
 class PointMass:
     """A point mass: a payload or a ballast, moved by a frame.
 
-    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
     """
 
     name: str
     mass_kg: float
     position_m: Vec3
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -607,7 +866,7 @@ class PointMass:
         owner = owner_text("point mass", self.name)
         _set(self, "mass_kg", check_positive(owner, "mass_kg", self.mass_kg, site))
         _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
-        check_type(owner, "frame", self.frame, Frame, site)
+        _check_on(owner, self.on, site)
 
 
 # Sensors
@@ -617,13 +876,13 @@ class PointMass:
 class HeightRadar:
     """A height radar. `boresight` is the beam direction; the default is down.
 
-    Coordinates: body axes at zero joint angles; `frame` moves the part (module docstring).
+    Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
     """
 
     name: str
     position_m: Vec3
     boresight: Vec3 = (0.0, 0.0, 1.0)
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -632,11 +891,43 @@ class HeightRadar:
         owner = owner_text("height radar", self.name)
         _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
         _set(self, "boresight", check_direction(owner, "boresight", self.boresight, site))
-        check_type(owner, "frame", self.frame, Frame, site)
+        _check_on(owner, self.on, site)
 
 
 LiftingPart = Foil | Strut
 """A part with sections: the mesh puts vortex rings on it."""
 
-Part = Servo | Shaft | Foil | Strut | Pod | Propeller | PointMass | HeightRadar
-"""Any part of a craft. The body (`Body`) is not a part."""
+Part = Foil | Strut | Pod | Propeller | PointMass | HeightRadar
+"""Any part of a craft. The body (`Body`), the joints, the mounts and the actuators are not
+parts."""
+
+Thing = Joint | Flap | Propeller
+"""A thing that moves: it owns its signals and its command (design 7.2)."""
+
+Located = Foil | Strut | Pod | Propeller | PointMass | HeightRadar
+"""The parts that `on` puts on a joint or a mount."""
+
+
+def unit_of(thing: Thing) -> str:
+    """The unit of the signal and of the command of `thing`: `"rad"` or `"rev/s"`."""
+    return "rev/s" if isinstance(thing, Propeller) else "rad"
+
+
+def travel_of(thing: Thing) -> tuple[float, float]:
+    """The travel of `thing`: `limits_rad` of a joint or a flap, `limits_revps` of a
+    propeller."""
+    return thing.limits_revps if isinstance(thing, Propeller) else thing.limits_rad
+
+
+def frame_of(part: Located) -> Frame:
+    """The frame that moves `part` (inside the package): the frame of the joint or the mount of
+    `part.on`, named as it; `BODY` for a part with `on=None`."""
+    return BODY if part.on is None else Frame(part.on.name)
+
+
+def _check_on(owner: str, on: object, site: str) -> None:
+    if on is not None and not isinstance(on, Joint | Mount):
+        raise refused(
+            owner, f"on is {type(on).__name__}, give hs.Joint, hs.Mount or None", site,
+            field="on",
+        )

@@ -83,7 +83,7 @@ def test_point_data_of_a_wrong_type_is_an_invalid_definition(upper):
     with pytest.raises(InvalidDefinition, match="airfoil 'x': upper"):
         Airfoil("x", upper, Airfoil.naca4("0012").lower)
     with pytest.raises(InvalidDefinition, match="airfoil 'x': upper"):
-        Airfoil("x", [(0.0, 0.0), hs.BODY, (1.0, 0.0)], Airfoil.naca4("0012").lower)  # type: ignore[list-item]
+        Airfoil("x", [(0.0, 0.0), hs.Control("c"), (1.0, 0.0)], Airfoil.naca4("0012").lower)  # type: ignore[list-item]
 
 
 def test_the_two_surfaces_start_at_one_point_and_x_increases():

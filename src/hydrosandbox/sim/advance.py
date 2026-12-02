@@ -1,8 +1,8 @@
 """The state of a flight, the inertia of one step and one step of the flight (design 19.34).
 
-- `State`: the body, the servos, the shafts and the flow of a craft in flight, made from a trim
-  (`Simulator.state`). A user reads it by handle and sets one of the six body velocities by
-  handle (a kick). `advance` writes it.
+- `State`: the body, the joints, the flaps, the propellers and the flow of a craft in flight, made
+  from a trim (`Simulator.state`). A user reads it by handle and sets one of the six body velocities
+  by handle (a kick). `advance` writes it.
 - `WrenchMatrix`: a 6 x 6 matrix of wrench rows over body velocities, by handle.
 - `Outputs`, `JointLoad`: what one step gives (`Simulator.advance`).
 - `make_state`, `measure_inertia`, `advance`: what `Simulator` calls.
@@ -24,16 +24,17 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
 1. The checks of the command and of `outside`. Nothing is written before they pass. A value of
    the command or of `outside` that is not finite gives a health line and no step (design
    19.34, "A fault").
-2. `actuator_step`: the servo angles, the servo rates and the shaft speeds of the step.
+2. `actuator_step`: the joint and flap angles, the joint and flap rates and the propeller speeds of
+   the step.
 3. `M` and `b` at the angles of the step (`fossen2011` Eq. 3.44; `uicker2017` section 12.14);
    the weight and the buoyancy at these angles and at the attitude of the state, before the
    update (design 19.32, `sim.statics`).
 4. The first half (design 19.34, addition 4): `flow_loads`, the loads of the flow at `nu_n` and
    the angles of the step (one step of the engine seam). The terms of design 19.36 ("Where the
    terms enter"): the section drag of the engine step (with the section tables), and the
-   junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the servo angles and the shaft
-   speeds of the step (the one path of the trim and `linearize`). The terms are explicit: they
-   use `nu_n`, the velocities at the start of the step. The shaft speeds and the joint angles
+   junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the joint and flap angles and the
+   shaft speeds of the step (the one path of the trim and `linearize`). The terms are explicit: they
+   use `nu_n`, the velocities at the start of the step. The propeller speeds and the joint angles
    are those after the actuator step of item 2 (`act.speeds`, `act.angles`), as for the lattice.
    Design 19.36 says that the terms use the state at the start of the step; the shaft speed
    after the actuator step is a call of the writer (written in "Results of 19.36", "What
@@ -66,7 +67,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real
 from hydrosandbox.case.result import LoadsView, PartLoads, PodLoads, PropellerLoad
-from hydrosandbox.definition.parts import BODY_NAME, LiftingPart, Pod, Propeller, Servo, Shaft
+from hydrosandbox.definition.parts import BODY_NAME, Joint, LiftingPart, Pod, Propeller, frame_of
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
@@ -147,7 +148,7 @@ class JointLoad:
     - `weight_nm`: the weight of the point masses.
     - `inertia_nm`: minus the mass times the acceleration in fixed axes of each point mass.
     - `total_nm`: the sum of the four. The design calls it "the moment that the servo must
-      hold": this is read as the moment OF the loads about the axis; the servo applies minus
+      hold": this is read as the moment OF the loads about the axis; the actuator applies minus
       it. That reading is a call of the writer (an open point for the owner of the project).
     """
 
@@ -180,7 +181,7 @@ class StepTable:
     """What a step needs of a craft, made one time when a state is made (the copies of a state
     share it). Internal.
 
-    The lists of the servos, the controls, the point masses and the lofts (their volumes and
+    The lists of the joints, the controls, the point masses and the lofts (their volumes and
     centroids at zero joint angles: `statics.point_masses`, `statics.lofts`), the frames that
     move them, the lifting parts and their strips in the order of the lattice, the revolute
     joints, and the speed range of the solve (`Solve.speed_range_ms`, for `speed_line`).
@@ -225,7 +226,7 @@ class StepTable:
         self.strips = tuple(
             np.flatnonzero(lay.strip_part == index) for index in range(len(lay.part_names))
         )
-        self.servos = tuple(p for p in craft.parts if isinstance(p, Servo))
+        self.joint_things = tuple(t for t in craft.things() if isinstance(t, Joint))
         joints: dict[Signal, list[_Joint]] = {}
         for frame in frames.frames()[1:]:
             joint = frames.joint(frame)
@@ -242,13 +243,13 @@ class StepTable:
                     np.array(rest.position_m),
                     rest.rotation @ np.array(joint.axis),
                     np.array(
-                        [i for i, part in enumerate(self.lifting) if part.frame in carried],
+                        [i for i, part in enumerate(self.lifting) if frame_of(part) in carried],
                         dtype=np.int64,
                     ),
                     tuple(i for i, load in enumerate(self.lofts) if load.frame in carried),
                     tuple(i for i, load in enumerate(self.point_masses) if load.frame in carried),
                     np.array(
-                        [i for i, pod in enumerate(self.pods) if pod.frame in carried],
+                        [i for i, pod in enumerate(self.pods) if frame_of(pod) in carried],
                         dtype=np.int64,
                     ),
                 )
@@ -257,7 +258,7 @@ class StepTable:
         used = {load.frame for load in (*self.point_masses, *self.lofts)}
         used |= {joint.frame for group in self.joints.values() for joint in group}
         # The frames of the terms of design 19.36: `terms_of` reads their poses of the step.
-        used |= {item.prop.frame for item in context.propellers}
+        used |= {frame_of(item.prop) for item in context.propellers}
         if items is not None:
             used |= {item.frame for item in (*items.junctions, *items.pods)}
         turning = set()
@@ -277,7 +278,7 @@ class StepTable:
         """The motion of each frame that a step uses at `angles`: a read-only mapping of the frame
         to `(rotation (3, 3), position (3,))` of `FrameTree.motion_arrays`. A frame with no
         revolute joint above it keeps the pose of the build. The poses of the last joint angles
-        are kept: the same angles again (a servo at rest) give them with no new work."""
+        are kept: the same angles again (a joint at rest) give them with no new work."""
         key = tuple(angles[signal] for signal in self._signals)
         if self._last is not None and self._last[0] == key:
             return self._last[1]
@@ -335,7 +336,7 @@ class State:
     internal.
 
     - `state[handle]`: a body velocity (`flight.surge` ... `flight.yaw_rate`), `flight.roll`,
-      `flight.pitch`, `flight.speed` (the size of the linear velocity), a servo `angle` or
+      `flight.pitch`, `flight.speed` (the size of the linear velocity), the `angle` or
       `rate`, or a shaft `speed`. Any other handle: `UnknownKeys`.
     - `state[quantity] = value`: sets one of the six body velocities (a kick), also a held one.
       Any other handle is refused with `UnknownKeys` that names it; a value that is not finite
@@ -353,10 +354,10 @@ class State:
     - `copy()`: a copy with its own flow state. The two fly alone.
 
     The private fields that `advance` writes: the flow state; the last acceleration `a_{n-1}`;
-    the stored momentum `p = M nu + b`, with `M` and `b` of the servo angles that the state
-    holds (those of the last step; at the start `b = 0` and `p = M nu`); the servo angles and
-    rates; the shaft speeds; the places of the point masses at the servo angles and their
-    velocities against the body over the last step (zero at the start: the servos start at
+    the stored momentum `p = M nu + b`, with `M` and `b` of the joint and flap angles that the state
+    holds (those of the last step; at the start `b = 0` and `p = M nu`); the joint and flap angles
+    and rates; the propeller speeds; the places of the point masses at the joint and flap angles and
+    their velocities against the body over the last step (zero at the start: the things start at
     rest).
     """
 
@@ -533,7 +534,8 @@ class Outputs:
 
     - `time_s`: the time at the end of the step.
     - `out[handle]`: as `State` after the step: the six body velocities, `flight.roll`,
-      `flight.pitch`, `flight.speed`, each servo `angle` and `rate`, each shaft `speed`.
+      `flight.pitch`, `flight.speed`, each joint and flap `angle` and `rate`, each propeller
+      `speed`.
     - `acceleration_of(quantity)`: the acceleration `a_n` of a body velocity over the step
       (0 for a held one).
     - `loads`: the loads of the step by part, N and N m about the body origin, body axes
@@ -548,7 +550,7 @@ class Outputs:
         thrust, the torque, the power, the advance ratio and `wrench_body` (6,). A propeller with
         no record has no loads (`UnknownKeys`).
       The wrench of the step is the sum of all these, the weight, the buoyancy and `outside`.
-    - `joint_load_of(servo)`: the `JointLoad` of the revolute joint that `servo` turns.
+    - `joint_load_of(joint)`: the `JointLoad` of the joint `joint` (an `hs.Joint`).
     - `held_wrench`: the wrench that the holder gives, a read-only mapping by the rows of
       `hs.rows` (0 in a row that is not held): the held rows of
       `(M + K) a_n - f_n - K a_{n-1} + (M nu_n + b - p_n) / dt` (design 19.34, "Held degrees of
@@ -573,7 +575,7 @@ class Outputs:
     - `acceleration_of`: the last acceleration of the state (that of its last step; zero
       before the first step).
     - `held_wrench`: zero in each row.
-    - `mass_rigid`: `M` at the servo angles of the state; `mass_added`: `Ma` of the state.
+    - `mass_rigid`: `M` at the joint and flap angles of the state; `mass_added`: `Ma` of the state.
     - `health`: the line that says why no step was made, after the lines of the actuators, of
       the engine and of the speed (`speed_line`) when the step had a fault.
     - `flow_step_s`: 0, or the time of a flow step that had a fault.
@@ -640,10 +642,11 @@ class Outputs:
         }
         return LoadsView(parts, pods, propellers)
 
-    def joint_load_of(self, servo: Servo) -> JointLoad:
-        """The `JointLoad` of the revolute joint that `servo` turns (design 19.34, "The joint
-        load"), at the joint angles of the step. The joint is at its place and its axis turned by
-        the joints above it (`FrameTree.motion_arrays`).
+    def joint_load_of(self, joint: Joint) -> JointLoad:
+        """The `JointLoad` of the joint `joint` (design 19.34, "The joint load"; design 6.9:
+        asked by its joint), at the joint angles of the step, about the pivot of the definition
+        (`joint.at_m`, moved by the joints above it). The joint is at its place and its axis
+        turned by the joints above it (`FrameTree.motion_arrays`).
 
         - The flow: `(M_o - a x F) . e` of each lifting part and each pod on a carried frame,
           with `(F, M_o)` its wrench about the body origin (a lifting part: the lattice wrench
@@ -661,59 +664,51 @@ class Outputs:
           say which attitude; with no rotation rate the two are the same). `V_n` is made from
           the state before the step (its velocities, its attitude, the places of the masses
           and their velocity against the body over the step before, which is zero at the first
-          step: the servos start at rest). A kick changes `V_n`.
+          step: the things start at rest). A kick changes `V_n`.
 
-        A servo that turns a flap, or no joint, or a servo that turns more than one joint, or a
-        handle that is not a servo of the craft: `UnknownKeys`. A flap has no joint load in
-        this design."""
+        A flap (a flap has no joint load in this design, 19.34) or another object that is not a
+        joint of the craft: `UnknownKeys`."""
         step = self._made("joint loads")
         table = step.table
-        if not isinstance(servo, Servo) or servo not in table.servos:
-            raise UnknownKeys(
-                f"outputs: joint_load_of takes a servo of the craft; not {servo!r}; the servos "
-                f"are {', '.join(s.name for s in table.servos)}",
-                data={"keys": [str(getattr(servo, "name", servo))]},
+        if not isinstance(joint, Joint) or joint not in table.joint_things:
+            reason = (
+                "; a flap has no joint load in this design (19.34)"
+                if getattr(joint, "angle", None) in table.flaps else ""
             )
-        found = table.joints.get(servo.angle, ())
-        if len(found) != 1:
-            if servo.angle in table.flaps:
-                reason = "it turns a flap; a flap has no joint load in this design (19.34)"
-            elif not found:
-                reason = "it turns no revolute joint"
-            else:
-                reason = f"it turns {len(found)} joints; the design gives one joint for a servo"
             raise UnknownKeys(
-                f"outputs: no joint load of the servo {servo.name}: {reason}",
-                data={"keys": [servo.name]},
+                f"outputs: joint_load_of takes a joint of the craft; not "
+                f"{getattr(joint, 'name', joint)!r}{reason}; the joints are "
+                f"{', '.join(j.name for j in table.joint_things)}",
+                data={"keys": [str(getattr(joint, "name", joint))]},
             )
-        joint = found[0]
-        rotation, position = step.poses[joint.frame]
-        place = rotation @ joint.place_m + position
-        axis = rotation @ joint.axis
-        wrench = step.part_wrench[joint.parts]
+        (place_of,) = table.joints[joint.angle]
+        rotation, position = step.poses[place_of.frame]
+        place = rotation @ place_of.place_m + position
+        axis = rotation @ place_of.axis
+        wrench = step.part_wrench[place_of.parts]
         if step.viscous is not None:
-            wrench = wrench + step.viscous[joint.parts]
+            wrench = wrench + step.viscous[place_of.parts]
         if step.pod_wrench is not None:
-            wrench = np.concatenate((wrench, step.pod_wrench[joint.pods]))
+            wrench = np.concatenate((wrench, step.pod_wrench[place_of.pods]))
         flow = Wrench._made(wrench[:, :3], wrench[:, 3:], ORIGIN)._moved(place)
         flow_nm = float((flow.moment_nm @ axis).sum())
         g = statics.G_MS2
         buoyancy_nm = sum(
             (float(Wrench._at(-table.density_kgm3 * g * table.lofts[i].value * step.down,
                               step.loft_places[i], place).moment_nm @ axis)
-             for i in joint.lofts),
+             for i in place_of.lofts),
             0.0,
         )
         weight_nm = sum(
             (float(Wrench._at(table.point_masses[i].value * g * step.down,
                               step.mass_places[i], place).moment_nm @ axis)
-             for i in joint.masses),
+             for i in place_of.masses),
             0.0,
         )
         inertia_nm = sum(
             (float(Wrench._at(-table.point_masses[i].value * step.mass_accel[i],
                               step.mass_places[i], place).moment_nm @ axis)
-             for i in joint.masses),
+             for i in place_of.masses),
             0.0,
         )
         return JointLoad(
@@ -738,10 +733,10 @@ def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
 
 def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     """The state at `trim`: the body at the origin of NED with roll 0, the pitch of the trim and
-    yaw 0; `nu` and the servo angles of the trim; servo rates 0; the shaft speeds of the trim
-    (`Trim.speeds`; 0 for a shaft that the trim does not have; design 19.36: a start at 0 would
-    give a jump of the whole thrust); a copy of the settled flow state; `p = M nu`; `K` and `Ma`
-    measured. The caller checked that the trim is its own."""
+    yaw 0; `nu` and the joint and flap angles of the trim; joint and flap rates 0; the propeller
+    speeds of the trim (`Trim.speeds`; 0 for a shaft that the trim does not have; design 19.36: a
+    start at 0 would give a jump of the whole thrust); a copy of the settled flow state; `p = M nu`;
+    `K` and `Ma` measured. The caller checked that the trim is its own."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)
@@ -749,13 +744,12 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     speeds: dict[Signal, float] = {}
-    for name in craft.part_names():
-        part = craft.part(name)
-        if isinstance(part, Servo):
-            angles[part.angle] = trim.angles[part.angle]
-            rates[part.rate] = 0.0
-        elif isinstance(part, Shaft):
-            speeds[part.speed] = float(trim.speeds.get(part.speed, 0.0))
+    for thing in craft.things():
+        if isinstance(thing, Propeller):
+            speeds[thing.speed] = float(trim.speeds.get(thing.speed, 0.0))
+        else:
+            angles[thing.angle] = trim.angles[thing.angle]
+            rates[thing.rate] = 0.0
     state = State(
         context=context, table=StepTable(context), made_by=trim.made_by, held=held_in_order,
         nu=np.array(trim.nu, dtype=np.float64),
@@ -767,10 +761,10 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
 
 
 def measure_inertia(state: State) -> None:
-    """`K` and `Ma` again, at the present `nu`, servo angles and flow state of `state` (module
-    docstring). The state does not change but for the two matrices. A faulted state is refused
-    (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is refused
-    (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
+    """`K` and `Ma` again, at the present `nu`, joint and flap angles and flow state of `state`
+    (module docstring). The state does not change but for the two matrices. A faulted state is
+    refused (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is
+    refused (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
     matrices. A flow step with a fault gives `TrimFailed` with the column and the health lines:
     the class name comes from the trim, and the measurement uses it for a fault of its flow."""
     if state._faulted is not None:
@@ -981,7 +975,7 @@ def advance(
     Errors of the user raise before anything is written: a command with a missing control
     (`MissingKeys`) or a control that is not of the craft, a key of `outside` that is not a row
     (`UnknownKeys`), a value of `outside` that is not a real number (`InvalidDefinition`). A
-    command value is never refused for its size: a servo or shaft command outside its limits
+    command value is never refused for its size: a command outside its limits
     (of any size) is limited with a health line (`actuator_step`). A speed outside the speed
     range of the solve gives a health line and the step is made (`speed_line`).
 
@@ -1039,8 +1033,8 @@ def advance(
     table_lines: tuple[str, ...] = ()
     if table.terms:
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
-        # junction, pod and propeller terms at `nu_n` and the angles and shaft speeds of the step
-        # (after the actuator step: module docstring, item 4). The poses of the step serve the
+        # junction, pod and propeller terms at `nu_n` and the angles and propeller speeds of the
+        # step (after the actuator step: module docstring, item 4). The poses of the step serve the
         # terms too (the same `motion_arrays` at the same angles).
         if flow.drag is not None:
             drag_wrench = np.asarray(flow.drag.part_wrench, dtype=np.float64)

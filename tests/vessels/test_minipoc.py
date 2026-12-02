@@ -10,7 +10,9 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.definition.typed_shape import typed_shape
+from hydrosandbox.handles import BODY
 from hydrosandbox.importers.gomboc import loft_chord_parameter, shape_at
 from hydrosandbox.mesh.gates import step_ratios
 from vessels.minipoc.define import (
@@ -76,31 +78,35 @@ def test_numbers_of_the_old_plant(vessel):
     assert elevator[-1].chord_m == pytest.approx(0.0206, abs=2e-4)
     yaw_axis = np.array([-0.0862, 0.0, 0.9963]) / np.linalg.norm([-0.0862, 0.0, 0.9963])
     for side, sign in (("port", -1.0), ("stbd", 1.0)):
-        # The yaw joint is next to the body; the rake joint is on the yaw frame, and the rudder
-        # and the elevator are on the rake frame (the old plant's order).
-        yaw = p.part(f"yaw_{side}", hs.Servo)
-        rake = p.part(f"rake_{side}", hs.Servo)
-        assert p.part(f"elevator_{side}", hs.Foil).frame == p.part(f"rudder_{side}", hs.Strut).frame
-        rake_joint = vessel.frames.joint(p.part(f"rudder_{side}", hs.Strut).frame)
+        # The yaw joint is next to the body; the rake joint is on the yaw joint, and the rudder
+        # and the elevator are on the rake joint (the old plant's order).
+        yaw = p.thing(f"yaw_{side}", hs.Joint)
+        rake = p.thing(f"rake_{side}", hs.Joint)
+        assert p.part(f"rudder_{side}", hs.Strut).on is rake and rake.parent is yaw
+        assert rake.at_m == yaw.at_m                                # one place in the craft axes
+        assert frame_of(p.part(f"elevator_{side}", hs.Foil)) == frame_of(p.part(f"rudder_{side}", hs.Strut))
+        rake_joint = vessel.frames.joint(frame_of(p.part(f"rudder_{side}", hs.Strut)))
         assert rake_joint is not None and rake_joint.angle == rake.angle
         assert np.allclose(rake_joint.axis, (0.0, 1.0, 0.0), atol=1e-15)
         assert np.allclose(rake_joint.at_m, (0.0, 0.0, 0.0), atol=1e-15)
         yaw_joint = vessel.frames.joint(rake_joint.parent)
         assert yaw_joint is not None and yaw_joint.angle == yaw.angle
-        assert yaw_joint.parent == hs.BODY
+        assert yaw_joint.parent == BODY
         assert np.allclose(yaw_joint.axis, yaw_axis, atol=1e-4)
         assert np.allclose(yaw_joint.at_m, (-0.7439, sign * 0.3815, 0.0687), atol=1e-4)
         assert rake.limits_rad == pytest.approx((-4 * DEG, 10 * DEG))
         assert yaw.limits_rad == pytest.approx((-30 * DEG, 30 * DEG))
-        flap = p.part(f"flap_{side}", hs.Servo)
+        flap = p.thing(f"flap_{side}", hs.Flap)
         assert flap.limits_rad == pytest.approx((-7 * DEG, 15 * DEG))
-        assert {rake.time_constant_s, yaw.time_constant_s, flap.time_constant_s} == {0.05}
-        shaft = p.part(f"shaft_{side}", hs.Shaft)
-        assert shaft.limits_revps == (0.0, 120.0) and shaft.time_constant_s == 0.1
+        taus = {a.name: a.time_constant_s for a in p.actuators}
+        assert {taus[f"rake_{side}"], taus[f"yaw_{side}"], taus[f"flap_{side}"]} == {0.05}
+        prop = p.part(f"prop_{side}", hs.Propeller)
+        assert prop.limits_revps == (0.0, 120.0) and taus[f"prop_{side}"] == 0.1
     assert {f.hinge_x_over_c for f in p.part("front_foil", hs.Foil).flaps} == {0.618}
-    servos = [part for part in p.parts if isinstance(part, hs.Servo)]
-    shafts = [part for part in p.parts if isinstance(part, hs.Shaft)]
-    assert len(servos) == 6 and len(shafts) == 2 and len(vessel.controls()) == 8
+    assert [a.name for a in p.actuators] == ["flap_port", "flap_stbd", "rake_port", "rake_stbd",
+                                             "yaw_port", "yaw_stbd", "prop_port", "prop_stbd"]
+    assert all(len(a.drives) == 1 and a.limits is None for a in p.actuators)
+    assert len(p.parts) == 13 and len(vessel.controls()) == 8
 
 
 def test_positions_of_the_dispatch(vessel):
@@ -138,47 +144,47 @@ def test_positions_of_the_dispatch(vessel):
         prop = p.part(f"prop_{side}", hs.Propeller)
         assert prop.position_m == pytest.approx((-0.188, sign * 0.249, 0.425), abs=tol)
         assert prop.axis == (1.0, 0.0, 0.0) and prop.diameter_m == 0.1
-        assert prop.shaft_speed == p.part(f"shaft_{side}", hs.Shaft).speed
+        assert str(prop.speed) == f"prop_{side}.speed" and str(prop.command) == f"prop_{side}_cmd"
         radar = p.part(f"radar_{side}", hs.HeightRadar)
         assert radar.position_m == pytest.approx((0.9401, sign * 0.145, -0.0669), abs=tol)
         assert radar.boresight == (0.0, 0.0, 1.0)
 
 
 def test_the_frames_move_the_aft_parts(vessel):
-    angles = {vessel.part("rake_stbd", hs.Servo).angle: 0.1, vessel.part("yaw_stbd", hs.Servo).angle: 0.0,
-              vessel.part("rake_port", hs.Servo).angle: 0.0, vessel.part("yaw_port", hs.Servo).angle: 0.0}
-    pivot = np.array(vessel.frames.joint(vessel.frames.parent(vessel.part("elevator_stbd", hs.Foil).frame)).at_m)
-    assert np.allclose(vessel.frames.joint(vessel.part("elevator_stbd", hs.Foil).frame).at_m, 0.0)
+    angles = {vessel.thing("rake_stbd", hs.Joint).angle: 0.1, vessel.thing("yaw_stbd", hs.Joint).angle: 0.0,
+              vessel.thing("rake_port", hs.Joint).angle: 0.0, vessel.thing("yaw_port", hs.Joint).angle: 0.0}
+    pivot = np.array(vessel.frames.joint(vessel.frames.parent(frame_of(vessel.part("elevator_stbd", hs.Foil)))).at_m)
+    assert np.allclose(vessel.frames.joint(frame_of(vessel.part("elevator_stbd", hs.Foil))).at_m, 0.0)
     sections = vessel.part("elevator_stbd", hs.Foil).sections
     root = np.array(sections[len(sections) // 2].le_m)
     c, s = math.cos(0.1), math.sin(0.1)
     turn = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])  # right-hand about +y
-    moved = vessel.frames.motion(vessel.part("elevator_stbd", hs.Foil).frame, angles).apply(root)
+    moved = vessel.frames.motion(frame_of(vessel.part("elevator_stbd", hs.Foil)), angles).apply(root)
     assert np.allclose(moved, turn @ (root - pivot) + pivot, atol=1e-12)
     # The root is below the pivot: a positive rake moves it forward, and the nose goes up.
     assert moved[0] > root[0]
     tip = np.array(sections[-1].le_m)
     trailing = tip + sections[-1].chord_m * np.array([-1.0, 0.0, 0.0])
-    after = vessel.frames.motion(vessel.part("elevator_stbd", hs.Foil).frame, angles).apply(np.stack([tip, trailing]))
+    after = vessel.frames.motion(frame_of(vessel.part("elevator_stbd", hs.Foil)), angles).apply(np.stack([tip, trailing]))
     assert after[1, 2] - after[0, 2] > 0.0  # the trailing edge is lower than the leading edge
     # Rake and yaw together: the old plant's rule, p' = pivot + R_yaw R_rake (p - pivot), each
     # axis in the body at zero angles (fcs-sim articulation.py, ll_core/core.py:414-422).
-    both = {vessel.part("rake_stbd", hs.Servo).angle: 0.1, vessel.part("yaw_stbd", hs.Servo).angle: 0.2,
-            vessel.part("rake_port", hs.Servo).angle: 0.0, vessel.part("yaw_port", hs.Servo).angle: 0.0}
-    yaw_axis = np.array(vessel.frames.joint(vessel.frames.parent(vessel.part("elevator_stbd", hs.Foil).frame)).axis)
+    both = {vessel.thing("rake_stbd", hs.Joint).angle: 0.1, vessel.thing("yaw_stbd", hs.Joint).angle: 0.2,
+            vessel.thing("rake_port", hs.Joint).angle: 0.0, vessel.thing("yaw_port", hs.Joint).angle: 0.0}
+    yaw_axis = np.array(vessel.frames.joint(vessel.frames.parent(frame_of(vessel.part("elevator_stbd", hs.Foil)))).axis)
     old_plant = pivot + _turn(yaw_axis, 0.2) @ _turn(np.array([0.0, 1.0, 0.0]), 0.1) @ (root - pivot)
     other_order = pivot + _turn(np.array([0.0, 1.0, 0.0]), 0.1) @ _turn(yaw_axis, 0.2) @ (root - pivot)
-    moved = vessel.frames.motion(vessel.part("elevator_stbd", hs.Foil).frame, both).apply(root)
+    moved = vessel.frames.motion(frame_of(vessel.part("elevator_stbd", hs.Foil)), both).apply(root)
     assert np.allclose(moved, old_plant, atol=1e-12)
     assert np.linalg.norm(old_plant - other_order) > 1e-3   # the test tells the two orders apart
     for part in (vessel.part("elevator_port", hs.Foil), vessel.part("rudder_port", hs.Strut)):
-        still = vessel.frames.motion(part.frame, both).apply(np.array(part.sections[0].le_m))
+        still = vessel.frames.motion(frame_of(part), both).apply(np.array(part.sections[0].le_m))
         assert np.allclose(still, part.sections[0].le_m, atol=1e-15)
     for part in (vessel.part("elevator_port", hs.Foil), vessel.part("rudder_port", hs.Strut)):
-        still = vessel.frames.motion(part.frame, angles).apply(np.array(part.sections[0].le_m))
+        still = vessel.frames.motion(frame_of(part), angles).apply(np.array(part.sections[0].le_m))
         assert np.allclose(still, part.sections[0].le_m, atol=1e-15)
     for part in (vessel.part("front_foil", hs.Foil), vessel.part("front_strut_stbd", hs.Strut), vessel.part("pod_stbd", hs.Pod), vessel.part("prop_stbd", hs.Propeller)):
-        assert part.frame == hs.BODY
+        assert frame_of(part) == BODY
 
 
 def _turn(axis, angle):
@@ -386,10 +392,10 @@ def test_the_pivots_and_the_axes_are_those_of_the_old_plant(saved, old_plant):
             old_name = OLD_NAMES[part_name]
             rake_old, yaw_old = old_plant["mounts"][old_name]  # innermost first
             assert (rake_old["angle"], yaw_old["angle"]) == (f"rake_{old_side}", f"yaw_{old_side}")
-            rake = tree.joint(saved.craft.part(part_name).frame)
+            rake = tree.joint(frame_of(saved.craft.part(part_name)))
             assert rake is not None and rake.axis is not None
             yaw = tree.joint(rake.parent)
-            assert yaw is not None and yaw.axis is not None and yaw.parent == hs.BODY
+            assert yaw is not None and yaw.axis is not None and yaw.parent == BODY
             assert np.allclose(rake.at_m, 0.0, atol=1e-9)  # the rake turns about the yaw pivot
             assert np.allclose(yaw.at_m, rake_old["hinge_m"], atol=1e-9, rtol=0.0)
             assert np.allclose(yaw.at_m, yaw_old["hinge_m"], atol=1e-9, rtol=0.0)
@@ -409,10 +415,10 @@ def test_a_point_moves_by_rake_and_yaw_as_in_the_old_plant(saved, old_plant):
         hinge = np.array(mount["hinge_m"])
         moved = _turn(np.array(mount["axis"]), motion["angles"][mount["angle"]]) @ (
             moved - hinge) + hinge
-    angles = {saved.craft.part("rake_stbd", hs.Servo).angle: motion["angles"]["rake_S"],
-              saved.craft.part("yaw_stbd", hs.Servo).angle: motion["angles"]["yaw_S"],
-              saved.craft.part("rake_port", hs.Servo).angle: 0.0, saved.craft.part("yaw_port", hs.Servo).angle: 0.0}
-    ours = saved.craft.frames.motion(saved.craft.part("elevator_stbd", hs.Foil).frame, angles).apply(point)
+    angles = {saved.craft.thing("rake_stbd", hs.Joint).angle: motion["angles"]["rake_S"],
+              saved.craft.thing("yaw_stbd", hs.Joint).angle: motion["angles"]["yaw_S"],
+              saved.craft.thing("rake_port", hs.Joint).angle: 0.0, saved.craft.thing("yaw_port", hs.Joint).angle: 0.0}
+    ours = saved.craft.frames.motion(frame_of(saved.craft.part("elevator_stbd", hs.Foil)), angles).apply(point)
     assert np.linalg.norm(ours - moved) < 1e-12
     assert np.linalg.norm(ours - np.array(motion["moved_m"])) < 1e-12
     assert np.linalg.norm(ours - point) > 1e-2

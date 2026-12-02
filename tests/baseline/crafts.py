@@ -183,7 +183,7 @@ def hard_part() -> Made:
 
 
 def mass_on_joint_craft() -> Made:
-    """The reference boat with a point mass of 1.5 kg on the frame `aft_rake`, 0.3 m aft of the
+    """The reference boat with a point mass of 1.5 kg on the joint `rake`, 0.3 m aft of the
     rake joint (`tests/flight_craft.mass_on_joint`): its joint load has a weight and an inertia
     term."""
     vessel, _ = mass_on_joint()
@@ -196,22 +196,19 @@ KQ = (0.099406, -0.08904, 0.051152, -0.020949)
 
 
 def tilted_propeller() -> Made:
-    """A propeller with an open-water record on a revolute frame (`tilt`, axis y, pivot at
-    (-0.1, 0, 0.4), the servo `tilt`), with the thrust axis (0.8, 0, -0.6) (not +x), driven by
-    the shaft `motor`; a strut `mast` on the body (NACA 0012, from z = 0 to 0.4). The frame of
+    """A propeller with an open-water record on the joint `tilt` (axis y, pivot at
+    (-0.1, 0, 0.4)), with the thrust axis (0.8, 0, -0.6) (not +x), with the actuator `prop`
+    (the shaft `motor` before Task 5, neutral name `motor`); a strut `mast` on the body (NACA 0012, from z = 0 to 0.4). The frame of
     the propeller of `tests/sim/test_propulsion.py` (`test_the_frame_moves_the_hub_and_the_axis`)
     with a lifting part, so that the craft meshes."""
-    tilt = hs.Servo("tilt", time_constant_s=0.05, limits_rad=(-0.5, 0.5))
-    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
-    frames = hs.FrameTree()
-    pod = frames.revolute("tilt", at_m=(-0.1, 0.0, 0.4), axis=(0.0, 1.0, 0.0), angle=tilt.angle)
+    tilt = hs.Joint("tilt", (-0.1, 0.0, 0.4), (0.0, 1.0, 0.0), limits_rad=(-0.5, 0.5))
     mast = hs.Strut("mast", sections=(hs.Section((0.0, 0.0, 0.0), 0.08, NACA0012),
                                       hs.Section((0.0, 0.0, 0.4), 0.08, NACA0012)))
-    prop = hs.Propeller("prop", shaft_speed=motor.speed, diameter_m=0.1,
-                        position_m=(-0.188, 0.249, 0.425), axis=(0.8, 0.0, -0.6), frame=pod,
+    prop = hs.Propeller("prop", (-0.188, 0.249, 0.425), 0.1, limits_revps=(0.0, 100.0),
+                        axis=(0.8, 0.0, -0.6), on=tilt,
                         open_water=hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6)))
-    vessel = hs.Craft("tilted_propeller", [mast, tilt, motor, prop], body=BODY_PART,
-                      frames=frames)
+    actuators = [hs.FirstOrder("tilt", tilt, 0.05), hs.FirstOrder("prop", prop, 0.1)]
+    vessel = hs.Craft("tilted_propeller", [mast, prop], body=BODY_PART, actuators=actuators)
     return vessel, _rule_solve(vessel)
 
 
@@ -344,15 +341,15 @@ MOVED: dict[str, dict[str, float]] = {
                         "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
     "saved_kitefoil": {"elevator": 0.1},
     "defined_kitefoil": {"elevator": 0.1},
-    "rectangular": {"flap": 0.1},
-    "elliptic": {"flap": 0.1},
     "tilted_propeller": {"tilt": 0.3},
 }
 """For each craft with a joint or a flap (a servo of today), a non-zero angle (rad) of each
 turned thing by neutral name, inside its limits, a different value on each side: the captive
 solve `captive/moved`, the appendage loads `sim/appendage_loads/moved` and the new cases
 `moved` of `STATICS`. The recorder refuses a craft with a turned thing that is not here or
-that has the angle 0."""
+that has the angle 0. The validation wings `rectangular` and `elliptic` have no flap, so no
+turned thing and no entry here (ruling T19: before Task 5 a servo `flap` that drove nothing had
+the angle 0.1 rad here)."""
 
 STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
     "reference_boat": {
@@ -394,8 +391,8 @@ APPENDAGE_CASES: dict[str, tuple[str, ...]] = {
 }
 """For each craft with section tables, the cases of the junction and pod loads at the body
 velocity `record.NU` (`sim/appendage_loads/<case>`): `rest` at zero angles, `moved` at the
-angles of `MOVED`. The user boat has its pod on the fixed, turned frame `fuselage` and its
-junction on the frame `tail`; the MiniPOC has junctions on its rake frames."""
+angles of `MOVED`. The user boat has its pod on the turned mount `fuselage` and its
+junction on the joint `tail`; the MiniPOC has junctions on its rake joints."""
 
 ACTUATED: dict[str, tuple[dict[str, float], dict[str, float], dict[str, float]]] = {
     "saved_minipoc": (

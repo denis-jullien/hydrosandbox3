@@ -171,7 +171,7 @@ def test_a_result_has_the_same_form_on_the_two_engines(gpu):
     assert device.time_s is not None and len(device.time_s) == 40
     _same_form(device, reference, vessel)
     captive = hs.Captive({FL.surge: 6.0, FL.sway: 0.5, FL.heave: 0.2},
-                         {vessel.part("flap_port", hs.Servo).angle: 0.05, vessel.part("rake", hs.Servo).angle: 0.02})
+                         {vessel.thing("flap_port", hs.Flap).angle: 0.05, vessel.thing("rake", hs.Joint).angle: 0.02})
     _same_form(_device_boat().captive(captive), _reference_boat().captive(captive), vessel)
 
 
@@ -323,7 +323,7 @@ def test_a_captive_case_past_90_degrees_has_the_flow_line_on_the_two_engines(gpu
     # engines. The reference boat at 6 m/s with a leeway of 85 degrees (sway to port) and the
     # aft yaw joint at +0.35 rad (its servo limit; 105 degrees at the aft parts).
     vessel, _, _ = _boat()
-    yaw = vessel.part("yaw", hs.Servo).angle
+    yaw = vessel.thing("yaw", hs.Joint).angle
     motion = _leeway(85.0)
     far = hs.Captive(motion, {yaw: 0.35})
     device, reference = _device_boat().captive(far), _reference_boat().captive(far)
@@ -380,13 +380,13 @@ def _marches() -> dict[str, hs.Prescribed]:
         "form": hs.Prescribed(
             {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0),
              FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
-            {vessel.part("flap_port", hs.Servo).angle: hs.Sine(0.0, 0.1, 5.0)},
+            {vessel.thing("flap_port", hs.Flap).angle: hs.Sine(0.0, 0.1, 5.0)},
             duration_s=39 * 0.005,
             gust=hs.SineGust(amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0,
                              along=(2.0, 0.0, 0.0), phase_rad=0.5),
         ),
-        "inside": hs.Prescribed(_leeway(85.0), {vessel.part("yaw", hs.Servo).angle: -0.35}, duration_s=39 * 0.005),
-        "past": hs.Prescribed(_leeway(75.0), {vessel.part("yaw", hs.Servo).angle: 0.35}, duration_s=past_s),
+        "inside": hs.Prescribed(_leeway(85.0), {vessel.thing("yaw", hs.Joint).angle: -0.35}, duration_s=39 * 0.005),
+        "past": hs.Prescribed(_leeway(75.0), {vessel.thing("yaw", hs.Joint).angle: 0.35}, duration_s=past_s),
         "past straight": hs.Prescribed(_leeway(75.0), duration_s=past_s),
     }
 
@@ -488,7 +488,7 @@ def test_a_march_that_stops_on_a_fault_has_the_flow_line_for_the_steps_it_made(g
     # march stops with a fault (measured: step 33). The line of the simulator is for the steps
     # that the march made, after the lines of the engine.
     vessel, _, _ = _boat()
-    case = hs.Prescribed(_leeway(80.0), {vessel.part("yaw", hs.Servo).angle: 0.35}, duration_s=59 * 0.005)
+    case = hs.Prescribed(_leeway(80.0), {vessel.thing("yaw", hs.Joint).angle: 0.35}, duration_s=59 * 0.005)
     result = _device_boat().prescribed(case)
     assert result.time_s is not None
     made = len(result.time_s)

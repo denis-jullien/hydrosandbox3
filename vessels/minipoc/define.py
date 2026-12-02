@@ -53,9 +53,14 @@ Parts.
   of `J` is that of the file, and the wake fraction is 0, as in the old plant (physical.py:87,
   "a pod in clean flow"). The old plant fits a quadratic to `K_T` (physical.py:95-106); the
   cubic is closer to the points (0.19 % of the largest `K_T`, against 1.02 %).
-- Frames: each side has a yaw frame (parent the body) and a rake frame (parent the yaw frame),
-  both at the pivot of that side, the top leading edge of its rudder (wings.py:177-178). The
-  rudder and the elevator of a side are on its rake frame.
+- Joints: each side has a yaw joint `yaw_<side>` (parent the body) and a rake joint
+  `rake_<side>` (parent the yaw joint), both at the pivot of that side, the top leading edge of
+  its rudder (wings.py:177-178). The rudder and the elevator of a side are on its rake joint.
+  The travels are in degrees (`limits_deg`; the joint and the flap make radians as
+  `value * pi / 180`, the expression of `DEG` here, ruling T7).
+- Actuators: a first-order actuator for each flap, rake, yaw and propeller, in the order of the
+  servos and the shafts of the old craft file. The speed of a propeller is its own signal
+  (`prop_<side>.speed`, command `prop_<side>_cmd`).
 
 Rake sign. A joint angle of hs is positive by the right-hand rule about its axis, here (0, 1, 0).
 The old plant has the same rule: its rake axis is (0, 1, 0) (physical.py:59-66) and a mount
@@ -65,11 +70,11 @@ of fcs-sandbox2). The elevator is below the pivot, so a positive rake turns its 
 incidence increases.
 
 Order of the two joints. As in the old plant, the yaw joint is next to the body and the rake
-joint is carried by the yaw frame. The old plant turns a point p of the rudder or the elevator to
+joint is carried by the yaw joint. The old plant turns a point p of the rudder or the elevator to
 pivot + R_yaw R_rake (p - pivot), each axis given in the body at zero angles
 (`packages/fcs-sim/src/fcs_sim/articulation.py:34-45`, `ArticulationSpec`: "rake rotates first
 (innermost) then yaw applies outer"; definition.py:105-115). `FrameTree.motion` of the rake
-frame gives the same motion. At zero yaw the rake axis is (0, 1, 0); the yaw turns it.
+joint gives the same motion. At zero yaw the rake axis is (0, 1, 0); the yaw turns it.
 """
 
 from __future__ import annotations
@@ -393,10 +398,11 @@ def _check_bends(part: hs.Foil | hs.Strut) -> None:
 
 
 def minipoc() -> hs.Craft:
-    """Make the MiniPOC: a body, 21 parts, 8 controls, a rake frame and a yaw frame on each
-    side. The parts: the front foil, the two front struts, the two pods, the two rudders, the two
-    elevators, the servos (flaps, rakes, yaws), the two shafts, the two propellers and the two
-    height radars."""
+    """Make the MiniPOC: a body, 13 parts, 8 actuators and 8 controls, a yaw joint and a rake
+    joint on each side. The parts: the front foil (with the flaps `flap_port`, `flap_stbd`), the
+    two front struts, the two pods, the two rudders, the two elevators, the two propellers and
+    the two height radars. The actuators, in the order of the servos and the shafts before Task
+    5 of stage 2: flaps, rakes, yaws, propellers."""
     files = _read_files()
     sources = _sources(files)
     articulation = files.articulation
@@ -404,22 +410,12 @@ def minipoc() -> hs.Craft:
 
     body = hs.Body(MASS_KG, CG_M, gyradius_m=GYRATION_RADII_M)  # inertia MASS_KG * r * r
 
-    # Servos and shafts (physical.py:46-56).
+    # The travels of the flaps, the rakes and the yaws in degrees (physical.py:46-56).
     flap_deg = articulation["front"]["flap_deg"]  # physical.py:54
-    flap_limits = (float(flap_deg["min"]) * DEG, float(flap_deg["max"]) * DEG)
+    flap_limits_deg = (float(flap_deg["min"]), float(flap_deg["max"]))
     rake_deg = articulation["aft"]["rake_deg"]  # physical.py:55
-    rake_limits = (float(rake_deg["min"]) * DEG, float(rake_deg["max"]) * DEG)
-    yaw_limits = (-YAW_LIMIT_DEG * DEG, YAW_LIMIT_DEG * DEG)
-    tau = SERVO_TIME_CONSTANT_S
-    flap_port = hs.Servo("flap_port", time_constant_s=tau, limits_rad=flap_limits)
-    flap_stbd = hs.Servo("flap_stbd", time_constant_s=tau, limits_rad=flap_limits)
-    rake_port = hs.Servo("rake_port", time_constant_s=tau, limits_rad=rake_limits)
-    rake_stbd = hs.Servo("rake_stbd", time_constant_s=tau, limits_rad=rake_limits)
-    yaw_port = hs.Servo("yaw_port", time_constant_s=tau, limits_rad=yaw_limits)
-    yaw_stbd = hs.Servo("yaw_stbd", time_constant_s=tau, limits_rad=yaw_limits)
-    shaft_tau, shaft_limits = SHAFT_TIME_CONSTANT_S, SHAFT_LIMITS_REVPS
-    shaft_port = hs.Shaft("shaft_port", time_constant_s=shaft_tau, limits_revps=shaft_limits)
-    shaft_stbd = hs.Shaft("shaft_stbd", time_constant_s=shaft_tau, limits_revps=shaft_limits)
+    rake_limits_deg = (float(rake_deg["min"]), float(rake_deg["max"]))
+    yaw_limits_deg = (-YAW_LIMIT_DEG, YAW_LIMIT_DEG)
 
     # Front struts: top to foot, the foot moved up onto the mean surface of the front foil.
     foil_airfoil = sources.front_foil.section.base()
@@ -465,10 +461,11 @@ def minipoc() -> hs.Craft:
         "front_foil",
         sections=foil_sections,
         flaps=(
-            hs.Flap(flap_port.angle, hinge_x_over_c=hinge, eta_from=1.0 - flap_eta, eta_to=0.5),
-            hs.Flap(flap_stbd.angle, hinge_x_over_c=hinge, eta_from=0.5, eta_to=flap_eta),
+            hs.Flap("flap_port", hinge, limits_deg=flap_limits_deg, eta=(1.0 - flap_eta, 0.5)),
+            hs.Flap("flap_stbd", hinge, limits_deg=flap_limits_deg, eta=(0.5, flap_eta)),
         ),
     )
+    flap_port, flap_stbd = front_foil.flaps
 
     # Rake and yaw axes (physical.py:59-67): Gomboc bearing axes (z up) times diag(1, -1, -1);
     # the yaw axis is signed to point down.
@@ -497,33 +494,26 @@ def minipoc() -> hs.Craft:
     elevator_y = [2.0 * leg_y - y for y in reversed(outboard[1:])] + outboard
     elevator_stbd_sections = _sections(sources.elevator_stbd, elevator_y, elevator_airfoil)
 
-    frames = hs.FrameTree()
     aft_parts: dict[str, tuple[hs.Strut, hs.Foil]] = {}
-    for side, sign, rake, yaw in (("port", -1.0, rake_port, yaw_port),
-                                  ("stbd", 1.0, rake_stbd, yaw_stbd)):
+    yaws: dict[str, hs.Joint] = {}
+    rakes: dict[str, hs.Joint] = {}
+    for side, sign in (("port", -1.0), ("stbd", 1.0)):
         at = (pivot[0], sign * pivot[1], pivot[2])
         # The yaw joint is next to the body and carries the rake joint: the old plant turns a
         # point by the rake first and then by the yaw about the body yaw axis (`ArticulationSpec`
         # in fcs_sim/articulation.py:34-45, "rake rotates first (innermost) then yaw applies
-        # outer"; definition.py:105-115; core.py:414-422).
-        yaw_frame = frames.revolute(
-            f"aft_yaw_{side}", at_m=at, axis=_vec(yaw_axis), angle=yaw.angle
-        )
-        rake_frame = frames.revolute(
-            f"aft_rake_{side}",
-            parent=yaw_frame,
-            at_m=(0.0, 0.0, 0.0),
-            axis=_vec(rake_axis),
-            angle=rake.angle,
-        )
+        # outer"; definition.py:105-115; core.py:414-422). The two joints are at one place.
+        yaws[side] = hs.Joint(f"yaw_{side}", at, _vec(yaw_axis), limits_deg=yaw_limits_deg)
+        rakes[side] = hs.Joint(f"rake_{side}", at, _vec(rake_axis), limits_deg=rake_limits_deg,
+                               parent=yaws[side])
         if side == "stbd":
             rudder_sections, elevator_sections = rudder_stbd_sections, elevator_stbd_sections
         else:
             rudder_sections = tuple(_mirror(s) for s in rudder_stbd_sections)
             elevator_sections = tuple(_mirror(s) for s in reversed(elevator_stbd_sections))
         aft_parts[side] = (
-            hs.Strut(f"rudder_{side}", sections=rudder_sections, frame=rake_frame),
-            hs.Foil(f"elevator_{side}", sections=elevator_sections, frame=rake_frame),
+            hs.Strut(f"rudder_{side}", sections=rudder_sections, on=rakes[side]),
+            hs.Foil(f"elevator_{side}", sections=elevator_sections, on=rakes[side]),
         )
 
     # Pods (definition.py:194-201): the bulb runs forward from the propeller.
@@ -544,15 +534,15 @@ def minipoc() -> hs.Craft:
     open_water, _ = hs.OpenWater.fit(
         curves[:, 0], curves[:, 1], curves[:, 2] / 10.0, wake_fraction=WAKE_FRACTION
     )
-    for side, sign, shaft in (("port", -1.0, shaft_port), ("stbd", 1.0, shaft_stbd)):
+    for side, sign in (("port", -1.0), ("stbd", 1.0)):
         at = (prop_stbd_at[0], sign * prop_stbd_at[1], prop_stbd_at[2])
         pods[side] = hs.Pod(f"pod_{side}", nose_m=(at[0] + length, at[1], at[2]),
                             stations=pod_stations)
         props[side] = hs.Propeller(
             f"prop_{side}",
-            shaft_speed=shaft.speed,
-            diameter_m=PROPELLER_DIAMETER_M,
-            position_m=at,
+            at,
+            PROPELLER_DIAMETER_M,
+            limits_revps=SHAFT_LIMITS_REVPS,
             axis=PROPELLER_AXIS,
             open_water=open_water,
         )
@@ -570,14 +560,6 @@ def minipoc() -> hs.Craft:
         aft_parts["stbd"][0],  # rudder_stbd
         aft_parts["port"][1],  # elevator_port
         aft_parts["stbd"][1],  # elevator_stbd
-        flap_port,
-        flap_stbd,
-        rake_port,
-        rake_stbd,
-        yaw_port,
-        yaw_stbd,
-        shaft_port,
-        shaft_stbd,
         props["port"],
         props["stbd"],
         radar_port,
@@ -586,7 +568,20 @@ def minipoc() -> hs.Craft:
     for part in (front_foil, front_strut_port, front_strut_stbd, *aft_parts["port"],
                  *aft_parts["stbd"]):
         _check_bends(part)
-    return hs.Craft("minipoc", parts, body=body, frames=frames)
+    # The actuators in the order of the servos and the shafts before Task 5 (the commands, the
+    # trim unknowns and the columns of a Jacobian follow it).
+    tau, shaft_tau = SERVO_TIME_CONSTANT_S, SHAFT_TIME_CONSTANT_S
+    actuators = [
+        hs.FirstOrder("flap_port", flap_port, tau),
+        hs.FirstOrder("flap_stbd", flap_stbd, tau),
+        hs.FirstOrder("rake_port", rakes["port"], tau),
+        hs.FirstOrder("rake_stbd", rakes["stbd"], tau),
+        hs.FirstOrder("yaw_port", yaws["port"], tau),
+        hs.FirstOrder("yaw_stbd", yaws["stbd"], tau),
+        hs.FirstOrder("prop_port", props["port"], shaft_tau),
+        hs.FirstOrder("prop_stbd", props["stbd"], shaft_tau),
+    ]
+    return hs.Craft("minipoc", parts, body=body, actuators=actuators)
 
 
 def solve() -> hs.Solve:
@@ -656,7 +651,7 @@ def import_report(craft: hs.Craft) -> hs.ImportReport:
     rudder_top, rudder_foot = sources.rudder_stbd.range_m()
     _, tip_y = sources.front_foil.range_m()
     front_foil = craft.part("front_foil", hs.Foil)
-    flap_end_y = (front_foil.flaps[1].eta_to - 0.5) * 2.0 * tip_y
+    flap_end_y = (front_foil.flaps[1].eta[1] - 0.5) * 2.0 * tip_y
     elevator = craft.part("elevator_stbd", hs.Foil)
     root = elevator.sections[len(elevator.sections) // 2]
     butt_m = craft.part("rudder_stbd", hs.Strut).sections[-1].le_m[0] - (

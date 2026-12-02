@@ -38,7 +38,7 @@ from numpy.typing import NDArray
 from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
-from hydrosandbox.definition.parts import Propeller
+from hydrosandbox.definition.parts import Propeller, frame_of
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.wrench import Wrench
 
@@ -76,7 +76,7 @@ def carried_notes(frames: FrameTree, items: tuple[PropellerItem, ...]) -> tuple[
     (`Outputs.joint_load_of`), and the joint rate is not in its advance speed."""
     notes: list[str] = []
     for item in items:
-        frame: Frame | None = item.prop.frame
+        frame: Frame | None = frame_of(item.prop)
         signals: list[str] = []
         while frame is not None and frame != BODY:
             joint = frames.joint(frame)
@@ -85,7 +85,7 @@ def carried_notes(frames: FrameTree, items: tuple[PropellerItem, ...]) -> tuple[
             frame = frames.parent(frame)
         if signals:
             notes.append(
-                f"propeller {item.prop.name} is on the frame {item.prop.frame}, which the "
+                f"propeller {item.prop.name} is on the frame {frame_of(item.prop)}, which the "
                 f"joint of {', '.join(signals)} carries: the thrust is not in the joint load, "
                 "and the joint rate is not in the advance speed"
             )
@@ -115,10 +115,10 @@ def propeller_loads(
     """The loads of the propellers `items` (`propeller_items`), in their order, and the health
     lines.
 
-    `nu` (6,) is the body velocity, `angles` the joint angles, `speeds` the shaft speed in rev/s
-    for each shaft speed signal. A missing speed raises `KeyError`. `poses`: the motion of the
-    frames at `angles` (`advance.StepTable.poses`: `FrameTree.motion_arrays` at the same
-    angles, so the same values), or None to compute it with `frames`.
+    `nu` (6,) is the body velocity, `angles` the joint angles, `speeds` the speed in rev/s
+    of each propeller, by `propeller.speed`. A missing speed raises `KeyError`. `poses`: the
+    motion of the frames at `angles` (`advance.StepTable.poses`: `FrameTree.motion_arrays` at
+    the same angles, so the same values), or None to compute it with `frames`.
 
     Limits (module docstring): the joint rate of a frame that carries a propeller is not in
     the advance speed, and the thrust is not in the joint load (`carried_notes`). Each
@@ -131,7 +131,7 @@ def propeller_loads(
         prop = item.prop
         record = prop.open_water
         assert record is not None  # `propeller_items` keeps only the propellers with a record
-        n = float(speeds[prop.shaft_speed])
+        n = float(speeds[prop.speed])
         if n == 0.0:
             lines.append(
                 f"propeller {prop.name}: the shaft is stopped, so there is no force; "
@@ -147,10 +147,10 @@ def propeller_loads(
             loads.append(_stopped(prop.name, 0.0))
             continue
         hub, axis = item.hub_m, item.axis
-        if prop.frame != BODY:
+        frame = frame_of(prop)
+        if frame != BODY:
             rotation, position = (
-                frames.motion_arrays(prop.frame, angles) if poses is None
-                else poses[prop.frame]
+                frames.motion_arrays(frame, angles) if poses is None else poses[frame]
             )
             hub = rotation @ hub + position
             axis = rotation @ axis

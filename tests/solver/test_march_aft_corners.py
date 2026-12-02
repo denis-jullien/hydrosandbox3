@@ -59,7 +59,7 @@ def test_aft_corner_follows_the_velocity_of_the_node_from_its_joint():
     # Design 19.34: the water goes against the node with `onset_of_body - node_velocity`. The
     # rake joint of the reference boat turns by 0.002 rad in a step (0.4 rad/s at DT 5 ms).
     vessel, lay = small_reference_boat()
-    rake = vessel.part("rake", hs.Servo).angle
+    rake = vessel.thing("rake", hs.Joint).angle
     last, moved = lay.geometry({rake: 0.1}), lay.geometry({rake: 0.102})
     velocity = (moved.te_nodes - last.te_nodes) / DT
     nu = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])

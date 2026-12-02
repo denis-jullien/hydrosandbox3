@@ -95,7 +95,7 @@ def test_a_state_starts_at_the_shaft_speed_of_the_trim(
     propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     trim = propelled_solved.trim
-    motor = propelled.vessel.part("motor", hs.Shaft)
+    motor = propelled.vessel.part("prop", hs.Propeller)
     state = propelled.sim.state(trim)
     print(f"\nshaft speed of the trim {trim[motor.command]:.4f} rev/s")
     assert trim[motor.command] > 1.0
@@ -116,7 +116,7 @@ def test_the_first_step_has_the_thrust_of_the_trim(
     print(f"\nfirst step: thrust {load.thrust_n:.6f} N, trim {expected.thrust_n:.6f} N, J "
           f"{load.advance_ratio:.5f}, torque {load.torque_nm:.5f} N m, power {load.power_w:.3f} W")
     assert isinstance(load, PropellerLoad) and load.propeller == p.part("prop", hs.Propeller).name
-    assert out[p.part("motor", hs.Shaft).speed] == trim.speeds[p.part("motor", hs.Shaft).speed]
+    assert out[p.part("prop", hs.Propeller).speed] == trim.speeds[p.part("prop", hs.Propeller).speed]
     assert load.thrust_n == pytest.approx(expected.thrust_n, rel=1e-6)
     assert load.thrust_n > 0.0 and load.wrench_body[0] > 0.0
     for name in ("torque_nm", "power_w", "advance_ratio"):
@@ -195,15 +195,15 @@ def test_more_shaft_speed_makes_the_craft_faster(
     mode has a time constant of about 2 s: `a(surge, surge)` -0.495 1/s)."""
     trim = propelled_solved.trim
     sim, p = propelled.sim, propelled.vessel
-    shaft = SHAFT_FACTOR * trim[p.part("motor", hs.Shaft).command]
+    shaft = SHAFT_FACTOR * trim[p.part("prop", hs.Propeller).command]
     state = sim.state(trim, held=(F.pitch_rate, *LATERAL))
-    command = sim.command(trim).with_(p.part("motor", hs.Shaft).command, shaft)
+    command = sim.command(trim).with_(p.part("prop", hs.Propeller).command, shaft)
     out = sim.advance(state, command)
     for _ in range(799):
         out = sim.advance(state, command)
         assert out.stepped, out.health
-    pins = {p.part("flap_port", hs.Servo).command: 0.0, p.part("flap_stbd", hs.Servo).command: 0.0, p.part("yaw", hs.Servo).command: 0.0,
-            p.part("motor", hs.Shaft).command: shaft}
+    pins = {p.thing("flap_port", hs.Flap).command: 0.0, p.thing("flap_stbd", hs.Flap).command: 0.0, p.thing("yaw", hs.Joint).command: 0.0,
+            p.part("prop", hs.Propeller).command: shaft}
     faster = sim.trim_problem(motion=hs.STRAIGHT).solve(pins, {F.surge: trim[F.surge]})
     print(f"\nshaft {shaft:.4f} rev/s: surge after 4 s {out[F.surge]:.5f} m/s (speed "
           f"{out[F.speed]:.5f}), trim surge {trim[F.surge]:.5f} m/s; the trim with the shaft "
@@ -331,7 +331,7 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
                                    atol=1e-12)
         if recorded:
             for prop in props:
-                assert out[prop.shaft_speed] == speeds[prop.shaft_speed]
+                assert out[prop.speed] == speeds[prop.speed]
             loads, _ = propeller_loads(propeller_items(vessel), vessel.frames, nu, angles, speeds,
                                        _density(craft))
             by_hand = sum((load.wrench_body for load in loads), np.zeros(6))
@@ -376,7 +376,7 @@ def test_the_joint_load_has_the_viscous_part(
     sim, p = propelled.sim, propelled.vessel
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, sim.command(trim))
-    load = out.joint_load_of(p.part("rake", hs.Servo))
+    load = out.joint_load_of(p.thing("rake", hs.Joint))
     lattice = sum(_rake_moment(out.loads.of(part).wrench_body) for part in (p.part("elevator", hs.Foil), p.part("rudder", hs.Strut)))
     viscous = sum(_rake_moment(out.loads.of(part).viscous_wrench_body)
                   for part in (p.part("elevator", hs.Foil), p.part("rudder", hs.Strut)))
@@ -401,7 +401,7 @@ def test_the_joint_load_has_the_pods_of_the_joint() -> None:
         for part in (p.part("elevator", hs.Foil), p.part("rudder", hs.Strut))
     )
     pod = out.loads.of(p.part("pod", hs.Pod)).wrench_body
-    load = out.joint_load_of(p.part("rake", hs.Servo))
+    load = out.joint_load_of(p.thing("rake", hs.Joint))
     print(f"\nrake joint with a pod: flow {load.flow_nm:.6f} N m, lifting parts {lifting:.6f}, "
           f"pod {_rake_moment(pod):.6f} N m (pod drag {pod[0]:.4f} N)")
     assert pod[0] < 0.0 and abs(_rake_moment(pod)) > 1e-2
@@ -489,7 +489,7 @@ def test_the_two_engines_fly_the_same_with_the_terms() -> None:
     in heave, then 100 steps with the command of the own trim."""
     gpu = _fly(propelled_boat_craft())
     ref = _fly(propelled_boat_craft(engine="reference"))
-    motor = hs.reference_boat().part("motor", hs.Shaft)
+    motor = hs.reference_boat().part("prop", hs.Propeller)
     diff = np.abs(ref.march - gpu.march)
     print(f"\nshaft of the trims: GPU {gpu.trim[motor.command]:.5f}, reference "
           f"{ref.trim[motor.command]:.5f} rev/s; largest difference of each body velocity "

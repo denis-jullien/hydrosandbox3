@@ -173,8 +173,8 @@ def test_part_names_the_nearest_lifting_part_and_the_mesh_refuses_an_unknown_nam
         SOLVE.part(V, "front_foyl")
     assert caught.value.data["nearest"] == "front_foil"
     assert "test_solve.py" in str(caught.value)                  # the solve was made in this file
-    with pytest.raises(UnknownKeys, match="motor"):
-        SOLVE.part(V, "motor")                                   # not a lifting part
+    with pytest.raises(UnknownKeys, match="prop"):
+        SOLVE.part(V, "prop")                                    # not a lifting part
     stranger = SOLVE.with_part("front_foyl", chordwise=6)
     with pytest.raises(UnknownKeys, match="front_foyl; did you mean front_foil"):
         hs.mesh(V, stranger)

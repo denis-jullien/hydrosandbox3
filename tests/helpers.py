@@ -13,11 +13,29 @@ AF = hs.Airfoil.naca4("0012")
 SEC = (hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF))
 BODY_PART = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
                     inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
-SERVO = hs.Servo("flap", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
+FLAP_LIMITS_RAD = (-0.35, 0.35)
+FLAP_TAU_S = 0.05
 
-def small(foil=None, servo=SERVO, frames=None):
-    foil = foil or hs.Foil("foil", sections=SEC, flaps=(hs.Flap(servo.angle, hinge_x_over_c=0.75),))
-    return hs.Craft("small", [foil, servo], body=BODY_PART, frames=frames)
+
+def flap(name="flap", hinge=0.75, eta=(0.0, 1.0)):
+    """A flap with the travel of the test flap (+-0.35 rad)."""
+    return hs.Flap(name, hinge, limits_rad=FLAP_LIMITS_RAD, eta=eta)
+
+
+FLAP = flap()
+"""The flap of `small`: full span, hinge 0.75, travel +-0.35 rad."""
+
+
+def actuated(*things, tau=FLAP_TAU_S):
+    """A first-order actuator (time constant 0.05 s) for each thing, named as the thing."""
+    return [hs.FirstOrder(thing.name, thing, tau) for thing in things]
+
+
+def small(foil=None):
+    """The foil `foil` (None: a foil with the flap `FLAP`) on the body, with an actuator for each
+    flap."""
+    foil = foil or hs.Foil("foil", sections=SEC, flaps=(FLAP,))
+    return hs.Craft("small", [foil], body=BODY_PART, actuators=actuated(*foil.flaps))
 
 
 def read_vtp(path):
@@ -61,7 +79,7 @@ def read_vtp(path):
 
 # Added in the fix wave: a second fixture, a vessel as a user writes it (review recommendation).
 # A tapered, swept and twisted main foil (NACA 4412) with two flaps on part of the span, a raked
-# mast that stands on the root of the foil, a pod and a point mass on a fixed frame, and an aft
+# mast that stands on the root of the foil, a pod and a point mass on a turned mount, and an aft
 # elevator and rudder on a revolute pitch joint. One airfoil per part and no dihedral. Its gates
 # pass at dt 0.005 s, 6 m/s, 4 to 10 m/s.
 
@@ -73,14 +91,11 @@ def user_boat():
     naca0012 = hs.Airfoil.naca4("0012")
     body = hs.Body(mass_kg=85.0, cg_m=(-0.2, 0.0, -0.1),
                    inertia_cg_kgm2=((12.0, 0.0, 0.5), (0.0, 30.0, 0.0), (0.5, 0.0, 32.0)))
-    flap_port = hs.Servo("flap_port", time_constant_s=0.04, limits_rad=(-0.3, 0.3))
-    flap_stbd = hs.Servo("flap_stbd", time_constant_s=0.04, limits_rad=(-0.3, 0.3))
-    pitch = hs.Servo("pitch", time_constant_s=0.06, limits_rad=(-0.2, 0.2))
-
-    frames = hs.FrameTree()
-    fuselage = frames.fixed("fuselage", at_m=(0.0, 0.0, 0.6),
-                            rotation=((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
-    tail = frames.revolute("tail", at_m=(-0.9, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=pitch.angle)
+    flap_port = hs.Flap("flap_port", 0.7, limits_rad=(-0.3, 0.3), eta=(0.1, 0.4))
+    flap_stbd = hs.Flap("flap_stbd", 0.7, limits_rad=(-0.3, 0.3), eta=(0.6, 0.9))
+    fuselage = hs.Mount("fuselage", (0.0, 0.0, 0.6),
+                        ((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
+    pitch = hs.Joint("pitch", (-0.9, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
 
     main_foil = hs.Foil(
         "main_foil",
@@ -89,10 +104,7 @@ def user_boat():
             hs.Section((0.0, 0.0, 0.6), 0.16, naca4412, twist_rad=0.02),
             hs.Section((-0.10, 0.45, 0.6), 0.08, naca4412, twist_rad=-0.02),
         ),
-        flaps=(
-            hs.Flap(flap_port.angle, hinge_x_over_c=0.7, eta_from=0.1, eta_to=0.4),
-            hs.Flap(flap_stbd.angle, hinge_x_over_c=0.7, eta_from=0.6, eta_to=0.9),
-        ),
+        flaps=(flap_port, flap_stbd),
     )
     # The mast is raked 4 cm forward at the top. Its foot ends about 3 mm above the highest
     # point of the twisted camber line of the foil root under it (z = 0.5948 at x/c 0.3 to 0.4).
@@ -102,14 +114,17 @@ def user_boat():
         hs.Section((-0.9, -0.2, 0.6), 0.07, naca0012),
         hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012),
         hs.Section((-0.9, 0.2, 0.6), 0.07, naca0012),
-    ), frame=tail)
+    ), on=pitch)
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.9, 0.0, 0.0), 0.07, naca0012),
-                                          hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012)), frame=tail)
+                                          hs.Section((-0.9, 0.0, 0.6), 0.07, naca0012)), on=pitch)
     nacelle = hs.Pod("nacelle", nose_m=(0.12, 0.0, 0.62),
-                     stations=((0.0, 0.0), (0.04, 0.025), (0.25, 0.025), (0.32, 0.0)), frame=fuselage)
-    battery = hs.PointMass("battery", mass_kg=4.0, position_m=(0.0, 0.0, 0.62), frame=fuselage)
-    parts = [main_foil, mast, elevator, rudder, nacelle, battery, flap_port, flap_stbd, pitch]
-    return hs.Craft("user", parts, body=body, frames=frames)
+                     stations=((0.0, 0.0), (0.04, 0.025), (0.25, 0.025), (0.32, 0.0)), on=fuselage)
+    battery = hs.PointMass("battery", mass_kg=4.0, position_m=(0.0, 0.0, 0.62), on=fuselage)
+    parts = [main_foil, mast, elevator, rudder, nacelle, battery]
+    actuators = [hs.FirstOrder("flap_port", flap_port, 0.04),
+                 hs.FirstOrder("flap_stbd", flap_stbd, 0.04),
+                 hs.FirstOrder("pitch", pitch, 0.06)]
+    return hs.Craft("user", parts, body=body, actuators=actuators)
 
 
 # Stage 2a: a flat rectangular foil for the solver tests, made through the public path.

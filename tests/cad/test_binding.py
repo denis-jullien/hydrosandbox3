@@ -38,8 +38,10 @@ from hydrosandbox.cad import (
     section_of,
 )
 from hydrosandbox.cli import main
+from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, InvalidGeometry, UnknownKeys
+from hydrosandbox.handles import BODY
 from hydrosandbox.mesh.position import position_limit_m
 
 NEAR_TIP = 0.9 * V_HALF  # the stations near the tips of the V foils
@@ -71,7 +73,7 @@ def test_a_straight_foil_comes_back(step_files):
         bound = apply(binding(session, wing), session)
         part = lifting_part(bound, "wing")
         found = deviation(part, binding(session, wing), session)
-    assert isinstance(part, hs.Foil) and part.flaps == () and part.frame == hs.BODY
+    assert isinstance(part, hs.Foil) and part.flaps == () and frame_of(part) == BODY
     assert len(part.sections) == 5 and len(bound.cuts["wing"]) == 5
     for section, y in zip(part.sections, stations, strict=True):
         assert section.chord_m == pytest.approx(CHORD, abs=1e-6)

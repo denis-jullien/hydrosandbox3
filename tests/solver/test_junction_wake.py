@@ -200,11 +200,11 @@ def test_no_junction():
 
 
 def test_joint_angle_moves_the_wake_with_its_group():
-    # Reference boat: the rudder on the elevator (frame aft_yaw), the front strut on the front
+    # Reference boat: the rudder on the elevator (joint yaw), the front strut on the front
     # foil (body frame; the strut ends ahead, a patch). A joint angle moves each result with the
     # frame of its strip, and the weights stay.
     vessel, lay = small_reference_boat()
-    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("yaw", hs.Servo).angle: -0.03}
+    angles = {vessel.thing("rake", hs.Joint).angle: 0.05, vessel.thing("yaw", hs.Joint).angle: -0.03}
     still = junction_wake(lay, lay.geometry())
     moved = junction_wake(lay, lay.geometry(angles))
     assert len(lay.junction_line) == 2

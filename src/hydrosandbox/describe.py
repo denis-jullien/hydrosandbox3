@@ -23,7 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Servo, Shaft
+from hydrosandbox.definition.parts import Joint, Mount
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.mesh import lattices
@@ -37,8 +37,11 @@ class Description:
 
     `document()` gives a copy of the document. Its keys: `craft` (`name`, `id`,
     `declared_at`, `body`: the mass, the centre of gravity and the inertia of the body),
-    `parts`, `frames`, `controls`, `signals`, `plan` (one row per lifting part,
-    or None), `solve` (the mesh settings of the solve and its `mesh_id`, or None) and
+    `parts` (each with the name of its joint or mount `on`, or None), `frames` (the body, then
+    each joint and mount in the order of the frames, with its place and axis in the axes of the
+    craft), `controls` (each command of the command map: its unit, its limits, the things that
+    it drives, their travels, its actuator and time constant), `signals`, `plan` (one row per
+    lifting part, or None), `solve` (the mesh settings of the solve and its `mesh_id`, or None) and
     `import_report` (`kind`, `sources`, `notes`, `parts` and `not_named`, or None).
     """
 
@@ -60,9 +63,9 @@ class Description:
             "",
             f"parts ({len(doc['parts'])}):",
             *_table(
-                ("part", "type", "frame", "declared at"),
+                ("part", "type", "on", "declared at"),
                 [
-                    (p["name"], p["type"], p["frame"] or "-", p["declared_at"])
+                    (p["name"], p["type"], p["on"] or "-", p["declared_at"])
                     for p in doc["parts"]
                 ],
             ),
@@ -72,9 +75,10 @@ class Description:
             "",
             f"controls ({len(doc['controls'])}):",
             *_table(
-                ("control", "unit", "limits", "part"),
+                ("control", "unit", "limits", "drives", "actuator"),
                 [
-                    (c["name"], c["unit"], f"{c['limits'][0]:g} to {c['limits'][1]:g}", c["part"])
+                    (c["name"], c["unit"], f"{c['limits'][0]:g} to {c['limits'][1]:g}",
+                     ", ".join(c["drives"]), c["actuator"] or "- (at once)")
                     for c in doc["controls"]
                 ],
             ),
@@ -108,37 +112,29 @@ def describe(
     points outside the end section planes; no gate judges it). `not_named` lists the lifting
     parts of the craft that the report does not name: the gate does not see them.
     """
-    tree = craft.frames
-    frames: list[dict[str, Any]] = []
-    for frame in tree.frames():
-        joint = tree.joint(frame)
-        if joint is None:
-            frames.append({"frame": str(frame), "parent": None, "kind": "root", "text": str(frame)})
-            continue
-        frames.append(
-            {
-                "frame": str(frame),
-                "parent": str(joint.parent),
-                "kind": joint.kind,
-                "at_m": list(joint.at_m),
-                "rotation": [list(row) for row in joint.rotation],
-                "axis": None if joint.axis is None else list(joint.axis),
-                "angle": None if joint.angle is None else str(joint.angle),
-                "declared_at": joint.declared_at,
-                "text": joint.text(),
-            }
-        )
+    frames: list[dict[str, Any]] = [
+        {"frame": "body", "parent": None, "kind": "root", "text": "body"}
+    ]
+    for item in craft.mechanism:
+        frames.append(_frame_row(item))
+    laws = {actuator.command: actuator for actuator in craft.actuators}
     controls: list[dict[str, Any]] = []
-    for part in craft.parts:
-        if isinstance(part, Servo):
-            limits = part.limits_rad
-        elif isinstance(part, Shaft):
-            limits = part.limits_revps
-        else:
-            continue
-        control = part.command
+    for entry in craft.command_map():
+        actuator = laws.get(entry.command)
+        limits = (
+            actuator.limits if actuator is not None and actuator.limits is not None
+            else (max(low for low, _ in entry.travels), min(high for _, high in entry.travels))
+        )
         controls.append(
-            {"name": str(control), "unit": control.unit, "limits": list(limits), "part": part.name}
+            {
+                "name": str(entry.command),
+                "unit": entry.unit,
+                "limits": list(limits),
+                "drives": [thing.name for thing in entry.things],
+                "travels": [list(travel) for travel in entry.travels],
+                "actuator": None if actuator is None else actuator.name,
+                "time_constant_s": None if actuator is None else actuator.time_constant_s,
+            }
         )
     body = craft.body
     content: dict[str, Any] = {
@@ -157,7 +153,7 @@ def describe(
             {
                 "name": part.name,
                 "type": type(part).__name__,
-                "frame": _frame_of(part),
+                "on": None if part.on is None else part.on.name,
                 "declared_at": part.declared_at,
             }
             for part in craft.parts
@@ -172,9 +168,33 @@ def describe(
     return Description(content)
 
 
-def _frame_of(part: object) -> str | None:
-    frame = getattr(part, "frame", None)
-    return None if frame is None else str(frame)
+def _show(vector: Sequence[float]) -> str:
+    return "(" + ", ".join(f"{value:g}" for value in vector) + ")"
+
+
+def _frame_row(item: Joint | Mount) -> dict[str, Any]:
+    """The row of a joint or a mount: its place (and axis) in the axes of the craft at zero
+    joint angles, as the definition gives them."""
+    parent = "body" if item.parent is None else item.parent.name
+    at = _show(item.at_m)
+    if isinstance(item, Joint):
+        low, high = item.limits_rad
+        return {
+            "frame": item.name, "parent": parent, "kind": "joint", "at_m": list(item.at_m),
+            "rotation": None, "axis": list(item.axis), "limits_rad": [low, high],
+            "angle": str(item.angle), "declared_at": item.declared_at,
+            "text": f"{item.name}: joint at {at} m, axis {_show(item.axis)}, travel "
+                    f"{low:g} to {high:g} rad",
+        }
+    rotation = None if item.rotation is None else [list(row) for row in item.rotation]
+    turn = "" if item.rotation is None else (
+        ", rotation (" + ", ".join(_show(row) for row in item.rotation) + ")"
+    )
+    return {
+        "frame": item.name, "parent": parent, "kind": "mount", "at_m": list(item.at_m),
+        "rotation": rotation, "axis": None, "limits_rad": None, "angle": None,
+        "declared_at": item.declared_at, "text": f"{item.name}: mount at {at} m{turn}",
+    }
 
 
 def _plan_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
@@ -258,8 +278,8 @@ def _table(head: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
 
 
 def _tree(frames: list[dict[str, Any]]) -> list[str]:
-    """The frame tree as `str(FrameTree)` gives it, two spaces deeper: each frame below its
-    parent, two spaces deeper than the parent."""
+    """The frames as a tree: each frame below its parent, two spaces deeper than the
+    parent."""
     lines: list[str] = []
 
     def children(parent: str | None, depth: int) -> None:

@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.definition.parts import Foil, LiftingPart, frame_of
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, hard_points, rings_and_collocation
 
 JUNCTION_FRACTION = 0.05
@@ -207,7 +207,7 @@ def snap_junction_ends(
             other = others[int(np.argmax(np.bincount(source[hit], minlength=len(others))))]
             snapped_ends.append((part.name, end, other.name))
             welded: int | None = None
-            if other.frame != part.frame:
+            if frame_of(other) != frame_of(part):
                 notes.append(f"{label}: {other.name} is on another frame, no wake rule")
             else:
                 hard = _at_hard_points(other, lattices[other.name].eta, stations[other.name])

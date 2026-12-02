@@ -3,39 +3,41 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, UnitMismatch
+from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees
 
 AF = hs.Airfoil.naca4("0012")
 S0 = hs.Section((0.0, -0.4, 0.45), 0.10, AF)
 S1 = hs.Section((0.0, 0.4, 0.45), 0.10, AF)
 
 def test_handles_come_from_parts():
-    servo = hs.Servo("flap_port", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
-    assert str(servo.angle) == "flap_port.angle" and servo.angle.unit == "rad"
-    assert str(servo.command) == "flap_port_cmd" and servo.command.unit == "rad"
-    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
-    assert str(motor.speed) == "motor.speed" and motor.speed.unit == "rev/s"
+    flap = hs.Flap("flap_port", 0.75, limits_rad=(-0.35, 0.35))
+    assert str(flap.angle) == "flap_port.angle" and flap.angle.unit == "rad"
+    assert str(flap.command) == "flap_port_cmd" and flap.command.unit == "rad"
+    prop = hs.Propeller("prop", (0.0, 0.0, 0.0), 0.1, limits_revps=(0.0, 100.0))
+    assert str(prop.speed) == "prop.speed" and prop.speed.unit == "rev/s"
 
 def test_declared_at_names_this_file():
-    assert hs.Servo("a", time_constant_s=0.05, limits_rad=(-0.1, 0.1)).declared_at.split(":")[0].endswith("test_parts.py")
+    for made in (hs.Flap("a", 0.75, limits_rad=(-0.1, 0.1)),
+                 hs.Joint("j", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.1, 0.1)),
+                 hs.Mount("m", (0.0, 0.0, 0.0)),
+                 hs.FirstOrder("a", hs.Flap("a", 0.75, limits_rad=(-0.1, 0.1)), 0.05)):
+        assert made.declared_at.split(":")[0].endswith("test_parts.py")
 
 def test_degree_value_in_a_radian_field_is_refused():
     with pytest.raises(LooksLikeDegrees, match="twist_rad=5 looks like degrees"):
         hs.Section((0.0, 0.0, 0.0), 0.1, AF, twist_rad=5)
     with pytest.raises(LooksLikeDegrees, match="limits_rad"):
-        hs.Servo("a", time_constant_s=0.05, limits_rad=(-20, 20))
-
-def test_wiring_checks_the_unit():
-    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
-    with pytest.raises(UnitMismatch, match="motor.speed in rev/s, and expects rad"):
-        hs.Flap(motor.speed, hinge_x_over_c=0.75)
+        hs.Flap("a", 0.75, limits_rad=(-20, 20))
 
 @pytest.mark.parametrize("build", [
     lambda: hs.Foil("f", sections=(S0,)),
     lambda: hs.Section((0, 0, 0), -0.1, AF),
-    lambda: hs.Flap(hs.Servo("s", time_constant_s=0.05, limits_rad=(-0.1, 0.1)).angle, hinge_x_over_c=1.2),
-    lambda: hs.Servo("s", time_constant_s=0.0, limits_rad=(-0.1, 0.1)),
-    lambda: hs.Servo("s", time_constant_s=0.05, limits_rad=(0.1, -0.1)),
+    lambda: hs.Flap("s", 1.2, limits_rad=(-0.1, 0.1)),
+    lambda: hs.FirstOrder("s", hs.Flap("s", 0.75, limits_rad=(-0.1, 0.1)), 0.0),
+    lambda: hs.Flap("s", 0.75, limits_rad=(0.1, -0.1)),
+    lambda: hs.Propeller("p", (0.0, 0.0, 0.0), 0.1, limits_revps=(10.0, 0.0)),
+    lambda: hs.FirstOrder("s", [], 0.05),
+    lambda: hs.FirstOrder("s", hs.Flap("s", 0.75, limits_rad=(-0.1, 0.1)), 0.05, limits=(0.1, -0.1)),
     lambda: hs.Body(mass_kg=-1.0, cg_m=(0, 0, 0), inertia_cg_kgm2=((1, 0, 0), (0, 1, 0), (0, 0, 1))),
     lambda: hs.Body(mass_kg=70.0, cg_m=(0, 0, 0), inertia_cg_kgm2=((1, 2, 0), (0, 1, 0), (0, 0, 1))),
     lambda: hs.Foil("a.b", sections=(S0, S1)),
@@ -74,19 +76,17 @@ def test_integers_and_numpy_reals_are_numbers():
 # Added in the fix wave: the flap rule of one foil is a rule of `Foil` (review issue 9).
 
 def test_a_foil_refuses_flaps_with_two_hinges_or_an_overlap_by_itself():
-    servo = hs.Servo("s", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
-    a = hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.6)
+    a = hs.Flap("a", 0.75, limits_rad=(-0.3, 0.3), eta=(0.0, 0.6))
     with pytest.raises(InvalidDefinition, match=r"foil 'f': the flaps have hinge_x_over_c 0.75, 0.7.*test_parts.py"):
-        hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap(servo.angle, hinge_x_over_c=0.7, eta_from=0.6)))
+        hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap("b", 0.7, limits_rad=(-0.3, 0.3), eta=(0.6, 1.0))))
     with pytest.raises(InvalidDefinition, match=r"foil 'f': the flaps at eta \(0, 0.6\) and \(0.5, 1\) overlap"):
-        hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.5)))
+        hs.Foil("f", sections=(S0, S1), flaps=(a, hs.Flap("b", 0.75, limits_rad=(-0.3, 0.3), eta=(0.5, 1.0))))
 
 
 # Added in the fix wave: equality by value (deferred line 19).
 
 def test_a_foil_from_lists_equals_and_hashes_as_a_foil_from_tuples():
-    servo = hs.Servo("s", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
-    flap = hs.Flap(servo.angle, hinge_x_over_c=0.75)
+    flap = hs.Flap("s", 0.75, limits_rad=(-0.3, 0.3))
     lists = hs.Foil("f", sections=[hs.Section([0.0, -0.4, 0.45], 0.10, AF), hs.Section([0.0, 0.4, 0.45], 0.10, AF)],  # type: ignore[arg-type]
                     flaps=[flap])  # type: ignore[arg-type]
     tuples = hs.Foil("f", sections=(S0, S1), flaps=(flap,), declared_at="elsewhere.py:1")
@@ -97,8 +97,7 @@ def test_open_water_has_floats_and_a_zero_wake_fraction_by_default():
     record = hs.OpenWater(kt=(1, 2, 3, 4), kq=(4, 3, 2, 1), j_range=(0.2, 1.6))
     assert record.kt == (1.0, 2.0, 3.0, 4.0) and record.j_range == (0.2, 1.6)
     assert record.wake_fraction == 0.0
-    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
-    assert hs.Propeller("p", motor.speed, 0.1, (0, 0, 0)).open_water is None
+    assert hs.Propeller("p", (0, 0, 0), 0.1, limits_revps=(0.0, 100.0)).open_water is None
 
 
 def test_the_fit_of_the_minipoc_curve():

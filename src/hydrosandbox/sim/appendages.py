@@ -33,7 +33,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
-from hydrosandbox.definition.parts import Pod, Strut
+from hydrosandbox.definition.parts import Pod, Strut, frame_of
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
@@ -182,7 +182,7 @@ def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
                 part=part,
                 part_index=lay.part_names.index(part.name),
                 point_m=point,
-                frame=part.frame,
+                frame=frame_of(part),
                 thickness_m=ratio * station.chord_m,
                 t_over_c=ratio,
                 coefficient=coefficient,
@@ -201,7 +201,7 @@ def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
             PodItem(
                 pod=pod,
                 point_m=mesh.lofts[pod.name].centroid_m(),
-                frame=pod.frame,
+                frame=frame_of(pod),
                 wetted_m2=_wetted_m2(stations),
                 length_m=length,
                 diameter_m=diameter,

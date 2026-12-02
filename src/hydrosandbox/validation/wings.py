@@ -19,9 +19,9 @@ The solve of a wing:
 - `speed_range_ms = U * (1 -+ 1e-6)`, the smallest range around `U` that `Solve` accepts
   (it refuses a range with equal ends).
 
-The body and the servo are declarations that a craft needs. The flow solver of stage 2a does
-not use the mass, the inertia or the time constant; the case checks a flap angle against
-`limits_rad`.
+The body is a declaration that a craft needs. A wing with a flap has the flap `flap` and its
+first-order actuator. The flow solver of stage 2a does not use the mass, the inertia or the
+time constant; the case checks a flap angle against the travel of the flap (`limits_rad`).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import numpy as np
 
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Body, Flap, Foil, Section, Servo
+from hydrosandbox.definition.parts import Body, FirstOrder, Flap, Foil, Section
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import KINK_RAD
 from hydrosandbox.mesh.solve import TIP_INSET, PartMesh, Solve
@@ -54,14 +54,15 @@ _ELLIPTIC_END = 0.995
 """The ends of the elliptic wing, as a fraction of the half span (the chord is zero at the
 tip; design 19.12 keeps this end)."""
 
-_SERVO_LIMITS_RAD = (-0.35, 0.35)
-_SERVO_TIME_CONSTANT_S = 0.05
-"""The servo of the flap (the values of `tests/helpers.py`): the craft needs a servo; the solver
-of stage 2a does not use its time constant, and a case checks a flap angle against the limits."""
+_FLAP_LIMITS_RAD = (-0.35, 0.35)
+_FLAP_TIME_CONSTANT_S = 0.05
+"""The travel of the flap `flap` and the time constant of its actuator (the values of
+`tests/helpers.py`): the solver of stage 2a does not use the time constant, and a case checks a
+flap angle against the travel."""
 
 WING = "wing"
-"""The name of the wing part. The parts of a test wing are the wing and the servo `flap`; the
-servo turns a flap of the wing only when the wing function has a `flap_chord_ratio`."""
+"""The name of the wing part. A test wing is one part; with a `flap_chord_ratio` the wing has
+the flap `flap` with a first-order actuator. A wing with no flap has no command (ruling T19)."""
 
 
 def rectangular(
@@ -91,7 +92,7 @@ def rectangular(
     odd `spanwise` no ring edge is at y = 0. The section is the parabolic camber
     line `z_c / c = 4 f (x/c) (1 - x/c)`, `f = camber_ratio`, toward the upper side (-z), in a
     1 % thick shape. `flap_chord_ratio` adds a flap on the full span with its hinge at
-    `x/c = 1 - flap_chord_ratio`, turned by the angle of the servo `flap`.
+    `x/c = 1 - flap_chord_ratio`, turned by the angle of the flap `flap`.
     """
     if 2.0 * abs(sweep_rad) > KINK_RAD and spanwise % 2:
         raise InvalidDefinition(
@@ -164,17 +165,17 @@ def _craft(
     hinges: tuple[float, ...],
 ) -> Craft:
     """The craft of a wing with a section at each `y`."""
-    servo = Servo("flap", time_constant_s=_SERVO_TIME_CONSTANT_S, limits_rad=_SERVO_LIMITS_RAD)
     sections = tuple(
         Section((float(x + 0.25 * c), float(yy), 0.0), float(c), airfoil)
         for x, yy, c in zip(quarter_x, y, chords, strict=True)
     )
-    flaps = tuple(Flap(servo.angle, hinge_x_over_c=hinge) for hinge in hinges)
+    flaps = tuple(Flap("flap", hinge, limits_rad=_FLAP_LIMITS_RAD) for hinge in hinges)
     wing = Foil(WING, sections=sections, flaps=flaps)
+    actuators = [FirstOrder("flap", flap, _FLAP_TIME_CONSTANT_S) for flap in flaps]
     # The craft needs a rigid body; the solver of stage 2a does not use its mass or inertia.
     body = Body(mass_kg=1.0, cg_m=(0.0, 0.0, 0.0),
                 inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
-    return Craft(name, [wing, servo], body=body)
+    return Craft(name, [wing], body=body, actuators=actuators)
 
 
 def _solve(

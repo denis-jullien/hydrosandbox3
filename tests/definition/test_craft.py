@@ -4,36 +4,32 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from helpers import BODY_PART, SEC, SERVO, small
+from helpers import BODY_PART, FLAP, SEC, flap, small
 
 import hydrosandbox as hs
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
+from hydrosandbox.handles import Frame
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_craft_lists_its_handles_and_resolves_text():
     v = small()
-    assert v.part_names() == ("foil", "flap")
-    assert v.controls() == (SERVO.command,) and SERVO.angle in v.signals()
-    assert v.resolve("flap_cmd") == SERVO.command and v.resolve("flap.angle") == SERVO.angle
+    assert v.part_names() == ("foil",)
+    assert v.controls() == (FLAP.command,) and FLAP.angle in v.signals()
+    assert v.resolve("flap_cmd") == FLAP.command and v.resolve("flap.angle") == FLAP.angle
     assert v.resolve("height") == hs.flight.height
     with pytest.raises(UnknownKeys, match=r"flap_cdm; did you mean flap_cmd\?"):
         v.resolve("flap_cdm")
-    assert v.frames.frozen
 
-def test_all_wiring_faults_come_in_one_error():
-    other = hs.Servo("ghost", time_constant_s=0.05, limits_rad=(-0.1, 0.1))
-    foil = hs.Foil("foil", sections=SEC, flaps=(hs.Flap(other.angle, hinge_x_over_c=0.75),),
-                   frame=hs.Frame("nowhere"))
-    with pytest.raises(UnknownKeys) as caught:
-        small(foil=foil)
-    text = str(caught.value)
-    assert "ghost.angle" in text and "nowhere" in text and "test_craft.py" in text   # the foil was declared here
-    assert len(caught.value.data["unknown"]) == 2      # type: ignore[arg-type]
+
+def test_a_part_is_on_a_joint_a_mount_or_the_body_only():
+    with pytest.raises(InvalidDefinition, match="on is Frame, give hs.Joint, hs.Mount or None") as caught:
+        hs.Foil("foil", sections=SEC, on=Frame("nowhere"))  # type: ignore[arg-type]
+    assert "test_craft.py" in str(caught.value)   # the foil was declared here
 
 def test_duplicate_names_and_a_missing_body():
-    twin = hs.Servo("foil", time_constant_s=0.05, limits_rad=(-0.1, 0.1))
+    twin = hs.PointMass("foil", 1.0, (0.0, 0.0, 0.0))
     with pytest.raises(DuplicateName, match="2 parts claim the part name 'foil'"):
         hs.Craft("v", [hs.Foil("foil", sections=SEC), twin], body=BODY_PART)
     with pytest.raises(TypeError, match="body"):
@@ -44,34 +40,34 @@ def test_duplicate_names_and_a_missing_body():
         hs.Craft("v", {"foil": hs.Foil("foil", sections=SEC)}, body=BODY_PART)  # type: ignore[arg-type]
 
 def test_overlapping_flaps_are_refused():
-    a = hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.6)
-    b = hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.5, eta_to=1.0)
+    a = flap("a", eta=(0.0, 0.6))
+    b = flap("b", eta=(0.5, 1.0))
     with pytest.raises(InvalidDefinition, match="overlap"):
         small(foil=hs.Foil("foil", sections=SEC, flaps=(a, b)))
 
 
 # Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
 
-MOTOR = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 50.0))
-
-
-def driven(prop=None, frames=None, strut_frame=hs.BODY):
-    prop = prop or hs.Propeller("prop", MOTOR.speed, diameter_m=0.2, position_m=(-0.5, 0.0, 0.6))
-    strut = hs.Strut("strut", sections=SEC, frame=strut_frame)
-    return hs.Craft("driven", [SERVO, MOTOR, prop, strut], body=BODY_PART, frames=frames)
+def driven(prop=None, strut_on=None):
+    """A strut and a propeller with the actuator `motor` (time constant 0.1 s)."""
+    prop = prop or hs.Propeller("prop", (-0.5, 0.0, 0.6), 0.2, limits_revps=(0.0, 50.0))
+    strut = hs.Strut("strut", sections=SEC, on=strut_on)
+    return hs.Craft("driven", [prop, strut], body=BODY_PART,
+                    actuators=[hs.FirstOrder("motor", prop, 0.1)])
 
 
 def test_craft_reads_its_parts():
     v = driven()
-    assert v.name == "driven" and v.part("prop").name == "prop"
-    assert v.controls() == (SERVO.command, MOTOR.command)
-    assert v.signals() == (SERVO.angle, SERVO.rate, MOTOR.speed)
+    prop = v.part("prop", hs.Propeller)
+    assert v.name == "driven" and prop.name == "prop"
+    assert v.controls() == (prop.command,) and str(prop.command) == "prop_cmd"
+    assert v.signals() == (prop.speed,) and v.things() == (prop,)
     assert v.body is BODY_PART and v.lifting_parts() == (v.part("strut"),)
-    assert v.part("motor") is MOTOR
-    assert v.resolve("motor.speed") == MOTOR.speed and v.resolve("motor_cmd") == MOTOR.command
-    with pytest.raises(UnknownKeys, match=r"motr; did you mean motor\?") as caught:
-        v.part("motr")
-    assert caught.value.data["unknown"] == ["motr"]
+    assert v.actuators[0].name == "motor" and v.actuators[0].drives == (prop,)
+    assert v.resolve("prop.speed") == prop.speed and v.resolve("prop_cmd") == prop.command
+    with pytest.raises(UnknownKeys, match=r"prp; did you mean prop\?") as caught:
+        v.part("prp")
+    assert caught.value.data["unknown"] == ["prp"]
     assert small().lifting_parts() == (small().part("foil"),)
 
 
@@ -87,66 +83,50 @@ def test_resolve_gives_the_nearest_name_over_controls_signals_and_flight():
     assert "did you mean" not in str(caught.value) and caught.value.data["nearest"] is None
 
 
-def test_wiring_faults_of_a_propeller_a_joint_and_a_frame_in_one_error():
-    ghost = hs.Servo("rudder_rake", time_constant_s=0.05, limits_rad=(-0.1, 0.1))
-    tree = hs.FrameTree()
-    tree.revolute("aft", at_m=(-0.8, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=ghost.angle)
-    joint_site = tree.declared_at(hs.Frame("aft"))
-    prop = hs.Propeller("prop", hs.Shaft("motr", time_constant_s=0.1,
-                                         limits_revps=(0.0, 50.0)).speed,
-                        diameter_m=0.2, position_m=(-0.5, 0.0, 0.6))
-    with pytest.raises(UnknownKeys) as caught:
-        driven(prop=prop, frames=tree, strut_frame=hs.Frame("aftt"))
-    error = caught.value
-    assert f"motr.speed; did you mean motor.speed? (declared at {prop.declared_at})" in error.message
-    assert "aftt; did you mean aft? (declared at " in error.message
-    assert f"rudder_rake.angle (declared at {joint_site})" in error.message
-    assert error.data["unknown"] == ["motr.speed", "aftt", "rudder_rake.angle"]
-    assert error.data["nearest"] == ["motor.speed", "aft", None]
-    assert error.data["sites"] == [prop.declared_at, error.data["sites"][1], joint_site]  # type: ignore[index]
-    assert "test_craft.py" in error.data["sites"][1]  # type: ignore[index]
-    assert not tree.frozen        # a refused craft does not freeze the tree
-
-
-def test_a_given_frame_tree_is_kept_and_frozen():
-    tree = hs.FrameTree()
-    tree.revolute("aft", at_m=(-0.8, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=SERVO.angle)
-    v = driven(frames=tree, strut_frame=hs.Frame("aft"))
-    assert v.frames is tree and tree.frozen
-    with pytest.raises(InvalidDefinition, match="frozen"):
-        tree.fixed("late", at_m=(0.0, 0.0, 0.0))
+def test_a_thing_by_its_name_and_its_kind():
+    v = hs.reference_boat()
+    assert isinstance(v.thing("rake", hs.Joint), hs.Joint) and v.thing("rake", hs.Joint) is v.things()[2]
+    assert v.thing("flap_port", hs.Flap) is v.part("front_foil", hs.Foil).flaps[0]
+    assert v.thing("prop", hs.Propeller) is v.part("prop")
+    with pytest.raises(InvalidDefinition, match="thing 'rake' is a Joint, not a Flap"):
+        v.thing("rake", hs.Flap)
+    with pytest.raises(UnknownKeys, match=r"has no thing rak; did you mean rake\?"):
+        v.thing("rak")
 
 
 def test_flaps_of_one_foil_share_one_hinge_and_may_touch():
-    a = hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5)
-    b = hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.5, eta_to=1.0)
+    a = flap("a", eta=(0.0, 0.5))
+    b = flap("b", eta=(0.5, 1.0))
     craft = small(foil=hs.Foil("foil", sections=SEC, flaps=(b, a)))
     assert craft.part("foil", hs.Foil).flaps == (b, a)
-    c = hs.Flap(SERVO.angle, hinge_x_over_c=0.7, eta_from=0.5, eta_to=1.0)
+    c = flap("c", hinge=0.7, eta=(0.5, 1.0))
     with pytest.raises(InvalidDefinition, match="one hinge_x_over_c") as caught:
         small(foil=hs.Foil("foil", sections=SEC, flaps=(a, c)))
     assert caught.value.data["hinges"] == [0.75, 0.7]
-    d = hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=0.2, eta_to=0.3)
+    d = flap("d", eta=(0.2, 0.3))
     with pytest.raises(InvalidDefinition, match="overlap") as caught:
         small(foil=hs.Foil("foil", sections=SEC, flaps=(b, a, d)))
     assert "test_craft.py" in caught.value.message
 
 
-def test_craft_refuses_a_bad_name_a_bad_part_a_bad_tree_and_a_body_in_the_parts():
+def test_craft_refuses_a_bad_name_a_bad_part_bad_actuators_and_a_body_in_the_parts():
+    foil = hs.Foil("foil", sections=SEC)
     with pytest.raises(InvalidDefinition, match="must not be empty"):
-        hs.Craft("", [hs.Foil("foil", sections=SEC), SERVO], body=BODY_PART)
+        hs.Craft("", [foil], body=BODY_PART)
     with pytest.raises(InvalidDefinition, match=r"parts\[0\] is Section, give a part"):
         hs.Craft("v", [SEC[0]], body=BODY_PART)  # type: ignore[list-item]
-    with pytest.raises(InvalidDefinition, match="frames is dict, give FrameTree"):
-        small(frames={})
+    with pytest.raises(InvalidDefinition, match="actuators is dict, give a list or a tuple"):
+        hs.Craft("v", [foil], body=BODY_PART, actuators={})  # type: ignore[arg-type]
+    with pytest.raises(InvalidDefinition, match=r"actuators\[0\] is Foil, give hs.FirstOrder"):
+        hs.Craft("v", [foil], body=BODY_PART, actuators=[foil])  # type: ignore[list-item]
     other = hs.Body(mass_kg=1.0, cg_m=(0.0, 0.0, 0.0),
                     inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     with pytest.raises(InvalidDefinition, match=r"parts\[1\] is the body; the body is not a part"):
-        hs.Craft("v", [SERVO, other], body=BODY_PART)  # type: ignore[list-item]
+        hs.Craft("v", [foil, other], body=BODY_PART)  # type: ignore[list-item]
 
 
 def test_duplicate_names_error_carries_the_places_and_sites():
-    twin = hs.Servo("foil", time_constant_s=0.05, limits_rad=(-0.1, 0.1))
+    twin = hs.PointMass("foil", 1.0, (0.0, 0.0, 0.0))
     foil = hs.Foil("foil", sections=SEC)
     with pytest.raises(DuplicateName) as caught:
         hs.Craft("v", [foil, twin], body=BODY_PART)
@@ -161,7 +141,7 @@ def test_a_part_by_its_name_and_its_kind():
     v = hs.reference_boat()
     foil = v.part("front_foil", hs.Foil)
     assert isinstance(foil, hs.Foil) and foil is v.part("front_foil") and foil is v.parts[0]
-    assert v.part("motor", hs.Shaft) is v.part("motor")
+    assert v.part("prop", hs.Propeller) is v.parts[4]
     with pytest.raises(InvalidDefinition, match="part 'rudder' is a Strut, not a Foil") as caught:
         v.part("rudder", hs.Foil)
     assert caught.value.data["kind"] == "Strut" and caught.value.data["expected"] == "Foil"
@@ -181,15 +161,18 @@ def test_a_name_that_is_not_a_part_lists_the_nearest_names():
 
 def test_the_parts_keep_the_order_of_the_list():
     v = hs.reference_boat()
-    assert v.part_names() == ("front_foil", "front_strut", "elevator", "rudder", "flap_port",
-                              "flap_stbd", "rake", "yaw", "motor", "prop")
+    assert v.part_names() == ("front_foil", "front_strut", "elevator", "rudder", "prop")
     assert isinstance(v.parts, tuple)
     assert [str(c) for c in v.controls()] == ["flap_port_cmd", "flap_stbd_cmd", "rake_cmd",
-                                              "yaw_cmd", "motor_cmd"]
-    again = hs.Craft("again", tuple(reversed(v.parts)), body=v.body, frames=v.frames)
+                                              "yaw_cmd", "prop_cmd"]
+    # The commands follow the list of the actuators, not the parts (ruling T9).
+    again = hs.Craft("again", tuple(reversed(v.parts)), body=v.body, actuators=v.actuators)
     assert again.part_names() == tuple(reversed(v.part_names()))
-    assert [str(c) for c in again.controls()] == ["motor_cmd", "yaw_cmd", "rake_cmd",
-                                                  "flap_stbd_cmd", "flap_port_cmd"]
+    assert again.controls() == v.controls()
+    # With no actuator, the commands follow the walk of the parts.
+    free = hs.Craft("free", tuple(reversed(v.parts)), body=v.body)
+    assert [str(c) for c in free.controls()] == ["prop_cmd", "rake_cmd", "yaw_cmd",
+                                                 "flap_port_cmd", "flap_stbd_cmd"]
 
 
 def test_no_part_has_the_name_of_the_body():
@@ -234,20 +217,19 @@ def test_a_body_takes_exactly_one_form_of_the_inertia():
 
 def test_body_axes_give_the_craft_back_with_no_copy_of_a_part():
     v = hs.reference_boat()
-    again = hs.Craft("again", v.parts, body=v.body, axes=hs.Axes.BODY, frames=v.frames)
+    again = hs.Craft("again", v.parts, body=v.body, axes=hs.Axes.BODY, actuators=v.actuators)
     assert again.axes == hs.Axes.BODY == ("+x", "+y", "+z")
     assert all(a is b for a, b in zip(again.parts, v.parts, strict=True))
     assert again.body is v.body
-    assert again.id == hs.Craft("again", list(v.parts), body=v.body, frames=v.frames).id
+    assert again.id == hs.Craft("again", list(v.parts), body=v.body, actuators=v.actuators).id
 
 
-def test_other_axes_and_actuators_wait_for_a_later_task():
+def test_other_axes_wait_for_a_later_task():
+    foil = hs.Foil("foil", sections=SEC)
     with pytest.raises(InvalidDefinition, match="body axes only.*later task"):
-        hs.Craft("v", [SERVO], body=BODY_PART, axes=hs.Axes("-x", "+y", "-z"))
+        hs.Craft("v", [foil], body=BODY_PART, axes=hs.Axes("-x", "+y", "-z"))
     with pytest.raises(InvalidDefinition, match="axes is tuple, give hs.Axes"):
-        hs.Craft("v", [SERVO], body=BODY_PART, axes=("+x", "+y", "+z"))  # type: ignore[arg-type]
-    with pytest.raises(InvalidDefinition, match="give no actuator"):
-        hs.Craft("v", [SERVO], body=BODY_PART, actuators=[SERVO])
+        hs.Craft("v", [foil], body=BODY_PART, axes=("+x", "+y", "+z"))  # type: ignore[arg-type]
 
 
 def test_axes_are_three_signed_words_of_a_rotation():
@@ -271,7 +253,8 @@ def test_the_craft_document_has_the_parts_in_order_and_the_body_apart():
     v = hs.reference_boat()
     doc = hs.to_document(v)
     assert doc["type"] == "Craft" and doc["axes"] == ["+x", "+y", "+z"]
-    assert doc["body"]["type"] == "Body" and "fields" not in doc
+    assert doc["body"]["type"] == "Body" and "fields" not in doc and "frames" not in doc
+    assert [a["name"] for a in doc["actuators"]] == ["flap_port", "flap_stbd", "rake", "yaw", "prop"]
     assert [part["name"] for part in doc["parts"]] == list(v.part_names())
     back = hs.from_document(doc)
     assert isinstance(back, hs.Craft) and back.id == v.id and hs.compare(v, back) == []

@@ -9,23 +9,25 @@ from hydrosandbox.case.result import Result
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.frames import FrameTree, Joint, Pose
+from hydrosandbox.definition.frames import Pose
 from hydrosandbox.definition.parts import (
     Body,
+    FirstOrder,
     Flap,
     Foil,
     HeightRadar,
+    Joint,
     LiftingPart,
     Mat3,
+    Mount,
     OpenWater,
     Part,
     Pod,
     PointMass,
     Propeller,
     Section,
-    Servo,
-    Shaft,
     Strut,
+    Thing,
     Vec3,
 )
 from hydrosandbox.definition.reference import reference_boat
@@ -54,7 +56,7 @@ from hydrosandbox.errors import (
     UnknownKeys,
 )
 from hydrosandbox.flight import FlightQuantities, flight
-from hydrosandbox.handles import BODY, Control, Frame, Handle, Quantity, Signal
+from hydrosandbox.handles import Control, Handle, Quantity, Signal
 from hydrosandbox.mesh.gates import GateReport, GateResult
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.junctions import Junction
@@ -73,7 +75,6 @@ from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
 from hydrosandbox.wrench import Wrench
 
 __all__ = [
-    "BODY",
     "CONVENTIONS",
     "STRAIGHT",
     "Airfoil",
@@ -87,11 +88,10 @@ __all__ = [
     "Craft",
     "Description",
     "DuplicateName",
+    "FirstOrder",
     "Flap",
     "FlightQuantities",
     "Foil",
-    "Frame",
-    "FrameTree",
     "GateFailed",
     "GateReport",
     "GateResult",
@@ -116,6 +116,7 @@ __all__ = [
     "Mesh",
     "MissingKeys",
     "Motion",
+    "Mount",
     "NoDevice",
     "OpenWater",
     "Outputs",
@@ -135,8 +136,6 @@ __all__ = [
     "Samples",
     "Section",
     "SectionTable",
-    "Servo",
-    "Shaft",
     "Shape",
     "Signal",
     "Simulator",
@@ -149,6 +148,7 @@ __all__ = [
     "StationFrames",
     "Step",
     "Strut",
+    "Thing",
     "Trim",
     "TrimFailed",
     "TrimProblem",

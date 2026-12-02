@@ -73,7 +73,8 @@ def test_interface_summary_is_one_stable_line_per_public_name():
         "- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None"
         " = None) -> Mesh`" in text
     )
-    assert "- `BODY`: Frame, `Frame(name='body')`" in text
+    assert "- `class Joint(name: str, at_m: Vec3, axis: Vec3, *, limits_deg: " in text
+    assert "`BODY`" not in text and "class FrameTree" not in text and "Servo" not in text
     assert "- `export`: module, `hydrosandbox.export`" in text
 
 
@@ -82,11 +83,12 @@ def test_interface_summary_is_one_stable_line_per_public_name():
 def test_the_public_surface_exports_the_types_and_lists_the_verbs():
     import hydrosandbox as hs
     for name in ("LatticeMesh", "Loft", "GateReport", "GateResult", "Description", "Joint", "Part",
-                 "LiftingPart", "Vec3", "Mat3", "to_document", "from_document", "identity",
+                 "Mount", "FirstOrder", "Thing", "LiftingPart", "Vec3", "Mat3", "to_document", "from_document", "identity",
                  "Shape", "TypedShape", "Corner", "Station", "StationFrames"):
         assert name in hs.__all__ and hasattr(hs, name), name
     text = (Path(__file__).parents[1] / "docs" / "interface.md").read_text()
     for verb in ("def part(self, craft: Craft, name: str) -> PartMesh", "def with_part(",
-                 "def fixed(", "def revolute(", "def pose(self, frame", "def motion(", "def resolve(",
+                 "def command_map(", "def thing(", "def joint_load_of(self, joint: Joint)",
+                 "def resolve(",
                  "def of(self, part: LiftingPart) -> LatticeMesh"):
         assert verb in text, verb

@@ -20,7 +20,8 @@ def test_the_error_document_is_a_plain_json_copy():
     import numpy as np
 
     import hydrosandbox as hs
-    data = {"name": np.int64(3), "value": np.float32(0.5), "pair": (1, 2), "frame": hs.BODY,
+    from hydrosandbox.handles import BODY
+    data = {"name": np.int64(3), "value": np.float32(0.5), "pair": (1, 2), "frame": BODY,
             "nested": {"rows": [np.bool_(True), {np.int64(1): "a"}]}}
     error = UnknownKeys("bad", data=data)
     doc: Any = error.document()

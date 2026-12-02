@@ -21,7 +21,6 @@ and `hs.reference.kept`). On this branch the studio does not work: it read the c
 YAML, and their loader is deleted. A later stage makes it read a craft that is defined in
 Python.
 
-- `BODY`: Frame, `Frame(name='body')`
 - `CONVENTIONS`: Conventions, `Conventions(body_axes='forward-starboard-down', world_axes='north-east-down',...`
 - `STRAIGHT`: Motion, `Motion(name='straight')`
 - `class Airfoil(name: str, upper: Points, lower: Points)`
@@ -40,19 +39,24 @@ Python.
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
-- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), actuators: Sequence[object] = (), frames: FrameTree | None = None, declared_at: str | None = None)`
+- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), actuators: Sequence[FirstOrder] = (), declared_at: str | None = None)`
   - `property name: str`
   - `property parts: tuple[Part, ...]`
   - `property body: Body`
   - `property axes: Axes`
+  - `property actuators: tuple[FirstOrder, ...]`
+  - `property mechanism: tuple[Joint | Mount, ...]`
   - `property frames: FrameTree`
   - `property declared_at: str`
   - `property id: str`
   - `def part_names(self) -> tuple[str, ...]`
+  - `def command_map(self) -> tuple[CommandEntry, ...]`
   - `def controls(self) -> tuple[Control, ...]`
+  - `def things(self) -> tuple[Thing, ...]`
   - `def signals(self) -> tuple[Signal, ...]`
   - `def lifting_parts(self) -> tuple[LiftingPart, ...]`
   - `def part(self, name: str, kind: type[Part] | None = None) -> Part`
+  - `def thing(self, name: str, kind: type[Thing] | None = None) -> Thing`
   - `def resolve(self, text: str) -> Handle`
 - `class Description(content: dict[str, Any])`
   - `def document(self) -> dict[str, Any]`
@@ -60,25 +64,16 @@ Python.
 - `class DuplicateName(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Flap(angle: Signal, hinge_x_over_c: float, eta_from: float = 0.0, eta_to: float = 1.0, declared_at: str = <factory>)`
+- `class FirstOrder(name: str, drives: Thing | tuple[Thing, ...] | list[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, declared_at: str | None = None)`
+  - `property unit: str`
+  - `property command: Control`
+- `class Flap(name: str, hinge_x_over_c: float, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, eta: tuple[float, float] = (0.0, 1.0), declared_at: str | None = None)`
+  - `property angle: Signal`
+  - `property rate: Signal`
+  - `property command: Control`
 - `class FlightQuantities()`
-- `class Foil(name: str, sections: tuple[Section, ...], flaps: tuple[Flap, ...] = (), frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class Foil(name: str, sections: tuple[Section, ...], flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
-- `class Frame(name: str)`
-- `class FrameTree()`
-  - `def fixed(self, name: str, *, parent: Frame = Frame(name='body'), at_m: Vec3, rotation: Mat3 | None = None, declared_at: str | None = None) -> Frame`
-  - `def revolute(self, name: str, *, parent: Frame = Frame(name='body'), at_m: Vec3, axis: Vec3, angle: Signal, declared_at: str | None = None) -> Frame`
-  - `def freeze(self) -> None`
-  - `property frozen: bool`
-  - `def frames(self) -> tuple[Frame, ...]`
-  - `def parent(self, frame: Frame) -> Frame | None`
-  - `def joint_signals(self) -> tuple[Signal, ...]`
-  - `def joint_signal(self, frame: Frame) -> Signal | None`
-  - `def joint(self, frame: Frame) -> Joint | None`
-  - `def declared_at(self, frame: Frame) -> str | None`
-  - `def pose(self, frame: Frame, angles: Mapping[Signal, float] | None = None) -> Pose`
-  - `def motion(self, frame: Frame, angles: Mapping[Signal, float] | None = None) -> Pose`
-  - `def motion_arrays(self, frame: Frame, angles: Mapping[Signal, float]) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -89,7 +84,7 @@ Python.
   - `def document(self) -> dict[str, Any]`
 - `class GateResult(name: str, part: str, passed: bool, value: float, limit: str, message: str)`
 - `Handle`: Union, `Signal | Control | Quantity`
-- `class HeightRadar(name: str, position_m: Vec3, boresight: Vec3 = (0.0, 0.0, 1.0), frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class HeightRadar(name: str, position_m: Vec3, boresight: Vec3 = (0.0, 0.0, 1.0), on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class Hold(value: float, declared_at: str = <factory>)`
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -108,17 +103,17 @@ Python.
 - `class Jacobian(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64], spread: NDArray[np.float64], health: tuple[str, ...], steps: int, made_by: Mapping[str, str])`
   - `def of(self, row: Quantity, column: Handle) -> float`
   - `def spread_of(self, row: Quantity, column: Handle) -> float`
-- `class Joint(frame: Frame, parent: Frame, at_m: Vec3, rotation: Mat3, axis: Vec3 | None, angle: Signal | None, declared_at: str)`
-  - `property kind: str`
-  - `def pose(self, angle: float) -> Pose`
-  - `def text(self) -> str`
+- `class Joint(name: str, at_m: Vec3, axis: Vec3, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, parent: Joint | Mount | None = None, declared_at: str | None = None)`
+  - `property angle: Signal`
+  - `property rate: Signal`
+  - `property command: Control`
 - `class JointLoad(flow_nm: float, buoyancy_nm: float, weight_nm: float, inertia_nm: float, total_nm: float)`
 - `class Junction(part: str, end: int, other: str, line: int, moved_m: float, lean_rad: float)`
 - `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
 - `LiftingPart`: Union, `Foil | Strut`
-- `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal, ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health: tuple[str, ...])`
+- `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal | tuple[Signal, ...], ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health: tuple[str, ...])`
   - `def a_of(self, state_row: Handle, state_column: Handle) -> float`
-  - `def b_of(self, state_row: Handle, input_column: Signal) -> float`
+  - `def b_of(self, state_row: Handle, input_column: Signal | tuple[Signal, ...]) -> float`
 - `class Loft(part: str, points: NDArray[np.float64], quads: NDArray[np.int64], tris: NDArray[np.int64], pairs: NDArray[np.int64], loops: NDArray[np.int64])`
   - `def places(self) -> tuple[NDArray[np.int64], NDArray[np.float64]]`
   - `def volume_m3(self) -> float`
@@ -136,6 +131,7 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class Motion(name: str)`
+- `class Mount(name: str, at_m: Vec3, rotation: Mat3 | None = None, *, parent: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class NoDevice(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -144,15 +140,15 @@ Python.
 - `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
-  - `def joint_load_of(self, servo: Servo) -> JointLoad`
+  - `def joint_load_of(self, joint: Joint) -> JointLoad`
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `Part`: Union, `Servo | Shaft | Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
+- `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
 - `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
-- `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
-- `class PointMass(name: str, mass_kg: float, position_m: Vec3, frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
+- `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class Pose(rotation: NDArray[np.float64], position_m: NDArray[np.float64])`
   - `classmethod identity() -> Self`
   - `def compose(self, other: Pose) -> Pose`
@@ -163,7 +159,9 @@ Python.
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
-- `class Propeller(name: str, shaft_speed: Signal, diameter_m: float, position_m: Vec3, axis: Vec3 = (1.0, 0.0, 0.0), frame: Frame = Frame(name='body'), open_water: OpenWater | None = None, declared_at: str = <factory>)`
+- `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, declared_at: str = <factory>)`
+  - `property speed: Signal`
+  - `property command: Control`
 - `class Quantity(name: str, size: int = 1, unit: str | None = None)`
 - `class RankDeficient(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -179,13 +177,6 @@ Python.
   - `property digest: str`
   - `def write(self, path: Path) -> None`
   - `classmethod read(path: Path) -> SectionTable`
-- `class Servo(name: str, time_constant_s: float, limits_rad: tuple[float, float], declared_at: str = <factory>)`
-  - `property angle: Signal`
-  - `property rate: Signal`
-  - `property command: Control`
-- `class Shaft(name: str, time_constant_s: float, limits_revps: tuple[float, float], declared_at: str = <factory>)`
-  - `property speed: Signal`
-  - `property command: Control`
 - `class Shape(owner: str, declared_at: str)`
   - `property length_m: float`
   - `property mean_chord_m: float`
@@ -244,8 +235,9 @@ Python.
   - `def c(self) -> NDArray[np.float64]`
   - `def u(self) -> NDArray[np.float64]`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
-- `class Strut(name: str, sections: tuple[Section, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class Strut(name: str, sections: tuple[Section, ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
+- `Thing`: Union, `Joint | Flap | Propeller`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
   - `def role(self, handle: Handle) -> Role`
   - `def row_left(self, row: Quantity) -> float`
@@ -333,8 +325,8 @@ Python.
   - `def surface_points(self, solid: int, spacing_m: float) -> NDArray[np.float64]`
   - `def section_loop(self, solid: int, point_m: Vec3, normal: Vec3, *, samples: int = 200) -> SectionLoop`
   - `def cut(self, solid: int, point_m: Vec3, normal: Vec3, *, upper: Vec3, samples: int = 200) -> SectionCut`
-- `class LiftingBinding(name: str, kind: str, solid: SolidInfo, stations_m: tuple[float, ...], lateral: str, upper: str, frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
-- `class PodBinding(name: str, solid: SolidInfo, stations_m: tuple[float, ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
+- `class LiftingBinding(name: str, kind: str, solid: SolidInfo, stations_m: tuple[float, ...], lateral: str, upper: str, on: Joint | Mount | None = None, declared_at: str = <factory>)`
+- `class PodBinding(name: str, solid: SolidInfo, stations_m: tuple[float, ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class SectionCut(plane_point_m: Vec3, plane_normal: Vec3, loop_m: NDArray[np.float64], leading_edge_m: Vec3, trailing_edge_m: Vec3, chord_m: float, twist_rad: float, xy: NDArray[np.float64], te_gap: float)`
 - `class SectionLoop(plane_point_m: Vec3, plane_normal: Vec3, loop_m: NDArray[np.float64], joints: tuple[int, ...])`
 - `class SolidInfo(index: int, bbox_min_m: Vec3, bbox_max_m: Vec3, volume_m3: float, faces: int, declared_at: str = <factory>)`

@@ -418,7 +418,7 @@ def _leeway(leeway_deg: float, yaw_rad: float) -> EngineCaptive:
     port) and the aft yaw joint at `yaw_rad`."""
     leeway = math.radians(leeway_deg)
     return EngineCaptive("boat", _leeway_motion(leeway_deg), "limit",
-                         lambda craft, _: ({craft.part("yaw", hs.Servo).angle: yaw_rad}
+                         lambda craft, _: ({craft.thing("yaw", hs.Joint).angle: yaw_rad}
                                            if yaw_rad else {}),
                          signed_deg=math.degrees(leeway + yaw_rad))
 
@@ -458,10 +458,10 @@ ENGINE_MARCHES: dict[str, EngineMarch] = {
     "boat sway heave flap": EngineMarch(
         "boat", {hs.flight.surge: 6.0, hs.flight.sway: hs.Sine(0.0, 0.5, 4.0),
                  hs.flight.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
-        lambda craft: {craft.part("flap_port", hs.Servo).angle: hs.Sine(0.0, 0.1, 5.0),
-                       craft.part("yaw", hs.Servo).angle: hs.Step(0.0, 0.05, at_s=0.1)}),
+        lambda craft: {craft.thing("flap_port", hs.Flap).angle: hs.Sine(0.0, 0.1, 5.0),
+                       craft.thing("yaw", hs.Joint).angle: hs.Step(0.0, 0.05, at_s=0.1)}),
     "boat rake held": EngineMarch("boat", {hs.flight.surge: 6.0, hs.flight.sway: 0.5},
-                                  lambda craft: {craft.part("rake", hs.Servo).angle: 0.03}),
+                                  lambda craft: {craft.thing("rake", hs.Joint).angle: 0.03}),
     "boat gust": EngineMarch("boat", {hs.flight.surge: 6.0, hs.flight.sway: 0.3}, gust=hs.SineGust(
         amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0), phase_rad=0.5)),
     "boat stop and go": EngineMarch("boat", {
@@ -477,8 +477,8 @@ ENGINE_MARCHES: dict[str, EngineMarch] = {
 ENGINE_CAPTIVE: dict[str, EngineCaptive] = {
     "boat sway flap": EngineCaptive(
         "boat", {hs.flight.surge: 6.0, hs.flight.sway: 0.5, hs.flight.heave: 0.2}, "run",
-        lambda craft, _: {craft.part("flap_port", hs.Servo).angle: 0.05,
-                          craft.part("rake", hs.Servo).angle: 0.02}),
+        lambda craft, _: {craft.thing("flap_port", hs.Flap).angle: 0.05,
+                          craft.thing("rake", hs.Joint).angle: 0.02}),
     "boat pitch rate": EngineCaptive("boat", {hs.flight.surge: 6.0, hs.flight.pitch_rate: 0.1},
                                      "run"),
     "boat leeway 10 deg joints 15 deg": EngineCaptive(
@@ -1002,7 +1002,7 @@ def _flap_lift(chordwise: int, flap_rad: float, incidence_rad: float) -> float:
                          SPEED_MS * math.sin(incidence_rad), 0.0, 0.0, 0.0])
     result = sim.captive(hs.Captive({hs.flight.surge: float(velocity[0]),
                                      hs.flight.heave: float(velocity[2])},
-                                    {vessel.part("flap", hs.Servo).angle: flap_rad}))
+                                    {vessel.thing("flap", hs.Flap).angle: flap_rad}))
     lift, _ = lift_drag(result.total_wrench_body, velocity)
     return float(lift)
 
@@ -1023,7 +1023,7 @@ def flap_step() -> dict[str, Any]:
     vessel, plan = stand_in(FLAP_STEP_CHORDWISE, flap=True)
     dt = plan.dt_s
     angle = hs.Step(0.0, FLAP_ANGLE_RAD, at_s=dt)
-    case = hs.Prescribed({hs.flight.surge: SPEED_MS}, {vessel.part("flap", hs.Servo).angle: angle},
+    case = hs.Prescribed({hs.flight.surge: SPEED_MS}, {vessel.thing("flap", hs.Flap).angle: angle},
                          duration_s=dt + 20.0 * CHORD_M / SPEED_MS)
     result = march(vessel, plan, case, wake_length_m=STAND_IN_WAKE_CHORDS * CHORD_M,
                    unchecked=True)
@@ -1061,7 +1061,7 @@ def _flap_start(
     sim = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config)
     lay, dt = sim.layout, plan.dt_s
     steps = FLAP_START_STEPS + 1
-    angles = tuple({vessel.part("flap", hs.Servo).angle: FLAP_ANGLE_RAD if n >= 1 else 0.0}
+    angles = tuple({vessel.thing("flap", hs.Flap).angle: FLAP_ANGLE_RAD if n >= 1 else 0.0}
                    for n in range(steps))
     nu = np.tile([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
     settings = FlowSettings(dt_s=dt, te_fraction=TE_FRACTION,
@@ -2338,8 +2338,9 @@ def _setting_key(transition: str | None) -> str:
 
 
 def _shaft_commands(craft: Any) -> list[Any]:
-    """The commands of the shafts of the vessel of `craft`, in the order of its parts."""
-    return [part.command for part in craft.vessel.parts if isinstance(part, hs.Shaft)]
+    """The commands of the speeds of the propellers of the vessel of `craft`, in the order of its
+    commands."""
+    return [entry.command for entry in craft.vessel.command_map() if entry.unit == "rev/s"]
 
 
 def _trim_terms(craft: Any, solved: Any) -> tuple[dict[str, Any], dict[str, Any]]:

@@ -80,8 +80,8 @@ def _fly(
         health += len(out.health)
         rows.append([
             out.time_s, out[F.roll], out[F.pitch], out[F.pitch_rate], out[F.surge], out[F.heave],
-            float(state.position_m[2]), out[p.part("rake", hs.Servo).angle], out[p.part("flap_port", hs.Servo).angle],
-            out[p.part("flap_stbd", hs.Servo).angle], float(np.linalg.norm(state.attitude)),
+            float(state.position_m[2]), out[p.thing("rake", hs.Joint).angle], out[p.thing("flap_port", hs.Flap).angle],
+            out[p.thing("flap_stbd", hs.Flap).angle], float(np.linalg.norm(state.attitude)),
         ])
         assert not state.faulted
         if stop_on_health and out.health:
@@ -109,7 +109,7 @@ def test_the_flight_with_a_simple_controller(boat: TrimSetup, boat_linear: Linea
         f"error {length:.2e}; pitch at 10 s {deg(run.pitch[-1]):.4f} deg, surge "
         f"{run.surge[-1]:.4f} m/s"
     )
-    rake_limit, flap_limit = boat.vessel.part("rake", hs.Servo).limits_rad[1], boat.vessel.part("flap_port", hs.Servo).limits_rad[1]
+    rake_limit, flap_limit = boat.vessel.thing("rake", hs.Joint).limits_rad[1], boat.vessel.thing("flap_port", hs.Flap).limits_rad[1]
     print(
         f"largest rake {deg(np.abs(run.rake).max()):.3f} deg (limit {deg(rake_limit):.1f}), "
         f"flap port {deg(np.abs(run.flap_port).max()):.3f} deg, flap stbd "
@@ -169,7 +169,7 @@ def test_a_lost_flight_flies_on(boat: TrimSetup, boat_linear: Linear) -> None:
     fault_line = ""
     for n in range(1, 601):
         command = controller(state)
-        largest_command = max(largest_command, abs(command[p.part("flap_port", hs.Servo).command]))
+        largest_command = max(largest_command, abs(command[p.thing("flap_port", hs.Flap).command]))
         steps_before, speed_before = state.steps, state[F.speed]
         faulted_before = state.faulted
         out = sim.advance(state, command, outside=push)

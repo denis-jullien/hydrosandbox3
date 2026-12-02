@@ -1,7 +1,7 @@
 # tests/mesh/test_loft.py
 import numpy as np
 import pytest
-from helpers import BODY_PART, SERVO
+from helpers import BODY_PART
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
@@ -102,7 +102,7 @@ def test_bad_arguments_are_refused_with_the_site():
     with pytest.raises(InvalidDefinition, match="a pod takes no eta.*test_loft.py"):
         loft(POD, eta=(0.0, 1.0))
     with pytest.raises(TypeError, match="Foil, a Strut or a Pod"):
-        loft(P.part("motor", hs.Shaft))  # pyright: ignore[reportArgumentType]
+        loft(P.part("prop", hs.Propeller))  # pyright: ignore[reportArgumentType]
 
 
 def test_loft_arrays_are_read_only():
@@ -261,7 +261,7 @@ def test_a_bent_part_meshes_with_strips_across_its_bends_and_its_loft_has_each_s
     y = np.linspace(-0.4, 0.4, 9)
     bent = hs.Foil("bent", sections=tuple(hs.Section((0.0, float(a), 0.45 + 0.3 * float(a) ** 2), 0.12, af)
                                           for a in y))           # 2 to 8 degrees at each inner station
-    v = hs.Craft("bent", [bent, SERVO], body=BODY_PART)
+    v = hs.Craft("bent", [bent], body=BODY_PART)
     made = hs.mesh(v, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
     lat = made.of(bent)
     stations = bent.shape.stations

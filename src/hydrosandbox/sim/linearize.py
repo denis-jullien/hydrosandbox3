@@ -3,7 +3,7 @@
 The rows are the wrench of the craft about the body origin in body axes (`hs.rows`). The
 columns are handles.
 
-- A flow column (a body velocity, a rate, a servo command): central differences of the wrench
+- A flow column (a body velocity, a rate, a command of an angle): central differences of the wrench
   of `settle` (the lattice and the section drag), on two copies of the settled state of the
   trim, at plus and minus the step, plus the junction and pod drag (with the section tables of
   the solve) and the propeller wrench (with an `OpenWater` record) at the same point
@@ -20,15 +20,15 @@ columns are handles.
   attitude at fixed body velocities, so these columns do not have them.
 - A command column is the derivative of the whole wrench: the flow part by the marches plus
   the derivative of the weight and the buoyancy over the command (the masses and the volumes of
-  the parts on the frame of the servo move with it), by a central difference at the same step,
+  the parts on the frame of the joint move with it), by a central difference at the same step,
   with the attitude at the trim. A velocity or rate column has the flow part only.
 - Two steps, `h` and `2 h`, also for the terms with no march. `matrix` is at `h`. `spread` is
   the matrix at `h` minus the matrix at `2 h`. An entry whose spread is above 0.1 % of the
   largest entry of its row is in `health`.
 - The steps: 0.1 deg for a command, `U tan(0.1 deg)` for a velocity, `U tan(0.1 deg) / span`
   for a rate. `U` is the speed of the trim, `span` is `largest_span_m`. The numbers have no
-  source (design 19.32). The step of a shaft command is `SHAFT_STEP_REVPS` (0.5 rev/s, a call of
-  the plan `2026-11-27-force-balance`).
+  source (design 19.32). The step of a command of a speed is `SHAFT_STEP_REVPS` (0.5 rev/s, a call
+  of the plan `2026-11-27-force-balance`).
 - Each march is settled in the six rows (the rule of `settle`), also a march of a column that
   moves no solved row.
 - A steady rotation rate gives a curved wake. The derivative is that of the steady turn: a
@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Servo, Shaft
+from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Quantity, Signal
@@ -73,7 +73,7 @@ from hydrosandbox.sim.trim import (
 from hydrosandbox.wrench import Wrench
 
 if TYPE_CHECKING:
-    from hydrosandbox.definition.craft import Craft
+    from hydrosandbox.definition.craft import CommandEntry, Craft
 
 SPREAD_FLAG: Final = 1e-3
 """An entry whose spread is above this fraction of the largest entry of its row is in `health`
@@ -107,12 +107,12 @@ class Jacobian:
     """The derivative of the six rows at a trim (design 19.32).
 
     - `rows`: the six rows (`hs.rows`). `columns`: `flight.surge`, `sway`, `heave`, `roll_rate`,
-      `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each servo command of the craft in the
+      `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each command of an angle of the craft in the
       order of `craft.controls()`, then the command of each shaft that drives a propeller with
       an `OpenWater` record, in the same order (design 19.36). Another shaft has no column.
     - `matrix` (6, n): the derivative at the step `h`, in N or N m for each unit of the column
       (a velocity or rate column: flow part by central differences, with the junction, pod and
-      propeller terms; a servo command column: that flow part plus statics part; a shaft
+      propeller terms; a command of an angle column: that flow part plus statics part; a shaft
       column: the propeller term only; the roll and pitch columns: closed form).
     - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. It is 0 in the roll and
       pitch columns.
@@ -190,7 +190,8 @@ def _statics_columns(trim: Trim) -> NDArray[np.float64]:
 
 
 def _statics(trim: Trim, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
-    """The weight and buoyancy wrench (6,) at the attitude of the trim and the servo `angles`."""
+    """The weight and buoyancy wrench (6,) at the attitude of the trim and the joint and flap
+    `angles`."""
     context = context_of(problem_of(trim))
     pitch = trim[flight.pitch]
     return weight_wrench(masses(context.craft, angles), 0.0, pitch) + buoyancy_wrench(
@@ -198,27 +199,18 @@ def _statics(trim: Trim, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
     )
 
 
-def _commands(craft: Craft) -> list[Servo]:
-    """The servos of `craft` in the order of `craft.controls()`."""
-    servos = {
-        part.command: part
-        for part in (craft.part(name) for name in craft.part_names())
-        if isinstance(part, Servo)
-    }
-    return [servos[command] for command in craft.controls() if command in servos]
+def _commands(craft: Craft) -> list[CommandEntry]:
+    """The commands of angles (joints and flaps) of `craft`, in the order of its command map."""
+    return [entry for entry in craft.command_map() if entry.unit == "rad"]
 
 
-def _shafts(problem: TrimProblem) -> list[Shaft]:
-    """The shafts that drive a propeller with an `OpenWater` record (`shaft_unknowns`, tied or
-    not), in the order of `craft.controls()`. Another shaft has no column."""
+def _shafts(problem: TrimProblem) -> list[CommandEntry]:
+    """The commands of speeds that drive a propeller with an `OpenWater` record
+    (`shaft_unknowns`, tied or not), in the order of the command map. Another command of a
+    speed has no column."""
     craft = context_of(problem).craft
     driven = set(problem.shaft_unknowns)
-    shafts = {
-        part.command: part
-        for part in (craft.part(name) for name in craft.part_names())
-        if isinstance(part, Shaft) and part.command in driven
-    }
-    return [shafts[command] for command in craft.controls() if command in shafts]
+    return [entry for entry in craft.command_map() if entry.command in driven]
 
 
 def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
@@ -230,7 +222,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
     problem = problem_of(trim)
     context = context_of(problem)
     engine = context.engine
-    servos = _commands(context.craft)
+    turns = _commands(context.craft)
     shafts = _shafts(problem)
     angle_step = math.radians(STEP_DEG)
     steps = velocity_steps(trim.nu, context.span_m)
@@ -238,11 +230,11 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
     flow: list[tuple[Handle, int | None, float]] = [
         (column, place, float(steps[place])) for place, column in enumerate(VELOCITIES)
     ]
-    flow += [(servo.command, None, angle_step) for servo in servos]
+    flow += [(entry.command, None, angle_step) for entry in turns]
     columns = (
         *VELOCITIES,
         *ATTITUDES,
-        *(servo.command for servo in servos),
+        *(entry.command for entry in turns),
         *(shaft.command for shaft in shafts),
     )
     matrices = [np.zeros((6, len(columns))), np.zeros((6, len(columns)))]
@@ -258,7 +250,10 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
                 if place is not None:
                     nu[place] += sign * size
                 else:
-                    angles[next(s.angle for s in servos if s.command == column)] += sign * size
+                    entry = next(s for s in turns if s.command == column)
+                    for thing in entry.things:
+                        if not isinstance(thing, Propeller):
+                            angles[thing.angle] += sign * size
                     held.append(_statics(trim, angles))
                 try:
                     settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles)
@@ -276,6 +271,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
                 matrices[which][:, j] += (held[0] - held[1]) / (2.0 * size)
     for shaft in shafts:
         j = columns.index(shaft.command)
+        props = [thing for thing in shaft.things if isinstance(thing, Propeller)]
         for which, size in enumerate((SHAFT_STEP_REVPS, 2.0 * SHAFT_STEP_REVPS)):
             ends = [
                 with_terms(
@@ -283,7 +279,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
                     np.zeros(6),
                     trim.nu,
                     trim.angles,
-                    {**trim.speeds, shaft.speed: trim.speeds[shaft.speed] + sign * size},
+                    {**trim.speeds, **{p.speed: trim.speeds[p.speed] + sign * size for p in props}},
                 )
                 for sign in (1.0, -1.0)
             ]

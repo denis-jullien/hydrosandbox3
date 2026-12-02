@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.sim import statics
 from hydrosandbox.sim.statics import PointLoad
 
@@ -82,10 +83,10 @@ def test_the_centroid_of_a_box_and_of_a_moved_box():
 
 def test_a_point_mass_and_a_part_follow_their_frame():
     vessel, mesh = _reference_mesh()
-    rake = vessel.part("rake", hs.Servo).angle
-    angles = {rake: 0.1, vessel.part("yaw", hs.Servo).angle: 0.0}
-    zero = {rake: 0.0, vessel.part("yaw", hs.Servo).angle: 0.0}
-    frame = vessel.part("elevator", hs.Foil).frame
+    rake = vessel.thing("rake", hs.Joint).angle
+    angles = {rake: 0.1, vessel.thing("yaw", hs.Joint).angle: 0.0}
+    zero = {rake: 0.0, vessel.thing("yaw", hs.Joint).angle: 0.0}
+    frame = frame_of(vessel.part("elevator", hs.Foil))
     assert statics.volumes(vessel, mesh, angles)[0].name != ""
     at0 = {load.name: load.at_m for load in statics.volumes(vessel, mesh, zero)}
     at1 = {load.name: load.at_m for load in statics.volumes(vessel, mesh, angles)}
@@ -94,18 +95,16 @@ def test_a_point_mass_and_a_part_follow_their_frame():
     assert not np.allclose(at1["elevator"], at0["elevator"])
     for name in ("front_foil", "front_strut"):          # on BODY: no motion
         np.testing.assert_array_equal(at1[name], at0[name])
-    # A point mass on the rake frame, and one on BODY.
-    frames = hs.FrameTree()
-    servo = hs.Servo("rake", time_constant_s=0.05, limits_rad=(-0.26, 0.26))
-    joint = servo.angle
-    aft = frames.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=joint)
+    # A point mass on the rake joint, and one on BODY.
+    rake = hs.Joint("rake", (-0.83, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.26, 0.26))
+    joint = rake.angle
     body = vessel.body
     parts = [
-        hs.PointMass("ballast", 3.0, (-0.9, 0.0, 0.1), frame=aft),
+        hs.PointMass("ballast", 3.0, (-0.9, 0.0, 0.1), on=rake),
         hs.PointMass("deck", 2.0, (0.2, 0.1, -0.1)),
-        servo,
     ]
-    boat = hs.Craft("loaded", parts, body=body, frames=frames)
+    boat = hs.Craft("loaded", parts, body=body, actuators=[hs.FirstOrder("rake", rake, 0.05)])
+    frames, aft = boat.frames, frame_of(parts[0])
     loads = {m.name: m for m in statics.masses(boat, {joint: 0.1})}
     first = loads["body"]  # the load of the body has the fixed name "body"
     assert first.value == body.mass_kg
@@ -119,7 +118,7 @@ def test_a_point_mass_and_a_part_follow_their_frame():
 
 def test_a_part_with_no_loft_has_no_buoyancy():
     vessel, mesh = _reference_mesh()
-    zero = {vessel.part("rake", hs.Servo).angle: 0.0, vessel.part("yaw", hs.Servo).angle: 0.0}
+    zero = {vessel.thing("rake", hs.Joint).angle: 0.0, vessel.thing("yaw", hs.Joint).angle: 0.0}
     loads = statics.volumes(vessel, mesh, zero)
     names = [load.name for load in loads]
     assert set(names) == set(mesh.lofts)

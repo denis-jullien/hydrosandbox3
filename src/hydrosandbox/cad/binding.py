@@ -84,10 +84,9 @@ from hydrosandbox.cad.session import (
     section_of,
 )
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Section, Strut
+from hydrosandbox.definition.parts import Foil, Joint, LiftingPart, Mount, Pod, Section, Strut
 from hydrosandbox.definition.typed_shape import StationFrames, typed_shape
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, InvalidGeometry, UnknownKeys
-from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
@@ -161,7 +160,7 @@ class LiftingBinding:
     - `upper`: the body axis toward the upper side. It must be `RULE_UPPER[lateral]`, the upper
       side by the station rule (module docstring): `"-z"` for a foil listed along `"+y"`,
       `"+y"` for a strut listed along `"+z"` (from its root down).
-    - `frame`: the frame of the part.
+    - `on`: the joint or the mount of the part (None: the body).
     """
 
     name: str
@@ -170,7 +169,7 @@ class LiftingBinding:
     stations_m: tuple[float, ...]
     lateral: str
     upper: str
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -203,7 +202,9 @@ class LiftingBinding:
                 field="upper",
                 rule_upper=rule,
             )
-        check_type(owner, "frame", self.frame, Frame, site)
+        if self.on is not None and not isinstance(self.on, Joint | Mount):
+            raise refused(owner, f"on is {type(self.on).__name__}, give hs.Joint, hs.Mount or None",
+                          site, field="on")
 
 
 @dataclass(frozen=True)
@@ -218,7 +219,7 @@ class PodBinding:
     name: str
     solid: SolidInfo
     stations_m: tuple[float, ...]
-    frame: Frame = BODY
+    on: Joint | Mount | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -231,7 +232,9 @@ class PodBinding:
             raise refused(owner, f"stations_m={stations} must be above 0 (the nose)", site,
                           field="stations_m")
         object.__setattr__(self, "stations_m", stations)
-        check_type(owner, "frame", self.frame, Frame, site)
+        if self.on is not None and not isinstance(self.on, Joint | Mount):
+            raise refused(owner, f"on is {type(self.on).__name__}, give hs.Joint, hs.Mount or None",
+                          site, field="on")
 
 
 @dataclass(frozen=True)
@@ -429,7 +432,7 @@ def _lifting(
     for k, section in enumerate(sections):
         _round_nose_forward(section, k, item, session.axes, owner)
     kind = Foil if item.kind == "foil" else Strut
-    part = kind(item.name, tuple(sections), frame=item.frame, declared_at=item.declared_at)
+    part = kind(item.name, tuple(sections), on=item.on, declared_at=item.declared_at)
     return part, tuple(cuts)
 
 
@@ -518,7 +521,7 @@ def _pod(session: CadSession, index: int, item: PodBinding, owner: str) -> Pod:
             nose = (front, float(centre[0]), float(centre[1]))
     stations.append((length, 0.0))
     assert nose is not None  # one station or more (PodBinding)
-    return Pod(item.name, nose, tuple(stations), frame=item.frame, declared_at=item.declared_at)
+    return Pod(item.name, nose, tuple(stations), on=item.on, declared_at=item.declared_at)
 
 
 def _area(yz: NDArray[np.float64]) -> tuple[float, NDArray[np.float64]]:

@@ -167,7 +167,7 @@ def rake_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
     nu = np.array([SPEED_MS * np.cos(TRIM_PITCH_RAD), 0.0, SPEED_MS * np.sin(TRIM_PITCH_RAD),
                    0.0, 0.0, 0.0])
     return sweep(free_wake_m, RAKES_DEG, lambda _: nu,
-                 lambda rake, vessel: {vessel.part("rake", hs.Servo).angle: float(np.radians(rake))})
+                 lambda rake, vessel: {vessel.thing("rake", hs.Joint).angle: float(np.radians(rake))})
 
 
 def speed_sweep(free_wake_m: float | None = 0.0, speeds: tuple[float, ...] = SPEEDS_MS
@@ -177,7 +177,7 @@ def speed_sweep(free_wake_m: float | None = 0.0, speeds: tuple[float, ...] = SPE
     return sweep(free_wake_m, speeds,
                  lambda u: np.array([u * np.cos(TRIM_PITCH_RAD), 0.0, u * np.sin(TRIM_PITCH_RAD),
                                      0.0, 0.0, 0.0]),
-                 lambda _, vessel: {vessel.part("rake", hs.Servo).angle: rake})
+                 lambda _, vessel: {vessel.thing("rake", hs.Joint).angle: rake})
 
 
 def distance_from_fit(points: tuple[float, ...], values: NDArray[np.float64], degree: int

@@ -94,7 +94,7 @@ def test_describe_text_and_json_after_the_command(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
     code, out, err = run_all(capsys, "describe", str(boat))
     assert code == 0 and err == ""
-    assert "parts (10):" in out and "aft_yaw: revolute" in out and "front_foil   4" in out
+    assert "parts (5):" in out and "yaw: joint" in out and "front_foil   4" in out
     code, out, _ = run_all(capsys, "describe", str(boat), "--json")
     doc = json.loads(out)
     assert code == 0 and doc["craft"]["name"] == "reference"
@@ -228,7 +228,7 @@ def test_a_record_in_place_of_airfoil_points_is_an_error_not_a_traceback(tmp_pat
     boat = _new(tmp_path, capsys)
     vessel = json.loads((boat / "craft.json").read_text())
     airfoil = vessel["parts"][0]["sections"][0]["airfoil"]
-    record = {"type": "Frame", "name": "body"}
+    record = {"type": "Control", "name": "body"}
     if where == "surface":
         airfoil["upper"] = record
     else:

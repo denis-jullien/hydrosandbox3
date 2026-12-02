@@ -1,21 +1,26 @@
-"""The servo, the shaft and the command over one step (design 19.34, "The servo and the shaft").
+"""The actuators and the command over one step (design 19.34, "The servo and the shaft";
+design 7.2).
 
-A servo and a shaft are of the first order. Over a step the value goes from `value` to
-`c + (value - c) exp(-dt / tau)`, with `c` the command limited to the limits of the actuator.
-This is the exact answer of a first-order lag to a command held over the step. The design
-gives no source for it.
+A first-order actuator (`hs.FirstOrder`): over a step the value goes from `value` to
+`c + (value - c) exp(-dt / tau)`, with `c` the command clipped (ruling T6): to the limits of the
+actuator when it has some, else to the travel of the thing. This is the exact answer of a
+first-order lag to a command held over the step. The design gives no source for it. A thing
+with no actuator takes the clipped command at once (design 7.2): its value at the end of the
+step is `c`, and its rate is `(c - value) / dt`, the expression of the first-order rate. The
+state is not clipped.
 
-- `first_order`: one actuator over one step.
+- `first_order`: one first-order actuator on one thing over one step.
+- `at_once`: one thing with no actuator over one step.
 - `Command`: the command of every control of a craft (exported as `hs.Command`).
-- `actuator_step`: all servos and shafts of a craft over one step. `advance` calls it first in
-  each step (`hydrosandbox.sim.advance`).
+- `actuator_step`: all things of a craft over one step, by its command map. `advance` calls it
+  first in each step (`hydrosandbox.sim.advance`).
 
 A command outside the limits is not an error, at any size. It is limited, and the step has a
 health line with its value (section 6, rule 13). A command value that is not finite is not an
 error of the record either: `advance` gives a health line and makes no step (design 19.34, "A
-fault"). The record does not check degrees: the limits of a servo are below 1.6 rad by the
-check of its definition, so a command in degrees is outside the limits and gets the line with
-its value (ruling B10 of the run).
+fault"). The record does not check degrees: the travel of a joint or a flap is below 1.6 rad by
+the check of its definition, so a command in degrees is outside the limits and gets the line
+with its value (ruling B10 of the run).
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ from typing import Any
 
 from hydrosandbox._checks import is_real
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Servo, Shaft
+from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
 
@@ -49,14 +54,24 @@ def first_order(
     return new, (new - value) / dt_s, held != command
 
 
+def at_once(
+    value: float, command: float, limits: tuple[float, float], dt_s: float
+) -> tuple[float, float, bool]:
+    """One thing with no actuator over one step: `(new value, rate, limited)`. The new value is
+    the command limited to `limits`; the rate is `(new - value) / dt_s`."""
+    low, high = limits
+    held = min(max(command, low), high)
+    return held, (held - value) / dt_s, held != command
+
+
 def _text(handles: Any) -> str:
     return ", ".join(str(handle) for handle in handles)
 
 
 @dataclass(frozen=True)
 class Command:
-    """The command of a craft: a value for each control, a servo command in rad and a shaft
-    command in rev/s (design 19.34, "The interface").
+    """The command of a craft: a value for each control, a command of an angle in rad and a
+    command of a speed in rev/s (design 19.34, "The interface").
 
     - `command[control]`: the value of a control. A handle that is not a control of the craft:
       `UnknownKeys`.
@@ -110,7 +125,7 @@ def _checked(control: Control, value: object) -> float:
     docstring)."""
     if not isinstance(control, Control):
         raise UnknownKeys(
-            f"command: {control!r} is not a control; give a control such as `servo.command`",
+            f"command: {control!r} is not a control; give a control such as `joint.command`",
             data={"keys": [repr(control)]},
         )
     if not is_real(value):
@@ -124,13 +139,13 @@ def _checked(control: Control, value: object) -> float:
 
 @dataclass(frozen=True)
 class ActuatorStep:
-    """The actuators after one step.
+    """The things after one step.
 
-    - `angles`: the new servo angles, by `servo.angle`.
-    - `rates`: the rate of each servo over the step, by `servo.rate`.
-    - `speeds`: the new shaft speeds, by `shaft.speed`.
+    - `angles`: the new angles of the joints and the flaps, by `thing.angle`.
+    - `rates`: the rate of each joint and flap over the step, by `thing.rate`.
+    - `speeds`: the new speeds of the propellers, by `propeller.speed`.
     - `health`: one line for each command outside its limits, with the handle, the value and the
-      limits.
+      limits (one line for each different limits of a command).
     """
 
     angles: Mapping[Signal, float]
@@ -150,37 +165,50 @@ def actuator_step(
     speeds: Mapping[Signal, float],
     dt_s: float,
 ) -> ActuatorStep:
-    """All servos and shafts of `craft` over one step of `dt_s` with `command` held.
+    """All things of `craft` over one step of `dt_s` with `command` held, in the order of the
+    command map (`Craft.command_map`).
 
-    `angles`: the servo angles before the step, by `servo.angle`. `speeds`: the shaft speeds
-    before the step, by `shaft.speed`. The caller gives EACH servo angle and EACH shaft speed of
-    the craft: a missing one is a `KeyError` (an internal function). Each command value must be
-    finite: `advance` checks this before it calls this function."""
+    For each command and each thing that it drives: the command is clipped to the limits of the
+    actuator when it has some, else to the travel of the thing (ruling T6); then the
+    first-order law of the actuator acts (`first_order`), or, with no actuator, the thing takes
+    the clipped command at once (`at_once`).
+
+    `angles`: the angles of the joints and the flaps before the step, by `thing.angle`.
+    `speeds`: the speeds of the propellers before the step, by `propeller.speed`. The caller
+    gives EACH angle and EACH speed of the craft: a missing one is a `KeyError` (an internal
+    function). Each command value must be finite: `advance` checks this before it calls this
+    function."""
+    laws = {actuator.command: actuator for actuator in craft.actuators}
     new_angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}
     health: list[str] = []
-    for name in craft.part_names():
-        part = craft.part(name)
-        if isinstance(part, Servo):
-            value, rate, limited = first_order(
-                angles[part.angle], command[part.command], part.time_constant_s,
-                part.limits_rad, dt_s,
+    for entry in craft.command_map():
+        actuator = laws.get(entry.command)
+        value_cmd = command[entry.command]
+        unit = SHAFT_UNIT if entry.unit == SHAFT_UNIT else "rad"
+        for thing, travel in zip(entry.things, entry.travels, strict=True):
+            limits = (
+                actuator.limits if actuator is not None and actuator.limits is not None
+                else travel
             )
-            new_angles[part.angle], rates[part.rate] = value, rate
-            limits, unit = part.limits_rad, "rad"
-        elif isinstance(part, Shaft):
-            value, _, limited = first_order(
-                speeds[part.speed], command[part.command], part.time_constant_s,
-                part.limits_revps, dt_s,
-            )
-            new_speeds[part.speed] = value
-            limits, unit = part.limits_revps, SHAFT_UNIT
-        else:
-            continue
-        if limited:
-            health.append(
-                f"the command {part.command} is {command[part.command]:g} {unit}, outside its "
-                f"limits ({limits[0]:g}, {limits[1]:g}) {unit}; it is limited"
-            )
-    return ActuatorStep(new_angles, rates, new_speeds, tuple(health))
+            if isinstance(thing, Propeller):
+                before = speeds[thing.speed]
+            else:
+                before = angles[thing.angle]
+            if actuator is None:
+                value, rate, limited = at_once(before, value_cmd, limits, dt_s)
+            else:
+                value, rate, limited = first_order(
+                    before, value_cmd, actuator.time_constant_s, limits, dt_s
+                )
+            if isinstance(thing, Propeller):
+                new_speeds[thing.speed] = value
+            else:
+                new_angles[thing.angle], rates[thing.rate] = value, rate
+            if limited:
+                health.append(
+                    f"the command {entry.command} is {value_cmd:g} {unit}, outside its "
+                    f"limits ({limits[0]:g}, {limits[1]:g}) {unit}; it is limited"
+                )
+    return ActuatorStep(new_angles, rates, new_speeds, tuple(dict.fromkeys(health)))

@@ -1,17 +1,17 @@
 """`linear_model`: the matrices A and B of the small motions about a trim (design 19.34, "The
 linear model").
 
-The states are the six body velocities, the roll and the pitch. The inputs are the servo
+The states are the six body velocities, the roll and the pitch. The inputs are the joint and flap
 angles, then the speed of each shaft that drives a propeller with an `OpenWater` record (design
 19.36, "`linearize` and the linear model"). All values are the difference from the trim.
 
     (M + Ma) d(nu)/dt = J_nu d(nu) + J_att d(roll, pitch) - D d(nu) + J_cmd d(inputs)
     d(roll)/dt = p + tan(pitch) r        d(pitch)/dt = q
 
-- `J` is the `Jacobian` of `linearize`. A servo command column has the flow part and the
-  statics part. A servo angle replaces its command: the model has no servo dynamics. A shaft
-  speed replaces its command in the same way: the model has no shaft dynamics.
-- `M` is the mass matrix at the servo angles of the trim. `Ma` is the added mass that
+- `J` is the `Jacobian` of `linearize`. A command of an angle column has the flow part and the
+  statics part. A joint or flap angle replaces its command: the model has no actuator dynamics. A
+  propeller speed replaces its command in the same way: the model has no shaft dynamics.
+- `M` is the mass matrix at the joint and flap angles of the trim. `Ma` is the added mass that
   `measure_inertia` gives at the settled state of the trim.
 - `D` is the derivative of `rotating_axes_term(M nu, nu)` over `nu` at the trim, by central
   differences of step 1e-6. The term is quadratic in `nu`: the difference is exact to rounding.
@@ -24,7 +24,7 @@ roll rate is Eq. 2.29 (the component form of the attitude kinematics, Eq. 2.26) 
 The linearization about the trim (the derivative `D`, the use of `Ma` on the left side, the
 columns of the command) is the writer's algebra: it has no source.
 
-Limits: the model has no memory of the wake, no servo or shaft dynamics and no wake of a
+Limits: the model has no memory of the wake, no actuator dynamics and no wake of a
 rotation that changes in time. The trim must be straight: the roll and the three rates are 0.
 The kinematic rows and the terms that the model leaves out need this; a trim in a turn would
 give wrong rows.
@@ -36,12 +36,12 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Final
+from typing import Any, Final, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Servo, Shaft
+from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Signal
@@ -64,29 +64,32 @@ class LinearModel:
     docstring).
 
     - `states`: `flight.surge`, `sway`, `heave`, `roll_rate`, `pitch_rate`, `yaw_rate`,
-      `roll`, `pitch`. `inputs`: the `angle` handle of each servo of the craft, in the order
-      of `craft.controls()`, then the `speed` handle of each shaft that has a column in the
-      `Jacobian` (a shaft that drives a propeller with an `OpenWater` record; design 19.36).
+      `roll`, `pitch`. `inputs`: one input for each command column of the `Jacobian`, in its
+      order: the `angle` handle of the joint or the flap of each command of an angle (in the
+      order of the command map), then the `speed` handle of the propeller of each command of a
+      speed that has a column (a propeller with an `OpenWater` record; design 19.36). A command
+      that drives several things gives the tuple of their handles.
     - `a` (8, 8) and `b` (8, n): read-only. A row is a state, a column is a state or an input.
     - `eigenvalues` (8,): of `a`, complex, read-only.
     - `made_by`: the identities of the simulator (the form of `Trim.made_by`).
     - `health`: the health lines of the `Jacobian` that the model was made from
       (`Jacobian.health`).
 
-    `a_of(state_row, state_column)` and `b_of(state_row, input_column)` take handles. A handle
-    that is not in the model gives `UnknownKeys`.
+    `a_of(state_row, state_column)` and `b_of(state_row, input_column)` take handles. For
+    `b_of`, the signal of one thing of a command of several things also names its column. A
+    handle that is not in the model gives `UnknownKeys`.
 
     Sources: `fossen2011` Eq. 3.1 (the equation), Eq. 3.44 (the mass matrix), Eq. 2.29 (the
     roll rate; Eq. 2.26 is its matrix form). The linearization about the trim is the writer's
     algebra (19.34 says the same).
 
-    Limits: no memory of the wake, no servo or shaft dynamics. The trim must be straight: the
+    Limits: no memory of the wake, no actuator dynamics. The trim must be straight: the
     roll and the three rates are 0 (the kinematic rows and the left-out terms need it; a trim in
     a turn gives wrong rows).
     """
 
     states: tuple[Handle, ...]
-    inputs: tuple[Signal, ...]
+    inputs: tuple[Signal | tuple[Signal, ...], ...]
     a: NDArray[np.float64]
     b: NDArray[np.float64]
     eigenvalues: NDArray[np.complex128]
@@ -118,10 +121,15 @@ class LinearModel:
         i, j = self._index("state", state_row, state_column, self.states)
         return float(self.a[i, j])
 
-    def b_of(self, state_row: Handle, input_column: Signal) -> float:
-        """The entry of `b` for the state row `state_row` and the input `input_column` (a servo
-        angle or a shaft speed)."""
-        i, j = self._index("input", state_row, input_column, self.inputs)
+    def b_of(self, state_row: Handle, input_column: Signal | tuple[Signal, ...]) -> float:
+        """The entry of `b` for the state row `state_row` and the input `input_column`: the
+        angle of a joint or a flap, the speed of a propeller, or for a command of several things
+        the tuple of their signals or the signal of one of them."""
+        column: object = input_column
+        for given in self.inputs:
+            if isinstance(given, tuple) and input_column in given:
+                column = given
+        i, j = self._index("input", state_row, cast(Any, column), cast(Any, self.inputs))
         return float(self.b[i, j])
 
 
@@ -141,13 +149,14 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
             body.rotating_axes_term(mass @ (nu + step), nu + step)
             - body.rotating_axes_term(mass @ (nu - step), nu - step)
         ) / (2.0 * D_STEP)
-    # The input of a command column: the angle of a servo, the speed of a shaft.
-    input_of: dict[Handle, Signal] = {}
-    for part in (craft.part(name) for name in craft.part_names()):
-        if isinstance(part, Servo):
-            input_of[part.command] = part.angle
-        elif isinstance(part, Shaft):
-            input_of[part.command] = part.speed
+    # The input of a command column: the angle of a joint or a flap, the speed of a propeller.
+    # A command of several things gives the tuple of their signals.
+    input_of: dict[Handle, Signal | tuple[Signal, ...]] = {}
+    for entry in craft.command_map():
+        signals = tuple(
+            thing.speed if isinstance(thing, Propeller) else thing.angle for thing in entry.things
+        )
+        input_of[entry.command] = signals[0] if len(signals) == 1 else signals
     command_columns = jacobian.columns[len(STATES):]
     inputs = tuple(input_of[command] for command in command_columns)
     j_matrix = np.asarray(jacobian.matrix, dtype=np.float64)

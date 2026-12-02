@@ -91,7 +91,7 @@ from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, PodLoads, Result
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Pod, Servo, Shaft
+from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
@@ -472,13 +472,17 @@ class Simulator:
             self._build_health += self._appendages.notes
             self._drag_check = DragCheck(lay, self._strip_tables)
         self._chord_check = ChordCheck(lay)
-        # The limits of a servo bound its angle only: a joint or a flap that another signal of
-        # the servo drives (for example `servo.rate`) has no limits to check.
+        # The travel of each joint and flap bounds its angle (the command map holds the travel).
+        travels = {
+            thing.angle: travel
+            for entry in craft.command_map()
+            for thing, travel in zip(entry.things, entry.travels, strict=True)
+            if not isinstance(thing, Propeller)
+        }
         self._limits: dict[Signal, tuple[float, float]] = {}
         for signal in (*lay.joint_signals, *lay.flap_signals):
-            owner = craft.part(signal.part) if signal.part in craft.part_names() else None
-            if isinstance(owner, Servo) and signal == owner.angle:
-                self._limits[signal] = owner.limits_rad
+            if signal in travels:
+                self._limits[signal] = travels[signal]
         wake_length = (
             solve.wake_length_m
             if solve.wake_length_m is not None
@@ -602,9 +606,9 @@ class Simulator:
         self, *, motion: Motion, ties: Mapping[Control, Control] | None = None
     ) -> TrimProblem:
         """The trim problem of this simulator for `motion` (`hs.STRAIGHT`) with `ties` (a mapping
-        `{a: b}` of servo commands, or of the commands of shafts that drive a propeller with an
+        `{a: b}` of commands of angles, or of the commands of speeds that drive a propeller with an
         open-water record: `a` takes the value of `b`; None: no tie). Design 19.32 and 19.36;
-        `hydrosandbox.sim.trim`. The trim does not clip a command at the limits of its servo, so
+        `hydrosandbox.sim.trim`. The trim does not clip a command at the travel of its thing, so
         its captive solve has no limit check; it has the health lines of `captive` otherwise."""
         from hydrosandbox.sim.trim import TrimContext, TrimProblem
 
@@ -630,7 +634,7 @@ class Simulator:
 
     def linearize(self, trim: Trim) -> Jacobian:
         """The derivative of the six rows at `trim` over the body velocities, the roll, the
-        pitch, each servo command and the command of each shaft that drives a propeller with an
+        pitch, each command of an angle and each command of a speed that drives a propeller with an
         `OpenWater` record (design 19.36), with the spread of two steps
         (`hydrosandbox.sim.linearize`; design 19.32). A trim of another simulator is refused
         (`InvalidDefinition`, naming the two identities). A march that does not settle, or a
@@ -645,10 +649,10 @@ class Simulator:
     def linear_model(self, trim: Trim) -> LinearModel:
         """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear
         model"; `hydrosandbox.sim.linear`): the matrices `a` and `b` over the six body velocities,
-        the roll and the pitch, with the servo angles and the speed of each shaft with a column
-        in the Jacobian as inputs, and the eigenvalues of `a`. It calls `linearize` one time and
-        measures the added mass of the trim. It has no memory of the wake and no servo or shaft
-        dynamics. A trim of another simulator is refused
+        the roll and the pitch, with the joint and flap angles and the propeller speeds with a
+        column in the Jacobian as inputs, and the eigenvalues of `a`. It calls `linearize` one
+        time and measures the added mass of the trim. It has no memory of the wake and no
+        actuator dynamics. A trim of another simulator is refused
         (`InvalidDefinition`); a march that does not settle gives `TrimFailed`."""
         from hydrosandbox.sim.linear import linear_model
 
@@ -656,30 +660,30 @@ class Simulator:
         return linear_model(trim, self.linearize(trim))
 
     def command(self, trim: Trim) -> Command:
-        """The complete `Command` of `trim` (design 19.34): each servo command has the value
-        that the trim gives to its servo (a tied command has the value of its target), and each
-        shaft command has the shaft speed of the trim (`Trim.speeds`: the solved, tied or pinned
-        value, or 0; design 19.36). A trim of another simulator is refused (`InvalidDefinition`,
-        as `linearize`)."""
+        """The complete `Command` of `trim` (design 19.34): each command of an angle has the
+        value that the trim gives to its things (a tied command has the value of its target),
+        and each command of a speed has the propeller speed of the trim (`Trim.speeds`: the
+        solved, tied or pinned value, or 0; design 19.36). A trim of another simulator is
+        refused (`InvalidDefinition`, as `linearize`)."""
         self._check_own("command", "trim", trim.made_by)
         values: dict[Control, float] = {}
-        for name in self._craft.part_names():
-            part = self._craft.part(name)
-            if isinstance(part, Servo):
-                values[part.command] = trim.angles[part.angle]
-            elif isinstance(part, Shaft):
-                values[part.command] = trim.speeds[part.speed]
+        for entry in self._craft.command_map():
+            first = entry.things[0]  # each thing of a command has its value in the trim
+            if isinstance(first, Propeller):
+                values[entry.command] = trim.speeds[first.speed]
+            else:
+                values[entry.command] = trim.angles[first.angle]
         return Command(
             {c: values[c] for c in self._craft.controls()}, self._trim_made_by()
         )
 
     def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State:
         """The `State` of a flight that starts at `trim` (design 19.34): the body at the origin of
-        NED, roll 0, the pitch of the trim, yaw 0; `nu` and the servo angles of the trim; the
-        shaft speeds of the trim (`Trim.speeds`, design 19.36); a copy of the settled flow state
-        of the trim; `K` and `Ma` measured (24 flow steps). `held` gives body velocities to hold
-        (`flight.surge` ... `flight.yaw_rate`; the order does not matter and a quantity given two
-        times is taken one time); any other handle gives `UnknownKeys`. A trim of another
+        NED, roll 0, the pitch of the trim, yaw 0; `nu` and the joint and flap angles of the trim;
+        the propeller speeds of the trim (`Trim.speeds`, design 19.36); a copy of the settled flow
+        state of the trim; `K` and `Ma` measured (24 flow steps). `held` gives body velocities to
+        hold (`flight.surge` ... `flight.yaw_rate`; the order does not matter and a quantity given
+        two times is taken one time); any other handle gives `UnknownKeys`. A trim of another
         simulator is refused (`InvalidDefinition`, naming the two identities)."""
         from hydrosandbox.sim.advance import make_state
 
@@ -687,9 +691,10 @@ class Simulator:
         return make_state(trim, held)
 
     def measure_inertia(self, state: State) -> None:
-        """`K` and `Ma` again, from the present `nu`, servo angles and flow state of `state`
-        (design 19.34, "The inertia of one step"). The state changes only in the two matrices. A
-        state of another simulator, or a faulted state, is refused (`InvalidDefinition`)."""
+        """`K` and `Ma` again, from the present `nu`, joint and flap angles and flow state of
+        `state` (design 19.34, "The inertia of one step"). The state changes only in the two
+        matrices. A state of another simulator, or a faulted state, is refused
+        (`InvalidDefinition`)."""
         from hydrosandbox.sim.advance import measure_inertia
 
         self._check_own("measure_inertia", "state", state.made_by)
@@ -703,7 +708,7 @@ class Simulator:
         axes; None: no wrench), design 19.34 "One step" (`hydrosandbox.sim.advance`). It writes
         `state` and gives `Outputs`. With the section tables of the solve the wrench of the step
         has the section drag, the junction drag and the pod drag; with an `OpenWater` record it
-        has the thrust of the propellers at the shaft speeds of the step (design 19.36, "Where
+        has the thrust of the propellers at the propeller speeds of the step (design 19.36, "Where
         the terms enter"); `Outputs.loads` and `Outputs.health` give them.
 
         Refused before anything is written: a `state` or a `command` of another type or of
@@ -711,7 +716,7 @@ class Simulator:
         no value for a control (`MissingKeys`) or with a control that is not of the craft, a
         key of `outside` that is not a row (`UnknownKeys`); a value of `outside` that is not a
         real number (`InvalidDefinition`). A command value is never refused for its size: a
-        command outside the limits of its servo or shaft is limited with a health line. A speed
+        command outside the travel of its thing or shaft is limited with a health line. A speed
         outside the speed range of the solve gives a health line and the step is made
         (`advance.speed_line`). A value of the command or of `outside` that is not finite gives
         a health line and no step; the state is not faulted (design 19.34, "A fault"). A fault
@@ -780,7 +785,7 @@ class Simulator:
         """One captive solve for the trim: the lattice part wrench (parts, 6), the section drag
         (None with no section tables) and the health lines of `captive` with no line of the
         section tables (the trim takes those of its settled march: `_trim_drag_lines`), with no
-        check of the angles (no servo limit: design 19.32)."""
+        check of the angles (no travel check: design 19.32)."""
         run = self._engine.captive(nu, angles)
         health = (
             run.health + self._captive_lines(nu, angles) + self._build_health
@@ -792,7 +797,7 @@ class Simulator:
         self, drag: StripDrag, angles: Mapping[Signal, float]
     ) -> tuple[str, ...]:
         """The lines of the section tables (`DragCheck.captive_lines`) of the section drag of one
-        step of a trim march at the servo `angles`; none with no section tables."""
+        step of a trim march at the joint and flap `angles`; none with no section tables."""
         if self._drag_check is None:
             return ()
         flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
@@ -956,7 +961,7 @@ class Simulator:
 
     def _trim_check_angles(self, angles: Mapping[Signal, float]) -> None:
         """Refuse an angle of a trim point that looks like degrees (`LooksLikeDegrees`, naming
-        the keys). No servo-limit check: the trim does not clip a command (design 19.32)."""
+        the keys). No travel check: the trim does not clip a command (design 19.32)."""
         looks, reasons = self._looks_like_degrees(
             {signal: np.array([value]) for signal, value in angles.items()}
         )
@@ -965,8 +970,8 @@ class Simulator:
 
     def _check_angles(self, values: Mapping[Signal, NDArray[np.float64]], site: str) -> None:
         """Refuse the angle keys that are not joint or flap angle signals of the craft
-        (`UnknownKeys`), then the angles outside the `limits_rad` of their servo
-        (`InvalidDefinition`). Before the limits, each angle is checked as radians: a value
+        (`UnknownKeys`), then the angles outside the travel (`limits_rad`) of their joint or
+        flap (`InvalidDefinition`). Before the limits, each angle is checked as radians: a value
         above 1.6 rad looks like degrees (`LooksLikeDegrees`), also for a signal with no
         limits. Each error names all its keys."""
         lay = self._layout
@@ -1000,12 +1005,12 @@ class Simulator:
                 outside.append(str(signal))
                 texts.append(
                     f"{signal} from {low:g} to {high:g} rad, limits_rad=({limits[0]:g}, "
-                    f"{limits[1]:g}) of the servo {signal.part!r}"
+                    f"{limits[1]:g}) of {signal.part!r}"
                 )
         if outside:
             raise refused(
                 "case",
-                f"angle(s) outside the limits_rad of their servo: {'; '.join(texts)}",
+                f"angle(s) outside the limits_rad of their joint or flap: {'; '.join(texts)}",
                 site,
                 keys=outside,
             )

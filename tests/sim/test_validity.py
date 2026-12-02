@@ -67,7 +67,7 @@ def test_a_reverse_run_names_each_lifting_part_in_layout_order():
 def test_the_joint_angle_counts_with_its_sign(leeway_deg, yaw_rad, flagged):
     vessel, _, _ = _boat()
     check = ChordCheck(_sim().layout)
-    parts = check.parts(_nu(leeway_deg), {vessel.part("yaw", hs.Servo).angle: yaw_rad})
+    parts = check.parts(_nu(leeway_deg), {vessel.thing("yaw", hs.Joint).angle: yaw_rad})
     assert bool(parts) is flagged
     if flagged:
         # Only parts on the yaw joint: the forward parts meet the flow at the leeway itself.
@@ -99,8 +99,8 @@ def test_each_strip_agrees_with_the_moved_arrays_of_the_layout():
     seen = set()
     for _ in range(40):
         nu = random.normal(size=6) * np.array([3.0, 3.0, 1.0, 0.5, 0.5, 2.0])
-        angles = {vessel.part("yaw", hs.Servo).angle: float(random.uniform(-0.35, 0.35)),
-                  vessel.part("rake", hs.Servo).angle: float(random.uniform(-0.2, 0.2))}
+        angles = {vessel.thing("yaw", hs.Joint).angle: float(random.uniform(-0.35, 0.35)),
+                  vessel.thing("rake", hs.Joint).angle: float(random.uniform(-0.2, 0.2))}
         moved = lay.geometry(angles)
         trailing = moved.te_nodes.mean(axis=1)
         chord = trailing - moved.corners[first, :2].mean(axis=1)
@@ -115,14 +115,14 @@ def test_a_march_keeps_no_poses_after_it():
     vessel, _, _ = _boat()
     check = ChordCheck(_sim().layout)
     nu = np.tile(np.array([SPEED_MS, 0, 0, 0, 0, 0.0]), (5, 1))
-    angles = [{vessel.part("yaw", hs.Servo).angle: 0.01 * n} for n in range(5)]
+    angles = [{vessel.thing("yaw", hs.Joint).angle: 0.01 * n} for n in range(5)]
     assert check.steps(nu, angles) == ((),) * 5
     assert not any(isinstance(value, dict) for value in vars(check).values())
 
 
 def test_a_captive_case_past_90_degrees_has_the_line_and_names_the_parts():
     vessel, _, _ = _boat()
-    result = _sim().captive(hs.Captive(_leeway(85.0), {vessel.part("yaw", hs.Servo).angle: YAW_RAD}))
+    result = _sim().captive(hs.Captive(_leeway(85.0), {vessel.thing("yaw", hs.Joint).angle: YAW_RAD}))
     lines = _flow_lines(result)
     assert len(lines) == 1
     assert lines[0].startswith("flow from the trailing edge of ")
@@ -134,7 +134,7 @@ def test_a_captive_case_inside_90_degrees_has_no_line():
     vessel, _, _ = _boat()
     sim = _sim()
     assert _flow_lines(sim.captive(hs.Captive(_leeway(89.0)))) == []
-    other = hs.Captive(_leeway(85.0), {vessel.part("yaw", hs.Servo).angle: -YAW_RAD})
+    other = hs.Captive(_leeway(85.0), {vessel.thing("yaw", hs.Joint).angle: -YAW_RAD})
     assert _flow_lines(sim.captive(other)) == []
 
 
@@ -144,7 +144,7 @@ def test_a_march_gives_one_line_for_each_run_of_steps():
     vessel, _, config = _boat()
     steps = 8
     yaw = hs.Step(-YAW_RAD, YAW_RAD, 4.5 * config.dt_s)
-    case = hs.Prescribed(_leeway(85.0), {vessel.part("yaw", hs.Servo).angle: yaw},
+    case = hs.Prescribed(_leeway(85.0), {vessel.thing("yaw", hs.Joint).angle: yaw},
                          duration_s=(steps - 1) * config.dt_s)
     result = _sim().prescribed(case)
     assert result.time_s is not None and len(result.time_s) == steps

@@ -42,7 +42,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
-from hydrosandbox.definition.parts import Flap, Foil
+from hydrosandbox.definition.parts import Flap, Foil, frame_of
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.mesh import Mesh
@@ -244,7 +244,7 @@ class Layout:
 def layout(craft: Craft, mesh: Mesh) -> Layout:
     """Put the lattices of `mesh` for the lifting parts of `craft` in flat arrays."""
     parts = craft.lifting_parts()
-    group_frames = tuple(dict.fromkeys(part.frame for part in parts))
+    group_frames = tuple(dict.fromkeys(frame_of(part) for part in parts))
     ints: dict[str, list[NDArray[np.int64]]] = {
         name: []
         for name in (
@@ -279,7 +279,7 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         ints["part"].append(np.full(n_span * n_chord, index, dtype=np.int64))
         ints["strip"].append(strips + np.repeat(np.arange(n_span, dtype=np.int64), n_chord))
         ints["chord"].append(np.tile(np.arange(n_chord, dtype=np.int64), n_span))
-        group = group_frames.index(part.frame)
+        group = group_frames.index(frame_of(part))
         ints["group"].append(np.full(n_span * n_chord, group, dtype=np.int64))
         flap = np.where(lattice.flap >= 0, lattice.flap + len(flap_signals), -1)
         ints["flap"].append(flap.reshape(-1))

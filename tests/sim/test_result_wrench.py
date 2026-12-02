@@ -144,7 +144,7 @@ def test_a_part_wrench_with_no_viscous_record_keeps_a_negative_zero():
 
 def test_a_result_in_time_gives_the_cg_of_each_step():
     sim, vessel, rake = _sim()
-    yaw = vessel.part("yaw", hs.Servo)
+    yaw = vessel.thing("yaw", hs.Joint)
     law = hs.Sine(mean=0.0, amplitude=RAKE_RAD, frequency_hz=5.0)
     out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rake.angle: law},
                                        duration_s=0.02))

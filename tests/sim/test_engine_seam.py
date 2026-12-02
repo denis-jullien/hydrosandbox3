@@ -37,7 +37,7 @@ def _boat(engine: Literal["reference", "warp"]) -> Case:
     vessel = hs.reference_boat()
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0))
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine=engine))
-    return Case(sim, vessel.part("rake", hs.Servo).angle, 0.005)
+    return Case(sim, vessel.thing("rake", hs.Joint).angle, 0.005)
 
 
 @cache
@@ -45,7 +45,7 @@ def _wing() -> Case:
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=8,
                                speed_ms=SPEED_MS, flap_chord_ratio=0.3)
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
-    return Case(sim, vessel.part("flap", hs.Servo).angle, plan.dt_s)
+    return Case(sim, vessel.thing("flap", hs.Flap).angle, plan.dt_s)
 
 
 def _case(name: str) -> Case:

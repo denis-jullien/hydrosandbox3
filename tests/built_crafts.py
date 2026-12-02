@@ -37,88 +37,74 @@ RAKE_AXIS = (0.0, 1.0, 0.0)
 
 
 def two_masses() -> tuple[hs.Craft, hs.Solve]:
-    """Two rudders, each on a revolute rake frame (`rake_stbd`, `rake_port`, axis y, pivots at
-    (-0.8, +-0.3, 0)). The parent of each rake frame is a revolute yaw frame (`yaw_stbd` axis z,
-    `yaw_port` axis -z) with the same pivot. A point mass of 0.5 kg on each rake frame, half way
+    """Two rudders, each on a rake joint (`rake_stbd`, `rake_port`, axis y, pivots at
+    (-0.8, +-0.3, 0)). The parent of each rake joint is a yaw joint (`yaw_stbd` axis z,
+    `yaw_port` axis -z) at the same pivot. A point mass of 0.5 kg on each rake joint, half way
     down its rudder at the trailing edge: aft of and below the centre of gravity of the body. A
-    height radar on the body, a shaft and its propeller."""
-    yaw_stbd = hs.Servo("yaw_stbd", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
-    yaw_port = hs.Servo("yaw_port", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
-    rake_stbd = hs.Servo("rake_stbd", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
-    rake_port = hs.Servo("rake_port", time_constant_s=0.05, limits_rad=(-0.3, 0.3))
-    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
-    frames = hs.FrameTree()
-    yaw_s = frames.revolute("yaw_stbd", at_m=(-0.8, 0.3, 0.0), axis=YAW_AXIS,
-                            angle=yaw_stbd.angle)
-    yaw_p = frames.revolute("yaw_port", at_m=(-0.8, -0.3, 0.0),
-                            axis=reflected_axis(YAW_AXIS, False), angle=yaw_port.angle)
-    stbd = frames.revolute("rake_stbd", parent=yaw_s, at_m=(0.0, 0.0, 0.0), axis=RAKE_AXIS,
-                           angle=rake_stbd.angle)
-    port = frames.revolute("rake_port", parent=yaw_p, at_m=(0.0, 0.0, 0.0),
-                           axis=reflected_axis(RAKE_AXIS, False), angle=rake_port.angle)
+    height radar on the body and a propeller. The actuators in the order of the servos and the
+    shaft before Task 5: yaw_stbd, yaw_port, rake_stbd, rake_port, prop (the shaft `motor`)."""
+    yaw_stbd = hs.Joint("yaw_stbd", (-0.8, 0.3, 0.0), YAW_AXIS, limits_rad=(-0.35, 0.35))
+    yaw_port = hs.Joint("yaw_port", (-0.8, -0.3, 0.0), reflected_axis(YAW_AXIS, False),
+                        limits_rad=(-0.35, 0.35))
+    stbd = hs.Joint("rake_stbd", (-0.8, 0.3, 0.0), RAKE_AXIS, limits_rad=(-0.3, 0.3),
+                    parent=yaw_stbd)
+    port = hs.Joint("rake_port", (-0.8, -0.3, 0.0), reflected_axis(RAKE_AXIS, False),
+                    limits_rad=(-0.3, 0.3), parent=yaw_port)
     sections = (hs.Section((-0.8, 0.3, 0.0), 0.08, NACA0012),     # from the top to the foot
                 hs.Section((-0.8, 0.3, 0.4), 0.08, NACA0012))
+    prop = hs.Propeller("prop", (-0.3, 0.0, 0.3), 0.1, limits_revps=(0.0, 100.0))
     parts = [
-        hs.Strut("rudder_stbd", sections=sections, frame=stbd),
-        hs.Strut("rudder_port", sections=reflect(sections), frame=port),
-        hs.PointMass("rudder_mass_stbd", 0.5, (-0.88, 0.3, 0.2), frame=stbd),
-        hs.PointMass("rudder_mass_port", 0.5, (-0.88, -0.3, 0.2), frame=port),
+        hs.Strut("rudder_stbd", sections=sections, on=stbd),
+        hs.Strut("rudder_port", sections=reflect(sections), on=port),
+        hs.PointMass("rudder_mass_stbd", 0.5, (-0.88, 0.3, 0.2), on=stbd),
+        hs.PointMass("rudder_mass_port", 0.5, (-0.88, -0.3, 0.2), on=port),
         hs.HeightRadar("radar", (0.5, 0.0, -0.05)),
-        yaw_stbd,
-        yaw_port,
-        rake_stbd,
-        rake_port,
-        motor,
-        hs.Propeller("prop", shaft_speed=motor.speed, diameter_m=0.1,
-                     position_m=(-0.3, 0.0, 0.3)),
+        prop,
     ]
-    vessel = hs.Craft("two_masses", parts, body=_body(), frames=frames)
+    actuators = [
+        hs.FirstOrder("yaw_stbd", yaw_stbd, 0.05),
+        hs.FirstOrder("yaw_port", yaw_port, 0.05),
+        hs.FirstOrder("rake_stbd", stbd, 0.05),
+        hs.FirstOrder("rake_port", port, 0.05),
+        hs.FirstOrder("prop", prop, 0.1),
+    ]
+    vessel = hs.Craft("two_masses", parts, body=_body(), actuators=actuators)
     return vessel, _plan(vessel)
 
 
 def twin_elevators() -> tuple[hs.Craft, hs.Solve]:
     """An aft foil set under each hull: a rudder and an elevator (NACA 4412, tapered and
-    twisted) on the frame `rake_<side>` (axis y), a child of the frame `yaw_<side>` (axis z on
-    starboard, -z on port, pivots at (-0.8, +-0.6, 0)). The elevator has one flap (hinge at
-    0.75 chord, eta 0 to 0.4 on starboard, from its inboard end) that its servo turns. The
-    rudder foot stands on the middle section of the elevator.
+    twisted) on the joint `rake_<side>` (axis y), a child of the joint `yaw_<side>` (axis z on
+    starboard, -z on port, pivots at (-0.8, +-0.6, 0)); the rake joint is 0.05 m below its yaw
+    joint, at (-0.8, +-0.6, 0.05). The elevator has one flap (hinge at 0.75 chord, eta 0 to 0.4
+    on starboard, from its inboard end) with its actuator. The rudder foot stands on the middle
+    section of the elevator.
 
     The plan fails the gate `step_ratio` on the two elevators (U dt / trailing ring chord above 2
     at 10 m/s), so `hs.mesh` raises `GateFailed`: a test meshes it with `hs.mesh_unchecked`."""
-    servos = {name: hs.Servo(name, time_constant_s=0.05, limits_rad=limits) for name, limits in (
-        ("flap_stbd", (-0.26, 0.26)), ("flap_port", (-0.26, 0.26)), ("yaw_stbd", (-0.35, 0.35)),
-        ("yaw_port", (-0.35, 0.35)), ("rake_stbd", (-0.17, 0.17)), ("rake_port", (-0.17, 0.17)))}
-    frames = hs.FrameTree()
-    yaw_stbd = frames.revolute("yaw_stbd", at_m=(-0.8, 0.6, 0.0), axis=YAW_AXIS,
-                               angle=servos["yaw_stbd"].angle)
-    yaw_port = frames.revolute("yaw_port", at_m=(-0.8, -0.6, 0.0),
-                               axis=reflected_axis(YAW_AXIS, False),
-                               angle=servos["yaw_port"].angle)
-    rake_stbd = frames.revolute("rake_stbd", parent=yaw_stbd, at_m=(0.0, 0.0, 0.05),
-                                axis=RAKE_AXIS, angle=servos["rake_stbd"].angle)
-    rake_port = frames.revolute("rake_port", parent=yaw_port, at_m=(0.0, 0.0, 0.05),
-                                axis=reflected_axis(RAKE_AXIS, False),
-                                angle=servos["rake_port"].angle)
+    yaw_stbd = hs.Joint("yaw_stbd", (-0.8, 0.6, 0.0), YAW_AXIS, limits_rad=(-0.35, 0.35))
+    yaw_port = hs.Joint("yaw_port", (-0.8, -0.6, 0.0), reflected_axis(YAW_AXIS, False),
+                        limits_rad=(-0.35, 0.35))
+    rake_stbd = hs.Joint("rake_stbd", (-0.8, 0.6, 0.05), RAKE_AXIS, limits_rad=(-0.17, 0.17),
+                         parent=yaw_stbd)
+    rake_port = hs.Joint("rake_port", (-0.8, -0.6, 0.05), reflected_axis(RAKE_AXIS, False),
+                         limits_rad=(-0.17, 0.17), parent=yaw_port)
+    flap_stbd = hs.Flap("flap_stbd", 0.75, limits_rad=(-0.26, 0.26), eta=(0.0, 0.4))
+    flap_port = hs.Flap("flap_port", 0.75, limits_rad=(-0.26, 0.26), eta=(0.6, 1.0))
     rudder = (hs.Section((-0.79, 0.6, 0.05), 0.07, NACA0012),    # from the top to the foot
               hs.Section((-0.79, 0.6, 0.45), 0.07, NACA0012))
     elevator = (hs.Section((-0.80, 0.42, 0.45), 0.06, NACA4412, twist_rad=0.03),  # port to stbd
                 hs.Section((-0.79, 0.6, 0.45), 0.08, NACA4412, twist_rad=0.02),
                 hs.Section((-0.80, 0.84, 0.45), 0.06, NACA4412, twist_rad=0.01))
     parts = [
-        hs.Strut("rudder_stbd", sections=rudder, frame=rake_stbd),
-        hs.Foil("elevator_stbd", sections=elevator, frame=rake_stbd, flaps=(
-            hs.Flap(servos["flap_stbd"].angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.4),)),
-        hs.Strut("rudder_port", sections=reflect(rudder), frame=rake_port),
-        hs.Foil("elevator_port", sections=reflect(elevator), frame=rake_port, flaps=(
-            hs.Flap(servos["flap_port"].angle, hinge_x_over_c=0.75, eta_from=0.6, eta_to=1.0),)),
-        servos["flap_stbd"],
-        servos["flap_port"],
-        servos["yaw_stbd"],
-        servos["yaw_port"],
-        servos["rake_stbd"],
-        servos["rake_port"],
+        hs.Strut("rudder_stbd", sections=rudder, on=rake_stbd),
+        hs.Foil("elevator_stbd", sections=elevator, on=rake_stbd, flaps=(flap_stbd,)),
+        hs.Strut("rudder_port", sections=reflect(rudder), on=rake_port),
+        hs.Foil("elevator_port", sections=reflect(elevator), on=rake_port, flaps=(flap_port,)),
     ]
-    vessel = hs.Craft("twin_elevators", parts, body=_body(), frames=frames)
+    actuators = [hs.FirstOrder(thing.name, thing, 0.05) for thing in (
+        flap_stbd, flap_port, yaw_stbd, yaw_port, rake_stbd, rake_port)]
+    vessel = hs.Craft("twin_elevators", parts, body=_body(), actuators=actuators)
     return vessel, _plan(vessel)
 
 

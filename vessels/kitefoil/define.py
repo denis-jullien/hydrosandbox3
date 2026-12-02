@@ -304,25 +304,20 @@ def _flap_eta(foil: hs.Foil) -> tuple[float, float]:
 def kitefoil(session: CadSession, the_binding: Binding | None = None) -> hs.Craft:
     """Make the kitefoil from its STEP file, open in `session` with `UNIT` and `AXES`.
     `the_binding` is `binding()` when not given. The parts: three lifting parts (front wing,
-    stabiliser, mast), the fuselage and the elevator servo."""
+    stabiliser with the flap `elevator`, mast) and the fuselage; one actuator, on the flap."""
     bound = apply(binding() if the_binding is None else the_binding, session)
-    elevator = hs.Servo("elevator", time_constant_s=ELEVATOR_TIME_CONSTANT_S,
-                        limits_rad=ELEVATOR_LIMITS_RAD)
     stabiliser = cast(hs.Foil, bound.parts["stabiliser"])
-    eta_from, eta_to = _flap_eta(stabiliser)
-    stabiliser = dataclasses.replace(
-        stabiliser,
-        flaps=(hs.Flap(elevator.angle, hinge_x_over_c=HINGE_X_OVER_C, eta_from=eta_from,
-                       eta_to=eta_to),),
-    )
+    elevator = hs.Flap("elevator", HINGE_X_OVER_C, limits_rad=ELEVATOR_LIMITS_RAD,
+                       eta=_flap_eta(stabiliser))
+    stabiliser = dataclasses.replace(stabiliser, flaps=(elevator,))
     parts = [
         cast(hs.Foil, bound.parts["front_wing"]),
         stabiliser,
         cast(hs.Strut, bound.parts["mast"]),
         cast(hs.Pod, bound.parts["fuselage"]),
-        elevator,
     ]
-    return hs.Craft("kitefoil", parts, body=_body())
+    actuators = [hs.FirstOrder("elevator", elevator, ELEVATOR_TIME_CONSTANT_S)]
+    return hs.Craft("kitefoil", parts, body=_body(), actuators=actuators)
 
 
 def solve() -> hs.Solve:

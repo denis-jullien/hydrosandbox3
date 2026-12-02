@@ -209,7 +209,7 @@ def lattice(
     mid_eta = 0.5 * (eta[:-1] + eta[1:])
     flap = np.full((eta.size - 1, x_over_c.size - 1), -1, dtype=np.int64)
     for index, item in enumerate(flaps):
-        strips = np.flatnonzero((mid_eta > item.eta_from) & (mid_eta < item.eta_to))
+        strips = np.flatnonzero((mid_eta > item.eta[0]) & (mid_eta < item.eta[1]))
         if strips.size == 0:
             raise _no_strip(part, index, item, eta, left_out)
         flap[strips, hinge_index:] = index
@@ -291,7 +291,7 @@ def hard_points(
             )
         values.append(number)
     points = [0.0, 1.0]
-    ends = [value for item in flaps for value in (item.eta_from, item.eta_to)]
+    ends = [value for item in flaps for value in (item.eta[0], item.eta[1])]
     for value in (*ends, *_kinks(part), *values):
         if min(abs(value - known) for known in points) > SAME_ETA:
             points.append(float(value))
@@ -447,11 +447,11 @@ def _no_strip(
 ) -> Exception:
     """The refusal of a flap that gets no strip of the layout."""
     span_m = part.shape.length_m
-    near_start = item.eta_from + item.eta_to < 1.0
+    near_start = item.eta[0] + item.eta[1] < 1.0
     tip, free_eta = ("0", float(eta[0])) if near_start else ("1", 1.0 - float(eta[-1]))
     strip = float(eta[1] - eta[0]) if near_start else float(eta[-1] - eta[-2])
     problem = (
-        f"flap {index} (eta {item.eta_from:g} to {item.eta_to:g}) gets no strip: no strip centre "
+        f"flap {index} (eta {item.eta[0]:g} to {item.eta[1]:g}) gets no strip: no strip centre "
         f"is between its two ends; the free tip width at eta {tip} is {free_eta * span_m:.3g} m "
         f"and the strip next to it is {strip * span_m:.3g} m wide"
     )
@@ -468,8 +468,8 @@ def _no_strip(
         part.declared_at,
         field="flaps",
         flap=index,
-        eta_from=item.eta_from,
-        eta_to=item.eta_to,
+        eta_from=item.eta[0],
+        eta_to=item.eta[1],
     )
 
 

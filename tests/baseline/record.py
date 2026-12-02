@@ -612,8 +612,14 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--update", nargs="+", metavar="PREFIX",
                       help=f"write again the keys below these prefixes into {JSON_PATH.name}; "
                            "fail when a key outside them differs, is new or is gone")
+    parser.add_argument("--remove", nargs="+", metavar=("CRAFT", "PREFIX"),
+                        help=f"delete the keys of the craft CRAFT below the prefixes (frozen "
+                             f"families too) from {JSON_PATH.name}, alone or with --update; "
+                             "fail when any other key differs, is new or is gone; needs "
+                             "--ruling; writes the record to rulings.md")
+    parser.add_argument("--ruling", metavar="TEXT", help="with --remove: the text of the ruling")
     parser.add_argument("--dry-run", action="store_true",
-                        help="with --add or --update: give the counts, write nothing")
+                        help="with --add, --update or --remove: give the counts, write nothing")
     parser.add_argument("--craft", nargs="+", metavar="NAME", help="only these crafts")
     parser.add_argument("--no-flight", action="store_true",
                         help="do not record the slow keys (SLOW_PREFIXES); the keys of the "
@@ -623,8 +629,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--keys", nargs="+", metavar="PREFIX",
                         help="with --out or --npz: keep only the keys below these prefixes")
     args = parser.parse_args(argv)
-    if args.dry_run and not (args.add or args.update):
-        parser.error("--dry-run needs --add or --update")
+    if args.dry_run and not (args.add or args.update or args.remove):
+        parser.error("--dry-run needs --add or --update, or --remove")
+    if args.remove is not None and (args.add or len(args.remove) < 2):
+        parser.error("--remove takes a craft and one prefix or more, and no --add")
+    if args.ruling is not None and args.remove is None:
+        parser.error("--ruling needs --remove")
     names = list(crafts()) if args.craft is None else args.craft
     unknown = [name for name in names if name not in crafts()]
     if unknown:
@@ -649,10 +659,12 @@ def main(argv: list[str] | None = None) -> int:
         out = {name: _kept(values, args.keys) for name, values in record.items()}  # pyright: ignore[reportArgumentType]
         args.out.write_text(json.dumps(out, indent=1) + "\n")
         print(args.out)
-    if args.add or args.update:
+    if args.add or args.update or args.remove:
         skipped = SLOW_PREFIXES if args.no_flight else ()
-        return update.apply(JSON_PATH, record, prefixes=args.update, dry_run=args.dry_run,
-                            skipped=skipped)
+        remove = None if args.remove is None else (args.remove[0], args.remove[1:])
+        prefixes = args.update if args.update or args.add else ([] if remove else None)
+        return update.apply(JSON_PATH, record, prefixes=prefixes, dry_run=args.dry_run,
+                            skipped=skipped, remove=remove, ruling=args.ruling)
     return 0
 
 

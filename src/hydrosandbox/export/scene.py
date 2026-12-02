@@ -9,7 +9,7 @@ geometry.
 - `scene(craft, mesh)`: the picture at zero joint angles, body axes (+x forward, +y starboard,
   +z down), metres. One record for each part with a loft, each frame, each propeller, each point
   mass and each height radar, by its name in the craft, and one record for the rigid body.
-- `pose(scene, angles)`: the motion for a set of servo angles. The rotation `R` and the
+- `pose(scene, angles)`: the motion for a set of joint and flap angles. The rotation `R` and the
   position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a thing of that frame,
   in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move
   to `P0 @ R.T + p`. A flap does not move a panel in the simulator: the simulator turns the
@@ -40,15 +40,17 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.frames import Joint
+from hydrosandbox.definition.frames import FrameJoint
 from hydrosandbox.definition.parts import (
+    Flap,
     Foil,
     HeightRadar,
+    Joint,
     LiftingPart,
     Pod,
     Propeller,
-    Servo,
     Strut,
+    frame_of,
 )
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
@@ -102,7 +104,7 @@ def _read_only(values: object, dtype: type = np.float64) -> NDArray[Any]:
 class FlapScene:
     """A flap of a foil, body axes at zero joint angles.
 
-    - `signal`: the name of its angle signal (the angle of its servo), as `flap_port.angle`.
+    - `signal`: the name of its angle signal (the angle of the flap), as `flap_port.angle`.
     - `hinge_a`, `hinge_b` (3,): the two ends of the hinge line: the hinge nodes of the lattice
       at the two span ends of the strips of the flap. `hinge_a` is `Layout.hinge_point`.
     - `eta`: `(eta_from, eta_to)` of the flap, fractions of the span length.
@@ -174,11 +176,11 @@ class FrameScene:
     """A frame of the craft, body axes at zero joint angles.
 
     - `parent`: None for `body`. `kind`: the kind of its joint, `"fixed"` or `"revolute"`
-      (`Joint.kind`); None for `body`, which has no joint.
+      (`"revolute"` for a joint, `"fixed"` for a mount); None for `body`.
     - `pivot` (3,): the origin of the frame (`FrameTree.pose(frame).position_m`).
     - `axis` (3,): the unit axis of a revolute joint; None for the other frames. A positive
       angle turns the frame by the right-hand rule about it.
-    - `limits_rad`: the limits of the servo that drives the joint; None with no servo.
+    - `limits_rad`: the travel of the joint; None for a mount and for `body`.
     - `signal`: the name of the angle signal of the joint, as `yaw.angle`; None with none.
 
     After a motion, move the pivot and the axis with the pose of the PARENT frame: with
@@ -302,7 +304,7 @@ class FlapPose:
 
 @dataclass(frozen=True, eq=False)
 class Poses:
-    """The motion of a craft for a set of servo angles, for display (`pose`).
+    """The motion of a craft for a set of joint and flap angles, for display (`pose`).
 
     - `frames`: for each frame by name, the rotation `R` (3, 3) and the position `p` (3,) of
       `FrameTree.motion(frame, angles)`. A point `x0` (3,) of a thing of that frame, in body
@@ -310,8 +312,8 @@ class Poses:
       `P0 @ R.T + p`. A direction `d0` turns to `R @ d0`.
     - `flaps`: for each flap, by `"<part>.flaps[<k>]"` (`k` in the order of `Foil.flaps`), its
       turned rings (`FlapPose`).
-    - `outside`: the angle signals whose value is outside the limits of their servo, in the
-      order of the servos of the craft. The motion shows them all the same.
+    - `outside`: the angle signals whose value is outside the travel of their joint or flap, in
+      the order of the things of the craft. The motion shows them all the same.
     """
 
     frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]
@@ -397,14 +399,14 @@ def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
             signal=str(flap.angle),
             hinge_a=_read_only(lattice.nodes[strips[0], lattice.hinge_index]),
             hinge_b=_read_only(lattice.nodes[strips[-1] + 1, lattice.hinge_index]),
-            eta=(flap.eta_from, flap.eta_to),
+            eta=flap.eta,
             rings=_read_only(np.flatnonzero(behind.reshape(-1)), np.int64),
             trailing_edge=_read_only(lattice.nodes[strips[0]:strips[-1] + 2, -1]),
         ))
     return PartScene(
         name=part.name,
         kind="foil" if isinstance(part, Foil) else "strut",
-        frame=str(part.frame),
+        frame=str(frame_of(part)),
         loft_points=loft.points,
         loft_quads=loft.quads,
         loft_tris=loft.tris,
@@ -442,7 +444,7 @@ def _pod(part: Pod, loft: Loft) -> PartScene:
     return PartScene(
         name=part.name,
         kind="pod",
-        frame=str(part.frame),
+        frame=str(frame_of(part)),
         loft_points=loft.points,
         loft_quads=loft.quads,
         loft_tris=loft.tris,
@@ -469,24 +471,23 @@ def _frames(craft: Craft) -> tuple[FrameScene, ...]:
         if joint.axis is not None:
             # The joint axis is in the parent axes: turned to body axes at zero joint angles.
             axis = _read_only(tree.pose(joint.parent).rotation @ np.array(joint.axis))
-        servo = _servo(craft, joint.angle)
+        thing = _joint(craft, joint.angle)
         found.append(FrameScene(
             name=frame.name,
             parent=joint.parent.name,
             kind=joint.kind,
             pivot=rest.position_m,
             axis=axis,
-            limits_rad=None if servo is None else servo.limits_rad,
+            limits_rad=None if thing is None else thing.limits_rad,
             signal=None if joint.angle is None else str(joint.angle),
         ))
     return tuple(found)
 
 
-def _servo(craft: Craft, signal: Signal | None) -> Servo | None:
+def _joint(craft: Craft, signal: Signal | None) -> Joint | None:
     if signal is None:
         return None
-    part = craft.part(signal.part)
-    return part if isinstance(part, Servo) else None
+    return craft.thing(signal.part, Joint)
 
 
 def _propeller(part: Propeller) -> PropellerScene:
@@ -496,8 +497,8 @@ def _propeller(part: Propeller) -> PropellerScene:
         centre_m=_read_only(part.position_m),
         axis=_read_only(axis / np.linalg.norm(axis)),
         diameter_m=part.diameter_m,
-        frame=str(part.frame),
-        signal=str(part.shaft_speed),
+        frame=str(frame_of(part)),
+        signal=str(part.speed),
     )
 
 
@@ -507,7 +508,7 @@ def _radar(part: HeightRadar) -> RadarScene:
         name=part.name,
         position_m=_read_only(part.position_m),
         boresight=_read_only(boresight / np.linalg.norm(boresight)),
-        frame=str(part.frame),
+        frame=str(frame_of(part)),
     )
 
 
@@ -515,12 +516,13 @@ def _radar(part: HeightRadar) -> RadarScene:
 
 
 def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
-    """The motion of the craft of `scene` for the servo angles `angles`, for display (`Poses`).
+    """The motion of the craft of `scene` for the joint and flap angles `angles`, for display
+    (`Poses`).
 
-    `angles` maps the name of an angle signal (the angle of a servo, as `yaw.angle`) to its
-    value in rad. A flap moves through the angle of its servo. A signal that is not given is 0.
-    A name that is not the angle of a servo of the craft raises `UnknownKeys` with the nearest
-    name. A value outside the limits of its servo is used, and `Poses.outside` names it. The
+    `angles` maps the name of an angle signal (the angle of a joint or a flap, as `yaw.angle`)
+    to its value in rad. A signal that is not given is 0. A name that is not the angle of a
+    joint or a flap of the craft raises `UnknownKeys` with the nearest name. A value outside the
+    travel of its joint or flap is used, and `Poses.outside` names it. The
     rules of `FrameTree.pose` apply to each value (a real number; `LooksLikeDegrees` above 1.6
     rad).
 
@@ -529,7 +531,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     the hinge and the trailing-edge nodes are turned about the hinge line of the layout
     (`Layout.hinge_point`,
     `Layout.hinge_axis`) by the flap angle, with the rotation of a revolute joint on that line
-    (`Joint.pose`). The simulator turns the normals of the rings behind a hinge in the boundary
+    (`FrameJoint.pose`). The simulator turns the normals of the rings behind a hinge in the boundary
     condition and does not move their corners; the turned corners are for display.
 
     `pose` reads the craft and the layout that `scene` made, so the mesh and the craft always
@@ -537,11 +539,10 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     """
     site = caller_site()
     craft, lay = scene.craft, scene.layout
-    values = _servo_angles(craft, angles, "pose", site)
-    servos = [part for part in craft.parts if isinstance(part, Servo)]
+    values = _thing_angles(craft, angles, "pose", site)
     outside = tuple(
-        str(servo.angle) for servo in servos
-        if not servo.limits_rad[0] <= values[servo.angle] <= servo.limits_rad[1]
+        str(thing.angle) for thing in _turned(craft)
+        if not thing.limits_rad[0] <= values[thing.angle] <= thing.limits_rad[1]
     )
     tree = craft.frames
     joints = {signal: values[signal] for signal in tree.joint_signals()}
@@ -557,7 +558,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
         for k, flap in enumerate(part.flaps if isinstance(part, Foil) else ()):
             rings = np.flatnonzero(lay.ring_flap == number)
             hinge = lay.hinge_point[number]
-            turn = Joint(Frame("hinge"), BODY, _vec(hinge), _IDENTITY,
+            turn = FrameJoint(Frame("hinge"), BODY, _vec(hinge), _IDENTITY,
                          _vec(lay.hinge_axis[number]), flap.angle, site).pose(values[flap.angle])
             flaps[f"{part.name}.flaps[{k}]"] = FlapPose(
                 corners=_read_only(turn.apply((lay.corners[rings] - hinge).reshape(-1, 3))
@@ -574,21 +575,22 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     )
 
 
-def _servo_angles(
+def _thing_angles(
     craft: Craft, angles: Mapping[str, float], caller: str, site: str
 ) -> dict[Signal, float]:
-    """The angle of each servo of `craft` from `angles` by signal name; 0 for a signal that is
-    not given. The rules of `pose`: a name that is not the angle of a servo raises `UnknownKeys`
-    with the nearest name; a value that is not a real number raises `InvalidDefinition`; each
-    value follows `angle_rad` (`LooksLikeDegrees` above 1.6 rad)."""
-    servos = [part for part in craft.parts if isinstance(part, Servo)]
-    by_name = {str(servo.angle): servo for servo in servos}
+    """The angle of each joint and flap of `craft` from `angles` by signal name; 0 for a signal
+    that is not given. The rules of `pose`: a name that is not the angle of a joint or a flap
+    raises `UnknownKeys` with the nearest name; a value that is not a real number raises
+    `InvalidDefinition`; each value follows `angle_rad` (`LooksLikeDegrees` above 1.6 rad)."""
+    things = _turned(craft)
+    by_name = {str(thing.angle): thing for thing in things}
     for name, value in angles.items():
         if name not in by_name:
             near = nearest(str(name), by_name)
             hint = f"; did you mean {near}?" if near is not None else ""
             raise UnknownKeys(
-                f"{caller} of craft {craft.name!r}: {name} is not the angle of a servo{hint}",
+                f"{caller} of craft {craft.name!r}: {name} is not the angle of a joint or a "
+                f"flap{hint}",
                 data={"unknown": [str(name)], "nearest": near, "known": list(by_name),
                       "site": site},
             )
@@ -599,7 +601,12 @@ def _servo_angles(
                 data={"signal": name, "type": type(value).__name__, "site": site},
             )
         angle_rad(float(value), name)
-    return {servo.angle: float(angles.get(str(servo.angle), 0.0)) for servo in servos}
+    return {thing.angle: float(angles.get(str(thing.angle), 0.0)) for thing in things}
+
+
+def _turned(craft: Craft) -> list[Joint | Flap]:
+    """The joints and the flaps of `craft`, in the order of its things."""
+    return [thing for thing in craft.things() if isinstance(thing, Joint | Flap)]
 
 
 # The totals of the mass
@@ -616,7 +623,7 @@ def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> Mass
     None is zero joint angles.
     """
     craft = scene.craft
-    values = _servo_angles(craft, angles or {}, "mass_totals", caller_site())
+    values = _thing_angles(craft, angles or {}, "mass_totals", caller_site())
     joints = {signal: values[signal] for signal in craft.frames.joint_signals()}
     return totals_of(mass_matrix(craft, joints))
 

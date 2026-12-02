@@ -150,7 +150,7 @@ class DragCheck:
     - `"flap"`: the flap angle of a strip is outside the axis of its table. A strip with no
       flap reads its table at flap angle 0. When that table has a hinge (the strip of a flapped
       foil outside its flap, or a part with no flap whose section has only a hinged table:
-      ruling F11 of the plan `2026-11-27-force-balance`), 0 can be outside the flap axis (servo
+      ruling F11 of the plan `2026-11-27-force-balance`), 0 can be outside the flap axis (travel
       limits that do not hold 0), and the strip gets this line too.
 
     The check is on the host, in fp64, for the two engines. A strip with no onset is not

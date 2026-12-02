@@ -74,8 +74,8 @@ def test_the_layers_and_the_names_of_the_reference_boat(boat, tmp_path):
     assert found[("built", "prop")] == [("Point", "prop centre"), ("Curve", "prop axis"),
                                         ("Curve", "prop disc")]
     assert found[("built", "frames")] == [
-        ("Point", "body pivot"), ("Point", "aft_rake pivot"), ("Curve", "aft_rake axis"),
-        ("Point", "aft_yaw pivot"), ("Curve", "aft_yaw axis")]
+        ("Point", "body pivot"), ("Point", "rake pivot"), ("Curve", "rake axis"),
+        ("Point", "yaw pivot"), ("Curve", "yaw axis")]
     assert set(found) == set(opened.layers) - {("built",)}
     colours = {item.layer: item.colour for item in opened.objects()}
     assert colours[("built", "frames")] == built.FRAMES_COLOUR
@@ -152,14 +152,14 @@ def test_a_frame_pivot_and_the_direction_of_its_axis_line(boat, tmp_path):
     vessel, mesh = boat
     _, objects = _objects(built.write(vessel, mesh, tmp_path / "cad.3dm",
                                       axes=MINIPOC_CAD_MM, unit="mm"))
-    np.testing.assert_allclose(_points(objects["aft_yaw pivot"]), [[20.0, 0.0, 0.0]], rtol=0,
+    np.testing.assert_allclose(_points(objects["yaw pivot"]), [[20.0, 0.0, 0.0]], rtol=0,
                                atol=1e-9)  # body x -0.83 m is 20 mm ahead of the transom
     np.testing.assert_allclose(_points(objects["body pivot"]), [[850.0, 0.0, 0.0]], rtol=0,
                                atol=1e-9)
     assert "body axis" not in objects                      # no joint: a pivot only
     length_mm = built.AXIS_LINE_LENGTH_M * 1000.0
-    for frame, direction in (("aft_yaw", (0.0, 0.0, -1.0)),    # body +z (down) is file -z
-                             ("aft_rake", (0.0, -1.0, 0.0))):  # body +y (starboard) is file -y
+    for frame, direction in (("yaw", (0.0, 0.0, -1.0)),        # body +z (down) is file -z
+                             ("rake", (0.0, -1.0, 0.0))):  # body +y (starboard) is file -y
         start, end = _points(objects[f"{frame} axis"])
         np.testing.assert_allclose(start, [20.0, 0.0, 0.0], rtol=0, atol=1e-9)
         np.testing.assert_allclose(end - start, np.multiply(direction, length_mm), rtol=0,
@@ -184,7 +184,7 @@ def test_the_document_text(boat, tmp_path):
     path = built.write(vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
                        text={"top_file": "reference.yaml", "made_by": "a test"})
     texts = dict(rhino.open_file(path, SITE).texts)
-    assert texts["vessel_id"] == vessel.id == "1e17fbaee3cad3f3"
+    assert texts["vessel_id"] == vessel.id == "c05f1d71c9d507ce"
     assert texts["top_file"] == "reference.yaml"
     assert texts["made_by"] == "a test"                   # the caller replaces a key
     assert texts["unit"] == "mm"

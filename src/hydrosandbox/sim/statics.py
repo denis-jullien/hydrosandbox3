@@ -32,7 +32,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import BODY_NAME, Foil, Pod, PointMass, Strut
+from hydrosandbox.definition.parts import BODY_NAME, Foil, Pod, PointMass, Strut, frame_of
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.wrench import Wrench
@@ -80,7 +80,7 @@ def point_masses(craft: Craft) -> tuple[RestLoad, ...]:
     """Each `hs.PointMass` of `craft` at its place at zero joint angles, with its frame."""
     return tuple(
         RestLoad(part.name, part.mass_kg, np.asarray(part.position_m, dtype=np.float64),
-                 part.frame)
+                 frame_of(part))
         for part in craft.parts
         if isinstance(part, PointMass)
     )
@@ -91,7 +91,7 @@ def lofts(craft: Craft, mesh: Mesh) -> tuple[RestLoad, ...]:
     `mesh.lofts`, with its frame. A part with no loft has no buoyancy."""
     return tuple(
         RestLoad(part.name, mesh.lofts[part.name].volume_m3(),
-                 mesh.lofts[part.name].centroid_m(), part.frame)
+                 mesh.lofts[part.name].centroid_m(), frame_of(part))
         for part in craft.parts
         if isinstance(part, Foil | Strut | Pod) and part.name in mesh.lofts
     )

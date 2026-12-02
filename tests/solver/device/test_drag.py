@@ -157,9 +157,9 @@ def test_the_two_engines_give_the_same_section_drag(gpu):
 def test_the_same_with_a_turning_joint_and_a_flap(gpu):
     p = craft("boat")[0]
     nu = nu_at_incidence()
-    held = {p.part("flap_port", hs.Servo).angle: FLAP_RAD, p.part("rake", hs.Servo).angle: 10 * RAKE_STEP_RAD}
+    held = {p.thing("flap_port", hs.Flap).angle: FLAP_RAD, p.thing("rake", hs.Joint).angle: 10 * RAKE_STEP_RAD}
     check_close(tables_engine().captive(nu, held).drag, reference_captive(nu, held))
-    angles = [{p.part("flap_port", hs.Servo).angle: FLAP_RAD, p.part("rake", hs.Servo).angle: n * RAKE_STEP_RAD}
+    angles = [{p.thing("flap_port", hs.Flap).angle: FLAP_RAD, p.thing("rake", hs.Joint).angle: n * RAKE_STEP_RAD}
               for n in range(STEPS)]
     device, reference = both_marches(np.tile(nu, (STEPS, 1)), angles)
     check_close(device.drag, reference)

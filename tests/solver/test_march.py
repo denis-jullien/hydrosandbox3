@@ -135,7 +135,7 @@ def test_a_flap_step_gives_more_lift_and_a_moved_leg_changes_its_own_load():
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
     nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (40, 1))
-    flap = tuple({vessel.part("flap_port", hs.Servo).angle: 0.05, vessel.part("flap_stbd", hs.Servo).angle: 0.05} if n >= 10 else {}
+    flap = tuple({vessel.thing("flap_port", hs.Flap).angle: 0.05, vessel.thing("flap_stbd", hs.Flap).angle: 0.05} if n >= 10 else {}
                  for n in range(40))
     base = march(lay, MarchInput(nu, ({},) * 40, None), SETTINGS_BOAT)
     with_flap = march(lay, MarchInput(nu, flap, None), SETTINGS_BOAT)
@@ -143,8 +143,8 @@ def test_a_flap_step_gives_more_lift_and_a_moved_leg_changes_its_own_load():
     np.testing.assert_allclose(with_flap.part_wrench[:10], base.part_wrench[:10])
     assert with_flap.part_wrench[-1, front, 2] < base.part_wrench[-1, front, 2]
     # a yaw of the aft leg gives a side force on the rudder (none at zero yaw); the rudder is on
-    # the frame aft_yaw, whose joint signal is p.yaw.angle
-    yaw = tuple({vessel.part("yaw", hs.Servo).angle: 0.05} for _ in range(40))
+    # the joint yaw, whose signal is p.yaw.angle
+    yaw = tuple({vessel.thing("yaw", hs.Joint).angle: 0.05} for _ in range(40))
     turned = march(lay, MarchInput(nu, yaw, None), SETTINGS_BOAT)
     rudder = lay.part_names.index(vessel.part("rudder", hs.Strut).name)
     assert abs(base.part_wrench[-1, rudder, 1]) < 1e-6 * abs(base.part_wrench[-1, front, 2])
@@ -157,7 +157,7 @@ def test_onset_subtracts_the_point_velocity_and_a_growing_flap_comes_from_the_lo
     # normal. A collocation point that moves with its group: the water meets it at -velocity.
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
-    geo = lay.geometry({vessel.part("flap_port", hs.Servo).angle: 0.1})
+    geo = lay.geometry({vessel.thing("flap_port", hs.Flap).angle: 0.1})
     zero = np.zeros_like(geo.collocation)
     rate = np.where(lay.ring_flap >= 0, 2.0, 0.0)
     flap = collocation_onset(geo, zero, zero, rate)
@@ -182,10 +182,10 @@ def test_matrix_is_made_again_only_when_a_joint_or_the_aft_corners_change(monkey
 
     monkeypatch.setattr(step_module, "assemble", counted)
     nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (4, 1))
-    flaps = tuple({vessel.part("flap_port", hs.Servo).angle: 0.02 * n} for n in range(4))
+    flaps = tuple({vessel.thing("flap_port", hs.Flap).angle: 0.02 * n} for n in range(4))
     march(lay, MarchInput(nu, flaps, None), SETTINGS_BOAT)
     assert len(calls) == 1                       # a flap angle does not change the matrix
-    yaws = tuple({vessel.part("yaw", hs.Servo).angle: 0.02 * n} for n in range(4))
+    yaws = tuple({vessel.thing("yaw", hs.Joint).angle: 0.02 * n} for n in range(4))
     march(lay, MarchInput(nu, yaws, None), SETTINGS_BOAT)
     assert len(calls) == 1 + 4                   # a joint angle at each step
     faster = nu.copy(); faster[2:, 0] = 7.0
@@ -267,8 +267,8 @@ def test_a_yaw_ramp_of_the_aft_leg_adds_side_force_from_the_motion_of_the_rudder
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
     nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (30, 1))
-    ramp = tuple({vessel.part("yaw", hs.Servo).angle: 0.05 + (0.002 * (n - 20) if n > 20 else 0.0)} for n in range(30))
-    held = tuple({vessel.part("yaw", hs.Servo).angle: ramp[-1][vessel.part("yaw", hs.Servo).angle]} for _ in range(30))
+    ramp = tuple({vessel.thing("yaw", hs.Joint).angle: 0.05 + (0.002 * (n - 20) if n > 20 else 0.0)} for n in range(30))
+    held = tuple({vessel.thing("yaw", hs.Joint).angle: ramp[-1][vessel.thing("yaw", hs.Joint).angle]} for _ in range(30))
     rudder = lay.part_names.index(vessel.part("rudder", hs.Strut).name)
     moving = march(lay, MarchInput(nu, ramp, None), SETTINGS_BOAT).part_wrench[-1, rudder, 1]
     still = march(lay, MarchInput(nu, held, None), SETTINGS_BOAT).part_wrench[-1, rudder, 1]
@@ -288,7 +288,7 @@ def test_not_a_number_in_angles_or_in_gamma_and_a_singular_matrix_stop_the_march
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
     nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (4, 1))
-    angles = ({}, {}, {vessel.part("flap_port", hs.Servo).angle: np.nan}, {})
+    angles = ({}, {}, {vessel.thing("flap_port", hs.Flap).angle: np.nan}, {})
     out = march(lay, MarchInput(nu, angles, None), SETTINGS_BOAT)
     assert out.gamma.shape[0] == 2 and out.health[-1] == "step 2: fault, not a number in angles"
 
@@ -458,7 +458,7 @@ def test_the_march_gives_the_loads_the_junction_core_and_the_radii_of_each_step(
         return out
 
     monkeypatch.setattr(step_module, "loads", spy)
-    yaw = vessel.part("yaw", hs.Servo).angle
+    yaw = vessel.thing("yaw", hs.Joint).angle
     steps = 8
     nu = np.tile([6.0, 0.5, 0.2, 0.0, 0.0, 0.0], (steps, 1))
     angles = tuple({yaw: 0.02 * n} for n in range(steps))

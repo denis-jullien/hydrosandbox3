@@ -601,7 +601,7 @@ def test_the_settled_load_is_smooth_in_the_rake():
                             wake_length_m=default_wake_length_m(lay), density_kgm3=1025.0,
                             wake_core=model.wake_core, free_wake_m=model.free_wake_m)
     assert settings.free_wake_m == 0.0
-    rake_part = vessel.part("rake", hs.Servo).angle
+    rake_part = vessel.thing("rake", hs.Joint).angle
     nu = np.array([speed * np.cos(theta), 0.0, speed * np.sin(theta), 0.0, 0.0, 0.0])
     rakes = np.arange(-0.74, -0.6399, 0.01)
     state = FlowState.start(lay)

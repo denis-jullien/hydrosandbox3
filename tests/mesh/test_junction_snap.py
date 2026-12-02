@@ -190,16 +190,13 @@ def test_foil_end_of_an_l_on_a_cambered_foil_says_the_strut_is_joined_on_it(stru
 
 
 def test_parts_on_two_frames_are_snapped_and_get_a_note():
-    rake = hs.Servo("rake", time_constant_s=0.05, limits_rad=(-0.2, 0.2))
-    frames = hs.FrameTree()
-    hinge = frames.revolute("hinge", at_m=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
-                            angle=rake.angle)
+    hinge = hs.Joint("rake", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF)
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), 0.1, AF),
-                                        hs.Section((0.0, 0.0, 0.448), 0.1, AF)), frame=hinge)
-    vessel = hs.Craft("hinged_tee", [foil, strut, rake], body=BODY_PART,
-                      frames=frames)
+                                        hs.Section((0.0, 0.0, 0.448), 0.1, AF)), on=hinge)
+    vessel = hs.Craft("hinged_tee", [foil, strut], body=BODY_PART,
+                      actuators=[hs.FirstOrder("rake", hinge, 0.05)])
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh_unchecked(vessel, plan)
     assert np.abs(_foot(mesh)[:, 2] - 0.45).max() <= 1e-12

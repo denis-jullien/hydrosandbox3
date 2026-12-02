@@ -52,11 +52,11 @@ def boat_craft(
     sim = hs.build(vessel, hs.mesh(vessel, solve), dataclasses.replace(solve, engine=engine))
     pins = {
         hs.flight.speed: SPEED_MS,
-        vessel.part("flap_port", hs.Servo).command: 0.0,
-        vessel.part("flap_stbd", hs.Servo).command: 0.0,
-        vessel.part("yaw", hs.Servo).command: 0.0,
+        vessel.thing("flap_port", hs.Flap).command: 0.0,
+        vessel.thing("flap_stbd", hs.Flap).command: 0.0,
+        vessel.thing("yaw", hs.Joint).command: 0.0,
     }
-    return TrimSetup(sim, vessel, pins, {}, vessel.part("rake", hs.Servo).command)
+    return TrimSetup(sim, vessel, pins, {}, vessel.thing("rake", hs.Joint).command)
 
 
 TABLES = ROOT / "tests" / "data" / "tables"
@@ -73,16 +73,14 @@ def propelled_boat() -> Any:
 
 
 def twin_boat() -> Any:
-    """The propelled boat with a second shaft and propeller; the second propeller is the first
-    mirrored in y."""
+    """The propelled boat with a second propeller and its actuator; the second propeller is the
+    first mirrored in y."""
     one = propelled_boat()
-    motor_2 = dataclasses.replace(one.part("motor", hs.Shaft), name="motor_2")
     x, y, z = one.part("prop", hs.Propeller).position_m
-    prop_2 = dataclasses.replace(
-        one.part("prop", hs.Propeller), name="prop_2", shaft_speed=motor_2.speed,
-        position_m=(x, -y, z),
-    )
-    return with_parts(one, motor_2, prop_2, name="twin_boat")
+    prop_2 = dataclasses.replace(one.part("prop", hs.Propeller), name="prop_2",
+                                 position_m=(x, -y, z))
+    return with_parts(one, prop_2, name="twin_boat",
+                      actuators=(hs.FirstOrder("prop_2", prop_2, 0.1),))
 
 
 def propelled_boat_craft(
@@ -102,9 +100,9 @@ def propelled_boat_craft(
 
 def without_open_water(vessel: Any) -> Any:
     """`vessel` with no `OpenWater` record on its propellers (the MiniPOC of stage 2)."""
-    parts = [dataclasses.replace(part, open_water=None) if isinstance(part, hs.Propeller)
-             else part for part in vessel.parts]
-    return hs.Craft(vessel.name, parts, body=vessel.body, frames=vessel.frames)
+    changed = {part.name: dataclasses.replace(part, open_water=None)
+               for part in vessel.parts if isinstance(part, hs.Propeller)}
+    return with_parts(vessel, **changed)  # pyright: ignore[reportArgumentType]  # part names
 
 
 def minipoc_craft(
@@ -113,7 +111,7 @@ def minipoc_craft(
     open_water: bool = True,
 ) -> TrimSetup:
     """The saved MiniPOC. Its two propellers have their open-water record, so the trim has three
-    rows; the unknowns are the pitch, `rake_port` and `shaft_port` (`shaft_stbd` is tied to it).
+    rows; the unknowns are the pitch, `rake_port` and `prop_port` (`prop_stbd` is tied to it).
 
     With `transition` None (the default) the solve has no section tables: the thrust balances
     the induced drag only. With `"tripped"` or `"free"` it has the tables of the craft
@@ -128,17 +126,17 @@ def minipoc_craft(
     sim = hs.build(vessel, mesh, dataclasses.replace(plan, engine=engine, **viscous))
     pins = {
         hs.flight.speed: plan.reference_speed_ms,
-        vessel.part("flap_port", hs.Servo).command: 0.0,
-        vessel.part("yaw_port", hs.Servo).command: 0.0,
+        vessel.thing("flap_port", hs.Flap).command: 0.0,
+        vessel.thing("yaw_port", hs.Joint).command: 0.0,
     }
     ties = {
-        vessel.part("flap_stbd", hs.Servo).command: vessel.part("flap_port", hs.Servo).command,
-        vessel.part("yaw_stbd", hs.Servo).command: vessel.part("yaw_port", hs.Servo).command,
-        vessel.part("rake_stbd", hs.Servo).command: vessel.part("rake_port", hs.Servo).command,
+        vessel.thing("flap_stbd", hs.Flap).command: vessel.thing("flap_port", hs.Flap).command,
+        vessel.thing("yaw_stbd", hs.Joint).command: vessel.thing("yaw_port", hs.Joint).command,
+        vessel.thing("rake_stbd", hs.Joint).command: vessel.thing("rake_port", hs.Joint).command,
     }
     if open_water:
-        ties[vessel.part("shaft_stbd", hs.Shaft).command] = vessel.part("shaft_port", hs.Shaft).command
-    return TrimSetup(sim, vessel, pins, ties, vessel.part("rake_port", hs.Servo).command)
+        ties[vessel.thing("prop_stbd", hs.Propeller).command] = vessel.thing("prop_port", hs.Propeller).command
+    return TrimSetup(sim, vessel, pins, ties, vessel.thing("rake_port", hs.Joint).command)
 
 
 class Solved(NamedTuple):

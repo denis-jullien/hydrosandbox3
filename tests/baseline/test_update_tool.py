@@ -245,3 +245,77 @@ def test_add_writes_a_new_craft_in_front_and_no_old_line_changes(tmp_path):
     assert list(written) == ["plate", "boat", "wing"]
     new_lines = path.read_text().splitlines()
     assert _removed(old_lines, new_lines) == 0
+
+
+# The remove mode (ruling T19 of stage 2, Task 5).
+
+WING = {"ids/plan": "ccc", "mesh/count": 1, "sim/order/commands/0": "command/flap",
+        "sim/limits/flap/0": "-0.35", "sim/limits/flap/1": "0.35",
+        "captive/moved/gamma": "abc"}
+RULING = "T19: a validation wing with no flap has no command"
+
+
+def _with_wing(tmp_path):
+    """A file with `OLD["boat"]` and the wing `WING`; the record of a run with the wing keys of
+    `sim` and `captive/moved` gone."""
+    path = _file(tmp_path, {"boat": OLD["boat"], "wing": WING})
+    kept = {key: value for key, value in WING.items() if not key.startswith(("sim", "captive"))}
+    return path, {"boat": dict(OLD["boat"]), "wing": kept}
+
+
+def test_remove_deletes_the_keys_of_one_craft_and_writes_the_ruling(tmp_path, capsys):
+    path, found = _with_wing(tmp_path)
+    remove = ("wing", ["sim/order", "sim/limits/flap", "captive/moved"])
+    assert apply(path, found, prefixes=[], remove=remove, ruling=RULING, today="2026-12-02") == 0
+    assert json.loads(path.read_text()) == {"boat": OLD["boat"],
+                                            "wing": {"ids/plan": "ccc", "mesh/count": 1}}
+    assert "removed from wing: 4 keys" in capsys.readouterr().out
+    assert (tmp_path / "rulings.md").read_text().endswith(
+        "\n## 2026-12-02: wing\n\n- prefixes: `sim/order`, `sim/limits/flap`, `captive/moved`\n"
+        "- keys removed: 4\n- ruling: T19: a validation wing with no flap has no command\n")
+
+
+@pytest.mark.parametrize("changes", [
+    {"boat": {**OLD["boat"], "mesh/count": 4}},                  # a value of another craft
+    {"wing": {"ids/plan": "ddd", "mesh/count": 1}},              # a free key of the craft
+    {"wing": {"ids/plan": "ccc", "mesh/count": 1, "sim/limits/flap/0": "-0.4"}},  # below remove
+])
+def test_remove_fails_on_any_other_difference_and_writes_nothing(tmp_path, capsys, changes):
+    path, found = _with_wing(tmp_path)
+    before = path.read_text()
+    found.update(changes)
+    remove = ("wing", ["sim", "captive/moved"])
+    assert apply(path, found, prefixes=[], remove=remove, ruling=RULING) == 1
+    assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
+    assert "faults; nothing written" in capsys.readouterr().out
+
+
+def test_remove_fails_when_the_run_still_gives_a_key(tmp_path, capsys):
+    path, found = _with_wing(tmp_path)
+    found["wing"]["sim/limits/flap/1"] = "0.35"
+    assert apply(path, found, prefixes=[], remove=("wing", ["sim"]), ruling=RULING) == 1
+    assert "key kept (the run still gives it): wing: sim/limits/flap/1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("ruling", [None, "", "  "])
+def test_remove_with_no_ruling_is_refused(tmp_path, capsys, ruling):
+    path, found = _with_wing(tmp_path)
+    before = path.read_text()
+    assert apply(path, found, prefixes=[], remove=("wing", ["sim"]), ruling=ruling) == 1
+    assert path.read_text() == before
+    assert "needs the text of its ruling" in capsys.readouterr().out
+
+
+def test_remove_refuses_a_prefix_that_matches_no_key(tmp_path, capsys):
+    path, found = _with_wing(tmp_path)
+    remove = ("wing", ["sim", "captive/plain"])
+    assert apply(path, found, prefixes=[], remove=remove, ruling=RULING) == 1
+    assert "the remove prefixes captive/plain match no key of wing" in capsys.readouterr().out
+
+
+def test_remove_goes_with_an_update_of_free_prefixes(tmp_path):
+    path, found = _with_wing(tmp_path)
+    found["wing"]["ids/plan"] = "ddd"
+    remove = ("wing", ["sim", "captive/moved"])
+    assert apply(path, found, prefixes=["ids"], remove=remove, ruling=RULING) == 0
+    assert json.loads(path.read_text())["wing"] == {"ids/plan": "ddd", "mesh/count": 1}

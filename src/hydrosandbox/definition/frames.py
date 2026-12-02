@@ -1,68 +1,45 @@
 """Frame tree: where each frame is, relative to the body, as a function of the joint angles.
 
-A frame has one parent. The root is `BODY`. A joint places a frame in its parent:
+The craft makes the tree from its joints and mounts (`frame_tree`); the tree is internal and
+frozen (no builder). A frame has one parent. The root is `BODY`. Inside the tree each frame has a
+record (`FrameJoint`) that places it in its parent:
 
-- a fixed joint: a point `at_m` in the parent and a constant rotation;
-- a revolute joint: a point `at_m` in the parent and a rotation by the angle of a signal about
-  a unit axis, by the right-hand rule. At zero angle the frame axes are the parent axes.
+- a mount: a point `at_m` in the parent and a constant rotation;
+- a joint: a point `at_m` in the parent and a rotation by the angle of its signal about a unit
+  axis, by the right-hand rule. At zero angle the frame axes are the parent axes.
+
+The user gives the place and the axis of a joint and the place of a mount in body axes at zero
+joint angles (design 7.2); `frame_tree` computes the place and the axis in the parent.
 
 A pose maps coordinates of a frame to coordinates of its parent: `x_parent = R x + p`.
-`FrameTree.pose(frame)` composes the joints from the body down to the frame, so it maps frame
+`FrameTree.pose(frame)` composes the records from the body down to the frame, so it maps frame
 coordinates to body coordinates.
 
 The tree MOVES the parts; it does not place them. The coordinates of a part are in body axes at
 zero joint angles (`hydrosandbox.definition.parts`, "Part coordinates"). `FrameTree.motion`
 gives the pose that moves such a point to its place at given joint angles:
-`motion(frame, q) = pose(frame, q) o pose(frame, 0)^-1`. A fixed joint gives no motion.
-
-The tree is a builder. The craft freezes it; after that it refuses new frames.
+`motion(frame, q) = pose(frame, q) o pose(frame, 0)^-1`. A mount gives no motion.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Self, cast
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox._checks import (
-    check_direction,
-    check_items,
-    check_name,
-    check_vec3,
-    check_wired,
-    is_real,
-    refused,
-)
-from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import Mat3, Vec3
-from hydrosandbox.errors import DuplicateName, InvalidDefinition, MissingKeys, UnknownKeys, nearest
+from hydrosandbox._checks import is_real
+from hydrosandbox.definition.parts import IDENTITY, Joint, Mat3, Mount, Vec3, rotation_error
+from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.units import angle_rad
-
-_ROTATION_TOL = 1e-9
-"""Largest term of `R^T R - I` that a rotation matrix can have."""
 
 _UNIT_TOL = 4.0 * float(np.finfo(np.float64).eps)
 """An axis with a length this near to 1 is a unit vector already: the tree keeps it as it is,
 so that an axis read back from a document does not change in its last bit."""
-
-
-def _rotation_error(matrix: NDArray[np.float64]) -> str | None:
-    """Why `matrix` is not a proper rotation, or None if it is one."""
-    if matrix.shape != (3, 3):
-        return f"has the shape {matrix.shape}, give (3, 3)"
-    if not np.all(np.isfinite(matrix)):
-        return "has a term that is not finite"
-    deviation = float(np.max(np.abs(matrix.T @ matrix - np.eye(3))))
-    if deviation > _ROTATION_TOL:
-        return f"is not orthonormal (largest term of R^T R - I is {deviation:g})"
-    if np.linalg.det(matrix) < 0.0:
-        return "has determinant -1: it is a reflection"
-    return None
 
 
 def _read_only(values: ArrayLike) -> NDArray[np.float64]:
@@ -84,7 +61,7 @@ class Pose:
 
     def __post_init__(self) -> None:
         rotation = _read_only(self.rotation)
-        problem = _rotation_error(rotation)
+        problem = rotation_error(rotation)
         if problem is not None:
             raise InvalidDefinition(f"pose: rotation {problem}", data={"field": "rotation"})
         position = _read_only(self.position_m)
@@ -140,19 +117,18 @@ def _rodrigues(axis: NDArray[np.float64], angle: float) -> NDArray[np.float64]:
     return np.eye(3) + math.sin(angle) * k + (1.0 - math.cos(angle)) * (k @ k)
 
 
-_IDENTITY: Mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-
-
 def _show(vector: Vec3) -> str:
     return "(" + ", ".join(f"{value:g}" for value in vector) + ")"
 
 
 @dataclass(frozen=True)
-class Joint:
-    """How a frame sits in its parent: the record that `FrameTree.joint` gives.
+class FrameJoint:
+    """How a frame sits in its parent: the record that `FrameTree.joint` gives (internal; not
+    exported, ruling T16).
 
-    A fixed joint has `axis` and `angle` None and a constant `rotation`. A revolute joint has a
-    unit `axis` and an `angle` signal; its `rotation` is the identity (the pose at zero angle).
+    The record of a mount has `axis` and `angle` None and a constant `rotation`. The record of a
+    joint has a unit `axis` in the parent axes and an `angle` signal; its `rotation` is the
+    identity (the pose at zero angle). `at_m` is in the parent axes.
     """
 
     frame: Frame
@@ -176,7 +152,7 @@ class Joint:
     def text(self) -> str:
         at = _show(self.at_m)
         if self.axis is None:
-            if self.rotation == _IDENTITY:
+            if self.rotation == IDENTITY:
                 return f"{self.frame}: fixed at {at} m"
             rows = ", ".join(_show(row) for row in self.rotation)
             return f"{self.frame}: fixed at {at} m, rotation ({rows})"
@@ -184,79 +160,35 @@ class Joint:
 
 
 class FrameTree:
-    """The frames of a craft and their joints. `BODY` is the root.
+    """The frames of a craft and their records. `BODY` is the root. The craft makes it
+    (`frame_tree`); it has no builder and does not change.
 
-    Add a frame with `fixed` or `revolute`; the parent must already be in the tree. The tree
-    keeps the order of declaration, so a parent comes before its children.
-
-    The tree moves the parts and does not place them: part coordinates are in body axes at zero
-    joint angles. `motion(frame, angles)` moves a point of a part on `frame`.
+    The tree keeps the order of its records (ruling T9: the order of the commands, then the
+    rest), so a parent comes before its children. The tree moves the parts and does not place
+    them: part coordinates are in body axes at zero joint angles. `motion(frame, angles)` moves
+    a point of a part on `frame`.
     """
 
-    def __init__(self) -> None:
-        self._joints: dict[Frame, Joint] = {}
-        self._frozen: bool = False
-
-    # Building
-
-    def fixed(
-        self,
-        name: str,
-        *,
-        parent: Frame = BODY,
-        at_m: Vec3,
-        rotation: Mat3 | None = None,
-        declared_at: str | None = None,
-    ) -> Frame:
-        """Add a frame at `at_m` in `parent`, turned by a constant `rotation` (frame to parent).
-
-        `declared_at` is the declaration site; None gives the line of the caller.
-        """
-        site = caller_site() if declared_at is None else declared_at
-        owner = self._check_new(name, parent, site)
-        at = check_vec3(owner, "at_m", at_m, site)
-        matrix = _IDENTITY if rotation is None else self._rotation(owner, rotation, site)
-        return self._add(Joint(Frame(name), parent, at, matrix, None, None, site))
-
-    def revolute(
-        self,
-        name: str,
-        *,
-        parent: Frame = BODY,
-        at_m: Vec3,
-        axis: Vec3,
-        angle: Signal,
-        declared_at: str | None = None,
-    ) -> Frame:
-        """Add a frame at `at_m` in `parent` that turns by `angle` about `axis` (right-hand rule).
-
-        `axis` is in the parent axes; the tree keeps it as a unit vector. `angle` must be a
-        signal in rad. `declared_at` is the declaration site; None gives the line of the caller.
-        """
-        site = caller_site() if declared_at is None else declared_at
-        owner = self._check_new(name, parent, site)
-        at = check_vec3(owner, "at_m", at_m, site)
-        direction = check_direction(owner, "axis", axis, site)
-        length = math.hypot(*direction)
-        unit: Vec3 = direction
-        if abs(length - 1.0) > _UNIT_TOL:
-            unit = (direction[0] / length, direction[1] / length, direction[2] / length)
-        check_wired(owner, angle, "rad", site)
-        return self._add(Joint(Frame(name), parent, at, _IDENTITY, unit, angle, site))
-
-    def freeze(self) -> None:
-        """Refuse new frames from now on."""
-        self._frozen = True
-
-    @property
-    def frozen(self) -> bool:
-        """True after `freeze`."""
-        return self._frozen
+    def __init__(self, records: Sequence[FrameJoint] = ()) -> None:
+        joints: dict[Frame, FrameJoint] = {}
+        for record in records:
+            if record.frame == BODY or record.frame in joints:
+                raise InvalidDefinition(
+                    f"frame tree: frame {record.frame} two times",
+                    data={"frame": str(record.frame)},
+                )
+            if record.parent != BODY and record.parent not in joints:
+                raise InvalidDefinition(
+                    f"frame tree: the parent {record.parent} of {record.frame} is not before it",
+                    data={"frame": str(record.frame), "parent": str(record.parent)},
+                )
+            joints[record.frame] = record
+        self._joints: dict[Frame, FrameJoint] = joints
 
     # Reading
 
     def frames(self) -> tuple[Frame, ...]:
-        """All frames: `BODY` first, then in the order of declaration (parents before children)."""
+        """All frames: `BODY` first, then in the order of the tree (parents before children)."""
         return (BODY, *self._joints)
 
     def parent(self, frame: Frame) -> Frame | None:
@@ -276,7 +208,7 @@ class FrameTree:
             return None
         return self._joint(frame).angle
 
-    def joint(self, frame: Frame) -> Joint | None:
+    def joint(self, frame: Frame) -> FrameJoint | None:
         """The joint record of `frame`; None for `BODY`."""
         if frame == BODY:
             return None
@@ -295,7 +227,7 @@ class FrameTree:
         each revolute joint between the body and `frame`, as a real number in rad (a `bool` or
         a text is refused: `True` is not 1 rad); other keys are not read.
         """
-        chain: list[Joint] = []
+        chain: list[FrameJoint] = []
         current = frame
         while current != BODY:
             joint = self._joint(current)
@@ -346,7 +278,7 @@ class FrameTree:
         real number in rad for each revolute joint on the chain of `frame`; a missing one
         raises `KeyError`). For `BODY` the result is the identity and zeros.
         """
-        chain: list[Joint] = []
+        chain: list[FrameJoint] = []
         current = frame
         while current != BODY:
             joint = self._joint(current)
@@ -387,7 +319,7 @@ class FrameTree:
 
     # Checks
 
-    def _joint(self, frame: Frame) -> Joint:
+    def _joint(self, frame: Frame) -> FrameJoint:
         joint = self._joints.get(frame)
         if joint is None:
             raise self._unknown(frame, None)
@@ -403,41 +335,58 @@ class FrameTree:
             data["site"] = site
         return UnknownKeys(f"frame {frame} is not in the tree{where}{hint}", data=data)
 
-    def _check_new(self, name: str, parent: object, site: str) -> str:
-        if self._frozen:
-            raise InvalidDefinition(
-                f"the frame tree is frozen: frame {name!r} is refused, declared at {site}",
-                data={"name": name, "site": site},
-            )
-        check_name("frame", name, site)
-        owner = f"frame {name!r}"
-        if not isinstance(parent, Frame):
-            raise refused(
-                owner, f"parent is {type(parent).__name__}, give a Frame", site, field="parent"
-            )
-        frame = Frame(name)
-        if frame == BODY or frame in self._joints:
-            first = "the root" if frame == BODY else self._joints[frame].declared_at
-            raise DuplicateName(
-                f"frame {name!r} is already in the tree ({first}), declared again at {site}",
-                data={"name": name, "first": first, "site": site},
-            )
-        if parent != BODY and parent not in self._joints:
-            raise self._unknown(parent, site)
-        return owner
 
-    def _rotation(self, owner: str, rotation: object, site: str) -> Mat3:
-        rows = check_items(owner, "rotation", rotation, 3, site)
-        matrix: Mat3 = (
-            check_vec3(owner, "rotation", rows[0], site),
-            check_vec3(owner, "rotation", rows[1], site),
-            check_vec3(owner, "rotation", rows[2], site),
-        )
-        problem = _rotation_error(np.array(matrix))
-        if problem is not None:
-            raise refused(owner, f"rotation {problem}", site, field="rotation", rotation=matrix)
-        return matrix
+def frame_tree(items: Sequence[Joint | Mount]) -> FrameTree:
+    """The frame tree of the joints and mounts `items`, in this order (a parent before its
+    child; the craft gives the order of ruling T9).
 
-    def _add(self, joint: Joint) -> Frame:
-        self._joints[joint.frame] = joint
-        return joint.frame
+    A joint and a mount give their place (and a joint its axis) in body axes at zero joint
+    angles; the record holds them in the parent. The rest rotation of the parent chain is the
+    product of the rotations of its mounts (a joint has none at zero angle). When it turns
+    nothing, the place in the parent is `at_m - parent.at_m` (component by component: equal
+    places give exactly 0.0) and the axis is the given axis. Else the place is
+    `R^T (at_m - parent.at_m)` and the axis `R^T axis`, with `R` that rest rotation. A root item
+    keeps its `at_m` as it is. The tree keeps an axis of length 1 within 4 eps as it is, else it
+    divides it by its length.
+    """
+    turns: dict[str, NDArray[np.float64] | None] = {}
+    records: list[FrameJoint] = []
+    for item in items:
+        parent = item.parent
+        turn: NDArray[np.float64] | None = None
+        if parent is None:
+            parent_frame, at = BODY, item.at_m
+        else:
+            parent_frame, turn = Frame(parent.name), turns[parent.name]
+            if turn is None:
+                at = (
+                    item.at_m[0] - parent.at_m[0],
+                    item.at_m[1] - parent.at_m[1],
+                    item.at_m[2] - parent.at_m[2],
+                )
+            else:
+                at = _vec(turn.T @ (np.array(item.at_m) - np.array(parent.at_m)))
+        frame = Frame(item.name)
+        if isinstance(item, Mount):
+            rotation = IDENTITY if item.rotation is None else item.rotation
+            own = turn
+            if rotation != IDENTITY:
+                matrix = np.array(rotation)
+                own = matrix if turn is None else turn @ matrix
+            records.append(FrameJoint(frame, parent_frame, at, rotation, None, None,
+                                      item.declared_at))
+        else:
+            direction = item.axis if turn is None else _vec(turn.T @ np.array(item.axis))
+            length = math.hypot(*direction)
+            unit: Vec3 = direction
+            if abs(length - 1.0) > _UNIT_TOL:
+                unit = (direction[0] / length, direction[1] / length, direction[2] / length)
+            records.append(FrameJoint(frame, parent_frame, at, IDENTITY, unit, item.angle,
+                                      item.declared_at))
+            own = turn
+        turns[item.name] = own
+    return FrameTree(records)
+
+
+def _vec(values: NDArray[np.float64]) -> Vec3:
+    return (float(values[0]), float(values[1]), float(values[2]))

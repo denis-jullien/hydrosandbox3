@@ -59,7 +59,7 @@ def _relative(a, b):
 
 def test_the_mass_matrix_against_fossen_by_hand():
     vessel, rake = _with_body(_hand_body())
-    angles = {rake.angle: 0.2, vessel.part("yaw", hs.Servo).angle: 0.0}
+    angles = {rake.angle: 0.2, vessel.thing("yaw", hs.Joint).angle: 0.0}
     mass = body.mass_matrix(vessel, angles)
     # The point mass at its place at 0.2 rad, by hand: a turn about +y at (-0.83, 0, 0).
     arm = 0.3
@@ -173,7 +173,7 @@ def _free_flight(vessel, angles, dt_s, t_end_s):
 
 def test_a_free_body_keeps_its_momentum_to_first_order():
     vessel, rake = _with_body(_hand_body())
-    angles = {rake.angle: 0.0, vessel.part("yaw", hs.Servo).angle: 0.0}
+    angles = {rake.angle: 0.0, vessel.thing("yaw", hs.Joint).angle: 0.0}
     errors = []
     for dt in (0.010, 0.005, 0.0025):
         start, end = _free_flight(vessel, angles, dt, 2.0)
@@ -192,7 +192,7 @@ def _rake_flight(dt_s, t_end_s, nu0):
     law for 0.5 s, then stays. Gives the list of whole momenta after each update, `nu`, the
     attitude and the position of the origin of the body."""
     vessel, rake = mass_on_joint()
-    yaw = vessel.part("yaw", hs.Servo).angle
+    yaw = vessel.thing("yaw", hs.Joint).angle
     nu = np.array(nu0, dtype=np.float64)
     q = np.array([1.0, 0.0, 0.0, 0.0])
     pos = np.zeros(3)
@@ -237,8 +237,8 @@ def test_a_mass_that_moves_gives_its_reaction():
     assert max(float(np.max(np.abs(m))) for m in whole) < bound
     # Each body velocity at the end: the bound over the mass (linear) or the smallest inertia
     # about the origin (angular) of the craft.
-    mass = body.mass_matrix(vessel, {vessel.part("rake", hs.Servo).angle: _rake_law(0.5),
-                                     vessel.part("yaw", hs.Servo).angle: 0.0})
+    mass = body.mass_matrix(vessel, {vessel.thing("rake", hs.Joint).angle: _rake_law(0.5),
+                                     vessel.thing("yaw", hs.Joint).angle: 0.0})
     scale = np.concatenate([np.full(3, mass[0, 0]), np.diag(mass)[3:]])
     assert np.all(np.abs(nu) < bound / scale)
 

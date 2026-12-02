@@ -4,7 +4,6 @@ from itertools import pairwise
 import numpy as np
 import pytest
 from helpers import BODY_PART, small
-from helpers import SERVO as SMALL_SERVO
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError, InvalidDefinition, InvalidGeometry
@@ -60,7 +59,6 @@ def test_ring_aspect_is_limited():
 # Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
 
 AF = hs.Airfoil.naca4("0012")
-SERVO = P.part("flap_port", hs.Servo)
 
 
 def flat(*, twist=(0.0, 0.0), airfoils=(AF, AF), flaps=(), y=(-0.4, 0.4)):
@@ -97,7 +95,7 @@ def test_the_camber_is_the_blend_of_the_two_sections():
 
 
 def test_a_flap_on_part_of_the_span_gets_its_own_strips():
-    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.7, eta_from=0.2, eta_to=0.6)
+    flap = hs.Flap("flap", 0.7, limits_rad=(-0.35, 0.35), eta=(0.2, 0.6))
     lat = lattice(flat(flaps=(flap,)), hs.PartMesh(chordwise=5))
     assert np.isclose(lat.eta, 0.2).any() and np.isclose(lat.eta, 0.6).any()
     assert np.isclose(lat.x_over_c, 0.7).any() and lat.x_over_c.size == 6
@@ -109,8 +107,8 @@ def test_a_flap_on_part_of_the_span_gets_its_own_strips():
 
 
 def test_flaps_that_do_not_share_a_hinge_or_one_chordwise_ring_are_refused():
-    a = hs.Flap(P.part("flap_port", hs.Servo).angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5)
-    b = hs.Flap(P.part("flap_stbd", hs.Servo).angle, hinge_x_over_c=0.70, eta_from=0.5, eta_to=1.0)
+    a = hs.Flap("flap_port", 0.75, limits_rad=(-0.35, 0.35), eta=(0.0, 0.5))
+    b = hs.Flap("flap_stbd", 0.70, limits_rad=(-0.35, 0.35), eta=(0.5, 1.0))
     with pytest.raises(InvalidDefinition, match="share one hinge_x_over_c.*test_lattice.py"):
         lattice(flat(flaps=(a, b)), hs.PartMesh(chordwise=4))
     with pytest.raises(InvalidDefinition, match="chordwise >= 2.*test_lattice.py"):
@@ -305,7 +303,7 @@ def aft_half_normals(lat, part):
 
 def test_normals_on_the_two_sides_of_a_flap_hinge_follow_the_aft_half_rule():
     af = parabolic(F)
-    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.7, eta_from=0.0, eta_to=1.0)
+    flap = hs.Flap("flap", 0.7, limits_rad=(-0.35, 0.35))
     part = flat(airfoils=(af, af), flaps=(flap,))
     lat = lattice(part, hs.PartMesh(chordwise=5))
     h = lat.hinge_index
@@ -383,7 +381,7 @@ def test_three_segments():
 
 
 def test_flap_to_the_tip():
-    flap = hs.Flap(SERVO.angle, hinge_x_over_c=0.7, eta_from=0.5, eta_to=1.0)
+    flap = hs.Flap("flap", 0.7, limits_rad=(-0.35, 0.35), eta=(0.5, 1.0))
     lat = lattice(flat(flaps=(flap,)), hs.PartMesh(chordwise=5))
     assert 0.0 < lat.eta[0] and lat.eta[-1] < 1.0 and np.isclose(lat.eta, 0.5, rtol=0.0, atol=1e-12).any()
     mid = 0.5 * (lat.eta[:-1] + lat.eta[1:])
@@ -477,7 +475,7 @@ def layout(*segments):
 
 
 def a_flap(eta_from, eta_to):
-    return hs.Flap(SERVO.angle, hinge_x_over_c=0.75, eta_from=eta_from, eta_to=eta_to)
+    return hs.Flap("flap", 0.75, limits_rad=(-0.35, 0.35), eta=(eta_from, eta_to))
 
 
 RING_CHORD = 0.10 / 4                                           # chordwise=4
@@ -671,10 +669,10 @@ def test_a_rest_at_the_least_width_is_left_out_and_the_gate_passes():
     for ulps in range(-4, 5):
         a = nudged(tie, ulps)
         foil = hs.Foil("foil", sections=straight().sections,
-                       flaps=(hs.Flap(SMALL_SERVO.angle, hinge_x_over_c=0.75, eta_from=a, eta_to=1.0 - a),))
+                       flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.35, 0.35), eta=(a, 1.0 - a)),))
         lat = lattice(foil, plan)
         assert lat.eta.size == 17 and np.allclose(lat.eta, expected, rtol=0.0, atol=1e-12), ulps
-        vessel = small(foil=foil, servo=SMALL_SERVO)
+        vessel = small(foil=foil)
         solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                          parts={"foil": plan})
         gate = [g for g in hs.mesh_unchecked(vessel, solve).report.results if g.name == "ring_min_width"]
@@ -793,7 +791,7 @@ def test_a_kink_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
     lat = lattice(foil, plan)
     assert np.allclose(lat.eta, stations(0.0, 1.0, count(span, 0.5, limit), 0.25, 0.25), rtol=0.0, atol=1e-12)
     assert np.min(np.abs(lat.eta - kink)) > 1e-3 and np.min(np.abs(lat.eta - (1.0 - kink))) > 1e-3
-    vessel = small(foil=foil, servo=SMALL_SERVO)
+    vessel = small(foil=foil)
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), parts={"foil": plan})
     mesh = hs.mesh_unchecked(vessel, solve)
     assert mesh.report.passed, mesh.report.table()
@@ -822,10 +820,6 @@ def test_a_junction_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
 # tips, `tip_inset` 0, 0.25 or random, `least_strips` 1 to 40, `max_ring_aspect` 0.5 to 10, junction
 # ends (design 19.17, rule A).
 
-FLAP_SERVOS = (hs.Servo("a", time_constant_s=0.05, limits_rad=(-0.3, 0.3)),
-               hs.Servo("b", time_constant_s=0.05, limits_rad=(-0.3, 0.3)))
-
-
 def random_part(rng):
     """A random part, its plan, its junctions, its junction ends and whether it is symmetric about
     its middle."""
@@ -852,13 +846,13 @@ def random_part(rng):
         a = float(rng.choice([0.0, rng.uniform(0, 0.1), rng.uniform(0, 0.5)]))
         b = 1.0 - a if symmetric else float(rng.choice([1.0, 1 - rng.uniform(0, 0.1), rng.uniform(a + 0.01, 1.0)]))
         if b > a:
-            flaps = (hs.Flap(FLAP_SERVOS[0].angle, hinge_x_over_c=0.75, eta_from=a, eta_to=b),)
+            flaps = (hs.Flap("a", 0.75, limits_rad=(-0.35, 0.35), eta=(a, b)),)
     elif r < 0.6:
         a = float(rng.choice([0.0, rng.uniform(0, 0.08), rng.uniform(0, 0.3)]))
         g = float(rng.choice([0.0, rng.uniform(0, 0.05), rng.uniform(0, 0.2)]))
         if a < 0.5 - g:
-            flaps = (hs.Flap(FLAP_SERVOS[0].angle, hinge_x_over_c=0.75, eta_from=a, eta_to=0.5 - g),
-                     hs.Flap(FLAP_SERVOS[1].angle, hinge_x_over_c=0.75, eta_from=0.5 + g, eta_to=1.0 - a))
+            flaps = (hs.Flap("a", 0.75, limits_rad=(-0.35, 0.35), eta=(a, 0.5 - g)),
+                     hs.Flap("b", 0.75, limits_rad=(-0.35, 0.35), eta=(0.5 + g, 1.0 - a)))
     part = hs.Foil("p", sections=tuple(hs.Section((float(x), float(y), 0.45 + float(z)), float(c), AF)
                                        for x, y, z, c in zip(xs, ys, zs, chords, strict=True)), flaps=flaps)
     plan = hs.PartMesh(chordwise=int(rng.integers(2, 13)), max_ring_aspect=float(10 ** rng.uniform(-0.3, 1.0)),

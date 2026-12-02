@@ -14,7 +14,7 @@ def test_describe_needs_no_mesh_and_reports_the_step_ratio():
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     d = hs.describe(v, plan)
     text, doc = d.text(), d.document()
-    assert v.id in text and "aft_yaw" in text and "flap_port_cmd" in text
+    assert v.id in text and "yaw: joint" in text and "flap_port_cmd" in text
     row = next(r for r in doc["plan"] if r["part"] == "front_foil")
     assert row["chordwise"] == 4
     lo, hi = row["step_ratio"]
@@ -48,15 +48,17 @@ def test_describe_document_has_plain_json_values_and_each_part():
                                      "declared_at": v.body.declared_at}}
     assert [p["name"] for p in doc["parts"]] == list(v.part_names())
     foil = next(p for p in doc["parts"] if p["name"] == "elevator")
-    assert foil["type"] == "Foil" and foil["frame"] == "aft_yaw"
+    assert foil["type"] == "Foil" and foil["on"] == "yaw"
     assert foil["declared_at"] == v.part("elevator", hs.Foil).declared_at
-    assert next(p for p in doc["parts"] if p["name"] == "rake")["frame"] is None
-    assert [f["frame"] for f in doc["frames"]] == ["body", "aft_rake", "aft_yaw"]
+    assert next(p for p in doc["parts"] if p["name"] == "front_foil")["on"] is None
+    assert [f["frame"] for f in doc["frames"]] == ["body", "rake", "yaw"]
     yaw = doc["frames"][2]
-    assert yaw["parent"] == "aft_rake" and yaw["kind"] == "revolute" and yaw["angle"] == "yaw.angle"
-    assert yaw["axis"] == [0.0, 0.0, 1.0]
-    motor = next(c for c in doc["controls"] if c["name"] == "motor_cmd")
-    assert motor == {"name": "motor_cmd", "unit": "rev/s", "limits": [0.0, 100.0], "part": "motor"}
+    assert yaw["parent"] == "rake" and yaw["kind"] == "joint" and yaw["angle"] == "yaw.angle"
+    assert yaw["axis"] == [0.0, 0.0, 1.0] and yaw["at_m"] == [-0.83, 0.0, 0.0]
+    assert yaw["limits_rad"] == [-0.35, 0.35] and yaw["rotation"] is None
+    prop = next(c for c in doc["controls"] if c["name"] == "prop_cmd")
+    assert prop == {"name": "prop_cmd", "unit": "rev/s", "limits": [0.0, 100.0], "drives": ["prop"],
+                    "travels": [[0.0, 100.0]], "actuator": "prop", "time_constant_s": 0.1}
     assert [c["name"] for c in doc["controls"]] == [str(c) for c in v.controls()]
     assert {"name": "rake.angle", "unit": "rad"} in doc["signals"]
     assert len(doc["signals"]) == len(v.signals())
@@ -95,12 +97,12 @@ def test_describe_text_has_the_tables_the_tree_and_the_plan():
     text = hs.describe(v, _plan(v)).text()
     assert "craft: reference" in text and f"id: {v.id}" in text
     assert "body: mass 70 kg, centre of gravity (0, 0, 0) m" in text
-    assert "parts (10):" in text and "front_foil   Foil       body" in text
-    assert "  body\n    aft_rake: revolute at (-0.83, 0, 0) m" in text
-    assert "      aft_yaw: revolute" in text
-    assert "flap_port_cmd  rad    -0.35 to 0.35  flap_port" in text
-    assert "motor_cmd      rev/s  0 to 100       motor" in text
-    assert "signals (9):" in text and "motor.speed      rev/s" in text
+    assert "parts (5):" in text and "front_foil   Foil       -" in text and "elevator     Foil       yaw" in text
+    assert "  body\n    rake: joint at (-0.83, 0, 0) m, axis (0, 1, 0), travel -0.26 to 0.26 rad" in text
+    assert "      yaw: joint at (-0.83, 0, 0) m" in text
+    assert "flap_port_cmd  rad    -0.35 to 0.35  flap_port  flap_port" in text
+    assert "prop_cmd       rev/s  0 to 100       prop       prop" in text
+    assert "signals (9):" in text and "prop.speed       rev/s" in text
     assert "step ratio limits 0.5 to 2" in text and "0.6596 and 1.649" in text
     assert hs.describe(v).text().endswith("solve: none")
 

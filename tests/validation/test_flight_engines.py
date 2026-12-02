@@ -61,7 +61,7 @@ def test_the_two_engines_fly_the_same() -> None:
     ref = _fly(ref_craft, _solve(ref_craft))
     speed = float(np.linalg.norm(gpu.trim.nu[:3]))
     band = BAND_OF_SPEED * speed
-    rake = gpu_craft.vessel.part("rake", hs.Servo)
+    rake = gpu_craft.vessel.thing("rake", hs.Joint)
     for name, run in (("GPU", gpu), ("reference", ref)):
         print(
             f"{name} trim: pitch {np.degrees(run.trim[F.pitch]):.5f} deg, rake "

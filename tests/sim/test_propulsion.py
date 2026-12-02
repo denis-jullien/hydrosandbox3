@@ -11,6 +11,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.handles import Frame
 from hydrosandbox.project.document import from_document, identity, to_document
 from hydrosandbox.sim.propulsion import carried_notes, propeller_items, propeller_loads
 
@@ -19,7 +20,9 @@ RHO = 1025.0
 KT = (0.503559, -0.42431, 0.125257, -0.039024)
 KQ = (0.099406, -0.08904, 0.051152, -0.020949)
 AT = (-0.188, 0.249, 0.425)
-MOTOR = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(-100.0, 100.0))
+LIMITS = (-100.0, 100.0)
+SPEED = hs.Signal("prop", "speed", "rev/s")
+"""The speed of the propeller `prop` of `_prop`."""
 
 
 def _record(**kwargs):
@@ -28,20 +31,20 @@ def _record(**kwargs):
 
 def _prop(**kwargs):
     kwargs.setdefault("open_water", _record())
-    return hs.Propeller("prop", MOTOR.speed, 0.1, AT, **kwargs)
+    return hs.Propeller("prop", AT, 0.1, limits_revps=LIMITS, **kwargs)
 
 
 BODY = hs.Body(10.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
 
 
-def _vessel(prop, frames=None):
-    return hs.Craft("craft", [MOTOR, prop], body=BODY, frames=frames)
+def _vessel(prop):
+    return hs.Craft("craft", [prop], body=BODY, actuators=[hs.FirstOrder("motor", prop, 0.1)])
 
 
 def _loads(prop, nu, n, angles=None):
     vessel = _vessel(prop)
     return propeller_loads(propeller_items(vessel), vessel.frames, np.array(nu, float),
-                           angles or {}, {MOTOR.speed: n}, RHO)
+                           angles or {}, {SPEED: n}, RHO)
 
 
 def _cubic(c, j):
@@ -108,18 +111,16 @@ def test_a_yaw_rate_changes_the_advance_speed_of_an_off_centre_propeller():
 
 
 def test_the_frame_moves_the_hub_and_the_axis():
-    tree = hs.FrameTree()
-    pod = tree.revolute("tilt", parent=hs.BODY, at_m=(-0.1, 0.0, 0.4), axis=(0, 1, 0), angle=hs.Signal("tilt", "angle", "rad"))
+    tilt = hs.Joint("tilt", (-0.1, 0.0, 0.4), (0, 1, 0), limits_rad=(-0.5, 0.5))
     angle = hs.Signal("tilt", "angle", "rad")
-    prop = _prop(frame=pod)
-    servo = hs.Servo("tilt", time_constant_s=0.05, limits_rad=(-0.5, 0.5))
-    vessel = hs.Craft("craft", [servo, MOTOR, prop], body=BODY, frames=tree)
+    prop = _prop(on=tilt)
+    vessel = hs.Craft("craft", [prop], body=BODY, actuators=[hs.FirstOrder("tilt", tilt, 0.05)])
     a = 0.3
     (load,), _ = propeller_loads(
         propeller_items(vessel), vessel.frames, np.array([6.0, 0, 0, 0, 0, 0]), {angle: a},
-        {MOTOR.speed: 60.0}, RHO,
+        {SPEED: 60.0}, RHO,
     )
-    pose = tree.motion(pod, {angle: a})
+    pose = vessel.frames.motion(Frame("tilt"), {angle: a})
     rotation, position = np.array(pose.rotation), np.array(pose.position_m)
     axis = rotation @ np.array([1.0, 0, 0])
     hub = rotation @ np.array(AT) + position
@@ -156,10 +157,10 @@ def test_a_craft_that_moves_backward():
 
 
 def test_loads_only_for_propellers_with_a_record_in_vessel_order():
-    other = hs.Propeller("bare", MOTOR.speed, 0.1, AT)
-    vessel = hs.Craft("craft", [other, MOTOR, _prop()], body=BODY)
+    other = hs.Propeller("bare", AT, 0.1, limits_revps=LIMITS)
+    vessel = hs.Craft("craft", [other, _prop()], body=BODY)
     loads, _ = propeller_loads(propeller_items(vessel), vessel.frames,
-                               np.array([6.0, 0, 0, 0, 0, 0]), {}, {MOTOR.speed: 60.0}, RHO)
+                               np.array([6.0, 0, 0, 0, 0, 0]), {}, {SPEED: 60.0}, RHO)
     assert [load.propeller for load in loads] == ["prop"]
 
 
@@ -173,11 +174,11 @@ def test_open_water_refuses_wrong_values():
     with pytest.raises(InvalidDefinition, match="wake_fraction"):
         hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6), wake_fraction=1.0)
     with pytest.raises(InvalidDefinition, match="open_water"):
-        hs.Propeller("p", MOTOR.speed, 0.1, AT, open_water=KT)  # pyright: ignore[reportArgumentType]
+        hs.Propeller("p", AT, 0.1, limits_revps=LIMITS, open_water=KT)  # pyright: ignore[reportArgumentType]
 
 
 def test_a_propeller_with_no_record_keeps_its_identity():
-    bare = hs.Propeller("p", MOTOR.speed, 0.1, AT)
+    bare = hs.Propeller("p", AT, 0.1, limits_revps=LIMITS)
     doc = to_document(bare)
     assert "open_water" not in doc
     assert from_document(doc) == bare
@@ -189,34 +190,15 @@ def test_a_propeller_with_no_record_keeps_its_identity():
     assert identity(kinds) != identity(doc)
 
 
-def test_a_propeller_with_a_record_on_a_servo_signal_is_refused():
-    """M4 of the final review: a propeller with an `OpenWater` record cannot read a signal of a
-    servo, so `propeller_loads` cannot meet a shaft speed that is missing. The propeller refuses
-    a signal that is not in rev/s (the angle and the rate of a servo), and the vessel refuses a
-    rev/s signal that no shaft produces, with the name of the speed of the shaft."""
-    servo = hs.Servo("tilt", time_constant_s=0.05, limits_rad=(-0.5, 0.5))
-    for signal in (servo.angle, servo.rate):
-        with pytest.raises(hs.UnitMismatch, match="expects rev/s"):
-            hs.Propeller("prop", signal, 0.1, AT, open_water=_record())
-    prop = hs.Propeller("prop", hs.Signal("tilt", "speed", "rev/s"), 0.1, AT,
-                        open_water=_record())
-    with pytest.raises(hs.UnknownKeys) as error:
-        hs.Craft("craft", [servo, prop, MOTOR], body=BODY)
-    text = str(error.value)
-    print("\n" + text)
-    assert "tilt.speed" in text and "did you mean motor.speed?" in text
-
-
 def test_the_wrench_of_a_load_is_read_only_and_not_shared():
     """M9 of the final review: each `wrench_body` is read-only, and two stopped propellers do not
     share one array."""
-    motor_2 = hs.Shaft("motor_2", time_constant_s=0.1, limits_revps=(-100.0, 100.0))
-    prop_2 = hs.Propeller("prop_2", motor_2.speed, 0.1, AT, open_water=_record())
-    vessel = hs.Craft("craft", [MOTOR, _prop(), motor_2, prop_2], body=BODY)
+    prop_2 = hs.Propeller("prop_2", AT, 0.1, limits_revps=LIMITS, open_water=_record())
+    vessel = hs.Craft("craft", [_prop(), prop_2], body=BODY)
     nu = np.array([6.0, 0, 0, 0, 0, 0])
-    for speeds in ({MOTOR.speed: 0.0, motor_2.speed: 0.0},
-                   {MOTOR.speed: -5.0, motor_2.speed: 0.0},
-                   {MOTOR.speed: 60.0, motor_2.speed: 50.0}):
+    for speeds in ({SPEED: 0.0, prop_2.speed: 0.0},
+                   {SPEED: -5.0, prop_2.speed: 0.0},
+                   {SPEED: 60.0, prop_2.speed: 50.0}):
         loads, _ = propeller_loads(propeller_items(vessel), vessel.frames, nu, {}, speeds, RHO)
         first, second = (load.wrench_body for load in loads)
         assert not first.flags.writeable and not second.flags.writeable
@@ -232,15 +214,14 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     from trim_craft import propelled_boat
 
     boat = propelled_boat()
-    aft_rake = next(frame for frame in boat.frames.frames() if frame.name == "aft_rake")
-    prop = dataclasses.replace(boat.part("prop", hs.Propeller), frame=aft_rake)
+    prop = dataclasses.replace(boat.part("prop", hs.Propeller), on=boat.thing("rake", hs.Joint))
     vessel = with_parts(boat, name="prop_on_rake", prop=prop)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     notes = [line for line in sim._build_health if line.startswith("propeller ")]
     print("\n" + "\n".join(notes))
     assert len(notes) == 1
-    assert "propeller prop" in notes[0] and "aft_rake" in notes[0] and "rake" in notes[0]
+    assert "propeller prop is on the frame rake, which the joint of rake.angle carries" in notes[0]
     assert "not in the joint load" in notes[0] and "not in the advance speed" in notes[0]
     assert notes[0] in sim.captive({hs.flight.surge: 6.0}).health
     saved = [boat, hs.reference_boat()]
