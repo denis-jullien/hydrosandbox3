@@ -146,8 +146,74 @@ saved craft.
 
 ## A craft defined in Python
 
-A craft is defined in Python only. The YAML craft files and their loader are deleted. This branch
-is in work: a later stage gives the new definition of a craft and its guide.
+A craft is a Python object: `hs.Craft(name, parts, body=..., actuators=...)`. This block makes a
+small craft with each kind of object, meshes it, builds a simulator, trims it and reads a load
+and a joint load after one step:
+
+```python
+import hydrosandbox as hs
+
+naca = hs.Airfoil.naca4("0012")
+yaw = hs.Joint("yaw", (-0.8, 0.0, 0.0), (0.0, 0.0, 1.0), limits_deg=(-20.0, 20.0))
+rake = hs.Joint("rake", (-0.8, 0.0, 0.05), (0.0, 1.0, 0.0), limits_rad=(-0.1, 0.1),
+                parent=yaw)  # at_m: in the axes of the craft at zero angles, not of its parent
+tray = hs.Mount("tray", (0.2, 0.0, -0.1))  # a fixed frame
+flap = hs.Flap("flap", 0.75, limits_deg=(-10.0, 10.0))  # hinge at 75 % of the chord, all span
+front_foil = hs.Foil("front_foil", sections=(hs.Section((0.05, -0.5, 0.6), 0.12, naca),
+                                             hs.Section((0.05, 0.5, 0.6), 0.12, naca)),
+                     flaps=(flap,))
+strut = hs.Strut("strut", sections=(hs.Section((0.06, 0.0, 0.0), 0.08, naca),
+                                    hs.Section((0.06, 0.0, 0.6), 0.08, naca)),
+                 ends_on={"last": front_foil})  # its last end stands on the front foil
+elevator = hs.Foil("elevator", sections=(hs.Section((-0.82, -0.25, 0.6), 0.07, naca),
+                                         hs.Section((-0.82, 0.25, 0.6), 0.07, naca)), on=rake)
+rudder = hs.Strut("rudder", sections=(hs.Section((-0.8, 0.0, 0.05), 0.06, naca),
+                                      hs.Section((-0.8, 0.0, 0.6), 0.06, naca)),
+                  on=rake, ends_on={"last": elevator})
+prop = hs.Propeller("prop", (-0.8, 0.0, 0.5), 0.1, limits_revps=(0.0, 80.0), on=rake)
+battery = hs.PointMass("battery", 4.0, (0.2, 0.0, -0.1), on=tray)
+craft = hs.Craft("toy", [front_foil, strut, elevator, rudder, prop, battery],
+                 body=hs.Body(30.0, (-0.1, 0.0, -0.2), gyradius_m=(0.3, 0.6, 0.6)),
+                 actuators=[hs.FirstOrder("helm", yaw, 0.05),
+                            hs.FirstOrder("flap_drive", flap, 0.05, limits=(-0.1, 0.1))])
+print([str(c) for c in craft.controls()])  # ['yaw_cmd', 'flap_cmd', 'rake_cmd', 'prop_cmd']
+print(craft.part("front_foil", hs.Foil).flaps[0].limits_rad)  # degrees in, radians inside
+print(craft.ids.shape, craft.id)  # the id of the shape layer and of the whole craft
+
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 8.0))
+mesh = hs.mesh(craft, solve)  # the lattices and the lofts; the gates must pass
+sim = hs.build(craft, mesh, solve)
+trim = sim.trim_problem(motion=hs.STRAIGHT).solve(
+    {hs.flight.speed: 6.0, yaw.command: 0.0, flap.command: 0.0})  # pitch and rake are solved
+state = sim.state(trim)
+out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))  # one step
+print(out.loads.of(front_foil).wrench_body[2])  # N, body z: the lift is negative (up)
+print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
+```
+
+- **Places.** Each place is in the axes of the craft file at zero joint angles (body axes here:
+  +x forward, +y starboard, +z down). The `at_m` of a joint is also in these axes when the joint
+  has a `parent`: a child joint does not give its place relative to its parent. `on=` puts a
+  part on a joint (`hs.Joint`, a revolute joint) or on a mount (`hs.Mount`, a fixed frame,
+  with an optional rotation); the joints and the mounts make the frame tree.
+- **Limits.** A joint and a flap take `limits_deg` or `limits_rad`, one of the two; the craft
+  keeps radians. A propeller takes `limits_revps`. These limits are the travel.
+- **Commands and actuators.** A joint, a flap and a propeller own their signal (`.angle`,
+  `.rate`, `.speed`) and their command (`<name>_cmd`, `.command`). `hs.FirstOrder(name, drives,
+  time_constant_s, limits=None)` is a first-order lag on the command of what it drives; its
+  `limits` clip the command and must be inside the travel. A thing with no actuator (`rake` and
+  `prop` above) follows its command at once, inside its travel. One actuator that drives
+  several things (`drives=[flap_port, flap_stbd]`) gives one command, `<actuator>_cmd`.
+- **Junctions.** `ends_on={"first": part}` or `{"last": part}` on a foil or a strut declares on
+  which part its end stands; the mesh joins the two lattices there ("Strip layout" under
+  "Validation" gives the rule).
+- **Lookups.** `craft.part("front_foil", hs.Foil)` gives a part and checks its kind;
+  `craft.thing("rake", hs.Joint)` gives a joint, a flap or a propeller. `craft.controls()` gives
+  the commands in order: the actuators first, then each thing with no actuator.
+- **Ids and the mesh.** `craft.ids` gives one id for each layer (shape, mechanism, mass,
+  propulsion, sensors, actuation) and `craft.id` the whole craft (see "Use from Python"). A mesh
+  holds the lattices and the lofts of the shape layer only: it is good for each craft with the
+  same shape id, so an edit of a mass, a joint travel or an actuator keeps it.
 
 ### A craft written in the axes of its CAD model
 
@@ -428,7 +494,7 @@ default) gives the numbers of the craft:
 - The reference boat at 6 m/s: the front sheet is 28.1 mm below the elevator (0.6 mm with
   None); the elevator Fz is 72.99 N against 75.78 N (-3.67 %), the front foil Fz -594.76 N
   against -594.89 N. Twice the strips change the elevator Fz by -0.12 % (+1.01 % with None).
-- The kitefoil at 5 m/s and 2 deg (the top of the speed range of its plan): the front sheet goes
+- The kitefoil at 5 m/s and 2 deg (the top of the speed range of its solve): the front sheet goes
   through the stabiliser (+1.2 mm, -26.7 mm with None) and the stabiliser Fz is 53.54 N against
   50.11 N (+6.84 %). At 6 m/s, the speed of the prototype: 77.12 N against 72.20 N (+6.81 %).
 - The MiniPOC at 8 m/s and 2 deg: each elevator Fz is -18.29 N against -18.29 N; the sheet is
@@ -644,7 +710,7 @@ millimetre from the junction segments of the foil; before the foot snap 6.69 %, 
 0.22 % (record items 12a and 12b). At larger loads sound cases reach 1.0 % to 1.95 %, and a false
 pair can give less than these sound cases (not in the record; the probes of the final review,
 `~/claude-scratch/2026-11-23/narrow-core/final-review/probe_craft.log` and `probe_check.log`): the
-MiniPOC (saved plan, rule C) at an incidence of 5 and 8 degrees with a sway of 1 m/s gives 1.01 %
+MiniPOC (saved solve, rule C) at an incidence of 5 and 8 degrees with a sway of 1 m/s gives 1.01 %
 and 1.43 %, at 2 degrees with flaps of 0.25 rad and a sway of 1 m/s 1.49 %; the reference boat
 with flaps of 0.3 rad and a sway of 1 m/s 1.12 %; two foils one chord apart with no junction,
 heave 0.42 and 0.8 m/s, 1.02 % and 1.95 %. The MiniPOC with no junction core (the false pair is
@@ -767,9 +833,9 @@ What stage 2a is and is not:
   make their trailing vortex lines coincide when they lie in the same plane; the strip layout
   does not do this (design 19.14).
 - The MiniPOC elevators (span 0.27 m) see the wake of the front foil with 4 of its strips (64.9 mm).
-  Their load at the saved plan is -10.95 N each (record item 6; -11.32 N before rule E of
+  Their load at the saved solve is -10.95 N each (record item 6; -11.32 N before rule E of
   design 19.23), and it was -11.65, -12.32 and -12.59 N with strips 2, 4 and 8 times finer (not
-  in the record, design 19.18, before the foot snap and rule E): the saved plan was 10 % below.
+  in the record, design 19.18, before the foot snap and rule E): the saved solve was 10 % below.
   This is a result of the mesh of the front foil (design 19.17, measure 6): a larger
   `least_strips` on the front foil lowers the difference. The default does not change.
 - The wake of a part has no core on its own points. With strips of two widths on one part (the
@@ -787,11 +853,11 @@ What stage 2a is and is not:
     The reference boat shows that the far field of a craft with a part in the wake of another
     part does not converge as the T does: captive, sway 0.5 m/s, the change of the total Fz
     with the sway is -0.95, +5.43 and +3.04 N (far field) and -2.93, +3.85 and +3.21 N (loads)
-    at the default plan and with 2 and 4 times the strips on the foils and on the struts (the
-    loads at the default and the 4 times plan are in record item 12b; the rest is not in the
+    at the default mesh and with 2 and 4 times the strips on the foils and on the struts (the
+    loads at the default and the 4 times mesh are in record item 12b; the rest is not in the
     record, design 19.24). The elevator has the spread: its change is +2.46, +8.77 and +7.13 N
     (loads), 6.31 N of the 6.78 N; the front foil moves by 1.71 N, the struts by 0.14 N or less
-    (not in the record, design 19.24). The cause is not measured on the boat: the finer plans
+    (not in the record, design 19.24). The cause is not measured on the boat: the finer meshes
     also make the strips of the elevator finer, and no case separates the elevator from the
     junction. A possible cause is cause 2 of design 19.23: a wake that passes near the rings of
     another part (the elevator behind the front foil) has no exact place, and the wake core is
@@ -838,11 +904,11 @@ What stage 2a is and is not:
     lattice of the other part, so the mesh has no gap there. The front strut of the reference
     boat is defined 1.00 mm to 4.60 mm above the middles of the foil segments on the junction
     line; its foot moves down by 4.34 mm at most. At a sway of 0.5 m/s its Fz is +0.081 N with
-    the core at the default plan and -0.054 N with 64 strips on the foils and 32 on the struts
+    the core at the default mesh and -0.054 N with 64 strips on the foils and 32 on the struts
     (before rule E +0.013 N and -0.106 N; before the snap +0.223 N and +3.796 N; record item
     12b). With no junction core the snapped foot is a fraction of a millimetre from the junction
     segments of the cambered foil: the front strut Fz is -226.753 N and the front foil Fz
-    -12932.800 N at the default plan (before rule E -224.573 N and -12844.566 N; before the snap
+    -12932.800 N at the default mesh (before rule E -224.573 N and -12844.566 N; before the snap
     +70.859 N and -679.415 N). The snap needs the core (design 19.23).
   - The sum of the strut Fz and the foil Fz. On the flat T its change with the sway differs
     between the core and no junction core by at most 0.059 N (record item 12a): there the
@@ -860,10 +926,10 @@ What stage 2a is and is not:
     change of the sum is that of no gap at the same place (before the snap the core kept it
     within 0.283 N of that value and no junction core moved it by up to 9.464 N). On the
     reference boat the change of the sum of the front foil and front strut Fz with a sway of
-    0.5 m/s is -5.226 N with the core at the default plan and -3.653 N with 64 strips on the
+    0.5 m/s is -5.226 N with the core at the default mesh and -3.653 N with 64 strips on the
     foils and 32 on the struts (record item 12b; before rule E -5.787 N and -4.045 N; before
     the snap -5.783 N and -12.309 N, and
-    -12.867 N with no junction core at the default plan). The value of the force check is a
+    -12.867 N with no junction core at the default mesh). The value of the force check is a
     weak signal of this limit: with the finer strips and a sway of 0.5 m/s the largest part
     difference is 0.57 % (record item 12b; 0.80 % before rule E, 0.76 % before the snap); before the
     snap, with a sway of 1.0 m/s it was 1.60 % (front foil), and the flat T with a gap of 2 mm
@@ -879,8 +945,8 @@ What stage 2a is and is not:
   - The change of the lift of a T-foil with the sway is a second-order effect (-6.549 N on
     224.9 N on the flat T, record item 12a) that converges slowly in the strip count when the
     strut chord is not the foil chord (design 19.17; not in the record). No reference value is
-    known. On the reference boat the front foil Fz changes by -5.308 N at the default plan and by
-    -3.599 N with the finer plan (record item 12b; before rule E -5.800 N and -3.939 N; before
+    known. On the reference boat the front foil Fz changes by -5.308 N at the default mesh and by
+    -3.599 N with the finer mesh (record item 12b; before rule E -5.800 N and -3.939 N; before
     the foot snap -6.006 N and -16.105 N).
   - The side force of a strut against its strip count (record item 12c, reference boat, sway 0.5
     m/s): the front strut Fy is -306.77, -312.09, -313.71 and -313.80 N with 4, 8, 16 and 32 strips
@@ -989,7 +1055,7 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   equation (Eq. 3.1 with Eq. 4.3 to 4.6 and section 2.2.1). The vertical force and the pitch
   moment are solved. The side force, the roll moment and the yaw moment are not solved: they
   are in the result. For a craft with no open-water record the force along x is not a row: it
-  is the thrust needed (`trim.thrust_needed_n`, with the viscous drag in it when the config has
+  is the thrust needed (`trim.thrust_needed_n`, with the viscous drag in it when the solve has
   the viscous record). A craft with a propeller that has an open-water record has a third
   solved row, `hs.rows.force_x` ("Drag and thrust" below).
 - **The tolerance.** A force row is within `1e-5` of the weight. A moment row is within `1e-5`
@@ -1054,7 +1120,7 @@ The limits of 19.32:
 
 - Unbounded water: the height has no effect. The trim is not that of the craft near the
   surface (stage 5).
-- With no record (the default config, a propeller with no open-water record): no viscous drag
+- With no record (the default solve, a propeller with no open-water record): no viscous drag
   and no thrust; the row along x is not solved and the pitch moment of the thrust is not in the
   trim. With the records of design 19.36 the trim has them; their limits are in "Drag and
   thrust" below.
@@ -1099,7 +1165,7 @@ engine.
   strut (`walree1999` eq. 2.114; the force goes to that strut), and the drag of each pod (eq.
   2.116). A junction where the end of a foil is welded on a strut has no drag term (a build note
   says so). A captive and a prescribed result have no thrust, also for a craft with an
-  open-water record: a captive case is a towed craft and has no shaft speed.
+  open-water record: a captive case is a towed craft and has no propeller speed.
 - **The two settings.** `"tripped"` (the default: the transition is forced at 0.05 of the
   chord on the two sides) and `"free"` (`n_crit` 9, no forced transition). No data in the corpus
   say which one is right for these craft. The two settings are a bracket: at the trim at 6 m/s
@@ -1111,10 +1177,10 @@ engine.
 - **The open-water record.** `hs.Propeller(..., open_water=hs.OpenWater(kt, kq, j_range,
   wake_fraction=0.0))`. `kt` and `kq` are the coefficients of the cubics `K_T(J)` and `K_Q(J)`,
   from `J^0` to `J^3`. `J = U_a / (n D)`, `T = rho n^2 D^4 K_T`, `Q = rho n^2 D^5 K_Q` and
-  `P = 2 pi n Q` (`walree1999` eq. 2.96 and 2.97), with `n` the shaft speed in rev/s. The thrust
-  is along the shaft axis at the hub; its moment about the body origin is in the wrench. Out of
-  `j_range` the coefficients keep their end value and the result gets a health line. The two
-  propellers of the MiniPOC have the cubics fitted to its CFD curve
+  `P = 2 pi n Q` (`walree1999` eq. 2.96 and 2.97), with `n` the propeller speed in rev/s. The
+  thrust is along the axis of the propeller at the hub; its moment about the body origin is in the
+  wrench. Out of `j_range` the coefficients keep their end value and the result gets a health
+  line. The two propellers of the MiniPOC have the cubics fitted to its CFD curve
   (`vessels/minipoc/assets/minipoc_propeller_cfd_curves.csv`: 13 points, `J` 0.2 to 1.6; the
   fit is within 0.19 % of the largest `K_T` and 0.93 % of the largest `K_Q`; who made the CFD is
   not stated).
@@ -1123,8 +1189,8 @@ engine.
   weight). The command of such a propeller is a candidate unknown, after the commands of
   angles; a tie takes a command of a speed. So the MiniPOC with the speed pinned needs its two
   propellers tied (or one of them pinned). With the propellers pinned and the surge free, the trim
-  finds the speed. `trim.speeds` gives the shaft speeds, `sim.thrust_of(trim)` gives no force,
-  and a state starts at the shaft speeds of the trim.
+  finds the speed. `trim.speeds` gives the propeller speeds, `sim.thrust_of(trim)` gives no force,
+  and a state starts at the propeller speeds of the trim.
 
 A trim with three rows: the MiniPOC with its tables, at 6 m/s. Run this from the root of the
 repository:
@@ -1164,7 +1230,7 @@ load = out.loads.of(prop_port)
 print(f"thrust {load.thrust_n:.2f} N, J {load.advance_ratio:.3f}, power {load.power_w:.0f} W")
 ```
 
-The MiniPOC at 6 m/s, the two shafts tied (GPU engine; `tests/sim/test_trim_force_x.py`,
+The MiniPOC at 6 m/s, the two propeller commands tied (GPU engine; `tests/sim/test_trim_force_x.py`,
 `tests/sim/test_trim.py`):
 
 | Setting | Pitch | Rake | Shaft speed | Thrust, 2 propellers | `J` | Shaft power, each |
@@ -1177,8 +1243,8 @@ The drag of the tripped trim in body axes: the lattice 39.61 N, the section drag
 four junctions 5.78 N, the two pods 9.92 N, less 31.53 N of the weight and the buoyancy (at the
 pitch of the trim they have a part along +x). The probe of design 19.36 (no junction term) gave
 55.3 and 51.9 rev/s. With no viscous record the thrust holds the induced drag only. A release of
-2 s from the tripped trim changes a body velocity by 2.1e-4 m/s at most (band 1e-3). The shaft
-limit is 120 rev/s.
+2 s from the tripped trim changes a body velocity by 2.1e-4 m/s at most (band 1e-3). The speed
+limit of each propeller is 120 rev/s.
 
 The limits of 19.36:
 
@@ -1189,9 +1255,9 @@ The limits of 19.36:
   stall (a second design): the stall is a health line only.
 - The jet of a propeller on the parts behind it is not modelled. The jet of each MiniPOC
   propeller meets the inner fifth of an elevator.
-- The torque of a shaft is an output: it is not applied to the craft (the definition has no
-  direction of rotation). No ramp limit and no power limit of a shaft. A stopped propeller
-  gives no thrust and a line; a shaft that turns backward is out of the range.
+- The torque of a propeller is an output: it is not applied to the craft (the definition has no
+  direction of rotation). No ramp limit and no power limit of a propeller speed. A stopped propeller
+  gives no thrust and a line; a propeller that turns backward is out of the range.
 - A pod has a drag along the onset only: no side force, no moment and no added mass. The pod
   formula is for an axial flow; the junction formula is for aircraft junctions with no fairing.
 - The wake fraction and the thrust deduction are 0. The struts are wet over their full span.
@@ -1242,10 +1308,10 @@ the body, because the body and the mass are one system (`uicker2017` section 12.
 has no point mass has no such term. You can hold some of the six body velocities (`held=`); the
 force that the holder gives is in `out.held_wrench`. For a craft with no open-water record the
 thrust is a stand-in: `sim.thrust_of(trim)` gives the thrust that the trim needed, along +x, with no
-moment. With an open-water record the propellers give the thrust at the shaft speeds of the step,
-and `sim.thrust_of(trim)` gives no force; with the viscous record of the config each step also has
-the section drag, the junction drag and the pod drag (design 19.36). A state starts at the shaft
-speeds of the trim.
+moment. With an open-water record the propellers give the thrust at the propeller speeds of the
+step, and `sim.thrust_of(trim)` gives no force; with the viscous record of the solve each step also
+has the section drag, the junction drag and the pod drag (design 19.36). A state starts at the
+propeller speeds of the trim.
 
 ```python
 import hydrosandbox as hs
@@ -1586,8 +1652,8 @@ the lean of the welded end, with no limit), and `Mesh.junction_notes` tells each
 has no record and why (no lattice under it, the other part on another frame, beside the node lines,
 or no node line that can take the weld). `Mesh.snapped_ends` lists each junction end that the snap
 moved, with a record or with a note only. The front strut foot of the reference boat moves 4.34 mm
-at most, the front strut feet of the MiniPOC 0.71 mm (default plans). The limit and the weld have no
-source; the reason is design 19.23, causes 2 and 3 (`willis2006` §4.1: the wake must align with the
+at most, the front strut feet of the MiniPOC 0.71 mm (default meshes). The limit and the weld have
+no source; the reason is design 19.23, causes 2 and 3 (`willis2006` §4.1: the wake must align with the
 body discretization exactly). The gate report table ends with a line for each record and each note.
 A strut on a foil is one half of a foil with its image in that foil, so it gets half the strips of a
 foil (rule B; the reading "one half" is of design 19.17, and the two rules wait for a decision of
@@ -1612,11 +1678,11 @@ in the short end rule. On the wing of aspect ratio 6 with 8 chordwise rings, the
 is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips
 of one width up to the tips (record item 10). The MiniPOC has 216 rings, the kitefoil 195 and the
 reference boat 160 (71 before the layout). Captive at 2 degrees, the induced drag (the force along
-the onset flow) of the saved plan is 4.2 % (MiniPOC) and 1.8 % (kitefoil) below the value with
+the onset flow) of the saved solve is 4.2 % (MiniPOC) and 1.8 % (kitefoil) below the value with
 strips 8 times finer (record item 11): the "2% in induced drag" of `walree1999` §3.2 is for one
 uncambered foil alone, not a property of a craft. On the kitefoil the differences between the four
 meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do not, with
-the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved plan is
+the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved solve is
 +3.7 % from the value with strips 8 times finer (69.25 against 66.79 N m). A part mesh with no
 `least_strips` gets 16, also on a strut (the rule of `hs.Solve.part` gives a strut 8). A solve
 document keeps the strut values of the part meshes that it has. A part mesh written before rule A
