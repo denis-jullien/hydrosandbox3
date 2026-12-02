@@ -1,7 +1,7 @@
-"""The kitefoil as a vessel: a front wing, a stabiliser, a mast and a fuselage, from one STEP file.
+"""The kitefoil as a craft: a front wing, a stabiliser, a mast and a fuselage, from one STEP file.
 
 `python -m vessels.kitefoil.define` opens the STEP file, cuts the parts and writes the project
-(`vessel.json`, `solve.json`, `import_report.json`, `cad_binding.json`) to
+(`craft.json`, `solve.json`, `import_report.json`, `cad_binding.json`) to
 `vessels/kitefoil/project/`. When the pixi lock moves the version of the CAD kernel, write the
 project again: the cuts change at the ninth digit and the import report goes stale (the
 `source_position` gate fails with "stale").
@@ -206,17 +206,6 @@ REFERENCE_SPEED_MS = 4.0
 SPEED_RANGE_MS = (3.0, 5.0)
 
 
-class KitefoilParts(NamedTuple):
-    """The parts of the kitefoil: three lifting parts, the fuselage and the elevator servo."""
-
-    body: hs.RigidBody
-    front_wing: hs.Foil
-    stabiliser: hs.Foil
-    mast: hs.Strut
-    fuselage: hs.Pod
-    elevator: hs.Servo
-
-
 # The binding
 
 
@@ -267,10 +256,10 @@ def binding() -> Binding:
                    declared_at=SITE)
 
 
-# The vessel
+# The craft
 
 
-def _body() -> hs.RigidBody:
+def _body() -> hs.Body:
     """The rigid body of hydrosandbox2 (eom.py:1984-2013): the mass of each solid is its volume
     times `BULK_DENSITY_KGM3`; the centre of gravity is the centre of the masses; the inertia is
     the sum of the second moment of each solid times the density and of its parallel-axis term
@@ -289,8 +278,7 @@ def _body() -> hs.RigidBody:
     cg_body = AXES.to_body(cg, unit=UNIT)
     body = turn @ inertia @ turn.T
     rows = tuple(tuple(float(v) for v in row) for row in body)
-    return hs.RigidBody(
-        "body",
+    return hs.Body(
         mass_kg=mass,
         cg_m=(float(cg_body[0]), float(cg_body[1]), float(cg_body[2])),
         inertia_cg_kgm2=cast(hs.Mat3, rows),
@@ -313,11 +301,10 @@ def _flap_eta(foil: hs.Foil) -> tuple[float, float]:
     return ends[0], ends[1]
 
 
-def kitefoil(
-    session: CadSession, the_binding: Binding | None = None
-) -> hs.Vessel[KitefoilParts]:
+def kitefoil(session: CadSession, the_binding: Binding | None = None) -> hs.Craft:
     """Make the kitefoil from its STEP file, open in `session` with `UNIT` and `AXES`.
-    `the_binding` is `binding()` when not given."""
+    `the_binding` is `binding()` when not given. The parts: three lifting parts (front wing,
+    stabiliser, mast), the fuselage and the elevator servo."""
     bound = apply(binding() if the_binding is None else the_binding, session)
     elevator = hs.Servo("elevator", time_constant_s=ELEVATOR_TIME_CONSTANT_S,
                         limits_rad=ELEVATOR_LIMITS_RAD)
@@ -328,15 +315,14 @@ def kitefoil(
         flaps=(hs.Flap(elevator.angle, hinge_x_over_c=HINGE_X_OVER_C, eta_from=eta_from,
                        eta_to=eta_to),),
     )
-    parts = KitefoilParts(
-        body=_body(),
-        front_wing=cast(hs.Foil, bound.parts["front_wing"]),
-        stabiliser=stabiliser,
-        mast=cast(hs.Strut, bound.parts["mast"]),
-        fuselage=cast(hs.Pod, bound.parts["fuselage"]),
-        elevator=elevator,
-    )
-    return hs.Vessel("kitefoil", parts)
+    parts = [
+        cast(hs.Foil, bound.parts["front_wing"]),
+        stabiliser,
+        cast(hs.Strut, bound.parts["mast"]),
+        cast(hs.Pod, bound.parts["fuselage"]),
+        elevator,
+    ]
+    return hs.Craft("kitefoil", parts, body=_body())
 
 
 def solve() -> hs.Solve:
@@ -391,18 +377,17 @@ def _repository_path(path: str) -> str:
 
 
 def import_report(
-    vessel: hs.Vessel[KitefoilParts], session: CadSession, the_binding: Binding | None = None
+    craft: hs.Craft, session: CadSession, the_binding: Binding | None = None
 ) -> hs.ImportReport:
-    """The import report of `vessel`: the STEP file, the deviation of each of the three lifting
+    """The import report of `craft`: the STEP file, the deviation of each of the three lifting
     parts from the CAD surface, and notes on what was not imported or was changed."""
-    parts = vessel.parts
     the_binding = binding() if the_binding is None else the_binding
     deviations = tuple(
-        deviation(part, the_binding, session)
-        for part in (parts.front_wing, parts.stabiliser, parts.mast)
+        deviation(craft.part(name, kind), the_binding, session)
+        for name, kind in (("front_wing", hs.Foil), ("stabiliser", hs.Foil), ("mast", hs.Strut))
     )
-    pod = pod_distance(parts.fuselage, session)
-    body = parts.body
+    pod = pod_distance(craft.part("fuselage", hs.Pod), session)
+    body = craft.body
     notes = [
         (
             "Not imported: the board plate at the top of the mast (z above -0.9000 m); the "
@@ -471,13 +456,13 @@ def import_report(
 
 
 def project() -> hs.Project:
-    """The kitefoil project: the vessel, its solve settings, its import report and its CAD
+    """The kitefoil project: the craft, its solve settings, its import report and its CAD
     binding, each declaration site set to `SITE`. Opens the STEP file."""
     the_binding = binding()
     with open_step(ASSETS / STEP_NAME, unit=UNIT, axes=AXES) as session:
-        vessel = kitefoil(session, the_binding)
-        report = import_report(vessel, session, the_binding)
-    return hs.Project(sited(vessel, SITE), sited(solve(), SITE), sited(report, SITE),
+        craft = kitefoil(session, the_binding)
+        report = import_report(craft, session, the_binding)
+    return hs.Project(sited(craft, SITE), sited(solve(), SITE), sited(report, SITE),
                       sited(the_binding, SITE))
 
 
@@ -498,7 +483,7 @@ def main() -> int:
     """Write the project to `vessels/kitefoil/project/`, print the files and the time."""
     start = time.perf_counter()
     project().save(PROJECT)
-    for name in ("vessel.json", "solve.json", "import_report.json", "cad_binding.json"):
+    for name in ("craft.json", "solve.json", "import_report.json", "cad_binding.json"):
         print(PROJECT / name)
     print(f"{time.perf_counter() - start:.1f} s")
     return 0

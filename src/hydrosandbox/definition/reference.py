@@ -16,46 +16,27 @@ the elevator and the rudder are in body axes at zero joint angles. Twist is zero
 
 from __future__ import annotations
 
-from typing import NamedTuple
-
 from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import (
+    Body,
     Flap,
     Foil,
     Propeller,
-    RigidBody,
     Section,
     Servo,
     Shaft,
     Strut,
 )
-from hydrosandbox.definition.vessel import Vessel
 
 
-class ReferenceParts(NamedTuple):
-    """The parts of the reference boat."""
-
-    body: RigidBody
-    front_foil: Foil
-    front_strut: Strut
-    elevator: Foil
-    rudder: Strut
-    flap_port: Servo
-    flap_stbd: Servo
-    rake: Servo
-    yaw: Servo
-    motor: Shaft
-    prop: Propeller
-
-
-def reference_boat() -> Vessel[ReferenceParts]:
-    """Make the reference boat: 11 parts, 5 controls, frames `aft_rake` and `aft_yaw`."""
+def reference_boat() -> Craft:
+    """Make the reference boat: a body, 10 parts, 5 controls, frames `aft_rake` and `aft_yaw`."""
     naca4412 = Airfoil.naca4("4412")
     naca0012 = Airfoil.naca4("0012")
 
-    body = RigidBody(
-        "body",
+    body = Body(
         mass_kg=70.0,
         cg_m=(0.0, 0.0, 0.0),
         inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)),
@@ -121,17 +102,7 @@ def reference_boat() -> Vessel[ReferenceParts]:
     )
     prop = Propeller("prop", shaft_speed=motor.speed, diameter_m=0.1, position_m=(0.0, 0.0, 0.0))
 
-    parts = ReferenceParts(
-        body=body,
-        front_foil=front_foil,
-        front_strut=front_strut,
-        elevator=elevator,
-        rudder=rudder,
-        flap_port=flap_port,
-        flap_stbd=flap_stbd,
-        rake=rake,
-        yaw=yaw,
-        motor=motor,
-        prop=prop,
-    )
-    return Vessel("reference", parts, frames=frames)
+    parts = [
+        front_foil, front_strut, elevator, rudder, flap_port, flap_stbd, rake, yaw, motor, prop,
+    ]
+    return Craft("reference", parts, body=body, frames=frames)

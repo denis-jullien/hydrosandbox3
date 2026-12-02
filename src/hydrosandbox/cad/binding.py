@@ -1,4 +1,4 @@
-"""The CAD binding: from the solids of a STEP file to the parts of a vessel.
+"""The CAD binding: from the solids of a STEP file to the parts of a craft.
 
 A `Binding` keeps the choices of the user: the file (`SourceFile`), its unit and its axes map,
 and for each part the solid and the stations. A solid is known by its measured row of the solid
@@ -236,7 +236,7 @@ class PodBinding:
 
 @dataclass(frozen=True)
 class Binding:
-    """The CAD binding of a vessel: the STEP file, its unit, its axes map and the parts.
+    """The CAD binding of a craft: the STEP file, its unit, its axes map and the parts.
 
     `unit` and `axes` are those of `open_step`; the solid rows of the parts are in the body axes
     that `axes` gives. The parts have different names.

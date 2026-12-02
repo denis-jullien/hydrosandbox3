@@ -1,7 +1,6 @@
 # tests/export/test_scene.py
 import dataclasses
 import math
-from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -150,11 +149,7 @@ def test_the_pivot_and_the_axis_of_a_child_frame_are_in_body_axes_at_zero_angles
     turned = tree.fixed("turned", at_m=(1.0, 0.0, 0.0), rotation=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
     tree.revolute("tilt", parent=turned, at_m=(0.5, 0.0, 0.0), axis=(1.0, 0.0, 0.0), angle=servo.angle)
 
-    class Parts(NamedTuple):
-        body: hs.RigidBody
-        tilt: hs.Servo
-
-    vessel = hs.Vessel("tilt", Parts(_body(), servo), frames=tree)
+    vessel = hs.Craft("tilt", [servo], body=_body(), frames=tree)
     frames = {f.name: f for f in scene(vessel, hs.mesh(vessel, _plan(vessel))).frames}
     assert frames["turned"].kind == "fixed" and frames["turned"].axis is None and frames["turned"].signal is None
     np.testing.assert_allclose(frames["tilt"].pivot, [1.0, 0.5, 0.0], atol=1e-15)
@@ -168,7 +163,7 @@ def test_poses_are_the_motion_of_the_frame_tree(reference):
     angles = {"rake.angle": 0.05, "yaw.angle": 0.1}
     p = pose(scene(boat, mesh), angles)
     assert isinstance(p, Poses)
-    signals = {boat.parts.rake.angle: 0.05, boat.parts.yaw.angle: 0.1}
+    signals = {boat.part("rake", hs.Servo).angle: 0.05, boat.part("yaw", hs.Servo).angle: 0.1}
     assert list(p.frames) == ["body", "aft_rake", "aft_yaw"]
     for frame in boat.frames.frames():                              # aft_yaw is a child of aft_rake
         m = boat.frames.motion(frame, signals)
@@ -177,7 +172,7 @@ def test_poses_are_the_motion_of_the_frame_tree(reference):
     # A signal that is not given is 0: aft_rake does not move.
     p = pose(scene(boat, mesh), {"yaw.angle": 0.1})
     np.testing.assert_array_equal(p.frames["aft_rake"][0], np.eye(3))
-    m = boat.frames.motion(Frame("aft_yaw"), {boat.parts.rake.angle: 0.0, boat.parts.yaw.angle: 0.1})
+    m = boat.frames.motion(Frame("aft_yaw"), {boat.part("rake", hs.Servo).angle: 0.0, boat.part("yaw", hs.Servo).angle: 0.1})
     np.testing.assert_array_equal(p.frames["aft_yaw"][0], m.rotation)
     assert p.outside == ()
 
@@ -188,7 +183,7 @@ def test_the_turned_rings_of_a_flap_have_the_kinematic_normals(reference):
     beta = math.radians(5.0)
     p = pose(scene(boat, mesh), {"flap_port.angle": beta, "flap_stbd.angle": -beta})
     assert list(p.flaps) == ["front_foil.flaps[0]", "front_foil.flaps[1]"]
-    kinematic = lay.geometry({boat.parts.flap_port.angle: beta, boat.parts.flap_stbd.angle: -beta}).normals_kinematic
+    kinematic = lay.geometry({boat.part("flap_port", hs.Servo).angle: beta, boat.part("flap_stbd", hs.Servo).angle: -beta}).normals_kinematic
     first = lay.part_names.index("front_foil")
     offset = int(np.flatnonzero(lay.ring_part == first)[0])
     for number, flap in enumerate(scene(boat, mesh).parts[0].flaps):
@@ -262,7 +257,7 @@ def test_an_angle_outside_the_servo_limits_is_shown_and_named(reference):
     boat, mesh = reference
     p = pose(scene(boat, mesh), {"yaw.angle": 0.5, "rake.angle": -0.26, "flap_stbd.angle": -0.4})
     assert p.outside == ("flap_stbd.angle", "yaw.angle")            # limits +-0.35, +-0.26 (at the limit)
-    m = boat.frames.motion(Frame("aft_yaw"), {boat.parts.rake.angle: -0.26, boat.parts.yaw.angle: 0.5})
+    m = boat.frames.motion(Frame("aft_yaw"), {boat.part("rake", hs.Servo).angle: -0.26, boat.part("yaw", hs.Servo).angle: 0.5})
     np.testing.assert_array_equal(p.frames["aft_yaw"][0], m.rotation)
     with pytest.raises(LooksLikeDegrees):                            # the rule of the core
         pose(scene(boat, mesh), {"yaw.angle": 5.0})
@@ -276,21 +271,19 @@ def masses():
 
 def _total_mass_kg(s):
     """The mass of the whole craft from its definition: the rigid body and the point masses."""
-    parts = s.vessel.parts
-    return parts.body.mass_kg + parts.rudder_mass_stbd.mass_kg + parts.rudder_mass_port.mass_kg
+    return s.craft.body.mass_kg + s.craft.part("rudder_mass_stbd", hs.PointMass).mass_kg + s.craft.part("rudder_mass_port", hs.PointMass).mass_kg
 
 
 def test_scene_has_the_body_the_point_masses_and_the_radars(masses):
     s = masses
-    parts = s.vessel.parts
-    rigid = s.vessel.rigid_body()
+    rigid = s.craft.body
     assert isinstance(s.body, BodyScene)
-    assert s.body.mass_kg == parts.body.mass_kg                     # the point masses are not in it
+    assert s.body.mass_kg == s.craft.body.mass_kg                     # the point masses are not in it
     np.testing.assert_array_equal(s.body.cg_m, rigid.cg_m)
     np.testing.assert_array_equal(s.body.inertia_cg_kgm2, rigid.inertia_cg_kgm2)
     assert all(isinstance(item, PointMassScene) for item in s.point_masses)
     assert [m.name for m in s.point_masses] == ["rudder_mass_stbd", "rudder_mass_port"]
-    assert [m.mass_kg for m in s.point_masses] == [parts.rudder_mass_stbd.mass_kg, parts.rudder_mass_port.mass_kg]
+    assert [m.mass_kg for m in s.point_masses] == [s.craft.part("rudder_mass_stbd", hs.PointMass).mass_kg, s.craft.part("rudder_mass_port", hs.PointMass).mass_kg]
     assert [m.frame for m in s.point_masses] == ["rake_stbd", "rake_port"]
     frames = {part.name: part.frame for part in s.parts}
     assert [m.frame for m in s.point_masses] == [frames["rudder_stbd"], frames["rudder_port"]]
@@ -300,24 +293,18 @@ def test_scene_has_the_body_the_point_masses_and_the_radars(masses):
     (radar,) = s.radars
     assert isinstance(radar, RadarScene)
     assert (radar.name, radar.frame) == ("radar", "body")
-    np.testing.assert_array_equal(radar.position_m, parts.radar.position_m)
+    np.testing.assert_array_equal(radar.position_m, s.craft.part("radar", hs.HeightRadar).position_m)
     np.testing.assert_array_equal(radar.boresight, [0.0, 0.0, 1.0])
     arrays = [s.body.cg_m, s.body.inertia_cg_kgm2, *(m.position_m for m in s.point_masses),
               radar.position_m, radar.boresight]
     assert not any(array.flags.writeable for array in arrays)
 
 
-class _RadarParts(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    radar: hs.HeightRadar
-
-
 def test_a_boresight_of_the_scene_is_a_unit_vector(reference):
     boat, _ = reference
-    foil = dataclasses.replace(boat.parts.front_foil, flaps=())     # no servo on this boat
+    foil = dataclasses.replace(boat.part("front_foil", hs.Foil), flaps=())     # no servo on this boat
     radar = hs.HeightRadar("radar", (0.0, 0.0, 0.0), boresight=(1.0, 0.0, 1.0))
-    vessel = hs.Vessel("tilted", _RadarParts(_body(), foil, radar))
+    vessel = hs.Craft("tilted", [foil, radar], body=_body())
     s = scene(vessel, hs.mesh_unchecked(vessel, _plan(vessel)))
     np.testing.assert_allclose(s.radars[0].boresight, [np.sqrt(0.5), 0.0, np.sqrt(0.5)], rtol=0.0, atol=1e-15)
 
@@ -327,7 +314,7 @@ def test_mass_totals_of_a_craft_with_two_point_masses(masses):
     assert isinstance(totals, body.MassTotals)
     assert totals.mass_kg == pytest.approx(_total_mass_kg(masses))
     assert totals.cg_m[1] == pytest.approx(0.0, abs=1e-12)        # symmetric craft
-    vessel = masses.vessel
+    vessel = masses.craft
     zero = {signal: 0.0 for signal in vessel.frames.joint_signals()}
     expected = body.totals_of(body.mass_matrix(vessel, zero))
     assert totals.mass_kg == expected.mass_kg
@@ -342,7 +329,7 @@ def test_mass_totals_of_a_craft_with_no_point_mass_is_the_body(reference):
     s = scene(boat, mesh)
     assert s.point_masses == () and s.radars == ()
     totals = mass_totals(s)
-    rigid = boat.rigid_body()
+    rigid = boat.body
     assert totals.mass_kg == rigid.mass_kg == s.body.mass_kg
     np.testing.assert_allclose(totals.cg_m, rigid.cg_m, rtol=0.0, atol=1e-15)
     np.testing.assert_allclose(totals.inertia_cg_kgm2, rigid.inertia_cg_kgm2, rtol=0.0, atol=1e-12)
@@ -364,7 +351,7 @@ def test_mass_totals_moves_a_point_mass_with_its_frame(masses):
     # turn of `angle` about the axis of the yaw joint through its pivot (the parent of the yaw
     # frame is the body, so its `at_m` is in body axes).
     s = masses
-    frames, parts = s.vessel.frames, s.vessel.parts
+    frames, parts = s.craft.frames, s.craft
     angle = 0.2
     angles = {"yaw_stbd.angle": angle, "yaw_port.angle": angle}
     moved = pose(s, angles)
@@ -374,7 +361,7 @@ def test_mass_totals_moves_a_point_mass_with_its_frame(masses):
         assert frames.parent(Frame(mass.frame)) == yaw
         joint = frames.joint(yaw)
         assert joint is not None and joint.axis is not None and joint.parent == Frame("body")
-        at = np.array(getattr(parts, f"rudder_mass_{side}").position_m)
+        at = np.array(parts.part(f"rudder_mass_{side}", hs.PointMass).position_m)
         pivot = np.array(joint.at_m)
         move = _rodrigues(np.array(joint.axis), angle) @ (at - pivot) + pivot - at
         assert np.linalg.norm(move) > 0.01                          # the yaw moves the mass
@@ -415,31 +402,25 @@ def test_the_records_are_read_only(reference):
 
 def test_a_mesh_of_another_vessel_is_refused(reference):
     boat, mesh = reference
-    other = _pod_boat(boat.parts.front_foil)
+    other = _pod_boat(boat.part("front_foil", hs.Foil))
     with pytest.raises(InvalidDefinition, match="the mesh was made for the vessel"):
         scene(other, mesh)
 
 
 def _body():
-    return hs.RigidBody("body", mass_kg=10.0, cg_m=(0.0, 0.0, 0.0),
-                        inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
-
-
-class _PodParts(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    pod: hs.Pod
+    return hs.Body(mass_kg=10.0, cg_m=(0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 
 
 def _pod_boat(foil):
     foil = dataclasses.replace(foil, flaps=())                      # no servo on this boat
     pod = hs.Pod("pod", nose_m=(0.2, 0.0, 0.45), stations=((0.0, 0.0), (0.1, 0.03), (0.4, 0.03), (0.5, 0.0)))
-    return hs.Vessel("pod_boat", _PodParts(_body(), foil, pod))
+    return hs.Craft("pod_boat", [foil, pod], body=_body())
 
 
 def test_a_pod_has_its_loft_and_no_lattice(reference):
     boat, _ = reference
-    vessel = _pod_boat(boat.parts.front_foil)
+    vessel = _pod_boat(boat.part("front_foil", hs.Foil))
     made = hs.mesh_unchecked(vessel, _plan(vessel))
     pod = scene(vessel, made).parts[1]
     loft = made.lofts["pod"]
@@ -475,12 +456,7 @@ def test_a_pivot_and_an_axis_move_with_the_pose_of_the_parent_frame():
     a = tree.revolute("a", at_m=(1.0, 0.0, 0.2), axis=(0.0, 0.0, 1.0), angle=turn.angle)
     b = tree.revolute("b", parent=a, at_m=(0.5, 0.1, 0.0), axis=(1.0, 0.0, 0.0), angle=tilt.angle)
 
-    class Parts(NamedTuple):
-        body: hs.RigidBody
-        turn: hs.Servo
-        tilt: hs.Servo
-
-    vessel = hs.Vessel("chain", Parts(_body(), turn, tilt), frames=tree)
+    vessel = hs.Craft("chain", [turn, tilt], body=_body(), frames=tree)
     s = scene(vessel, hs.mesh(vessel, _plan(vessel)))
     p = pose(s, {"turn.angle": 0.3, "tilt.angle": -0.2})
     angles = {turn.angle: 0.3, tilt.angle: -0.2}
@@ -525,7 +501,7 @@ def test_the_flap_sign_on_a_reflected_copy_and_on_the_port_half_of_a_symmetric_f
 
 
 def _signal(s, text):
-    return next(p.angle for p in s.vessel.parts if isinstance(p, hs.Servo) and str(p.angle) == text)
+    return next(p.angle for p in s.craft.parts if isinstance(p, hs.Servo) and str(p.angle) == text)
 
 
 def _on_polyline(points, line):

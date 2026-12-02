@@ -4,16 +4,15 @@ Commands:
 
 - `hs new-reference <folder>`: write the reference boat project (`dt_s` 0.005 s, reference
   speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
-  `hs new-reference`. Refuse a folder that holds a project file already (`vessel.json`,
+  `hs new-reference`. Refuse a folder that holds a project file already (`craft.json`,
   `solve.json` or `import_report.json`).
-- `hs describe <folder>`: the description of the vessel, the mesh settings of its solve and its
+- `hs describe <folder>`: the description of the craft, the mesh settings of its solve and its
   import report.
 - `hs check <folder>`: make the mesh and print the gate report. With an import report in the
   project, the gate `source_position` runs too (also for `hs mesh`).
 - `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the
   ParaView files (and with `--pictures` the PNG files) and print the list of files. When a gate
   fails, print the report and write no file.
-- `hs project types <folder>`: print the module of the typed parts class.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count.
   `--axes` names the CAD axes that are body x, y and z; `--origin` is the CAD point of the body
@@ -56,7 +55,6 @@ from hydrosandbox.cli.project import (
     run_cad_solids,
     run_describe,
     run_new_reference,
-    run_types,
 )
 from hydrosandbox.cli.studio import run_studio
 from hydrosandbox.errors import GateFailed, HsError
@@ -131,7 +129,7 @@ def _parser() -> argparse.ArgumentParser:
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS, help="print one JSON document"
     )
-    parser = _Parser(prog="hs", description="hydrosandbox: vessel definition and mesh.")
+    parser = _Parser(prog="hs", description="hydrosandbox: craft definition and mesh.")
     parser.add_argument("--json", action="store_true", help="print one JSON document")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -170,12 +168,6 @@ def _parser() -> argparse.ArgumentParser:
                         help="the memory limit of the worker process of the server, GB of "
                              "address space (default 8)")
     studio.set_defaults(run=run_studio)
-
-    project = commands.add_parser("project", parents=[common], help="project tools")
-    tools = project.add_subparsers(dest="tool", required=True, metavar="tool")
-    types = tools.add_parser("types", parents=[common], help="print the typed parts module")
-    types.add_argument("folder", type=Path, help=TARGET)
-    types.set_defaults(run=run_types)
 
     cad = commands.add_parser("cad", parents=[common], help="CAD tools")
     cad_tools = cad.add_subparsers(dest="tool", required=True, metavar="tool")

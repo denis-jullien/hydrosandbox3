@@ -20,8 +20,8 @@ def main() -> None:
     import report (gate `source_position` included) and print the gate table."""
     for folder in PROJECTS:
         project = hs.Project.load(folder)
-        print(hs.describe(project.vessel, project.solve, project.import_report).text())
-        mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
+        print(hs.describe(project.craft, project.solve, project.import_report).text())
+        mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
         print(mesh.report.table())
         print()
 

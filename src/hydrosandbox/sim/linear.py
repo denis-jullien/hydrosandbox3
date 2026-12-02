@@ -64,8 +64,8 @@ class LinearModel:
     docstring).
 
     - `states`: `flight.surge`, `sway`, `heave`, `roll_rate`, `pitch_rate`, `yaw_rate`,
-      `roll`, `pitch`. `inputs`: the `angle` handle of each servo of the vessel, in the order
-      of `vessel.controls()`, then the `speed` handle of each shaft that has a column in the
+      `roll`, `pitch`. `inputs`: the `angle` handle of each servo of the craft, in the order
+      of `craft.controls()`, then the `speed` handle of each shaft that has a column in the
       `Jacobian` (a shaft that drives a propeller with an `OpenWater` record; design 19.36).
     - `a` (8, 8) and `b` (8, n): read-only. A row is a state, a column is a state or an input.
     - `eigenvalues` (8,): of `a`, complex, read-only.
@@ -129,8 +129,8 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
     """The `LinearModel` of `trim` from its `Jacobian` (module docstring). The caller checked
     that the trim is its own and that `jacobian` is the `Jacobian` of `trim`."""
     context = context_of(problem_of(trim))
-    vessel = context.vessel
-    mass = body.mass_matrix(vessel, trim.angles)
+    craft = context.craft
+    mass = body.mass_matrix(craft, trim.angles)
     added = make_state(trim, ()).mass_added.matrix
     nu = np.asarray(trim.nu, dtype=np.float64)
     d_matrix = np.zeros((6, 6))
@@ -143,7 +143,7 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
         ) / (2.0 * D_STEP)
     # The input of a command column: the angle of a servo, the speed of a shaft.
     input_of: dict[Handle, Signal] = {}
-    for part in (vessel.part(name) for name in vessel.part_names()):
+    for part in (craft.part(name) for name in craft.part_names()):
         if isinstance(part, Servo):
             input_of[part.command] = part.angle
         elif isinstance(part, Shaft):

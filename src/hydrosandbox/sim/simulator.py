@@ -1,4 +1,4 @@
-"""`hs.build` and the simulator: a vessel, its mesh and its solve settings that run cases.
+"""`hs.build` and the simulator: a craft, its mesh and its solve settings that run cases.
 
 The simulator runs in unbounded water. With no section tables and no open-water record it has no
 viscous effect and no thrust (stage 2). With the section tables of the solve (design 19.36) the
@@ -90,8 +90,8 @@ from hydrosandbox._version import code_id
 from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, PodLoads, Result
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Pod, Servo, Shaft
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
@@ -343,9 +343,9 @@ class _ViscousLoads(NamedTuple):
     lines: tuple[str, ...]
 
 
-def build(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None = None
+def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None
           ) -> Simulator:
-    """The simulator of `vessel` with `mesh` and `solve` on the engine `solve.engine` (design
+    """The simulator of `craft` with `mesh` and `solve` on the engine `solve.engine` (design
     19.27, decision 1; design 6.8): `"warp"` (the default) runs the cases on the GPU in fp32, on
     the CUDA device `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64
     NumPy reference on the host (the test oracle; no GPU). A GPU build solves one test case on
@@ -354,9 +354,9 @@ def build(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None =
     lattice model: the result has the health line of `sim.validity` on the two engines (module
     docstring).
 
-    Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
+    Refused (`InvalidDefinition`, with the site of this call): a `craft`, a `mesh` or a
     `solve` of another type, a `device` that is not a text or that comes with the engine
-    `"reference"`, and a mesh that was not made for `vessel`; a `solve` whose mesh id
+    `"reference"`, and a mesh that was not made for `craft`; a `solve` whose mesh id
     (`Solve.mesh_id`), time step, reference speed or speed range is not that of the solve of the
     mesh (with the site of the solve): the mesh was made for other mesh settings (another time
     step, speed or part counts). The flow and the viscous settings of `solve` can differ from
@@ -364,14 +364,14 @@ def build(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None =
     that is not one: `NoDevice`, which names a solve with `engine="reference"`. A mesh of
     `hs.mesh_unchecked` is accepted.
     """
-    return Simulator(vessel, mesh, solve, device=device)
+    return Simulator(craft, mesh, solve, device=device)
 
 
 def _cg_of(
-    vessel: Vessel[Any], joints: Sequence[Signal],
+    craft: Craft, joints: Sequence[Signal],
     angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
 ) -> NDArray[np.float64]:
-    """The centre of gravity of all the masses of `vessel`, body axes, at the joint angles
+    """The centre of gravity of all the masses of `craft`, body axes, at the joint angles
     `angles` (`body.cg_of` of `body.mass_matrix`; a joint of `joints` that is not in a mapping
     is at 0, as the viscous loads take it): (3,) for one mapping, (K, 3) for K steps. Steps with
     the same joint angles share one value. `Simulator._result` gives it to `Result` as the
@@ -382,7 +382,7 @@ def _cg_of(
     for step in steps:
         values = tuple(float(step.get(signal, 0.0)) for signal in joints)
         if values not in known:
-            known[values] = cg_of(mass_matrix(vessel, dict(zip(joints, values, strict=True))))
+            known[values] = cg_of(mass_matrix(craft, dict(zip(joints, values, strict=True))))
         rows.append(known[values])
     if isinstance(angles, Mapping):
         return rows[0]
@@ -390,20 +390,20 @@ def _cg_of(
 
 
 class Simulator:
-    """A vessel, its mesh and its solve settings that run cases on an engine. Make it with
+    """A craft, its mesh and its solve settings that run cases on an engine. Make it with
     `hs.build`.
 
-    `id` is the identity of `document()`: the documents of the vessel and of the solve, and the
+    `id` is the identity of `document()`: the documents of the craft and of the solve, and the
     engine (its name in `ENGINES`; the device name is not in it, so two GPUs give the same
     identity). `layout` holds the flat arrays of the lifting parts. `engine`
     is `"warp"` or `"reference"`; `fp32_difference` is the difference of the test solve of a GPU
     build (None with the engine `"reference"`).
     """
 
-    def __init__(self, vessel: Vessel[Any], mesh: Mesh, solve: Solve, *,
+    def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
                  device: str | None = None) -> None:
         site = caller_site()
-        check_type("build", "vessel", vessel, Vessel, site)
+        check_type("build", "craft", craft, Craft, site)
         check_type("build", "mesh", mesh, Mesh, site)
         check_type("build", "solve", solve, Solve, site)
         engine = solve.engine
@@ -425,15 +425,15 @@ class Simulator:
                 field="device",
                 value=device,
             )
-        if mesh.vessel_id != vessel.id:
+        if mesh.vessel_id != craft.id:
             raise refused(
                 "build",
-                f"the mesh was made for the vessel {mesh.vessel_id}, not for {vessel.name!r} "
-                f"({vessel.id}); make the mesh of this vessel",
+                f"the mesh was made for the vessel {mesh.vessel_id}, not for {craft.name!r} "
+                f"({craft.id}); make the mesh of this craft",
                 site,
                 field="mesh",
                 mesh_vessel=mesh.vessel_id,
-                vessel=vessel.id,
+                craft=craft.id,
             )
         made = mesh.solve
         if solve.mesh_id != made.mesh_id or (
@@ -451,24 +451,24 @@ class Simulator:
                 mesh_id=solve.mesh_id,
                 mesh=mesh.solve.mesh_id,
             )
-        self._vessel = vessel
+        self._craft = craft
         self._mesh = mesh
         self._solve = solve
         self._engine_name = engine
-        self._layout = layout(vessel, mesh)
+        self._layout = layout(craft, mesh)
         lay = self._layout
         span_m = largest_span_m(lay)
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
         self._build_health = junction_without_core(mesh, solve)
-        self._propellers: tuple[PropellerItem, ...] = propeller_items(vessel)
-        self._build_health += carried_notes(vessel.frames, self._propellers)
+        self._propellers: tuple[PropellerItem, ...] = propeller_items(craft)
+        self._build_health += carried_notes(craft.frames, self._propellers)
         self._strip_tables: StripTables | None = None
         self._appendages: Appendages | None = None
         self._drag_check: DragCheck | None = None
         if solve.tables is not None:
-            self._strip_tables, notes = strip_tables(vessel, lay, solve)
+            self._strip_tables, notes = strip_tables(craft, lay, solve)
             self._build_health += (viscous_line(solve),) + notes
-            self._appendages = appendages(vessel, mesh, lay)
+            self._appendages = appendages(craft, mesh, lay)
             self._build_health += self._appendages.notes
             self._drag_check = DragCheck(lay, self._strip_tables)
         self._chord_check = ChordCheck(lay)
@@ -476,7 +476,7 @@ class Simulator:
         # the servo drives (for example `servo.rate`) has no limits to check.
         self._limits: dict[Signal, tuple[float, float]] = {}
         for signal in (*lay.joint_signals, *lay.flap_signals):
-            owner = vessel.part(signal.part) if signal.part in vessel.part_names() else None
+            owner = craft.part(signal.part) if signal.part in craft.part_names() else None
             if isinstance(owner, Servo) and signal == owner.angle:
                 self._limits[signal] = owner.limits_rad
         wake_length = (
@@ -518,9 +518,9 @@ class Simulator:
         return self._id
 
     @property
-    def vessel(self) -> Vessel[Any]:
-        """The vessel."""
-        return self._vessel
+    def craft(self) -> Craft:
+        """The craft."""
+        return self._craft
 
     @property
     def mesh(self) -> Mesh:
@@ -557,11 +557,11 @@ class Simulator:
         return self._engine.fp32_difference
 
     def document(self) -> dict[str, Any]:
-        """`type`, the documents of the vessel and of the solve, and the engine (`ENGINES`).
+        """`type`, the documents of the craft and of the solve, and the engine (`ENGINES`).
         `hs.compare` of two documents says what changed between two builds."""
         return {
             "type": "Simulator",
-            "vessel": _document_of(self._vessel),
+            "vessel": _document_of(self._craft),
             "solve": _document_of(self._solve),
             "engine": ENGINES[self._engine_name],
         }
@@ -584,7 +584,7 @@ class Simulator:
         `PartLoads.strip_drag_n`, `PodLoads`), in its total. The lines of the section tables
         (`DragCheck`: stall, Reynolds number, flap angle) come after those of the case, then the
         build lines (`viscous_line`, the notes of the tables and of the junctions). A captive
-        result has no propeller term and no line for it, also for a vessel with an open-water
+        result has no propeller term and no line for it, also for a craft with an open-water
         record (a towed craft has no shaft speed)."""
         if not isinstance(case, Captive):
             case = Captive(case)
@@ -609,7 +609,7 @@ class Simulator:
         from hydrosandbox.sim.trim import TrimContext, TrimProblem
 
         context = TrimContext(
-            vessel=self._vessel,
+            craft=self._craft,
             mesh=self._mesh,
             density_kgm3=self._solve.density_kgm3,
             layout=self._layout,
@@ -663,14 +663,14 @@ class Simulator:
         as `linearize`)."""
         self._check_own("command", "trim", trim.made_by)
         values: dict[Control, float] = {}
-        for name in self._vessel.part_names():
-            part = self._vessel.part(name)
+        for name in self._craft.part_names():
+            part = self._craft.part(name)
             if isinstance(part, Servo):
                 values[part.command] = trim.angles[part.angle]
             elif isinstance(part, Shaft):
                 values[part.command] = trim.speeds[part.speed]
         return Command(
-            {c: values[c] for c in self._vessel.controls()}, self._trim_made_by()
+            {c: values[c] for c in self._craft.controls()}, self._trim_made_by()
         )
 
     def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State:
@@ -708,7 +708,7 @@ class Simulator:
 
         Refused before anything is written: a `state` or a `command` of another type or of
         another simulator, or with no simulator identity (`InvalidDefinition`); a command with
-        no value for a control (`MissingKeys`) or with a control that is not of the vessel, a
+        no value for a control (`MissingKeys`) or with a control that is not of the craft, a
         key of `outside` that is not a row (`UnknownKeys`); a value of `outside` that is not a
         real number (`InvalidDefinition`). A command value is never refused for its size: a
         command outside the limits of its servo or shaft is limited with a health line. A speed
@@ -730,7 +730,7 @@ class Simulator:
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
         `{hs.rows.force_x: trim.thrust_needed_n}` (design 19.34, "The force from outside"). For
-        a trim that solves the row `force_x` (a vessel with an open-water record) an empty
+        a trim that solves the row `force_x` (a craft with an open-water record) an empty
         `dict`: the propellers give the thrust (design 19.36). A trim of another simulator is
         refused (`InvalidDefinition`)."""
         from hydrosandbox.sim.trim import problem_of, rows
@@ -765,7 +765,7 @@ class Simulator:
     def _trim_made_by(self) -> dict[str, str]:
         """The identities of a trim: those of `_made_by` with no case, and the simulator."""
         return {
-            "vessel": self._vessel.id,
+            "vessel": self._craft.id,
             "mesh": self._solve.mesh_id,
             "flow": self._solve.flow_id,
             "viscous": self._solve.viscous_id,
@@ -814,7 +814,7 @@ class Simulator:
         With the section tables of the solve each step has the section drag of each strip, the
         junction drag and the pod drag (as `captive`), and each run of steps with a strip
         outside its table gives one line (`DragCheck.march_lines`). There is no propeller term,
-        also for a vessel with an open-water record. The build lines come last (as
+        also for a craft with an open-water record. The build lines come last (as
         `captive`)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         dt_s = self._solve.dt_s
@@ -906,7 +906,7 @@ class Simulator:
         propellers on a joint frame, `viscous_line`, the viscous notes), and the line of the
         test solve of the build (`FP32_LINE`) last."""
         total = run.part_wrench.sum(axis=-2)
-        pods = [self._vessel.part(name) for name in self._vessel.part_names()]
+        pods = [self._craft.part(name) for name in self._craft.part_names()]
         pods = [part for part in pods if isinstance(part, Pod)]
         wrench = np.zeros(run.part_wrench.shape[:-2] + (len(pods), 6))
         parts = self._part_loads(run.part_wrench, run.strip_force_n, viscous)
@@ -924,7 +924,7 @@ class Simulator:
             _pod_loads={pod.name: PodLoads(pod, wrench[..., row, :])
                         for row, pod in enumerate(pods)},
             _viscous=viscous is not None,
-            _cg_resolve=partial(_cg_of, self._vessel, self._layout.joint_signals, angles),
+            _cg_resolve=partial(_cg_of, self._craft, self._layout.joint_signals, angles),
         )
 
     def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -964,7 +964,7 @@ class Simulator:
             raise LooksLikeDegrees(f"trim: {'; '.join(reasons)}", data={"keys": looks})
 
     def _check_angles(self, values: Mapping[Signal, NDArray[np.float64]], site: str) -> None:
-        """Refuse the angle keys that are not joint or flap angle signals of the vessel
+        """Refuse the angle keys that are not joint or flap angle signals of the craft
         (`UnknownKeys`), then the angles outside the `limits_rad` of their servo
         (`InvalidDefinition`). Before the limits, each angle is checked as radians: a value
         above 1.6 rad looks like degrees (`LooksLikeDegrees`), also for a signal with no
@@ -980,7 +980,7 @@ class Simulator:
             )
             raise UnknownKeys(
                 f"case: unknown angle signal(s) {shown} (give a joint or a flap angle signal of "
-                f"the vessel {self._vessel.name!r}), declared at {site}",
+                f"the craft {self._craft.name!r}), declared at {site}",
                 data={"keys": unknown, "nearest": near, "known": known, "site": site},
             )
         looks, reasons = self._looks_like_degrees(values)
@@ -1017,7 +1017,7 @@ class Simulator:
         """`PartLoads` by part name from the part wrenches (..., parts, 6) and the strip forces
         (..., S, 3) of the lattice, and the viscous loads (None: zeros)."""
         lay = self._layout
-        parts = {part.name: part for part in self._vessel.lifting_parts()}
+        parts = {part.name: part for part in self._craft.lifting_parts()}
         if viscous is None:
             viscous = _ViscousLoads(np.zeros_like(wrench), np.zeros_like(strip_force),
                                     np.zeros(wrench.shape[:-2] + (0, 6)), ())
@@ -1034,7 +1034,7 @@ class Simulator:
 
     def _made_by(self, case: Captive | Prescribed) -> dict[str, str]:
         return {
-            "vessel": self._vessel.id,
+            "vessel": self._craft.id,
             "mesh": self._solve.mesh_id,
             "flow": self._solve.flow_id,
             "viscous": self._solve.viscous_id,

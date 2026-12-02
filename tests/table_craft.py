@@ -24,10 +24,10 @@ def user():
 def minipoc():
     """The saved MiniPOC project (`--out vessels/minipoc/project/tables`)."""
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    return project.vessel, project.solve
+    return project.craft, project.solve
 
 
 def kitefoil():
     """The saved kitefoil project (`--out vessels/kitefoil/project/tables --speed-max 10`)."""
     project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
-    return project.vessel, project.solve
+    return project.craft, project.solve

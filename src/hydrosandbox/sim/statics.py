@@ -15,7 +15,7 @@ Eq. 4.6 is the negative of their sum.
 
 Two calls of design 19.32 (the writer's calls, not of the book):
 
-- The rigid body and the point masses add: the weight is the mass of `hs.RigidBody` plus each
+- The rigid body and the point masses add: the weight is the mass of `hs.Body` plus each
   `hs.PointMass`, each at its own place.
 - Each part with a loft is wet in full, in unbounded water. This is a limit until stage 5
   cuts the struts at the waterline.
@@ -31,8 +31,8 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Foil, Pod, PointMass, Strut
-from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.parts import BODY_NAME, Foil, Pod, PointMass, Strut
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.wrench import Wrench
@@ -76,41 +76,42 @@ class RestLoad(NamedTuple):
     frame: Frame
 
 
-def point_masses(vessel: Vessel[Any]) -> tuple[RestLoad, ...]:
-    """Each `hs.PointMass` of `vessel` at its place at zero joint angles, with its frame."""
+def point_masses(craft: Craft) -> tuple[RestLoad, ...]:
+    """Each `hs.PointMass` of `craft` at its place at zero joint angles, with its frame."""
     return tuple(
         RestLoad(part.name, part.mass_kg, np.asarray(part.position_m, dtype=np.float64),
                  part.frame)
-        for part in vessel.parts
+        for part in craft.parts
         if isinstance(part, PointMass)
     )
 
 
-def lofts(vessel: Vessel[Any], mesh: Mesh) -> tuple[RestLoad, ...]:
+def lofts(craft: Craft, mesh: Mesh) -> tuple[RestLoad, ...]:
     """The volume and the centroid at zero joint angles of each part that has a loft in
     `mesh.lofts`, with its frame. A part with no loft has no buoyancy."""
     return tuple(
         RestLoad(part.name, mesh.lofts[part.name].volume_m3(),
                  mesh.lofts[part.name].centroid_m(), part.frame)
-        for part in vessel.parts
+        for part in craft.parts
         if isinstance(part, Foil | Strut | Pod) and part.name in mesh.lofts
     )
 
 
-def masses(vessel: Vessel[Any], angles: Mapping[Signal, float]) -> tuple[PointLoad, ...]:
-    """The masses of `vessel`: the rigid body at its `cg_m`, then each `hs.PointMass` at its
-    place at `angles` (the motion of its frame). A call of design 19.32: they add."""
-    body = vessel.rigid_body()
-    loads = [PointLoad(body.name, body.mass_kg, np.array(body.cg_m, dtype=np.float64))]
-    for load in point_masses(vessel):
+def masses(craft: Craft, angles: Mapping[Signal, float]) -> tuple[PointLoad, ...]:
+    """The masses of `craft`: the rigid body (named `"body"`) at its `cg_m`, then each
+    `hs.PointMass` at its place at `angles` (the motion of its frame). A call of design 19.32:
+    they add."""
+    body = craft.body
+    loads = [PointLoad(BODY_NAME, body.mass_kg, np.array(body.cg_m, dtype=np.float64))]
+    for load in point_masses(craft):
         loads.append(
-            PointLoad(load.name, load.value, _moved(vessel, load.frame, load.at_m, angles))
+            PointLoad(load.name, load.value, _moved(craft, load.frame, load.at_m, angles))
         )
     return tuple(loads)
 
 
 def volumes(
-    vessel: Vessel[Any], mesh: Mesh, angles: Mapping[Signal, float]
+    craft: Craft, mesh: Mesh, angles: Mapping[Signal, float]
 ) -> tuple[PointLoad, ...]:
     """The volume and the centroid of each part that has a loft in `mesh.lofts`, at `angles`.
 
@@ -118,8 +119,8 @@ def volumes(
     loft has no buoyancy.
     """
     return tuple(
-        PointLoad(load.name, load.value, _moved(vessel, load.frame, load.at_m, angles))
-        for load in lofts(vessel, mesh)
+        PointLoad(load.name, load.value, _moved(craft, load.frame, load.at_m, angles))
+        for load in lofts(craft, mesh)
     )
 
 
@@ -158,7 +159,7 @@ def _wrench(
 
 
 def _moved(
-    vessel: Vessel[Any], frame: Any, at_m: Any, angles: Mapping[Signal, float]
+    craft: Craft, frame: Any, at_m: Any, angles: Mapping[Signal, float]
 ) -> NDArray[np.float64]:
-    pose = vessel.frames.motion(frame, angles)
+    pose = craft.frames.motion(frame, angles)
     return np.asarray(pose.rotation @ np.asarray(at_m, dtype=np.float64) + pose.position_m)

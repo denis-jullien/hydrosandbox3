@@ -1,4 +1,4 @@
-"""The mesh of a vessel: a lattice of each lifting part, a loft of each foil, strut and pod, and
+"""The mesh of a craft: a lattice of each lifting part, a loft of each foil, strut and pod, and
 the report of the build gates.
 
 `mesh` raises `GateFailed` when a gate fails. `mesh_unchecked` builds the same mesh and does not
@@ -12,14 +12,13 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._version import code_id
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import GateFailed, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.mesh.gates import (
     GateReport,
@@ -48,9 +47,9 @@ source in the corpus: the loft is for pictures and the thickness gates, not for 
 
 @dataclass(frozen=True, eq=False)
 class Mesh:
-    """The mesh of a vessel. `lattices` and `lofts` are read-only mappings by part name.
+    """The mesh of a craft. `lattices` and `lofts` are read-only mappings by part name.
 
-    `vessel_id` is the `id` of the vessel that the mesh was made from. `solve` is the solve
+    `vessel_id` is the `id` of the craft that the mesh was made from. `solve` is the solve
     that it was made with, and `part_meshes` holds the counts of each lifting part by part name,
     in the order of the craft (`Solve.part`: the given counts, else the rule). `import_report`
     is the import report that the gates read, or None. `junctions` holds a record of each junction
@@ -81,7 +80,7 @@ class Mesh:
 
     @property
     def made_by(self) -> dict[str, str]:
-        """What made the mesh: the vessel id, the mesh id of the solve (`Solve.mesh_id`) and the
+        """What made the mesh: the craft id, the mesh id of the solve (`Solve.mesh_id`) and the
         code id (`hs.code_id`)."""
         return {"vessel": self.vessel_id, "mesh": self.solve.mesh_id, "code": code_id()}
 
@@ -95,21 +94,21 @@ class Mesh:
 
 
 def mesh(
-    vessel: Vessel[Any], solve: Solve, *, import_report: ImportReport | None = None
+    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None
 ) -> Mesh:
-    """Make the mesh of `vessel` with the mesh settings of `solve`. Raise `GateFailed` when a
+    """Make the mesh of `craft` with the mesh settings of `solve`. Raise `GateFailed` when a
     gate fails.
 
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     The error data is `report.document()` of the gate report. An import report that names a
-    part that is not a lifting part of the vessel raises `InvalidDefinition`.
+    part that is not a lifting part of the craft raises `InvalidDefinition`.
     """
-    made = mesh_unchecked(vessel, solve, import_report=import_report)
+    made = mesh_unchecked(craft, solve, import_report=import_report)
     failed = made.report.failed()
     if failed:
         head = (
-            f"mesh of vessel {vessel.name!r}: {len(failed)} gate result(s) failed, vessel "
-            f"declared at {vessel.declared_at}, solve declared at {solve.declared_at}"
+            f"mesh of craft {craft.name!r}: {len(failed)} gate result(s) failed, craft "
+            f"declared at {craft.declared_at}, solve declared at {solve.declared_at}"
         )
         lines = [head]
         lines += [f"  {result.name} on {result.part}: {result.message}" for result in failed]
@@ -118,9 +117,9 @@ def mesh(
 
 
 def mesh_unchecked(
-    vessel: Vessel[Any], solve: Solve, *, import_report: ImportReport | None = None
+    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None
 ) -> Mesh:
-    """Make the mesh of `vessel` with the mesh settings of `solve` and run the gates. Do not
+    """Make the mesh of `craft` with the mesh settings of `solve` and run the gates. Do not
     raise when a gate fails.
 
     The lattice of each lifting part gets the junction stations of the part
@@ -130,20 +129,20 @@ def mesh_unchecked(
     19.23, rule F; `snap_junction_ends`): the gates see the moved lattices.
 
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
-    An import report that names a part that the vessel does not have, or a part that is not a
+    An import report that names a part that the craft does not have, or a part that is not a
     lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
-    A `solve` whose `parts` names a part that is not a lifting part of the vessel raises
+    A `solve` whose `parts` names a part that is not a lifting part of the craft raises
     `UnknownKeys` (`hydrosandbox.mesh.solve.check_parts`).
     """
-    _named(vessel, import_report)
-    lifting = vessel.lifting_parts()
-    counts = _part_meshes(vessel, solve)
+    _named(craft, import_report)
+    lifting = craft.lifting_parts()
+    counts = _part_meshes(craft, solve)
     junctions = junction_stations(lifting)
     made, records, notes, snapped_ends = _snapped(
         lifting, counts, junctions, find_junction_ends(lifting)
     )
     lofts: dict[str, Loft] = {}
-    for part in vessel.parts:
+    for part in craft.parts:
         if isinstance(part, Foil | Strut):
             eta = _loft_eta(part, made[part.name])
             lofts[part.name] = loft(part, around=_AROUND, eta=eta)
@@ -151,7 +150,7 @@ def mesh_unchecked(
             lofts[part.name] = loft(part, around=_AROUND)
 
     results: list[GateResult] = []
-    for part in vessel.parts:
+    for part in craft.parts:
         if isinstance(part, Pod):
             results.append(loft_volume_positive(lofts[part.name]))
         if not isinstance(part, Foil | Strut):
@@ -173,7 +172,7 @@ def mesh_unchecked(
         if deviation is not None:
             results.append(source_position(part, deviation))
     return Mesh(
-        vessel_id=vessel.id,
+        vessel_id=craft.id,
         solve=solve,
         part_meshes=counts,
         lattices=made,
@@ -195,12 +194,12 @@ def mesh_unchecked(
 
 
 def lattices(
-    vessel: Vessel[Any],
+    craft: Craft,
     solve: Solve,
     junctions: Mapping[str, tuple[float, ...]] | None = None,
     junction_ends: Mapping[str, tuple[bool, bool]] | None = None,
 ) -> dict[str, LatticeMesh]:
-    """The lattice of each lifting part of `vessel` with the counts of `solve` (`Solve.part`),
+    """The lattice of each lifting part of `craft` with the counts of `solve` (`Solve.part`),
     by part name, in field order:
     the lattices of `mesh` and `mesh_unchecked`. Each lattice gets the junction stations of its
     part (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1),
@@ -209,15 +208,15 @@ def lattices(
     `snap_junction_ends`). `junctions` and `junction_ends` are the results of `junction_stations`
     and `junction_ends` on the lifting parts, if the caller has them already; None makes them
     here."""
-    lifting = vessel.lifting_parts()
-    return _snapped(lifting, _part_meshes(vessel, solve), junctions, junction_ends)[0]
+    lifting = craft.lifting_parts()
+    return _snapped(lifting, _part_meshes(craft, solve), junctions, junction_ends)[0]
 
 
-def _part_meshes(vessel: Vessel[Any], solve: Solve) -> dict[str, PartMesh]:
-    """The counts of each lifting part of `vessel` (`Solve.part`), by part name, in field order.
+def _part_meshes(craft: Craft, solve: Solve) -> dict[str, PartMesh]:
+    """The counts of each lifting part of `craft` (`Solve.part`), by part name, in field order.
     A name of `solve.parts` that is not a lifting part raises `UnknownKeys`."""
-    check_parts(solve, vessel)
-    return {part.name: solve.part(vessel, part.name) for part in vessel.lifting_parts()}
+    check_parts(solve, craft)
+    return {part.name: solve.part(craft, part.name) for part in craft.lifting_parts()}
 
 
 def _snapped(
@@ -258,9 +257,9 @@ def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:
     return np.array(kept, dtype=np.float64)
 
 
-def _named(vessel: Vessel[Any], report: object) -> None:
+def _named(craft: Craft, report: object) -> None:
     """Refuse an import report that is not an `ImportReport`, or that names a part that is not a
-    lifting part of `vessel`."""
+    lifting part of `craft`."""
     if report is None:
         return
     if not isinstance(report, ImportReport):
@@ -268,8 +267,8 @@ def _named(vessel: Vessel[Any], report: object) -> None:
             f"mesh: import_report is {type(report).__name__}, give an ImportReport or None",
             data={"field": "import_report", "type": type(report).__name__},
         )
-    names = list(vessel.part_names())
-    lifting = [part.name for part in vessel.lifting_parts()]
+    names = list(craft.part_names())
+    lifting = [part.name for part in craft.lifting_parts()]
     named = [deviation.part for deviation in report.deviations]
     unknown = [name for name in named if name not in names]
     not_lifting = [name for name in named if name in names and name not in lifting]
@@ -288,10 +287,10 @@ def _named(vessel: Vessel[Any], report: object) -> None:
     if not_lifting:
         faults.append(f"not a lifting part: {', '.join(not_lifting)}")
     raise InvalidDefinition(
-        f"mesh: the import report ({report.kind}) does not match vessel {vessel.name!r}: "
+        f"mesh: the import report ({report.kind}) does not match craft {craft.name!r}: "
         f"{'; '.join(faults)}; the report is declared at {report.declared_at}",
         data={
-            "vessel": vessel.name,
+            "craft": craft.name,
             "unknown": unknown,
             "not_lifting": not_lifting,
             "lifting": lifting,

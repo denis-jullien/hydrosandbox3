@@ -51,14 +51,14 @@ def boat(transition: Literal["tripped", "free"] = "tripped",
 def _trim_case(vessel):
     u, w = 6.0 * np.cos(PITCH_RAD), 6.0 * np.sin(PITCH_RAD)
     return hs.Captive(
-        {hs.flight.surge: u, hs.flight.heave: w}, {vessel.parts.rake.angle: RAKE_RAD}
+        {hs.flight.surge: u, hs.flight.heave: w}, {vessel.part("rake", hs.Servo).angle: RAKE_RAD}
     )
 
 
 def _slanted(vessel):
     return hs.Captive(
         {hs.flight.surge: 6.0, hs.flight.sway: 0.3, hs.flight.heave: 0.4},
-        {vessel.parts.rake.angle: 0.05, vessel.parts.yaw.angle: 0.04},
+        {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("yaw", hs.Servo).angle: 0.04},
     )
 
 
@@ -80,7 +80,7 @@ def test_the_strips_add_to_the_part():
     lay = sim.layout
     items = appendages(vessel, mesh, lay)
     nu = np.array([6.0, 0.3, 0.4, 0.0, 0.0, 0.0])
-    angles = {vessel.parts.rake.angle: 0.05, vessel.parts.yaw.angle: 0.04}
+    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("yaw", hs.Servo).angle: 0.04}
     assert config.tables is not None
     junction = appendage_loads(items, lay.frames, nu, angles, config, RHO).junction_wrench
     for index, part in enumerate(vessel.lifting_parts()):
@@ -91,7 +91,7 @@ def test_the_strips_add_to_the_part():
                 want = want + junction[row, :3]
         np.testing.assert_allclose(loads.viscous_wrench_body[:3], want, rtol=1e-9, atol=1e-12)
         assert loads.strip_drag_n.shape == (int((lay.strip_part == index).sum()), 3)
-    strut = result.loads.of(vessel.parts.front_strut)
+    strut = result.loads.of(vessel.part("front_strut", hs.Strut))
     assert strut.viscous_wrench_body[0] < strut.strip_drag_n.sum(axis=0)[0]  # the junction drag
 
 
@@ -130,9 +130,9 @@ def _saved_craft(name: str):
     from vessels.kitefoil.define import tables as kitefoil_tables
 
     project = hs.Project.load(ROOT / "vessels" / name / "project")
-    mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
     tables = minipoc_tables() if name == "minipoc" else kitefoil_tables()
-    return (project.vessel, layout(project.vessel, mesh),
+    return (project.craft, layout(project.craft, mesh),
             dataclasses.replace(project.solve, tables=tables), project.solve.reference_speed_ms)
 
 
@@ -256,7 +256,7 @@ def test_the_short_test_of_the_drag_check_gives_the_same_events():
 @pytest.fixture(scope="module")
 def minipoc():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    vessel = project.vessel
+    vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     config = dataclasses.replace(project.solve, tables=minipoc_tables(), engine="reference")
     return vessel, hs.build(vessel, mesh, config)
@@ -295,7 +295,7 @@ def test_loads_of_a_propeller_is_refused(minipoc):
 
 def test_a_pod_with_no_viscous_record_has_zeros():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    vessel = project.vessel
+    vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     result = sim.captive({hs.flight.surge: 6.0})
@@ -354,7 +354,7 @@ def minipoc_march(minipoc):
     vessel, sim = minipoc
     case = hs.Prescribed(
         {hs.flight.surge: 6.0, hs.flight.heave: hs.Step(0.0, HEAVE_MS, at_s=HEAVE_STEP_S)},
-        {vessel.parts.yaw_port.angle: hs.Step(0.0, YAW_RAD, at_s=HEAVE_STEP_S)},
+        {vessel.part("yaw_port", hs.Servo).angle: hs.Step(0.0, YAW_RAD, at_s=HEAVE_STEP_S)},
         duration_s=0.06,
     )
     return case, sim.prescribed(case)
@@ -365,7 +365,7 @@ def _the_step(vessel, sim, k):
     late = k * 0.005 >= HEAVE_STEP_S
     nu = np.array([6.0, 0.0, HEAVE_MS if late else 0.0, 0.0, 0.0, 0.0])
     angles = {signal: 0.0 for signal in sim.layout.joint_signals}
-    angles[vessel.parts.yaw_port.angle] = YAW_RAD if late else 0.0
+    angles[vessel.part("yaw_port", hs.Servo).angle] = YAW_RAD if late else 0.0
     return nu, angles
 
 

@@ -4,7 +4,7 @@ A document is a dictionary of plain values: `str`, `int`, `float`, `bool`, `None
 dictionaries. `json.dumps` writes it with no custom encoder. Each record has the key `"type"`,
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
-- A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
+- A part, a `Body`, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
   `PartChange`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a CAD `Binding`, a
   `LiftingBinding`, a `PodBinding`, a `SolidInfo`, an `AxesMap`, a case (`Captive`,
   `Prescribed`), a `SineGust` and a law (`Hold`, `Sine`, `Step`, `Samples`) give one key per
@@ -14,8 +14,12 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   A `Solve`, an `ImportReport`, a `Binding` and a case also give `"format"`; `from_document`
   requires it in a top-level document only.
 - A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
-- A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
-  `"parts"`, `"frames"` and `"declared_at"`.
+- A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words), `"body"`, `"parts"`
+  (a list, in the order of the craft), `"frames"` and `"declared_at"`. A document of the old
+  form (`"type": "Craft"`, a NamedTuple of parts with the body in it) is refused with a
+  message that says so.
+- A `Body` gives its mass, its centre of gravity and its inertia. It does not keep the radii of
+  gyration: a body from radii has the document of the same body from its inertia.
 
 `Solve.free_wake_m` is a number, `null` (None) or the text `"inf"` (`math.inf`; JSON has no
 infinity). The `tables` of a `Solve` hold the keys and the `digest` of each table and no array:
@@ -34,9 +38,9 @@ The document rule (so that a field added later breaks no saved file and changes 
   the value of that table). `compare` gives no line for a field that is missing on one side and
   at that value on the other.
 
-Paths name a place in a document: `parts[body].mass_kg`. A list of records that each have a
-different `name` is indexed by the name; a list of joints by the frame name; the part meshes
-of a solve by the part name; any other list by the position.
+Paths name a place in a document: `body.mass_kg`, `parts[front_foil].sections[0]`. A list of
+records that each have a different `name` is indexed by the name; a list of joints by the frame
+name; the part meshes of a solve by the part name; any other list by the position.
 """
 
 from __future__ import annotations
@@ -45,27 +49,27 @@ import dataclasses
 import hashlib
 import json
 import math
-from collections import namedtuple
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, cast, get_args
 
+from hydrosandbox.axes import Axes, axes_of
 from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
 from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree, Joint
-from hydrosandbox.definition.parts import Flap, OpenWater, Part, Propeller, Section
+from hydrosandbox.definition.parts import Body, Flap, OpenWater, Part, Propeller, Section
 from hydrosandbox.definition.section_table import SectionTable
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Frame, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.solve import PartChange, PartMesh, Solve
 
 FORMAT_VERSION = 1
-"""The format of a vessel document, a solve document, an import report document, a CAD binding
+"""The format of a craft document, a solve document, an import report document, a CAD binding
 document and a case document that this version writes and reads. A change of the default value
 of a record field needs a new format: a document without the field, and the identity of each
 document with the field at its default, then mean another value. A new field keeps the format
@@ -91,6 +95,7 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
     kind.__name__: kind
     for kind in (
         *get_args(Part),
+        Body,
         Section,
         Flap,
         OpenWater,
@@ -121,7 +126,11 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
 })
 """The records that convert field by field: type name to class. Read-only."""
 
-_TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
+_TYPES: tuple[str, ...] = (*_RECORDS, "Craft", "FrameTree", "Joint")
+
+_OLD_TYPES = ("Vessel",)
+"""The record types of the old form of a craft document (before `hs.Craft`): refused with a
+message that says so."""
 
 _FORMATTED: Mapping[type, str] = MappingProxyType({
     Solve: "solve",
@@ -146,8 +155,8 @@ _KINDS = ("fixed", "revolute")
 
 
 def to_document(obj: object) -> dict[str, Any]:
-    """The document of a definition object: a part, a `Section`, a `Flap`, an `Airfoil`, a
-    handle, a `FrameTree`, a `Vessel`, a `Solve`, a `PartMesh`, an `ImportReport`, a
+    """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, an
+    `Airfoil`, a handle, a `FrameTree`, a `Craft`, a `Solve`, a `PartMesh`, an `ImportReport`, a
     `PartDeviation`, a `SourceFile`, a record of a CAD binding (`Binding`, `LiftingBinding`,
     `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`, `Prescribed`), a `SineGust` or a
     law (`Hold`, `Sine`, `Step`, `Samples`).
@@ -155,16 +164,16 @@ def to_document(obj: object) -> dict[str, Any]:
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
     record has no `"open_water"` key."""
-    if isinstance(obj, Vessel):
-        vessel = cast(Vessel[Any], obj)
+    if isinstance(obj, Craft):
         return {
-            "type": "Vessel",
+            "type": "Craft",
             "format": FORMAT_VERSION,
-            "name": vessel.name,
-            "fields": list(vessel.fields()),
-            "parts": [to_document(part) for part in vessel.parts],
-            "frames": to_document(vessel.frames),
-            _SITE: vessel.declared_at,
+            "name": obj.name,
+            "axes": list(obj.axes),
+            "body": to_document(obj.body),
+            "parts": [to_document(part) for part in obj.parts],
+            "frames": to_document(obj.frames),
+            _SITE: obj.declared_at,
         }
     if isinstance(obj, FrameTree):
         joints = (obj.joint(frame) for frame in obj.frames())
@@ -254,11 +263,12 @@ def _value(value: object) -> Any:
 def from_document(doc: Mapping[str, Any]) -> Any:
     """The object of a document: the inverse of `to_document`.
 
-    A vessel comes back as `Vessel[Any]`; its parts are a NamedTuple made from `"fields"`.
+    A craft comes back as a `Craft`; its parts are a tuple in the order of the document.
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
-    nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel,
+    nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a craft,
     solve, import report, CAD binding or case format that is not
-    `FORMAT_VERSION`. A check of a record keeps its own error kind.
+    `FORMAT_VERSION`, and for a document of the old form (`"type": "Craft"`). A check of a
+    record keeps its own error kind.
     """
     return _decode(doc, "")
 
@@ -266,8 +276,8 @@ def from_document(doc: Mapping[str, Any]) -> Any:
 def _decode(doc: object, path: str) -> Any:
     record = _record(doc, path)
     kind = _type_of(record, path)
-    if kind == "Vessel":
-        return _vessel(record, path)
+    if kind == "Craft":
+        return _craft(record, path)
     if kind == "FrameTree":
         return _tree(record, path)
     if kind == "Joint":
@@ -334,21 +344,20 @@ def _format(record: Mapping[str, Any], path: str, what: str) -> None:
         )
 
 
-def _vessel(record: Mapping[str, Any], path: str) -> Vessel[Any]:
-    _format(record, path, "vessel")
-    _keys(record, path, ["format", "name", "fields", "parts", "frames"], [_SITE])
-    fields_path, parts_path = _child(path, "fields"), _child(path, "parts")
-    fields = _list(record["fields"], fields_path)
-    if not all(isinstance(name, str) for name in fields):
+def _craft(record: Mapping[str, Any], path: str) -> Craft:
+    _format(record, path, "craft")
+    _keys(record, path, ["format", "name", "body", "parts", "frames"], ["axes", _SITE])
+    axes_path, parts_path = _child(path, "axes"), _child(path, "parts")
+    words = _list(record.get("axes", list(Axes.BODY)), axes_path)
+    axes = _built(axes_path, lambda: axes_of(cast(list[str], words)))
+    body_path = _child(path, "body")
+    body = _decode(record["body"], body_path)
+    if not isinstance(body, Body):
         raise InvalidDefinition(
-            f"{fields_path}: give a list of field names (text)", data={"path": fields_path}
+            f"{body_path}: a {type(body).__name__} document, give a Body",
+            data={"path": body_path, "type": type(body).__name__},
         )
     items = _list(record["parts"], parts_path)
-    if len(items) != len(fields):
-        raise InvalidDefinition(
-            f"{parts_path}: {len(items)} parts for {len(fields)} fields; give one part per field",
-            data={"path": parts_path, "parts": len(items), "fields": len(fields)},
-        )
     keys, _ = _list_keys(items)
     parts = [_decode(item, f"{parts_path}[{key}]") for key, item in zip(keys, items, strict=True)]
     frames_path = _child(path, "frames")
@@ -358,11 +367,12 @@ def _vessel(record: Mapping[str, Any], path: str) -> Vessel[Any]:
             f"{frames_path}: a {type(tree).__name__} document, give a FrameTree",
             data={"path": frames_path, "type": type(tree).__name__},
         )
-    names = cast(list[str], fields)
-    shape = _built(fields_path, lambda: namedtuple("Parts", names))
     site = _site(record, path)
     return _built(
-        path, lambda: Vessel(record["name"], shape(*parts), frames=tree, declared_at=site)
+        path,
+        lambda: Craft(
+            record["name"], parts, body=body, axes=axes, frames=tree, declared_at=site
+        ),
     )
 
 
@@ -469,6 +479,13 @@ def _type_of(record: Mapping[str, Any], path: str) -> str:
             f"{_where(path)}: a {kind} document holds the digests of its section tables, not the "
             "tables. The tables are files: make the record again with "
             "`hs.read_section_tables(folder)` and `hs.Solve(..., tables=...)`",
+            data={"path": path, "type": kind},
+        )
+    if kind in _OLD_TYPES:
+        raise InvalidDefinition(
+            f"{_where(path)}: a {kind} document is of the old form, before hs.Craft (a "
+            "NamedTuple of parts with the body in it); make the document again from its "
+            "define.py: hs.Project(craft, solve).save(folder)",
             data={"path": path, "type": kind},
         )
     if not isinstance(kind, str) or kind not in _TYPES:
@@ -651,11 +668,11 @@ def identity(doc: Mapping[str, Any]) -> str:
 def compare(old: object, new: object) -> list[str]:
     """One line per difference between two documents: `path: old -> new`.
 
-    Give two documents, or two objects that `to_document` accepts (two `Vessel`s, two
+    Give two documents, or two objects that `to_document` accepts (two `Craft`s, two
     `Solve`s); the objects are compared by their documents. A document and an object, or an
     object with no document form, raise `InvalidDefinition`.
 
-    Numbers compare and print as in `identity` (`parts[body].mass_kg: 70 -> 73`). A key or a
+    Numbers compare and print as in `identity` (`body.mass_kg: 70 -> 73`). A key or a
     named list item on one side only gives `path: added` or `path: removed`. `compare` follows
     the document rule as `identity` does: a record field that is missing on one side and at its
     default value on the other is not a difference (for a field of `_ABSENT`: at the value of

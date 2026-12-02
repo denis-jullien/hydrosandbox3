@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Solved, boat_craft, minipoc_craft
+from trim_craft import Solved, TrimSetup, boat_craft, minipoc_craft
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
@@ -24,26 +24,26 @@ VELOCITIES = (
 
 
 @pytest.fixture(scope="module")
-def boat() -> Craft:
+def boat() -> TrimSetup:
     return boat_craft()
 
 
 @pytest.fixture(scope="module")
-def minipoc() -> Craft:
+def minipoc() -> TrimSetup:
     return minipoc_craft()
 
 
 @pytest.fixture(scope="module")
-def boat_solved(boat: Craft) -> Solved:
+def boat_solved(boat: TrimSetup) -> Solved:
     return _solve(boat)
 
 
 @pytest.fixture(scope="module")
-def minipoc_solved(minipoc: Craft) -> Solved:
+def minipoc_solved(minipoc: TrimSetup) -> Solved:
     return _solve(minipoc)
 
 
-def _engine(craft: Craft) -> Any:
+def _engine(craft: TrimSetup) -> Any:
     return craft.sim._engine  # pyright: ignore[reportPrivateUsage]
 
 
@@ -51,7 +51,7 @@ def _flow(state: hs.State) -> Any:
     return state._flow  # pyright: ignore[reportPrivateUsage]
 
 
-def _wrench_of_a_step(craft: Craft, flow: Any, trim: hs.Trim) -> bytes:
+def _wrench_of_a_step(craft: TrimSetup, flow: Any, trim: hs.Trim) -> bytes:
     """The bytes of the part wrenches of one step on a COPY of `flow` at the point of `trim`."""
     engine = _engine(craft)
     step = engine.step(engine.copy_state(flow), trim.nu, dict(trim.angles))
@@ -59,7 +59,7 @@ def _wrench_of_a_step(craft: Craft, flow: Any, trim: hs.Trim) -> bytes:
     return bytes(step.part_wrench.tobytes())
 
 
-def _growth(craft: Craft, trim: hs.Trim, state: hs.State) -> float:
+def _growth(craft: TrimSetup, trim: hs.Trim, state: hs.State) -> float:
     mass = body.mass_matrix(craft.vessel, trim.angles)
     return float(np.abs(np.linalg.eigvals(np.linalg.solve(mass, state.step_inertia.matrix))).max())
 
@@ -73,7 +73,7 @@ def _growth(craft: Craft, trim: hs.Trim, state: hs.State) -> float:
 )
 def test_the_inertia_of_one_step(
     name: str, k_heave: float, ma_heave: float, growth: float,
-    boat: Craft, boat_solved: Solved, minipoc: Craft, minipoc_solved: Solved,
+    boat: TrimSetup, boat_solved: Solved, minipoc: TrimSetup, minipoc_solved: Solved,
 ) -> None:
     craft, solved = (boat, boat_solved) if name == "boat" else (minipoc, minipoc_solved)
     state = craft.sim.state(solved.trim)
@@ -95,7 +95,7 @@ def test_the_inertia_of_one_step(
     assert state.steps == 0 and state.time_s == 0.0
 
 
-def test_the_matrices_are_read_only_and_known_by_handle(boat: Craft, boat_solved: Solved) -> None:
+def test_the_matrices_are_read_only_and_known_by_handle(boat: TrimSetup, boat_solved: Solved) -> None:
     state = boat.sim.state(boat_solved.trim)
     matrix = state.step_inertia
     assert matrix.rows == ROW_ORDER and matrix.columns == VELOCITIES
@@ -108,7 +108,7 @@ def test_the_matrices_are_read_only_and_known_by_handle(boat: Craft, boat_solved
         matrix.of(hs.flight.heave, hs.flight.heave)
 
 
-def test_measure_inertia_uses_the_present_velocity(boat: Craft, boat_solved: Solved) -> None:
+def test_measure_inertia_uses_the_present_velocity(boat: TrimSetup, boat_solved: Solved) -> None:
     state = boat.sim.state(boat_solved.trim)
     first = state.step_inertia.matrix.copy()
     state[hs.flight.surge] = 7.0
@@ -124,7 +124,7 @@ def test_measure_inertia_uses_the_present_velocity(boat: Craft, boat_solved: Sol
 
 @pytest.mark.parametrize("name", ["boat", "minipoc"])
 def test_a_state_starts_at_the_trim(
-    name: str, boat: Craft, boat_solved: Solved, minipoc: Craft, minipoc_solved: Solved
+    name: str, boat: TrimSetup, boat_solved: Solved, minipoc: TrimSetup, minipoc_solved: Solved
 ) -> None:
     craft, solved = (boat, boat_solved) if name == "boat" else (minipoc, minipoc_solved)
     trim = solved.trim
@@ -160,7 +160,7 @@ def test_a_state_starts_at_the_trim(
 
 
 def test_the_flow_state_of_a_state_is_a_copy_of_the_trim(
-    boat: Craft, boat_solved: Solved
+    boat: TrimSetup, boat_solved: Solved
 ) -> None:
     trim = boat_solved.trim
     before = _wrench_of_a_step(boat, flow_state_of(trim), trim)
@@ -178,7 +178,7 @@ def test_the_flow_state_of_a_state_is_a_copy_of_the_trim(
 
 
 def test_a_kick_sets_one_velocity_and_keeps_the_momentum_of_the_step_before(
-    boat: Craft, boat_solved: Solved
+    boat: TrimSetup, boat_solved: Solved
 ) -> None:
     trim = boat_solved.trim
     state = boat.sim.state(trim)
@@ -194,7 +194,7 @@ def test_a_kick_sets_one_velocity_and_keeps_the_momentum_of_the_step_before(
 
 
 def test_wrong_trims_and_wrong_held_keys_are_refused(
-    boat: Craft, boat_solved: Solved, minipoc_solved: Solved
+    boat: TrimSetup, boat_solved: Solved, minipoc_solved: Solved
 ) -> None:
     sim, trim = boat.sim, boat_solved.trim
     with pytest.raises(hs.InvalidDefinition, match="simulator") as other:
@@ -202,7 +202,7 @@ def test_wrong_trims_and_wrong_held_keys_are_refused(
     assert sim.id in str(other.value) and minipoc_solved.trim.made_by["simulator"] in str(
         other.value
     )
-    rake = boat.vessel.parts.rake
+    rake = boat.vessel.part("rake", hs.Servo)
     for wrong in (hs.flight.roll, hs.flight.speed, rake.angle, hs.rows.force_x):
         with pytest.raises(hs.UnknownKeys, match=str(wrong)):
             sim.state(trim, held=(hs.flight.sway, wrong))
@@ -220,7 +220,7 @@ def test_wrong_trims_and_wrong_held_keys_are_refused(
 
 
 def test_held_quantities_are_kept_once_in_the_order_of_the_velocities(
-    boat: Craft, boat_solved: Solved
+    boat: TrimSetup, boat_solved: Solved
 ) -> None:
     state = boat.sim.state(
         boat_solved.trim,
@@ -236,7 +236,7 @@ def test_held_quantities_are_kept_once_in_the_order_of_the_velocities(
 
 
 def test_measure_inertia_refuses_a_state_of_another_simulator_or_a_fault(
-    boat: Craft, boat_solved: Solved, minipoc: Craft, minipoc_solved: Solved
+    boat: TrimSetup, boat_solved: Solved, minipoc: TrimSetup, minipoc_solved: Solved
 ) -> None:
     state = boat.sim.state(boat_solved.trim)
     with pytest.raises(hs.InvalidDefinition, match="simulator"):
@@ -249,7 +249,7 @@ def test_measure_inertia_refuses_a_state_of_another_simulator_or_a_fault(
     assert _wrench_of_a_step(boat, _flow(state), boat_solved.trim) == flow_before
 
 
-def test_measure_inertia_refuses_a_state_at_rest(boat: Craft, boat_solved: Solved) -> None:
+def test_measure_inertia_refuses_a_state_at_rest(boat: TrimSetup, boat_solved: Solved) -> None:
     state = boat.sim.state(boat_solved.trim)
     first = state.step_inertia.matrix.tobytes()
     for quantity in (hs.flight.surge, hs.flight.heave):
@@ -259,7 +259,7 @@ def test_measure_inertia_refuses_a_state_at_rest(boat: Craft, boat_solved: Solve
     assert state.step_inertia.matrix.tobytes() == first
 
 
-def test_made_by_of_a_state_is_read_only(boat: Craft, boat_solved: Solved) -> None:
+def test_made_by_of_a_state_is_read_only(boat: TrimSetup, boat_solved: Solved) -> None:
     state = boat.sim.state(boat_solved.trim)
     with pytest.raises(AttributeError):
         state.made_by = {"simulator": "another"}  # type: ignore[misc]
@@ -269,7 +269,7 @@ def test_made_by_of_a_state_is_read_only(boat: Craft, boat_solved: Solved) -> No
 
 
 def test_thrust_of_gives_the_thrust_needed_in_a_new_dict(
-    boat: Craft, boat_solved: Solved, minipoc_solved: Solved
+    boat: TrimSetup, boat_solved: Solved, minipoc_solved: Solved
 ) -> None:
     push = boat.sim.thrust_of(boat_solved.trim)
     assert push == {hs.rows.force_x: boat_solved.trim.thrust_needed_n}
@@ -284,7 +284,7 @@ def test_thrust_of_gives_the_thrust_needed_in_a_new_dict(
 # 4. A copy flies alone (seam form; Task 6 adds the same with `advance`)
 
 
-def test_a_copy_flies_alone(boat: Craft, boat_solved: Solved) -> None:
+def test_a_copy_flies_alone(boat: TrimSetup, boat_solved: Solved) -> None:
     trim = boat_solved.trim
     state = boat.sim.state(trim, held=(hs.flight.sway,))
     copy = state.copy()
@@ -307,7 +307,7 @@ def test_a_copy_flies_alone(boat: Craft, boat_solved: Solved) -> None:
     assert state.step_inertia.matrix.tobytes() == first
     # The servo angles, the momentum and the attitude of the copy are its own: a change of the
     # source after the copy does not show in the copy.
-    rake = boat.vessel.parts.rake
+    rake = boat.vessel.part("rake", hs.Servo)
     other = state.copy()
     kept = (other[rake.angle], other._momentum.copy(), other.attitude.copy())  # pyright: ignore[reportPrivateUsage]
     state._angles[rake.angle] += 0.01  # pyright: ignore[reportPrivateUsage]

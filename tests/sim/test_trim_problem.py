@@ -35,7 +35,7 @@ BUOYANT_RAKE_DEG = -0.6307
 
 
 @pytest.fixture(scope="module")
-def boat() -> tuple[hs.Simulator, hs.Vessel[Any]]:
+def boat() -> tuple[hs.Simulator, hs.Craft]:
     vessel = hs.reference_boat()
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0))
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
@@ -43,13 +43,12 @@ def boat() -> tuple[hs.Simulator, hs.Vessel[Any]]:
 
 
 def _commands(vessel: Any) -> dict[str, hs.Control]:
-    parts = vessel.parts
     return {
-        "port": parts.flap_port.command,
-        "stbd": parts.flap_stbd.command,
-        "rake": parts.rake.command,
-        "yaw": parts.yaw.command,
-        "motor": parts.motor.command,
+        "port": vessel.part("flap_port", hs.Servo).command,
+        "stbd": vessel.part("flap_stbd", hs.Servo).command,
+        "rake": vessel.part("rake", hs.Servo).command,
+        "yaw": vessel.part("yaw", hs.Servo).command,
+        "motor": vessel.part("motor", hs.Shaft).command,
     }
 
 
@@ -114,14 +113,13 @@ def test_the_level_path(boat: Any) -> None:
     np.testing.assert_allclose(
         nu, [SPEED_MS * math.cos(pitch), 0, SPEED_MS * math.sin(pitch), 0, 0, 0]
     )
-    motor = vessel.parts.motor
+    motor = vessel.part("motor", hs.Shaft)
     assert speeds == {motor.speed: 0.0}  # not pinned, not a candidate: 0
     _, _, pinned = problem.point({**base, hs.flight.speed: SPEED_MS, c["motor"]: 40.0})
     assert pinned == {motor.speed: 40.0}
-    parts = vessel.parts
-    assert angles[parts.flap_port.angle] == 0.02
-    assert angles[parts.flap_stbd.angle] == 0.02  # the tie
-    assert angles[parts.rake.angle] == -0.01 and angles[parts.yaw.angle] == 0.03
+    assert angles[vessel.part("flap_port", hs.Servo).angle] == 0.02
+    assert angles[vessel.part("flap_stbd", hs.Servo).angle] == 0.02  # the tie
+    assert angles[vessel.part("rake", hs.Servo).angle] == -0.01 and angles[vessel.part("yaw", hs.Servo).angle] == 0.03
     nu, _, _ = problem.point({**base, hs.flight.surge: 5.5})
     np.testing.assert_allclose(nu, [5.5, 0, 5.5 * math.tan(pitch), 0, 0, 0])
     with pytest.raises(hs.MissingKeys, match="yaw_cmd"):
@@ -158,7 +156,6 @@ def test_the_count_rule_and_the_rank_check(boat: Any) -> None:
 
 def _wrong_keys(vessel: Any) -> list[tuple[str, Callable[[TrimProblem], Any], str, type]]:
     c = _commands(vessel)
-    parts = vessel.parts
     base = _pins(vessel)
     other = hs.Control("other_cmd", "rad")
     alien = hs.Signal("other", "angle", "rad")
@@ -171,7 +168,7 @@ def _wrong_keys(vessel: Any) -> list[tuple[str, Callable[[TrimProblem], Any], st
         ),
         (
             "pin on an angle signal",
-            lambda p: stage_1(p, {**base, parts.rake.angle: 0.0}, {}),
+            lambda p: stage_1(p, {**base, vessel.part("rake", hs.Servo).angle: 0.0}, {}),
             "rake.angle",
             hs.UnknownKeys,
         ),
@@ -327,7 +324,7 @@ def test_height_and_shaft_pins_have_no_effect(boat: Any, stage: trim.Stage1) -> 
 
 
 @pytest.fixture(scope="module")
-def propelled() -> tuple[hs.Simulator, hs.Vessel[Any]]:
+def propelled() -> tuple[hs.Simulator, hs.Craft]:
     """The propelled boat (`tests/trim_craft.py`) with no viscous record."""
     craft = propelled_boat_craft(viscous=False, engine="reference")
     return craft.sim, craft.vessel
@@ -339,7 +336,7 @@ def test_a_shaft_pin_and_a_shaft_tie_on_the_propelled_boat(propelled: Any) -> No
     speed. A tie of the shaft to a servo command is refused (shaft to shaft only)."""
     sim, vessel = propelled
     c = _commands(vessel)
-    motor = vessel.parts.motor
+    motor = vessel.part("motor", hs.Shaft)
     problem = sim.trim_problem(motion=hs.STRAIGHT)
     assert problem.candidates[-1] == c["motor"]
     pins: dict[hs.Handle, float] = {c["port"]: 0.0, c["stbd"]: 0.0, c["yaw"]: 0.0, c["motor"]: 40.0}
@@ -369,7 +366,7 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
     sim, vessel = boat
     problem = sim.trim_problem(motion=hs.STRAIGHT)
     context = context_of(problem)
-    assert context.vessel is vessel
+    assert context.craft is vessel
 
     def with_line(nu: Any, angles: Any) -> Any:
         wrench, drag, health = context.captive(nu, angles)
@@ -387,7 +384,7 @@ def test_a_pin_in_degrees_is_refused_at_once(boat: Any) -> None:
     pins = {**_pins(vessel), _commands(vessel)["yaw"]: 20.0}
     with pytest.raises(hs.LooksLikeDegrees, match="yaw") as error:
         stage_1(problem, pins, {})
-    assert error.value.data["keys"] == [str(vessel.parts.yaw.angle)]
+    assert error.value.data["keys"] == [str(vessel.part("yaw", hs.Servo).angle)]
 
 
 def test_a_newton_step_that_looks_like_degrees_fails_the_trim(boat: Any) -> None:

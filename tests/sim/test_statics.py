@@ -1,7 +1,6 @@
 # tests/sim/test_statics.py
 """The weight and the buoyancy wrench (design 19.32, `fossen2011` section 4.1)."""
 from functools import cache
-from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -81,19 +80,12 @@ def test_the_centroid_of_a_box_and_of_a_moved_box():
     np.testing.assert_allclose(tet.centroid_m(), tetra.mean(axis=0), rtol=1e-12)
 
 
-class _Parts(NamedTuple):
-    body: hs.RigidBody
-    ballast: hs.PointMass
-    deck: hs.PointMass
-    rake: hs.Servo
-
-
 def test_a_point_mass_and_a_part_follow_their_frame():
     vessel, mesh = _reference_mesh()
-    rake = vessel.parts.rake.angle
-    angles = {rake: 0.1, vessel.parts.yaw.angle: 0.0}
-    zero = {rake: 0.0, vessel.parts.yaw.angle: 0.0}
-    frame = vessel.parts.elevator.frame
+    rake = vessel.part("rake", hs.Servo).angle
+    angles = {rake: 0.1, vessel.part("yaw", hs.Servo).angle: 0.0}
+    zero = {rake: 0.0, vessel.part("yaw", hs.Servo).angle: 0.0}
+    frame = vessel.part("elevator", hs.Foil).frame
     assert statics.volumes(vessel, mesh, angles)[0].name != ""
     at0 = {load.name: load.at_m for load in statics.volumes(vessel, mesh, zero)}
     at1 = {load.name: load.at_m for load in statics.volumes(vessel, mesh, angles)}
@@ -107,23 +99,27 @@ def test_a_point_mass_and_a_part_follow_their_frame():
     servo = hs.Servo("rake", time_constant_s=0.05, limits_rad=(-0.26, 0.26))
     joint = servo.angle
     aft = frames.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0), angle=joint)
-    body = vessel.rigid_body()
-    parts = _Parts(body, hs.PointMass("ballast", 3.0, (-0.9, 0.0, 0.1), frame=aft), hs.PointMass("deck", 2.0, (0.2, 0.1, -0.1)), servo)
-    boat = hs.Vessel("loaded", parts, frames=frames)
+    body = vessel.body
+    parts = [
+        hs.PointMass("ballast", 3.0, (-0.9, 0.0, 0.1), frame=aft),
+        hs.PointMass("deck", 2.0, (0.2, 0.1, -0.1)),
+        servo,
+    ]
+    boat = hs.Craft("loaded", parts, body=body, frames=frames)
     loads = {m.name: m for m in statics.masses(boat, {joint: 0.1})}
-    first = loads[parts.body.name]
+    first = loads["body"]  # the load of the body has the fixed name "body"
     assert first.value == body.mass_kg
     np.testing.assert_array_equal(first.at_m, body.cg_m)
     moved = frames.motion(aft, {joint: 0.1})
     np.testing.assert_allclose(loads["ballast"].at_m, moved.rotation @ np.array([-0.9, 0.0, 0.1]) + moved.position_m, atol=1e-15)
     np.testing.assert_array_equal(loads["deck"].at_m, [0.2, 0.1, -0.1])
-    assert next(iter(loads)) == body.name
+    assert next(iter(loads)) == "body"
     assert sum(m.value for m in loads.values()) == body.mass_kg + 5.0
 
 
 def test_a_part_with_no_loft_has_no_buoyancy():
     vessel, mesh = _reference_mesh()
-    zero = {vessel.parts.rake.angle: 0.0, vessel.parts.yaw.angle: 0.0}
+    zero = {vessel.part("rake", hs.Servo).angle: 0.0, vessel.part("yaw", hs.Servo).angle: 0.0}
     loads = statics.volumes(vessel, mesh, zero)
     names = [load.name for load in loads]
     assert set(names) == set(mesh.lofts)

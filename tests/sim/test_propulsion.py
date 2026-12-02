@@ -4,7 +4,6 @@ made in the test by another path than the code: the cubics by `numpy.polyval`, t
 
 import dataclasses
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -32,31 +31,11 @@ def _prop(**kwargs):
     return hs.Propeller("prop", MOTOR.speed, 0.1, AT, **kwargs)
 
 
-BODY = hs.RigidBody("body", 10.0, (0.0, 0.0, 0.0), ((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
-
-
-class _Parts(NamedTuple):
-    motor: hs.Shaft
-    prop: hs.Propeller
-    body: hs.RigidBody
-
-
-class _Tilted(NamedTuple):
-    tilt: hs.Servo
-    motor: hs.Shaft
-    prop: hs.Propeller
-    body: hs.RigidBody
-
-
-class _TwoProps(NamedTuple):
-    bare: hs.Propeller
-    motor: hs.Shaft
-    prop: hs.Propeller
-    body: hs.RigidBody
+BODY = hs.Body(10.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
 
 
 def _vessel(prop, frames=None):
-    return hs.Vessel("craft", _Parts(MOTOR, prop, BODY), frames=frames)
+    return hs.Craft("craft", [MOTOR, prop], body=BODY, frames=frames)
 
 
 def _loads(prop, nu, n, angles=None):
@@ -134,7 +113,7 @@ def test_the_frame_moves_the_hub_and_the_axis():
     angle = hs.Signal("tilt", "angle", "rad")
     prop = _prop(frame=pod)
     servo = hs.Servo("tilt", time_constant_s=0.05, limits_rad=(-0.5, 0.5))
-    vessel = hs.Vessel("craft", _Tilted(servo, MOTOR, prop, BODY), frames=tree)
+    vessel = hs.Craft("craft", [servo, MOTOR, prop], body=BODY, frames=tree)
     a = 0.3
     (load,), _ = propeller_loads(
         propeller_items(vessel), vessel.frames, np.array([6.0, 0, 0, 0, 0, 0]), {angle: a},
@@ -178,7 +157,7 @@ def test_a_craft_that_moves_backward():
 
 def test_loads_only_for_propellers_with_a_record_in_vessel_order():
     other = hs.Propeller("bare", MOTOR.speed, 0.1, AT)
-    vessel = hs.Vessel("craft", _TwoProps(other, MOTOR, _prop(), BODY))
+    vessel = hs.Craft("craft", [other, MOTOR, _prop()], body=BODY)
     loads, _ = propeller_loads(propeller_items(vessel), vessel.frames,
                                np.array([6.0, 0, 0, 0, 0, 0]), {}, {MOTOR.speed: 60.0}, RHO)
     assert [load.propeller for load in loads] == ["prop"]
@@ -210,13 +189,6 @@ def test_a_propeller_with_no_record_keeps_its_identity():
     assert identity(kinds) != identity(doc)
 
 
-class _ServoDriven(NamedTuple):
-    tilt: hs.Servo
-    prop: hs.Propeller
-    body: hs.RigidBody
-    motor: hs.Shaft
-
-
 def test_a_propeller_with_a_record_on_a_servo_signal_is_refused():
     """M4 of the final review: a propeller with an `OpenWater` record cannot read a signal of a
     servo, so `propeller_loads` cannot meet a shaft speed that is missing. The propeller refuses
@@ -229,18 +201,10 @@ def test_a_propeller_with_a_record_on_a_servo_signal_is_refused():
     prop = hs.Propeller("prop", hs.Signal("tilt", "speed", "rev/s"), 0.1, AT,
                         open_water=_record())
     with pytest.raises(hs.UnknownKeys) as error:
-        hs.Vessel("craft", _ServoDriven(servo, prop, BODY, MOTOR))
+        hs.Craft("craft", [servo, prop, MOTOR], body=BODY)
     text = str(error.value)
     print("\n" + text)
     assert "tilt.speed" in text and "did you mean motor.speed?" in text
-
-
-class _TwoShafts(NamedTuple):
-    motor: hs.Shaft
-    prop: hs.Propeller
-    motor_2: hs.Shaft
-    prop_2: hs.Propeller
-    body: hs.RigidBody
 
 
 def test_the_wrench_of_a_load_is_read_only_and_not_shared():
@@ -248,7 +212,7 @@ def test_the_wrench_of_a_load_is_read_only_and_not_shared():
     share one array."""
     motor_2 = hs.Shaft("motor_2", time_constant_s=0.1, limits_revps=(-100.0, 100.0))
     prop_2 = hs.Propeller("prop_2", motor_2.speed, 0.1, AT, open_water=_record())
-    vessel = hs.Vessel("craft", _TwoShafts(MOTOR, _prop(), motor_2, prop_2, BODY))
+    vessel = hs.Craft("craft", [MOTOR, _prop(), motor_2, prop_2], body=BODY)
     nu = np.array([6.0, 0, 0, 0, 0, 0])
     for speeds in ({MOTOR.speed: 0.0, motor_2.speed: 0.0},
                    {MOTOR.speed: -5.0, motor_2.speed: 0.0},
@@ -264,12 +228,13 @@ def test_the_wrench_of_a_load_is_read_only_and_not_shared():
 def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     """Ruling F13: a propeller with a record on a frame that a joint carries gives one build
     note that names the propeller and the joint; the saved craft give none."""
+    from flight_craft import with_parts
     from trim_craft import propelled_boat
 
     boat = propelled_boat()
     aft_rake = next(frame for frame in boat.frames.frames() if frame.name == "aft_rake")
-    parts = boat.parts._replace(prop=dataclasses.replace(boat.parts.prop, frame=aft_rake))
-    vessel = hs.Vessel("prop_on_rake", parts, frames=boat.frames)
+    prop = dataclasses.replace(boat.part("prop", hs.Propeller), frame=aft_rake)
+    vessel = with_parts(boat, name="prop_on_rake", prop=prop)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     notes = [line for line in sim._build_health if line.startswith("propeller ")]
@@ -280,6 +245,6 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     assert notes[0] in sim.captive({hs.flight.surge: 6.0}).health
     saved = [boat, hs.reference_boat()]
     for craft in ("minipoc", "kitefoil"):
-        saved.append(hs.Project.load(ROOT / "vessels" / craft / "project").vessel)
+        saved.append(hs.Project.load(ROOT / "vessels" / craft / "project").craft)
     for craft in saved:
         assert carried_notes(craft.frames, propeller_items(craft)) == ()

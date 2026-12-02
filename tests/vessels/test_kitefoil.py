@@ -28,7 +28,7 @@ def saved():
 
 @pytest.fixture(scope="module")
 def made(saved):
-    return hs.mesh(saved.vessel, saved.solve, import_report=saved.import_report)
+    return hs.mesh(saved.craft, saved.solve, import_report=saved.import_report)
 
 
 def test_all_gates_pass_on_the_saved_project(made):
@@ -44,7 +44,7 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
     assert plan.dt_s == 0.005 and plan.reference_speed_ms == 4.0
     assert plan.speed_range_ms == (3.0, 5.0)
     low, high = plan.step_ratio_limits
-    for part in saved.vessel.lifting_parts():
+    for part in saved.craft.lifting_parts():
         for ratio in step_ratios(made.of(part), plan):   # the lattice of the mesh
             assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
 
@@ -55,7 +55,7 @@ def test_the_normals_gate_judges_every_spanwise_pair_of_the_wing(saved, made):
     its 16 strips (least_strips 16) go across the bends: the gate judges every spanwise pair of
     strips (15 of 15), against 0 or, at an edge on a bent station, against cos(bend limit); no
     pair is left out."""
-    lat = made.of(saved.vessel.parts.front_wing)
+    lat = made.of(saved.craft.part("front_wing", hs.Foil))
     assert lat.eta.size - 2 == 15
     (row,) = [r for r in made.report.results if r.name == "normals" and r.part == "front_wing"]
     assert row.passed and "15 of 15 spanwise pair(s) of strips judged" in row.message
@@ -63,13 +63,12 @@ def test_the_normals_gate_judges_every_spanwise_pair_of_the_wing(saved, made):
 
 
 def test_reference_numbers(saved):
-    p = saved.vessel.parts
-    wing = np.array([s.le_m for s in p.front_wing.sections])
-    stab = np.array([s.le_m for s in p.stabiliser.sections])
+    wing = np.array([s.le_m for s in saved.craft.part("front_wing", hs.Foil).sections])
+    stab = np.array([s.le_m for s in saved.craft.part("stabiliser", hs.Foil).sections])
     # The stations stop 0.005 of the span inside each tip; the CAD span is 0.63394 m.
     assert 0.620 <= wing[-1, 1] - wing[0, 1] <= 0.634
     assert 0.335 <= stab[-1, 1] - stab[0, 1] <= 0.3423
-    chords = np.array([s.chord_m for s in p.front_wing.sections])
+    chords = np.array([s.chord_m for s in saved.craft.part("front_wing", hs.Foil).sections])
     # 0.1191 m, the largest front chord of hydrosandbox2, is its chord at its station
     # y = +-0.063 m. The largest chord of the CAD is 0.11986 m at y = +-0.038 m (cuts at 1 mm
     # steps); the station at the corner of the trailing edge, y = +-0.035, has 0.11985.
@@ -81,13 +80,13 @@ def test_reference_numbers(saved):
     # station: the twist of a station is measured in its own plane, which turns with the bend of
     # the tip (17 degrees at the end stations); there it is 1.857 (port) and 1.884 degrees
     # (starboard).
-    for s in p.front_wing.sections:
+    for s in saved.craft.part("front_wing", hs.Foil).sections:
         assert 1.85 * DEG <= s.twist_rad <= 2.5 * DEG, s.twist_rad / DEG
         if abs(s.le_m[1]) < 0.21:
             assert 1.9 * DEG <= s.twist_rad <= 2.5 * DEG, s.twist_rad / DEG
-    assert p.mast.sections[-1].chord_m == pytest.approx(0.105, abs=2e-3)
+    assert saved.craft.part("mast", hs.Strut).sections[-1].chord_m == pytest.approx(0.105, abs=2e-3)
     # The mast is listed top to foot: the top is at the most negative z.
-    assert p.mast.sections[0].le_m[2] < p.mast.sections[-1].le_m[2]
+    assert saved.craft.part("mast", hs.Strut).sections[0].le_m[2] < saved.craft.part("mast", hs.Strut).sections[-1].le_m[2]
 
 
 def test_the_craft_is_symmetric(saved, made):
@@ -95,8 +94,7 @@ def test_the_craft_is_symmetric(saved, made):
     is a mirror of the other). The CAD is centred on its plane of symmetry to 0.1 mm."""
     for row in SOLIDS.values():
         assert row.bbox_min_m[1] + row.bbox_max_m[1] == pytest.approx(0.0, abs=1e-4)
-    p = saved.vessel.parts
-    for foil in (p.front_wing, p.stabiliser):
+    for foil in (saved.craft.part("front_wing", hs.Foil), saved.craft.part("stabiliser", hs.Foil)):
         sections = foil.sections
         for port, stbd in zip(sections, reversed(sections), strict=True):
             assert np.allclose(np.array(port.le_m) * MIRROR, stbd.le_m, atol=1e-4, rtol=0.0)
@@ -116,7 +114,7 @@ def test_the_stabiliser_has_negative_camber(saved, made):
     """The stabiliser is cambered toward +z (down). The station rule sets its upper side to -z:
     its airfoils have a negative camber, its normals point up and its mean surface bulges down
     from the chord line."""
-    stabiliser = saved.vessel.parts.stabiliser
+    stabiliser = saved.craft.part("stabiliser", hs.Foil)
     x = np.linspace(0.1, 0.9, 9)
     for section in stabiliser.sections:
         assert np.all(section.airfoil.camber(x) < 0.0), section.airfoil.name
@@ -126,7 +124,7 @@ def test_the_stabiliser_has_negative_camber(saved, made):
     chord_line = nodes[:, :1] + lattice.x_over_c[None, :, None] * (nodes[:, -1:] - nodes[:, :1])
     middle = (lattice.x_over_c > 0.0) & (lattice.x_over_c < 1.0)
     assert np.all(nodes[:, middle, 2] > chord_line[:, middle, 2])
-    front = saved.vessel.parts.front_wing
+    front = saved.craft.part("front_wing", hs.Foil)
     assert all(np.all(s.airfoil.camber(x) > 0.0) for s in front.sections)
 
 
@@ -135,7 +133,7 @@ def test_each_section_has_its_round_end_forward(saved):
     lifting parts is thicker at 0.05 of the chord than at 0.95 (`ROUND_NOSE_AT`)."""
     from hydrosandbox.cad.binding import ROUND_NOSE_AT
 
-    for part in saved.vessel.lifting_parts():
+    for part in saved.craft.lifting_parts():
         for section in part.sections:
             fore, aft = section.airfoil.thickness(np.array(ROUND_NOSE_AT))
             assert fore > 2.0 * aft, (part.name, fore, aft)
@@ -156,7 +154,7 @@ def test_the_saved_documents_hold_no_path_of_this_machine(saved):
 def test_the_saved_project_is_current(saved):
     pytest.importorskip("OCP")
     now = project()
-    assert hs.compare(saved.vessel, now.vessel) == []
+    assert hs.compare(saved.craft, now.craft) == []
     assert hs.compare(saved.solve, solve()) == []
     assert saved.binding is not None and now.binding is not None
     assert hs.compare(saved.binding, now.binding) == []
@@ -191,7 +189,7 @@ def test_the_tables_of_the_craft_belong_to_it(saved):
     `U c / nu` for each chord of the section and each speed up to 10 m/s (the plan goes to 5 m/s) (design 19.36)."""
     found = {table.section: table for table in tables()}
     needed = {}
-    for part in saved.vessel.lifting_parts():
+    for part in saved.craft.lifting_parts():
         hinges = {flap.hinge_x_over_c for flap in getattr(part, "flaps", ())}
         hinge = hinges.pop() if hinges else None
         for section in part.sections:

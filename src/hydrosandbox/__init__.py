@@ -2,13 +2,16 @@
 
 from hydrosandbox import cad, export, importers, reference, store
 from hydrosandbox._version import __version__, code_id
+from hydrosandbox.axes import Axes
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.case.result import Result
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree, Joint, Pose
 from hydrosandbox.definition.parts import (
+    Body,
     Flap,
     Foil,
     HeightRadar,
@@ -19,14 +22,13 @@ from hydrosandbox.definition.parts import (
     Pod,
     PointMass,
     Propeller,
-    RigidBody,
     Section,
     Servo,
     Shaft,
     Strut,
     Vec3,
 )
-from hydrosandbox.definition.reference import ReferenceParts, reference_boat
+from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.definition.section_table import (
     SectionTable,
     read_section_tables,
@@ -34,7 +36,6 @@ from hydrosandbox.definition.section_table import (
 )
 from hydrosandbox.definition.shape import Corner, Shape, Station
 from hydrosandbox.definition.typed_shape import StationFrames, TypedShape
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import (
     DuplicateName,
@@ -76,11 +77,14 @@ __all__ = [
     "CONVENTIONS",
     "STRAIGHT",
     "Airfoil",
+    "Axes",
+    "Body",
     "Captive",
     "Command",
     "Control",
     "Conventions",
     "Corner",
+    "Craft",
     "Description",
     "DuplicateName",
     "Flap",
@@ -127,9 +131,7 @@ __all__ = [
     "Propeller",
     "Quantity",
     "RankDeficient",
-    "ReferenceParts",
     "Result",
-    "RigidBody",
     "Samples",
     "Section",
     "SectionTable",
@@ -154,7 +156,6 @@ __all__ = [
     "UnitMismatch",
     "UnknownKeys",
     "Vec3",
-    "Vessel",
     "Wrench",
     "WrenchMatrix",
     "__version__",

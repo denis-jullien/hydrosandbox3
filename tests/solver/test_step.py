@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from helpers import reference, tee
 
+import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.junction import junction_wake
@@ -76,7 +77,7 @@ def test_a_joint_angle_that_changes_at_the_cut_makes_the_inverse_again():
     # first step of the second part makes the inverse again with the new joint angles.
     vessel, mesh = reference()
     lay = layout(vessel, mesh)
-    rake = vessel.parts.rake.angle
+    rake = vessel.part("rake", hs.Servo).angle
     steps, cut = 10, 5
     nu = np.tile([6.0, 0.3, 0.1, 0.0, 0.0, 0.0], (steps, 1))
     angles = tuple({rake: 0.0 if n < cut else 0.03} for n in range(steps))

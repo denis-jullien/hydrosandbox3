@@ -4,7 +4,6 @@ induced velocity, and the path counts in the net circulation of the bound segmen
 
 import dataclasses
 import inspect
-from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -90,14 +89,13 @@ def test_joint_angle_on_the_shared_frame():
     vessel = hs.reference_boat()
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
-    p = vessel.parts
-    solved, sim = _solve(vessel, mesh, SWAY, angles={p.yaw.angle: 0.1})
+    solved, sim = _solve(vessel, mesh, SWAY, angles={vessel.part("yaw", hs.Servo).angle: 0.1})
     lay = sim.layout
     patched = {lay.part_names[part] for part in lay.strip_part[solved.junction.patch_strip]}
     assert patched == {"front_strut"}
     assert np.all(np.isfinite(solved.loads.part_wrench))
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5,
-                                     hs.flight.heave: 0.2}, angles={p.yaw.angle: 0.1}))
+                                     hs.flight.heave: 0.2}, angles={vessel.part("yaw", hs.Servo).angle: 0.1}))
     assert result.health == ()
     assert np.all(np.isfinite(result.total_wrench_body))
 
@@ -185,13 +183,6 @@ def test_the_solve_takes_an_empty_patch_or_a_patch_with_no_core():
     assert np.all(np.isfinite(gamma))
 
 
-class _PiParts(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    port: hs.Strut
-    stbd: hs.Strut
-
-
 def _pi_foil(strut_chord_m):
     """A foil of span 0.8 m and chord 0.1 m at z = 0.45 m (NACA 0012, leading edges at x = 0,
     sections at y = -0.4, -0.025, 0.025 and 0.4 m) with two struts "port" and "stbd" (NACA
@@ -203,7 +194,7 @@ def _pi_foil(strut_chord_m):
     struts = tuple(hs.Strut(name, sections=(hs.Section((0.0, y_m, 0.0), strut_chord_m, AF),
                                             hs.Section((0.0, y_m, 0.45), strut_chord_m, AF)))
                    for name, y_m in (("port", -0.025), ("stbd", 0.025)))
-    vessel = hs.Vessel("pi", _PiParts(BODY_PART, foil, *struts))
+    vessel = hs.Craft("pi", [foil, *struts], body=BODY_PART)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     plan = plan.with_part(foil.name, chordwise=4, least_strips=16)
     for strut in struts:

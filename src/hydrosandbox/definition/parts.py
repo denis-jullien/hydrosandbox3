@@ -506,23 +506,63 @@ class Propeller:
 # Mass
 
 
-@dataclass(frozen=True)
-class RigidBody:
-    """The rigid body of the craft: mass, centre of gravity and inertia about it, body axes."""
+BODY_NAME = "body"
+"""The name of the body of a craft where a name is necessary: the first load of
+`sim.statics.masses`, the owner of a refusal of `Body`. No part of a craft can have this name."""
 
-    name: str
+
+@dataclass(frozen=True, init=False)
+class Body:
+    """The rigid body of a craft: its mass, its centre of gravity and its inertia about the
+    centre of gravity, in body axes. It is not a part: give it to `hs.Craft(..., body=...)`.
+
+    `Body(mass_kg, cg_m, gyradius_m=None, inertia_cg_kgm2=None)`: give exactly one of the two
+    last. With `gyradius_m` (the radius of gyration about each body axis, m) the inertia is the
+    diagonal `mass_kg * r * r` of each axis, in this order of the operations. The inertia must be
+    symmetric and positive definite. The record keeps the inertia, not the radii: a body from
+    radii and a body from the same inertia are equal, and they have one document.
+    """
+
     mass_kg: float
     cg_m: Vec3
     inertia_cg_kgm2: Mat3
-    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+    declared_at: str = field(default="", compare=False, repr=False)
 
-    def __post_init__(self) -> None:
-        site = self.declared_at
-        check_name("rigid body", self.name, site)
-        owner = owner_text("rigid body", self.name)
-        _set(self, "mass_kg", check_positive(owner, "mass_kg", self.mass_kg, site))
-        _set(self, "cg_m", check_vec3(owner, "cg_m", self.cg_m, site))
-        rows = check_items(owner, "inertia_cg_kgm2", self.inertia_cg_kgm2, 3, site)
+    def __init__(
+        self,
+        mass_kg: float,
+        cg_m: Vec3,
+        gyradius_m: Vec3 | None = None,
+        inertia_cg_kgm2: Mat3 | None = None,
+        *,
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        owner = BODY_NAME
+        mass = check_positive(owner, "mass_kg", mass_kg, site)
+        _set(self, "mass_kg", mass)
+        _set(self, "cg_m", check_vec3(owner, "cg_m", cg_m, site))
+        _set(self, "declared_at", site)
+        if (gyradius_m is None) == (inertia_cg_kgm2 is None):
+            count = "both" if gyradius_m is not None else "none"
+            raise refused(
+                owner,
+                f"give exactly one of gyradius_m and inertia_cg_kgm2 ({count} given)",
+                site,
+                field="inertia_cg_kgm2",
+            )
+        if gyradius_m is not None:
+            r = check_vec3(owner, "gyradius_m", gyradius_m, site)
+            for radius in r:
+                check_positive(owner, "gyradius_m", radius, site)
+            given: object = (
+                (mass * r[0] * r[0], 0.0, 0.0),
+                (0.0, mass * r[1] * r[1], 0.0),
+                (0.0, 0.0, mass * r[2] * r[2]),
+            )
+        else:
+            given = inertia_cg_kgm2
+        rows = check_items(owner, "inertia_cg_kgm2", given, 3, site)
         inertia: Mat3 = (
             check_vec3(owner, "inertia_cg_kgm2", rows[0], site),
             check_vec3(owner, "inertia_cg_kgm2", rows[1], site),
@@ -598,5 +638,5 @@ class HeightRadar:
 LiftingPart = Foil | Strut
 """A part with sections: the mesh puts vortex rings on it."""
 
-Part = Servo | Shaft | Foil | Strut | Pod | Propeller | RigidBody | PointMass | HeightRadar
-"""Any part of a craft."""
+Part = Servo | Shaft | Foil | Strut | Pod | Propeller | PointMass | HeightRadar
+"""Any part of a craft. The body (`Body`) is not a part."""

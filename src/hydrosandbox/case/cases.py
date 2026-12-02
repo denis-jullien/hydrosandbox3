@@ -7,7 +7,7 @@
 The motion keys are the six body velocity quantities of `hs.flight`: `surge`, `sway`, `heave`
 (m/s) and `roll_rate`, `pitch_rate`, `yaw_rate` (rad/s). A quantity that is not given is 0.
 Stage 2 runs in unbounded water, so a case refuses height and attitude. The angle keys are
-signals; the simulator checks them against its vessel (the joint signals of the frame tree and
+signals; the simulator checks them against its craft (the joint signals of the frame tree and
 the flap angle signals, inside the `limits_rad` of the servo that owns each one).
 
 Stored form (the form of the document): `motion` and `angles` are tuples of `(key, value)`

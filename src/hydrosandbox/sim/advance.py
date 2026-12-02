@@ -66,7 +66,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real
 from hydrosandbox.case.result import LoadsView, PartLoads, PodLoads, PropellerLoad
-from hydrosandbox.definition.parts import LiftingPart, Pod, Propeller, Servo, Shaft
+from hydrosandbox.definition.parts import BODY_NAME, LiftingPart, Pod, Propeller, Servo, Shaft
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
@@ -177,7 +177,7 @@ class _Joint(NamedTuple):
 
 
 class StepTable:
-    """What a step needs of a vessel, made one time when a state is made (the copies of a state
+    """What a step needs of a craft, made one time when a state is made (the copies of a state
     share it). Internal.
 
     The lists of the servos, the controls, the point masses and the lofts (their volumes and
@@ -187,20 +187,20 @@ class StepTable:
     The poses of a step are plain arrays (`FrameTree.motion_arrays`); they also hold the frames
     of the junction, pod and propeller items, which `trim.terms_of` reads.
 
-    The terms of design 19.36: `pods` (the pods of the vessel, in its order: the order of
+    The terms of design 19.36: `pods` (the pods of the craft, in its order: the order of
     `Appendages.pods`), `propellers` (the propellers with an `OpenWater` record, in the order of
     `propeller_loads`), `junction_parts` (the index in the lattice of the strut of each junction
     item; empty with no section tables) and `terms` (True with the section tables or an
     `OpenWater` record: a step then adds the terms)."""
 
     def __init__(self, context: TrimContext) -> None:
-        vessel = context.vessel
-        frames = vessel.frames
+        craft = context.craft
+        frames = craft.frames
         lay = context.layout
-        self.vessel = vessel
+        self.craft = craft
         self.dt_s = context.dt_s
         self.density_kgm3 = context.density_kgm3
-        parts = [vessel.part(name) for name in vessel.part_names()]
+        parts = [craft.part(name) for name in craft.part_names()]
         self.pods: tuple[Pod, ...] = tuple(p for p in parts if isinstance(p, Pod))
         self.propellers: tuple[Propeller, ...] = tuple(item.prop for item in context.propellers)
         items = context.appendages
@@ -212,20 +212,20 @@ class StepTable:
         self.speed_range_ms = (float(low), float(high))
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
         self.flaps = frozenset(lay.flap_signals)
-        self.controls: tuple[Control, ...] = tuple(vessel.controls())
-        rigid = vessel.rigid_body()
-        self.rigid = statics.PointLoad(rigid.name, rigid.mass_kg, np.array(rigid.cg_m, float))
+        self.controls: tuple[Control, ...] = tuple(craft.controls())
+        rigid = craft.body
+        self.rigid = statics.PointLoad(BODY_NAME, rigid.mass_kg, np.array(rigid.cg_m, float))
         self.inertia_cg = np.asarray(rigid.inertia_cg_kgm2, dtype=np.float64)
-        self.point_masses = statics.point_masses(vessel)
-        self.lofts = statics.lofts(vessel, context.mesh)
+        self.point_masses = statics.point_masses(craft)
+        self.lofts = statics.lofts(craft, context.mesh)
         self.loft_volumes = np.array([load.value for load in self.lofts], dtype=np.float64)
         self.lifting: tuple[LiftingPart, ...] = tuple(
-            vessel.part(name) for name in lay.part_names  # type: ignore[misc]
+            craft.part(name) for name in lay.part_names  # type: ignore[misc]
         )
         self.strips = tuple(
             np.flatnonzero(lay.strip_part == index) for index in range(len(lay.part_names))
         )
-        self.servos = tuple(p for p in vessel.parts if isinstance(p, Servo))
+        self.servos = tuple(p for p in craft.parts if isinstance(p, Servo))
         joints: dict[Signal, list[_Joint]] = {}
         for frame in frames.frames()[1:]:
             joint = frames.joint(frame)
@@ -281,7 +281,7 @@ class StepTable:
         key = tuple(angles[signal] for signal in self._signals)
         if self._last is not None and self._last[0] == key:
             return self._last[1]
-        frames = self.vessel.frames
+        frames = self.craft.frames
         poses = MappingProxyType({
             **self._fixed, **{f: frames.motion_arrays(f, angles) for f in self._turning}
         })
@@ -664,13 +664,13 @@ class Outputs:
           step: the servos start at rest). A kick changes `V_n`.
 
         A servo that turns a flap, or no joint, or a servo that turns more than one joint, or a
-        handle that is not a servo of the vessel: `UnknownKeys`. A flap has no joint load in
+        handle that is not a servo of the craft: `UnknownKeys`. A flap has no joint load in
         this design."""
         step = self._made("joint loads")
         table = step.table
         if not isinstance(servo, Servo) or servo not in table.servos:
             raise UnknownKeys(
-                f"outputs: joint_load_of takes a servo of the vessel; not {servo!r}; the servos "
+                f"outputs: joint_load_of takes a servo of the craft; not {servo!r}; the servos "
                 f"are {', '.join(s.name for s in table.servos)}",
                 data={"keys": [str(getattr(servo, "name", servo))]},
             )
@@ -745,12 +745,12 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)
-    vessel = context.vessel
+    craft = context.craft
     angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     speeds: dict[Signal, float] = {}
-    for name in vessel.part_names():
-        part = vessel.part(name)
+    for name in craft.part_names():
+        part = craft.part(name)
         if isinstance(part, Servo):
             angles[part.angle] = trim.angles[part.angle]
             rates[part.rate] = 0.0
@@ -858,7 +858,7 @@ def body_step(
 
 
 def _check_command(table: StepTable, command: Command) -> None:
-    """A command must have a value for each control of the vessel and no other control."""
+    """A command must have a value for each control of the craft and no other control."""
     missing = [str(c) for c in table.controls if c not in command.values]
     if missing:
         raise MissingKeys(
@@ -869,7 +869,7 @@ def _check_command(table: StepTable, command: Command) -> None:
     extra = [str(c) for c in command.values if c not in table.controls]
     if extra:
         raise UnknownKeys(
-            f"advance: the command has {', '.join(extra)}, not a control of the vessel; the "
+            f"advance: the command has {', '.join(extra)}, not a control of the craft; the "
             f"controls are {', '.join(str(c) for c in table.controls)}",
             data={"keys": extra},
         )
@@ -979,7 +979,7 @@ def advance(
     checked that the state and the command are of its simulator.
 
     Errors of the user raise before anything is written: a command with a missing control
-    (`MissingKeys`) or a control that is not of the vessel, a key of `outside` that is not a row
+    (`MissingKeys`) or a control that is not of the craft, a key of `outside` that is not a row
     (`UnknownKeys`), a value of `outside` that is not a real number (`InvalidDefinition`). A
     command value is never refused for its size: a servo or shaft command outside its limits
     (of any size) is limited with a health line (`actuator_step`). A speed outside the speed
@@ -1008,7 +1008,7 @@ def advance(
     number = state._steps + 1
     speed = speed_line(number, math.hypot(*state._nu[:3].tolist()), table.speed_range_ms)
     out_of_range = () if speed is None else (speed,)
-    act = actuator_step(table.vessel, command, state._angles, state._speeds, dt)
+    act = actuator_step(table.craft, command, state._angles, state._speeds, dt)
     angles = act.angles
     poses = table.poses(angles)
     places = table.mass_places(poses)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from helpers import AF, BODY_PART, PlateParts
+from helpers import AF, BODY_PART
 from table_fixture import make_table
 
 import hydrosandbox as hs
@@ -32,7 +32,7 @@ def _plate():
     inset: `(vessel, layout)`."""
     foil = hs.Foil("plate", sections=(hs.Section((0.25 * CHORD_M, -0.5, 0.0), CHORD_M, AF),
                                       hs.Section((0.25 * CHORD_M, 0.5, 0.0), CHORD_M, AF)))
-    vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
+    vessel = hs.Craft("plate", [foil], body=BODY_PART)
     aspect = (1.0 / 10) / (CHORD_M / 4) * (1.0 + 1e-9)
     part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
     plan = hs.Solve(dt_s=CHORD_M / (4 * 6.0), reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
@@ -182,9 +182,8 @@ def boat():
 
 def test_the_point_of_the_force_gives_the_moment(boat):
     vessel, _, sim = boat
-    p = vessel.parts
     lay = sim.layout
-    angles = {p.rake.angle: 0.05, p.flap_port.angle: 0.1}
+    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("flap_port", hs.Servo).angle: 0.1}
     nu = np.array([6.0, 0.3, 0.2, 0.0, 0.0, 0.2])
     tables = sim._strip_tables
     solved = captive_solve(lay, sim.solve, nu, angles, largest_span_m(lay), tables=tables)
@@ -200,7 +199,7 @@ def test_the_point_of_the_force_gives_the_moment(boat):
     np.testing.assert_allclose(drag.part_wrench[:, :3], force, rtol=1e-12, atol=1e-15)
     # The flap of a strip goes to the table: the strips of the port flap read 0.1 rad.
     flap = np.zeros(len(lay.te_ring))
-    flap[lay.strip_flap == lay.flap_signals.index(p.flap_port.angle)] = 0.1
+    flap[lay.strip_flap == lay.flap_signals.index(vessel.part("flap_port", hs.Servo).angle)] = 0.1
     assert (flap > 0.0).any()
     read = read_strip_drag(tables, drag.strip_cl, drag.strip_speed_ms, lay.strip_chord_m, flap)
     np.testing.assert_allclose(_coefficient(lay, drag), read[0], rtol=1e-12)
@@ -209,10 +208,9 @@ def test_the_point_of_the_force_gives_the_moment(boat):
 def _boat_march(sim, tables=None, steps=3):
     """The march of the reference boat at (6, 0, 0.1) m/s with the rake at 0.01 n rad at step n,
     no gust: `(march output, nu, angles)`."""
-    p = sim.vessel.parts
     settings = dataclasses.replace(sim._engine._settings, tables=tables)
     nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (steps, 1))
-    angles = tuple({p.rake.angle: 0.01 * n} for n in range(steps))
+    angles = tuple({sim.craft.part("rake", hs.Servo).angle: 0.01 * n} for n in range(steps))
     return march(sim.layout, MarchInput(nu, angles, None), settings), nu, angles
 
 

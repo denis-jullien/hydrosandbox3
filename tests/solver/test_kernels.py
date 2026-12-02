@@ -158,7 +158,7 @@ def test_flap_angle_changes_the_right_side_only():
     vessel = hs.reference_boat()
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     lay = layout(vessel, hs.mesh(vessel, plan))
-    flap = vessel.parts.flap_port.angle
+    flap = vessel.part("flap_port", hs.Servo).angle
     base, turned = lay.geometry(), lay.geometry({flap: 0.1})
     onset = np.tile([-6.0, 0.0, 0.0], (len(lay.corners), 1))
     np.testing.assert_array_equal(assemble(turned.collocation, turned.normals, turned.corners),

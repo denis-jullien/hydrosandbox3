@@ -17,7 +17,7 @@ from flight_craft import (
     pitch_and_roll_loops,
     pitch_step,
 )
-from trim_craft import Craft, Linear
+from trim_craft import Linear, TrimSetup
 
 import hydrosandbox as hs
 from hydrosandbox.sim.advance import SPEED_RANGE_TEXT
@@ -50,7 +50,7 @@ class Series(NamedTuple):
 
 
 def _fly(
-    craft: Craft,
+    craft: TrimSetup,
     linear: Linear,
     *,
     kick: float = 0.0,
@@ -60,7 +60,7 @@ def _fly(
 ) -> Series:
     """`STEPS` steps from the trim with the controller; `sign` multiplies the roll loop. With
     `stop_on_health` the flight ends at the first step that has a health line."""
-    sim, trim, p = craft.sim, linear.solved.trim, craft.vessel.parts
+    sim, trim, p = craft.sim, linear.solved.trim, craft.vessel
     gains = controller_gains(sim, trim, linear.jac)
     gains = gains._replace(roll=gains.roll._replace(sign=gains.roll.sign * sign))
     controller = pitch_and_roll_loops(
@@ -80,8 +80,8 @@ def _fly(
         health += len(out.health)
         rows.append([
             out.time_s, out[F.roll], out[F.pitch], out[F.pitch_rate], out[F.surge], out[F.heave],
-            float(state.position_m[2]), out[p.rake.angle], out[p.flap_port.angle],
-            out[p.flap_stbd.angle], float(np.linalg.norm(state.attitude)),
+            float(state.position_m[2]), out[p.part("rake", hs.Servo).angle], out[p.part("flap_port", hs.Servo).angle],
+            out[p.part("flap_stbd", hs.Servo).angle], float(np.linalg.norm(state.attitude)),
         ])
         assert not state.faulted
         if stop_on_health and out.health:
@@ -92,12 +92,11 @@ def _fly(
     )
 
 
-def test_the_flight_with_a_simple_controller(boat: Craft, boat_linear: Linear) -> None:
+def test_the_flight_with_a_simple_controller(boat: TrimSetup, boat_linear: Linear) -> None:
     """Design test 10: 10 s, a step of +0.5 deg of the pitch reference at 0.5 s and a kick of
     0.02 rad/s in roll rate. No fault, no health line, the roll and the pitch rate die out, the
     attitude keeps the length 1."""
     run = _fly(boat, boat_linear, kick=KICK_RAD_S)
-    p = boat.vessel.parts
     deg = math.degrees
     late4, late8 = run.time > 4.0, run.time > 8.0
     roll_max = deg(np.abs(run.roll).max())
@@ -110,7 +109,7 @@ def test_the_flight_with_a_simple_controller(boat: Craft, boat_linear: Linear) -
         f"error {length:.2e}; pitch at 10 s {deg(run.pitch[-1]):.4f} deg, surge "
         f"{run.surge[-1]:.4f} m/s"
     )
-    rake_limit, flap_limit = p.rake.limits_rad[1], p.flap_port.limits_rad[1]
+    rake_limit, flap_limit = boat.vessel.part("rake", hs.Servo).limits_rad[1], boat.vessel.part("flap_port", hs.Servo).limits_rad[1]
     print(
         f"largest rake {deg(np.abs(run.rake).max()):.3f} deg (limit {deg(rake_limit):.1f}), "
         f"flap port {deg(np.abs(run.flap_port).max()):.3f} deg, flap stbd "
@@ -137,7 +136,7 @@ def test_the_flight_with_a_simple_controller(boat: Craft, boat_linear: Linear) -
     assert run.pitch[-1] > boat_linear.solved.trim[F.pitch]
 
 
-def test_a_wrong_sign_of_the_roll_loop_fails_the_flight(boat: Craft, boat_linear: Linear) -> None:
+def test_a_wrong_sign_of_the_roll_loop_fails_the_flight(boat: TrimSetup, boat_linear: Linear) -> None:
     """The flight test sees a rule that is broken: with the sign of the roll loop changed, the
     roll grows until a servo reaches its limit (a health line) or the roll is above the band."""
     run = _fly(boat, boat_linear, kick=KICK_RAD_S, sign=-1.0, stop_on_health=True)
@@ -146,7 +145,7 @@ def test_a_wrong_sign_of_the_roll_loop_fails_the_flight(boat: Craft, boat_linear
     assert run.health > 0 or roll_max > 0.3
 
 
-def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
+def test_a_lost_flight_flies_on(boat: TrimSetup, boat_linear: Linear) -> None:
     """Section 6, rule 13 and ruling B10: the flight of the wrong sign flown on past its first
     health line, 600 steps. A loss of control is a case to simulate: no exception; each call
     gives an `Outputs`; a servo command outside its limits is limited with a health line (the
@@ -155,7 +154,7 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
     faulted and each later call gives the same line and makes no step. The speed leaves the
     speed range of the solve (measured: first at step 455, largest 13.5 m/s against 10
     m/s): each step outside it has the line of `advance.speed_line`."""
-    sim, trim, p = boat.sim, boat_linear.solved.trim, boat.vessel.parts
+    sim, trim, p = boat.sim, boat_linear.solved.trim, boat.vessel
     gains = controller_gains(sim, trim, boat_linear.jac)
     gains = gains._replace(roll=gains.roll._replace(sign=-gains.roll.sign))
     controller = pitch_and_roll_loops(gains, boat.vessel, sim.command(trim), pitch_step(trim))
@@ -170,7 +169,7 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
     fault_line = ""
     for n in range(1, 601):
         command = controller(state)
-        largest_command = max(largest_command, abs(command[p.flap_port.command]))
+        largest_command = max(largest_command, abs(command[p.part("flap_port", hs.Servo).command]))
         steps_before, speed_before = state.steps, state[F.speed]
         faulted_before = state.faulted
         out = sim.advance(state, command, outside=push)
@@ -209,7 +208,7 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
     assert speed_max > high and first_speed is not None
 
 
-def test_the_lateral_plane_held_gives_the_same_pitch(boat: Craft, boat_linear: Linear) -> None:
+def test_the_lateral_plane_held_gives_the_same_pitch(boat: TrimSetup, boat_linear: Linear) -> None:
     free = _fly(boat, boat_linear)
     held = _fly(boat, boat_linear, held=(F.sway, F.roll_rate, F.yaw_rate))
     diff = math.degrees(float(np.abs(free.pitch - held.pitch).max()))
@@ -219,7 +218,7 @@ def test_the_lateral_plane_held_gives_the_same_pitch(boat: Craft, boat_linear: L
 
 
 def test_the_gains_follow_the_rule(
-    boat: Craft, boat_linear: Linear, boat_model: hs.LinearModel
+    boat: TrimSetup, boat_linear: Linear, boat_model: hs.LinearModel
 ) -> None:
     """Design test 10: `kp = I w^2 / |G|`, `kd = 2 z w I / |G|` within 2 % of the prototype;
     each loop with its sign is stable on the two-state model `d(rate)/dt = (G / I) u`."""

@@ -70,7 +70,7 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     assert str(ROOT) not in text and "/home/" not in text  # no absolute path
     assert "- `class Solve(dt_s: float, reference_speed_ms: float, " in text
     assert (
-        "- `def mesh(vessel: Vessel[Any], solve: Solve, *, import_report: ImportReport | None"
+        "- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None"
         " = None) -> Mesh`" in text
     )
     assert "- `BODY`: Frame, `Frame(name='body')`" in text
@@ -86,7 +86,7 @@ def test_the_public_surface_exports_the_types_and_lists_the_verbs():
                  "Shape", "TypedShape", "Corner", "Station", "StationFrames"):
         assert name in hs.__all__ and hasattr(hs, name), name
     text = (Path(__file__).parents[1] / "docs" / "interface.md").read_text()
-    for verb in ("def part(self, vessel: Vessel[Any], name: str) -> PartMesh", "def with_part(",
+    for verb in ("def part(self, craft: Craft, name: str) -> PartMesh", "def with_part(",
                  "def fixed(", "def revolute(", "def pose(self, frame", "def motion(", "def resolve(",
                  "def of(self, part: LiftingPart) -> LatticeMesh"):
         assert verb in text, verb

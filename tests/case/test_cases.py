@@ -15,9 +15,9 @@ def test_laws_give_their_values():
 
 
 def test_a_case_converts_to_a_document_and_back_with_the_same_identity():
-    p = hs.reference_boat().parts
+    p = hs.reference_boat()
     case = hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: hs.Sine(0.0, 0.1, frequency_hz=2.0)},
-                         {p.flap_port.angle: hs.Step(0.0, 0.05, at_s=0.1)}, duration_s=0.5)
+                         {p.part("flap_port", hs.Servo).angle: hs.Step(0.0, 0.05, at_s=0.1)}, duration_s=0.5)
     doc = hs.to_document(case)
     again = hs.from_document(doc)
     assert hs.identity(hs.to_document(again)) == hs.identity(doc)
@@ -36,8 +36,8 @@ def test_attitude_and_height_are_refused_with_the_reason():
 
 
 def test_a_captive_case_and_a_gust_convert_to_a_document_and_back():
-    p = hs.reference_boat().parts
-    captive = hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, {p.rake.angle: 0.05})
+    p = hs.reference_boat()
+    captive = hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, {p.part("rake", hs.Servo).angle: 0.05})
     gust = hs.SineGust(amplitude_ms=(0.0, 0.0, -0.1), wavelength_m=2.0)
     prescribed = hs.Prescribed({hs.flight.surge: hs.Samples((0.0, 1.0), (5.0, 6.0))},
                                duration_s=0.1, gust=gust)

@@ -1,6 +1,6 @@
 """The built craft as a Rhino file (`.3dm`), for display in a CAD tool. No physics.
 
-`write(vessel, mesh, path, axes=..., unit=...)` writes the craft at zero joint angles in the
+`write(craft, mesh, path, axes=..., unit=...)` writes the craft at zero joint angles in the
 axes and the unit of a CAD model, so that it lies on that model when both are open in Rhino.
 The numbers that a person reads in Rhino are then in the axes of the CAD; the definition of the
 craft keeps body axes (+x forward, +y starboard, +z down) and metres.
@@ -10,7 +10,7 @@ The file is an output. Nothing reads it back as a craft: the craft is what its d
 Layers and names (a person browses them in the layer panel of Rhino):
 
 - `built`, the top layer. Under it one layer for each foil, strut and pod with the name of the
-  part (`built::rudder_port`), in the order of the parts of the vessel. It holds the loft as one
+  part (`built::rudder_port`), in the order of the parts of the craft. It holds the loft as one
   mesh `<part> loft` (its quads as quads, its triangles as triangles); for a foil or a strut the
   outline of each station as a closed curve `<part> station <k>` (k from 1, in the order of the
   built sections); each named point of that part that the caller gives (a point object with
@@ -34,14 +34,13 @@ import itertools
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._version import code_id
 from hydrosandbox.cad.session import UNITS, AxesMap
-from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export.scene import scene
 from hydrosandbox.mesh.mesh import Mesh
@@ -71,16 +70,16 @@ _AXIS_WORDS = (("forward", "aft"), ("starboard", "port"), ("down", "up"))
 """The words of the + and the - direction of body x, y and z."""
 
 
-def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | None = None,
+def write(craft: Craft, mesh: Mesh, path: str | Path, *, axes: AxesMap | None = None,
           unit: str = "m", points: Mapping[str, ArrayLike] | None = None,
           text: Mapping[str, str] | None = None) -> Path:
     """Write the built craft at `path` as a Rhino file and return the path (module docstring).
 
-    `mesh` is a mesh of `vessel` (`hs.mesh`, or `mesh_unchecked` when a gate fails). Each
+    `mesh` is a mesh of `craft` (`hs.mesh`, or `mesh_unchecked` when a gate fails). Each
     position goes from body axes to the axes of `axes` (`AxesMap.to_cad`; its origin is in
     `unit`), then to `unit` (`mm`, `m` or `inch`; the unit of the file). With no `axes`, the
     file is in body axes. `points`: named points in body axes and metres, as
-    `hs.export.points(vessel)` gives them; `<part>.first.le` goes on the layer of `<part>`. With
+    `hs.export.points(craft)` gives them; `<part>.first.le` goes on the layer of `<part>`. With
     none, no named point is written. `text`: texts of the document to add or replace. A `path`
     that does not end with `.3dm` (in any case) is refused.
     """
@@ -89,7 +88,7 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
                                 f"path that ends with {SUFFIX}",
                                 data={"argument": "path", "file": str(path)})
     out = new_file(unit)
-    picture = scene(vessel, mesh)
+    picture = scene(craft, mesh)
     owners = {part.name for part in picture.parts if part.kind != "pod"}
     placed: dict[str, list[tuple[str, NDArray[np.float64]]]] = {}
     for name, value in (points or {}).items():
@@ -97,7 +96,7 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
         if part not in owners:
             raise InvalidDefinition(
                 f"Rhino file: the point {name!r} does not name a point of a foil or a strut of "
-                f"{vessel.name!r} (<part>.first.le); its parts: {', '.join(sorted(owners))}",
+                f"{craft.name!r} (<part>.first.le); its parts: {', '.join(sorted(owners))}",
                 data={"argument": "points", "point": name})
         placed.setdefault(part, []).append((name, _point_m(name, value)))
 
@@ -139,7 +138,7 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
         if frame.kind == "revolute" and frame.axis is not None:
             a, b = to_file([frame.pivot, frame.pivot + AXIS_LINE_LENGTH_M * frame.axis])
             out.add_line(a, b, name=f"{frame.name} axis", layer=layer)
-    texts = {"vessel_id": vessel.id, "axes": axes_text(axes, unit), "unit": unit,
+    texts = {"vessel_id": craft.id, "axes": axes_text(axes, unit), "unit": unit,
              "made_by": f"hydrosandbox {code_id()}", **(text or {})}
     for key, value in texts.items():
         out.set_text(key, value)

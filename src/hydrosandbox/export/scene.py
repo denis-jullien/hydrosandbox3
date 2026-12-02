@@ -1,4 +1,4 @@
-"""The picture and the motion of a vessel as arrays, for display.
+"""The picture and the motion of a craft as arrays, for display.
 
 These arrays are for display only. No physics is here: nothing in this module changes what the
 simulator computes. Each number comes from the core: the loft and the lattice of `Mesh`, the
@@ -6,9 +6,9 @@ flat arrays of `hydrosandbox.solver.layout.layout` and the frame tree (`FrameTre
 `FrameTree.motion`). A viewer draws the arrays and applies the motion; it holds no rule of
 geometry.
 
-- `scene(vessel, mesh)`: the picture at zero joint angles, body axes (+x forward, +y starboard,
+- `scene(craft, mesh)`: the picture at zero joint angles, body axes (+x forward, +y starboard,
   +z down), metres. One record for each part with a loft, each frame, each propeller, each point
-  mass and each height radar, by its name in the vessel, and one record for the rigid body.
+  mass and each height radar, by its name in the craft, and one record for the rigid body.
 - `pose(scene, angles)`: the motion for a set of servo angles. The rotation `R` and the
   position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a thing of that frame,
   in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move
@@ -16,12 +16,12 @@ geometry.
   normals of the rings behind the hinge in its boundary condition and does not move their
   corners (`hydrosandbox.solver.layout`). For display, `pose` also gives those rings turned
   about the hinge line of the layout.
-- `mass_totals(scene, angles)`: the totals of the mass of the vessel of `scene`
+- `mass_totals(scene, angles)`: the totals of the mass of the craft of `scene`
   (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
-- `display_solve()`: the solve settings for display of a vessel that has no solve (the values
+- `display_solve()`: the solve settings for display of a craft that has no solve (the values
   of the reference boat).
 
-A named point of a part (`rudder.first.le`) is not here: `hs.export.points(vessel)` gives the
+A named point of a part (`rudder.first.le`) is not here: `hs.export.points(craft)` gives the
 named points (`hydrosandbox.export.points`).
 
 The records are frozen. Their arrays are read-only and their mappings are read-only.
@@ -39,6 +39,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real, refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import Joint
 from hydrosandbox.definition.parts import (
     Foil,
@@ -49,7 +50,6 @@ from hydrosandbox.definition.parts import (
     Servo,
     Strut,
 )
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.loft import Loft
@@ -171,7 +171,7 @@ class PartScene:
 
 @dataclass(frozen=True, eq=False)
 class FrameScene:
-    """A frame of the vessel, body axes at zero joint angles.
+    """A frame of the craft, body axes at zero joint angles.
 
     - `parent`: None for `body`. `kind`: the kind of its joint, `"fixed"` or `"revolute"`
       (`Joint.kind`); None for `body`, which has no joint.
@@ -214,7 +214,7 @@ class PropellerScene:
 
 @dataclass(frozen=True, eq=False)
 class BodyScene:
-    """The rigid body, body axes (`hs.RigidBody`): its mass, its centre of gravity `cg_m` (3,)
+    """The rigid body, body axes (`hs.Body`): its mass, its centre of gravity `cg_m` (3,)
     and its inertia about that centre `inertia_cg_kgm2` (3, 3)."""
 
     mass_kg: float
@@ -249,21 +249,21 @@ class RadarScene:
 
 @dataclass(frozen=True, eq=False)
 class Scene:
-    """The picture of a vessel at zero joint angles, for display (`scene`).
+    """The picture of a craft at zero joint angles, for display (`scene`).
 
-    - `parts`: the foils, struts and pods, in the field order of the vessel.
+    - `parts`: the foils, struts and pods, in the field order of the craft.
     - `frames`: all frames, `body` first, parents before children.
-    - `propellers`: a disc for each propeller, in the field order of the vessel.
+    - `propellers`: a disc for each propeller, in the field order of the craft.
     - `body`: the rigid body.
     - `point_masses`, `radars`: each point mass and each height radar, in the field order of
-      the vessel.
+      the craft.
     - `plan_is_display`: True when the mesh uses the solve for display (`display_solve`), not
       the solve of the craft. The old name stays: it is a key of the studio protocol
       (`studio/web/src/lib/link/protocol.ts`). Stage 5 renames it with the studio, and moves
       the studio from `display_plan` (deleted) to `display_solve`.
 
-    `vessel` and `layout` are what `pose` reads: the vessel and the layout of its mesh, which
-    `scene` made from a mesh of that vessel. They are not part of the picture.
+    `craft` and `layout` are what `pose` reads: the craft and the layout of its mesh, which
+    `scene` made from a mesh of that craft. They are not part of the picture.
     """
 
     parts: tuple[PartScene, ...]
@@ -273,7 +273,7 @@ class Scene:
     point_masses: tuple[PointMassScene, ...]
     radars: tuple[RadarScene, ...]
     plan_is_display: bool
-    vessel: Vessel[Any] = field(repr=False, compare=False)
+    craft: Craft = field(repr=False, compare=False)
     layout: Layout = field(repr=False, compare=False)
 
 
@@ -302,7 +302,7 @@ class FlapPose:
 
 @dataclass(frozen=True, eq=False)
 class Poses:
-    """The motion of a vessel for a set of servo angles, for display (`pose`).
+    """The motion of a craft for a set of servo angles, for display (`pose`).
 
     - `frames`: for each frame by name, the rotation `R` (3, 3) and the position `p` (3,) of
       `FrameTree.motion(frame, angles)`. A point `x0` (3,) of a thing of that frame, in body
@@ -311,7 +311,7 @@ class Poses:
     - `flaps`: for each flap, by `"<part>.flaps[<k>]"` (`k` in the order of `Foil.flaps`), its
       turned rings (`FlapPose`).
     - `outside`: the angle signals whose value is outside the limits of their servo, in the
-      order of the servos of the vessel. The motion shows them all the same.
+      order of the servos of the craft. The motion shows them all the same.
     """
 
     frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]
@@ -323,7 +323,7 @@ class Poses:
 
 
 def display_solve() -> Solve:
-    """The solve settings for display of a vessel that has no solve: the values of the
+    """The solve settings for display of a craft that has no solve: the values of the
     reference boat, step 5 ms, reference speed 6 m/s, speed range 4 to 10 m/s, and the counts
     of the rule of `Solve.part` for each lifting part."""
     return Solve(
@@ -333,37 +333,37 @@ def display_solve() -> Solve:
     )
 
 
-def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> Scene:
-    """The picture of `vessel` at zero joint angles, from `mesh`, for display (`Scene`).
+def scene(craft: Craft, mesh: Mesh, *, plan_is_display: bool = False) -> Scene:
+    """The picture of `craft` at zero joint angles, from `mesh`, for display (`Scene`).
 
     `mesh` can be a mesh that fails a gate (`mesh_unchecked`): the picture shows it as it is.
-    A mesh made for another vessel is refused (the identity of the vessel is compared one time,
+    A mesh made for another craft is refused (the identity of the craft is compared one time,
     here). `plan_is_display` says that the mesh uses `display_solve`.
     """
     site = caller_site()
-    if mesh.vessel_id != vessel.id:
+    if mesh.vessel_id != craft.id:
         raise refused(
             "scene",
-            f"the mesh was made for the vessel {mesh.vessel_id}, not for {vessel.name!r} "
-            f"({vessel.id}); make the mesh of this vessel",
+            f"the mesh was made for the vessel {mesh.vessel_id}, not for {craft.name!r} "
+            f"({craft.id}); make the mesh of this craft",
             site,
             field="mesh",
             mesh_vessel=mesh.vessel_id,
-            vessel=vessel.id,
+            craft=craft.id,
         )
-    lay = layout(vessel, mesh)
+    lay = layout(craft, mesh)
     parts: list[PartScene] = []
-    for part in vessel.parts:
+    for part in craft.parts:
         if isinstance(part, Foil | Strut):
             parts.append(_lifting(part, mesh, lay))
         elif isinstance(part, Pod):
             parts.append(_pod(part, mesh.loft_of(part)))
-    rigid = vessel.rigid_body()
+    rigid = craft.body
     return Scene(
         parts=tuple(parts),
-        frames=_frames(vessel),
+        frames=_frames(craft),
         propellers=tuple(
-            _propeller(part) for part in vessel.parts if isinstance(part, Propeller)
+            _propeller(part) for part in craft.parts if isinstance(part, Propeller)
         ),
         body=BodyScene(
             mass_kg=rigid.mass_kg,
@@ -372,11 +372,11 @@ def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> 
         ),
         point_masses=tuple(
             PointMassScene(load.name, load.value, _read_only(load.at_m), str(load.frame))
-            for load in point_masses(vessel)
+            for load in point_masses(craft)
         ),
-        radars=tuple(_radar(part) for part in vessel.parts if isinstance(part, HeightRadar)),
+        radars=tuple(_radar(part) for part in craft.parts if isinstance(part, HeightRadar)),
         plan_is_display=plan_is_display,
-        vessel=vessel,
+        craft=craft,
         layout=lay,
     )
 
@@ -456,8 +456,8 @@ def _pod(part: Pod, loft: Loft) -> PartScene:
     )
 
 
-def _frames(vessel: Vessel[Any]) -> tuple[FrameScene, ...]:
-    tree = vessel.frames
+def _frames(craft: Craft) -> tuple[FrameScene, ...]:
+    tree = craft.frames
     found: list[FrameScene] = []
     for frame in tree.frames():
         joint = tree.joint(frame)
@@ -469,7 +469,7 @@ def _frames(vessel: Vessel[Any]) -> tuple[FrameScene, ...]:
         if joint.axis is not None:
             # The joint axis is in the parent axes: turned to body axes at zero joint angles.
             axis = _read_only(tree.pose(joint.parent).rotation @ np.array(joint.axis))
-        servo = _servo(vessel, joint.angle)
+        servo = _servo(craft, joint.angle)
         found.append(FrameScene(
             name=frame.name,
             parent=joint.parent.name,
@@ -482,10 +482,10 @@ def _frames(vessel: Vessel[Any]) -> tuple[FrameScene, ...]:
     return tuple(found)
 
 
-def _servo(vessel: Vessel[Any], signal: Signal | None) -> Servo | None:
+def _servo(craft: Craft, signal: Signal | None) -> Servo | None:
     if signal is None:
         return None
-    part = vessel.part(signal.part)
+    part = craft.part(signal.part)
     return part if isinstance(part, Servo) else None
 
 
@@ -515,11 +515,11 @@ def _radar(part: HeightRadar) -> RadarScene:
 
 
 def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
-    """The motion of the vessel of `scene` for the servo angles `angles`, for display (`Poses`).
+    """The motion of the craft of `scene` for the servo angles `angles`, for display (`Poses`).
 
     `angles` maps the name of an angle signal (the angle of a servo, as `yaw.angle`) to its
     value in rad. A flap moves through the angle of its servo. A signal that is not given is 0.
-    A name that is not the angle of a servo of the vessel raises `UnknownKeys` with the nearest
+    A name that is not the angle of a servo of the craft raises `UnknownKeys` with the nearest
     name. A value outside the limits of its servo is used, and `Poses.outside` names it. The
     rules of `FrameTree.pose` apply to each value (a real number; `LooksLikeDegrees` above 1.6
     rad).
@@ -532,18 +532,18 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     (`Joint.pose`). The simulator turns the normals of the rings behind a hinge in the boundary
     condition and does not move their corners; the turned corners are for display.
 
-    `pose` reads the vessel and the layout that `scene` made, so the mesh and the vessel always
+    `pose` reads the craft and the layout that `scene` made, so the mesh and the craft always
     belong together.
     """
     site = caller_site()
-    vessel, lay = scene.vessel, scene.layout
-    values = _servo_angles(vessel, angles, "pose", site)
-    servos = [part for part in vessel.parts if isinstance(part, Servo)]
+    craft, lay = scene.craft, scene.layout
+    values = _servo_angles(craft, angles, "pose", site)
+    servos = [part for part in craft.parts if isinstance(part, Servo)]
     outside = tuple(
         str(servo.angle) for servo in servos
         if not servo.limits_rad[0] <= values[servo.angle] <= servo.limits_rad[1]
     )
-    tree = vessel.frames
+    tree = craft.frames
     joints = {signal: values[signal] for signal in tree.joint_signals()}
     frames: dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]] = {}
     for frame in tree.frames():
@@ -553,7 +553,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     flaps: dict[str, FlapPose] = {}
     pictures = {item.name: item for item in scene.parts}
     number = 0
-    for part in vessel.lifting_parts():
+    for part in craft.lifting_parts():
         for k, flap in enumerate(part.flaps if isinstance(part, Foil) else ()):
             rings = np.flatnonzero(lay.ring_flap == number)
             hinge = lay.hinge_point[number]
@@ -575,26 +575,26 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
 
 
 def _servo_angles(
-    vessel: Vessel[Any], angles: Mapping[str, float], caller: str, site: str
+    craft: Craft, angles: Mapping[str, float], caller: str, site: str
 ) -> dict[Signal, float]:
-    """The angle of each servo of `vessel` from `angles` by signal name; 0 for a signal that is
+    """The angle of each servo of `craft` from `angles` by signal name; 0 for a signal that is
     not given. The rules of `pose`: a name that is not the angle of a servo raises `UnknownKeys`
     with the nearest name; a value that is not a real number raises `InvalidDefinition`; each
     value follows `angle_rad` (`LooksLikeDegrees` above 1.6 rad)."""
-    servos = [part for part in vessel.parts if isinstance(part, Servo)]
+    servos = [part for part in craft.parts if isinstance(part, Servo)]
     by_name = {str(servo.angle): servo for servo in servos}
     for name, value in angles.items():
         if name not in by_name:
             near = nearest(str(name), by_name)
             hint = f"; did you mean {near}?" if near is not None else ""
             raise UnknownKeys(
-                f"{caller} of vessel {vessel.name!r}: {name} is not the angle of a servo{hint}",
+                f"{caller} of craft {craft.name!r}: {name} is not the angle of a servo{hint}",
                 data={"unknown": [str(name)], "nearest": near, "known": list(by_name),
                       "site": site},
             )
         if not is_real(value):
             raise InvalidDefinition(
-                f"{caller} of vessel {vessel.name!r}: the angle of {name} is {value!r} "
+                f"{caller} of craft {craft.name!r}: the angle of {name} is {value!r} "
                 f"({type(value).__name__}), give a real number in rad",
                 data={"signal": name, "type": type(value).__name__, "site": site},
             )
@@ -606,7 +606,7 @@ def _servo_angles(
 
 
 def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals:
-    """The totals of the mass of `scene.vessel`: the total mass, the total centre of gravity,
+    """The totals of the mass of `scene.craft`: the total mass, the total centre of gravity,
     the inertia about it, its principal axes and the radius of gyration about each
     (`hs.export.MassTotals`).
 
@@ -615,10 +615,10 @@ def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> Mass
     `angles` maps the name of an angle signal to its value in rad, with the rules of `pose`;
     None is zero joint angles.
     """
-    vessel = scene.vessel
-    values = _servo_angles(vessel, angles or {}, "mass_totals", caller_site())
-    joints = {signal: values[signal] for signal in vessel.frames.joint_signals()}
-    return totals_of(mass_matrix(vessel, joints))
+    craft = scene.craft
+    values = _servo_angles(craft, angles or {}, "mass_totals", caller_site())
+    joints = {signal: values[signal] for signal in craft.frames.joint_signals()}
+    return totals_of(mass_matrix(craft, joints))
 
 
 def _vec(values: NDArray[np.float64]) -> tuple[float, float, float]:

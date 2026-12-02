@@ -39,13 +39,17 @@ def test_describe_document_has_plain_json_values_and_each_part():
     v = hs.reference_boat()
     doc = hs.describe(v, _plan(v)).document()
     assert json.loads(json.dumps(doc)) == doc            # plain JSON values only
-    assert set(doc) == {"vessel", "parts", "frames", "controls", "signals", "plan", "solve",
+    assert set(doc) == {"craft", "parts", "frames", "controls", "signals", "plan", "solve",
                         "import_report"}
-    assert doc["vessel"] == {"name": "reference", "id": v.id, "declared_at": v.declared_at}
+    assert doc["craft"] == {"name": "reference", "id": v.id, "declared_at": v.declared_at,
+                            "body": {"mass_kg": 70.0, "cg_m": [0.0, 0.0, 0.0],
+                                     "inertia_cg_kgm2": [[20.0, 0.0, 0.0], [0.0, 35.0, 0.0],
+                                                         [0.0, 0.0, 35.0]],
+                                     "declared_at": v.body.declared_at}}
     assert [p["name"] for p in doc["parts"]] == list(v.part_names())
     foil = next(p for p in doc["parts"] if p["name"] == "elevator")
     assert foil["type"] == "Foil" and foil["frame"] == "aft_yaw"
-    assert foil["declared_at"] == v.parts.elevator.declared_at
+    assert foil["declared_at"] == v.part("elevator", hs.Foil).declared_at
     assert next(p for p in doc["parts"] if p["name"] == "rake")["frame"] is None
     assert [f["frame"] for f in doc["frames"]] == ["body", "aft_rake", "aft_yaw"]
     yaw = doc["frames"][2]
@@ -89,8 +93,9 @@ def test_describe_runs_no_gate():
 def test_describe_text_has_the_tables_the_tree_and_the_plan():
     v = hs.reference_boat()
     text = hs.describe(v, _plan(v)).text()
-    assert "vessel: reference" in text and f"id: {v.id}" in text
-    assert "parts (11):" in text and "front_foil   Foil       body" in text
+    assert "craft: reference" in text and f"id: {v.id}" in text
+    assert "body: mass 70 kg, centre of gravity (0, 0, 0) m" in text
+    assert "parts (10):" in text and "front_foil   Foil       body" in text
     assert "  body\n    aft_rake: revolute at (-0.83, 0, 0) m" in text
     assert "      aft_yaw: revolute" in text
     assert "flap_port_cmd  rad    -0.35 to 0.35  flap_port" in text
@@ -103,8 +108,8 @@ def test_describe_text_has_the_tables_the_tree_and_the_plan():
 def test_describe_document_is_a_copy():
     v = hs.reference_boat()
     d = hs.describe(v)
-    d.document()["vessel"]["name"] = "changed"
-    assert d.document()["vessel"]["name"] == "reference"
+    d.document()["craft"]["name"] = "changed"
+    assert d.document()["craft"]["name"] == "reference"
 
 
 def test_describe_gives_the_error_of_the_lattice():
@@ -128,15 +133,11 @@ def test_describe_shows_the_upper_direction_of_each_lifting_part():
     assert {r["part"]: r["upper"] for r in rows} == {
         "front_foil": "-z", "front_strut": "+y", "elevator": "-z", "rudder": "+y"}
     assert "  part         chordwise  spanwise  upper" in hs.describe(v, _plan(v)).text()
-    from typing import NamedTuple
 
     from helpers import BODY_PART
 
-    class One(NamedTuple):
-        body: hs.RigidBody
-        foil: hs.Foil
-    inverted = hs.Foil("foil", sections=v.parts.front_foil.sections[::-1])
-    w = hs.Vessel("inverted", One(BODY_PART, inverted))
+    inverted = hs.Foil("foil", sections=v.part("front_foil", hs.Foil).sections[::-1])
+    w = hs.Craft("inverted", [inverted], body=BODY_PART)
     assert hs.describe(w, _plan(w)).document()["plan"][0]["upper"] == "+z"
 
 
@@ -144,21 +145,15 @@ def test_describe_shows_the_upper_direction_of_each_lifting_part():
 # junction stations of each part (design 19.13, item 1).
 
 def test_describe_shows_the_lattice_of_the_mesh_with_its_junctions():
-    from typing import NamedTuple
 
     from helpers import BODY_PART
 
     af = hs.Airfoil.naca4("0012")
 
-    class Tee(NamedTuple):
-        body: hs.RigidBody
-        foil: hs.Foil
-        strut: hs.Strut
-
     y_strut = -0.5 + 8.75 / 16.5                 # a strip centre of the layout with no junction
     foil = hs.Foil("f", sections=tuple(hs.Section((0.0, y, 0.45), 0.12, af) for y in (-0.5, y_strut, 0.5)))
     strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, af) for z in (0.0, 0.45)))
-    v = hs.Vessel("tee", Tee(BODY_PART, foil, strut))
+    v = hs.Craft("tee", [foil, strut], body=BODY_PART)
     plan = _plan(v)
     lat = hs.mesh_unchecked(v, plan).of(foil)
     assert lat.eta.size - 1 == 17                # the junction is a hard point: 9 + 8 strips

@@ -1,4 +1,4 @@
-"""The import report: where the parts of a vessel came from, and how far each is from its source.
+"""The import report: where the parts of a craft came from, and how far each is from its source.
 
 An importer writes the report. The `source_position` gate (`hydrosandbox.mesh.position`) reads
 it. The report keeps the distance between each imported lifting part and the surface of its

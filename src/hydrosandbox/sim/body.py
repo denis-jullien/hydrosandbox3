@@ -31,7 +31,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.handles import Signal
 from hydrosandbox.sim.statics import PointLoad, masses
 
@@ -75,10 +75,10 @@ def _point_matrix(
     return out
 
 
-def mass_matrix(vessel: Vessel[Any], angles: Mapping[Signal, float]) -> NDArray[np.float64]:
-    """The mass matrix about the body origin, shape (6, 6), with the masses of `vessel` at the
+def mass_matrix(craft: Craft, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
+    """The mass matrix about the body origin, shape (6, 6), with the masses of `craft` at the
     joint angles `angles` (`mass_matrix_of`)."""
-    return mass_matrix_of(vessel.rigid_body().inertia_cg_kgm2, masses(vessel, angles))
+    return mass_matrix_of(craft.body.inertia_cg_kgm2, masses(craft, angles))
 
 
 def mass_matrix_of(
@@ -197,18 +197,18 @@ def _read_only(array: NDArray[np.float64]) -> NDArray[np.float64]:
 
 
 def relative_momentum(
-    vessel: Vessel[Any],
+    craft: Craft,
     angles: Mapping[Signal, float],
     angles_before: Mapping[Signal, float] | None,
     dt_s: float,
 ) -> NDArray[np.float64]:
     """The momentum of the point masses against the body, `b`, shape (6,), with the point masses
-    of `vessel` at `angles` and at `angles_before` (`relative_momentum_of`). With
+    of `craft` at `angles` and at `angles_before` (`relative_momentum_of`). With
     `angles_before` None the result is zero."""
     if angles_before is None:
         return np.zeros(6)
     return relative_momentum_of(
-        masses(vessel, angles)[1:], masses(vessel, angles_before)[1:], dt_s
+        masses(craft, angles)[1:], masses(craft, angles_before)[1:], dt_s
     )
 
 

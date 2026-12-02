@@ -37,7 +37,7 @@ def _report(v, **change):
     return hs.ImportReport(
         "cad",
         (hs.SourceFile("wing.step", SHA), hs.SourceFile("mast.step", "cd" * 32)),
-        (_deviation(v.parts.front_foil, **change),),
+        (_deviation(v.part("front_foil", hs.Foil), **change),),
         notes=("the fuselage is not imported",),
     )
 
@@ -63,15 +63,15 @@ def test_the_document_round_trip():
 def test_of_gives_the_deviation_of_a_part_or_none():
     v = hs.reference_boat()
     report = _report(v)
-    assert report.of(v.parts.front_foil) is report.deviations[0]
-    assert report.of(v.parts.elevator) is None
+    assert report.of(v.part("front_foil", hs.Foil)) is report.deviations[0]
+    assert report.of(v.part("elevator", hs.Foil)) is None
 
 
 def test_save_and_load_with_a_report(tmp_path):
     project = _project()
     project.save(tmp_path)
     names = {p.name for p in tmp_path.iterdir()}
-    assert names == {"vessel.json", "solve.json", "import_report.json"}
+    assert names == {"craft.json", "solve.json", "import_report.json"}
     text = (tmp_path / "import_report.json").read_text()
     assert text == json.dumps(to_document(project.import_report), indent=1, sort_keys=True) + "\n"
     assert json.loads(text)["format"] == 1
@@ -81,10 +81,10 @@ def test_save_and_load_with_a_report(tmp_path):
 
 def test_save_and_load_without_a_report(tmp_path):
     with_report = _project()
-    without = hs.Project(with_report.vessel, with_report.solve)
+    without = hs.Project(with_report.craft, with_report.solve)
     assert without.import_report is None and without.id == with_report.id  # the report is not in the id
     without.save(tmp_path / "a")
-    assert {p.name for p in (tmp_path / "a").iterdir()} == {"vessel.json", "solve.json"}
+    assert {p.name for p in (tmp_path / "a").iterdir()} == {"craft.json", "solve.json"}
     assert hs.Project.load(tmp_path / "a").import_report is None
 
 
@@ -92,8 +92,8 @@ def test_save_without_a_report_removes_the_report_of_an_earlier_save(tmp_path):
     project = _project()
     project.save(tmp_path)
     (tmp_path / "notes.txt").write_text("keep")
-    hs.Project(project.vessel, project.solve).save(tmp_path)
-    assert {p.name for p in tmp_path.iterdir()} == {"vessel.json", "solve.json", "notes.txt"}
+    hs.Project(project.craft, project.solve).save(tmp_path)
+    assert {p.name for p in tmp_path.iterdir()} == {"craft.json", "solve.json", "notes.txt"}
     assert hs.Project.load(tmp_path).import_report is None
 
 
@@ -135,7 +135,7 @@ def test_a_report_file_that_is_not_a_report_is_refused(tmp_path):
 def test_the_project_refuses_a_report_that_is_not_an_import_report():
     project = _project()
     with pytest.raises(InvalidDefinition, match="give an ImportReport"):
-        hs.Project(project.vessel, project.solve, to_document(project.import_report))  # type: ignore[arg-type]
+        hs.Project(project.craft, project.solve, to_document(project.import_report))  # type: ignore[arg-type]
 
 
 def test_the_records_check_their_values():
@@ -206,7 +206,7 @@ def test_hs_new_reference_does_not_remove_a_report(tmp_path, capsys):
 
 def test_describe_shows_the_report(tmp_path, capsys):
     project = _project(on_surface_max_m=0.003)
-    doc = hs.describe(project.vessel, project.solve, project.import_report).document()
+    doc = hs.describe(project.craft, project.solve, project.import_report).document()
     shown = doc["import_report"]
     assert shown["kind"] == "cad"
     assert shown["sources"] == [
@@ -217,9 +217,9 @@ def test_describe_shows_the_report(tmp_path, capsys):
     (row,) = shown["parts"]
     assert row["part"] == "front_foil" and row["on_surface_max_mm"] == pytest.approx(3.0)
     assert row["coverage_max_mm"] < 1e-9 and row["limit_mm"] == pytest.approx(1.2)
-    assert hs.describe(project.vessel, project.solve).document()["import_report"] is None
-    assert "import report" not in hs.describe(project.vessel, project.solve).text()
-    text = hs.describe(project.vessel, project.solve, project.import_report).text()
+    assert hs.describe(project.craft, project.solve).document()["import_report"] is None
+    assert "import report" not in hs.describe(project.craft, project.solve).text()
+    text = hs.describe(project.craft, project.solve, project.import_report).text()
     assert "import report: cad" in text and "wing.step" in text and SHA in text
     assert "the fuselage is not imported" in text
     lines = text.splitlines()
@@ -238,11 +238,11 @@ def test_describe_shows_the_report(tmp_path, capsys):
 
 def test_describe_shows_the_uncovered_distance_and_the_parts_that_the_report_does_not_name():
     project = _project(uncovered_max_m=0.004)
-    shown = hs.describe(project.vessel, project.solve, project.import_report).document()
+    shown = hs.describe(project.craft, project.solve, project.import_report).document()
     (row,) = shown["import_report"]["parts"]
     assert row["uncovered_max_mm"] == pytest.approx(4.0)
     assert shown["import_report"]["not_named"] == ["front_strut", "elevator", "rudder"]
-    text = hs.describe(project.vessel, project.solve, project.import_report).text()
+    text = hs.describe(project.craft, project.solve, project.import_report).text()
     lines = text.splitlines()
     after = lines[lines.index("import report: cad") :]
     row_text = next(line.split() for line in after if line.strip().startswith("front_foil"))

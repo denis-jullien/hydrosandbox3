@@ -44,7 +44,6 @@ import dataclasses
 import json
 import math
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pytest
@@ -73,7 +72,7 @@ SEMICHORD_M = 0.5 * CHORD_M
 REDUCED_FREQUENCIES = (0.05, 0.10, 0.25)
 
 
-def _stand_in() -> tuple[hs.Vessel[Any], hs.Solve]:
+def _stand_in() -> tuple[hs.Craft, hs.Solve]:
     """The 2-D stand-in, 8 x 1, with no free tip width (the lift for each metre of span is the
     force over the full span); its solve has `dt_s = c / (8 U)`."""
     return rectangular(aspect_ratio=2000.0, chord_m=CHORD_M, chordwise=8, spanwise=1,

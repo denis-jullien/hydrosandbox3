@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+from flight_craft import with_parts
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
@@ -35,22 +36,22 @@ MOVED = ("elevator", "rudder")
 """The parts that `boat` moves along y (the aft T-foil)."""
 
 
-def boat(elevator_dy_m: float = 0.0, strips: int = 1) -> tuple[hs.Vessel[Any], hs.Mesh]:
+def boat(elevator_dy_m: float = 0.0, strips: int = 1) -> tuple[hs.Craft, hs.Mesh]:
     """The reference boat with the elevator and the rudder moved by `elevator_dy_m` along y,
     and its mesh with `strips` times the default least strip count of each lifting part (16 on
     a foil, 8 on a strut). The other values are those of `hs.reference_boat()`."""
     reference = hs.reference_boat()
-    parts = reference.parts
+    vessel = reference
     if elevator_dy_m:
         moved = {}
         for name in MOVED:
-            part = getattr(parts, name)
+            part = reference.part(name)
+            assert isinstance(part, hs.Foil | hs.Strut)
             sections = tuple(dataclasses.replace(
                 section, le_m=(section.le_m[0], section.le_m[1] + elevator_dy_m,
                                section.le_m[2])) for section in part.sections)
             moved[name] = dataclasses.replace(part, sections=sections)
-        parts = parts._replace(**moved)
-    vessel = hs.Vessel(reference.name, parts, frames=reference.frames)
+        vessel = with_parts(reference, **moved)
     solve = hs.Solve(dt_s=DT_S, reference_speed_ms=SPEED_MS, speed_range_ms=SPEED_RANGE_MS)
     for part in vessel.lifting_parts():
         rule = solve.part(vessel, part.name)
@@ -166,7 +167,7 @@ def rake_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
     nu = np.array([SPEED_MS * np.cos(TRIM_PITCH_RAD), 0.0, SPEED_MS * np.sin(TRIM_PITCH_RAD),
                    0.0, 0.0, 0.0])
     return sweep(free_wake_m, RAKES_DEG, lambda _: nu,
-                 lambda rake, vessel: {vessel.parts.rake.angle: float(np.radians(rake))})
+                 lambda rake, vessel: {vessel.part("rake", hs.Servo).angle: float(np.radians(rake))})
 
 
 def speed_sweep(free_wake_m: float | None = 0.0, speeds: tuple[float, ...] = SPEEDS_MS
@@ -176,7 +177,7 @@ def speed_sweep(free_wake_m: float | None = 0.0, speeds: tuple[float, ...] = SPE
     return sweep(free_wake_m, speeds,
                  lambda u: np.array([u * np.cos(TRIM_PITCH_RAD), 0.0, u * np.sin(TRIM_PITCH_RAD),
                                      0.0, 0.0, 0.0]),
-                 lambda _, vessel: {vessel.parts.rake.angle: rake})
+                 lambda _, vessel: {vessel.part("rake", hs.Servo).angle: rake})
 
 
 def distance_from_fit(points: tuple[float, ...], values: NDArray[np.float64], degree: int

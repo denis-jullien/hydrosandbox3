@@ -1,6 +1,6 @@
-"""The MiniPOC as a vessel: a 71 kg foiling catamaran, from its two Gomboc `.foil` files.
+"""The MiniPOC as a craft: a 71 kg foiling catamaran, from its two Gomboc `.foil` files.
 
-`python -m vessels.minipoc.define` writes the project (`vessel.json`, `solve.json`,
+`python -m vessels.minipoc.define` writes the project (`craft.json`, `solve.json`,
 `import_report.json`) to `vessels/minipoc/project/`.
 
 Sources. The five files of `assets/` (see `assets/SOURCES.md`) and the old simulator that flies
@@ -166,34 +166,6 @@ on the elevator split at the full limit). At 0.5 each elevator has 21 sections."
 
 
 
-class MiniPocParts(NamedTuple):
-    """The parts of the MiniPOC. Lifting parts: the front foil, two front struts, two rudders and
-    two elevators."""
-
-    body: hs.RigidBody
-    front_foil: hs.Foil
-    front_strut_port: hs.Strut
-    front_strut_stbd: hs.Strut
-    pod_port: hs.Pod
-    pod_stbd: hs.Pod
-    rudder_port: hs.Strut
-    rudder_stbd: hs.Strut
-    elevator_port: hs.Foil
-    elevator_stbd: hs.Foil
-    flap_port: hs.Servo
-    flap_stbd: hs.Servo
-    rake_port: hs.Servo
-    rake_stbd: hs.Servo
-    yaw_port: hs.Servo
-    yaw_stbd: hs.Servo
-    shaft_port: hs.Shaft
-    shaft_stbd: hs.Shaft
-    prop_port: hs.Propeller
-    prop_stbd: hs.Propeller
-    radar_port: hs.HeightRadar
-    radar_stbd: hs.HeightRadar
-
-
 # Sections of the source surfaces
 
 
@@ -276,7 +248,7 @@ def _section_of(foil: GombocFoil, element: GombocElement) -> GombocSection:
 
 
 class _Sources(NamedTuple):
-    """The source surface of each lifting part, in the order of `MiniPocParts`."""
+    """The source surface of each lifting part, in the order of the parts of the craft."""
 
     front_foil: GombocSurface
     front_strut_port: GombocSurface
@@ -417,23 +389,20 @@ def _check_bends(part: hs.Foil | hs.Strut) -> None:
             )
 
 
-# The vessel
+# The craft
 
 
-def minipoc() -> hs.Vessel[MiniPocParts]:
-    """Make the MiniPOC: 22 parts, 8 controls, a rake frame and a yaw frame on each side."""
+def minipoc() -> hs.Craft:
+    """Make the MiniPOC: a body, 21 parts, 8 controls, a rake frame and a yaw frame on each
+    side. The parts: the front foil, the two front struts, the two pods, the two rudders, the two
+    elevators, the servos (flaps, rakes, yaws), the two shafts, the two propellers and the two
+    height radars."""
     files = _read_files()
     sources = _sources(files)
     articulation = files.articulation
     positions = files.positions
 
-    inertia = tuple(MASS_KG * r * r for r in GYRATION_RADII_M)
-    body = hs.RigidBody(
-        "body",
-        mass_kg=MASS_KG,
-        cg_m=CG_M,
-        inertia_cg_kgm2=((inertia[0], 0.0, 0.0), (0.0, inertia[1], 0.0), (0.0, 0.0, inertia[2])),
-    )
+    body = hs.Body(MASS_KG, CG_M, gyradius_m=GYRATION_RADII_M)  # inertia MASS_KG * r * r
 
     # Servos and shafts (physical.py:46-56).
     flap_deg = articulation["front"]["flap_deg"]  # physical.py:54
@@ -591,34 +560,33 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
     radar_port = hs.HeightRadar("radar_port", position_m=(x, y, z), boresight=RADAR_BORESIGHT)
     radar_stbd = hs.HeightRadar("radar_stbd", position_m=(x, -y, z), boresight=RADAR_BORESIGHT)
 
-    parts = MiniPocParts(
-        body=body,
-        front_foil=front_foil,
-        front_strut_port=front_strut_port,
-        front_strut_stbd=front_strut_stbd,
-        pod_port=pods["port"],
-        pod_stbd=pods["stbd"],
-        rudder_port=aft_parts["port"][0],
-        rudder_stbd=aft_parts["stbd"][0],
-        elevator_port=aft_parts["port"][1],
-        elevator_stbd=aft_parts["stbd"][1],
-        flap_port=flap_port,
-        flap_stbd=flap_stbd,
-        rake_port=rake_port,
-        rake_stbd=rake_stbd,
-        yaw_port=yaw_port,
-        yaw_stbd=yaw_stbd,
-        shaft_port=shaft_port,
-        shaft_stbd=shaft_stbd,
-        prop_port=props["port"],
-        prop_stbd=props["stbd"],
-        radar_port=radar_port,
-        radar_stbd=radar_stbd,
-    )
+    parts = [
+        front_foil,
+        front_strut_port,
+        front_strut_stbd,
+        pods["port"],
+        pods["stbd"],
+        aft_parts["port"][0],  # rudder_port
+        aft_parts["stbd"][0],  # rudder_stbd
+        aft_parts["port"][1],  # elevator_port
+        aft_parts["stbd"][1],  # elevator_stbd
+        flap_port,
+        flap_stbd,
+        rake_port,
+        rake_stbd,
+        yaw_port,
+        yaw_stbd,
+        shaft_port,
+        shaft_stbd,
+        props["port"],
+        props["stbd"],
+        radar_port,
+        radar_stbd,
+    ]
     for part in (front_foil, front_strut_port, front_strut_stbd, *aft_parts["port"],
                  *aft_parts["stbd"]):
         _check_bends(part)
-    return hs.Vessel("minipoc", parts, frames=frames)
+    return hs.Craft("minipoc", parts, body=body, frames=frames)
 
 
 def solve() -> hs.Solve:
@@ -674,23 +642,26 @@ def _mm(value_m: float) -> str:
     return f"{value_m * 1e3:.2f} mm"
 
 
-def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
-    """The import report of `vessel`: the five source files, the deviation of each of the seven
+def import_report(craft: hs.Craft) -> hs.ImportReport:
+    """The import report of `craft`: the five source files, the deviation of each of the seven
     lifting parts from its source, and notes on what was not imported or was changed."""
     files = _read_files()
     sources = _sources(files)
-    parts = vessel.parts
     deviations = tuple(
-        _deviation(cast(hs.Foil | hs.Strut, getattr(parts, name)), getattr(sources, name))
+        _deviation(cast(hs.Foil | hs.Strut, craft.part(name)), getattr(sources, name))
         for name in _Sources._fields
     )
     foot = _strut_foot(sources, sources.front_foil.section.base())
     _, deepest = sources.front_strut_stbd.range_m()
     rudder_top, rudder_foot = sources.rudder_stbd.range_m()
     _, tip_y = sources.front_foil.range_m()
-    flap_end_y = (parts.front_foil.flaps[1].eta_to - 0.5) * 2.0 * tip_y
-    root = parts.elevator_stbd.sections[len(parts.elevator_stbd.sections) // 2]
-    butt_m = parts.rudder_stbd.sections[-1].le_m[0] - (root.le_m[0] - root.chord_m)
+    front_foil = craft.part("front_foil", hs.Foil)
+    flap_end_y = (front_foil.flaps[1].eta_to - 0.5) * 2.0 * tip_y
+    elevator = craft.part("elevator_stbd", hs.Foil)
+    root = elevator.sections[len(elevator.sections) // 2]
+    butt_m = craft.part("rudder_stbd", hs.Strut).sections[-1].le_m[0] - (
+        root.le_m[0] - root.chord_m
+    )
     notes = [
         (
             "Not imported (hs has no field for them in this stage): the hull (two demihulls, "
@@ -716,7 +687,7 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
             f"junction_clearance gate passes."
         ),
         (
-            f"Flaps: hinge at {parts.front_foil.flaps[0].hinge_x_over_c:g} chord "
+            f"Flaps: hinge at {front_foil.flaps[0].hinge_x_over_c:g} chord "
             f"(articulation.json flap_hinge_xc, fitted to the morph shapes; the section file "
             f"says 0.5948 with a y/c of 0.0217, which hs cannot hold). Each flap goes from the "
             f"centre to y = +-{flap_end_y:.4f} m (flap_span_stops_m), {_mm(tip_y - flap_end_y)} "
@@ -769,11 +740,11 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
 
 
 def project() -> hs.Project:
-    """The MiniPOC project: the vessel, its solve settings and its import report, each
+    """The MiniPOC project: the craft, its solve settings and its import report, each
     declaration site set to `SITE`."""
-    vessel = minipoc()
-    report = import_report(vessel)
-    return hs.Project(sited(vessel, SITE), sited(solve(), SITE), sited(report, SITE))
+    craft = minipoc()
+    report = import_report(craft)
+    return hs.Project(sited(craft, SITE), sited(solve(), SITE), sited(report, SITE))
 
 
 TABLES = PROJECT / "tables"
@@ -791,7 +762,7 @@ def tables() -> tuple[hs.SectionTable, ...]:
 def main() -> int:
     """Write the project to `vessels/minipoc/project/` and print the files."""
     project().save(PROJECT)
-    for name in ("vessel.json", "solve.json", "import_report.json"):
+    for name in ("craft.json", "solve.json", "import_report.json"):
         print(PROJECT / name)
     return 0
 

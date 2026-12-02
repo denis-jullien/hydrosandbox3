@@ -8,6 +8,7 @@ from typing import Literal
 
 import numpy as np
 import pytest
+from flight_craft import with_parts
 
 import hydrosandbox as hs
 from hydrosandbox.sim.appendages import (
@@ -39,7 +40,7 @@ def boat():
 @pytest.fixture(scope="module")
 def minipoc():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    vessel = project.vessel
+    vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
 
@@ -47,7 +48,7 @@ def minipoc():
 @pytest.fixture(scope="module")
 def kitefoil():
     project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
-    vessel = project.vessel
+    vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
 
@@ -280,14 +281,11 @@ def test_no_motion_gives_no_force(minipoc):
 
 def test_a_thin_strut_gives_a_note_and_no_term():
     base = hs.reference_boat()
-    strut = base.parts.front_strut
+    strut = base.part("front_strut", hs.Strut)
     thin = hs.Airfoil.naca4("0004")
     sections = tuple(dataclasses.replace(s, airfoil=thin) for s in strut.sections)
-    vessel = hs.Vessel(
-        "thin",
-        base.parts._replace(front_strut=dataclasses.replace(strut, sections=sections)),
-        frames=base.frames,
-    )
+    vessel = with_parts(base, name="thin",
+                        front_strut=dataclasses.replace(strut, sections=sections))
     vessel, items = _made(vessel)
     row = next(i for i, item in enumerate(items.junctions) if item.part.name == "front_strut")
     assert items.junctions[row].coefficient == 0.0

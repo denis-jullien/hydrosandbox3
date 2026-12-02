@@ -1,7 +1,7 @@
-"""Description of a vessel, of the mesh settings of its solve and of its import report, as a
+"""Description of a craft, of the mesh settings of its solve and of its import report, as a
 document and as text. No mesh is made.
 
-`describe(vessel, solve)` reads the vessel, and with a solve it makes the vortex lattice of each
+`describe(craft, solve)` reads the craft, and with a solve it makes the vortex lattice of each
 lifting part to count the spanwise rings. It makes no loft and runs no gate. The step ratio is
 the value of the `step_ratio` gate: `U dt / mean trailing ring chord`, with the functions of
 `hydrosandbox.mesh.gates`. With an import report, it shows the report: its kind, its source
@@ -22,8 +22,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Servo, Shaft
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.mesh import lattices
@@ -33,10 +33,11 @@ from hydrosandbox.mesh.solve import Solve
 
 @dataclass(frozen=True)
 class Description:
-    """The description of a vessel and, if given, of the mesh settings of its solve.
+    """The description of a craft and, if given, of the mesh settings of its solve.
 
-    `document()` gives a copy of the document. Its keys: `vessel` (`name`, `id`,
-    `declared_at`), `parts`, `frames`, `controls`, `signals`, `plan` (one row per lifting part,
+    `document()` gives a copy of the document. Its keys: `craft` (`name`, `id`,
+    `declared_at`, `body`: the mass, the centre of gravity and the inertia of the body),
+    `parts`, `frames`, `controls`, `signals`, `plan` (one row per lifting part,
     or None), `solve` (the mesh settings of the solve and its `mesh_id`, or None) and
     `import_report` (`kind`, `sources`, `notes`, `parts` and `not_named`, or None).
     """
@@ -50,11 +51,12 @@ class Description:
     def text(self) -> str:
         """The document as text for a person: tables, the frame tree and the plan table."""
         doc = self.content
-        vessel = doc["vessel"]
+        craft = doc["craft"]
         lines = [
-            f"vessel: {vessel['name']}",
-            f"id: {vessel['id']}",
-            f"declared at: {vessel['declared_at']}",
+            f"craft: {craft['name']}",
+            f"id: {craft['id']}",
+            f"declared at: {craft['declared_at']}",
+            _body_text(craft["body"]),
             "",
             f"parts ({len(doc['parts'])}):",
             *_table(
@@ -87,9 +89,9 @@ class Description:
 
 
 def describe(
-    vessel: Vessel[Any], solve: Solve | None = None, import_report: ImportReport | None = None
+    craft: Craft, solve: Solve | None = None, import_report: ImportReport | None = None
 ) -> Description:
-    """The description of `vessel` and, if given, of `solve` and of `import_report`.
+    """The description of `craft` and, if given, of `solve` and of `import_report`.
 
     With a solve, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `upper` (the
     body axis nearest to the mean normal of the lattice, the upper side: `-z` is up, so a foil
@@ -102,11 +104,11 @@ def describe(
 
     With an import report, each part that it names gets a row: `part`, `on_surface_max_mm`,
     `coverage_max_mm`, `limit_mm` (the limit of the `source_position` gate; None for a name
-    that is not a lifting part of the vessel) and `uncovered_max_mm` (the distance of the source
+    that is not a lifting part of the craft) and `uncovered_max_mm` (the distance of the source
     points outside the end section planes; no gate judges it). `not_named` lists the lifting
-    parts of the vessel that the report does not name: the gate does not see them.
+    parts of the craft that the report does not name: the gate does not see them.
     """
-    tree = vessel.frames
+    tree = craft.frames
     frames: list[dict[str, Any]] = []
     for frame in tree.frames():
         joint = tree.joint(frame)
@@ -127,7 +129,7 @@ def describe(
             }
         )
     controls: list[dict[str, Any]] = []
-    for part in vessel.parts:
+    for part in craft.parts:
         if isinstance(part, Servo):
             limits = part.limits_rad
         elif isinstance(part, Shaft):
@@ -138,24 +140,34 @@ def describe(
         controls.append(
             {"name": str(control), "unit": control.unit, "limits": list(limits), "part": part.name}
         )
+    body = craft.body
     content: dict[str, Any] = {
-        "vessel": {"name": vessel.name, "id": vessel.id, "declared_at": vessel.declared_at},
+        "craft": {
+            "name": craft.name,
+            "id": craft.id,
+            "declared_at": craft.declared_at,
+            "body": {
+                "mass_kg": body.mass_kg,
+                "cg_m": list(body.cg_m),
+                "inertia_cg_kgm2": [list(row) for row in body.inertia_cg_kgm2],
+                "declared_at": body.declared_at,
+            },
+        },
         "parts": [
             {
                 "name": part.name,
-                "field": field,
                 "type": type(part).__name__,
                 "frame": _frame_of(part),
                 "declared_at": part.declared_at,
             }
-            for field, part in zip(vessel.fields(), vessel.parts, strict=True)
+            for part in craft.parts
         ],
         "frames": frames,
         "controls": controls,
-        "signals": [{"name": str(s), "unit": s.unit} for s in vessel.signals()],
-        "plan": None if solve is None else _plan_rows(vessel, solve),
+        "signals": [{"name": str(s), "unit": s.unit} for s in craft.signals()],
+        "plan": None if solve is None else _plan_rows(craft, solve),
         "solve": None if solve is None else _plan_settings(solve),
-        "import_report": None if import_report is None else _report(vessel, import_report),
+        "import_report": None if import_report is None else _report(craft, import_report),
     }
     return Description(content)
 
@@ -165,10 +177,10 @@ def _frame_of(part: object) -> str | None:
     return None if frame is None else str(frame)
 
 
-def _plan_rows(vessel: Vessel[Any], solve: Solve) -> list[dict[str, Any]]:
+def _plan_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    made = lattices(vessel, solve)  # the lattices of the mesh, with their junction stations
-    for part in vessel.lifting_parts():
+    made = lattices(craft, solve)  # the lattices of the mesh, with their junction stations
+    for part in craft.lifting_parts():
         lat = made[part.name]
         rows.append(
             {
@@ -185,8 +197,8 @@ def _plan_rows(vessel: Vessel[Any], solve: Solve) -> list[dict[str, Any]]:
     return rows
 
 
-def _report(vessel: Vessel[Any], report: ImportReport) -> dict[str, Any]:
-    lifting = {part.name: part for part in vessel.lifting_parts()}
+def _report(craft: Craft, report: ImportReport) -> dict[str, Any]:
+    lifting = {part.name: part for part in craft.lifting_parts()}
     rows: list[dict[str, Any]] = []
     for deviation in report.deviations:
         part = lifting.get(deviation.part)
@@ -226,6 +238,16 @@ def _plan_settings(solve: Solve) -> dict[str, Any]:
 
 
 # Text
+
+
+def _body_text(body: dict[str, Any]) -> str:
+    """The line of the body: its mass and its centre of gravity."""
+    return f"body: mass {body['mass_kg']:g} kg, centre of gravity {_vector(body['cg_m'])} m"
+
+
+def _vector(values: Sequence[float]) -> str:
+    """A vector as text: `(x, y, z)`, each with `:g`."""
+    return "(" + ", ".join(f"{value:g}" for value in values) + ")"
 
 
 def _table(head: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:

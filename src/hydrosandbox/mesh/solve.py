@@ -47,9 +47,9 @@ from hydrosandbox._checks import (
     refused,
 )
 from hydrosandbox._site import caller_site
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable, same_hinge
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
 
 _CHORDWISE_LIMITS = (2, 12)
@@ -479,8 +479,8 @@ class Solve:
         doc = to_document(self)
         return identity({"type": "Solve", "layer": layer, **{name: doc[name] for name in names}})
 
-    def part(self, vessel: Vessel[Any], name: str) -> PartMesh:
-        """The counts of the lifting part `name` of `vessel`: the `PartMesh` of `parts`, or the
+    def part(self, craft: Craft, name: str) -> PartMesh:
+        """The counts of the lifting part `name` of `craft`: the `PartMesh` of `parts`, or the
         rule with the counts of a `PartChange` of `parts` in place of its values.
 
         The rule: `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms *
@@ -493,14 +493,14 @@ class Solve:
         strut: a strut that stands on a foil is one half of a foil with its image in that foil,
         a reading of design 19.17 (rule B).
 
-        A `vessel` that is not a `Vessel`, or a `name` that is not a text, raises
+        A `craft` that is not a `Craft`, or a `name` that is not a text, raises
         `InvalidDefinition` (with the site of this call). A name that is not a lifting part of
-        `vessel` raises `UnknownKeys` with the nearest name."""
+        `craft` raises `UnknownKeys` with the nearest name."""
         call = caller_site()
-        check_type("Solve", "vessel", vessel, Vessel, call)
+        check_type("Solve", "craft", craft, Craft, call)
         if not isinstance(name, str):
             raise refused("Solve", f"part name {name!r} is not a text", call, field="name")
-        lifting = {part.name: part for part in vessel.lifting_parts()}
+        lifting = {part.name: part for part in craft.lifting_parts()}
         if name not in lifting:
             raise _unknown(self, name, tuple(lifting))
         part = lifting[name]
@@ -588,10 +588,10 @@ def _unknown(solve: Solve, name: str, known: tuple[str, ...]) -> UnknownKeys:
     )
 
 
-def check_parts(solve: Solve, vessel: Vessel[Any]) -> None:
+def check_parts(solve: Solve, craft: Craft) -> None:
     """Refuse (`UnknownKeys`, with the nearest name) a name of `solve.parts` that is not a
-    lifting part of `vessel`: the mesh would not read its counts."""
-    lifting = tuple(part.name for part in vessel.lifting_parts())
+    lifting part of `craft`: the mesh would not read its counts."""
+    lifting = tuple(part.name for part in craft.lifting_parts())
     for name in () if solve.parts is None else solve.parts:
         if name not in lifting:
             raise _unknown(solve, name, lifting)

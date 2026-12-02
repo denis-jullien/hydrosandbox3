@@ -47,9 +47,9 @@ def test_the_boat_of_the_tests_is_the_reference_boat_node_for_node():
     assert np.array_equal(ours.corners, theirs.corners)
     assert np.array_equal(ours.te_nodes, theirs.te_nodes)
     moved = boat(elevator_dy_m=0.03)[0]
-    assert moved.parts.elevator.sections[1].le_m[1] == pytest.approx(0.03)
-    assert moved.parts.rudder.sections[0].le_m[1] == pytest.approx(0.03)
-    assert moved.parts.front_foil == reference.parts.front_foil
+    assert moved.part("elevator", hs.Foil).sections[1].le_m[1] == pytest.approx(0.03)
+    assert moved.part("rudder", hs.Strut).sections[0].le_m[1] == pytest.approx(0.03)
+    assert moved.part("front_foil", hs.Foil) == reference.part("front_foil", hs.Foil)
 
 
 @functools.cache

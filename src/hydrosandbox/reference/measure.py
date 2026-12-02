@@ -95,7 +95,7 @@ class Distance:
 class PartSummary:
     """The numbers of the distance of one part to the references (a measure).
 
-    - `part`: the name of the part in the vessel.
+    - `part`: the name of the part in the craft.
     - `points`: the count of points in the numbers (the points with no counterpart are not).
     - `mean_m`, `p95_m`, `max_m`: metres. `p95_m` is the 95th percentile of the distances of
       the points, by linear interpolation between the two ordered values next to it.

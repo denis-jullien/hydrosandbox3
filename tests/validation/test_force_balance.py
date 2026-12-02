@@ -94,7 +94,7 @@ def _minipoc_identities(transition: Literal["tripped", "free"] | None) -> dict[s
     solve = project.solve
     if transition is not None:
         solve = dataclasses.replace(solve, tables=minipoc_tables(), transition=transition)
-    return _ids(project.vessel, solve)
+    return _ids(project.craft, solve)
 
 
 def test_the_record_of_the_trims_is_current():
@@ -157,7 +157,7 @@ def test_the_kitefoil_record_is_finite_and_has_the_two_settings():
             project.solve, density_kgm3=water["density_kgm3"], free_wake_m=None,
             tables=kitefoil_tables(), transition=transition,
             viscosity_m2s=water["viscosity_m2s"], engine="reference")
-        assert setting["vessel"] == project.vessel.id
+        assert setting["vessel"] == project.craft.id
         assert setting["made_by_solve"] == {"flow": solve.flow_id, "viscous": solve.viscous_id}
         assert len(setting["tank"]) == len(tank["rows"])
         for case in (*setting["tank"], setting["rans"]):
@@ -226,8 +226,8 @@ def _craft() -> dict[str, tuple[Any, hs.Mesh, Callable[[Any], hs.Solve]]]:
         "boat": (vessel, hs.mesh(vessel, plan), boat_solve)}
     for name, tables in (("minipoc", minipoc_tables), ("kitefoil", kitefoil_tables)):
         project = hs.Project.load(script.ROOT / "vessels" / name / "project")
-        mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
-        out[name] = (project.vessel, mesh,
+        mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
+        out[name] = (project.craft, mesh,
                      lambda t, tables=tables, solve=project.solve: dataclasses.replace(
                          solve, tables=tables(), transition=t))
     return out

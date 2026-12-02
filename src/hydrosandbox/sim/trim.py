@@ -5,11 +5,11 @@ Eq. 3.1 with section 4.1, Eq. 4.3 to 4.6). The form of the motion, the unknowns,
 the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
 
 - `hs.STRAIGHT` is the one motion. Its solved rows are `rows.force_z` and `rows.moment_y`. A
-  vessel with a propeller that has an `OpenWater` record also solves `rows.force_x` (design
+  craft with a propeller that has an `OpenWater` record also solves `rows.force_x` (design
   19.36, "The trim"). Roll, sway and the turn rate are 0. The other rows have a value in the
   result only.
 - The unknowns are `flight.pitch`, `flight.surge`, each servo command that is not tied (in the
-  order of `vessel.controls()`) and, with the row `force_x`, each command of a shaft that drives
+  order of `craft.controls()`) and, with the row `force_x`, each command of a shaft that drives
   a propeller with an `OpenWater` record and is not tied (the shaft unknowns). Another shaft
   command is not an unknown: no row depends on it. `flight.speed` can be pinned in place of the
   surge. A pin on `flight.height` or on a shaft command that is not an unknown is taken; its role
@@ -21,7 +21,7 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
   drag wrench of the engine. With the section tables of the solve, `tau_appendages` is the
   junction drag and the pod drag (`sim.appendages`); with an `OpenWater` record, `tau_propellers`
   is the thrust of the propellers at the shaft speeds of the point (`sim.propulsion`). With no
-  record a term is not added, so the trim of a vessel with no record is that of design 19.32.
+  record a term is not added, so the trim of a craft with no record is that of design 19.32.
 - The level path: with the speed `U` pinned, `u = U cos(pitch)` and `w = U sin(pitch)`; with
   the surge `u`, `w = u tan(pitch)`. A command is the angle of its servo at a steady state.
 
@@ -94,9 +94,9 @@ from hydrosandbox.units import angle_rad
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from hydrosandbox.definition.craft import Craft
     from hydrosandbox.definition.frames import FrameTree
     from hydrosandbox.definition.parts import Part
-    from hydrosandbox.definition.vessel import Vessel
     from hydrosandbox.mesh.mesh import Mesh
     from hydrosandbox.mesh.solve import Solve
     from hydrosandbox.sim.appendages import Appendages
@@ -192,11 +192,11 @@ class Motion:
 
 STRAIGHT: Final = Motion("straight")
 """The straight motion: the rows are `rows.force_z` and `rows.moment_y`, and `rows.force_x` for a
-vessel with a propeller that has an `OpenWater` record; roll, sway and the turn rate are 0
+craft with a propeller that has an `OpenWater` record; roll, sway and the turn rate are 0
 (design 19.32, 19.36)."""
 
 SOLVED_ROWS: Final = MappingProxyType({STRAIGHT: (rows.force_z, rows.moment_y)})
-"""The rows that each motion solves for a vessel with no `OpenWater` record. With a record, the
+"""The rows that each motion solves for a craft with no `OpenWater` record. With a record, the
 row `rows.force_x` comes first (design 19.36, "The trim")."""
 
 
@@ -211,7 +211,7 @@ class Terms(NamedTuple):
     - `appendages`: the junction and pod wrenches (`appendage_loads`); None with no section
       tables.
     - `propellers`: the load of each propeller with an `OpenWater` record (`propeller_loads`), in
-      the order of the vessel; empty with no record.
+      the order of the craft; empty with no record.
     - `lines`: the health lines of `propeller_loads`.
     """
 
@@ -295,7 +295,7 @@ class TrimContext:
     """What the trim needs of a simulator. `Simulator.trim_problem` makes it. Internal: not in
     `hydrosandbox.__all__`.
 
-    - `vessel`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `dt_s`,
+    - `craft`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `dt_s`,
       `wake_length_m` (the length of the wake of a march).
     - `made_by`: the identities of the simulator (the form of `Result.made_by`, with the key
       `simulator` in place of `case`).
@@ -317,7 +317,7 @@ class TrimContext:
       lattice (`Layout.frames`).
     """
 
-    vessel: Vessel[Any]
+    craft: Craft
     mesh: Mesh
     density_kgm3: float
     layout: Layout
@@ -346,7 +346,7 @@ class TrimProblem:
     of servo commands or of shaft unknowns: `a` takes the value of `b`; None: no tie).
 
     Refused: a motion that is not `STRAIGHT` or a handle that is not a servo command or a shaft
-    unknown of the vessel (`UnknownKeys`); a tie of a shaft command to a servo command, a tie to
+    unknown of the craft (`UnknownKeys`); a tie of a shaft command to a servo command, a tie to
     itself and a chain of ties (`IllPosedTrim`)."""
 
     def __init__(
@@ -358,11 +358,11 @@ class TrimProblem:
                 data={"keys": [str(motion)]},
             )
         self._context = context
-        self._vessel: Any = context.vessel
+        self._craft: Any = context.craft
         self._mesh: Any = context.mesh
         self._density: float = context.density_kgm3
         self._motion = motion
-        parts = [self._vessel.part(name) for name in self._vessel.part_names()]
+        parts = [self._craft.part(name) for name in self._craft.part_names()]
         self._servos: tuple[Servo, ...] = tuple(p for p in parts if isinstance(p, Servo))
         self._shafts: tuple[Shaft, ...] = tuple(p for p in parts if isinstance(p, Shaft))
         recorded = {
@@ -378,7 +378,7 @@ class TrimProblem:
         lay = context.layout
         self._wired = frozenset((*lay.joint_signals, *lay.flap_signals))
         zero = {servo.angle: 0.0 for servo in self._servos}
-        self._weight_n = G_MS2 * sum(load.value for load in masses(self._vessel, zero))
+        self._weight_n = G_MS2 * sum(load.value for load in masses(self._craft, zero))
         span_m = context.span_m
         scale = TOLERANCE_FRACTION * self._weight_n
         self._tolerance = np.array([scale] * 3 + [scale * span_m] * 3)
@@ -396,7 +396,7 @@ class TrimProblem:
     @property
     def solved_rows(self) -> tuple[Quantity, ...]:
         """The rows that the motion solves: `(rows.force_x, rows.force_z, rows.moment_y)` when a
-        propeller of the vessel has an `OpenWater` record, else `(rows.force_z, rows.moment_y)`
+        propeller of the craft has an `OpenWater` record, else `(rows.force_z, rows.moment_y)`
         (design 19.36, "The trim")."""
         return self._solved
 
@@ -418,20 +418,20 @@ class TrimProblem:
 
     @property
     def shaft_commands(self) -> tuple[Control, ...]:
-        """The shaft commands of the vessel. A pin on one that is not a shaft unknown has no
+        """The shaft commands of the craft. A pin on one that is not a shaft unknown has no
         effect."""
         return tuple(shaft.command for shaft in self._shafts)
 
     @property
     def shaft_unknowns(self) -> tuple[Control, ...]:
         """The commands of the shafts that drive a propeller with an `OpenWater` record, in the
-        order of the vessel. They are unknowns of the row `force_x` (design 19.36)."""
+        order of the craft. They are unknowns of the row `force_x` (design 19.36)."""
         return tuple(shaft.command for shaft in self._driven)
 
     @property
     def candidates(self) -> tuple[Handle, ...]:
         """The unknowns that a pin can fix: `flight.pitch`, `flight.surge`, each servo command
-        that is not tied, in the order of `vessel.controls()`, then each shaft unknown that is not
+        that is not tied, in the order of `craft.controls()`, then each shaft unknown that is not
         tied."""
         commands = tuple(servo.command for servo in self._servos if servo.command not in self._ties)
         shafts = tuple(c for c in self.shaft_unknowns if c not in self._ties)
@@ -453,7 +453,7 @@ class TrimProblem:
             )
             raise UnknownKeys(
                 f"trim: ties name handles that are not servo commands or shaft unknowns of the "
-                f"vessel: {names}{note}; give commands of {_text(sorted(known, key=str))}",
+                f"craft: {names}{note}; give commands of {_text(sorted(known, key=str))}",
                 data={"keys": [str(h) for h in unknown]},
             )
         mixed = [(a, b) for a, b in self._ties.items() if (a in shafts) != (b in shafts)]
@@ -486,8 +486,8 @@ class TrimProblem:
 
         `values` has `flight.pitch`, `flight.speed` or `flight.surge`, each servo command that
         is not tied and each shaft unknown that is not tied. `flight.height` is not read. The
-        angle of each servo of the vessel (also 0) is its command; a tied command has the value
-        of its target. The speed (rev/s) of each shaft of the vessel is its command: the value of
+        angle of each servo of the craft (also 0) is its command; a tied command has the value
+        of its target. The speed (rev/s) of each shaft of the craft is its command: the value of
         the target for a tied shaft, the value in `values` for a pinned shaft, and 0.0 for a shaft
         that is not pinned, not tied and not a candidate. An angle that looks like degrees is
         refused (`LooksLikeDegrees`). The level path: `u = U cos(pitch)`, `w = U sin(pitch)` with
@@ -572,9 +572,9 @@ class TrimProblem:
         wrench plus the section drag wrench (`captive_solve`, `Settled.wrench`)."""
         nu, angles, speeds = self.point(values)
         pitch = float(values[flight.pitch])
-        weight = weight_wrench(masses(self._vessel, angles), 0.0, pitch)
+        weight = weight_wrench(masses(self._craft, angles), 0.0, pitch)
         buoyancy = buoyancy_wrench(
-            volumes(self._vessel, self._mesh, angles), 0.0, pitch, self._density
+            volumes(self._craft, self._mesh, angles), 0.0, pitch, self._density
         )
         out = np.asarray(wrench_flow, dtype=np.float64) + weight + buoyancy
         return with_terms(self, out, nu, angles, speeds)
@@ -705,8 +705,8 @@ class TrimProblem:
         for handle, value in ((flight.speed, speed), (flight.surge, nu[0]), (flight.heave, nu[2])):
             if handle not in out:
                 out[handle], roles[handle] = float(value), ROLE_DERIVED
-        weight = masses(self._vessel, angles)
-        wet = volumes(self._vessel, self._mesh, angles)
+        weight = masses(self._craft, angles)
+        wet = volumes(self._craft, self._mesh, angles)
         weight_n = G_MS2 * sum(load.value for load in weight)
         weight_at = sum((load.value * load.at_m for load in weight), np.zeros(3)) / sum(
             load.value for load in weight
@@ -1204,11 +1204,11 @@ class Trim:
       `trim.tolerance_of(row)`: the tolerance of the row. A handle that is not a row:
       `UnknownKeys`. `thrust_needed_n`: minus the row `force_x` for a trim with two solved rows
       (the stand-in thrust of design 19.34); `nan` for a trim that solves the row `force_x`
-      (a vessel with an `OpenWater` record, design 19.36).
+      (a craft with an `OpenWater` record, design 19.36).
     - `weight_n`, `weight_at_m` (3,), `buoyancy_n`, `buoyancy_at_m` (3,) or None with no
-      buoyancy. `trim.buoyancy_of(part)` (N): the buoyancy of a part of the vessel that has a
+      buoyancy. `trim.buoyancy_of(part)` (N): the buoyancy of a part of the craft that has a
       loft (a foil, a strut or a pod). The form of `LoadsView.of`: a part that has no buoyancy
-      (a part with no loft, a text, a part of another vessel) gives `UnknownKeys`.
+      (a part with no loft, a text, a part of another craft) gives `UnknownKeys`.
     - `conditioning`, `weakest`: of the straight-wake Jacobian of stage 1 (see `Stage1`).
     - `steps`: the steps of all the marches of stage 2 (the fall back too); `corrections`;
       `fall_back`.
@@ -1292,23 +1292,23 @@ class Trim:
         return float(self._tolerance[self._row_index(row)])
 
     def buoyancy_of(self, part: Part) -> float:
-        """The buoyancy of `part` in N: a part object of the vessel (for example
-        `vessel.parts.front_foil`) that has a loft. As `LoadsView.of`: a text, a part that has no
+        """The buoyancy of `part` in N: a part object of the craft (for example
+        `craft.part("front_foil")`) that has a loft. As `LoadsView.of`: a text, a part that has no
         buoyancy (no loft, or not a foil, a strut or a pod), a part with an unknown name, or a
-        part with the name of a part of the vessel and another definition gives `UnknownKeys`
+        part with the name of a part of the craft and another definition gives `UnknownKeys`
         with the nearest name and the names of the parts that have a buoyancy."""
-        vessel = context_of(self._problem).vessel
+        craft = context_of(self._problem).craft
         known = list(self._buoyancy_of)
         name = part if isinstance(part, str) else getattr(part, "name", None)
         key = name if isinstance(name, str) else repr(part)
-        if not isinstance(part, str) and key in known and vessel.part(key) == part:
+        if not isinstance(part, str) and key in known and craft.part(key) == part:
             return self._buoyancy_of[key]
         hint = nearest(key, known)
         if isinstance(part, str):
             reason = f"give the part object, not the text {key!r}"
         elif key in known:
             reason = (
-                f"the given part is not the part {key!r} of the vessel (same name, other "
+                f"the given part is not the part {key!r} of the craft (same name, other "
                 "definition)"
             )
         else:

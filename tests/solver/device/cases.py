@@ -122,7 +122,7 @@ STOP_STEPS = 3
 
 
 @functools.cache
-def craft(name: str) -> tuple[hs.Vessel[Any], Mesh, Layout, FlowSettings]:
+def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
     """`(vessel, mesh, layout, settings)` of the craft `name` (one of `CRAFT`, or `"kitefoil"`:
     the saved kitefoil, for the free-wake run of `runs.RUNS` only). The settings:
     `dt_s` of the solve, `te_fraction` 0.2, the default wake length of the simulator, the
@@ -133,7 +133,7 @@ def craft(name: str) -> tuple[hs.Vessel[Any], Mesh, Layout, FlowSettings]:
         mesh = hs.mesh(vessel, plan)
     elif name in ("minipoc", "kitefoil"):
         project = hs.Project.load(ROOT / "vessels" / name / "project")
-        vessel = project.vessel
+        vessel = project.craft
         mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     elif name in TEE_SHAPES:
         vessel, mesh = tee(0.0, foil_strips=32, strut_strips=16, chordwise=4, **TEE_SHAPES[name])

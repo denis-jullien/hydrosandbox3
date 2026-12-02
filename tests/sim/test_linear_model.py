@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Linear, Solved, boat_craft
+from trim_craft import Linear, Solved, TrimSetup, boat_craft
 
 import hydrosandbox as hs
 from hydrosandbox.sim import body, linear
@@ -39,14 +39,14 @@ def _expm(matrix: np.ndarray) -> np.ndarray:
     return out
 
 
-def _pick(name: str, request: pytest.FixtureRequest) -> tuple[Craft, hs.Trim, hs.LinearModel]:
+def _pick(name: str, request: pytest.FixtureRequest) -> tuple[TrimSetup, hs.Trim, hs.LinearModel]:
     craft = request.getfixturevalue(name)
     solved = request.getfixturevalue(f"{name}_solved")
     return craft, solved.trim, request.getfixturevalue(f"{name}_model")
 
 
 def _flight(
-    craft: Craft, trim: hs.Trim, kick: dict[hs.Quantity, float], steps: int
+    craft: TrimSetup, trim: hs.Trim, kick: dict[hs.Quantity, float], steps: int
 ) -> tuple[np.ndarray, np.ndarray]:
     """The times (steps,) and the differences from the trim (steps, 8) of the states of a flight
     of `steps` steps from the trim with `kick` added, commands held, the stand-in thrust."""
@@ -104,7 +104,7 @@ def test_the_kick_against_the_linear_model(name: str, request: pytest.FixtureReq
 
 
 def test_the_roll_growth_against_the_linear_model(
-    boat: Craft, boat_solved: Solved, boat_model: hs.LinearModel
+    boat: TrimSetup, boat_solved: Solved, boat_model: hs.LinearModel
 ) -> None:
     times, march = _flight(boat, boat_solved.trim, {F.roll_rate: 1e-4}, 1200)
     size = np.abs(march[:, 6])
@@ -252,7 +252,7 @@ def test_the_eigenvalues_of_the_design_table(
 
 
 def test_the_two_tied_flap_columns_are_not_a_copy(
-    minipoc: Craft, minipoc_model: hs.LinearModel
+    minipoc: TrimSetup, minipoc_model: hs.LinearModel
 ) -> None:
     # The two flaps of the MiniPOC are tied in the trim but each has its own column of `b`:
     # a column copied from the other would give the same roll-rate entry, not the opposite one.
@@ -264,7 +264,7 @@ def test_the_two_tied_flap_columns_are_not_a_copy(
 
 
 def test_the_public_call_gives_the_same_model(
-    boat: Craft, boat_solved: Solved, boat_model: hs.LinearModel, boat_linear: Linear
+    boat: TrimSetup, boat_solved: Solved, boat_model: hs.LinearModel, boat_linear: Linear
 ) -> None:
     start = time.perf_counter()
     model = boat.sim.linear_model(boat_solved.trim)
@@ -277,9 +277,9 @@ def test_the_public_call_gives_the_same_model(
     assert model.health == boat_model.health == boat_linear.jac.health == ()
 
 
-def test_a_trim_of_another_simulator_is_refused(boat: Craft, boat_solved: Solved) -> None:
+def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: Solved) -> None:
     narrow = hs.reference_boat()
-    object.__setattr__(narrow.parts.rake, "limits_rad", (-0.005, 0.005))
+    object.__setattr__(narrow.part("rake", hs.Servo), "limits_rad", (-0.005, 0.005))
     other = boat_craft(narrow).sim
     assert other.id != boat.sim.id
     with pytest.raises(hs.InvalidDefinition) as error:
@@ -310,14 +310,14 @@ PROPELLED_BAND = 0.006
 
 
 def test_the_linear_model_has_a_shaft_input_and_a_speed_mode(
-    propelled: Craft, propelled_solved: Solved, propelled_model: hs.LinearModel,
+    propelled: TrimSetup, propelled_solved: Solved, propelled_model: hs.LinearModel,
     propelled_linear: Linear,
 ) -> None:
     """The propelled boat: the speed of the shaft is the last input; `b` of the surge over it is
     the thrust slope over `M + Ma`; the surge has a speed mode (`a` of the surge over the surge
     is below 0)."""
     vessel, trim = propelled.vessel, propelled_solved.trim
-    motor = vessel.parts.motor
+    motor = vessel.part("motor", hs.Shaft)
     servos = [vessel.part(n) for n in vessel.part_names()]
     angles = tuple(p.angle for p in servos if isinstance(p, hs.Servo))
     assert propelled_model.inputs == (*angles, motor.speed)
@@ -336,9 +336,9 @@ def test_the_linear_model_has_a_shaft_input_and_a_speed_mode(
     assert np.allclose(eigenvalues, np.sort_complex(np.array(PROPELLED)), atol=PROPELLED_BAND)
 
 
-def test_the_models_of_today_do_not_change(boat: Craft, boat_model: hs.LinearModel) -> None:
+def test_the_models_of_today_do_not_change(boat: TrimSetup, boat_model: hs.LinearModel) -> None:
     """The boat of today has the servo angles as inputs only and the eigenvalues of before."""
-    assert boat.vessel.parts.motor.speed not in boat_model.inputs
+    assert boat.vessel.part("motor", hs.Shaft).speed not in boat_model.inputs
     assert np.asarray(boat_model.b).shape == (8, 4)
     eigenvalues = np.sort_complex(np.asarray(boat_model.eigenvalues, dtype=np.complex128))
     assert np.allclose(eigenvalues, np.sort_complex(np.array(TODAY_BOAT)), atol=TODAY_BAND)

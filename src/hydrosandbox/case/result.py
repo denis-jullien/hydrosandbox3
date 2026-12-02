@@ -56,7 +56,7 @@ class Fields:
 
 @dataclass(frozen=True, eq=False)
 class PartLoads:
-    """The loads of one part: `part`, the lifting part of the vessel of the simulator.
+    """The loads of one part: `part`, the lifting part of the craft of the simulator.
 
     - `wrench_body` (6,) settled or (K, 6) in time, and `strip_force_n` (strips, 3) or
       (K, strips, 3): the lattice, with the strips of the part in the order of the lattice.
@@ -78,7 +78,7 @@ class PartLoads:
 
 @dataclass(frozen=True, eq=False)
 class PodLoads:
-    """The loads of one pod: `part`, the pod of the vessel of the simulator; `wrench_body` (6,)
+    """The loads of one pod: `part`, the pod of the craft of the simulator; `wrench_body` (6,)
     settled or (K, 6) in time, the pod drag (design 19.36). Zero when the solve has no
     section tables."""
 
@@ -132,8 +132,8 @@ class LoadsView:
 
     def of(self, part: LiftingPart | Pod | Propeller) -> PartLoads | PodLoads | PropellerLoad:
         """The loads of `part`, a lifting part, a pod or (in a step of `advance`) a propeller
-        with an `OpenWater` record: a part object of the vessel of the simulator (for example
-        `vessel.parts.front_foil`). A part equal to it is the same key.
+        with an `OpenWater` record: a part object of the craft of the simulator (for example
+        `craft.part("front_foil")`). A part equal to it is the same key.
 
         Raise `UnknownKeys` for another key: a text, a part of another kind, a propeller with no
         `OpenWater` record, a part with an unknown name, or a part with the name of a known part
@@ -160,11 +160,11 @@ class LoadsView:
         propeller = props is not None and isinstance(part, Propeller)
         if found is not None or (propeller and key in (props or {})):
             reason = (
-                f"the given part is not the part {key!r} of the vessel of the simulator (same "
+                f"the given part is not the part {key!r} of the craft of the simulator (same "
                 "name, other definition)"
             )
         elif isinstance(part, str):
-            handle = f"vessel.parts.{hint}" if hint is not None else "a part of vessel.parts"
+            handle = f"craft.part({hint!r})" if hint is not None else "a part of craft.parts"
             reason = f"give the part object ({handle}), not the text {key!r}"
         elif lifting:
             shown = f"; did you mean {hint}?" if hint is not None else ""
@@ -182,7 +182,7 @@ class LoadsView:
         if props:
             listed += f"; the propellers with an open-water record are {', '.join(props)}"
         raise UnknownKeys(
-            f"result: loads.of: {reason}. The lifting parts of the vessel of the simulator are "
+            f"result: loads.of: {reason}. The lifting parts of the craft of the simulator are "
             f"{listed}; called at {site}",
             data={"keys": [key], "nearest": [hint], "known": known, "site": site},
         )
@@ -203,7 +203,7 @@ class Result:
     - `health`: one line for each event of the run.
     - `step_time_s`: the mean wall time of one flow step (on the GPU engine with a device
       synchronisation after each step).
-    - `made_by`: the identities of the vessel, of the solve (`mesh`, `flow`, `viscous`: the three
+    - `made_by`: the identities of the craft, of the solve (`mesh`, `flow`, `viscous`: the three
       ids of `hs.Solve`) and of the case, the engine (`"warp-fp32"` or `"reference-numpy"`)
       and the code id (`hs.code_id`).
     - `fields`: the lattice and the wake of the last step.

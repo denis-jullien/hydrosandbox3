@@ -20,7 +20,7 @@ from typing import NamedTuple
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Solved, boat_craft, values
+from trim_craft import Solved, TrimSetup, boat_craft, values
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
@@ -42,22 +42,22 @@ class OnReference(NamedTuple):
 
 
 @pytest.fixture(scope="module")
-def gpu() -> Craft:
+def gpu() -> TrimSetup:
     return boat_craft()
 
 
 @pytest.fixture(scope="module")
-def gpu_solved(gpu: Craft) -> Solved:
+def gpu_solved(gpu: TrimSetup) -> Solved:
     return _solve(gpu)
 
 
 @pytest.fixture(scope="module")
-def reference() -> Craft:
+def reference() -> TrimSetup:
     return boat_craft(engine="reference")
 
 
 @pytest.fixture(scope="module")
-def on_reference(reference: Craft, gpu_solved: Solved) -> OnReference:
+def on_reference(reference: TrimSetup, gpu_solved: Solved) -> OnReference:
     """A settled march of the reference at the point of the GPU trim."""
     trim = gpu_solved.trim
     problem = reference.sim.trim_problem(motion=hs.STRAIGHT, ties=reference.ties)
@@ -90,7 +90,7 @@ def _wrench(problem: TrimProblem, state: object, nu: np.ndarray, angles: dict) -
     return np.mean(sums[-MEAN_STEPS:], axis=0)
 
 
-def _statics(craft: Craft, problem: TrimProblem, trim: hs.Trim, angles: dict) -> np.ndarray:
+def _statics(craft: TrimSetup, problem: TrimProblem, trim: hs.Trim, angles: dict) -> np.ndarray:
     """The weight and buoyancy wrench at the trim attitude and the servo `angles`."""
     context, pitch = context_of(problem), trim[hs.flight.pitch]
     return weight_wrench(masses(craft.vessel, angles), 0.0, pitch) + buoyancy_wrench(
@@ -99,7 +99,7 @@ def _statics(craft: Craft, problem: TrimProblem, trim: hs.Trim, angles: dict) ->
 
 
 def test_the_heave_and_rake_columns_against_the_reference(
-    gpu: Craft, gpu_solved: Solved, reference: Craft, on_reference: OnReference
+    gpu: TrimSetup, gpu_solved: Solved, reference: TrimSetup, on_reference: OnReference
 ) -> None:
     """Design test 9: the heave and rake columns of the GPU `linearize` against central
     differences on the reference with a step of 0.001 deg. A command column is the flow part
@@ -109,7 +109,7 @@ def test_the_heave_and_rake_columns_against_the_reference(
     problem, engine = on_reference.problem, context_of(on_reference.problem).engine
     angle = math.radians(STEP_DEG)
     speed = float(np.linalg.norm(trim.nu[:3]))
-    rake_signal = gpu.vessel.parts.rake.angle
+    rake_signal = gpu.vessel.part("rake", hs.Servo).angle
     columns = {}
     for handle, size in ((hs.flight.heave, speed * math.tan(angle)), (gpu.rake, angle)):
         wrench = []

@@ -94,8 +94,8 @@ class Captive:
 CAPTIVE: dict[str, Captive] = {
     # The captive cases of `~/claude-scratch/2026-11-24/stage2b-step-sdd/proof/proof.py`.
     "boat sway flap": Captive("boat", {FL.surge: 6.0, FL.sway: 0.5, FL.heave: 0.2},
-                              lambda v, lay: {v.parts.flap_port.angle: 0.05,
-                                              v.parts.rake.angle: 0.02}),
+                              lambda v, lay: {v.part("flap_port", hs.Servo).angle: 0.05,
+                                              v.part("rake", hs.Servo).angle: 0.02}),
     "boat pitch rate": Captive("boat", {FL.surge: 6.0, FL.pitch_rate: 0.1}),
     # The hard case of design 19.27 (the captive band).
     "boat leeway 10 deg joints 15 deg": Captive(

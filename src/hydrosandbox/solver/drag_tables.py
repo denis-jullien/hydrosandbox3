@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Final, NamedTuple
+from typing import Final, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.definition.section_table import (
     SETTINGS,
@@ -28,7 +29,6 @@ from hydrosandbox.definition.section_table import (
     section_id,
     uniform_step,
 )
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.solver.layout import Layout
@@ -360,7 +360,7 @@ def _cell_text(branch: DragBranch, cell: tuple[int, int]) -> str:
 
 
 def strip_tables(
-    vessel: Vessel[Any], lay: Layout, solve: Solve
+    craft: Craft, lay: Layout, solve: Solve
 ) -> tuple[StripTables, tuple[str, ...]]:
     """Match the section tables of `solve` to the strips of `lay`, and make the arrays of the
     engines. A solve with no tables (`tables` None) is refused (`InvalidDefinition`).
@@ -385,7 +385,7 @@ def strip_tables(
             "craft (`hs.read_section_tables`)",
             data={"field": "tables"},
         )
-    parts = vessel.lifting_parts()
+    parts = craft.lifting_parts()
     # The flaps are in the order of the layout: by part, then in the order of `Foil.flaps`.
     hinges = [
         flap.hinge_x_over_c for part in parts if isinstance(part, Foil) for flap in part.flaps

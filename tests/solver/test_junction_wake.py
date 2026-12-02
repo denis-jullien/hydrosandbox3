@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from helpers import lone_wing, small_reference_boat, tee
 
+import hydrosandbox as hs
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.junction import junction_wake
 
@@ -203,8 +204,7 @@ def test_joint_angle_moves_the_wake_with_its_group():
     # foil (body frame; the strut ends ahead, a patch). A joint angle moves each result with the
     # frame of its strip, and the weights stay.
     vessel, lay = small_reference_boat()
-    p = vessel.parts
-    angles = {p.rake.angle: 0.05, p.yaw.angle: -0.03}
+    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("yaw", hs.Servo).angle: -0.03}
     still = junction_wake(lay, lay.geometry())
     moved = junction_wake(lay, lay.geometry(angles))
     assert len(lay.junction_line) == 2

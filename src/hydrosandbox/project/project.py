@@ -1,7 +1,7 @@
-"""Project: a vessel, its solve settings, its import report and its CAD binding, kept as a folder
+"""Project: a craft, its solve settings, its import report and its CAD binding, kept as a folder
 of JSON documents.
 
-The folder holds `vessel.json`, `solve.json` and, when the vessel was imported,
+The folder holds `craft.json`, `solve.json` and, when the craft was imported,
 `import_report.json`; when parts came from a STEP file, `cad_binding.json`. Each file is the
 document of its object (see `hydrosandbox.project.document`), written with indent 1, sorted keys
 and a newline at the end.
@@ -12,30 +12,32 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from hydrosandbox._site import caller_site
 from hydrosandbox.cad.binding import Binding
-from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys
 from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.document import from_document, identity, to_document
 
-VESSEL_FILE = "vessel.json"
+CRAFT_FILE = "craft.json"
 SOLVE_FILE = "solve.json"
 REPORT_FILE = "import_report.json"
 BINDING_FILE = "cad_binding.json"
 OLD_PLAN_FILE = "mesh_plan.json"
 """The file of the mesh settings of a project folder of before `hs.Solve`. `load` does not read
 it; it names it in the message of a folder with no `solve.json`."""
+OLD_VESSEL_FILE = "vessel.json"
+"""The file of the craft of a project folder of before `hs.Craft`. `load` does not read it; it
+names it in the message of a folder with no `craft.json`."""
 
 
 @dataclass(frozen=True)
 class Project:
-    """A vessel, its solve settings (`Solve`), its import report (None for a vessel that was not
-    imported) and its CAD binding (None for a vessel with no part from a STEP file). Each name of
-    `solve.parts` is a lifting part of the vessel; a lifting part that it does not name gets the
+    """A craft, its solve settings (`Solve`), its import report (None for a craft that was not
+    imported) and its CAD binding (None for a craft with no part from a STEP file). Each name of
+    `solve.parts` is a lifting part of the craft; a lifting part that it does not name gets the
     counts of the rule (`Solve.part`). A solve with section tables is refused: its document holds
     the digests of the tables, not the tables, so `load` could not read the saved folder. Keep
     the tables as files (`<folder>/tables`), read them with `hs.read_section_tables` and give
@@ -44,14 +46,14 @@ class Project:
     reads it. The binding keeps how the parts were cut from the STEP file
     (`hydrosandbox.cad.binding`)."""
 
-    vessel: Vessel[Any]
+    craft: Craft
     solve: Solve
     import_report: ImportReport | None = None
     binding: Binding | None = None
 
     def __post_init__(self) -> None:
         site = caller_site()
-        _matched(self.vessel, self.solve, f"declared at {site}", {"site": site})
+        _matched(self.craft, self.solve, f"declared at {site}", {"site": site})
         for label, value, kind, text in (
             ("import_report", self.import_report, ImportReport, "an ImportReport"),
             ("binding", self.binding, Binding, "a Binding"),
@@ -65,32 +67,39 @@ class Project:
 
     @classmethod
     def load(cls, folder: str | Path) -> Project:
-        """Read `vessel.json` and `solve.json` from `folder`, and `import_report.json` and
+        """Read `craft.json` and `solve.json` from `folder`, and `import_report.json` and
         `cad_binding.json` when the file is there."""
         root = Path(folder)
-        missing = [name for name in (VESSEL_FILE, SOLVE_FILE) if not (root / name).is_file()]
+        missing = [name for name in (CRAFT_FILE, SOLVE_FILE) if not (root / name).is_file()]
         if missing:
-            old = SOLVE_FILE in missing and (root / OLD_PLAN_FILE).is_file()
+            old = [
+                f"the form of before `{since}` ({old_name})"
+                for name, old_name, since in (
+                    (CRAFT_FILE, OLD_VESSEL_FILE, "hs.Craft"),
+                    (SOLVE_FILE, OLD_PLAN_FILE, "hs.Solve"),
+                )
+                if name in missing and (root / old_name).is_file()
+            ]
             hint = (
-                f"; the folder has the form of before `hs.Solve` ({OLD_PLAN_FILE}): write it "
-                "again from its define.py (`hs.Project(vessel, solve).save(folder)`)"
+                f"; the folder has {' and '.join(old)}: write it again from its define.py "
+                "(`hs.Project(craft, solve).save(folder)`)"
                 if old else ""
             )
             raise MissingKeys(
                 f"project folder {root}: {', '.join(missing)} is missing{hint}",
                 data={"folder": str(root), "missing": missing},
             )
-        vessel = _read(root / VESSEL_FILE, Vessel)
+        craft = _read(root / CRAFT_FILE, Craft)
         solve = _read(root / SOLVE_FILE, Solve)
-        _matched(vessel, solve, f"in the project folder {root}", {"folder": str(root)})
+        _matched(craft, solve, f"in the project folder {root}", {"folder": str(root)})
         report_path = root / REPORT_FILE
         report = _read(report_path, ImportReport) if report_path.is_file() else None
         binding_path = root / BINDING_FILE
         binding = _read(binding_path, Binding) if binding_path.is_file() else None
-        return cls(vessel, solve, report, binding)
+        return cls(craft, solve, report, binding)
 
     def save(self, folder: str | Path) -> None:
-        """Write `vessel.json` and `solve.json` in `folder`, `import_report.json` when there
+        """Write `craft.json` and `solve.json` in `folder`, `import_report.json` when there
         is a report and `cad_binding.json` when there is a binding. Make the folder if needed.
 
         With no report (no binding), remove an `import_report.json` (a `cad_binding.json`) that
@@ -102,7 +111,7 @@ class Project:
                 f"project folder {root} is not a folder", data={"folder": str(root)}
             )
         root.mkdir(parents=True, exist_ok=True)
-        files: list[tuple[str, object]] = [(VESSEL_FILE, self.vessel), (SOLVE_FILE, self.solve)]
+        files: list[tuple[str, object]] = [(CRAFT_FILE, self.craft), (SOLVE_FILE, self.solve)]
         for name, obj in ((REPORT_FILE, self.import_report), (BINDING_FILE, self.binding)):
             if obj is not None:
                 files.append((name, obj))
@@ -114,11 +123,11 @@ class Project:
 
     @property
     def id(self) -> str:
-        """The identity of the vessel and of the solve: `identity({"vessel": vessel.id, "mesh":
+        """The identity of the craft and of the solve: `identity({"craft": craft.id, "mesh":
         solve.mesh_id, "flow": solve.flow_id, "viscous": solve.viscous_id})`. The import report
         and the binding are not part of it."""
         solve = self.solve
-        return identity({"vessel": self.vessel.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
+        return identity({"vessel": self.craft.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
                          "viscous": solve.viscous_id})
 
 
@@ -155,13 +164,13 @@ def _read[T](path: Path, kind: type[T]) -> T:
     return obj
 
 
-def _matched(vessel: object, solve: object, where: str, data: dict[str, object]) -> None:
+def _matched(craft: object, solve: object, where: str, data: dict[str, object]) -> None:
     """Refuse a solve with section tables, and a solve whose `parts` names a part that is not a
-    lifting part of the vessel."""
-    if not isinstance(vessel, Vessel):
+    lifting part of the craft."""
+    if not isinstance(craft, Craft):
         raise InvalidDefinition(
-            f"project: vessel is {type(vessel).__name__}, give a Vessel, {where}",
-            data={"field": "vessel", **data},
+            f"project: craft is {type(craft).__name__}, give a Craft, {where}",
+            data={"field": "craft", **data},
         )
     if not isinstance(solve, Solve):
         raise InvalidDefinition(
@@ -177,13 +186,13 @@ def _matched(vessel: object, solve: object, where: str, data: dict[str, object])
             f"(project.solve.with_(tables=...)), {where}",
             data={"field": "solve", "tables": len(solve.tables), **data},
         )
-    lifting = [part.name for part in vessel.lifting_parts()]
+    lifting = [part.name for part in craft.lifting_parts()]
     named = [] if solve.parts is None else list(solve.parts)
     extra = [name for name in named if name not in lifting]
     if not extra:
         return
     raise InvalidDefinition(
-        f"project: the solve does not match vessel {vessel.name!r}: part meshes for "
-        f"{', '.join(extra)}, not a lifting part of the vessel, {where}",
-        data={"vessel": vessel.name, "extra": extra, **data},
+        f"project: the solve does not match craft {craft.name!r}: part meshes for "
+        f"{', '.join(extra)}, not a lifting part of the craft, {where}",
+        data={"craft": craft.name, "extra": extra, **data},
     )

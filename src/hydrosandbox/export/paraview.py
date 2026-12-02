@@ -26,7 +26,7 @@ FRAME = "display, z up"
 def paraview(mesh: Mesh, folder: str | Path) -> list[Path]:
     """Write the files of `mesh` into `folder` and return their paths. Make the folder if needed.
 
-    For each part, in the order of the vessel:
+    For each part, in the order of the craft:
 
     - `lattice_<part>.vtp`: the panel quads on the lattice nodes. Cell data: `flap` (-1, or the
       index of the flap in `part.flaps`), `strip` (the span index), `chord_index`, `normal`.

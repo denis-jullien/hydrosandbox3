@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.wrench import BODY
+
+BODY = hs.Axes.BODY
 
 RNG = np.random.default_rng(20261202)
 

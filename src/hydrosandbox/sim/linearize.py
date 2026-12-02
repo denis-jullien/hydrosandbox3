@@ -42,7 +42,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final
 
 import numpy as np
 from numpy.typing import NDArray
@@ -73,7 +73,7 @@ from hydrosandbox.sim.trim import (
 from hydrosandbox.wrench import Wrench
 
 if TYPE_CHECKING:
-    from hydrosandbox.definition.vessel import Vessel
+    from hydrosandbox.definition.craft import Craft
 
 SPREAD_FLAG: Final = 1e-3
 """An entry whose spread is above this fraction of the largest entry of its row is in `health`
@@ -107,8 +107,8 @@ class Jacobian:
     """The derivative of the six rows at a trim (design 19.32).
 
     - `rows`: the six rows (`hs.rows`). `columns`: `flight.surge`, `sway`, `heave`, `roll_rate`,
-      `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each servo command of the vessel in the
-      order of `vessel.controls()`, then the command of each shaft that drives a propeller with
+      `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each servo command of the craft in the
+      order of `craft.controls()`, then the command of each shaft that drives a propeller with
       an `OpenWater` record, in the same order (design 19.36). Another shaft has no column.
     - `matrix` (6, n): the derivative at the step `h`, in N or N m for each unit of the column
       (a velocity or rate column: flow part by central differences, with the junction, pod and
@@ -176,8 +176,8 @@ def _statics_columns(trim: Trim) -> NDArray[np.float64]:
     cp, sp = math.cos(pitch), math.sin(pitch)
     direction = (np.array([0.0, cp, 0.0]), np.array([-cp, 0.0, -sp]))
     loads = (
-        (G_MS2, masses(context.vessel, trim.angles)),
-        (-context.density_kgm3 * G_MS2, volumes(context.vessel, context.mesh, trim.angles)),
+        (G_MS2, masses(context.craft, trim.angles)),
+        (-context.density_kgm3 * G_MS2, volumes(context.craft, context.mesh, trim.angles)),
     )
     out = np.zeros((6, 2))
     for column, down in enumerate(direction):
@@ -193,32 +193,32 @@ def _statics(trim: Trim, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
     """The weight and buoyancy wrench (6,) at the attitude of the trim and the servo `angles`."""
     context = context_of(problem_of(trim))
     pitch = trim[flight.pitch]
-    return weight_wrench(masses(context.vessel, angles), 0.0, pitch) + buoyancy_wrench(
-        volumes(context.vessel, context.mesh, angles), 0.0, pitch, context.density_kgm3
+    return weight_wrench(masses(context.craft, angles), 0.0, pitch) + buoyancy_wrench(
+        volumes(context.craft, context.mesh, angles), 0.0, pitch, context.density_kgm3
     )
 
 
-def _commands(vessel: Vessel[Any]) -> list[Servo]:
-    """The servos of `vessel` in the order of `vessel.controls()`."""
+def _commands(craft: Craft) -> list[Servo]:
+    """The servos of `craft` in the order of `craft.controls()`."""
     servos = {
         part.command: part
-        for part in (vessel.part(name) for name in vessel.part_names())
+        for part in (craft.part(name) for name in craft.part_names())
         if isinstance(part, Servo)
     }
-    return [servos[command] for command in vessel.controls() if command in servos]
+    return [servos[command] for command in craft.controls() if command in servos]
 
 
 def _shafts(problem: TrimProblem) -> list[Shaft]:
     """The shafts that drive a propeller with an `OpenWater` record (`shaft_unknowns`, tied or
-    not), in the order of `vessel.controls()`. Another shaft has no column."""
-    vessel = context_of(problem).vessel
+    not), in the order of `craft.controls()`. Another shaft has no column."""
+    craft = context_of(problem).craft
     driven = set(problem.shaft_unknowns)
     shafts = {
         part.command: part
-        for part in (vessel.part(name) for name in vessel.part_names())
+        for part in (craft.part(name) for name in craft.part_names())
         if isinstance(part, Shaft) and part.command in driven
     }
-    return [shafts[command] for command in vessel.controls() if command in shafts]
+    return [shafts[command] for command in craft.controls() if command in shafts]
 
 
 def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
@@ -230,7 +230,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
     problem = problem_of(trim)
     context = context_of(problem)
     engine = context.engine
-    servos = _commands(context.vessel)
+    servos = _commands(context.craft)
     shafts = _shafts(problem)
     angle_step = math.radians(STEP_DEG)
     steps = velocity_steps(trim.nu, context.span_m)

@@ -9,7 +9,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
-from hydrosandbox.definition.reference import ReferenceParts
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import actuator_step
 from hydrosandbox.sim.trim import terms_of
@@ -18,75 +17,50 @@ MASS_KG = 1.5
 ARM_M = 0.3
 
 
-class MassOnJointParts(NamedTuple):
-    """The parts of the reference boat and the point mass `ballast`."""
-
-    body: hs.RigidBody
-    front_foil: hs.Foil
-    front_strut: hs.Strut
-    elevator: hs.Foil
-    rudder: hs.Strut
-    flap_port: hs.Servo
-    flap_stbd: hs.Servo
-    rake: hs.Servo
-    yaw: hs.Servo
-    motor: hs.Shaft
-    prop: hs.Propeller
-    ballast: hs.PointMass
+def with_parts(
+    craft: hs.Craft, *added: hs.Part, body: hs.Body | None = None, name: str | None = None,
+    **changed: hs.Part,
+) -> hs.Craft:
+    """`craft` made again: each part of `changed` (by part name) in the place of the part with
+    that name, the parts of `added` after the last part, the body `body` and the name `name`
+    (None: the body and the name of `craft`). The frame tree is the frame tree of `craft`."""
+    unknown = sorted(set(changed) - set(craft.part_names()))
+    assert not unknown, f"{craft.name} has no part {', '.join(unknown)}"
+    parts = [changed.get(part.name, part) for part in craft.parts]
+    return hs.Craft(craft.name if name is None else name, [*parts, *added],
+                    body=craft.body if body is None else body, frames=craft.frames)
 
 
-def mass_on_joint() -> tuple[hs.Vessel[MassOnJointParts], hs.Servo]:
+def mass_on_joint() -> tuple[hs.Craft, hs.Servo]:
     """The reference boat with one point mass of 1.5 kg on the frame `aft_rake`, 0.3 m aft of
-    the rake joint. The rigid body has 1.5 kg less. The second value is the rake servo."""
+    the rake joint: the parts of the reference boat, then the point mass `ballast`. The rigid
+    body has 1.5 kg less. The second value is the rake servo."""
     vessel = hs.reference_boat()
-    parts: ReferenceParts = vessel.parts
-    old = parts.body
-    body = hs.RigidBody(
-        old.name,
+    old = vessel.body
+    body = hs.Body(
         mass_kg=old.mass_kg - MASS_KG,
         cg_m=old.cg_m,
         inertia_cg_kgm2=old.inertia_cg_kgm2,
     )
     aft_rake = next(frame for frame in vessel.frames.frames() if frame.name == "aft_rake")
     ballast = hs.PointMass("ballast", MASS_KG, (-0.83 - ARM_M, 0.0, 0.0), frame=aft_rake)
-    boat = hs.Vessel(
-        vessel.name,
-        MassOnJointParts(*parts._replace(body=body), ballast),
-        frames=vessel.frames,
-    )
-    return boat, boat.parts.rake
+    boat = with_parts(vessel, ballast, body=body)
+    return boat, boat.part("rake", hs.Servo)
 
 
-def mass_in_body(rake_rad: float) -> hs.Vessel[MassOnJointParts]:
+def mass_in_body(rake_rad: float) -> hs.Craft:
     """The craft of `mass_on_joint` with the point mass on the body frame, at its place at the
     rake angle `rake_rad`: the mass does not move with the leg."""
     vessel, _ = mass_on_joint()
     at = (-0.83 - ARM_M * math.cos(rake_rad), 0.0, ARM_M * math.sin(rake_rad))
-    parts = vessel.parts._replace(ballast=hs.PointMass("ballast", MASS_KG, at))
-    return hs.Vessel(vessel.name, parts, frames=vessel.frames)
+    return with_parts(vessel, ballast=hs.PointMass("ballast", MASS_KG, at))
 
 
-class PodOnJointParts(NamedTuple):
-    """The parts of the reference boat and the pod `pod`."""
-
-    body: hs.RigidBody
-    front_foil: hs.Foil
-    front_strut: hs.Strut
-    elevator: hs.Foil
-    rudder: hs.Strut
-    flap_port: hs.Servo
-    flap_stbd: hs.Servo
-    rake: hs.Servo
-    yaw: hs.Servo
-    motor: hs.Shaft
-    prop: hs.Propeller
-    pod: hs.Pod
-
-
-def pod_on_joint() -> hs.Vessel[PodOnJointParts]:
+def pod_on_joint() -> hs.Craft:
     """The reference boat with a pod of 0.2 m (diameter 0.03 m) on the frame `aft_yaw`, beside
     the rudder at y 0.12 m and z 0.40 m: the rake and the yaw joints carry it (the joint load of
-    the pod drag, design 19.36). No saved craft has a pod on a joint."""
+    the pod drag, design 19.36). The pod is after the parts of the reference boat. No saved
+    craft has a pod on a joint."""
     vessel = hs.reference_boat()
     aft_yaw = next(frame for frame in vessel.frames.frames() if frame.name == "aft_yaw")
     pod = hs.Pod(
@@ -95,26 +69,25 @@ def pod_on_joint() -> hs.Vessel[PodOnJointParts]:
         stations=((0.0, 0.0), (0.04, 0.015), (0.16, 0.015), (0.2, 0.0)),
         frame=aft_yaw,
     )
-    return hs.Vessel(vessel.name, PodOnJointParts(*vessel.parts, pod), frames=vessel.frames)
+    return with_parts(vessel, pod)
 
 
-def light_boat(factor: float = 10.0) -> hs.Vessel[ReferenceParts]:
+def light_boat(factor: float = 10.0) -> hs.Craft:
     """The reference boat with the mass and the inertia of its rigid body divided by `factor`,
     with the same centre of gravity (the light boat of design 19.34: 7 kg for 10)."""
     vessel = hs.reference_boat()
-    old = vessel.parts.body
+    old = vessel.body
 
     def scaled(row: hs.Vec3) -> hs.Vec3:
         return (row[0] / factor, row[1] / factor, row[2] / factor)
 
     first, second, third = old.inertia_cg_kgm2
-    light = hs.RigidBody(
-        old.name,
+    light = hs.Body(
         mass_kg=old.mass_kg / factor,
         cg_m=old.cg_m,
         inertia_cg_kgm2=(scaled(first), scaled(second), scaled(third)),
     )
-    return hs.Vessel(vessel.name, vessel.parts._replace(body=light), frames=vessel.frames)
+    return with_parts(vessel, body=light)
 
 
 def scheme_d(
@@ -136,7 +109,7 @@ def scheme_d(
     lattice of this scheme; `advance` takes them at `nu_n`). With no record there is no term."""
     s: Any = state
     context = s._context
-    engine, dt, vessel = context.engine, context.dt_s, context.vessel
+    engine, dt, vessel = context.engine, context.dt_s, context.craft
     act = actuator_step(vessel, command, s._angles, s._speeds, dt)
     angles = dict(act.angles)
     wired = {signal: value for signal, value in angles.items() if signal in s._wired}
@@ -224,11 +197,11 @@ def controller_gains(sim: hs.Simulator, trim: hs.Trim, jacobian: hs.Jacobian) ->
     rate and for the roll rate. `G` comes from the Jacobian: the `moment_y` for each radian of
     the rake command, and the `moment_x` for each radian of the difference of the two flap
     commands (port by +x, starboard by -x)."""
-    p = sim.vessel.parts
-    inertia = body.mass_matrix(sim.vessel, trim.angles) + sim.state(trim).mass_added.matrix
-    g_pitch = jacobian.of(hs.rows.moment_y, p.rake.command)
-    g_roll = jacobian.of(hs.rows.moment_x, p.flap_port.command) - jacobian.of(
-        hs.rows.moment_x, p.flap_stbd.command
+    inertia = body.mass_matrix(sim.craft, trim.angles) + sim.state(trim).mass_added.matrix
+    rake, port, stbd = (sim.craft.part(name, hs.Servo) for name in ("rake", "flap_port", "flap_stbd"))
+    g_pitch = jacobian.of(hs.rows.moment_y, rake.command)
+    g_roll = jacobian.of(hs.rows.moment_x, port.command) - jacobian.of(
+        hs.rows.moment_x, stbd.command
     )
     i_pitch, i_roll = float(inertia[4, 4]), float(inertia[3, 3])
     return Gains(
@@ -241,10 +214,10 @@ def model_gains(model: hs.LinearModel, vessel: Any) -> Gains:
     """The same rule from the linear model only: with `b = (M + Ma)^-1 G` of the rate row,
     `kp = w^2 / |b|` and `kd = 2 z w / |b|`. The cross terms of `(M + Ma)^-1` make `b` differ a
     little from `G / I`."""
-    p = vessel.parts
-    b_pitch = model.b_of(hs.flight.pitch_rate, p.rake.angle)
-    b_roll = model.b_of(hs.flight.roll_rate, p.flap_port.angle) - model.b_of(
-        hs.flight.roll_rate, p.flap_stbd.angle
+    rake, port, stbd = (vessel.part(name, hs.Servo) for name in ("rake", "flap_port", "flap_stbd"))
+    b_pitch = model.b_of(hs.flight.pitch_rate, rake.angle)
+    b_roll = model.b_of(hs.flight.roll_rate, port.angle) - model.b_of(
+        hs.flight.roll_rate, stbd.angle
     )
     return Gains(
         _loop(b_pitch, b_pitch, 1.0, PITCH_RAD_S),
@@ -271,8 +244,9 @@ def pitch_and_roll_loops(
     - `flap_port = flap_port_trim + d`, `flap_stbd = flap_stbd_trim - d`, with
       `d = s (kp roll + kd p)`.
     """
-    p = vessel.parts
-    rake0, port0, stbd0 = base[p.rake.command], base[p.flap_port.command], base[p.flap_stbd.command]
+    rake, port, stbd = (vessel.part(name, hs.Servo).command
+                        for name in ("rake", "flap_port", "flap_stbd"))
+    rake0, port0, stbd0 = base[rake], base[port], base[stbd]
     pitch_loop, roll_loop = gains.pitch, gains.roll
     flight = hs.flight
 
@@ -285,9 +259,9 @@ def pitch_and_roll_loops(
             roll_loop.kp * state[flight.roll] + roll_loop.kd * state[flight.roll_rate]
         )
         return (
-            base.with_(p.rake.command, rake0 + pitch)
-            .with_(p.flap_port.command, port0 + roll)
-            .with_(p.flap_stbd.command, stbd0 - roll)
+            base.with_(rake, rake0 + pitch)
+            .with_(port, port0 + roll)
+            .with_(stbd, stbd0 - roll)
         )
 
     return controller

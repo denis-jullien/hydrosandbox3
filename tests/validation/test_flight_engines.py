@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Solved, boat_craft
+from trim_craft import Solved, TrimSetup, boat_craft
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
@@ -34,7 +34,7 @@ class Flown(NamedTuple):
     heave_ma: float
 
 
-def _fly(craft: Craft, solved: Solved) -> Flown:
+def _fly(craft: TrimSetup, solved: Solved) -> Flown:
     sim, trim = craft.sim, solved.trim
     state = sim.state(trim)
     state[F.heave] = state[F.heave] + KICK_MS
@@ -61,7 +61,7 @@ def test_the_two_engines_fly_the_same() -> None:
     ref = _fly(ref_craft, _solve(ref_craft))
     speed = float(np.linalg.norm(gpu.trim.nu[:3]))
     band = BAND_OF_SPEED * speed
-    rake = gpu_craft.vessel.parts.rake
+    rake = gpu_craft.vessel.part("rake", hs.Servo)
     for name, run in (("GPU", gpu), ("reference", ref)):
         print(
             f"{name} trim: pitch {np.degrees(run.trim[F.pitch]):.5f} deg, rake "

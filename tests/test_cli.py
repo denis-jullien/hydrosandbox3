@@ -18,13 +18,11 @@ def test_cli_flow(tmp_path, capsys):
     boat = tmp_path / "boat"
     assert run(capsys, "new-reference", str(boat))[0] == 0
     code, out = run(capsys, "--json", "describe", str(boat))
-    assert code == 0 and json.loads(out)["vessel"]["name"] == "reference"
+    assert code == 0 and json.loads(out)["craft"]["name"] == "reference"
     code, out = run(capsys, "--json", "check", str(boat))
     assert code == 0 and json.loads(out)["passed"] is True
     code, out = run(capsys, "mesh", str(boat), "--out", str(tmp_path / "vtk"))
     assert code == 0 and (tmp_path / "vtk" / "lattice_front_foil.vtp").exists()
-    code, out = run(capsys, "project", "types", str(boat))
-    assert code == 0 and "class ReferenceParts(NamedTuple):" in out
 
 
 def test_cli_reports_a_failed_gate_and_a_bad_document(tmp_path, capsys):
@@ -34,8 +32,8 @@ def test_cli_reports_a_failed_gate_and_a_bad_document(tmp_path, capsys):
     (boat / "solve.json").write_text(json.dumps(plan))
     code, out = run(capsys, "--json", "check", str(boat))
     assert code == 1 and json.loads(out)["passed"] is False
-    vessel = json.loads((boat / "vessel.json").read_text()); vessel["parts"][1]["type"] = "Foyl"
-    (boat / "vessel.json").write_text(json.dumps(vessel))
+    vessel = json.loads((boat / "craft.json").read_text()); vessel["parts"][0]["type"] = "Foyl"
+    (boat / "craft.json").write_text(json.dumps(vessel))
     code, out = run(capsys, "--json", "describe", str(boat))
     assert code == 2 and json.loads(out)["error"]["kind"] == "UnknownKeys"
 
@@ -65,9 +63,9 @@ def test_new_reference_writes_the_reference_plan(tmp_path, capsys):
     code, out, err = run_all(capsys, "--json", "new-reference", str(boat))
     doc = json.loads(out)
     assert code == 0 and err == ""
-    assert doc["files"] == [str(boat / "vessel.json"), str(boat / "solve.json")]
+    assert doc["files"] == [str(boat / "craft.json"), str(boat / "solve.json")]
     project = hs.Project.load(boat)
-    assert doc["vessel"] == project.vessel.id and doc["mesh"] == project.solve.mesh_id
+    assert doc["craft"] == project.craft.id and doc["mesh"] == project.solve.mesh_id
     plan = project.solve
     assert plan.dt_s == 0.005 and plan.reference_speed_ms == 6.0
     assert plan.speed_range_ms == (4.0, 10.0)
@@ -82,7 +80,7 @@ def test_new_reference_refuses_an_existing_project(tmp_path, capsys):
     assert err.startswith("InvalidDefinition: ") and "already" in err and err.count("\n") == 1
     assert (boat / "solve.json").read_text() == before
     code, out, _ = run_all(capsys, "--json", "new-reference", str(boat))
-    assert code == 2 and json.loads(out)["error"]["data"]["present"] == ["vessel.json", "solve.json"]
+    assert code == 2 and json.loads(out)["error"]["data"]["present"] == ["craft.json", "solve.json"]
 
 
 def test_new_reference_in_a_folder_that_cannot_be_made(tmp_path, capsys):
@@ -96,17 +94,17 @@ def test_describe_text_and_json_after_the_command(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
     code, out, err = run_all(capsys, "describe", str(boat))
     assert code == 0 and err == ""
-    assert "parts (11):" in out and "aft_yaw: revolute" in out and "front_foil   4" in out
+    assert "parts (10):" in out and "aft_yaw: revolute" in out and "front_foil   4" in out
     code, out, _ = run_all(capsys, "describe", str(boat), "--json")
     doc = json.loads(out)
-    assert code == 0 and doc["vessel"]["name"] == "reference"
+    assert code == 0 and doc["craft"]["name"] == "reference"
     assert [r["part"] for r in doc["plan"]] == ["front_foil", "front_strut", "elevator", "rudder"]
 
 
 def test_missing_folder(tmp_path, capsys):
     none = str(tmp_path / "none")
     for command in (["describe", none], ["check", none],
-                    ["mesh", none, "--out", str(tmp_path / "out")], ["project", "types", none]):
+                    ["mesh", none, "--out", str(tmp_path / "out")]):
         code, out, err = run_all(capsys, *command)
         assert code == 2 and out == "" and err.startswith("MissingKeys: ") and err.count("\n") == 1
     code, out, err = run_all(capsys, "check", str(tmp_path / "none"), "--json")
@@ -117,21 +115,21 @@ def test_missing_folder(tmp_path, capsys):
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file with mode 000")
 def test_a_file_that_cannot_be_read(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
-    (boat / "vessel.json").chmod(0)
+    (boat / "craft.json").chmod(0)
     try:
         code, out, err = run_all(capsys, "describe", str(boat))
         assert code == 2 and out == "" and err.startswith("PermissionError: ")
         code, out, err = run_all(capsys, "--json", "describe", str(boat))
-        assert code == 2 and json.loads(out)["error"]["data"]["file"] == str(boat / "vessel.json")
+        assert code == 2 and json.loads(out)["error"]["data"]["file"] == str(boat / "craft.json")
     finally:
-        (boat / "vessel.json").chmod(0o644)
+        (boat / "craft.json").chmod(0o644)
 
 
 def test_an_error_without_json_is_one_line_on_stderr(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
-    vessel = json.loads((boat / "vessel.json").read_text())
-    vessel["parts"][1]["type"] = "Foyl"
-    (boat / "vessel.json").write_text(json.dumps(vessel))
+    vessel = json.loads((boat / "craft.json").read_text())
+    vessel["parts"][0]["type"] = "Foyl"
+    (boat / "craft.json").write_text(json.dumps(vessel))
     code, out, err = run_all(capsys, "describe", str(boat))
     assert code == 2 and out == ""
     assert err.startswith("UnknownKeys: ") and "Foyl" in err and err.count("\n") == 1
@@ -167,7 +165,7 @@ def test_mesh_json_lists_the_files_and_made_by(tmp_path, capsys):
     code, out, _ = run_all(capsys, "mesh", str(boat), "--out", str(out_dir), "--json")
     doc = json.loads(out)
     project = hs.Project.load(boat)
-    assert code == 0 and doc["made_by"]["vessel"] == project.vessel.id
+    assert code == 0 and doc["made_by"]["vessel"] == project.craft.id
     assert doc["made_by"]["mesh"] == project.solve.mesh_id
     assert doc["files"][-1] == str(out_dir / "index.json")
     assert all(Path(name).is_file() for name in doc["files"])
@@ -188,14 +186,6 @@ def test_mesh_pictures_adds_the_png_files(tmp_path, capsys, monkeypatch):
     files = [Path(name).name for name in json.loads(out)["files"]]
     assert code == 0 and files[-4:] == ["mesh_iso.png", "mesh_top.png", "mesh_side.png", "mesh_front.png"]
     assert "lattice_front_foil.vtp" in files
-
-
-def test_project_types_json(tmp_path, capsys):
-    boat = _new(tmp_path, capsys)
-    code, out, _ = run_all(capsys, "project", "types", str(boat), "--json")
-    module = json.loads(out)["module"]
-    assert code == 0 and "class ReferenceParts(NamedTuple):" in module
-    assert f"def load(folder: str | Path = {str(boat)!r})" in module
 
 
 def test_usage_errors(tmp_path, capsys):
@@ -221,14 +211,14 @@ def test_entry_point_is_main():
 
 def test_a_file_that_is_not_utf8(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
-    (boat / "vessel.json").write_bytes(b"\xff\xfe")
+    (boat / "craft.json").write_bytes(b"\xff\xfe")
     code, out, err = run_all(capsys, "describe", str(boat))
     assert code == 2 and out == ""
     assert err.startswith("InvalidDefinition: ") and "not UTF-8" in err and err.count("\n") == 1
     code, out, err = run_all(capsys, "--json", "describe", str(boat))
     error = json.loads(out)["error"]
     assert code == 2 and err == "" and error["kind"] == "InvalidDefinition"
-    assert error["data"]["file"] == str(boat / "vessel.json")
+    assert error["data"]["file"] == str(boat / "craft.json")
 
 
 # Added in the fix wave: a record in place of point data, and the site of hs new-reference.
@@ -236,14 +226,14 @@ def test_a_file_that_is_not_utf8(tmp_path, capsys):
 @pytest.mark.parametrize("where", ["surface", "point"])
 def test_a_record_in_place_of_airfoil_points_is_an_error_not_a_traceback(tmp_path, capsys, where):
     boat = _new(tmp_path, capsys)
-    vessel = json.loads((boat / "vessel.json").read_text())
-    airfoil = vessel["parts"][1]["sections"][0]["airfoil"]
+    vessel = json.loads((boat / "craft.json").read_text())
+    airfoil = vessel["parts"][0]["sections"][0]["airfoil"]
     record = {"type": "Frame", "name": "body"}
     if where == "surface":
         airfoil["upper"] = record
     else:
         airfoil["upper"][3] = record
-    (boat / "vessel.json").write_text(json.dumps(vessel))
+    (boat / "craft.json").write_text(json.dumps(vessel))
     code, out, _ = run_all(capsys, "--json", "check", str(boat))
     error = json.loads(out)["error"]
     assert code == 2 and error["kind"] == "InvalidDefinition"
@@ -252,12 +242,12 @@ def test_a_record_in_place_of_airfoil_points_is_an_error_not_a_traceback(tmp_pat
 
 def test_new_reference_writes_a_site_with_a_meaning(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
-    for name in ("vessel.json", "solve.json"):
+    for name in ("craft.json", "solve.json"):
         text = (boat / name).read_text()
         sites = [line for line in text.splitlines() if '"declared_at"' in line]
         assert sites and all(line.strip().rstrip(",") == '"declared_at": "hs new-reference"' for line in sites)
     project = hs.Project.load(boat)
-    assert project.vessel.id == hs.reference_boat().id and project.vessel.parts.body.declared_at == "hs new-reference"
+    assert project.craft.id == hs.reference_boat().id and project.craft.body.declared_at == "hs new-reference"
 
 
 # Added in the fix wave: a fault that is not an HsError is a bug and is not caught.
@@ -280,23 +270,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_a_loaded_vessel_keeps_the_site_of_its_document(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
-    doc = json.loads((boat / "vessel.json").read_text())
+    doc = json.loads((boat / "craft.json").read_text())
     assert doc["declared_at"] == "hs new-reference"
-    assert hs.Project.load(boat).vessel.declared_at == "hs new-reference"
+    assert hs.Project.load(boat).craft.declared_at == "hs new-reference"
     code, out, err = run_all(capsys, "describe", str(boat))
     assert code == 0 and err == ""
     assert "declared at: hs new-reference" in out
     assert str(ROOT) not in out and "test_cli.py" not in out and "/home/" not in out
     del doc["declared_at"]  # a document of before this field: optional on read
-    (boat / "vessel.json").write_text(json.dumps(doc))
-    loaded = hs.Project.load(boat).vessel
+    (boat / "craft.json").write_text(json.dumps(doc))
+    loaded = hs.Project.load(boat).craft
     assert loaded.declared_at == "document" and loaded.id == hs.reference_boat().id
 
 
 @pytest.mark.parametrize("craft", ["minipoc", "kitefoil"])
 def test_describe_json_of_a_saved_craft_holds_no_path_of_this_machine(capsys, craft):
     code, out, _ = run_all(capsys, "--json", "describe", str(ROOT / "vessels" / craft / "project"))
-    assert code == 0 and json.loads(out)["vessel"]["name"] == craft
+    assert code == 0 and json.loads(out)["craft"]["name"] == craft
     assert "/home/" not in out and str(ROOT) not in out and "test_cli.py" not in out
 
 
@@ -320,12 +310,12 @@ def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine
 
 # The commands on a project folder: the help names the folder
 
-@pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"], ["project", "types"]])
+@pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"]])
 def test_the_help_names_a_project_folder(command, capsys):
     assert main([*command, "--help"]) == 0
     out = capsys.readouterr().out
     assert "folder" in out and "folder_or_top" not in out
-    assert "a project folder (it holds vessel.json and solve.json)" in " ".join(out.split())
+    assert "a project folder (it holds craft.json and solve.json)" in " ".join(out.split())
 
 
 # hs studio passes the path to its server as text: it reads no file

@@ -4,7 +4,7 @@ shape, one station at each section). A junction station is an inner station of a
 that a station of another lifting part touches: a hard point of the strip layout, where the
 lattice keeps a ring edge. A junction end is an end station of a lifting part that the mean
 surface of another lifting part touches: the lattice puts no free tip width there. The names of
-the parts must be unique (the result is by part name; a `Vessel` makes sure of this).
+the parts must be unique (the result is by part name; a `Craft` makes sure of this).
 
 - The line of a station is its mean line, `part.shape.mean_surface(eta_k, x)` with `x` at
   `_CHORD_POINTS` values from 0 to 1. The lines are in body axes at zero joint angles, as the

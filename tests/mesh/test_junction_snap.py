@@ -6,11 +6,10 @@
 # each welded junction.
 import math
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 import pytest
-from helpers import AF, BODY_PART, TeeParts, lone_wing, reference, tee
+from helpers import AF, BODY_PART, lone_wing, reference, tee
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.gates import GateReport
@@ -62,7 +61,7 @@ def test_rows_to_the_hard_point_move_with_the_end_and_normals_stay():
     # from the moved nodes.
     vessel, mesh = tee(0.002)
     snapped = mesh.lattices["strut"]
-    built = lattice(vessel.parts.strut, mesh.part_meshes["strut"],
+    built = lattice(vessel.part("strut", hs.Strut), mesh.part_meshes["strut"],
                     junction_ends=(False, True))
     share = np.asarray(built.eta)
     np.testing.assert_allclose(snapped.nodes[..., 2] - built.nodes[..., 2],
@@ -190,13 +189,6 @@ def test_foil_end_of_an_l_on_a_cambered_foil_says_the_strut_is_joined_on_it(stru
     assert mesh.junction_notes == (note,)
 
 
-class _HingedTeeParts(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    strut: hs.Strut
-    rake: hs.Servo
-
-
 def test_parts_on_two_frames_are_snapped_and_get_a_note():
     rake = hs.Servo("rake", time_constant_s=0.05, limits_rad=(-0.2, 0.2))
     frames = hs.FrameTree()
@@ -206,8 +198,8 @@ def test_parts_on_two_frames_are_snapped_and_get_a_note():
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.0, 0.0), 0.1, AF),
                                         hs.Section((0.0, 0.0, 0.448), 0.1, AF)), frame=hinge)
-    vessel = hs.Vessel("hinged_tee", _HingedTeeParts(BODY_PART, foil, strut, rake),
-                       frames=frames)
+    vessel = hs.Craft("hinged_tee", [foil, strut, rake], body=BODY_PART,
+                      frames=frames)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh_unchecked(vessel, plan)
     assert np.abs(_foot(mesh)[:, 2] - 0.45).max() <= 1e-12
@@ -232,7 +224,7 @@ def test_reference_boat_records():
 
 def test_minipoc_front_struts_get_records():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
     assert mesh.report.passed
     found = {(j.part, j.end, j.other) for j in mesh.junctions}
     assert found == {("front_strut_port", 1, "front_foil"), ("front_strut_stbd", 1, "front_foil"),
@@ -255,7 +247,7 @@ def test_free_wing_has_no_record():
     assert mesh.junctions == ()
     assert mesh.junction_notes == ()
     assert mesh.snapped_ends == ()
-    wing = vessel.parts.wing
+    wing = vessel.part("wing", hs.Foil)
     built = lattice(wing, mesh.part_meshes[wing.name])
     for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "flap"):
         np.testing.assert_array_equal(getattr(mesh.of(wing), name), getattr(built, name))
@@ -318,7 +310,7 @@ def _strut_on_foil(points):
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, foil_af)
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=tuple(hs.Section(point, 0.1, AF) for point in points))
-    vessel = hs.Vessel("tee", TeeParts(BODY_PART, foil, strut))
+    vessel = hs.Craft("tee", [foil, strut], body=BODY_PART)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return hs.mesh_unchecked(vessel, plan)
 

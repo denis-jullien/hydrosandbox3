@@ -30,7 +30,7 @@ from hydrosandbox.mesh.solve import (
 )
 
 V = hs.reference_boat()
-P = V.parts
+P = V
 SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 AF = hs.Airfoil.naca4("0012")
 
@@ -159,12 +159,12 @@ def test_with_changes_the_given_fields_and_its_errors_name_the_line_of_its_call(
         SOLVE.with_(declared_at="elsewhere")
 
 
-def test_part_refuses_an_object_that_is_not_a_vessel_or_a_name_that_is_not_a_text():
-    with pytest.raises(InvalidDefinition, match="vessel.*test_solve.py") as caught:
+def test_part_refuses_an_object_that_is_not_a_craft_or_a_name_that_is_not_a_text():
+    with pytest.raises(InvalidDefinition, match="craft.*test_solve.py") as caught:
         SOLVE.part(cast(Any, "reference boat"), "rudder")
-    assert caught.value.data["field"] == "vessel"
+    assert caught.value.data["field"] == "craft"
     with pytest.raises(InvalidDefinition, match="part name.*test_solve.py") as caught:
-        SOLVE.part(V, cast(Any, P.rudder))
+        SOLVE.part(V, cast(Any, P.part("rudder", hs.Strut)))
     assert caught.value.data["field"] == "name"
 
 
@@ -388,7 +388,7 @@ def test_a_document_of_before_keeps_its_strut_values():
         assert loaded.part(V, strut).tip_inset == 0.0 and loaded.part(V, strut).least_strips == 1
     assert loaded.part(V, "front_foil") == SOLVE.part(V, "front_foil")
     mesh = hs.mesh(V, loaded)
-    for strut, strips in ((P.front_strut, 4), (P.rudder, 5)):   # the counts of max_ring_aspect only
+    for strut, strips in ((P.part("front_strut", hs.Strut), 4), (P.part("rudder", hs.Strut), 5)):   # the counts of max_ring_aspect only
         eta = mesh.of(strut).eta
         assert eta[0] == 0.0 and eta[-1] == 1.0 and eta.size == strips + 1, strut.name
         assert np.allclose(np.diff(eta), 1.0 / strips, rtol=0.0, atol=1e-12), strut.name
@@ -399,7 +399,7 @@ def test_mean_chord_is_the_mean_over_the_span_length():
                                   hs.Section((0.0, 0.0, 0.4), 0.20, AF),
                                   hs.Section((0.0, 0.3, 0.4), 0.20, AF)))
     assert np.isclose(foil.shape.mean_chord_m, (0.1 * 0.15 + 0.3 * 0.20) / 0.4)
-    assert np.isclose(P.front_foil.shape.mean_chord_m, 0.12)
+    assert np.isclose(P.part("front_foil", hs.Foil).shape.mean_chord_m, 0.12)
 
 
 def test_the_tip_cosine_field_is_gone():

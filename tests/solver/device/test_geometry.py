@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+import hydrosandbox as hs
 from hydrosandbox.errors import LooksLikeDegrees
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
@@ -171,7 +172,7 @@ def test_the_aft_corners_follow_the_velocity_of_the_node_from_its_joint(gpu):
     # Design 19.34: the rake joint of the boat turns by 0.002 rad in a step (0.4 rad/s). The
     # device aft corners are those of the reference with the node velocity of the joint.
     vessel, _, lay, settings = craft("boat")
-    rake = vessel.parts.rake.angle
+    rake = vessel.part("rake", hs.Servo).angle
     last_angles, angles = {rake: 0.1}, {rake: 0.1 + RAKE_STEP_RAD}
     nu = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
     moved, last = lay.geometry(angles), lay.geometry(last_angles)
@@ -189,7 +190,7 @@ def test_joint_angles_that_do_not_change_keep_the_aft_corners_of_the_body_veloci
     # Same angles (not zero) at two steps: the joint rate is 0 and the bytes are those of the
     # first step of a state (no rate).
     vessel, _, _, _ = craft("boat")
-    angles = {vessel.parts.rake.angle: 0.1, vessel.parts.yaw.angle: 0.05}
+    angles = {vessel.part("rake", hs.Servo).angle: 0.1, vessel.part("yaw", hs.Servo).angle: 0.05}
     nu = np.array([6.0, 0.3, 0.1, 0.0, 0.0, 0.2])
     moving = phase_one(gpu, "boat", nu, angles, angles, 0.1, False)[2]
     first = phase_one(gpu, "boat", nu, angles, angles, 0.1, True)[2]

@@ -2,10 +2,10 @@
 
 import dataclasses
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 import pytest
+from flight_craft import with_parts
 from helpers import BODY_PART, USER_PLAN, user_boat
 from table_fixture import make_table
 
@@ -96,11 +96,6 @@ def test_the_tables_of_a_strip_with_no_flap_come_from_the_hinged_table():
     assert set(tables.strip_table[rows].ravel()) == set(hinged)
 
 
-class _Parts(NamedTuple):
-    body: hs.RigidBody
-    wing: hs.Foil
-
-
 def test_a_strip_between_two_shapes_mixes():
     sections = (
         hs.Section((0.0, -0.4, 0.0), 0.1, NACA0012),
@@ -108,7 +103,7 @@ def test_a_strip_between_two_shapes_mixes():
         hs.Section((0.0, 0.5, 0.0), 0.1, NACA0012),
     )
     wing = hs.Foil("wing", sections=sections)
-    vessel = hs.Vessel("two", _Parts(BODY_PART, wing))
+    vessel = hs.Craft("two", [wing], body=BODY_PART)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
     lay = layout(vessel, mesh)
@@ -201,13 +196,10 @@ def _elevator_on_4412():
     """The reference boat with the elevator on NACA 4412, the section of the flapped front foil
     (the probe of the final review of the plan `2026-11-27-force-balance`)."""
     base = hs.reference_boat()
-    elevator = base.parts.elevator
+    elevator = base.part("elevator", hs.Foil)
     sections = tuple(dataclasses.replace(s, airfoil=NACA4412) for s in elevator.sections)
-    vessel = hs.Vessel(
-        "shared_section",
-        base.parts._replace(elevator=dataclasses.replace(elevator, sections=sections)),
-        frames=base.frames,
-    )
+    vessel = with_parts(base, name="shared_section",
+                        elevator=dataclasses.replace(elevator, sections=sections))
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return vessel, hs.mesh(vessel, plan)
 
@@ -231,7 +223,7 @@ def test_a_part_with_no_flap_reads_the_hinged_table_of_its_section():
         branch_of(_tables(viscous)[hinged], "tripped"), cl, np.log10(6.0 * chord / 1.189e-6),
         np.zeros_like(cl),
     )
-    got = result.loads.of(vessel.parts.elevator).strip_drag_n
+    got = result.loads.of(vessel.part("elevator", hs.Foil)).strip_drag_n
     print(f"\nelevator section drag {got[:, 0].sum():.6f} N, cl {cl.min():.4f} to {cl.max():.4f}")
     np.testing.assert_allclose(got[:, 0], -0.5 * 1025.0 * 6.0**2 * chord * width * cd,
                                rtol=1e-12)

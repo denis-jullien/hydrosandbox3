@@ -1,5 +1,4 @@
 # tests/helpers.py  (shared by later tests; `tests` is on the pytest path)
-from typing import NamedTuple
 
 import numpy as np
 
@@ -12,18 +11,13 @@ from hydrosandbox.solver.reference.wake import StepWake
 
 AF = hs.Airfoil.naca4("0012")
 SEC = (hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF))
-BODY_PART = hs.RigidBody("body", mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
-                         inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+BODY_PART = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                    inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
 SERVO = hs.Servo("flap", time_constant_s=0.05, limits_rad=(-0.35, 0.35))
-
-class Small(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    flap: hs.Servo
 
 def small(foil=None, servo=SERVO, frames=None):
     foil = foil or hs.Foil("foil", sections=SEC, flaps=(hs.Flap(servo.angle, hinge_x_over_c=0.75),))
-    return hs.Vessel("small", Small(BODY_PART, foil, servo), frames=frames)
+    return hs.Craft("small", [foil, servo], body=BODY_PART, frames=frames)
 
 
 def read_vtp(path):
@@ -74,24 +68,11 @@ def read_vtp(path):
 USER_PLAN = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
 
 
-class UserParts(NamedTuple):
-    body: hs.RigidBody
-    main_foil: hs.Foil
-    mast: hs.Strut
-    elevator: hs.Foil
-    rudder: hs.Strut
-    nacelle: hs.Pod
-    battery: hs.PointMass
-    flap_port: hs.Servo
-    flap_stbd: hs.Servo
-    pitch: hs.Servo
-
-
 def user_boat():
     naca4412 = hs.Airfoil.naca4("4412")
     naca0012 = hs.Airfoil.naca4("0012")
-    body = hs.RigidBody("body", mass_kg=85.0, cg_m=(-0.2, 0.0, -0.1),
-                        inertia_cg_kgm2=((12.0, 0.0, 0.5), (0.0, 30.0, 0.0), (0.5, 0.0, 32.0)))
+    body = hs.Body(mass_kg=85.0, cg_m=(-0.2, 0.0, -0.1),
+                   inertia_cg_kgm2=((12.0, 0.0, 0.5), (0.0, 30.0, 0.0), (0.5, 0.0, 32.0)))
     flap_port = hs.Servo("flap_port", time_constant_s=0.04, limits_rad=(-0.3, 0.3))
     flap_stbd = hs.Servo("flap_stbd", time_constant_s=0.04, limits_rad=(-0.3, 0.3))
     pitch = hs.Servo("pitch", time_constant_s=0.06, limits_rad=(-0.2, 0.2))
@@ -127,17 +108,11 @@ def user_boat():
     nacelle = hs.Pod("nacelle", nose_m=(0.12, 0.0, 0.62),
                      stations=((0.0, 0.0), (0.04, 0.025), (0.25, 0.025), (0.32, 0.0)), frame=fuselage)
     battery = hs.PointMass("battery", mass_kg=4.0, position_m=(0.0, 0.0, 0.62), frame=fuselage)
-    parts = UserParts(body, main_foil, mast, elevator, rudder, nacelle, battery,
-                      flap_port, flap_stbd, pitch)
-    return hs.Vessel("user", parts, frames=frames)
+    parts = [main_foil, mast, elevator, rudder, nacelle, battery, flap_port, flap_stbd, pitch]
+    return hs.Craft("user", parts, body=body, frames=frames)
 
 
 # Stage 2a: a flat rectangular foil for the solver tests, made through the public path.
-
-
-class PlateParts(NamedTuple):
-    body: hs.RigidBody
-    plate: hs.Foil
 
 
 def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0.0):
@@ -155,7 +130,7 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
     le_x_m = 0.25 * chord_m + offset_x_m
     foil = hs.Foil("plate", sections=(hs.Section((le_x_m, -half_m, 0.0), chord_m, AF),
                                       hs.Section((le_x_m, half_m, 0.0), chord_m, AF)))
-    vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
+    vessel = hs.Craft("plate", [foil], body=BODY_PART)
     aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
     part_mesh = hs.PartMesh(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
     solve = hs.Solve(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
@@ -239,12 +214,6 @@ def reference():
     return vessel, hs.mesh(vessel, solve)
 
 
-class TeeParts(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    strut: hs.Strut
-
-
 def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_section=True,
         foil_airfoil="0012", strut_end_z_m=None, strut_y_m=0.0, foil_strips=None,
         strut_strips=None, chordwise=4):
@@ -265,7 +234,7 @@ def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_sec
     strut = hs.Strut("strut", sections=(
         hs.Section((strut_x_m, strut_y_m, 0.0), strut_chord_m, AF),
         hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, AF)))
-    vessel = hs.Vessel("tee", TeeParts(BODY_PART, foil, strut))
+    vessel = hs.Craft("tee", [foil, strut], body=BODY_PART)
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     for part, strips in ((foil, foil_strips), (strut, strut_strips)):
         solve = solve.with_part(part.name, chordwise=chordwise)
@@ -289,18 +258,6 @@ def small_reference_boat():
 # Design 19.19, measure 1: a wing between two tip plates.
 
 
-class WingParts(NamedTuple):
-    body: hs.RigidBody
-    wing: hs.Foil
-
-
-class TipPlateParts(NamedTuple):
-    body: hs.RigidBody
-    wing: hs.Foil
-    plate_port: hs.Strut
-    plate_stbd: hs.Strut
-
-
 def _wing_foil():
     """The wing of design 19.19, measure 1: span 0.6 m at z = 0.45 m, chord 0.1 m, leading
     edges at x = 0, NACA 0012, sections at y = -0.3 and 0.3 m."""
@@ -322,7 +279,7 @@ def lone_wing(wing_strips):
     """The wing of `tip_plates` with no plates: `(vessel, mesh)`, `least_strips` `wing_strips`
     and `chordwise` 4."""
     wing = _wing_foil()
-    vessel = hs.Vessel("wing", WingParts(BODY_PART, wing))
+    vessel = hs.Craft("wing", [wing], body=BODY_PART)
     return vessel, _unchecked(vessel, {wing: wing_strips})
 
 
@@ -337,6 +294,6 @@ def tip_plates(wing_strips, plate_strips, plate_chords_m=(0.1, 0.1)):
                                                  for z_m in (0.35, 0.45, 0.55)))
                    for name, y_m, chord_m in (("plate_port", -0.3, plate_chords_m[0]),
                                               ("plate_stbd", 0.3, plate_chords_m[1])))
-    vessel = hs.Vessel("tip_plates", TipPlateParts(BODY_PART, wing, *plates))
+    vessel = hs.Craft("tip_plates", [wing, *plates], body=BODY_PART)
     return vessel, _unchecked(vessel, {wing: wing_strips, plates[0]: plate_strips,
                                        plates[1]: plate_strips})

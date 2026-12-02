@@ -60,14 +60,14 @@ def selig(airfoil: hs.Airfoil) -> np.ndarray:
     return np.vstack([upper[::-1], lower[1:]])
 
 
-def servo_limits(vessel: hs.Vessel, flap: hs.Flap) -> tuple[float, float]:
+def servo_limits(vessel: hs.Craft, flap: hs.Flap) -> tuple[float, float]:
     for part in vessel.parts:
         if isinstance(part, hs.Servo) and part.angle == flap.angle:
             return part.limits_rad
     raise SystemExit(f"no servo for the flap signal {flap.angle}")
 
 
-def sections_needed(vessel: hs.Vessel) -> dict[str, dict]:
+def sections_needed(vessel: hs.Craft) -> dict[str, dict]:
     """For each `section_id`: the airfoil, the chords, and the flap (hinge, limits) if any."""
     found: dict[str, dict] = {}
     for part in vessel.lifting_parts():

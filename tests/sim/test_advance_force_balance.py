@@ -17,9 +17,9 @@ import numpy as np
 import pytest
 from flight_craft import pod_on_joint
 from trim_craft import (
-    Craft,
     Linear,
     Solved,
+    TrimSetup,
     boat_craft,
     boat_solve,
     minipoc_craft,
@@ -61,7 +61,7 @@ def _nu(values: Any) -> np.ndarray:
     return np.array([values[q] for q in VELOCITIES])
 
 
-def _density(craft: Craft) -> float:
+def _density(craft: TrimSetup) -> float:
     return craft.sim.solve.density_kgm3
 
 
@@ -71,20 +71,20 @@ def _step_lines(out: hs.Outputs, trim: hs.Trim) -> list[str]:
     return [line for line in out.health if line not in trim.health]
 
 
-def _thrust_at_trim(craft: Craft, trim: hs.Trim) -> PropellerLoad:
+def _thrust_at_trim(craft: TrimSetup, trim: hs.Trim) -> PropellerLoad:
     (load,), _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, trim.nu,
                                  dict(trim.angles), trim.speeds, _density(craft))
     return load
 
 
 @pytest.fixture(scope="module")
-def viscous_minipoc() -> Craft:
+def viscous_minipoc() -> TrimSetup:
     """The MiniPOC with its tripped tables (the pods have a drag)."""
     return minipoc_craft(transition="tripped")
 
 
 @pytest.fixture(scope="module")
-def viscous_minipoc_solved(viscous_minipoc: Craft) -> Solved:
+def viscous_minipoc_solved(viscous_minipoc: TrimSetup) -> Solved:
     return _solve(viscous_minipoc)
 
 
@@ -92,10 +92,10 @@ def viscous_minipoc_solved(viscous_minipoc: Craft) -> Solved:
 
 
 def test_a_state_starts_at_the_shaft_speed_of_the_trim(
-    propelled: Craft, propelled_solved: Solved
+    propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     trim = propelled_solved.trim
-    motor = propelled.vessel.parts.motor
+    motor = propelled.vessel.part("motor", hs.Shaft)
     state = propelled.sim.state(trim)
     print(f"\nshaft speed of the trim {trim[motor.command]:.4f} rev/s")
     assert trim[motor.command] > 1.0
@@ -103,29 +103,29 @@ def test_a_state_starts_at_the_shaft_speed_of_the_trim(
 
 
 def test_the_first_step_has_the_thrust_of_the_trim(
-    propelled: Craft, propelled_solved: Solved
+    propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     """At the first step the shaft is at its command and the body at the trim: the thrust is that
     of the trim point (a start at 0 rev/s would give no thrust)."""
     trim = propelled_solved.trim
-    sim, p = propelled.sim, propelled.vessel.parts
+    sim, p = propelled.sim, propelled.vessel
     state = sim.state(trim)
     out = sim.advance(state, sim.command(trim))
-    load = out.loads.of(p.prop)
+    load = out.loads.of(p.part("prop", hs.Propeller))
     expected = _thrust_at_trim(propelled, trim)
     print(f"\nfirst step: thrust {load.thrust_n:.6f} N, trim {expected.thrust_n:.6f} N, J "
           f"{load.advance_ratio:.5f}, torque {load.torque_nm:.5f} N m, power {load.power_w:.3f} W")
-    assert isinstance(load, PropellerLoad) and load.propeller == p.prop.name
-    assert out[p.motor.speed] == trim.speeds[p.motor.speed]
+    assert isinstance(load, PropellerLoad) and load.propeller == p.part("prop", hs.Propeller).name
+    assert out[p.part("motor", hs.Shaft).speed] == trim.speeds[p.part("motor", hs.Shaft).speed]
     assert load.thrust_n == pytest.approx(expected.thrust_n, rel=1e-6)
     assert load.thrust_n > 0.0 and load.wrench_body[0] > 0.0
     for name in ("torque_nm", "power_w", "advance_ratio"):
         assert getattr(load, name) == pytest.approx(getattr(expected, name), rel=1e-6)
     with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
-        out.loads.of(dataclasses.replace(p.prop, diameter_m=0.2))
+        out.loads.of(dataclasses.replace(p.part("prop", hs.Propeller), diameter_m=0.2))
 
 
-def test_each_result_names_its_setting(propelled: Craft, propelled_solved: Solved) -> None:
+def test_each_result_names_its_setting(propelled: TrimSetup, propelled_solved: Solved) -> None:
     """Ruling F12 (design 19.36, "The config": "A result names its setting"): one build line with
     the setting, the viscosity and the count of tables is in a captive result, a trim and a
     step."""
@@ -139,7 +139,7 @@ def test_each_result_names_its_setting(propelled: Craft, propelled_solved: Solve
     out = sim.advance(sim.state(trim), sim.command(trim))
     for health in (captive.health, trim.health, out.health):
         assert health.count(line) == 1
-    free = hs.build(sim.vessel, sim.mesh, boat_solve("free", engine="reference"))
+    free = hs.build(sim.craft, sim.mesh, boat_solve("free", engine="reference"))
     text = f"viscous: the free setting, viscosity 1.189e-06 m2/s, {len(tables)} tables"
     assert sum(h.startswith(text) for h in free.captive({F.surge: 6.0}).health) == 1
 
@@ -148,7 +148,7 @@ def test_each_result_names_its_setting(propelled: Craft, propelled_solved: Solve
 
 
 def test_a_release_holds_the_trim_with_the_real_thrust(
-    propelled: Craft, propelled_solved: Solved
+    propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     trim = propelled_solved.trim
     sim = propelled.sim
@@ -165,7 +165,7 @@ def test_a_release_holds_the_trim_with_the_real_thrust(
 
 
 def test_a_release_of_the_minipoc_holds_its_trim(
-    viscous_minipoc: Craft, viscous_minipoc_solved: Solved
+    viscous_minipoc: TrimSetup, viscous_minipoc_solved: Solved
 ) -> None:
     """The MiniPOC with its tripped tables and the open-water record of its two propellers
     (Task 11 of the plan `2026-11-27-force-balance`): a release of 2 s from the trim at 6 m/s
@@ -188,22 +188,22 @@ def test_a_release_of_the_minipoc_holds_its_trim(
 
 
 def test_more_shaft_speed_makes_the_craft_faster(
-    propelled: Craft, propelled_solved: Solved
+    propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     """The shaft command 5 % above the trim, the pitch and the lateral motion held: after 4 s the
     craft is faster than the trim and slower than the trim with that shaft pinned (the speed
     mode has a time constant of about 2 s: `a(surge, surge)` -0.495 1/s)."""
     trim = propelled_solved.trim
-    sim, p = propelled.sim, propelled.vessel.parts
-    shaft = SHAFT_FACTOR * trim[p.motor.command]
+    sim, p = propelled.sim, propelled.vessel
+    shaft = SHAFT_FACTOR * trim[p.part("motor", hs.Shaft).command]
     state = sim.state(trim, held=(F.pitch_rate, *LATERAL))
-    command = sim.command(trim).with_(p.motor.command, shaft)
+    command = sim.command(trim).with_(p.part("motor", hs.Shaft).command, shaft)
     out = sim.advance(state, command)
     for _ in range(799):
         out = sim.advance(state, command)
         assert out.stepped, out.health
-    pins = {p.flap_port.command: 0.0, p.flap_stbd.command: 0.0, p.yaw.command: 0.0,
-            p.motor.command: shaft}
+    pins = {p.part("flap_port", hs.Servo).command: 0.0, p.part("flap_stbd", hs.Servo).command: 0.0, p.part("yaw", hs.Servo).command: 0.0,
+            p.part("motor", hs.Shaft).command: shaft}
     faster = sim.trim_problem(motion=hs.STRAIGHT).solve(pins, {F.surge: trim[F.surge]})
     print(f"\nshaft {shaft:.4f} rev/s: surge after 4 s {out[F.surge]:.5f} m/s (speed "
           f"{out[F.speed]:.5f}), trim surge {trim[F.surge]:.5f} m/s; the trim with the shaft "
@@ -227,7 +227,7 @@ def _expm(matrix: np.ndarray) -> np.ndarray:
 
 
 def test_a_kick_of_the_surge_against_the_linear_model(
-    propelled: Craft, propelled_linear: Linear, propelled_model: hs.LinearModel
+    propelled: TrimSetup, propelled_linear: Linear, propelled_model: hs.LinearModel
 ) -> None:
     """A kick of 0.05 m/s in surge, nothing held, the commands of the trim: the surge of the march
     against `x(t) = exp(a t) x0` of the linear model."""
@@ -274,7 +274,7 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
     step (the body update of scheme C by hand, as the tests of 19.34 do). The junction drag and
     the thrust are those of the velocities of the state before the step (the terms are explicit,
     design 19.36)."""
-    craft: Craft = request.getfixturevalue(name)
+    craft: TrimSetup = request.getfixturevalue(name)
     trim = request.getfixturevalue(f"{name}_solved").trim
     sim, vessel = craft.sim, craft.vessel
     record = sim.solve
@@ -368,18 +368,18 @@ def _rake_moment(wrench: np.ndarray) -> float:
 
 
 def test_the_joint_load_has_the_viscous_part(
-    propelled: Craft, propelled_solved: Solved
+    propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     """The rake joint of the boat: the flow part is the moment of the lattice and of the viscous
     wrench of the elevator and of the rudder about the axis."""
     trim = propelled_solved.trim
-    sim, p = propelled.sim, propelled.vessel.parts
+    sim, p = propelled.sim, propelled.vessel
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, sim.command(trim))
-    load = out.joint_load_of(p.rake)
-    lattice = sum(_rake_moment(out.loads.of(part).wrench_body) for part in (p.elevator, p.rudder))
+    load = out.joint_load_of(p.part("rake", hs.Servo))
+    lattice = sum(_rake_moment(out.loads.of(part).wrench_body) for part in (p.part("elevator", hs.Foil), p.part("rudder", hs.Strut)))
     viscous = sum(_rake_moment(out.loads.of(part).viscous_wrench_body)
-                  for part in (p.elevator, p.rudder))
+                  for part in (p.part("elevator", hs.Foil), p.part("rudder", hs.Strut)))
     print(f"\nrake joint: flow {load.flow_nm:.6f} N m; lattice {lattice:.6f} N m, viscous "
           f"{viscous:.6f} N m")
     assert load.flow_nm == pytest.approx(lattice + viscous, rel=1e-12)
@@ -393,15 +393,15 @@ def test_the_joint_load_has_the_pods_of_the_joint() -> None:
     vessel = pod_on_joint()
     craft = boat_craft(vessel=vessel, settings=boat_solve("tripped"))
     trim = _solve(craft).trim
-    sim, p = craft.sim, vessel.parts
+    sim, p = craft.sim, vessel
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
     lifting = sum(
         _rake_moment(out.loads.of(part).wrench_body + out.loads.of(part).viscous_wrench_body)
-        for part in (p.elevator, p.rudder)
+        for part in (p.part("elevator", hs.Foil), p.part("rudder", hs.Strut))
     )
-    pod = out.loads.of(p.pod).wrench_body
-    load = out.joint_load_of(p.rake)
+    pod = out.loads.of(p.part("pod", hs.Pod)).wrench_body
+    load = out.joint_load_of(p.part("rake", hs.Servo))
     print(f"\nrake joint with a pod: flow {load.flow_nm:.6f} N m, lifting parts {lifting:.6f}, "
           f"pod {_rake_moment(pod):.6f} N m (pod drag {pod[0]:.4f} N)")
     assert pod[0] < 0.0 and abs(_rake_moment(pod)) > 1e-2
@@ -443,7 +443,7 @@ def _measured(sim: hs.Simulator, state: hs.State, mode: str) -> tuple[np.ndarray
 
 
 def test_the_inertia_matrices_do_not_change_with_the_record(
-    propelled: Craft, propelled_solved: Solved
+    propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     """`K` and `Ma` of the state with the record against those of the same state with an engine
     that gives no section drag (the step of an engine with no viscous record): equal to 1e-9.
@@ -468,7 +468,7 @@ class _Flown(NamedTuple):
     march: np.ndarray
 
 
-def _fly(craft: Craft) -> _Flown:
+def _fly(craft: TrimSetup) -> _Flown:
     trim = _solve(craft).trim
     sim = craft.sim
     state = sim.state(trim)
@@ -489,7 +489,7 @@ def test_the_two_engines_fly_the_same_with_the_terms() -> None:
     in heave, then 100 steps with the command of the own trim."""
     gpu = _fly(propelled_boat_craft())
     ref = _fly(propelled_boat_craft(engine="reference"))
-    motor = hs.reference_boat().parts.motor
+    motor = hs.reference_boat().part("motor", hs.Shaft)
     diff = np.abs(ref.march - gpu.march)
     print(f"\nshaft of the trims: GPU {gpu.trim[motor.command]:.5f}, reference "
           f"{ref.trim[motor.command]:.5f} rev/s; largest difference of each body velocity "
@@ -502,7 +502,7 @@ def test_the_two_engines_fly_the_same_with_the_terms() -> None:
 
 
 def test_a_stalled_strip_gives_a_line_and_the_flight_goes_on(
-    propelled: Craft, propelled_solved: Solved
+    propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     """All six held at a heave of 3 m/s: the strips of the front foil leave the branch of their
     table. Each such step has the stall line with its step number, and the flight goes on."""

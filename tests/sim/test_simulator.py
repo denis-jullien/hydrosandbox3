@@ -4,10 +4,10 @@ import json
 import math
 from functools import cache
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 import pytest
+from flight_craft import with_parts
 from helpers import tee
 
 import hydrosandbox as hs
@@ -44,7 +44,7 @@ def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
     assert out.time_s is None and out.total_wrench_body.shape == (6,)
     onset = -np.array([6.0, 0.0, 0.2]) / np.hypot(6.0, 0.2)
     assert out.total_wrench_body[:3] @ onset > 0.0 and out.total_wrench_body[2] < 0.0
-    front = out.loads.of(vessel.parts.front_foil)
+    front = out.loads.of(vessel.part("front_foil", hs.Foil))
     assert front.wrench_body[2] < 0.0
     assert out.made_by["engine"] == "reference-numpy" and out.made_by["vessel"] == vessel.id
     assert out.health == ()
@@ -55,7 +55,7 @@ def test_prescribed_gives_a_time_series_with_one_row_a_step():
     out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=0.1))
     assert out.time_s is not None and out.time_s.shape == (21,)
     assert out.total_wrench_body.shape == (21, 6)
-    assert out.loads.of(vessel.parts.elevator).wrench_body.shape == (21, 6)
+    assert out.loads.of(vessel.part("elevator", hs.Foil)).wrench_body.shape == (21, 6)
     assert out.step_time_s > 0.0
 
 
@@ -66,7 +66,7 @@ def test_wrong_keys_are_all_named_in_one_error():
         sim.captive(hs.Captive({hs.flight.surge: 6.0}, {other.angle: 0.1}))
     assert "other.angle" in str(error.value)
     with pytest.raises(hs.InvalidDefinition, match="limits_rad"):
-        sim.captive(hs.Captive({hs.flight.surge: 6.0}, {vessel.parts.flap_port.angle: 1.0}))
+        sim.captive(hs.Captive({hs.flight.surge: 6.0}, {vessel.part("flap_port", hs.Servo).angle: 1.0}))
 
 
 def test_a_solve_with_other_mesh_settings_than_the_mesh_is_refused():
@@ -122,28 +122,26 @@ def test_simulator_identity_changes_with_the_configuration():
 
 def test_all_unknown_angles_and_all_angles_outside_the_limits_are_in_one_error():
     sim, vessel = _reference_sim()
-    p = vessel.parts
     other = hs.Servo("other", time_constant_s=0.05, limits_rad=(-0.2, 0.2))
     with pytest.raises(hs.UnknownKeys) as unknown:
-        sim.captive(hs.Captive({hs.flight.surge: 6.0}, {other.angle: 0.1, p.motor.speed: 1.0}))
+        sim.captive(hs.Captive({hs.flight.surge: 6.0}, {other.angle: 0.1, vessel.part("motor", hs.Shaft).speed: 1.0}))
     assert unknown.value.data["keys"] == ["motor.speed", "other.angle"]  # in the order of the text
     assert "test_simulator.py" in str(unknown.value)  # the declaration site of the case
     with pytest.raises(hs.InvalidDefinition, match="limits_rad") as limits:
         sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0},
-                                     {p.rake.angle: hs.Step(0.0, 0.3, at_s=0.05), p.flap_stbd.angle: -0.4},
+                                     {vessel.part("rake", hs.Servo).angle: hs.Step(0.0, 0.3, at_s=0.05), vessel.part("flap_stbd", hs.Servo).angle: -0.4},
                                      duration_s=0.1))
     assert limits.value.data["keys"] == ["flap_stbd.angle", "rake.angle"]
 
 
 def test_the_joint_and_flap_angles_of_a_captive_case_change_the_loads():
     sim, vessel = _reference_sim()
-    p = vessel.parts
     base = sim.captive({hs.flight.surge: 6.0})
-    flap = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {p.flap_port.angle: 0.1}))
-    rake = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {p.rake.angle: 0.05}))
+    flap = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {vessel.part("flap_port", hs.Servo).angle: 0.1}))
+    rake = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {vessel.part("rake", hs.Servo).angle: 0.05}))
     # A positive flap angle moves the trailing edge down: more lift (more negative Fz) on the foil.
-    assert flap.loads.of(p.front_foil).wrench_body[2] < base.loads.of(p.front_foil).wrench_body[2]
-    assert rake.loads.of(p.elevator).wrench_body[2] != pytest.approx(base.loads.of(p.elevator).wrench_body[2])
+    assert flap.loads.of(vessel.part("front_foil", hs.Foil)).wrench_body[2] < base.loads.of(vessel.part("front_foil", hs.Foil)).wrench_body[2]
+    assert rake.loads.of(vessel.part("elevator", hs.Foil)).wrench_body[2] != pytest.approx(base.loads.of(vessel.part("elevator", hs.Foil)).wrench_body[2])
 
 
 def test_a_captive_case_with_a_rotation_rate_reports_the_straight_wake():
@@ -157,10 +155,10 @@ def test_part_loads_add_up_to_the_total_and_strips_to_the_part():
     out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=0.02))
     parts = [out.loads.of(part) for part in vessel.lifting_parts()]
     np.testing.assert_allclose(sum(p.wrench_body for p in parts), out.total_wrench_body, atol=1e-9)
-    front = out.loads.of(vessel.parts.front_foil)
+    front = out.loads.of(vessel.part("front_foil", hs.Foil))
     np.testing.assert_allclose(front.strip_force_n.sum(axis=1), front.wrench_body[:, :3], atol=1e-9)
     with pytest.raises(hs.UnknownKeys, match="front_foil"):
-        out.loads.of(hs.Foil("front_fol", sections=vessel.parts.front_foil.sections))
+        out.loads.of(hs.Foil("front_fol", sections=vessel.part("front_foil", hs.Foil).sections))
 
 
 def test_fields_of_a_settled_result_are_the_steady_rings_and_the_straight_wake():
@@ -225,7 +223,7 @@ def test_a_march_fault_gives_the_steps_before_it_and_the_fault_line(monkeypatch)
 
 def test_build_refuses_a_mesh_of_another_vessel_and_accepts_an_unchecked_mesh():
     vessel, mesh = _reference_mesh()
-    other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
+    other = with_parts(vessel, name="other")
     with pytest.raises(hs.InvalidDefinition, match="vessel"):
         hs.build(other, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     unchecked = hs.mesh_unchecked(vessel, mesh.solve)
@@ -256,48 +254,52 @@ def _boat_with_a_rate_joint():
     rad (a handle compares by part and name; the unit passes the wiring check). The aft parts
     are made again on the new frames."""
     vessel = hs.reference_boat()
-    p = vessel.parts
     frames = hs.FrameTree()
     rake = frames.revolute("aft_rake", at_m=(-0.83, 0.0, 0.0), axis=(0.0, 1.0, 0.0),
                            angle=hs.Signal("rake", "rate", "rad"))
     yaw = frames.revolute("aft_yaw", parent=rake, at_m=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 1.0),
-                          angle=p.yaw.angle)
-    parts = p._replace(elevator=hs.Foil("elevator", sections=p.elevator.sections, frame=yaw),
-                       rudder=hs.Strut("rudder", sections=p.rudder.sections, frame=yaw))
-    boat = hs.Vessel("rate_joint", parts, frames=frames)
+                          angle=vessel.part("yaw", hs.Servo).angle)
+    parts = [
+        hs.Foil("elevator", sections=vessel.part("elevator", hs.Foil).sections, frame=yaw)
+        if part.name == "elevator" else
+        hs.Strut("rudder", sections=vessel.part("rudder", hs.Strut).sections, frame=yaw)
+        if part.name == "rudder" else part
+        for part in vessel.parts
+    ]
+    boat = hs.Craft("rate_joint", parts, body=vessel.body, frames=frames)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return hs.build(boat, hs.mesh(boat, plan), dataclasses.replace(plan, engine="reference")), boat
 
 
 def test_only_a_servo_angle_has_the_limits_of_its_servo_and_each_angle_is_in_radians():
     sim, boat = _boat_with_a_rate_joint()
-    rate = boat.parts.rake.rate
+    rate = boat.part("rake", hs.Servo).rate
     assert rate in sim.layout.joint_signals
     # 0.3 is outside the limits of the rake servo (0.26): the rate signal has no limits.
     sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rate: hs.Step(0.0, 0.3, at_s=0.005)}, duration_s=0.01))
     with pytest.raises(hs.LooksLikeDegrees) as error:
         sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rate: hs.Hold(10.0)}, duration_s=0.01))
     assert error.value.data["keys"] == ["rake.rate"] and "test_simulator.py" in str(error.value)
-    flap = boat.parts.flap_port.angle  # a servo angle: a law in degrees is refused too
+    flap = boat.part("flap_port", hs.Servo).angle  # a servo angle: a law in degrees is refused too
     with pytest.raises(hs.LooksLikeDegrees):
         sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {flap: hs.Sine(0.0, 5.0, frequency_hz=1.0)},
                                      duration_s=0.3))
 
 
 def test_a_captive_angle_in_degrees_is_refused():
-    p = hs.reference_boat().parts
+    p = hs.reference_boat()
     with pytest.raises(hs.LooksLikeDegrees):
-        hs.Captive({hs.flight.surge: 6.0}, {p.flap_port.angle: 5.0})
+        hs.Captive({hs.flight.surge: 6.0}, {p.part("flap_port", hs.Servo).angle: 5.0})
 
 
 def test_build_names_the_site_of_its_call_and_refuses_wrong_types():
     vessel, mesh = _reference_mesh()
     config = dataclasses.replace(mesh.solve, engine="reference")
-    other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
+    other = with_parts(vessel, name="other")
     with pytest.raises(hs.InvalidDefinition) as error:
         hs.build(other, mesh, config)  # the build call of this test
     assert error.value.data["site"] == f"{__file__}:{_line_of('# the build call of this test')}"
-    with pytest.raises(hs.InvalidDefinition, match="vessel"):
+    with pytest.raises(hs.InvalidDefinition, match="craft"):
         hs.build(mesh, mesh, config)  # pyright: ignore[reportArgumentType]
     with pytest.raises(hs.InvalidDefinition, match="mesh"):
         hs.build(vessel, vessel, config)  # pyright: ignore[reportArgumentType]
@@ -361,16 +363,16 @@ def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
     assert f"{__file__}:{_line_of('# the text key of this test')}" in message
     assert text.value.data["nearest"] == ["front_foil"]
     with pytest.raises(hs.UnknownKeys, match=f"a Servo, not a lifting part.*{names}"):
-        out.loads.of(vessel.parts.flap_port)  # pyright: ignore[reportArgumentType, reportCallIssue]
-    other = hs.Foil("front_foil", sections=vessel.parts.elevator.sections)
-    with pytest.raises(hs.UnknownKeys, match="not the part 'front_foil' of the vessel") as same_name:
+        out.loads.of(vessel.part("flap_port", hs.Servo))  # pyright: ignore[reportArgumentType, reportCallIssue]
+    other = hs.Foil("front_foil", sections=vessel.part("elevator", hs.Foil).sections)
+    with pytest.raises(hs.UnknownKeys, match="not the part 'front_foil' of the craft") as same_name:
         out.loads.of(other)
     assert names in same_name.value.message
     # An equal part (the same definition) is the same key (design rule 3: identity by value).
-    same = hs.Foil("front_foil", sections=vessel.parts.front_foil.sections,
-                   flaps=vessel.parts.front_foil.flaps)
+    same = hs.Foil("front_foil", sections=vessel.part("front_foil", hs.Foil).sections,
+                   flaps=vessel.part("front_foil", hs.Foil).flaps)
     np.testing.assert_array_equal(out.loads.of(same).wrench_body,
-                                  out.loads.of(vessel.parts.front_foil).wrench_body)
+                                  out.loads.of(vessel.part("front_foil", hs.Foil)).wrench_body)
 
 
 # Stage 2b, the wake core (design 19.15).
@@ -561,7 +563,7 @@ def _elevator_fx_fz(front_strips, wake_core):
     config = dataclasses.replace(plan, wake_core=wake_core, engine="reference")
     sim = hs.build(vessel, hs.mesh(vessel, plan), config)
     out = sim.captive({hs.flight.surge: BOAT_SPEED_MS})
-    wrench = out.loads.of(vessel.parts.elevator).wrench_body
+    wrench = out.loads.of(vessel.part("elevator", hs.Foil)).wrench_body
     return float(wrench[0]), float(wrench[2])
 
 
@@ -595,7 +597,7 @@ def test_the_craft_have_the_rings_of_design_19_17():
                               for lat in mesh.lattices.values())}
     for craft in ("minipoc", "kitefoil"):
         project = hs.Project.load(ROOT / "vessels" / craft / "project")
-        made = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
+        made = hs.mesh(project.craft, project.solve, import_report=project.import_report)
         rings[craft] = sum(lat.collocation.shape[0] * lat.collocation.shape[1]
                            for lat in made.lattices.values())
     assert rings == {"reference": 160, "minipoc": 216, "kitefoil": 195}
@@ -610,8 +612,8 @@ def _tee_loads(gap_m, wake_core=1.0):
     vessel, mesh = tee(gap_m)
     sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_core=wake_core, engine="reference"))
     out = sim.captive(TEE_MOTION)
-    return (out.loads.of(vessel.parts.foil).wrench_body,
-            out.loads.of(vessel.parts.strut).wrench_body)
+    return (out.loads.of(vessel.part("foil", hs.Foil)).wrench_body,
+            out.loads.of(vessel.part("strut", hs.Strut)).wrench_body)
 
 
 def test_a_strut_on_a_foil_with_a_gap_gets_the_loads_of_the_conformal_junction():
@@ -658,18 +660,17 @@ def test_the_reference_boat_with_sway():
     # with a patch). Before rule E: front foil Fz -601.489, strut Fy -311.302, strut Fz 0.013,
     # rudder Fy -191.716, elevator Fz 80.336, total Fy -504.549, Fz -521.214, Mz 177.781.
     sim, vessel = _reference_sim()
-    p = vessel.parts
     still = sim.captive({hs.flight.surge: 6.0})
-    assert still.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-595.689, abs=0.05)
-    assert still.loads.of(p.elevator).wrench_body[2] == pytest.approx(75.269, abs=0.05)
+    assert still.loads.of(vessel.part("front_foil", hs.Foil)).wrench_body[2] == pytest.approx(-595.689, abs=0.05)
+    assert still.loads.of(vessel.part("elevator", hs.Foil)).wrench_body[2] == pytest.approx(75.269, abs=0.05)
     assert still.total_wrench_body[4] == pytest.approx(10.741, abs=0.05)
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
-    strut = out.loads.of(p.front_strut).wrench_body
-    assert out.loads.of(p.front_foil).wrench_body[2] == pytest.approx(-600.997, abs=0.05)
+    strut = out.loads.of(vessel.part("front_strut", hs.Strut)).wrench_body
+    assert out.loads.of(vessel.part("front_foil", hs.Foil)).wrench_body[2] == pytest.approx(-600.997, abs=0.05)
     assert strut[1] == pytest.approx(-312.086, abs=0.05)
     assert strut[2] == pytest.approx(0.081, abs=0.05)
-    assert out.loads.of(p.rudder).wrench_body[1] == pytest.approx(-192.618, abs=0.05)
-    assert out.loads.of(p.elevator).wrench_body[2] == pytest.approx(77.728, abs=0.05)
+    assert out.loads.of(vessel.part("rudder", hs.Strut)).wrench_body[1] == pytest.approx(-192.618, abs=0.05)
+    assert out.loads.of(vessel.part("elevator", hs.Foil)).wrench_body[2] == pytest.approx(77.728, abs=0.05)
     total = out.total_wrench_body
     assert total[1] == pytest.approx(-505.600, abs=0.05)
     assert total[2] == pytest.approx(-523.345, abs=0.05)
@@ -759,13 +760,6 @@ def test_wake_core_0_with_a_junction_gives_a_health_line():
     assert on_tee.captive(TEE_MOTION).health == (tee_line,)
 
 
-class _HingedTeeParts(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    strut: hs.Strut
-    rake: hs.Servo
-
-
 def test_wake_core_0_with_a_snapped_end_and_no_record_gives_the_health_line():
     # Ruling R16: the line is made when the mesh has a snapped junction end, with a record or
     # with a note only. The strut is on a hinge frame: its foot is snapped onto the foil and
@@ -781,8 +775,8 @@ def test_wake_core_0_with_a_snapped_end_and_no_record_gives_the_health_line():
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=(hs.Section((-0.01, 0.0, 0.0), 0.1, AF),
                                         hs.Section((-0.01, 0.0, 0.448), 0.1, AF)), frame=hinge)
-    vessel = hs.Vessel("hinged_tee", _HingedTeeParts(BODY_PART, foil, strut, rake),
-                       frames=frames)
+    vessel = hs.Craft("hinged_tee", [foil, strut, rake], body=BODY_PART,
+                      frames=frames)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh_unchecked(vessel, plan)
     assert mesh.junctions == ()
@@ -872,7 +866,7 @@ def test_the_force_check_with_a_joint_angle():
     # angles move. The reference boat with a yaw angle of 0.2 rad and no sway: the rudder has the
     # largest difference, 0.29 % (final review probe), and the case has no health line.
     sim, vessel = _reference_sim()
-    angles = {vessel.parts.yaw.angle: 0.2}
+    angles = {vessel.part("yaw", hs.Servo).angle: 0.2}
     assert sim.captive(hs.Captive({hs.flight.surge: 6.0}, angles)).health == ()
     found = _largest_difference(*_reference_mesh(), {hs.flight.surge: 6.0}, angles=angles)
     assert found is not None and found[0] == "rudder"

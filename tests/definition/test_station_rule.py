@@ -9,7 +9,7 @@ from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
 
-V = hs.reference_boat(); P = V.parts
+V = hs.reference_boat(); P = V
 X = np.array([1.0, 0.0, 0.0])
 N4412 = hs.Airfoil.naca4("4412")
 N0012 = hs.Airfoil.naca4("0012")
@@ -40,7 +40,7 @@ def v_foil(h=0.4, a_deg=30.0):
 
 
 def test_a_straight_part_keeps_its_stage_1a_nodes():
-    for part in (P.front_foil, P.rudder):
+    for part in (P.part("front_foil", hs.Foil), P.part("rudder", hs.Strut)):
         nodes, _ = part.shape.mean_surface(part.shape.stations, XC)
         for k, section in enumerate(part.sections):
             c, u = stage_1a_frame(part, section.twist_rad)
@@ -111,7 +111,7 @@ def test_twist_is_an_angle_in_the_section_plane():
 
 
 def test_a_swept_foil_has_streamwise_sections():
-    frames = typed_shape(P.front_foil).frames
+    frames = typed_shape(P.part("front_foil", hs.Foil)).frames
     assert np.allclose(frames.u(), [[0.0, 0.0, -1.0]] * 3, rtol=0.0, atol=1e-12)
     assert np.allclose(frames.sigma, 1.0, rtol=0.0, atol=1e-12)
 

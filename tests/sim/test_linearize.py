@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 import pytest
-from trim_craft import Craft, Fault, Linear, Solved, boat_craft
+from trim_craft import Fault, Linear, Solved, TrimSetup, boat_craft
 
 import hydrosandbox as hs
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
@@ -28,7 +28,7 @@ def _column(jac: hs.Jacobian, handle: hs.Handle) -> np.ndarray:
     return np.asarray(jac.matrix[:, jac.columns.index(handle)])
 
 
-def _statics(craft: Craft, solved: Solved, roll: float, pitch: float) -> np.ndarray:
+def _statics(craft: TrimSetup, solved: Solved, roll: float, pitch: float) -> np.ndarray:
     context = context_of(solved.problem)
     angles = solved.trim.angles
     return weight_wrench(masses(craft.vessel, angles), roll, pitch) + buoyancy_wrench(
@@ -36,7 +36,7 @@ def _statics(craft: Craft, solved: Solved, roll: float, pitch: float) -> np.ndar
     )
 
 
-def test_the_weight_columns_in_closed_form(boat: Craft, boat_linear: Linear) -> None:
+def test_the_weight_columns_in_closed_form(boat: TrimSetup, boat_linear: Linear) -> None:
     """The roll and pitch columns against central differences of the weight and the buoyancy
     wrench with a step of 1e-6 rad: 1e-8 relative to the weight."""
     solved, jac = boat_linear.solved, boat_linear.jac
@@ -56,7 +56,7 @@ def test_the_weight_columns_in_closed_form(boat: Craft, boat_linear: Linear) -> 
     assert np.max(np.abs(_column(jac, hs.flight.pitch))) > 1.0  # not a zero column
 
 
-def _report(name: str, craft: Craft, linear: Linear) -> None:
+def _report(name: str, craft: TrimSetup, linear: Linear) -> None:
     jac = linear.jac
     print(f"\n{name}: steps {jac.steps}, wall {linear.wall_s:.1f} s, health {list(jac.health)}")
     print("columns:", [str(c) for c in jac.columns])
@@ -74,7 +74,7 @@ def _ratios(jac: hs.Jacobian) -> np.ndarray:
 
 @pytest.mark.parametrize("name", ["boat", "minipoc"])
 def test_each_spread_is_small(
-    name: str, boat_linear: Linear, minipoc_linear: Linear, boat: Craft, minipoc: Craft
+    name: str, boat_linear: Linear, minipoc_linear: Linear, boat: TrimSetup, minipoc: TrimSetup
 ) -> None:
     """Design test 8: each entry has a spread at or below 0.1 % of the largest entry of its row,
     and `health` is empty. The march of each column is settled in the six rows (ruling T7). The
@@ -89,7 +89,7 @@ def test_each_spread_is_small(
 
 
 def test_a_lateral_column_agrees_with_a_long_march(
-    boat: Craft, boat_solved: Solved, boat_linear: Linear
+    boat: TrimSetup, boat_solved: Solved, boat_linear: Linear
 ) -> None:
     """The yaw rate column of the boat (rows `force_y`, `moment_x`, `moment_z`) against central
     differences of fixed marches of 400 steps from copies of the settled state (the mean of the
@@ -119,9 +119,8 @@ def test_a_lateral_column_agrees_with_a_long_march(
         assert abs(column[i] - long_march[i]) <= FLAG * largest, f"row {row}"
 
 
-def test_the_matrix_has_the_handles(boat: Craft, boat_linear: Linear) -> None:
+def test_the_matrix_has_the_handles(boat: TrimSetup, boat_linear: Linear) -> None:
     jac = boat_linear.jac
-    p = boat.vessel.parts
     f = hs.flight
     head = (f.surge, f.sway, f.heave, f.roll_rate, f.pitch_rate, f.yaw_rate, f.roll, f.pitch)
     assert jac.columns[:8] == head
@@ -129,13 +128,13 @@ def test_the_matrix_has_the_handles(boat: Craft, boat_linear: Linear) -> None:
         c for c in boat.vessel.controls() if c not in boat_linear.solved.problem.shaft_commands
     ]
     assert jac.columns[8:] == tuple(servos)
-    assert p.rake.command in jac.columns
+    assert boat.vessel.part("rake", hs.Servo).command in jac.columns
     assert jac.rows == tuple(hs.rows)
     assert jac.matrix.shape == (6, len(jac.columns)) == jac.spread.shape
     assert jac.of(hs.rows.force_z, f.heave) == jac.matrix[2, 2]
     assert (
-        jac.spread_of(hs.rows.moment_y, p.rake.command)
-        == jac.spread[4, jac.columns.index(p.rake.command)]
+        jac.spread_of(hs.rows.moment_y, boat.vessel.part("rake", hs.Servo).command)
+        == jac.spread[4, jac.columns.index(boat.vessel.part("rake", hs.Servo).command)]
     )
     with pytest.raises(hs.UnknownKeys):
         jac.of(hs.rows.force_z, hs.Control("nothing_cmd", "rad"))
@@ -144,7 +143,7 @@ def test_the_matrix_has_the_handles(boat: Craft, boat_linear: Linear) -> None:
 
 
 def test_a_column_agrees_with_a_difference_by_hand(
-    boat: Craft, boat_solved: Solved, boat_linear: Linear
+    boat: TrimSetup, boat_solved: Solved, boat_linear: Linear
 ) -> None:
     """The heave column of the boat against a central difference made here with the seam (two
     copies of the state, `settle`): 1e-9 relative."""
@@ -165,7 +164,7 @@ def test_a_column_agrees_with_a_difference_by_hand(
 
 
 def test_a_command_column_holds_the_flow_and_the_statics_part(
-    boat: Craft, boat_solved: Solved, boat_linear: Linear
+    boat: TrimSetup, boat_solved: Solved, boat_linear: Linear
 ) -> None:
     """The rake column is the flow part (a difference by hand with `settle`) plus the central
     difference of the weight and buoyancy wrench over the rake at the same step: 1e-9 of the
@@ -173,7 +172,7 @@ def test_a_command_column_holds_the_flow_and_the_statics_part(
     trim, problem = boat_solved.trim, boat_solved.problem
     context = context_of(problem)
     step = math.radians(0.1)
-    signal = boat.vessel.parts.rake.angle
+    signal = boat.vessel.part("rake", hs.Servo).angle
     flow, statics = [], []
     for sign in (1.0, -1.0):
         angles = dict(trim.angles)
@@ -202,10 +201,10 @@ def test_a_command_column_holds_the_flow_and_the_statics_part(
     assert np.any(statics_part != 0.0)
 
 
-def test_a_trim_of_another_simulator_is_refused(boat: Craft, boat_solved: Solved) -> None:
+def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: Solved) -> None:
     """Review Focus 4: the error names the two identities. No march is made."""
     narrow = hs.reference_boat()
-    object.__setattr__(narrow.parts.rake, "limits_rad", (-0.005, 0.005))
+    object.__setattr__(narrow.part("rake", hs.Servo), "limits_rad", (-0.005, 0.005))
     other = boat_craft(narrow).sim
     assert other.id != boat.sim.id
     with pytest.raises(hs.InvalidDefinition) as error:
@@ -213,7 +212,7 @@ def test_a_trim_of_another_simulator_is_refused(boat: Craft, boat_solved: Solved
     assert boat.sim.id in str(error.value) and other.id in str(error.value)
 
 
-def test_a_fault_in_a_march_of_linearize(boat: Craft, boat_solved: Solved) -> None:
+def test_a_fault_in_a_march_of_linearize(boat: TrimSetup, boat_solved: Solved) -> None:
     """Review Focus 3: a step with no wrench fails `linearize` with the health line of the
     engine. No `Jacobian` is made."""
     trim, problem = boat_solved.trim, boat_solved.problem
@@ -239,21 +238,21 @@ def _head() -> tuple[hs.Handle, ...]:
     return (f.surge, f.sway, f.heave, f.roll_rate, f.pitch_rate, f.yaw_rate, f.roll, f.pitch)
 
 
-def _thrust_wrench(craft: Craft, solved: Solved, nu: np.ndarray, revps: float) -> np.ndarray:
+def _thrust_wrench(craft: TrimSetup, solved: Solved, nu: np.ndarray, revps: float) -> np.ndarray:
     """The sum of the propeller wrenches (6,) at `nu` and the shaft speed `revps` of the motor,
     the servo angles of the trim."""
-    motor = craft.vessel.parts.motor
+    motor = craft.vessel.part("motor", hs.Shaft)
     speeds = {**solved.trim.speeds, motor.speed: revps}
     density = context_of(solved.problem).density_kgm3
     loads, _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, nu, dict(solved.trim.angles), speeds, density)
     return sum((load.wrench_body for load in loads), np.zeros(6))
 
 
-def test_the_jacobian_has_a_shaft_column(propelled: Craft, propelled_linear: Linear) -> None:
+def test_the_jacobian_has_a_shaft_column(propelled: TrimSetup, propelled_linear: Linear) -> None:
     """The propelled boat: the shaft command of its motor is the last column, after the servo
     commands. More shaft speed gives more thrust."""
     jac = propelled_linear.jac
-    motor = propelled.vessel.parts.motor
+    motor = propelled.vessel.part("motor", hs.Shaft)
     servos = [c for c in propelled.vessel.controls() if c != motor.command]
     assert jac.columns == (*_head(), *servos, motor.command)
     assert jac.matrix.shape == (6, len(jac.columns)) == jac.spread.shape
@@ -261,11 +260,11 @@ def test_the_jacobian_has_a_shaft_column(propelled: Craft, propelled_linear: Lin
     _report("propelled boat", propelled, propelled_linear)
 
 
-def test_no_shaft_column_with_no_record(boat: Craft, boat_linear: Linear) -> None:
+def test_no_shaft_column_with_no_record(boat: TrimSetup, boat_linear: Linear) -> None:
     """The boat of today (no open-water record): no shaft column; the motor command is not a
     column."""
     jac = boat_linear.jac
-    motor = boat.vessel.parts.motor
+    motor = boat.vessel.part("motor", hs.Shaft)
     servos = [c for c in boat.vessel.controls() if c != motor.command]
     assert jac.columns == (*_head(), *servos)
     with pytest.raises(hs.UnknownKeys):
@@ -273,7 +272,7 @@ def test_no_shaft_column_with_no_record(boat: Craft, boat_linear: Linear) -> Non
 
 
 def test_the_surge_row_has_the_slope_of_the_drag_and_the_thrust(
-    propelled: Craft, propelled_solved: Solved, propelled_linear: Linear
+    propelled: TrimSetup, propelled_solved: Solved, propelled_linear: Linear
 ) -> None:
     """`force_x` over the surge against a central difference of two captive results (a straight
     wake; the lattice, the section drag and the junction drag) plus the propeller wrench, at
@@ -286,7 +285,7 @@ def test_the_surge_row_has_the_slope_of_the_drag_and_the_thrust(
         nu[0] += sign * SURGE_STEP_MS
         case = hs.Captive({hs.flight.surge: nu[0], hs.flight.heave: nu[2]}, dict(trim.angles))
         result = sim.captive(case)
-        n = trim.speeds[propelled.vessel.parts.motor.speed]
+        n = trim.speeds[propelled.vessel.part("motor", hs.Shaft).speed]
         totals.append(
             np.asarray(result.total_wrench_body) + _thrust_wrench(propelled, propelled_solved, nu, n)
         )
@@ -302,13 +301,13 @@ def test_the_surge_row_has_the_slope_of_the_drag_and_the_thrust(
 
 
 def test_the_shaft_column_is_the_slope_of_the_thrust(
-    propelled: Craft, propelled_solved: Solved, propelled_linear: Linear
+    propelled: TrimSetup, propelled_solved: Solved, propelled_linear: Linear
 ) -> None:
     """The shaft column against the central difference of `propeller_loads` at `n +- 0.5` rev/s:
     1e-6 relative. The propeller has the axis (1, 0, 0), so the column is that of a force along
     x on the thrust line: `moment_y = z force_x`, `moment_z = -y force_x`, the other rows 0."""
     trim, jac = propelled_solved.trim, propelled_linear.jac
-    motor, prop = propelled.vessel.parts.motor, propelled.vessel.parts.prop
+    motor, prop = propelled.vessel.part("motor", hs.Shaft), propelled.vessel.part("prop", hs.Propeller)
     n = trim.speeds[motor.speed]
     by_hand = (
         _thrust_wrench(propelled, propelled_solved, trim.nu, n + SHAFT_STEP_REVPS)
@@ -329,7 +328,7 @@ def test_the_shaft_column_is_the_slope_of_the_thrust(
 
 
 def test_the_shaft_columns_of_the_minipoc_have_the_moment_of_the_thrust_line(
-    minipoc: Craft, minipoc_linear: Linear
+    minipoc: TrimSetup, minipoc_linear: Linear
 ) -> None:
     """The MiniPOC (open-water record, no viscous record): its hubs are not at the body origin
     (x -0.188, y +-0.249, z 0.425 m; frame `body`). The thrust is along +x at the hub, so the
@@ -338,8 +337,7 @@ def test_the_shaft_columns_of_the_minipoc_have_the_moment_of_the_thrust_line(
     moment), and `moment_z` is the `force_x` entry times the lever y with the sign of the cross
     product. The rows `force_y`, `force_z` and `moment_x` are 0."""
     jac = minipoc_linear.jac
-    p = minipoc.vessel.parts
-    for shaft, prop in ((p.shaft_port, p.prop_port), (p.shaft_stbd, p.prop_stbd)):
+    for shaft, prop in ((minipoc.vessel.part("shaft_port", hs.Shaft), minipoc.vessel.part("prop_port", hs.Propeller)), (minipoc.vessel.part("shaft_stbd", hs.Shaft), minipoc.vessel.part("prop_stbd", hs.Propeller))):
         assert prop.frame.name == "body"
         column = _column(jac, shaft.command)
         slope = jac.of(hs.rows.force_x, shaft.command)
@@ -353,6 +351,6 @@ def test_the_shaft_columns_of_the_minipoc_have_the_moment_of_the_thrust_line(
             moment[2], abs=1e-9 * slope
         )
         assert np.max(np.abs(column[[1, 2, 3]])) <= 1e-9 * slope
-    port = jac.of(hs.rows.moment_z, p.shaft_port.command)
-    stbd = jac.of(hs.rows.moment_z, p.shaft_stbd.command)
+    port = jac.of(hs.rows.moment_z, minipoc.vessel.part("shaft_port", hs.Shaft).command)
+    stbd = jac.of(hs.rows.moment_z, minipoc.vessel.part("shaft_stbd", hs.Shaft).command)
     assert port > 0.0 > stbd and port == pytest.approx(-stbd, rel=1e-9)

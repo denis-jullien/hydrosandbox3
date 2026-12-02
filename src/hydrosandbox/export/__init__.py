@@ -1,5 +1,5 @@
 """Export of a mesh and of a result: ParaView files and PNG pictures; the picture and the motion
-of a vessel as arrays, for display; the built craft as a Rhino file.
+of a craft as arrays, for display; the built craft as a Rhino file.
 
 `hs.export.paraview`, `hs.export.pictures`, `hs.export.points`, `hs.export.result` and
 `hs.export.scene` are functions; they hide the modules of the same name. Import the modules by

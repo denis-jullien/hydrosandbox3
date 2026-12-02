@@ -1,6 +1,5 @@
 # tests/mesh/test_lattice.py
 from itertools import pairwise
-from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -21,16 +20,16 @@ from hydrosandbox.mesh.lattice import (
     lattice,
 )
 
-V = hs.reference_boat(); P = V.parts
+V = hs.reference_boat(); P = V
 
 @pytest.mark.parametrize("n", range(2, 9))
 def test_the_hinge_is_always_on_a_ring_edge(n):
-    lat = lattice(P.front_foil, hs.PartMesh(chordwise=n))
+    lat = lattice(P.part("front_foil", hs.Foil), hs.PartMesh(chordwise=n))
     assert np.isclose(lat.x_over_c, 0.75).any() and lat.x_over_c[0] == 0.0 and lat.x_over_c[-1] == 1.0
     assert lat.nodes.shape == (len(lat.eta), n + 1, 3)
 
 def test_flap_rings_and_span_breaks():
-    lat = lattice(P.front_foil, hs.PartMesh(chordwise=4))
+    lat = lattice(P.part("front_foil", hs.Foil), hs.PartMesh(chordwise=4))
     assert np.isclose(lat.eta, 0.5).any()                       # root station and flap ends
     mid = 0.5 * (lat.eta[:-1] + lat.eta[1:])
     aft = 0.5 * (lat.x_over_c[:-1] + lat.x_over_c[1:]) > 0.75
@@ -38,7 +37,7 @@ def test_flap_rings_and_span_breaks():
     assert (lat.flap[:, ~aft] == -1).all()
 
 def test_rings_and_collocation_points_follow_the_quarter_and_three_quarter_rule():
-    lat = lattice(P.front_strut, hs.PartMesh(chordwise=4, tip_inset=0.0))   # chord 0.10, LE at x = -0.01
+    lat = lattice(P.part("front_strut", hs.Strut), hs.PartMesh(chordwise=4, tip_inset=0.0))   # chord 0.10, LE at x = -0.01
     panel = 0.10 / 4
     assert np.allclose(lat.nodes[0, :, 0], -0.01 - panel * np.arange(5))
     assert np.allclose(lat.ring_nodes[0, :, 0], lat.nodes[0, :, 0] - 0.25 * panel)
@@ -46,14 +45,14 @@ def test_rings_and_collocation_points_follow_the_quarter_and_three_quarter_rule(
     assert np.allclose(np.linalg.norm(lat.normals, axis=-1), 1.0)
 
 def test_normals_point_to_the_upper_side_and_nodes_are_on_the_camber_line():
-    lat = lattice(P.front_foil, hs.PartMesh(chordwise=4))
+    lat = lattice(P.part("front_foil", hs.Foil), hs.PartMesh(chordwise=4))
     assert (lat.normals[..., 2] < 0).all()                      # up is -z
     root = int(np.argmin(np.abs(lat.eta - 0.5)))
-    camber = P.front_foil.sections[1].airfoil.camber(lat.x_over_c) * 0.14
+    camber = P.part("front_foil", hs.Foil).sections[1].airfoil.camber(lat.x_over_c) * 0.14
     assert np.allclose(lat.nodes[root, :, 2], 0.45 - camber, atol=1e-9)
 
 def test_ring_aspect_is_limited():
-    lat = lattice(P.elevator, hs.PartMesh(chordwise=3, max_ring_aspect=2.0))
+    lat = lattice(P.part("elevator", hs.Foil), hs.PartMesh(chordwise=3, max_ring_aspect=2.0))
     widths = np.diff(lat.eta) * 0.44
     assert widths.max() <= 2.0 * (0.08 / 3) + 1e-12
 
@@ -61,7 +60,7 @@ def test_ring_aspect_is_limited():
 # Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
 
 AF = hs.Airfoil.naca4("0012")
-SERVO = P.flap_port
+SERVO = P.part("flap_port", hs.Servo)
 
 
 def flat(*, twist=(0.0, 0.0), airfoils=(AF, AF), flaps=(), y=(-0.4, 0.4)):
@@ -82,9 +81,9 @@ def test_twist_turns_the_chord_in_the_section_plane_by_the_right_hand_rule():
 
 
 def test_a_foil_listed_from_starboard_to_port_has_its_upper_side_down():
-    lat = lattice(hs.Foil("f", sections=P.front_foil.sections[::-1]), hs.PartMesh(chordwise=4))
+    lat = lattice(hs.Foil("f", sections=P.part("front_foil", hs.Foil).sections[::-1]), hs.PartMesh(chordwise=4))
     assert (lat.normals[..., 2] > 0).all()
-    camber = P.front_foil.sections[1].airfoil.camber(lat.x_over_c) * 0.14
+    camber = P.part("front_foil", hs.Foil).sections[1].airfoil.camber(lat.x_over_c) * 0.14
     root = int(np.argmin(np.abs(lat.eta - 0.5)))
     assert np.allclose(lat.nodes[root, :, 2], 0.45 + camber, atol=1e-9)
 
@@ -110,23 +109,23 @@ def test_a_flap_on_part_of_the_span_gets_its_own_strips():
 
 
 def test_flaps_that_do_not_share_a_hinge_or_one_chordwise_ring_are_refused():
-    a = hs.Flap(P.flap_port.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5)
-    b = hs.Flap(P.flap_stbd.angle, hinge_x_over_c=0.70, eta_from=0.5, eta_to=1.0)
+    a = hs.Flap(P.part("flap_port", hs.Servo).angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5)
+    b = hs.Flap(P.part("flap_stbd", hs.Servo).angle, hinge_x_over_c=0.70, eta_from=0.5, eta_to=1.0)
     with pytest.raises(InvalidDefinition, match="share one hinge_x_over_c.*test_lattice.py"):
         lattice(flat(flaps=(a, b)), hs.PartMesh(chordwise=4))
     with pytest.raises(InvalidDefinition, match="chordwise >= 2.*test_lattice.py"):
         lattice(flat(flaps=(a,)), hs.PartMesh(chordwise=1))
-    assert np.array_equal(lattice(P.rudder, hs.PartMesh(chordwise=1)).x_over_c, [0.0, 1.0])
+    assert np.array_equal(lattice(P.part("rudder", hs.Strut), hs.PartMesh(chordwise=1)).x_over_c, [0.0, 1.0])
 
 
 def test_a_section_on_the_previous_leading_edge_is_refused():
-    foil = hs.Foil("f", sections=(*P.front_foil.sections[:2], P.front_foil.sections[1]))
+    foil = hs.Foil("f", sections=(*P.part("front_foil", hs.Foil).sections[:2], P.part("front_foil", hs.Foil).sections[1]))
     with pytest.raises(InvalidGeometry, match="sections 1 and 2 have the same leading edge.*test_lattice.py"):
         lattice(foil, hs.PartMesh(chordwise=4))
 
 
 def test_ring_nodes_follow_the_cambered_panel_and_the_last_ring_passes_the_trailing_edge():
-    lat = lattice(P.front_foil, hs.PartMesh(chordwise=4))
+    lat = lattice(P.part("front_foil", hs.Foil), hs.PartMesh(chordwise=4))
     along = np.diff(lat.nodes, axis=1)
     assert np.allclose(lat.ring_nodes[:, :-1], lat.nodes[:, :-1] + 0.25 * along)
     assert np.allclose(lat.ring_nodes[:, -1], lat.nodes[:, -1] + 0.25 * along[:, -1])
@@ -135,7 +134,7 @@ def test_ring_nodes_follow_the_cambered_panel_and_the_last_ring_passes_the_trail
 
 
 def test_a_part_on_a_moving_frame_keeps_body_coordinates_at_zero_angle_and_arrays_are_read_only():
-    lat = lattice(P.elevator, hs.PartMesh(chordwise=3, least_strips=1), junctions=(0.5,))
+    lat = lattice(P.part("elevator", hs.Foil), hs.PartMesh(chordwise=3, least_strips=1), junctions=(0.5,))
     assert lat.part == "elevator" and np.allclose(lat.nodes[:, 0, 0], -0.85)
     inset = 0.25 * 0.22 / 2.25                                  # 2 strips in each half: 0.22 / 2.25 m wide
     assert np.allclose(lat.nodes[[0, -1], 0, 1], [-0.22 + inset, 0.22 - inset])
@@ -158,7 +157,7 @@ def winding_dots(lat):
 
 
 def test_the_ring_winding_of_the_four_reference_parts_is_the_stated_one():
-    assert hs.LatticeMesh is lattice(P.rudder, hs.PartMesh(chordwise=2)).__class__
+    assert hs.LatticeMesh is lattice(P.part("rudder", hs.Strut), hs.PartMesh(chordwise=2)).__class__
     for part in V.lifting_parts():
         stated, katz = winding_dots(lattice(part, hs.PartMesh(chordwise=4)))
         assert (stated > 0.99).all() and (katz < -0.99).all(), part.name
@@ -166,10 +165,10 @@ def test_the_ring_winding_of_the_four_reference_parts_is_the_stated_one():
 
 def test_the_hinge_index_names_the_hinge_node():
     for n in range(2, 9):
-        lat = lattice(P.front_foil, hs.PartMesh(chordwise=n))
+        lat = lattice(P.part("front_foil", hs.Foil), hs.PartMesh(chordwise=n))
         assert lat.x_over_c[lat.hinge_index] == 0.75 and 0 < lat.hinge_index < n
         assert (lat.flap[:, lat.hinge_index:] >= 0).all() and (lat.flap[:, :lat.hinge_index] == -1).all()
-    assert lattice(P.rudder, hs.PartMesh(chordwise=3)).hinge_index == -1
+    assert lattice(P.part("rudder", hs.Strut), hs.PartMesh(chordwise=3)).hinge_index == -1
 
 
 # Added in the fix wave: a folded section order and a units error give an error by name.
@@ -287,8 +286,8 @@ def test_normals_of_a_flat_twisted_tapered_part_are_unit_and_on_the_upper_side()
 
 
 def test_normals_of_a_flat_untwisted_part_do_not_change():
-    lat = lattice(P.front_strut, hs.PartMesh(chordwise=4))
-    whole = panel_normals(lat, P.front_strut)[0]
+    lat = lattice(P.part("front_strut", hs.Strut), hs.PartMesh(chordwise=4))
+    whole = panel_normals(lat, P.part("front_strut", hs.Strut))[0]
     assert np.allclose(lat.normals, whole, rtol=0.0, atol=1e-12)
 
 
@@ -800,17 +799,11 @@ def test_a_kink_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
     assert mesh.report.passed, mesh.report.table()
 
 
-class Tee(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    strut: hs.Strut
-
-
 def test_a_junction_in_the_free_tip_zone_is_left_out_and_the_gates_pass():
     # A strut stands on a section of the foil 10 mm from its tip (span 1 m): a junction at 0.01.
     foil = straight(y=(-0.5, -0.49, 0.5))
     strut = hs.Strut("strut", sections=(hs.Section((0.0, -0.49, 0.0), 0.10, AF), hs.Section((0.0, -0.49, 0.45), 0.10, AF)))
-    vessel = hs.Vessel("tee", Tee(BODY_PART, foil, strut))
+    vessel = hs.Craft("tee", [foil, strut], body=BODY_PART)
     junctions = junction_stations(vessel.lifting_parts())
     assert junctions["straight"] == pytest.approx((0.01,), abs=1e-12)
     limit = min(4.0 * RING_CHORD, 1.0 / 16)

@@ -1,5 +1,4 @@
-"""The commands on a project folder: `hs new-reference`, `describe` and `project types`; and
-`hs cad solids`."""
+"""The commands on a project folder: `hs new-reference` and `describe`; and `hs cad solids`."""
 
 from __future__ import annotations
 
@@ -14,8 +13,7 @@ from hydrosandbox.describe import describe
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.document import from_document, to_document
-from hydrosandbox.project.project import REPORT_FILE, SOLVE_FILE, VESSEL_FILE, Project
-from hydrosandbox.project.typegen import typed_module
+from hydrosandbox.project.project import CRAFT_FILE, REPORT_FILE, SOLVE_FILE, Project
 
 REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
@@ -27,8 +25,8 @@ CAD_SOLIDS_SITE = "hs cad solids"
 """The declaration site of the axes map and the CAD session that `hs cad solids` makes: the
 command, not the line of the launcher script of one machine."""
 
-TARGET = "a project folder (it holds vessel.json and solve.json)"
-"""The help text of the folder argument of `hs describe`, `check`, `mesh` and `project types`."""
+TARGET = "a project folder (it holds craft.json and solve.json)"
+"""The help text of the folder argument of `hs describe`, `check` and `mesh`."""
 
 
 # Commands
@@ -37,7 +35,7 @@ TARGET = "a project folder (it holds vessel.json and solve.json)"
 def run_new_reference(args: argparse.Namespace) -> int:
     folder: Path = args.folder
     present = [
-        name for name in (VESSEL_FILE, SOLVE_FILE, REPORT_FILE) if (folder / name).exists()
+        name for name in (CRAFT_FILE, SOLVE_FILE, REPORT_FILE) if (folder / name).exists()
     ]
     if present:
         raise InvalidDefinition(
@@ -45,7 +43,7 @@ def run_new_reference(args: argparse.Namespace) -> int:
             "(hs new-reference does not overwrite a project)",
             data={"folder": str(folder), "present": present},
         )
-    vessel = _sited(reference_boat())
+    craft = _sited(reference_boat())
     solve = _sited(
         Solve(
             dt_s=REFERENCE_DT_S,
@@ -53,10 +51,10 @@ def run_new_reference(args: argparse.Namespace) -> int:
             speed_range_ms=REFERENCE_SPEED_RANGE_MS,
         )
     )
-    Project(vessel, solve).save(folder)
-    files = [str(folder / VESSEL_FILE), str(folder / SOLVE_FILE)]
+    Project(craft, solve).save(folder)
+    files = [str(folder / CRAFT_FILE), str(folder / SOLVE_FILE)]
     if args.json:
-        emit({"files": files, "vessel": vessel.id, "mesh": solve.mesh_id})
+        emit({"files": files, "craft": craft.id, "mesh": solve.mesh_id})
     else:
         print("\n".join(files))
     return SUCCESS
@@ -82,20 +80,11 @@ def _sited[T](obj: T) -> T:
 
 def run_describe(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    description = describe(project.vessel, project.solve, project.import_report)
+    description = describe(project.craft, project.solve, project.import_report)
     if args.json:
         emit(description.document())
     else:
         print(description.text())
-    return SUCCESS
-
-
-def run_types(args: argparse.Namespace) -> int:
-    source = typed_module(Project.load(args.folder), folder=str(args.folder))
-    if args.json:
-        emit({"module": source})
-    else:
-        print(source, end="")
     return SUCCESS
 
 

@@ -1,6 +1,7 @@
 # tests/mesh/test_position.py
 import numpy as np
 import pytest
+from flight_craft import with_parts
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.loft import loft
@@ -15,7 +16,7 @@ def test_distance_to_one_triangle_by_region():
 
 
 def test_points_of_a_loft_are_on_its_triangles():
-    part = hs.reference_boat().parts.front_foil
+    part = hs.reference_boat().part("front_foil", hs.Foil)
     surface = loft(part)
     assert distance_to_triangles(surface.points, loft_triangles(surface)).max() < 1e-12
     assert position_limit_m(part) == pytest.approx(0.01 * 0.12)
@@ -72,7 +73,7 @@ def _rows(m, name="source_position"):
 
 def test_the_gate_passes_a_part_that_is_on_its_source():
     v, plan = _boat()
-    report = _own_report(v.parts.front_foil)
+    report = _own_report(v.part("front_foil", hs.Foil))
     assert report.deviations[0].on_surface_max_m < 1e-12
     assert report.deviations[0].coverage_max_m < 1e-12
     m = hs.mesh(v, plan, import_report=report)
@@ -86,7 +87,7 @@ def test_the_gate_passes_a_part_that_is_on_its_source():
 
 def test_a_shifted_source_fails_by_name():
     v, plan = _boat()
-    own = _own_report(v.parts.front_foil)
+    own = _own_report(v.part("front_foil", hs.Foil))
     shifted = dataclasses.replace(own.deviations[0], on_surface_max_m=0.003)
     report = _report(shifted)
     (row,) = _rows(hs.mesh_unchecked(v, plan, import_report=report))
@@ -99,7 +100,7 @@ def test_a_shifted_source_fails_by_name():
 
 def test_a_mirrored_source_fails():
     v, plan = _boat()
-    part = v.parts.front_foil  # NACA 4412, root chord 0.14 m, all sections at z = 0.45 m
+    part = v.part("front_foil", hs.Foil)  # NACA 4412, root chord 0.14 m, all sections at z = 0.45 m
     surface = loft(part)
     mirrored = surface.points.copy()
     mirrored[:, 2] = 2.0 * 0.45 - mirrored[:, 2]  # z negated about the plane of the foil
@@ -115,11 +116,11 @@ def test_a_mirrored_source_fails():
 
 def test_a_stale_report_fails_with_the_word_stale():
     v, _ = _boat()
-    report = _own_report(v.parts.front_foil)
-    old = v.parts.front_foil
+    report = _own_report(v.part("front_foil", hs.Foil))
+    old = v.part("front_foil", hs.Foil)
     tip = dataclasses.replace(old.sections[0], chord_m=0.11)
     changed = dataclasses.replace(old, sections=(tip, *old.sections[1:]))
-    v2 = hs.Vessel("reference", v.parts._replace(front_foil=changed), frames=v.frames)
+    v2 = with_parts(v, front_foil=changed)
     (row,) = _rows(hs.mesh_unchecked(v2, hs.Solve(**PLAN), import_report=report))
     assert not row.passed
     assert "stale" in row.message and "front_foil" in row.message
@@ -135,7 +136,7 @@ def test_no_report_means_no_row():
 
 def test_a_part_not_in_the_report_gets_no_row():
     v, plan = _boat()
-    m = hs.mesh(v, plan, import_report=_own_report(v.parts.front_foil))
+    m = hs.mesh(v, plan, import_report=_own_report(v.part("front_foil", hs.Foil)))
     assert [r.part for r in _rows(m)] == ["front_foil"]
     assert {r.part for r in m.report.results if r.name == "step_ratio"} == {
         "front_foil", "front_strut", "elevator", "rudder"
@@ -144,14 +145,14 @@ def test_a_part_not_in_the_report_gets_no_row():
 
 def test_the_gate_row_comes_after_the_other_gates_of_its_part():
     v, plan = _boat()
-    m = hs.mesh(v, plan, import_report=_own_report(v.parts.front_foil))
+    m = hs.mesh(v, plan, import_report=_own_report(v.part("front_foil", hs.Foil)))
     names = [r.name for r in m.report.results if r.part == "front_foil"]
     assert names == list(GATES)
 
 
 def test_a_report_that_names_an_unknown_or_a_non_lifting_part_is_refused():
     v, plan = _boat()
-    good = _own_report(v.parts.front_foil).deviations[0]
+    good = _own_report(v.part("front_foil", hs.Foil)).deviations[0]
     ghost = dataclasses.replace(good, part="front_fiol")
     servo = dataclasses.replace(good, part="flap_port")
     with pytest.raises(InvalidDefinition, match="front_fiol") as caught:
@@ -167,7 +168,7 @@ def test_the_limit_is_one_percent_of_the_mean_chord():
     v, _ = _boat()
     assert POSITION_LIMIT == 0.01
     # The elevator of the reference boat has the chord 0.08 m at each of its three sections.
-    assert position_limit_m(v.parts.elevator) == pytest.approx(0.01 * 0.08)
+    assert position_limit_m(v.part("elevator", hs.Foil)) == pytest.approx(0.01 * 0.08)
 
 
 def test_a_degenerate_triangle_is_its_longest_edge():
@@ -263,7 +264,7 @@ def test_the_inputs_are_checked():
 
 
 def test_loft_triangles_split_each_quad_from_its_first_corner():
-    surface = loft(hs.reference_boat().parts.front_foil)
+    surface = loft(hs.reference_boat().part("front_foil", hs.Foil))
     triangles = loft_triangles(surface)
     assert triangles.shape == (2 * surface.quads.shape[0] + surface.tris.shape[0], 3, 3)
     q = surface.quads[0]
@@ -280,7 +281,7 @@ def test_the_import_report_keyword_and_field_have_one_name():
     """The import report is `import_report` where it is passed or held; `report` is the gate
     report of a mesh only."""
     v, plan = _boat()
-    report = _own_report(v.parts.front_foil)
+    report = _own_report(v.part("front_foil", hs.Foil))
     for make in (hs.mesh, hs.mesh_unchecked):
         with pytest.raises(TypeError):
             make(v, plan, report=report)  # type: ignore[call-arg]
@@ -296,7 +297,7 @@ def test_the_gate_does_not_judge_the_uncovered_part():
     """`uncovered_max_m` (source points outside the end section planes) is a number for a person:
     a part cut short by 1 m still passes `source_position`."""
     v, plan = _boat()
-    own = _own_report(v.parts.front_foil).deviations[0]
+    own = _own_report(v.part("front_foil", hs.Foil)).deviations[0]
     assert own.uncovered_max_m == 0.0
     short = dataclasses.replace(own, uncovered_max_m=1.0)
     (row,) = _rows(hs.mesh_unchecked(v, plan, import_report=_report(short)))

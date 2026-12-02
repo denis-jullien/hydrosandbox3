@@ -31,9 +31,9 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Pod, Strut
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
@@ -153,14 +153,14 @@ def _wetted_m2(stations: tuple[tuple[float, float], ...]) -> float:
     return float(area)
 
 
-def appendages(vessel: Vessel, mesh: Mesh, lay: Layout) -> Appendages:
-    """The items of `vessel`: a junction item for each `Junction` of `mesh` whose part is a strut,
+def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
+    """The items of `craft`: a junction item for each `Junction` of `mesh` whose part is a strut,
     a pod item for each pod. A junction on a foil and a strut with `t/c` below 0.054 give a note
     (module docstring)."""
     junctions: list[JunctionItem] = []
     notes: list[str] = []
     for record in mesh.junctions:
-        part = vessel.part(record.part)
+        part = craft.part(record.part)
         if not isinstance(part, Strut):
             notes.append(
                 f"junction of {record.part} on {record.other}: the part is not a strut, "
@@ -189,8 +189,8 @@ def appendages(vessel: Vessel, mesh: Mesh, lay: Layout) -> Appendages:
             )
         )
     pods: list[PodItem] = []
-    for name in vessel.part_names():
-        pod = vessel.part(name)
+    for name in craft.part_names():
+        pod = craft.part(name)
         if not isinstance(pod, Pod):
             continue
         stations = pod.stations

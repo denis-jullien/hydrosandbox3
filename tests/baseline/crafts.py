@@ -52,7 +52,7 @@ from vessels.minipoc import define as minipoc_define
 ROOT = Path(__file__).resolve().parents[2]
 TEST_TABLES = ROOT / "tests" / "data" / "tables"
 
-type Craft = adapter.Made
+type Made = adapter.Made
 
 CAD_CRAFTS = ("defined_kitefoil",)
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
@@ -65,12 +65,12 @@ def _rule_solve(vessel: adapter.Craft) -> adapter.Plan:
                             speed_range_ms=(4.0, 10.0))
 
 
-def reference_boat() -> Craft:
+def reference_boat() -> Made:
     vessel = hs.reference_boat()
     return vessel, _rule_solve(vessel)
 
 
-def small_reference_boat() -> Craft:
+def small_reference_boat() -> Made:
     """The craft and the plan of `helpers.small_reference_boat`. The helper gives the layout and
     not the plan, so these lines are a copy of its plan lines."""
     vessel = hs.reference_boat()
@@ -80,34 +80,34 @@ def small_reference_boat() -> Craft:
     return vessel, plan
 
 
-def user() -> Craft:
+def user() -> Made:
     vessel = user_boat()
     return vessel, adapter.plan_for(vessel, **USER_PLAN)
 
 
-def tee_craft() -> Craft:
+def tee_craft() -> Made:
     """The flat T with no gap, `tee(0.0)`: the solve is the solve of its mesh."""
     vessel, made = tee(0.0)
     return vessel, made.solve
 
 
-def tip_plates_craft() -> Craft:
+def tip_plates_craft() -> Made:
     """The wing between two tip plates, `tip_plates(16, 8)`: the solve is the solve of its
     mesh."""
     vessel, made = tip_plates(16, 8)
     return vessel, made.solve
 
 
-def saved_kitefoil() -> Craft:
+def saved_kitefoil() -> Made:
     return adapter.saved_craft("kitefoil")
 
 
-def saved_minipoc() -> Craft:
+def saved_minipoc() -> Made:
     """The saved MiniPOC project (`vessels/minipoc/project`) and its solve."""
     return adapter.saved_craft("minipoc")
 
 
-def defined_minipoc() -> Craft:
+def defined_minipoc() -> Made:
     vessel = minipoc_define.minipoc()
     return vessel, minipoc_define.solve()
 
@@ -120,26 +120,20 @@ def _kitefoil_project() -> hs.Project:
     return kitefoil_define.project()
 
 
-def defined_kitefoil() -> Craft:
+def defined_kitefoil() -> Made:
     return adapter.project_craft(_kitefoil_project())
 
 
-def rectangular_wing() -> Craft:
+def rectangular_wing() -> Made:
     """The swept rectangular wing of `tests/validation/test_wings.py` (aspect ratio 6, 8 by 8
     rings, sweep 45 degrees: a kink at the root)."""
     return rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=8, speed_ms=6.0,
                        sweep_rad=np.pi / 4)
 
 
-def elliptic_wing() -> Craft:
+def elliptic_wing() -> Made:
     """The elliptic wing of `tests/validation/test_wings.py` (aspect ratio 20, 8 by 8 rings)."""
     return elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=8, speed_ms=6.0)
-
-
-class HardParts(NamedTuple):
-    body: hs.RigidBody
-    wing: hs.Foil
-    mast: hs.Strut
 
 
 HARD_BEND_RAD = math.radians(40.0)
@@ -161,7 +155,7 @@ def _turned(direction: np.ndarray, toward: np.ndarray, angle_rad: float) -> np.n
     return math.cos(angle_rad) * direction + math.sin(angle_rad) * normal
 
 
-def hard_part() -> Craft:
+def hard_part() -> Made:
     """One foil of 5 sections and one strut. The foil goes from the port tip (section 0) to the
     starboard tip (section 4). Sections 0 to 2 are on one straight line, swept by 10 degrees. At
     section 2 the line turns by 40 degrees (down and aft), at section 3 by 10 degrees more. The
@@ -184,11 +178,11 @@ def hard_part() -> Craft:
     mast = hs.Strut("mast", sections=(
         hs.Section((float(foot[0]) + 0.02, float(foot[1]), 0.0), chords[1], NACA0012),
         hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)))
-    vessel = hs.Vessel("hard_part", HardParts(BODY_PART, wing, mast))
+    vessel = hs.Craft("hard_part", [wing, mast], body=BODY_PART)
     return vessel, _rule_solve(vessel)
 
 
-def mass_on_joint_craft() -> Craft:
+def mass_on_joint_craft() -> Made:
     """The reference boat with a point mass of 1.5 kg on the frame `aft_rake`, 0.3 m aft of the
     rake joint (`tests/flight_craft.mass_on_joint`): its joint load has a weight and an inertia
     term."""
@@ -196,20 +190,12 @@ def mass_on_joint_craft() -> Craft:
     return vessel, _rule_solve(vessel)
 
 
-class TiltedParts(NamedTuple):
-    body: hs.RigidBody
-    mast: hs.Strut
-    tilt: hs.Servo
-    motor: hs.Shaft
-    prop: hs.Propeller
-
-
 KT = (0.503559, -0.42431, 0.125257, -0.039024)
 KQ = (0.099406, -0.08904, 0.051152, -0.020949)
 """The open-water cubics of `tests/sim/test_propulsion.py`."""
 
 
-def tilted_propeller() -> Craft:
+def tilted_propeller() -> Made:
     """A propeller with an open-water record on a revolute frame (`tilt`, axis y, pivot at
     (-0.1, 0, 0.4), the servo `tilt`), with the thrust axis (0.8, 0, -0.6) (not +x), driven by
     the shaft `motor`; a strut `mast` on the body (NACA 0012, from z = 0 to 0.4). The frame of
@@ -224,12 +210,12 @@ def tilted_propeller() -> Craft:
     prop = hs.Propeller("prop", shaft_speed=motor.speed, diameter_m=0.1,
                         position_m=(-0.188, 0.249, 0.425), axis=(0.8, 0.0, -0.6), frame=pod,
                         open_water=hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6)))
-    vessel = hs.Vessel("tilted_propeller", TiltedParts(BODY_PART, mast, tilt, motor, prop),
-                       frames=frames)
+    vessel = hs.Craft("tilted_propeller", [mast, tilt, motor, prop], body=BODY_PART,
+                      frames=frames)
     return vessel, _rule_solve(vessel)
 
 
-def crafts() -> dict[str, Callable[[], Craft]]:
+def crafts() -> dict[str, Callable[[], Made]]:
     """The function that makes each craft and its plan, by craft name."""
     return {
         "reference_boat": reference_boat,

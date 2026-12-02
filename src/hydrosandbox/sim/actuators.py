@@ -6,8 +6,8 @@ This is the exact answer of a first-order lag to a command held over the step. T
 gives no source for it.
 
 - `first_order`: one actuator over one step.
-- `Command`: the command of every control of a vessel (exported as `hs.Command`).
-- `actuator_step`: all servos and shafts of a vessel over one step. `advance` calls it first in
+- `Command`: the command of every control of a craft (exported as `hs.Command`).
+- `actuator_step`: all servos and shafts of a craft over one step. `advance` calls it first in
   each step (`hydrosandbox.sim.advance`).
 
 A command outside the limits is not an error, at any size. It is limited, and the step has a
@@ -27,8 +27,8 @@ from types import MappingProxyType
 from typing import Any
 
 from hydrosandbox._checks import is_real
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Servo, Shaft
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
 
@@ -55,14 +55,14 @@ def _text(handles: Any) -> str:
 
 @dataclass(frozen=True)
 class Command:
-    """The command of a vessel: a value for each control, a servo command in rad and a shaft
+    """The command of a craft: a value for each control, a servo command in rad and a shaft
     command in rev/s (design 19.34, "The interface").
 
-    - `command[control]`: the value of a control. A handle that is not a control of the vessel:
+    - `command[control]`: the value of a control. A handle that is not a control of the craft:
       `UnknownKeys`.
     - `command.with_(control, value)`: a new record with the value changed. The old record does
       not change. The handle and the type of the value are checked at once: a handle that is
-      not a control of the vessel is `UnknownKeys`; a value that is not a real number (a text, a
+      not a control of the craft is `UnknownKeys`; a value that is not a real number (a text, a
       bool, None) is `InvalidDefinition`. The error names the handle. Any real number is kept:
       a value outside the limits (of any size) and a value that is not finite (nan, inf) are
       not errors of the record (see below).
@@ -100,7 +100,7 @@ class Command:
 
 def _unknown(handle: object, known: Mapping[Control, float]) -> UnknownKeys:
     return UnknownKeys(
-        f"command: {handle} is not a control of the vessel; the controls are {_text(known)}",
+        f"command: {handle} is not a control of the craft; the controls are {_text(known)}",
         data={"keys": [str(handle)], "known": [str(control) for control in known]},
     )
 
@@ -144,24 +144,24 @@ class ActuatorStep:
 
 
 def actuator_step(
-    vessel: Vessel,
+    craft: Craft,
     command: Command,
     angles: Mapping[Signal, float],
     speeds: Mapping[Signal, float],
     dt_s: float,
 ) -> ActuatorStep:
-    """All servos and shafts of `vessel` over one step of `dt_s` with `command` held.
+    """All servos and shafts of `craft` over one step of `dt_s` with `command` held.
 
     `angles`: the servo angles before the step, by `servo.angle`. `speeds`: the shaft speeds
     before the step, by `shaft.speed`. The caller gives EACH servo angle and EACH shaft speed of
-    the vessel: a missing one is a `KeyError` (an internal function). Each command value must be
+    the craft: a missing one is a `KeyError` (an internal function). Each command value must be
     finite: `advance` checks this before it calls this function."""
     new_angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}
     health: list[str] = []
-    for name in vessel.part_names():
-        part = vessel.part(name)
+    for name in craft.part_names():
+        part = craft.part(name)
         if isinstance(part, Servo):
             value, rate, limited = first_order(
                 angles[part.angle], command[part.command], part.time_constant_s,

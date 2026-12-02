@@ -176,7 +176,7 @@ def test_a_build_with_the_reference_engine_does_not_import_warp():
 LAYERS = {
     # base: no import of a higher layer
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
-    "handles": 0, "units": 0, "wrench": 0,
+    "handles": 0, "units": 0, "wrench": 0, "axes": 0,
     "definition": 1, "store": 1,
     "rhino": 1,                         # the one module that imports rhino3dm; imports layer 0 only
     "case": 2, "mesh": 2,               # one layer, and neither imports the other
@@ -198,8 +198,8 @@ APART = {
 }
 
 EXCEPTIONS = {
-    # `Vessel.id` and `Solve.mesh_id` call the identity of the document module, inside the property.
-    ("hydrosandbox.definition.vessel", "hydrosandbox.project.document"),
+    # `Craft.id` and `Solve.mesh_id` call the identity of the document module, inside the property.
+    ("hydrosandbox.definition.craft", "hydrosandbox.project.document"),
     ("hydrosandbox.mesh.solve", "hydrosandbox.project.document"),
     # `section_id` names an airfoil with the number rule of the identity of the document module.
     ("hydrosandbox.definition.section_table", "hydrosandbox.project.document"),
@@ -207,7 +207,7 @@ EXCEPTIONS = {
     ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
     # The deviation of a CAD binding records the identity of the part it measured.
     ("hydrosandbox.cad.binding", "hydrosandbox.project.document"),
-    # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the vessel,
+    # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the craft,
     # the solve and the case.
     ("hydrosandbox.sim.simulator", "hydrosandbox.project.document"),
 }

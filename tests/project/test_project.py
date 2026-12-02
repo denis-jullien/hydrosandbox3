@@ -8,10 +8,10 @@ def test_project_folder_round_trip(tmp_path):
     # At 6 the trailing ring behind the hinge is 0.015 m: step ratio 3.3 at 10 m/s, above the limit.
     project = hs.Project(v, plan.with_part("front_foil", chordwise=5))
     project.save(tmp_path)
-    assert {p.name for p in tmp_path.iterdir()} == {"vessel.json", "solve.json"}
+    assert {p.name for p in tmp_path.iterdir()} == {"craft.json", "solve.json"}
     back = hs.Project.load(tmp_path)
-    assert back.id == project.id and back.solve.part(back.vessel, "front_foil").chordwise == 5
-    m = hs.mesh(back.vessel, back.solve)
+    assert back.id == project.id and back.solve.part(back.craft, "front_foil").chordwise == 5
+    m = hs.mesh(back.craft, back.solve)
     assert m.made_by == {"vessel": v.id, "mesh": back.solve.mesh_id, "code": hs.code_id()}
 
 
@@ -35,10 +35,10 @@ def test_save_makes_the_folder_and_writes_sorted_documents(tmp_path):
     project = _project()
     folder = tmp_path / "a" / "b"
     project.save(str(folder))
-    for name, obj in (("vessel.json", project.vessel), ("solve.json", project.solve)):
+    for name, obj in (("craft.json", project.craft), ("solve.json", project.solve)):
         text = (folder / name).read_text()
         assert text == json.dumps(to_document(obj), indent=1, sort_keys=True) + "\n"
-    assert json.loads((folder / "vessel.json").read_text())["format"] == 1
+    assert json.loads((folder / "craft.json").read_text())["format"] == 1
     project.save(folder)  # an existing folder is used as it is
     assert hs.Project.load(str(folder)).id == project.id
 
@@ -46,27 +46,27 @@ def test_save_makes_the_folder_and_writes_sorted_documents(tmp_path):
 def test_project_id_is_the_identity_of_the_vessel_id_and_the_three_solve_ids():
     project = _project()
     solve = project.solve
-    assert project.id == identity({"vessel": project.vessel.id, "mesh": solve.mesh_id,
+    assert project.id == identity({"vessel": project.craft.id, "mesh": solve.mesh_id,
                                    "flow": solve.flow_id, "viscous": solve.viscous_id})
     assert len(project.id) == 16
-    other = hs.Project(project.vessel, project.solve.with_part("rudder", chordwise=2))
-    assert other.id != project.id and other.vessel.id == project.vessel.id
+    other = hs.Project(project.craft, project.solve.with_part("rudder", chordwise=2))
+    assert other.id != project.id and other.craft.id == project.craft.id
 
 
 def test_mesh_carries_the_vessel_id_and_made_by():
     project = _project()
-    m = hs.mesh(project.vessel, project.solve)
-    assert m.vessel_id == project.vessel.id
-    assert m.made_by == {"vessel": project.vessel.id, "mesh": project.solve.mesh_id,
+    m = hs.mesh(project.craft, project.solve)
+    assert m.vessel_id == project.craft.id
+    assert m.made_by == {"vessel": project.craft.id, "mesh": project.solve.mesh_id,
                          "code": hs.code_id()}
-    assert hs.mesh_unchecked(project.vessel, project.solve).vessel_id == project.vessel.id
+    assert hs.mesh_unchecked(project.craft, project.solve).vessel_id == project.craft.id
 
 
 def test_load_refuses_a_folder_with_a_missing_file(tmp_path):
-    with pytest.raises(MissingKeys, match="vessel.json, solve.json") as caught:
+    with pytest.raises(MissingKeys, match="craft.json, solve.json") as caught:
         hs.Project.load(tmp_path / "nowhere")
     assert caught.value.data == {"folder": str(tmp_path / "nowhere"),
-                                 "missing": ["vessel.json", "solve.json"]}
+                                 "missing": ["craft.json", "solve.json"]}
     _project().save(tmp_path)
     (tmp_path / "solve.json").unlink()
     with pytest.raises(MissingKeys, match="solve.json") as caught:
@@ -85,6 +85,17 @@ def test_load_of_an_old_folder_says_that_it_has_the_old_form(tmp_path):
     assert "form of before `hs.Solve` (mesh_plan.json)" in text and "define.py" in text
 
 
+def test_load_of_a_folder_of_before_the_craft_says_that_it_has_the_old_form(tmp_path):
+    # A folder of before `hs.Craft`: `vessel.json` and no `craft.json`.
+    _project().save(tmp_path)
+    (tmp_path / "craft.json").rename(tmp_path / "vessel.json")
+    with pytest.raises(MissingKeys, match="craft.json is missing") as caught:
+        hs.Project.load(tmp_path)
+    text = caught.value.message
+    assert "the form of before `hs.Craft` (vessel.json)" in text and "define.py" in text
+    assert caught.value.data["missing"] == ["craft.json"]
+
+
 def test_project_refuses_a_solve_with_tables_and_keeps_the_good_folder(tmp_path):
     from table_fixture import make_table
 
@@ -92,7 +103,7 @@ def test_project_refuses_a_solve_with_tables_and_keeps_the_good_folder(tmp_path)
     project.save(tmp_path)
     before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
     with pytest.raises(InvalidDefinition, match="the solve has section tables") as caught:
-        hs.Project(project.vessel, project.solve.with_(tables=(make_table(),))).save(tmp_path)
+        hs.Project(project.craft, project.solve.with_(tables=(make_table(),))).save(tmp_path)
     text = caught.value.message
     assert "read_section_tables" in text and "project.solve.with_(tables=...)" in text
     assert "test_project.py" in text
@@ -102,7 +113,7 @@ def test_project_refuses_a_solve_with_tables_and_keeps_the_good_folder(tmp_path)
 
 def test_load_refuses_a_solve_that_does_not_match_the_vessel(tmp_path):
     project = _project()
-    hs.Project(project.vessel, project.solve.with_part("front_foil", chordwise=5)).save(tmp_path)
+    hs.Project(project.craft, project.solve.with_part("front_foil", chordwise=5)).save(tmp_path)
     path = tmp_path / "solve.json"
     doc = json.loads(path.read_text())
     doc["parts"][0][0] = "front_foyl"
@@ -129,19 +140,19 @@ def test_project_refuses_a_solve_that_does_not_match_the_vessel():
 
 def test_load_names_the_file_of_a_bad_document(tmp_path):
     _project().save(tmp_path)
-    path = tmp_path / "vessel.json"
+    path = tmp_path / "craft.json"
     doc = json.loads(path.read_text())
-    doc["parts"][0]["mass_kg"] = -1.0
+    doc["body"]["mass_kg"] = -1.0
     path.write_text(json.dumps(doc))
-    with pytest.raises(InvalidDefinition, match=r"vessel\.json: parts\[body\]: rigid body") as caught:
+    with pytest.raises(InvalidDefinition, match=r"craft\.json: body: body: mass_kg") as caught:
         hs.Project.load(tmp_path)
-    assert caught.value.data["file"] == str(path) and caught.value.data["path"] == "parts[body]"
+    assert caught.value.data["file"] == str(path) and caught.value.data["path"] == "body"
     path.write_text("{\n  \"type\": \n")
-    with pytest.raises(InvalidDefinition, match=r"vessel\.json:3: not JSON") as caught:
+    with pytest.raises(InvalidDefinition, match=r"craft\.json:3: not JSON") as caught:
         hs.Project.load(tmp_path)
     assert caught.value.data["line"] == 3
     path.write_text((tmp_path / "solve.json").read_text())
-    with pytest.raises(InvalidDefinition, match="a Solve document, give a Vessel document"):
+    with pytest.raises(InvalidDefinition, match="a Solve document, give a Craft document"):
         hs.Project.load(tmp_path)
 
 
@@ -178,7 +189,7 @@ def test_load_needs_the_format_of_the_solve_file(tmp_path):
 
 
 def test_load_names_a_file_that_is_not_utf8(tmp_path):
-    for name in ("vessel.json", "solve.json"):
+    for name in ("craft.json", "solve.json"):
         folder = tmp_path / name.removesuffix(".json")
         _project().save(folder)
         path = folder / name
@@ -215,7 +226,7 @@ def test_a_wrong_value_in_any_field_gives_an_hs_error_and_no_other_exception(tmp
     v = hs.reference_boat()
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     hs.Project(v, plan).save(tmp_path)
-    base = json.loads((tmp_path / "vessel.json").read_text())
+    base = json.loads((tmp_path / "craft.json").read_text())
     paths = list({shape: path for path, shape in _shapes(base)}.values())
     wrong = [None, True, "x", {"type": "Frame", "name": "body"}]
     refused = 0
@@ -225,7 +236,7 @@ def test_a_wrong_value_in_any_field_gives_an_hs_error_and_no_other_exception(tmp
         for key in path[:-1]:
             node = node[key]
         node[path[-1]] = wrong[k % len(wrong)]
-        (tmp_path / "vessel.json").write_text(json.dumps(doc))
+        (tmp_path / "craft.json").write_text(json.dumps(doc))
         try:
             hs.Project.load(tmp_path)
         except HsError:

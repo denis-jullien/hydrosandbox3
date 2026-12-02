@@ -88,7 +88,7 @@ def test_the_stand_in_keeps_one_strip(flap, step_ratio):
 
     vessel, plan = stand_in(8, flap=flap, step_ratio=step_ratio)
     assert plan.part(vessel, "wing").least_strips == 1
-    lattice = hs.mesh_unchecked(vessel, plan).of(vessel.parts.wing)
+    lattice = hs.mesh_unchecked(vessel, plan).of(vessel.part("wing", hs.Foil))
     assert lattice.collocation.shape[:2] == (1, 8)
     assert lattice.eta.tolist() == [0.0, 1.0]
 
@@ -338,13 +338,14 @@ def test_the_tee_of_the_record_script_is_the_tee_of_the_tests(gap_m, keywords):
     import numpy as np
     from helpers import tee
 
+    import hydrosandbox as hs
     from scripts import validate_stage2a as script
 
     vessel, mesh = script.tee(gap_m, **keywords)
     test_vessel, test_mesh = tee(gap_m, **keywords)
-    for name in ("foil", "strut"):
-        found = mesh.of(getattr(vessel.parts, name))
-        expected = test_mesh.of(getattr(test_vessel.parts, name))
+    for name, kind in (("foil", hs.Foil), ("strut", hs.Strut)):
+        found = mesh.of(vessel.part(name, kind))
+        expected = test_mesh.of(test_vessel.part(name, kind))
         assert np.array_equal(found.nodes, expected.nodes), name
         assert np.array_equal(found.ring_nodes, expected.ring_nodes), name
 
@@ -363,9 +364,11 @@ def test_the_tip_plates_of_the_record_script_are_the_tip_plates_of_the_tests():
             (script.lone_wing(32), lone_wing(32))):
         names = [part.name for part in vessel.lifting_parts()]
         assert names == [part.name for part in test_vessel.lifting_parts()]
-        for name in names:
-            found = mesh.of(getattr(vessel.parts, name))
-            expected = test_mesh.of(getattr(test_vessel.parts, name))
+        for part, test_part in zip(vessel.lifting_parts(), test_vessel.lifting_parts(),
+                                   strict=True):
+            name = part.name
+            found = mesh.of(part)
+            expected = test_mesh.of(test_part)
             assert np.array_equal(found.nodes, expected.nodes), name
             assert np.array_equal(found.ring_nodes, expected.ring_nodes), name
     assert script.TIP_PLATE_HEIGHT_M / script.TIP_PLATE_SPAN_M == pytest.approx(1.0 / 3.0)
@@ -455,7 +458,7 @@ def test_the_cases_of_item_14_are_those_of_the_device_tests():
         vessel = craft(run.craft)[0]
         assert (found.craft, script.ENGINE_STEPS, found.motion, found.gust) == (
             run.craft, run.steps, dict(run.motion), run.gust), name
-        assert found.angles(vessel.parts) == run.angles(vessel), name
+        assert found.angles(vessel) == run.angles(vessel), name
         assert (found.wake_length_m, found.wake_core) == (run.wake_length_m, run.wake_core), name
     band = {name: case for name, case in script.ENGINE_CAPTIVE.items() if case.band == "run"}
     assert list(band) == list(CAPTIVE)
@@ -463,4 +466,4 @@ def test_the_cases_of_item_14_are_those_of_the_device_tests():
         found = band[name]
         vessel, _, lay, _ = craft(case.craft)
         assert (found.craft, found.motion) == (case.craft, dict(case.motion)), name
-        assert found.angles(vessel.parts, lay) == case.angles(vessel, lay), name
+        assert found.angles(vessel, lay) == case.angles(vessel, lay), name

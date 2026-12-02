@@ -166,7 +166,7 @@ def _boat_steady():
     wake = StepWake(corners, core_m=core, part=lay.strip_part)
     gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake,
                          point_part=lay.ring_part)
-    elevator = lay.part_names.index(vessel.parts.elevator.name)
+    elevator = lay.part_names.index(vessel.part("elevator", hs.Foil).name)
     return lay, geo, gamma, wake, onset_at, core, elevator
 
 
@@ -299,7 +299,7 @@ def test_the_loads_of_two_parts_against_an_independent_sum():
     force = 1025.0 * np.cross(v, net[:, None] * (geo.seg_end - geo.seg_start))
     np.testing.assert_allclose(cored.segment_force_n, force, rtol=1e-10,
                                atol=1e-10 * np.abs(force).max())
-    strut = lay.part_names.index(vessel.parts.front_strut.name)
+    strut = lay.part_names.index(vessel.part("front_strut", hs.Strut).name)
     # the strut Fz of the pair forces at the junction goes down with the junction core
     assert abs(cored.part_wrench[strut, 2]) < 0.5 * abs(before.part_wrench[strut, 2])
 

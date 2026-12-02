@@ -1,8 +1,8 @@
-"""Layout: the flat arrays of the lifting parts of a vessel, and their moved copy.
+"""Layout: the flat arrays of the lifting parts of a craft, and their moved copy.
 
 `layout` puts the vortex lattices of all lifting parts (`hs.LatticeMesh`, one for each part) in
 flat arrays: one row for each ring, strip and flap. The parts are in the order of
-`Vessel.lifting_parts()`. In a part, the rings are stored strip by strip, the leading edge
+`Craft.lifting_parts()`. In a part, the rings are stored strip by strip, the leading edge
 first. The arrays are in body axes at zero joint angles, as the lattices are.
 
 Corner order of a ring (`katz1991` §12.3, Eq. 12.16): the `LatticeMesh.ring_nodes`
@@ -36,14 +36,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Flap, Foil
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.mesh import Mesh
@@ -87,12 +86,12 @@ class Geometry:
 
 @dataclass(frozen=True, eq=False)
 class Layout:
-    """Flat arrays of the lifting parts of a vessel, body axes at zero joint angles.
+    """Flat arrays of the lifting parts of a craft, body axes at zero joint angles.
 
     R rings, S strips, T trailing-edge rings (T == S), G rigid groups (one for each frame that
     holds a lifting part), F flaps.
 
-    - `part_names`: in the order of `vessel.lifting_parts()`.
+    - `part_names`: in the order of `craft.lifting_parts()`.
     - `ring_part`, `ring_strip`, `ring_group` (R,): index in `part_names`, of the strip, in
       `group_frames`. `ring_chord_index` (R,): 0 at the leading edge. `ring_flap` (R,): index
       in `flap_signals`, or -1.
@@ -242,9 +241,9 @@ class Layout:
         )
 
 
-def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
-    """Put the lattices of `mesh` for the lifting parts of `vessel` in flat arrays."""
-    parts = vessel.lifting_parts()
+def layout(craft: Craft, mesh: Mesh) -> Layout:
+    """Put the lattices of `mesh` for the lifting parts of `craft` in flat arrays."""
+    parts = craft.lifting_parts()
     group_frames = tuple(dict.fromkeys(part.frame for part in parts))
     ints: dict[str, list[NDArray[np.int64]]] = {
         name: []
@@ -386,8 +385,8 @@ def layout(vessel: Vessel[Any], mesh: Mesh) -> Layout:
             np.concatenate((np.full(len(ring_index), -1), joined_ints("side_line"))), np.int64
         ),
         junction_line=read_only(np.array(junction_line).reshape(-1, 2), np.int64),
-        joint_signals=vessel.frames.joint_signals(),
-        frames=vessel.frames,
+        joint_signals=craft.frames.joint_signals(),
+        frames=craft.frames,
     )
 
 

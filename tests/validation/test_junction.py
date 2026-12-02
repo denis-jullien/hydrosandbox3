@@ -33,9 +33,8 @@ def _tee_fz(gap_m):
     sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     still = sim.captive(TEE_STILL).loads
     sway = sim.captive(TEE_SWAY).loads
-    p = vessel.parts
-    return (still.of(p.foil).wrench_body[2], sway.of(p.foil).wrench_body[2],
-            sway.of(p.strut).wrench_body[2])
+    return (still.of(vessel.part("foil", hs.Foil)).wrench_body[2], sway.of(vessel.part("foil", hs.Foil)).wrench_body[2],
+            sway.of(vessel.part("strut", hs.Strut)).wrench_body[2])
 
 
 def test_a_gap_of_2_mm_at_the_strut_foot_gives_the_loads_of_no_gap():
@@ -225,11 +224,11 @@ def _front_strut_fy(least_strips=None):
     vessel = hs.reference_boat()
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     if least_strips is not None:
-        for strut in (vessel.parts.front_strut, vessel.parts.rudder):
+        for strut in (vessel.part("front_strut", hs.Strut), vessel.part("rudder", hs.Strut)):
             plan = plan.with_part(strut.name, least_strips=least_strips)
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
-    return out.loads.of(vessel.parts.front_strut).wrench_body[1]
+    return out.loads.of(vessel.part("front_strut", hs.Strut)).wrench_body[1]
 
 
 def test_the_strut_side_force_of_the_default_plan_is_near_the_fine_plan():

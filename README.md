@@ -1,9 +1,9 @@
 # hydrosandbox
 
 `hydrosandbox` (import as `hs`) is the definition and mesh side of a simulator for hydrofoil
-craft. You define a vessel as typed parts: rigid bodies, point masses, foils with flaps,
-struts, pods, servos, shafts, propellers and height radars. Every part is given in body axes at
-zero joint angles. A frame tree with fixed and revolute joints moves the parts; it does not
+craft. You define a craft (`hs.Craft`) as a list of typed parts and a rigid body (`hs.Body`).
+The parts are point masses, foils with flaps, struts, pods, servos, shafts, propellers and height
+radars. Every part is given in body axes at zero joint angles. A frame tree with fixed and revolute joints moves the parts; it does not
 place them. A solve sets the vortex-lattice size of each lifting part. `hs.mesh` makes the
 lattices and the lofts and runs the build gates. A gate reports a fault; it does not repair the
 mesh. The mesh goes to ParaView files.
@@ -15,7 +15,7 @@ two sections the surface is the straight-line loft of the two sections.
 Two importers bring real craft into this definition: a reader of Gomboc `.foil` files and a CAD
 session that reads STEP files. The folder `vessels/` holds two craft made with them.
 
-`hs.build` makes a simulator of the vessel. In stage 2a it computes the loads of the lifting
+`hs.build` makes a simulator of the craft. In stage 2a it computes the loads of the lifting
 parts with an unsteady vortex-ring lattice in unbounded water (see "Run a case").
 
 ## Install and test
@@ -68,9 +68,9 @@ from pathlib import Path
 
 import hydrosandbox as hs
 
-vessel = hs.reference_boat()
+craft = hs.reference_boat()
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-mesh = hs.mesh(vessel, solve)  # raises hs.GateFailed if a gate fails
+mesh = hs.mesh(craft, solve)  # raises hs.GateFailed if a gate fails
 print(mesh.report.table())
 
 with tempfile.TemporaryDirectory() as folder:
@@ -80,13 +80,18 @@ with tempfile.TemporaryDirectory() as folder:
 
 `hs.Solve` holds the settings of the mesh, of the flow and of the viscous drag, and the engine
 (design 6.8). The counts of the lattice of a lifting part come from the rule of
-`solve.part(vessel, "front_foil")` (the chordwise count from the time step, 16 strips on a foil,
+`solve.part(craft, "front_foil")` (the chordwise count from the time step, 16 strips on a foil,
 8 on a strut) or from `hs.PartMesh` in `parts=`; `solve.with_part("front_foil", chordwise=5)`
 changes some counts of one part, and `solve.with_(wake_core=0.0)` changes other fields. The two
 give a copy whose errors name the line of that call. A solve gives three ids: `mesh_id`,
 `flow_id` and `viscous_id`.
-`mesh.of(vessel.parts.front_foil)` takes the part object, not its name. `pixi run python
-examples/reference_boat.py` prints the description of the reference boat.
+`craft.part("front_foil")` gives a part by its name; `craft.part("front_foil", hs.Foil)` also
+checks that it is a foil, and the type checker then knows its kind. A name that is not a part
+gives `hs.UnknownKeys` with the nearest names. `mesh.of(craft.part("front_foil", hs.Foil))` takes
+the part object, not its name. `hs.Body(mass_kg, cg_m, gyradius_m=...)` takes the radii of
+gyration (the inertia is `mass_kg * r * r` about each body axis) or `inertia_cg_kgm2=`, one of
+the two. `pixi run python examples/reference_boat.py` prints the description of the reference
+boat.
 
 A saved craft loads with `hs.Project.load`. Run this from the root of the repository:
 
@@ -94,7 +99,7 @@ A saved craft loads with `hs.Project.load`. Run this from the root of the reposi
 import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
-mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
+mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
 print(mesh.report.table())  # with a source_position row for each lifting part
 ```
 
@@ -108,7 +113,7 @@ is in work: a later stage gives the new definition of a craft and its guide.
 
 ## Run a case
 
-`hs.build(vessel, mesh, solve)` joins a vessel, its mesh and its solve settings (`hs.Solve`; the
+`hs.build(craft, mesh, solve)` joins a craft, its mesh and its solve settings (`hs.Solve`; the
 mesh settings of the solve must be those of the mesh, the flow and the viscous settings can be
 other). It runs the cases on the engine of the solve: the GPU engine (`engine="warp"`, the
 default: fp32 on a CUDA device; `hs.build(..., device=)`, `"cuda:0"` when not given), or the
@@ -559,19 +564,21 @@ rotation rate, or when each part has a free-stream force of zero (symmetric sect
 ```python
 import hydrosandbox as hs
 
-vessel = hs.reference_boat()
-p = vessel.parts
+craft = hs.reference_boat()
+flap_port = craft.part("flap_port", hs.Servo)
+front_foil = craft.part("front_foil", hs.Foil)
+rake = craft.part("rake", hs.Servo)
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
+sim = hs.build(craft, hs.mesh(craft, solve), solve)
 
-level = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {p.flap_port.angle: 0.05}))
+level = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {flap_port.angle: 0.05}))
 fx, _, fz = level.total_wrench_body[:3]
 print(f"captive: Fx {fx:.1f} N, Fz {fz:.1f} N")  # body axes, z down: Fz < 0 is lift
-print(level.loads.of(p.front_foil).wrench_body)  # force and moment about the body origin
+print(level.loads.of(front_foil).wrench_body)  # force and moment about the body origin
 
 case = hs.Prescribed(
     {hs.flight.surge: 6.0, hs.flight.heave: hs.Sine(0.0, 0.2, frequency_hz=5.0)},
-    {p.rake.angle: hs.Step(0.0, 0.02, at_s=0.05)},
+    {rake.angle: hs.Step(0.0, 0.02, at_s=0.05)},
     duration_s=0.1,
 )
 run = sim.prescribed(case)  # 21 steps of 5 ms
@@ -821,37 +828,41 @@ design. The flight of the craft from a trim is in the next section.
 ```python
 import hydrosandbox as hs
 
-vessel = hs.reference_boat()
-p = vessel.parts
+craft = hs.reference_boat()
+flap_port = craft.part("flap_port", hs.Servo)
+flap_stbd = craft.part("flap_stbd", hs.Servo)
+yaw = craft.part("yaw", hs.Servo)
+rake = craft.part("rake", hs.Servo)
+front_foil = craft.part("front_foil", hs.Foil)
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
+sim = hs.build(craft, hs.mesh(craft, solve), solve)
 
 problem = sim.trim_problem(motion=hs.STRAIGHT)  # the only way to make a TrimProblem
 trim = problem.solve(
     {
         hs.flight.speed: 6.0,
-        p.flap_port.command: 0.0,
-        p.flap_stbd.command: 0.0,
-        p.yaw.command: 0.0,
+        flap_port.command: 0.0,
+        flap_stbd.command: 0.0,
+        yaw.command: 0.0,
     }
 )
 print(trim)  # one line for each value and row, then the conditioning and the counts
 pitch_deg = trim[hs.flight.pitch] * 57.29578
 print(f"pitch {pitch_deg:.4f} deg, thrust needed {trim.thrust_needed_n:.2f} N")
-print(trim.role(p.rake.command), trim.health)  # "solved", ()
+print(trim.role(rake.command), trim.health)  # "solved", ()
 print(trim.row_left(hs.rows.force_z), trim.tolerance_of(hs.rows.force_z))  # N, N
-print(trim.buoyancy_of(p.front_foil))  # N
+print(trim.buoyancy_of(front_foil))  # N
 
 # A tie and a guess: the starboard flap takes the value of the port flap; the pitch starts at 0.02.
-tied = sim.trim_problem(motion=hs.STRAIGHT, ties={p.flap_stbd.command: p.flap_port.command})
+tied = sim.trim_problem(motion=hs.STRAIGHT, ties={flap_stbd.command: flap_port.command})
 same = tied.solve(
-    {hs.flight.speed: 6.0, p.flap_port.command: 0.0, p.yaw.command: 0.0},
+    {hs.flight.speed: 6.0, flap_port.command: 0.0, yaw.command: 0.0},
     guess={hs.flight.pitch: 0.02},
 )
-print(same.role(p.flap_stbd.command))  # "derived"
+print(same.role(flap_stbd.command))  # "derived"
 
 jac = sim.linearize(trim)  # about 4500 marching steps on the reference boat
-print(jac.of(hs.rows.moment_y, p.rake.command), jac.spread_of(hs.rows.moment_y, p.rake.command))
+print(jac.of(hs.rows.moment_y, rake.command), jac.spread_of(hs.rows.moment_y, rake.command))
 print(len(jac.health), "health lines (spread entries and engine lines)")
 ```
 
@@ -859,14 +870,14 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   `hs.STRAIGHT` is the one motion: level flight with roll 0, sway 0 and no turn rate. `ties`
   maps a command to another command that it must equal (for example the starboard flap to the
   port flap). `problem.solve(pins, guess=None)` solves it. A key is always a handle
-  (`hs.flight.pitch`, `p.rake.command`), never a string.
+  (`hs.flight.pitch`, `rake.command`), never a string.
 - **The rows.** The six rows are the wrench of the flow, the weight and the buoyancy about the
   body origin, in body axes: `hs.rows.force_x` to `hs.rows.moment_z`. `fossen2011` gives the
   equation (Eq. 3.1 with Eq. 4.3 to 4.6 and section 2.2.1). The vertical force and the pitch
   moment are solved. The side force, the roll moment and the yaw moment are not solved: they
-  are in the result. For a vessel with no open-water record the force along x is not a row: it
+  are in the result. For a craft with no open-water record the force along x is not a row: it
   is the thrust needed (`trim.thrust_needed_n`, with the viscous drag in it when the config has
-  the viscous record). A vessel with a propeller that has an open-water record has a third
+  the viscous record). A craft with a propeller that has an open-water record has a third
   solved row, `hs.rows.force_x` ("Drag and thrust" below).
 - **The tolerance.** A force row is within `1e-5` of the weight. A moment row is within `1e-5`
   of the weight times the largest span. The tolerance has no source (design 19.32).
@@ -879,8 +890,8 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   one gives `hs.TrimFailed`. `hs.RankDeficient` names the unknowns that no row sees.
 - **The result.** A `hs.Trim` is read by handle. `trim[handle]` is a value. `trim.row_left(row)`
   and `trim.tolerance_of(row)` take a row of `hs.rows` and give N or N m. `trim.buoyancy_of(part)`
-  takes a part object of the vessel (`p.front_foil`) and gives N; a part with no loft, a text or a
-  part of another vessel gives `hs.UnknownKeys`, as `loads.of(part)` does for a part with no
+  takes a part object of the craft (`craft.part("front_foil")`) and gives N; a part with no loft,
+  a text or a part of another craft gives `hs.UnknownKeys`, as `loads.of(part)` does for a part with no
   loads. A handle that is not known gives `hs.UnknownKeys` that names it. Each array of a
   `hs.Trim` (`trim.nu`, `trim.weight_at_m`) is a read-only copy. `str(trim)` gives each value
   and row with its unit.
@@ -972,7 +983,7 @@ engine.
   strip), the drag of each junction where the end of a strut is welded on a foil or on another
   strut (`walree1999` eq. 2.114; the force goes to that strut), and the drag of each pod (eq.
   2.116). A junction where the end of a foil is welded on a strut has no drag term (a build note
-  says so). A captive and a prescribed result have no thrust, also for a vessel with an
+  says so). A captive and a prescribed result have no thrust, also for a craft with an
   open-water record: a captive case is a towed craft and has no shaft speed.
 - **The two settings.** `"tripped"` (the default: the transition is forced at 0.05 of the
   chord on the two sides) and `"free"` (`n_crit` 9, no forced transition). No data in the corpus
@@ -992,7 +1003,7 @@ engine.
   (`vessels/minipoc/assets/minipoc_propeller_cfd_curves.csv`: 13 points, `J` 0.2 to 1.6; the
   fit is within 0.19 % of the largest `K_T` and 0.93 % of the largest `K_Q`; who made the CFD is
   not stated).
-- **The third row.** A vessel with a propeller that has an open-water record has three solved
+- **The third row.** A craft with a propeller that has an open-water record has three solved
   rows: `force_x`, `force_z` and `moment_y` (the tolerance of `force_x` is `1e-5` of the
   weight). Each shaft command of such a propeller is a candidate unknown, after the servo
   commands; a tie takes a shaft command. So the MiniPOC with the speed pinned needs its two
@@ -1007,27 +1018,35 @@ repository:
 import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
-vessel, solve = project.vessel, project.solve
-p = vessel.parts
+craft, solve = project.craft, project.solve
+flap_stbd = craft.part("flap_stbd", hs.Servo)
+flap_port = craft.part("flap_port", hs.Servo)
+yaw_stbd = craft.part("yaw_stbd", hs.Servo)
+yaw_port = craft.part("yaw_port", hs.Servo)
+rake_stbd = craft.part("rake_stbd", hs.Servo)
+rake_port = craft.part("rake_port", hs.Servo)
+shaft_stbd = craft.part("shaft_stbd", hs.Shaft)
+shaft_port = craft.part("shaft_port", hs.Shaft)
+prop_port = craft.part("prop_port", hs.Propeller)
 tables = hs.read_section_tables("vessels/minipoc/project/tables")
-mesh = hs.mesh(vessel, solve, import_report=project.import_report)
-sim = hs.build(vessel, mesh, solve.with_(tables=tables))  # "tripped"
+mesh = hs.mesh(craft, solve, import_report=project.import_report)
+sim = hs.build(craft, mesh, solve.with_(tables=tables))  # "tripped"
 problem = sim.trim_problem(
     motion=hs.STRAIGHT,
     ties={
-        p.flap_stbd.command: p.flap_port.command,
-        p.yaw_stbd.command: p.yaw_port.command,
-        p.rake_stbd.command: p.rake_port.command,
-        p.shaft_stbd.command: p.shaft_port.command,  # the two shafts turn at one speed
+        flap_stbd.command: flap_port.command,
+        yaw_stbd.command: yaw_port.command,
+        rake_stbd.command: rake_port.command,
+        shaft_stbd.command: shaft_port.command,  # the two shafts turn at one speed
     },
 )
 print(problem.solved_rows)  # force_x, force_z and moment_y
-trim = problem.solve({hs.flight.speed: 6.0, p.flap_port.command: 0.0, p.yaw_port.command: 0.0})
-print(f"shaft {trim[p.shaft_port.command]:.2f} rev/s")  # about 56.06
+trim = problem.solve({hs.flight.speed: 6.0, flap_port.command: 0.0, yaw_port.command: 0.0})
+print(f"shaft {trim[shaft_port.command]:.2f} rev/s")  # about 56.06
 print(trim.row_left(hs.rows.force_x), trim.tolerance_of(hs.rows.force_x))  # N, N
 
 out = sim.advance(sim.state(trim), sim.command(trim))  # one step from the trim
-load = out.loads.of(p.prop_port)
+load = out.loads.of(prop_port)
 print(f"thrust {load.thrust_n:.2f} N, J {load.advance_ratio:.3f}, power {load.power_w:.0f} W")
 ```
 
@@ -1105,7 +1124,7 @@ it has no source. A servo is of the first order: its angle goes toward the comma
 answer of a lag to a held command over one step. A point mass on a turning joint gives a reaction to
 the body, because the body and the mass are one system (`uicker2017` section 12.14); a craft that
 has no point mass has no such term. You can hold some of the six body velocities (`held=`); the
-force that the holder gives is in `out.held_wrench`. For a vessel with no open-water record the
+force that the holder gives is in `out.held_wrench`. For a craft with no open-water record the
 thrust is a stand-in: `sim.thrust_of(trim)` gives the thrust that the trim needed, along +x, with no
 moment. With an open-water record the propellers give the thrust at the shaft speeds of the step,
 and `sim.thrust_of(trim)` gives no force; with the viscous record of the config each step also has
@@ -1115,16 +1134,19 @@ speeds of the trim.
 ```python
 import hydrosandbox as hs
 
-vessel = hs.reference_boat()
-p = vessel.parts
+craft = hs.reference_boat()
+flap_port = craft.part("flap_port", hs.Servo)
+flap_stbd = craft.part("flap_stbd", hs.Servo)
+yaw = craft.part("yaw", hs.Servo)
+rake = craft.part("rake", hs.Servo)
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
+sim = hs.build(craft, hs.mesh(craft, solve), solve)
 trim = sim.trim_problem(motion=hs.STRAIGHT).solve(
     {
         hs.flight.speed: 6.0,
-        p.flap_port.command: 0.0,
-        p.flap_stbd.command: 0.0,
-        p.yaw.command: 0.0,
+        flap_port.command: 0.0,
+        flap_stbd.command: 0.0,
+        yaw.command: 0.0,
     }
 )
 
@@ -1138,13 +1160,13 @@ for _ in range(50):  # a release: the commands are held and the craft stays at t
 print(f"{state.steps} steps, {out.time_s:.3f} s, stepped {out.stepped}, health {out.health}")
 assert abs(out[hs.flight.heave] - trim.nu[2]) < 1e-5  # m/s from the trim
 
-stopped = sim.advance(state, command.with_(p.rake.command, float("nan")), outside=push)
+stopped = sim.advance(state, command.with_(rake.command, float("nan")), outside=push)
 print(stopped.stepped, stopped.health)  # False, one line: no step, the state does not change
 
-lower = command.with_(p.rake.command, command[p.rake.command] - 0.02)  # a changed command, rad
+lower = command.with_(rake.command, command[rake.command] - 0.02)  # a changed command, rad
 out = sim.advance(state, lower, outside=push)  # one step
-print(out[p.rake.angle], out[hs.flight.pitch_rate], out.acceleration_of(hs.flight.pitch_rate))
-print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
+print(out[rake.angle], out[hs.flight.pitch_rate], out.acceleration_of(hs.flight.pitch_rate))
+print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
 ```
 
 - **The state.** `sim.state(trim, held=())` makes a `hs.State` from a trim of its own simulator.
@@ -1299,7 +1321,7 @@ The limits of 19.34:
   its mass) the largest difference from the iterated scheme after the kick is 22 % of the
   kick.
 - A joint is driven by its servo. A point mass has no inertia about its own centre: a leg needs
-  two or three point masses. No vessel gives the mass of its moving parts: the rule is tested on
+  two or three point masses. No craft gives the mass of its moving parts: the rule is tested on
   a craft made for the test. A joint that moves under its loads comes later.
 - A flap has no joint load.
 - The held velocities are set when the state is made (`held=`): a held velocity cannot be
@@ -1562,8 +1584,8 @@ count; a test against the old plant checks the placement of the MiniPOC.
 
 ## The `hs` command
 
-A project is a folder with `vessel.json` and `solve.json`, and `import_report.json` when an
-importer made the vessel. A project made from a STEP file also has `cad_binding.json`: which
+A project is a folder with `craft.json` and `solve.json`, and `import_report.json` when an
+importer made the craft. A project made from a STEP file also has `cad_binding.json`: which
 solid makes which part. Add `--json` to a command to get one JSON document. The exit code is 0
 on success, 1 when a gate fails, and 2 on another error (a definition error, a usage error, or a
 file or folder that cannot be read or written). `hs studio` takes no `--json`; its exit code is
@@ -1577,7 +1599,6 @@ that of its server, or 128 + the number of a signal that stopped it (SIGTERM, SI
 - `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
   When a gate fails, it prints the gate report and writes no file.
 - `hs mesh <folder> --out <out> --pictures`: also write four PNG pictures (needs `pvpython`).
-- `hs project types <folder>`: print a Python module with a typed class for the parts.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count.
   `--unit` is the unit of the file (`mm`, `m` or `inch`). `--axes` names the CAD axes that are
@@ -1701,7 +1722,7 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 - Angles in radians.
 - A joint angle is positive by the right-hand rule about its declared axis.
 - Part coordinates are in body axes at zero joint angles. The frame of a part moves it:
-  `vessel.frames.motion(frame, angles)` gives the pose that moves a point of the part.
+  `craft.frames.motion(frame, angles)` gives the pose that moves a point of the part.
 - Sections go along the span, from the first section to the last. The section plane holds the
   body x axis and is normal to the lateral direction `m` of the section: the direction to the
   next leading edge with its x part removed, the bisector of the two sides at a bend. The upper

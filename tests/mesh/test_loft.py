@@ -1,17 +1,17 @@
 # tests/mesh/test_loft.py
 import numpy as np
 import pytest
-from helpers import BODY_PART, SERVO, Small
+from helpers import BODY_PART, SERVO
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
 
-P = hs.reference_boat().parts
+P = hs.reference_boat()
 
 def test_strut_loft_is_closed_and_has_the_section_volume():
-    L = loft(P.front_strut, around=80)
+    L = loft(P.part("front_strut", hs.Strut), around=80)
     area = 0.6851 * 0.12 * 0.10 ** 2            # NACA 4-digit section area, 0.685 t c^2 (closed TE: a little less)
     assert 0.9 * area * 0.45 < L.volume_m3() < 1.02 * area * 0.45
     assert abs(L.min_thickness_m()) < 0.012 and L.min_thickness_m() > 0.0
@@ -40,7 +40,7 @@ def directed_edges(L):
     return edges
 
 
-@pytest.mark.parametrize("part", [P.front_foil, P.front_strut, P.elevator, P.rudder, POD], ids=lambda p: p.name)
+@pytest.mark.parametrize("part", [P.part("front_foil", hs.Foil), P.part("front_strut", hs.Strut), P.part("elevator", hs.Foil), P.part("rudder", hs.Strut), POD], ids=lambda p: p.name)
 def test_faces_are_oriented_one_way_and_the_volume_is_positive(part):
     L = loft(part)
     edges = directed_edges(L)
@@ -50,32 +50,32 @@ def test_faces_are_oriented_one_way_and_the_volume_is_positive(part):
 
 
 def test_a_foil_listed_from_starboard_to_port_keeps_a_positive_volume():
-    flipped = hs.Foil("f", sections=P.front_foil.sections[::-1])
-    assert np.isclose(loft(flipped).volume_m3(), loft(P.front_foil).volume_m3(), rtol=1e-9)
+    flipped = hs.Foil("f", sections=P.part("front_foil", hs.Foil).sections[::-1])
+    assert np.isclose(loft(flipped).volume_m3(), loft(P.part("front_foil", hs.Foil)).volume_m3(), rtol=1e-9)
 
 
 def test_reversed_faces_give_a_negative_volume_that_is_not_flipped():
-    L = loft(P.front_strut)
+    L = loft(P.part("front_strut", hs.Strut))
     back = type(L)(L.part, L.points, L.quads[:, ::-1], L.tris[:, ::-1], L.pairs, L.loops)
     assert np.isclose(back.volume_m3(), -L.volume_m3())
 
 
 def test_loops_are_at_the_given_stations_and_follow_the_section():
-    lat = lattice(P.front_foil, hs.PartMesh(chordwise=4, tip_inset=0.0))
-    L = loft(P.front_foil, around=40, eta=lat.eta)
+    lat = lattice(P.part("front_foil", hs.Foil), hs.PartMesh(chordwise=4, tip_inset=0.0))
+    L = loft(P.part("front_foil", hs.Foil), around=40, eta=lat.eta)
     loops = L.points.reshape(lat.eta.size, 40, 3)
     assert np.allclose(loops[:, 0], lat.nodes[:, -1], atol=1e-9)     # TE point of each loop on the TE of the lattice
-    assert np.allclose(loft(P.front_foil).points.reshape(-1, 40, 3)[:, 0, 1], [-0.4, 0.0, 0.4])
+    assert np.allclose(loft(P.part("front_foil", hs.Foil)).points.reshape(-1, 40, 3)[:, 0, 1], [-0.4, 0.0, 0.4])
     root = loops[int(np.argmin(np.abs(lat.eta - 0.5)))]
     upper, lower = root[20:0:-1], root[20:40]                         # k = 0 .. 19 from the LE: the same x on the two surfaces
     assert np.allclose(upper[:, 0], lower[:, 0]) and (upper[1:-1, 2] < lower[1:-1, 2]).all()   # upper side up (-z)
-    thickness = 0.14 * P.front_foil.sections[1].airfoil.thickness_ratio
+    thickness = 0.14 * P.part("front_foil", hs.Foil).sections[1].airfoil.thickness_ratio
     assert np.isclose(np.max(lower[:, 2] - upper[:, 2]), thickness, rtol=0.02)   # the 4412 at the root, 0.14 m chord
 
 
 def test_min_thickness_is_measured_from_x_over_c_005_to_09():
-    L = loft(P.front_strut, around=80)
-    af = P.front_strut.sections[0].airfoil
+    L = loft(P.part("front_strut", hs.Strut), around=80)
+    af = P.part("front_strut", hs.Strut).sections[0].airfoil
     x = 0.5 * (1.0 - np.cos(np.pi * np.arange(41) / 40))              # the 41 x stations of the loft
     inside = x[(x >= 0.05) & (x <= 0.9)]
     assert inside.max() < 0.9 < x[(x > 0.9)].min()
@@ -95,14 +95,14 @@ def test_pod_ends_with_a_radius_are_closed_by_flat_fans():
 def test_bad_arguments_are_refused_with_the_site():
     for around in (7, 6, 41, True):
         with pytest.raises(InvalidDefinition, match="around.*test_loft.py"):
-            loft(P.front_strut, around=around)
+            loft(P.part("front_strut", hs.Strut), around=around)
     for eta in ((0.0, 0.5), (0.0, 0.6, 0.4, 1.0), (0.1, 1.0)):
         with pytest.raises(InvalidDefinition, match="eta.*test_loft.py"):
-            loft(P.front_strut, eta=eta)
+            loft(P.part("front_strut", hs.Strut), eta=eta)
     with pytest.raises(InvalidDefinition, match="a pod takes no eta.*test_loft.py"):
         loft(POD, eta=(0.0, 1.0))
     with pytest.raises(TypeError, match="Foil, a Strut or a Pod"):
-        loft(P.motor)  # pyright: ignore[reportArgumentType]
+        loft(P.part("motor", hs.Shaft))  # pyright: ignore[reportArgumentType]
 
 
 def test_loft_arrays_are_read_only():
@@ -130,10 +130,10 @@ def sections(*airfoils):
 
 
 LOFTS = {
-    "front_foil": lambda: loft(P.front_foil),
-    "front_strut": lambda: loft(P.front_strut, around=80),
-    "elevator": lambda: loft(P.elevator),
-    "rudder": lambda: loft(P.rudder),
+    "front_foil": lambda: loft(P.part("front_foil", hs.Foil)),
+    "front_strut": lambda: loft(P.part("front_strut", hs.Strut), around=80),
+    "elevator": lambda: loft(P.part("elevator", hs.Foil)),
+    "rudder": lambda: loft(P.part("rudder", hs.Strut)),
     "pod": lambda: loft(POD),
     "open_te": lambda: loft(hs.Foil("f", sections=sections(OPEN, OPEN))),
     "open_and_closed_te": lambda: loft(hs.Foil("f", sections=sections(OPEN, CLOSED, OPEN))),
@@ -240,7 +240,7 @@ def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
 
 def test_a_tip_inset_below_the_same_eta_limit_moves_the_end_stations_onto_the_tips():
     v = hs.reference_boat()
-    part = v.parts.front_foil
+    part = v.part("front_foil", hs.Foil)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     made = hs.mesh_unchecked(v, plan.with_part(part.name, tip_inset=1e-12))
     lat = made.of(part)
@@ -261,7 +261,7 @@ def test_a_bent_part_meshes_with_strips_across_its_bends_and_its_loft_has_each_s
     y = np.linspace(-0.4, 0.4, 9)
     bent = hs.Foil("bent", sections=tuple(hs.Section((0.0, float(a), 0.45 + 0.3 * float(a) ** 2), 0.12, af)
                                           for a in y))           # 2 to 8 degrees at each inner station
-    v = hs.Vessel("bent", Small(BODY_PART, bent, SERVO))
+    v = hs.Craft("bent", [bent, SERVO], body=BODY_PART)
     made = hs.mesh(v, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
     lat = made.of(bent)
     stations = bent.shape.stations

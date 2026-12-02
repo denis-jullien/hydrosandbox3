@@ -5,9 +5,9 @@ A wrench is `hs.Wrench(force_n, moment_nm, about_m, axes)`:
 - `force_n` (N) and `moment_nm` (N m), shape (3,) or (..., 3) for a batch (for example one row
   for each part or each step). The moment is about the point `about_m` (m), shape (3,) or a
   shape that broadcasts with the force.
-- `axes`: the three signed axis words `(forward, starboard, down)` of the axes of the arrays.
-  Word `i` names the axis of these axes that is body axis `i` (as `cad.AxesMap`): `BODY` is
-  `("+x", "+y", "+z")`. Only a rotation is an axes record: a reflection is refused, because a
+- `axes`: the axes of the arrays, an `hs.Axes` (`hydrosandbox.axes`) or its three signed axis
+  words `(forward, starboard, down)`. The wrench keeps an `hs.Axes`. `hs.Axes.BODY` is
+  `("+x", "+y", "+z")`. Only a rotation is a set of axes: a reflection is refused, because a
   moment does not change as a vector under a reflection.
 
 `about(point_m)` gives the same wrench about another point: the force stays and the moment is
@@ -29,7 +29,6 @@ and then make the wrench with its checks and its copies.
 
 from __future__ import annotations
 
-import functools
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -37,16 +36,8 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
+from hydrosandbox.axes import Axes, axes_of, rotation, turn_of
 from hydrosandbox.errors import InvalidDefinition
-
-Axes = tuple[str, ...]
-"""Three signed axis words `(forward, starboard, down)`. `hs.Axes` replaces it."""
-
-AXIS_WORDS = ("+x", "-x", "+y", "-y", "+z", "-z")
-"""The signed axis words of an axes record."""
-
-BODY: Axes = ("+x", "+y", "+z")
-"""The body axes: +x forward, +y starboard, +z down."""
 
 ORIGIN = np.zeros(3)
 """The body origin. Read-only."""
@@ -61,8 +52,8 @@ class Wrench:
 
     - `about(point_m)`: the same wrench about another point.
     - `in_axes(axes)`: the same wrench in other axes.
-    - `of_force(force_n, at_m, *, about_m=None, axes=BODY)` (class method, public): the wrench
-      of a force at a point.
+    - `of_force(force_n, at_m, *, about_m=None, axes=hs.Axes.BODY)` (class method, public):
+      the wrench of a force at a point.
     - `as_array()` (public): the force and the moment in one array (6,) or (..., 6).
     - `a + b`: the sum of two wrenches in one set of axes about one point.
     """
@@ -74,7 +65,7 @@ class Wrench:
 
     def __init__(
         self, force_n: ArrayLike, moment_nm: ArrayLike, about_m: ArrayLike,
-        axes: Sequence[str] = BODY,
+        axes: Sequence[str] = Axes.BODY,
     ) -> None:
         force = _read_only(force_n)
         moment = _read_only(moment_nm)
@@ -91,14 +82,14 @@ class Wrench:
         object.__setattr__(self, "force_n", force)
         object.__setattr__(self, "moment_nm", moment)
         object.__setattr__(self, "about_m", about)
-        words = tuple(axes)
-        _rotation(words, "made")  # the error of axes that are not a rotation
+        # The error of axes that are not a rotation names the site of the call.
+        words = axes if isinstance(axes, Axes) else axes_of(axes)
         object.__setattr__(self, "axes", words)
 
     @classmethod
     def _made(
         cls, force_n: NDArray[np.float64], moment_nm: NDArray[np.float64],
-        about_m: NDArray[np.float64], axes: Axes = BODY,
+        about_m: NDArray[np.float64], axes: Axes = Axes.BODY,
     ) -> Wrench:
         """Inside the package only: the wrench of float64 arrays that the package made, with no
         check and no copy (the arrays stay as they are, also writeable). The caller does not
@@ -134,7 +125,7 @@ class Wrench:
     @classmethod
     def of_force(
         cls, force_n: ArrayLike, at_m: ArrayLike, *, about_m: ArrayLike | None = None,
-        axes: Sequence[str] = BODY,
+        axes: Sequence[str] = Axes.BODY,
     ) -> Wrench:
         """The wrench of the force `force_n` at the point `at_m`. With no `about_m`: about the
         origin of `axes`, the moment `at_m x force_n`. Else about `about_m`, the moment
@@ -154,12 +145,12 @@ class Wrench:
         target = tuple(axes)
         if target == self.axes:
             return self
-        turn = _rotation(target, "turned")  # the error of axes that are not a rotation first
-        source = _turn(self.axes)
+        turn = rotation(target, "turned")  # the error of axes that are not a rotation first
+        source = turn_of(self.axes)
         arrays = [self.force_n, self.moment_nm, self.about_m]
-        if self.axes != BODY:
+        if self.axes != Axes.BODY:
             arrays = [_to_body(array, source) for array in arrays]
-        if target != BODY:
+        if target != Axes.BODY:
             arrays = [_from_body(array, turn) for array in arrays]
         return Wrench(arrays[0], arrays[1], arrays[2], target)
 
@@ -215,53 +206,6 @@ def _same_point(a: NDArray[np.float64], b: NDArray[np.float64]) -> bool:
     except ValueError:
         return False
     return bool(np.array_equal(np.broadcast_to(a, shape), np.broadcast_to(b, shape)))
-
-
-def _rotation(axes: tuple[str, ...], verb: str) -> tuple[tuple[int, bool], ...]:
-    """`_turn(axes)`. A refusal names the site of the call (`caller_site`): `_turn` is cached and
-    cannot name it."""
-    try:
-        return _turn(axes)
-    except InvalidDefinition as error:
-        site = caller_site()
-        raise InvalidDefinition(
-            f"{error.message}; {verb} at {site}", data={**error.data, "site": site}
-        ) from None
-
-
-@functools.cache
-def _turn(axes: tuple[str, ...]) -> tuple[tuple[int, bool], ...]:
-    """For each body axis `i`: the index `j` of the axis of `axes` that it is, and true if the
-    sign is minus. Refuse axes that are not three words of `AXIS_WORDS`, or that use an axis
-    two times, or that are a reflection."""
-    site = "wrench"
-    if len(axes) != 3:
-        raise InvalidDefinition(
-            f"{site}: axes {axes!r} must be three signed axis words (forward, starboard, down)",
-            data={"axes": list(axes)},
-        )
-    wrong = [word for word in axes if word not in AXIS_WORDS]
-    if wrong:
-        raise InvalidDefinition(
-            f"{site}: axes {axes!r}: {', '.join(map(repr, wrong))} is not one of "
-            f"{', '.join(AXIS_WORDS)}",
-            data={"axes": list(axes)},
-        )
-    turn = tuple(("xyz".index(word[1]), word[0] == "-") for word in axes)
-    order = [index for index, _ in turn]
-    if len(set(order)) != 3:
-        raise InvalidDefinition(
-            f"{site}: axes {axes!r} use an axis two times: not a rotation",
-            data={"axes": list(axes)},
-        )
-    swaps = sum(1 for i in range(3) for k in range(i + 1, 3) if order[i] > order[k])
-    minus = sum(1 for _, negative in turn if negative)
-    if (swaps + minus) % 2 == 1:
-        raise InvalidDefinition(
-            f"{site}: axes {axes!r} are a reflection, not a rotation (determinant -1, give +1)",
-            data={"axes": list(axes)},
-        )
-    return turn
 
 
 def _from_body(values: NDArray[np.float64], turn: tuple[tuple[int, bool], ...]

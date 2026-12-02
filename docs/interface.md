@@ -32,12 +32,28 @@ Python.
   - `def camber(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `def thickness(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `property thickness_ratio: float`
+- `class Axes(forward: str, starboard: str, down: str)`
+- `class Body(mass_kg: float, cg_m: Vec3, gyradius_m: Vec3 | None = None, inertia_cg_kgm2: Mat3 | None = None, *, declared_at: str | None = None)`
 - `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`
 - `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
+- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), actuators: Sequence[object] = (), frames: FrameTree | None = None, declared_at: str | None = None)`
+  - `property name: str`
+  - `property parts: tuple[Part, ...]`
+  - `property body: Body`
+  - `property axes: Axes`
+  - `property frames: FrameTree`
+  - `property declared_at: str`
+  - `property id: str`
+  - `def part_names(self) -> tuple[str, ...]`
+  - `def controls(self) -> tuple[Control, ...]`
+  - `def signals(self) -> tuple[Signal, ...]`
+  - `def lifting_parts(self) -> tuple[LiftingPart, ...]`
+  - `def part(self, name: str, kind: type[Part] | None = None) -> Part`
+  - `def resolve(self, text: str) -> Handle`
 - `class Description(content: dict[str, Any])`
   - `def document(self) -> dict[str, Any]`
   - `def text(self) -> str`
@@ -132,7 +148,7 @@ Python.
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `Part`: Union, `Servo | Shaft | Foil | Strut | Pod | Propeller | RigidBody | PointMass | HeightRadar`
+- `Part`: Union, `Servo | Shaft | Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
 - `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], frame: Frame = Frame(name='body'), declared_at: str = <factory>)`
@@ -143,7 +159,7 @@ Python.
   - `def apply(self, points: ArrayLike) -> NDArray[np.float64]`
   - `def inverse(self) -> Pose`
 - `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
-- `class Project(vessel: Vessel[Any], solve: Solve, import_report: ImportReport | None = None, binding: Binding | None = None)`
+- `class Project(craft: Craft, solve: Solve, import_report: ImportReport | None = None, binding: Binding | None = None)`
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
@@ -152,13 +168,11 @@ Python.
 - `class RankDeficient(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class ReferenceParts(body: RigidBody, front_foil: Foil, front_strut: Strut, elevator: Foil, rudder: Strut, flap_port: Servo, flap_stbd: Servo, rake: Servo, yaw: Servo, motor: Shaft, prop: Propeller)`
 - `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False, _cg_m: NDArray[np.float64] | None = None, _cg_resolve: Callable[[], NDArray[np.float64]] | None = None)`
   - `property loads: LoadsView`
   - `property cg_m: NDArray[np.float64]`
   - `def wrench(self, part: LiftingPart | Pod | None = None, *, about: Literal['origin', 'cg'] = 'origin') -> Wrench`
   - `def document(self) -> dict[str, Any]`
-- `class RigidBody(name: str, mass_kg: float, cg_m: Vec3, inertia_cg_kgm2: Mat3, declared_at: str = <factory>)`
 - `class Samples(time_s: tuple[float, ...], values: tuple[float, ...], declared_at: str = <factory>)`
 - `class Section(le_m: Vec3, chord_m: float, airfoil: Airfoil, twist_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SectionTable(section: str, name: str, hinge_x_over_c: float | None, tool: str, n_crit: float, trip_x_over_c: float, alpha_deg: NDArray[np.float64], re: NDArray[np.float64], flap_rad: NDArray[np.float64], cl: NDArray[np.float64], cd: NDArray[np.float64], cm: NDArray[np.float64], confidence: NDArray[np.float64])`
@@ -184,9 +198,9 @@ Python.
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
 - `class Signal(part: str, name: str, unit: str | None = None)`
-- `class Simulator(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None = None)`
+- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None)`
   - `property id: str`
-  - `property vessel: Vessel[Any]`
+  - `property craft: Craft`
   - `property mesh: Mesh`
   - `property solve: Solve`
   - `property layout: Layout`
@@ -211,7 +225,7 @@ Python.
   - `property mesh_id: str`
   - `property flow_id: str`
   - `property viscous_id: str`
-  - `def part(self, vessel: Vessel[Any], name: str) -> PartMesh`
+  - `def part(self, craft: Craft, name: str) -> PartMesh`
   - `def with_part(self, name: str, *, chordwise: int | None = None, max_ring_aspect: float | None = None, tip_inset: float | None = None, least_strips: int | None = None) -> Solve`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
 - `class State(*, context: TrimContext, table: StepTable, made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64] | None)`
@@ -275,43 +289,29 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Vec3`: GenericAlias, `tuple[float, float, float]`
-- `class Vessel[P](name: str, parts: P, *, frames: FrameTree | None = None, declared_at: str | None = None)`
-  - `property name: str`
-  - `property parts: P`
-  - `property frames: FrameTree`
-  - `property declared_at: str`
-  - `property id: str`
-  - `def part_names(self) -> tuple[str, ...]`
-  - `def fields(self) -> tuple[str, ...]`
-  - `def controls(self) -> tuple[Control, ...]`
-  - `def signals(self) -> tuple[Signal, ...]`
-  - `def lifting_parts(self) -> tuple[LiftingPart, ...]`
-  - `def rigid_body(self) -> RigidBody`
-  - `def part(self, name: str) -> Part`
-  - `def resolve(self, text: str) -> Handle`
-- `class Wrench(force_n: ArrayLike, moment_nm: ArrayLike, about_m: ArrayLike, axes: Sequence[str] = ('+x', '+y', '+z'))`
-  - `classmethod of_force(force_n: ArrayLike, at_m: ArrayLike, *, about_m: ArrayLike | None = None, axes: Sequence[str] = ('+x', '+y', '+z')) -> Wrench`
+- `class Wrench(force_n: ArrayLike, moment_nm: ArrayLike, about_m: ArrayLike, axes: Sequence[str] = Axes(forward='+x', starboard='+y', down='+z'))`
+  - `classmethod of_force(force_n: ArrayLike, at_m: ArrayLike, *, about_m: ArrayLike | None = None, axes: Sequence[str] = Axes(forward='+x', starboard='+y', down='+z')) -> Wrench`
   - `def about(self, point_m: ArrayLike) -> Wrench`
   - `def in_axes(self, axes: Sequence[str]) -> Wrench`
   - `def as_array(self) -> NDArray[np.float64]`
 - `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
   - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`
-- `def build(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None = None) -> Simulator`
+- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
 - `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`
-- `def describe(vessel: Vessel[Any], solve: Solve | None = None, import_report: ImportReport | None = None) -> Description`
+- `def describe(craft: Craft, solve: Solve | None = None, import_report: ImportReport | None = None) -> Description`
 - `export`: module, `hydrosandbox.export`
 - `flight`: FlightQuantities, `<FlightQuantities object>`
 - `def from_document(doc: Mapping[str, Any]) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
 - `importers`: module, `hydrosandbox.importers`
-- `def mesh(vessel: Vessel[Any], solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
-- `def mesh_unchecked(vessel: Vessel[Any], solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
+- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
+- `def mesh_unchecked(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `reference`: module, `hydrosandbox.reference`
-- `def reference_boat() -> Vessel[ReferenceParts]`
+- `def reference_boat() -> Craft`
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
 - `store`: module, `hydrosandbox.store`
@@ -359,16 +359,16 @@ Python.
 - `class Poses(frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]], flaps: Mapping[str, FlapPose], outside: tuple[str, ...])`
 - `class PropellerScene(name: str, centre_m: NDArray[np.float64], axis: NDArray[np.float64], diameter_m: float, frame: str, signal: str)`
 - `class RadarScene(name: str, position_m: NDArray[np.float64], boresight: NDArray[np.float64], frame: str)`
-- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], plan_is_display: bool, vessel: Vessel[Any], layout: Layout)`
+- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], plan_is_display: bool, craft: Craft, layout: Layout)`
 - `def display_solve() -> Solve`
 - `def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
-- `def points(vessel: Vessel[Any]) -> Mapping[str, NDArray[np.float64]]`
+- `def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]`
 - `def pose(scene: Scene, angles: Mapping[str, float]) -> Poses`
 - `def result(result: Result, folder: str | Path) -> list[Path]`
 - `rhino`: module, `hydrosandbox.export.rhino`
-- `def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> Scene`
+- `def scene(craft: Craft, mesh: Mesh, *, plan_is_display: bool = False) -> Scene`
 
 ## `hydrosandbox.importers.gomboc`
 

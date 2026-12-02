@@ -1,7 +1,7 @@
 """The test wings of the validation: one foil on a body, made through the public definition
 records, with the solve settings of each wing.
 
-Each function returns `(vessel, solve)`. The caller chooses `hs.mesh` (the gates must pass) or
+Each function returns `(craft, solve)`. The caller chooses `hs.mesh` (the gates must pass) or
 `hs.mesh_unchecked` (the 2-D stand-in of a very large aspect ratio with one strip cannot pass
 the ring aspect gate).
 
@@ -19,7 +19,7 @@ The solve of a wing:
 - `speed_range_ms = U * (1 -+ 1e-6)`, the smallest range around `U` that `Solve` accepts
   (it refuses a range with equal ends).
 
-The body and the servo are declarations that a vessel needs. The flow solver of stage 2a does
+The body and the servo are declarations that a craft needs. The flow solver of stage 2a does
 not use the mass, the inertia or the time constant; the case checks a flap angle against
 `limits_rad`.
 """
@@ -27,13 +27,12 @@ not use the mass, the inertia or the time constant; the case checks a flap angle
 from __future__ import annotations
 
 import math
-from typing import NamedTuple
 
 import numpy as np
 
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.parts import Flap, Foil, RigidBody, Section, Servo
-from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.parts import Body, Flap, Foil, Section, Servo
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import KINK_RAD
 from hydrosandbox.mesh.solve import TIP_INSET, PartMesh, Solve
@@ -57,17 +56,12 @@ tip; design 19.12 keeps this end)."""
 
 _SERVO_LIMITS_RAD = (-0.35, 0.35)
 _SERVO_TIME_CONSTANT_S = 0.05
-"""The servo of the flap (the values of `tests/helpers.py`): the vessel needs a servo; the solver
+"""The servo of the flap (the values of `tests/helpers.py`): the craft needs a servo; the solver
 of stage 2a does not use its time constant, and a case checks a flap angle against the limits."""
 
-
-class WingParts(NamedTuple):
-    """The parts of a test wing. The flap servo turns a flap of the wing only when the wing
-    function has a `flap_chord_ratio`."""
-
-    body: RigidBody
-    wing: Foil
-    flap: Servo
+WING = "wing"
+"""The name of the wing part. The parts of a test wing are the wing and the servo `flap`; the
+servo turns a flap of the wing only when the wing function has a `flap_chord_ratio`."""
 
 
 def rectangular(
@@ -81,7 +75,7 @@ def rectangular(
     camber_ratio: float = 0.0,
     flap_chord_ratio: float | None = None,
     tip_inset: float = TIP_INSET,
-) -> tuple[Vessel[WingParts], Solve]:
+) -> tuple[Craft, Solve]:
     """A rectangular wing in the plane z = 0, with its solve settings.
 
     Sections of chord `chord_m` at the two tips, y = -+ b / 2 with `b = aspect_ratio *
@@ -112,11 +106,12 @@ def rectangular(
     quarter_x = -np.abs(y) * math.tan(sweep_rad)
     airfoil = _cambered(camber_ratio)
     flaps = () if flap_chord_ratio is None else (1.0 - flap_chord_ratio,)
-    vessel = _vessel("rectangular", y, chords, quarter_x, airfoil, flaps)
+    craft = _craft("rectangular", y, chords, quarter_x, airfoil, flaps)
     # The two halves of a swept wing have the same length: one strip width on the whole span.
-    length_m = vessel.parts.wing.shape.length_m
+    wing = craft.part(WING, Foil)
+    length_m = wing.shape.length_m
     width_m = length_m / (spanwise + 2.0 * tip_inset)
-    return vessel, _solve(vessel.parts.wing, width_m, chordwise, tip_inset, 1, chord_m, speed_ms)
+    return craft, _solve(wing, width_m, chordwise, tip_inset, 1, chord_m, speed_ms)
 
 
 def elliptic(
@@ -127,7 +122,7 @@ def elliptic(
     spanwise: int,
     speed_ms: float,
     tip_inset: float = TIP_INSET,
-) -> tuple[Vessel[WingParts], Solve]:
+) -> tuple[Craft, Solve]:
     """An elliptic wing in the plane z = 0 with a straight quarter-chord line on the body y
     axis, uncambered (the 1 % thick section of `rectangular`), with its solve settings (design
     19.13, item 6).
@@ -152,33 +147,34 @@ def elliptic(
     end_rad = math.asin(_ELLIPTIC_END)
     y = 0.5 * span_m * np.sin(np.linspace(-end_rad, end_rad, 2 * spanwise + 1))
     chords = root_chord_m * np.sqrt(1.0 - (2.0 * y / span_m) ** 2)
-    vessel = _vessel("elliptic", y, chords, np.zeros_like(y), _cambered(0.0), ())
-    length_m = vessel.parts.wing.shape.length_m
+    craft = _craft("elliptic", y, chords, np.zeros_like(y), _cambered(0.0), ())
+    wing = craft.part(WING, Foil)
+    length_m = wing.shape.length_m
     width_m = length_m / (spanwise + 2.0 * tip_inset)
-    return vessel, _solve(vessel.parts.wing, width_m, chordwise, tip_inset, spanwise,
+    return craft, _solve(wing, width_m, chordwise, tip_inset, spanwise,
                          math.pi * root_chord_m / 4.0, speed_ms)
 
 
-def _vessel(
+def _craft(
     name: str,
     y: np.ndarray,
     chords: np.ndarray,
     quarter_x: np.ndarray,
     airfoil: Airfoil,
     hinges: tuple[float, ...],
-) -> Vessel[WingParts]:
-    """The vessel of a wing with a section at each `y`."""
+) -> Craft:
+    """The craft of a wing with a section at each `y`."""
     servo = Servo("flap", time_constant_s=_SERVO_TIME_CONSTANT_S, limits_rad=_SERVO_LIMITS_RAD)
     sections = tuple(
         Section((float(x + 0.25 * c), float(yy), 0.0), float(c), airfoil)
         for x, yy, c in zip(quarter_x, y, chords, strict=True)
     )
     flaps = tuple(Flap(servo.angle, hinge_x_over_c=hinge) for hinge in hinges)
-    wing = Foil("wing", sections=sections, flaps=flaps)
-    # The vessel needs a rigid body; the solver of stage 2a does not use its mass or inertia.
-    body = RigidBody("body", mass_kg=1.0, cg_m=(0.0, 0.0, 0.0),
-                     inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
-    return Vessel(name, WingParts(body, wing, servo))
+    wing = Foil(WING, sections=sections, flaps=flaps)
+    # The craft needs a rigid body; the solver of stage 2a does not use its mass or inertia.
+    body = Body(mass_kg=1.0, cg_m=(0.0, 0.0, 0.0),
+                inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+    return Craft(name, [wing, servo], body=body)
 
 
 def _solve(

@@ -8,6 +8,7 @@ import math
 import numpy as np
 import pytest
 
+import hydrosandbox as hs
 from scripts import validate_stage2a as script
 
 
@@ -15,7 +16,7 @@ def test_the_planform_is_the_one_of_the_example_of_the_source():
     # references/FLOWUnsteady/examples/wing/wing.jl: span 2.489 m (line 37), b / c 5 (line 38),
     # sweep 45 degrees (line 42), no taper, twist or dihedral. By hand: chord 2.489 / 5.
     vessel, _, area = script.weber_wing(8, 32, 5.0)
-    sections = vessel.parts.wing.sections
+    sections = vessel.part("wing", hs.Foil).sections
     chord = 2.489 / 5.0
     assert [section.chord_m for section in sections] == pytest.approx([chord] * 3)
     y = np.array([section.le_m[1] for section in sections])

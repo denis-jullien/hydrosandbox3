@@ -31,15 +31,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.case.result import PropellerLoad
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Propeller
-from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.wrench import Wrench
 
@@ -56,12 +55,12 @@ class PropellerItem:
     axis: _Array
 
 
-def propeller_items(vessel: Vessel[Any]) -> tuple[PropellerItem, ...]:
-    """The items of the propellers of `vessel` that have an `OpenWater` record, in the order of
-    the vessel."""
+def propeller_items(craft: Craft) -> tuple[PropellerItem, ...]:
+    """The items of the propellers of `craft` that have an `OpenWater` record, in the order of
+    the craft."""
     items: list[PropellerItem] = []
-    for name in vessel.part_names():
-        prop = vessel.part(name)
+    for name in craft.part_names():
+        prop = craft.part(name)
         if not isinstance(prop, Propeller) or prop.open_water is None:
             continue
         items.append(

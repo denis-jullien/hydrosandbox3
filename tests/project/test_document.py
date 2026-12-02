@@ -9,40 +9,40 @@ from hydrosandbox.mesh.solve import PartChange
 from hydrosandbox.project.document import from_document, identity, to_document
 
 
-def test_round_trip_keeps_the_vessel():
+def test_round_trip_keeps_the_craft():
     v = hs.reference_boat()
     doc = to_document(v)
     back = from_document(doc)
     assert to_document(back) == doc and back.id == v.id
-    assert back.parts.front_foil.flaps[1].angle == v.parts.flap_stbd.angle
-    assert back.fields() == v.fields()
+    assert back.part("front_foil", hs.Foil).flaps[1].angle == v.part("flap_stbd", hs.Servo).angle
+    assert back.part_names() == v.part_names() and back.body == v.body
 
 def test_identity_rounds_numbers_and_ignores_the_declaration_site():
     doc = to_document(hs.reference_boat())
     same, other = copy.deepcopy(doc), copy.deepcopy(doc)
-    body = next(p for p in same["parts"] if p["name"] == "body")
+    body = same["body"]
     body["mass_kg"] = 70                     # integer in place of 70.0
     body["declared_at"] = "elsewhere.py:1"
     assert identity(same) == identity(doc) and len(identity(doc)) == 16
     body["mass_kg"] = 70.000000001
     assert identity(same) == identity(doc)
-    next(p for p in other["parts"] if p["name"] == "body")["mass_kg"] = 70.1
+    other["body"]["mass_kg"] = 70.1
     assert identity(other) != identity(doc)
 
 def test_compare_lists_the_differences_by_path():
     from hydrosandbox.project.document import compare
     doc = to_document(hs.reference_boat())
     new = copy.deepcopy(doc)
-    next(p for p in new["parts"] if p["name"] == "body")["mass_kg"] = 73.0
+    new["body"]["mass_kg"] = 73.0
     assert compare(doc, doc) == []
-    assert compare(doc, new) == ["parts[body].mass_kg: 70 -> 73"]
+    assert compare(doc, new) == ["body.mass_kg: 70 -> 73"]
 
 def test_bad_documents_are_refused_with_data():
     doc = to_document(hs.reference_boat())
-    wrong = copy.deepcopy(doc); wrong["parts"][1]["type"] = "Foyl"
+    wrong = copy.deepcopy(doc); wrong["parts"][0]["type"] = "Foyl"
     with pytest.raises(UnknownKeys, match=r"Foyl; did you mean Foil\?"):
         from_document(wrong)
-    short = copy.deepcopy(doc); del short["parts"][0]["mass_kg"]
+    short = copy.deepcopy(doc); del short["body"]["mass_kg"]
     with pytest.raises(MissingKeys, match="mass_kg"):
         from_document(short)
 
@@ -50,19 +50,11 @@ def test_bad_documents_are_refused_with_data():
 # Tests added after the brief: each ruling of task 11.
 
 import json
-from typing import NamedTuple
 
 import numpy as np
 
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees
 from hydrosandbox.project.document import FORMAT_VERSION, compare
-
-
-class WithPod(NamedTuple):
-    body: hs.RigidBody
-    foil: hs.Foil
-    flap: hs.Servo
-    pod: hs.Pod
 
 
 def _pod_vessel():
@@ -76,11 +68,11 @@ def _pod_vessel():
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.1, own, twist_rad=0.02),
                                      hs.Section((0.0, 0.4, 0.45), 0.1, own)),
                    flaps=(hs.Flap(flap.angle, hinge_x_over_c=0.7, eta_from=0.2, eta_to=0.8),))
-    body = hs.RigidBody("body", mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
-                        inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    body = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
     pod = hs.Pod("pod", nose_m=(0.2, 0.0, 0.0), stations=((0.0, 0.0), (0.05, 0.02), (0.3, 0.0)),
                  frame=keel)
-    return hs.Vessel("with_pod", WithPod(body, foil, flap, pod), frames=frames)
+    return hs.Craft("with_pod", [foil, flap, pod], body=body, frames=frames)
 
 
 def _plain_only(value, path="doc"):
@@ -100,13 +92,13 @@ def test_round_trip_of_a_pod_an_own_airfoil_and_a_fixed_turned_joint():
     doc = to_document(v)
     back = from_document(json.loads(json.dumps(doc)))
     assert to_document(back) == doc and back.id == v.id
-    assert back.parts.pod == v.parts.pod and back.parts.pod.frame == hs.Frame("keel")
-    assert back.parts.foil.sections[0].airfoil == v.parts.foil.sections[0].airfoil
-    assert back.parts.foil.sections[0].airfoil.name == "own 2412"
+    assert back.part("pod", hs.Pod) == v.part("pod", hs.Pod) and back.part("pod", hs.Pod).frame == hs.Frame("keel")
+    assert back.part("foil", hs.Foil).sections[0].airfoil == v.part("foil", hs.Foil).sections[0].airfoil
+    assert back.part("foil", hs.Foil).sections[0].airfoil.name == "own 2412"
     keel = back.frames.joint(hs.Frame("keel"))
     assert keel.kind == "fixed" and keel.rotation == ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
     assert np.allclose(back.frames.pose(hs.Frame("keel")).rotation, v.frames.pose(hs.Frame("keel")).rotation)
-    assert back.frames.frozen and back.name == "with_pod" and type(back.parts).__name__ == "Parts"
+    assert back.frames.frozen and back.name == "with_pod" and back.part_names() == ("foil", "flap", "pod")
     joints = {j["frame"]["name"]: j for j in doc["frames"]["joints"]}
     assert joints["keel"]["kind"] == "fixed" and "axis" not in joints["keel"]
 
@@ -131,8 +123,8 @@ def test_round_trip_of_each_record_and_of_a_changed_solve():
     assert back.part(v, "elevator") == hs.PartMesh(5, 3.0, 0.1, 8)
     assert dict(doc["parts"])["elevator"]["least_strips"] == 8
     assert back.declared_at == changed.declared_at and dict(back.parts or {}) == dict(changed.parts or {})
-    records = [v.parts.body, v.parts.front_foil.sections[1], v.parts.front_foil.flaps[0],
-               v.parts.flap_port, v.parts.motor, v.parts.prop, v.parts.rudder,
+    records = [v.body, v.part("front_foil", hs.Foil).sections[1], v.part("front_foil", hs.Foil).flaps[0],
+               v.part("flap_port", hs.Servo), v.part("motor", hs.Shaft), v.part("prop", hs.Propeller), v.part("rudder", hs.Strut),
                hs.PointMass("ballast", mass_kg=3.0, position_m=(0.1, 0.0, 0.0)),
                hs.HeightRadar("radar", position_m=(0.5, 0.0, 0.0)), hs.Airfoil.naca4("0012"),
                hs.Signal("flap", "angle", "rad"), hs.Control("flap_cmd", "rad"),
@@ -149,14 +141,14 @@ def test_round_trip_of_each_record_and_of_a_changed_solve():
 
 def test_restored_records_keep_the_declaration_site_of_the_document():
     doc = to_document(hs.reference_boat())
-    assert "test_document.py:" in doc["parts"][0]["declared_at"]
-    doc["parts"][0]["declared_at"] = "boat.json:3"
-    del doc["parts"][1]["declared_at"]
+    assert "test_document.py:" in doc["body"]["declared_at"]
+    doc["body"]["declared_at"] = "boat.json:3"
+    del doc["parts"][0]["declared_at"]
     doc["frames"]["joints"][0]["declared_at"] = "boat.json:9"
     del doc["frames"]["joints"][1]["declared_at"]
     back = from_document(doc)
-    assert back.parts.body.declared_at == "boat.json:3"
-    assert back.parts.front_foil.declared_at == "document"
+    assert back.body.declared_at == "boat.json:3"
+    assert back.part("front_foil", hs.Foil).declared_at == "document"
     assert back.frames.declared_at(hs.Frame("aft_rake")) == "boat.json:9"
     assert back.frames.declared_at(hs.Frame("aft_yaw")) == "document"
 
@@ -183,7 +175,7 @@ def test_documents_hold_plain_python_values_only():
 def test_to_document_refuses_an_object_with_no_document_form():
     with pytest.raises(InvalidDefinition, match="Pose has no document form") as caught:
         to_document(hs.Pose.identity())
-    assert caught.value.data["type"] == "Pose" and "Vessel" in str(caught.value.data["known"])
+    assert caught.value.data["type"] == "Pose" and "Craft" in str(caught.value.data["known"])
 
 
 def test_identity_ignores_key_order_every_declaration_site_and_the_format():
@@ -191,7 +183,7 @@ def test_identity_ignores_key_order_every_declaration_site_and_the_format():
     doc = to_document(v)
     assert v.id == identity(doc) and len(v.id) == 16 and int(v.id, 16) >= 0
     moved = copy.deepcopy(doc)
-    moved["parts"][1]["sections"][0]["declared_at"] = "elsewhere.py:2"
+    moved["parts"][0]["sections"][0]["declared_at"] = "elsewhere.py:2"
     moved["frames"]["joints"][1]["declared_at"] = "elsewhere.py:3"
     moved["format"] = 99
     turned = dict(reversed(list(moved.items())))
@@ -199,7 +191,7 @@ def test_identity_ignores_key_order_every_declaration_site_and_the_format():
     plan = _explicit(v)
     assert identity(to_document(plan)) != v.id and len(plan.mesh_id) == 16
     other = copy.deepcopy(doc)
-    other["parts"][1]["sections"][0]["chord_m"] = 0.1001
+    other["parts"][0]["sections"][0]["chord_m"] = 0.1001
     assert identity(other) != identity(doc)
     assert identity({"x": -0.0}) == identity({"x": 0}) and identity({"x": 1e-12}) != identity({"x": 0})
 
@@ -217,31 +209,31 @@ def test_a_solve_document_with_tip_cosine_is_refused_by_name():
 
 def test_from_document_errors_name_the_path():
     doc = to_document(hs.reference_boat())
-    wrong = copy.deepcopy(doc); wrong["parts"][1]["type"] = "Foyl"
+    wrong = copy.deepcopy(doc); wrong["parts"][0]["type"] = "Foyl"
     with pytest.raises(UnknownKeys) as caught:
         from_document(wrong)
     assert str(caught.value).startswith("parts[front_foil]: unknown type Foyl")
     assert caught.value.data["path"] == "parts[front_foil]" and caught.value.data["nearest"] == ["Foil"]
-    extra = copy.deepcopy(doc); extra["parts"][0]["mass_kgg"] = 70.0
-    with pytest.raises(UnknownKeys, match=r"^parts\[body\]: unknown field mass_kgg; did you mean mass_kg\?"):
+    extra = copy.deepcopy(doc); extra["body"]["mass_kgg"] = 70.0
+    with pytest.raises(UnknownKeys, match=r"^body: unknown field mass_kgg; did you mean mass_kg\?"):
         from_document(extra)
-    short = copy.deepcopy(doc); del short["parts"][0]["mass_kg"]
-    with pytest.raises(MissingKeys, match=r"^parts\[body\]: missing field\(s\) mass_kg") as missed:
+    short = copy.deepcopy(doc); del short["body"]["mass_kg"]
+    with pytest.raises(MissingKeys, match=r"^body: missing field\(s\) mass_kg") as missed:
         from_document(short)
-    assert missed.value.data == {"path": "parts[body]", "missing": ["mass_kg"]}
-    untyped = copy.deepcopy(doc); del untyped["parts"][1]["sections"][1]["type"]
+    assert missed.value.data == {"path": "body", "missing": ["mass_kg"]}
+    untyped = copy.deepcopy(doc); del untyped["parts"][0]["sections"][1]["type"]
     with pytest.raises(MissingKeys, match=r"^parts\[front_foil\]\.sections\[1\]: missing field\(s\) type"):
         from_document(untyped)
     joint = copy.deepcopy(doc); joint["frames"]["joints"][0]["kind"] = "revolut"
     with pytest.raises(UnknownKeys, match=r"^frames\.joints\[aft_rake\]: unknown joint kind revolut; did you mean revolute\?"):
         from_document(joint)
-    with pytest.raises(UnknownKeys, match=r"^document: unknown type Vesel; did you mean Vessel\?"):
-        from_document({**doc, "type": "Vesel"})
+    with pytest.raises(UnknownKeys, match=r"^document: unknown type Craftt; did you mean Craft\?"):
+        from_document({**doc, "type": "Craftt"})
     with pytest.raises(InvalidDefinition, match="read only in the joints"):
         from_document(doc["frames"]["joints"][0])
 
 
-def test_a_vessel_document_of_another_format_is_refused():
+def test_a_craft_document_of_another_format_is_refused():
     doc = to_document(hs.reference_boat())
     with pytest.raises(InvalidDefinition, match=r"format 2; this version of hydrosandbox reads format 1") as caught:
         from_document({**doc, "format": 2, "new_field": 0})
@@ -252,18 +244,18 @@ def test_a_vessel_document_of_another_format_is_refused():
 
 def test_a_check_that_fails_while_a_record_is_rebuilt_keeps_its_kind():
     doc = to_document(hs.reference_boat())
-    light = copy.deepcopy(doc); light["parts"][0]["mass_kg"] = -1.0
-    with pytest.raises(InvalidDefinition, match=r"^parts\[body\]: rigid body 'body': mass_kg=-1 must be > 0") as caught:
+    light = copy.deepcopy(doc); light["body"]["mass_kg"] = -1.0
+    with pytest.raises(InvalidDefinition, match=r"^body: body: mass_kg=-1 must be > 0") as caught:
         from_document(light)
-    assert caught.value.data["path"] == "parts[body]" and caught.value.data["value"] == -1.0
-    degrees = copy.deepcopy(doc); degrees["parts"][5]["limits_rad"] = [-20.0, 20.0]
+    assert caught.value.data["path"] == "body" and caught.value.data["value"] == -1.0
+    degrees = copy.deepcopy(doc); degrees["parts"][4]["limits_rad"] = [-20.0, 20.0]
     with pytest.raises(LooksLikeDegrees, match=r"^parts\[flap_port\]: "):
         from_document(degrees)
-    narrow = copy.deepcopy(doc); narrow["parts"][1]["sections"][1]["chord_m"] = 0.0
+    narrow = copy.deepcopy(doc); narrow["parts"][0]["sections"][1]["chord_m"] = 0.0
     with pytest.raises(InvalidDefinition, match=r"^parts\[front_foil\]\.sections\[1\]: section: chord_m=0") as caught:
         from_document(narrow)
     assert caught.value.data["path"] == "parts[front_foil].sections[1]"
-    dotted = copy.deepcopy(doc); dotted["parts"][1]["flaps"][0]["angle"]["part"] = "flap.port"
+    dotted = copy.deepcopy(doc); dotted["parts"][0]["flaps"][0]["angle"]["part"] = "flap.port"
     with pytest.raises(InvalidDefinition, match=r"^parts\[front_foil\]\.flaps\[0\]\.angle: part name"):
         from_document(dotted)
 
@@ -276,7 +268,7 @@ def test_compare_names_parts_frames_plans_and_list_positions():
     foil["sections"][1]["chord_m"] = 0.15
     foil["sections"][1]["airfoil"]["name"] = "NACA 4415"
     foil["declared_at"] = "elsewhere.py:1"
-    next(p for p in new["parts"] if p["name"] == "body")["mass_kg"] = 70  # equal number
+    new["body"]["mass_kg"] = 70  # equal number
     new["frames"]["joints"][0]["at_m"][0] = -0.8
     new["parts"] = [p for p in new["parts"] if p["name"] != "prop"] + [
         to_document(hs.Pod("pod", nose_m=(0.0, 0.0, 0.4), stations=((0.0, 0.0), (0.2, 0.0))))]
@@ -300,13 +292,9 @@ def test_round_trip_of_an_oblique_revolute_axis_is_exact():
     frames = hs.FrameTree()
     frames.revolute("tilted", at_m=(-0.8, 0.1, 0.0), axis=(0.1, 0.1, 0.1), angle=rake.angle)
 
-    class Parts(NamedTuple):
-        body: hs.RigidBody
-        rake: hs.Servo
-
-    body = hs.RigidBody("body", mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
-                        inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
-    doc = to_document(hs.Vessel("tilted", Parts(body, rake), frames=frames))
+    body = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    doc = to_document(hs.Craft("tilted", [rake], body=body, frames=frames))
     assert to_document(from_document(json.loads(json.dumps(doc)))) == doc
 
 
@@ -348,12 +336,12 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
         del section["twist_rad"]
     framed = [part for part in short["parts"] if part.pop("frame", None) is not None]  # the elevator and the rudder lose aft_yaw
     back = from_document(short)
-    assert back.parts.elevator.frame == hs.BODY and back.parts.front_foil.sections[0].twist_rad == 0.0
+    assert back.part("elevator", hs.Foil).frame == hs.BODY and back.part("front_foil", hs.Foil).sections[0].twist_rad == 0.0
     assert identity(short) != v.id                         # the frame of the elevator is not its default
     removed = identity(short)
     for part in framed:
         part["frame"] = {"type": "Frame", "name": "body"}  # the default, written out
-    assert identity(short) == removed and from_document(short).parts.elevator.frame == hs.BODY
+    assert identity(short) == removed and from_document(short).part("elevator", hs.Foil).frame == hs.BODY
     no_twist = copy.deepcopy(doc)
     for section in _sections(no_twist):
         del section["twist_rad"]
@@ -377,7 +365,7 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
     for _, part_plan in no_least["parts"]:
         part_plan.pop("least_strips", None)
     assert {p.least_strips for p in from_document(no_least).parts.values()} == {16}
-    required = copy.deepcopy(doc); del required["parts"][1]["sections"][0]["chord_m"]
+    required = copy.deepcopy(doc); del required["parts"][0]["sections"][0]["chord_m"]
     with pytest.raises(MissingKeys, match=r"sections\[0\]: missing field\(s\) chord_m"):
         from_document(required)
 
@@ -402,10 +390,10 @@ def test_a_new_field_with_a_default_changes_no_identity(monkeypatch):
     for section in _sections(written):
         section["grip_m"] = 0.25                         # the new to_document writes the default
     assert identity(written) == before == identity(doc)
-    assert isinstance(from_document(doc).parts.front_foil.sections[0], Section)   # an old file loads
-    moved = copy.deepcopy(written); moved["parts"][1]["sections"][0]["grip_m"] = 0.3
+    assert isinstance(from_document(doc).part("front_foil", hs.Foil).sections[0], Section)   # an old file loads
+    moved = copy.deepcopy(written); moved["parts"][0]["sections"][0]["grip_m"] = 0.3
     assert identity(moved) != before
-    twisted = copy.deepcopy(doc); twisted["parts"][1]["sections"][0]["twist_rad"] = 0.01
+    twisted = copy.deepcopy(doc); twisted["parts"][0]["sections"][0]["twist_rad"] = 0.01
     assert identity(twisted) != before
 
 
@@ -413,12 +401,12 @@ def test_a_new_field_with_a_default_changes_no_identity(monkeypatch):
 def test_a_number_field_refuses_a_bool_and_a_text(value):
     from hydrosandbox.errors import InvalidDefinition
     doc = to_document(hs.reference_boat())
-    doc["parts"][0]["mass_kg"] = value
-    with pytest.raises(InvalidDefinition, match=r"^parts\[body\]: rigid body 'body': mass_kg=") as caught:
+    doc["body"]["mass_kg"] = value
+    with pytest.raises(InvalidDefinition, match=r"^body: body: mass_kg=") as caught:
         from_document(doc)
-    assert caught.value.data["path"] == "parts[body]"
-    doc["parts"][0]["mass_kg"] = 70
-    assert from_document(doc).parts.body.mass_kg == 70.0
+    assert caught.value.data["path"] == "body"
+    doc["body"]["mass_kg"] = 70
+    assert from_document(doc).body.mass_kg == 70.0
 
 
 # Added in the fix wave: compare takes documents or definition objects (review issue 11).
@@ -429,7 +417,7 @@ def test_compare_takes_two_objects_or_two_documents_and_refuses_a_mix():
     assert hs.compare(v, w) == [] == hs.compare(to_document(v), to_document(w))
     plan = _explicit(v)
     assert hs.compare(plan, plan.with_part("rudder", chordwise=2)) == ["parts[rudder].chordwise: 3 -> 2"]
-    with pytest.raises(InvalidDefinition, match="compare: a document and a Vessel; give two documents or two"):
+    with pytest.raises(InvalidDefinition, match="compare: a document and a Craft; give two documents or two"):
         hs.compare(to_document(v), w)
     with pytest.raises(InvalidDefinition, match="int has no document form"):
         hs.compare(1, 2)

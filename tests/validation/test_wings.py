@@ -28,7 +28,7 @@ def test_rectangular_wing_has_strips_of_one_width_and_the_free_tip_width_of_the_
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=spanwise, speed_ms=6.0,
                                sweep_rad=sweep_rad, tip_inset=tip_inset)
     assert plan.part(vessel, "wing").least_strips == 1
-    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    lattice = hs.mesh(vessel, plan).of(vessel.part("wing", hs.Foil))
     assert lattice.collocation.shape[:2] == (spanwise, 8)
     expected = (tip_inset + np.arange(spanwise + 1)) / (spanwise + 2.0 * tip_inset)
     np.testing.assert_allclose(lattice.eta, expected, rtol=0.0, atol=1e-12)
@@ -44,7 +44,7 @@ def test_a_small_sweep_makes_no_kink_and_takes_an_odd_count():
     # 2 x 14 degrees is below KINK_RAD (30 degrees): the strips go across the root section.
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=15, speed_ms=6.0,
                                sweep_rad=np.radians(14.0))
-    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    lattice = hs.mesh(vessel, plan).of(vessel.part("wing", hs.Foil))
     np.testing.assert_allclose(lattice.eta, (0.25 + np.arange(16)) / 15.5, rtol=0.0, atol=1e-12)
     with pytest.raises(hs.InvalidDefinition, match="kink at the root.*even spanwise count, not 15"):
         rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=15, speed_ms=6.0,
@@ -58,7 +58,7 @@ def test_elliptic_wing_has_its_sections_uniform_in_angle_and_the_strips_of_the_m
     spanwise = 32
     vessel, plan = elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=spanwise,
                             speed_ms=6.0, tip_inset=tip_inset)
-    wing = vessel.parts.wing
+    wing = vessel.part("wing", hs.Foil)
     angle = np.linspace(-np.arcsin(0.995), np.arcsin(0.995), 2 * spanwise + 1)
     y = np.array([section.le_m[1] for section in wing.sections])
     np.testing.assert_allclose(y, 0.5 * ELLIPTIC_SPAN_M * np.sin(angle), rtol=0.0, atol=1e-15)
@@ -80,7 +80,7 @@ def test_elliptic_wing_has_spanwise_strips_for_each_tip_inset(spanwise, tip_inse
     # The strip limit is the strip width L / (M + 2 d): M strips also when d is 0.5 or more.
     vessel, plan = elliptic(aspect_ratio=20.0, root_chord_m=0.1, chordwise=8, spanwise=spanwise,
                             speed_ms=6.0, tip_inset=tip_inset)
-    lattice = hs.mesh_unchecked(vessel, plan).of(vessel.parts.wing)
+    lattice = hs.mesh_unchecked(vessel, plan).of(vessel.part("wing", hs.Foil))
     assert lattice.collocation.shape[:2] == (spanwise, 8)
     np.testing.assert_allclose(lattice.eta, (tip_inset + np.arange(spanwise + 1)) / (spanwise + 2.0 * tip_inset),
                                rtol=0.0, atol=1e-12)
@@ -92,7 +92,7 @@ def test_rectangular_wing_has_the_rings_the_step_and_the_quarter_chord_line(swee
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=chord, chordwise=8, spanwise=16,
                                speed_ms=speed, sweep_rad=sweep_rad)
     mesh = hs.mesh(vessel, plan)
-    lattice = mesh.of(vessel.parts.wing)
+    lattice = mesh.of(vessel.part("wing", hs.Foil))
     assert lattice.collocation.shape[:2] == (16, 8)
     leading = lattice.nodes[:, 0]
     np.testing.assert_allclose(np.diff(leading[:, 1]), 0.6 / 16.5, rtol=1e-9)   # inset 0.25
@@ -106,7 +106,7 @@ def test_rectangular_wing_has_the_rings_the_step_and_the_quarter_chord_line(swee
 def test_camber_of_the_wing_shows_in_the_lattice():
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=8, spanwise=4,
                                speed_ms=6.0, camber_ratio=0.025)
-    nodes = hs.mesh(vessel, plan).of(vessel.parts.wing).nodes
+    nodes = hs.mesh(vessel, plan).of(vessel.part("wing", hs.Foil)).nodes
     height = -nodes[..., 2] / 0.1                      # upper side is -z
     assert np.max(height) == pytest.approx(0.025, rel=0.02)
     assert np.all(height[:, 1:-1] > 0.0)               # toward the upper side
@@ -116,7 +116,7 @@ def test_camber_of_the_wing_shows_in_the_lattice():
 def test_flap_hinge_is_on_a_ring_edge(chordwise):
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=chordwise, spanwise=4,
                                speed_ms=6.0, flap_chord_ratio=0.25)
-    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    lattice = hs.mesh(vessel, plan).of(vessel.part("wing", hs.Foil))
     assert lattice.hinge_index == 3 * chordwise // 4
     assert lattice.x_over_c[lattice.hinge_index] == pytest.approx(0.75, abs=1e-15)
     np.testing.assert_allclose(np.diff(lattice.x_over_c), 1.0 / chordwise, rtol=1e-12)
@@ -128,7 +128,7 @@ def test_elliptic_wing_has_the_area_of_the_ellipse():
     root = 0.1
     vessel, plan = elliptic(aspect_ratio=20.0, root_chord_m=root, chordwise=8, spanwise=32,
                             speed_ms=6.0)
-    lattice = hs.mesh(vessel, plan).of(vessel.parts.wing)
+    lattice = hs.mesh(vessel, plan).of(vessel.part("wing", hs.Foil))
     assert lattice.collocation.shape[:2] == (32, 8)
     nodes = lattice.nodes
     span = 20.0 * np.pi * root / 4.0

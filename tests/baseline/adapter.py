@@ -72,7 +72,7 @@ from hydrosandbox.solver.layout import Layout, layout
 
 ROOT = Path(__file__).resolve().parents[2]
 
-type Craft = hs.Vessel[Any]
+type Craft = hs.Craft
 type Plan = hs.Solve
 type Made = tuple[Craft, Plan]
 type Tables = tuple[hs.SectionTable, ...]
@@ -162,7 +162,7 @@ def saved_project(folder: str) -> hs.Project:
 def saved_craft(folder: str) -> Made:
     """The craft and the solve of the saved project `vessels/<folder>/project`."""
     project = saved_project(folder)
-    return project.vessel, project.solve
+    return project.craft, project.solve
 
 
 def saved_report(folder: str) -> hs.ImportReport | None:
@@ -177,7 +177,7 @@ def saved_tables(folder: str) -> Tables:
 
 def project_craft(project: hs.Project) -> Made:
     """The craft and the solve of `project` (a project made by a `define.py`)."""
-    return project.vessel, project.solve
+    return project.craft, project.solve
 
 
 def project_report(project: hs.Project) -> hs.ImportReport | None:
@@ -243,7 +243,8 @@ def deviations(report: hs.ImportReport | None) -> list[tuple[str, object]]:
 def describe_document(craft: Craft, plan: Plan, report: hs.ImportReport | None
                       ) -> dict[str, Any]:
     """The document of `hs.describe(craft, plan, report)`, with the mesh settings of the solve
-    below `mesh_plan` and its mesh id as `id` (the key names of before Task 3)."""
+    below `mesh_plan` and its mesh id as `id` (the key names of before Task 3), and the craft
+    (with its body) below `vessel` (the key name of before Task 4)."""
     doc = hs.describe(craft, plan, report).document()
 
     def renamed(settings: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -251,7 +252,8 @@ def describe_document(craft: Craft, plan: Plan, report: hs.ImportReport | None
             return None
         return {("id" if key == "mesh_id" else key): value for key, value in settings.items()}
 
-    return {("mesh_plan" if key == "solve" else key): (renamed(value) if key == "solve" else value)
+    names = {"solve": "mesh_plan", "craft": "vessel"}
+    return {names.get(key, key): (renamed(value) if key == "solve" else value)
             for key, value in doc.items()}
 
 

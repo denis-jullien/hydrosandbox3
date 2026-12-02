@@ -4,7 +4,7 @@ changes a craft makes its own (as `test_advance.py` does). `propelled` is the pr
 `tests/trim_craft.py` with the tripped tables (design 19.36)."""
 
 import pytest
-from trim_craft import Craft, Linear, Solved, boat_craft, minipoc_craft, propelled_boat_craft
+from trim_craft import Linear, Solved, TrimSetup, boat_craft, minipoc_craft, propelled_boat_craft
 from trim_craft import linearize as _linearize
 from trim_craft import solve as _solve
 
@@ -13,32 +13,32 @@ from hydrosandbox.sim import linear
 
 
 @pytest.fixture(scope="session")
-def boat() -> Craft:
+def boat() -> TrimSetup:
     return boat_craft()
 
 
 @pytest.fixture(scope="session")
-def minipoc() -> Craft:
+def minipoc() -> TrimSetup:
     return minipoc_craft()
 
 
 @pytest.fixture(scope="session")
-def boat_solved(boat: Craft) -> Solved:
+def boat_solved(boat: TrimSetup) -> Solved:
     return _solve(boat)
 
 
 @pytest.fixture(scope="session")
-def minipoc_solved(minipoc: Craft) -> Solved:
+def minipoc_solved(minipoc: TrimSetup) -> Solved:
     return _solve(minipoc)
 
 
 @pytest.fixture(scope="session")
-def boat_linear(boat: Craft, boat_solved: Solved) -> Linear:
+def boat_linear(boat: TrimSetup, boat_solved: Solved) -> Linear:
     return _linearize(boat, boat_solved)
 
 
 @pytest.fixture(scope="session")
-def minipoc_linear(minipoc: Craft, minipoc_solved: Solved) -> Linear:
+def minipoc_linear(minipoc: TrimSetup, minipoc_solved: Solved) -> Linear:
     return _linearize(minipoc, minipoc_solved)
 
 
@@ -53,17 +53,17 @@ def minipoc_model(minipoc_linear: Linear) -> hs.LinearModel:
 
 
 @pytest.fixture(scope="session")
-def propelled() -> Craft:
+def propelled() -> TrimSetup:
     return propelled_boat_craft()
 
 
 @pytest.fixture(scope="session")
-def propelled_solved(propelled: Craft) -> Solved:
+def propelled_solved(propelled: TrimSetup) -> Solved:
     return _solve(propelled)
 
 
 @pytest.fixture(scope="session")
-def propelled_linear(propelled: Craft, propelled_solved: Solved) -> Linear:
+def propelled_linear(propelled: TrimSetup, propelled_solved: Solved) -> Linear:
     return _linearize(propelled, propelled_solved)
 
 

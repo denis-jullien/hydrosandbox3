@@ -1,20 +1,19 @@
-"""`points`: the named points of the lifting parts of a vessel, from the geometry."""
+"""`points`: the named points of the lifting parts of a craft, from the geometry."""
 
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.shape import CHORD_POINTS
-from hydrosandbox.definition.vessel import Vessel
 
 __all__ = ["points"]
 
 
-def points(vessel: Vessel[Any]) -> Mapping[str, NDArray[np.float64]]:
-    """The named points of each lifting part (foil or strut) of `vessel`, in the order of the
+def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]:
+    """The named points of each lifting part (foil or strut) of `craft`, in the order of the
     parts: `<part>.first.le`, `.first.te`, `.first.qc`, `.last.le`, `.last.te` and `.last.qc`.
     Body axes, metres, at zero joint angles. The mapping and its arrays are read-only.
 
@@ -25,7 +24,7 @@ def points(vessel: Vessel[Any]) -> Mapping[str, NDArray[np.float64]]:
     the points are on the loft.
     """
     found: dict[str, NDArray[np.float64]] = {}
-    for part in vessel.lifting_parts():
+    for part in craft.lifting_parts():
         ends = np.array([0.0, 1.0])
         edges = {
             edge: part.shape.chord_line(ends, CHORD_POINTS[edge]) for edge in ("le", "te", "qc")

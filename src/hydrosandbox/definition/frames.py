@@ -15,7 +15,7 @@ zero joint angles (`hydrosandbox.definition.parts`, "Part coordinates"). `FrameT
 gives the pose that moves such a point to its place at given joint angles:
 `motion(frame, q) = pose(frame, q) o pose(frame, 0)^-1`. A fixed joint gives no motion.
 
-The tree is a builder. The vessel freezes it; after that it refuses new frames.
+The tree is a builder. The craft freezes it; after that it refuses new frames.
 """
 
 from __future__ import annotations

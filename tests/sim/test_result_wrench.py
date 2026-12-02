@@ -50,7 +50,7 @@ def test_a_captive_result_gives_each_wrench_about_the_origin_and_about_the_cg():
     np.testing.assert_allclose(still.cg_m, _cg_with_the_mass_in_the_body(0.0), rtol=0.0,
                                atol=1e-12)
     assert abs(still.cg_m[2] - out.cg_m[2]) > 0.1 * MASS_KG * 0.3 * np.sin(RAKE_RAD) / (
-        vessel.rigid_body().mass_kg + MASS_KG)
+        vessel.body.mass_kg + MASS_KG)
     # About the origin: the arrays of the result, bit for bit.
     total = out.wrench()
     assert total.axes == ("+x", "+y", "+z")
@@ -63,7 +63,7 @@ def test_a_captive_result_gives_each_wrench_about_the_origin_and_about_the_cg():
     assert _bits(moved.about_m) == _bits(out.cg_m)
     assert _bits(moved.moment_nm) == _bits(moment - np.cross(out.cg_m, force))
     # A lifting part: its lattice wrench plus its viscous wrench (zero with no viscous record).
-    front = vessel.parts.front_foil
+    front = vessel.part("front_foil", hs.Foil)
     loads = out.loads.of(front)
     part = out.wrench(front, about="cg")
     expected = loads.wrench_body + loads.viscous_wrench_body
@@ -80,7 +80,7 @@ def test_the_views_refuse_a_wrong_key_and_a_result_with_no_cg():
     with pytest.raises(hs.UnknownKeys, match="about="):
         out.wrench(about="pivot")  # type: ignore[arg-type]
     with pytest.raises(hs.UnknownKeys):
-        out.wrench(vessel.parts.prop)  # type: ignore[arg-type]
+        out.wrench(vessel.part("prop", hs.Propeller))  # type: ignore[arg-type]
     values = {field.name: getattr(out, field.name) for field in dataclasses.fields(out)}
     values["_cg_m"] = None
     values["_cg_resolve"] = None
@@ -106,7 +106,7 @@ def test_the_cg_is_made_only_when_a_caller_reads_it(monkeypatch):
         {hs.flight.surge: 6.0}, {rake.angle: hs.Sine(mean=0.0, amplitude=RAKE_RAD,
                                                       frequency_hz=5.0)}, duration_s=0.02))
     out.wrench()
-    out.wrench(vessel.parts.front_foil)
+    out.wrench(vessel.part("front_foil", hs.Foil))
     assert calls == []
     moved = out.wrench(about="cg")
     assert len(calls) == 1
@@ -128,7 +128,7 @@ def test_a_part_wrench_with_no_viscous_record_keeps_a_negative_zero():
     # Review M7 of Task 2: with no viscous record no zero is added, so -0.0 stays -0.0.
     sim, vessel, _ = _sim()
     out = sim.captive({hs.flight.surge: 6.0})
-    front = vessel.parts.front_foil
+    front = vessel.part("front_foil", hs.Foil)
     loads = out.loads.of(front)
     wrench = loads.wrench_body.copy()
     wrench[0] = -0.0
@@ -144,7 +144,7 @@ def test_a_part_wrench_with_no_viscous_record_keeps_a_negative_zero():
 
 def test_a_result_in_time_gives_the_cg_of_each_step():
     sim, vessel, rake = _sim()
-    yaw = vessel.parts.yaw
+    yaw = vessel.part("yaw", hs.Servo)
     law = hs.Sine(mean=0.0, amplitude=RAKE_RAD, frequency_hz=5.0)
     out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rake.angle: law},
                                        duration_s=0.02))

@@ -83,10 +83,10 @@ RUNS: dict[str, Run] = {
     "boat sway heave flap": Run(
         "boat", 200,
         {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0), FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4)},
-        lambda v: {v.parts.flap_port.angle: hs.Sine(0.0, 0.1, 5.0),
-                   v.parts.yaw.angle: hs.Step(0.0, 0.05, at_s=0.1)}),
+        lambda v: {v.part("flap_port", hs.Servo).angle: hs.Sine(0.0, 0.1, 5.0),
+                   v.part("yaw", hs.Servo).angle: hs.Step(0.0, 0.05, at_s=0.1)}),
     "boat rake held": Run("boat", 200, {FL.surge: 6.0, FL.sway: 0.5},
-                          lambda v: {v.parts.rake.angle: 0.03}),
+                          lambda v: {v.part("rake", hs.Servo).angle: 0.03}),
     "boat gust": Run("boat", 200, {FL.surge: 6.0, FL.sway: 0.3}, gust=SineGust(
         amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=2.0, along=(2.0, 0.0, 0.0), phase_rad=0.5)),
     "boat stop and go": Run("boat", 200, STOP_AND_GO),
@@ -116,9 +116,9 @@ RUNS: dict[str, Run] = {
         "boat", 40,
         {FL.surge: 6.0, FL.sway: hs.Sine(0.0, 0.5, 4.0), FL.heave: hs.Sine(0.1, 0.3, 6.0, 0.4),
          FL.yaw_rate: hs.Sine(0.0, 0.4, 3.0), FL.pitch_rate: hs.Sine(0.0, 0.2, 5.0)},
-        lambda v: {v.parts.flap_port.angle: hs.Sine(0.0, 0.1, 5.0),
-                   v.parts.yaw.angle: hs.Step(0.0, 0.05, at_s=0.1),
-                   v.parts.rake.angle: hs.Step(0.0, 0.02, at_s=0.05)},
+        lambda v: {v.part("flap_port", hs.Servo).angle: hs.Sine(0.0, 0.1, 5.0),
+                   v.part("yaw", hs.Servo).angle: hs.Step(0.0, 0.05, at_s=0.1),
+                   v.part("rake", hs.Servo).angle: hs.Step(0.0, 0.02, at_s=0.05)},
         free_wake_m=0.0),
 }
 

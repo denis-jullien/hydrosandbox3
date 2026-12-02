@@ -172,8 +172,8 @@ def test_a_unit_axis_is_kept_as_it_is():
 
 def test_motion_moves_a_body_point_given_at_zero_joint_angles():
     v = hs.reference_boat()
-    rake, yaw = v.parts.rake.angle, v.parts.yaw.angle
-    frame = v.parts.elevator.frame
+    rake, yaw = v.part("rake", hs.Servo).angle, v.part("yaw", hs.Servo).angle
+    frame = v.part("elevator", hs.Foil).frame
     moved = v.frames.motion(frame, {rake: 0.1, yaw: 0.0}).apply([-0.85, 0.0, 0.45])
     assert np.allclose(moved, [-0.8049751, 0.0, 0.4497486], atol=1e-7)
     still = v.frames.motion(frame, {rake: 0.0, yaw: 0.0})
@@ -220,7 +220,7 @@ def test_pose_refuses_a_bool_or_a_text_as_an_angle():
 def _craft_trees():
     root = Path(__file__).resolve().parents[2]
     return {"boat": hs.reference_boat().frames,
-            "minipoc": hs.Project.load(root / "vessels" / "minipoc" / "project").vessel.frames}
+            "minipoc": hs.Project.load(root / "vessels" / "minipoc" / "project").craft.frames}
 
 
 @pytest.mark.parametrize("name", ["boat", "minipoc"])

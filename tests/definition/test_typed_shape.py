@@ -352,6 +352,6 @@ def test_the_kept_shape_is_not_part_of_the_part_value():
 
 def test_typed_shape_refuses_an_object_that_is_not_a_foil_or_a_strut():
     with pytest.raises(TypeError, match="give a Foil or a Strut"):
-        typed_shape(hs.reference_boat().parts.body)  # pyright: ignore[reportArgumentType]
+        typed_shape(hs.reference_boat().body)  # pyright: ignore[reportArgumentType]
     with pytest.raises(TypeError):
         typed_shape("wing")  # pyright: ignore[reportArgumentType]

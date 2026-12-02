@@ -2,7 +2,7 @@
 
 A reference is a file (`.stp`, `.step`, `.stl` or `.3dm`) that a person gives with a craft.
 `distances` measures the distance of the built parts to it. No part is made from it, and it does
-not change the vessel: the identity of the vessel does not depend on it. `ReferenceSpec` is the
+not change the craft: the identity of the craft does not depend on it. `ReferenceSpec` is the
 record of one reference. `read(spec)` gives a `Reference`: the triangles of the file in body
 axes and metres, with their `Group`s (`hydrosandbox.reference.reader`). With a store,
 `key(spec, budget)` names the result of a read (`BUDGET` is the default budget) and

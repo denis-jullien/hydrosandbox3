@@ -36,10 +36,9 @@ def test_corner_order_gives_the_upper_normal_with_a_minus_sign():
 def test_geometry_moves_a_group_as_the_frame_tree_does():
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
-    p = vessel.parts
-    angles = {p.rake.angle: 0.05, p.yaw.angle: -0.03}
+    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("yaw", hs.Servo).angle: -0.03}
     geo = lay.geometry(angles)
-    part = p.elevator
+    part = vessel.part("elevator", hs.Foil)
     pose = vessel.frames.motion(part.frame, angles)
     rows = lay.ring_part == lay.part_names.index(part.name)
     np.testing.assert_allclose(geo.collocation[rows], pose.apply(lay.collocation[rows]), atol=1e-12)
@@ -55,8 +54,8 @@ def test_positive_flap_angle_turns_the_kinematic_normal_toward_the_stern():
     # (-z at zero angle) leans aft: (-sin(beta), 0, -cos(beta)) for a level foil.
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
-    geo = lay.geometry({vessel.parts.flap_port.angle: 0.1})
-    rows = lay.ring_flap == lay.flap_signals.index(vessel.parts.flap_port.angle)
+    geo = lay.geometry({vessel.part("flap_port", hs.Servo).angle: 0.1})
+    rows = lay.ring_flap == lay.flap_signals.index(vessel.part("flap_port", hs.Servo).angle)
     assert rows.any()
     turned = geo.normals_kinematic[rows] - geo.normals[rows]
     assert np.all(turned[:, 0] < 0.0)
@@ -132,8 +131,7 @@ def test_segment_table_of_the_reference_boat():
 def test_geometry_moves_the_segments_with_their_group():
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
-    p = vessel.parts
-    angles = {p.rake.angle: 0.05, p.yaw.angle: -0.03, p.flap_port.angle: 0.1}
+    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("yaw", hs.Servo).angle: -0.03, vessel.part("flap_port", hs.Servo).angle: 0.1}
     geo = lay.geometry(angles)
     for group, frame in enumerate(lay.group_frames):
         pose = vessel.frames.motion(frame, angles)
@@ -185,11 +183,11 @@ def test_seg_chordwise_marks_the_chordwise_segments():
 
 
 def test_strip_point_is_the_quarter_chord_at_the_middle():
-    from helpers import AF, BODY_PART, PlateParts
+    from helpers import AF, BODY_PART
 
     foil = hs.Foil("plate", sections=(hs.Section((0.05, -0.6, 0.0), 0.2, AF),
                                       hs.Section((0.05, 0.6, 0.0), 0.2, AF)))
-    vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
+    vessel = hs.Craft("plate", [foil], body=BODY_PART)
     part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=1.2 / 6 / 0.05 * (1 + 1e-9),
                             tip_inset=0.0, least_strips=1)
     plan = hs.Solve(dt_s=0.2 / (4 * 6.0), reference_speed_ms=6.0, speed_range_ms=(5.999, 6.001),
@@ -218,11 +216,10 @@ def test_strip_flap_is_the_flap_of_the_trailing_edge_ring():
 def test_strip_point_moves_with_its_joint():
     vessel, mesh = _reference()
     lay = layout(vessel, mesh)
-    p = vessel.parts
-    angles = {p.rake.angle: 0.05, p.yaw.angle: -0.03}
+    angles = {vessel.part("rake", hs.Servo).angle: 0.05, vessel.part("yaw", hs.Servo).angle: -0.03}
     geo = lay.geometry(angles)
-    strips = lay.strip_part == lay.part_names.index(p.elevator.name)
-    pose = vessel.frames.motion(p.elevator.frame, angles)
+    strips = lay.strip_part == lay.part_names.index(vessel.part("elevator", hs.Foil).name)
+    pose = vessel.frames.motion(vessel.part("elevator", hs.Foil).frame, angles)
     np.testing.assert_allclose(geo.strip_point[strips], pose.apply(lay.strip_point[strips]),
                                atol=1e-12)
     assert not np.allclose(geo.strip_point[strips], lay.strip_point[strips])

@@ -6,6 +6,7 @@ import pytest
 from helpers import small_reference_boat
 from helpers import wing_layout as _wing_layout
 
+import hydrosandbox as hs
 from hydrosandbox.mesh.solve import WAKE_CORE
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings, aft_corners, onset_of_body
@@ -58,7 +59,7 @@ def test_aft_corner_follows_the_velocity_of_the_node_from_its_joint():
     # Design 19.34: the water goes against the node with `onset_of_body - node_velocity`. The
     # rake joint of the reference boat turns by 0.002 rad in a step (0.4 rad/s at DT 5 ms).
     vessel, lay = small_reference_boat()
-    rake = vessel.parts.rake.angle
+    rake = vessel.part("rake", hs.Servo).angle
     last, moved = lay.geometry({rake: 0.1}), lay.geometry({rake: 0.102})
     velocity = (moved.te_nodes - last.te_nodes) / DT
     nu = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
