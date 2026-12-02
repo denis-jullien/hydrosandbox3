@@ -307,3 +307,28 @@ def test_a_part_alone_has_two_free_ends():
     assert found.joined("f") == (False, False) and found.free == ()
     found = declared_junctions([strut()])
     assert found.joined("s") == (False, False) and found.free == ()
+
+
+class _BreakAtTheTip(_TwoElements):
+    """The shape `_TwoElements` with its break at eta 0.005 (4 mm from the first tip of a span
+    of 0.8 m)."""
+
+    @property
+    def elements(self):
+        return (hs.Element("inboard", 0.0, 0.005), hs.Element("outboard", 0.005, 1.0))
+
+    @property
+    def breaks(self):
+        return (hs.Break(0.005, "inboard", "outboard"),)
+
+
+def test_a_break_that_the_short_end_rule_leaves_out_is_refused():
+    # Design 6.4: no strip crosses a break. A break 4 mm from a free tip is shorter than the free
+    # tip width plus the least ring width: the short end segment rule leaves it out, so the
+    # lattice refuses it.
+    broken = flat_foil(y=(-0.4, 0.4))
+    vars(broken)["shape"] = _BreakAtTheTip(broken.sections, broken.shape.owner,
+                                           broken.declared_at, name=broken.name)
+    with pytest.raises(hs.InvalidDefinition, match=r"the break of the elements 'inboard' and "
+                                                   r"'outboard' at eta 0.005 is too near a free tip"):
+        hs.mesh_unchecked(hs.Craft("broken", [broken], body=BODY_PART), PLAN)
