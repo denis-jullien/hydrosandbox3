@@ -118,8 +118,8 @@ LAYOUT_OBJECTS = ("group_frames", "flap_signals", "joint_signals", "frames")
 
 def plan_for(craft: Craft, *, dt_s: float, reference_speed_ms: float,
              speed_range_ms: tuple[float, float]) -> Plan:
-    """The solve of `craft` with the counts of the rule (`hs.Solve.part`; `MeshPlan.for_vessel`
-    before Task 3) and the defaults of the flow and of the viscous drag."""
+    """The solve of `craft` with the counts of the rule (`hs.Solve.part`; the rule of the mesh
+    plan before Task 3) and the defaults of the flow and of the viscous drag."""
     del craft  # the rule acts when the mesh asks for the counts of a part
     return hs.Solve(dt_s=dt_s, reference_speed_ms=reference_speed_ms, speed_range_ms=speed_range_ms)
 

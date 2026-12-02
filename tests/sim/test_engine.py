@@ -546,7 +546,8 @@ def test_with_no_cuda_device_the_default_build_names_the_reference_engine():
     # Review focus 5 (design 19.27, decision 2): with the device hidden, the default build raises
     # `NoDevice` that names `engine="reference"` and the site of the call; the reference engine,
     # `hs.describe` and `hs.mesh` work.
-    code = ("import sys\n"
+    code = ("import dataclasses\n"
+            "import sys\n"
             "import hydrosandbox as hs\n" + BUILD_BOAT +
             "try:\n"
             "    hs.build(vessel, mesh, config)\n"
@@ -556,7 +557,7 @@ def test_with_no_cuda_device_the_default_build_names_the_reference_engine():
             "    assert error.data['site'].startswith('<string>:'), error.data\n"
             "else:\n"
             "    raise SystemExit(1)\n"
-            "sim = hs.build(vessel, mesh, config, engine='reference')\n"
+            "sim = hs.build(vessel, mesh, dataclasses.replace(config, engine='reference'))\n"
             "assert sim.captive({hs.flight.surge: 6.0}).total_wrench_body[2] < 0.0\n"
             "print(str(hs.describe(vessel, plan))[:10])\n")
     env = dict(os.environ, CUDA_VISIBLE_DEVICES="")

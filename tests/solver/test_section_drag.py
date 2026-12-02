@@ -251,7 +251,7 @@ def test_no_tables_no_drag_and_the_same_loads(boat):
     assert again.part_wrench.tobytes() == out.part_wrench.tobytes()
     assert again.strip_force_n.tobytes() == out.strip_force_n.tobytes()
     lay = plain.layout
-    assert captive_solve(lay, plain.config, nu[0], angles[0], largest_span_m(lay)).drag is None
+    assert captive_solve(lay, plain.solve, nu[0], angles[0], largest_span_m(lay)).drag is None
     # The reference engine of the simulator: drag with a viscous record only.
     for simulator, has in ((plain, False), (sim, True)):
         engine = simulator._engine

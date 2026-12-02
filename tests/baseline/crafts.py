@@ -58,23 +58,23 @@ CAD_CRAFTS = ("defined_kitefoil",)
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
 
 
-def _for_vessel(vessel: adapter.Craft) -> adapter.Plan:
-    """The solve with dt 5 ms, 6 m/s and the range 4 to 10 m/s, the counts of the rule
-    (`MeshPlan.for_vessel` before Task 3)."""
+def _rule_solve(vessel: adapter.Craft) -> adapter.Plan:
+    """The solve with dt 5 ms, 6 m/s and the range 4 to 10 m/s, the counts of the rule of
+    `hs.Solve.part` (the mesh plan of the rule before Task 3)."""
     return adapter.plan_for(vessel, dt_s=0.005, reference_speed_ms=6.0,
                             speed_range_ms=(4.0, 10.0))
 
 
 def reference_boat() -> Craft:
     vessel = hs.reference_boat()
-    return vessel, _for_vessel(vessel)
+    return vessel, _rule_solve(vessel)
 
 
 def small_reference_boat() -> Craft:
     """The craft and the plan of `helpers.small_reference_boat`. The helper gives the layout and
     not the plan, so these lines are a copy of its plan lines."""
     vessel = hs.reference_boat()
-    plan = _for_vessel(vessel)
+    plan = _rule_solve(vessel)
     plan = adapter.plan_with(plan, vessel, "front_foil", least_strips=4)
     plan = adapter.plan_with(plan, vessel, "elevator", least_strips=4)
     return vessel, plan
@@ -185,7 +185,7 @@ def hard_part() -> Craft:
         hs.Section((float(foot[0]) + 0.02, float(foot[1]), 0.0), chords[1], NACA0012),
         hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)))
     vessel = hs.Vessel("hard_part", HardParts(BODY_PART, wing, mast))
-    return vessel, _for_vessel(vessel)
+    return vessel, _rule_solve(vessel)
 
 
 def mass_on_joint_craft() -> Craft:
@@ -193,7 +193,7 @@ def mass_on_joint_craft() -> Craft:
     rake joint (`tests/flight_craft.mass_on_joint`): its joint load has a weight and an inertia
     term."""
     vessel, _ = mass_on_joint()
-    return vessel, _for_vessel(vessel)
+    return vessel, _rule_solve(vessel)
 
 
 class TiltedParts(NamedTuple):
@@ -226,7 +226,7 @@ def tilted_propeller() -> Craft:
                         open_water=hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6)))
     vessel = hs.Vessel("tilted_propeller", TiltedParts(BODY_PART, mast, tilt, motor, prop),
                        frames=frames)
-    return vessel, _for_vessel(vessel)
+    return vessel, _rule_solve(vessel)
 
 
 def crafts() -> dict[str, Callable[[], Craft]]:
