@@ -13,16 +13,26 @@ keys of `defined_kitefoil` were added later by the same recorder on the code of 
 object.
 
 The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the mark `cad_slow`. The test of
-the flight keys (`record.FLIGHT_PREFIXES`: a trim, a Jacobian and a time march on the reference
-engine) has the mark `reference_slow`. The default tier leaves the two out; `pixi run test-cad`
-runs them."""
+the flight keys (`record.FLIGHT_PREFIXES`: a trim and a time march on the reference engine) has
+the mark `reference_slow`. The test of the Warp keys (`record.WARP_PREFIXES`: a trim and a
+linear model on the GPU) has the marks `gpu` and `reference_slow`. The default tier leaves the
+three out; `pixi run test-cad` runs them."""
 
 import json
 
 import pytest
 
-from tests.baseline.crafts import CAD_CRAFTS, TRIMS, crafts
-from tests.baseline.record import FLIGHT_PREFIXES, JSON_PATH, arrays, flight_arrays, stored
+from tests.baseline.crafts import CAD_CRAFTS, TRIMS, WARP_TRIMS, crafts
+from tests.baseline.record import (
+    FLIGHT_PREFIXES,
+    JSON_PATH,
+    SLOW_PREFIXES,
+    WARP_PREFIXES,
+    arrays,
+    flight_arrays,
+    stored,
+    warp_arrays,
+)
 from tests.baseline.update import under
 
 BASELINE: dict[str, dict[str, object]] = json.loads(JSON_PATH.read_text())
@@ -57,7 +67,7 @@ def test_the_craft_gives_the_values_of_the_baseline(name):
         pytest.importorskip("OCP")
     found = {key: stored(value) for key, value in arrays(name).items()}
     want = {key: value for key, value in BASELINE[name].items()
-            if not under(key, FLIGHT_PREFIXES)}
+            if not under(key, SLOW_PREFIXES)}
     _compare(name, found, want)
 
 
@@ -69,7 +79,19 @@ def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
     _compare(name, found, want)
 
 
+@pytest.mark.gpu
+@pytest.mark.reference_slow
+@pytest.mark.parametrize("name", list(WARP_TRIMS))
+def test_the_warp_flight_of_the_craft_gives_the_values_of_the_baseline(gpu, name):
+    found = {key: stored(value) for key, value in warp_arrays(name).items()}
+    want = {key: value for key, value in BASELINE[name].items() if under(key, WARP_PREFIXES)}
+    _compare(name, found, want)
+
+
 def test_only_a_craft_with_a_trim_has_flight_keys():
     with_flight = sorted(name for name, values in BASELINE.items()
                          if any(under(key, FLIGHT_PREFIXES) for key in values))
     assert with_flight == sorted(TRIMS)
+    with_warp = sorted(name for name, values in BASELINE.items()
+                       if any(under(key, WARP_PREFIXES) for key in values))
+    assert with_warp == sorted(WARP_TRIMS)

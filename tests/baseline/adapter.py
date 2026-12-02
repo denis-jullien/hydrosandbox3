@@ -72,8 +72,15 @@ DT_S = 0.005
 """The time step of the captive solves and of the build of the simulator, in s."""
 
 ENGINE = "reference"
-"""The engine of each solve of the recorder: the fp64 reference on the CPU, so that no digest
-depends on the GPU."""
+"""The engine of the solves of the recorder: the fp64 reference on the CPU, so that a digest does
+not depend on the GPU. The keys below `sim/warp/` are the one exception (`WARP`)."""
+
+WARP = "warp"
+"""The GPU engine (Warp, fp32 flow on the CUDA device `"cuda:0"`) of the keys below `sim/warp/`:
+the trim of the MiniPOC with its ties and the linear model of the reference boat. On the
+reference engine one MiniPOC trim takes more than 200 s and one `linearize` of the reference
+boat 2351 s; on Warp 1.6 s and 8.1 s, bit-equal in two processes (measured 2026-12-02 on one
+RTX 5060 Ti, driver 595.99.02, Warp 1.19.0)."""
 
 OBJECT_FIELDS: dict[type, tuple[str, ...]] = {
     JunctionItem: ("part", "frame"),
@@ -244,9 +251,12 @@ def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
     return strip_tables(craft, lay, viscous(tables))
 
 
-def build(craft: Craft, made: hs.Mesh, config: hs.Config) -> hs.Simulator:
-    """The simulator of `craft` on the reference engine (`ENGINE`)."""
-    return hs.build(craft, made, config, engine=ENGINE)
+def build(craft: Craft, made: hs.Mesh, config: hs.Config, engine: str = ENGINE
+          ) -> hs.Simulator:
+    """The simulator of `craft` on `engine`: `ENGINE` (the reference) or `WARP`."""
+    if engine == WARP:
+        return hs.build(craft, made, config, engine="warp")
+    return hs.build(craft, made, config, engine="reference")
 
 
 # The moved things by a neutral name.
@@ -306,6 +316,8 @@ def rate_of(craft: Craft, name: str) -> Signal:
 
 def speed_of(craft: Craft, name: str) -> Signal:
     """The speed signal of the spun thing `name`."""
+    # Task 5 maps the neutral name (the shaft of today, `shaft_port`) to the speed of the
+    # propeller that its actuator drives (`prop_port.speed`): the keys keep `speed/shaft_port`.
     return _shafts(craft)[name].speed
 
 
@@ -350,17 +362,13 @@ def speeds_by_name(craft: Craft, values: Mapping[str, float]) -> dict[Signal, fl
 
 class TrimCase(NamedTuple):
     """A trim problem by neutral names: the speed (m/s), the pinned commands, the ties (`{a: b}`:
-    the command of `a` takes the value of the command of `b`) and the command step of the time
-    march (the name and the value added to its command). With `linear` True the recorder also
-    makes the Jacobian and the linear model of the trim. The default is False: on the reference
-    engine `linearize` of the reference boat took 2351 s (measured 2026-12-01), and that of the
-    small reference boat more than 830 s."""
+    the command of `a` takes the value of the command of `b`) and the command step of a time
+    march (the name and the value added to its command; None: no time march)."""
 
     speed_ms: float
     pins: Mapping[str, float]
     ties: Mapping[str, str]
-    step: tuple[str, float]
-    linear: bool = False
+    step: tuple[str, float] | None = None
 
 
 def trim(sim: hs.Simulator, craft: Craft, case: TrimCase) -> hs.Trim:

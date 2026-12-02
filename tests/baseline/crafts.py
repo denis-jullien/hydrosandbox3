@@ -39,6 +39,7 @@ from hydrosandbox.validation.wings import elliptic, rectangular
 from tests.baseline import adapter
 from tests.baseline.adapter import TrimCase
 from tests.built_crafts import twin_elevators, two_masses
+from tests.flight_craft import mass_on_joint
 from tests.helpers import BODY_PART, USER_PLAN, tee, tip_plates, user_boat
 from tests.table_fixture import make_table
 from vessels.kitefoil import define as kitefoil_define
@@ -181,6 +182,14 @@ def hard_part() -> Craft:
     return vessel, _for_vessel(vessel)
 
 
+def mass_on_joint_craft() -> Craft:
+    """The reference boat with a point mass of 1.5 kg on the frame `aft_rake`, 0.3 m aft of the
+    rake joint (`tests/flight_craft.mass_on_joint`): its joint load has a weight and an inertia
+    term."""
+    vessel, _ = mass_on_joint()
+    return vessel, _for_vessel(vessel)
+
+
 def crafts() -> dict[str, Callable[[], Craft]]:
     """The function that makes each craft and its plan, by craft name."""
     return {
@@ -198,6 +207,7 @@ def crafts() -> dict[str, Callable[[], Craft]]:
         "rectangular": rectangular_wing,
         "elliptic": elliptic_wing,
         "hard_part": hard_part,
+        "mass_on_joint": mass_on_joint_craft,
     }
 
 
@@ -243,15 +253,32 @@ TRIMS: dict[str, TrimCase] = {
     "reference_boat": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
                                ("rake", 0.02)),
     "user_boat": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02)),
+    "mass_on_joint": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
+                              ("rake", 0.02)),
 }
-"""The trim problem of each craft with flight keys, by neutral names: `reference_boat` has the
+"""The trim problem and the command step of each craft with reference-engine flight keys
+(`sim/trim`, `sim/advance`), by neutral names: `reference_boat` and `mass_on_joint` have the
 problem of `tests/trim_craft.boat_craft` (6 m/s; the flaps and the yaw pinned at 0; the pitch
 and the rake solved). No test trims `user_boat`: its problem is the same form (6 m/s; the flaps
 pinned at 0; the pitch and the servo `pitch` solved). The command step of the time march adds
-0.02 rad to the rake or to the servo `pitch`. No case has the Jacobian and the linear model
-(`TrimCase.linear`: their cost). `saved_minipoc` has no trim: one reference-engine trim took more
-than 200 s (stopped at 200 s, 2026-12-02); its captive keys stay its cover. Measured trims:
-`reference_boat` 150 s, `user_boat` 156 s, peak memory below 90 MB."""
+0.02 rad to the rake or to the servo `pitch`. Measured reference-engine trims: `reference_boat`
+150 s, `user_boat` 156 s, peak memory below 90 MB. The Jacobian, the linear model and the
+MiniPOC trim are on Warp (`WARP_TRIMS`): on the reference engine one `linearize` of the
+reference boat took 2351 s and one MiniPOC trim more than 200 s."""
+
+WARP_TRIMS: dict[str, TrimCase] = {
+    "reference_boat": TRIMS["reference_boat"],
+    "saved_minipoc": TrimCase(6.0, {"flap_port": 0.0, "yaw_port": 0.0},
+                              {"flap_stbd": "flap_port", "yaw_stbd": "yaw_port",
+                               "rake_stbd": "rake_port", "shaft_stbd": "shaft_port"}),
+}
+"""The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): the problem
+of `tests/trim_craft.minipoc_craft` for `saved_minipoc` (6 m/s, the reference speed of its plan;
+the port flap and yaw pinned at 0; the starboard commands tied to the port commands, the shafts
+too; the pitch, `rake_port` and `shaft_port` solved), with no viscous record."""
+
+WARP_LINEAR = ("reference_boat",)
+"""The crafts of `WARP_TRIMS` with the Jacobian and the linear model of the Warp trim."""
 
 STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
     "saved_minipoc": {

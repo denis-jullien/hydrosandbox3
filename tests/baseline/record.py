@@ -34,9 +34,15 @@ simulator keys and the update tool: stage 2, Task 1).
 (`adapter.ENGINE`): `sim/trim/...` (the trim, its count of steps and corrections and the rows
 left), `sim/advance/...` (the state at the trim, then 5 steps of the time march with a
 command step: the state and each output after each step, and the joint load of each jointed
-thing after steps 1 and 5), and for a case with `TrimCase.linear` (none now: the cost)
-`sim/jacobian/...` and `sim/linear/...`. These keys are slow (a trim of 2.5 minutes on the
-reference engine): `FLIGHT_PREFIXES`.
+thing after steps 1 and 5). These keys are slow (a trim of 2.5 minutes on the reference
+engine): `FLIGHT_PREFIXES`.
+
+`warp_arrays(name)` gives the keys of a craft of `crafts.WARP_TRIMS` on the Warp engine
+(`adapter.WARP`, the GPU, fp32 flow): `sim/warp/trim/...` (the keys of `sim/trim/...`) and, for
+a craft of `crafts.WARP_LINEAR`, `sim/warp/jacobian/...` and `sim/warp/linear/...` (the
+matrices by position, in the order of the servos and shafts of today). On the reference engine
+these take 3 to 40 minutes. The digests hold on the GPU, the driver and the Warp version of the
+record (`adapter.WARP`): `WARP_PREFIXES`.
 
 The keys of a moved thing (a servo or a shaft of today) hold its neutral name, the name of the
 servo or the shaft (`adapter.neutral_names`): `sim/trim/angle/rake`,
@@ -60,7 +66,7 @@ The file `typed_crafts.json` changes only through `tests/baseline/update.py`, by
 - `--dry-run`: give the counts (changed, new, gone) by prefix and write nothing.
 
 `--craft NAME ...` records only these crafts (the other crafts of the file are not read and do
-not change). `--no-flight` does not record the keys of `FLIGHT_PREFIXES`; the keys of the file
+not change). `--no-flight` does not record the keys of `SLOW_PREFIXES`; the keys of the file
 below them are then not compared and do not change. `--out PATH` writes the record of the run
 to PATH (to compare two runs); `--npz DIR` also writes one `.npz` of the values of each craft (a
 None is not in the file);
@@ -94,6 +100,8 @@ from tests.baseline.crafts import (
     PROPELLED,
     STATICS,
     TRIMS,
+    WARP_LINEAR,
+    WARP_TRIMS,
     crafts,
     import_report,
     tables,
@@ -110,8 +118,14 @@ NU = (6.0, 0.3, 0.2, 0.02, 0.03, 0.04)
 FRAME_ARRAYS = ("edge", "chord_m", "twist_rad", "m", "u0", "sigma", "kappa", "lateral")
 """The 8 arrays of a `StationFrames` record."""
 
-FLIGHT_PREFIXES = ("sim/trim", "sim/jacobian", "sim/linear", "sim/advance")
-"""The key prefixes of `flight_arrays`: a trim and a Jacobian on the reference engine."""
+FLIGHT_PREFIXES = ("sim/trim", "sim/advance")
+"""The key prefixes of `flight_arrays`: a trim and a time march on the reference engine."""
+
+WARP_PREFIXES = ("sim/warp",)
+"""The key prefix of `warp_arrays`: a trim and a linear model on the Warp engine."""
+
+SLOW_PREFIXES = FLIGHT_PREFIXES + WARP_PREFIXES
+"""The keys that `arrays` does not make (the tests of the slow mark)."""
 
 STEPS = 5
 """The steps of the time march from the trim."""
@@ -358,9 +372,8 @@ def _key(names: Mapping[Any, str], handle: Any) -> str:
     raise KeyError(f"recorder: no key for the handle {handle}")
 
 
-def _trim(found: dict[str, Value], names: Mapping[Any, str], craft: adapter.Craft,
+def _trim(found: dict[str, Value], key: str, names: Mapping[Any, str], craft: adapter.Craft,
           solved: hs.Trim) -> None:
-    key = "sim/trim"
     for handle, value in solved.values.items():
         found[f"{key}/{_key(names, handle)}"] = float(value)
         found[f"{key}/role/{_key(names, handle)}"] = str(solved.roles[handle])
@@ -402,23 +415,41 @@ def _state(found: dict[str, Value], key: str, names: Mapping[Any, str], craft: a
         found[f"{key}/{names[signal]}"] = float(values[signal])
 
 
-def _linear(found: dict[str, Value], names: Mapping[Any, str], sim: hs.Simulator,
+def _linear(found: dict[str, Value], key: str, names: Mapping[Any, str], sim: hs.Simulator,
             solved: hs.Trim) -> None:
-    """The Jacobian and the linear model of `solved`."""
+    """The Jacobian and the linear model of `solved`, below `key`. The matrices are by position:
+    the columns and the inputs are in the order of the servos and the shafts of today (ruling
+    T9); `columns/<i>` and `inputs/<i>` give the key text of each."""
     jac = adapter.jacobian(sim, solved)
-    found["sim/jacobian/matrix"] = jac.matrix
-    found["sim/jacobian/spread"] = jac.spread
-    found["sim/jacobian/steps"] = jac.steps
+    found[f"{key}/jacobian/matrix"] = jac.matrix
+    found[f"{key}/jacobian/spread"] = jac.spread
+    found[f"{key}/jacobian/steps"] = jac.steps
     for index, column in enumerate(jac.columns):
-        found[f"sim/jacobian/columns/{index}"] = _key(names, column)
+        found[f"{key}/jacobian/columns/{index}"] = _key(names, column)
     model = adapter.linear(solved, jac)
-    found["sim/linear/a"] = model.a
-    found["sim/linear/b"] = model.b
-    found["sim/linear/eigenvalues"] = model.eigenvalues
+    found[f"{key}/linear/a"] = model.a
+    found[f"{key}/linear/b"] = model.b
+    found[f"{key}/linear/eigenvalues"] = model.eigenvalues
     for index, state in enumerate(model.states):
-        found[f"sim/linear/states/{index}"] = _key(names, state)
+        found[f"{key}/linear/states/{index}"] = _key(names, state)
     for index, signal in enumerate(model.inputs):
-        found[f"sim/linear/inputs/{index}"] = _key(names, signal)
+        found[f"{key}/linear/inputs/{index}"] = _key(names, signal)
+
+
+def warp_arrays(name: str) -> dict[str, Value]:
+    """The keys of `WARP_PREFIXES` of the craft `name` of `crafts.WARP_TRIMS`, on the Warp engine
+    (`adapter.WARP`): `sim/warp/trim/...` (the keys of `sim/trim/...`) and, for a craft of
+    `crafts.WARP_LINEAR`, `sim/warp/jacobian/...` and `sim/warp/linear/...`."""
+    craft, plan = crafts()[name]()
+    made = adapter.mesh(craft, plan, import_report(name, craft))
+    sim = adapter.build(craft, made, adapter.settings(plan.dt_s), adapter.WARP)
+    names = adapter.neutral_names(craft)
+    found: dict[str, Value] = {}
+    solved = adapter.trim(sim, craft, WARP_TRIMS[name])
+    _trim(found, "sim/warp/trim", names, craft, solved)
+    if name in WARP_LINEAR:
+        _linear(found, "sim/warp", names, sim, solved)
+    return found
 
 
 def flight_arrays(name: str) -> dict[str, Value]:
@@ -431,9 +462,7 @@ def flight_arrays(name: str) -> dict[str, Value]:
     names = adapter.neutral_names(craft)
     found: dict[str, Value] = {}
     solved = adapter.trim(sim, craft, case)
-    _trim(found, names, craft, solved)
-    if case.linear:
-        _linear(found, names, sim, solved)
+    _trim(found, "sim/trim", names, craft, solved)
     state = adapter.start(sim, solved)
     key = "sim/advance/start"
     _state(found, key, names, craft, state)
@@ -442,6 +471,8 @@ def flight_arrays(name: str) -> dict[str, Value]:
     base = adapter.command(sim, solved)
     for thing in adapter.moved(craft):
         found[f"{key}/command/{thing}"] = base[adapter.command_of(craft, thing)]
+    if case.step is None:
+        raise ValueError(f"recorder: the trim case of {name} has no command step")
     stepped = adapter.stepped_command(craft, base, *case.step)
     push = adapter.outside(sim, solved)
     for number in range(1, STEPS + 1):
@@ -470,12 +501,16 @@ def flight_arrays(name: str) -> dict[str, Value]:
 
 def record_of(name: str, flight: bool = True) -> dict[str, Value]:
     """Each key of the craft `name`: `arrays(name)`, then (with `flight`) `flight_arrays(name)`
-    for a craft of `crafts.TRIMS`."""
+    for a craft of `crafts.TRIMS` and `warp_arrays(name)` for a craft of `crafts.WARP_TRIMS`."""
     found = arrays(name)
     if flight and name in TRIMS:
         start = time.perf_counter()
         found.update(flight_arrays(name))
         print(f"{name}: flight keys {time.perf_counter() - start:.1f} s", flush=True)
+    if flight and name in WARP_TRIMS:
+        start = time.perf_counter()
+        found.update(warp_arrays(name))
+        print(f"{name}: warp keys {time.perf_counter() - start:.1f} s", flush=True)
     return found
 
 
@@ -498,7 +533,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --add or --update: give the counts, write nothing")
     parser.add_argument("--craft", nargs="+", metavar="NAME", help="only these crafts")
     parser.add_argument("--no-flight", action="store_true",
-                        help="do not record the slow keys (FLIGHT_PREFIXES); the keys of the "
+                        help="do not record the slow keys (SLOW_PREFIXES); the keys of the "
                              "file below them are not compared and do not change")
     parser.add_argument("--out", type=Path, help="write the record of this run here (JSON)")
     parser.add_argument("--npz", type=Path, help="also write one .npz of each craft here")
@@ -532,7 +567,7 @@ def main(argv: list[str] | None = None) -> int:
         args.out.write_text(json.dumps(out, indent=1) + "\n")
         print(args.out)
     if args.add or args.update:
-        skipped = FLIGHT_PREFIXES if args.no_flight else ()
+        skipped = SLOW_PREFIXES if args.no_flight else ()
         return update.apply(JSON_PATH, record, prefixes=args.update, dry_run=args.dry_run,
                             skipped=skipped)
     return 0
