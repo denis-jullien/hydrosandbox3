@@ -153,7 +153,7 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class ReferenceParts(body: RigidBody, front_foil: Foil, front_strut: Strut, elevator: Foil, rudder: Strut, flap_port: Servo, flap_stbd: Servo, rake: Servo, yaw: Servo, motor: Shaft, prop: Propeller)`
-- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False, _cg_m: NDArray[np.float64] | None = None)`
+- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False, _cg_m: NDArray[np.float64] | None = None, _cg_resolve: Callable[[], NDArray[np.float64]] | None = None)`
   - `property loads: LoadsView`
   - `property cg_m: NDArray[np.float64]`
   - `def wrench(self, part: LiftingPart | Pod | None = None, *, about: Literal['origin', 'cg'] = 'origin') -> Wrench`

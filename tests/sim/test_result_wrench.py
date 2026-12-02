@@ -2,6 +2,8 @@
 and `Result.wrench(part, about=...)`, on the reference engine."""
 
 import dataclasses
+import pickle
+from collections.abc import Mapping
 from functools import cache
 
 import numpy as np
@@ -10,7 +12,8 @@ from flight_craft import MASS_KG, mass_in_body, mass_on_joint
 
 import hydrosandbox as hs
 from hydrosandbox.case.laws import law_values
-from hydrosandbox.sim import body, statics
+from hydrosandbox.case.result import PartLoads
+from hydrosandbox.sim import body, simulator, statics
 
 RAKE_RAD = 0.2
 
@@ -80,10 +83,63 @@ def test_the_views_refuse_a_wrong_key_and_a_result_with_no_cg():
         out.wrench(vessel.parts.prop)  # type: ignore[arg-type]
     values = {field.name: getattr(out, field.name) for field in dataclasses.fields(out)}
     values["_cg_m"] = None
+    values["_cg_resolve"] = None
     bare = hs.Result(**values)
     assert _bits(bare.wrench().as_array()) == _bits(out.total_wrench_body)
     with pytest.raises(hs.MissingKeys, match="centre of gravity"):
         bare.wrench(about="cg")
+
+
+def test_the_cg_is_made_only_when_a_caller_reads_it(monkeypatch):
+    # Review I1 of Task 2: a case does not pay for the centre of gravity that no caller reads.
+    sim, vessel, rake = _sim()
+    calls = []
+    real = simulator.cg_of
+
+    def counted(matrix):
+        calls.append(1)
+        return real(matrix)
+
+    monkeypatch.setattr(simulator, "cg_of", counted)
+    out = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {rake.angle: RAKE_RAD}))
+    march = sim.prescribed(hs.Prescribed(
+        {hs.flight.surge: 6.0}, {rake.angle: hs.Sine(mean=0.0, amplitude=RAKE_RAD,
+                                                      frequency_hz=5.0)}, duration_s=0.02))
+    out.wrench()
+    out.wrench(vessel.parts.front_foil)
+    assert calls == []
+    moved = out.wrench(about="cg")
+    assert len(calls) == 1
+    assert _bits(out.cg_m) == _bits(moved.about_m) and len(calls) == 1  # made one time
+    assert march.time_s is not None and calls == [1]
+    assert march.cg_m.shape == (len(march.time_s), 3)
+    assert len(calls) == 1 + len(march.time_s)  # one for each step with new joint angles
+    # The fields of a read result go through pickle (as the store of `tests/sim/test_engine.py`)
+    # and give the same centre of gravity.
+    values = {field.name: getattr(out, field.name) for field in dataclasses.fields(out)}
+    assert values["_cg_resolve"] is None
+    values = {key: dict(value) if isinstance(value, Mapping) else value
+              for key, value in values.items()}
+    again = hs.Result(**pickle.loads(pickle.dumps(values)))
+    assert _bits(again.cg_m) == _bits(out.cg_m)
+
+
+def test_a_part_wrench_with_no_viscous_record_keeps_a_negative_zero():
+    # Review M7 of Task 2: with no viscous record no zero is added, so -0.0 stays -0.0.
+    sim, vessel, _ = _sim()
+    out = sim.captive({hs.flight.surge: 6.0})
+    front = vessel.parts.front_foil
+    loads = out.loads.of(front)
+    wrench = loads.wrench_body.copy()
+    wrench[0] = -0.0
+    wrench[4] = -0.0
+    values = {field.name: getattr(out, field.name) for field in dataclasses.fields(out)}
+    values["_part_loads"] = {**out._part_loads, front.name: PartLoads(
+        front, wrench, loads.strip_force_n, loads.viscous_wrench_body, loads.strip_drag_n)}
+    assert values["_viscous"] is False
+    part = hs.Result(**values).wrench(front)
+    assert _bits(part.as_array()) == _bits(wrench)
+    assert np.signbit(part.force_n[0]) and np.signbit(part.moment_nm[1])
 
 
 def test_a_result_in_time_gives_the_cg_of_each_step():

@@ -7,7 +7,7 @@ the result as an `hs.Wrench`, about the body origin or about the centre of gravi
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Literal, NamedTuple, overload
@@ -209,6 +209,10 @@ class Result:
     - `fields`: the lattice and the wake of the last step.
     - `_cg_m` (3,) or (K, 3): the centre of gravity of all the masses at the joint angles of the
       case (one row for each step in time), or None. Private: read it with `cg_m`.
+    - `_cg_resolve`: the function that makes `_cg_m` (a simulator gives it), or None. `cg_m`
+      calls it at the first read only, keeps the value in `_cg_m` and then sets it to None. So a
+      case pays for the centre of gravity only when a caller reads it. A store of the fields of
+      a result reads `cg_m` first and keeps `_cg_m` with no resolver.
     """
 
     time_s: NDArray[np.float64] | None
@@ -221,6 +225,7 @@ class Result:
     _pod_loads: Mapping[str, PodLoads] = field(default_factory=dict, repr=False)
     _viscous: bool = False
     _cg_m: NDArray[np.float64] | None = field(default=None, repr=False)
+    _cg_resolve: Callable[[], NDArray[np.float64]] | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.time_s is not None:
@@ -243,8 +248,12 @@ class Result:
     @property
     def cg_m(self) -> NDArray[np.float64]:
         """The centre of gravity of all the masses (the rigid body and each point mass), body
-        axes, at the joint angles of the case: (3,) for a settled result, (K, 3) in time. A
-        result that was not made by a simulator has none: `MissingKeys`."""
+        axes, at the joint angles of the case: (3,) for a settled result, (K, 3) in time. It is
+        made at the first read (`_cg_resolve`). A result that was not made by a simulator has
+        none: `MissingKeys`."""
+        if self._cg_m is None and self._cg_resolve is not None:
+            object.__setattr__(self, "_cg_m", _read_only(self._cg_resolve(), np.float64))
+            object.__setattr__(self, "_cg_resolve", None)
         if self._cg_m is None:
             raise MissingKeys(
                 "result: no centre of gravity: the result was not made by a simulator",
@@ -259,8 +268,8 @@ class Result:
         """A wrench of the result in body axes: (3,) arrays settled, (K, 3) in time.
 
         - `part` None: `total_wrench_body`. A lifting part: its lattice wrench plus its viscous
-          wrench (the two terms of the part in the total). A pod: its drag wrench. The part
-          object is the key, as for `loads.of`.
+          wrench (the two terms of the part in the total; with no viscous record the lattice
+          wrench alone). A pod: its drag wrench. The part object is the key, as for `loads.of`.
         - `about="origin"`: about the body origin, the values of the result. `about="cg"`:
           the same wrench about `cg_m` (`Wrench.about`; in time, about the centre of gravity
           of each step).
@@ -270,7 +279,9 @@ class Result:
         else:
             loads = self.loads.of(part)
             values = loads.wrench_body
-            if isinstance(loads, PartLoads):
+            if isinstance(loads, PartLoads) and self._viscous:
+                # With no viscous record the viscous wrench is zero: no sum, so that a -0.0
+                # of the lattice wrench stays -0.0.
                 values = values + loads.viscous_wrench_body
         wrench = Wrench(values[..., :3], values[..., 3:], ORIGIN)
         if about == "origin":

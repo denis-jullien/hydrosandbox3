@@ -119,6 +119,21 @@ class MassTotals:
     gyration_m: NDArray[np.float64]
 
 
+def cg_of(mass_matrix: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The centre of gravity (3,) from `mass_matrix`, the (6, 6) mass matrix about the body
+    origin: `M[3:, :3]` is `m S(r_g)` (`fossen2011` Eq. 3.44), so `r_g` is the mean of each
+    off-diagonal pair, divided by the mass `M[0, 0]`. `totals_of` uses it. It makes no eigen
+    solve."""
+    matrix = np.asarray(mass_matrix, dtype=np.float64)
+    mass = float(matrix[0, 0])
+    coupling = matrix[3:, :3]
+    return np.array([
+        coupling[2, 1] - coupling[1, 2],
+        coupling[0, 2] - coupling[2, 0],
+        coupling[1, 0] - coupling[0, 1],
+    ]) / (2.0 * mass)
+
+
 def totals_of(mass_matrix: NDArray[np.float64]) -> MassTotals:
     """The totals of the mass from `mass_matrix`, the (6, 6) mass matrix about the body origin
     (`mass_matrix`, `mass_matrix_of`). It reads the matrix only: no new physics.
@@ -144,12 +159,7 @@ def totals_of(mass_matrix: NDArray[np.float64]) -> MassTotals:
     """
     matrix = np.asarray(mass_matrix, dtype=np.float64)
     mass = float(matrix[0, 0])
-    coupling = matrix[3:, :3]
-    cg = np.array([
-        coupling[2, 1] - coupling[1, 2],
-        coupling[0, 2] - coupling[2, 0],
-        coupling[1, 0] - coupling[0, 1],
-    ]) / (2.0 * mass)
+    cg = cg_of(matrix)
     s = _cross_matrix(cg)
     inertia = matrix[3:, 3:] + mass * s @ s
     products = inertia - np.diag(np.diag(inertia))

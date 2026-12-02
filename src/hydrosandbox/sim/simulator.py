@@ -99,7 +99,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
-from hydrosandbox.sim.body import mass_matrix, totals_of
+from hydrosandbox.sim.body import cg_of, mass_matrix
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
@@ -370,6 +370,28 @@ def build(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None =
     `engine="reference"`. A mesh of `hs.mesh_unchecked` is accepted.
     """
     return Simulator(vessel, mesh, solve, device=device)
+
+
+def _cg_of(
+    vessel: Vessel[Any], joints: Sequence[Signal],
+    angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
+) -> NDArray[np.float64]:
+    """The centre of gravity of all the masses of `vessel`, body axes, at the joint angles
+    `angles` (`body.cg_of` of `body.mass_matrix`; a joint of `joints` that is not in a mapping
+    is at 0, as the viscous loads take it): (3,) for one mapping, (K, 3) for K steps. Steps with
+    the same joint angles share one value. `Simulator._result` gives it to `Result` as the
+    resolver of `Result.cg_m`: it runs only when the caller reads the centre of gravity."""
+    steps = [angles] if isinstance(angles, Mapping) else list(angles)
+    known: dict[tuple[float, ...], NDArray[np.float64]] = {}
+    rows: list[NDArray[np.float64]] = []
+    for step in steps:
+        values = tuple(float(step.get(signal, 0.0)) for signal in joints)
+        if values not in known:
+            known[values] = cg_of(mass_matrix(vessel, dict(zip(joints, values, strict=True))))
+        rows.append(known[values])
+    if isinstance(angles, Mapping):
+        return rows[0]
+    return np.array(rows, dtype=np.float64).reshape(len(rows), 3)
 
 
 class Simulator:
@@ -904,30 +926,8 @@ class Simulator:
             _pod_loads={pod.name: PodLoads(pod, wrench[..., row, :])
                         for row, pod in enumerate(pods)},
             _viscous=viscous is not None,
-            _cg_m=self._cg_of(angles),
+            _cg_resolve=partial(_cg_of, self._vessel, self._layout.joint_signals, angles),
         )
-
-    def _cg_of(
-        self, angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]]
-    ) -> NDArray[np.float64]:
-        """The centre of gravity of all the masses, body axes, at the joint angles `angles`
-        (`body.totals_of` of `body.mass_matrix`; a missing joint angle is 0, as the viscous
-        loads take it): (3,) for one mapping, (K, 3) for K steps. Steps with the same joint
-        angles share one value."""
-        joints = self._layout.joint_signals
-        steps = [angles] if isinstance(angles, Mapping) else list(angles)
-        known: dict[tuple[float, ...], NDArray[np.float64]] = {}
-        rows: list[NDArray[np.float64]] = []
-        for step in steps:
-            values = tuple(float(step.get(signal, 0.0)) for signal in joints)
-            if values not in known:
-                known[values] = totals_of(
-                    mass_matrix(self._vessel, dict(zip(joints, values, strict=True)))
-                ).cg_m
-            rows.append(known[values])
-        if isinstance(angles, Mapping):
-            return rows[0]
-        return np.array(rows, dtype=np.float64).reshape(len(rows), 3)
 
     def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:
         """The body velocities (N, 6) of `motion` at `time_s`; a quantity not given is 0."""

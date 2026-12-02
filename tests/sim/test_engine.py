@@ -409,8 +409,12 @@ STORED_CODE = "stored"
 
 
 def _stored_fields(result: hs.Result) -> dict[str, Any]:
-    """The fields of `result` for the store (`_reference_values`)."""
+    """The fields of `result` for the store (`_reference_values`). The centre of gravity is
+    made here and kept as `_cg_m`: the resolver holds the vessel of the simulator and is not
+    kept in the store."""
     values = {field.name: getattr(result, field.name) for field in dataclasses.fields(result)}
+    values["_cg_m"] = result.cg_m
+    values["_cg_resolve"] = None
     values["step_time_s"] = 0.0
     values["made_by"] = {**result.made_by, "code": STORED_CODE}
     return {key: dict(value) if isinstance(value, Mapping) else value
