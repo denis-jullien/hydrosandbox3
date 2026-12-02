@@ -11,6 +11,7 @@ import pytest
 from flight_craft import with_parts
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.sim.appendages import (
     JunctionItem,
@@ -55,7 +56,7 @@ def kitefoil():
 
 
 def _zero_angles(vessel):
-    return {signal: 0.0 for signal in vessel.frames.joint_signals()}
+    return {signal: 0.0 for signal in frame_tree_of(vessel).joint_signals()}
 
 
 def _viscous(transition: Literal["tripped", "free"] = "tripped"):
@@ -126,11 +127,11 @@ def test_the_pod_drag_is_a_drag_at_low_speed(minipoc, transition):
     speeds = (0.2, 0.5, 0.8, 1.2, 2.0, 6.0, at_100, at_100 * (1 + 1e-9), at_100 * (1 - 1e-9))
     for speed in speeds:
         nu = np.array([speed, 0.0, 0.0, 0.0, 0.0, 0.0])
-        loads = appendage_loads(items, vessel.frames, nu, angles, _viscous(transition), RHO)
+        loads = appendage_loads(items, frame_tree_of(vessel), nu, angles, _viscous(transition), RHO)
         print(f"\n{transition} {speed:.6g} m/s: pod force_x {loads.pod_wrench[:, 0]}")
         assert np.all(np.isfinite(loads.pod_wrench))
         assert np.all(loads.pod_wrench[:, 0] < 0.0)
-    still = appendage_loads(items, vessel.frames, np.zeros(6), angles, _viscous(transition), RHO)
+    still = appendage_loads(items, frame_tree_of(vessel), np.zeros(6), angles, _viscous(transition), RHO)
     assert not still.pod_wrench.any()
 
 
@@ -156,8 +157,8 @@ def test_the_pod_drag_of_the_minipoc(minipoc):
     assert item.length_m == pytest.approx(0.3774, abs=5e-5)
     assert item.diameter_m == pytest.approx(0.055, abs=5e-5)
     angles = _zero_angles(vessel)
-    tripped = appendage_loads(items, vessel.frames, FORWARD, angles, _viscous(), RHO)
-    free = appendage_loads(items, vessel.frames, FORWARD, angles, _viscous("free"), RHO)
+    tripped = appendage_loads(items, frame_tree_of(vessel), FORWARD, angles, _viscous(), RHO)
+    free = appendage_loads(items, frame_tree_of(vessel), FORWARD, angles, _viscous("free"), RHO)
     force = tripped.pod_wrench[0, :3]
     assert force[0] == pytest.approx(-4.97, rel=0.01)
     assert force[1] == pytest.approx(0.0, abs=1e-9) and force[2] == pytest.approx(0.0, abs=1e-9)
@@ -174,7 +175,7 @@ def test_the_junctions_of_the_minipoc_and_the_boat(boat, minipoc):
     for (vessel, items), count in ((minipoc, 4), (boat, 2)):
         assert len(items.junctions) == count
         loads = appendage_loads(
-            items, vessel.frames, FORWARD, _zero_angles(vessel), _viscous(), RHO
+            items, frame_tree_of(vessel), FORWARD, _zero_angles(vessel), _viscous(), RHO
         )
         for row, item in enumerate(items.junctions):
             thickness, ratio = _end_section(item.part, 1)
@@ -196,12 +197,12 @@ def test_a_junction_on_a_rake_frame_moves_with_it(minipoc):
     vessel, items = minipoc
     index = next(i for i, item in enumerate(items.junctions) if item.part.name == "rudder_port")
     item = items.junctions[index]
-    signal = vessel.frames.joint_signal(frame_of(item.part))
+    signal = frame_tree_of(vessel).joint_signal(frame_of(item.part))
     assert signal is not None
     angles = _zero_angles(vessel)
     angles[signal] = 0.15
-    loads = appendage_loads(items, vessel.frames, FORWARD, angles, _viscous(), RHO)
-    pose = vessel.frames.motion(frame_of(item.part), angles)
+    loads = appendage_loads(items, frame_tree_of(vessel), FORWARD, angles, _viscous(), RHO)
+    pose = frame_tree_of(vessel).motion(frame_of(item.part), angles)
     point = pose.rotation @ item.point_m + pose.position_m
     assert not np.allclose(point, item.point_m)
     force = loads.junction_wrench[index, :3]
@@ -209,7 +210,7 @@ def test_a_junction_on_a_rake_frame_moves_with_it(minipoc):
     assert force @ onset > 0.0 and np.allclose(np.cross(force, onset), 0.0, atol=1e-9)
     assert loads.junction_wrench[index, 3:] == pytest.approx(np.cross(point, force), abs=1e-9)
     # The item at zero angles gives another arm.
-    flat = appendage_loads(items, vessel.frames, FORWARD, _zero_angles(vessel), _viscous(), RHO)
+    flat = appendage_loads(items, frame_tree_of(vessel), FORWARD, _zero_angles(vessel), _viscous(), RHO)
     assert not np.allclose(flat.junction_wrench[index, 3:], loads.junction_wrench[index, 3:])
 
 
@@ -232,8 +233,8 @@ def test_the_points_of_the_pod_and_the_junction_drag(minipoc):
     `FrameTree.motion` (a `Pose`), and then the force is the formula and the moment `p x F`."""
     vessel, items = minipoc
     nu = np.array([6.0, 0.2, -0.28, 0.0, 0.1, 0.05])
-    angles = {signal: 0.03 for signal in vessel.frames.joint_signals()}
-    loads = appendage_loads(items, vessel.frames, nu, angles, _viscous(), RHO)
+    angles = {signal: 0.03 for signal in frame_tree_of(vessel).joint_signals()}
+    loads = appendage_loads(items, frame_tree_of(vessel), nu, angles, _viscous(), RHO)
     places = []
     for item in items.junctions:
         end = item.part.sections[-1]
@@ -245,7 +246,7 @@ def test_the_points_of_the_pod_and_the_junction_drag(minipoc):
     for (frame, rest), (force, moment), item in zip(
         places, wrench.reshape(-1, 2, 3), (*items.junctions, *items.pods), strict=True
     ):
-        pose = vessel.frames.motion(frame, angles)
+        pose = frame_tree_of(vessel).motion(frame, angles)
         point = np.array(pose.rotation) @ rest + np.array(pose.position_m)
         moved += not np.allclose(point, rest)
         onset = -(nu[:3] + np.cross(nu[3:], point))
@@ -267,7 +268,7 @@ def test_the_kitefoil_has_no_junction_and_one_pod(kitefoil):
     vessel, items = kitefoil
     assert items.junctions == () and len(items.pods) == 1
     nu = np.array([4.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-    loads = appendage_loads(items, vessel.frames, nu, _zero_angles(vessel), _viscous(), RHO)
+    loads = appendage_loads(items, frame_tree_of(vessel), nu, _zero_angles(vessel), _viscous(), RHO)
     assert loads.junction_wrench.shape == (0, 6)
     assert loads.pod_wrench[0, 0] < 0.0
 
@@ -275,7 +276,7 @@ def test_the_kitefoil_has_no_junction_and_one_pod(kitefoil):
 def test_no_motion_gives_no_force(minipoc):
     vessel, items = minipoc
     loads = appendage_loads(
-        items, vessel.frames, np.zeros(6), _zero_angles(vessel), _viscous(), RHO
+        items, frame_tree_of(vessel), np.zeros(6), _zero_angles(vessel), _viscous(), RHO
     )
     assert not loads.total.any()
 
@@ -291,6 +292,6 @@ def test_a_thin_strut_gives_a_note_and_no_term():
     row = next(i for i, item in enumerate(items.junctions) if item.part.name == "front_strut")
     assert items.junctions[row].coefficient == 0.0
     assert any("front_strut" in note and "0.054" in note for note in items.notes)
-    loads = appendage_loads(items, vessel.frames, FORWARD, _zero_angles(vessel), _viscous(), RHO)
+    loads = appendage_loads(items, frame_tree_of(vessel), FORWARD, _zero_angles(vessel), _viscous(), RHO)
     assert not loads.junction_wrench[row].any()
     assert loads.junction_wrench[1 - row, 0] < 0.0

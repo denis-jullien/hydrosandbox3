@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.frames import FrameJoint, FrameTree, frame_tree
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys
@@ -156,9 +157,9 @@ def test_joint_gives_the_record_of_a_frame_in_its_parent():
     assert tree.joint(BODY) is None
     fixed, revolute = tree.joint(Frame("mast")), tree.joint(Frame("rake"))
     assert isinstance(fixed, FrameJoint) and isinstance(revolute, FrameJoint)
-    assert fixed.kind == "fixed" and fixed.parent == BODY and fixed.rotation == TURN
+    assert fixed.kind == "mount" and fixed.parent == BODY and fixed.rotation == TURN
     assert fixed.axis is None and fixed.angle is None and "test_frames.py:" in fixed.declared_at
-    assert revolute.kind == "revolute" and revolute.parent == Frame("mast")
+    assert revolute.kind == "joint" and revolute.parent == Frame("mast")
     assert revolute.at_m == (-0.83, 0.0, 0.0)
     assert revolute.axis == (0.0, 1.0, 0.0) and revolute.angle == rake.angle
     assert revolute.declared_at == "boat.json:7" == tree.declared_at(Frame("rake"))
@@ -184,14 +185,14 @@ def test_motion_moves_a_body_point_given_at_zero_joint_angles():
     v = hs.reference_boat()
     rake, yaw = v.thing("rake", hs.Joint).angle, v.thing("yaw", hs.Joint).angle
     frame = frame_of(v.part("elevator", hs.Foil))
-    moved = v.frames.motion(frame, {rake: 0.1, yaw: 0.0}).apply([-0.85, 0.0, 0.45])
+    moved = frame_tree_of(v).motion(frame, {rake: 0.1, yaw: 0.0}).apply([-0.85, 0.0, 0.45])
     assert np.allclose(moved, [-0.8049751, 0.0, 0.4497486], atol=1e-7)
-    still = v.frames.motion(frame, {rake: 0.0, yaw: 0.0})
+    still = frame_tree_of(v).motion(frame, {rake: 0.0, yaw: 0.0})
     assert np.allclose(still.rotation, np.eye(3)) and np.allclose(still.position_m, 0.0)
-    unmoved = v.frames.motion(frame)
+    unmoved = frame_tree_of(v).motion(frame)
     assert np.array_equal(unmoved.rotation, np.eye(3)) and np.array_equal(unmoved.position_m, np.zeros(3))
     with pytest.raises(MissingKeys, match="yaw"):
-        v.frames.motion(frame, {rake: 0.1})
+        frame_tree_of(v).motion(frame, {rake: 0.1})
 
 
 def test_a_mount_and_the_body_give_no_motion():
@@ -230,8 +231,8 @@ def test_pose_refuses_a_bool_or_a_text_as_an_angle():
 
 def _craft_trees():
     root = Path(__file__).resolve().parents[2]
-    return {"boat": hs.reference_boat().frames,
-            "minipoc": hs.Project.load(root / "vessels" / "minipoc" / "project").craft.frames}
+    return {"boat": frame_tree_of(hs.reference_boat()),
+            "minipoc": frame_tree_of(hs.Project.load(root / "vessels" / "minipoc" / "project").craft)}
 
 
 @pytest.mark.parametrize("name", ["boat", "minipoc"])

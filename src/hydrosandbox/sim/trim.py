@@ -300,6 +300,15 @@ def _spun(entry: CommandEntry) -> tuple[Propeller, ...]:
     return tuple(t for t in entry.things if isinstance(t, Propeller))
 
 
+def _limit_subject(entry: CommandEntry, name: str) -> str:
+    """The subject of a limit line of the trim for the thing `name` of `entry`: "the command of
+    <thing>" for a command of one thing (the text of before); for a command of several things,
+    "the value of <thing> (command <command>)"."""
+    if len(entry.things) == 1:
+        return f"the command of {name}"
+    return f"the value of {name} (command {entry.command})"
+
+
 def _common(travels: tuple[tuple[float, float], ...]) -> tuple[float, float]:
     """The range that is inside each travel of `travels`: one travel is given back as it is."""
     if len(travels) == 1:
@@ -477,7 +486,7 @@ class TrimProblem:
                 else ""
             )
             raise UnknownKeys(
-                f"trim: ties name handles that are not commands of angles or shaft unknowns of the "
+                f"trim: ties name handles that are not commands of angles or speed unknowns of the "
                 f"craft: {names}{note}; give commands of {_text(sorted(known, key=str))}",
                 data={"keys": [str(h) for h in unknown]},
             )
@@ -754,15 +763,15 @@ class TrimProblem:
             for thing, (low, high) in zip(_turned(entry), entry.travels, strict=True):
                 if not low <= angles[thing.angle] <= high:
                     health.append(
-                        f"the command of {thing.name} is {angles[thing.angle]:g} rad, outside "
-                        f"its limits ({low:g}, {high:g}) rad; the trim does not clip it"
+                        f"{_limit_subject(entry, thing.name)} is {angles[thing.angle]:g} rad, "
+                        f"outside its limits ({low:g}, {high:g}) rad; the trim does not clip it"
                     )
         for shaft in self._driven:
             for thing, (low, high) in zip(_spun(shaft), shaft.travels, strict=True):
                 if not low <= speeds[thing.speed] <= high:
                     health.append(
-                        f"the command of {thing.name} is {speeds[thing.speed]:g} rev/s, outside "
-                        f"its limits ({low:g}, {high:g}) rev/s; the trim does not clip it"
+                        f"{_limit_subject(shaft, thing.name)} is {speeds[thing.speed]:g} rev/s, "
+                        f"outside its limits ({low:g}, {high:g}) rev/s; the trim does not clip it"
                     )
         for row, value, tol in zip(ROW_ORDER, rows_now, self._tolerance, strict=True):
             if row in (rows.force_y, rows.moment_x, rows.moment_z) and abs(value) > tol:
@@ -1244,10 +1253,13 @@ class Trim:
     - `straight_wake`: the values of stage 1.
     - `health`: the lines (each one time): of stage 1, of the marches, of the propellers at the
       point (`propeller_loads`), of the commands outside their limits, of the rows that are not
-      solved, and of a pin with no effect.
+      solved, and of a pin with no effect. The limits of a command here are the travel of each
+      thing, not the limit of an actuator (design 7.2): a command that the limit of an actuator
+      clips gets no line here, and it moves the state at the first step of a march (the march
+      clips it, with a line).
     - `made_by`: the identities of the simulator (the form of `Result.made_by`; `simulator` in
       place of `case`). `nu` (6,) and `angles` (joint or flap angle signal to rad): the point.
-      `speeds` (shaft speed signal to rev/s): the propeller speeds of the point
+      `speeds` (propeller speed signal to rev/s): the propeller speeds of the point
       (`TrimProblem.point`).
 
     Each array that a `Trim` holds or gives is a read-only copy made at the construction. The

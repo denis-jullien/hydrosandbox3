@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import ring_velocity, segment_velocity
@@ -40,7 +41,7 @@ def test_geometry_moves_a_group_as_the_frame_tree_does():
     angles = {vessel.thing("rake", hs.Joint).angle: 0.05, vessel.thing("yaw", hs.Joint).angle: -0.03}
     geo = lay.geometry(angles)
     part = vessel.part("elevator", hs.Foil)
-    pose = vessel.frames.motion(frame_of(part), angles)
+    pose = frame_tree_of(vessel).motion(frame_of(part), angles)
     rows = lay.ring_part == lay.part_names.index(part.name)
     np.testing.assert_allclose(geo.collocation[rows], pose.apply(lay.collocation[rows]), atol=1e-12)
     np.testing.assert_allclose(geo.corners[rows], pose.apply(lay.corners[rows]), atol=1e-12)
@@ -135,7 +136,7 @@ def test_geometry_moves_the_segments_with_their_group():
     angles = {vessel.thing("rake", hs.Joint).angle: 0.05, vessel.thing("yaw", hs.Joint).angle: -0.03, vessel.thing("flap_port", hs.Flap).angle: 0.1}
     geo = lay.geometry(angles)
     for group, frame in enumerate(lay.group_frames):
-        pose = vessel.frames.motion(frame, angles)
+        pose = frame_tree_of(vessel).motion(frame, angles)
         rows = lay.seg_group == group
         np.testing.assert_allclose(geo.seg_start[rows], pose.apply(lay.seg_start[rows]), atol=1e-12)
         np.testing.assert_allclose(geo.seg_end[rows], pose.apply(lay.seg_end[rows]), atol=1e-12)
@@ -220,13 +221,13 @@ def test_strip_point_moves_with_its_joint():
     angles = {vessel.thing("rake", hs.Joint).angle: 0.05, vessel.thing("yaw", hs.Joint).angle: -0.03}
     geo = lay.geometry(angles)
     strips = lay.strip_part == lay.part_names.index(vessel.part("elevator", hs.Foil).name)
-    pose = vessel.frames.motion(frame_of(vessel.part("elevator", hs.Foil)), angles)
+    pose = frame_tree_of(vessel).motion(frame_of(vessel.part("elevator", hs.Foil)), angles)
     np.testing.assert_allclose(geo.strip_point[strips], pose.apply(lay.strip_point[strips]),
                                atol=1e-12)
     assert not np.allclose(geo.strip_point[strips], lay.strip_point[strips])
     for part in vessel.lifting_parts():  # each part moves with its own frame
         rows = lay.strip_part == lay.part_names.index(part.name)
-        pose = vessel.frames.motion(frame_of(part), angles)
+        pose = frame_tree_of(vessel).motion(frame_of(part), angles)
         np.testing.assert_allclose(geo.strip_point[rows], pose.apply(lay.strip_point[rows]),
                                    atol=1e-12)
     np.testing.assert_allclose(lay.geometry().strip_point, lay.strip_point, atol=1e-12)

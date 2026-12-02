@@ -135,7 +135,7 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, axes: AxesMap | None = 
     out.layer(layer, FRAMES_COLOUR)
     for frame in picture.frames:
         out.add_point(to_file(frame.pivot)[0], name=f"{frame.name} pivot", layer=layer)
-        if frame.kind == "revolute" and frame.axis is not None:
+        if frame.kind == "joint" and frame.axis is not None:
             a, b = to_file([frame.pivot, frame.pivot + AXIS_LINE_LENGTH_M * frame.axis])
             out.add_line(a, b, name=f"{frame.name} axis", layer=layer)
     texts = {"vessel_id": craft.id, "axes": axes_text(axes, unit), "unit": unit,

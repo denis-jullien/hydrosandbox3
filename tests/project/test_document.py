@@ -54,6 +54,7 @@ import json
 
 import numpy as np
 
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees
 from hydrosandbox.handles import Frame
@@ -98,9 +99,10 @@ def test_round_trip_of_a_pod_an_own_airfoil_and_a_turned_mount():
     assert back.part("pod", hs.Pod) == v.part("pod", hs.Pod) and frame_of(back.part("pod", hs.Pod)) == Frame("keel")
     assert back.part("foil", hs.Foil).sections[0].airfoil == v.part("foil", hs.Foil).sections[0].airfoil
     assert back.part("foil", hs.Foil).sections[0].airfoil.name == "own 2412"
-    keel = back.frames.joint(Frame("keel"))
-    assert keel.kind == "fixed" and keel.rotation == ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
-    assert np.allclose(back.frames.pose(Frame("keel")).rotation, v.frames.pose(Frame("keel")).rotation)
+    keel = frame_tree_of(back).joint(Frame("keel"))
+    assert keel is not None
+    assert keel.kind == "mount" and keel.rotation == ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    assert np.allclose(frame_tree_of(back).pose(Frame("keel")).rotation, frame_tree_of(v).pose(Frame("keel")).rotation)
     assert back.name == "with_pod" and back.part_names() == ("foil", "pod")
     on = doc["parts"][1]["on"]
     assert on["type"] == "Mount" and on["rotation"] == [list(row) for row in keel.rotation]
@@ -156,8 +158,8 @@ def test_restored_records_keep_the_declaration_site_of_the_document():
     back = from_document(doc)
     assert back.body.declared_at == "boat.json:3"
     assert back.part("front_foil", hs.Foil).declared_at == "document"
-    assert back.frames.declared_at(Frame("rake")) == "boat.json:9"
-    assert back.frames.declared_at(Frame("yaw")) == "document"
+    assert frame_tree_of(back).declared_at(Frame("rake")) == "boat.json:9"
+    assert frame_tree_of(back).declared_at(Frame("yaw")) == "document"
     assert back.actuators[0].declared_at == "boat.json:12"
 
 
@@ -309,7 +311,7 @@ def test_round_trip_of_an_oblique_revolute_axis_is_exact():
     doc = to_document(craft)
     back = from_document(json.loads(json.dumps(doc)))
     assert to_document(back) == doc
-    tilted_back, tilted_made = back.frames.joint(Frame("tilted")), craft.frames.joint(Frame("tilted"))
+    tilted_back, tilted_made = frame_tree_of(back).joint(Frame("tilted")), frame_tree_of(craft).joint(Frame("tilted"))
     assert tilted_back is not None and tilted_made is not None and tilted_back.axis == tilted_made.axis
 
 

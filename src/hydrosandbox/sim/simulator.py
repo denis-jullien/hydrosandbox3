@@ -90,7 +90,7 @@ from hydrosandbox._version import code_id
 from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, PodLoads, Result
-from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
@@ -461,7 +461,7 @@ class Simulator:
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
         self._build_health = junction_without_core(mesh, solve)
         self._propellers: tuple[PropellerItem, ...] = propeller_items(craft)
-        self._build_health += carried_notes(craft.frames, self._propellers)
+        self._build_health += carried_notes(frame_tree_of(craft), self._propellers)
         self._strip_tables: StripTables | None = None
         self._appendages: Appendages | None = None
         self._drag_check: DragCheck | None = None
@@ -664,7 +664,9 @@ class Simulator:
         value that the trim gives to its things (a tied command has the value of its target),
         and each command of a speed has the propeller speed of the trim (`Trim.speeds`: the
         solved, tied or pinned value, or 0; design 19.36). A trim of another simulator is
-        refused (`InvalidDefinition`, as `linearize`)."""
+        refused (`InvalidDefinition`, as `linearize`). The trim reads the travel of each thing,
+        not the limit of an actuator (design 7.2): a command that the limit of an actuator clips
+        moves the state at the first step of a march (`advance` clips it, with a health line)."""
         self._check_own("command", "trim", trim.made_by)
         values: dict[Control, float] = {}
         for entry in self._craft.command_map():
@@ -716,7 +718,8 @@ class Simulator:
         no value for a control (`MissingKeys`) or with a control that is not of the craft, a
         key of `outside` that is not a row (`UnknownKeys`); a value of `outside` that is not a
         real number (`InvalidDefinition`). A command value is never refused for its size: a
-        command outside the travel of its thing or shaft is limited with a health line. A speed
+        command outside the limit of its actuator, else outside the travel of its thing, is
+        limited with a health line. A speed
         outside the speed range of the solve gives a health line and the step is made
         (`advance.speed_line`). A value of the command or of `outside` that is not finite gives
         a health line and no step; the state is not faulted (design 19.34, "A fault"). A fault

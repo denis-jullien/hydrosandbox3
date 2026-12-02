@@ -50,12 +50,12 @@ Python.
   - `property axes: Axes`
   - `property actuators: tuple[FirstOrder, ...]`
   - `property mechanism: tuple[Joint | Mount, ...]`
-  - `property frames: FrameTree`
   - `property declared_at: str`
   - `property id: str`
   - `def part_names(self) -> tuple[str, ...]`
   - `def command_map(self) -> tuple[CommandEntry, ...]`
   - `def controls(self) -> tuple[Control, ...]`
+  - `def laws(self) -> tuple[FirstOrder | None, ...]`
   - `def things(self) -> tuple[Thing, ...]`
   - `def signals(self) -> tuple[Signal, ...]`
   - `def lifting_parts(self) -> tuple[LiftingPart, ...]`

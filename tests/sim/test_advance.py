@@ -21,6 +21,7 @@ from trim_craft import Fault, Solved, TrimSetup, boat_craft, minipoc_craft
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.sim import advance, body, statics
 from hydrosandbox.sim.actuators import actuator_step
 from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
@@ -398,8 +399,9 @@ def test_all_six_held_is_a_prescribed_march(boat: TrimSetup, boat_solved: Solved
 def _joint(vessel: Any, frame_name: str) -> tuple[np.ndarray, np.ndarray]:
     """The place and the unit axis in body axes of the joint of `frame_name` at zero angles of
     the joints above it (the rake joint has the body as its parent)."""
-    frame = next(f for f in vessel.frames.frames() if f.name == frame_name)
-    joint = vessel.frames.joint(frame)
+    frame = next(f for f in frame_tree_of(vessel).frames() if f.name == frame_name)
+    joint = frame_tree_of(vessel).joint(frame)
+    assert joint is not None and joint.axis is not None
     return np.array(joint.at_m), np.array(joint.axis)
 
 

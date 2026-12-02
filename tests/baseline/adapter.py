@@ -41,6 +41,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import (
     Foil,
     LiftingPart,
@@ -344,7 +345,11 @@ def _things(craft: Craft) -> dict[str, tuple[hs.Thing, Control]]:
         if len(entry.things) != 1:
             raise ValueError(f"adapter: the command {entry.command} of {craft.name} drives "
                              "several things; a typed craft has none")
-        found[_neutral(entry.things[0])] = (entry.things[0], entry.command)
+        name = _neutral(entry.things[0])
+        if name in found:
+            raise ValueError(f"adapter: two moved things of {craft.name} have the neutral name "
+                             f"{name!r} ({found[name][0].name} and {entry.things[0].name})")
+        found[name] = (entry.things[0], entry.command)
     return found
 
 
@@ -414,8 +419,15 @@ def command_of(craft: Craft, name: str) -> Control:
 
 def limits_of(craft: Craft, name: str) -> tuple[float, float]:
     """The limits of the command of the moved thing `name` (rad or rev/s): the travel of the
-    thing (no actuator of a typed craft has limits of its own)."""
-    entry = next(e for e in craft.command_map() if e.command == command_of(craft, name))
+    thing. No actuator of a typed craft has limits of its own, and the frozen keys hold the limit
+    of the servo or the shaft of before, that is the travel. An actuator with limits is refused:
+    its limit has no frozen key."""
+    command = command_of(craft, name)
+    actuator = next((a for a in craft.actuators if a.command == command), None)
+    if actuator is not None and actuator.limits is not None:
+        raise ValueError(f"adapter: the actuator {actuator.name} of {craft.name} has limits of "
+                         "its own; the baseline records the travel only")
+    entry = next(e for e in craft.command_map() if e.command == command)
     return entry.travels[0]
 
 
@@ -654,7 +666,7 @@ def propulsion(craft: Craft, nu: Sequence[float], angles: Mapping[str, float],
     `nu`, the joint angles `angles` and the speeds `speeds` (by neutral name), by propeller
     name, and the count of health lines (`propeller_loads`)."""
     loads, lines = propeller_loads(
-        propeller_items(craft), craft.frames, np.array(nu, dtype=np.float64),
+        propeller_items(craft), frame_tree_of(craft), np.array(nu, dtype=np.float64),
         angles_by_name(craft, angles), speeds_by_name(craft, speeds), density_kgm3)
     found = {
         load.propeller: {

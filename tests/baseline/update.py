@@ -182,8 +182,8 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     ruling to `rulings.md` next to `path` (`today`: the date of the record, None: the date of
     today). Give 0, or 1 when there is a fault, when a prefix of the update mode can match a key
     of a frozen family (`frozen`), when a remove has no ruling text, when the run did not record
-    the craft of the remove, or when a remove prefix matches no key of that craft in the file
-    (nothing is written)."""
+    the craft of the remove, when a remove prefix matches no key of that craft in the file, or
+    when a remove prefix is below or above a prefix of `skipped` (nothing is written)."""
     refused = [prefix for prefix in prefixes or () if frozen(prefix)]
     if refused:
         print(f"{path.name}: the prefixes {', '.join(refused)} can match a key of a frozen "
@@ -193,6 +193,14 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     if remove is not None and not (ruling and ruling.strip()):
         print(f"{path.name}: a remove needs the text of its ruling (--ruling); nothing written")
         return 1
+    if remove is not None:
+        mixed = [prefix for prefix in remove[1]
+                 if any(_overlaps(_segments(prefix), _segments(skip)) for skip in skipped)]
+        if mixed:
+            print(f"{path.name}: the remove prefixes {', '.join(mixed)} are below or above a "
+                  f"skipped prefix ({', '.join(skipped)}): the run did not record all their "
+                  "keys; remove with a run that records them; nothing written")
+            return 1
     old = json.loads(path.read_text())
     if remove is not None:
         craft, gone_prefixes = remove

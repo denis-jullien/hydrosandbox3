@@ -10,6 +10,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import PropellerLoad
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.handles import Frame
 from hydrosandbox.project.document import from_document, identity, to_document
@@ -43,7 +44,7 @@ def _vessel(prop):
 
 def _loads(prop, nu, n, angles=None):
     vessel = _vessel(prop)
-    return propeller_loads(propeller_items(vessel), vessel.frames, np.array(nu, float),
+    return propeller_loads(propeller_items(vessel), frame_tree_of(vessel), np.array(nu, float),
                            angles or {}, {SPEED: n}, RHO)
 
 
@@ -117,10 +118,10 @@ def test_the_frame_moves_the_hub_and_the_axis():
     vessel = hs.Craft("craft", [prop], body=BODY, actuators=[hs.FirstOrder("tilt", tilt, 0.05)])
     a = 0.3
     (load,), _ = propeller_loads(
-        propeller_items(vessel), vessel.frames, np.array([6.0, 0, 0, 0, 0, 0]), {angle: a},
+        propeller_items(vessel), frame_tree_of(vessel), np.array([6.0, 0, 0, 0, 0, 0]), {angle: a},
         {SPEED: 60.0}, RHO,
     )
-    pose = vessel.frames.motion(Frame("tilt"), {angle: a})
+    pose = frame_tree_of(vessel).motion(Frame("tilt"), {angle: a})
     rotation, position = np.array(pose.rotation), np.array(pose.position_m)
     axis = rotation @ np.array([1.0, 0, 0])
     hub = rotation @ np.array(AT) + position
@@ -159,7 +160,7 @@ def test_a_craft_that_moves_backward():
 def test_loads_only_for_propellers_with_a_record_in_vessel_order():
     other = hs.Propeller("bare", AT, 0.1, limits_revps=LIMITS)
     vessel = hs.Craft("craft", [other, _prop()], body=BODY)
-    loads, _ = propeller_loads(propeller_items(vessel), vessel.frames,
+    loads, _ = propeller_loads(propeller_items(vessel), frame_tree_of(vessel),
                                np.array([6.0, 0, 0, 0, 0, 0]), {}, {SPEED: 60.0}, RHO)
     assert [load.propeller for load in loads] == ["prop"]
 
@@ -199,7 +200,7 @@ def test_the_wrench_of_a_load_is_read_only_and_not_shared():
     for speeds in ({SPEED: 0.0, prop_2.speed: 0.0},
                    {SPEED: -5.0, prop_2.speed: 0.0},
                    {SPEED: 60.0, prop_2.speed: 50.0}):
-        loads, _ = propeller_loads(propeller_items(vessel), vessel.frames, nu, {}, speeds, RHO)
+        loads, _ = propeller_loads(propeller_items(vessel), frame_tree_of(vessel), nu, {}, speeds, RHO)
         first, second = (load.wrench_body for load in loads)
         assert not first.flags.writeable and not second.flags.writeable
         assert not np.shares_memory(first, second)
@@ -228,4 +229,4 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     for craft in ("minipoc", "kitefoil"):
         saved.append(hs.Project.load(ROOT / "vessels" / craft / "project").craft)
     for craft in saved:
-        assert carried_notes(craft.frames, propeller_items(craft)) == ()
+        assert carried_notes(frame_tree_of(craft), propeller_items(craft)) == ()

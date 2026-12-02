@@ -178,13 +178,11 @@ def actuator_step(
     gives EACH angle and EACH speed of the craft: a missing one is a `KeyError` (an internal
     function). Each command value must be finite: `advance` checks this before it calls this
     function."""
-    laws = {actuator.command: actuator for actuator in craft.actuators}
     new_angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}
     health: list[str] = []
-    for entry in craft.command_map():
-        actuator = laws.get(entry.command)
+    for entry, actuator in zip(craft.command_map(), craft.laws(), strict=True):
         value_cmd = command[entry.command]
         unit = SHAFT_UNIT if entry.unit == SHAFT_UNIT else "rad"
         for thing, travel in zip(entry.things, entry.travels, strict=True):

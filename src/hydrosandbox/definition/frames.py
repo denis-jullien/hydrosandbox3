@@ -141,8 +141,8 @@ class FrameJoint:
 
     @property
     def kind(self) -> str:
-        """`"fixed"` or `"revolute"`."""
-        return "fixed" if self.axis is None else "revolute"
+        """`"mount"` (a fixed frame) or `"joint"` (a revolute joint): the words of `describe`."""
+        return "mount" if self.axis is None else "joint"
 
     def pose(self, angle: float) -> Pose:
         if self.axis is None:
@@ -344,7 +344,7 @@ def frame_tree(items: Sequence[Joint | Mount]) -> FrameTree:
     angles; the record holds them in the parent. The rest rotation of the parent chain is the
     product of the rotations of its mounts (a joint has none at zero angle). When it turns
     nothing, the place in the parent is `at_m - parent.at_m` (component by component: equal
-    places give exactly 0.0) and the axis is the given axis. Else the place is
+    places give exactly +0.0, also -0.0 and +0.0) and the axis is the given axis. Else the place is
     `R^T (at_m - parent.at_m)` and the axis `R^T axis`, with `R` that rest rotation. A root item
     keeps its `at_m` as it is. The tree keeps an axis of length 1 within 4 eps as it is, else it
     divides it by its length.
@@ -359,10 +359,10 @@ def frame_tree(items: Sequence[Joint | Mount]) -> FrameTree:
         else:
             parent_frame, turn = Frame(parent.name), turns[parent.name]
             if turn is None:
-                at = (
-                    item.at_m[0] - parent.at_m[0],
-                    item.at_m[1] - parent.at_m[1],
-                    item.at_m[2] - parent.at_m[2],
+                at = (  # + 0.0: a child at -0.0 under a parent at +0.0 gives +0.0
+                    (item.at_m[0] - parent.at_m[0]) + 0.0,
+                    (item.at_m[1] - parent.at_m[1]) + 0.0,
+                    (item.at_m[2] - parent.at_m[2]) + 0.0,
                 )
             else:
                 at = _vec(turn.T @ (np.array(item.at_m) - np.array(parent.at_m)))

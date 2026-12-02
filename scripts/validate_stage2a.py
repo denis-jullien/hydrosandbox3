@@ -50,6 +50,7 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.mesh.gates import step_ratios
 from hydrosandbox.mesh.solve import STRUT_LEAST_STRIPS, TIP_INSET
 from hydrosandbox.sim.simulator import (
@@ -2370,7 +2371,7 @@ def _trim_terms(craft: Any, solved: Any) -> tuple[dict[str, Any], dict[str, Any]
     joints = {s: float(trim.angles.get(s, 0.0)) for s in lay.joint_signals}
     loads = appendage_loads(appendages(vessel, sim.mesh, lay), lay.frames, trim.nu, joints,
                             record, density)
-    props, _ = propeller_loads(propeller_items(vessel), vessel.frames, trim.nu,
+    props, _ = propeller_loads(propeller_items(vessel), frame_tree_of(vessel), trim.nu,
                                dict(trim.angles), trim.speeds, density)
     pitch = trim[hs.flight.pitch]
     statics = weight_wrench(masses(vessel, trim.angles), 0.0, pitch) + buoyancy_wrench(
@@ -2430,7 +2431,7 @@ def _thrust_slope(craft: Any, trim: hs.Trim) -> float:
     for sign in (1.0, -1.0):
         nu = np.array(trim.nu, dtype=np.float64)
         nu[0] += sign * THRUST_SLOPE_STEP_MS
-        props, _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, nu,
+        props, _ = propeller_loads(propeller_items(craft.vessel), frame_tree_of(craft.vessel), nu,
                                    dict(trim.angles), trim.speeds, density)
         thrust.append(sum(load.thrust_n for load in props))
     return (thrust[0] - thrust[1]) / (2.0 * THRUST_SLOPE_STEP_MS)

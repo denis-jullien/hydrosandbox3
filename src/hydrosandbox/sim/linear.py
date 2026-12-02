@@ -2,15 +2,17 @@
 linear model").
 
 The states are the six body velocities, the roll and the pitch. The inputs are the joint and flap
-angles, then the speed of each shaft that drives a propeller with an `OpenWater` record (design
-19.36, "`linearize` and the linear model"). All values are the difference from the trim.
+angles, then the speed of each propeller with an `OpenWater` record (design 19.36, "`linearize`
+and the linear model"), one input for each command of the craft. A command that drives several
+things gives the tuple of their signals (ruling T20). All values are the difference from the
+trim.
 
     (M + Ma) d(nu)/dt = J_nu d(nu) + J_att d(roll, pitch) - D d(nu) + J_cmd d(inputs)
     d(roll)/dt = p + tan(pitch) r        d(pitch)/dt = q
 
 - `J` is the `Jacobian` of `linearize`. A command of an angle column has the flow part and the
   statics part. A joint or flap angle replaces its command: the model has no actuator dynamics. A
-  propeller speed replaces its command in the same way: the model has no shaft dynamics.
+  propeller speed replaces its command in the same way: the model has no dynamics of the speed.
 - `M` is the mass matrix at the joint and flap angles of the trim. `Ma` is the added mass that
   `measure_inertia` gives at the settled state of the trim.
 - `D` is the derivative of `rotating_axes_term(M nu, nu)` over `nu` at the trim, by central
@@ -68,7 +70,10 @@ class LinearModel:
       order: the `angle` handle of the joint or the flap of each command of an angle (in the
       order of the command map), then the `speed` handle of the propeller of each command of a
       speed that has a column (a propeller with an `OpenWater` record; design 19.36). A command
-      that drives several things gives the tuple of their handles.
+      that drives several things gives the tuple of their handles. An input is keyed by the
+      signal of the thing, or by the tuple of the signals for a command over several things, as
+      the model is built (ruling T20). The model has no actuator dynamics: the angle or the speed
+      stands for its command, so no input is keyed by the command itself.
     - `a` (8, 8) and `b` (8, n): read-only. A row is a state, a column is a state or an input.
     - `eigenvalues` (8,): of `a`, complex, read-only.
     - `made_by`: the identities of the simulator (the form of `Trim.made_by`).
@@ -76,8 +81,9 @@ class LinearModel:
       (`Jacobian.health`).
 
     `a_of(state_row, state_column)` and `b_of(state_row, input_column)` take handles. For
-    `b_of`, the signal of one thing of a command of several things also names its column. A
-    handle that is not in the model gives `UnknownKeys`.
+    `b_of`, the signal of one thing of a command of several things also names the column of
+    that command: the entry is the derivative when all the things of the command move together,
+    not when the one thing moves alone. A handle that is not in the model gives `UnknownKeys`.
 
     Sources: `fossen2011` Eq. 3.1 (the equation), Eq. 3.44 (the mass matrix), Eq. 2.29 (the
     roll rate; Eq. 2.26 is its matrix form). The linearization about the trim is the writer's
@@ -107,7 +113,8 @@ class LinearModel:
         self, what: str, row: Handle, column: Handle, columns: tuple[Handle, ...]
     ) -> tuple[int, int]:
         missing = [
-            str(h) for h, known in ((row, self.states), (column, columns)) if h not in known
+            _handle_text(h) for h, known in ((row, self.states), (column, columns))
+            if h not in known
         ]
         if missing:
             raise UnknownKeys(
@@ -124,13 +131,22 @@ class LinearModel:
     def b_of(self, state_row: Handle, input_column: Signal | tuple[Signal, ...]) -> float:
         """The entry of `b` for the state row `state_row` and the input `input_column`: the
         angle of a joint or a flap, the speed of a propeller, or for a command of several things
-        the tuple of their signals or the signal of one of them."""
+        the tuple of their signals or the signal of one of them. The signal of one thing of a
+        command of several things gives the column of the whole command: the derivative when all
+        its things move together (not the derivative for that one thing alone)."""
         column: object = input_column
         for given in self.inputs:
             if isinstance(given, tuple) and input_column in given:
                 column = given
         i, j = self._index("input", state_row, cast(Any, column), cast(Any, self.inputs))
         return float(self.b[i, j])
+
+
+def _handle_text(handle: object) -> str:
+    """The text of a handle, or of a tuple of handles: `(flap_port.angle, flap_stbd.angle)`."""
+    if isinstance(handle, tuple):
+        return "(" + ", ".join(str(item) for item in cast(tuple[object, ...], handle)) + ")"
+    return str(handle)
 
 
 def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:

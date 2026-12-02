@@ -29,6 +29,7 @@ from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import PropellerLoad
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.sim import body, linear, statics
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.engines import EngineStep
@@ -72,7 +73,7 @@ def _step_lines(out: hs.Outputs, trim: hs.Trim) -> list[str]:
 
 
 def _thrust_at_trim(craft: TrimSetup, trim: hs.Trim) -> PropellerLoad:
-    (load,), _ = propeller_loads(propeller_items(craft.vessel), craft.vessel.frames, trim.nu,
+    (load,), _ = propeller_loads(propeller_items(craft.vessel), frame_tree_of(craft.vessel), trim.nu,
                                  dict(trim.angles), trim.speeds, _density(craft))
     return load
 
@@ -332,7 +333,7 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
         if recorded:
             for prop in props:
                 assert out[prop.speed] == speeds[prop.speed]
-            loads, _ = propeller_loads(propeller_items(vessel), vessel.frames, nu, angles, speeds,
+            loads, _ = propeller_loads(propeller_items(vessel), frame_tree_of(vessel), nu, angles, speeds,
                                        _density(craft))
             by_hand = sum((load.wrench_body for load in loads), np.zeros(6))
             np.testing.assert_allclose(prop_wrench, by_hand, rtol=1e-12)

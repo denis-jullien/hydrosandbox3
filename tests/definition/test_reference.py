@@ -6,6 +6,7 @@ import pytest
 
 import hydrosandbox as hs
 from examples import reference_boat
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.handles import BODY, Frame
 
@@ -15,7 +16,7 @@ def test_reference_boat():
     assert v.name == "reference" and v.body.mass_kg == 70.0
     assert {str(c) for c in v.controls()} == {"flap_port_cmd", "flap_stbd_cmd", "rake_cmd", "yaw_cmd", "prop_cmd"}
     assert [part.name for part in v.lifting_parts()] == ["front_foil", "front_strut", "elevator", "rudder"]
-    assert frame_of(v.part("elevator", hs.Foil)) == Frame("yaw") and v.frames.parent(Frame("yaw")) == Frame("rake")
+    assert frame_of(v.part("elevator", hs.Foil)) == Frame("yaw") and frame_tree_of(v).parent(Frame("yaw")) == Frame("rake")
     assert v.part("front_foil", hs.Foil).flaps[0] is v.thing("flap_port", hs.Flap) and v.part("front_foil", hs.Foil).flaps[0].eta[1] == 0.5
 
 
@@ -67,7 +68,7 @@ def test_reference_boat_lifting_parts():
 
 def test_reference_boat_frames():
     v = hs.reference_boat()
-    tree = v.frames
+    tree = frame_tree_of(v)
     rake, yaw = Frame("rake"), Frame("yaw")
     assert tree.frames() == (BODY, rake, yaw) and tree.parent(rake) == BODY
     # Both joints are at (-0.83, 0, 0) in the axes of the craft: yaw is at (0, 0, 0) in rake.

@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.sim import statics
 from hydrosandbox.sim.statics import PointLoad
@@ -90,7 +91,7 @@ def test_a_point_mass_and_a_part_follow_their_frame():
     assert statics.volumes(vessel, mesh, angles)[0].name != ""
     at0 = {load.name: load.at_m for load in statics.volumes(vessel, mesh, zero)}
     at1 = {load.name: load.at_m for load in statics.volumes(vessel, mesh, angles)}
-    motion = vessel.frames.motion(frame, angles)
+    motion = frame_tree_of(vessel).motion(frame, angles)
     np.testing.assert_allclose(at1["elevator"], motion.rotation @ at0["elevator"] + motion.position_m, rtol=0, atol=1e-14)
     assert not np.allclose(at1["elevator"], at0["elevator"])
     for name in ("front_foil", "front_strut"):          # on BODY: no motion
@@ -104,7 +105,7 @@ def test_a_point_mass_and_a_part_follow_their_frame():
         hs.PointMass("deck", 2.0, (0.2, 0.1, -0.1)),
     ]
     boat = hs.Craft("loaded", parts, body=body, actuators=[hs.FirstOrder("rake", rake, 0.05)])
-    frames, aft = boat.frames, frame_of(parts[0])
+    frames, aft = frame_tree_of(boat), frame_of(parts[0])
     loads = {m.name: m for m in statics.masses(boat, {joint: 0.1})}
     first = loads["body"]  # the load of the body has the fixed name "body"
     assert first.value == body.mass_kg

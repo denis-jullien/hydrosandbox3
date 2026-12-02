@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Flap, Foil, frame_of
 from hydrosandbox.handles import Frame, Signal
@@ -385,8 +385,8 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
             np.concatenate((np.full(len(ring_index), -1), joined_ints("side_line"))), np.int64
         ),
         junction_line=read_only(np.array(junction_line).reshape(-1, 2), np.int64),
-        joint_signals=craft.frames.joint_signals(),
-        frames=craft.frames,
+        joint_signals=frame_tree_of(craft).joint_signals(),
+        frames=frame_tree_of(craft),
     )
 
 

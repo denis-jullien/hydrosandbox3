@@ -21,7 +21,9 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   find the parts of the craft, and a part is made after the parts that it stands on.
 - A `FirstOrder` gives `"name"`, `"drives"` (the names of its things), `"time_constant_s"`,
   `"limits"` and `"declared_at"`. It is read only in the `"actuators"` of a craft: the names
-  find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`).
+  find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`). Each field
+  but `declared_at` is required; a field that comes later with a default follows the document
+  rule below by `_FIRST_ORDER_DEFAULTS`.
 - A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words), `"body"`, `"parts"`
   (a list, in the order of the craft), `"actuators"` (a list, in the order of the craft) and
   `"declared_at"`. The frame tree is not written: the craft makes it from the parts. A document
@@ -105,6 +107,14 @@ key is the record type and the field. `from_document` gives this value to a miss
 `identity` and `compare` leave a field out when it has this value (in place of the dataclass
 default)."""
 
+_FIRST_ORDER_DEFAULTS: Mapping[str, str] = MappingProxyType({})
+"""The canonical text of the default of each field of a `FirstOrder` document that `identity`
+leaves out and that `compare` reads as missing (the document rule; `FirstOrder` is not in
+`_RECORDS`, so `_default_texts` reads this table). Empty today: `limits` is required in a
+document (`_actuator`), so a document with no `limits` cannot have a second identity, and the
+identity of each craft of today keeps `"limits": null`. A field that comes later with a default
+goes here, so that no saved identity moves."""
+
 _INF = "inf"
 """`Solve.free_wake_m` `math.inf` in a document (JSON has no infinity)."""
 
@@ -150,9 +160,19 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
 
 _TYPES: tuple[str, ...] = (*_RECORDS, "Craft", "FirstOrder")
 
-_OLD_TYPES = ("Vessel",)
-"""The record types of the old form of a craft document (before `hs.Craft`): refused with a
-message that says so."""
+_BEFORE_CRAFT = "before hs.Craft (a NamedTuple of parts with the body in it)"
+_BEFORE_JOINTS = (
+    "before the joints, the mounts and the actuators (actuators as parts, a frame tree)"
+)
+_OLD_TYPES: Mapping[str, str] = MappingProxyType({
+    "Vessel": _BEFORE_CRAFT,
+    "RigidBody": _BEFORE_CRAFT,
+    "Servo": _BEFORE_JOINTS,
+    "Shaft": _BEFORE_JOINTS,
+    "FrameTree": _BEFORE_JOINTS,
+})
+"""The record types of an old form of a craft document, with the form: refused with a message
+that says so. Read-only."""
 
 _FORMATTED: Mapping[type, str] = MappingProxyType({
     Solve: "solve",
@@ -464,13 +484,13 @@ def _actuator(doc: object, path: str, things: Mapping[str, Any]) -> FirstOrder:
             f"{path}: a {kind} document in the actuators of a Craft; give a FirstOrder",
             data={"path": path, "type": kind},
         )
-    _keys(record, path, ["name", "drives", "time_constant_s"], ["limits", _SITE])
+    _keys(record, path, ["name", "drives", "time_constant_s", "limits"], [_SITE])
     drives_path = _child(path, "drives")
     names = _list(record["drives"], drives_path)
     unknown = [str(name) for name in names if not isinstance(name, str) or name not in things]
     if unknown:
         raise _unknown(drives_path, "thing", unknown, list(things))
-    limits = record.get("limits")
+    limits = record["limits"]
     given = None if limits is None else _plain(limits, _child(path, "limits"))
     site = _site(record, path)
     return _built(
@@ -530,11 +550,10 @@ def _type_of(record: Mapping[str, Any], path: str) -> str:
             "`hs.read_section_tables(folder)` and `hs.Solve(..., tables=...)`",
             data={"path": path, "type": kind},
         )
-    if kind in _OLD_TYPES:
+    if isinstance(kind, str) and kind in _OLD_TYPES:
         raise InvalidDefinition(
-            f"{_where(path)}: a {kind} document is of the old form, before hs.Craft (a "
-            "NamedTuple of parts with the body in it); make the document again from its "
-            "define.py: hs.Project(craft, solve).save(folder)",
+            f"{_where(path)}: a {kind} document is of the old form, {_OLD_TYPES[kind]}; make the "
+            "document again from its define.py: hs.Project(craft, solve).save(folder)",
             data={"path": path, "type": kind},
         )
     if not isinstance(kind, str) or kind not in _TYPES:
@@ -651,8 +670,10 @@ def _before(value: Any) -> Any:
 
 def _default_texts(kind: object) -> Mapping[str, str]:
     """The canonical text of the default of each field of the record type `kind` that has a
-    plain default (not `declared_at`); for a field of `_ABSENT`, the text of that value. Empty
-    for a type that is not a record."""
+    plain default (not `declared_at`); for a field of `_ABSENT`, the text of that value; for a
+    `FirstOrder`, `_FIRST_ORDER_DEFAULTS`. Empty for a type that is not a record."""
+    if kind == "FirstOrder":
+        return _FIRST_ORDER_DEFAULTS
     cls = _RECORDS.get(kind) if isinstance(kind, str) else None
     if cls is None:
         return {}

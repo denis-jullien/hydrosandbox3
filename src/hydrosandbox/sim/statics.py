@@ -31,7 +31,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.parts import BODY_NAME, Foil, Pod, PointMass, Strut, frame_of
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
@@ -161,5 +161,5 @@ def _wrench(
 def _moved(
     craft: Craft, frame: Any, at_m: Any, angles: Mapping[Signal, float]
 ) -> NDArray[np.float64]:
-    pose = craft.frames.motion(frame, angles)
+    pose = frame_tree_of(craft).motion(frame, angles)
     return np.asarray(pose.rotation @ np.asarray(at_m, dtype=np.float64) + pose.position_m)

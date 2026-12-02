@@ -33,10 +33,11 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    the angles of the step (one step of the engine seam). The terms of design 19.36 ("Where the
    terms enter"): the section drag of the engine step (with the section tables), and the
    junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the joint and flap angles and the
-   shaft speeds of the step (the one path of the trim and `linearize`). The terms are explicit: they
-   use `nu_n`, the velocities at the start of the step. The propeller speeds and the joint angles
-   are those after the actuator step of item 2 (`act.speeds`, `act.angles`), as for the lattice.
-   Design 19.36 says that the terms use the state at the start of the step; the shaft speed
+   propeller speeds of the step (the one path of the trim and `linearize`). The terms are
+   explicit: they use `nu_n`, the velocities at the start of the step. The propeller speeds and
+   the joint angles are those after the actuator step of item 2 (`act.speeds`, `act.angles`), as
+   for the lattice.
+   Design 19.36 says that the terms use the state at the start of the step; the propeller speed
    after the actuator step is a call of the writer (written in "Results of 19.36", "What
    differs from the design"). With no record there is no term and the step is that of design
    19.34.
@@ -67,6 +68,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real
 from hydrosandbox.case.result import LoadsView, PartLoads, PodLoads, PropellerLoad
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import BODY_NAME, Joint, LiftingPart, Pod, Propeller, frame_of
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
@@ -196,7 +198,7 @@ class StepTable:
 
     def __init__(self, context: TrimContext) -> None:
         craft = context.craft
-        frames = craft.frames
+        frames = frame_tree_of(craft)
         lay = context.layout
         self.craft = craft
         self.dt_s = context.dt_s
@@ -282,7 +284,7 @@ class StepTable:
         key = tuple(angles[signal] for signal in self._signals)
         if self._last is not None and self._last[0] == key:
             return self._last[1]
-        frames = self.craft.frames
+        frames = frame_tree_of(self.craft)
         poses = MappingProxyType({
             **self._fixed, **{f: frames.motion_arrays(f, angles) for f in self._turning}
         })
@@ -337,7 +339,8 @@ class State:
 
     - `state[handle]`: a body velocity (`flight.surge` ... `flight.yaw_rate`), `flight.roll`,
       `flight.pitch`, `flight.speed` (the size of the linear velocity), the `angle` or
-      `rate`, or a shaft `speed`. Any other handle: `UnknownKeys`.
+      `rate` of a joint or a flap, or the `speed` of a propeller. Any other handle:
+      `UnknownKeys`.
     - `state[quantity] = value`: sets one of the six body velocities (a kick), also a held one.
       Any other handle is refused with `UnknownKeys` that names it; a value that is not finite
       is `InvalidDefinition`. The stored momentum changes by `M d(nu)` (a kick is not a change
@@ -675,10 +678,13 @@ class Outputs:
                 "; a flap has no joint load in this design (19.34)"
                 if getattr(joint, "angle", None) in table.flaps else ""
             )
+            joints = (
+                f"the joints are {', '.join(j.name for j in table.joint_things)}"
+                if table.joint_things else "the craft has no joint"
+            )
             raise UnknownKeys(
                 f"outputs: joint_load_of takes a joint of the craft; not "
-                f"{getattr(joint, 'name', joint)!r}{reason}; the joints are "
-                f"{', '.join(j.name for j in table.joint_things)}",
+                f"{getattr(joint, 'name', joint)!r}{reason}; {joints}",
                 data={"keys": [str(getattr(joint, "name", joint))]},
             )
         (place_of,) = table.joints[joint.angle]
@@ -734,9 +740,9 @@ def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
 def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     """The state at `trim`: the body at the origin of NED with roll 0, the pitch of the trim and
     yaw 0; `nu` and the joint and flap angles of the trim; joint and flap rates 0; the propeller
-    speeds of the trim (`Trim.speeds`; 0 for a shaft that the trim does not have; design 19.36: a
-    start at 0 would give a jump of the whole thrust); a copy of the settled flow state; `p = M nu`;
-    `K` and `Ma` measured. The caller checked that the trim is its own."""
+    speeds of the trim (`Trim.speeds`; 0 for a propeller that the trim does not have; design
+    19.36: a start at 0 would give a jump of the whole thrust); a copy of the settled flow
+    state; `p = M nu`; `K` and `Ma` measured. The caller checked that the trim is its own."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)

@@ -125,7 +125,7 @@ def _limits_rad(
         count = "both" if limits_deg is not None else "none"
         raise refused(
             owner, f"give exactly one of limits_deg and limits_rad ({count} given)", site,
-            field="limits_rad",
+            field="limits",
         )
     if limits_rad is not None:
         items = check_items(owner, "limits_rad", limits_rad, 2, site)
@@ -266,7 +266,7 @@ class FirstOrder:
     `FirstOrder(name, drives, time_constant_s, *, limits=None)`:
 
     - `drives`: one thing, or a list of things with one unit (rad, or rev/s). The record keeps a
-      tuple.
+      tuple. The travels of several things must have a common range: one command drives them.
     - The command: the command of the thing when it drives one thing (`<thing>_cmd`); else one
       command `<name>_cmd` for all (ruling T5).
     - `limits`: None, or a limit of the command in the unit of the things (rad or rev/s). It
@@ -325,6 +325,20 @@ class FirstOrder:
                 site,
                 field="drives",
             )
+        if len(things) > 1:
+            travels = [travel_of(thing) for thing in things]
+            if not max(low for low, _ in travels) < min(high for _, high in travels):
+                shown = " and ".join(
+                    f"{thing.name} ({low:g}, {high:g}) {units[0]}"
+                    for thing, (low, high) in zip(things, travels, strict=True)
+                )
+                raise refused(
+                    owner,
+                    f"the travels of {shown} have no common range; one command drives them",
+                    site,
+                    field="drives",
+                    things=names,
+                )
         _set(self, "name", name)
         _set(self, "drives", things)
         _set(self, "time_constant_s",
@@ -631,7 +645,7 @@ class Foil:
         flaps = tuple(flap for flap in items if isinstance(flap, Flap))
         _flap_rule(owner, flaps, site)
         _set(self, "flaps", flaps)
-        _check_on(owner, self.on, site)
+        check_on(owner, self.on, site)
         _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
 
     @cached_property
@@ -663,7 +677,7 @@ class Strut:
         check_name("strut", self.name, site)
         owner = owner_text("strut", self.name)
         _set(self, "sections", _sections(owner, self.sections, site))
-        _check_on(owner, self.on, site)
+        check_on(owner, self.on, site)
         _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
 
     @cached_property
@@ -724,7 +738,7 @@ class Pod:
                     index=k,
                 )
         _set(self, "stations", tuple(stations))
-        _check_on(owner, self.on, site)
+        check_on(owner, self.on, site)
 
 
 @dataclass(frozen=True)
@@ -859,7 +873,7 @@ class Propeller:
         check_range(owner, "limits_revps", limits, site)
         _set(self, "limits_revps", limits)
         _set(self, "axis", check_direction(owner, "axis", self.axis, site))
-        _check_on(owner, self.on, site)
+        check_on(owner, self.on, site)
         if self.open_water is not None:
             check_type(owner, "open_water", self.open_water, OpenWater, site)
 
@@ -978,7 +992,7 @@ class PointMass:
         owner = owner_text("point mass", self.name)
         _set(self, "mass_kg", check_positive(owner, "mass_kg", self.mass_kg, site))
         _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
-        _check_on(owner, self.on, site)
+        check_on(owner, self.on, site)
 
 
 # Sensors
@@ -1003,7 +1017,7 @@ class HeightRadar:
         owner = owner_text("height radar", self.name)
         _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
         _set(self, "boresight", check_direction(owner, "boresight", self.boresight, site))
-        _check_on(owner, self.on, site)
+        check_on(owner, self.on, site)
 
 
 LiftingPart = Foil | Strut
@@ -1016,10 +1030,6 @@ parts."""
 Thing = Joint | Flap | Propeller
 """A thing that moves: it owns its signals and its command (design 7.2)."""
 
-Located = Foil | Strut | Pod | Propeller | PointMass | HeightRadar
-"""The parts that `on` puts on a joint or a mount."""
-
-
 def unit_of(thing: Thing) -> str:
     """The unit of the signal and of the command of `thing`: `"rad"` or `"rev/s"`."""
     return "rev/s" if isinstance(thing, Propeller) else "rad"
@@ -1031,13 +1041,15 @@ def travel_of(thing: Thing) -> tuple[float, float]:
     return thing.limits_revps if isinstance(thing, Propeller) else thing.limits_rad
 
 
-def frame_of(part: Located) -> Frame:
+def frame_of(part: Part) -> Frame:
     """The frame that moves `part` (inside the package): the frame of the joint or the mount of
     `part.on`, named as it; `BODY` for a part with `on=None`."""
     return BODY if part.on is None else Frame(part.on.name)
 
 
-def _check_on(owner: str, on: object, site: str) -> None:
+def check_on(owner: str, on: object, site: str) -> None:
+    """Refuse an `on` that is not a joint, a mount or None (a part, and a CAD binding of a part,
+    inside the package)."""
     if on is not None and not isinstance(on, Joint | Mount):
         raise refused(
             owner, f"on is {type(on).__name__}, give hs.Joint, hs.Mount or None", site,

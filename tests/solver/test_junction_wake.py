@@ -5,6 +5,7 @@ import pytest
 from helpers import lone_wing, small_reference_boat, tee
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.junction import junction_wake
 
@@ -209,7 +210,7 @@ def test_joint_angle_moves_the_wake_with_its_group():
     moved = junction_wake(lay, lay.geometry(angles))
     assert len(lay.junction_line) == 2
     assert len(still.patch_strip) > 0
-    poses = [vessel.frames.motion(frame, angles) for frame in lay.group_frames]
+    poses = [frame_tree_of(vessel).motion(frame, angles) for frame in lay.group_frames]
     strip_group = lay.ring_group[lay.te_ring]
     for strip in range(len(lay.te_ring)):
         pose = poses[strip_group[strip]]

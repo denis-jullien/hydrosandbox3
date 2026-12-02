@@ -39,7 +39,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.frames import FrameJoint
 from hydrosandbox.definition.parts import (
     Flap,
@@ -175,8 +175,8 @@ class PartScene:
 class FrameScene:
     """A frame of the craft, body axes at zero joint angles.
 
-    - `parent`: None for `body`. `kind`: the kind of its joint, `"fixed"` or `"revolute"`
-      (`"revolute"` for a joint, `"fixed"` for a mount); None for `body`.
+    - `parent`: None for `body`. `kind`: `"joint"` for a joint, `"mount"` for a mount (the
+      words of `describe`); None for `body`.
     - `pivot` (3,): the origin of the frame (`FrameTree.pose(frame).position_m`).
     - `axis` (3,): the unit axis of a revolute joint; None for the other frames. A positive
       angle turns the frame by the right-hand rule about it.
@@ -459,7 +459,7 @@ def _pod(part: Pod, loft: Loft) -> PartScene:
 
 
 def _frames(craft: Craft) -> tuple[FrameScene, ...]:
-    tree = craft.frames
+    tree = frame_tree_of(craft)
     found: list[FrameScene] = []
     for frame in tree.frames():
         joint = tree.joint(frame)
@@ -544,7 +544,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
         str(thing.angle) for thing in _turned(craft)
         if not thing.limits_rad[0] <= values[thing.angle] <= thing.limits_rad[1]
     )
-    tree = craft.frames
+    tree = frame_tree_of(craft)
     joints = {signal: values[signal] for signal in tree.joint_signals()}
     frames: dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]] = {}
     for frame in tree.frames():
@@ -624,7 +624,7 @@ def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> Mass
     """
     craft = scene.craft
     values = _thing_angles(craft, angles or {}, "mass_totals", caller_site())
-    joints = {signal: values[signal] for signal in craft.frames.joint_signals()}
+    joints = {signal: values[signal] for signal in frame_tree_of(craft).joint_signals()}
     return totals_of(mass_matrix(craft, joints))
 
 

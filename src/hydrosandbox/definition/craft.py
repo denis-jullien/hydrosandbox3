@@ -22,7 +22,8 @@ unknowns and the columns of a Jacobian follow this order.
 
 The frames have one order (ruling T9): for each command in order, the chain of each joint that
 it drives, root first, each frame one time; then each frame that is left, in the order of the
-walk. The craft makes its frame tree (`frames`) in this order.
+walk. The craft makes its frame tree in this order. The tree is internal: the package reads it
+with `frame_tree_of(craft)`; a user reads the joints and the mounts (`mechanism`).
 
 The craft checks its values at construction:
 
@@ -30,8 +31,9 @@ The craft checks its values at construction:
   body (`"body"`; ruling T18);
 - each part in the `ends_on` of a foil or a strut is a part of the craft (design 6.3; the mesh
   finds the place of each declared end and refuses an end that is too far);
-- two different joints or mounts with one name, and two different things with one name, are
-  refused (`DuplicateName`);
+- the joints, the mounts, the flaps and the propellers have one name space: two different
+  ones with one name, a flap on two foils and a joint or a mount named `"body"` are refused
+  (`DuplicateName`; `walk`);
 - each item of `actuators` is an `hs.FirstOrder`; a thing that it drives must be in the walk
   (`UnknownKeys`), and no thing has two actuators (`InvalidDefinition`); no two commands have
   one name (`DuplicateName`).
@@ -55,11 +57,9 @@ from hydrosandbox.definition.parts import (
     BODY_NAME,
     Body,
     FirstOrder,
-    Flap,
     Foil,
     Joint,
     LiftingPart,
-    Located,
     Mount,
     Part,
     Propeller,
@@ -103,6 +103,7 @@ class Craft:
         "_controls",
         "_declared_at",
         "_frames",
+        "_laws",
         "_map",
         "_mechanism",
         "_name",
@@ -143,6 +144,10 @@ class Craft:
         self._axes: Axes = given_axes
         self._actuators: tuple[FirstOrder, ...] = acts
         self._map: tuple[CommandEntry, ...] = entries
+        by_command = {str(act.command): act for act in acts}
+        self._laws: tuple[FirstOrder | None, ...] = tuple(
+            by_command.get(str(entry.command)) for entry in entries
+        )
         self._mechanism: tuple[Joint | Mount, ...] = mechanism
         self._frames: FrameTree = frame_tree(mechanism)
         self._declared_at: str = site
@@ -187,12 +192,6 @@ class Craft:
         return self._mechanism
 
     @property
-    def frames(self) -> FrameTree:
-        """The frame tree, made from the joints and the mounts in the order of `mechanism`. It
-        does not change."""
-        return self._frames
-
-    @property
     def declared_at(self) -> str:
         """The declaration site: the line of user code that made the craft, or the site that its
         document holds."""
@@ -220,6 +219,12 @@ class Craft:
     def controls(self) -> tuple[Control, ...]:
         """The commands, in the order of `command_map()`."""
         return self._controls
+
+    def laws(self) -> tuple[FirstOrder | None, ...]:
+        """The actuator of each entry of `command_map()`, in its order; None for a thing with no
+        actuator. The time march reads it for the law of each command (made one time, with the
+        craft)."""
+        return self._laws
 
     def things(self) -> tuple[Thing, ...]:
         """The things that move (joints, flaps, propellers), in the order of `command_map()`."""
@@ -270,7 +275,10 @@ class Craft:
     def thing(self, name: str, kind: type[Thing] | None = None) -> Thing:
         """The thing (a joint, a flap or a propeller) with the name `name`. With `kind`, the
         thing must be of that kind (`InvalidDefinition` if not). A name that is not a thing:
-        `UnknownKeys`, with the nearest names."""
+        `UnknownKeys`, with the nearest names. A kind that is not a class of a thing:
+        `InvalidDefinition`."""
+        if kind is not None and kind not in _THING_TYPES:
+            raise _not_a_kind(self, "thing", kind, _THING_TYPES)
         for thing in self._things:
             if thing.name == name:
                 if kind is not None and not isinstance(thing, kind):
@@ -326,10 +334,17 @@ class Craft:
         )
 
 
+def frame_tree_of(craft: Craft) -> FrameTree:
+    """The frame tree of `craft` (inside the package only; the tree is not public): made from
+    the joints and the mounts in the order of `craft.mechanism`. It does not change."""
+    return craft._frames
+
+
 # Checks
 
 
 _PART_TYPES: tuple[type, ...] = get_args(Part)
+_THING_TYPES: tuple[type, ...] = get_args(Thing)
 
 
 def _not_a_kind(
@@ -464,42 +479,68 @@ def walk(
 ) -> tuple[dict[str, Joint | Mount], dict[str, Thing]]:
     """The frames and the things of the parts `items`, in the order of the walk: for each part
     in order, the chain of its `on` (root first), then the flaps of a foil, then the part
-    itself if it is a propeller. Each one time. Two different frames or two different things
-    with one name are refused (`DuplicateName`)."""
+    itself if it is a propeller. Each one time.
+
+    The frames and the things have one name space (`DuplicateName` for each fault, in one
+    error):
+
+    - two different items (joints, mounts, flaps, propellers) with one name are refused; a joint
+      is a frame and a thing, so it can come again on the chain of another part;
+    - a flap belongs to one foil: a flap name on a second foil is refused, also for an equal
+      flap (one actuator of several things drives the flaps of several foils);
+    - a joint or a mount with the name of the body (`"body"`, ruling T18) is refused."""
     frames: dict[str, Joint | Mount] = {}
     things: dict[str, Thing] = {}
+    named: dict[str, Joint | Mount | Thing] = {}
+    foils: dict[str, str] = {}
     clashes: list[str] = []
 
-    def add[T: Joint | Mount | Flap | Propeller](
-        found: dict[str, T], item: T, kind: str
-    ) -> None:
-        first = found.setdefault(item.name, item)
+    def add(item: Joint | Mount | Thing) -> None:
+        first = named.setdefault(item.name, item)
         if first != item:
             clashes.append(
-                f"two different {kind}s have the name {item.name!r} (declared at "
-                f"{first.declared_at} and {item.declared_at})"
+                f"two different frames or things have the name {item.name!r} (a "
+                f"{type(first).__name__.lower()} declared at {first.declared_at} and a "
+                f"{type(item).__name__.lower()} declared at {item.declared_at})"
             )
 
     for part in items:
-        if isinstance(part, Located) and part.on is not None:
+        if part.on is not None:
             chain: list[Joint | Mount] = []
             node: Joint | Mount | None = part.on
             while node is not None:
                 chain.append(node)
                 node = node.parent
             for node in reversed(chain):
-                add(frames, node, "frame (joint or mount)")
+                if node.name == BODY_NAME:
+                    clashes.append(
+                        f"the {type(node).__name__.lower()} {BODY_NAME!r} has the name of the "
+                        f"body; give it another name (declared at {node.declared_at}, on the "
+                        f"chain of the part {part.name!r})"
+                    )
+                add(node)
+                frames.setdefault(node.name, node)
                 if isinstance(node, Joint):
-                    add(things, cast(Thing, node), "thing")
+                    things.setdefault(node.name, node)
         if isinstance(part, Foil):
             for flap in part.flaps:
-                add(things, cast(Thing, flap), "thing")
+                other = foils.setdefault(flap.name, part.name)
+                if other != part.name:
+                    clashes.append(
+                        f"the flap {flap.name!r} is on the foils {other!r} and {part.name!r}; a "
+                        f"flap belongs to one foil: give each foil its own flap and one "
+                        f"hs.FirstOrder that drives them (declared at {flap.declared_at})"
+                    )
+                add(flap)
+                things.setdefault(flap.name, flap)
         if isinstance(part, Propeller):
-            add(things, cast(Thing, part), "thing")
+            add(part)
+            things.setdefault(part.name, part)
     if clashes:
+        unique = list(dict.fromkeys(clashes))
         raise DuplicateName(
-            f"{owner}: " + "; ".join(dict.fromkeys(clashes)) + f", craft declared at {site}",
-            data={"owner": owner, "clashes": list(dict.fromkeys(clashes)), "site": site},
+            f"{owner}: " + "; ".join(unique) + f", craft declared at {site}",
+            data={"owner": owner, "clashes": unique, "site": site},
         )
     return frames, things
 
@@ -532,9 +573,20 @@ def _actuators(
     owners: dict[str, FirstOrder] = {}
     for actuator in acts:
         for thing in actuator.drives:
-            if things.get(thing.name) != thing:
+            known_thing = things.get(thing.name)
+            if known_thing is None:
                 missing.append(thing.name)
                 continue
+            if known_thing != thing:
+                raise refused(
+                    owner,
+                    f"the actuator {actuator.name!r} drives {thing.name} (declared at "
+                    f"{thing.declared_at}), but another thing with this name is in the craft "
+                    f"(declared at {known_thing.declared_at}); give the thing of the craft",
+                    site,
+                    field="actuators",
+                    thing=thing.name,
+                )
             first = owners.setdefault(thing.name, actuator)
             if first is not actuator:
                 raise refused(

@@ -84,7 +84,16 @@ from hydrosandbox.cad.session import (
     section_of,
 )
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.parts import Foil, Joint, LiftingPart, Mount, Pod, Section, Strut
+from hydrosandbox.definition.parts import (
+    Foil,
+    Joint,
+    LiftingPart,
+    Mount,
+    Pod,
+    Section,
+    Strut,
+    check_on,
+)
 from hydrosandbox.definition.typed_shape import StationFrames, typed_shape
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, InvalidGeometry, UnknownKeys
 from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
@@ -202,9 +211,7 @@ class LiftingBinding:
                 field="upper",
                 rule_upper=rule,
             )
-        if self.on is not None and not isinstance(self.on, Joint | Mount):
-            raise refused(owner, f"on is {type(self.on).__name__}, give hs.Joint, hs.Mount or None",
-                          site, field="on")
+        check_on(owner, self.on, site)
 
 
 @dataclass(frozen=True)
@@ -232,9 +239,7 @@ class PodBinding:
             raise refused(owner, f"stations_m={stations} must be above 0 (the nose)", site,
                           field="stations_m")
         object.__setattr__(self, "stations_m", stations)
-        if self.on is not None and not isinstance(self.on, Joint | Mount):
-            raise refused(owner, f"on is {type(self.on).__name__}, give hs.Joint, hs.Mount or None",
-                          site, field="on")
+        check_on(owner, self.on, site)
 
 
 @dataclass(frozen=True)

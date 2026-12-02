@@ -1755,8 +1755,8 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 - SI units. A field name carries its unit: `mass_kg`, `chord_m`, `limits_rad`.
 - Angles in radians.
 - A joint angle is positive by the right-hand rule about its declared axis.
-- Part coordinates are in body axes at zero joint angles. The frame of a part moves it:
-  `craft.frames.motion(frame, angles)` gives the pose that moves a point of the part.
+- Part coordinates are in body axes at zero joint angles. The joint or the mount of a part
+  (`on=`) moves it: the joint angles give the pose that moves a point of the part.
 - Sections go along the span, from the first section to the last. The section plane holds the
   body x axis and is normal to the lateral direction `m` of the section: the direction to the
   next leading edge with its x part removed, the bisector of the two sides at a bend. The upper

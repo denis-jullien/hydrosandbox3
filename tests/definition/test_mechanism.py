@@ -10,6 +10,7 @@ import pytest
 from helpers import BODY_PART, SEC
 
 import hydrosandbox as hs
+from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.project.document import from_document, identity, to_document
@@ -150,12 +151,12 @@ def test_the_frames_follow_the_commands_then_the_walk_of_the_parts():
     joint signals follow the frames: the order of the joint signals of `two_masses` before Task
     5 (yaw_stbd, yaw_port, rake_stbd, rake_port), not the walk (yaw_s, rake_s, ...)."""
     craft = _ordered()
-    assert [str(f) for f in craft.frames.frames()] == [
+    assert [str(f) for f in frame_tree_of(craft).frames()] == [
         "body", "yaw_s", "yaw_p", "rake_s", "rake_p", "pod_mount"]
     assert [m.name for m in craft.mechanism] == ["yaw_s", "yaw_p", "rake_s", "rake_p", "pod_mount"]
-    assert [str(s) for s in craft.frames.joint_signals()] == [
+    assert [str(s) for s in frame_tree_of(craft).joint_signals()] == [
         "yaw_s.angle", "yaw_p.angle", "rake_s.angle", "rake_p.angle"]
-    assert craft.frames.parent(Frame("rake_p")) == Frame("yaw_p")
+    assert frame_tree_of(craft).parent(Frame("rake_p")) == Frame("yaw_p")
 
 
 def test_a_part_with_on_none_is_on_the_body_frame():
@@ -175,11 +176,11 @@ def test_a_child_joint_at_the_place_of_its_parent_has_the_place_zero_in_it():
     rake = hs.Joint("rake", (-0.8, -0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.3, 0.3),
                     parent=yaw)
     craft = hs.Craft("c", [_strut("rudder", -0.8, 0.0, on=rake)], body=BODY_PART)
-    record = craft.frames.joint(Frame("rake"))
+    record = frame_tree_of(craft).joint(Frame("rake"))
     assert record is not None and record.parent == Frame("yaw")
     assert record.at_m == (0.0, 0.0, 0.0)
     assert [math.copysign(1.0, value) for value in record.at_m] == [1.0, 1.0, 1.0]
-    yaw_record = craft.frames.joint(Frame("yaw"))
+    yaw_record = frame_tree_of(craft).joint(Frame("yaw"))
     assert yaw_record is not None and math.copysign(1.0, yaw_record.at_m[1]) == -1.0
 
 
@@ -189,9 +190,9 @@ def test_a_child_joint_below_its_parent_has_the_difference_of_the_places():
     rake = hs.Joint("rake", (-0.8, 0.6, 0.05), (0.0, 1.0, 0.0), limits_rad=(-0.17, 0.17),
                     parent=yaw)
     craft = hs.Craft("c", [_strut("rudder", -0.79, 0.6, on=rake)], body=BODY_PART)
-    record = craft.frames.joint(Frame("rake"))
+    record = frame_tree_of(craft).joint(Frame("rake"))
     assert record is not None and record.at_m == (0.0, 0.0, 0.05) and record.axis == (0.0, 1.0, 0.0)
-    assert craft.frames.pose(Frame("rake")).position_m.tolist() == [-0.8, 0.6, 0.05]
+    assert frame_tree_of(craft).pose(Frame("rake")).position_m.tolist() == [-0.8, 0.6, 0.05]
 
 
 # A mount (ruling T2)
@@ -204,10 +205,10 @@ def test_a_turned_mount_carries_a_pod_and_does_not_move_it():
     pod = hs.Pod("nacelle", (0.12, 0.0, 0.62), ((0.0, 0.0), (0.04, 0.025), (0.32, 0.0)),
                  on=mount)
     craft = hs.Craft("c", [pod], body=BODY_PART)
-    record = craft.frames.joint(Frame("fuselage"))
-    assert record is not None and record.kind == "fixed"
+    record = frame_tree_of(craft).joint(Frame("fuselage"))
+    assert record is not None and record.kind == "mount"
     assert record.at_m == (0.0, 0.0, 0.6) and record.rotation == TURN
-    moved = craft.frames.motion(Frame("fuselage"), {})
+    moved = frame_tree_of(craft).motion(Frame("fuselage"), {})
     assert moved.rotation.tolist() == [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
     assert moved.position_m.tolist() == [0.0, 0.0, 0.0]
 
@@ -220,10 +221,10 @@ def test_a_joint_on_a_turned_mount_is_given_in_the_axes_of_the_craft():
     hinge = hs.Joint("hinge", (0.25, 0.5, 0.75), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2),
                      parent=mount)
     craft = hs.Craft("c", [_strut("fin", 0.25, 0.5, on=hinge)], body=BODY_PART)
-    record = craft.frames.joint(Frame("hinge"))
+    record = frame_tree_of(craft).joint(Frame("hinge"))
     assert record is not None and record.parent == Frame("fuselage")
     assert record.at_m == (0.25, 0.25, -0.5) and record.axis == (0.0, 0.0, -1.0)
-    rest = craft.frames.pose(Frame("hinge"))
+    rest = frame_tree_of(craft).pose(Frame("hinge"))
     assert rest.position_m.tolist() == [0.25, 0.5, 0.75]
     assert (rest.rotation @ [0.0, 0.0, -1.0]).tolist() == [0.0, 1.0, 0.0]
 
@@ -372,7 +373,7 @@ def test_the_document_holds_the_mechanism_and_reads_back():
     assert [(str(e.command), [t.name for t in e.things], e.travels)
             for e in back.command_map()] == [
         (str(e.command), [t.name for t in e.things], e.travels) for e in both.command_map()]
-    assert [str(f) for f in back.frames.frames()] == [str(f) for f in both.frames.frames()]
+    assert [str(f) for f in frame_tree_of(back).frames()] == [str(f) for f in frame_tree_of(both).frames()]
 
 
 def test_a_craft_document_with_frames_is_of_the_old_form():

@@ -285,8 +285,8 @@ TRIMS: dict[str, TrimCase] = {
 (`sim/trim`, `sim/advance`), by neutral names: `reference_boat` and `mass_on_joint` have the
 problem of `tests/trim_craft.boat_craft` (6 m/s; the flaps and the yaw pinned at 0; the pitch
 and the rake solved). No test trims `user_boat`: its problem is the same form (6 m/s; the flaps
-pinned at 0; the pitch and the servo `pitch` solved). The command step of the time march adds
-0.02 rad to the rake or to the servo `pitch`. Measured reference-engine trims: `reference_boat`
+pinned at 0; the pitch and the joint `pitch` solved). The command step of the time march adds
+0.02 rad to the rake or to the joint `pitch`. Measured reference-engine trims: `reference_boat`
 150 s, `user_boat` 156 s, peak memory below 90 MB. The Jacobian, the linear model and the
 MiniPOC trim are on Warp (`WARP_TRIMS`): on the reference engine one `linearize` of the
 reference boat took 2351 s and one MiniPOC trim more than 200 s."""
@@ -345,7 +345,7 @@ MOVED: dict[str, dict[str, float]] = {
     "defined_kitefoil": {"elevator": 0.1},
     "tilted_propeller": {"tilt": 0.3},
 }
-"""For each craft with a joint or a flap (a servo of today), a non-zero angle (rad) of each
+"""For each craft with a joint or a flap, a non-zero angle (rad) of each
 turned thing by neutral name, inside its limits, a different value on each side: the captive
 solve `captive/moved`, the appendage loads `sim/appendage_loads/moved` and the new cases
 `moved` of `STATICS`. The recorder refuses a craft with a turned thing that is not here or
@@ -394,7 +394,7 @@ APPENDAGE_CASES: dict[str, tuple[str, ...]] = {
 """For each craft with section tables, the cases of the junction and pod loads at the body
 velocity `record.NU` (`sim/appendage_loads/<case>`): `rest` at zero angles, `moved` at the
 angles of `MOVED`. The user boat has its pod on the turned mount `fuselage` and its
-junction on the joint `tail`; the MiniPOC has junctions on its rake joints."""
+junction on the joint `pitch`; the MiniPOC has junctions on its rake joints."""
 
 ACTUATED: dict[str, tuple[dict[str, float], dict[str, float], dict[str, float]]] = {
     "saved_minipoc": (
