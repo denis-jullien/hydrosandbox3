@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._version import __version__
+from hydrosandbox._version import code_id
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import GateFailed, InvalidDefinition, UnknownKeys, nearest
@@ -77,8 +77,8 @@ class Mesh:
 
     @property
     def made_by(self) -> dict[str, str]:
-        """What made the mesh: the vessel id, the plan id and the hydrosandbox version."""
-        return {"vessel": self.vessel_id, "plan": self.plan.id, "code": __version__}
+        """What made the mesh: the vessel id, the plan id and the code id (`hs.code_id`)."""
+        return {"vessel": self.vessel_id, "plan": self.plan.id, "code": code_id()}
 
     def of(self, part: LiftingPart) -> LatticeMesh:
         """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none."""

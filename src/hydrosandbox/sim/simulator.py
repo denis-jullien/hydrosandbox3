@@ -87,7 +87,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import check_type, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox._version import __version__
+from hydrosandbox._version import code_id
 from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, PodLoads, Result
@@ -757,7 +757,7 @@ class Simulator:
             "config": _identity(_document_of(self._config)),
             "simulator": self._id,
             "engine": ENGINES[self._engine_name],
-            "version": __version__,
+            "code": code_id(),
         }
 
     def _trim_captive(
@@ -1047,7 +1047,7 @@ class Simulator:
             "config": _identity(_document_of(self._config)),
             "case": _identity(_document_of(case)),
             "engine": ENGINES[self._engine_name],
-            "version": __version__,
+            "code": code_id(),
         }
 
     def _fields(self, run: EngineRun) -> Fields:

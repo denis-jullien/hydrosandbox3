@@ -301,6 +301,7 @@ Python.
 - `__version__`: str, `'0.1.0'`
 - `def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *, engine: Literal['warp', 'reference'] = 'warp', device: str | None = None) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
+- `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`
 - `def describe(vessel: Vessel[Any], plan: MeshPlan | None = None, import_report: ImportReport | None = None) -> Description`
 - `export`: module, `hydrosandbox.export`

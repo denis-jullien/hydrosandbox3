@@ -12,7 +12,7 @@ def test_project_folder_round_trip(tmp_path):
     back = hs.Project.load(tmp_path)
     assert back.id == project.id and back.plan.of(back.vessel.parts.front_foil).chordwise == 5
     m = hs.mesh(back.vessel, back.plan)
-    assert m.made_by == {"vessel": v.id, "plan": back.plan.id, "code": hs.__version__}
+    assert m.made_by == {"vessel": v.id, "plan": back.plan.id, "code": hs.code_id()}
 
 
 # Tests added after the brief: each ruling of task 11.
@@ -55,7 +55,7 @@ def test_mesh_carries_the_vessel_id_and_made_by():
     project = _project()
     m = hs.mesh(project.vessel, project.plan)
     assert m.vessel_id == project.vessel.id
-    assert m.made_by == {"vessel": project.vessel.id, "plan": project.plan.id, "code": hs.__version__}
+    assert m.made_by == {"vessel": project.vessel.id, "plan": project.plan.id, "code": hs.code_id()}
     assert hs.mesh_unchecked(project.vessel, project.plan).vessel_id == project.vessel.id
 
 

@@ -192,7 +192,7 @@ def test_the_document_text(boat, tmp_path):
     assert texts["axes"] == "file x forward, y port, z up; body origin at file (850, 0, 0) mm"
     plain = dict(rhino.open_file(built.write(vessel, mesh, tmp_path / "body.3dm"),
                                  SITE).texts)
-    assert plain["made_by"] == f"hydrosandbox {hs.__version__}"
+    assert plain["made_by"] == f"hydrosandbox {hs.code_id()}"
     assert plain["axes"] == "body axes: x forward, y starboard, z down"
     assert plain["unit"] == "m" and "top_file" not in plain
 

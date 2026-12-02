@@ -204,7 +204,7 @@ class Result:
     - `step_time_s`: the mean wall time of one flow step (on the GPU engine with a device
       synchronisation after each step).
     - `made_by`: the identities of the vessel, the mesh plan, the configuration and the case,
-      the engine (`"warp-fp32"` or `"reference-numpy"`) and the hydrosandbox version.
+      the engine (`"warp-fp32"` or `"reference-numpy"`) and the code id (`hs.code_id`).
     - `fields`: the lattice and the wake of the last step.
     - `_cg_m` (3,) or (K, 3): the centre of gravity of all the masses at the joint angles of the
       case (one row for each step in time), or None. Private: read it with `cg_m`.

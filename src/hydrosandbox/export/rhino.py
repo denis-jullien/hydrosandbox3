@@ -39,7 +39,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox._version import __version__
+from hydrosandbox._version import code_id
 from hydrosandbox.cad.session import UNITS, AxesMap
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition
@@ -140,7 +140,7 @@ def write(vessel: Vessel[Any], mesh: Mesh, path: str | Path, *, axes: AxesMap | 
             a, b = to_file([frame.pivot, frame.pivot + AXIS_LINE_LENGTH_M * frame.axis])
             out.add_line(a, b, name=f"{frame.name} axis", layer=layer)
     texts = {"vessel_id": vessel.id, "axes": axes_text(axes, unit), "unit": unit,
-             "made_by": f"hydrosandbox {__version__}", **(text or {})}
+             "made_by": f"hydrosandbox {code_id()}", **(text or {})}
     for key, value in texts.items():
         out.set_text(key, value)
     return out.write(path)

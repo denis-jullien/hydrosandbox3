@@ -106,3 +106,11 @@ def test_a_result_in_time_gives_the_cg_of_each_step():
     assert moved.moment_nm.shape == (steps, 3)
     force, moment = out.total_wrench_body[:, :3], out.total_wrench_body[:, 3:]
     assert _bits(moved.moment_nm) == _bits(moment - np.cross(out.cg_m, force))
+
+
+def test_the_made_by_of_the_mesh_and_of_a_result_hold_the_code_id():
+    # Design 6.6: the code id replaces the fixed version in each `made_by`.
+    sim, _, _ = _sim()
+    out = sim.captive({hs.flight.surge: 6.0})
+    assert out.made_by["code"] == hs.code_id() and "version" not in out.made_by
+    assert sim.mesh.made_by["code"] == hs.code_id()
