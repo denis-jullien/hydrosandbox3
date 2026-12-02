@@ -310,6 +310,10 @@ def test_a_mesh_is_good_for_a_craft_with_the_same_shape(edit):
     assert other.ids.shape == vessel.ids.shape and other.id != vessel.id
     again = hs.mesh_unchecked(other, mesh.solve)
     assert again.made_by == mesh.made_by
+    assert again.report.document() == mesh.report.document()
+    assert (again.junctions, again.junction_notes, again.snapped_ends) == (
+        mesh.junctions, mesh.junction_notes, mesh.snapped_ends)
+    assert dict(again.part_meshes) == dict(mesh.part_meshes)
     for name, lattice in mesh.lattices.items():
         for field in dataclasses.fields(lattice):
             a, b = getattr(lattice, field.name), getattr(again.lattices[name], field.name)

@@ -139,7 +139,9 @@ def test_a_state_starts_at_the_trim(
     assert not state.position_m.any() and state.position_m.shape == (3,)
     assert not state.position_m.flags.writeable and not state.attitude.flags.writeable
     assert state.time_s == 0.0 and state.steps == 0 and not state.faulted
-    assert state.held == () and state.made_by == trim.made_by
+    # Task 7: the ids of the trim and the actuation id (the march reads the laws).
+    assert state.held == () and state.made_by == {**trim.made_by,
+                                                  "actuation": craft.vessel.ids.actuation}
     for thing in craft.vessel.things():
         if not isinstance(thing, hs.Propeller):
             assert state[thing.angle] == trim.angles[thing.angle]
@@ -264,7 +266,8 @@ def test_made_by_of_a_state_is_read_only(boat: TrimSetup, boat_solved: Solved) -
         state.made_by = {"simulator": "another"}  # type: ignore[misc]
     with pytest.raises(TypeError):
         state.made_by["simulator"] = "another"  # type: ignore[index]
-    assert state.made_by == boat_solved.trim.made_by
+    assert state.made_by == {**boat_solved.trim.made_by,
+                             "actuation": boat.vessel.ids.actuation}
 
 
 def test_thrust_of_gives_the_thrust_needed_in_a_new_dict(
