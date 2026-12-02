@@ -733,6 +733,14 @@ def test_a_captive_result_takes_the_object_of_the_file(axes, v, m):
         out.loads.of(other)
     with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
         out.wrench(other)
+    # A pickle has no craft (the `Result` docstring): the object of the craft and an equal object
+    # still find the loads, the object of the file does not.
+    back = pickle.loads(pickle.dumps(out))
+    for name in ("front", "pod"):
+        held = craft.part(name)
+        assert _bits(back.loads.of(held).wrench_body) == _bits(out.loads.of(held).wrench_body)
+        with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
+            back.loads.of(mine[name])
 
 
 @pytest.mark.gpu

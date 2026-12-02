@@ -283,6 +283,31 @@ def test_loads_of_a_pod(minipoc):
     assert [pod["name"] for pod in doc["pods"]] == [pod.name for pod in pods]
 
 
+def test_a_viscous_result_with_pods_goes_through_pickle_and_deepcopy(minipoc):
+    # The leftover M5 of the review of Task 9: a result with pod loads and section tables goes
+    # through a pickle and a copy with the same bits. A copy is never == its source (`Result` is
+    # eq=False): compare the loads.
+    import copy
+    import pickle
+
+    vessel, sim = minipoc
+    result = sim.captive({hs.flight.surge: 6.0})
+    pods = [part for part in vessel.parts if isinstance(part, hs.Pod)]
+    assert pods and result._viscous
+    for back in (pickle.loads(pickle.dumps(result)), copy.deepcopy(result)):
+        assert back != result and back._viscous
+        assert back.total_wrench_body.tobytes() == result.total_wrench_body.tobytes()
+        for pod in pods:
+            assert back.loads.of(pod).wrench_body.tobytes() == (
+                result.loads.of(pod).wrench_body.tobytes())
+        for part in vessel.lifting_parts():
+            got, want = back.loads.of(part), result.loads.of(part)
+            assert got.viscous_wrench_body.tobytes() == want.viscous_wrench_body.tobytes()
+            assert back.wrench(part).as_array().tobytes() == (
+                result.wrench(part).as_array().tobytes())
+        assert back.document() == result.document()
+
+
 def test_loads_of_a_propeller_is_refused(minipoc):
     vessel, sim = minipoc
     propellers = [vessel.part(name) for name in vessel.part_names()

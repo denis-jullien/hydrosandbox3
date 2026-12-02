@@ -303,7 +303,8 @@ class Result:
     `pickle` and `copy` take a result. The state has `cg_m` (made then if it was not read) and no
     resolver, and it does not have `_craft`: the craft is for lookups only. So `loads.of` and
     `wrench` of a loaded or copied result take a part of the craft (`craft.part(name)`) or an
-    equal part, not the object as a craft file in other axes writes it (`Craft.own`).
+    equal part, not the object as a craft file in other axes writes it (`Craft.own`). A result
+    is `eq=False`: a copy is never `==` its source. Compare the loads or `made_by`.
     """
 
     time_s: NDArray[np.float64] | None
