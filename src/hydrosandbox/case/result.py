@@ -268,7 +268,7 @@ class Result:
         """A wrench of the result in body axes: (3,) arrays settled, (K, 3) in time.
 
         - `part` None: `total_wrench_body`. A lifting part: its lattice wrench plus its viscous
-          wrench (the two terms of the part in the total; with no viscous record the lattice
+          wrench (the two terms of the part in the total; with no section tables the lattice
           wrench alone). A pod: its drag wrench. The part object is the key, as for `loads.of`.
         - `about="origin"`: about the body origin, the values of the result. `about="cg"`:
           the same wrench about `cg_m` (`Wrench.about`; in time, about the centre of gravity
@@ -280,7 +280,7 @@ class Result:
             loads = self.loads.of(part)
             values = loads.wrench_body
             if isinstance(loads, PartLoads) and self._viscous:
-                # With no viscous record the viscous wrench is zero: no sum, so that a -0.0
+                # With no section tables the viscous wrench is zero: no sum, so that a -0.0
                 # of the lattice wrench stays -0.0.
                 values = values + loads.viscous_wrench_body
         wrench = Wrench(values[..., :3], values[..., 3:], ORIGIN)
@@ -297,10 +297,10 @@ class Result:
     def document(self) -> dict[str, Any]:
         """The result as plain data: `type`, `made_by`, `time_s` (a list or None),
         `total_wrench_body`, `parts` (one record for each part: `name`, `wrench_body`,
-        `strip_force_n`), `health` and `step_time_s`. The fields are not in the document. With a
-        viscous record each part also has `viscous_wrench_body` and `strip_drag_n`, and the
+        `strip_force_n`), `health` and `step_time_s`. The fields are not in the document. With
+        section tables each part also has `viscous_wrench_body` and `strip_drag_n`, and the
         document has `pods` (one record for each pod: `name`, `wrench_body`); with none, the
-        document has the keys of a result with no viscous record.
+        document has the keys of a result with no section tables.
 
         `step_time_s` is a wall time, and the identity of a document has no field outside it
         (`hs.identity` reads all fields but `declared_at` and the top-level `format`). So the

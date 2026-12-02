@@ -30,7 +30,7 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    update (design 19.32, `sim.statics`).
 4. The first half (design 19.34, addition 4): `flow_loads`, the loads of the flow at `nu_n` and
    the angles of the step (one step of the engine seam). The terms of design 19.36 ("Where the
-   terms enter"): the section drag of the engine step (with the viscous record), and the
+   terms enter"): the section drag of the engine step (with the section tables), and the
    junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the servo angles and the shaft
    speeds of the step (the one path of the trim and `linearize`). The terms are explicit: they
    use `nu_n`, the velocities at the start of the step. The shaft speeds and the joint angles
@@ -136,8 +136,8 @@ class JointLoad:
     step, of the loads on what the joint carries (its frame and each frame below it), positive
     about the axis by the right-hand rule:
 
-    - `flow_nm`: the flow wrenches of the lifting parts (the lattice and, with the viscous
-      record, the section drag and the junction drag of each part) and the drag wrenches of the
+    - `flow_nm`: the flow wrenches of the lifting parts (the lattice and, with the section
+      tables, the section drag and the junction drag of each part) and the drag wrenches of the
       pods (design 19.36, "Where the terms enter"). The thrust of a propeller is not in it
       (design 19.36 names the drag terms only), and the joint rate is not in the advance speed
       of a propeller that the joint carries: two limits of this build. Each such propeller has
@@ -190,7 +190,7 @@ class StepTable:
     The terms of design 19.36: `pods` (the pods of the vessel, in its order: the order of
     `Appendages.pods`), `propellers` (the propellers with an `OpenWater` record, in the order of
     `propeller_loads`), `junction_parts` (the index in the lattice of the strut of each junction
-    item; empty with no viscous record) and `terms` (True with the viscous record or an
+    item; empty with no section tables) and `terms` (True with the section tables or an
     `OpenWater` record: a step then adds the terms)."""
 
     def __init__(self, context: TrimContext) -> None:
@@ -207,7 +207,7 @@ class StepTable:
         self.junction_parts = np.array(
             [] if items is None else [item.part_index for item in items.junctions], dtype=np.int64
         )
-        self.terms = context.viscous is not None or bool(self.propellers)
+        self.terms = context.drag_solve is not None or bool(self.propellers)
         low, high = context.mesh.solve.speed_range_ms
         self.speed_range_ms = (float(low), float(high))
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
@@ -509,7 +509,7 @@ def _value_of(owner: str, values: Mapping[Handle, float], handle: Handle) -> flo
 class _StepLoads(NamedTuple):
     """What an `Outputs` of a step keeps for its loads and its joint loads. `viscous` (parts, 6):
     the section drag and the junction drag of each lifting part, `strip_drag` (S, 3) and
-    `pod_wrench` (pods, 6): None with no viscous record. `propellers`: the loads of the
+    `pod_wrench` (pods, 6): None with no section tables. `propellers`: the loads of the
     propellers with an `OpenWater` record (empty with none)."""
 
     table: StepTable
@@ -541,9 +541,9 @@ class Outputs:
       - for a lifting part, its `PartLoads`: `wrench_body` (6,) and `strip_force_n` (strips, 3)
         of the lattice; `viscous_wrench_body` (6,), the section drag and the junction drag of the
         part, and `strip_drag_n` (strips, 3), the section drag of each strip (zero with no
-        viscous record);
-      - for a pod, its `PodLoads`: `wrench_body` (6,), the pod drag (zero with no viscous
-        record);
+        section tables);
+      - for a pod, its `PodLoads`: `wrench_body` (6,), the pod drag (zero with no section
+        tables);
       - for a propeller with an `OpenWater` record, its `PropellerLoad` (`case.result`): the
         thrust, the torque, the power, the advance ratio and `wrench_body` (6,). A propeller with
         no record has no loads (`UnknownKeys`).

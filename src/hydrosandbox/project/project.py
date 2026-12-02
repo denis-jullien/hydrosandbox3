@@ -26,6 +26,9 @@ VESSEL_FILE = "vessel.json"
 SOLVE_FILE = "solve.json"
 REPORT_FILE = "import_report.json"
 BINDING_FILE = "cad_binding.json"
+OLD_PLAN_FILE = "mesh_plan.json"
+"""The file of the mesh settings of a project folder of before `hs.Solve`. `load` does not read
+it; it names it in the message of a folder with no `solve.json`."""
 
 
 @dataclass(frozen=True)
@@ -33,8 +36,10 @@ class Project:
     """A vessel, its solve settings (`Solve`), its import report (None for a vessel that was not
     imported) and its CAD binding (None for a vessel with no part from a STEP file). Each name of
     `solve.parts` is a lifting part of the vessel; a lifting part that it does not name gets the
-    counts of the rule (`Solve.part`). A project with a solve with section tables cannot be
-    loaded again: the document of the solve holds the digests of the tables, not the tables.
+    counts of the rule (`Solve.part`). A solve with section tables is refused: its document holds
+    the digests of the tables, not the tables, so `load` could not read the saved folder. Keep
+    the tables as files (`<folder>/tables`), read them with `hs.read_section_tables` and give
+    them to the solve after the load (`project.solve.with_(tables=...)`).
     `hs check` and `hs mesh` give the import report to the mesh; the gate `source_position`
     reads it. The binding keeps how the parts were cut from the STEP file
     (`hydrosandbox.cad.binding`)."""
@@ -65,8 +70,14 @@ class Project:
         root = Path(folder)
         missing = [name for name in (VESSEL_FILE, SOLVE_FILE) if not (root / name).is_file()]
         if missing:
+            old = SOLVE_FILE in missing and (root / OLD_PLAN_FILE).is_file()
+            hint = (
+                f"; the folder has the form of before `hs.Solve` ({OLD_PLAN_FILE}): write it "
+                "again from its define.py (`hs.Project(vessel, solve).save(folder)`)"
+                if old else ""
+            )
             raise MissingKeys(
-                f"project folder {root}: {', '.join(missing)} is missing",
+                f"project folder {root}: {', '.join(missing)} is missing{hint}",
                 data={"folder": str(root), "missing": missing},
             )
         vessel = _read(root / VESSEL_FILE, Vessel)
@@ -145,7 +156,8 @@ def _read[T](path: Path, kind: type[T]) -> T:
 
 
 def _matched(vessel: object, solve: object, where: str, data: dict[str, object]) -> None:
-    """Refuse a solve whose `parts` names a part that is not a lifting part of the vessel."""
+    """Refuse a solve with section tables, and a solve whose `parts` names a part that is not a
+    lifting part of the vessel."""
     if not isinstance(vessel, Vessel):
         raise InvalidDefinition(
             f"project: vessel is {type(vessel).__name__}, give a Vessel, {where}",
@@ -155,6 +167,15 @@ def _matched(vessel: object, solve: object, where: str, data: dict[str, object])
         raise InvalidDefinition(
             f"project: solve is {type(solve).__name__}, give a Solve, {where}",
             data={"field": "solve", **data},
+        )
+    if solve.tables is not None:
+        raise InvalidDefinition(
+            "project: the solve has section tables; a project keeps no tables (the document of "
+            "the solve holds their digests, and load could not read it): give a solve with no "
+            "tables, keep the tables as files in <folder>/tables, read them with "
+            "hs.read_section_tables and give them after the load "
+            f"(project.solve.with_(tables=...)), {where}",
+            data={"field": "solve", "tables": len(solve.tables), **data},
         )
     lifting = [part.name for part in vessel.lifting_parts()]
     named = [] if solve.parts is None else list(solve.parts)

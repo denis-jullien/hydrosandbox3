@@ -208,8 +208,8 @@ def context_of(problem: TrimProblem) -> TrimContext:
 class Terms(NamedTuple):
     """The host terms of design 19.36 at one point ("Where the terms enter"). Internal.
 
-    - `appendages`: the junction and pod wrenches (`appendage_loads`); None with no viscous
-      record.
+    - `appendages`: the junction and pod wrenches (`appendage_loads`); None with no section
+      tables.
     - `propellers`: the load of each propeller with an `OpenWater` record (`propeller_loads`), in
       the order of the vessel; empty with no record.
     - `lines`: the health lines of `propeller_loads`.
@@ -251,9 +251,9 @@ def terms_of(
     has already (`StepTable.poses`, the same values), or None. Internal."""
     joints = _joints_of(context, angles)
     appendages = None
-    if context.viscous is not None and context.appendages is not None:
+    if context.drag_solve is not None and context.appendages is not None:
         appendages = appendage_loads(
-            context.appendages, context.frames, nu, joints, context.viscous,
+            context.appendages, context.frames, nu, joints, context.drag_solve,
             context.density_kgm3, poses,
         )
     loads, lines = propeller_loads(
@@ -304,16 +304,17 @@ class TrimContext:
       the keys). It has no servo-limit check. `TrimProblem.point` calls it, so a captive solve
       and a march step both pass it.
     - `captive(nu, angles)`: one captive solve (a straight wake). It gives the lattice part
-      wrench (parts, 6), the section drag (`StripDrag`, or None with no viscous record) and the
+      wrench (parts, 6), the section drag (`StripDrag`, or None with no section tables) and the
       health lines of `Simulator.captive` with no line of the section tables. It has no
       servo-limit check: a trim does not clip a command (design 19.32).
     - `drag_lines(drag, angles)`: the lines of the section tables (`DragCheck.captive_lines`)
       for the section drag `drag` of one step at the servo `angles`; `settle` and `advance`
       call it.
-    - `viscous`: the solve when it has section tables, or None. `appendages`: the junction and pod
-      items of the simulator (`sim.appendages`), None with no viscous record. `propellers`: the
-      items of the propellers with an `OpenWater` record (`propulsion.propeller_items`), made
-      one time at build. `frames`: the frame tree of the lattice (`Layout.frames`).
+    - `drag_solve`: the solve when it has section tables, or None. `appendages`: the junction
+      and pod items of the simulator (`sim.appendages`), None with no section tables.
+      `propellers`: the items of the propellers with an `OpenWater` record
+      (`propulsion.propeller_items`), made one time at build. `frames`: the frame tree of the
+      lattice (`Layout.frames`).
     """
 
     vessel: Vessel[Any]
@@ -331,7 +332,7 @@ class TrimContext:
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
     drag_lines: Callable[[StripDrag, Mapping[Signal, float]], tuple[str, ...]]
-    viscous: Solve | None
+    drag_solve: Solve | None
     appendages: Appendages | None
     propellers: tuple[PropellerItem, ...]
     frames: FrameTree
@@ -547,7 +548,7 @@ class TrimProblem:
     ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
         """`tau_flow` (6,) and the health lines of a captive solve (a straight wake) at
         `point(values)`: one solve of the engine. `tau_flow` is the lattice wrench plus the
-        section drag wrench (with a viscous record)."""
+        section drag wrench (with section tables)."""
         nu, angles, _ = self.point(values)
         wired = {signal: value for signal, value in angles.items() if signal in self._wired}
         part_wrench, drag, health = self._context.captive(nu, wired)
@@ -566,7 +567,7 @@ class TrimProblem:
         """The six rows (6,): `tau_flow + tau_weight + tau_buoyancy` at the pitch of `values`
         and roll 0, with the point masses and the volumes at the servo angles of `values`
         (`fossen2011` Eq. 3.1, 4.3 to 4.5; `sim.statics`), plus the junction and pod drag (with
-        the viscous record) and the thrust of the propellers (with an `OpenWater` record) at
+        the section tables) and the thrust of the propellers (with an `OpenWater` record) at
         `point(values)` (design 19.36, "Where the terms enter"). `wrench_flow` is the lattice
         wrench plus the section drag wrench (`captive_solve`, `Settled.wrench`)."""
         nu, angles, speeds = self.point(values)
@@ -1078,12 +1079,12 @@ class Settled:
     """The result of `settle`: a march that is settled.
 
     - `wrench`: (6,) the mean of the last `WINDOW` steps of the sum of the part wrenches of the
-      lattice and of the section drag (with a viscous record; design 19.36).
+      lattice and of the section drag (with section tables; design 19.36).
     - `steps`: the count of steps of this call.
     - `health`: the lines of the engine for those steps (each line one time).
     - `table_health`: the lines of the section tables (stall, Reynolds number, flap angle) of
       the last step of the march, the settled step (`TrimContext.drag_lines`); empty with no
-      viscous record. They are in a field of their own so that `TrimProblem.solve` takes those
+      section tables. They are in a field of their own so that `TrimProblem.solve` takes those
       of its final march only.
     """
 

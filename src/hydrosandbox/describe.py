@@ -165,9 +165,9 @@ def _frame_of(part: object) -> str | None:
     return None if frame is None else str(frame)
 
 
-def _plan_rows(vessel: Vessel[Any], plan: Solve) -> list[dict[str, Any]]:
+def _plan_rows(vessel: Vessel[Any], solve: Solve) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    made = lattices(vessel, plan)  # the lattices of the mesh, with their junction stations
+    made = lattices(vessel, solve)  # the lattices of the mesh, with their junction stations
     for part in vessel.lifting_parts():
         lat = made[part.name]
         rows.append(
@@ -178,8 +178,8 @@ def _plan_rows(vessel: Vessel[Any], plan: Solve) -> list[dict[str, Any]]:
                 "upper": _axis_text(lat.normals.reshape(-1, 3).mean(axis=0)),
                 "mean_chord_m": part.shape.mean_chord_m,
                 "mean_trailing_ring_chord_m": mean_trailing_ring_chord_m(lat),
-                "step_ratio": list(step_ratios(lat, plan)),
-                "step_ratio_local": list(local_step_ratios(lat, plan)),
+                "step_ratio": list(step_ratios(lat, solve)),
+                "step_ratio_local": list(local_step_ratios(lat, solve)),
             }
         )
     return rows
@@ -215,13 +215,13 @@ def _axis_text(vector: NDArray[np.float64]) -> str:
     return f"{'+' if vector[k] >= 0.0 else '-'}{'xyz'[k]}"
 
 
-def _plan_settings(plan: Solve) -> dict[str, Any]:
+def _plan_settings(solve: Solve) -> dict[str, Any]:
     return {
-        "mesh_id": plan.mesh_id,
-        "dt_s": plan.dt_s,
-        "reference_speed_ms": plan.reference_speed_ms,
-        "speed_range_ms": list(plan.speed_range_ms),
-        "step_ratio_limits": list(plan.step_ratio_limits),
+        "mesh_id": solve.mesh_id,
+        "dt_s": solve.dt_s,
+        "reference_speed_ms": solve.reference_speed_ms,
+        "speed_range_ms": list(solve.speed_range_ms),
+        "step_ratio_limits": list(solve.step_ratio_limits),
     }
 
 

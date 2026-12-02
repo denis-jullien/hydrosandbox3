@@ -79,7 +79,6 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from functools import partial
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
@@ -96,7 +95,7 @@ from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
-from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.mesh.solve import ENGINES, Solve
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
 from hydrosandbox.sim.body import cg_of, mass_matrix
@@ -118,11 +117,6 @@ if TYPE_CHECKING:
     from hydrosandbox.sim.linear import LinearModel
     from hydrosandbox.sim.linearize import Jacobian
     from hydrosandbox.sim.trim import Motion, Trim, TrimProblem
-
-ENGINES = MappingProxyType({"warp": "warp-fp32", "reference": "reference-numpy"})
-"""The engines of `hs.build` and their names in `Simulator.document()` and `Result.made_by`:
-`"warp"`, the GPU engine in fp32 (the default), and `"reference"`, the fp64 NumPy reference on
-the host (design 19.27, decision 1)."""
 
 FP32_LINE = "fp32 test solve differs from fp64 by {value:.1e} (above 2e-05)"
 """The last health line of each result of a GPU simulator whose test solve of the build differs
@@ -363,11 +357,12 @@ def build(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None =
     Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
     `solve` of another type, a `device` that is not a text or that comes with the engine
     `"reference"`, and a mesh that was not made for `vessel`; a `solve` whose mesh id
-    (`Solve.mesh_id`) is not the mesh id of the solve of the mesh (with the site of the solve):
-    the mesh was made for other mesh settings (another time step, speed or part counts). The
-    flow and the viscous settings of `solve` can differ from those of the mesh. With `"warp"`
-    and no CUDA device, or a `device` that is not one: `NoDevice`, which names
-    `engine="reference"`. A mesh of `hs.mesh_unchecked` is accepted.
+    (`Solve.mesh_id`), time step, reference speed or speed range is not that of the solve of the
+    mesh (with the site of the solve): the mesh was made for other mesh settings (another time
+    step, speed or part counts). The flow and the viscous settings of `solve` can differ from
+    those of the mesh (`mesh.solve.with_(...)`). With `"warp"` and no CUDA device, or a `device`
+    that is not one: `NoDevice`, which names a solve with `engine="reference"`. A mesh of
+    `hs.mesh_unchecked` is accepted.
     """
     return Simulator(vessel, mesh, solve, device=device)
 
@@ -440,14 +435,17 @@ class Simulator:
                 mesh_vessel=mesh.vessel_id,
                 vessel=vessel.id,
             )
-        if solve.mesh_id != mesh.solve.mesh_id:
+        made = mesh.solve
+        if solve.mesh_id != made.mesh_id or (
+            solve.dt_s, solve.reference_speed_ms, solve.speed_range_ms
+        ) != (made.dt_s, made.reference_speed_ms, made.speed_range_ms):
+            # The id holds 9 significant digits; the engine reads the three values themselves.
             raise refused(
                 "build",
                 f"the mesh settings of the solve (mesh id {solve.mesh_id}: dt_s={solve.dt_s!r} "
-                f"s) are not those of the mesh (mesh id {mesh.solve.mesh_id}: dt_s="
-                f"{mesh.solve.dt_s!r} s); give the solve of the mesh, with other flow or viscous "
-                "settings if needed (`dataclasses.replace(mesh.solve, ...)`), or make the mesh "
-                "again with this solve",
+                f"s) are not those of the mesh (mesh id {made.mesh_id}: dt_s={made.dt_s!r} s); "
+                "give the solve of the mesh, with other flow or viscous settings if needed "
+                "(`mesh.solve.with_(...)`), or make the mesh again with this solve",
                 solve.declared_at,
                 field="solve",
                 mesh_id=solve.mesh_id,
@@ -623,7 +621,7 @@ class Simulator:
             captive=self._trim_captive,
             check_angles=self._trim_check_angles,
             drag_lines=self._trim_drag_lines,
-            viscous=self._solve if self._solve.tables is not None else None,
+            drag_solve=self._solve if self._solve.tables is not None else None,
             appendages=self._appendages,
             propellers=self._propellers,
             frames=self._layout.frames,
@@ -780,7 +778,7 @@ class Simulator:
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
     ) -> tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]]:
         """One captive solve for the trim: the lattice part wrench (parts, 6), the section drag
-        (None with no viscous record) and the health lines of `captive` with no line of the
+        (None with no section tables) and the health lines of `captive` with no line of the
         section tables (the trim takes those of its settled march: `_trim_drag_lines`), with no
         check of the angles (no servo limit: design 19.32)."""
         run = self._engine.captive(nu, angles)
@@ -794,7 +792,7 @@ class Simulator:
         self, drag: StripDrag, angles: Mapping[Signal, float]
     ) -> tuple[str, ...]:
         """The lines of the section tables (`DragCheck.captive_lines`) of the section drag of one
-        step of a trim march at the servo `angles`; none with no viscous record."""
+        step of a trim march at the servo `angles`; none with no section tables."""
         if self._drag_check is None:
             return ()
         flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
@@ -853,7 +851,7 @@ class Simulator:
         self, run: EngineRun, nu: NDArray[np.float64],
         angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
     ) -> _ViscousLoads | None:
-        """The viscous loads of a run (design 19.36), None with no viscous record: the section
+        """The viscous loads of a run (design 19.36), None with no section tables: the section
         drag of each part with the junction drag of the part, the section drag of each strip,
         the pod drag, and the health lines of the section tables. `nu` (6,) and `angles` for a
         settled run; `nu` (K, 6) and K mappings for a run in time (the steps that were done)."""
@@ -902,7 +900,7 @@ class Simulator:
                 viscous: _ViscousLoads | None,
                 angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]]) -> Result:
         """The `Result` of `case` from the values `run` of the engine and its viscous loads
-        (None with no viscous record), at `angles` (one mapping for a settled run, one for
+        (None with no section tables), at `angles` (one mapping for a settled run, one for
         each step that was done for a run in time). The health: the lines of the engine,
         `lines` of the case, the build lines (`junction_without_core`, the notes of the
         propellers on a joint frame, `viscous_line`, the viscous notes), and the line of the

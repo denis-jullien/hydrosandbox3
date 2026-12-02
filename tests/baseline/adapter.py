@@ -32,7 +32,6 @@ Body axes: +x forward, +y starboard, +z down.
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -141,7 +140,7 @@ def dt_of(plan: Plan) -> Plan:
 def settings(plan: Plan, tables: Tables | None = None) -> hs.Solve:
     """The solve of a build: `plan`, with the section tables `tables` (the defaults of the
     viscous drag), else with no tables."""
-    return plan if tables is None else dataclasses.replace(plan, tables=tables)
+    return plan if tables is None else plan.with_(tables=tables)
 
 
 def viscous(tables: Tables) -> hs.Solve:
@@ -315,8 +314,8 @@ def build(craft: Craft, made: hs.Mesh, config: hs.Solve, engine: str = ENGINE
     if engine not in ENGINES:
         raise ValueError(f"adapter: no engine {engine!r}; the engines are {', '.join(ENGINES)}")
     if engine == WARP:
-        return hs.build(craft, made, dataclasses.replace(config, engine="warp"))
-    return hs.build(craft, made, dataclasses.replace(config, engine="reference"))
+        return hs.build(craft, made, config.with_(engine="warp"))
+    return hs.build(craft, made, config.with_(engine="reference"))
 
 
 # The moved things by a neutral name.

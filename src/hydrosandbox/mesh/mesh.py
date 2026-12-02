@@ -39,7 +39,7 @@ from hydrosandbox.mesh.junctions import junction_ends as find_junction_ends
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.position import source_position
-from hydrosandbox.mesh.solve import PartMesh, Solve
+from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts
 
 _AROUND = 40
 """Points in each loop of a loft that `mesh` makes. A display setting, not physics, with no
@@ -133,7 +133,7 @@ def mesh_unchecked(
     An import report that names a part that the vessel does not have, or a part that is not a
     lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
     A `solve` whose `parts` names a part that is not a lifting part of the vessel raises
-    `UnknownKeys` (`Solve.check_parts`).
+    `UnknownKeys` (`hydrosandbox.mesh.solve.check_parts`).
     """
     _named(vessel, import_report)
     lifting = vessel.lifting_parts()
@@ -216,7 +216,7 @@ def lattices(
 def _part_meshes(vessel: Vessel[Any], solve: Solve) -> dict[str, PartMesh]:
     """The counts of each lifting part of `vessel` (`Solve.part`), by part name, in field order.
     A name of `solve.parts` that is not a lifting part raises `UnknownKeys`."""
-    solve.check_parts(vessel)
+    check_parts(solve, vessel)
     return {part.name: solve.part(vessel, part.name) for part in vessel.lifting_parts()}
 
 

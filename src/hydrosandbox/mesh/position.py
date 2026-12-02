@@ -16,7 +16,7 @@ the source, and the `source_position` gate fails when that distance is too large
   around a loop is the choice of the importer (400 in the CAD binding, 40 in the MiniPOC
   script); it is not the loft that `Mesh.lofts` holds (40 points, a loop at each lattice
   station). That surface does not depend on the solve, so the measure stays valid when the
-  plan changes.
+  solve changes.
 
 What the gate does not see. The gate reads the numbers of the import report; it does not
 measure. It does not see:

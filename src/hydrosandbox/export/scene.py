@@ -258,7 +258,9 @@ class Scene:
     - `point_masses`, `radars`: each point mass and each height radar, in the field order of
       the vessel.
     - `plan_is_display`: True when the mesh uses the solve for display (`display_solve`), not
-      the solve of the craft.
+      the solve of the craft. The old name stays: it is a key of the studio protocol
+      (`studio/web/src/lib/link/protocol.ts`). Stage 5 renames it with the studio, and moves
+      the studio from `display_plan` (deleted) to `display_solve`.
 
     `vessel` and `layout` are what `pose` reads: the vessel and the layout of its mesh, which
     `scene` made from a mesh of that vessel. They are not part of the picture.

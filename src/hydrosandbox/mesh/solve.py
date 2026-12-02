@@ -10,9 +10,14 @@ three ids (design 6.6; ruling T11 of the plan of stage 2):
   range, and the rule of `Solve.part` reads the step and the reference speed.
 - `flow_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `te_fraction`, `wake_length_m`,
   `wake_core`, `free_wake_m`, `density_kgm3` and `engine`. The engine reads them.
-- `viscous_id`: the digest of each table, `transition` and `viscosity_m2s`.
+- `viscous_id`: the digest of each table, `transition` and `viscosity_m2s`. With no tables
+  nothing reads `transition` and `viscosity_m2s`, but a change of them still changes this id
+  (design 6.8 puts them in it).
 
-The name of a device is in no id.
+The name of a device is in no id. The mesh id is an id of the settings, not of the counts that
+the rule gives: a given count equal to the value of the rule makes another mesh id. The given
+part counts go into the id in the order of their part names, so the order in which they are
+given does not change it.
 
 The rule of `Solve.part` ties the chordwise ring count to the time step. `walree1999` §5.2 ties
 the time step to the chordwise panel: Δt = c / (N·U). So N = c / (U·Δt), rounded and kept in
@@ -37,6 +42,7 @@ from hydrosandbox._checks import (
     check_positive,
     check_range,
     check_real,
+    check_type,
     is_real,
     refused,
 )
@@ -44,7 +50,7 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable, same_hinge
 from hydrosandbox.definition.vessel import Vessel
-from hydrosandbox.errors import UnknownKeys, nearest
+from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
 
 _CHORDWISE_LIMITS = (2, 12)
 """Smallest and largest chordwise count that the rule of `Solve.part` gives. A first setting of
@@ -86,9 +92,11 @@ TE_FRACTION_RANGE = (0.2, 0.3)
 the trailing edge covered in the last step. `FlowSettings` and `Solve` refuse a value
 outside."""
 
-ENGINE_NAMES: Final = ("warp", "reference")
-"""The engines of `Solve.engine`: `"warp"` (the GPU, fp32 flow) and `"reference"` (the fp64
-NumPy reference on the host)."""
+ENGINES: Final = MappingProxyType({"warp": "warp-fp32", "reference": "reference-numpy"})
+"""The engines of `Solve.engine`, the one list of engine names: `"warp"`, the GPU engine in fp32
+(the default), and `"reference"`, the fp64 NumPy reference on the host (design 19.27, decision 1).
+The value is the name of the engine in `Simulator.document()` and in the `made_by` of a result
+and of a trim."""
 
 _MESH_FIELDS = ("dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits")
 _FLOW_FIELDS = (
@@ -324,16 +332,20 @@ class Solve:
     no array: a table is a file, and the digest tells which one was used. `from_document` does
     not read such a document back.
 
-    `parts` is a read-only mapping. Give it as a mapping of part name to `PartMesh`; a document
-    gives it as `(name, PartMesh)` pairs. An empty mapping is None. Change the counts of one part
-    with `with_part`, and other fields with `dataclasses.replace`.
+    `parts` is a read-only mapping, in the order of the part names. Give it as a mapping of part
+    name to `PartMesh`; a document gives it as `(name, PartMesh)` pairs. An empty mapping is
+    None. A name given two times raises `DuplicateName`. `with_part` can also put an internal
+    record in it: some counts of a part, the others from the rule. Read the counts of a part with
+    `part`. Change the counts of one part with `with_part`, and other fields with `with_`. Each
+    of the two gives a copy with the line of its call as the declaration site, so that an error
+    of a changed setting names that line.
     """
 
     dt_s: float
     reference_speed_ms: float
     speed_range_ms: tuple[float, float]
     _: KW_ONLY
-    parts: Mapping[str, PartMesh | PartChange] | None = None
+    parts: Mapping[str, PartMesh] | None = None
     step_ratio_limits: tuple[float, float] = (0.5, 2.0)
     # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage
     # 2a (2-D stand-in, 8 rings; bisplinghoff1955 eq. 5-369): at U t / c = 0.5 the lift is
@@ -397,7 +409,7 @@ class Solve:
             )
         viscosity = check_positive(owner, "viscosity_m2s", self.viscosity_m2s, site)
         object.__setattr__(self, "viscosity_m2s", viscosity)
-        if not isinstance(self.engine, str) or self.engine not in ENGINE_NAMES:
+        if not isinstance(self.engine, str) or self.engine not in ENGINES:
             raise refused(
                 owner,
                 f'engine={self.engine!r} is not an engine; give "warp" (the GPU, the default) or '
@@ -409,6 +421,41 @@ class Solve:
 
     def __hash__(self) -> int:
         return hash((self.mesh_id, self.flow_id, self.viscous_id))
+
+    def __getstate__(self) -> dict[str, object]:
+        # `pickle` and `copy` cannot copy a read-only mapping: the state holds a plain dict.
+        state = dict(self.__dict__)
+        if self.parts is not None:
+            state["parts"] = dict(self.parts)
+        return state
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        for name, value in state.items():
+            object.__setattr__(self, name, value)
+        if self.parts is not None:
+            object.__setattr__(self, "parts", MappingProxyType(dict(self.parts)))
+
+    def with_(self, **fields: Any) -> Solve:
+        """A copy of this solve with the given fields changed (keywords: the names of the
+        fields of `Solve`). The copy has the line of this call as its declaration site, so an
+        error of a setting of the copy names this line. The fields are checked as in
+        `hs.Solve(...)`. Use `with_part` to change the counts of one part. A name that is not a
+        field (also `declared_at`, which this call sets) raises `UnknownKeys` with the nearest
+        name."""
+        site = caller_site()
+        known = tuple(item.name for item in dataclasses.fields(self) if item.init)
+        known = tuple(name for name in known if name != "declared_at")
+        for name in fields:
+            if name not in known:
+                near = nearest(name, known)
+                hint = f"; did you mean {near}?" if near is not None else ""
+                raise UnknownKeys(
+                    f"solve: with_ has no field {name}{hint} (the declaration site is the line "
+                    f"of the call); called at {site}",
+                    data={"owner": "Solve", "unknown": [name], "nearest": near,
+                          "known": list(known), "site": site},
+                )
+        return dataclasses.replace(self, **fields, declared_at=site)
 
     @cached_property
     def mesh_id(self) -> str:
@@ -446,13 +493,18 @@ class Solve:
         strut: a strut that stands on a foil is one half of a foil with its image in that foil,
         a reading of design 19.17 (rule B).
 
-        A name that is not a lifting part of `vessel` raises `UnknownKeys` with the nearest
-        name."""
+        A `vessel` that is not a `Vessel`, or a `name` that is not a text, raises
+        `InvalidDefinition` (with the site of this call). A name that is not a lifting part of
+        `vessel` raises `UnknownKeys` with the nearest name."""
+        call = caller_site()
+        check_type("Solve", "vessel", vessel, Vessel, call)
+        if not isinstance(name, str):
+            raise refused("Solve", f"part name {name!r} is not a text", call, field="name")
         lifting = {part.name: part for part in vessel.lifting_parts()}
         if name not in lifting:
-            raise self._unknown(name, tuple(lifting))
+            raise _unknown(self, name, tuple(lifting))
         part = lifting[name]
-        given = None if self.parts is None else self.parts.get(name)
+        given = self._given(name)
         if isinstance(given, PartMesh):
             return given
         site = self.declared_at if given is None else given.declared_at
@@ -482,10 +534,24 @@ class Solve:
     ) -> Solve:
         """A copy of this solve with the given counts of the part `name` changed. A count that is
         not given (None) keeps its value: the value of the `PartMesh` of `parts`, else the
-        value of the rule of `part` (the copy then holds a `PartChange` for `name`). The name is
-        checked when the solve meets a craft (`part`, `check_parts`)."""
+        value of the rule of `part` (the copy then holds an internal record of the given counts
+        for `name`). The copy has the line of this call as its declaration site. A call with no
+        count raises `InvalidDefinition`. The name is checked when the solve meets a craft
+        (`part`, `check_parts`).
+
+        The mesh id is an id of the settings: a given count equal to the value of the rule
+        gives another mesh id, also when the mesh is the same."""
         site = caller_site()
-        old = None if self.parts is None else self.parts.get(name)
+        if chordwise is None and max_ring_aspect is None and tip_inset is None and (
+                least_strips is None):
+            raise refused(
+                "Solve",
+                f"with_part({name!r}) gives no count; give chordwise, max_ring_aspect, tip_inset "
+                "or least_strips",
+                site,
+                field="parts",
+            )
+        old = self._given(name)
         given = PartChange(chordwise, max_ring_aspect, tip_inset, least_strips, declared_at=site)
         new: PartMesh | PartChange
         if isinstance(old, PartMesh):
@@ -494,30 +560,41 @@ class Solve:
             new = given if old is None else _merged(old, given, site)
         parts: dict[str, PartMesh | PartChange] = {} if self.parts is None else dict(self.parts)
         parts[name] = new
-        return dataclasses.replace(self, parts=parts, declared_at=site)
-
-    def check_parts(self, vessel: Vessel[Any]) -> None:
-        """Refuse (`UnknownKeys`, with the nearest name) a name of `parts` that is not a lifting
-        part of `vessel`: the mesh would not read its counts."""
-        lifting = tuple(part.name for part in vessel.lifting_parts())
-        for name in () if self.parts is None else self.parts:
-            if name not in lifting:
-                raise self._unknown(name, lifting)
-
-    def _unknown(self, name: str, known: tuple[str, ...]) -> UnknownKeys:
-        near = nearest(name, known)
-        hint = f"; did you mean {near}?" if near is not None else ""
-        return UnknownKeys(
-            f"solve: the craft has no lifting part {name}{hint} (solve declared at "
-            f"{self.declared_at})",
-            data={
-                "owner": "Solve",
-                "unknown": [name],
-                "nearest": near,
-                "known": list(known),
-                "site": self.declared_at,
-            },
+        return dataclasses.replace(
+            self, parts=cast(Mapping[str, PartMesh], parts), declared_at=site
         )
+
+    def _given(self, name: str) -> PartMesh | PartChange | None:
+        """The record of `parts` for the part `name`: a `PartMesh`, the internal `PartChange` of
+        `with_part`, or None."""
+        found = None if self.parts is None else self.parts.get(name)
+        return cast(PartMesh | PartChange | None, found)
+
+
+def _unknown(solve: Solve, name: str, known: tuple[str, ...]) -> UnknownKeys:
+    """The error of the name `name` of a part that is not in `known` (the lifting parts)."""
+    near = nearest(name, known)
+    hint = f"; did you mean {near}?" if near is not None else ""
+    return UnknownKeys(
+        f"solve: the craft has no lifting part {name}{hint} (solve declared at "
+        f"{solve.declared_at})",
+        data={
+            "owner": "Solve",
+            "unknown": [name],
+            "nearest": near,
+            "known": list(known),
+            "site": solve.declared_at,
+        },
+    )
+
+
+def check_parts(solve: Solve, vessel: Vessel[Any]) -> None:
+    """Refuse (`UnknownKeys`, with the nearest name) a name of `solve.parts` that is not a
+    lifting part of `vessel`: the mesh would not read its counts."""
+    lifting = tuple(part.name for part in vessel.lifting_parts())
+    for name in () if solve.parts is None else solve.parts:
+        if name not in lifting:
+            raise _unknown(solve, name, lifting)
 
 
 def _changed(base: PartMesh, change: PartChange, site: str) -> PartMesh:
@@ -546,9 +623,12 @@ def _merged(base: PartChange, change: PartChange, site: str) -> PartChange:
     )
 
 
-def _parts(owner: str, value: object, site: str) -> Mapping[str, PartMesh | PartChange] | None:
+def _parts(owner: str, value: object, site: str) -> Mapping[str, PartMesh] | None:
     """`value` (None, a mapping of part name to `PartMesh` or `PartChange`, or `(name, record)`
-    pairs) as a read-only mapping, or None when it is empty."""
+    pairs) as a read-only mapping in the order of the part names (so the mesh id does not
+    depend on the order of the given parts), or None when it is empty. A name given two times
+    raises `DuplicateName`. The mapping can hold a `PartChange` (of `with_part`): its type says
+    `PartMesh`, the public form; `Solve._given` reads the real type."""
     if value is None:
         return None
     if isinstance(value, Mapping):
@@ -570,9 +650,13 @@ def _parts(owner: str, value: object, site: str) -> Mapping[str, PartMesh | Part
                 field="parts",
             )
         if name in found:
-            raise refused(owner, f"two part meshes for the part {name!r}", site, field="parts")
+            raise DuplicateName(
+                f"{owner}: two part meshes for the part {name!r}, declared at {site}",
+                data={"owner": owner, "names": [name], "site": site},
+            )
         found[name] = mesh
-    return MappingProxyType(found) if found else None
+    ordered = cast(dict[str, PartMesh], dict(sorted(found.items())))
+    return MappingProxyType(ordered) if ordered else None
 
 
 def _tables(owner: str, value: object, site: str) -> tuple[SectionTable, ...]:

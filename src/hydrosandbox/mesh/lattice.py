@@ -183,18 +183,18 @@ class LatticeMesh:
 
 def lattice(
     part: LiftingPart,
-    plan: PartMesh,
+    part_mesh: PartMesh,
     *,
     junctions: Sequence[float] = (),
     junction_ends: tuple[bool, bool] = (False, False),
 ) -> LatticeMesh:
-    """Make the vortex lattice of `part` with the counts of `plan`. `junctions` is the `eta` of
+    """Make the vortex lattice of `part` with the counts `part_mesh`. `junctions` is the `eta` of
     each junction station of the part (`hydrosandbox.mesh.junctions`): a hard point of the strip
     layout. `junction_ends` tells whether the first and the last end of the part is a junction
     end: it gets no free tip width and no short end rule (module docstring)."""
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
-    x_over_c, hinge_index = _chordwise(part, plan, flaps)
-    eta, left_out = _spanwise(part, plan, flaps, junctions, junction_ends)
+    x_over_c, hinge_index = _chordwise(part, part_mesh, flaps)
+    eta, left_out = _spanwise(part, part_mesh, flaps, junctions, junction_ends)
     nodes, upper = part.shape.mean_surface(eta, x_over_c)
     ring_nodes, collocation = rings_and_collocation(nodes)
 
@@ -243,10 +243,10 @@ def rings_and_collocation(
 
 
 def _chordwise(
-    part: LiftingPart, plan: PartMesh, flaps: tuple[Flap, ...]
+    part: LiftingPart, part_mesh: PartMesh, flaps: tuple[Flap, ...]
 ) -> tuple[NDArray[np.float64], int]:
     """The chordwise stations and the node index of the hinge (-1 with no flap)."""
-    count = plan.chordwise
+    count = part_mesh.chordwise
     if not flaps:
         return np.linspace(0.0, 1.0, count + 1), -1
     if count < 2:
@@ -312,7 +312,7 @@ type _Segment = tuple[float, float, float, float]
 
 def _spanwise(
     part: LiftingPart,
-    plan: PartMesh,
+    part_mesh: PartMesh,
     flaps: tuple[Flap, ...],
     junctions: Sequence[float],
     junction_ends: tuple[bool, bool],
@@ -320,11 +320,11 @@ def _spanwise(
     """The ring edges of the strip layout (module docstring) and the hard points that the short
     end segment rule left out."""
     span_m = part.shape.length_m
-    ring_chord_m = part.shape.mean_chord_m / plan.chordwise
-    widest_m = min(plan.max_ring_aspect * ring_chord_m, span_m / plan.least_strips)
+    ring_chord_m = part.shape.mean_chord_m / part_mesh.chordwise
+    widest_m = min(part_mesh.max_ring_aspect * ring_chord_m, span_m / part_mesh.least_strips)
     least_m = MIN_WIDTH_FRACTION * ring_chord_m
     # The free tip width of the first and the last end: 0 at a junction end (design 19.17).
-    first, last = (0.0 if joined else plan.tip_inset for joined in junction_ends)
+    first, last = (0.0 if joined else part_mesh.tip_inset for joined in junction_ends)
     points = list(hard_points(part, flaps, junctions))
     left_out: list[float] = []
     while True:
@@ -332,7 +332,7 @@ def _spanwise(
             (start, end, first if start == 0.0 else 0.0, last if end == 1.0 else 0.0)
             for start, end in pairwise(points)
         ]
-        counts = _strip_counts(part, plan, segments, span_m, widest_m)
+        counts = _strip_counts(part, part_mesh, segments, span_m, widest_m)
         # The strip width of each segment, in eta.
         widths = [
             (end - start) / (count + fore + aft)
@@ -398,7 +398,7 @@ def _short_ends(
 
 def _strip_counts(
     part: LiftingPart,
-    plan: PartMesh,
+    part_mesh: PartMesh,
     segments: list[_Segment],
     span_m: float,
     widest_m: float,
@@ -424,7 +424,8 @@ def _strip_counts(
         raise refused(
             part.shape.owner,
             f"about {needed:.4g} spanwise strips are needed (span {span_m:.4g} m, mean chord "
-            f"{mean_m:.4g} m, widest strip {widest_m:.4g} m, least_strips {plan.least_strips}); "
+            f"{mean_m:.4g} m, widest strip {widest_m:.4g} m, least_strips "
+            f"{part_mesh.least_strips}); "
             f"the limit is {STRIP_LIMIT} strips: check the units (metres) of the sections, or "
             "give a larger max_ring_aspect, a lower chordwise count or a lower least_strips",
             part.declared_at,
@@ -432,7 +433,7 @@ def _strip_counts(
             mean_chord_m=mean_m,
             strips=needed,
             limit=STRIP_LIMIT,
-            least_strips=plan.least_strips,
+            least_strips=part_mesh.least_strips,
         )
     return counts
 

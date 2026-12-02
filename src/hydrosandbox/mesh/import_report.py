@@ -18,8 +18,8 @@ these points to the loft. No gate judges it.
 `part_id` is the identity of the part when it was measured: `identity(to_document(part))`. A
 part that changed after the measurement makes the report stale.
 
-The report is a name-keyed record, as `hs.Solve` is: `of(part)` takes the part object. In a
-project folder it is `import_report.json` (`hydrosandbox.project.project`).
+The report is a name-keyed record: `of(part)` takes the part object. In a project folder it is
+`import_report.json` (`hydrosandbox.project.project`).
 """
 
 from __future__ import annotations

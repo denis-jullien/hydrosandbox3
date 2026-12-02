@@ -206,13 +206,13 @@ Python.
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh | PartChange] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', declared_at: str = <factory>)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', declared_at: str = <factory>)`
+  - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`
   - `property flow_id: str`
   - `property viscous_id: str`
   - `def part(self, vessel: Vessel[Any], name: str) -> PartMesh`
   - `def with_part(self, name: str, *, chordwise: int | None = None, max_ring_aspect: float | None = None, tip_inset: float | None = None, least_strips: int | None = None) -> Solve`
-  - `def check_parts(self, vessel: Vessel[Any]) -> None`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
 - `class State(*, context: TrimContext, table: StepTable, made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64] | None)`
   - `property made_by: Mapping[str, str]`

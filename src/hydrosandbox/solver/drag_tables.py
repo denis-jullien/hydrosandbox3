@@ -360,9 +360,9 @@ def _cell_text(branch: DragBranch, cell: tuple[int, int]) -> str:
 
 
 def strip_tables(
-    vessel: Vessel[Any], lay: Layout, viscous: Solve
+    vessel: Vessel[Any], lay: Layout, solve: Solve
 ) -> tuple[StripTables, tuple[str, ...]]:
-    """Match the section tables of `viscous` to the strips of `lay`, and make the arrays of the
+    """Match the section tables of `solve` to the strips of `lay`, and make the arrays of the
     engines. A solve with no tables (`tables` None) is refused (`InvalidDefinition`).
 
     Rule (design 19.36): a strip takes the tables of the two sections around its `strip_eta`
@@ -378,7 +378,7 @@ def strip_tables(
     smallest value and its cell: flap angle and Reynolds number), and a branch with an open end
     (the sweep did not reach the stall on that side).
     """
-    found = viscous.tables
+    found = solve.tables
     if found is None:
         raise InvalidDefinition(
             "viscous: the solve has no section tables (tables=None); give the tables of the "
@@ -390,7 +390,7 @@ def strip_tables(
     hinges = [
         flap.hinge_x_over_c for part in parts if isinstance(part, Foil) for flap in part.flaps
     ]
-    branches = [branch_of(table, viscous.transition) for table in found]
+    branches = [branch_of(table, solve.transition) for table in found]
     count = len(lay.strip_part)
     strip_table = np.zeros((count, 2), dtype=np.int64)
     strip_mix = np.zeros(count)
@@ -415,7 +415,7 @@ def strip_tables(
         if branch.confidence_min < CONFIDENCE_NOTE:
             f, r = np.unravel_index(int(np.argmin(branch.confidence)), branch.confidence.shape)
             notes.append(
-                f"{what}: the confidence of the {viscous.transition} setting is "
+                f"{what}: the confidence of the {solve.transition} setting is "
                 f"{branch.confidence_min:.3g} at {_cell_text(branch, (int(f), int(r)))}, "
                 f"below {CONFIDENCE_NOTE:g}; the section drag there is not reliable"
             )
@@ -441,7 +441,7 @@ def strip_tables(
         cd=np.stack([_pad(b.cd, flaps, res) for b in branches]),
         strip_table=strip_table,
         strip_mix=strip_mix,
-        viscosity_m2s=viscous.viscosity_m2s,
+        viscosity_m2s=solve.viscosity_m2s,
     )
     return tables, tuple(notes)
 

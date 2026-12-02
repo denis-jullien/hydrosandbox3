@@ -241,18 +241,18 @@ def appendage_loads(
     frames: FrameTree,
     nu: _Array,
     angles: Mapping[Signal, float],
-    viscous: Solve,
+    solve: Solve,
     density_kgm3: float,
     poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
 ) -> AppendageLoads:
     """The wrenches of the items for the body velocity `nu` (6,) and the joint `angles`.
 
-    `viscous` (the solve) gives the transition setting and the viscosity. A point with
+    `solve` gives the transition setting and the viscosity. A point with
     `|V| = 0` gives no force. `poses`: the motion of the frames at `angles`
     (`advance.StepTable.poses`), or None to compute it with `frames`.
     """
     nu = np.asarray(nu, dtype=np.float64)
-    line = friction_tripped if viscous.transition == "tripped" else friction_free
+    line = friction_tripped if solve.transition == "tripped" else friction_free
     motions: dict[Frame, tuple[_Array, _Array]] = {}
     junction = np.zeros((len(items.junctions), 6))
     for row, item in enumerate(items.junctions):
@@ -270,7 +270,7 @@ def appendage_loads(
         speed = float(np.linalg.norm(onset))
         if speed == 0.0:
             continue
-        re = speed * item.length_m / viscous.viscosity_m2s
+        re = speed * item.length_m / solve.viscosity_m2s
         drag = 0.5 * density_kgm3 * speed**2 * item.wetted_m2 * line(re) * item.factor
         pod[row] = _wrench(point, onset, drag, speed)
     return AppendageLoads(junction, pod, junction.sum(axis=0) + pod.sum(axis=0))

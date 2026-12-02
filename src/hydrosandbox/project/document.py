@@ -69,7 +69,10 @@ FORMAT_VERSION = 1
 document and a case document that this version writes and reads. A change of the default value
 of a record field needs a new format: a document without the field, and the identity of each
 document with the field at its default, then mean another value. A new field keeps the format
-when a document with no field means the behaviour of before the field (`_ABSENT`)."""
+when a document with no field means the behaviour of before the field (`_ABSENT`).
+`Solve.wake_core` (it came in as `Lattice.wake_core`, commit 8b47c13) has a default that is not
+the behaviour of before it: a solve document with no field reads as 1.0 (the core), in format
+1. This stays as it is. Its question is open and waits for Denis (design 19.31, amendment 1)."""
 
 _ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({})
 """The value that a document with no such field means: the behaviour of before the field. The

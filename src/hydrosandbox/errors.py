@@ -74,7 +74,8 @@ class OverBudget(HsError):
 
 class NoDevice(HsError):
     """The GPU engine cannot start: there is no CUDA device, or the name is not that of a CUDA
-    device. The message names `engine="reference"`, the engine that needs no GPU."""
+    device. The message names a solve with `engine="reference"` (a field of `hs.Solve`), the
+    engine that needs no GPU."""
 
 
 class IllPosedTrim(HsError):

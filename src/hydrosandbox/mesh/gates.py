@@ -172,19 +172,19 @@ def mean_trailing_ring_chord_m(lat: LatticeMesh) -> float:
     return float(np.sum(ring_chords_m(lat)[:, -1] * widths) / np.sum(widths))
 
 
-def step_ratios(lat: LatticeMesh, plan: Solve) -> tuple[float, float]:
+def step_ratios(lat: LatticeMesh, solve: Solve) -> tuple[float, float]:
     """`U dt / mean trailing ring chord` at the low and the high end of `speed_range_ms`."""
     chord = mean_trailing_ring_chord_m(lat)
-    low, high = plan.speed_range_ms
-    return (low * plan.dt_s / chord, high * plan.dt_s / chord)
+    low, high = solve.speed_range_ms
+    return (low * solve.dt_s / chord, high * solve.dt_s / chord)
 
 
-def local_step_ratios(lat: LatticeMesh, plan: Solve) -> tuple[float, float]:
+def local_step_ratios(lat: LatticeMesh, solve: Solve) -> tuple[float, float]:
     """The smallest and the largest local `U dt / trailing ring chord`: each strip has its own
     trailing ring chord, at the low and the high end of `speed_range_ms`."""
     chords = ring_chords_m(lat)[:, -1]
-    low, high = plan.speed_range_ms
-    return (low * plan.dt_s / float(np.max(chords)), high * plan.dt_s / float(np.min(chords)))
+    low, high = solve.speed_range_ms
+    return (low * solve.dt_s / float(np.max(chords)), high * solve.dt_s / float(np.min(chords)))
 
 
 def local_ring_aspects(lat: LatticeMesh) -> tuple[float, float]:
@@ -239,14 +239,14 @@ def chordwise_min(lat: LatticeMesh) -> GateResult:
     )
 
 
-def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartMesh) -> GateResult:
+def ring_aspect(part: LiftingPart, lat: LatticeMesh, counts: PartMesh) -> GateResult:
     """The widest ring of the part over the mean ring chord of the part is not above
     `max_ring_aspect` x 1.01.
 
     This is the measure of the sizing rule of the lattice: the ring width is the strip width
     along the leading edge, and the mean ring chord is the mean chord of the part over the
-    chordwise count. A lattice made with `plan` passes; the margin covers round-off only. The aft
-    ring behind a hinge split can be shorter than the mean ring chord, so its own aspect can be
+    chordwise count. A lattice made with `counts` passes; the margin covers round-off only. The
+    aft ring behind a hinge split can be shorter than the mean ring chord, so its own aspect can be
     higher. Stage 2 measures whether this needs a tighter rule. The message also gives the
     smallest and the largest local value: the width of each ring over its own ring chord.
     """
@@ -254,7 +254,7 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartMesh) -> GateResu
     strip = int(np.argmax(widths))
     mean_ring_chord = part.shape.mean_chord_m / (lat.x_over_c.size - 1)
     largest = float(widths[strip]) / mean_ring_chord
-    limit = plan.max_ring_aspect * _ASPECT_MARGIN
+    limit = counts.max_ring_aspect * _ASPECT_MARGIN
     passed = largest <= limit
     smallest_local, largest_local = local_ring_aspects(lat)
     return GateResult(
@@ -459,7 +459,7 @@ def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     )
 
 
-def step_ratio(lat: LatticeMesh, plan: Solve) -> GateResult:
+def step_ratio(lat: LatticeMesh, solve: Solve) -> GateResult:
     """`U dt / mean trailing ring chord` is inside `step_ratio_limits`, ends included within a
     relative round-off of 1e-9, at the two ends of `speed_range_ms`. The value is the ratio at
     the end that is nearer to a limit, or farther outside one: the end with the larger
@@ -467,16 +467,16 @@ def step_ratio(lat: LatticeMesh, plan: Solve) -> GateResult:
     value (`local_step_ratios`).
     """
     chord = mean_trailing_ring_chord_m(lat)
-    low, high = plan.step_ratio_limits
-    speeds = plan.speed_range_ms
-    ratios = step_ratios(lat, plan)
+    low, high = solve.step_ratio_limits
+    speeds = solve.speed_range_ms
+    ratios = step_ratios(lat, solve)
     inside = [low * (1.0 - _ROUND_OFF) <= r <= high * (1.0 + _ROUND_OFF) for r in ratios]
     outside = [f"{u:g}" for u, ok in zip(speeds, inside) if not ok]
     worst = max(ratios, key=lambda r: max(low / r, r / high))
-    local = local_step_ratios(lat, plan)
+    local = local_step_ratios(lat, solve)
     message = (
         f"U dt / trailing ring chord = {ratios[0]:.4g} at {speeds[0]:g} m/s and {ratios[1]:.4g} "
-        f"at {speeds[1]:g} m/s (dt {plan.dt_s:g} s, trailing ring chord {chord:.4g} m); local "
+        f"at {speeds[1]:g} m/s (dt {solve.dt_s:g} s, trailing ring chord {chord:.4g} m); local "
         f"value of each strip from {local[0]:.4g} to {local[1]:.4g}"
     )
     if outside:

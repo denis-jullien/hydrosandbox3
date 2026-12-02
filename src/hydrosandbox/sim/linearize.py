@@ -5,8 +5,8 @@ columns are handles.
 
 - A flow column (a body velocity, a rate, a servo command): central differences of the wrench
   of `settle` (the lattice and the section drag), on two copies of the settled state of the
-  trim, at plus and minus the step, plus the junction and pod drag (with the viscous record of
-  the config) and the propeller wrench (with an `OpenWater` record) at the same point
+  trim, at plus and minus the step, plus the junction and pod drag (with the section tables of
+  the solve) and the propeller wrench (with an `OpenWater` record) at the same point
   (`with_terms`; design 19.36, "Where the terms enter"). The other values stay at the trim.
   The attitude stays at the trim too: the weight and the buoyancy do not change with a velocity
   or a rate, so those columns have the flow wrench only.
