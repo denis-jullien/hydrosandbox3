@@ -16,13 +16,10 @@
  "parts": [
   {
    "declared_at": "vessels/kitefoil/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "kind": "foil",
    "lateral": "+y",
    "name": "front_wing",
+   "on": null,
    "solid": {
     "bbox_max_m": [
      0.0651626,
@@ -66,13 +63,10 @@
   },
   {
    "declared_at": "vessels/kitefoil/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "kind": "foil",
    "lateral": "+y",
    "name": "stabiliser",
+   "on": null,
    "solid": {
     "bbox_max_m": [
      -0.4549836,
@@ -114,13 +108,10 @@
   },
   {
    "declared_at": "vessels/kitefoil/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "kind": "strut",
    "lateral": "+z",
    "name": "mast",
+   "on": null,
    "solid": {
     "bbox_max_m": [
      -0.0369213,
@@ -149,11 +140,8 @@
   },
   {
    "declared_at": "vessels/kitefoil/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "fuselage",
+   "on": null,
    "solid": {
     "bbox_max_m": [
      0.0568324,

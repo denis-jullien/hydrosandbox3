@@ -1,4 +1,86 @@
 {
+ "actuators": [
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "flap_port"
+   ],
+   "limits": null,
+   "name": "flap_port",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "flap_stbd"
+   ],
+   "limits": null,
+   "name": "flap_stbd",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "rake_port"
+   ],
+   "limits": null,
+   "name": "rake_port",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "rake_stbd"
+   ],
+   "limits": null,
+   "name": "rake_stbd",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "yaw_port"
+   ],
+   "limits": null,
+   "name": "yaw_port",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "yaw_stbd"
+   ],
+   "limits": null,
+   "name": "yaw_stbd",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "prop_port"
+   ],
+   "limits": null,
+   "name": "prop_port",
+   "time_constant_s": 0.1,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/minipoc/define.py",
+   "drives": [
+    "prop_stbd"
+   ],
+   "limits": null,
+   "name": "prop_stbd",
+   "time_constant_s": 0.1,
+   "type": "FirstOrder"
+  }
+ ],
  "axes": [
   "+x",
   "+y",
@@ -33,164 +115,42 @@
  },
  "declared_at": "vessels/minipoc/define.py",
  "format": 1,
- "frames": {
-  "joints": [
-   {
-    "angle": {
-     "name": "angle",
-     "part": "yaw_port",
-     "type": "Signal",
-     "unit": "rad"
-    },
-    "at_m": [
-     -0.743909,
-     -0.381541,
-     0.06869900000000001
-    ],
-    "axis": [
-     -0.08620003722478997,
-     0.0,
-     0.9962778495893827
-    ],
-    "declared_at": "vessels/minipoc/define.py",
-    "frame": {
-     "name": "aft_yaw_port",
-     "type": "Frame"
-    },
-    "kind": "revolute",
-    "parent": {
-     "name": "body",
-     "type": "Frame"
-    },
-    "type": "Joint"
-   },
-   {
-    "angle": {
-     "name": "angle",
-     "part": "rake_port",
-     "type": "Signal",
-     "unit": "rad"
-    },
-    "at_m": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "axis": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "declared_at": "vessels/minipoc/define.py",
-    "frame": {
-     "name": "aft_rake_port",
-     "type": "Frame"
-    },
-    "kind": "revolute",
-    "parent": {
-     "name": "aft_yaw_port",
-     "type": "Frame"
-    },
-    "type": "Joint"
-   },
-   {
-    "angle": {
-     "name": "angle",
-     "part": "yaw_stbd",
-     "type": "Signal",
-     "unit": "rad"
-    },
-    "at_m": [
-     -0.743909,
-     0.381541,
-     0.06869900000000001
-    ],
-    "axis": [
-     -0.08620003722478997,
-     0.0,
-     0.9962778495893827
-    ],
-    "declared_at": "vessels/minipoc/define.py",
-    "frame": {
-     "name": "aft_yaw_stbd",
-     "type": "Frame"
-    },
-    "kind": "revolute",
-    "parent": {
-     "name": "body",
-     "type": "Frame"
-    },
-    "type": "Joint"
-   },
-   {
-    "angle": {
-     "name": "angle",
-     "part": "rake_stbd",
-     "type": "Signal",
-     "unit": "rad"
-    },
-    "at_m": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "axis": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "declared_at": "vessels/minipoc/define.py",
-    "frame": {
-     "name": "aft_rake_stbd",
-     "type": "Frame"
-    },
-    "kind": "revolute",
-    "parent": {
-     "name": "aft_yaw_stbd",
-     "type": "Frame"
-    },
-    "type": "Joint"
-   }
-  ],
-  "type": "FrameTree"
- },
  "name": "minipoc",
  "parts": [
   {
    "declared_at": "vessels/minipoc/define.py",
    "flaps": [
     {
-     "angle": {
-      "name": "angle",
-      "part": "flap_port",
-      "type": "Signal",
-      "unit": "rad"
-     },
      "declared_at": "vessels/minipoc/define.py",
-     "eta_from": 0.021616541353383534,
-     "eta_to": 0.5,
+     "eta": [
+      0.021616541353383534,
+      0.5
+     ],
      "hinge_x_over_c": 0.618,
+     "limits_rad": [
+      -0.12217304763960307,
+      0.2617993877991494
+     ],
+     "name": "flap_port",
      "type": "Flap"
     },
     {
-     "angle": {
-      "name": "angle",
-      "part": "flap_stbd",
-      "type": "Signal",
-      "unit": "rad"
-     },
      "declared_at": "vessels/minipoc/define.py",
-     "eta_from": 0.5,
-     "eta_to": 0.9783834586466165,
+     "eta": [
+      0.5,
+      0.9783834586466165
+     ],
      "hinge_x_over_c": 0.618,
+     "limits_rad": [
+      -0.12217304763960307,
+      0.2617993877991494
+     ],
+     "name": "flap_stbd",
      "type": "Flap"
     }
    ],
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "front_foil",
+   "on": null,
    "sections": [
     {
      "airfoil": {
@@ -6252,11 +6212,8 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "front_strut_port",
+   "on": null,
    "sections": [
     {
      "airfoil": {
@@ -7581,11 +7538,8 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "front_strut_stbd",
+   "on": null,
    "sections": [
     {
      "airfoil": {
@@ -8910,16 +8864,13 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "pod_port",
    "nose_m": [
     0.18940000000000007,
     -0.249,
     0.425
    ],
+   "on": null,
    "stations": [
     [
      0.0,
@@ -8962,16 +8913,13 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "pod_stbd",
    "nose_m": [
     0.18940000000000007,
     0.249,
     0.425
    ],
+   "on": null,
    "stations": [
     [
      0.0,
@@ -9014,11 +8962,46 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "aft_rake_port",
-    "type": "Frame"
-   },
    "name": "rudder_port",
+   "on": {
+    "at_m": [
+     -0.743909,
+     -0.381541,
+     0.06869900000000001
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/minipoc/define.py",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_port",
+    "parent": {
+     "at_m": [
+      -0.743909,
+      -0.381541,
+      0.06869900000000001
+     ],
+     "axis": [
+      -0.08620003722478997,
+      0.0,
+      0.9962778495893827
+     ],
+     "declared_at": "vessels/minipoc/define.py",
+     "limits_rad": [
+      -0.5235987755982988,
+      0.5235987755982988
+     ],
+     "name": "yaw_port",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
    "sections": [
     {
      "airfoil": {
@@ -12320,11 +12303,46 @@
   },
   {
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "aft_rake_stbd",
-    "type": "Frame"
-   },
    "name": "rudder_stbd",
+   "on": {
+    "at_m": [
+     -0.743909,
+     0.381541,
+     0.06869900000000001
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/minipoc/define.py",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_stbd",
+    "parent": {
+     "at_m": [
+      -0.743909,
+      0.381541,
+      0.06869900000000001
+     ],
+     "axis": [
+      -0.08620003722478997,
+      0.0,
+      0.9962778495893827
+     ],
+     "declared_at": "vessels/minipoc/define.py",
+     "limits_rad": [
+      -0.5235987755982988,
+      0.5235987755982988
+     ],
+     "name": "yaw_stbd",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
    "sections": [
     {
      "airfoil": {
@@ -15627,11 +15645,46 @@
   {
    "declared_at": "vessels/minipoc/define.py",
    "flaps": [],
-   "frame": {
-    "name": "aft_rake_port",
-    "type": "Frame"
-   },
    "name": "elevator_port",
+   "on": {
+    "at_m": [
+     -0.743909,
+     -0.381541,
+     0.06869900000000001
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/minipoc/define.py",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_port",
+    "parent": {
+     "at_m": [
+      -0.743909,
+      -0.381541,
+      0.06869900000000001
+     ],
+     "axis": [
+      -0.08620003722478997,
+      0.0,
+      0.9962778495893827
+     ],
+     "declared_at": "vessels/minipoc/define.py",
+     "limits_rad": [
+      -0.5235987755982988,
+      0.5235987755982988
+     ],
+     "name": "yaw_port",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
    "sections": [
     {
      "airfoil": {
@@ -37038,11 +37091,46 @@
   {
    "declared_at": "vessels/minipoc/define.py",
    "flaps": [],
-   "frame": {
-    "name": "aft_rake_stbd",
-    "type": "Frame"
-   },
    "name": "elevator_stbd",
+   "on": {
+    "at_m": [
+     -0.743909,
+     0.381541,
+     0.06869900000000001
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/minipoc/define.py",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_stbd",
+    "parent": {
+     "at_m": [
+      -0.743909,
+      0.381541,
+      0.06869900000000001
+     ],
+     "axis": [
+      -0.08620003722478997,
+      0.0,
+      0.9962778495893827
+     ],
+     "declared_at": "vessels/minipoc/define.py",
+     "limits_rad": [
+      -0.5235987755982988,
+      0.5235987755982988
+     ],
+     "name": "yaw_stbd",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
    "sections": [
     {
      "airfoil": {
@@ -58447,86 +58535,6 @@
    "type": "Foil"
   },
   {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_rad": [
-    -0.12217304763960307,
-    0.2617993877991494
-   ],
-   "name": "flap_port",
-   "time_constant_s": 0.05,
-   "type": "Servo"
-  },
-  {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_rad": [
-    -0.12217304763960307,
-    0.2617993877991494
-   ],
-   "name": "flap_stbd",
-   "time_constant_s": 0.05,
-   "type": "Servo"
-  },
-  {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_rad": [
-    -0.06981317007977318,
-    0.17453292519943295
-   ],
-   "name": "rake_port",
-   "time_constant_s": 0.05,
-   "type": "Servo"
-  },
-  {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_rad": [
-    -0.06981317007977318,
-    0.17453292519943295
-   ],
-   "name": "rake_stbd",
-   "time_constant_s": 0.05,
-   "type": "Servo"
-  },
-  {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_rad": [
-    -0.5235987755982988,
-    0.5235987755982988
-   ],
-   "name": "yaw_port",
-   "time_constant_s": 0.05,
-   "type": "Servo"
-  },
-  {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_rad": [
-    -0.5235987755982988,
-    0.5235987755982988
-   ],
-   "name": "yaw_stbd",
-   "time_constant_s": 0.05,
-   "type": "Servo"
-  },
-  {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_revps": [
-    0.0,
-    120.0
-   ],
-   "name": "shaft_port",
-   "time_constant_s": 0.1,
-   "type": "Shaft"
-  },
-  {
-   "declared_at": "vessels/minipoc/define.py",
-   "limits_revps": [
-    0.0,
-    120.0
-   ],
-   "name": "shaft_stbd",
-   "time_constant_s": 0.1,
-   "type": "Shaft"
-  },
-  {
    "axis": [
     1.0,
     0.0,
@@ -58534,11 +58542,12 @@
    ],
    "declared_at": "vessels/minipoc/define.py",
    "diameter_m": 0.1,
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
+   "limits_revps": [
+    0.0,
+    120.0
+   ],
    "name": "prop_port",
+   "on": null,
    "open_water": {
     "declared_at": "vessels/minipoc/define.py",
     "j_range": [
@@ -58565,12 +58574,6 @@
     -0.249,
     0.425
    ],
-   "shaft_speed": {
-    "name": "speed",
-    "part": "shaft_port",
-    "type": "Signal",
-    "unit": "rev/s"
-   },
    "type": "Propeller"
   },
   {
@@ -58581,11 +58584,12 @@
    ],
    "declared_at": "vessels/minipoc/define.py",
    "diameter_m": 0.1,
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
+   "limits_revps": [
+    0.0,
+    120.0
+   ],
    "name": "prop_stbd",
+   "on": null,
    "open_water": {
     "declared_at": "vessels/minipoc/define.py",
     "j_range": [
@@ -58612,12 +58616,6 @@
     0.249,
     0.425
    ],
-   "shaft_speed": {
-    "name": "speed",
-    "part": "shaft_stbd",
-    "type": "Signal",
-    "unit": "rev/s"
-   },
    "type": "Propeller"
   },
   {
@@ -58627,11 +58625,8 @@
     1.0
    ],
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "radar_port",
+   "on": null,
    "position_m": [
     0.9401,
     -0.145,
@@ -58646,11 +58641,8 @@
     1.0
    ],
    "declared_at": "vessels/minipoc/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "radar_stbd",
+   "on": null,
    "position_m": [
     0.9401,
     0.145,

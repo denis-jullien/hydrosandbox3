@@ -1,4 +1,16 @@
 {
+ "actuators": [
+  {
+   "declared_at": "vessels/kitefoil/define.py",
+   "drives": [
+    "elevator"
+   ],
+   "limits": null,
+   "name": "elevator",
+   "time_constant_s": 0.02,
+   "type": "FirstOrder"
+  }
+ ],
  "axes": [
   "+x",
   "+y",
@@ -33,20 +45,13 @@
  },
  "declared_at": "vessels/kitefoil/define.py",
  "format": 1,
- "frames": {
-  "joints": [],
-  "type": "FrameTree"
- },
  "name": "kitefoil",
  "parts": [
   {
    "declared_at": "vessels/kitefoil/define.py",
    "flaps": [],
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "front_wing",
+   "on": null,
    "sections": [
     {
      "airfoil": {
@@ -15460,24 +15465,22 @@
    "declared_at": "vessels/kitefoil/define.py",
    "flaps": [
     {
-     "angle": {
-      "name": "angle",
-      "part": "elevator",
-      "type": "Signal",
-      "unit": "rad"
-     },
      "declared_at": "vessels/kitefoil/define.py",
-     "eta_from": 0.2703703007855537,
-     "eta_to": 0.7296458573895073,
+     "eta": [
+      0.2703703007855537,
+      0.7296458573895073
+     ],
      "hinge_x_over_c": 0.65,
+     "limits_rad": [
+      0.0,
+      0.3490658503988659
+     ],
+     "name": "elevator",
      "type": "Flap"
     }
    ],
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "stabiliser",
+   "on": null,
    "sections": [
     {
      "airfoil": {
@@ -29147,11 +29150,8 @@
   },
   {
    "declared_at": "vessels/kitefoil/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "mast",
+   "on": null,
    "sections": [
     {
      "airfoil": {
@@ -32418,16 +32418,13 @@
   },
   {
    "declared_at": "vessels/kitefoil/define.py",
-   "frame": {
-    "name": "body",
-    "type": "Frame"
-   },
    "name": "fuselage",
    "nose_m": [
     0.05683238207350117,
     1.3772239153966746e-06,
     0.0076285040082832425
    ],
+   "on": null,
    "stations": [
     [
      0.0,
@@ -32571,16 +32568,6 @@
     ]
    ],
    "type": "Pod"
-  },
-  {
-   "declared_at": "vessels/kitefoil/define.py",
-   "limits_rad": [
-    0.0,
-    0.3490658503988659
-   ],
-   "name": "elevator",
-   "time_constant_s": 0.02,
-   "type": "Servo"
   }
  ],
  "type": "Craft"

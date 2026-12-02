@@ -21,7 +21,7 @@
    "on_surface_max_m": 0.000493066060718243,
    "p95_m": 0.0004297855634428777,
    "part": "stabiliser",
-   "part_id": "478230c0a98d3169",
+   "part_id": "d01af19373560bb6",
    "points": 68264,
    "reference": "exact distance to the CAD faces; CAD surface points at 0.00114 m",
    "type": "PartDeviation",
