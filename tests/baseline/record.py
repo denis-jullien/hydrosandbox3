@@ -1,7 +1,8 @@
-"""The recorder of the baseline of the typed crafts (stage 1 of the craft in Python, Task 1).
+"""The recorder of the baseline of the typed crafts (stage 1 of the craft in Python, Task 1; the
+simulator keys and the update tool: stage 2, Task 1).
 
-`arrays(name)` gives the values that the geometry of the craft `name` of `crafts()` gives, by a
-key such as `mesh/lattice/front_foil/nodes`:
+`arrays(name)` gives the values that the geometry and the static loads of the craft `name` of
+`crafts()` give, by a key such as `mesh/lattice/front_foil/nodes`:
 
 - `shape/<part>/...`: the span measure and the station rule of each lifting part
   (`shape_arrays`), and `shape/<part>/hard_points` with the junction stations of the parts;
@@ -22,16 +23,48 @@ key such as `mesh/lattice/front_foil/nodes`:
 - `tables/...`: `strip_table`, `strip_mix` and the notes of `strip_tables`, for a craft with
   tables;
 - `captive/plain/...` and `captive/tables/...`: each array of one captive solve of the reference
-  engine, and the wrench of each part.
+  engine, and the wrench of each part;
+- `sim/statics/<case>/...`: the masses, the volumes, the weight and the buoyancy wrenches and
+  the rigid mass matrix at set joint angles (`crafts.STATICS`);
+- `sim/actuators/...`: one step of the actuators with a command outside the limits
+  (`crafts.ACTUATED`);
+- `sim/propulsion/...`: the loads of the propellers at a set speed (`crafts.PROPELLED`).
 
-The mesh is `hs.mesh_unchecked`: some crafts of the tests fail a gate (`twin_elevators`, the
-T and the tip plates). Each field of each gate result is in the record.
+`flight_arrays(name)` gives the keys of a craft of `crafts.TRIMS`, all on the reference engine
+(`adapter.ENGINE`): `sim/trim/...` (the trim, its count of steps and corrections and the rows
+left), `sim/advance/...` (the state at the trim, then 5 steps of the time march with a
+command step: the state and each output after each step, and the joint load of each jointed
+thing after steps 1 and 5), and for a case with `TrimCase.linear` (none now: the cost)
+`sim/jacobian/...` and `sim/linear/...`. These keys are slow (a trim of 2.5 minutes on the
+reference engine): `FLIGHT_PREFIXES`.
+
+The keys of a moved thing (a servo or a shaft of today) hold its neutral name, the name of the
+servo or the shaft (`adapter.neutral_names`): `sim/trim/angle/rake`,
+`sim/advance/step3/speed/shaft_port`. A flight quantity is `flight/<name>`, a row is its name.
+
+The recorder reaches the definition, the plan, the config, the simulator and the saved project
+only through `tests/baseline/adapter.py`. The mesh is unchecked: some crafts of the tests fail
+a gate (`twin_elevators`, the T and the tip plates). Each field of each gate result is in the
+record.
 
 `digest(array)` is the SHA-256 of `dtype.str`, the shape and the bytes of the C-contiguous array.
 The JSON keeps a text, an int and a bool as it is, a float as its `repr`, and None as null.
 
-Command: `pixi run python -m tests.baseline.record --write` writes `typed_crafts.json`;
-`--npz DIR` also writes one `.npz` of the values of each craft (a None is not in the file).
+The file `typed_crafts.json` changes only through `tests/baseline/update.py`, by this command:
+
+- `pixi run python -m tests.baseline.record --add`: write the new keys only; fail when an old
+  key differs or is gone.
+- `pixi run python -m tests.baseline.record --update PREFIX [PREFIX ...]`: write again only the
+  keys below the prefixes that the plan of the task names; fail with the list when a key
+  outside them differs, is new or is gone. Nothing is written when it fails.
+- `--dry-run`: give the counts (changed, new, gone) by prefix and write nothing.
+
+`--craft NAME ...` records only these crafts (the other crafts of the file are not read and do
+not change). `--no-flight` does not record the keys of `FLIGHT_PREFIXES`; the keys of the file
+below them are then not compared and do not change. `--out PATH` writes the record of the run
+to PATH (to compare two runs); `--npz DIR` also writes one `.npz` of the values of each craft (a
+None is not in the file);
+`--keys PREFIX ...` keeps only the keys below these prefixes for `--out` and `--npz`.
 """
 
 from __future__ import annotations
@@ -42,6 +75,7 @@ import hashlib
 import json
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -49,43 +83,48 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
-from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.definition.parts import LiftingPart
 from hydrosandbox.definition.typed_shape import typed_shape
-from hydrosandbox.mesh.junctions import junction_stations
-from hydrosandbox.mesh.lattice import hard_points
 from hydrosandbox.mesh.loft import loft
-from hydrosandbox.sim.appendages import JunctionItem, PodItem, appendages
-from hydrosandbox.sim.simulator import captive_solve, largest_span_m
-from hydrosandbox.solver.drag_tables import strip_tables
-from hydrosandbox.solver.layout import Layout, layout
-from tests.baseline.crafts import crafts, import_report, tables
+from hydrosandbox.sim.trim import ROW_ORDER
+from tests.baseline import adapter, update
+from tests.baseline.adapter import LAYOUT_OBJECTS, OBJECT_FIELDS, SITE_FIELDS
+from tests.baseline.crafts import (
+    ACTUATED,
+    PROPELLED,
+    STATICS,
+    TRIMS,
+    crafts,
+    import_report,
+    tables,
+)
 
 JSON_PATH = Path(__file__).with_name("typed_crafts.json")
 
 type Value = NDArray[Any] | str | int | float | bool | None
 
 NU = (6.0, 0.3, 0.2, 0.02, 0.03, 0.04)
-"""The body velocity of the captive solves: u, v, w (m/s), p, q, r (rad/s)."""
+"""The body velocity of the captive solves and of the propellers: u, v, w (m/s), p, q, r
+(rad/s)."""
 
 FRAME_ARRAYS = ("edge", "chord_m", "twist_rad", "m", "u0", "sigma", "kappa", "lateral")
 """The 8 arrays of a `StationFrames` record."""
 
-OBJECT_FIELDS: dict[type, tuple[str, ...]] = {
-    JunctionItem: ("part", "frame"),
-    PodItem: ("pod", "frame"),
-}
-"""Fields that hold a part or a frame of the definition, not a computed value: not recorded."""
+FLIGHT_PREFIXES = ("sim/trim", "sim/jacobian", "sim/linear", "sim/advance")
+"""The key prefixes of `flight_arrays`: a trim and a Jacobian on the reference engine."""
 
-SITE_FIELDS: dict[type, tuple[str, ...]] = {
-    hs.MeshPlan: ("declared_at",),
-    hs.PartPlan: ("declared_at",),
-    hs.PartDeviation: ("declared_at", "reference"),
-}
-"""Fields that hold a site (a file and a line) or prose of a person, not a computed value: not
-recorded. A later task can move a line of a file with no change of the geometry."""
+STEPS = 5
+"""The steps of the time march from the trim."""
 
-LAYOUT_OBJECTS = ("group_frames", "flap_signals", "joint_signals", "frames")
-"""Fields of `Layout` that hold frames and signals, not arrays: not recorded."""
+JOINT_LOAD_STEPS = (1, 5)
+"""The steps after which the joint loads are recorded."""
+
+FLIGHT = (hs.flight.surge, hs.flight.sway, hs.flight.heave, hs.flight.roll_rate,
+          hs.flight.pitch_rate, hs.flight.yaw_rate, hs.flight.roll, hs.flight.pitch,
+          hs.flight.speed)
+"""The flight quantities of a state and of the outputs of a step."""
+
+VELOCITIES = FLIGHT[:6]
 
 
 def shape_arrays(part: LiftingPart) -> dict[str, Value]:
@@ -180,16 +219,6 @@ def _document(found: dict[str, Value], key: str, value: object) -> None:
         _walk(found, key, value)
 
 
-def _plan(found: dict[str, Value], plan: hs.MeshPlan) -> None:
-    """Each setting of `plan`, and each part plan by part name, with no site."""
-    for field in dataclasses.fields(plan):
-        if field.name == "plans":
-            for part, part_plan in plan.plans:
-                _walk(found, f"plan/part/{part}", part_plan)
-        elif field.name not in SITE_FIELDS[hs.MeshPlan]:
-            _walk(found, f"plan/{field.name}", getattr(plan, field.name))
-
-
 def _bends(found: dict[str, Value], part: LiftingPart) -> None:
     """`loft` with the two ends only: the eta of each bent station that it refuses as
     missing, or "not refused". Only for a part with 3 sections or more."""
@@ -204,7 +233,7 @@ def _bends(found: dict[str, Value], part: LiftingPart) -> None:
         found[f"bends/{part.name}"] = "not refused"
 
 
-def _layout(found: dict[str, Value], lay: Layout) -> None:
+def _layout(found: dict[str, Value], lay: Any) -> None:
     for field in dataclasses.fields(lay):
         if field.name not in LAYOUT_OBJECTS:
             _walk(found, f"layout/{field.name}", getattr(lay, field.name))
@@ -228,75 +257,284 @@ def _mesh(found: dict[str, Value], made: hs.Mesh) -> None:
         found[f"{key}/message"] = result.message
 
 
-def _captive(found: dict[str, Value], key: str, lay: Layout, **options: Any) -> None:
-    solved = captive_solve(lay, hs.Config(dt_s=0.005), np.array(NU), {}, largest_span_m(lay),
-                           **options)
+def _captive(found: dict[str, Value], key: str, lay: Any, strips: Any = None) -> None:
+    solved = adapter.captive(lay, np.array(NU), strips)
     _walk(found, key, solved)
     for index, name in enumerate(lay.part_names):
         found[f"{key}/wrench/{name}"] = solved.loads.part_wrench[index]
 
 
+def _statics(found: dict[str, Value], name: str, craft: adapter.Craft, made: hs.Mesh) -> None:
+    """The static loads of `crafts.STATICS[name]`: for each case, the masses, the volumes, the
+    weight and the buoyancy wrenches at its roll and pitch, and the rigid mass matrix."""
+    for case, (angles, roll, pitch) in STATICS.get(name, {}).items():
+        key = f"sim/statics/{case}"
+        rigid, others = adapter.masses(craft, angles)
+        _walk(found, f"{key}/mass/body", rigid)
+        for part, load in others.items():
+            _walk(found, f"{key}/mass/{part}", load)
+        for part, load in adapter.volumes(craft, made, angles).items():
+            _walk(found, f"{key}/volume/{part}", load)
+        found[f"{key}/weight"] = adapter.weight(craft, angles, roll, pitch)
+        found[f"{key}/buoyancy"] = adapter.buoyancy(craft, made, angles, roll, pitch, 1025.0)
+        found[f"{key}/mass_matrix"] = adapter.mass_matrix(craft, angles)
+
+
+def _actuators(found: dict[str, Value], name: str, craft: adapter.Craft) -> None:
+    """One step of the actuators of `crafts.ACTUATED[name]` (some commands outside the limits)."""
+    if name not in ACTUATED:
+        return
+    commands, angles, speeds = ACTUATED[name]
+    step = adapter.actuators(craft, commands, angles, speeds, adapter.DT_S)
+    for thing, value in step.angles.items():
+        found[f"sim/actuators/angle/{thing}"] = value
+    for thing, value in step.rates.items():
+        found[f"sim/actuators/rate/{thing}"] = value
+    for thing, value in step.speeds.items():
+        found[f"sim/actuators/speed/{thing}"] = value
+    found["sim/actuators/lines"] = step.lines
+
+
+def _propulsion(found: dict[str, Value], name: str, craft: adapter.Craft) -> None:
+    """The loads of the propellers of `crafts.PROPELLED[name]` at the body velocity `NU`."""
+    if name not in PROPELLED:
+        return
+    angles, speeds = PROPELLED[name]
+    loads, lines = adapter.propulsion(craft, NU, angles, speeds, 1025.0)
+    for prop, fields in loads.items():
+        for field, value in fields.items():
+            _walk(found, f"sim/propulsion/{prop}/{field}", value)
+    found["sim/propulsion/lines"] = lines
+
+
 def arrays(name: str) -> dict[str, Value]:
-    """The values of the craft `name` of `crafts()`, by key (module docstring)."""
-    vessel, plan = crafts()[name]()
+    """The values of the craft `name` of `crafts()`, by key, with no key of `flight_arrays`
+    (module docstring)."""
+    craft, plan = crafts()[name]()
     found: dict[str, Value] = {}
-    lifting = vessel.lifting_parts()
-    junctions = junction_stations(lifting)
-    for part in lifting:
+    hard = adapter.hard_points_of(craft)
+    for part in adapter.lifting_parts(craft):
         for key, value in shape_arrays(part).items():
             _walk(found, f"shape/{part.name}/{key}", value)
-        flaps = part.flaps if isinstance(part, Foil) else ()
-        found[f"shape/{part.name}/hard_points"] = np.array(
-            hard_points(part, flaps, junctions[part.name]), dtype=np.float64)
+        found[f"shape/{part.name}/hard_points"] = hard[part.name]
         _bends(found, part)
         _walk(found, f"loft_default/{part.name}", loft(part))
-    report = import_report(name, vessel)
-    made = hs.mesh_unchecked(vessel, plan, import_report=report)
-    found["ids/vessel"] = made.vessel_id
-    found["ids/plan"] = made.plan.id
-    _plan(found, made.plan)
-    if report is not None:
-        for deviation in report.deviations:
-            _walk(found, f"import/deviation/{deviation.part}", deviation)
+    report = import_report(name, craft)
+    made = adapter.mesh(craft, plan, report)
+    for key, value in adapter.mesh_ids(made).items():
+        found[f"ids/{key}"] = value
+    for key, value in adapter.plan_items(made):
+        _walk(found, f"plan/{key}", value)
+    for part, deviation in adapter.deviations(report):
+        _walk(found, f"import/deviation/{part}", deviation)
     _mesh(found, made)
-    _document(found, "describe", hs.describe(vessel, plan, report).document())
-    for key, point in hs.export.points(vessel).items():
+    _document(found, "describe", adapter.describe_document(craft, plan, report))
+    for key, point in adapter.points(craft).items():
         found[f"points/{key}"] = point
-    lay = layout(vessel, made)
+    lay = adapter.solver_layout(craft, made)
     _layout(found, lay)
-    _walk(found, "appendages", appendages(vessel, made, lay))
+    _walk(found, "appendages", adapter.appendage_items(craft, made, lay))
     _captive(found, "captive/plain", lay)
     section_tables = tables(name)
     if section_tables is not None:
-        strips, notes = strip_tables(vessel, lay, hs.Viscous(section_tables))
+        strips, notes = adapter.strip_tables_of(craft, lay, section_tables)
         found["tables/strip_table"] = strips.strip_table
         found["tables/strip_mix"] = strips.strip_mix
         _walk(found, "tables/notes", notes)
-        _captive(found, "captive/tables", lay, tables=strips)
+        _captive(found, "captive/tables", lay, strips)
+    _statics(found, name, craft, made)
+    _actuators(found, name, craft)
+    _propulsion(found, name, craft)
     return found
+
+
+def _key(names: Mapping[Any, str], handle: Any) -> str:
+    """The key text of `handle`: the neutral name of a handle of a moved thing, else
+    `flight/<name>` of a flight quantity."""
+    if handle in names:
+        return names[handle]
+    if handle in FLIGHT or str(handle) in {str(q) for q in FLIGHT}:
+        return f"flight/{handle}"
+    raise KeyError(f"recorder: no key for the handle {handle}")
+
+
+def _trim(found: dict[str, Value], names: Mapping[Any, str], craft: adapter.Craft,
+          solved: hs.Trim) -> None:
+    key = "sim/trim"
+    for handle, value in solved.values.items():
+        found[f"{key}/{_key(names, handle)}"] = float(value)
+        found[f"{key}/role/{_key(names, handle)}"] = str(solved.roles[handle])
+    for handle, value in solved.straight_wake.items():
+        found[f"{key}/straight_wake/{_key(names, handle)}"] = float(value)
+    for thing in adapter.turned(craft):
+        found[f"{key}/angle/{thing}"] = float(solved.angles[adapter.angle_of(craft, thing)])
+    for thing in adapter.spun(craft):
+        signal = adapter.speed_of(craft, thing)
+        if signal in solved.speeds:
+            found[f"{key}/speed/{thing}"] = float(solved.speeds[signal])
+    found[f"{key}/nu"] = solved.nu
+    for row in ROW_ORDER:
+        found[f"{key}/row/{row}"] = solved.row_left(row)
+        found[f"{key}/tolerance/{row}"] = solved.tolerance_of(row)
+    found[f"{key}/steps"] = solved.steps
+    found[f"{key}/corrections"] = solved.corrections
+    found[f"{key}/fall_back"] = solved.fall_back
+    found[f"{key}/thrust_needed_n"] = solved.thrust_needed_n
+    found[f"{key}/weight_n"] = solved.weight_n
+    found[f"{key}/weight_at_m"] = solved.weight_at_m
+    found[f"{key}/buoyancy_n"] = solved.buoyancy_n
+    found[f"{key}/buoyancy_at_m"] = solved.buoyancy_at_m
+    found[f"{key}/conditioning"] = solved.conditioning
+    found[f"{key}/weakest"] = _key(names, solved.weakest)
+
+
+def _state(found: dict[str, Value], key: str, names: Mapping[Any, str], craft: adapter.Craft,
+           values: Any) -> None:
+    """Each flight quantity and each angle, rate and speed of a moved thing of `values` (a
+    `State` or an `Outputs`)."""
+    for quantity in FLIGHT:
+        found[f"{key}/flight/{quantity}"] = float(values[quantity])
+    for thing in adapter.turned(craft):
+        for signal in (adapter.angle_of(craft, thing), adapter.rate_of(craft, thing)):
+            found[f"{key}/{names[signal]}"] = float(values[signal])
+    for thing in adapter.spun(craft):
+        signal = adapter.speed_of(craft, thing)
+        found[f"{key}/{names[signal]}"] = float(values[signal])
+
+
+def _linear(found: dict[str, Value], names: Mapping[Any, str], sim: hs.Simulator,
+            solved: hs.Trim) -> None:
+    """The Jacobian and the linear model of `solved`."""
+    jac = adapter.jacobian(sim, solved)
+    found["sim/jacobian/matrix"] = jac.matrix
+    found["sim/jacobian/spread"] = jac.spread
+    found["sim/jacobian/steps"] = jac.steps
+    for index, column in enumerate(jac.columns):
+        found[f"sim/jacobian/columns/{index}"] = _key(names, column)
+    model = adapter.linear(solved, jac)
+    found["sim/linear/a"] = model.a
+    found["sim/linear/b"] = model.b
+    found["sim/linear/eigenvalues"] = model.eigenvalues
+    for index, state in enumerate(model.states):
+        found[f"sim/linear/states/{index}"] = _key(names, state)
+    for index, signal in enumerate(model.inputs):
+        found[f"sim/linear/inputs/{index}"] = _key(names, signal)
+
+
+def flight_arrays(name: str) -> dict[str, Value]:
+    """The keys of `FLIGHT_PREFIXES` of the craft `name` of `crafts.TRIMS` (module docstring),
+    on the reference engine."""
+    case = TRIMS[name]
+    craft, plan = crafts()[name]()
+    made = adapter.mesh(craft, plan, import_report(name, craft))
+    sim = adapter.build(craft, made, adapter.settings(plan.dt_s))
+    names = adapter.neutral_names(craft)
+    found: dict[str, Value] = {}
+    solved = adapter.trim(sim, craft, case)
+    _trim(found, names, craft, solved)
+    if case.linear:
+        _linear(found, names, sim, solved)
+    state = adapter.start(sim, solved)
+    key = "sim/advance/start"
+    _state(found, key, names, craft, state)
+    found[f"{key}/step_inertia"] = state.step_inertia.matrix
+    found[f"{key}/mass_added"] = state.mass_added.matrix
+    base = adapter.command(sim, solved)
+    for thing in adapter.moved(craft):
+        found[f"{key}/command/{thing}"] = base[adapter.command_of(craft, thing)]
+    stepped = adapter.stepped_command(craft, base, *case.step)
+    push = adapter.outside(sim, solved)
+    for number in range(1, STEPS + 1):
+        out = adapter.advance(sim, state, stepped, push)
+        key = f"sim/advance/step{number}"
+        found[f"{key}/stepped"] = out.stepped
+        found[f"{key}/time_s"] = out.time_s
+        _state(found, key, names, craft, out)
+        for quantity in VELOCITIES:
+            found[f"{key}/acceleration/{quantity}"] = out.acceleration_of(quantity)
+        for row, value in out.held_wrench.items():
+            found[f"{key}/held_wrench/{row}"] = float(value)
+        found[f"{key}/mass_rigid"] = out.mass_rigid.matrix
+        found[f"{key}/mass_added"] = out.mass_added.matrix
+        found[f"{key}/position_m"] = state.position_m
+        found[f"{key}/attitude"] = state.attitude
+        found[f"{key}/steps"] = state.steps
+        for part, fields in adapter.part_loads(out, craft).items():
+            for field, value in fields.items():
+                _walk(found, f"{key}/loads/{part}/{field}", value)
+        if number in JOINT_LOAD_STEPS:
+            for thing in adapter.jointed(craft):
+                _walk(found, f"{key}/joint_load/{thing}", adapter.joint_load(out, craft, thing))
+    return found
+
+
+def record_of(name: str, flight: bool = True) -> dict[str, Value]:
+    """Each key of the craft `name`: `arrays(name)`, then (with `flight`) `flight_arrays(name)`
+    for a craft of `crafts.TRIMS`."""
+    found = arrays(name)
+    if flight and name in TRIMS:
+        start = time.perf_counter()
+        found.update(flight_arrays(name))
+        print(f"{name}: flight keys {time.perf_counter() - start:.1f} s", flush=True)
+    return found
+
+
+def _kept(found: Mapping[str, Value], prefixes: list[str] | None) -> dict[str, Value]:
+    if not prefixes:
+        return dict(found)
+    return {key: value for key, value in found.items() if update.under(key, prefixes)}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    parser.add_argument("--write", action="store_true", help=f"write {JSON_PATH.name}")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--add", action="store_true",
+                      help=f"write the new keys into {JSON_PATH.name}; fail when an old key "
+                           "differs or is gone")
+    mode.add_argument("--update", nargs="+", metavar="PREFIX",
+                      help=f"write again the keys below these prefixes into {JSON_PATH.name}; "
+                           "fail when a key outside them differs, is new or is gone")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="with --add or --update: give the counts, write nothing")
+    parser.add_argument("--craft", nargs="+", metavar="NAME", help="only these crafts")
+    parser.add_argument("--no-flight", action="store_true",
+                        help="do not record the slow keys (FLIGHT_PREFIXES); the keys of the "
+                             "file below them are not compared and do not change")
+    parser.add_argument("--out", type=Path, help="write the record of this run here (JSON)")
     parser.add_argument("--npz", type=Path, help="also write one .npz of each craft here")
+    parser.add_argument("--keys", nargs="+", metavar="PREFIX",
+                        help="with --out or --npz: keep only the keys below these prefixes")
     args = parser.parse_args(argv)
+    if args.dry_run and not (args.add or args.update):
+        parser.error("--dry-run needs --add or --update")
+    names = list(crafts()) if args.craft is None else args.craft
+    unknown = [name for name in names if name not in crafts()]
+    if unknown:
+        parser.error(f"no craft {', '.join(unknown)}; the crafts are {', '.join(crafts())}")
     if args.npz is not None:
         args.npz.mkdir(parents=True, exist_ok=True)
     record: dict[str, dict[str, object]] = {}
-    for name in crafts():
+    begin = time.perf_counter()
+    for name in names:
         start = time.perf_counter()
-        found = arrays(name)
+        found = record_of(name, flight=not args.no_flight)
         print(f"{name}: {len(found)} keys, {time.perf_counter() - start:.1f} s", flush=True)
         record[name] = {key: stored(value) for key, value in found.items()}
         if args.npz is not None:
             kept: dict[str, Any] = {
-                key: np.asarray(value) for key, value in found.items() if value is not None
+                key: np.asarray(value)
+                for key, value in _kept(found, args.keys).items() if value is not None
             }
             np.savez(args.npz / f"{name}.npz", **kept)
-    if args.write:
-        JSON_PATH.write_text(json.dumps(record, indent=1) + "\n")
-        print(JSON_PATH)
+    print(f"all: {time.perf_counter() - begin:.1f} s", flush=True)
+    if args.out is not None:
+        out = {name: _kept(values, args.keys) for name, values in record.items()}  # pyright: ignore[reportArgumentType]
+        args.out.write_text(json.dumps(out, indent=1) + "\n")
+        print(args.out)
+    if args.add or args.update:
+        skipped = FLIGHT_PREFIXES if args.no_flight else ()
+        return update.apply(JSON_PATH, record, prefixes=args.update, dry_run=args.dry_run,
+                            skipped=skipped)
     return 0
 
 

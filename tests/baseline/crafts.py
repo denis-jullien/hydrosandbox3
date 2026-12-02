@@ -6,6 +6,13 @@ gives the import report of a saved craft or of `defined_minipoc` (the mesh gives
 `source_position`), and
 `tables(name)` gives the section tables of a craft that has them, else None.
 
+The inputs of the simulator keys (stage 2, Task 1), each by the neutral names of
+`tests/baseline/adapter.py` (the old servo or shaft name): `TRIMS` (the trim problems),
+`STATICS` (the joint angles of the static loads), `ACTUATED` (one step of the actuators) and
+`PROPELLED` (the propellers at a set speed).
+
+This module reaches the plan and the saved project through `adapter`.
+
 `defined_kitefoil` is the kitefoil of `vessels/kitefoil/define.py`: it opens the STEP file and
 cuts each part through the CAD binding (about 70 s). Its test has the mark `cad_slow`
 (`CAD_CRAFTS`), so the default tier does not run it.
@@ -23,13 +30,15 @@ import functools
 import math
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.validation.wings import elliptic, rectangular
-from tests.built_crafts import saved_minipoc, twin_elevators, two_masses
+from tests.baseline import adapter
+from tests.baseline.adapter import TrimCase
+from tests.built_crafts import twin_elevators, two_masses
 from tests.helpers import BODY_PART, USER_PLAN, tee, tip_plates, user_boat
 from tests.table_fixture import make_table
 from vessels.kitefoil import define as kitefoil_define
@@ -38,22 +47,16 @@ from vessels.minipoc import define as minipoc_define
 ROOT = Path(__file__).resolve().parents[2]
 TEST_TABLES = ROOT / "tests" / "data" / "tables"
 
-type Craft = tuple[hs.Vessel[Any], hs.MeshPlan]
+type Craft = adapter.Made
 
 CAD_CRAFTS = ("defined_kitefoil",)
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
 
 
-def _for_vessel(vessel: hs.Vessel[Any]) -> hs.MeshPlan:
+def _for_vessel(vessel: adapter.Craft) -> adapter.Plan:
     """The plan of `MeshPlan.for_vessel` with dt 5 ms, 6 m/s and the range 4 to 10 m/s."""
-    return hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-
-
-@functools.cache
-def _project(folder: str) -> hs.Project:
-    """The saved project `vessels/<folder>/project`, loaded one time in a process."""
-    return hs.Project.load(ROOT / "vessels" / folder / "project")
+    return adapter.plan_for(vessel, dt_s=0.005, reference_speed_ms=6.0,
+                            speed_range_ms=(4.0, 10.0))
 
 
 def reference_boat() -> Craft:
@@ -66,14 +69,14 @@ def small_reference_boat() -> Craft:
     not the plan, so these lines are a copy of its plan lines."""
     vessel = hs.reference_boat()
     plan = _for_vessel(vessel)
-    plan = plan.with_(vessel.parts.front_foil, least_strips=4)
-    plan = plan.with_(vessel.parts.elevator, least_strips=4)
+    plan = adapter.plan_with(plan, vessel, "front_foil", least_strips=4)
+    plan = adapter.plan_with(plan, vessel, "elevator", least_strips=4)
     return vessel, plan
 
 
 def user() -> Craft:
     vessel = user_boat()
-    return vessel, hs.MeshPlan.for_vessel(vessel, **USER_PLAN)
+    return vessel, adapter.plan_for(vessel, **USER_PLAN)
 
 
 def tee_craft() -> Craft:
@@ -89,8 +92,12 @@ def tip_plates_craft() -> Craft:
 
 
 def saved_kitefoil() -> Craft:
-    project = _project("kitefoil")
-    return project.vessel, project.plan
+    return adapter.saved_craft("kitefoil")
+
+
+def saved_minipoc() -> Craft:
+    """The saved MiniPOC project (`vessels/minipoc/project`) and its mesh plan."""
+    return adapter.saved_craft("minipoc")
 
 
 def defined_minipoc() -> Craft:
@@ -107,8 +114,7 @@ def _kitefoil_project() -> hs.Project:
 
 
 def defined_kitefoil() -> Craft:
-    project = _kitefoil_project()
-    return project.vessel, project.plan
+    return adapter.project_craft(_kitefoil_project())
 
 
 def rectangular_wing() -> Craft:
@@ -195,7 +201,7 @@ def crafts() -> dict[str, Callable[[], Craft]]:
     }
 
 
-def import_report(name: str, vessel: hs.Vessel[Any]) -> hs.ImportReport | None:
+def import_report(name: str, vessel: adapter.Craft) -> hs.ImportReport | None:
     """The import report of the craft `name`, which the mesh gets; else None. A saved craft
     gives the report of its project, as the tests give it to the mesh. `defined_minipoc` makes
     its report from `vessel` (`vessels.minipoc.define.import_report`: the deviation of each
@@ -206,11 +212,11 @@ def import_report(name: str, vessel: hs.Vessel[Any]) -> hs.ImportReport | None:
         return minipoc_define.import_report(vessel)
     if name == "defined_kitefoil":
         project = _kitefoil_project()
-        if vessel is not project.vessel:
+        if vessel is not adapter.project_craft(project)[0]:
             raise ValueError("crafts: the report of defined_kitefoil is for the vessel of its project")
-        return project.import_report
+        return adapter.project_report(project)
     folder = {"saved_minipoc": "minipoc", "saved_kitefoil": "kitefoil"}.get(name)
-    return None if folder is None else _project(folder).import_report
+    return None if folder is None else adapter.saved_report(folder)
 
 
 def _formula_table(airfoil: hs.Airfoil) -> hs.SectionTable:
@@ -225,10 +231,62 @@ def tables(name: str) -> tuple[hs.SectionTable, ...] | None:
     reference boat and the user boat, and formula tables for `hard_part` (two airfoils on one
     foil: the strips between sections 2 and 3 mix two tables)."""
     if name in ("saved_minipoc", "saved_kitefoil"):
-        folder = "minipoc" if name == "saved_minipoc" else "kitefoil"
-        return hs.read_section_tables(ROOT / "vessels" / folder / "project" / "tables")
+        return adapter.saved_tables("minipoc" if name == "saved_minipoc" else "kitefoil")
     if name in ("reference_boat", "user_boat"):
         return hs.read_section_tables(TEST_TABLES / ("boat" if name == "reference_boat" else "user"))
     if name == "hard_part":
         return (_formula_table(NACA4412), _formula_table(NACA0012))
     return None
+
+
+TRIMS: dict[str, TrimCase] = {
+    "reference_boat": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
+                               ("rake", 0.02)),
+    "user_boat": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02)),
+}
+"""The trim problem of each craft with flight keys, by neutral names: `reference_boat` has the
+problem of `tests/trim_craft.boat_craft` (6 m/s; the flaps and the yaw pinned at 0; the pitch
+and the rake solved). No test trims `user_boat`: its problem is the same form (6 m/s; the flaps
+pinned at 0; the pitch and the servo `pitch` solved). The command step of the time march adds
+0.02 rad to the rake or to the servo `pitch`. No case has the Jacobian and the linear model
+(`TrimCase.linear`: their cost). `saved_minipoc` has no trim: one reference-engine trim took more
+than 200 s (stopped at 200 s, 2026-12-02); its captive keys stay its cover. Measured trims:
+`reference_boat` 150 s, `user_boat` 156 s, peak memory below 90 MB."""
+
+STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
+    "saved_minipoc": {
+        "rest": ({}, 0.0, 0.0),
+        "moved": ({"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03, "yaw_stbd": -0.02,
+                   "flap_port": 0.1}, 0.02, 0.05),
+    },
+    "two_masses": {
+        "rest": ({}, 0.0, 0.0),
+        "moved": ({"yaw_stbd": 0.1, "yaw_port": -0.05, "rake_stbd": 0.2, "rake_port": -0.15},
+                  0.02, 0.05),
+    },
+    "user_boat": {
+        "rest": ({}, 0.0, 0.0),
+        "moved": ({"pitch": 0.1, "flap_port": 0.05}, 0.02, 0.05),
+    },
+}
+"""For each craft, the cases of the static loads: the joint angles by neutral name (0 for
+another), the roll and the pitch in rad."""
+
+ACTUATED: dict[str, tuple[dict[str, float], dict[str, float], dict[str, float]]] = {
+    "saved_minipoc": (
+        {"flap_port": 0.5, "flap_stbd": -0.05, "rake_port": -0.2, "rake_stbd": 0.1,
+         "yaw_port": 0.2, "yaw_stbd": -0.1, "shaft_port": 150.0, "shaft_stbd": 40.0},
+        {"flap_port": 0.1, "rake_port": 0.05, "yaw_stbd": -0.1},
+        {"shaft_port": 30.0, "shaft_stbd": 30.0},
+    ),
+}
+"""For each craft, one step of the actuators: the commands, the angles before the step and the
+speeds before the step, by neutral name. The commands of `flap_port`, `rake_port` and
+`shaft_port` are outside their limits."""
+
+PROPELLED: dict[str, tuple[dict[str, float], dict[str, float]]] = {
+    "saved_minipoc": ({"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
+                       "yaw_stbd": -0.02}, {"shaft_port": 30.0, "shaft_stbd": 25.0}),
+}
+"""For each craft with an open-water record, the joint angles and the shaft speeds (rev/s) by
+neutral name of the propeller loads, at the body velocity `record.NU`."""

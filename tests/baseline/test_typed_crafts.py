@@ -1,21 +1,47 @@
 """Each typed craft gives the values of the baseline, digest for digest (stage 1 of the craft in
-Python). The baseline is `typed_crafts.json`, written by `python -m tests.baseline.record
---write` on commit e12ed36. A key that differs is a fault of the change, not of the baseline:
-do not write the file again. The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the
-mark `cad_slow` (`pixi run test-cad`). The keys of `defined_kitefoil` were added later, by the
-same recorder on the code of stage 0 (commit 89da688, before any reader asked the shape)."""
+Python; the simulator keys: stage 2, Task 1). The baseline is `typed_crafts.json`. A key that
+differs is a fault of the change, not of the baseline.
+
+The file changes only through the update tool (`tests/baseline/update.py`): `pixi run python -m
+tests.baseline.record --add` writes new keys only, and `--update PREFIX ...` writes again only
+the keys below the prefixes that the plan of the task names; the tool fails when another key
+differs, is new or is gone. Do not write the file in another way.
+
+The keys of stage 1 were written by the recorder on commit e12ed36 (the code of stage 0); the
+keys of `defined_kitefoil` were added later by the same recorder on the code of stage 0 (commit
+89da688). The `sim/...` keys were added by the code of commit 9c4d034, before stage 2 changed an
+object.
+
+The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the mark `cad_slow`. The test of
+the flight keys (`record.FLIGHT_PREFIXES`: a trim, a Jacobian and a time march on the reference
+engine) has the mark `reference_slow`. The default tier leaves the two out; `pixi run test-cad`
+runs them."""
 
 import json
 
 import pytest
 
-from tests.baseline.crafts import CAD_CRAFTS, crafts
-from tests.baseline.record import JSON_PATH, arrays, stored
+from tests.baseline.crafts import CAD_CRAFTS, TRIMS, crafts
+from tests.baseline.record import FLIGHT_PREFIXES, JSON_PATH, arrays, flight_arrays, stored
+from tests.baseline.update import under
 
 BASELINE: dict[str, dict[str, object]] = json.loads(JSON_PATH.read_text())
 
 SHOWN = 10
 """The most keys that a failure text gives."""
+
+
+def _compare(name: str, found: dict[str, object], want: dict[str, object]) -> None:
+    more = sorted(set(found) - set(want))
+    less = sorted(set(want) - set(found))
+    # The type is part of the value: in Python `True == 1`, so an int in the place of a bool
+    # fails too.
+    changed = sorted(key for key in set(found) & set(want)
+                     if (type(found[key]), found[key]) != (type(want[key]), want[key]))
+    faults = ([f"key more: {key}" for key in more] + [f"key less: {key}" for key in less]
+              + [f"value changed: {key}" for key in changed])
+    assert not faults, (f"{name}: {len(more)} keys more, {len(less)} keys less, "
+                        f"{len(changed)} values changed:\n  " + "\n  ".join(faults[:SHOWN]))
 
 
 def test_the_baseline_has_each_craft():
@@ -30,14 +56,20 @@ def test_the_craft_gives_the_values_of_the_baseline(name):
     if name in CAD_CRAFTS:
         pytest.importorskip("OCP")
     found = {key: stored(value) for key, value in arrays(name).items()}
-    want = BASELINE[name]
-    more = sorted(set(found) - set(want))
-    less = sorted(set(want) - set(found))
-    # The type is part of the value: in Python `True == 1`, so an int in the place of a bool
-    # fails too.
-    changed = sorted(key for key in set(found) & set(want)
-                     if (type(found[key]), found[key]) != (type(want[key]), want[key]))
-    faults = ([f"key more: {key}" for key in more] + [f"key less: {key}" for key in less]
-              + [f"value changed: {key}" for key in changed])
-    assert not faults, (f"{name}: {len(more)} keys more, {len(less)} keys less, "
-                        f"{len(changed)} values changed:\n  " + "\n  ".join(faults[:SHOWN]))
+    want = {key: value for key, value in BASELINE[name].items()
+            if not under(key, FLIGHT_PREFIXES)}
+    _compare(name, found, want)
+
+
+@pytest.mark.reference_slow
+@pytest.mark.parametrize("name", list(TRIMS))
+def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
+    found = {key: stored(value) for key, value in flight_arrays(name).items()}
+    want = {key: value for key, value in BASELINE[name].items() if under(key, FLIGHT_PREFIXES)}
+    _compare(name, found, want)
+
+
+def test_only_a_craft_with_a_trim_has_flight_keys():
+    with_flight = sorted(name for name, values in BASELINE.items()
+                         if any(under(key, FLIGHT_PREFIXES) for key in values))
+    assert with_flight == sorted(TRIMS)
