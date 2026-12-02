@@ -43,11 +43,9 @@ that it got, with no copy. What a person must know:
     other axes;
   - the parts of a loaded project (`hs.Project.load(...).craft.parts`), put into a craft in
     other axes.
-  A craft made from these objects takes `axes=hs.Axes.BODY`. The craft refuses an object that a
-  turn made (the first route; `hydrosandbox.definition.axes`), but a copy (the other routes) is a
-  new object and is not refused. For a map that is its own inverse (`hs.Axes("+x", "-y", "-z")`)
-  a second turn gives the numbers of the file as body numbers: no error, and the boat is upside
-  down.
+  A craft made from these objects takes `axes=hs.Axes.BODY`. Nothing detects a second turn. For
+  a map that is its own inverse (`hs.Axes("+x", "-y", "-z")`) a second turn gives the numbers of
+  the file as body numbers: no error, and the boat is upside down.
 - A wrench of a result is in body axes; `wrench.in_axes(craft.axes)` gives it in the axes of the
   file (`result.wrench(part, about=...).in_axes(craft.axes)`).
 - `hydrosandbox.definition.reflection` mirrors in the plane `y = 0` of the numbers that it gets:
@@ -219,7 +217,7 @@ class Craft:
         check_type(owner, "body", body, Body, site)
         given_axes = _file_axes(owner, axes, site)
         if given_axes != Axes.BODY:
-            items, body, acts_given = turned(given_axes, items, body, actuators, owner, site)
+            items, body, acts_given = turned(given_axes, items, body, actuators)
             actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
         _ends_on_parts(owner, items, site)
         frames, things = walk(owner, items, site)

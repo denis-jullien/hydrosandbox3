@@ -18,12 +18,10 @@ the inverse map gives other numbers there.
 """
 
 import dataclasses
-import gc
 import inspect
 import json
 import math
 import pickle
-import weakref
 from collections.abc import Callable
 from typing import Any
 
@@ -768,41 +766,16 @@ def test_a_step_and_a_trim_take_the_object_of_the_file(axes, v, m):
 # A second turn (ruling (c))
 
 
-def test_a_second_turn_of_the_objects_of_a_craft_is_refused():
+def test_a_craft_in_body_axes_from_the_turned_parts_is_the_same_boat():
+    # The parts and the body of a craft in other axes are in body axes: a craft made from them
+    # with the body axes holds the same objects (no copy, no turn) and is the same boat.
     twin, _ = jointed("jointed")
     craft, _ = written(twin, Z_UP, zup, zup_matrix)
-    with pytest.raises(InvalidDefinition, match=r"craft 'again': the foil 'front' is in body "
-                                                r"axes already: .* axes=hs.Axes.BODY") as caught:
-        hs.Craft("again", list(craft.parts), body=craft.body, axes=Z_UP,
-                 actuators=list(craft.actuators))
-    assert "test_craft_axes.py" in str(caught.value)
-    # A new part of the file on a joint of the craft: the joint is refused.
-    mass = hs.PointMass("ballast", 2.0, (0.0, 0.0, 0.0), on=craft.thing("rake", hs.Joint))
-    with pytest.raises(InvalidDefinition, match="the joint 'rake' is in body axes already"):
-        hs.Craft("again", [mass], body=twin.body, axes=Z_UP)
-    # The body of the craft.
-    with pytest.raises(InvalidDefinition, match="the body is in body axes already"):
-        hs.Craft("again", [hs.PointMass("ballast", 2.0, (0.0, 0.0, 0.0))], body=craft.body,
-                 axes=Y_UP)
-    # With the body axes the turned objects are good: the same boat, the same objects.
-    body = hs.Craft("again", list(craft.parts), body=craft.body, actuators=list(craft.actuators))
-    assert all(a is b for a, b in zip(body.parts, craft.parts, strict=True))
-    assert body.body is craft.body and body.mechanism == craft.mechanism
-    assert body.ids._replace(whole="") == craft.ids._replace(whole="")
-    assert body.ids._replace(whole="") == twin.ids._replace(whole="")
-    # A copy is a new object: it is not refused (the detection is partial; the docstring).
-    copied = pickle.loads(pickle.dumps(craft.part("battery")))
-    assert copied == craft.part("battery")
-    hs.Craft("copy", [copied], body=twin.body, axes=Z_UP)
-
-
-def test_the_record_of_the_turn_keeps_no_object_alive():
-    craft, _ = written(jointed("jointed")[0], Y_UP, y_up, y_up_matrix)
-    refs = [weakref.ref(part) for part in craft.parts] + [weakref.ref(craft.body)]
-    refs += [weakref.ref(frame) for frame in craft.mechanism]
-    del craft
-    gc.collect()
-    assert [ref() for ref in refs] == [None] * len(refs)
+    again = hs.Craft("again", list(craft.parts), body=craft.body, actuators=list(craft.actuators))
+    assert all(a is b for a, b in zip(again.parts, craft.parts, strict=True))
+    assert again.body is craft.body and again.mechanism == craft.mechanism
+    assert again.ids._replace(whole="") == craft.ids._replace(whole="")
+    assert again.ids._replace(whole="") == twin.ids._replace(whole="")
 
 
 def test_a_force_down_in_the_body_is_minus_z_in_a_file_with_z_up():

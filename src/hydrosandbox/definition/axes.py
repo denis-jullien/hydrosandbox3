@@ -38,21 +38,18 @@ things of each actuator are turned too: the turned parts stand on turned parts, 
 actuator drives the turned things. An object is turned one time (by its identity), so two parts
 on one joint stay on one joint.
 
-A second turn. The turn keeps a weak record of the parts, the joints, the mounts and the bodies
-that it made (by identity; it keeps no object alive, and it is not in an object, so it is not in
-an equality, a hash, a document or a pickle). The turn of a craft refuses an object of this
-record: the object is in body axes already. A copy (`dataclasses.replace`, a document, a pickle)
-is a new object, so this detection is partial (`hs.Craft` docstring).
+A second turn. The turn does not know if an object is in body axes already (an object of
+`craft.part`, `craft.parts`, `craft.thing` or `craft.body`): it turns it again, with no error
+(`hs.Craft` docstring). A record of the turned objects would be state of the module, and the
+package keeps none.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import weakref
 from collections.abc import Sequence
 from typing import cast
 
-from hydrosandbox._checks import refused
 from hydrosandbox.axes import Axes, turn_of
 from hydrosandbox.definition.parts import (
     Body,
@@ -76,46 +73,29 @@ from hydrosandbox.definition.parts import (
 
 type Turn = tuple[tuple[int, bool], ...]
 
-_MADE: weakref.WeakValueDictionary[int, object] = weakref.WeakValueDictionary()
-"""The parts, the joints, the mounts and the bodies that the turn of a craft made, by their
-`id()`. An entry goes when its object goes, so an `id()` here is the id of a live object of the
-record. `_made(item)` compares by identity."""
-
-
-def _made(item: object) -> bool:
-    """True when `item` is an object that the turn of a craft made (module docstring)."""
-    return _MADE.get(id(item)) is item
-
 
 def turned(
-    axes: Axes, parts: tuple[Part, ...], body: Body, actuators: object, owner: str, site: str
+    axes: Axes, parts: tuple[Part, ...], body: Body, actuators: object
 ) -> tuple[tuple[Part, ...], Body, object]:
     """The parts, the body and the actuators of a craft file in the axes `axes`, turned to body
     axes (module docstring). The axes are a rotation (the caller checks them) and not the body
     axes. `actuators` is the value that the craft got: a list or a tuple gives a tuple with each
     `hs.FirstOrder` made again on the turned things; another value comes back as it is (the craft
-    refuses it).
-
-    A part, a joint, a mount or a body that a turn made before is refused (`InvalidDefinition`,
-    with `owner` and `site`): it is in body axes already."""
-    turn = _Turn(turn_of(tuple(axes)), (owner, site))
+    refuses it)."""
+    turn = _Turn(turn_of(tuple(axes)))
     items = tuple(turn.part(part) for part in parts)
     acts: object = actuators
     if isinstance(actuators, list | tuple):
         acts = tuple(turn.actuator(item) for item in cast(Sequence[object], actuators))
-    made_body = turn.body(body)
-    for made in (*turn.made(), made_body):
-        _MADE[id(made)] = made
-    return items, made_body, acts
+    return items, turn.body(body), acts
 
 
 def turned_item[K: Part | Thing](axes: Axes, item: K) -> K:
     """`item` (a part or a thing) written in the axes `axes`, turned to body axes as the craft
-    turns it (inside the package: `Craft.own`). A flap has no place: it comes back as it is. The
-    turn records nothing and refuses nothing."""
+    turns it (inside the package: `Craft.own`). A flap has no place: it comes back as it is."""
     if isinstance(item, Flap):
         return item
-    turn = _Turn(turn_of(tuple(axes)), None)
+    turn = _Turn(turn_of(tuple(axes)))
     if isinstance(item, Joint):
         return cast(K, turn.frame(item))
     return cast(K, turn.part(cast(Part, item)))
@@ -151,36 +131,11 @@ def turn_matrix(turn: Turn, matrix: Mat3) -> Mat3:
 
 
 class _Turn:
-    """The turn of the objects of one craft, each object one time (by its identity).
+    """The turn of the objects of one craft, each object one time (by its identity)."""
 
-    `check` is the owner and the site of the craft: with it, an object that a turn made before is
-    refused. None (the turn of `turned_item`) refuses nothing."""
-
-    def __init__(self, turn: Turn, check: tuple[str, str] | None) -> None:
+    def __init__(self, turn: Turn) -> None:
         self._turn = turn
-        self._check = check
         self._done: dict[int, object] = {}
-
-    def made(self) -> tuple[object, ...]:
-        """The objects that this turn made: the parts, the joints and the mounts."""
-        return tuple(self._done.values())
-
-    def _refuse_made(self, item: Part | Joint | Mount | Body) -> None:
-        """Refuse `item` when a turn made it: it is in body axes already."""
-        if self._check is None or not _made(item):
-            return
-        owner, site = self._check
-        kind = type(item).__name__.lower()
-        name = "" if isinstance(item, Body) else f" {item.name!r}"
-        raise refused(
-            owner,
-            f"the {kind}{name} is in body axes already: it came from craft.part, craft.parts, "
-            f"craft.thing or craft.body of a craft in other axes, and a second turn moves it "
-            f"again; give the objects as the file writes them, or give axes=hs.Axes.BODY",
-            site,
-            field="axes",
-            item=kind if isinstance(item, Body) else item.name,
-        )
 
     def _vector(self, vector: Vec3) -> Vec3:
         return turn_vector(self._turn, vector)
@@ -197,7 +152,6 @@ class _Turn:
         done = self._done.get(id(item))
         if done is not None:
             return cast(Joint | Mount, done)
-        self._refuse_made(item)
         parent = self.frame(item.parent)
         made: Joint | Mount
         if isinstance(item, Joint):
@@ -222,7 +176,6 @@ class _Turn:
         done = self._done.get(id(part))
         if done is not None:
             return cast(Part, done)
-        self._refuse_made(part)
         on = self.frame(part.on)
         made: Part
         if isinstance(part, Foil | Strut):
@@ -276,7 +229,6 @@ class _Turn:
 
     def body(self, body: Body) -> Body:
         """The turned body: its centre of gravity and its inertia (`R I R^T`)."""
-        self._refuse_made(body)
         return Body(body.mass_kg, self._vector(body.cg_m),
                     inertia_cg_kgm2=turn_matrix(self._turn, body.inertia_cg_kgm2),
                     declared_at=body.declared_at)

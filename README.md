@@ -183,9 +183,9 @@ order of the body axes. A zero of the file is +0.0 in body axes.
   body axes. These routes give objects in body axes: a craft made from `craft.parts` with
   `axes=craft.axes`; `dataclasses.replace(craft.part(name), ...)` put into a new craft in other
   axes; `hydrosandbox.definition.reflection` applied to `craft.part(name)`; the parts of a loaded
-  project. A craft made from them takes `axes=hs.Axes.BODY`. The craft refuses an object that a
-  turn made, but not a copy of it. For a map that is its own inverse (z up:
-  `hs.Axes("+x", "-y", "-z")`) a second turn gives no error and puts the boat upside down.
+  project. A craft made from them takes `axes=hs.Axes.BODY`. Nothing detects a second turn. For a
+  map that is its own inverse (z up: `hs.Axes("+x", "-y", "-z")`) a second turn gives no error
+  and puts the boat upside down.
 - The document and the saved project hold the turned parts and the axes of the file; a load gives
   the same craft. One boat written in two axes has one id for each layer (a mesh of one is good
   for the other) and two whole ids.
