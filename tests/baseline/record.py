@@ -18,31 +18,40 @@ simulator keys and the update tool: stage 2, Task 1).
 - `describe/...`: each value of the document of `hs.describe(vessel, plan, report)`, with no
   `declared_at`;
 - `points/...`: `hs.export.points`;
-- `layout/...`: each array of the solver layout, and its part names;
+- `layout/...`: each array of the solver layout, and its part names; `layout/joint_signals/<i>`
+  and `layout/flap_signals/<i>`: the key text (`angle/<name>`) of each signal, in its order;
 - `appendages/...`: each number, text and array of `appendages`;
 - `tables/...`: `strip_table`, `strip_mix` and the notes of `strip_tables`, for a craft with
   tables;
 - `captive/plain/...` and `captive/tables/...`: each array of one captive solve of the reference
-  engine, and the wrench of each part;
+  engine, and the wrench of each part; `captive/moved/...`: the same at the angles of
+  `crafts.MOVED`, for each craft with a joint or a flap;
+- `sim/order/commands/<i>` (`command/<name>`), `sim/limits/<name>/{0,1}` and
+  `sim/time_constant/<name>`: the order of the commands (ruling T9), the limits (rad or rev/s)
+  and the time constant (s) of each moved thing;
 - `sim/statics/<case>/...`: the masses, the volumes, the weight and the buoyancy wrenches and
   the rigid mass matrix at set joint angles (`crafts.STATICS`);
 - `sim/actuators/...`: one step of the actuators with a command outside the limits
   (`crafts.ACTUATED`);
-- `sim/propulsion/...`: the loads of the propellers at a set speed (`crafts.PROPELLED`).
+- `sim/propulsion/...`: the loads of the propellers at a set speed (`crafts.PROPELLED`);
+- `sim/appendage_loads/<case>/...`: the junction and pod wrenches at `NU`
+  (`crafts.APPENDAGE_CASES`).
 
 `flight_arrays(name)` gives the keys of a craft of `crafts.TRIMS`, all on the reference engine
-(`adapter.ENGINE`): `sim/trim/...` (the trim, its count of steps and corrections and the rows
-left), `sim/advance/...` (the state at the trim, then 5 steps of the time march with a
-command step: the state and each output after each step, and the joint load of each jointed
-thing after steps 1 and 5). These keys are slow (a trim of 2.5 minutes on the reference
-engine): `FLIGHT_PREFIXES`.
+(`adapter.ENGINE`): `sim/trim/...` (the trim, its count of steps and corrections, the rows
+left, the order of its values, the buoyancy of each part and the count of health lines),
+`sim/advance/...` (the state at the trim, then 5 steps of the time march with a command step:
+the state, each output and the count of health lines after each step, and the joint load of
+each jointed thing after steps 1 and 5). These keys are slow (a trim of 2.5 minutes on the
+reference engine): `FLIGHT_PREFIXES`.
 
 `warp_arrays(name)` gives the keys of a craft of `crafts.WARP_TRIMS` on the Warp engine
-(`adapter.WARP`, the GPU, fp32 flow): `sim/warp/trim/...` (the keys of `sim/trim/...`) and, for
-a craft of `crafts.WARP_LINEAR`, `sim/warp/jacobian/...` and `sim/warp/linear/...` (the
-matrices by position, in the order of the servos and shafts of today). On the reference engine
-these take 3 to 40 minutes. The digests hold on the GPU, the driver and the Warp version of the
-record (`adapter.WARP`): `WARP_PREFIXES`.
+(`adapter.WARP`, the GPU, fp32 flow): `sim/warp/trim/...` (the keys of `sim/trim/...`), for
+a craft of `crafts.WARP_LINEAR` `sim/warp/jacobian/...` and `sim/warp/linear/...` (the
+matrices by position, in the order of the servos and shafts of today), and for a craft of
+`crafts.WARP_MARCHES` `sim/warp/advance/...` (the keys of `sim/advance/...`). On the reference
+engine these take 3 to 40 minutes. The digests hold on the GPU, the driver and the Warp version
+of the record (`adapter.WARP`): `WARP_PREFIXES`.
 
 The keys of a moved thing (a servo or a shaft of today) hold its neutral name, the name of the
 servo or the shaft (`adapter.neutral_names`): `sim/trim/angle/rake`,
@@ -66,8 +75,8 @@ The file `typed_crafts.json` changes only through `tests/baseline/update.py`, by
 - `--dry-run`: give the counts (changed, new, gone) by prefix and write nothing.
 
 `--craft NAME ...` records only these crafts (the other crafts of the file are not read and do
-not change). `--no-flight` does not record the keys of `SLOW_PREFIXES`; the keys of the file
-below them are then not compared and do not change. `--out PATH` writes the record of the run
+not change). `--no-flight` does not record the keys of `SLOW_PREFIXES` (the reference flights
+and the Warp keys); the keys of the file below them are then not compared and do not change. `--out PATH` writes the record of the run
 to PATH (to compare two runs); `--npz DIR` also writes one `.npz` of the values of each craft (a
 None is not in the file);
 `--keys PREFIX ...` keeps only the keys below these prefixes for `--out` and `--npz`.
@@ -81,7 +90,7 @@ import hashlib
 import json
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -97,10 +106,13 @@ from tests.baseline import adapter, update
 from tests.baseline.adapter import LAYOUT_OBJECTS, OBJECT_FIELDS, SITE_FIELDS
 from tests.baseline.crafts import (
     ACTUATED,
+    APPENDAGE_CASES,
+    MOVED,
     PROPELLED,
     STATICS,
     TRIMS,
     WARP_LINEAR,
+    WARP_MARCHES,
     WARP_TRIMS,
     crafts,
     import_report,
@@ -125,7 +137,8 @@ WARP_PREFIXES = ("sim/warp",)
 """The key prefix of `warp_arrays`: a trim and a linear model on the Warp engine."""
 
 SLOW_PREFIXES = FLIGHT_PREFIXES + WARP_PREFIXES
-"""The keys that `arrays` does not make (the tests of the slow mark)."""
+"""The keys that `arrays` does not make (their own tests: the reference flights with the mark
+`reference_slow`, the Warp keys with the mark `gpu`)."""
 
 STEPS = 5
 """The steps of the time march from the trim."""
@@ -271,8 +284,9 @@ def _mesh(found: dict[str, Value], made: hs.Mesh) -> None:
         found[f"{key}/message"] = result.message
 
 
-def _captive(found: dict[str, Value], key: str, lay: Any, strips: Any = None) -> None:
-    solved = adapter.captive(lay, np.array(NU), strips)
+def _captive(found: dict[str, Value], key: str, lay: Any, strips: Any = None,
+             angles: Any = None) -> None:
+    solved = adapter.captive(lay, np.array(NU), strips, angles)
     _walk(found, key, solved)
     for index, name in enumerate(lay.part_names):
         found[f"{key}/wrench/{name}"] = solved.loads.part_wrench[index]
@@ -321,6 +335,48 @@ def _propulsion(found: dict[str, Value], name: str, craft: adapter.Craft) -> Non
     found["sim/propulsion/lines"] = lines
 
 
+def _moved_things(found: dict[str, Value], craft: adapter.Craft) -> None:
+    """The order of the commands, and the limits and the time constant of each moved thing."""
+    for index, thing in enumerate(adapter.moved(craft)):
+        found[f"sim/order/commands/{index}"] = f"command/{thing}"
+        _walk(found, f"sim/limits/{thing}", adapter.limits_of(craft, thing))
+        found[f"sim/time_constant/{thing}"] = adapter.time_constant_of(craft, thing)
+
+
+def _layout_signals(found: dict[str, Value], craft: adapter.Craft, lay: Any) -> None:
+    """The key text of each joint signal and of each flap signal of the layout, in its order."""
+    for field, texts in adapter.layout_signals(craft, lay).items():
+        for index, text in enumerate(texts):
+            found[f"layout/{field}/{index}"] = text
+
+
+def _captive_moved(found: dict[str, Value], name: str, craft: adapter.Craft, lay: Any) -> None:
+    """The captive solve at the angles of `crafts.MOVED[name]`, for a craft with a joint or a
+    flap. Each turned thing must have an angle that is not 0 there."""
+    things = adapter.turned(craft)
+    if not things:
+        return
+    angles = MOVED.get(name, {})
+    zero = [thing for thing in things if angles.get(thing, 0.0) == 0.0]
+    if zero:
+        raise ValueError(f"recorder: crafts.MOVED[{name!r}] has no angle for {', '.join(zero)}")
+    _captive(found, "captive/moved", lay, angles=adapter.angles_by_name(craft, angles))
+
+
+def _appendage_loads(found: dict[str, Value], name: str, craft: adapter.Craft, made: hs.Mesh,
+                     lay: Any, section_tables: adapter.Tables | None) -> None:
+    """The junction and pod wrenches of `crafts.APPENDAGE_CASES[name]` at the body velocity
+    `NU`, with the viscous record of the section tables of the craft."""
+    cases = APPENDAGE_CASES.get(name, ())
+    if cases and section_tables is None:
+        raise ValueError(f"recorder: {name} has appendage cases and no section tables")
+    for case in cases:
+        angles = {} if case == "rest" else MOVED[name]
+        assert section_tables is not None
+        _walk(found, f"sim/appendage_loads/{case}",
+              adapter.appendage_loads_of(craft, made, lay, NU, angles, section_tables))
+
+
 def arrays(name: str) -> dict[str, Value]:
     """The values of the craft `name` of `crafts()`, by key, with no key of `flight_arrays`
     (module docstring)."""
@@ -359,6 +415,10 @@ def arrays(name: str) -> dict[str, Value]:
     _statics(found, name, craft, made)
     _actuators(found, name, craft)
     _propulsion(found, name, craft)
+    _moved_things(found, craft)
+    _layout_signals(found, craft, lay)
+    _captive_moved(found, name, craft, lay)
+    _appendage_loads(found, name, craft, made, lay, section_tables)
     return found
 
 
@@ -399,6 +459,11 @@ def _trim(found: dict[str, Value], key: str, names: Mapping[Any, str], craft: ad
     found[f"{key}/buoyancy_at_m"] = solved.buoyancy_at_m
     found[f"{key}/conditioning"] = solved.conditioning
     found[f"{key}/weakest"] = _key(names, solved.weakest)
+    for index, handle in enumerate(solved.values):
+        found[f"{key}/order/{index}"] = _key(names, handle)
+    for part, value in adapter.buoyancy_of(solved, craft).items():
+        found[f"{key}/buoyancy_of/{part}"] = value
+    found[f"{key}/lines"] = len(solved.health)
 
 
 def _state(found: dict[str, Value], key: str, names: Mapping[Any, str], craft: adapter.Craft,
@@ -436,19 +501,65 @@ def _linear(found: dict[str, Value], key: str, names: Mapping[Any, str], sim: hs
         found[f"{key}/linear/inputs/{index}"] = _key(names, signal)
 
 
+def _march(found: dict[str, Value], key: str, names: Mapping[Any, str], sim: hs.Simulator,
+           craft: adapter.Craft, solved: hs.Trim, change: Callable[[Any], Any], steps: int,
+           joint_load_steps: tuple[int, ...]) -> None:
+    """The time march from `solved`, below `key`: the state at the trim (`start/...`), then
+    `steps` steps with the command `change(command of the trim)`; the joint load of each jointed
+    thing after each step of `joint_load_steps`."""
+    state = adapter.start(sim, solved)
+    start = f"{key}/start"
+    _state(found, start, names, craft, state)
+    found[f"{start}/step_inertia"] = state.step_inertia.matrix
+    found[f"{start}/mass_added"] = state.mass_added.matrix
+    base = adapter.command(sim, solved)
+    for thing in adapter.moved(craft):
+        found[f"{start}/command/{thing}"] = base[adapter.command_of(craft, thing)]
+    stepped = change(base)
+    push = adapter.outside(sim, solved)
+    for number in range(1, steps + 1):
+        out = adapter.advance(sim, state, stepped, push)
+        step = f"{key}/step{number}"
+        found[f"{step}/stepped"] = out.stepped
+        found[f"{step}/time_s"] = out.time_s
+        _state(found, step, names, craft, out)
+        for quantity in VELOCITIES:
+            found[f"{step}/acceleration/{quantity}"] = out.acceleration_of(quantity)
+        for row, value in out.held_wrench.items():
+            found[f"{step}/held_wrench/{row}"] = float(value)
+        found[f"{step}/mass_rigid"] = out.mass_rigid.matrix
+        found[f"{step}/mass_added"] = out.mass_added.matrix
+        found[f"{step}/position_m"] = state.position_m
+        found[f"{step}/attitude"] = state.attitude
+        found[f"{step}/steps"] = state.steps
+        found[f"{step}/lines"] = len(out.health)
+        for part, fields in adapter.part_loads(out, craft).items():
+            for field, value in fields.items():
+                _walk(found, f"{step}/loads/{part}/{field}", value)
+        if number in joint_load_steps:
+            for thing in adapter.jointed(craft):
+                _walk(found, f"{step}/joint_load/{thing}", adapter.joint_load(out, craft, thing))
+
+
 def warp_arrays(name: str) -> dict[str, Value]:
     """The keys of `WARP_PREFIXES` of the craft `name` of `crafts.WARP_TRIMS`, on the Warp engine
-    (`adapter.WARP`): `sim/warp/trim/...` (the keys of `sim/trim/...`) and, for a craft of
-    `crafts.WARP_LINEAR`, `sim/warp/jacobian/...` and `sim/warp/linear/...`."""
+    (`adapter.WARP`): `sim/warp/trim/...` (the keys of `sim/trim/...`), for a craft of
+    `crafts.WARP_LINEAR` `sim/warp/jacobian/...` and `sim/warp/linear/...`, and for a craft of
+    `crafts.WARP_MARCHES` `sim/warp/advance/...` (after the linear model)."""
     craft, plan = crafts()[name]()
     made = adapter.mesh(craft, plan, import_report(name, craft))
-    sim = adapter.build(craft, made, adapter.settings(plan.dt_s), adapter.WARP)
+    sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(plan)), adapter.WARP)
     names = adapter.neutral_names(craft)
     found: dict[str, Value] = {}
     solved = adapter.trim(sim, craft, WARP_TRIMS[name])
     _trim(found, "sim/warp/trim", names, craft, solved)
     if name in WARP_LINEAR:
         _linear(found, "sim/warp", names, sim, solved)
+    if name in WARP_MARCHES:
+        march = WARP_MARCHES[name]
+        _march(found, "sim/warp/advance", names, sim, craft, solved,
+               lambda base: adapter.set_command(craft, base, march.commands), march.steps,
+               march.joint_load_steps)
     return found
 
 
@@ -458,44 +569,16 @@ def flight_arrays(name: str) -> dict[str, Value]:
     case = TRIMS[name]
     craft, plan = crafts()[name]()
     made = adapter.mesh(craft, plan, import_report(name, craft))
-    sim = adapter.build(craft, made, adapter.settings(plan.dt_s))
+    sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(plan)))
     names = adapter.neutral_names(craft)
     found: dict[str, Value] = {}
     solved = adapter.trim(sim, craft, case)
     _trim(found, "sim/trim", names, craft, solved)
-    state = adapter.start(sim, solved)
-    key = "sim/advance/start"
-    _state(found, key, names, craft, state)
-    found[f"{key}/step_inertia"] = state.step_inertia.matrix
-    found[f"{key}/mass_added"] = state.mass_added.matrix
-    base = adapter.command(sim, solved)
-    for thing in adapter.moved(craft):
-        found[f"{key}/command/{thing}"] = base[adapter.command_of(craft, thing)]
-    if case.step is None:
+    step = case.step
+    if step is None:
         raise ValueError(f"recorder: the trim case of {name} has no command step")
-    stepped = adapter.stepped_command(craft, base, *case.step)
-    push = adapter.outside(sim, solved)
-    for number in range(1, STEPS + 1):
-        out = adapter.advance(sim, state, stepped, push)
-        key = f"sim/advance/step{number}"
-        found[f"{key}/stepped"] = out.stepped
-        found[f"{key}/time_s"] = out.time_s
-        _state(found, key, names, craft, out)
-        for quantity in VELOCITIES:
-            found[f"{key}/acceleration/{quantity}"] = out.acceleration_of(quantity)
-        for row, value in out.held_wrench.items():
-            found[f"{key}/held_wrench/{row}"] = float(value)
-        found[f"{key}/mass_rigid"] = out.mass_rigid.matrix
-        found[f"{key}/mass_added"] = out.mass_added.matrix
-        found[f"{key}/position_m"] = state.position_m
-        found[f"{key}/attitude"] = state.attitude
-        found[f"{key}/steps"] = state.steps
-        for part, fields in adapter.part_loads(out, craft).items():
-            for field, value in fields.items():
-                _walk(found, f"{key}/loads/{part}/{field}", value)
-        if number in JOINT_LOAD_STEPS:
-            for thing in adapter.jointed(craft):
-                _walk(found, f"{key}/joint_load/{thing}", adapter.joint_load(out, craft, thing))
+    _march(found, "sim/advance", names, sim, craft, solved,
+           lambda base: adapter.stepped_command(craft, base, *step), STEPS, JOINT_LOAD_STEPS)
     return found
 
 

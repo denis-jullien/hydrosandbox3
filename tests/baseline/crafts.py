@@ -8,8 +8,11 @@ gives the import report of a saved craft or of `defined_minipoc` (the mesh gives
 
 The inputs of the simulator keys (stage 2, Task 1), each by the neutral names of
 `tests/baseline/adapter.py` (the old servo or shaft name): `TRIMS` (the trim problems),
-`STATICS` (the joint angles of the static loads), `ACTUATED` (one step of the actuators) and
-`PROPELLED` (the propellers at a set speed).
+`WARP_TRIMS`, `WARP_LINEAR` and `WARP_MARCHES` (the keys on the Warp engine), `MOVED` (the
+joint and flap angles of the captive solve `captive/moved` and of the cases `moved`),
+`STATICS` (the joint angles of the static loads), `APPENDAGE_CASES` (the junction and pod
+loads), `ACTUATED` (one step of the actuators) and `PROPELLED` (the propellers at a set
+speed).
 
 This module reaches the plan and the saved project through `adapter`.
 
@@ -28,7 +31,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -190,6 +193,39 @@ def mass_on_joint_craft() -> Craft:
     return vessel, _for_vessel(vessel)
 
 
+class TiltedParts(NamedTuple):
+    body: hs.RigidBody
+    mast: hs.Strut
+    tilt: hs.Servo
+    motor: hs.Shaft
+    prop: hs.Propeller
+
+
+KT = (0.503559, -0.42431, 0.125257, -0.039024)
+KQ = (0.099406, -0.08904, 0.051152, -0.020949)
+"""The open-water cubics of `tests/sim/test_propulsion.py`."""
+
+
+def tilted_propeller() -> Craft:
+    """A propeller with an open-water record on a revolute frame (`tilt`, axis y, pivot at
+    (-0.1, 0, 0.4), the servo `tilt`), with the thrust axis (0.8, 0, -0.6) (not +x), driven by
+    the shaft `motor`; a strut `mast` on the body (NACA 0012, from z = 0 to 0.4). The frame of
+    the propeller of `tests/sim/test_propulsion.py` (`test_the_frame_moves_the_hub_and_the_axis`)
+    with a lifting part, so that the craft meshes."""
+    tilt = hs.Servo("tilt", time_constant_s=0.05, limits_rad=(-0.5, 0.5))
+    motor = hs.Shaft("motor", time_constant_s=0.1, limits_revps=(0.0, 100.0))
+    frames = hs.FrameTree()
+    pod = frames.revolute("tilt", at_m=(-0.1, 0.0, 0.4), axis=(0.0, 1.0, 0.0), angle=tilt.angle)
+    mast = hs.Strut("mast", sections=(hs.Section((0.0, 0.0, 0.0), 0.08, NACA0012),
+                                      hs.Section((0.0, 0.0, 0.4), 0.08, NACA0012)))
+    prop = hs.Propeller("prop", shaft_speed=motor.speed, diameter_m=0.1,
+                        position_m=(-0.188, 0.249, 0.425), axis=(0.8, 0.0, -0.6), frame=pod,
+                        open_water=hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6)))
+    vessel = hs.Vessel("tilted_propeller", TiltedParts(BODY_PART, mast, tilt, motor, prop),
+                       frames=frames)
+    return vessel, _for_vessel(vessel)
+
+
 def crafts() -> dict[str, Callable[[], Craft]]:
     """The function that makes each craft and its plan, by craft name."""
     return {
@@ -208,6 +244,7 @@ def crafts() -> dict[str, Callable[[], Craft]]:
         "elliptic": elliptic_wing,
         "hard_part": hard_part,
         "mass_on_joint": mass_on_joint_craft,
+        "tilted_propeller": tilted_propeller,
     }
 
 
@@ -271,16 +308,76 @@ WARP_TRIMS: dict[str, TrimCase] = {
     "saved_minipoc": TrimCase(6.0, {"flap_port": 0.0, "yaw_port": 0.0},
                               {"flap_stbd": "flap_port", "yaw_stbd": "yaw_port",
                                "rake_stbd": "rake_port", "shaft_stbd": "shaft_port"}),
+    "user_boat": TRIMS["user_boat"],
 }
 """The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): the problem
 of `tests/trim_craft.minipoc_craft` for `saved_minipoc` (6 m/s, the reference speed of its plan;
 the port flap and yaw pinned at 0; the starboard commands tied to the port commands, the shafts
-too; the pitch, `rake_port` and `shaft_port` solved), with no viscous record."""
+too; the pitch, `rake_port` and `shaft_port` solved), the problems of `TRIMS` for the reference
+boat and the user boat, with no viscous record."""
 
-WARP_LINEAR = ("reference_boat",)
-"""The crafts of `WARP_TRIMS` with the Jacobian and the linear model of the Warp trim."""
+WARP_LINEAR = ("reference_boat", "saved_minipoc", "user_boat")
+"""The crafts of `WARP_TRIMS` with the Jacobian and the linear model of the Warp trim. The
+MiniPOC has shafts that drive propellers with an open-water record: a shaft column and the
+propeller speed as a linear input."""
+
+
+class March(NamedTuple):
+    """A time march from the Warp trim: the count of steps, the steps after which the joint
+    loads are recorded, and the commands set at the start (by neutral name; the others keep the
+    command of the trim)."""
+
+    steps: int
+    joint_load_steps: tuple[int, ...]
+    commands: Mapping[str, float]
+
+
+WARP_MARCHES: dict[str, March] = {
+    "saved_minipoc": March(3, (1, 3), {"flap_port": 0.5, "rake_port": -0.2,
+                                       "shaft_port": 150.0}),
+}
+"""The time march of each craft below `sim/warp/advance`: the MiniPOC with the command of
+`flap_port` above its travel (0.5 rad, upper limit 15 deg), of `rake_port` below its travel
+(-0.2 rad, lower limit -4 deg) and of `shaft_port` above its limit (150 rev/s, limit 120):
+the clip of ruling T6, the propellers in the state, the joint loads of the four joints."""
+
+MOVED: dict[str, dict[str, float]] = {
+    "reference_boat": {"flap_port": 0.1, "flap_stbd": -0.07, "rake": 0.04, "yaw": 0.03},
+    "small_reference_boat": {"flap_port": 0.1, "flap_stbd": -0.07, "rake": 0.04, "yaw": 0.03},
+    "mass_on_joint": {"flap_port": 0.1, "flap_stbd": -0.07, "rake": 0.04, "yaw": 0.03},
+    "user_boat": {"pitch": 0.1, "flap_port": 0.05, "flap_stbd": -0.03},
+    "two_masses": {"yaw_stbd": 0.1, "yaw_port": -0.05, "rake_stbd": 0.2, "rake_port": -0.15},
+    "twin_elevators": {"flap_stbd": 0.1, "flap_port": -0.08, "yaw_stbd": 0.05,
+                       "yaw_port": -0.03, "rake_stbd": 0.08, "rake_port": -0.06},
+    "saved_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
+                      "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
+    "defined_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
+                        "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
+    "saved_kitefoil": {"elevator": 0.1},
+    "defined_kitefoil": {"elevator": 0.1},
+    "rectangular": {"flap": 0.1},
+    "elliptic": {"flap": 0.1},
+    "tilted_propeller": {"tilt": 0.3},
+}
+"""For each craft with a joint or a flap (a servo of today), a non-zero angle (rad) of each
+turned thing by neutral name, inside its limits, a different value on each side: the captive
+solve `captive/moved`, the appendage loads `sim/appendage_loads/moved` and the new cases
+`moved` of `STATICS`. The recorder refuses a craft with a turned thing that is not here or
+that has the angle 0."""
 
 STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
+    "reference_boat": {
+        "rest": ({}, 0.0, 0.0),
+        "moved": (MOVED["reference_boat"], 0.02, 0.05),
+    },
+    "defined_minipoc": {
+        "rest": ({}, 0.0, 0.0),
+        "moved": (MOVED["defined_minipoc"], 0.02, 0.05),
+    },
+    "twin_elevators": {
+        "rest": ({}, 0.0, 0.0),
+        "moved": (MOVED["twin_elevators"], 0.02, 0.05),
+    },
     "saved_minipoc": {
         "rest": ({}, 0.0, 0.0),
         "moved": ({"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03, "yaw_stbd": -0.02,
@@ -297,7 +394,19 @@ STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
     },
 }
 """For each craft, the cases of the static loads: the joint angles by neutral name (0 for
-another), the roll and the pitch in rad."""
+another), the roll and the pitch in rad. The cases of `reference_boat`, `defined_minipoc`
+(the inertia from radii, ruling T8) and `twin_elevators` (the child rake joint 0.05 m below
+its yaw joint) take the angles of `MOVED`."""
+
+APPENDAGE_CASES: dict[str, tuple[str, ...]] = {
+    "reference_boat": ("rest",),
+    "user_boat": ("rest", "moved"),
+    "saved_minipoc": ("rest", "moved"),
+}
+"""For each craft with section tables, the cases of the junction and pod loads at the body
+velocity `record.NU` (`sim/appendage_loads/<case>`): `rest` at zero angles, `moved` at the
+angles of `MOVED`. The user boat has its pod on the fixed, turned frame `fuselage` and its
+junction on the frame `tail`; the MiniPOC has junctions on its rake frames."""
 
 ACTUATED: dict[str, tuple[dict[str, float], dict[str, float], dict[str, float]]] = {
     "saved_minipoc": (
@@ -314,6 +423,8 @@ speeds before the step, by neutral name. The commands of `flap_port`, `rake_port
 PROPELLED: dict[str, tuple[dict[str, float], dict[str, float]]] = {
     "saved_minipoc": ({"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
                        "yaw_stbd": -0.02}, {"shaft_port": 30.0, "shaft_stbd": 25.0}),
+    "tilted_propeller": ({"tilt": 0.3}, {"motor": 60.0}),
 }
 """For each craft with an open-water record, the joint angles and the shaft speeds (rev/s) by
-neutral name of the propeller loads, at the body velocity `record.NU`."""
+neutral name of the propeller loads, at the body velocity `record.NU`. The propeller of
+`tilted_propeller` is on a revolute frame at 0.3 rad: the frame moves its hub and its axis."""

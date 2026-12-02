@@ -14,9 +14,9 @@ object.
 
 The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the mark `cad_slow`. The test of
 the flight keys (`record.FLIGHT_PREFIXES`: a trim and a time march on the reference engine) has
-the mark `reference_slow`. The test of the Warp keys (`record.WARP_PREFIXES`: a trim and a
-linear model on the GPU) has the marks `gpu` and `reference_slow`. The default tier leaves the
-three out; `pixi run test-cad` runs them."""
+the mark `reference_slow`. The default tier leaves these two out; `pixi run test-cad` runs
+them. The test of the Warp keys (`record.WARP_PREFIXES`: trims, linear models and a time march
+on the GPU) has the mark `gpu` only: it is in the default tier and fails with no device."""
 
 import json
 
@@ -80,7 +80,6 @@ def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
 
 
 @pytest.mark.gpu
-@pytest.mark.reference_slow
 @pytest.mark.parametrize("name", list(WARP_TRIMS))
 def test_the_warp_flight_of_the_craft_gives_the_values_of_the_baseline(gpu, name):
     found = {key: stored(value) for key, value in warp_arrays(name).items()}

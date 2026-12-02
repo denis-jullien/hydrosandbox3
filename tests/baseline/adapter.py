@@ -6,16 +6,17 @@ plan, the config, the simulator and the saved project only through the functions
 module. A later task that replaces one of these objects changes this module and `crafts.py`,
 not the recorder. Each function hides one thing that changes:
 
-- the craft and its settings: `plan_for`, `plan_with`, `settings`, `viscous`;
+- the craft and its settings: `plan_for`, `plan_with`, `dt_of`, `settings`, `viscous`;
 - the saved project: `saved_project`, `saved_craft`, `saved_report`, `saved_tables`;
-- the mesh and the build: `mesh`, `mesh_ids`, `plan_items`, `solver_layout`, `build`,
-  `captive`, `strip_tables_of`, `appendage_items`, `lifting_parts`, `hard_points_of`;
+- the mesh and the build: `mesh`, `mesh_ids`, `plan_items`, `solver_layout`,
+  `layout_signals`, `build`, `captive`, `strip_tables_of`, `appendage_items`,
+  `appendage_loads_of`, `lifting_parts`, `hard_points_of`;
 - the documents: `describe_document`, `points`, `deviations`;
 - the moved things (a servo or a shaft of today) by a neutral name, the old servo or shaft
-  name: `moved`, `jointed`, `angle_of`, `rate_of`, `speed_of`, `command_of`, `neutral_names`,
-  `angles_by_name`, `speeds_by_name`;
-- the simulator: `trim`, `jacobian`, `linear`, `start`, `command`, `stepped_command`,
-  `outside`, `advance`, `part_loads`, `joint_load`;
+  name: `moved`, `jointed`, `angle_of`, `rate_of`, `speed_of`, `command_of`, `limits_of`,
+  `time_constant_of`, `neutral_names`, `angles_by_name`, `speeds_by_name`;
+- the simulator: `trim`, `buoyancy_of`, `jacobian`, `linear`, `start`, `command`,
+  `stepped_command`, `set_command`, `outside`, `advance`, `part_loads`, `joint_load`;
 - the static loads, the actuators and the propellers: `masses`, `volumes`, `weight`,
   `buoyancy`, `mass_matrix`, `actuators`, `propulsion`.
 
@@ -54,7 +55,14 @@ from hydrosandbox.mesh.lattice import hard_points
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.advance import JointLoad, Outputs, State
-from hydrosandbox.sim.appendages import Appendages, JunctionItem, PodItem, appendages
+from hydrosandbox.sim.appendages import (
+    AppendageLoads,
+    Appendages,
+    JunctionItem,
+    PodItem,
+    appendage_loads,
+    appendages,
+)
 from hydrosandbox.sim.linear import LinearModel, linear_model
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.simulator import CaptiveSolve, captive_solve, largest_span_m
@@ -77,10 +85,13 @@ not depend on the GPU. The keys below `sim/warp/` are the one exception (`WARP`)
 
 WARP = "warp"
 """The GPU engine (Warp, fp32 flow on the CUDA device `"cuda:0"`) of the keys below `sim/warp/`:
-the trim of the MiniPOC with its ties and the linear model of the reference boat. On the
-reference engine one MiniPOC trim takes more than 200 s and one `linearize` of the reference
-boat 2351 s; on Warp 1.6 s and 8.1 s, bit-equal in two processes (measured 2026-12-02 on one
-RTX 5060 Ti, driver 595.99.02, Warp 1.19.0)."""
+the trims, the linear models and the time march of `crafts.WARP_TRIMS`, `crafts.WARP_LINEAR`
+and `crafts.WARP_MARCHES`. On the reference engine one MiniPOC trim takes more than 200 s and
+one `linearize` of the reference boat 2351 s; on Warp 1.6 s and 8.1 s, bit-equal in two
+processes (measured 2026-12-02 on one RTX 5060 Ti, driver 595.99.02, Warp 1.19.0)."""
+
+ENGINES = (ENGINE, WARP)
+"""The engines that `build` takes."""
 
 OBJECT_FIELDS: dict[type, tuple[str, ...]] = {
     JunctionItem: ("part", "frame"),
@@ -116,6 +127,11 @@ def plan_with(plan: Plan, craft: Craft, part: str, **fields: Any) -> Plan:
     if not isinstance(found, Foil | Strut):
         raise TypeError(f"adapter: {part} is not a lifting part")
     return plan.with_(found, **fields)
+
+
+def dt_of(plan: Plan) -> float:
+    """The time step of the plan `plan`, in s."""
+    return plan.dt_s
 
 
 def settings(dt_s: float, tables: Tables | None = None) -> hs.Config:
@@ -237,12 +253,34 @@ def appendage_items(craft: Craft, made: hs.Mesh, lay: Layout) -> Appendages:
     return appendages(craft, made, lay)
 
 
-def captive(lay: Layout, nu: NDArray[np.float64], strips: StripTables | None = None
-            ) -> CaptiveSolve:
-    """One captive solve of the reference engine at the body velocity `nu` with zero angles,
-    with the strip tables `strips` or none."""
+def layout_signals(craft: Craft, lay: Layout) -> dict[str, tuple[str, ...]]:
+    """The key text (`angle/<name>`, `neutral_names`) of each joint signal and of each flap
+    signal of `lay`, in the order of the layout: `joint_signals` and `flap_signals`."""
+    names = neutral_names(craft)
+    return {"joint_signals": tuple(names[signal] for signal in lay.joint_signals),
+            "flap_signals": tuple(names[signal] for signal in lay.flap_signals)}
+
+
+def captive(lay: Layout, nu: NDArray[np.float64], strips: StripTables | None = None,
+            angles: Mapping[Signal, float] | None = None) -> CaptiveSolve:
+    """One captive solve of the reference engine at the body velocity `nu` with the joint and
+    flap angles `angles` (None: zero angles), with the strip tables `strips` or none."""
     options: dict[str, Any] = {} if strips is None else {"tables": strips}
-    return captive_solve(lay, hs.Config(dt_s=DT_S), nu, {}, largest_span_m(lay), **options)
+    given: Mapping[Signal, float] = {} if angles is None else angles
+    return captive_solve(lay, hs.Config(dt_s=DT_S), nu, given, largest_span_m(lay), **options)
+
+
+def appendage_loads_of(craft: Craft, made: hs.Mesh, lay: Layout, nu: Sequence[float],
+                       angles: Mapping[str, float], tables: Tables,
+                       density_kgm3: float = 1025.0) -> AppendageLoads:
+    """The junction and pod wrenches of `craft` at the body velocity `nu` and the joint angles
+    `angles` (by neutral name), with the viscous record of `tables`: the call of
+    `Simulator._viscous_loads` (the joint signals of the layout, a missing angle 0)."""
+    items = appendages(craft, made, lay)
+    given = angles_by_name(craft, angles)
+    joints = {signal: float(given.get(signal, 0.0)) for signal in lay.joint_signals}
+    return appendage_loads(items, lay.frames, np.array(nu, dtype=np.float64), joints,
+                           viscous(tables), density_kgm3)
 
 
 def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
@@ -253,7 +291,10 @@ def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
 
 def build(craft: Craft, made: hs.Mesh, config: hs.Config, engine: str = ENGINE
           ) -> hs.Simulator:
-    """The simulator of `craft` on `engine`: `ENGINE` (the reference) or `WARP`."""
+    """The simulator of `craft` on `engine`: `ENGINE` (the reference) or `WARP`. Another text
+    is refused (`ValueError`)."""
+    if engine not in ENGINES:
+        raise ValueError(f"adapter: no engine {engine!r}; the engines are {', '.join(ENGINES)}")
     if engine == WARP:
         return hs.build(craft, made, config, engine="warp")
     return hs.build(craft, made, config, engine="reference")
@@ -333,6 +374,12 @@ def limits_of(craft: Craft, name: str) -> tuple[float, float]:
     return servos[name].limits_rad if name in servos else shafts[name].limits_revps
 
 
+def time_constant_of(craft: Craft, name: str) -> float:
+    """The time constant of the actuator of the moved thing `name`, in s."""
+    servos, shafts = _servos(craft), _shafts(craft)
+    return servos[name].time_constant_s if name in servos else shafts[name].time_constant_s
+
+
 def neutral_names(craft: Craft) -> dict[Handle, str]:
     """A key text for each handle of a moved thing: `command/<name>`, `angle/<name>`,
     `rate/<name>` or `speed/<name>`, with the neutral name."""
@@ -347,14 +394,30 @@ def neutral_names(craft: Craft) -> dict[Handle, str]:
     return names
 
 
+def _known(craft: Craft, values: Mapping[str, float], names: tuple[str, ...], what: str
+           ) -> None:
+    """Refuse (`KeyError`) a name of `values` that is not in `names`: a typo would else give
+    the value 0 with no fault."""
+    unknown = sorted(set(values) - set(names))
+    if unknown:
+        raise KeyError(f"adapter: {', '.join(unknown)} of {craft.name} are not {what}; they are "
+                       f"{', '.join(names) or 'none'}")
+
+
 def angles_by_name(craft: Craft, values: Mapping[str, float]) -> dict[Signal, float]:
-    """The angle of each turned thing: `values` by neutral name, 0 for another one."""
-    return {angle_of(craft, name): float(values.get(name, 0.0)) for name in turned(craft)}
+    """The angle of each turned thing: `values` by neutral name, 0 for another one. A name of
+    `values` that is not a turned thing is refused (`KeyError`)."""
+    things = turned(craft)
+    _known(craft, values, things, "turned things")
+    return {angle_of(craft, name): float(values.get(name, 0.0)) for name in things}
 
 
 def speeds_by_name(craft: Craft, values: Mapping[str, float]) -> dict[Signal, float]:
-    """The speed of each spun thing: `values` by neutral name, 0 for another one."""
-    return {speed_of(craft, name): float(values.get(name, 0.0)) for name in spun(craft)}
+    """The speed of each spun thing: `values` by neutral name, 0 for another one. A name of
+    `values` that is not a spun thing is refused (`KeyError`)."""
+    things = spun(craft)
+    _known(craft, values, things, "spun things")
+    return {speed_of(craft, name): float(values.get(name, 0.0)) for name in things}
 
 
 # The simulator.
@@ -378,6 +441,13 @@ def trim(sim: hs.Simulator, craft: Craft, case: TrimCase) -> hs.Trim:
     pins.update({command_of(craft, name): value for name, value in case.pins.items()})
     problem = sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
     return problem.solve(pins)
+
+
+def buoyancy_of(solved: hs.Trim, craft: Craft) -> dict[str, float]:
+    """`solved.buoyancy_of(part)` (N) of each foil, strut and pod of `craft`, by part name, in
+    the order of the parts."""
+    return {part.name: solved.buoyancy_of(part) for part in craft.parts
+            if isinstance(part, Foil | Strut | Pod)}
 
 
 def jacobian(sim: hs.Simulator, solved: hs.Trim) -> hs.Jacobian:
@@ -405,6 +475,16 @@ def stepped_command(craft: Craft, base: Command, name: str, added: float) -> Com
     """`base` with `added` added to the command of the moved thing `name`."""
     control = command_of(craft, name)
     return base.with_(control, base[control] + added)
+
+
+def set_command(craft: Craft, base: Command, values: Mapping[str, float]) -> Command:
+    """`base` with the command of each moved thing of `values` (by neutral name) set to its
+    value. A name that is not a moved thing is refused (`KeyError`)."""
+    _known(craft, values, moved(craft), "moved things")
+    found = base
+    for name, value in values.items():
+        found = found.with_(command_of(craft, name), float(value))
+    return found
 
 
 def outside(sim: hs.Simulator, solved: hs.Trim) -> dict[Any, float]:
@@ -508,8 +588,9 @@ class Actuated(NamedTuple):
 def actuators(craft: Craft, commands: Mapping[str, float], angles: Mapping[str, float],
               speeds: Mapping[str, float], dt_s: float) -> Actuated:
     """One step of all the actuators of `craft` (`actuator_step`). `commands` gives each
-    command by neutral name; `angles` and `speeds` give the values before the step (0 for a
-    missing name)."""
+    command by neutral name (a name that is not a moved thing is refused); `angles` and
+    `speeds` give the values before the step (0 for a missing name)."""
+    _known(craft, commands, moved(craft), "moved things")
     cmd = Command({command_of(craft, name): float(commands[name]) for name in moved(craft)}, {})
     step = actuator_step(craft, cmd, angles_by_name(craft, angles), speeds_by_name(craft, speeds),
                          dt_s)
