@@ -1,11 +1,13 @@
-"""The update tool of the baseline (`tests/baseline/update.py`), on a small made-up file."""
+"""The update tool of the baseline (`tests/baseline/update.py`) and the command line of the
+recorder (`tests/baseline/record.py`, with a stub record), on a small made-up file."""
 
 import difflib
 import json
 
 import pytest
 
-from tests.baseline.update import apply, under
+from tests.baseline import record
+from tests.baseline.update import FROZEN, apply, frozen, merge, under
 
 OLD = {
     "boat": {
@@ -49,6 +51,100 @@ def test_a_prefix_matches_whole_path_segments():
     assert not under("ids/plan", ["describe", "mesh"])
 
 
+def test_a_star_matches_exactly_one_segment():
+    assert under("describe/parts/id", ["describe/*/id"])
+    assert under("import/deviation/front_foil/part_id", ["import/deviation/*/part_id"])
+    assert not under("describe/parts/3/id", ["describe/*/id"])
+    assert not under("describe/id", ["describe/*/id"])
+    assert not under("describe/parts/name", ["describe/*/id"])
+
+
+def test_update_with_a_star_writes_again_one_segment_only(tmp_path, capsys):
+    record_ = {"boat": {"describe/parts/id": "a", "describe/parts/3/id": "b", "ids/plan": "c"}}
+    path = _file(tmp_path, record_)
+    found = {"boat": {"describe/parts/id": "x", "describe/parts/3/id": "y", "ids/plan": "c"}}
+    assert apply(path, found, prefixes=["describe/*/id"]) == 1
+    assert "  value changed: boat: describe/parts/3/id\n" in capsys.readouterr().out
+    found["boat"]["describe/parts/3/id"] = "b"
+    assert apply(path, found, prefixes=["describe/*/id"]) == 0
+    assert json.loads(path.read_text())["boat"]["describe/parts/id"] == "x"
+
+
+@pytest.mark.parametrize("prefix", [
+    *FROZEN, "sim/trim", "mesh/gate", "mesh/gate/*", "mesh/*/source_position",
+    "*/gate/source_position", "*", "*/id", "plan/part", "tables/strip_table", "bends/wing",
+])
+def test_update_refuses_a_prefix_of_a_frozen_family(tmp_path, capsys, prefix):
+    path = _file(tmp_path)
+    before = path.read_text()
+    assert frozen(prefix)
+    assert apply(path, _found(ids__plan="bbb"), prefixes=["ids", prefix]) == 1
+    assert path.read_text() == before
+    assert "frozen family" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("prefix", [
+    "ids", "ids/plan", "describe", "describe/parts", "describe/*/id", "import/deviation",
+    "import/deviation/*/part_id", "mesh/gate/source_position",
+    "mesh/gate/source_position/front_foil/value",
+])
+def test_update_takes_a_prefix_of_a_free_family_and_the_source_position_gate(prefix):
+    assert not frozen(prefix)
+
+
+def test_update_keeps_the_lines_of_the_untouched_keys(tmp_path):
+    path = _file(tmp_path)
+    old_lines = path.read_text().splitlines()
+    assert apply(path, _found(ids__plan="bbb"), prefixes=["ids"]) == 0
+    new_lines = path.read_text().splitlines()
+    removed = [line for line in difflib.ndiff(old_lines, new_lines) if line.startswith("- ")]
+    assert removed == ['-   "ids/plan": "aaa",']
+    assert len(new_lines) == len(old_lines)
+
+
+def test_merge_refuses_a_recorded_key_below_a_skipped_prefix():
+    with pytest.raises(ValueError, match="skipped"):
+        merge(OLD, _found(sim__trim__steps=3), prefixes=None, skipped=["sim/trim"])
+
+
+def _stub(monkeypatch, tmp_path, contents):
+    """`record.main` on the made-up file `contents`, with the one craft `boat` and a record
+    that gives `OLD["boat"]` and, with `flight`, nothing more. Gives the path and the list of the
+    `flight` arguments of the calls."""
+    path = _file(tmp_path, contents)
+    calls = []
+
+    def record_of(name, flight=True):
+        calls.append(flight)
+        return dict(OLD["boat"])
+
+    monkeypatch.setattr(record, "JSON_PATH", path)
+    monkeypatch.setattr(record, "crafts", lambda: {"boat": None})
+    monkeypatch.setattr(record, "record_of", record_of)
+    return path, calls
+
+
+def test_no_flight_skips_the_slow_keys_of_the_file(tmp_path, monkeypatch):
+    contents = {"boat": {"sim/trim/steps": 12, "sim/warp/trim/steps": 9, **OLD["boat"]}}
+    path, calls = _stub(monkeypatch, tmp_path, contents)
+    before = path.read_text()
+    assert record.main(["--add", "--no-flight", "--craft", "boat"]) == 0
+    assert calls == [False]
+    assert json.loads(path.read_text()) == contents
+    assert path.read_text() == before
+    # With the slow keys: the stub does not give them, so they are gone and the run fails.
+    assert record.main(["--add", "--craft", "boat"]) == 1
+    assert calls == [False, True]
+
+
+def test_dry_run_with_no_mode_is_refused(tmp_path, monkeypatch, capsys):
+    _stub(monkeypatch, tmp_path, OLD)
+    with pytest.raises(SystemExit) as stop:
+        record.main(["--dry-run"])
+    assert stop.value.code == 2
+    assert "--dry-run needs --add or --update" in capsys.readouterr().err
+
+
 def test_update_writes_again_the_keys_below_a_prefix_only(tmp_path, capsys):
     path = _file(tmp_path)
     found = _found(ids__plan="bbb", describe__parts__1__name=None,
@@ -85,11 +181,13 @@ def test_update_fails_with_the_path_of_a_key_outside_the_prefixes(tmp_path, caps
     assert f"  {fault}\n" in out
 
 
-def test_update_never_deletes_a_key_outside_the_prefixes(tmp_path):
+def test_update_never_deletes_a_key_outside_the_prefixes(tmp_path, capsys):
     path = _file(tmp_path)
-    found = {"boat": {key: value for key, value in OLD["boat"].items() if key != "mesh/count"}}
-    assert apply(path, found, prefixes=["mesh/count/x", "ids"]) == 1
+    found = {"boat": {key: value for key, value in OLD["boat"].items()
+                      if key != "describe/parts_of"}}
+    assert apply(path, found, prefixes=["describe/parts_of/x", "ids"]) == 1
     assert json.loads(path.read_text()) == OLD
+    assert "  key gone: boat: describe/parts_of\n" in capsys.readouterr().out
 
 
 def test_add_writes_the_new_keys_in_front_and_no_old_line_changes(tmp_path):
@@ -120,12 +218,12 @@ def test_add_fails_when_an_old_key_differs_or_is_gone(tmp_path, capsys, changes,
 def test_dry_run_gives_the_counts_and_writes_nothing(tmp_path, capsys):
     path = _file(tmp_path)
     before = path.read_text()
-    found = _found(ids__plan="bbb", sim__new=1)
-    assert apply(path, found, prefixes=["ids", "sim"], dry_run=True) == 0
+    found = _found(ids__plan="bbb", describe__new=1)
+    assert apply(path, found, prefixes=["ids", "describe/new"], dry_run=True) == 0
     assert path.read_text() == before
     out = capsys.readouterr().out
     assert "  ids: changed 1, new 0, gone 0" in out
-    assert "  sim: changed 0, new 1, gone 0" in out
+    assert "  describe/new: changed 0, new 1, gone 0" in out
     assert "dry run: nothing written" in out
 
 
