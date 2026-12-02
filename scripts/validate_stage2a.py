@@ -1256,7 +1256,6 @@ def wake_crossing(wake: str) -> dict[str, Any]:
     }
 
 
-
 def _junction_body() -> hs.Body:
     """Items 12a and 12d: the rigid body of the T-foils and of the tip plates."""
     return hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
@@ -1445,8 +1444,6 @@ def junction_strut_strips(strut_strips: int) -> dict[str, Any]:
             for key, value in (("strips", int(mesh.of(vessel.part(name, hs.Strut))
                                               .collocation.shape[0])),
                                ("fy_n", case["parts"][name][1]))}
-
-
 
 
 def _tip_plate_wing(ends_on: dict[str, hs.Strut] | None = None) -> hs.Foil:

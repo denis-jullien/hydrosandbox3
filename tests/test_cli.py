@@ -83,6 +83,16 @@ def test_new_reference_refuses_an_existing_project(tmp_path, capsys):
     assert code == 2 and json.loads(out)["error"]["data"]["present"] == ["craft.json", "solve.json"]
 
 
+def test_new_reference_refuses_a_folder_of_the_old_form(tmp_path, capsys):
+    """A folder that holds only a `vessel.json` (the form of before hs.Craft) is a project too."""
+    boat = tmp_path / "boat"
+    boat.mkdir()
+    (boat / "vessel.json").write_text("{}")
+    code, out, _ = run_all(capsys, "--json", "new-reference", str(boat))
+    assert code == 2 and json.loads(out)["error"]["data"]["present"] == ["vessel.json"]
+    assert not (boat / "craft.json").exists()
+
+
 def test_new_reference_in_a_folder_that_cannot_be_made(tmp_path, capsys):
     blocker = tmp_path / "file"
     blocker.write_text("x")

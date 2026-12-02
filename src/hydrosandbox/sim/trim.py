@@ -375,7 +375,7 @@ class TrimProblem:
                 data={"keys": [str(motion)]},
             )
         self._context = context
-        self._craft: Any = context.craft
+        self._craft: Craft = context.craft
         self._mesh: Any = context.mesh
         self._density: float = context.density_kgm3
         self._motion = motion

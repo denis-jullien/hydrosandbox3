@@ -13,7 +13,13 @@ from hydrosandbox.describe import describe
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.document import from_document, to_document
-from hydrosandbox.project.project import CRAFT_FILE, REPORT_FILE, SOLVE_FILE, Project
+from hydrosandbox.project.project import (
+    CRAFT_FILE,
+    OLD_VESSEL_FILE,
+    REPORT_FILE,
+    SOLVE_FILE,
+    Project,
+)
 
 REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
@@ -35,7 +41,9 @@ TARGET = "a project folder (it holds craft.json and solve.json)"
 def run_new_reference(args: argparse.Namespace) -> int:
     folder: Path = args.folder
     present = [
-        name for name in (CRAFT_FILE, SOLVE_FILE, REPORT_FILE) if (folder / name).exists()
+        name
+        for name in (CRAFT_FILE, SOLVE_FILE, REPORT_FILE, OLD_VESSEL_FILE)
+        if (folder / name).exists()
     ]
     if present:
         raise InvalidDefinition(

@@ -68,7 +68,7 @@ from hydrosandbox.definition.parts import (
     travel_of,
     unit_of,
 )
-from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
+from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Handle, Signal
 
@@ -243,7 +243,10 @@ class Craft:
     def part(self, name: str, kind: type[Part] | None = None) -> Part:
         """The part with the part name `name`. With `kind` (`hs.Foil`, `hs.Strut`, ...), the part
         must be of that kind (`InvalidDefinition` if not), and a type checker knows the kind.
-        A name that is not a part: `UnknownKeys`, with the nearest names."""
+        A name that is not a part: `UnknownKeys`, with the nearest names. A kind that is not a
+        class of a part: `InvalidDefinition`."""
+        if kind is not None and kind not in _PART_TYPES:
+            raise _not_a_kind(self, "part", kind, _PART_TYPES)
         for part in self._parts:
             if part.name == name:
                 if kind is not None and not isinstance(part, kind):
@@ -315,7 +318,7 @@ class Craft:
             data={
                 "owner": owner,
                 "unknown": [text],
-                "nearest": nearest(text, known),
+                "nearest": near[0] if near else None,
                 "close": near,
                 "known": list(known),
                 "site": self._declared_at,
@@ -327,6 +330,21 @@ class Craft:
 
 
 _PART_TYPES: tuple[type, ...] = get_args(Part)
+
+
+def _not_a_kind(
+    craft: Craft, what: str, kind: object, kinds: tuple[type, ...]
+) -> InvalidDefinition:
+    """The refusal of a `kind` of `craft.part` or `craft.thing` that is not one of `kinds`
+    (for example a union of classes, or a text)."""
+    names = ", ".join(f"hs.{known.__name__}" for known in kinds)
+    return refused(
+        owner_text("craft", craft.name),
+        f"kind={getattr(kind, '__name__', repr(kind))} is not a class of a {what}; give one of "
+        f"{names}",
+        craft.declared_at,
+        field="kind",
+    )
 
 
 def _parts(owner: str, parts: object, site: str) -> tuple[Part, ...]:

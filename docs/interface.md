@@ -32,6 +32,9 @@ Python.
   - `def thickness(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `property thickness_ratio: float`
 - `class Axes(forward: str, starboard: str, down: str)`
+  - `property forward: str`
+  - `property starboard: str`
+  - `property down: str`
 - `class Body(mass_kg: float, cg_m: Vec3, gyradius_m: Vec3 | None = None, inertia_cg_kgm2: Mat3 | None = None, *, declared_at: str | None = None)`
 - `class Break(eta: float, before: str, after: str)`
 - `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`

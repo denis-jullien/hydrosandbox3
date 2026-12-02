@@ -253,12 +253,12 @@ class RadarScene:
 class Scene:
     """The picture of a craft at zero joint angles, for display (`scene`).
 
-    - `parts`: the foils, struts and pods, in the field order of the craft.
+    - `parts`: the foils, struts and pods, in the order of the parts.
     - `frames`: all frames, `body` first, parents before children.
-    - `propellers`: a disc for each propeller, in the field order of the craft.
+    - `propellers`: a disc for each propeller, in the order of the parts.
     - `body`: the rigid body.
-    - `point_masses`, `radars`: each point mass and each height radar, in the field order of
-      the craft.
+    - `point_masses`, `radars`: each point mass and each height radar, in the order of the
+      parts.
     - `plan_is_display`: True when the mesh uses the solve for display (`display_solve`), not
       the solve of the craft. The old name stays: it is a key of the studio protocol
       (`studio/web/src/lib/link/protocol.ts`). Stage 5 renames it with the studio, and moves

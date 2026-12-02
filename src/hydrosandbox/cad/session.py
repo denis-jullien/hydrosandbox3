@@ -100,7 +100,8 @@ def _rotation(forward: str, starboard: str, down: str) -> NDArray[np.float64]:
 
 def rotation_problem(forward: str, starboard: str, down: str) -> str | None:
     """None when the three CAD axes (each one of `AXES`) of body x, y and z make a rotation
-    (determinant +1); else the problem in words. The rule of `AxesMap`."""
+    (determinant +1); else the problem in words. The rule of `AxesMap`.
+    `hydrosandbox.axes.turn_of` has the same rule for `hs.Axes`; stage 3 removes `AxesMap`."""
     determinant = round(float(np.linalg.det(_rotation(forward, starboard, down))))
     if determinant == 1:
         return None

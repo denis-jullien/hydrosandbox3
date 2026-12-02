@@ -63,7 +63,7 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, cast, get_args
 
-from hydrosandbox.axes import Axes, axes_of
+from hydrosandbox.axes import axes_of
 from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
 from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
@@ -276,7 +276,7 @@ def from_document(doc: Mapping[str, Any]) -> Any:
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
     nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a craft,
     solve, import report, CAD binding or case format that is not
-    `FORMAT_VERSION`, and for a document of the old form (`"type": "Craft"`). A check of a
+    `FORMAT_VERSION`, and for a document of the old form (`"type": "Vessel"`). A check of a
     record keeps its own error kind.
     """
     return _decode(doc, "")
@@ -366,9 +366,9 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
             "document again from its define.py: hs.Project(craft, solve).save(folder)",
             data={"path": path, "type": "Craft"},
         )
-    _keys(record, path, ["format", "name", "body", "parts"], ["axes", "actuators", _SITE])
+    _keys(record, path, ["format", "name", "axes", "body", "parts"], ["actuators", _SITE])
     axes_path, parts_path = _child(path, "axes"), _child(path, "parts")
-    words = _list(record.get("axes", list(Axes.BODY)), axes_path)
+    words = _list(record["axes"], axes_path)
     axes = _built(axes_path, lambda: axes_of(cast(list[str], words)))
     body_path = _child(path, "body")
     body = _decode(record["body"], body_path)

@@ -1,5 +1,7 @@
 # tests/definition/test_craft.py
+import copy
 import json
+import pickle
 from pathlib import Path
 
 import numpy as np
@@ -145,6 +147,11 @@ def test_a_part_by_its_name_and_its_kind():
     with pytest.raises(InvalidDefinition, match="part 'rudder' is a Strut, not a Foil") as caught:
         v.part("rudder", hs.Foil)
     assert caught.value.data["kind"] == "Strut" and caught.value.data["expected"] == "Foil"
+    # A kind that is not a class of a part (a union, a text) is refused with the part kinds.
+    with pytest.raises(InvalidDefinition, match="kind=.* is not a class of a part; give one of hs.Foil"):
+        v.part("rudder", hs.LiftingPart)  # type: ignore[arg-type]
+    with pytest.raises(InvalidDefinition, match="kind='Foil' is not a class of a part"):
+        v.part("front_foil", "Foil")  # type: ignore[arg-type]
 
 
 def test_a_name_that_is_not_a_part_lists_the_nearest_names():
@@ -222,6 +229,8 @@ def test_body_axes_give_the_craft_back_with_no_copy_of_a_part():
     assert all(a is b for a, b in zip(again.parts, v.parts, strict=True))
     assert again.body is v.body
     assert again.id == hs.Craft("again", list(v.parts), body=v.body, actuators=v.actuators).id
+    # A craft made again from the same name, parts, body and actuators has the same id.
+    assert hs.Craft(v.name, v.parts, body=v.body, actuators=v.actuators).id == v.id
 
 
 def test_other_axes_wait_for_a_later_task():
@@ -243,6 +252,13 @@ def test_axes_are_three_signed_words_of_a_rotation():
         hs.Axes("+x", "+x", "+z")
     with pytest.raises(InvalidDefinition, match="not one of"):
         hs.Axes("x", "+y", "+z")
+    # No way past the check: the axes are not a named tuple (no `_make`, no `_replace`), and a
+    # copy or a pickle calls the constructor with the three words.
+    assert not hasattr(hs.Axes.BODY, "_replace") and not hasattr(hs.Axes, "_make")
+    turned = hs.Axes("-x", "-y", "+z")
+    assert copy.copy(turned) == turned and pickle.loads(pickle.dumps(turned)) == turned
+    assert type(pickle.loads(pickle.dumps(turned))) is hs.Axes
+    assert repr(turned) == "Axes(forward='-x', starboard='-y', down='+z')"
     # A wrench keeps its axes as `hs.Axes`.
     wrench = hs.Wrench((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
     assert isinstance(wrench.axes, hs.Axes) and wrench.axes == hs.Axes.BODY
@@ -258,6 +274,10 @@ def test_the_craft_document_has_the_parts_in_order_and_the_body_apart():
     assert [part["name"] for part in doc["parts"]] == list(v.part_names())
     back = hs.from_document(doc)
     assert isinstance(back, hs.Craft) and back.id == v.id and hs.compare(v, back) == []
+    # `axes` is required: a craft document with no axes is refused.
+    del doc["axes"]
+    with pytest.raises(hs.MissingKeys, match="axes"):
+        hs.from_document(doc)
     assert back.part_names() == v.part_names() and back.body == v.body
 
 

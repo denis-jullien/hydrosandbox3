@@ -7,8 +7,9 @@ propellers and height radars. Every part is given in body axes at zero joint ang
 a revolute joint (`hs.Joint`) or a fixed mount (`hs.Mount`) by `on=`; the craft makes its frame
 tree from them. The tree moves the parts; it does not place them. A joint, a flap and a propeller
 own their signals (`joint.angle`, `flap.angle`, `propeller.speed`) and their command
-(`<name>_cmd`); a first-order actuator (`hs.FirstOrder`) names what it drives. A solve sets the vortex-lattice size of each lifting part. `hs.mesh` makes the
-lattices and the lofts and runs the build gates. A gate reports a fault; it does not repair the
+(`<name>_cmd`); a first-order actuator (`hs.FirstOrder`) names what it drives. A solve sets the
+vortex-lattice size of each lifting part. `hs.mesh` makes the lattices and the lofts and runs the
+build gates. A gate reports a fault; it does not repair the
 mesh. The mesh goes to ParaView files.
 
 A foil or a strut is a list of sections along the span. The section plane holds the body x axis

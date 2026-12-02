@@ -14,6 +14,8 @@ def typed_surface() -> None:
     assert plan.part(v, "front_foil").chordwise == 4
     foil: hs.Foil = v.part("front_foil", hs.Foil)  # with a kind: the part has the kind
     assert foil.sections and v.thing("rake", hs.Joint).command.name == "rake_cmd"
+    whole: hs.Part = v.part("front_foil")  # with no kind: the union of the part classes
+    assert whole.name == "front_foil"
     _ = v.part("front_foil").sections  # expect-error[reportAttributeAccessIssue]
     _ = v.part("front_foil", "Foil")  # expect-error[reportArgumentType]
     plan.part(v, v.part("front_foil", hs.Foil))  # expect-error[reportArgumentType]
