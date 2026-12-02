@@ -2,8 +2,8 @@
 """The craft and the reference states of the device tests (the data model of plan
 2026-11-24-stage2b-warp-engine).
 
-`craft(name)` gives `(vessel, mesh, layout, settings)` for each name of `CRAFT`: the reference
-boat with the default plan, the saved MiniPOC, and the five T shapes of the proof probe of
+`craft(name)` gives `(craft, mesh, layout, settings)` for each name of `CRAFT`: the reference
+boat with the default solve, the saved MiniPOC, and the five T shapes of the proof probe of
 design 19.25 at 32/16 strips x 4 chordwise rings.
 
 `reference_states(name)` marches the fp64 reference to two states and gives, for each, every
@@ -123,27 +123,27 @@ STOP_STEPS = 3
 
 @functools.cache
 def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
-    """`(vessel, mesh, layout, settings)` of the craft `name` (one of `CRAFT`, or `"kitefoil"`:
+    """`(craft, mesh, layout, settings)` of the craft `name` (one of `CRAFT`, or `"kitefoil"`:
     the saved kitefoil, for the free-wake run of `runs.RUNS` only). The settings:
     `dt_s` of the solve, `te_fraction` 0.2, the default wake length of the simulator, the
     density of sea water, `wake_core` 1."""
     if name == "boat":
-        vessel = hs.reference_boat()
-        plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-        mesh = hs.mesh(vessel, plan)
+        made = hs.reference_boat()
+        solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+        mesh = hs.mesh(made, solve)
     elif name in ("minipoc", "kitefoil"):
         project = hs.Project.load(ROOT / "vessels" / name / "project")
-        vessel = project.craft
-        mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
+        made = project.craft
+        mesh = hs.mesh(made, project.solve, import_report=project.import_report)
     elif name in TEE_SHAPES:
-        vessel, mesh = tee(0.0, foil_strips=32, strut_strips=16, chordwise=4, **TEE_SHAPES[name])
+        made, mesh = tee(0.0, foil_strips=32, strut_strips=16, chordwise=4, **TEE_SHAPES[name])
     else:
         raise KeyError(f"no craft {name!r}; give one of {(*CRAFT, 'kitefoil')}")
-    lay = layout(vessel, mesh)
+    lay = layout(made, mesh)
     settings = FlowSettings(dt_s=mesh.solve.dt_s, te_fraction=0.2,
                             wake_length_m=default_wake_length_m(lay), density_kgm3=1025.0,
                             wake_core=1.0, free_wake_m=None)
-    return vessel, mesh, lay, settings
+    return made, mesh, lay, settings
 
 
 def motion(lay: Layout, time_s: float, stop: bool) -> tuple[NDArray[np.float64],

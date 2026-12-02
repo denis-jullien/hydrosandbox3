@@ -73,7 +73,7 @@ def _step_lines(out: hs.Outputs, trim: hs.Trim) -> list[str]:
 
 
 def _thrust_at_trim(craft: TrimSetup, trim: hs.Trim) -> PropellerLoad:
-    (load,), _ = propeller_loads(propeller_items(craft.vessel), frame_tree_of(craft.vessel), trim.nu,
+    (load,), _ = propeller_loads(propeller_items(craft.craft), frame_tree_of(craft.craft), trim.nu,
                                  dict(trim.angles), trim.speeds, _density(craft))
     return load
 
@@ -96,7 +96,7 @@ def test_a_state_starts_at_the_shaft_speed_of_the_trim(
     propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     trim = propelled_solved.trim
-    motor = propelled.vessel.part("prop", hs.Propeller)
+    motor = propelled.craft.part("prop", hs.Propeller)
     state = propelled.sim.state(trim)
     print(f"\nshaft speed of the trim {trim[motor.command]:.4f} rev/s")
     assert trim[motor.command] > 1.0
@@ -109,7 +109,7 @@ def test_the_first_step_has_the_thrust_of_the_trim(
     """At the first step the shaft is at its command and the body at the trim: the thrust is that
     of the trim point (a start at 0 rev/s would give no thrust)."""
     trim = propelled_solved.trim
-    sim, p = propelled.sim, propelled.vessel
+    sim, p = propelled.sim, propelled.craft
     state = sim.state(trim)
     out = sim.advance(state, sim.command(trim))
     load = out.loads.of(p.part("prop", hs.Propeller))
@@ -195,7 +195,7 @@ def test_more_shaft_speed_makes_the_craft_faster(
     craft is faster than the trim and slower than the trim with that shaft pinned (the speed
     mode has a time constant of about 2 s: `a(surge, surge)` -0.495 1/s)."""
     trim = propelled_solved.trim
-    sim, p = propelled.sim, propelled.vessel
+    sim, p = propelled.sim, propelled.craft
     shaft = SHAFT_FACTOR * trim[p.part("prop", hs.Propeller).command]
     state = sim.state(trim, held=(F.pitch_rate, *LATERAL))
     command = sim.command(trim).with_(p.part("prop", hs.Propeller).command, shaft)
@@ -277,7 +277,7 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
     design 19.36)."""
     craft: TrimSetup = request.getfixturevalue(name)
     trim = request.getfixturevalue(f"{name}_solved").trim
-    sim, vessel = craft.sim, craft.vessel
+    sim, vessel = craft.sim, craft.craft
     record = sim.solve
     assert record.tables is not None
     lay = sim.layout
@@ -346,7 +346,7 @@ def test_the_loads_of_a_pod_and_a_propeller_with_no_record() -> None:
     """The MiniPOC of stage 2 with its tripped tables: each pod has its drag; its propellers have
     no open-water record, so they have no loads."""
     craft = minipoc_craft(transition="tripped", open_water=False)
-    sim, vessel = craft.sim, craft.vessel
+    sim, vessel = craft.sim, craft.craft
     trim = _solve(craft).trim
     out = sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim))
     for pod in _parts(vessel, hs.Pod):
@@ -374,7 +374,7 @@ def test_the_joint_load_has_the_viscous_part(
     """The rake joint of the boat: the flow part is the moment of the lattice and of the viscous
     wrench of the elevator and of the rudder about the axis."""
     trim = propelled_solved.trim
-    sim, p = propelled.sim, propelled.vessel
+    sim, p = propelled.sim, propelled.craft
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, sim.command(trim))
     load = out.joint_load_of(p.thing("rake", hs.Joint))
@@ -392,7 +392,7 @@ def test_the_joint_load_has_the_pods_of_the_joint() -> None:
     """The boat with a pod on the frame of the yaw joint (`flight_craft.pod_on_joint`) and the
     tripped tables: the flow part of the load of the rake joint has the moment of the pod drag."""
     vessel = pod_on_joint()
-    craft = boat_craft(vessel=vessel, settings=boat_solve("tripped"))
+    craft = boat_craft(craft=vessel, settings=boat_solve("tripped"))
     trim = _solve(craft).trim
     sim, p = craft.sim, vessel
     state = sim.state(trim, held=VELOCITIES)

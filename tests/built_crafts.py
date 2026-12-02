@@ -25,8 +25,8 @@ def _body() -> hs.Body:
                    inertia_cg_kgm2=((15.0, 0.0, 0.0), (0.0, 30.0, 0.0), (0.0, 0.0, 32.0)))
 
 
-def _plan(vessel: hs.Craft) -> hs.Solve:
-    del vessel  # the counts of the rule come when the mesh asks for them
+def _plan(craft: hs.Craft) -> hs.Solve:
+    del craft  # the counts of the rule come when the mesh asks for them
     return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 
 
@@ -68,8 +68,8 @@ def two_masses() -> tuple[hs.Craft, hs.Solve]:
         hs.FirstOrder("rake_port", port, 0.05),
         hs.FirstOrder("prop", prop, 0.1),
     ]
-    vessel = hs.Craft("two_masses", parts, body=_body(), actuators=actuators)
-    return vessel, _plan(vessel)
+    craft = hs.Craft("two_masses", parts, body=_body(), actuators=actuators)
+    return craft, _plan(craft)
 
 
 def twin_elevators() -> tuple[hs.Craft, hs.Solve]:
@@ -81,7 +81,7 @@ def twin_elevators() -> tuple[hs.Craft, hs.Solve]:
     section of the elevator: declared by `ends_on` (the last end of the starboard rudder; the
     first end of the port rudder, whose sections `reflect` lists in the other order).
 
-    The plan fails the gate `step_ratio` on the two elevators (U dt / trailing ring chord above 2
+    The solve fails the gate `step_ratio` on the two elevators (U dt / trailing ring chord above 2
     at 10 m/s), so `hs.mesh` raises `GateFailed`: a test meshes it with `hs.mesh_unchecked`."""
     yaw_stbd = hs.Joint("yaw_stbd", (-0.8, 0.6, 0.0), YAW_AXIS, limits_rad=(-0.35, 0.35))
     yaw_port = hs.Joint("yaw_port", (-0.8, -0.6, 0.0), reflected_axis(YAW_AXIS, False),
@@ -111,8 +111,8 @@ def twin_elevators() -> tuple[hs.Craft, hs.Solve]:
     ]
     actuators = [hs.FirstOrder(thing.name, thing, 0.05) for thing in (
         flap_stbd, flap_port, yaw_stbd, yaw_port, rake_stbd, rake_port)]
-    vessel = hs.Craft("twin_elevators", parts, body=_body(), actuators=actuators)
-    return vessel, _plan(vessel)
+    craft = hs.Craft("twin_elevators", parts, body=_body(), actuators=actuators)
+    return craft, _plan(craft)
 
 
 def saved_minipoc() -> tuple[hs.Craft, hs.Solve]:

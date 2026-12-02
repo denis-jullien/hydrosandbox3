@@ -41,7 +41,7 @@ def boat(elevator_dy_m: float = 0.0, strips: int = 1) -> tuple[hs.Craft, hs.Mesh
     and its mesh with `strips` times the default least strip count of each lifting part (16 on
     a foil, 8 on a strut). The other values are those of `hs.reference_boat()`."""
     reference = hs.reference_boat()
-    vessel = reference
+    craft = reference
     if elevator_dy_m:
         moved = {}
         for name in MOVED:
@@ -51,20 +51,20 @@ def boat(elevator_dy_m: float = 0.0, strips: int = 1) -> tuple[hs.Craft, hs.Mesh
                 section, le_m=(section.le_m[0], section.le_m[1] + elevator_dy_m,
                                section.le_m[2])) for section in part.sections)
             moved[name] = dataclasses.replace(part, sections=sections)
-        vessel = with_parts(reference, **moved)
+        craft = with_parts(reference, **moved)
     solve = hs.Solve(dt_s=DT_S, reference_speed_ms=SPEED_MS, speed_range_ms=SPEED_RANGE_MS)
-    for part in vessel.lifting_parts():
-        rule = solve.part(vessel, part.name)
+    for part in craft.lifting_parts():
+        rule = solve.part(craft, part.name)
         solve = solve.with_part(part.name, least_strips=strips * rule.least_strips)
-    return vessel, hs.mesh(vessel, solve)
+    return craft, hs.mesh(craft, solve)
 
 
 def sim_of(free_wake_m: float | None = 0.0, strips: int = 1,
            elevator_dy_m: float = 0.0) -> hs.Simulator:
     """The GPU simulator (`hs.build`) of `boat(elevator_dy_m, strips)` with dt 0.005 s and
     `free_wake_m` (0.0: the default of `hs.Solve`)."""
-    vessel, mesh = boat(elevator_dy_m, strips)
-    return hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=free_wake_m))
+    craft, mesh = boat(elevator_dy_m, strips)
+    return hs.build(craft, mesh, dataclasses.replace(mesh.solve, free_wake_m=free_wake_m))
 
 
 def part_wrench(result: hs.Result) -> NDArray[np.float64]:
@@ -140,22 +140,22 @@ def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angl
           ) -> NDArray[np.float64]:
     """The settled vertical force and pitch moment (points, 2) of the sum of the part wrenches
     of the boat on the GPU engine, in one running march: `nu_of(point)` gives the body velocity
-    (6,) and `angle_of(point, vessel)` the joint angles of a point. The first point has
+    (6,) and `angle_of(point, craft)` the joint angles of a point. The first point has
     `SWEEP_FIRST_STEPS` steps, each other point `SWEEP_STEPS`; the mean of the last
     `SETTLED_STEPS` steps is the value.
 
     A running march with an input that changes is not in the `Simulator` interface:
     `sim._engine._engine` is the `DeviceEngine`. This is the only place of the tests that
     reaches it."""
-    vessel, mesh = boat()
-    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=free_wake_m))
+    craft, mesh = boat()
+    sim = hs.build(craft, mesh, dataclasses.replace(mesh.solve, free_wake_m=free_wake_m))
     engine = sim._engine._engine  # pyright: ignore[reportAttributeAccessIssue]
     state = engine.new_state()
     values = []
     for k, point in enumerate(points):
         wrench = []
         for _ in range(SWEEP_FIRST_STEPS if k == 0 else SWEEP_STEPS):
-            out = engine.step(state, nu_of(point), angle_of(point, vessel))
+            out = engine.step(state, nu_of(point), angle_of(point, craft))
             assert isinstance(out, DeviceStepOutput), out
             wrench.append(np.asarray(out.part_wrench).sum(axis=0))
         values.append(np.array(wrench)[-SETTLED_STEPS:].mean(axis=0)[[2, 4]])
@@ -167,7 +167,7 @@ def rake_sweep(free_wake_m: float | None = 0.0) -> NDArray[np.float64]:
     nu = np.array([SPEED_MS * np.cos(TRIM_PITCH_RAD), 0.0, SPEED_MS * np.sin(TRIM_PITCH_RAD),
                    0.0, 0.0, 0.0])
     return sweep(free_wake_m, RAKES_DEG, lambda _: nu,
-                 lambda rake, vessel: {vessel.thing("rake", hs.Joint).angle: float(np.radians(rake))})
+                 lambda rake, craft: {craft.thing("rake", hs.Joint).angle: float(np.radians(rake))})
 
 
 def speed_sweep(free_wake_m: float | None = 0.0, speeds: tuple[float, ...] = SPEEDS_MS
@@ -177,7 +177,7 @@ def speed_sweep(free_wake_m: float | None = 0.0, speeds: tuple[float, ...] = SPE
     return sweep(free_wake_m, speeds,
                  lambda u: np.array([u * np.cos(TRIM_PITCH_RAD), 0.0, u * np.sin(TRIM_PITCH_RAD),
                                      0.0, 0.0, 0.0]),
-                 lambda _, vessel: {vessel.thing("rake", hs.Joint).angle: rake})
+                 lambda _, craft: {craft.thing("rake", hs.Joint).angle: rake})
 
 
 def distance_from_fit(points: tuple[float, ...], values: NDArray[np.float64], degree: int

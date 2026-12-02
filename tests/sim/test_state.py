@@ -60,7 +60,7 @@ def _wrench_of_a_step(craft: TrimSetup, flow: Any, trim: hs.Trim) -> bytes:
 
 
 def _growth(craft: TrimSetup, trim: hs.Trim, state: hs.State) -> float:
-    mass = body.mass_matrix(craft.vessel, trim.angles)
+    mass = body.mass_matrix(craft.craft, trim.angles)
     return float(np.abs(np.linalg.eigvals(np.linalg.solve(mass, state.step_inertia.matrix))).max())
 
 
@@ -141,8 +141,8 @@ def test_a_state_starts_at_the_trim(
     assert state.time_s == 0.0 and state.steps == 0 and not state.faulted
     # Task 7: the ids of the trim and the actuation id (the march reads the laws).
     assert state.held == () and state.made_by == {**trim.made_by,
-                                                  "actuation": craft.vessel.ids.actuation}
-    for thing in craft.vessel.things():
+                                                  "actuation": craft.craft.ids.actuation}
+    for thing in craft.craft.things():
         if not isinstance(thing, hs.Propeller):
             assert state[thing.angle] == trim.angles[thing.angle]
             assert state[thing.rate] == 0.0
@@ -155,7 +155,7 @@ def test_a_state_starts_at_the_trim(
                 assert state[thing.speed] == 0.0
             else:
                 assert state[thing.speed] == trim[thing.command] > 0.0
-    mass = body.mass_matrix(craft.vessel, trim.angles)
+    mass = body.mass_matrix(craft.craft, trim.angles)
     assert np.array_equal(state._momentum, mass @ trim.nu)  # pyright: ignore[reportPrivateUsage]
     assert not state._accel.any()  # pyright: ignore[reportPrivateUsage]
 
@@ -185,7 +185,7 @@ def test_a_kick_sets_one_velocity_and_keeps_the_momentum_of_the_step_before(
     state = boat.sim.state(trim)
     state[hs.flight.heave] = 0.05
     assert state[hs.flight.heave] == 0.05 and state[hs.flight.surge] == trim.nu[0]
-    mass = body.mass_matrix(boat.vessel, trim.angles)
+    mass = body.mass_matrix(boat.craft, trim.angles)
     expected = mass @ np.array([trim.nu[0], 0, 0.05, 0, 0, 0])
     assert state._momentum == pytest.approx(expected, abs=1e-12)  # pyright: ignore[reportPrivateUsage]
     assert state.step_inertia.matrix.tobytes() == boat.sim.state(trim).step_inertia.matrix.tobytes()
@@ -203,7 +203,7 @@ def test_wrong_trims_and_wrong_held_keys_are_refused(
     assert sim.id in str(other.value) and minipoc_solved.trim.made_by["simulator"] in str(
         other.value
     )
-    rake = boat.vessel.thing("rake", hs.Joint)
+    rake = boat.craft.thing("rake", hs.Joint)
     for wrong in (hs.flight.roll, hs.flight.speed, rake.angle, hs.rows.force_x):
         with pytest.raises(hs.UnknownKeys, match=str(wrong)):
             sim.state(trim, held=(hs.flight.sway, wrong))
@@ -267,7 +267,7 @@ def test_made_by_of_a_state_is_read_only(boat: TrimSetup, boat_solved: Solved) -
     with pytest.raises(TypeError):
         state.made_by["simulator"] = "another"  # type: ignore[index]
     assert state.made_by == {**boat_solved.trim.made_by,
-                             "actuation": boat.vessel.ids.actuation}
+                             "actuation": boat.craft.ids.actuation}
 
 
 def test_thrust_of_gives_the_thrust_needed_in_a_new_dict(
@@ -309,7 +309,7 @@ def test_a_copy_flies_alone(boat: TrimSetup, boat_solved: Solved) -> None:
     assert state.step_inertia.matrix.tobytes() == first
     # The servo angles, the momentum and the attitude of the copy are its own: a change of the
     # source after the copy does not show in the copy.
-    rake = boat.vessel.thing("rake", hs.Joint)
+    rake = boat.craft.thing("rake", hs.Joint)
     other = state.copy()
     kept = (other[rake.angle], other._momentum.copy(), other.attitude.copy())  # pyright: ignore[reportPrivateUsage]
     state._angles[rake.angle] += 0.01  # pyright: ignore[reportPrivateUsage]

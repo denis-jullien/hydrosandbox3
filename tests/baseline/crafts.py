@@ -2,7 +2,7 @@
 mesh plan before Task 3 of stage 2).
 
 Each craft is made by the helper of the existing tests where one is there. `crafts()` gives a
-function for each craft name; the function gives `(vessel, plan)`. `import_report(name, vessel)`
+function for each craft name; the function gives `(craft, solve)`. `import_report(name, craft)`
 gives the import report of a saved craft or of `defined_minipoc` (the mesh gives it to the gate
 `source_position`), and
 `tables(name)` gives the section tables of a craft that has them, else None.
@@ -58,44 +58,44 @@ CAD_CRAFTS = ("defined_kitefoil",)
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
 
 
-def _rule_solve(vessel: adapter.Craft) -> adapter.Plan:
+def _rule_solve(craft: adapter.Craft) -> adapter.Plan:
     """The solve with dt 5 ms, 6 m/s and the range 4 to 10 m/s, the counts of the rule of
     `hs.Solve.part` (the mesh plan of the rule before Task 3)."""
-    return adapter.plan_for(vessel, dt_s=0.005, reference_speed_ms=6.0,
+    return adapter.plan_for(craft, dt_s=0.005, reference_speed_ms=6.0,
                             speed_range_ms=(4.0, 10.0))
 
 
 def reference_boat() -> Made:
-    vessel = hs.reference_boat()
-    return vessel, _rule_solve(vessel)
+    craft = hs.reference_boat()
+    return craft, _rule_solve(craft)
 
 
 def small_reference_boat() -> Made:
     """The craft and the plan of `helpers.small_reference_boat`. The helper gives the layout and
     not the plan, so these lines are a copy of its plan lines."""
-    vessel = hs.reference_boat()
-    plan = _rule_solve(vessel)
-    plan = adapter.plan_with(plan, vessel, "front_foil", least_strips=4)
-    plan = adapter.plan_with(plan, vessel, "elevator", least_strips=4)
-    return vessel, plan
+    craft = hs.reference_boat()
+    solve = _rule_solve(craft)
+    solve = adapter.plan_with(solve, craft, "front_foil", least_strips=4)
+    solve = adapter.plan_with(solve, craft, "elevator", least_strips=4)
+    return craft, solve
 
 
 def user() -> Made:
-    vessel = user_boat()
-    return vessel, adapter.plan_for(vessel, **USER_PLAN)
+    craft = user_boat()
+    return craft, adapter.plan_for(craft, **USER_PLAN)
 
 
 def tee_craft() -> Made:
     """The flat T with no gap, `tee(0.0)`: the solve is the solve of its mesh."""
-    vessel, made = tee(0.0)
-    return vessel, made.solve
+    craft, made = tee(0.0)
+    return craft, made.solve
 
 
 def tip_plates_craft() -> Made:
     """The wing between two tip plates, `tip_plates(16, 8)`: the solve is the solve of its
     mesh."""
-    vessel, made = tip_plates(16, 8)
-    return vessel, made.solve
+    craft, made = tip_plates(16, 8)
+    return craft, made.solve
 
 
 def saved_kitefoil() -> Made:
@@ -108,13 +108,13 @@ def saved_minipoc() -> Made:
 
 
 def defined_minipoc() -> Made:
-    vessel = minipoc_define.minipoc()
-    return vessel, minipoc_define.solve()
+    craft = minipoc_define.minipoc()
+    return craft, minipoc_define.solve()
 
 
 @functools.cache
 def _kitefoil_project() -> hs.Project:
-    """The project of `vessels/kitefoil/define.py` (`project()`: the vessel, its solve, its
+    """The project of `vessels/kitefoil/define.py` (`project()`: the craft, its solve, its
     import report and its CAD binding), made one time in a process. It opens the STEP file:
     about 2 s for the file and the binding, 29 s for the cuts, 36 s for the import report."""
     return kitefoil_define.project()
@@ -180,16 +180,16 @@ def hard_part() -> Made:
         hs.Section((float(foot[0]) + 0.02, float(foot[1]), 0.0), chords[1], NACA0012),
         hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)),
         ends_on={"last": wing})
-    vessel = hs.Craft("hard_part", [wing, mast], body=BODY_PART)
-    return vessel, _rule_solve(vessel)
+    craft = hs.Craft("hard_part", [wing, mast], body=BODY_PART)
+    return craft, _rule_solve(craft)
 
 
 def mass_on_joint_craft() -> Made:
     """The reference boat with a point mass of 1.5 kg on the joint `rake`, 0.3 m aft of the
     rake joint (`tests/flight_craft.mass_on_joint`): its joint load has a weight and an inertia
     term."""
-    vessel, _ = mass_on_joint()
-    return vessel, _rule_solve(vessel)
+    craft, _ = mass_on_joint()
+    return craft, _rule_solve(craft)
 
 
 KT = (0.503559, -0.42431, 0.125257, -0.039024)
@@ -210,8 +210,8 @@ def tilted_propeller() -> Made:
                         axis=(0.8, 0.0, -0.6), on=tilt,
                         open_water=hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6)))
     actuators = [hs.FirstOrder("tilt", tilt, 0.05), hs.FirstOrder("prop", prop, 0.1)]
-    vessel = hs.Craft("tilted_propeller", [mast, prop], body=BODY_PART, actuators=actuators)
-    return vessel, _rule_solve(vessel)
+    craft = hs.Craft("tilted_propeller", [mast, prop], body=BODY_PART, actuators=actuators)
+    return craft, _rule_solve(craft)
 
 
 def crafts() -> dict[str, Callable[[], Made]]:
@@ -236,19 +236,19 @@ def crafts() -> dict[str, Callable[[], Made]]:
     }
 
 
-def import_report(name: str, vessel: adapter.Craft) -> hs.ImportReport | None:
+def import_report(name: str, craft: adapter.Craft) -> hs.ImportReport | None:
     """The import report of the craft `name`, which the mesh gets; else None. A saved craft
     gives the report of its project, as the tests give it to the mesh. `defined_minipoc` makes
-    its report from `vessel` (`vessels.minipoc.define.import_report`: the deviation of each
+    its report from `craft` (`vessels.minipoc.define.import_report`: the deviation of each
     lifting part from the Gomboc surfaces, about 3 s). `defined_kitefoil` gives the report of
-    its project, which `kitefoil_define.project()` made with `vessel` (the deviation of each
+    its project, which `kitefoil_define.project()` made with `craft` (the deviation of each
     lifting part from the CAD surface: `hydrosandbox.cad.binding.deviation`)."""
     if name == "defined_minipoc":
-        return minipoc_define.import_report(vessel)
+        return minipoc_define.import_report(craft)
     if name == "defined_kitefoil":
         project = _kitefoil_project()
-        if vessel is not adapter.project_craft(project)[0]:
-            raise ValueError("crafts: the report of defined_kitefoil is for the vessel of its project")
+        if craft is not adapter.project_craft(project)[0]:
+            raise ValueError("crafts: the report of defined_kitefoil is for the craft of its project")
         return adapter.project_report(project)
     folder = {"saved_minipoc": "minipoc", "saved_kitefoil": "kitefoil"}.get(name)
     return None if folder is None else adapter.saved_report(folder)

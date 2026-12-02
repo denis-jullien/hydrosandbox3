@@ -77,7 +77,7 @@ def read_vtp(path):
     }
 
 
-# Added in the fix wave: a second fixture, a vessel as a user writes it (review recommendation).
+# Added in the fix wave: a second fixture, a craft as a user writes it (review recommendation).
 # A tapered, swept and twisted main foil (NACA 4412) with two flaps on part of the span, a raked
 # mast that stands on the root of the foil, a pod and a point mass on a turned mount, and an aft
 # elevator and rudder on a revolute pitch joint. One airfoil per part and no dihedral. Its gates
@@ -148,15 +148,15 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
     le_x_m = 0.25 * chord_m + offset_x_m
     foil = hs.Foil("plate", sections=(hs.Section((le_x_m, -half_m, 0.0), chord_m, AF),
                                       hs.Section((le_x_m, half_m, 0.0), chord_m, AF)))
-    vessel = hs.Craft("plate", [foil], body=BODY_PART)
+    craft = hs.Craft("plate", [foil], body=BODY_PART)
     aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
     part_mesh = hs.PartMesh(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
     solve = hs.Solve(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
                      speed_range_ms=(speed_ms * (1.0 - 1e-6), speed_ms * (1.0 + 1e-6)),
                      parts={"plate": part_mesh})
-    mesh = hs.mesh_unchecked(vessel, solve)
+    mesh = hs.mesh_unchecked(craft, solve)
     assert mesh.of(foil).collocation.shape[:2] == (spanwise, chordwise)
-    lay = layout(vessel, mesh)
+    lay = layout(craft, mesh)
     return lay.geometry(), lay
 
 
@@ -227,15 +227,15 @@ def steady_wrench(lay, speed, alpha, wake_length_m=1e4):
 
 def reference():
     """`hs.reference_boat()` and its mesh (`hs.mesh`, solve dt 5 ms, 6 m/s, range 4 to 10)."""
-    vessel = hs.reference_boat()
+    craft = hs.reference_boat()
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    return vessel, hs.mesh(vessel, solve)
+    return craft, hs.mesh(craft, solve)
 
 
 def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_section=True,
         foil_airfoil="0012", strut_end_z_m=None, strut_y_m=0.0, foil_strips=None,
         strut_strips=None, chordwise=4, joined=True):
-    """A T-foil (with the defaults the flat T of design 19.17, measure 2): `(vessel, mesh)`.
+    """A T-foil (with the defaults the flat T of design 19.17, measure 2): `(craft, mesh)`.
     Foil "foil": span 0.8 m at z = 0.45 m, chord `foil_chord_m`, leading edges at x = 0, NACA
     `foil_airfoil`, sections at y = -0.4, 0 and 0.4 m (with `middle_section` False, the two end
     sections only). Strut "strut": NACA 0012, chord `strut_chord_m`, leading edges at x =
@@ -255,13 +255,13 @@ def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_sec
         hs.Section((strut_x_m, strut_y_m, 0.0), strut_chord_m, AF),
         hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, AF)),
         ends_on={"last": foil} if joined else None)
-    vessel = hs.Craft("tee", [foil, strut], body=BODY_PART)
+    craft = hs.Craft("tee", [foil, strut], body=BODY_PART)
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     for part, strips in ((foil, foil_strips), (strut, strut_strips)):
         solve = solve.with_part(part.name, chordwise=chordwise)
         if strips is not None:
             solve = solve.with_part(part.name, least_strips=strips)
-    return vessel, hs.mesh_unchecked(vessel, solve)
+    return craft, hs.mesh_unchecked(craft, solve)
 
 
 def small_reference_boat():
@@ -269,11 +269,11 @@ def small_reference_boat():
     rudder) and `least_strips` 4 on the front foil and on the elevator: 8 + 8 + 4 + 8 strips,
     92 rings (design 19.17, rules A and B), and its layout. The elevator is in the wake of the
     front foil."""
-    vessel = hs.reference_boat()
+    craft = hs.reference_boat()
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     solve = solve.with_part("front_foil", least_strips=4)
     solve = solve.with_part("elevator", least_strips=4)
-    return vessel, layout(vessel, hs.mesh(vessel, solve))
+    return craft, layout(craft, hs.mesh(craft, solve))
 
 
 # Design 19.19, measure 1: a wing between two tip plates.
@@ -286,26 +286,26 @@ def _wing_foil(ends_on=None):
                                           for y_m in (-0.3, 0.3)), ends_on=ends_on)
 
 
-def _unchecked(vessel, strips):
-    """`hs.mesh_unchecked` of `vessel` with the solve dt 5 ms, 6 m/s, range 4 to 10 m/s, the
+def _unchecked(craft, strips):
+    """`hs.mesh_unchecked` of `craft` with the solve dt 5 ms, 6 m/s, range 4 to 10 m/s, the
     counts of the rule with `chordwise` 4 and `least_strips` of `strips` (by part) on each
     part."""
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     for part, count in strips.items():
         solve = solve.with_part(part.name, chordwise=4, least_strips=count)
-    return hs.mesh_unchecked(vessel, solve)
+    return hs.mesh_unchecked(craft, solve)
 
 
 def lone_wing(wing_strips):
-    """The wing of `tip_plates` with no plates: `(vessel, mesh)`, `least_strips` `wing_strips`
+    """The wing of `tip_plates` with no plates: `(craft, mesh)`, `least_strips` `wing_strips`
     and `chordwise` 4."""
     wing = _wing_foil()
-    vessel = hs.Craft("wing", [wing], body=BODY_PART)
-    return vessel, _unchecked(vessel, {wing: wing_strips})
+    craft = hs.Craft("wing", [wing], body=BODY_PART)
+    return craft, _unchecked(craft, {wing: wing_strips})
 
 
 def tip_plates(wing_strips, plate_strips, plate_chords_m=(0.1, 0.1)):
-    """The wing of design 19.19, measure 1, between two tip plates: `(vessel, mesh)`. Wing
+    """The wing of design 19.19, measure 1, between two tip plates: `(craft, mesh)`. Wing
     "wing" as `lone_wing`; plates "plate_port" and "plate_stbd": struts of chord
     `plate_chords_m` (port, starboard), NACA 0012, leading edges at x = 0, at y = -0.3 and
     0.3 m, sections at z = 0.35, 0.45 and 0.55 m (0.2 m high, the wing at the middle).
@@ -317,6 +317,6 @@ def tip_plates(wing_strips, plate_strips, plate_chords_m=(0.1, 0.1)):
                    for name, y_m, chord_m in (("plate_port", -0.3, plate_chords_m[0]),
                                               ("plate_stbd", 0.3, plate_chords_m[1])))
     wing = _wing_foil(ends_on={"first": plates[0], "last": plates[1]})
-    vessel = hs.Craft("tip_plates", [wing, *plates], body=BODY_PART)
-    return vessel, _unchecked(vessel, {wing: wing_strips, plates[0]: plate_strips,
+    craft = hs.Craft("tip_plates", [wing, *plates], body=BODY_PART)
+    return craft, _unchecked(craft, {wing: wing_strips, plates[0]: plate_strips,
                                        plates[1]: plate_strips})

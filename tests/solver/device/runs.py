@@ -54,14 +54,14 @@ Laws = Mapping[Any, Any]
 @dataclass(frozen=True)
 class Run:
     """A march of the proof probe: the craft, the step count, the motion and the angle laws
-    (`angles(vessel)`), the gust, and the wake settings of the case (None: those of
+    (`angles(craft)`), the gust, and the wake settings of the case (None: those of
     `cases.craft`). `free_wake_m`: the free wake of design 19.31 (`FlowSettings.free_wake_m`;
     None: no free wake, as `cases.craft`)."""
 
     craft: str
     steps: int
     motion: Laws
-    angles: Callable[[Any], Laws] = lambda vessel: {}
+    angles: Callable[[Any], Laws] = lambda craft: {}
     gust: SineGust | None = None
     wake_length_m: float | None = None
     wake_core: float | None = None
@@ -76,7 +76,7 @@ STOP_AND_GO = {
     FL.heave: 0.2}
 KITEFOIL_SPEED_MS = 5.0
 """The speed of the kitefoil run: the high end of the speed range of its solve (3 to 5
-m/s). The plan range decides (ruling of task 6): the prototype of design 19.31 marched it at
+m/s). The range of the solve decides (ruling of task 6): the prototype of design 19.31 marched it at
 6 m/s, outside that range."""
 
 RUNS: dict[str, Run] = {
@@ -152,8 +152,8 @@ def engine_of(name: str, settings: FlowSettings) -> DeviceEngine:
     """One engine of the craft `name` with `settings` for the test session: the low speed and
     the reference speed of its solve, the straight wake of `Simulator.captive`."""
     _, mesh, lay, _ = craft(name)
-    plan = mesh.solve
-    return DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms,
+    solve = mesh.solve
+    return DeviceEngine(lay, settings, solve.speed_range_ms[0], solve.reference_speed_ms,
                         runtime.start(None),
                         straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
 
@@ -170,14 +170,14 @@ class MarchArrays:
 
 
 def march_arrays(run: Run) -> MarchArrays:
-    vessel, _, _, settings = craft(run.craft)
+    made, _, _, settings = craft(run.craft)
     dt_s = settings.dt_s
     time_s = np.asarray(np.arange(run.steps) * dt_s, dtype=np.float64)
     nu = np.zeros((run.steps, 6))
     for column, quantity in enumerate(BODY_VELOCITIES):
         if quantity in run.motion:
             nu[:, column] = law_values(run.motion[quantity], time_s)
-    values = {signal: law_values(law, time_s) for signal, law in run.angles(vessel).items()}
+    values = {signal: law_values(law, time_s) for signal, law in run.angles(made).items()}
     angles = tuple({signal: float(value[n]) for signal, value in values.items()}
                    for n in range(run.steps))
     shift = np.concatenate(

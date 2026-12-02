@@ -57,10 +57,10 @@ def main() -> None:
         capture_output=True,
         text=True,
     ).stdout.strip()
-    vessel = definition.load_minipoc_definition()
+    craft = definition.load_minipoc_definition()
 
     wings: dict[str, Any] = {}
-    for wing in vessel.wings:
+    for wing in craft.wings:
         le, te = layout.xsec_le_te(wing.xsecs, name=wing.name)
         wings[wing.name] = {
             "le_m": [_vector(row) for row in le],
@@ -71,7 +71,7 @@ def main() -> None:
 
     mounts: dict[str, Any] = {}
     chains: dict[str, Any] = {}
-    for wing, chain in vessel.articulations:
+    for wing, chain in craft.articulations:
         chains[wing.name] = chain
         mounts[wing.name] = [
             {"angle": str(m.angle_ref), "hinge_m": _vector(m.hinge_xyz), "axis": _vector(m.axis)}

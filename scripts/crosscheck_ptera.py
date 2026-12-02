@@ -38,7 +38,6 @@ page again (`validate_stage2a.write_record`).
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import math
 import time
@@ -214,10 +213,10 @@ def ptera_steady() -> tuple[float, float]:
 
 def ours_steady() -> tuple[float, float]:
     """The lift and induced drag coefficients of our captive case at 4 degrees."""
-    vessel, plan = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
+    craft, solve = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
                                      chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS,
                                      tip_inset=TIP_INSET)
-    values = steady_coefficients(vessel, plan, INCIDENCE_RAD, AREA_M2)
+    values = steady_coefficients(craft, solve, INCIDENCE_RAD, AREA_M2)
     return values.lift_coefficient, values.drag_coefficient
 
 
@@ -228,15 +227,15 @@ def ours_forces(
     velocity). `heave`: None (impulsive start), "exact" (the heave velocity is the derivative
     of the Ptera position law) or "ptera" (the backward difference of the Ptera positions, zero
     at the first step, as Samples at the step times)."""
-    vessel, plan = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
+    craft, wing_solve = wings.rectangular(aspect_ratio=ASPECT_RATIO, chord_m=CHORD_M,
                                      chordwise=CHORDWISE, spanwise=SPANWISE, speed_ms=SPEED_MS,
                                      tip_inset=TIP_INSET)
-    assert plan.dt_s == DT_S
+    assert wing_solve.dt_s == DT_S
     steps = IMPULSIVE_STEPS if heave is None else HEAVE_STEPS
     wake_m = (TRAVEL_CHORDS + 5.0 if heave is None else WAKE_CHORDS) * CHORD_M
-    solve = dataclasses.replace(plan, density_kgm3=DENSITY_KGM3, te_fraction=te_fraction,
+    solve = wing_solve.with_(density_kgm3=DENSITY_KGM3, te_fraction=te_fraction,
                                 wake_length_m=wake_m, free_wake_m=None, engine="reference")
-    sim = hs.build(vessel, hs.mesh(vessel, plan), solve)
+    sim = hs.build(craft, hs.mesh(craft, wing_solve), solve)
     surge, mean_heave = float(MEAN_VELOCITY[0]), float(MEAN_VELOCITY[2])
     time_s = np.arange(steps) * DT_S
     # The body z axis is down; the Ptera position is up, A sin(w t): the heave velocity is

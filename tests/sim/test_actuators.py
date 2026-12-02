@@ -239,9 +239,9 @@ def minipoc_solved(minipoc: TrimSetup) -> Solved:
 
 def _check_complete(craft: TrimSetup, solved: Solved) -> hs.Command:
     command = craft.sim.command(solved.trim)
-    controls = craft.vessel.controls()
+    controls = craft.craft.controls()
     assert set(command.values) == set(controls)
-    for thing in craft.vessel.things():
+    for thing in craft.craft.things():
         if not isinstance(thing, hs.Propeller):
             assert command[thing.command] == solved.trim.angles[thing.angle]
     for control in controls:
@@ -252,8 +252,8 @@ def _check_complete(craft: TrimSetup, solved: Solved) -> hs.Command:
 @pytest.mark.gpu
 def test_the_boat_command_is_complete(boat: TrimSetup, boat_solved: Solved) -> None:
     command = _check_complete(boat, boat_solved)
-    print({str(c): command[c] for c in boat.vessel.controls()})
-    assert command[boat.vessel.part("prop", hs.Propeller).command] == 0.0
+    print({str(c): command[c] for c in boat.craft.controls()})
+    assert command[boat.craft.part("prop", hs.Propeller).command] == 0.0
     assert command[boat.rake] == boat_solved.trim[boat.rake]
     assert command.made_by == boat_solved.trim.made_by
 
@@ -263,18 +263,18 @@ def test_the_minipoc_command_has_the_value_of_each_tie_target(
     minipoc: TrimSetup, minipoc_solved: Solved
 ) -> None:
     command = _check_complete(minipoc, minipoc_solved)
-    print({str(c): command[c] for c in minipoc.vessel.controls()})
+    print({str(c): command[c] for c in minipoc.craft.controls()})
     for tied, target in minipoc.ties.items():
         assert command[tied] == command[target]
-    assert command[minipoc.vessel.thing("rake_stbd", hs.Joint).command] == command[minipoc.vessel.thing("rake_port", hs.Joint).command] != 0.0
+    assert command[minipoc.craft.thing("rake_stbd", hs.Joint).command] == command[minipoc.craft.thing("rake_port", hs.Joint).command] != 0.0
 
 
 @pytest.mark.gpu
 def test_a_pinned_shaft_gives_its_pinned_value(boat: TrimSetup) -> None:
-    pins = {**boat.pins, boat.vessel.part("prop", hs.Propeller).command: 30.0}
+    pins = {**boat.pins, boat.craft.part("prop", hs.Propeller).command: 30.0}
     trim = boat.sim.trim_problem(motion=hs.STRAIGHT, ties=boat.ties).solve(pins)
     command = boat.sim.command(trim)
-    assert command[boat.vessel.part("prop", hs.Propeller).command] == 30.0
+    assert command[boat.craft.part("prop", hs.Propeller).command] == 30.0
 
 
 @pytest.mark.gpu

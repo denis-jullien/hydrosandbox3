@@ -578,7 +578,7 @@ def minipoc() -> hs.Craft:
         _check_bends(part)
     # The actuators in the order of the servos and the shafts before Task 5 (the commands, the
     # trim unknowns and the columns of a Jacobian follow it).
-    tau, shaft_tau = SERVO_TIME_CONSTANT_S, SHAFT_TIME_CONSTANT_S
+    tau, prop_tau = SERVO_TIME_CONSTANT_S, SHAFT_TIME_CONSTANT_S
     actuators = [
         hs.FirstOrder("flap_port", flap_port, tau),
         hs.FirstOrder("flap_stbd", flap_stbd, tau),
@@ -586,8 +586,8 @@ def minipoc() -> hs.Craft:
         hs.FirstOrder("rake_stbd", rakes["stbd"], tau),
         hs.FirstOrder("yaw_port", yaws["port"], tau),
         hs.FirstOrder("yaw_stbd", yaws["stbd"], tau),
-        hs.FirstOrder("prop_port", props["port"], shaft_tau),
-        hs.FirstOrder("prop_stbd", props["stbd"], shaft_tau),
+        hs.FirstOrder("prop_port", props["port"], prop_tau),
+        hs.FirstOrder("prop_stbd", props["stbd"], prop_tau),
     ]
     return hs.Craft("minipoc", parts, body=body, actuators=actuators)
 

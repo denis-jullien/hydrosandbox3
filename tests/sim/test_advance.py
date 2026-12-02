@@ -68,7 +68,7 @@ def minipoc_no_record_solved(minipoc_no_record: TrimSetup) -> Solved:
 
 @pytest.fixture(scope="module")
 def mass_craft() -> TrimSetup:
-    return boat_craft(vessel=mass_on_joint()[0])
+    return boat_craft(craft=mass_on_joint()[0])
 
 
 @pytest.fixture(scope="module")
@@ -153,7 +153,7 @@ def test_the_release_holds_the_trim(name: str, request: pytest.FixtureRequest) -
     assert state.steps == 400 and state.time_s == pytest.approx(400 * craft.sim.solve.dt_s)
     # Task 7: a state holds the ids of its trim and the actuation id (the march reads the laws).
     assert outs[-1].made_by == state.made_by == {**trim.made_by,
-                                                 "actuation": craft.vessel.ids.actuation}
+                                                 "actuation": craft.craft.ids.actuation}
     # The position (design 19.34, "One step", item 6): step by step, `dt R(q_{n+1}) v_{n+1}`
     # with `R(q)` by hand; and against the trim held for 400 steps.
     assert np.abs(state.position_m - walked).max() < 1e-12 * np.abs(walked).max()
@@ -204,7 +204,7 @@ def test_scheme_c_against_the_iterated_scheme(name: str, request: pytest.Fixture
 
 
 def test_scheme_c_on_the_light_boat_and_the_explicit_loop() -> None:
-    craft = boat_craft(vessel=light_boat())
+    craft = boat_craft(craft=light_boat())
     trim = _solve(craft).trim
     c_run, d_run = _kick_flights(craft, trim, 200)
     heave = float(np.abs(c_run[:, 2] - d_run[:, 2]).max())
@@ -254,16 +254,16 @@ def test_a_kick_gives_the_step_of_a_state_that_starts_with_the_kicked_velocity(
     state = sim.state(trim)
     state[hs.flight.heave] = kicked[2]
     angles = dict(trim.angles)
-    mass = body.mass_matrix(boat.vessel, angles)
+    mass = body.mass_matrix(boat.craft, angles)
     nu, accel_before, roll, pitch = kicked, np.zeros(6), 0.0, trim[hs.flight.pitch]
     for number in (1, 2, 3):
         out = sim.advance(state, command, outside=push)
-        flow = sum(out.loads.of(part).wrench_body for part in boat.vessel.lifting_parts())
+        flow = sum(out.loads.of(part).wrench_body for part in boat.craft.lifting_parts())
         wrench = (
             flow
-            + statics.weight_wrench(statics.masses(boat.vessel, angles), roll, pitch)
+            + statics.weight_wrench(statics.masses(boat.craft, angles), roll, pitch)
             + statics.buoyancy_wrench(
-                statics.volumes(boat.vessel, boat.sim.mesh, angles), roll, pitch,
+                statics.volumes(boat.craft, boat.sim.mesh, angles), roll, pitch,
                 boat.sim.solve.density_kgm3,
             )
             + np.array([push.get(row, 0.0) for row in ROW_ORDER])
@@ -293,7 +293,7 @@ def test_a_kick_on_a_held_velocity_is_kept(boat: TrimSetup, boat_solved: Solved)
         out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
         assert out[hs.flight.heave] == trim.nu[2] + KICK_MS
         assert out.acceleration_of(hs.flight.heave) == 0.0
-    mass = body.mass_matrix(boat.vessel, dict(trim.angles))
+    mass = body.mass_matrix(boat.craft, dict(trim.angles))
     momentum = state._momentum  # pyright: ignore[reportPrivateUsage]
     assert np.max(np.abs(momentum - mass @ _nu(state))) < 1e-12 * np.max(np.abs(momentum))
 
@@ -303,7 +303,7 @@ def test_a_moving_mass_gives_the_step_of_scheme_c(mass_craft: TrimSetup, mass_so
     servo moves a point mass: `M` and `b` of the angles of the step, `p = M_before nu + b_before`,
     the weight and the buoyancy at the attitude before the step."""
     trim = mass_solved.trim
-    sim, vessel = mass_craft.sim, mass_craft.vessel
+    sim, vessel = mass_craft.sim, mass_craft.craft
     rake = vessel.thing("rake", hs.Joint)
     dt = sim.solve.dt_s
     command, push = sim.command(trim), sim.thrust_of(trim)
@@ -349,7 +349,7 @@ def test_a_moving_mass_gives_the_step_of_scheme_c(mass_craft: TrimSetup, mass_so
 
 def test_all_six_held_is_a_prescribed_march(boat: TrimSetup, boat_solved: Solved) -> None:
     trim = boat_solved.trim
-    sim, vessel = boat.sim, boat.vessel
+    sim, vessel = boat.sim, boat.craft
     rake = vessel.thing("rake", hs.Joint)
     state = sim.state(trim, held=VELOCITIES)
     push = sim.thrust_of(trim)
@@ -409,7 +409,7 @@ def _joint(vessel: Any, frame_name: str) -> tuple[np.ndarray, np.ndarray]:
 
 def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: TrimSetup, boat_solved: Solved) -> None:
     trim = boat_solved.trim
-    sim, vessel = boat.sim, boat.vessel
+    sim, vessel = boat.sim, boat.craft
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
     load = out.joint_load_of(vessel.thing("rake", hs.Joint))
@@ -451,7 +451,7 @@ def test_the_joint_load_of_a_joint_below_another_joint(boat: TrimSetup, boat_sol
     and its axis in body axes come from the rake joint (written by hand here, Rodrigues about
     +y); the flow moment is `(M_o - a x F) . e` of the two parts on the yaw frame."""
     trim = boat_solved.trim
-    sim, vessel = boat.sim, boat.vessel
+    sim, vessel = boat.sim, boat.craft
     command = sim.command(trim).with_(vessel.thing("rake", hs.Joint).command, -0.1).with_(vessel.thing("yaw", hs.Joint).command, 0.1)
     state = sim.state(trim, held=VELOCITIES)
     out = sim.advance(state, command, outside=sim.thrust_of(trim))
@@ -476,7 +476,7 @@ def test_the_joint_load_of_a_joint_below_another_joint(boat: TrimSetup, boat_sol
 
 def test_the_joint_load_of_a_point_mass(mass_craft: TrimSetup, mass_solved: Solved) -> None:
     trim = mass_solved.trim
-    sim, vessel = mass_craft.sim, mass_craft.vessel
+    sim, vessel = mass_craft.sim, mass_craft.craft
     rake = vessel.thing("rake", hs.Joint)
     place, axis = _joint(vessel, "rake")
     pitch = trim[hs.flight.pitch]
@@ -527,7 +527,7 @@ def test_the_loads_of_a_step_with_no_record(
     viscous fields of each lifting part are zero, each pod has its `PodLoads` with zeros, and a
     propeller has no loads."""
     trim = minipoc_no_record_solved.trim
-    sim, vessel = minipoc_no_record.sim, minipoc_no_record.vessel
+    sim, vessel = minipoc_no_record.sim, minipoc_no_record.craft
     out = sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim))
     for part in vessel.lifting_parts():
         loads = out.loads.of(part)
@@ -569,13 +569,13 @@ def test_wrong_inputs_make_no_step(
         sim.advance(state, minipoc.sim.command(minipoc_solved.trim))
     # A command that is not complete names the missing control.
     partial = hs.Command(
-        {c: v for c, v in command.values.items() if c != boat.vessel.thing("yaw", hs.Joint).command}, command.made_by
+        {c: v for c, v in command.values.items() if c != boat.craft.thing("yaw", hs.Joint).command}, command.made_by
     )
     with pytest.raises(hs.MissingKeys, match="yaw"):
         sim.advance(state, partial)
     # A control that is not of the vessel.
     foreign = hs.Command(
-        {**command.values, minipoc.vessel.thing("rake_port", hs.Joint).command: 0.0}, command.made_by
+        {**command.values, minipoc.craft.thing("rake_port", hs.Joint).command: 0.0}, command.made_by
     )
     with pytest.raises(hs.UnknownKeys, match="rake_port"):
         sim.advance(state, foreign)
@@ -600,9 +600,9 @@ def test_wrong_inputs_make_no_step(
     assert out.time_s == state.time_s and _nu(out).tobytes() == before[2]
     assert out.flow_step_s == 0.0 and not any(out.held_wrench.values())
     with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
-        out.loads.of(boat.vessel.part("elevator", hs.Foil))
+        out.loads.of(boat.craft.part("elevator", hs.Foil))
     with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
-        out.joint_load_of(boat.vessel.thing("rake", hs.Joint))
+        out.joint_load_of(boat.craft.thing("rake", hs.Joint))
     unchanged()
     # The state goes on after it.
     sim.advance(state, command, outside=push)
@@ -615,7 +615,7 @@ def test_a_command_that_is_not_finite_makes_no_step(boat: TrimSetup, boat_solved
     next `advance` with a finite command makes a step."""
     trim = boat_solved.trim
     sim = boat.sim
-    rake = boat.vessel.thing("rake", hs.Joint)
+    rake = boat.craft.thing("rake", hs.Joint)
     state = sim.state(trim)
     command, push = sim.command(trim), sim.thrust_of(trim)
     sim.advance(state, command, outside=push)
@@ -639,7 +639,7 @@ def test_a_command_far_outside_the_limits_is_limited(boat: TrimSetup, boat_solve
     the limit with one health line, and the step is made."""
     trim = boat_solved.trim
     sim = boat.sim
-    rake = boat.vessel.thing("rake", hs.Joint)
+    rake = boat.craft.thing("rake", hs.Joint)
     low, high = rake.limits_rad
     state = sim.state(trim)
     command, push = sim.command(trim), sim.thrust_of(trim)
@@ -650,7 +650,7 @@ def test_a_command_far_outside_the_limits_is_limited(boat: TrimSetup, boat_solve
     (line,) = out.health
     assert "rake_cmd" in line and "100" in line and f"{low:g}" in line and f"{high:g}" in line
     dt = sim.solve.dt_s
-    tau = next(a.time_constant_s for a in boat.vessel.actuators if a.name == "rake")
+    tau = next(a.time_constant_s for a in boat.craft.actuators if a.name == "rake")
     expected = high + (start - high) * np.exp(-dt / tau)
     assert out[rake.angle] == pytest.approx(expected, abs=1e-15)
 
@@ -704,8 +704,8 @@ def test_a_fault_holds_the_state_and_a_copy_flies_alone(
     # The source then makes the step that the copy made from step 3, to the bytes.
     first = sim.advance(source, command, outside=push)
     assert _nu(first).tobytes() == _nu(copy_first).tobytes()
-    assert first.loads.of(boat.vessel.part("elevator", hs.Foil)).wrench_body.tobytes() == (
-        copy_first.loads.of(boat.vessel.part("elevator", hs.Foil)).wrench_body.tobytes()
+    assert first.loads.of(boat.craft.part("elevator", hs.Foil)).wrench_body.tobytes() == (
+        copy_first.loads.of(boat.craft.part("elevator", hs.Foil)).wrench_body.tobytes()
     )
 
 
@@ -742,8 +742,8 @@ def test_a_body_fault_holds_the_state(boat: TrimSetup, boat_solved: Solved) -> N
 
 def test_a_command_step_gives_a_finite_reaction(mass_craft: TrimSetup, mass_solved: Solved) -> None:
     trim = mass_solved.trim
-    rake = mass_craft.vessel.thing("rake", hs.Joint)
-    fixed = boat_craft(vessel=mass_in_body(trim.angles[rake.angle]))
+    rake = mass_craft.craft.thing("rake", hs.Joint)
+    fixed = boat_craft(craft=mass_in_body(trim.angles[rake.angle]))
     fixed_trim = _solve(fixed).trim
     rates = []
     for craft, own in ((mass_craft, trim), (fixed, fixed_trim)):

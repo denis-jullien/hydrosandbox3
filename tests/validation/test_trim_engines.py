@@ -93,8 +93,8 @@ def _wrench(problem: TrimProblem, state: object, nu: np.ndarray, angles: dict) -
 def _statics(craft: TrimSetup, problem: TrimProblem, trim: hs.Trim, angles: dict) -> np.ndarray:
     """The weight and buoyancy wrench at the trim attitude and the servo `angles`."""
     context, pitch = context_of(problem), trim[hs.flight.pitch]
-    return weight_wrench(masses(craft.vessel, angles), 0.0, pitch) + buoyancy_wrench(
-        volumes(craft.vessel, context.mesh, angles), 0.0, pitch, context.density_kgm3
+    return weight_wrench(masses(craft.craft, angles), 0.0, pitch) + buoyancy_wrench(
+        volumes(craft.craft, context.mesh, angles), 0.0, pitch, context.density_kgm3
     )
 
 
@@ -109,7 +109,7 @@ def test_the_heave_and_rake_columns_against_the_reference(
     problem, engine = on_reference.problem, context_of(on_reference.problem).engine
     angle = math.radians(STEP_DEG)
     speed = float(np.linalg.norm(trim.nu[:3]))
-    rake_signal = gpu.vessel.thing("rake", hs.Joint).angle
+    rake_signal = gpu.craft.thing("rake", hs.Joint).angle
     columns = {}
     for handle, size in ((hs.flight.heave, speed * math.tan(angle)), (gpu.rake, angle)):
         wrench = []

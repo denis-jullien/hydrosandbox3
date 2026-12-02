@@ -3,13 +3,13 @@
 Run: `pixi run -e tables python scripts/make_section_tables.py --craft table_craft:boat
 --out tests/data/tables/boat`
 
-`--craft` is `module:function`; the function returns `(vessel, solve)`. The folders `tests`
+`--craft` is `module:function`; the function returns `(craft, solve)`. The folders `tests`
 and the repository root are on the path. For each distinct `section_id` of the sections of the
 lifting parts the script writes one table `<section>.npz` into `--out`:
 
 - incidence -16 to +20 deg in steps of 0.5 (a call of the plan `2026-11-27-force-balance`);
 - Reynolds axis: uniform in `log10`, a ratio of 1.5 at most between nodes, from 0.8 times the
-  smallest `U c / nu` to 1.25 times the largest, with `U` from the speed range of the plan (the
+  smallest `U c / nu` to 1.25 times the largest, with `U` from the speed range of the solve (the
   upper end is `--speed-max` when given) and `c` from the chords of the parts that use the
   section (a call of the plan);
 - flap axis, when a part with this section has a flap: uniform, a step of 5 deg at most, over
@@ -60,10 +60,10 @@ def selig(airfoil: hs.Airfoil) -> np.ndarray:
     return np.vstack([upper[::-1], lower[1:]])
 
 
-def sections_needed(vessel: hs.Craft) -> dict[str, dict]:
+def sections_needed(craft: hs.Craft) -> dict[str, dict]:
     """For each `section_id`: the airfoil, the chords, and the flap (hinge, limits) if any."""
     found: dict[str, dict] = {}
-    for part in vessel.lifting_parts():
+    for part in craft.lifting_parts():
         for section in part.sections:
             item = found.setdefault(
                 hs.section_id(section.airfoil),
@@ -140,17 +140,17 @@ def make_table(item: dict, speeds: tuple[float, float], nu: float) -> hs.Section
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--craft", required=True, help="module:function -> (vessel, solve)")
+    parser.add_argument("--craft", required=True, help="module:function -> (craft, solve)")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--speed-max", type=float, default=None, help="m/s")
     parser.add_argument("--viscosity", type=float, default=1.189e-6, help="m2/s")
     args = parser.parse_args()
     module, _, function = args.craft.partition(":")
-    vessel, plan = getattr(importlib.import_module(module), function)()
-    low, high = plan.speed_range_ms
+    craft, solve = getattr(importlib.import_module(module), function)()
+    low, high = solve.speed_range_ms
     speeds = (low, args.speed_max if args.speed_max is not None else high)
     args.out.mkdir(parents=True, exist_ok=True)
-    for key, item in sections_needed(vessel).items():
+    for key, item in sections_needed(craft).items():
         table = make_table(item, speeds, args.viscosity)
         table.write(args.out / f"{key}.npz")
         print(f"{key} {item['airfoil'].name}: hinge {table.hinge_x_over_c}, "

@@ -123,24 +123,24 @@ def plan_for(craft: Craft, *, dt_s: float, reference_speed_ms: float,
     return hs.Solve(dt_s=dt_s, reference_speed_ms=reference_speed_ms, speed_range_ms=speed_range_ms)
 
 
-def plan_with(plan: Plan, craft: Craft, part: str, **fields: Any) -> Plan:
+def plan_with(solve: Plan, craft: Craft, part: str, **fields: Any) -> Plan:
     """`plan` with the counts of the lifting part `part` of `craft` changed by `fields`."""
     found = craft.part(part)
     if not isinstance(found, Foil | Strut):
         raise TypeError(f"adapter: {part} is not a lifting part")
-    return plan.with_part(part, **fields)
+    return solve.with_part(part, **fields)
 
 
-def dt_of(plan: Plan) -> Plan:
+def dt_of(solve: Plan) -> Plan:
     """The settings of the time step of `plan` that `settings` reads: the solve itself (the
     time step, the speeds and the counts are one object since Task 3)."""
-    return plan
+    return solve
 
 
-def settings(plan: Plan, tables: Tables | None = None) -> hs.Solve:
+def settings(solve: Plan, tables: Tables | None = None) -> hs.Solve:
     """The solve of a build: `plan`, with the section tables `tables` (the defaults of the
     viscous drag), else with no tables."""
-    return plan if tables is None else plan.with_(tables=tables)
+    return solve if tables is None else solve.with_(tables=tables)
 
 
 def viscous(tables: Tables) -> hs.Solve:
@@ -211,10 +211,10 @@ _CRAFT_OF: weakref.WeakKeyDictionary[hs.Mesh, Craft] = weakref.WeakKeyDictionary
 records the shape id of its craft and not the id of the whole craft, which `mesh_ids` gives."""
 
 
-def mesh(craft: Craft, plan: Plan, report: hs.ImportReport | None) -> hs.Mesh:
+def mesh(craft: Craft, solve: Plan, report: hs.ImportReport | None) -> hs.Mesh:
     """The mesh of `craft` with no gate check (`hs.mesh_unchecked`): some crafts of the tests
     fail a gate."""
-    made = hs.mesh_unchecked(craft, plan, import_report=report)
+    made = hs.mesh_unchecked(craft, solve, import_report=report)
     _CRAFT_OF[made] = craft
     return made
 
@@ -257,12 +257,12 @@ def deviations(report: hs.ImportReport | None) -> list[tuple[str, object]]:
     return [(deviation.part, deviation) for deviation in report.deviations]
 
 
-def describe_document(craft: Craft, plan: Plan, report: hs.ImportReport | None
+def describe_document(craft: Craft, solve: Plan, report: hs.ImportReport | None
                       ) -> dict[str, Any]:
     """The document of `hs.describe(craft, plan, report)`, with the mesh settings of the solve
     below `mesh_plan` and its mesh id as `id` (the key names of before Task 3), and the craft
     (with its body) below `vessel` (the key name of before Task 4)."""
-    doc = hs.describe(craft, plan, report).document()
+    doc = hs.describe(craft, solve, report).document()
 
     def renamed(settings: dict[str, Any] | None) -> dict[str, Any] | None:
         if settings is None:
@@ -326,15 +326,15 @@ def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
     return strip_tables(craft, lay, viscous(tables))
 
 
-def build(craft: Craft, made: hs.Mesh, config: hs.Solve, engine: str = ENGINE
+def build(craft: Craft, made: hs.Mesh, solve: hs.Solve, engine: str = ENGINE
           ) -> hs.Simulator:
     """The simulator of `craft` with the solve `config` on `engine`: `ENGINE` (the reference) or
     `WARP`. Another text is refused (`ValueError`)."""
     if engine not in ENGINES:
         raise ValueError(f"adapter: no engine {engine!r}; the engines are {', '.join(ENGINES)}")
     if engine == WARP:
-        return hs.build(craft, made, config.with_(engine="warp"))
-    return hs.build(craft, made, config.with_(engine="reference"))
+        return hs.build(craft, made, solve.with_(engine="warp"))
+    return hs.build(craft, made, solve.with_(engine="reference"))
 
 
 # The moved things by a neutral name.

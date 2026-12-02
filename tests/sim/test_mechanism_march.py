@@ -36,7 +36,7 @@ def test_the_joint_load_at_the_jump_of_a_joint_with_no_actuator() -> None:
     boat, _ = mass_on_joint()
     craft = _without(boat, "rake", name="mass_no_rake_actuator")
     assert [None if law is None else law.name for law in laws_of(craft)][-1] is None
-    setup = boat_craft(vessel=craft)
+    setup = boat_craft(craft=craft)
     sim = setup.sim
     trim = sim.trim_problem(motion=hs.STRAIGHT).solve(setup.pins)
     rake = craft.thing("rake", hs.Joint)
@@ -82,7 +82,7 @@ def test_a_speed_command_over_two_propellers() -> None:
     craft = _without(twin, "prop", "prop_2", name="twin_shared", add=(props,))
     assert [str(c) for c in craft.controls()] == [
         "flap_port_cmd", "flap_stbd_cmd", "rake_cmd", "yaw_cmd", "props_cmd"]
-    setup = propelled_boat_craft(vessel=craft)
+    setup = propelled_boat_craft(craft=craft)
     problem = setup.sim.trim_problem(motion=hs.STRAIGHT)
     command = hs.Control("props_cmd")
     assert problem.shaft_unknowns == (command,)
@@ -111,7 +111,7 @@ def test_a_limit_of_an_actuator_that_the_trim_command_passes() -> None:
     limited = [hs.FirstOrder(a.name, a.drives, a.time_constant_s, limits=(-0.01, 0.01))
                for a in boat.actuators if a.name in ("flap_port", "flap_stbd")]
     craft = _without(boat, "flap_port", "flap_stbd", name="limited", add=tuple(limited))
-    setup = boat_craft(vessel=craft)
+    setup = boat_craft(craft=craft)
     sim = setup.sim
     port, stbd = craft.thing("flap_port", hs.Flap), craft.thing("flap_stbd", hs.Flap)
     pins = {**setup.pins, port.command: 0.02, stbd.command: 0.02}
@@ -138,7 +138,7 @@ def test_a_list_of_actuators_with_a_propeller_between_two_joints() -> None:
                      actuators=[by_name[name] for name in order])
     assert [str(c) for c in craft.controls()] == [
         "rake_cmd", "prop_cmd", "yaw_cmd", "flap_port_cmd", "flap_stbd_cmd"]
-    setup = propelled_boat_craft(viscous=False, engine="reference", vessel=craft)
+    setup = propelled_boat_craft(viscous=False, engine="reference", craft=craft)
     problem = setup.sim.trim_problem(motion=hs.STRAIGHT)
     assert [str(h) for h in problem.candidates] == [
         "pitch", "surge", "rake_cmd", "yaw_cmd", "flap_port_cmd", "flap_stbd_cmd", "prop_cmd"]

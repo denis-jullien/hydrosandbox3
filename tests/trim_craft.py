@@ -24,7 +24,7 @@ SPEED_MS = 6.0
 
 class TrimSetup(NamedTuple):
     sim: hs.Simulator
-    vessel: Any
+    craft: Any
     pins: dict[hs.Handle, float]
     ties: dict[hs.Control, hs.Control]
     rake: hs.Control
@@ -41,22 +41,22 @@ def boat_solve(transition: Literal["tripped", "free"] | None = None, **fields: A
 
 
 def boat_craft(
-    vessel: Any = None,
+    craft: Any = None,
     engine: Literal["warp", "reference"] = "warp",
     settings: hs.Solve | None = None,
 ) -> TrimSetup:
-    """The reference boat (or `vessel`) with `settings` (None: `boat_solve()`) on `engine`."""
-    if vessel is None:
-        vessel = hs.reference_boat()
+    """The reference boat (or `craft`) with `settings` (None: `boat_solve()`) on `engine`."""
+    if craft is None:
+        craft = hs.reference_boat()
     solve = boat_solve() if settings is None else settings
-    sim = hs.build(vessel, hs.mesh(vessel, solve), dataclasses.replace(solve, engine=engine))
+    sim = hs.build(craft, hs.mesh(craft, solve), dataclasses.replace(solve, engine=engine))
     pins = {
         hs.flight.speed: SPEED_MS,
-        vessel.thing("flap_port", hs.Flap).command: 0.0,
-        vessel.thing("flap_stbd", hs.Flap).command: 0.0,
-        vessel.thing("yaw", hs.Joint).command: 0.0,
+        craft.thing("flap_port", hs.Flap).command: 0.0,
+        craft.thing("flap_stbd", hs.Flap).command: 0.0,
+        craft.thing("yaw", hs.Joint).command: 0.0,
     }
-    return TrimSetup(sim, vessel, pins, {}, vessel.thing("rake", hs.Joint).command)
+    return TrimSetup(sim, craft, pins, {}, craft.thing("rake", hs.Joint).command)
 
 
 TABLES = ROOT / "tests" / "data" / "tables"
@@ -87,22 +87,22 @@ def propelled_boat_craft(
     viscous: bool = True,
     transition: Literal["tripped", "free"] = "tripped",
     engine: Literal["warp", "reference"] = "warp",
-    vessel: Any = None,
+    craft: Any = None,
 ) -> TrimSetup:
-    """The propelled boat (or `vessel`) with the pins of `boat_craft` (none on the shaft) and,
+    """The propelled boat (or `craft`) with the pins of `boat_craft` (none on the propeller) and,
     with `viscous`, the tables of `tests/data/tables/boat` in the setting `transition`."""
     return boat_craft(
-        propelled_boat() if vessel is None else vessel,
+        propelled_boat() if craft is None else craft,
         engine,
         boat_solve(transition if viscous else None),
     )
 
 
-def without_open_water(vessel: Any) -> Any:
-    """`vessel` with no `OpenWater` record on its propellers (the MiniPOC of stage 2)."""
+def without_open_water(craft: Any) -> Any:
+    """`craft` with no `OpenWater` record on its propellers (the MiniPOC of stage 2)."""
     changed = {part.name: dataclasses.replace(part, open_water=None)
-               for part in vessel.parts if isinstance(part, hs.Propeller)}
-    return with_parts(vessel, **changed)  # pyright: ignore[reportArgumentType]  # part names
+               for part in craft.parts if isinstance(part, hs.Propeller)}
+    return with_parts(craft, **changed)  # pyright: ignore[reportArgumentType]  # part names
 
 
 def minipoc_craft(
@@ -118,25 +118,25 @@ def minipoc_craft(
     (`vessels.minipoc.define.tables`) in that setting. With `open_water` False the
     propellers have no record (`without_open_water`): the trim has two rows and no shaft tie."""
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    vessel, plan = project.craft, project.solve
+    craft, solve = project.craft, project.solve
     if not open_water:
-        vessel = without_open_water(vessel)
-    mesh = hs.mesh(vessel, plan, import_report=project.import_report)
+        craft = without_open_water(craft)
+    mesh = hs.mesh(craft, solve, import_report=project.import_report)
     viscous = {} if transition is None else {"tables": minipoc_tables(), "transition": transition}
-    sim = hs.build(vessel, mesh, dataclasses.replace(plan, engine=engine, **viscous))
+    sim = hs.build(craft, mesh, dataclasses.replace(solve, engine=engine, **viscous))
     pins = {
-        hs.flight.speed: plan.reference_speed_ms,
-        vessel.thing("flap_port", hs.Flap).command: 0.0,
-        vessel.thing("yaw_port", hs.Joint).command: 0.0,
+        hs.flight.speed: solve.reference_speed_ms,
+        craft.thing("flap_port", hs.Flap).command: 0.0,
+        craft.thing("yaw_port", hs.Joint).command: 0.0,
     }
     ties = {
-        vessel.thing("flap_stbd", hs.Flap).command: vessel.thing("flap_port", hs.Flap).command,
-        vessel.thing("yaw_stbd", hs.Joint).command: vessel.thing("yaw_port", hs.Joint).command,
-        vessel.thing("rake_stbd", hs.Joint).command: vessel.thing("rake_port", hs.Joint).command,
+        craft.thing("flap_stbd", hs.Flap).command: craft.thing("flap_port", hs.Flap).command,
+        craft.thing("yaw_stbd", hs.Joint).command: craft.thing("yaw_port", hs.Joint).command,
+        craft.thing("rake_stbd", hs.Joint).command: craft.thing("rake_port", hs.Joint).command,
     }
     if open_water:
-        ties[vessel.thing("prop_stbd", hs.Propeller).command] = vessel.thing("prop_port", hs.Propeller).command
-    return TrimSetup(sim, vessel, pins, ties, vessel.thing("rake_port", hs.Joint).command)
+        ties[craft.thing("prop_stbd", hs.Propeller).command] = craft.thing("prop_port", hs.Propeller).command
+    return TrimSetup(sim, craft, pins, ties, craft.thing("rake_port", hs.Joint).command)
 
 
 class Solved(NamedTuple):

@@ -60,11 +60,11 @@ def _fly(
 ) -> Series:
     """`STEPS` steps from the trim with the controller; `sign` multiplies the roll loop. With
     `stop_on_health` the flight ends at the first step that has a health line."""
-    sim, trim, p = craft.sim, linear.solved.trim, craft.vessel
+    sim, trim, p = craft.sim, linear.solved.trim, craft.craft
     gains = controller_gains(sim, trim, linear.jac)
     gains = gains._replace(roll=gains.roll._replace(sign=gains.roll.sign * sign))
     controller = pitch_and_roll_loops(
-        gains, craft.vessel, sim.command(trim), pitch_step(trim)
+        gains, craft.craft, sim.command(trim), pitch_step(trim)
     )
     push = sim.thrust_of(trim)
     state = sim.state(trim, held=held)
@@ -109,7 +109,7 @@ def test_the_flight_with_a_simple_controller(boat: TrimSetup, boat_linear: Linea
         f"error {length:.2e}; pitch at 10 s {deg(run.pitch[-1]):.4f} deg, surge "
         f"{run.surge[-1]:.4f} m/s"
     )
-    rake_limit, flap_limit = boat.vessel.thing("rake", hs.Joint).limits_rad[1], boat.vessel.thing("flap_port", hs.Flap).limits_rad[1]
+    rake_limit, flap_limit = boat.craft.thing("rake", hs.Joint).limits_rad[1], boat.craft.thing("flap_port", hs.Flap).limits_rad[1]
     print(
         f"largest rake {deg(np.abs(run.rake).max()):.3f} deg (limit {deg(rake_limit):.1f}), "
         f"flap port {deg(np.abs(run.flap_port).max()):.3f} deg, flap stbd "
@@ -154,10 +154,10 @@ def test_a_lost_flight_flies_on(boat: TrimSetup, boat_linear: Linear) -> None:
     faulted and each later call gives the same line and makes no step. The speed leaves the
     speed range of the solve (measured: first at step 455, largest 13.5 m/s against 10
     m/s): each step outside it has the line of `advance.speed_line`."""
-    sim, trim, p = boat.sim, boat_linear.solved.trim, boat.vessel
+    sim, trim, p = boat.sim, boat_linear.solved.trim, boat.craft
     gains = controller_gains(sim, trim, boat_linear.jac)
     gains = gains._replace(roll=gains.roll._replace(sign=-gains.roll.sign))
-    controller = pitch_and_roll_loops(gains, boat.vessel, sim.command(trim), pitch_step(trim))
+    controller = pitch_and_roll_loops(gains, boat.craft, sim.command(trim), pitch_step(trim))
     push = sim.thrust_of(trim)
     state = sim.state(trim)
     state[F.roll_rate] = KICK_RAD_S
@@ -224,7 +224,7 @@ def test_the_gains_follow_the_rule(
     each loop with its sign is stable on the two-state model `d(rate)/dt = (G / I) u`."""
     sim, trim = boat.sim, boat_linear.solved.trim
     gains = controller_gains(sim, trim, boat_linear.jac)
-    by_model = model_gains(boat_model, boat.vessel)
+    by_model = model_gains(boat_model, boat.craft)
     for name in ("pitch", "roll"):
         loop, other = getattr(gains, name), getattr(by_model, name)
         kp, kd, sign = PROTOTYPE[name]

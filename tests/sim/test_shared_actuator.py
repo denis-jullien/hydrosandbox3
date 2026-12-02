@@ -29,7 +29,7 @@ def shared() -> TrimSetup:
     craft = boat_craft(_shared())
     flaps = hs.Control("flaps_cmd")
     pins = {hs.flight.speed: craft.pins[hs.flight.speed], flaps: 0.0,
-            craft.vessel.thing("yaw").command: 0.0}
+            craft.craft.thing("yaw").command: 0.0}
     return craft._replace(pins=pins)
 
 
@@ -39,7 +39,7 @@ def shared_linear(shared: TrimSetup) -> Linear:
 
 
 def test_one_command_for_the_two_flaps(shared: TrimSetup) -> None:
-    craft = shared.vessel
+    craft = shared.craft
     assert [str(c) for c in craft.controls()] == ["flaps_cmd", "rake_cmd", "yaw_cmd", "prop_cmd"]
     problem = shared.sim.trim_problem(motion=hs.STRAIGHT)
     assert [str(h) for h in problem.candidates] == [
@@ -50,7 +50,7 @@ def test_the_trim_gives_the_angle_of_each_flap_and_one_command(
     shared: TrimSetup, shared_linear: Linear, boat_solved
 ) -> None:
     trim = shared_linear.solved.trim
-    port, stbd = (shared.vessel.thing(name) for name in ("flap_port", "flap_stbd"))
+    port, stbd = (shared.craft.thing(name) for name in ("flap_port", "flap_stbd"))
     assert trim.angles[port.angle] == 0.0 and trim.angles[stbd.angle] == 0.0
     assert shared.sim.command(trim)[hs.Control("flaps_cmd")] == 0.0
     # The free unknowns are the pitch and the rake, as in the reference boat: the same trim.
@@ -76,8 +76,8 @@ def test_the_input_of_the_pair_lists_the_two_flap_angles(
     shared: TrimSetup, shared_linear: Linear
 ) -> None:
     model = shared.sim.linear_model(shared_linear.solved.trim)
-    port, stbd = (shared.vessel.thing(name) for name in ("flap_port", "flap_stbd"))
-    rake, yaw = (shared.vessel.thing(name) for name in ("rake", "yaw"))
+    port, stbd = (shared.craft.thing(name) for name in ("flap_port", "flap_stbd"))
+    rake, yaw = (shared.craft.thing(name) for name in ("rake", "yaw"))
     assert model.inputs == ((port.angle, stbd.angle), rake.angle, yaw.angle)
     row = hs.flight.pitch_rate
     assert model.b_of(row, port.angle) == model.b_of(row, (port.angle, stbd.angle))
@@ -91,11 +91,11 @@ def test_a_step_moves_the_two_flaps_by_one_command(shared: TrimSetup, shared_lin
     sim, trim = shared.sim, shared_linear.solved.trim
     state = sim.state(trim)
     command = sim.command(trim).with_(hs.Control("flaps_cmd"), 0.1)
-    rake = shared.vessel.thing("rake", hs.Joint)
+    rake = shared.craft.thing("rake", hs.Joint)
     start = trim.angles[rake.angle]
     command = command.with_(rake.command, start + 0.02)
     out = sim.advance(state, command)
-    port, stbd = (shared.vessel.thing(name) for name in ("flap_port", "flap_stbd"))
+    port, stbd = (shared.craft.thing(name) for name in ("flap_port", "flap_stbd"))
     # 0.1 (1 - exp(-0.005 / 0.05)), the first-order step of each flap from 0.
     assert out[port.angle] == out[stbd.angle] == pytest.approx(0.009516258196404032, rel=1e-15,
                                                                abs=0)
@@ -107,7 +107,7 @@ def test_a_step_moves_the_two_flaps_by_one_command(shared: TrimSetup, shared_lin
     assert out[port.rate] == (out[port.angle] - 0.0) / 0.005
     assert out[rake.rate] == (out[rake.angle] - start) / 0.005
     assert out[rake.rate] == pytest.approx(0.38065032785616193, rel=1e-12, abs=0)
-    assert out[shared.vessel.thing("yaw", hs.Joint).rate] == 0.0
+    assert out[shared.craft.thing("yaw", hs.Joint).rate] == 0.0
 
 
 def test_a_shared_command_that_is_not_zero_moves_the_two_flaps(shared: TrimSetup) -> None:
@@ -116,6 +116,6 @@ def test_a_shared_command_that_is_not_zero_moves_the_two_flaps(shared: TrimSetup
     flaps = hs.Control("flaps_cmd")
     problem = shared.sim.trim_problem(motion=hs.STRAIGHT)
     trim = problem.solve({**shared.pins, flaps: 0.02})
-    port, stbd = (shared.vessel.thing(name) for name in ("flap_port", "flap_stbd"))
+    port, stbd = (shared.craft.thing(name) for name in ("flap_port", "flap_stbd"))
     assert trim.angles[port.angle] == trim.angles[stbd.angle] == 0.02
     assert trim[flaps] == 0.02 and shared.sim.command(trim)[flaps] == 0.02

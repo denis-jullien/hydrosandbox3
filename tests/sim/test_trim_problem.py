@@ -327,7 +327,7 @@ def test_height_and_shaft_pins_have_no_effect(boat: Any, stage: trim.Stage1) -> 
 def propelled() -> tuple[hs.Simulator, hs.Craft]:
     """The propelled boat (`tests/trim_craft.py`) with no viscous record."""
     craft = propelled_boat_craft(viscous=False, engine="reference")
-    return craft.sim, craft.vessel
+    return craft.sim, craft.craft
 
 
 def test_a_shaft_pin_and_a_shaft_tie_on_the_propelled_boat(propelled: Any) -> None:

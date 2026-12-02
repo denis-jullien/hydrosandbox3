@@ -1,4 +1,4 @@
-"""The test craft as functions `() -> (vessel, solve)`, for `scripts/make_section_tables.py`
+"""The test craft as functions `() -> (craft, solve)`, for `scripts/make_section_tables.py`
 (`--craft table_craft:boat`). The script imports this file; this file imports no table tool."""
 
 from pathlib import Path
@@ -12,8 +12,8 @@ ROOT = Path(__file__).parents[1]
 
 def boat():
     """The reference boat with the solve of `tests/trim_craft.boat_craft`."""
-    vessel = hs.reference_boat()
-    return vessel, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    craft = hs.reference_boat()
+    return craft, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 
 
 def user():
