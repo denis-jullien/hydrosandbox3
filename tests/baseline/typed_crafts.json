@@ -1,5 +1,11 @@
 {
  "tilted_propeller": {
+  "ids/shape": "f61bd493144ecc1a",
+  "ids/mechanism": "a17dd7958a9e870c",
+  "ids/mass": "44e49eae40df3c98",
+  "ids/propulsion": "a48d21a58bcc0a15",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "1a75662be8859999",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on": null,
   "describe/parts/0/on": null,
@@ -291,6 +297,12 @@
   "captive/moved/wrench/mast": "4ddddbc6e97dcd0d19532ca186af446df159fc7a97d0575325079d4c7c80c42d"
  },
  "mass_on_joint": {
+  "ids/shape": "c8025a26aeda91b8",
+  "ids/mechanism": "743ea3cd7d1a7d01",
+  "ids/mass": "31b90777688a1d89",
+  "ids/propulsion": "6d16b8ad170ae6a2",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "828b9a16d51ba57f",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "front_foil",
   "describe/parts/2/ends_on": null,
@@ -1363,6 +1375,12 @@
   "sim/advance/step5/joint_load/yaw/total_nm": "-4.305814578787275e-15"
  },
  "reference_boat": {
+  "ids/shape": "c8025a26aeda91b8",
+  "ids/mechanism": "b0785210aad2196a",
+  "ids/mass": "44e49eae40df3c98",
+  "ids/propulsion": "6d16b8ad170ae6a2",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "828b9a16d51ba57f",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "front_foil",
   "describe/parts/2/ends_on": null,
@@ -2603,6 +2621,12 @@
   "captive/tables/wrench/rudder": "860f70598faca5a5eeea6901d50a9149b0bed3d039d754505923cec51c8318b0"
  },
  "small_reference_boat": {
+  "ids/shape": "c8025a26aeda91b8",
+  "ids/mechanism": "b0785210aad2196a",
+  "ids/mass": "44e49eae40df3c98",
+  "ids/propulsion": "6d16b8ad170ae6a2",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "828b9a16d51ba57f",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "front_foil",
   "describe/parts/2/ends_on": null,
@@ -3293,6 +3317,12 @@
   "captive/plain/wrench/rudder": "09d01c5be07f6af8e6ec4a3b135fe354f1ac0be8f2df60e218f6d34af6e869fe"
  },
  "user_boat": {
+  "ids/shape": "267a64855c1ca709",
+  "ids/mechanism": "16470d46a6b21958",
+  "ids/mass": "d090b33b8576c29d",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "4c9c898097a3bc91",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "main_foil",
   "describe/parts/2/ends_on": null,
@@ -4499,6 +4529,12 @@
   "captive/tables/wrench/rudder": "02f6071b2d8a457c4822526d0c1b75b782813ef607bde62b1cda5a8e88ac8b1d"
  },
  "tee": {
+  "ids/shape": "08d0a6c04e48b3cd",
+  "ids/mechanism": "f36ec8c54e8e1894",
+  "ids/mass": "44e49eae40df3c98",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "14aa6cedc3622e66",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "foil",
   "describe/parts/0/on": null,
@@ -4816,6 +4852,12 @@
   "captive/plain/wrench/strut": "dcdf85d7d85dec0f2c65706d9a449821191179b46e7f3b004a2c3a1ceff31b49"
  },
  "tip_plates": {
+  "ids/shape": "c4776f69a6a13c2f",
+  "ids/mechanism": "f36ec8c54e8e1894",
+  "ids/mass": "44e49eae40df3c98",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "14aa6cedc3622e66",
   "describe/parts/0/ends_on/first": "plate_port",
   "describe/parts/0/ends_on/last": "plate_stbd",
   "describe/parts/1/ends_on": null,
@@ -5241,6 +5283,12 @@
   "captive/plain/wrench/plate_stbd": "7da0ec57c7c1ee77610897d9fedb52201ca6a42ede370e0e5bb3c1cffb12a778"
  },
  "two_masses": {
+  "ids/shape": "4ed0c92fa865596b",
+  "ids/mechanism": "8d6cc7a9f11caec4",
+  "ids/mass": "93f33fcc42c3ab61",
+  "ids/propulsion": "7d1f2d95092da1d9",
+  "ids/sensors": "5f46f71cc4e55841",
+  "ids/actuation": "fab0d38dbea8b3ad",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on": null,
   "describe/parts/2/ends_on": null,
@@ -5765,6 +5813,12 @@
   "captive/plain/wrench/rudder_port": "f12d0ab8a3456d2a8cc8c16c4c5dacc0b6d104319d1d8f3a143e2569243b3b26"
  },
  "twin_elevators": {
+  "ids/shape": "56ea01cce37fa42f",
+  "ids/mechanism": "1c4679cf5d53c51c",
+  "ids/mass": "c94dbebbba6dfdc3",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "e3716246baf3a1fa",
   "describe/parts/0/ends_on/last": "elevator_stbd",
   "describe/parts/1/ends_on": null,
   "describe/parts/2/ends_on/first": "elevator_port",
@@ -6526,6 +6580,12 @@
   "captive/plain/wrench/elevator_port": "9d5fa2f369728fe23774450082ba03a7cb127acc8c921fbf0f47e18f7bb85a87"
  },
  "saved_minipoc": {
+  "ids/shape": "7deb28afc7bd0680",
+  "ids/mechanism": "afde48fb5a2b442a",
+  "ids/mass": "2aaaf5c0ab3366a0",
+  "ids/propulsion": "646efe1f984b3e5c",
+  "ids/sensors": "3639c0d735e96ebf",
+  "ids/actuation": "90312ce925293e50",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "front_foil",
   "describe/parts/2/ends_on/last": "front_foil",
@@ -8396,6 +8456,12 @@
   "captive/tables/wrench/elevator_stbd": "362d2886fc92b5399ac3376df970c6bbb2aa7561510db9a00c6422304e830c43"
  },
  "saved_kitefoil": {
+  "ids/shape": "3f30ca3fc4ff496d",
+  "ids/mechanism": "8fb994a2160880f4",
+  "ids/mass": "44a60a346e724053",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "6d52410eb247b555",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on": null,
   "describe/parts/2/ends_on": null,
@@ -9097,6 +9163,12 @@
   "captive/tables/wrench/mast": "6d5ad438a4358b32e48dfa21306c1545c2a77fe03272c2c7b5a9973223d4a63d"
  },
  "defined_minipoc": {
+  "ids/shape": "7deb28afc7bd0680",
+  "ids/mechanism": "afde48fb5a2b442a",
+  "ids/mass": "2aaaf5c0ab3366a0",
+  "ids/propulsion": "646efe1f984b3e5c",
+  "ids/sensors": "3639c0d735e96ebf",
+  "ids/actuation": "90312ce925293e50",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "front_foil",
   "describe/parts/2/ends_on/last": "front_foil",
@@ -10437,6 +10509,12 @@
   "captive/plain/wrench/elevator_stbd": "362d2886fc92b5399ac3376df970c6bbb2aa7561510db9a00c6422304e830c43"
  },
  "defined_kitefoil": {
+  "ids/shape": "3f30ca3fc4ff496d",
+  "ids/mechanism": "8fb994a2160880f4",
+  "ids/mass": "44a60a346e724053",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "6d52410eb247b555",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on": null,
   "describe/parts/2/ends_on": null,
@@ -11012,6 +11090,12 @@
   "captive/plain/wrench/mast": "6d5ad438a4358b32e48dfa21306c1545c2a77fe03272c2c7b5a9973223d4a63d"
  },
  "rectangular": {
+  "ids/shape": "afbf42fd229c3322",
+  "ids/mechanism": "f36ec8c54e8e1894",
+  "ids/mass": "9b5e7a9263a1d2f2",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "14aa6cedc3622e66",
   "describe/parts/0/ends_on": null,
   "describe/parts/0/on": null,
   "describe/vessel/body/mass_kg": "1.0",
@@ -11211,6 +11295,12 @@
   "captive/plain/wrench/wing": "09d4c228fdb6318ad35f1fc36e12eef93e69c5c72a376e1eb70b45409c919867"
  },
  "elliptic": {
+  "ids/shape": "8a2f11be7d74e68e",
+  "ids/mechanism": "f36ec8c54e8e1894",
+  "ids/mass": "9b5e7a9263a1d2f2",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "14aa6cedc3622e66",
   "describe/parts/0/ends_on": null,
   "describe/parts/0/on": null,
   "describe/vessel/body/mass_kg": "1.0",
@@ -11410,6 +11500,12 @@
   "captive/plain/wrench/wing": "9ad04f1ab400b1c516ef2d36ee66a9fd8573e5ecec04e189485d09bc4dcf45db"
  },
  "hard_part": {
+  "ids/shape": "6efd6f2151b98b46",
+  "ids/mechanism": "f36ec8c54e8e1894",
+  "ids/mass": "44e49eae40df3c98",
+  "ids/propulsion": "f17f54e3a15f3ccc",
+  "ids/sensors": "8af4545cecae0773",
+  "ids/actuation": "14aa6cedc3622e66",
   "describe/parts/0/ends_on": null,
   "describe/parts/1/ends_on/last": "wing",
   "describe/parts/0/on": null,
