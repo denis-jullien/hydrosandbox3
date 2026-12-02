@@ -96,7 +96,7 @@ from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
-from hydrosandbox.mesh.solve import PartChange, PartMesh, Solve
+from hydrosandbox.mesh.solve import PartChange, PartMesh, Solve, given_parts
 
 FORMAT_VERSION = 1
 """The format of a craft document, a solve document, an import report document, a CAD binding
@@ -242,10 +242,12 @@ def to_document(obj: object) -> dict[str, Any]:
     if kind in _FORMATTED:
         doc["format"] = FORMAT_VERSION
     for item in dataclasses.fields(cast(Any, obj)):
+        if item.name.startswith("_"):
+            continue  # a private field is not in a document (`Solve._changes`: in "parts")
         value = getattr(obj, item.name)
-        if kind is Solve and item.name == "parts" and value is not None:
-            parts = cast(Mapping[str, PartMesh | PartChange], value)
-            doc["parts"] = [[name, to_document(mesh)] for name, mesh in parts.items()]
+        if kind is Solve and item.name == "parts":
+            given = given_parts(cast(Solve, obj))
+            doc["parts"] = [[name, to_document(mesh)] for name, mesh in given.items()] or None
             continue
         if kind is Solve and item.name == "tables" and value is not None:
             tables = cast(tuple[SectionTable, ...], value)
@@ -326,7 +328,8 @@ def _decode(doc: object, path: str) -> Any:
             "Craft: the names in ends_on find the other parts of the craft",
             data={"path": _child(path, "ends_on"), "type": kind},
         )
-    fields = [item for item in dataclasses.fields(cls) if item.name != _SITE]
+    fields = [item for item in dataclasses.fields(cls)
+              if item.name != _SITE and not item.name.startswith("_")]
     names = [item.name for item in dataclasses.fields(cls)]
     required = [item.name for item in fields if not _has_default(item)]
     optional = [item.name for item in fields if _has_default(item)]
@@ -349,6 +352,11 @@ def _decode(doc: object, path: str) -> Any:
                 values[item.name] = _decode(_before(plain), _child(path, item.name))
     if cls is Solve and values.get("free_wake_m") == _INF:
         values["free_wake_m"] = math.inf
+    if cls is Solve and values.get("parts") is not None:
+        # One list in the document; a `PartChange` (of `with_part`) is in a private field.
+        pairs = cast(Sequence[tuple[str, object]], values["parts"])
+        values["parts"] = [(n, r) for n, r in pairs if not isinstance(r, PartChange)] or None
+        values["_changes"] = {n: r for n, r in pairs if isinstance(r, PartChange)} or None
     if _SITE in names:
         values[_SITE] = _site(record, path)
     return _built(path, lambda: cls(**values))

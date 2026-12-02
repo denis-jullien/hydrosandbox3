@@ -228,7 +228,8 @@ class PartMesh:
 class PartChange:
     """Some of the counts of one lifting part: the store of `Solve.with_part` for a part that
     `Solve.parts` gives no `PartMesh` for. A count that is None takes the value of the rule of
-    `Solve.part`. The fields and their checks are those of `PartMesh`."""
+    `Solve.part`. The fields and their checks are those of `PartMesh`. Internal: a solve keeps
+    it in a private field, not in `Solve.parts`."""
 
     chordwise: int | None = None
     max_ring_aspect: float | None = None
@@ -254,8 +255,9 @@ class Solve:
       `advance` outside it gets a health line, and its low end sets the wake buffer of the GPU
       engine.
     - `parts`: the counts of a lifting part by part name (`PartMesh`), or None. A part that is
-      not in it gets the counts of the rule of `part`. `with_part` also puts a `PartChange` in
-      it: some counts of a part, the others from the rule.
+      not in it gets the counts of the rule of `part`. It holds `PartMesh` records only: the
+      counts that `with_part` gives for a part with no `PartMesh` (some counts, the others from
+      the rule) are in a private field, and `part` reads them.
     - `step_ratio_limits`: the limits of U·Δt over the trailing ring chord; the gates use them.
 
     The flow (the ring wake of `katz1991` §13.12):
@@ -335,12 +337,15 @@ class Solve:
     not read such a document back.
 
     `parts` is a read-only mapping, in the order of the part names. Give it as a mapping of part
-    name to `PartMesh`; a document gives it as `(name, PartMesh)` pairs. An empty mapping is
-    None. A name given two times raises `DuplicateName`. `with_part` can also put an internal
-    record in it: some counts of a part, the others from the rule. Read the counts of a part with
-    `part`. Change the counts of one part with `with_part`, and other fields with `with_`. Each
-    of the two gives a copy with the line of its call as the declaration site, so that an error
-    of a changed setting names that line.
+    name to `PartMesh`. An empty mapping is None. A name given two times raises `DuplicateName`.
+    Read the counts of a part with `part`. Change the counts of one part with `with_part`, and
+    other fields with `with_`. Each of the two gives a copy with the line of its call as the
+    declaration site, so that an error of a changed setting names that line. `with_(parts=...)`
+    gives the counts of all the parts again: the counts of an earlier `with_part` go.
+
+    The document of a solve and its mesh id hold the given counts of `parts` and of `with_part`
+    in one list of `(name, record)` pairs, in the order of the part names (a `PartMesh` or the
+    internal record of `with_part`).
     """
 
     dt_s: float
@@ -364,6 +369,10 @@ class Solve:
     viscosity_m2s: float = 1.189e-6
     engine: Literal["warp", "reference"] = "warp"
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+    _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
+    """The counts of `with_part` for the parts that `parts` gives no `PartMesh` for, by part
+    name, in the order of the names, or None. Internal: `part`, the document and the mesh id
+    read it."""
 
     def __post_init__(self) -> None:
         site = self.declared_at
@@ -380,6 +389,13 @@ class Solve:
             check_range(owner, label, pair, site)
             object.__setattr__(self, label, pair)
         object.__setattr__(self, "parts", _parts(owner, self.parts, site))
+        object.__setattr__(self, "_changes", _change_records(owner, self._changes, site))
+        both = sorted(set(self.parts or ()) & set(self._changes or ()))
+        if both:
+            raise DuplicateName(
+                f"{owner}: two part meshes for the part {both[0]!r}, declared at {site}",
+                data={"owner": owner, "names": both, "site": site},
+            )
         fraction = check_real(owner, "te_fraction", self.te_fraction, site)
         low, high = TE_FRACTION_RANGE
         if not low <= fraction <= high:
@@ -431,15 +447,19 @@ class Solve:
         state = dict(self.__dict__)
         for name in _KEPT_IDS:
             state.pop(name, None)
-        if self.parts is not None:
-            state["parts"] = dict(self.parts)
+        for name in ("parts", "_changes"):
+            value = state.get(name)
+            if value is not None:
+                state[name] = dict(cast(Mapping[str, object], value))
         return state
 
     def __setstate__(self, state: dict[str, object]) -> None:
         for name, value in state.items():
             object.__setattr__(self, name, value)
-        if self.parts is not None:
-            object.__setattr__(self, "parts", MappingProxyType(dict(self.parts)))
+        for name in ("parts", "_changes"):
+            value = getattr(self, name, None)
+            if value is not None:
+                object.__setattr__(self, name, MappingProxyType(dict(value)))
 
     def with_(self, **fields: Any) -> Solve:
         """A copy of this solve with the given fields changed (keywords: the names of the
@@ -450,7 +470,7 @@ class Solve:
         name."""
         site = caller_site()
         known = tuple(item.name for item in dataclasses.fields(self) if item.init)
-        known = tuple(name for name in known if name != "declared_at")
+        known = tuple(name for name in known if name != "declared_at" and name[0] != "_")
         for name in fields:
             if name not in known:
                 near = nearest(name, known)
@@ -461,6 +481,8 @@ class Solve:
                     data={"owner": "Solve", "unknown": [name], "nearest": near,
                           "known": list(known), "site": site},
                 )
+        if "parts" in fields:
+            fields["_changes"] = None  # the given parts are all the counts
         return dataclasses.replace(self, **fields, declared_at=site)
 
     @cached_property
@@ -559,22 +581,31 @@ class Solve:
             )
         old = self._given(name)
         given = PartChange(chordwise, max_ring_aspect, tip_inset, least_strips, declared_at=site)
-        new: PartMesh | PartChange
+        parts = {} if self.parts is None else dict(self.parts)
+        changes = {} if self._changes is None else dict(self._changes)
         if isinstance(old, PartMesh):
-            new = _changed(old, given, site)
+            parts[name] = _changed(old, given, site)
         else:
-            new = given if old is None else _merged(old, given, site)
-        parts: dict[str, PartMesh | PartChange] = {} if self.parts is None else dict(self.parts)
-        parts[name] = new
+            changes[name] = given if old is None else _merged(old, given, site)
         return dataclasses.replace(
-            self, parts=cast(Mapping[str, PartMesh], parts), declared_at=site
+            self, parts=parts or None, _changes=changes or None, declared_at=site
         )
 
     def _given(self, name: str) -> PartMesh | PartChange | None:
-        """The record of `parts` for the part `name`: a `PartMesh`, the internal `PartChange` of
-        `with_part`, or None."""
-        found = None if self.parts is None else self.parts.get(name)
-        return cast(PartMesh | PartChange | None, found)
+        """The given counts of the part `name`: the `PartMesh` of `parts`, the internal
+        `PartChange` of `with_part`, or None."""
+        if self.parts is not None and name in self.parts:
+            return self.parts[name]
+        return None if self._changes is None else self._changes.get(name)
+
+
+def given_parts(solve: Solve) -> dict[str, PartMesh | PartChange]:
+    """The given counts of `solve` by part name, in the order of the names: the `PartMesh`
+    records of `parts` and the internal records of `with_part`. The document and the mesh id
+    hold them in this order."""
+    found: dict[str, PartMesh | PartChange] = dict(solve.parts or {})
+    found.update(solve._changes or {})  # pyright: ignore[reportPrivateUsage]
+    return dict(sorted(found.items()))
 
 
 def _unknown(solve: Solve, name: str, known: tuple[str, ...]) -> UnknownKeys:
@@ -595,10 +626,11 @@ def _unknown(solve: Solve, name: str, known: tuple[str, ...]) -> UnknownKeys:
 
 
 def check_parts(solve: Solve, craft: Craft) -> None:
-    """Refuse (`UnknownKeys`, with the nearest name) a name of `solve.parts` that is not a
-    lifting part of `craft`: the mesh would not read its counts."""
+    """Refuse (`UnknownKeys`, with the nearest name) a name of `solve.parts` or of
+    `solve.with_part` that is not a lifting part of `craft`: the mesh would not read its
+    counts."""
     lifting = tuple(part.name for part in craft.lifting_parts())
-    for name in () if solve.parts is None else solve.parts:
+    for name in given_parts(solve):
         if name not in lifting:
             raise _unknown(solve, name, lifting)
 
@@ -630,11 +662,24 @@ def _merged(base: PartChange, change: PartChange, site: str) -> PartChange:
 
 
 def _parts(owner: str, value: object, site: str) -> Mapping[str, PartMesh] | None:
-    """`value` (None, a mapping of part name to `PartMesh` or `PartChange`, or `(name, record)`
-    pairs) as a read-only mapping in the order of the part names (so the mesh id does not
-    depend on the order of the given parts), or None when it is empty. A name given two times
-    raises `DuplicateName`. The mapping can hold a `PartChange` (of `with_part`): its type says
-    `PartMesh`, the public form; `Solve._given` reads the real type."""
+    """`value` (None, a mapping of part name to `PartMesh`, or `(name, PartMesh)` pairs) as a
+    read-only mapping in the order of the part names (so the mesh id does not depend on the
+    order of the given parts), or None when it is empty. A name given two times raises
+    `DuplicateName`."""
+    return cast(Mapping[str, PartMesh] | None, _records(owner, value, site, PartMesh))
+
+
+def _change_records(
+    owner: str, value: object, site: str
+) -> Mapping[str, PartChange] | None:
+    """`value` (None or a mapping of part name to `PartChange`) as `_parts` makes `parts`."""
+    return cast(Mapping[str, PartChange] | None, _records(owner, value, site, PartChange))
+
+
+def _records(
+    owner: str, value: object, site: str, kind: type[PartMesh | PartChange]
+) -> Mapping[str, object] | None:
+    """The common part of `_parts` and `_changes`: each record must be a `kind`."""
     if value is None:
         return None
     if isinstance(value, Mapping):
@@ -644,11 +689,11 @@ def _parts(owner: str, value: object, site: str) -> Mapping[str, PartMesh] | Non
             tuple(check_items(owner, "parts", item, 2, site))
             for item in check_items(owner, "parts", value, None, site)
         ]
-    found: dict[str, PartMesh | PartChange] = {}
+    found: dict[str, object] = {}
     for name, mesh in pairs:
         if not isinstance(name, str):
             raise refused(owner, f"parts key {name!r} is not a part name", site, field="parts")
-        if not isinstance(mesh, PartMesh | PartChange):
+        if not isinstance(mesh, kind):
             raise refused(
                 owner,
                 f"the counts of {name} are {type(mesh).__name__}, give a PartMesh",
@@ -661,7 +706,7 @@ def _parts(owner: str, value: object, site: str) -> Mapping[str, PartMesh] | Non
                 data={"owner": owner, "names": [name], "site": site},
             )
         found[name] = mesh
-    ordered = cast(dict[str, PartMesh], dict(sorted(found.items())))
+    ordered = dict(sorted(found.items()))
     return MappingProxyType(ordered) if ordered else None
 
 

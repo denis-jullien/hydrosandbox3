@@ -18,7 +18,7 @@ from hydrosandbox.cad.binding import Binding
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys
 from hydrosandbox.mesh.import_report import ImportReport
-from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.mesh.solve import Solve, given_parts
 from hydrosandbox.project.document import from_document, identity, to_document
 
 CRAFT_FILE = "craft.json"
@@ -188,7 +188,7 @@ def _matched(craft: object, solve: object, where: str, data: dict[str, object]) 
             data={"field": "solve", "tables": len(solve.tables), **data},
         )
     lifting = [part.name for part in craft.lifting_parts()]
-    named = [] if solve.parts is None else list(solve.parts)
+    named = list(given_parts(solve))
     extra = [name for name in named if name not in lifting]
     if not extra:
         return

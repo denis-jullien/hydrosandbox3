@@ -27,7 +27,6 @@ from hydrosandbox.mesh.solve import (
     STRUT_LEAST_STRIPS,
     TIP_INSET,
     WAKE_CORE,
-    PartChange,
 )
 
 V = hs.reference_boat()
@@ -113,7 +112,7 @@ def test_with_part_changes_only_the_given_counts_and_keeps_the_rule_for_the_othe
     changed = SOLVE.with_part("rudder", tip_inset=0.0)                     # a strut: 8 strips
     assert changed.part(V, "rudder") == hs.PartMesh(chordwise=3, tip_inset=0.0, least_strips=8)
     assert SOLVE.part(V, "rudder") == hs.PartMesh(chordwise=3, least_strips=8)
-    assert isinstance((changed.parts or {})["rudder"], PartChange)
+    assert changed.parts is None  # `parts` holds `PartMesh` records only (review I4)
     again = changed.with_part("rudder", chordwise=5)
     assert again.part(V, "rudder") == hs.PartMesh(chordwise=5, tip_inset=0.0, least_strips=8)
     for part in ("front_foil", "front_strut", "elevator"):
@@ -257,10 +256,33 @@ def test_a_solve_with_given_parts_goes_through_pickle_and_deepcopy():
             solve.mesh_id, solve.flow_id, solve.viscous_id)
         assert back.declared_at == solve.declared_at
         assert back.part(V, "rudder") == solve.part(V, "rudder")
-        assert isinstance((back.parts or {})["rudder"], PartChange)
+        assert set(back.parts or {}) == {"elevator"}
         with pytest.raises(TypeError):
             cast(Any, back.parts)["rudder"] = hs.PartMesh(chordwise=2)       # read-only
     assert pickle.loads(pickle.dumps(SOLVE)) == SOLVE
+
+
+def test_parts_holds_part_meshes_only_and_the_counts_of_with_part_stay_in_each_copy():
+    # Review I4 of the final review: `parts` is typed `Mapping[str, PartMesh]`, so a reader of
+    # `solve.parts[name].least_strips` never gets None. The counts of `with_part` for a part with
+    # no `PartMesh` are in a private field: `part`, the document and the mesh id read them.
+    given = hs.PartMesh(chordwise=5)
+    solve = _solve(parts={"elevator": given}).with_part("rudder", tip_inset=0.0).with_part(
+        "front_strut", chordwise=3)
+    assert dict(solve.parts or {}) == {"elevator": given}
+    assert all(isinstance(mesh, hs.PartMesh) for mesh in (solve.parts or {}).values())
+    assert solve.part(V, "rudder") == hs.PartMesh(chordwise=3, tip_inset=0.0, least_strips=8)
+    assert [name for name, _ in hs.to_document(solve)["parts"]] == [
+        "elevator", "front_strut", "rudder"]
+    other = solve.with_(engine="reference")
+    assert other.part(V, "rudder") == solve.part(V, "rudder")
+    assert other.part(V, "front_strut") == solve.part(V, "front_strut")
+    assert hs.to_document(other)["parts"] == hs.to_document(solve)["parts"]
+    assert other.mesh_id == solve.mesh_id and other.flow_id != solve.flow_id
+    assert other != solve.with_(parts={"elevator": given})       # the counts of with_part go
+    assert solve.with_(parts={"elevator": given}).part(V, "rudder") == SOLVE.part(V, "rudder")
+    with pytest.raises(UnknownKeys, match="no lifting part rudderr"):
+        hs.mesh(V, _solve().with_part("rudderr", chordwise=3))
 
 
 def test_a_copy_made_after_the_ids_were_read_holds_no_id():
