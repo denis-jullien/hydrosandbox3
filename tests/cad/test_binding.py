@@ -221,8 +221,7 @@ def test_binding_document_round_trip(step_files, tmp_path):
     assert back == the_binding and back.parts[2] == parts[2]
     # in a project folder: cad_binding.json, written when there is a binding, removed when not
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     hs.Project(v, plan, binding=the_binding).save(tmp_path)
     assert (tmp_path / "cad_binding.json").is_file()
     assert hs.Project.load(tmp_path).binding == the_binding

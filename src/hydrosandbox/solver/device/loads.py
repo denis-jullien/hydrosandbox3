@@ -258,7 +258,7 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     `geometry`: the step geometry (with the aft corners); `wake`: the wake rows of the step
     (`wake.launch_wake`); `patch`: the patch of the step (`junction.launch_patch`); `gamma`,
     `gamma_rate` (R,) fp32: the circulation and its rate; `density_kgm3`: the fluid density;
-    `junction_core`: `delta_v` of the junction core (`hs.Lattice.wake_core`; 0: no core), a
+    `junction_core`: `delta_v` of the junction core (`hs.Solve.wake_core`; 0: no core), a
     finite number of 0 or more. 11 launches, and one more for the patch when the form has a
     triangle. `ValueError` on a shape that does not fit or a `junction_core` that is not a
     finite number of 0 or more."""

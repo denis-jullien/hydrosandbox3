@@ -6,7 +6,7 @@ import pytest
 from helpers import small_reference_boat
 from helpers import wing_layout as _wing_layout
 
-from hydrosandbox.solver.reference.kernels import WAKE_CORE
+from hydrosandbox.mesh.solve import WAKE_CORE
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings, aft_corners, onset_of_body
 

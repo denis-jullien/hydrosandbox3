@@ -15,7 +15,7 @@ the source, and the `source_position` gate fails when that distance is too large
   with no `eta`: one loop at each section station, ruled between them). The number of points
   around a loop is the choice of the importer (400 in the CAD binding, 40 in the MiniPOC
   script); it is not the loft that `Mesh.lofts` holds (40 points, a loop at each lattice
-  station). That surface does not depend on the mesh plan, so the measure stays valid when the
+  station). That surface does not depend on the solve, so the measure stays valid when the
   plan changes.
 
 What the gate does not see. The gate reads the numbers of the import report; it does not
@@ -238,7 +238,7 @@ def source_position(part: LiftingPart, deviation: PartDeviation) -> GateResult:
     the part now. The value is the larger distance over the mean chord of the part.
     """
     # The identity of a part is in the document module, a higher layer: import it here, in the
-    # function, as `MeshPlan.id` does.
+    # function, as `Solve.mesh_id` does.
     from hydrosandbox.project.document import identity, to_document
 
     chord = part.shape.mean_chord_m

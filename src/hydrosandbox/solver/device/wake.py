@@ -44,7 +44,7 @@ FLAGS = 2
 def wake_capacity(settings: FlowSettings, speed_low_ms: float) -> int:
     """The count of rows of the wake buffer (design 19.27, decision 6):
     `ceil(wake_length_m / (speed_low_ms * dt_s)) + 1`, with `speed_low_ms` the low end of the
-    speed range of the mesh plan (`MeshPlan.speed_range_ms[0]`). No margin for the rates (no
+    speed range of the solve (`Solve.speed_range_ms[0]`). No margin for the rates (no
     rule gives one)."""
     return math.ceil(settings.wake_length_m / (speed_low_ms * settings.dt_s)) + 1
 

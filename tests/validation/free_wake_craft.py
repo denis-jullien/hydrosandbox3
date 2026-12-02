@@ -3,8 +3,9 @@ elevator and the rudder moved along y, a finer mesh, and the settled loads of a 
 on the GPU engine (`hs.build`).
 
 The craft is `hs.reference_boat()`; `boat` changes only the y of the sections of the elevator
-and the rudder and the least strip count of each lifting part. The mesh plan is that of the
-record (`hs.MeshPlan.for_vessel`, dt 0.005 s, reference speed 6 m/s, speed range 4 to 10 m/s).
+and the rudder and the least strip count of each lifting part. The solve is that of the
+record (`hs.Solve`, dt 0.005 s, reference speed 6 m/s, speed range 4 to 10 m/s, the counts of
+the rule).
 It is the port of `boat`, `layout` and `scale` of the prototype
 (`~/claude-scratch/2026-11-25/free-wake-proto/boat.py`, not in the repository).
 """
@@ -50,20 +51,19 @@ def boat(elevator_dy_m: float = 0.0, strips: int = 1) -> tuple[hs.Vessel[Any], h
             moved[name] = dataclasses.replace(part, sections=sections)
         parts = parts._replace(**moved)
     vessel = hs.Vessel(reference.name, parts, frames=reference.frames)
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=DT_S, reference_speed_ms=SPEED_MS,
-                                  speed_range_ms=SPEED_RANGE_MS)
+    solve = hs.Solve(dt_s=DT_S, reference_speed_ms=SPEED_MS, speed_range_ms=SPEED_RANGE_MS)
     for part in vessel.lifting_parts():
-        plan = plan.with_(part, least_strips=strips * plan.of(part).least_strips)
-    return vessel, hs.mesh(vessel, plan)
+        rule = solve.part(vessel, part.name)
+        solve = solve.with_part(part.name, least_strips=strips * rule.least_strips)
+    return vessel, hs.mesh(vessel, solve)
 
 
 def sim_of(free_wake_m: float | None = 0.0, strips: int = 1,
            elevator_dy_m: float = 0.0) -> hs.Simulator:
     """The GPU simulator (`hs.build`) of `boat(elevator_dy_m, strips)` with dt 0.005 s and
-    `hs.Lattice(free_wake_m=free_wake_m)` (0.0: the default)."""
+    `free_wake_m` (0.0: the default of `hs.Solve`)."""
     vessel, mesh = boat(elevator_dy_m, strips)
-    config = hs.Config(dt_s=DT_S, model=hs.Lattice(free_wake_m=free_wake_m))
-    return hs.build(vessel, mesh, config)
+    return hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=free_wake_m))
 
 
 def part_wrench(result: hs.Result) -> NDArray[np.float64]:
@@ -147,8 +147,7 @@ def sweep(free_wake_m: float | None, points: tuple[float, ...], nu_of: Any, angl
     `sim._engine._engine` is the `DeviceEngine`. This is the only place of the tests that
     reaches it."""
     vessel, mesh = boat()
-    config = hs.Config(dt_s=DT_S, model=hs.Lattice(free_wake_m=free_wake_m))
-    sim = hs.build(vessel, mesh, config)
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=free_wake_m))
     engine = sim._engine._engine  # pyright: ignore[reportAttributeAccessIssue]
     state = engine.new_state()
     values = []

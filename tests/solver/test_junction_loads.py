@@ -2,6 +2,7 @@
 ahead starts at the common point of the junction line, its patch is in the matrix and in the
 induced velocity, and the path counts in the net circulation of the bound segments it covers."""
 
+import dataclasses
 import inspect
 from typing import NamedTuple
 
@@ -39,9 +40,10 @@ TEE_WRENCH = [26.764770252590182, -307.3594850672361, -231.46207415148407,
 
 
 def _solve(vessel, mesh, nu, config=None, angles=None):
-    """`captive_solve` of `(vessel, mesh)` at `nu`, the simulator and the configuration."""
-    config = hs.Config(dt_s=0.005) if config is None else config
-    sim = hs.build(vessel, mesh, config, engine="reference")
+    """`captive_solve` of `(vessel, mesh)` at `nu`, the simulator and the solve (None: the solve
+    of the mesh)."""
+    config = dataclasses.replace(mesh.solve if config is None else config, engine="reference")
+    sim = hs.build(vessel, mesh, config)
     lay = sim.layout
     return captive_solve(lay, config, nu, angles or {}, largest_span_m(lay)), sim
 
@@ -67,7 +69,7 @@ def test_wake_core_zero_is_finite_on_the_flat_tee():
     # wake core. The simulator gives the health line of ruling R11 and no other line.
     vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, foil_strips=32,
                        strut_strips=16)
-    config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    config = dataclasses.replace(mesh.solve, wake_core=0.0)
     far = []
     for nu in (STILL, SWAY):
         solved, sim = _solve(vessel, mesh, nu, config)
@@ -86,8 +88,7 @@ def test_joint_angle_on_the_shared_frame():
     # equal chordwise counts (3 and 3) and so equal aft corners: no patch there. The front strut
     # ends 30 mm ahead of the front foil and gets the patch.
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
     p = vessel.parts
     solved, sim = _solve(vessel, mesh, SWAY, angles={p.yaw.angle: 0.1})
@@ -203,11 +204,10 @@ def _pi_foil(strut_chord_m):
                                             hs.Section((0.0, y_m, 0.45), strut_chord_m, AF)))
                    for name, y_m in (("port", -0.025), ("stbd", 0.025)))
     vessel = hs.Vessel("pi", _PiParts(BODY_PART, foil, *struts))
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    plan = plan.with_(foil, chordwise=4, least_strips=16)
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = plan.with_part(foil.name, chordwise=4, least_strips=16)
     for strut in struts:
-        plan = plan.with_(strut, chordwise=4, least_strips=8)
+        plan = plan.with_part(strut.name, chordwise=4, least_strips=8)
     return vessel, hs.mesh_unchecked(vessel, plan)
 
 

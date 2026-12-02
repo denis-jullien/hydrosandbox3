@@ -5,6 +5,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import MissingKeys, UnknownKeys
+from hydrosandbox.mesh.solve import PartChange
 from hydrosandbox.project.document import from_document, identity, to_document
 
 
@@ -110,23 +111,33 @@ def test_round_trip_of_a_pod_an_own_airfoil_and_a_fixed_turned_joint():
     assert joints["keel"]["kind"] == "fixed" and "axis" not in joints["keel"]
 
 
-def test_round_trip_of_each_record_and_of_a_changed_mesh_plan():
+def _explicit(v):
+    """The solve of dt 5 ms, 6 m/s, 4 to 10 m/s with the counts of the rule of each lifting part
+    of `v` given in `parts`: a document with a part mesh of each part."""
+    rule = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    parts={p.name: rule.part(v, p.name) for p in v.lifting_parts()})
+
+
+def test_round_trip_of_each_record_and_of_a_changed_solve():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    changed = plan.with_(v.parts.elevator, chordwise=5, max_ring_aspect=3.0, tip_inset=0.1,
-                         least_strips=8)
+    plan = _explicit(v)
+    changed = plan.with_part("elevator", chordwise=5, max_ring_aspect=3.0, tip_inset=0.1,
+                             least_strips=8)
     doc = to_document(changed)
     back = from_document(json.loads(json.dumps(doc)))
-    assert back == changed and to_document(back) == doc and back.id == changed.id != plan.id
-    assert back.of(v.parts.elevator) == hs.PartPlan(5, 3.0, 0.1, 8)
-    assert dict(doc["plans"])["elevator"]["least_strips"] == 8
-    assert back.declared_at == changed.declared_at and isinstance(back.plans, tuple)
+    assert back == changed and to_document(back) == doc
+    assert back.mesh_id == changed.mesh_id != plan.mesh_id
+    assert back.part(v, "elevator") == hs.PartMesh(5, 3.0, 0.1, 8)
+    assert dict(doc["parts"])["elevator"]["least_strips"] == 8
+    assert back.declared_at == changed.declared_at and dict(back.parts or {}) == dict(changed.parts or {})
     records = [v.parts.body, v.parts.front_foil.sections[1], v.parts.front_foil.flaps[0],
                v.parts.flap_port, v.parts.motor, v.parts.prop, v.parts.rudder,
                hs.PointMass("ballast", mass_kg=3.0, position_m=(0.1, 0.0, 0.0)),
                hs.HeightRadar("radar", position_m=(0.5, 0.0, 0.0)), hs.Airfoil.naca4("0012"),
                hs.Signal("flap", "angle", "rad"), hs.Control("flap_cmd", "rad"),
-               hs.Quantity("surge", 1, "m/s"), hs.Frame("aft_yaw"), changed.of(v.parts.elevator)]
+               hs.Quantity("surge", 1, "m/s"), hs.Frame("aft_yaw"), changed.part(v, "elevator"),
+               PartChange(least_strips=4)]
     for record in records:
         doc = to_document(record)
         assert doc["type"] == type(record).__name__
@@ -152,13 +163,13 @@ def test_restored_records_keep_the_declaration_site_of_the_document():
 
 def test_documents_hold_plain_python_values_only():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     # NumPy values on purpose: the document must hold Python values all the same.
-    with_numpy = hs.MeshPlan(
+    with_numpy = hs.Solve(
         dt_s=np.float64(0.005),
         reference_speed_ms=np.float32(6.0),  # pyright: ignore[reportArgumentType]
         speed_range_ms=np.array([4.0, 10.0]),  # pyright: ignore[reportArgumentType]
-        plans=(("front_foil", hs.PartPlan(np.int64(4), np.float64(4.0))),),  # pyright: ignore[reportArgumentType]
+        parts={"front_foil": hs.PartMesh(np.int64(4), np.float64(4.0))},  # pyright: ignore[reportArgumentType]
     )
     mass = hs.PointMass("ballast", mass_kg=np.float64(3.0),
                         position_m=np.array([0.1, 0.0, 0.0]))  # pyright: ignore[reportArgumentType]
@@ -185,19 +196,19 @@ def test_identity_ignores_key_order_every_declaration_site_and_the_format():
     moved["format"] = 99
     turned = dict(reversed(list(moved.items())))
     assert identity(turned) == identity(doc)
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    assert plan.id == identity(to_document(plan)) != v.id
+    plan = _explicit(v)
+    assert identity(to_document(plan)) != v.id and len(plan.mesh_id) == 16
     other = copy.deepcopy(doc)
     other["parts"][1]["sections"][0]["chord_m"] = 0.1001
     assert identity(other) != identity(doc)
     assert identity({"x": -0.0}) == identity({"x": 0}) and identity({"x": 1e-12}) != identity({"x": 0})
 
 
-def test_a_plan_document_with_tip_cosine_is_refused_by_name():
+def test_a_solve_document_with_tip_cosine_is_refused_by_name():
     v = hs.reference_boat()
-    plan = to_document(hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    plan = to_document(_explicit(v))
     old = copy.deepcopy(plan)
-    for _, part_plan in old["plans"]:
+    for _, part_plan in old["parts"]:
         part_plan["tip_cosine"] = part_plan.pop("tip_inset")
     with pytest.raises(UnknownKeys, match="tip_cosine") as caught:
         from_document(old)
@@ -277,9 +288,9 @@ def test_compare_names_parts_frames_plans_and_list_positions():
         "parts[pod]: added",
     ]
     assert compare(new, doc)[-2:] == ["parts[pod]: removed", "parts[prop]: added"]
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    changed = plan.with_(v.parts.front_foil, chordwise=5)
-    assert compare(to_document(plan), to_document(changed)) == ["plans[front_foil].chordwise: 4 -> 5"]
+    plan = _explicit(v)
+    changed = plan.with_part("front_foil", chordwise=5)
+    assert compare(to_document(plan), to_document(changed)) == ["parts[front_foil].chordwise: 4 -> 5"]
     assert compare({"a": [1, 2]}, {"a": [1, 2, 3], "b": None}) == ["a[2]: added", "b: added"]
     assert compare({"a": 1.0000000001}, {"a": 1}) == []
 
@@ -299,20 +310,20 @@ def test_round_trip_of_an_oblique_revolute_axis_is_exact():
     assert to_document(from_document(json.loads(json.dumps(doc)))) == doc
 
 
-def test_a_mesh_plan_document_has_the_format_at_the_top_level():
+def test_a_solve_document_has_the_format_at_the_top_level():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = _explicit(v)
     doc = to_document(plan)
     assert doc["format"] == FORMAT_VERSION == 1 and from_document(doc) == plan
-    assert identity({**doc, "format": 7}) == identity(doc) == plan.id
-    with pytest.raises(InvalidDefinition, match=r"^document: mesh plan document format 2; this version of hydrosandbox reads format 1") as caught:
+    assert identity({**doc, "format": 7}) == identity(doc)
+    with pytest.raises(InvalidDefinition, match=r"^document: solve document format 2; this version of hydrosandbox reads format 1") as caught:
         from_document({**doc, "format": 2})
     assert caught.value.data == {"path": "", "format": 2, "expected": 1}
     with pytest.raises(MissingKeys, match=r"^document: missing field\(s\) format"):
         from_document({key: value for key, value in doc.items() if key != "format"})
     nested = {key: value for key, value in doc.items() if key != "format"}
     assert _plain_nested(nested) == plan
-    with pytest.raises(InvalidDefinition, match=r"^inner: mesh plan document format 2"):
+    with pytest.raises(InvalidDefinition, match=r"^inner: solve document format 2"):
         _plain_nested({**doc, "format": 2})
 
 
@@ -347,24 +358,25 @@ def test_a_document_without_its_optional_fields_loads_with_the_same_identity():
     for section in _sections(no_twist):
         del section["twist_rad"]
     assert identity(no_twist) == v.id == from_document(no_twist).id
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = _explicit(v)
     plan_doc = to_document(plan)
     del plan_doc["step_ratio_limits"]
-    for _, part_plan in plan_doc["plans"]:
+    for _, part_plan in plan_doc["parts"]:
         del part_plan["max_ring_aspect"]
         if part_plan["tip_inset"] == 0.25:                      # each part (design 19.17, rule A)
             del part_plan["tip_inset"]
         if part_plan["least_strips"] == 16:                     # a foil; a strut gets 8 (rule B)
             del part_plan["least_strips"]
-    assert from_document(plan_doc) == plan and identity(plan_doc) == plan.id
+    assert from_document(plan_doc) == plan and identity(plan_doc) == identity(to_document(plan))
+    assert from_document(plan_doc).mesh_id == plan.mesh_id
     no_inset = copy.deepcopy(plan_doc)
-    for _, part_plan in no_inset["plans"]:
+    for _, part_plan in no_inset["parts"]:
         part_plan.pop("tip_inset", None)
-    assert {p.tip_inset for p in from_document(no_inset).part_plans().values()} == {0.25}
+    assert {p.tip_inset for p in from_document(no_inset).parts.values()} == {0.25}
     no_least = copy.deepcopy(plan_doc)
-    for _, part_plan in no_least["plans"]:
+    for _, part_plan in no_least["parts"]:
         part_plan.pop("least_strips", None)
-    assert {p.least_strips for p in from_document(no_least).part_plans().values()} == {16}
+    assert {p.least_strips for p in from_document(no_least).parts.values()} == {16}
     required = copy.deepcopy(doc); del required["parts"][1]["sections"][0]["chord_m"]
     with pytest.raises(MissingKeys, match=r"sections\[0\]: missing field\(s\) chord_m"):
         from_document(required)
@@ -415,8 +427,8 @@ def test_compare_takes_two_objects_or_two_documents_and_refuses_a_mix():
     from hydrosandbox.errors import InvalidDefinition
     v, w = hs.reference_boat(), hs.reference_boat()
     assert hs.compare(v, w) == [] == hs.compare(to_document(v), to_document(w))
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    assert hs.compare(plan, plan.with_(v.parts.rudder, chordwise=2)) == ["plans[rudder].chordwise: 3 -> 2"]
+    plan = _explicit(v)
+    assert hs.compare(plan, plan.with_part("rudder", chordwise=2)) == ["parts[rudder].chordwise: 3 -> 2"]
     with pytest.raises(InvalidDefinition, match="compare: a document and a Vessel; give two documents or two"):
         hs.compare(to_document(v), w)
     with pytest.raises(InvalidDefinition, match="int has no document form"):
@@ -444,10 +456,10 @@ def test_compare_gives_no_line_for_a_missing_field_at_its_default():
     assert compare(written, removed) == [] == compare(removed, written)
     assert compare(doc, removed) == ["parts[elevator].frame: removed", "parts[rudder].frame: removed"]
     assert identity(doc) != identity(removed)                  # aft_yaw is not the default
-    plan = to_document(hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    plan = to_document(_explicit(v))
     short_plan = copy.deepcopy(plan)
     del short_plan["step_ratio_limits"]
-    for _, part_plan in short_plan["plans"]:
+    for _, part_plan in short_plan["parts"]:
         if part_plan["tip_inset"] == 0.25:                      # the default (a foil)
             del part_plan["tip_inset"]
         if part_plan["least_strips"] == 16:                     # the default (a foil)

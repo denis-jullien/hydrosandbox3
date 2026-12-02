@@ -3,7 +3,7 @@
 Run: `pixi run -e tables python scripts/make_section_tables.py --craft table_craft:boat
 --out tests/data/tables/boat`
 
-`--craft` is `module:function`; the function returns `(vessel, mesh plan)`. The folders `tests`
+`--craft` is `module:function`; the function returns `(vessel, solve)`. The folders `tests`
 and the repository root are on the path. For each distinct `section_id` of the sections of the
 lifting parts the script writes one table `<section>.npz` into `--out`:
 
@@ -147,7 +147,7 @@ def make_table(item: dict, speeds: tuple[float, float], nu: float) -> hs.Section
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--craft", required=True, help="module:function -> (vessel, mesh plan)")
+    parser.add_argument("--craft", required=True, help="module:function -> (vessel, solve)")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--speed-max", type=float, default=None, help="m/s")
     parser.add_argument("--viscosity", type=float, default=1.189e-6, help="m2/s")

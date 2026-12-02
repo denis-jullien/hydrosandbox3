@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from typing import Any
 
@@ -80,13 +81,13 @@ def test_an_unknown_motion_of_the_oscillating_wing_is_refused():
 
 @pytest.mark.parametrize("flap, step_ratio", [(False, 1.0), (True, 1.0), (False, 0.5)])
 def test_the_stand_in_keeps_one_strip(flap, step_ratio):
-    # Design 19.13, item 6: the part plan of the rectangular wing has least_strips 1, so the
+    # Design 19.13, item 6: the part mesh of the rectangular wing has least_strips 1, so the
     # 2-D stand-in keeps one strip from tip to tip (no free tip width).
     import hydrosandbox as hs
     from scripts.validate_stage2a import stand_in
 
     vessel, plan = stand_in(8, flap=flap, step_ratio=step_ratio)
-    assert plan.of(vessel.parts.wing).least_strips == 1
+    assert plan.part(vessel, "wing").least_strips == 1
     lattice = hs.mesh_unchecked(vessel, plan).of(vessel.parts.wing)
     assert lattice.collocation.shape[:2] == (1, 8)
     assert lattice.eta.tolist() == [0.0, 1.0]
@@ -217,10 +218,11 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     from scripts import validate_stage2a as script
 
     vessel, mesh = script.tee(0.002)
-    config = hs.Config(dt_s=script.BOAT_DT_S)
-    sim = hs.build(vessel, mesh, config, engine="reference")
+    config = dataclasses.replace(mesh.solve, engine="reference")
+    assert config.dt_s == script.BOAT_DT_S
+    sim = hs.build(vessel, mesh, config)
     motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
-    found = script._captive_parts(sim, config, motion, config.model.wake_core)
+    found = script._captive_parts(sim, config, motion, config.wake_core)
     result = sim.captive(hs.Captive(motion))
     assert np.array_equal(found["total"], result.total_wrench_body)
     for part in vessel.lifting_parts():
@@ -253,18 +255,19 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     # snapped foot of design 19.23, rule F, with no core; 968.12 % before rule E); before the
     # snap it was the flat T with a gap of 2 mm (foil 9.76 %), now 0.20 % (strut).
     assert result.health == ()
-    neither = hs.Config(dt_s=script.BOAT_DT_S, model=hs.Lattice(wake_core=0.0))
     boat, boat_mesh = script._junction_boat("default")
     sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
     case = script._junction_case(boat, boat_mesh, sway, script.JUNCTION_NO_CORE)
     assert case["force_check"]["part"] == "front_foil"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(1093.09, abs=0.02)
-    health = hs.build(boat, boat_mesh, neither, engine="reference").captive(hs.Captive(sway)).health
+    neither = dataclasses.replace(boat_mesh.solve, wake_core=0.0, engine="reference")
+    health = hs.build(boat, boat_mesh, neither).captive(hs.Captive(sway)).health
     assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
     case = script._junction_case(vessel, mesh, motion, script.JUNCTION_NO_CORE)
     assert case["force_check"]["part"] == "strut"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(0.20, abs=0.02)
-    health = hs.build(vessel, mesh, neither, engine="reference").captive(hs.Captive(motion)).health
+    neither = dataclasses.replace(mesh.solve, wake_core=0.0, engine="reference")
+    health = hs.build(vessel, mesh, neither).captive(hs.Captive(motion)).health
     assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
 
 
@@ -434,7 +437,7 @@ def test_the_cases_of_item_14_are_those_of_the_device_tests():
     for name in script.ENGINE_CRAFT:
         vessel, mesh = script._engine_craft(name)
         test_vessel, test_mesh, lay, settings = craft(name)
-        assert mesh.plan.dt_s == settings.dt_s, name
+        assert mesh.solve.dt_s == settings.dt_s, name
         names = [part.name for part in vessel.lifting_parts()]
         assert names == [part.name for part in test_vessel.lifting_parts()], name
         for part, test_part in zip(vessel.lifting_parts(), test_vessel.lifting_parts(),

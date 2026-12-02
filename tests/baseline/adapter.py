@@ -1,12 +1,14 @@
 """The one module of the baseline that names the objects that stage 2 replaces (stage 2 of the
 craft in Python, Task 1).
 
-The recorder (`record.py`) and the craft list (`crafts.py`) reach the definition, the mesh
-plan, the config, the simulator and the saved project only through the functions of this
-module. A later task that replaces one of these objects changes this module and `crafts.py`,
+The recorder (`record.py`) and the craft list (`crafts.py`) reach the definition, the solve
+settings (`hs.Solve`; the mesh plan and the config before Task 3), the simulator and the saved
+project only through the functions of this module. A later task that replaces one of these objects changes this module and `crafts.py`,
 not the recorder. Each function hides one thing that changes:
 
-- the craft and its settings: `plan_for`, `plan_with`, `dt_of`, `settings`, `viscous`;
+- the craft and its settings: `plan_for`, `plan_with`, `dt_of`, `settings`, `viscous`. The
+  "plan" of a craft is its `hs.Solve`; the keys keep the names of the mesh plan of before
+  (`plan/...`, `ids/plan`, `describe/mesh_plan/...`);
 - the saved project: `saved_project`, `saved_craft`, `saved_report`, `saved_tables`;
 - the mesh and the build: `mesh`, `mesh_ids`, `plan_items`, `solver_layout`,
   `layout_signals`, `build`, `captive`, `strip_tables_of`, `appendage_items`,
@@ -72,7 +74,7 @@ from hydrosandbox.solver.layout import Layout, layout
 ROOT = Path(__file__).resolve().parents[2]
 
 type Craft = hs.Vessel[Any]
-type Plan = hs.MeshPlan
+type Plan = hs.Solve
 type Made = tuple[Craft, Plan]
 type Tables = tuple[hs.SectionTable, ...]
 
@@ -100,8 +102,8 @@ OBJECT_FIELDS: dict[type, tuple[str, ...]] = {
 """Fields that hold a part or a frame of the definition, not a computed value: not recorded."""
 
 SITE_FIELDS: dict[type, tuple[str, ...]] = {
-    hs.MeshPlan: ("declared_at",),
-    hs.PartPlan: ("declared_at",),
+    hs.Solve: ("declared_at",),
+    hs.PartMesh: ("declared_at",),
     hs.PartDeviation: ("declared_at", "reference"),
 }
 """Fields that hold a site (a file and a line) or prose of a person, not a computed value: not
@@ -116,33 +118,37 @@ LAYOUT_OBJECTS = ("group_frames", "flap_signals", "joint_signals", "frames")
 
 def plan_for(craft: Craft, *, dt_s: float, reference_speed_ms: float,
              speed_range_ms: tuple[float, float]) -> Plan:
-    """The mesh plan of the rule of today (`MeshPlan.for_vessel`)."""
-    return hs.MeshPlan.for_vessel(craft, dt_s=dt_s, reference_speed_ms=reference_speed_ms,
-                                  speed_range_ms=speed_range_ms)
+    """The solve of `craft` with the counts of the rule (`hs.Solve.part`; `MeshPlan.for_vessel`
+    before Task 3) and the defaults of the flow and of the viscous drag."""
+    del craft  # the rule acts when the mesh asks for the counts of a part
+    return hs.Solve(dt_s=dt_s, reference_speed_ms=reference_speed_ms, speed_range_ms=speed_range_ms)
 
 
 def plan_with(plan: Plan, craft: Craft, part: str, **fields: Any) -> Plan:
-    """`plan` with the part plan of the part `part` of `craft` changed by `fields`."""
+    """`plan` with the counts of the lifting part `part` of `craft` changed by `fields`."""
     found = craft.part(part)
     if not isinstance(found, Foil | Strut):
         raise TypeError(f"adapter: {part} is not a lifting part")
-    return plan.with_(found, **fields)
+    return plan.with_part(part, **fields)
 
 
-def dt_of(plan: Plan) -> float:
-    """The time step of the plan `plan`, in s."""
-    return plan.dt_s
+def dt_of(plan: Plan) -> Plan:
+    """The settings of the time step of `plan` that `settings` reads: the solve itself (the
+    time step, the speeds and the counts are one object since Task 3)."""
+    return plan
 
 
-def settings(dt_s: float, tables: Tables | None = None) -> hs.Config:
-    """The config of a build with the time step `dt_s`; with `tables`, the viscous record of
-    these tables (the defaults of today), else no viscous record."""
-    return hs.Config(dt_s=dt_s, viscous=None if tables is None else viscous(tables))
+def settings(plan: Plan, tables: Tables | None = None) -> hs.Solve:
+    """The solve of a build: `plan`, with the section tables `tables` (the defaults of the
+    viscous drag), else with no tables."""
+    return plan if tables is None else dataclasses.replace(plan, tables=tables)
 
 
-def viscous(tables: Tables) -> hs.Viscous:
-    """The viscous record of `tables` with the defaults of today."""
-    return hs.Viscous(tables)
+def viscous(tables: Tables) -> hs.Solve:
+    """A solve with the section tables `tables` and the defaults of today: the transition and
+    the viscosity that the strip tables and the appendage loads read (they read no other
+    field)."""
+    return hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), tables=tables)
 
 
 # The saved project.
@@ -155,9 +161,9 @@ def saved_project(folder: str) -> hs.Project:
 
 
 def saved_craft(folder: str) -> Made:
-    """The craft and the plan of the saved project `vessels/<folder>/project`."""
+    """The craft and the solve of the saved project `vessels/<folder>/project`."""
     project = saved_project(folder)
-    return project.vessel, project.plan
+    return project.vessel, project.solve
 
 
 def saved_report(folder: str) -> hs.ImportReport | None:
@@ -171,8 +177,8 @@ def saved_tables(folder: str) -> Tables:
 
 
 def project_craft(project: hs.Project) -> Made:
-    """The craft and the plan of `project` (a project made by a `define.py`)."""
-    return project.vessel, project.plan
+    """The craft and the solve of `project` (a project made by a `define.py`)."""
+    return project.vessel, project.solve
 
 
 def project_report(project: hs.Project) -> hs.ImportReport | None:
@@ -207,21 +213,24 @@ def mesh(craft: Craft, plan: Plan, report: hs.ImportReport | None) -> hs.Mesh:
 
 
 def mesh_ids(made: hs.Mesh) -> dict[str, str]:
-    """The ids that the mesh records: `vessel` and `plan`."""
-    return {"vessel": made.vessel_id, "plan": made.plan.id}
+    """The ids that the mesh records: `vessel`, and `plan`: the mesh id of its solve
+    (`hs.Solve.mesh_id`)."""
+    return {"vessel": made.vessel_id, "plan": made.solve.mesh_id}
+
+
+PLAN_FIELDS = ("dt_s", "reference_speed_ms", "speed_range_ms")
+"""The mesh settings of a solve below `plan/`, before the counts of the parts; then the counts
+of each part, then `step_ratio_limits` (the order of the fields of the mesh plan of before)."""
 
 
 def plan_items(made: hs.Mesh) -> list[tuple[str, object]]:
-    """Each setting of the plan of `made`, by a key below `plan/`, and each part plan by
-    `part/<part name>`, with no site."""
-    plan = made.plan
-    items: list[tuple[str, object]] = []
-    for field in dataclasses.fields(plan):
-        if field.name == "plans":
-            for part, part_plan in plan.plans:
-                items.append((f"part/{part}", part_plan))
-        elif field.name not in SITE_FIELDS[hs.MeshPlan]:
-            items.append((field.name, getattr(plan, field.name)))
+    """Each mesh setting of the solve of `made`, by a key below `plan/`, and the counts of each
+    lifting part by `part/<part name>` (`Mesh.part_meshes`: `hs.Solve.part` of each part), with
+    no site."""
+    solve = made.solve
+    items: list[tuple[str, object]] = [(name, getattr(solve, name)) for name in PLAN_FIELDS]
+    items += [(f"part/{part}", counts) for part, counts in made.part_meshes.items()]
+    items.append(("step_ratio_limits", solve.step_ratio_limits))
     return items
 
 
@@ -234,8 +243,17 @@ def deviations(report: hs.ImportReport | None) -> list[tuple[str, object]]:
 
 def describe_document(craft: Craft, plan: Plan, report: hs.ImportReport | None
                       ) -> dict[str, Any]:
-    """The document of `hs.describe(craft, plan, report)`."""
-    return hs.describe(craft, plan, report).document()
+    """The document of `hs.describe(craft, plan, report)`, with the mesh settings of the solve
+    below `mesh_plan` and its mesh id as `id` (the key names of before Task 3)."""
+    doc = hs.describe(craft, plan, report).document()
+
+    def renamed(settings: dict[str, Any] | None) -> dict[str, Any] | None:
+        if settings is None:
+            return None
+        return {("id" if key == "mesh_id" else key): value for key, value in settings.items()}
+
+    return {("mesh_plan" if key == "solve" else key): (renamed(value) if key == "solve" else value)
+            for key, value in doc.items()}
 
 
 def points(craft: Craft) -> dict[str, Any]:
@@ -267,7 +285,8 @@ def captive(lay: Layout, nu: NDArray[np.float64], strips: StripTables | None = N
     flap angles `angles` (None: zero angles), with the strip tables `strips` or none."""
     options: dict[str, Any] = {} if strips is None else {"tables": strips}
     given: Mapping[Signal, float] = {} if angles is None else angles
-    return captive_solve(lay, hs.Config(dt_s=DT_S), nu, given, largest_span_m(lay), **options)
+    solve = hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return captive_solve(lay, solve, nu, given, largest_span_m(lay), **options)
 
 
 def appendage_loads_of(craft: Craft, made: hs.Mesh, lay: Layout, nu: Sequence[float],
@@ -289,15 +308,15 @@ def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
     return strip_tables(craft, lay, viscous(tables))
 
 
-def build(craft: Craft, made: hs.Mesh, config: hs.Config, engine: str = ENGINE
+def build(craft: Craft, made: hs.Mesh, config: hs.Solve, engine: str = ENGINE
           ) -> hs.Simulator:
-    """The simulator of `craft` on `engine`: `ENGINE` (the reference) or `WARP`. Another text
-    is refused (`ValueError`)."""
+    """The simulator of `craft` with the solve `config` on `engine`: `ENGINE` (the reference) or
+    `WARP`. Another text is refused (`ValueError`)."""
     if engine not in ENGINES:
         raise ValueError(f"adapter: no engine {engine!r}; the engines are {', '.join(ENGINES)}")
     if engine == WARP:
-        return hs.build(craft, made, config, engine="warp")
-    return hs.build(craft, made, config, engine="reference")
+        return hs.build(craft, made, dataclasses.replace(config, engine="warp"))
+    return hs.build(craft, made, dataclasses.replace(config, engine="reference"))
 
 
 # The moved things by a neutral name.

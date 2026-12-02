@@ -12,22 +12,22 @@ from hydrosandbox.cli.output import SUCCESS, emit, vec
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.describe import describe
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.document import from_document, to_document
-from hydrosandbox.project.project import PLAN_FILE, REPORT_FILE, VESSEL_FILE, Project
+from hydrosandbox.project.project import REPORT_FILE, SOLVE_FILE, VESSEL_FILE, Project
 from hydrosandbox.project.typegen import typed_module
 
 REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
 REFERENCE_SPEED_RANGE_MS = (4.0, 10.0)
-"""The mesh plan settings of `hs new-reference`."""
+"""The solve settings of `hs new-reference`."""
 REFERENCE_SITE = "hs new-reference"
 """The declaration site of each record of a project that `hs new-reference` writes."""
 CAD_SOLIDS_SITE = "hs cad solids"
 """The declaration site of the axes map and the CAD session that `hs cad solids` makes: the
 command, not the line of the launcher script of one machine."""
 
-TARGET = "a project folder (it holds vessel.json and mesh_plan.json)"
+TARGET = "a project folder (it holds vessel.json and solve.json)"
 """The help text of the folder argument of `hs describe`, `check`, `mesh` and `project types`."""
 
 
@@ -37,7 +37,7 @@ TARGET = "a project folder (it holds vessel.json and mesh_plan.json)"
 def run_new_reference(args: argparse.Namespace) -> int:
     folder: Path = args.folder
     present = [
-        name for name in (VESSEL_FILE, PLAN_FILE, REPORT_FILE) if (folder / name).exists()
+        name for name in (VESSEL_FILE, SOLVE_FILE, REPORT_FILE) if (folder / name).exists()
     ]
     if present:
         raise InvalidDefinition(
@@ -46,18 +46,17 @@ def run_new_reference(args: argparse.Namespace) -> int:
             data={"folder": str(folder), "present": present},
         )
     vessel = _sited(reference_boat())
-    plan = _sited(
-        MeshPlan.for_vessel(
-            vessel,
+    solve = _sited(
+        Solve(
             dt_s=REFERENCE_DT_S,
             reference_speed_ms=REFERENCE_SPEED_MS,
             speed_range_ms=REFERENCE_SPEED_RANGE_MS,
         )
     )
-    Project(vessel, plan).save(folder)
-    files = [str(folder / VESSEL_FILE), str(folder / PLAN_FILE)]
+    Project(vessel, solve).save(folder)
+    files = [str(folder / VESSEL_FILE), str(folder / SOLVE_FILE)]
     if args.json:
-        emit({"files": files, "vessel": vessel.id, "plan": plan.id})
+        emit({"files": files, "vessel": vessel.id, "mesh": solve.mesh_id})
     else:
         print("\n".join(files))
     return SUCCESS
@@ -83,7 +82,7 @@ def _sited[T](obj: T) -> T:
 
 def run_describe(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    description = describe(project.vessel, project.plan, project.import_report)
+    description = describe(project.vessel, project.solve, project.import_report)
     if args.json:
         emit(description.document())
     else:

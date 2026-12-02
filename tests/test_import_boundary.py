@@ -163,10 +163,9 @@ def test_a_build_with_the_reference_engine_does_not_import_warp():
 
     code = ("import sys, hydrosandbox as hs\n"
             "vessel = hs.reference_boat()\n"
-            "plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, "
-            "speed_range_ms=(4.0, 10.0))\n"
-            "sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), "
-            "engine='reference')\n"
+            "plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, "
+            "speed_range_ms=(4.0, 10.0), engine='reference')\n"
+            "sim = hs.build(vessel, hs.mesh(vessel, plan), plan)\n"
             "sim.captive({hs.flight.surge: 6.0})\n"
             "assert 'warp' not in sys.modules, 'warp imported'\n")
     subprocess.run([sys.executable, "-c", code], check=True)
@@ -199,9 +198,9 @@ APART = {
 }
 
 EXCEPTIONS = {
-    # `Vessel.id` and `MeshPlan.id` call the identity of the document module, inside the property.
+    # `Vessel.id` and `Solve.mesh_id` call the identity of the document module, inside the property.
     ("hydrosandbox.definition.vessel", "hydrosandbox.project.document"),
-    ("hydrosandbox.mesh.plan", "hydrosandbox.project.document"),
+    ("hydrosandbox.mesh.solve", "hydrosandbox.project.document"),
     # `section_id` names an airfoil with the number rule of the identity of the document module.
     ("hydrosandbox.definition.section_table", "hydrosandbox.project.document"),
     # The `source_position` gate compares the identity of the part with the import report.
@@ -209,7 +208,7 @@ EXCEPTIONS = {
     # The deviation of a CAD binding records the identity of the part it measured.
     ("hydrosandbox.cad.binding", "hydrosandbox.project.document"),
     # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the vessel,
-    # the mesh plan, the configuration and the case.
+    # the solve and the case.
     ("hydrosandbox.sim.simulator", "hydrosandbox.project.document"),
 }
 

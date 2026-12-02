@@ -61,7 +61,7 @@ def test_reversed_faces_give_a_negative_volume_that_is_not_flipped():
 
 
 def test_loops_are_at_the_given_stations_and_follow_the_section():
-    lat = lattice(P.front_foil, hs.PartPlan(chordwise=4, tip_inset=0.0))
+    lat = lattice(P.front_foil, hs.PartMesh(chordwise=4, tip_inset=0.0))
     L = loft(P.front_foil, around=40, eta=lat.eta)
     loops = L.points.reshape(lat.eta.size, 40, 3)
     assert np.allclose(loops[:, 0], lat.nodes[:, -1], atol=1e-9)     # TE point of each loop on the TE of the lattice
@@ -220,7 +220,7 @@ def test_an_eta_that_leaves_out_a_bend_station_is_refused():
 
 def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     made = hs.mesh_unchecked(v, plan)
     for part in v.lifting_parts():
         lat = made.of(part)
@@ -241,8 +241,8 @@ def test_the_loft_of_a_mesh_keeps_the_tips_when_the_lattice_has_a_tip_inset():
 def test_a_tip_inset_below_the_same_eta_limit_moves_the_end_stations_onto_the_tips():
     v = hs.reference_boat()
     part = v.parts.front_foil
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    made = hs.mesh_unchecked(v, plan.with_(part, tip_inset=1e-12))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    made = hs.mesh_unchecked(v, plan.with_part(part.name, tip_inset=1e-12))
     lat = made.of(part)
     assert 0.0 < lat.eta[0] < 1e-9 and 0.0 < 1.0 - lat.eta[-1] < 1e-9
     loops = made.loft_of(part).points.reshape(-1, 40, 3)
@@ -262,7 +262,7 @@ def test_a_bent_part_meshes_with_strips_across_its_bends_and_its_loft_has_each_s
     bent = hs.Foil("bent", sections=tuple(hs.Section((0.0, float(a), 0.45 + 0.3 * float(a) ** 2), 0.12, af)
                                           for a in y))           # 2 to 8 degrees at each inner station
     v = hs.Vessel("bent", Small(BODY_PART, bent, SERVO))
-    made = hs.mesh(v, hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    made = hs.mesh(v, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
     lat = made.of(bent)
     stations = bent.shape.stations
     inner = stations[1:-1]

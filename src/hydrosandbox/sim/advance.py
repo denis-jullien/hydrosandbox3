@@ -158,7 +158,7 @@ class JointLoad:
     total_nm: float
 
 
-SPEED_RANGE_TEXT = "outside the speed range of the mesh plan"
+SPEED_RANGE_TEXT = "outside the speed range of the solve"
 """The words of the line of `speed_line`."""
 
 
@@ -183,7 +183,7 @@ class StepTable:
     The lists of the servos, the controls, the point masses and the lofts (their volumes and
     centroids at zero joint angles: `statics.point_masses`, `statics.lofts`), the frames that
     move them, the lifting parts and their strips in the order of the lattice, the revolute
-    joints, and the speed range of the mesh plan (`MeshPlan.speed_range_ms`, for `speed_line`).
+    joints, and the speed range of the solve (`Solve.speed_range_ms`, for `speed_line`).
     The poses of a step are plain arrays (`FrameTree.motion_arrays`); they also hold the frames
     of the junction, pod and propeller items, which `trim.terms_of` reads.
 
@@ -208,7 +208,7 @@ class StepTable:
             [] if items is None else [item.part_index for item in items.junctions], dtype=np.int64
         )
         self.terms = context.viscous is not None or bool(self.propellers)
-        low, high = context.mesh.plan.speed_range_ms
+        low, high = context.mesh.solve.speed_range_ms
         self.speed_range_ms = (float(low), float(high))
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
         self.flaps = frozenset(lay.flap_signals)
@@ -557,7 +557,7 @@ class Outputs:
     - `health`: the lines of the actuators, of the engine, of the section tables of the step
       (stall, Reynolds number, flap angle: `DragCheck`) and of the propellers (`propeller_loads`)
       (these two with the prefix `"advance: step <n>: "`), of a speed outside the speed range
-      of the mesh plan (`speed_line`) and of a fault, then the lines of the simulator
+      of the solve (`speed_line`) and of a fault, then the lines of the simulator
       (`Result.health` has the same last lines).
     - `flow_step_s`: the wall time of the flow step (on the GPU it includes the read of the
       output).
@@ -927,7 +927,7 @@ def _outside(outside: Mapping[Quantity, float] | None) -> tuple[NDArray[np.float
 
 def speed_line(number: int, speed_ms: float, speed_range_ms: tuple[float, float]) -> str | None:
     """The health line of step `number` when `speed_ms` is below the low end or above the high
-    end of `speed_range_ms` (`MeshPlan.speed_range_ms`), or None. The two ends are in the range.
+    end of `speed_range_ms` (`Solve.speed_range_ms`), or None. The two ends are in the range.
 
     Section 6, rule 13 (ruling of Denis, 2026-11-27): the mesh gates checked the step ratio
     `U dt / trailing ring chord` of the lattice (`gates.step_ratio`) for this range only. The
@@ -983,7 +983,7 @@ def advance(
     (`UnknownKeys`), a value of `outside` that is not a real number (`InvalidDefinition`). A
     command value is never refused for its size: a servo or shaft command outside its limits
     (of any size) is limited with a health line (`actuator_step`). A speed outside the speed
-    range of the mesh plan gives a health line and the step is made (`speed_line`).
+    range of the solve gives a health line and the step is made (`speed_line`).
 
     No step (`Outputs.stepped` False), the state as before (design 19.34, "A fault"; section 6,
     rule 13):

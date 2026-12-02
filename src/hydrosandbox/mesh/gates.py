@@ -54,10 +54,10 @@ from hydrosandbox.mesh.junctions import (
 )
 from hydrosandbox.mesh.lattice import MIN_WIDTH_FRACTION, SAME_ETA, LatticeMesh, hard_points
 from hydrosandbox.mesh.loft import Loft
-from hydrosandbox.mesh.plan import MeshPlan, PartPlan
+from hydrosandbox.mesh.solve import PartMesh, Solve
 
 # First settings of a mesh guard, not physics. Stage 2 measures the error over the speed range
-# and sets them. `step_ratio_limits` (0.5 to 2.0) is in `MeshPlan`. The limit of `ring_min_width`
+# and sets them. `step_ratio_limits` (0.5 to 2.0) is in `Solve`. The limit of `ring_min_width`
 # is `MIN_WIDTH_FRACTION` of `hydrosandbox.mesh.lattice` (the short end segment rule uses it too);
 # the limit of `junction_clearance` is `JUNCTION_FRACTION` of `hydrosandbox.mesh.junctions` (the
 # junction stations use it too).
@@ -172,14 +172,14 @@ def mean_trailing_ring_chord_m(lat: LatticeMesh) -> float:
     return float(np.sum(ring_chords_m(lat)[:, -1] * widths) / np.sum(widths))
 
 
-def step_ratios(lat: LatticeMesh, plan: MeshPlan) -> tuple[float, float]:
+def step_ratios(lat: LatticeMesh, plan: Solve) -> tuple[float, float]:
     """`U dt / mean trailing ring chord` at the low and the high end of `speed_range_ms`."""
     chord = mean_trailing_ring_chord_m(lat)
     low, high = plan.speed_range_ms
     return (low * plan.dt_s / chord, high * plan.dt_s / chord)
 
 
-def local_step_ratios(lat: LatticeMesh, plan: MeshPlan) -> tuple[float, float]:
+def local_step_ratios(lat: LatticeMesh, plan: Solve) -> tuple[float, float]:
     """The smallest and the largest local `U dt / trailing ring chord`: each strip has its own
     trailing ring chord, at the low and the high end of `speed_range_ms`."""
     chords = ring_chords_m(lat)[:, -1]
@@ -239,7 +239,7 @@ def chordwise_min(lat: LatticeMesh) -> GateResult:
     )
 
 
-def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartPlan) -> GateResult:
+def ring_aspect(part: LiftingPart, lat: LatticeMesh, plan: PartMesh) -> GateResult:
     """The widest ring of the part over the mean ring chord of the part is not above
     `max_ring_aspect` x 1.01.
 
@@ -459,7 +459,7 @@ def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     )
 
 
-def step_ratio(lat: LatticeMesh, plan: MeshPlan) -> GateResult:
+def step_ratio(lat: LatticeMesh, plan: Solve) -> GateResult:
     """`U dt / mean trailing ring chord` is inside `step_ratio_limits`, ends included within a
     relative round-off of 1e-9, at the two ends of `speed_range_ms`. The value is the ratio at
     the end that is nearer to a limit, or farther outside one: the end with the larger

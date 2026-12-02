@@ -37,10 +37,8 @@ BUOYANT_RAKE_DEG = -0.6307
 @pytest.fixture(scope="module")
 def boat() -> tuple[hs.Simulator, hs.Vessel[Any]]:
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0)
-    )
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     return sim, vessel
 
 

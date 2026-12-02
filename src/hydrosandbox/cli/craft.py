@@ -16,7 +16,7 @@ from hydrosandbox.project.project import Project
 def run_check(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
     report = mesh_unchecked(
-        project.vessel, project.plan, import_report=project.import_report
+        project.vessel, project.solve, import_report=project.import_report
     ).report
     if args.json:
         emit(report.document())
@@ -29,7 +29,7 @@ def run_check(args: argparse.Namespace) -> int:
 
 def run_mesh(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    made = mesh_unchecked(project.vessel, project.plan, import_report=project.import_report)
+    made = mesh_unchecked(project.vessel, project.solve, import_report=project.import_report)
     report = made.report
     if not report.passed:
         error = GateFailed(

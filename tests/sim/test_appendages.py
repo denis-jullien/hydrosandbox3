@@ -25,10 +25,8 @@ RHO, NU = 1025.0, 1.189e-6
 FORWARD = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
 
-def _made(vessel, mesh_plan=None):
-    plan = mesh_plan or hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-    )
+def _made(vessel, solve=None):
+    plan = solve or hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
 
@@ -42,7 +40,7 @@ def boat():
 def minipoc():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
     vessel = project.vessel
-    mesh = hs.mesh(vessel, project.plan, import_report=project.import_report)
+    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
 
 
@@ -50,7 +48,7 @@ def minipoc():
 def kitefoil():
     project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
     vessel = project.vessel
-    mesh = hs.mesh(vessel, project.plan, import_report=project.import_report)
+    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
 
 
@@ -59,7 +57,8 @@ def _zero_angles(vessel):
 
 
 def _viscous(transition: Literal["tripped", "free"] = "tripped"):
-    return hs.Viscous((), transition=transition, viscosity_m2s=NU)
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), tables=(),
+                    transition=transition, viscosity_m2s=NU)
 
 
 def test_friction_lines():

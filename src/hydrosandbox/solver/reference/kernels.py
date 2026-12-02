@@ -35,12 +35,6 @@ is below this value. Numerical guard (the velocity of a straight filament on its
 zero by symmetry); the cut-off idea is the VORING routine of katz1991 §10.4.5."""
 
 
-WAKE_CORE = 1.0
-"""The core diameter of a wake segment over the size of its wake element, `delta_v` of
-`walree1999` §5.2: "a practical value for the vortex core diameter or desingularization
-parameter is delta_v = 1.0" (the practical value of the source)."""
-
-
 def segment_velocity(
     points: ArrayLike, start: ArrayLike, end: ArrayLike, *, core_m: ArrayLike | None = None
 ) -> NDArray[np.float64]:
@@ -462,7 +456,7 @@ def straight_wake_core(
 ) -> NDArray[np.float64]:
     """The core radii in m (S, 4) of the rings (S, 4, 3) of `straight_wake`, segment k from
     corner k to corner k + 1. `strip_part` (S,): the part of each strip; `factor`: `delta_v`
-    (`WAKE_CORE`).
+    (`hydrosandbox.mesh.solve.WAKE_CORE`).
 
     Design 19.15, items 4 to 6: the radius of a trailing segment (1 and 3) is `factor / 2`
     times the width of the element (`walree1999` §5.2, "the length or width of the vortex
@@ -485,7 +479,7 @@ def march_wake_core(
 ) -> NDArray[np.float64]:
     """The core radii in m (N, S, 4) of the rows of a march `wake_rows` (N, S, 4, 3), row 0 the
     newest, in the corner order of `straight_wake`. `strip_part` (S,); `factor`: `delta_v`
-    (`WAKE_CORE`).
+    (`hydrosandbox.mesh.solve.WAKE_CORE`).
 
     Design 19.15, items 4 to 6. The trailing segments (1 and 3) get the radii of
     `straight_wake_core`, row by row. A spanwise segment gets `factor / 2` times the length of
@@ -513,7 +507,7 @@ def patch_core(patch: JunctionWake, te_nodes: ArrayLike, factor: float) -> NDArr
     the edge on the path (`patch.patch_edge`) gets the radius of a trailing segment of its strip,
     `factor / 2` times the distance of the two trailing-edge nodes of the strip (`te_nodes`
     (S, 2, 3); design 19.15, item 4, `walree1999` §5.2); the other edges get 0. `factor`:
-    `delta_v` (`hs.Lattice.wake_core`). As a wake core it acts at the points of the other parts
+    `delta_v` (`hs.Solve.wake_core`). As a wake core it acts at the points of the other parts
     only (the part of a triangle is the part of its strip). Rule E: a path piece is on the line
     of the bound segments of the other part, and the aft corner of a junction end can be a
     fraction of a millimetre off that line (ruling R10 of the plan); the core keeps the loads
@@ -539,7 +533,7 @@ def bound_core(
     """The junction core radii in m of the bound rings `corners` (R, 4, 3), segment k from
     corner k to corner k + 1: (R, 4), and of the bound segments `seg_start` -> `seg_end`
     (M, 3) of the layout: (M,). `ring_part` (R,), `te_ring` (S,), `seg_plus`, `seg_minus` and
-    `seg_chordwise` (M,) as in `Layout`; `factor`: `delta_v` (`hs.Lattice.wake_core`).
+    `seg_chordwise` (M,) as in `Layout`; `factor`: `delta_v` (`hs.Solve.wake_core`).
 
     Design 19.17, rule C, item 2 (no source; the reference is the flat T of design 19.17): the
     radius of a segment is `factor / 2` times the size of the ring across the segment, the

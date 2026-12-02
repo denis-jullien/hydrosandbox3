@@ -33,8 +33,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
-from hydrosandbox.mesh.plan import MeshPlan
-from hydrosandbox.sim.config import Config
+from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.simulator import (
     CAPTIVE_FAULT,
     FP32_LINE,
@@ -119,10 +118,10 @@ class ReferenceEngine:
     health: tuple[str, ...] = ()
     """The lines that each result of this engine gets last: none."""
 
-    def __init__(self, lay: Layout, config: Config, settings: FlowSettings, span_m: float
+    def __init__(self, lay: Layout, solve: Solve, settings: FlowSettings, span_m: float
                  ) -> None:
         self._layout = lay
-        self._config = config
+        self._solve = solve
         self._settings = settings
         self._span_m = span_m
 
@@ -133,7 +132,7 @@ class ReferenceEngine:
         lay = self._layout
         start = time.perf_counter()
         geometry, gamma, wake, out, junction, drag = captive_solve(
-            lay, self._config, nu, angles, self._span_m, tables=self._settings.tables
+            lay, self._solve, nu, angles, self._span_m, tables=self._settings.tables
         )
         elapsed = time.perf_counter() - start
         return EngineRun(
@@ -206,7 +205,7 @@ class ReferenceEngine:
 
 class WarpEngine:
     """The GPU engine on the CUDA device `device` (None: `"cuda:0"`): one `DeviceEngine` of
-    `lay` with `settings`, the low end of `plan.speed_range_ms` and `plan.reference_speed_ms`,
+    `lay` with `settings`, the low end of `solve.speed_range_ms` and `solve.reference_speed_ms`,
     and a straight wake of `STRAIGHT_WAKE_SPANS` times `span_m` for a captive case. With
     `settings.tables` each run and each step also gives the section drag of the strips
     (`DeviceEngine`, design 19.36).
@@ -215,19 +214,19 @@ class WarpEngine:
     solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
     `KERNEL_BAND` the line `FP32_LINE` in `health`, which each result gets last."""
 
-    def __init__(self, lay: Layout, config: Config, plan: MeshPlan, settings: FlowSettings,
-                 span_m: float, device: str | None) -> None:
+    def __init__(self, lay: Layout, solve: Solve, settings: FlowSettings, span_m: float,
+                 device: str | None) -> None:
         from hydrosandbox.solver.device import runtime
         from hydrosandbox.solver.device.compare import KERNEL_BAND
         from hydrosandbox.solver.device.step import DeviceEngine
 
         cuda = runtime.start(device)
         self._engine = DeviceEngine(
-            lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, cuda,
+            lay, settings, solve.speed_range_ms[0], solve.reference_speed_ms, cuda,
             straight_wake_m=STRAIGHT_WAKE_SPANS * span_m,
         )
         self.fp32_difference: float | None = fp32_test(
-            lay, config, span_m, plan.reference_speed_ms, self.captive
+            lay, solve, span_m, solve.reference_speed_ms, self.captive
         )
         difference = self.fp32_difference
         self.health: tuple[str, ...] = (
@@ -303,13 +302,13 @@ class WarpEngine:
         return self._engine.copy_state(state)
 
 
-def fp32_test(lay: Layout, config: Config, span_m: float, speed_ms: float,
+def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
               device_captive: Callable[[NDArray[np.float64], Mapping[Signal, float]], EngineRun]
               ) -> float:
     """The test solve of the build of a GPU engine (design 19.27, decision 14; section 12: "The
     build reports the fp32 against fp64 difference of a test solve"; the case of ruling P22 of
     plan 2026-11-24-stage2b-warp-engine): one captive case with `captive_solve` and with
-    `device_captive`, at surge `U = speed_ms` (the reference speed of the mesh plan), sway
+    `device_captive`, at surge `U = speed_ms` (the reference speed of the solve), sway
     `U tan(TEST_ANGLE_RAD)` and heave `U tan(TEST_ANGLE_RAD)` (an incidence and a leeway of 2
     degrees, so that a craft with symmetric sections has a circulation), no rate, zero joint and
     flap angles. The value is the `band_error` of the circulation of the device against that of
@@ -323,7 +322,7 @@ def fp32_test(lay: Layout, config: Config, span_m: float, speed_ms: float,
 
     side = speed_ms * math.tan(TEST_ANGLE_RAD)
     nu = np.array([speed_ms, side, side, 0.0, 0.0, 0.0])
-    reference = captive_solve(lay, config, nu, {}, span_m)
+    reference = captive_solve(lay, solve, nu, {}, span_m)
     device = np.asarray(device_captive(nu, {}).gamma, dtype=np.float64)
     if not np.any(reference.gamma != 0.0):
         return float(np.max(np.abs(device), initial=0.0))

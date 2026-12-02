@@ -9,8 +9,7 @@ from hydrosandbox.solver.reference.kernels import ring_velocity, segment_velocit
 
 def _reference():
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return vessel, hs.mesh(vessel, plan)
 
 
@@ -191,10 +190,10 @@ def test_strip_point_is_the_quarter_chord_at_the_middle():
     foil = hs.Foil("plate", sections=(hs.Section((0.05, -0.6, 0.0), 0.2, AF),
                                       hs.Section((0.05, 0.6, 0.0), 0.2, AF)))
     vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
-    part_plan = hs.PartPlan(chordwise=4, max_ring_aspect=1.2 / 6 / 0.05 * (1 + 1e-9),
+    part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=1.2 / 6 / 0.05 * (1 + 1e-9),
                             tip_inset=0.0, least_strips=1)
-    plan = hs.MeshPlan(dt_s=0.2 / (4 * 6.0), reference_speed_ms=6.0,
-                       speed_range_ms=(5.999, 6.001), plans=(("plate", part_plan),))
+    plan = hs.Solve(dt_s=0.2 / (4 * 6.0), reference_speed_ms=6.0, speed_range_ms=(5.999, 6.001),
+                    parts={"plate": part_plan})
     mesh = hs.mesh_unchecked(vessel, plan)
     lay = layout(vessel, mesh)
     lattice = mesh.of(foil)

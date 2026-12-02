@@ -19,9 +19,9 @@ from .cases import CRAFT, craft, layout_and_settings, reference_states, rest_mat
 
 @functools.cache
 def preconditioner(name: str) -> np.ndarray:
-    """`group_inverse` of the craft `name` at the reference speed of its mesh plan."""
+    """`group_inverse` of the craft `name` at the reference speed of its solve."""
     _, mesh, lay, settings = craft(name)
-    return group_inverse(lay, settings, mesh.plan.reference_speed_ms)
+    return group_inverse(lay, settings, mesh.solve.reference_speed_ms)
 
 
 def solver_of(gpu, name: str) -> Solver:

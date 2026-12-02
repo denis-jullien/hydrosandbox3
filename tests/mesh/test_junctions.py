@@ -140,8 +140,7 @@ def test_a_strut_between_two_foils_has_two_junction_ends():
     vessel = hs.Vessel("two_foils", _StrutBetweenTwoFoils(BODY_PART, top, bottom, strut()))
     ends = junction_ends(vessel.lifting_parts())
     assert ends == {"top": (False, False), "bottom": (False, False), "s": (True, True)}
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     lat = hs.mesh_unchecked(vessel, plan).of(vessel.parts.strut)
     assert lat.eta[0] == 0.0 and lat.eta[-1] == 1.0
     assert lat.eta.size - 1 == 8

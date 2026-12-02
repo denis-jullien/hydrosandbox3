@@ -5,8 +5,9 @@ Commands:
 - `hs new-reference <folder>`: write the reference boat project (`dt_s` 0.005 s, reference
   speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
   `hs new-reference`. Refuse a folder that holds a project file already (`vessel.json`,
-  `mesh_plan.json` or `import_report.json`).
-- `hs describe <folder>`: the description of the vessel, its mesh plan and its import report.
+  `solve.json` or `import_report.json`).
+- `hs describe <folder>`: the description of the vessel, the mesh settings of its solve and its
+  import report.
 - `hs check <folder>`: make the mesh and print the gate report. With an import report in the
   project, the gate `source_position` runs too (also for `hs mesh`).
 - `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the

@@ -5,7 +5,7 @@ from hydrosandbox.project.typegen import typed_module
 
 def test_generated_module_loads_a_typed_vessel(tmp_path):
     v = hs.reference_boat()
-    project = hs.Project(v, hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    project = hs.Project(v, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
     project.save(tmp_path)
     source = typed_module(project, folder=str(tmp_path))
     assert "class ReferenceParts(NamedTuple):" in source
@@ -34,7 +34,7 @@ from hydrosandbox.project.typegen import class_name, load_typed
 
 def _project(vessel=None):
     v = hs.reference_boat() if vessel is None else vessel
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return hs.Project(v, plan)
 
 

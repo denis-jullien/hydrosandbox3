@@ -12,7 +12,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.mesh.gates import step_ratios
-from vessels.kitefoil.define import SOLIDS, TABLES, binding, mesh_plan, project, tables
+from vessels.kitefoil.define import SOLIDS, TABLES, binding, project, solve, tables
 
 ROOT = Path(__file__).parents[2]
 PROJECT = ROOT / "vessels" / "kitefoil" / "project"
@@ -28,7 +28,7 @@ def saved():
 
 @pytest.fixture(scope="module")
 def made(saved):
-    return hs.mesh(saved.vessel, saved.plan, import_report=saved.import_report)
+    return hs.mesh(saved.vessel, saved.solve, import_report=saved.import_report)
 
 
 def test_all_gates_pass_on_the_saved_project(made):
@@ -40,7 +40,7 @@ def test_all_gates_pass_on_the_saved_project(made):
 def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(saved, made):
     """3.0 to 5.0 m/s, about the tank speeds 3.5 and 4.0 m/s. At each end the step ratio of each
     lifting part is inside the limits of the `step_ratio` gate by more than 1 %."""
-    plan = saved.plan
+    plan = saved.solve
     assert plan.dt_s == 0.005 and plan.reference_speed_ms == 4.0
     assert plan.speed_range_ms == (3.0, 5.0)
     low, high = plan.step_ratio_limits
@@ -157,7 +157,7 @@ def test_the_saved_project_is_current(saved):
     pytest.importorskip("OCP")
     now = project()
     assert hs.compare(saved.vessel, now.vessel) == []
-    assert hs.compare(saved.plan, mesh_plan(now.vessel)) == []
+    assert hs.compare(saved.solve, solve()) == []
     assert saved.binding is not None and now.binding is not None
     assert hs.compare(saved.binding, now.binding) == []
     assert saved.import_report is not None and now.import_report is not None
@@ -201,7 +201,7 @@ def test_the_tables_of_the_craft_belong_to_it(saved):
             assert found[key].hinge_x_over_c == hinge, (part.name, key)
             needed.setdefault(key, []).append(section.chord_m)
     assert set(found) == set(needed) and len(found) == 40
-    low, high = saved.plan.speed_range_ms[0], 10.0
+    low, high = saved.solve.speed_range_ms[0], 10.0
     for key, chords in needed.items():
         re = found[key].re
         assert re[0] <= low * min(chords) / 1.189e-6 and re[-1] >= high * max(chords) / 1.189e-6

@@ -1,4 +1,5 @@
 # tests/export/test_result_export.py
+import dataclasses
 import json
 import shutil
 import subprocess
@@ -14,9 +15,8 @@ from hydrosandbox.export.vtk import to_display
 def _result():
     """A `prescribed` run of the reference boat: 6 steps, surge 6 m/s, heave 0.2 m/s."""
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s), engine="reference")
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     case = hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=5 * plan.dt_s)
     return sim.prescribed(case)
 

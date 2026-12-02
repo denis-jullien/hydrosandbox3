@@ -1,4 +1,5 @@
-"""The typed crafts of the baseline, each with its mesh plan (stage 1 of the craft in Python).
+"""The typed crafts of the baseline, each with its solve (stage 1 of the craft in Python; the
+mesh plan before Task 3 of stage 2).
 
 Each craft is made by the helper of the existing tests where one is there. `crafts()` gives a
 function for each craft name; the function gives `(vessel, plan)`. `import_report(name, vessel)`
@@ -21,7 +22,7 @@ cuts each part through the CAD binding (about 70 s). Its test has the mark `cad_
 (`CAD_CRAFTS`), so the default tier does not run it.
 
 This module calls no function of the station rule (`hydrosandbox.definition.typed_shape`;
-`mesh/stations.py` before stage 1) and no span function of `mesh/plan.py`: the craft
+`mesh/stations.py` before stage 1) and no span function of `mesh/solve.py`: the craft
 `hard_part` is made from coordinates.
 Body axes: +x forward, +y starboard, +z down.
 """
@@ -58,7 +59,8 @@ CAD_CRAFTS = ("defined_kitefoil",)
 
 
 def _for_vessel(vessel: adapter.Craft) -> adapter.Plan:
-    """The plan of `MeshPlan.for_vessel` with dt 5 ms, 6 m/s and the range 4 to 10 m/s."""
+    """The solve with dt 5 ms, 6 m/s and the range 4 to 10 m/s, the counts of the rule
+    (`MeshPlan.for_vessel` before Task 3)."""
     return adapter.plan_for(vessel, dt_s=0.005, reference_speed_ms=6.0,
                             speed_range_ms=(4.0, 10.0))
 
@@ -84,15 +86,16 @@ def user() -> Craft:
 
 
 def tee_craft() -> Craft:
-    """The flat T with no gap, `tee(0.0)`: the plan is the plan of its mesh."""
+    """The flat T with no gap, `tee(0.0)`: the solve is the solve of its mesh."""
     vessel, made = tee(0.0)
-    return vessel, made.plan
+    return vessel, made.solve
 
 
 def tip_plates_craft() -> Craft:
-    """The wing between two tip plates, `tip_plates(16, 8)`: the plan is the plan of its mesh."""
+    """The wing between two tip plates, `tip_plates(16, 8)`: the solve is the solve of its
+    mesh."""
     vessel, made = tip_plates(16, 8)
-    return vessel, made.plan
+    return vessel, made.solve
 
 
 def saved_kitefoil() -> Craft:
@@ -100,18 +103,18 @@ def saved_kitefoil() -> Craft:
 
 
 def saved_minipoc() -> Craft:
-    """The saved MiniPOC project (`vessels/minipoc/project`) and its mesh plan."""
+    """The saved MiniPOC project (`vessels/minipoc/project`) and its solve."""
     return adapter.saved_craft("minipoc")
 
 
 def defined_minipoc() -> Craft:
     vessel = minipoc_define.minipoc()
-    return vessel, minipoc_define.mesh_plan(vessel)
+    return vessel, minipoc_define.solve()
 
 
 @functools.cache
 def _kitefoil_project() -> hs.Project:
-    """The project of `vessels/kitefoil/define.py` (`project()`: the vessel, its mesh plan, its
+    """The project of `vessels/kitefoil/define.py` (`project()`: the vessel, its solve, its
     import report and its CAD binding), made one time in a process. It opens the STEP file:
     about 2 s for the file and the binding, 29 s for the cuts, 36 s for the import report."""
     return kitefoil_define.project()

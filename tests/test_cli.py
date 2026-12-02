@@ -30,8 +30,8 @@ def test_cli_flow(tmp_path, capsys):
 def test_cli_reports_a_failed_gate_and_a_bad_document(tmp_path, capsys):
     boat = tmp_path / "boat"
     assert run(capsys, "new-reference", str(boat))[0] == 0
-    plan = json.loads((boat / "mesh_plan.json").read_text()); plan["dt_s"] = 0.02
-    (boat / "mesh_plan.json").write_text(json.dumps(plan))
+    plan = json.loads((boat / "solve.json").read_text()); plan["dt_s"] = 0.02
+    (boat / "solve.json").write_text(json.dumps(plan))
     code, out = run(capsys, "--json", "check", str(boat))
     assert code == 1 and json.loads(out)["passed"] is False
     vessel = json.loads((boat / "vessel.json").read_text()); vessel["parts"][1]["type"] = "Foyl"
@@ -55,9 +55,9 @@ def _new(tmp_path, capsys):
 
 
 def _set_dt(boat, dt_s):
-    plan = json.loads((boat / "mesh_plan.json").read_text())
+    plan = json.loads((boat / "solve.json").read_text())
     plan["dt_s"] = dt_s
-    (boat / "mesh_plan.json").write_text(json.dumps(plan))
+    (boat / "solve.json").write_text(json.dumps(plan))
 
 
 def test_new_reference_writes_the_reference_plan(tmp_path, capsys):
@@ -65,10 +65,10 @@ def test_new_reference_writes_the_reference_plan(tmp_path, capsys):
     code, out, err = run_all(capsys, "--json", "new-reference", str(boat))
     doc = json.loads(out)
     assert code == 0 and err == ""
-    assert doc["files"] == [str(boat / "vessel.json"), str(boat / "mesh_plan.json")]
+    assert doc["files"] == [str(boat / "vessel.json"), str(boat / "solve.json")]
     project = hs.Project.load(boat)
-    assert doc["vessel"] == project.vessel.id and doc["plan"] == project.plan.id
-    plan = project.plan
+    assert doc["vessel"] == project.vessel.id and doc["mesh"] == project.solve.mesh_id
+    plan = project.solve
     assert plan.dt_s == 0.005 and plan.reference_speed_ms == 6.0
     assert plan.speed_range_ms == (4.0, 10.0)
 
@@ -76,13 +76,13 @@ def test_new_reference_writes_the_reference_plan(tmp_path, capsys):
 def test_new_reference_refuses_an_existing_project(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
     _set_dt(boat, 0.0025)
-    before = (boat / "mesh_plan.json").read_text()
+    before = (boat / "solve.json").read_text()
     code, out, err = run_all(capsys, "new-reference", str(boat))
     assert code == 2 and out == ""
     assert err.startswith("InvalidDefinition: ") and "already" in err and err.count("\n") == 1
-    assert (boat / "mesh_plan.json").read_text() == before
+    assert (boat / "solve.json").read_text() == before
     code, out, _ = run_all(capsys, "--json", "new-reference", str(boat))
-    assert code == 2 and json.loads(out)["error"]["data"]["present"] == ["vessel.json", "mesh_plan.json"]
+    assert code == 2 and json.loads(out)["error"]["data"]["present"] == ["vessel.json", "solve.json"]
 
 
 def test_new_reference_in_a_folder_that_cannot_be_made(tmp_path, capsys):
@@ -168,7 +168,7 @@ def test_mesh_json_lists_the_files_and_made_by(tmp_path, capsys):
     doc = json.loads(out)
     project = hs.Project.load(boat)
     assert code == 0 and doc["made_by"]["vessel"] == project.vessel.id
-    assert doc["made_by"]["plan"] == project.plan.id
+    assert doc["made_by"]["mesh"] == project.solve.mesh_id
     assert doc["files"][-1] == str(out_dir / "index.json")
     assert all(Path(name).is_file() for name in doc["files"])
     code, out, _ = run_all(capsys, "mesh", str(boat), "--out", str(out_dir))
@@ -252,7 +252,7 @@ def test_a_record_in_place_of_airfoil_points_is_an_error_not_a_traceback(tmp_pat
 
 def test_new_reference_writes_a_site_with_a_meaning(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
-    for name in ("vessel.json", "mesh_plan.json"):
+    for name in ("vessel.json", "solve.json"):
         text = (boat / name).read_text()
         sites = [line for line in text.splitlines() if '"declared_at"' in line]
         assert sites and all(line.strip().rstrip(",") == '"declared_at": "hs new-reference"' for line in sites)
@@ -325,7 +325,7 @@ def test_the_help_names_a_project_folder(command, capsys):
     assert main([*command, "--help"]) == 0
     out = capsys.readouterr().out
     assert "folder" in out and "folder_or_top" not in out
-    assert "a project folder (it holds vessel.json and mesh_plan.json)" in " ".join(out.split())
+    assert "a project folder (it holds vessel.json and solve.json)" in " ".join(out.split())
 
 
 # hs studio passes the path to its server as text: it reads no file

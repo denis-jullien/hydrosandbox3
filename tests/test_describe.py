@@ -11,7 +11,7 @@ from hydrosandbox.mesh.mesh import lattices
 
 def test_describe_needs_no_mesh_and_reports_the_step_ratio():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     d = hs.describe(v, plan)
     text, doc = d.text(), d.document()
     assert v.id in text and "aft_yaw" in text and "flap_port_cmd" in text
@@ -32,14 +32,14 @@ def test_describe_needs_no_mesh_and_reports_the_step_ratio():
 # Tests added after the brief's test: the behaviours that the brief and the rulings mandate.
 
 def _plan(v, dt_s=0.005):
-    return hs.MeshPlan.for_vessel(v, dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return hs.Solve(dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 
 
 def test_describe_document_has_plain_json_values_and_each_part():
     v = hs.reference_boat()
     doc = hs.describe(v, _plan(v)).document()
     assert json.loads(json.dumps(doc)) == doc            # plain JSON values only
-    assert set(doc) == {"vessel", "parts", "frames", "controls", "signals", "plan", "mesh_plan",
+    assert set(doc) == {"vessel", "parts", "frames", "controls", "signals", "plan", "solve",
                         "import_report"}
     assert doc["vessel"] == {"name": "reference", "id": v.id, "declared_at": v.declared_at}
     assert [p["name"] for p in doc["parts"]] == list(v.part_names())
@@ -66,14 +66,14 @@ def test_describe_plan_rows_are_the_lattice_counts_and_the_gate_values():
     made = lattices(v, plan)
     for part, row in zip(v.lifting_parts(), rows):
         lat = made[part.name]
-        assert row["chordwise"] == plan.of(part).chordwise == lat.x_over_c.size - 1
+        assert row["chordwise"] == plan.part(v, part.name).chordwise == lat.x_over_c.size - 1
         assert row["spanwise"] == lat.eta.size - 1
         assert row["mean_chord_m"] == pytest.approx(part.shape.mean_chord_m, rel=1e-12)
         assert row["step_ratio"] == pytest.approx(list(step_ratios(lat, plan)), rel=1e-12)
         gate = step_ratio(lat, plan)
         assert gate.value == pytest.approx(max(row["step_ratio"], key=lambda r: max(0.5 / r, r / 2.0)))
-    assert hs.describe(v, plan).document()["mesh_plan"] == {
-        "id": plan.id, "dt_s": 0.005, "reference_speed_ms": 6.0,
+    assert hs.describe(v, plan).document()["solve"] == {
+        "mesh_id": plan.mesh_id, "dt_s": 0.005, "reference_speed_ms": 6.0,
         "speed_range_ms": [4.0, 10.0], "step_ratio_limits": [0.5, 2.0],
     }
 
@@ -97,7 +97,7 @@ def test_describe_text_has_the_tables_the_tree_and_the_plan():
     assert "motor_cmd      rev/s  0 to 100       motor" in text
     assert "signals (9):" in text and "motor.speed      rev/s" in text
     assert "step ratio limits 0.5 to 2" in text and "0.6596 and 1.649" in text
-    assert hs.describe(v).text().endswith("mesh plan: none")
+    assert hs.describe(v).text().endswith("solve: none")
 
 
 def test_describe_document_is_a_copy():
@@ -110,13 +110,14 @@ def test_describe_document_is_a_copy():
 def test_describe_gives_the_error_of_the_lattice():
     v = hs.reference_boat()
     plan = _plan(v)
-    bad = plan.with_(v.parts.front_foil, chordwise=1)    # a foil with flaps needs chordwise >= 2
+    bad = plan.with_part("front_foil", chordwise=1)    # a foil with flaps needs chordwise >= 2
     with pytest.raises(InvalidDefinition, match="chordwise >= 2"):
         hs.describe(v, bad)
-    partial = hs.MeshPlan(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                          plans=plan.plans[1:])
-    with pytest.raises(UnknownKeys, match="front_foil"):
-        hs.describe(v, partial)
+    # A part with no counts gets the rule; a name that is not a lifting part is refused.
+    stranger = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                        parts={"front_foyl": hs.PartMesh(chordwise=4)})
+    with pytest.raises(UnknownKeys, match="front_foyl; did you mean front_foil"):
+        hs.describe(v, stranger)
 
 
 # Added in the fix wave: the upper side of each lifting part is visible (review issue 3d).

@@ -32,10 +32,10 @@ FL = hs.flight
 
 BUILD_BOAT = (
     "vessel = hs.reference_boat()\n"
-    "plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, "
+    "plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, "
     "speed_range_ms=(4.0, 10.0))\n"
     "mesh = hs.mesh(vessel, plan)\n"
-    "config = hs.Config(dt_s=0.005)\n"
+    "config = plan\n"
 )
 """The reference boat of the tests, as code for a subprocess."""
 
@@ -48,10 +48,8 @@ def _boat():
     # design 19.30 and test other things (the form of a result, the health lines, a flow past 90
     # degrees), so they keep their values (design 19.31, "Which engine runs which test"; task 7
     # of plan 2026-11-25-free-ring-wake).
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    return vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005,
-                                                    model=hs.Lattice(free_wake_m=None))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, free_wake_m=None)
 
 
 @cache
@@ -63,7 +61,7 @@ def _device_boat() -> hs.Simulator:
 @cache
 def _reference_boat() -> hs.Simulator:
     vessel, mesh, config = _boat()
-    return hs.build(vessel, mesh, config, engine="reference")
+    return hs.build(vessel, mesh, dataclasses.replace(config, engine="reference"))
 
 
 @pytest.mark.gpu
@@ -100,9 +98,8 @@ def test_the_two_engines_have_two_identities(gpu):
 
 
 def test_an_unknown_engine_is_refused():
-    vessel, mesh, config = _boat()
     with pytest.raises(hs.InvalidDefinition) as error:
-        hs.build(vessel, mesh, config, engine="numpy")  # pyright: ignore[reportArgumentType]
+        hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), engine="numpy")  # pyright: ignore[reportArgumentType]
     message = error.value.message
     assert "'numpy'" in message and '"warp"' in message and '"reference"' in message
     assert error.value.data["field"] == "engine" and error.value.data["value"] == "numpy"
@@ -112,7 +109,7 @@ def test_an_unknown_engine_is_refused():
 def test_a_device_with_the_reference_engine_is_refused():
     vessel, mesh, config = _boat()
     with pytest.raises(hs.InvalidDefinition) as error:
-        hs.build(vessel, mesh, config, engine="reference", device="cuda:0")
+        hs.build(vessel, mesh, dataclasses.replace(config, engine="reference"), device="cuda:0")
     assert "device" in error.value.message and 'engine="warp"' in error.value.message
     assert error.value.data["field"] == "device"
     assert str(error.value.data["site"]).startswith(f"{__file__}:")
@@ -186,7 +183,7 @@ def test_the_simulator_gives_its_health_lines_on_the_gpu_engine(gpu):
     vessel, mesh, _ = _boat()
     turn = {FL.surge: 6.0, FL.sway: 0.5, FL.yaw_rate: 0.1}
     assert _device_boat().captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,)
-    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    no_core = dataclasses.replace(mesh.solve, wake_core=0.0)
     line = simulator.junction_without_core(mesh, no_core)
     assert len(line) == 1
     plain = hs.build(vessel, mesh, no_core)
@@ -199,11 +196,11 @@ def test_the_build_reports_the_fp32_difference(gpu):
     # Ruling P22: the test case has an incidence and a leeway of 2 degrees, so a craft with
     # symmetric sections (the flat T, exactly 0 straight ahead) has a circulation to compare.
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    minipoc = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+    minipoc = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
     flat_tee, tee_mesh = tee(0.0)
     sims = {"boat": _device_boat(),
-            "minipoc": hs.build(project.vessel, minipoc, hs.Config(dt_s=project.plan.dt_s)),
-            "flat T": hs.build(flat_tee, tee_mesh, hs.Config(dt_s=tee_mesh.plan.dt_s))}
+            "minipoc": hs.build(project.vessel, minipoc, minipoc.solve),
+            "flat T": hs.build(flat_tee, tee_mesh, tee_mesh.solve)}
     for name, sim in sims.items():
         difference = sim.fp32_difference
         assert difference is not None and 0.0 < difference <= KERNEL_BAND, (name, difference)
@@ -221,9 +218,9 @@ def _run_of(gamma):
 
 def test_the_test_solve_is_at_an_incidence_and_a_leeway_of_2_degrees(monkeypatch):
     # Ruling P22: surge U, sway U tan(2 deg), heave U tan(2 deg), U the reference speed of the
-    # mesh plan; no angle. The device side is a test function that gets the same fp64 solve, so
+    # solve; no angle. The device side is a test function that gets the same fp64 solve, so
     # no GPU is needed and the difference is 0.
-    lay, config = _reference_boat().layout, hs.Config(dt_s=0.005)
+    lay, config = _reference_boat().layout, _boat()[1].solve
     span = simulator.largest_span_m(lay)
     real, seen = engines.captive_solve, []
 
@@ -248,7 +245,7 @@ def test_a_test_solve_with_a_reference_of_zeros_gives_no_false_line(monkeypatch)
     # Ruling P22: a reference circulation of exactly 0 has no scale. Then the value is the
     # largest absolute device circulation in m^2/s: a device round-off gives a small value and
     # no line, a real circulation gives a large value and the line.
-    lay, config = _reference_boat().layout, hs.Config(dt_s=0.005)
+    lay, config = _reference_boat().layout, _boat()[1].solve
     span = simulator.largest_span_m(lay)
     rings = len(lay.ring_part)
     real = engines.captive_solve
@@ -275,7 +272,7 @@ def test_an_fp32_difference_above_the_band_gives_a_last_health_line(gpu, monkeyp
 
     monkeypatch.setattr(compare, "band_error", lambda device, reference: 3e-4)
     vessel, mesh, _ = _boat()
-    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    no_core = dataclasses.replace(mesh.solve, wake_core=0.0)
     sim = hs.build(vessel, mesh, no_core)
     assert sim.fp32_difference == 3e-4
     fp32 = simulator.FP32_LINE.format(value=3e-4)
@@ -425,9 +422,8 @@ def _reference_march(name: str) -> hs.Result:
     return hs.Result(**_reference_values(name))
 
 
-FREE_CONFIGS = {"default": hs.Config(dt_s=0.005),
-                "no free wake": hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=None))}
-"""The configurations of `_surge_values`: the default (the free wake, `free_wake_m` 0) and the
+FREE_CONFIGS: dict[str, dict[str, Any]] = {"default": {}, "no free wake": {"free_wake_m": None}}
+"""The solve fields of `_surge_values`: the default (the free wake, `free_wake_m` 0) and the
 wake of design 19.25 (`free_wake_m` None)."""
 
 SURGE = hs.Prescribed({FL.surge: 6.0}, duration_s=19 * 0.005)
@@ -441,7 +437,8 @@ def _surge_values(config: str) -> dict[str, Any]:
     `_reference_values`."""
     vessel, mesh, _ = _boat()
     return _stored_fields(
-        hs.build(vessel, mesh, FREE_CONFIGS[config], engine="reference").prescribed(SURGE)
+        hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference",
+                                                   **FREE_CONFIGS[config])).prescribed(SURGE)
     )
 
 
@@ -451,8 +448,8 @@ def test_a_default_build_marches_the_free_wake_on_the_two_engines(gpu):
     # reference boat with the default configuration, 6 m/s, 20 steps: the two engines agree in
     # the run band, and the elevator Fz of the last step is not that of `free_wake_m=None`.
     vessel, mesh, _ = _boat()
-    assert FREE_CONFIGS["default"].model.free_wake_m == 0.0
-    device = hs.build(vessel, mesh, FREE_CONFIGS["default"]).prescribed(SURGE)
+    assert FREE_CONFIGS["default"] == {} and mesh.solve.free_wake_m == 0.0
+    device = hs.build(vessel, mesh, mesh.solve).prescribed(SURGE)
     reference = hs.Result(**_surge_values("default"))
     fixed = hs.Result(**_surge_values("no free wake"))
     assert device.time_s is not None and len(device.time_s) == 20
@@ -507,9 +504,8 @@ def test_a_craft_with_no_junction_has_the_same_form_on_the_two_engines(gpu):
     vessel, plan = wings.rectangular(aspect_ratio=6.0, chord_m=0.2, chordwise=4, spanwise=12,
                                      speed_ms=6.0)
     mesh = hs.mesh(vessel, plan)
-    config = hs.Config(dt_s=plan.dt_s)
-    device, reference = hs.build(vessel, mesh, config), hs.build(vessel, mesh, config,
-                                                                  engine="reference")
+    device = hs.build(vessel, mesh, plan)
+    reference = hs.build(vessel, mesh, dataclasses.replace(plan, engine="reference"))
     assert device.engine == "warp" and device.layout.junction_line.shape[0] == 0
     strips = len(reference.layout.te_ring)
     alpha = math.radians(4.0)
@@ -578,10 +574,10 @@ def test_wake_core_0_with_a_junction_gives_the_line_in_the_trim_and_the_flight(g
     # lines of its Jacobian) and each step of `advance` (`Outputs.health`, last). The captive
     # and the prescribed results are in
     # `test_the_simulator_gives_its_health_lines_on_the_gpu_engine`.
-    from trim_craft import boat_craft, solve
+    from trim_craft import boat_craft, boat_solve, solve
 
-    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
-    craft = boat_craft(config=no_core)
+    no_core = boat_solve(wake_core=0.0)
+    craft = boat_craft(settings=no_core)
     sim = craft.sim
     (line,) = simulator.junction_without_core(sim.mesh, no_core)
     trim = solve(craft).trim

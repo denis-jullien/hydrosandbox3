@@ -1,7 +1,7 @@
 """The test wings of the validation: one foil on a body, made through the public definition
-records, with the mesh plan of each wing.
+records, with the solve settings of each wing.
 
-Each function returns `(vessel, plan)`. The caller chooses `hs.mesh` (the gates must pass) or
+Each function returns `(vessel, solve)`. The caller chooses `hs.mesh` (the gates must pass) or
 `hs.mesh_unchecked` (the 2-D stand-in of a very large aspect ratio with one strip cannot pass
 the ring aspect gate).
 
@@ -11,12 +11,12 @@ one width `w = L / (spanwise + 2 tip_inset)` along the leading-edge line of leng
 the two ends; the outermost ring edge is `tip_inset * w` inside each end (the free tip width of
 the source, 0.25 by default; 0 gives strips of one width up to the ends).
 
-The plan of a wing:
+The solve of a wing:
 
 - `max_ring_aspect` and `least_strips` make the mesher lay `spanwise` strips: see each
   function;
 - `dt_s = c / (chordwise * U)` with `c` the mean chord: `walree1999` eq. 5.2;
-- `speed_range_ms = U * (1 -+ 1e-6)`, the smallest range around `U` that `MeshPlan` accepts
+- `speed_range_ms = U * (1 -+ 1e-6)`, the smallest range around `U` that `Solve` accepts
   (it refuses a range with equal ends).
 
 The body and the servo are declarations that a vessel needs. The flow solver of stage 2a does
@@ -36,7 +36,7 @@ from hydrosandbox.definition.parts import Flap, Foil, RigidBody, Section, Servo
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.lattice import KINK_RAD
-from hydrosandbox.mesh.plan import TIP_INSET, MeshPlan, PartPlan
+from hydrosandbox.mesh.solve import TIP_INSET, PartMesh, Solve
 
 _THICKNESS_RATIO = 0.01
 """The largest thickness over chord of the section around the camber line. The lattice uses
@@ -81,11 +81,11 @@ def rectangular(
     camber_ratio: float = 0.0,
     flap_chord_ratio: float | None = None,
     tip_inset: float = TIP_INSET,
-) -> tuple[Vessel[WingParts], MeshPlan]:
-    """A rectangular wing in the plane z = 0, with its mesh plan.
+) -> tuple[Vessel[WingParts], Solve]:
+    """A rectangular wing in the plane z = 0, with its solve settings.
 
     Sections of chord `chord_m` at the two tips, y = -+ b / 2 with `b = aspect_ratio *
-    chord_m`, and at y = 0 when `sweep_rad` is not 0. The part plan has `least_strips` 1 and
+    chord_m`, and at y = 0 when `sweep_rad` is not 0. The part mesh has `least_strips` 1 and
     `max_ring_aspect` from the strip width `L / (spanwise + 2 tip_inset)`, plus 1e-9 for
     round-off, so the mesher makes `spanwise` strips of one width with the free tip width
     `tip_inset` (module docstring): the lattice has `chordwise` by `spanwise` rings. The
@@ -116,7 +116,7 @@ def rectangular(
     # The two halves of a swept wing have the same length: one strip width on the whole span.
     length_m = vessel.parts.wing.shape.length_m
     width_m = length_m / (spanwise + 2.0 * tip_inset)
-    return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, 1, chord_m, speed_ms)
+    return vessel, _solve(vessel.parts.wing, width_m, chordwise, tip_inset, 1, chord_m, speed_ms)
 
 
 def elliptic(
@@ -127,10 +127,10 @@ def elliptic(
     spanwise: int,
     speed_ms: float,
     tip_inset: float = TIP_INSET,
-) -> tuple[Vessel[WingParts], MeshPlan]:
+) -> tuple[Vessel[WingParts], Solve]:
     """An elliptic wing in the plane z = 0 with a straight quarter-chord line on the body y
-    axis, uncambered (the 1 % thick section of `rectangular`), with its mesh plan (design 19.13,
-    item 6).
+    axis, uncambered (the 1 % thick section of `rectangular`), with its solve settings (design
+    19.13, item 6).
 
     The chord is `root_chord_m * sqrt(1 - (2 y / b)^2)` with the span
     `b = aspect_ratio * pi * root_chord_m / 4` (the area of the ellipse is `pi c_root b / 4`).
@@ -138,7 +138,7 @@ def elliptic(
     uniform in the angle `asin(2 y / b)` from `-asin(0.995)` to `+asin(0.995)`, each with the
     chord of the ellipse at its y. So the ends of the wing are at -+ 0.995 of the half span (the
     chord is zero at the tip; design 19.12 keeps this end), and the coefficients use the area of
-    the full ellipse. The part plan has `tip_inset` as given, `least_strips` `spanwise` and
+    the full ellipse. The part mesh has `tip_inset` as given, `least_strips` `spanwise` and
     `max_ring_aspect` from the strip width `L / (spanwise + 2 tip_inset)`, plus 1e-9 for
     round-off (`L` the length of the leading-edge line), as `rectangular`: the mesher makes
     `spanwise` strips of one width `L / (spanwise + 2 tip_inset)` with the free tip width
@@ -155,7 +155,7 @@ def elliptic(
     vessel = _vessel("elliptic", y, chords, np.zeros_like(y), _cambered(0.0), ())
     length_m = vessel.parts.wing.shape.length_m
     width_m = length_m / (spanwise + 2.0 * tip_inset)
-    return vessel, _plan(vessel.parts.wing, width_m, chordwise, tip_inset, spanwise,
+    return vessel, _solve(vessel.parts.wing, width_m, chordwise, tip_inset, spanwise,
                          math.pi * root_chord_m / 4.0, speed_ms)
 
 
@@ -181,7 +181,7 @@ def _vessel(
     return Vessel(name, WingParts(body, wing, servo))
 
 
-def _plan(
+def _solve(
     wing: Foil,
     width_m: float,
     chordwise: int,
@@ -189,18 +189,18 @@ def _plan(
     least_strips: int,
     step_chord_m: float,
     speed_ms: float,
-) -> MeshPlan:
-    """The mesh plan of a wing: `max_ring_aspect` is the strip width `width_m` (along the
+) -> Solve:
+    """The solve settings of a wing: `max_ring_aspect` is the strip width `width_m` (along the
     leading edge) over the mean ring chord of the part; `step_chord_m` is the chord `c` of
     `dt_s = c / (N U)`."""
     aspect = width_m * chordwise / wing.shape.mean_chord_m * (1.0 + _ASPECT_MARGIN)
-    part_plan = PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=tip_inset,
+    part_mesh = PartMesh(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=tip_inset,
                          least_strips=least_strips)
-    return MeshPlan(
+    return Solve(
         dt_s=step_chord_m / (chordwise * speed_ms),
         reference_speed_ms=speed_ms,
         speed_range_ms=(speed_ms * (1.0 - _SPEED_SPREAD), speed_ms * (1.0 + _SPEED_SPREAD)),
-        plans=(("wing", part_plan),),
+        parts={"wing": part_mesh},
     )
 
 

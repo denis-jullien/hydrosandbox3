@@ -14,7 +14,7 @@ tip width 0.25 (`walree1999` §2.5; design 19.11, item 1a). The mesher lays the 
 19.13, items 1, 2 and 6). A rectangular wing has sections at its two tips only (and at the root
 when it is swept: the root of the wing of 45 degrees of sweep is a kink, a ring edge); its part
 plan has `least_strips` 1, so M is the strip count. The elliptic wing has `2 M + 1` sections,
-uniform in the angle `asin(2 y / b)`, that give its shape only; its part plan has `least_strips`
+uniform in the angle `asin(2 y / b)`, that give its shape only; its part mesh has `least_strips`
 M, so the mesher lays M strips of one width along the leading-edge line. The rectangular bands
 compare with our own finer results, which the tests make.
 """

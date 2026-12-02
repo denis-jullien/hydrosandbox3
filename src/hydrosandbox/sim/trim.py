@@ -18,7 +18,7 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
   command, or a shaft unknown to a shaft unknown.
 - The rows are `tau_flow + tau_weight + tau_buoyancy + tau_appendages + tau_propellers`
   (design 19.36, "Where the terms enter"). `tau_flow` is the lattice wrench plus the section
-  drag wrench of the engine. With the viscous record of the config, `tau_appendages` is the
+  drag wrench of the engine. With the section tables of the solve, `tau_appendages` is the
   junction drag and the pod drag (`sim.appendages`); with an `OpenWater` record, `tau_propellers`
   is the thrust of the propellers at the shaft speeds of the point (`sim.propulsion`). With no
   record a term is not added, so the trim of a vessel with no record is that of design 19.32.
@@ -98,8 +98,8 @@ if TYPE_CHECKING:
     from hydrosandbox.definition.parts import Part
     from hydrosandbox.definition.vessel import Vessel
     from hydrosandbox.mesh.mesh import Mesh
+    from hydrosandbox.mesh.solve import Solve
     from hydrosandbox.sim.appendages import Appendages
-    from hydrosandbox.sim.config import Viscous
     from hydrosandbox.solver.drag_tables import StripDrag
     from hydrosandbox.solver.layout import Layout
 
@@ -243,7 +243,7 @@ def terms_of(
     speeds: Mapping[Signal, float],
     poses: Mapping[Frame, Any] | None = None,
 ) -> Terms:
-    """The junction and pod drag (with the viscous record of the config) and the loads of the
+    """The junction and pod drag (with the section tables of the solve) and the loads of the
     propellers (with an `OpenWater` record) at the body velocities `nu`, the servo `angles` and
     the shaft `speeds` (design 19.36, "Where the terms enter"). These terms are host functions:
     they need no march. The one path of these terms for the trim, `linearize` and `advance`, so
@@ -310,7 +310,7 @@ class TrimContext:
     - `drag_lines(drag, angles)`: the lines of the section tables (`DragCheck.captive_lines`)
       for the section drag `drag` of one step at the servo `angles`; `settle` and `advance`
       call it.
-    - `viscous`: the viscous record of the config, or None. `appendages`: the junction and pod
+    - `viscous`: the solve when it has section tables, or None. `appendages`: the junction and pod
       items of the simulator (`sim.appendages`), None with no viscous record. `propellers`: the
       items of the propellers with an `OpenWater` record (`propulsion.propeller_items`), made
       one time at build. `frames`: the frame tree of the lattice (`Layout.frames`).
@@ -331,7 +331,7 @@ class TrimContext:
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
     drag_lines: Callable[[StripDrag, Mapping[Signal, float]], tuple[str, ...]]
-    viscous: Viscous | None
+    viscous: Solve | None
     appendages: Appendages | None
     propellers: tuple[PropellerItem, ...]
     frames: FrameTree

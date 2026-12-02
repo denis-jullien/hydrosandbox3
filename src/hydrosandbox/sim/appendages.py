@@ -36,7 +36,7 @@ from hydrosandbox.definition.parts import Pod, Strut
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.mesh import Mesh
-from hydrosandbox.sim.config import Viscous
+from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.step import onset_of_body
 from hydrosandbox.wrench import Wrench
@@ -241,15 +241,15 @@ def appendage_loads(
     frames: FrameTree,
     nu: _Array,
     angles: Mapping[Signal, float],
-    viscous: Viscous,
+    viscous: Solve,
     density_kgm3: float,
     poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
 ) -> AppendageLoads:
     """The wrenches of the items for the body velocity `nu` (6,) and the joint `angles`.
 
-    `viscous` gives the transition setting and the viscosity. A point with `|V| = 0` gives no
-    force. `poses`: the motion of the frames at `angles` (`advance.StepTable.poses`), or None
-    to compute it with `frames`.
+    `viscous` (the solve) gives the transition setting and the viscosity. A point with
+    `|V| = 0` gives no force. `poses`: the motion of the frames at `angles`
+    (`advance.StepTable.poses`), or None to compute it with `frames`.
     """
     nu = np.asarray(nu, dtype=np.float64)
     line = friction_tripped if viscous.transition == "tripped" else friction_free

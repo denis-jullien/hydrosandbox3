@@ -1,7 +1,7 @@
-"""`hs.build` and the simulator: a vessel, its mesh and a configuration that run cases.
+"""`hs.build` and the simulator: a vessel, its mesh and its solve settings that run cases.
 
-The simulator runs in unbounded water. With no viscous record and no open-water record it has no
-viscous effect and no thrust (stage 2). With the viscous record of the config (design 19.36) the
+The simulator runs in unbounded water. With no section tables and no open-water record it has no
+viscous effect and no thrust (stage 2). With the section tables of the solve (design 19.36) the
 results have the section drag, the junction drag and the pod drag; with an open-water record the
 trim, `linearize` and `advance` have the thrust of the propellers (a captive and a prescribed
 result have no propeller term). The build lines say the setting and the limits that apply:
@@ -18,10 +18,10 @@ is its fp32 twin, within the bands of design 19.27.
   (`largest_span_m`; a geometric margin: the
   downwash of the far end of a horseshoe of span b at the distance L is of the order (b / L)^2
   of that of its near end, 1e-4 at 100 spans). Then the loads with `dgamma/dt = 0`. The
-  trailing segments of the wake have the core of `Lattice.wake_core` at the points of the other
+  trailing segments of the wake have the core of `Solve.wake_core` at the points of the other
   lifting parts (`kernels.straight_wake_core`, design 19.15). At the load points of the
   chordwise bound segments the bound segments of the other lifting parts have the junction core
-  of the same `Lattice.wake_core` (`kernels.bound_core`, design 19.17, rule C, in the narrow
+  of the same `Solve.wake_core` (`kernels.bound_core`, design 19.17, rule C, in the narrow
   form of design 19.19, decision 1; no source). A captive case gets no health line from the
   force check (design 19.21): `force_check_differences` is a diagnostic value for the record of
   stage 2a only. It is not a load and not a test of a junction, and no limit goes with it.
@@ -30,7 +30,7 @@ is its fp32 twin, within the bands of design 19.27.
   the other part (`captive_solve`; in the march at each step, `step.step`). The fields of a
   captive and of a prescribed result list the wake rings and then the patch triangles with their
   circulation (in the march: those of the last step).
-- With `Lattice.wake_core` 0 on a mesh that has a snapped junction end (`Mesh.snapped_ends`,
+- With `Solve.wake_core` 0 on a mesh that has a snapped junction end (`Mesh.snapped_ends`,
   design 19.23, rule F; with a record or with a note only, ruling R16 of the plan) each captive
   and each prescribed result, the trim, the Jacobian of `linearize` and each step of `advance`
   get the health line of `junction_without_core`: the snapped foot of a strut is on the lattice
@@ -40,9 +40,9 @@ is its fp32 twin, within the bands of design 19.27.
   difference. The loads are computed as with any other setting; nothing is refused.
 - `prescribed`: the laws of the case at `t = n * dt_s`, `n = 0 .. floor(duration_s / dt_s)`,
   then the time march (`march.march`, a loop over `step.step`; the ring wake of `katz1991`
-  §13.12). The wake length is `Lattice.wake_length_m`, or `default_wake_length_m` when it is
-  None; the core of the wake is `Lattice.wake_core`, and so is the junction core of the loads.
-  The free wake nodes of `Lattice.free_wake_m` (design 19.31; default 0) move with the flow
+  §13.12). The wake length is `Solve.wake_length_m`, or `default_wake_length_m` when it is
+  None; the core of the wake is `Solve.wake_core`, and so is the junction core of the loads.
+  The free wake nodes of `Solve.free_wake_m` (design 19.31; default 0) move with the flow
   after the loads of each step, but not on a step with `nu[0] <= 0` (rule 9: no free node with
   no forward motion). A captive case keeps a straight wake for each value.
 - The GPU engine (design 19.27): the health lines of the engine (the solve residual, the wake
@@ -80,7 +80,7 @@ import math
 from collections.abc import Mapping, Sequence
 from functools import partial
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -96,10 +96,10 @@ from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
 from hydrosandbox.sim.body import mass_matrix, totals_of
-from hydrosandbox.sim.config import Config
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
@@ -148,21 +148,21 @@ ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
 steady turn."""
 
-def viscous_line(config: Config) -> str:
-    """The build line of a simulator with a viscous record (design 19.36, "The config": "A result
+def viscous_line(solve: Solve) -> str:
+    """The build line of a simulator with section tables (design 19.36, "The config": "A result
     names its setting"; ruling F12 of the plan `2026-11-27-force-balance`): the transition
     setting, the viscosity and the count of section tables. Each captive and prescribed result,
     trim, Jacobian and step of `advance` has it, with the other build notes."""
-    viscous = config.viscous
-    assert viscous is not None
+    tables = solve.tables
+    assert tables is not None
     return (
-        f"viscous: the {viscous.transition} setting, viscosity {viscous.viscosity_m2s:g} m2/s, "
-        f"{len(viscous.tables)} tables"
+        f"viscous: the {solve.transition} setting, viscosity {solve.viscosity_m2s:g} m2/s, "
+        f"{len(tables)} tables"
     )
 
 
-def junction_without_core(mesh: Mesh, config: Config) -> tuple[str, ...]:
-    """The health line of a simulator with `Lattice.wake_core` 0 on a mesh with a snapped
+def junction_without_core(mesh: Mesh, solve: Solve) -> tuple[str, ...]:
+    """The health line of a simulator with `Solve.wake_core` 0 on a mesh with a snapped
     junction end (design 19.23; ruling R16 of the plan; module docstring), or no line.
 
     This state is not supported (ruling of Denis, 2026-11-27): with no core a load point or a
@@ -171,7 +171,7 @@ def junction_without_core(mesh: Mesh, config: Config) -> tuple[str, ...]:
     tests keep only guards on the size of the known difference. `captive`, `prescribed`, the
     trim (`Trim.health`), `linearize` (`Jacobian.health`, so also `LinearModel.health`) and each
     step of `advance` (`Outputs.health`) give the line one time."""
-    if config.model.wake_core != 0.0 or not mesh.snapped_ends:
+    if solve.wake_core != 0.0 or not mesh.snapped_ends:
         return ()
     pairs = ", ".join(f"{part} on {other}" for part, _, other in mesh.snapped_ends)
     line = (
@@ -190,7 +190,7 @@ flow). The quotient then has no meaning. A numerical guard (no source)."""
 
 
 # The document module is imported inside these two functions only: it imports the records of
-# this package (`Config`, `Lattice`), as `MeshPlan.id` imports it.
+# the mesh layer (`Solve`), as `Solve.mesh_id` imports it.
 
 
 def _document_of(obj: object) -> dict[str, Any]:
@@ -217,7 +217,7 @@ def largest_span_m(layout: Layout) -> float:
 
 
 def default_wake_length_m(layout: Layout) -> float:
-    """The length of the wake of a march when `hs.Lattice(wake_length_m=None)`: the distance
+    """The length of the wake of a march when `hs.Solve(..., wake_length_m=None)`: the distance
     along body x from the foremost to the aftmost trailing edge of the lifting parts (at zero
     joint angles), plus `WAKE_SPANS` times `largest_span_m`. The march measures the length of a
     wake from the trailing edge of its own part, so the wake of each part reaches 2 lattice spans
@@ -242,7 +242,7 @@ class CaptiveSolve(NamedTuple):
 
 def captive_solve(
     lay: Layout,
-    config: Config,
+    solve: Solve,
     nu: NDArray[np.float64],
     angles: Mapping[Signal, float],
     span_m: float,
@@ -253,8 +253,8 @@ def captive_solve(
     """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
     `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
     `STRAIGHT_WAKE_SPANS` times `span_m` (`largest_span_m`), the wake core of
-    `config.model.wake_core`, the circulation and the loads. `junction_core`: `delta_v` of the
-    junction core of the loads (design 19.17, rule C); None gives `config.model.wake_core`, the
+    `solve.wake_core`, the circulation and the loads. `junction_core`: `delta_v` of the
+    junction core of the loads (design 19.17, rule C); None gives `solve.wake_core`, the
     rule of the simulator. The record of stage 2a gives 0 for the loads with the wake core and no
     junction core (`scripts/validate_stage2a.py`, item 12); there is no public setting for it.
     Internal: not in `hydrosandbox.__all__`.
@@ -268,18 +268,18 @@ def captive_solve(
     drag). With tables the solve also gives the section drag (`reference.drag.section_drag`,
     design 19.36) with `strip_onset = onset_of_body(nu, geometry.strip_point)`: the body onset
     only, as at the other points of a captive solve (no joint motion and no gust), the flap
-    angles of `angles` (0 for a flap that is not in it) and `config.density_kgm3`."""
+    angles of `angles` (0 for a flap that is not in it) and `solve.density_kgm3`."""
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
-    factor = config.model.wake_core
+    factor = solve.wake_core
     wake = straight_step_wake(lay, geometry, junction, nu, STRAIGHT_WAKE_SPANS * span_m, factor)
     gamma = solve_steady(
         geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part
     )
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
-        gamma[lay.te_ring], config.density_kgm3,
+        gamma[lay.te_ring], solve.density_kgm3,
         junction_core=factor if junction_core is None else junction_core,
     )
     drag = None
@@ -290,7 +290,7 @@ def captive_solve(
         # (`CAPTIVE_FAULT`), as `reference.step.step` does for a step.
         with np.errstate(over="ignore", invalid="ignore"):
             drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables,
-                                flap, config.density_kgm3)
+                                flap, solve.density_kgm3)
     return CaptiveSolve(geometry, gamma, wake, out, junction, drag)
 
 
@@ -349,53 +349,47 @@ class _ViscousLoads(NamedTuple):
     lines: tuple[str, ...]
 
 
-def build(vessel: Vessel[Any], mesh: Mesh, config: Config, *,
-          engine: Literal["warp", "reference"] = "warp", device: str | None = None) -> Simulator:
-    """The simulator of `vessel` with `mesh` and `config` on the engine `engine` (design 19.27,
-    decision 1): `"warp"` (the default) runs the cases on the GPU in fp32, on the CUDA device
-    `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64 NumPy reference
-    on the host (the test oracle; no GPU). A GPU build solves one test case on the two engines
-    (`Simulator.fp32_difference`). A captive case or a march in which a part moves trailing edge
-    first (the flow more than 90 degrees from its chord) is outside the lattice model: the
-    result has the health line of `sim.validity` on the two engines (module docstring).
+def build(vessel: Vessel[Any], mesh: Mesh, solve: Solve, *, device: str | None = None
+          ) -> Simulator:
+    """The simulator of `vessel` with `mesh` and `solve` on the engine `solve.engine` (design
+    19.27, decision 1; design 6.8): `"warp"` (the default) runs the cases on the GPU in fp32, on
+    the CUDA device `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64
+    NumPy reference on the host (the test oracle; no GPU). A GPU build solves one test case on
+    the two engines (`Simulator.fp32_difference`). A captive case or a march in which a part
+    moves trailing edge first (the flow more than 90 degrees from its chord) is outside the
+    lattice model: the result has the health line of `sim.validity` on the two engines (module
+    docstring).
 
     Refused (`InvalidDefinition`, with the site of this call): a `vessel`, a `mesh` or a
-    `config` of another type, an `engine` that is not `"warp"` or `"reference"`, a `device`
-    that is not a text or that comes with `engine="reference"`, and a mesh that was not made for
-    `vessel`; a `config.dt_s` that differs from the `dt_s` of the mesh plan (with the site of the
-    config). With `"warp"` and no CUDA device, or a `device` that is not one: `NoDevice`, which
-    names `engine="reference"`. A mesh of `hs.mesh_unchecked` is accepted.
+    `solve` of another type, a `device` that is not a text or that comes with the engine
+    `"reference"`, and a mesh that was not made for `vessel`; a `solve` whose mesh id
+    (`Solve.mesh_id`) is not the mesh id of the solve of the mesh (with the site of the solve):
+    the mesh was made for other mesh settings (another time step, speed or part counts). The
+    flow and the viscous settings of `solve` can differ from those of the mesh. With `"warp"`
+    and no CUDA device, or a `device` that is not one: `NoDevice`, which names
+    `engine="reference"`. A mesh of `hs.mesh_unchecked` is accepted.
     """
-    return Simulator(vessel, mesh, config, engine=engine, device=device)
+    return Simulator(vessel, mesh, solve, device=device)
 
 
 class Simulator:
-    """A vessel, its mesh and a configuration that run cases on an engine. Make it with
+    """A vessel, its mesh and its solve settings that run cases on an engine. Make it with
     `hs.build`.
 
-    `id` is the identity of `document()`: the documents of the vessel, the mesh plan and the
-    configuration, and the engine (its name in `ENGINES`; the device name is not in it, so two
-    GPUs give the same identity). `layout` holds the flat arrays of the lifting parts. `engine`
+    `id` is the identity of `document()`: the documents of the vessel and of the solve, and the
+    engine (its name in `ENGINES`; the device name is not in it, so two GPUs give the same
+    identity). `layout` holds the flat arrays of the lifting parts. `engine`
     is `"warp"` or `"reference"`; `fp32_difference` is the difference of the test solve of a GPU
     build (None with the engine `"reference"`).
     """
 
-    def __init__(self, vessel: Vessel[Any], mesh: Mesh, config: Config, *,
-                 engine: Literal["warp", "reference"] = "warp", device: str | None = None
-                 ) -> None:
+    def __init__(self, vessel: Vessel[Any], mesh: Mesh, solve: Solve, *,
+                 device: str | None = None) -> None:
         site = caller_site()
         check_type("build", "vessel", vessel, Vessel, site)
         check_type("build", "mesh", mesh, Mesh, site)
-        check_type("build", "config", config, Config, site)
-        if not isinstance(engine, str) or engine not in ENGINES:
-            raise refused(
-                "build",
-                f'engine={engine!r} is not an engine; give "warp" (the GPU, the default) or '
-                '"reference" (the fp64 NumPy reference on the host)',
-                site,
-                field="engine",
-                value=engine,
-            )
+        check_type("build", "solve", solve, Solve, site)
+        engine = solve.engine
         if device is not None and not isinstance(device, str):
             raise refused(
                 "build",
@@ -408,8 +402,8 @@ class Simulator:
         if device is not None and engine == "reference":
             raise refused(
                 "build",
-                f'device={device!r} is the name of a CUDA device for engine="warp"; give a '
-                'device name with engine="warp", or no device',
+                f'device={device!r} is the name of a CUDA device for the engine "warp"; the '
+                'solve has engine="reference": give no device, or a solve with engine="warp"',
                 site,
                 field="device",
                 value=device,
@@ -424,34 +418,36 @@ class Simulator:
                 mesh_vessel=mesh.vessel_id,
                 vessel=vessel.id,
             )
-        if config.dt_s != mesh.plan.dt_s:
+        if solve.mesh_id != mesh.solve.mesh_id:
             raise refused(
                 "build",
-                f"Config dt_s={config.dt_s!r} s differs from the mesh plan dt_s="
-                f"{mesh.plan.dt_s!r} s; give the same time step (the plan sets the ring chord "
-                "for it)",
-                config.declared_at,
-                field="dt_s",
-                value=config.dt_s,
-                plan=mesh.plan.dt_s,
+                f"the mesh settings of the solve (mesh id {solve.mesh_id}: dt_s={solve.dt_s!r} "
+                f"s) are not those of the mesh (mesh id {mesh.solve.mesh_id}: dt_s="
+                f"{mesh.solve.dt_s!r} s); give the solve of the mesh, with other flow or viscous "
+                "settings if needed (`dataclasses.replace(mesh.solve, ...)`), or make the mesh "
+                "again with this solve",
+                solve.declared_at,
+                field="solve",
+                mesh_id=solve.mesh_id,
+                mesh=mesh.solve.mesh_id,
             )
         self._vessel = vessel
         self._mesh = mesh
-        self._config = config
+        self._solve = solve
         self._engine_name = engine
         self._layout = layout(vessel, mesh)
         lay = self._layout
         span_m = largest_span_m(lay)
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
-        self._build_health = junction_without_core(mesh, config)
+        self._build_health = junction_without_core(mesh, solve)
         self._propellers: tuple[PropellerItem, ...] = propeller_items(vessel)
         self._build_health += carried_notes(vessel.frames, self._propellers)
         self._strip_tables: StripTables | None = None
         self._appendages: Appendages | None = None
         self._drag_check: DragCheck | None = None
-        if config.viscous is not None:
-            self._strip_tables, notes = strip_tables(vessel, lay, config.viscous)
-            self._build_health += (viscous_line(config),) + notes
+        if solve.tables is not None:
+            self._strip_tables, notes = strip_tables(vessel, lay, solve)
+            self._build_health += (viscous_line(solve),) + notes
             self._appendages = appendages(vessel, mesh, lay)
             self._build_health += self._appendages.notes
             self._drag_check = DragCheck(lay, self._strip_tables)
@@ -463,20 +459,19 @@ class Simulator:
             owner = vessel.part(signal.part) if signal.part in vessel.part_names() else None
             if isinstance(owner, Servo) and signal == owner.angle:
                 self._limits[signal] = owner.limits_rad
-        model = config.model
         wake_length = (
-            model.wake_length_m
-            if model.wake_length_m is not None
+            solve.wake_length_m
+            if solve.wake_length_m is not None
             else default_wake_length_m(lay)
         )
         self._wake_length_m = wake_length
         settings = FlowSettings(
-            dt_s=config.dt_s,
-            te_fraction=model.te_fraction,
+            dt_s=solve.dt_s,
+            te_fraction=solve.te_fraction,
             wake_length_m=wake_length,
-            density_kgm3=config.density_kgm3,
-            wake_core=model.wake_core,
-            free_wake_m=model.free_wake_m,
+            density_kgm3=solve.density_kgm3,
+            wake_core=solve.wake_core,
+            free_wake_m=solve.free_wake_m,
             tables=self._strip_tables,
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
@@ -484,10 +479,10 @@ class Simulator:
 
         self._engine: ReferenceEngine | WarpEngine
         if engine == "reference":
-            self._engine = ReferenceEngine(lay, config, settings, span_m)
+            self._engine = ReferenceEngine(lay, solve, settings, span_m)
         else:
             try:
-                self._engine = WarpEngine(lay, config, mesh.plan, settings, span_m, device)
+                self._engine = WarpEngine(lay, solve, settings, span_m, device)
             except NoDevice as error:
                 raise NoDevice(
                     f"build: {error.message}, declared at {site}", data={**error.data, "site": site}
@@ -513,9 +508,9 @@ class Simulator:
         return self._mesh
 
     @property
-    def config(self) -> Config:
-        """The configuration."""
-        return self._config
+    def solve(self) -> Solve:
+        """The solve settings."""
+        return self._solve
 
     @property
     def layout(self) -> Layout:
@@ -530,7 +525,7 @@ class Simulator:
     @property
     def fp32_difference(self) -> float | None:
         """The test solve of a GPU build (design 19.27, decision 14): one captive case at the
-        reference speed U of the mesh plan with an incidence and a leeway of 2 degrees (surge U,
+        reference speed U of the solve with an incidence and a leeway of 2 degrees (surge U,
         sway U tan(2 deg), heave U tan(2 deg); zero joint and flap angles; ruling P22) on the
         two engines; the largest difference of the circulation over its largest value
         (`engines.fp32_test`). None with the engine `"reference"`. Not in `document()`.
@@ -542,14 +537,12 @@ class Simulator:
         return self._engine.fp32_difference
 
     def document(self) -> dict[str, Any]:
-        """`type`, the documents of the vessel, the mesh plan and the configuration, and the
-        engine (`ENGINES`). `hs.compare` of two documents says what changed between two
-        builds."""
+        """`type`, the documents of the vessel and of the solve, and the engine (`ENGINES`).
+        `hs.compare` of two documents says what changed between two builds."""
         return {
             "type": "Simulator",
             "vessel": _document_of(self._vessel),
-            "mesh_plan": _document_of(self._mesh.plan),
-            "config": _document_of(self._config),
+            "solve": _document_of(self._solve),
             "engine": ENGINES[self._engine_name],
         }
 
@@ -566,7 +559,7 @@ class Simulator:
         degrees: 16 to 2,200 times those of a normal case on the reference), and the GPU
         result has the line `"solve residual ... above 1e-05"` too.
 
-        With the viscous record of the config (design 19.36) the result has the section drag of
+        With the section tables of the solve (design 19.36) the result has the section drag of
         each strip, the junction drag and the pod drag (`PartLoads.viscous_wrench_body`,
         `PartLoads.strip_drag_n`, `PodLoads`), in its total. The lines of the section tables
         (`DragCheck`: stall, Reynolds number, flap angle) come after those of the case, then the
@@ -598,17 +591,17 @@ class Simulator:
         context = TrimContext(
             vessel=self._vessel,
             mesh=self._mesh,
-            density_kgm3=self._config.density_kgm3,
+            density_kgm3=self._solve.density_kgm3,
             layout=self._layout,
             span_m=largest_span_m(self._layout),
-            dt_s=self._config.dt_s,
+            dt_s=self._solve.dt_s,
             wake_length_m=self._wake_length_m,
             made_by=self._trim_made_by(),
             engine=self._engine,
             captive=self._trim_captive,
             check_angles=self._trim_check_angles,
             drag_lines=self._trim_drag_lines,
-            viscous=self._config.viscous,
+            viscous=self._solve if self._solve.tables is not None else None,
             appendages=self._appendages,
             propellers=self._propellers,
             frames=self._layout.frames,
@@ -688,7 +681,7 @@ class Simulator:
         """One step of the flight of `state` with `command` held over the step and the wrench
         `outside` (a mapping by the rows of `hs.rows`, N and N m about the body origin in body
         axes; None: no wrench), design 19.34 "One step" (`hydrosandbox.sim.advance`). It writes
-        `state` and gives `Outputs`. With the viscous record of the config the wrench of the step
+        `state` and gives `Outputs`. With the section tables of the solve the wrench of the step
         has the section drag, the junction drag and the pod drag; with an `OpenWater` record it
         has the thrust of the propellers at the shaft speeds of the step (design 19.36, "Where
         the terms enter"); `Outputs.loads` and `Outputs.health` give them.
@@ -699,7 +692,7 @@ class Simulator:
         key of `outside` that is not a row (`UnknownKeys`); a value of `outside` that is not a
         real number (`InvalidDefinition`). A command value is never refused for its size: a
         command outside the limits of its servo or shaft is limited with a health line. A speed
-        outside the speed range of the mesh plan gives a health line and the step is made
+        outside the speed range of the solve gives a health line and the step is made
         (`advance.speed_line`). A value of the command or of `outside` that is not finite gives
         a health line and no step; the state is not faulted (design 19.34, "A fault"). A fault
         of the flow step, or a body update that is not finite, marks the state as faulted with a
@@ -753,8 +746,9 @@ class Simulator:
         """The identities of a trim: those of `_made_by` with no case, and the simulator."""
         return {
             "vessel": self._vessel.id,
-            "mesh_plan": self._mesh.plan.id,
-            "config": _identity(_document_of(self._config)),
+            "mesh": self._solve.mesh_id,
+            "flow": self._solve.flow_id,
+            "viscous": self._solve.viscous_id,
             "simulator": self._id,
             "engine": ENGINES[self._engine_name],
             "code": code_id(),
@@ -797,13 +791,13 @@ class Simulator:
         march stops with a fault at steps 33 and 38 at 100.1 and 105.1 degrees, when the fp32
         values overflow).
 
-        With the viscous record of the config each step has the section drag of each strip, the
+        With the section tables of the solve each step has the section drag of each strip, the
         junction drag and the pod drag (as `captive`), and each run of steps with a strip
         outside its table gives one line (`DragCheck.march_lines`). There is no propeller term,
         also for a vessel with an open-water record. The build lines come last (as
         `captive`)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
-        dt_s = self._config.dt_s
+        dt_s = self._solve.dt_s
         # `+ 1e-9`: a quotient just below an integer in floating point (0.29 / 0.0025 gives
         # 115.99999999999999) must count that step. The round-off of the quotient is of the
         # order 1e-16 of its value, far below 1e-9 for any step count of a run, and a true
@@ -841,9 +835,9 @@ class Simulator:
         drag of each part with the junction drag of the part, the section drag of each strip,
         the pod drag, and the health lines of the section tables. `nu` (6,) and `angles` for a
         settled run; `nu` (K, 6) and K mappings for a run in time (the steps that were done)."""
-        viscous = self._config.viscous
+        viscous = self._solve
         items, check = self._appendages, self._drag_check
-        if viscous is None or items is None or check is None:
+        if viscous.tables is None or items is None or check is None:
             return None
         lay = self._layout
         settled = run.time_s is None
@@ -873,7 +867,7 @@ class Simulator:
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}
             loads = appendage_loads(
-                items, lay.frames, velocity[k], joints, viscous, self._config.density_kgm3
+                items, lay.frames, velocity[k], joints, viscous, self._solve.density_kgm3
             )
             for row, junction in enumerate(items.junctions):
                 wrench[k, junction.part_index] += loads.junction_wrench[row]
@@ -1043,8 +1037,9 @@ class Simulator:
     def _made_by(self, case: Captive | Prescribed) -> dict[str, str]:
         return {
             "vessel": self._vessel.id,
-            "mesh_plan": self._mesh.plan.id,
-            "config": _identity(_document_of(self._config)),
+            "mesh": self._solve.mesh_id,
+            "flow": self._solve.flow_id,
+            "viscous": self._solve.viscous_id,
             "case": _identity(_document_of(case)),
             "engine": ENGINES[self._engine_name],
             "code": code_id(),

@@ -22,10 +22,10 @@ from trim_craft import (
     Craft,
     Solved,
     boat_craft,
+    boat_solve,
     minipoc_craft,
     propelled_boat_craft,
     twin_boat,
-    viscous_record,
 )
 from trim_craft import solve as _solve
 
@@ -101,8 +101,8 @@ def _terms(craft: Craft, solved: Solved) -> dict[str, np.ndarray]:
         lattice.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
         section.append(np.asarray(out.drag.part_wrench, dtype=np.float64).sum(axis=0))
     joints = {s: float(trim.angles.get(s, 0.0)) for s in lay.joint_signals}
-    record = sim.config.viscous
-    assert record is not None
+    record = sim.solve
+    assert record.tables is not None
     loads = appendage_loads(
         appendages(vessel, sim.mesh, lay), lay.frames, trim.nu, joints, record, 1025.0
     )
@@ -352,7 +352,7 @@ def test_a_tie_of_a_shaft_to_a_servo_is_refused(tripped: Craft) -> None:
 def test_the_boat_with_the_viscous_record_and_no_propeller_needs_more_thrust() -> None:
     """The boat with the tripped tables and no open-water record: two rows; the thrust needed
     has the section drag and the junction drag in it (the boat has no pod)."""
-    craft = boat_craft(config=hs.Config(dt_s=0.005, viscous=viscous_record()))
+    craft = boat_craft(settings=boat_solve("tripped"))
     solved = _solve(craft)
     trim = solved.trim
     assert solved.problem.solved_rows == (hs.rows.force_z, hs.rows.moment_y)

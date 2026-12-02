@@ -60,12 +60,11 @@ from hydrosandbox.mesh.junctions import Junction
 from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
-from hydrosandbox.mesh.plan import MeshPlan, PartPlan
+from hydrosandbox.mesh.solve import PartMesh, Solve
 from hydrosandbox.project.document import compare, from_document, identity, to_document
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
-from hydrosandbox.sim.config import Config, Lattice, Viscous
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -79,7 +78,6 @@ __all__ = [
     "Airfoil",
     "Captive",
     "Command",
-    "Config",
     "Control",
     "Conventions",
     "Corner",
@@ -105,7 +103,6 @@ __all__ = [
     "Joint",
     "JointLoad",
     "Junction",
-    "Lattice",
     "LatticeMesh",
     "LiftingPart",
     "LinearModel",
@@ -113,7 +110,6 @@ __all__ = [
     "LooksLikeDegrees",
     "Mat3",
     "Mesh",
-    "MeshPlan",
     "MissingKeys",
     "Motion",
     "NoDevice",
@@ -122,7 +118,7 @@ __all__ = [
     "OverBudget",
     "Part",
     "PartDeviation",
-    "PartPlan",
+    "PartMesh",
     "Pod",
     "PointMass",
     "Pose",
@@ -144,6 +140,7 @@ __all__ = [
     "Simulator",
     "Sine",
     "SineGust",
+    "Solve",
     "SourceFile",
     "State",
     "Station",
@@ -158,7 +155,6 @@ __all__ = [
     "UnknownKeys",
     "Vec3",
     "Vessel",
-    "Viscous",
     "Wrench",
     "WrenchMatrix",
     "__version__",

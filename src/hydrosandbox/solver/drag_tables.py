@@ -6,7 +6,7 @@ Reynolds node, the drag on a uniform grid of the lift coefficient, between the s
 largest lift of the incidence sweep. `read_drag` reads it. The two engines and the host use the
 rule of `read_drag`; it has no other source (a call of the plan `2026-11-27-force-balance`).
 
-`strip_tables` matches the tables of a `Viscous` record to the strips of a layout, and
+`strip_tables` matches the section tables of a `Solve` to the strips of a layout, and
 `read_strip_drag` reads them (host, fp64). The device engine copies the arrays of `StripTables`.
 `StripDrag` is the section drag that an engine gives (`reference.drag.section_drag`).
 """
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Final, NamedTuple, Protocol
+from typing import Any, Final, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -30,21 +30,8 @@ from hydrosandbox.definition.section_table import (
 )
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
+from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.solver.layout import Layout
-
-
-class ViscousRecord(Protocol):
-    """What this module reads of `hydrosandbox.sim.config.Viscous` (the solver layer does not
-    import the sim layer)."""
-
-    @property
-    def tables(self) -> tuple[SectionTable, ...]: ...
-
-    @property
-    def transition(self) -> str: ...
-
-    @property
-    def viscosity_m2s(self) -> float: ...
 
 CL_NODES: Final = 33
 """The number of values of the lift coefficient of a branch (a call of the plan
@@ -240,7 +227,7 @@ CONFIDENCE_NOTE = 0.5
 class StripTables:
     """The section tables of a simulator, in the form that the two engines read (host, fp64).
 
-    `T` is the number of tables of the `Viscous` record, `S` the number of strips, `Fmax` and
+    `T` is the number of tables of the `Solve`, `S` the number of strips, `Fmax` and
     `Rmax` the largest flap and Reynolds counts. A table with fewer cells repeats its last cell
     (a read never goes past `n_flap` and `n_re`).
 
@@ -311,9 +298,10 @@ def _hinge_text(hinge: float | None) -> str:
 
 
 def _table_for(
-    part: LiftingPart, section_index: int, flap_hinge: float | None, viscous: ViscousRecord
+    part: LiftingPart, section_index: int, flap_hinge: float | None,
+    tables: tuple[SectionTable, ...]
 ) -> int:
-    """The index in `viscous.tables` of the table of section `section_index` of `part` (its
+    """The index in `tables` of the table of section `section_index` of `part` (its
     airfoil in `Shape.airfoils`), for a strip that has the flap with hinge `flap_hinge` (None:
     no flap). Raise `MissingKeys` when there is no table of the section, or none with the hinge
     that is needed.
@@ -327,11 +315,11 @@ def _table_for(
     `scripts/make_section_tables.py` writes one table for each section (`<section>.npz`)."""
     airfoil = part.shape.airfoils[section_index][1]
     sid = section_id(airfoil)
-    same = [i for i, table in enumerate(viscous.tables) if table.section == sid]
+    same = [i for i, table in enumerate(tables) if table.section == sid]
     part_hinge = part.flaps[0].hinge_x_over_c if isinstance(part, Foil) and part.flaps else None
     hinges: list[float] = []
     for i in same:
-        have = viscous.tables[i].hinge_x_over_c
+        have = tables[i].hinge_x_over_c
         if have is not None and not any(same_hinge(have, h) for h in hinges):
             hinges.append(have)
     wanted: list[float | None] = [flap_hinge]
@@ -339,7 +327,7 @@ def _table_for(
         wanted = [None, part_hinge, *(hinges if len(hinges) == 1 else [])]
     for hinge in wanted:
         for i in same:
-            have = viscous.tables[i].hinge_x_over_c
+            have = tables[i].hinge_x_over_c
             if same_hinge(have, hinge):
                 return i
     where = f"part {part.name!r}, section {airfoil.name!r} (id {sid})"
@@ -360,7 +348,7 @@ def _table_for(
         "another shape, then make the tables again",
         data={
             "part": part.name, "section": sid, "name": airfoil.name, "hinge": need,
-            "available": [viscous.tables[i].hinge_x_over_c for i in same],
+            "available": [tables[i].hinge_x_over_c for i in same],
         },
     )
 
@@ -372,9 +360,10 @@ def _cell_text(branch: DragBranch, cell: tuple[int, int]) -> str:
 
 
 def strip_tables(
-    vessel: Vessel[Any], lay: Layout, viscous: ViscousRecord
+    vessel: Vessel[Any], lay: Layout, viscous: Solve
 ) -> tuple[StripTables, tuple[str, ...]]:
-    """Match the tables of `viscous` to the strips of `lay`, and make the arrays of the engines.
+    """Match the section tables of `viscous` to the strips of `lay`, and make the arrays of the
+    engines. A solve with no tables (`tables` None) is refused (`InvalidDefinition`).
 
     Rule (design 19.36): a strip takes the tables of the two sections around its `strip_eta`
     (by the places of `Shape.airfoils` of its part), with `strip_mix` linear in `eta` between
@@ -389,12 +378,19 @@ def strip_tables(
     smallest value and its cell: flap angle and Reynolds number), and a branch with an open end
     (the sweep did not reach the stall on that side).
     """
+    found = viscous.tables
+    if found is None:
+        raise InvalidDefinition(
+            "viscous: the solve has no section tables (tables=None); give the tables of the "
+            "craft (`hs.read_section_tables`)",
+            data={"field": "tables"},
+        )
     parts = vessel.lifting_parts()
     # The flaps are in the order of the layout: by part, then in the order of `Foil.flaps`.
     hinges = [
         flap.hinge_x_over_c for part in parts if isinstance(part, Foil) for flap in part.flaps
     ]
-    branches = [branch_of(table, viscous.transition) for table in viscous.tables]
+    branches = [branch_of(table, viscous.transition) for table in found]
     count = len(lay.strip_part)
     strip_table = np.zeros((count, 2), dtype=np.int64)
     strip_mix = np.zeros(count)
@@ -407,14 +403,14 @@ def strip_tables(
             eta = float(lay.strip_eta[s])
             k = int(np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, len(stations) - 2))
             mix = float(np.clip((eta - stations[k]) / (stations[k + 1] - stations[k]), 0.0, 1.0))
-            strip_table[s] = [_table_for(part, k, hinge, viscous),
-                              _table_for(part, k + 1, hinge, viscous)]
+            strip_table[s] = [_table_for(part, k, hinge, found),
+                              _table_for(part, k + 1, hinge, found)]
             strip_mix[s] = mix
             for index in strip_table[s]:
                 used[(p, int(index))] = None
     notes: list[str] = []
     for p, index in sorted(used):
-        branch, table = branches[index], viscous.tables[index]
+        branch, table = branches[index], found[index]
         what = f"viscous: part {parts[p].name!r}, section {table.name!r} ({table.section})"
         if branch.confidence_min < CONFIDENCE_NOTE:
             f, r = np.unravel_index(int(np.argmin(branch.confidence)), branch.confidence.shape)

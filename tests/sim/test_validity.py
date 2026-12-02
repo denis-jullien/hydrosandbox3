@@ -19,15 +19,15 @@ YAW_RAD = 0.35
 
 def _boat():
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    return vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005)
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    engine="reference")
+    return vessel, hs.mesh(vessel, plan), plan
 
 
 @cache
 def _sim() -> hs.Simulator:
     vessel, mesh, config = _boat()
-    return hs.build(vessel, mesh, config, engine="reference")
+    return hs.build(vessel, mesh, config)
 
 
 def _leeway(degrees: float) -> dict:

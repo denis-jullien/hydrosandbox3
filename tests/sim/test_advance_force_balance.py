@@ -21,9 +21,9 @@ from trim_craft import (
     Linear,
     Solved,
     boat_craft,
+    boat_solve,
     minipoc_craft,
     propelled_boat_craft,
-    viscous_record,
 )
 from trim_craft import solve as _solve
 
@@ -62,7 +62,7 @@ def _nu(values: Any) -> np.ndarray:
 
 
 def _density(craft: Craft) -> float:
-    return craft.sim.config.density_kgm3
+    return craft.sim.solve.density_kgm3
 
 
 def _step_lines(out: hs.Outputs, trim: hs.Trim) -> list[str]:
@@ -130,18 +130,17 @@ def test_each_result_names_its_setting(propelled: Craft, propelled_solved: Solve
     the setting, the viscosity and the count of tables is in a captive result, a trim and a
     step."""
     sim, trim = propelled.sim, propelled_solved.trim
-    record = sim.config.viscous
-    assert record is not None
+    tables = sim.solve.tables
+    assert tables is not None
     line = (f"viscous: the tripped setting, viscosity 1.189e-06 m2/s, "
-            f"{len(record.tables)} tables")
+            f"{len(tables)} tables")
     print(f"\n{line}")
     captive = sim.captive({F.surge: 6.0})
     out = sim.advance(sim.state(trim), sim.command(trim))
     for health in (captive.health, trim.health, out.health):
         assert health.count(line) == 1
-    free = hs.build(sim.vessel, sim.mesh, hs.Config(dt_s=0.005, viscous=viscous_record("free")),
-                    engine="reference")
-    text = f"viscous: the free setting, viscosity 1.189e-06 m2/s, {len(record.tables)} tables"
+    free = hs.build(sim.vessel, sim.mesh, boat_solve("free", engine="reference"))
+    text = f"viscous: the free setting, viscosity 1.189e-06 m2/s, {len(tables)} tables"
     assert sum(h.startswith(text) for h in free.captive({F.surge: 6.0}).health) == 1
 
 
@@ -234,7 +233,7 @@ def test_a_kick_of_the_surge_against_the_linear_model(
     against `x(t) = exp(a t) x0` of the linear model."""
     trim = propelled_linear.solved.trim
     sim = propelled.sim
-    dt = sim.config.dt_s
+    dt = sim.solve.dt_s
     state = sim.state(trim)
     state[F.surge] = state[F.surge] + KICK_MS
     command = sim.command(trim)
@@ -278,8 +277,8 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
     craft: Craft = request.getfixturevalue(name)
     trim = request.getfixturevalue(f"{name}_solved").trim
     sim, vessel = craft.sim, craft.vessel
-    record = sim.config.viscous
-    assert record is not None
+    record = sim.solve
+    assert record.tables is not None
     lay = sim.layout
     items = appendages(vessel, sim.mesh, lay)
     pods, props = _parts(vessel, hs.Pod), _parts(vessel, hs.Propeller)
@@ -310,7 +309,7 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
         hand = body.body_update(
             mass=mass, inertia=state.step_inertia.matrix, momentum_before=mass @ nu,
             relative_now=np.zeros(6), nu=nu, accel_before=accel_before, wrench=wrench, held=(),
-            dt_s=sim.config.dt_s,
+            dt_s=sim.solve.dt_s,
         )
         got = np.array([out.acceleration_of(q) for q in VELOCITIES])
         print(f"\n{name} step {number}: acceleration {got.tolist()}, by hand {hand.accel.tolist()}")
@@ -392,7 +391,7 @@ def test_the_joint_load_has_the_pods_of_the_joint() -> None:
     """The boat with a pod on the frame of the yaw joint (`flight_craft.pod_on_joint`) and the
     tripped tables: the flow part of the load of the rake joint has the moment of the pod drag."""
     vessel = pod_on_joint()
-    craft = boat_craft(vessel=vessel, config=hs.Config(dt_s=0.005, viscous=viscous_record()))
+    craft = boat_craft(vessel=vessel, settings=boat_solve("tripped"))
     trim = _solve(craft).trim
     sim, p = craft.sim, vessel.parts
     state = sim.state(trim, held=VELOCITIES)

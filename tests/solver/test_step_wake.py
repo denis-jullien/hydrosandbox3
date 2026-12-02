@@ -10,10 +10,10 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidGeometry
+from hydrosandbox.mesh.solve import WAKE_CORE
 from hydrosandbox.sim.simulator import default_wake_length_m
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.junction import JunctionWake
-from hydrosandbox.solver.reference.kernels import WAKE_CORE
 from hydrosandbox.solver.reference.step import (
     FlowSettings,
     FlowState,
@@ -99,7 +99,7 @@ NU_SIX = np.array([6.0, 0.0, 0.2, 0.0, 0.0, 0.0])
 
 
 def _settings(lay, wake_length_m, free_wake_m=None):
-    model = hs.Config(dt_s=0.005).model
+    model = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return FlowSettings(dt_s=0.005, te_fraction=model.te_fraction, wake_length_m=wake_length_m,
                         density_kgm3=1025.0, wake_core=model.wake_core, free_wake_m=free_wake_m)
 
@@ -155,8 +155,7 @@ def _first_cut_steps(result):
 
 def test_the_nearest_line_of_the_last_row_ends_at_the_wake_length(monkeypatch):
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     lay = layout(vessel, hs.mesh(vessel, plan))
     length = default_wake_length_m(lay)
     settings = _settings(lay, length)

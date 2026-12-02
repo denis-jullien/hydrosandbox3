@@ -1,7 +1,7 @@
-"""Project: a vessel, its mesh plan, its import report and its CAD binding, kept as a folder of
-JSON documents.
+"""Project: a vessel, its solve settings, its import report and its CAD binding, kept as a folder
+of JSON documents.
 
-The folder holds `vessel.json`, `mesh_plan.json` and, when the vessel was imported,
+The folder holds `vessel.json`, `solve.json` and, when the vessel was imported,
 `import_report.json`; when parts came from a STEP file, `cad_binding.json`. Each file is the
 document of its object (see `hydrosandbox.project.document`), written with indent 1, sorted keys
 and a newline at the end.
@@ -19,31 +19,34 @@ from hydrosandbox.cad.binding import Binding
 from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys
 from hydrosandbox.mesh.import_report import ImportReport
-from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.document import from_document, identity, to_document
 
 VESSEL_FILE = "vessel.json"
-PLAN_FILE = "mesh_plan.json"
+SOLVE_FILE = "solve.json"
 REPORT_FILE = "import_report.json"
 BINDING_FILE = "cad_binding.json"
 
 
 @dataclass(frozen=True)
 class Project:
-    """A vessel, its mesh plan, its import report (None for a vessel that was not imported) and
-    its CAD binding (None for a vessel with no part from a STEP file). The plan has one part plan
-    per lifting part of the vessel. `hs check` and `hs mesh` give the import report to the mesh;
-    the gate `source_position` reads it. The binding keeps how the parts were cut from the STEP
-    file (`hydrosandbox.cad.binding`)."""
+    """A vessel, its solve settings (`Solve`), its import report (None for a vessel that was not
+    imported) and its CAD binding (None for a vessel with no part from a STEP file). Each name of
+    `solve.parts` is a lifting part of the vessel; a lifting part that it does not name gets the
+    counts of the rule (`Solve.part`). A project with a solve with section tables cannot be
+    loaded again: the document of the solve holds the digests of the tables, not the tables.
+    `hs check` and `hs mesh` give the import report to the mesh; the gate `source_position`
+    reads it. The binding keeps how the parts were cut from the STEP file
+    (`hydrosandbox.cad.binding`)."""
 
     vessel: Vessel[Any]
-    plan: MeshPlan
+    solve: Solve
     import_report: ImportReport | None = None
     binding: Binding | None = None
 
     def __post_init__(self) -> None:
         site = caller_site()
-        _matched(self.vessel, self.plan, f"declared at {site}", {"site": site})
+        _matched(self.vessel, self.solve, f"declared at {site}", {"site": site})
         for label, value, kind, text in (
             ("import_report", self.import_report, ImportReport, "an ImportReport"),
             ("binding", self.binding, Binding, "a Binding"),
@@ -57,26 +60,26 @@ class Project:
 
     @classmethod
     def load(cls, folder: str | Path) -> Project:
-        """Read `vessel.json` and `mesh_plan.json` from `folder`, and `import_report.json` and
+        """Read `vessel.json` and `solve.json` from `folder`, and `import_report.json` and
         `cad_binding.json` when the file is there."""
         root = Path(folder)
-        missing = [name for name in (VESSEL_FILE, PLAN_FILE) if not (root / name).is_file()]
+        missing = [name for name in (VESSEL_FILE, SOLVE_FILE) if not (root / name).is_file()]
         if missing:
             raise MissingKeys(
                 f"project folder {root}: {', '.join(missing)} is missing",
                 data={"folder": str(root), "missing": missing},
             )
         vessel = _read(root / VESSEL_FILE, Vessel)
-        plan = _read(root / PLAN_FILE, MeshPlan)
-        _matched(vessel, plan, f"in the project folder {root}", {"folder": str(root)})
+        solve = _read(root / SOLVE_FILE, Solve)
+        _matched(vessel, solve, f"in the project folder {root}", {"folder": str(root)})
         report_path = root / REPORT_FILE
         report = _read(report_path, ImportReport) if report_path.is_file() else None
         binding_path = root / BINDING_FILE
         binding = _read(binding_path, Binding) if binding_path.is_file() else None
-        return cls(vessel, plan, report, binding)
+        return cls(vessel, solve, report, binding)
 
     def save(self, folder: str | Path) -> None:
-        """Write `vessel.json` and `mesh_plan.json` in `folder`, `import_report.json` when there
+        """Write `vessel.json` and `solve.json` in `folder`, `import_report.json` when there
         is a report and `cad_binding.json` when there is a binding. Make the folder if needed.
 
         With no report (no binding), remove an `import_report.json` (a `cad_binding.json`) that
@@ -88,7 +91,7 @@ class Project:
                 f"project folder {root} is not a folder", data={"folder": str(root)}
             )
         root.mkdir(parents=True, exist_ok=True)
-        files: list[tuple[str, object]] = [(VESSEL_FILE, self.vessel), (PLAN_FILE, self.plan)]
+        files: list[tuple[str, object]] = [(VESSEL_FILE, self.vessel), (SOLVE_FILE, self.solve)]
         for name, obj in ((REPORT_FILE, self.import_report), (BINDING_FILE, self.binding)):
             if obj is not None:
                 files.append((name, obj))
@@ -100,9 +103,12 @@ class Project:
 
     @property
     def id(self) -> str:
-        """The identity of the pair: `identity({"vessel": vessel.id, "plan": plan.id})`. The
-        import report and the binding are not part of it."""
-        return identity({"vessel": self.vessel.id, "plan": self.plan.id})
+        """The identity of the vessel and of the solve: `identity({"vessel": vessel.id, "mesh":
+        solve.mesh_id, "flow": solve.flow_id, "viscous": solve.viscous_id})`. The import report
+        and the binding are not part of it."""
+        solve = self.solve
+        return identity({"vessel": self.vessel.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
+                         "viscous": solve.viscous_id})
 
 
 def _read[T](path: Path, kind: type[T]) -> T:
@@ -138,32 +144,25 @@ def _read[T](path: Path, kind: type[T]) -> T:
     return obj
 
 
-def _matched(vessel: object, plan: object, where: str, data: dict[str, object]) -> None:
-    """Refuse a plan that names a part that is not a lifting part of the vessel, or that has no
-    plan for a lifting part."""
+def _matched(vessel: object, solve: object, where: str, data: dict[str, object]) -> None:
+    """Refuse a solve whose `parts` names a part that is not a lifting part of the vessel."""
     if not isinstance(vessel, Vessel):
         raise InvalidDefinition(
             f"project: vessel is {type(vessel).__name__}, give a Vessel, {where}",
             data={"field": "vessel", **data},
         )
-    if not isinstance(plan, MeshPlan):
+    if not isinstance(solve, Solve):
         raise InvalidDefinition(
-            f"project: plan is {type(plan).__name__}, give a MeshPlan, {where}",
-            data={"field": "plan", **data},
+            f"project: solve is {type(solve).__name__}, give a Solve, {where}",
+            data={"field": "solve", **data},
         )
     lifting = [part.name for part in vessel.lifting_parts()]
-    planned = [name for name, _ in plan.plans]
-    extra = [name for name in planned if name not in lifting]
-    missing = [name for name in lifting if name not in planned]
-    if not extra and not missing:
+    named = [] if solve.parts is None else list(solve.parts)
+    extra = [name for name in named if name not in lifting]
+    if not extra:
         return
-    faults: list[str] = []
-    if extra:
-        faults.append(f"plans for {', '.join(extra)}, not a lifting part of the vessel")
-    if missing:
-        faults.append(f"no plan for the lifting part(s) {', '.join(missing)}")
     raise InvalidDefinition(
-        f"project: the mesh plan does not match vessel {vessel.name!r}: {'; '.join(faults)}, "
-        f"{where}",
-        data={"vessel": vessel.name, "extra": extra, "missing": missing, **data},
+        f"project: the solve does not match vessel {vessel.name!r}: part meshes for "
+        f"{', '.join(extra)}, not a lifting part of the vessel, {where}",
+        data={"vessel": vessel.name, "extra": extra, **data},
     )

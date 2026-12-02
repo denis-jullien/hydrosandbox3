@@ -34,10 +34,17 @@ def _plate():
                                       hs.Section((0.25 * CHORD_M, 0.5, 0.0), CHORD_M, AF)))
     vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
     aspect = (1.0 / 10) / (CHORD_M / 4) * (1.0 + 1e-9)
-    part_plan = hs.PartPlan(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
-    plan = hs.MeshPlan(dt_s=CHORD_M / (4 * 6.0), reference_speed_ms=6.0,
-                       speed_range_ms=(4.0, 10.0), plans=(("plate", part_plan),))
+    part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
+    plan = hs.Solve(dt_s=CHORD_M / (4 * 6.0), reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    parts={"plate": part_plan})
     return vessel, layout(vessel, hs.mesh_unchecked(vessel, plan))
+
+
+def _with_tables(*tables: hs.SectionTable) -> hs.Solve:
+    """The solve of `_plate` with the section tables `tables`: what `strip_tables` and
+    `captive_solve` read of it (the transition, the viscosity, the core and the density)."""
+    return hs.Solve(dt_s=CHORD_M / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    tables=tables)
 
 
 def _table(cd=None):
@@ -50,8 +57,9 @@ def _table(cd=None):
 
 def _plate_solve(nu, cd=None):
     vessel, lay = _plate()
-    tables, _ = strip_tables(vessel, lay, hs.Viscous((_table(cd),)))
-    solved = captive_solve(lay, hs.Config(dt_s=CHORD_M / 24.0), np.asarray(nu, dtype=float), {},
+    solve = _with_tables(_table(cd))
+    tables, _ = strip_tables(vessel, lay, solve)
+    solved = captive_solve(lay, solve, np.asarray(nu, dtype=float), {},
                            largest_span_m(lay), tables=tables)
     return lay, tables, solved
 
@@ -143,7 +151,7 @@ def test_a_lift_above_the_table_takes_the_end_value():
 
 def test_the_gust_is_in_the_onset_of_a_strip():
     vessel, lay = _plate()
-    tables, _ = strip_tables(vessel, lay, hs.Viscous((_table(),)))
+    tables, _ = strip_tables(vessel, lay, _with_tables(_table()))
     settings = FlowSettings(dt_s=CHORD_M / 24.0, te_fraction=0.2, wake_length_m=2.0,
                             density_kgm3=RHO, wake_core=0.0, free_wake_m=None, tables=tables)
     nu = np.tile([6.0, 0.0, 0.0, 0.0, 0.0, 0.0], (2, 1))
@@ -164,14 +172,11 @@ def test_the_gust_is_in_the_onset_of_a_strip():
 @pytest.fixture(scope="module")
 def boat():
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-    )
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
-    viscous = hs.Viscous(hs.read_section_tables(TABLES / "boat"))
-    plain = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
-    with_tables = hs.build(vessel, mesh, hs.Config(dt_s=0.005, viscous=viscous),
-                           engine="reference")
+    plain = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    with_tables = hs.build(vessel, mesh, dataclasses.replace(
+        mesh.solve, tables=hs.read_section_tables(TABLES / "boat"), engine="reference"))
     return vessel, plain, with_tables
 
 
@@ -182,7 +187,7 @@ def test_the_point_of_the_force_gives_the_moment(boat):
     angles = {p.rake.angle: 0.05, p.flap_port.angle: 0.1}
     nu = np.array([6.0, 0.3, 0.2, 0.0, 0.0, 0.2])
     tables = sim._strip_tables
-    solved = captive_solve(lay, sim.config, nu, angles, largest_span_m(lay), tables=tables)
+    solved = captive_solve(lay, sim.solve, nu, angles, largest_span_m(lay), tables=tables)
     drag = _present(solved.drag)
     point = lay.geometry(angles).strip_point
     assert not np.allclose(point, lay.strip_point)    # the rake moves the aft parts
@@ -222,7 +227,7 @@ def test_a_turning_joint_gives_the_strip_its_velocity(boat):
     assert drag.strip_cl.shape == drag.strip_speed_ms.shape == (steps, strips)
     elevator = lay.strip_part == lay.part_names.index("elevator")
     points = [lay.geometry(a).strip_point for a in angles]
-    dt_s = sim.config.dt_s
+    dt_s = sim.solve.dt_s
     for n in range(steps):
         body = onset_of_body(nu[n], points[n])
         joint = np.zeros_like(body) if n == 0 else (points[n] - points[n - 1]) / dt_s

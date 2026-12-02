@@ -53,7 +53,7 @@ def test_the_four_lattices_of_the_reference_boat_keep_their_stage_1a_nodes():
     # The rule of stage 1a: E + ch (x c + camber u), with E, ch and the twist linear in eta and
     # the airfoil of the nearer section. Each part of the reference boat has one airfoil.
     for part in V.lifting_parts():
-        lat = lattice(part, hs.PartPlan(chordwise=4))
+        lat = lattice(part, hs.PartMesh(chordwise=4))
         stations = part.shape.stations
         edges = np.array([section.le_m for section in part.sections])
         chords = np.array([section.chord_m for section in part.sections])
@@ -176,7 +176,7 @@ def test_the_bend_limit_is_135_degrees():
     frames = typed_shape(bent(130.0)).frames
     assert np.isclose(frames.sigma[1], 1.0 / np.cos(np.radians(65.0)), rtol=0.0, atol=1e-12)
     with pytest.raises(InvalidDefinition, match=r"section 1: the part bends by 140 degrees.*bend limit of 135 degrees") as caught:
-        lattice(bent(140.0), hs.PartPlan(chordwise=4))
+        lattice(bent(140.0), hs.PartMesh(chordwise=4))
     assert caught.value.data["bend_rad"] == pytest.approx(np.radians(140.0), rel=0.0, abs=1e-12)
     with pytest.raises(InvalidDefinition, match="bends by 140 degrees"):
         loft(bent(140.0))

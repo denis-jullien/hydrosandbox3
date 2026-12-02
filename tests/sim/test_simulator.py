@@ -21,19 +21,19 @@ ROOT = Path(__file__).resolve().parents[2]
 @cache
 def _reference_mesh():
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return vessel, hs.mesh(vessel, plan)
 
 
 def _reference_sim(density_kgm3=1025.0):
     vessel, mesh = _reference_mesh()
-    return hs.build(vessel, mesh, hs.Config(dt_s=0.005, density_kgm3=density_kgm3), engine="reference"), vessel
+    return hs.build(vessel, mesh, dataclasses.replace(mesh.solve, density_kgm3=density_kgm3, engine="reference")), vessel
 
 
 def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     # (a) Surge only: the drag opposes the motion (CLAUDE.md), the cambered front foil lifts.
     level = sim.captive({hs.flight.surge: 6.0})
     assert level.total_wrench_body[0] < 0.0 and level.total_wrench_body[2] < 0.0
@@ -69,17 +69,29 @@ def test_wrong_keys_are_all_named_in_one_error():
         sim.captive(hs.Captive({hs.flight.surge: 6.0}, {vessel.parts.flap_port.angle: 1.0}))
 
 
-def test_time_step_of_the_plan_and_of_the_configuration_must_agree():
+def test_a_solve_with_other_mesh_settings_than_the_mesh_is_refused():
+    # The time step is one field of `hs.Solve`; the build refuses a solve whose mesh id is not
+    # the mesh id of the solve of the mesh (another step, speed or part counts), with the site
+    # of the solve. Other flow settings are accepted.
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    mesh = hs.mesh(vessel, plan)
+    other = hs.Solve(dt_s=0.004, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     engine="reference")  # the solve of this test
     with pytest.raises(hs.InvalidDefinition, match="0.005") as error:
-        hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.004), engine="reference")
-    assert "0.004" in str(error.value)
+        hs.build(vessel, mesh, other)
+    assert "0.004" in str(error.value) and error.value.data["field"] == "solve"
+    assert error.value.data["site"] == f"{__file__}:{_line_of('# the solve of this test') - 1}"
+    assert error.value.data["mesh_id"] == other.mesh_id != error.value.data["mesh"]
+    with pytest.raises(hs.InvalidDefinition, match="mesh id"):
+        hs.build(vessel, mesh, plan.with_part("rudder", chordwise=2))
+    flow = dataclasses.replace(plan, wake_core=0.5, density_kgm3=1000.0, engine="reference")
+    assert hs.build(vessel, mesh, flow).solve is flow
 
 
 def test_te_fraction_outside_the_source_range_is_refused():
     with pytest.raises(hs.InvalidDefinition, match="katz1991"):
-        hs.Lattice(te_fraction=0.5)
+        hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), te_fraction=0.5)
 
 
 def test_gust_with_a_rotation_is_refused():
@@ -206,9 +218,9 @@ def test_build_refuses_a_mesh_of_another_vessel_and_accepts_an_unchecked_mesh():
     vessel, mesh = _reference_mesh()
     other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
     with pytest.raises(hs.InvalidDefinition, match="vessel"):
-        hs.build(other, mesh, hs.Config(dt_s=0.005), engine="reference")
-    unchecked = hs.mesh_unchecked(vessel, mesh.plan)
-    assert hs.build(vessel, unchecked, hs.Config(dt_s=0.005), engine="reference").id == hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference").id
+        hs.build(other, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    unchecked = hs.mesh_unchecked(vessel, mesh.solve)
+    assert hs.build(vessel, unchecked, dataclasses.replace(unchecked.solve, engine="reference")).id == hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference")).id
 
 
 def test_result_document_has_the_parts_by_name_and_the_made_by():
@@ -218,7 +230,9 @@ def test_result_document_has_the_parts_by_name_and_the_made_by():
     assert doc["type"] == "Result" and doc["time_s"] is None
     assert [part["name"] for part in doc["parts"]] == [p.name for p in vessel.lifting_parts()]
     assert doc["made_by"]["case"] == hs.identity(hs.to_document(case))
-    assert doc["made_by"]["config"] == hs.identity(hs.to_document(hs.Config(dt_s=0.005)))
+    assert {key: doc["made_by"][key] for key in ("mesh", "flow", "viscous")} == {
+        "mesh": sim.solve.mesh_id, "flow": sim.solve.flow_id, "viscous": sim.solve.viscous_id}
+    assert "mesh_plan" not in doc["made_by"] and "config" not in doc["made_by"]
     hs.identity(doc)  # plain data
 
 
@@ -239,8 +253,8 @@ def _boat_with_a_rate_joint():
     parts = p._replace(elevator=hs.Foil("elevator", sections=p.elevator.sections, frame=yaw),
                        rudder=hs.Strut("rudder", sections=p.rudder.sections, frame=yaw))
     boat = hs.Vessel("rate_joint", parts, frames=frames)
-    plan = hs.MeshPlan.for_vessel(boat, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    return hs.build(boat, hs.mesh(boat, plan), hs.Config(dt_s=0.005), engine="reference"), boat
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return hs.build(boat, hs.mesh(boat, plan), dataclasses.replace(plan, engine="reference")), boat
 
 
 def test_only_a_servo_angle_has_the_limits_of_its_servo_and_each_angle_is_in_radians():
@@ -266,15 +280,17 @@ def test_a_captive_angle_in_degrees_is_refused():
 
 def test_build_names_the_site_of_its_call_and_refuses_wrong_types():
     vessel, mesh = _reference_mesh()
-    config = hs.Config(dt_s=0.005)
+    config = dataclasses.replace(mesh.solve, engine="reference")
     other = hs.Vessel("other", vessel.parts, frames=vessel.frames)
     with pytest.raises(hs.InvalidDefinition) as error:
-        hs.build(other, mesh, config, engine="reference")  # the build call of this test
+        hs.build(other, mesh, config)  # the build call of this test
     assert error.value.data["site"] == f"{__file__}:{_line_of('# the build call of this test')}"
     with pytest.raises(hs.InvalidDefinition, match="vessel"):
-        hs.build(mesh, mesh, config, engine="reference")  # pyright: ignore[reportArgumentType]
+        hs.build(mesh, mesh, config)  # pyright: ignore[reportArgumentType]
     with pytest.raises(hs.InvalidDefinition, match="mesh"):
-        hs.build(vessel, vessel, config, engine="reference")  # pyright: ignore[reportArgumentType]
+        hs.build(vessel, vessel, config)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(hs.InvalidDefinition, match="solve is Mesh, give Solve"):
+        hs.build(vessel, mesh, mesh)  # pyright: ignore[reportArgumentType]
 
 
 def _line_of(text):
@@ -286,8 +302,8 @@ def _line_of(text):
 def test_the_wake_length_of_the_configuration_reaches_the_march():
     vessel, mesh = _reference_mesh()
     case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.05)
-    default_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
-    short_sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=0.1)), engine="reference")
+    default_sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    short_sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_length_m=0.1, engine="reference"))
     default, short = default_sim.prescribed(case), short_sim.prescribed(case)
     strips = len(default_sim.layout.te_ring)
     # 11 steps shed 10 rows, 0.03 m apart: all inside 2 lattice spans (1.552 m); 0.1 m keeps 3 or 4.
@@ -315,7 +331,7 @@ def test_the_default_wake_of_a_single_wing_is_two_lattice_spans():
     # of a strip at each tip). The newest row starts te_fraction U dt behind the trailing edge,
     # so the row k (newest 0) starts at (k + 0.2) 0.025 m: 2 spans (1.152 m) keep the rows 0 to 45.
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=12, speed_ms=6.0)
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s), engine="reference")
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     assert simulator.default_wake_length_m(sim.layout) == pytest.approx(1.152, rel=1e-12)
     run = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=59 * plan.dt_s))
     assert run.time_s is not None and len(run.time_s) == 60            # 59 rows shed
@@ -348,26 +364,31 @@ def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
 # Stage 2b, the wake core (design 19.15).
 
 
+def _flow(**fields):
+    """The solve of the reference boat (dt 5 ms, 6 m/s, 4 to 10 m/s) with the flow `fields`."""
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), **fields)
+
+
 def test_lattice_wake_core_is_delta_v_of_the_source_and_refuses_a_value_below_zero():
-    assert hs.Lattice().wake_core == 1.0                    # walree1999 §5.2: delta_v = 1.0
-    assert hs.Lattice(wake_core=0).wake_core == 0.0         # no core: the law before
+    assert _flow().wake_core == 1.0                         # walree1999 §5.2: delta_v = 1.0
+    assert _flow(wake_core=0).wake_core == 0.0              # no core: the law before
     for bad in (-0.5, float("nan"), float("inf")):
         with pytest.raises(hs.InvalidDefinition) as caught:
-            hs.Lattice(wake_core=bad)
+            _flow(wake_core=bad)
         assert caught.value.data["field"] == "wake_core"
         assert "test_simulator.py" in caught.value.message
     with pytest.raises(hs.InvalidDefinition) as negative:
-        hs.Lattice(wake_core=-0.5)
+        _flow(wake_core=-0.5)
     assert negative.value.data["value"] == -0.5
-    doc = hs.to_document(hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.5)))
-    assert doc["model"]["wake_core"] == 0.5
-    assert hs.from_document(doc).model.wake_core == 0.5
+    doc = hs.to_document(_flow(wake_core=0.5))
+    assert doc["wake_core"] == 0.5
+    assert hs.from_document(doc).wake_core == 0.5
 
 
 def test_two_configurations_that_differ_in_wake_core_only_have_different_identities():
     vessel, mesh = _reference_mesh()
-    with_core = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
-    without = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)), engine="reference")
+    with_core = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    without = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_core=0.0, engine="reference"))
     assert with_core.id != without.id
     assert "wake_core" in " ".join(hs.compare(with_core.document(), without.document()))
 
@@ -380,7 +401,7 @@ def test_one_part_gives_the_same_result_for_each_wake_core():
     motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.3}
     captive, prescribed = [], []
     for factor in (0.0, 1.0, 2.0):
-        sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, model=hs.Lattice(wake_core=factor)), engine="reference")
+        sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_core=factor, engine="reference"))
         captive.append(sim.captive(motion))
         prescribed.append(sim.prescribed(hs.Prescribed(motion, duration_s=19 * plan.dt_s)))
     assert prescribed[0].time_s is not None and len(prescribed[0].time_s) == 20
@@ -401,7 +422,7 @@ def test_prescribed_gives_the_wake_core_of_the_configuration_to_the_march(monkey
     vessel, mesh = _reference_mesh()
     case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.005)
     for factor in (0.0, 1.5):
-        hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=factor)), engine="reference").prescribed(case)
+        hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_core=factor, engine="reference")).prescribed(case)
     assert seen == [0.0, 1.5]
 
 
@@ -409,71 +430,54 @@ def test_prescribed_gives_the_wake_core_of_the_configuration_to_the_march(monkey
 
 
 def test_lattice_free_wake_m_is_0_by_default_and_refuses_a_value_that_is_not_a_length():
-    assert hs.Lattice().free_wake_m == 0.0
-    assert hs.Lattice(free_wake_m=None).free_wake_m is None
-    assert hs.Lattice(free_wake_m=math.inf).free_wake_m == math.inf
+    assert _flow().free_wake_m == 0.0
+    assert _flow(free_wake_m=None).free_wake_m is None
+    assert _flow(free_wake_m=math.inf).free_wake_m == math.inf
     with pytest.raises(hs.InvalidDefinition, match="free_wake_m"):
-        hs.Lattice(free_wake_m=-1.0)
+        _flow(free_wake_m=-1.0)
     # Added: the owner, the field, the value and the site of the refusal.
     for bad in (-1.0, math.nan, "inf"):
         with pytest.raises(hs.InvalidDefinition) as caught:
-            hs.Lattice(free_wake_m=bad)  # pyright: ignore[reportArgumentType]
+            hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_wake_m=bad)  # pyright: ignore[reportArgumentType]
         data = caught.value.data
-        assert data["owner"] == "Lattice" and data["field"] == "free_wake_m"
+        assert data["owner"] == "Solve" and data["field"] == "free_wake_m"
         assert data["value"] is bad                         # the value as given (also nan)
         assert str(data["site"]).startswith(f"{__file__}:")
-        assert caught.value.message.startswith("Lattice")
+        assert caught.value.message.startswith("Solve")
         assert "test_simulator.py" in caught.value.message
-    assert isinstance(hs.Lattice(free_wake_m=1).free_wake_m, float)
+    assert isinstance(_flow(free_wake_m=1).free_wake_m, float)
 
 
 @pytest.mark.parametrize("value", [0.0, 0.4, math.inf, None])
 def test_free_wake_m_goes_through_a_document(value):
-    config = hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=value))
+    config = _flow(free_wake_m=value)
     text = json.dumps(hs.to_document(config), allow_nan=False)
     assert hs.from_document(json.loads(text)) == config
 
 
-def test_a_document_with_no_free_wake_m_reads_as_none():
-    # No field means the behaviour of before the field: no wake node moves (`_ABSENT`).
-    doc = hs.to_document(hs.Config(dt_s=0.005))
-    del doc["model"]["free_wake_m"]
-    assert hs.from_document(doc).model.free_wake_m is None
-
-
-def test_the_identity_leaves_out_free_wake_m_when_it_is_none():
-    config_none = hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=None))
-    doc = hs.to_document(config_none)
-    assert doc["model"]["free_wake_m"] is None
-    bare = hs.to_document(config_none)
-    del bare["model"]["free_wake_m"]
-    assert hs.identity(doc) == hs.identity(bare)
-    # The identity of a default configuration before design 19.31 (measured before the change).
-    assert hs.identity(doc) == "6a33447ef23a8ee0"
-
-
-def test_a_config_document_with_no_model_reads_as_none_and_keeps_its_identity():
-    doc = hs.to_document(hs.Config(dt_s=0.005))
-    del doc["model"]
-    model = hs.from_document(doc).model
-    assert model.free_wake_m is None
-    assert dataclasses.replace(model, free_wake_m=0.0) == hs.Lattice()
-    assert hs.identity(doc) == "6a33447ef23a8ee0"
-    assert hs.identity(doc) == hs.identity(hs.to_document(hs.from_document(doc)))
+def test_the_flow_id_leaves_out_free_wake_m_at_its_default_and_keeps_none():
+    # The default 0.0 (the free wake) is not in the canonical text, as each field at its
+    # default; None (the wake of design 19.25) is, so the two have two flow ids.
+    doc = hs.to_document(_flow())
+    del doc["free_wake_m"]
+    assert hs.from_document(doc) == _flow()
+    assert hs.from_document(doc).flow_id == _flow().flow_id != _flow(free_wake_m=None).flow_id
+    assert _flow(free_wake_m=None).mesh_id == _flow().mesh_id
 
 
 def test_the_identity_of_a_document_is_the_identity_of_its_read_value_written_again():
-    default = hs.to_document(hs.Config(dt_s=0.005))
-    no_field = hs.to_document(hs.Config(dt_s=0.005))
-    del no_field["model"]["free_wake_m"]
+    default = hs.to_document(_flow())
+    no_field = hs.to_document(_flow())
+    del no_field["free_wake_m"]
     for doc in (default, no_field):
         assert hs.identity(doc) == hs.identity(hs.to_document(hs.from_document(doc)))
 
 
 def test_free_wake_m_inf_is_the_text_inf_in_a_document():
     # Added: JSON has no infinity, so `math.inf` is the text "inf"; a number and None are as they
-    # are; another text is refused by the check of `Lattice`.
-    docs = {value: hs.to_document(hs.Lattice(free_wake_m=value)) for value in (math.inf, 0.4, None)}
+    # are; another text is refused by the check of `hs.Solve`.
+    docs = {value: hs.to_document(_flow(free_wake_m=value)) for value in (math.inf, 0.4, None)}
     assert [doc["free_wake_m"] for doc in docs.values()] == ["inf", 0.4, None]
     bad = {**docs[0.4], "free_wake_m": "infinity"}
     with pytest.raises(hs.InvalidDefinition) as caught:
@@ -484,18 +488,18 @@ def test_free_wake_m_inf_is_the_text_inf_in_a_document():
 def test_two_configurations_that_differ_in_free_wake_m_only_have_different_identities():
     # None against the default, on the reference boat (as the test of wake_core).
     vessel, mesh = _reference_mesh()
-    free = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
-    fixed = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=None)), engine="reference")
+    free = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    fixed = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=None, engine="reference"))
     assert free.id != fixed.id
     assert "free_wake_m" in " ".join(hs.compare(free.document(), fixed.document()))
     # The default is the free wake (0.0): it has its own identity, not the one of None.
-    same = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=0.0)), engine="reference")
+    same = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=0.0, engine="reference"))
     assert same.id == free.id
     assert same.id != fixed.id
-    # A document of None and a document with no field are one configuration: no line.
-    bare = fixed.document()
-    del bare["config"]["model"]["free_wake_m"]
-    assert hs.compare(fixed.document(), bare) == []
+    # A document at the default and a document with no field are one solve: no line.
+    bare = free.document()
+    del bare["solve"]["free_wake_m"]
+    assert hs.compare(free.document(), bare) == []
 
 
 def test_prescribed_gives_free_wake_m_to_the_march(monkeypatch):
@@ -511,8 +515,8 @@ def test_prescribed_gives_free_wake_m_to_the_march(monkeypatch):
     vessel, mesh = _reference_mesh()
     case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.005)
     for value in (0.4, None):
-        hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=value)), engine="reference").prescribed(case)
-    hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference").prescribed(case)
+        hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=value, engine="reference")).prescribed(case)
+    hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference")).prescribed(case)
     assert seen == [0.4, None, 0.0]
 
 
@@ -522,7 +526,7 @@ def test_a_captive_case_does_not_change_with_free_wake_m():
     # straight wake).
     vessel, mesh = _reference_mesh()
     motion = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
-    results = [hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(free_wake_m=value)), engine="reference").captive(motion)
+    results = [hs.build(vessel, mesh, dataclasses.replace(mesh.solve, free_wake_m=value, engine="reference")).captive(motion)
                for value in (None, 0.0, math.inf)]
     for other in results[1:]:
         for part in vessel.lifting_parts():
@@ -538,12 +542,12 @@ BOAT_SPEED_RANGE_MS = (4.0, 10.0)
 
 def _elevator_fx_fz(front_strips, wake_core):
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                                  speed_range_ms=BOAT_SPEED_RANGE_MS)
-    plan = plan.with_(vessel.parts.front_foil, least_strips=front_strips)
-    plan = plan.with_(vessel.parts.elevator, least_strips=16)
-    config = hs.Config(dt_s=BOAT_DT_S, model=hs.Lattice(wake_core=wake_core))
-    sim = hs.build(vessel, hs.mesh(vessel, plan), config, engine="reference")
+    plan = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
+                    speed_range_ms=BOAT_SPEED_RANGE_MS)
+    plan = plan.with_part("front_foil", least_strips=front_strips)
+    plan = plan.with_part("elevator", least_strips=16)
+    config = dataclasses.replace(plan, wake_core=wake_core, engine="reference")
+    sim = hs.build(vessel, hs.mesh(vessel, plan), config)
     out = sim.captive({hs.flight.surge: BOAT_SPEED_MS})
     wrench = out.loads.of(vessel.parts.elevator).wrench_body
     return float(wrench[0]), float(wrench[2])
@@ -579,7 +583,7 @@ def test_the_craft_have_the_rings_of_design_19_17():
                               for lat in mesh.lattices.values())}
     for craft in ("minipoc", "kitefoil"):
         project = hs.Project.load(ROOT / "vessels" / craft / "project")
-        made = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+        made = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
         rings[craft] = sum(lat.collocation.shape[0] * lat.collocation.shape[1]
                            for lat in made.lattices.values())
     assert rings == {"reference": 160, "minipoc": 216, "kitefoil": 195}
@@ -592,7 +596,7 @@ TEE_MOTION = {hs.flight.surge: 6.0, hs.flight.heave: 0.2, hs.flight.sway: 0.5}
 
 def _tee_loads(gap_m, wake_core=1.0):
     vessel, mesh = tee(gap_m)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=wake_core)), engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_core=wake_core, engine="reference"))
     out = sim.captive(TEE_MOTION)
     return (out.loads.of(vessel.parts.foil).wrench_body,
             out.loads.of(vessel.parts.strut).wrench_body)
@@ -623,8 +627,8 @@ def test_the_sum_of_a_strut_and_its_foil_does_not_move_with_the_junction_core():
     # the wake core: -230.863 N (before the snap -230.708 N).
     with_core = sum(part[2] for part in _tee_loads(0.002))
     vessel, mesh = tee(0.002)
-    config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config, engine="reference").layout
+    config = dataclasses.replace(mesh.solve, engine="reference")
+    lay = hs.build(vessel, mesh, config).layout
     nu = np.array([TEE_MOTION.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
     out = simulator.captive_solve(lay, config, nu, {}, simulator.largest_span_m(lay),
                                   junction_core=0.0).loads
@@ -676,8 +680,8 @@ the snap closes that gap (strut 0.203 %)."""
 def _largest_difference(vessel, mesh, motion, angles=None, config=None, junction_core=None):
     """The part and the percent of the largest difference of `force_check_differences` of the
     captive solve of `motion` (a mapping of flight quantities), or None when there is no check."""
-    config = config or hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config, engine="reference").layout
+    config = dataclasses.replace(config or mesh.solve, engine="reference")
+    lay = hs.build(vessel, mesh, config).layout
     nu = np.array([motion.get(quantity, 0.0) for quantity in BODY_VELOCITIES])
     solved = simulator.captive_solve(lay, config, nu, angles or {}, simulator.largest_span_m(lay),
                                      junction_core=junction_core)
@@ -705,8 +709,8 @@ def test_the_force_check_gives_no_health_line():
     # boat with the cores: no line.
     sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
     vessel, mesh = _reference_mesh()
-    config = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
-    assert hs.build(vessel, mesh, config, engine="reference").captive(sway).health == (BOAT_JUNCTION_LINE,)
+    config = dataclasses.replace(mesh.solve, wake_core=0.0, engine="reference")
+    assert hs.build(vessel, mesh, config).captive(sway).health == (BOAT_JUNCTION_LINE,)
     found = _largest_difference(vessel, mesh, sway, config=config)
     assert found is not None and found[0] == "front_foil"
     assert found[1] == pytest.approx(MEASURED_BOAT_PERCENT, abs=0.02)
@@ -721,7 +725,7 @@ def test_wake_core_0_with_a_junction_gives_a_health_line():
     from helpers import lone_wing
 
     vessel, mesh = _reference_mesh()
-    plain = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)), engine="reference")
+    plain = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_core=0.0, engine="reference"))
     sway = {hs.flight.surge: 6.0, hs.flight.sway: 0.5}
     assert plain.captive(sway).health == (BOAT_JUNCTION_LINE,)
     turn = {**sway, hs.flight.yaw_rate: 0.1}
@@ -733,12 +737,11 @@ def test_wake_core_0_with_a_junction_gives_a_health_line():
     assert sim.captive(sway).health == ()
     assert sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02)).health == ()
     wing, wing_mesh = lone_wing(16)
-    lone = hs.build(wing, wing_mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0)), engine="reference")
+    lone = hs.build(wing, wing_mesh, dataclasses.replace(wing_mesh.solve, wake_core=0.0, engine="reference"))
     assert lone.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
     assert lone.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02)).health == ()
     tee_vessel, tee_mesh = tee(0.002)
-    on_tee = hs.build(tee_vessel, tee_mesh, hs.Config(dt_s=0.005,
-                                                      model=hs.Lattice(wake_core=0.0)), engine="reference")
+    on_tee = hs.build(tee_vessel, tee_mesh, dataclasses.replace(tee_mesh.solve, wake_core=0.0, engine="reference"))
     tee_line = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
                 "core and are not valid (design 19.23)")
     assert on_tee.captive(TEE_MOTION).health == (tee_line,)
@@ -768,20 +771,20 @@ def test_wake_core_0_with_a_snapped_end_and_no_record_gives_the_health_line():
                                         hs.Section((-0.01, 0.0, 0.448), 0.1, AF)), frame=hinge)
     vessel = hs.Vessel("hinged_tee", _HingedTeeParts(BODY_PART, foil, strut, rake),
                        frames=frames)
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh_unchecked(vessel, plan)
     assert mesh.junctions == ()
     assert mesh.junction_notes == ("strut end 1: foil is on another frame, no wake rule",)
-    no_core = hs.Config(dt_s=0.005, model=hs.Lattice(wake_core=0.0))
+    no_core = dataclasses.replace(mesh.solve, wake_core=0.0, engine="reference")
     line = ("wake_core 0 with a junction (strut on foil): the loads at the junction have no "
             "core and are not valid (design 19.23)")
-    sim = hs.build(vessel, mesh, no_core, engine="reference")
+    sim = hs.build(vessel, mesh, no_core)
     assert sim.captive(TEE_MOTION).health == (line,)
     assert sim.prescribed(hs.Prescribed(TEE_MOTION, duration_s=0.01)).health == (line,)
-    assert hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference").captive(TEE_MOTION).health == ()
+    assert hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference")).captive(TEE_MOTION).health == ()
     wing, wing_mesh = lone_wing(16)
-    lone = hs.build(wing, wing_mesh, no_core, engine="reference")
+    lone = hs.build(wing, wing_mesh, dataclasses.replace(wing_mesh.solve, wake_core=0.0,
+                                                         engine="reference"))
     assert lone.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42}).health == ()
 
 
@@ -802,7 +805,7 @@ def test_no_force_check_value_for_one_part_a_rotation_rate_or_no_free_stream():
         hs.Captive({hs.flight.surge: 0.0})
     nu = np.array([6.0, 0.5, 0.0, 0.0, 0.0, 0.0])
     lay = sim.layout
-    solved = simulator.captive_solve(lay, hs.Config(dt_s=0.005), nu, {},
+    solved = simulator.captive_solve(lay, sim.solve, nu, {},
                                      simulator.largest_span_m(lay))
     with np.errstate(all="raise"):
         assert simulator.force_check_differences(lay, solved.geometry, solved.gamma,
@@ -823,7 +826,7 @@ def test_the_end_plate_thrust_stays():
     from helpers import tip_plates
 
     vessel, mesh = tip_plates(32, 16)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.heave: 0.42})
     velocity = np.array([6.0, 0.0, 0.42])
     drag = -float(out.total_wrench_body[:3] @ velocity) / float(np.linalg.norm(velocity))

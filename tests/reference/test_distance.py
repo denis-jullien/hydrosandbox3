@@ -195,8 +195,7 @@ IDENTITY = hs.cad.AxesMap("+x", "+y", "+z", (0.0, 0.0, 0.0))
 @pytest.fixture(scope="module")
 def boat_mesh():
     boat = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(boat, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return hs.mesh(boat, plan)
 
 
@@ -523,8 +522,7 @@ def _end_faces_add_no_vertex(vessel, made):
 
 def test_the_end_faces_of_a_loft_add_no_vertex_of_their_own():
     boat = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(boat, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     _end_faces_add_no_vertex(boat, hs.mesh(boat, plan))
     # The saved MiniPOC has pods, which the reference boat does not have.
     vessel, plan = saved_minipoc()

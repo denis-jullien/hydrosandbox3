@@ -21,7 +21,7 @@ must give the same values.
 |                | `kernels.straight_wake_core`, `kernels.patch_core`                      |
 | `wake_advance` | `step.march_wake` (march): `step.wake_advance`, `step.aft_corners`,     |
 |                | `kernels.march_wake_core`, `kernels.patch_core`; `delta_v`              |
-|                | `kernels.WAKE_CORE`                                                     |
+|                | `hydrosandbox.mesh.solve.WAKE_CORE`                                     |
 | `wake_advance` | the wake at a junction: `junction.junction_wake` (design 19.23, rule    |
 |                | E). The march calls it after `step.aft_corners`; the captive solve      |
 |                | (`hydrosandbox.sim.simulator.captive_solve`) after `Layout.geometry`    |
@@ -47,7 +47,6 @@ from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, j
 from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
     PAIRS_PER_CHUNK,
-    WAKE_CORE,
     add_patch,
     assemble,
     bound_core,
@@ -83,7 +82,6 @@ __all__ = [
     "CUTOFF",
     "PAIRS_PER_CHUNK",
     "SAME_POINT_M",
-    "WAKE_CORE",
     "WAKE_FAULT",
     "FlowSettings",
     "FlowState",

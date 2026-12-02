@@ -44,7 +44,7 @@ M=16 are required for errors less than 1% in lift"; design 19.13, item 3).
 The free tip width is at a free end only (design 19.17, rule A). An end of the part is a
 junction end when its end station touches the mean surface of another lifting part
 (`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`); each other end is a free
-tip. At a free tip the free tip width is `tip_inset` of the part plan: the outermost ring edge is
+tip. At a free tip the free tip width is `tip_inset` of the part mesh: the outermost ring edge is
 `tip_inset * w` inside the tip (`walree1999` §2.5, after Hough 1976). At a junction end the free
 tip width is 0: the ring edge is exactly on the end, so the gate `junction_clearance` sees a
 strut foot. An inner hard point and an end with a `tip_inset` of 0 also get a free tip width of 0.
@@ -74,7 +74,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, refused
 from hydrosandbox.definition.parts import Flap, Foil, LiftingPart
-from hydrosandbox.mesh.plan import PartPlan
+from hydrosandbox.mesh.solve import PartMesh
 
 SAME_ETA = 1e-9
 """Two hard points nearer than this in `eta` are one hard point."""
@@ -129,7 +129,7 @@ def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
 @dataclass(frozen=True, eq=False)
 class LatticeMesh:
     """The vortex lattice of one lifting part: the arrays of its panels and rings. The arrays
-    are read-only copies. (The design keeps the name `hs.Lattice` for the flow model.)
+    are read-only copies.
 
     With `n_span` panels along the span and `n_chord` panels along the chord:
 
@@ -183,7 +183,7 @@ class LatticeMesh:
 
 def lattice(
     part: LiftingPart,
-    plan: PartPlan,
+    plan: PartMesh,
     *,
     junctions: Sequence[float] = (),
     junction_ends: tuple[bool, bool] = (False, False),
@@ -243,7 +243,7 @@ def rings_and_collocation(
 
 
 def _chordwise(
-    part: LiftingPart, plan: PartPlan, flaps: tuple[Flap, ...]
+    part: LiftingPart, plan: PartMesh, flaps: tuple[Flap, ...]
 ) -> tuple[NDArray[np.float64], int]:
     """The chordwise stations and the node index of the hinge (-1 with no flap)."""
     count = plan.chordwise
@@ -312,7 +312,7 @@ type _Segment = tuple[float, float, float, float]
 
 def _spanwise(
     part: LiftingPart,
-    plan: PartPlan,
+    plan: PartMesh,
     flaps: tuple[Flap, ...],
     junctions: Sequence[float],
     junction_ends: tuple[bool, bool],
@@ -398,7 +398,7 @@ def _short_ends(
 
 def _strip_counts(
     part: LiftingPart,
-    plan: PartPlan,
+    plan: PartMesh,
     segments: list[_Segment],
     span_m: float,
     widest_m: float,

@@ -73,7 +73,7 @@ def test_the_solve_holds_the_band_over_the_harsh_run(gpu, name):
     # warm start of a march).
     _, mesh, lay, settings = craft(name)
     systems = harsh_run(name)
-    solver = make_solver(group_inverse(lay, settings, mesh.plan.reference_speed_ms), gpu)
+    solver = make_solver(group_inverse(lay, settings, mesh.solve.reference_speed_ms), gpu)
     rings = solver.rings
     matrix = wp.zeros((rings, rings), dtype=wp.float32, device=gpu)
     right = wp.zeros(rings, dtype=wp.float32, device=gpu)

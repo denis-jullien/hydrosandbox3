@@ -27,20 +27,32 @@ NACA4412 = hs.Airfoil.naca4("4412")
 @pytest.fixture(scope="module")
 def boat():
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-    )
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return vessel, hs.mesh(vessel, plan)
 
 
+def _solve(tables, **fields):
+    """The solve of the boat with the section tables `tables` and the other `fields`."""
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), tables=tables,
+                    **fields)
+
+
+def _tables(solve):
+    """The section tables of `solve` (it has some)."""
+    assert solve.tables is not None
+    return solve.tables
+
+
 def _viscous(folder="boat", **fields):
-    return hs.Viscous(hs.read_section_tables(TABLES / folder), **fields)
+    return _solve(hs.read_section_tables(TABLES / folder), **fields)
 
 
 def _build(boat, viscous):
+    """The reference simulator of `boat` with the solve `viscous` (None: the solve of the
+    mesh, no tables)."""
     vessel, mesh = boat
-    config = hs.Config(dt_s=0.005, viscous=viscous)
-    return hs.build(vessel, mesh, config, engine="reference")
+    solve = mesh.solve if viscous is None else viscous
+    return hs.build(vessel, mesh, dataclasses.replace(solve, engine="reference"))
 
 
 def _table(airfoil, hinge=None, **changes):
@@ -56,7 +68,7 @@ def test_each_strip_has_its_tables(boat):
     viscous = _viscous()
     tables, notes = strip_tables(vessel, lay, viscous)
     assert isinstance(tables, StripTables) and isinstance(notes, tuple)
-    index = {(t.name, t.hinge_x_over_c): i for i, t in enumerate(viscous.tables)}
+    index = {(t.name, t.hinge_x_over_c): i for i, t in enumerate(_tables(viscous))}
     front = index[("NACA 4412", 0.75)]
     plain = index[("NACA 0012", None)]
     for part in vessel.lifting_parts():
@@ -66,7 +78,7 @@ def test_each_strip_has_its_tables(boat):
     assert tables.strip_table.shape == (len(lay.strip_part), 2)
     assert (tables.strip_mix >= 0).all() and (tables.strip_mix <= 1).all()
     assert tables.viscosity_m2s == 1.189e-6
-    assert tables.n_flap.tolist() == [t.flap_rad.size for t in viscous.tables]
+    assert tables.n_flap.tolist() == [t.flap_rad.size for t in _tables(viscous)]
     assert tables.cd.shape[0] == 2 and tables.cd.shape[-1] == 33
 
 
@@ -74,13 +86,13 @@ def test_the_tables_of_a_strip_with_no_flap_come_from_the_hinged_table():
     # The flaps of the main foil of the user boat cover part of the span: the other strips use
     # the table with the hinge of the foil, read at flap 0.
     vessel = user_boat()
-    mesh = hs.mesh(vessel, hs.MeshPlan.for_vessel(vessel, **USER_PLAN))
+    mesh = hs.mesh(vessel, hs.Solve(**USER_PLAN))
     lay = layout(vessel, mesh)
     viscous = _viscous("user")
     tables, _ = strip_tables(vessel, lay, viscous)
     rows = lay.strip_part == lay.part_names.index("main_foil")
     assert (lay.strip_flap[rows] == -1).any() and (lay.strip_flap[rows] >= 0).any()
-    hinged = [i for i, t in enumerate(viscous.tables) if t.hinge_x_over_c == 0.7]
+    hinged = [i for i, t in enumerate(_tables(viscous)) if t.hinge_x_over_c == 0.7]
     assert set(tables.strip_table[rows].ravel()) == set(hinged)
 
 
@@ -97,12 +109,10 @@ def test_a_strip_between_two_shapes_mixes():
     )
     wing = hs.Foil("wing", sections=sections)
     vessel = hs.Vessel("two", _Parts(BODY_PART, wing))
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-    )
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
     lay = layout(vessel, mesh)
-    viscous = hs.Viscous((_table(NACA0012), _table(NACA4412)))
+    viscous = _solve((_table(NACA0012), _table(NACA4412)))
     tables, _ = strip_tables(vessel, lay, viscous)
     stations = wing.shape.stations
     assert stations.shape == (3,)
@@ -164,7 +174,7 @@ def test_the_build_makes_the_strip_tables(boat):
 
 
 def test_the_build_refuses_a_part_with_no_table(boat):
-    only_foil = hs.Viscous(
+    only_foil = _solve(
         tuple(t for t in hs.read_section_tables(TABLES / "boat") if t.name == "NACA 4412")
     )
     with pytest.raises(hs.MissingKeys) as error:
@@ -182,7 +192,7 @@ def test_the_build_refuses_a_table_of_another_hinge(boat):
             table = dataclasses.replace(table, hinge_x_over_c=0.6)
         tables.append(table)
     with pytest.raises(hs.MissingKeys) as error:
-        _build(boat, hs.Viscous(tuple(tables)))
+        _build(boat, _solve(tuple(tables)))
     text = str(error.value)
     assert "front_foil" in text and "make_section_tables" in text and "0.75" in text
 
@@ -198,9 +208,7 @@ def _elevator_on_4412():
         base.parts._replace(elevator=dataclasses.replace(elevator, sections=sections)),
         frames=base.frames,
     )
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-    )
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return vessel, hs.mesh(vessel, plan)
 
 
@@ -210,9 +218,9 @@ def test_a_part_with_no_flap_reads_the_hinged_table_of_its_section():
     drag of that table at flap angle 0."""
     vessel, mesh = _elevator_on_4412()
     viscous = _viscous()
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, viscous=viscous), engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(viscous, engine="reference"))
     lay = sim.layout
-    hinged = next(i for i, t in enumerate(viscous.tables) if t.hinge_x_over_c == 0.75)
+    hinged = next(i for i, t in enumerate(_tables(viscous)) if t.hinge_x_over_c == 0.75)
     rows = lay.strip_part == lay.part_names.index("elevator")
     tables = sim._strip_tables
     assert tables is not None and (tables.strip_table[rows] == hinged).all()
@@ -220,7 +228,7 @@ def test_a_part_with_no_flap_reads_the_hinged_table_of_its_section():
     chord, width = lay.strip_chord_m[rows], lay.strip_width_m[rows]
     cl = 2.0 * result.fields.gamma[lay.te_ring[rows]] / (6.0 * chord)
     cd, _, _ = read_drag(
-        branch_of(viscous.tables[hinged], "tripped"), cl, np.log10(6.0 * chord / 1.189e-6),
+        branch_of(_tables(viscous)[hinged], "tripped"), cl, np.log10(6.0 * chord / 1.189e-6),
         np.zeros_like(cl),
     )
     got = result.loads.of(vessel.parts.elevator).strip_drag_n
@@ -239,8 +247,7 @@ def test_a_flap_axis_without_0_gives_the_flap_line_to_a_strip_with_no_flap():
         dataclasses.replace(t, flap_rad=t.flap_rad + 0.5) if t.hinge_x_over_c else t
         for t in hs.read_section_tables(TABLES / "boat")
     )
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, viscous=hs.Viscous(tables)),
-                   engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, tables=tables, engine="reference"))
     health = sim.captive({hs.flight.surge: 6.0}).health
     lines = [line for line in health if "flap angle 0 deg is outside" in line]
     print("\n" + "\n".join(lines))
@@ -256,8 +263,7 @@ def test_two_hinge_places_of_one_section_are_refused(boat):
     hinged = next(t for t in tables if t.hinge_x_over_c == 0.75)
     tables.append(dataclasses.replace(hinged, hinge_x_over_c=0.6))
     with pytest.raises(hs.MissingKeys) as error:
-        hs.build(vessel, mesh, hs.Config(dt_s=0.005, viscous=hs.Viscous(tuple(tables))),
-                 engine="reference")
+        hs.build(vessel, mesh, dataclasses.replace(mesh.solve, tables=tuple(tables), engine="reference"))
     text = str(error.value)
     print("\n" + text)
     assert "elevator" in text and "two hinge places" in text and "one hinge place" in text
@@ -272,7 +278,7 @@ def _with_confidence(value):
         if table.hinge_x_over_c is not None:
             confidence[1, 3, 2, :] = value
         out.append(dataclasses.replace(table, confidence=confidence))
-    return hs.Viscous(tuple(out))
+    return _solve(tuple(out))
 
 
 def test_a_low_confidence_gives_a_build_note(boat):
@@ -281,7 +287,7 @@ def test_a_low_confidence_gives_a_build_note(boat):
     notes = [line for line in sim._build_health if "confidence" in line]
     assert len(notes) == 1
     line = notes[0]
-    table = next(t for t in viscous.tables if t.hinge_x_over_c is not None)
+    table = next(t for t in _tables(viscous) if t.hinge_x_over_c is not None)
     assert "front_foil" in line and "NACA 4412" in line and "0.3" in line
     assert f"{np.rad2deg(table.flap_rad[3]):.1f} deg" in line
     assert f"{table.re[2]:.3g}" in line
@@ -301,14 +307,14 @@ def test_an_open_branch_gives_a_build_note(boat):
     vessel, mesh = boat
     lay = layout(vessel, mesh)
     tables = (_table(NACA0012), _table(NACA4412, hinge=0.75))
-    _, notes = strip_tables(vessel, lay, hs.Viscous(tables))
+    _, notes = strip_tables(vessel, lay, _solve(tables))
     assert any("front_strut" in n and "open low" in n and "NACA 0012" in n for n in notes)
     assert not any("open high" in n for n in notes)
     cut = dataclasses.replace(
         make_table(alpha_max_deg=10.0, hinge=None),
         section=hs.section_id(NACA0012), name=NACA0012.name,
     )
-    _, notes = strip_tables(vessel, lay, hs.Viscous((cut, tables[1])))
+    _, notes = strip_tables(vessel, lay, _solve((cut, tables[1])))
     assert any("elevator" in n and "open high" in n for n in notes)
 
 

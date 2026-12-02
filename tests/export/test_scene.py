@@ -20,7 +20,7 @@ from hydrosandbox.export.scene import (
     PropellerScene,
     RadarScene,
     Scene,
-    display_plan,
+    display_solve,
     mass_totals,
     pose,
     scene,
@@ -31,7 +31,7 @@ from hydrosandbox.solver.layout import layout
 
 
 def _plan(vessel, dt_s=0.005):
-    return hs.MeshPlan.for_vessel(vessel, dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return hs.Solve(dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 
 
 @pytest.fixture(scope="module")
@@ -237,9 +237,9 @@ def test_a_failed_gate_still_gives_a_scene(reference):
 
 def test_a_vessel_with_no_plan_uses_the_display_plan():
     vessel = hs.reference_boat()
-    plan = display_plan(vessel)
+    plan = display_solve()
     assert (plan.dt_s, plan.reference_speed_ms, plan.speed_range_ms) == (0.005, 6.0, (4.0, 10.0))
-    assert plan.id == _plan(vessel).id
+    assert plan.mesh_id == _plan(vessel).mesh_id
     made = hs.mesh_unchecked(vessel, plan)
     assert scene(vessel, made, plan_is_display=True).plan_is_display is True
     assert scene(vessel, made).plan_is_display is False

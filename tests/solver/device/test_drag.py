@@ -60,15 +60,15 @@ DRAG_LAUNCHES = 2
 def boat_settings() -> tuple[FlowSettings, FlowSettings]:
     """The settings of the boat of `cases.craft` with no tables and with the tables of
     `tests/data/tables/boat`."""
-    vessel, _, lay, settings = craft("boat")
-    viscous = hs.Viscous(hs.read_section_tables(TABLES / "boat"))
+    vessel, mesh, lay, settings = craft("boat")
+    viscous = dataclasses.replace(mesh.solve, tables=hs.read_section_tables(TABLES / "boat"))
     tables, _ = strip_tables(vessel, lay, viscous)
     return settings, dataclasses.replace(settings, tables=tables)
 
 
 def engine(settings: FlowSettings, graph: bool = True) -> DeviceEngine:
     _, mesh, lay, _ = craft("boat")
-    plan = mesh.plan
+    plan = mesh.solve
     return DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms,
                         runtime.start(None),
                         straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay), graph=graph)
@@ -113,10 +113,10 @@ def nu_at_incidence() -> np.ndarray:
 
 
 def reference_captive(nu, angles) -> StripDrag:
-    _, _, lay, _ = craft("boat")
+    _, mesh, lay, _ = craft("boat")
     settings = boat_settings()[1]
-    config = hs.Config(dt_s=settings.dt_s, density_kgm3=settings.density_kgm3,
-                       model=hs.Lattice(wake_core=settings.wake_core))
+    config = dataclasses.replace(mesh.solve, density_kgm3=settings.density_kgm3,
+                                 wake_core=settings.wake_core)
     solved = captive_solve(lay, config, nu, angles, largest_span_m(lay), tables=settings.tables)
     return present(solved.drag)
 
@@ -292,10 +292,9 @@ def test_the_warp_engine_gives_the_section_drag(gpu):
     # The engine seam: `WarpEngine` gives the drag of its `DeviceEngine` in `EngineStep` and in
     # `EngineRun`, in the band of the reference engine.
     vessel, mesh, _, _ = craft("boat")
-    viscous = hs.Viscous(hs.read_section_tables(TABLES / "boat"))
-    config = hs.Config(dt_s=mesh.plan.dt_s, viscous=viscous)
+    config = dataclasses.replace(mesh.solve, tables=hs.read_section_tables(TABLES / "boat"))
     warp = hs.build(vessel, mesh, config)._engine
-    reference = hs.build(vessel, mesh, config, engine="reference")._engine
+    reference = hs.build(vessel, mesh, dataclasses.replace(config, engine="reference"))._engine
     assert isinstance(warp, WarpEngine)
     nu = nu_at_incidence()
     check_close(warp.captive(nu, {}).drag, reference.captive(nu, {}).drag)

@@ -26,9 +26,9 @@ def _body() -> hs.RigidBody:
                         inertia_cg_kgm2=((15.0, 0.0, 0.0), (0.0, 30.0, 0.0), (0.0, 0.0, 32.0)))
 
 
-def _plan(vessel: hs.Vessel[Any]) -> hs.MeshPlan:
-    return hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+def _plan(vessel: hs.Vessel[Any]) -> hs.Solve:
+    del vessel  # the counts of the rule come when the mesh asks for them
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 
 
 YAW_AXIS = (0.0, 0.0, 1.0)
@@ -52,7 +52,7 @@ class TwoMassesParts(NamedTuple):
     prop: hs.Propeller
 
 
-def two_masses() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
+def two_masses() -> tuple[hs.Vessel[Any], hs.Solve]:
     """Two rudders, each on a revolute rake frame (`rake_stbd`, `rake_port`, axis y, pivots at
     (-0.8, +-0.3, 0)). The parent of each rake frame is a revolute yaw frame (`yaw_stbd` axis z,
     `yaw_port` axis -z) with the same pivot. A point mass of 0.5 kg on each rake frame, half way
@@ -107,7 +107,7 @@ class TwinElevatorsParts(NamedTuple):
     rake_port: hs.Servo
 
 
-def twin_elevators() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
+def twin_elevators() -> tuple[hs.Vessel[Any], hs.Solve]:
     """An aft foil set under each hull: a rudder and an elevator (NACA 4412, tapered and
     twisted) on the frame `rake_<side>` (axis y), a child of the frame `yaw_<side>` (axis z on
     starboard, -z on port, pivots at (-0.8, +-0.6, 0)). The elevator has one flap (hinge at
@@ -154,7 +154,7 @@ def twin_elevators() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
     return vessel, _plan(vessel)
 
 
-def saved_minipoc() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
-    """The saved MiniPOC project (`vessels/minipoc/project`) and its mesh plan."""
+def saved_minipoc() -> tuple[hs.Vessel[Any], hs.Solve]:
+    """The saved MiniPOC project (`vessels/minipoc/project`) and its solve."""
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    return project.vessel, project.plan
+    return project.vessel, project.solve

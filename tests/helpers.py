@@ -148,7 +148,7 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
     Exactly `chordwise` by `spanwise` uniform rings (no tip cosine): `max_ring_aspect` is the
     span of one strip over the ring chord, plus 1e-9 for round-off, and `least_strips` is 1. `hs.mesh_unchecked`: the
     ring aspect gate cannot pass for the 2-D stand-in. `dt_s = chord / (chordwise * speed)`
-    (walree1999 §5.2). `MeshPlan` refuses a speed range with equal ends: the range is
+    (walree1999 §5.2). `hs.Solve` refuses a speed range with equal ends: the range is
     `speed * (1 -+ 1e-6)`.
     """
     half_m = 0.5 * aspect_ratio * chord_m
@@ -157,11 +157,11 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
                                       hs.Section((le_x_m, half_m, 0.0), chord_m, AF)))
     vessel = hs.Vessel("plate", PlateParts(BODY_PART, foil))
     aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
-    part_plan = hs.PartPlan(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
-    plan = hs.MeshPlan(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
-                       speed_range_ms=(speed_ms * (1.0 - 1e-6), speed_ms * (1.0 + 1e-6)),
-                       plans=(("plate", part_plan),))
-    mesh = hs.mesh_unchecked(vessel, plan)
+    part_mesh = hs.PartMesh(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
+    solve = hs.Solve(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
+                     speed_range_ms=(speed_ms * (1.0 - 1e-6), speed_ms * (1.0 + 1e-6)),
+                     parts={"plate": part_mesh})
+    mesh = hs.mesh_unchecked(vessel, solve)
     assert mesh.of(foil).collocation.shape[:2] == (spanwise, chordwise)
     lay = layout(vessel, mesh)
     return lay.geometry(), lay
@@ -199,7 +199,7 @@ def wrench_of_plate(offset_x_m):
 
 
 def wing_layout(aspect_ratio, chord_m, chordwise, spanwise):
-    """The layout of the flat foil of `plate` (6 m/s plan)."""
+    """The layout of the flat foil of `plate` (6 m/s solve)."""
     return plate(aspect_ratio, chord_m, chordwise, spanwise)[1]
 
 
@@ -233,11 +233,10 @@ def steady_wrench(lay, speed, alpha, wake_length_m=1e4):
 
 
 def reference():
-    """`hs.reference_boat()` and its mesh (`hs.mesh`, plan dt 5 ms, 6 m/s, range 4 to 10)."""
+    """`hs.reference_boat()` and its mesh (`hs.mesh`, solve dt 5 ms, 6 m/s, range 4 to 10)."""
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    return vessel, hs.mesh(vessel, plan)
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return vessel, hs.mesh(vessel, solve)
 
 
 class TeeParts(NamedTuple):
@@ -254,9 +253,9 @@ def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_sec
     `foil_airfoil`, sections at y = -0.4, 0 and 0.4 m (with `middle_section` False, the two end
     sections only). Strut "strut": NACA 0012, chord `strut_chord_m`, leading edges at x =
     `strut_x_m`, at y = `strut_y_m`, from z = 0 to z = `strut_end_z_m` (None: 0.45 m -
-    `gap_m`). Plan of `MeshPlan.for_vessel` (dt 5 ms, 6 m/s, range 4 to 10 m/s) with
+    `gap_m`). The solve dt 5 ms, 6 m/s, range 4 to 10 m/s, the counts of the rule with
     `chordwise` on the two parts and `least_strips` `foil_strips` and `strut_strips` (None:
-    the plan default); `hs.mesh_unchecked`. The record script makes the same T
+    the rule); `hs.mesh_unchecked`. The record script makes the same T
     (`scripts/validate_stage2a.py::tee`)."""
     y = (-0.4, 0.0, 0.4) if middle_section else (-0.4, 0.4)
     foil_af = hs.Airfoil.naca4(foil_airfoil)
@@ -267,13 +266,12 @@ def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_sec
         hs.Section((strut_x_m, strut_y_m, 0.0), strut_chord_m, AF),
         hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, AF)))
     vessel = hs.Vessel("tee", TeeParts(BODY_PART, foil, strut))
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     for part, strips in ((foil, foil_strips), (strut, strut_strips)):
-        plan = plan.with_(part, chordwise=chordwise)
+        solve = solve.with_part(part.name, chordwise=chordwise)
         if strips is not None:
-            plan = plan.with_(part, least_strips=strips)
-    return vessel, hs.mesh_unchecked(vessel, plan)
+            solve = solve.with_part(part.name, least_strips=strips)
+    return vessel, hs.mesh_unchecked(vessel, solve)
 
 
 def small_reference_boat():
@@ -282,11 +280,10 @@ def small_reference_boat():
     92 rings (design 19.17, rules A and B), and its layout. The elevator is in the wake of the
     front foil."""
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    plan = plan.with_(vessel.parts.front_foil, least_strips=4)
-    plan = plan.with_(vessel.parts.elevator, least_strips=4)
-    return vessel, layout(vessel, hs.mesh(vessel, plan))
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    solve = solve.with_part("front_foil", least_strips=4)
+    solve = solve.with_part("elevator", least_strips=4)
+    return vessel, layout(vessel, hs.mesh(vessel, solve))
 
 
 # Design 19.19, measure 1: a wing between two tip plates.
@@ -312,13 +309,13 @@ def _wing_foil():
 
 
 def _unchecked(vessel, strips):
-    """`hs.mesh_unchecked` of `vessel` with the plan of `MeshPlan.for_vessel` (dt 5 ms, 6 m/s,
-    range 4 to 10 m/s), `chordwise` 4 and `least_strips` of `strips` (by part) on each part."""
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    """`hs.mesh_unchecked` of `vessel` with the solve dt 5 ms, 6 m/s, range 4 to 10 m/s, the
+    counts of the rule with `chordwise` 4 and `least_strips` of `strips` (by part) on each
+    part."""
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     for part, count in strips.items():
-        plan = plan.with_(part, chordwise=4, least_strips=count)
-    return hs.mesh_unchecked(vessel, plan)
+        solve = solve.with_part(part.name, chordwise=4, least_strips=count)
+    return hs.mesh_unchecked(vessel, solve)
 
 
 def lone_wing(wing_strips):

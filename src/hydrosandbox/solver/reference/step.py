@@ -97,7 +97,6 @@ has no fixed capacity.
 from __future__ import annotations
 
 import dataclasses
-import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
@@ -106,9 +105,10 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._checks import check_positive, check_real, is_real, refused
+from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
+from hydrosandbox.mesh.solve import TE_FRACTION_RANGE, check_free_wake, check_wake_core
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
 from hydrosandbox.solver.reference.drag import section_drag
@@ -127,48 +127,8 @@ from hydrosandbox.solver.reference.kernels import (
 from hydrosandbox.solver.reference.loads import Loads, loads, segment_middles
 from hydrosandbox.solver.reference.wake import StepWake, check_point_part
 
-TE_FRACTION_RANGE = (0.2, 0.3)
-"""`katz1991` §13.12: the aft edge of each trailing-edge ring is at 0.2 to 0.3 of the path that
-the trailing edge covered in the last step. `FlowSettings` and `hs.Lattice` refuse a value
-outside."""
-
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
 """The health text of a step with `nu[0] <= 0`."""
-
-
-def check_wake_core(owner: str, value: object, site: str) -> float:
-    """`value` as the core factor `delta_v` of design 19.15: a finite real number, 0 or more. A
-    value below 0 is refused (`InvalidDefinition`, with the field, the value and the site)."""
-    factor = check_real(owner, "wake_core", value, site)
-    if factor < 0.0:
-        raise refused(
-            owner,
-            f"wake_core={factor:g} is below 0; give 0 (no core) or more (walree1999 §5.2: "
-            "delta_v = 1.0)",
-            site,
-            field="wake_core",
-            value=factor,
-        )
-    return factor
-
-
-def check_free_wake(owner: str, value: object, site: str) -> float | None:
-    """`value` as the free-wake length of design 19.31, rule 3: None, or a real number of 0 or
-    more that is finite or `math.inf`. Each other value is refused (`InvalidDefinition`, with the
-    field, the value and the site)."""
-    if value is None:
-        return None
-    number = float(value) if is_real(value) else math.nan  # type: ignore[arg-type]
-    if math.isnan(number) or number < 0.0:
-        raise refused(
-            owner,
-            f"free_wake_m={value!r} is not None, 0 or a length in m, or math.inf "
-            "(design 19.31, rule 3)",
-            site,
-            field="free_wake_m",
-            value=value,
-        )
-    return number
 
 
 @dataclass(frozen=True)

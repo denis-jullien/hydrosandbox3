@@ -28,19 +28,26 @@ class Craft(NamedTuple):
     rake: hs.Control
 
 
+def boat_solve(transition: Literal["tripped", "free"] | None = None, **fields: Any) -> hs.Solve:
+    """The solve of the boat: dt 5 ms, `SPEED_MS`, range 4 to 10 m/s, the counts of the rule,
+    the other `fields` of `hs.Solve`; with `transition`, the tables of the boat
+    (`tests/data/tables/boat`) in that setting, else no tables."""
+    if transition is not None:
+        fields = {**fields, "tables": hs.read_section_tables(TABLES / "boat"),
+                  "transition": transition}
+    return hs.Solve(dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0), **fields)
+
+
 def boat_craft(
     vessel: Any = None,
     engine: Literal["warp", "reference"] = "warp",
-    config: hs.Config | None = None,
+    settings: hs.Solve | None = None,
 ) -> Craft:
-    """The reference boat (or `vessel`) with `config` (None: `hs.Config(dt_s=0.005)`)."""
+    """The reference boat (or `vessel`) with `settings` (None: `boat_solve()`) on `engine`."""
     if vessel is None:
         vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0)
-    )
-    config = hs.Config(dt_s=0.005) if config is None else config
-    sim = hs.build(vessel, hs.mesh(vessel, plan), config, engine=engine)
+    solve = boat_solve() if settings is None else settings
+    sim = hs.build(vessel, hs.mesh(vessel, solve), dataclasses.replace(solve, engine=engine))
     p = vessel.parts
     pins = {
         hs.flight.speed: SPEED_MS,
@@ -54,11 +61,6 @@ def boat_craft(
 TABLES = ROOT / "tests" / "data" / "tables"
 KT = (0.503559, -0.42431, 0.125257, -0.039024)  # the cubics of `tests/sim/test_propulsion.py`
 KQ = (0.099406, -0.08904, 0.051152, -0.020949)
-
-
-def viscous_record(transition: str = "tripped") -> hs.Viscous:
-    """The viscous record with the tables of the boat (`tests/data/tables/boat`)."""
-    return hs.Viscous(hs.read_section_tables(TABLES / "boat"), transition=transition)  # type: ignore[arg-type]
 
 
 def propelled_boat() -> Any:
@@ -100,17 +102,16 @@ def twin_boat() -> Any:
 
 def propelled_boat_craft(
     viscous: bool = True,
-    transition: str = "tripped",
+    transition: Literal["tripped", "free"] = "tripped",
     engine: Literal["warp", "reference"] = "warp",
     vessel: Any = None,
 ) -> Craft:
     """The propelled boat (or `vessel`) with the pins of `boat_craft` (none on the shaft) and,
     with `viscous`, the tables of `tests/data/tables/boat` in the setting `transition`."""
-    record = viscous_record(transition=transition) if viscous else None
     return boat_craft(
         propelled_boat() if vessel is None else vessel,
         engine,
-        hs.Config(dt_s=0.005, viscous=record),
+        boat_solve(transition if viscous else None),
     )
 
 
@@ -132,17 +133,17 @@ def minipoc_craft(
     """The saved MiniPOC. Its two propellers have their open-water record, so the trim has three
     rows; the unknowns are the pitch, `rake_port` and `shaft_port` (`shaft_stbd` is tied to it).
 
-    With `transition` None (the default) the config has no viscous record: the thrust balances
-    the induced drag only. With `"tripped"` or `"free"` it has the viscous record of the tables
-    of the craft (`vessels.minipoc.define.tables`) in that setting. With `open_water` False the
+    With `transition` None (the default) the solve has no section tables: the thrust balances
+    the induced drag only. With `"tripped"` or `"free"` it has the tables of the craft
+    (`vessels.minipoc.define.tables`) in that setting. With `open_water` False the
     propellers have no record (`without_open_water`): the trim has two rows and no shaft tie."""
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    vessel, plan = project.vessel, project.plan
+    vessel, plan = project.vessel, project.solve
     if not open_water:
         vessel = without_open_water(vessel)
     mesh = hs.mesh(vessel, plan, import_report=project.import_report)
-    viscous = None if transition is None else hs.Viscous(minipoc_tables(), transition=transition)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, viscous=viscous), engine=engine)
+    viscous = {} if transition is None else {"tables": minipoc_tables(), "transition": transition}
+    sim = hs.build(vessel, mesh, dataclasses.replace(plan, engine=engine, **viscous))
     p = vessel.parts
     pins = {
         hs.flight.speed: plan.reference_speed_ms,

@@ -1,6 +1,6 @@
 """The MiniPOC as a vessel: a 71 kg foiling catamaran, from its two Gomboc `.foil` files.
 
-`python -m vessels.minipoc.define` writes the project (`vessel.json`, `mesh_plan.json`,
+`python -m vessels.minipoc.define` writes the project (`vessel.json`, `solve.json`,
 `import_report.json`) to `vessels/minipoc/project/`.
 
 Sources. The five files of `assets/` (see `assets/SOURCES.md`) and the old simulator that flies
@@ -139,7 +139,7 @@ POD_RADII_M = (0.0078, 0.0208, 0.0268, 0.0275, 0.0275, 0.0275, 0.0273, 0.0229, 0
 RADAR_PORT_M = (0.9401, -0.145, -0.0669)
 RADAR_BORESIGHT = (0.0, 0.0, 1.0)
 
-# Mesh plan: dt 5 ms and the design speed (physical.py:43). The speed range is the range of use:
+# Solve: dt 5 ms and the design speed (physical.py:43). The speed range is the range of use:
 # the speeds of the level trims at which the old plant measures its strut side-force slopes,
 # 4.5 to 8.0 m/s (`SIDE_SLOPE_SPEEDS = (4.5, 5.25, 6.0, 7.0, 8.0)`, surfaces.py:64-67 of
 # fcs_vessels/minipoc), the same ends as its wash sweep (`WASH_SPEEDS = (4.5, 6.0, 8.0)`,
@@ -621,11 +621,11 @@ def minipoc() -> hs.Vessel[MiniPocParts]:
     return hs.Vessel("minipoc", parts, frames=frames)
 
 
-def mesh_plan(vessel: hs.Vessel[MiniPocParts]) -> hs.MeshPlan:
-    """The mesh plan: dt 5 ms, reference speed 6 m/s (the design speed), `SPEED_RANGE_MS`."""
-    return hs.MeshPlan.for_vessel(
-        vessel, dt_s=DT_S, reference_speed_ms=DESIGN_SPEED_MS, speed_range_ms=SPEED_RANGE_MS
-    )
+def solve() -> hs.Solve:
+    """The solve settings: dt 5 ms, reference speed 6 m/s (the design speed), `SPEED_RANGE_MS`;
+    the counts of each lifting part from the rule of `hs.Solve.part`; the defaults of the flow;
+    no section tables (`tables()` gives them)."""
+    return hs.Solve(dt_s=DT_S, reference_speed_ms=DESIGN_SPEED_MS, speed_range_ms=SPEED_RANGE_MS)
 
 
 # The import report
@@ -769,12 +769,11 @@ def import_report(vessel: hs.Vessel[MiniPocParts]) -> hs.ImportReport:
 
 
 def project() -> hs.Project:
-    """The MiniPOC project: the vessel, its mesh plan and its import report, each declaration
-    site set to `SITE`."""
+    """The MiniPOC project: the vessel, its solve settings and its import report, each
+    declaration site set to `SITE`."""
     vessel = minipoc()
-    plan = mesh_plan(vessel)
     report = import_report(vessel)
-    return hs.Project(sited(vessel, SITE), sited(plan, SITE), sited(report, SITE))
+    return hs.Project(sited(vessel, SITE), sited(solve(), SITE), sited(report, SITE))
 
 
 TABLES = PROJECT / "tables"
@@ -784,15 +783,15 @@ def tables() -> tuple[hs.SectionTable, ...]:
     """The section tables of the craft (design 19.36), one for each section shape of its lifting
     parts, from `project/tables/`. `scripts/make_section_tables.py` made them (`pixi run -e
     tables python scripts/make_section_tables.py --craft table_craft:minipoc --out
-    vessels/minipoc/project/tables`), over the speed range of the plan. Use them with
-    `hs.Viscous(tables())`."""
+    vessels/minipoc/project/tables`), over the speed range of the solve. Use them with
+    `hs.Solve(..., tables=tables())`."""
     return hs.read_section_tables(TABLES)
 
 
 def main() -> int:
     """Write the project to `vessels/minipoc/project/` and print the files."""
     project().save(PROJECT)
-    for name in ("vessel.json", "mesh_plan.json", "import_report.json"):
+    for name in ("vessel.json", "solve.json", "import_report.json"):
         print(PROJECT / name)
     return 0
 

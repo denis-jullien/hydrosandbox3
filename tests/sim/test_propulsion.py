@@ -270,10 +270,8 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     aft_rake = next(frame for frame in boat.frames.frames() if frame.name == "aft_rake")
     parts = boat.parts._replace(prop=dataclasses.replace(boat.parts.prop, frame=aft_rake))
     vessel = hs.Vessel("prop_on_rake", parts, frames=boat.frames)
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-    )
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     notes = [line for line in sim._build_health if line.startswith("propeller ")]
     print("\n" + "\n".join(notes))
     assert len(notes) == 1

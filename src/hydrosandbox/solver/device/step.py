@@ -393,7 +393,7 @@ class DeviceEngine:
 
     Build: the device layout, the patch form, the solver with the group inverse of the reference
     speed `reference_speed_ms` (`solve.group_inverse`), the wake buffers of `wake_capacity` with
-    the low speed `speed_low_ms` of the mesh plan, every work array (with `settings.free_wake_m`
+    the low speed `speed_low_ms` of the solve, every work array (with `settings.free_wake_m`
     not None, the arrays of `free.free_wake` in `_free`; else `_free` is None; with
     `settings.tables` not None, the arrays of `drag.step_drag` in `_drag`; else `_drag` is None),
     and the graph of one step; for a captive case, the arrays of `captive.captive_arrays` (the

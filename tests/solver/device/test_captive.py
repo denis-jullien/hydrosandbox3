@@ -142,9 +142,9 @@ def straight_wake_m(lay: Layout) -> float:
 def reference_of(name: str) -> CaptiveSolve:
     """`captive_solve` of `CAPTIVE[name]` with the settings of `cases.craft` (one time)."""
     case = ALL[name]
-    _, _, lay, settings = craft(case.craft)
-    config = hs.Config(dt_s=settings.dt_s, density_kgm3=settings.density_kgm3,
-                       model=hs.Lattice(wake_core=settings.wake_core))
+    _, mesh, lay, settings = craft(case.craft)
+    config = dataclasses.replace(mesh.solve, density_kgm3=settings.density_kgm3,
+                                 wake_core=settings.wake_core)
     return captive_solve(lay, config, nu_of(case), angles_of(case), largest_span_m(lay))
 
 
@@ -388,7 +388,7 @@ def test_a_patch_sign_flag_gives_the_patch_sign_line(gpu, monkeypatch):
     name = "boat sway flap"
     case = CAPTIVE[name]
     _, mesh, lay, settings = craft("boat")
-    plan = mesh.plan
+    plan = mesh.solve
     engine = DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, gpu,
                           straight_wake_m=straight_wake_m(lay), graph=False)
     out = engine.captive(nu_of(case), angles_of(case))
@@ -445,7 +445,7 @@ def test_the_captive_graph_gives_the_bits_of_the_launches_with_no_graph(gpu):
     name = "boat leeway 10 deg joints 15 deg"
     case = CAPTIVE[name]
     _, mesh, lay, settings = craft("boat")
-    plan = mesh.plan
+    plan = mesh.solve
     no_graph = DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, gpu,
                             straight_wake_m=straight_wake_m(lay), graph=False)
     same_captive(no_graph.captive(nu_of(case), angles_of(case)), device_of(name))
@@ -506,8 +506,8 @@ def test_a_residual_that_is_not_a_number_gives_the_residual_line(gpu):
                                 [6.0, math.inf, 0.0, 0.0, 0.0, 0.0]])
 def test_a_wake_direction_that_is_not_a_finite_nonzero_vector_is_refused(gpu, nu):
     # As `kernels.straight_wake` in `captive_solve`: the same error and the same text.
-    _, _, lay, settings = craft("boat")
-    config = hs.Config(dt_s=settings.dt_s, model=hs.Lattice(wake_core=settings.wake_core))
+    _, mesh, lay, settings = craft("boat")
+    config = dataclasses.replace(mesh.solve, wake_core=settings.wake_core)
     with pytest.raises(InvalidGeometry) as expected:
         captive_solve(lay, config, np.array(nu), {}, largest_span_m(lay))
     with pytest.raises(InvalidGeometry) as found:

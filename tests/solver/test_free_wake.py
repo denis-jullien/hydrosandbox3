@@ -594,9 +594,8 @@ def test_the_settled_load_is_smooth_in_the_rake():
     switch of the free limit gave 0.0175 N and 0.0133 N m (a jump of one row of nodes)."""
     speed, theta = 6.0, np.radians(1.1672874354548317)
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=speed,
-                                  speed_range_ms=(4.0, 10.0))
-    model = hs.Config(dt_s=0.005).model
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=speed, speed_range_ms=(4.0, 10.0))
+    model = plan
     lay = layout(vessel, hs.mesh(vessel, plan))
     settings = FlowSettings(dt_s=0.005, te_fraction=model.te_fraction,
                             wake_length_m=default_wake_length_m(lay), density_kgm3=1025.0,

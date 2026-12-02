@@ -1,7 +1,7 @@
-"""Description of a vessel, of its mesh plan and of its import report, as a document and as
-text. No mesh is made.
+"""Description of a vessel, of the mesh settings of its solve and of its import report, as a
+document and as text. No mesh is made.
 
-`describe(vessel, plan)` reads the vessel, and with a plan it makes the vortex lattice of each
+`describe(vessel, solve)` reads the vessel, and with a solve it makes the vortex lattice of each
 lifting part to count the spanwise rings. It makes no loft and runs no gate. The step ratio is
 the value of the `step_ratio` gate: `U dt / mean trailing ring chord`, with the functions of
 `hydrosandbox.mesh.gates`. With an import report, it shows the report: its kind, its source
@@ -27,18 +27,18 @@ from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.mesh import lattices
-from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.mesh.position import position_limit_m
+from hydrosandbox.mesh.solve import Solve
 
 
 @dataclass(frozen=True)
 class Description:
-    """The description of a vessel and, if given, of its mesh plan.
+    """The description of a vessel and, if given, of the mesh settings of its solve.
 
     `document()` gives a copy of the document. Its keys: `vessel` (`name`, `id`,
     `declared_at`), `parts`, `frames`, `controls`, `signals`, `plan` (one row per lifting part,
-    or None), `mesh_plan` (the plan settings, or None) and `import_report` (`kind`, `sources`,
-    `notes`, `parts` and `not_named`, or None).
+    or None), `solve` (the mesh settings of the solve and its `mesh_id`, or None) and
+    `import_report` (`kind`, `sources`, `notes`, `parts` and `not_named`, or None).
     """
 
     content: dict[str, Any]
@@ -80,18 +80,18 @@ class Description:
             f"signals ({len(doc['signals'])}):",
             *_table(("signal", "unit"), [(s["name"], s["unit"]) for s in doc["signals"]]),
             "",
-            *_plan_text(doc["mesh_plan"], doc["plan"]),
+            *_plan_text(doc["solve"], doc["plan"]),
             *_report_text(doc["import_report"]),
         ]
         return "\n".join(lines)
 
 
 def describe(
-    vessel: Vessel[Any], plan: MeshPlan | None = None, import_report: ImportReport | None = None
+    vessel: Vessel[Any], solve: Solve | None = None, import_report: ImportReport | None = None
 ) -> Description:
-    """The description of `vessel` and, if given, of `plan` and of `import_report`.
+    """The description of `vessel` and, if given, of `solve` and of `import_report`.
 
-    With a plan, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `upper` (the
+    With a solve, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `upper` (the
     body axis nearest to the mean normal of the lattice, the upper side: `-z` is up, so a foil
     listed from starboard to port shows `+z`), `mean_chord_m`,
     `mean_trailing_ring_chord_m`, `step_ratio` (the ratio at the low and the high end of
@@ -153,8 +153,8 @@ def describe(
         "frames": frames,
         "controls": controls,
         "signals": [{"name": str(s), "unit": s.unit} for s in vessel.signals()],
-        "plan": None if plan is None else _plan_rows(vessel, plan),
-        "mesh_plan": None if plan is None else _plan_settings(plan),
+        "plan": None if solve is None else _plan_rows(vessel, solve),
+        "solve": None if solve is None else _plan_settings(solve),
         "import_report": None if import_report is None else _report(vessel, import_report),
     }
     return Description(content)
@@ -165,7 +165,7 @@ def _frame_of(part: object) -> str | None:
     return None if frame is None else str(frame)
 
 
-def _plan_rows(vessel: Vessel[Any], plan: MeshPlan) -> list[dict[str, Any]]:
+def _plan_rows(vessel: Vessel[Any], plan: Solve) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     made = lattices(vessel, plan)  # the lattices of the mesh, with their junction stations
     for part in vessel.lifting_parts():
@@ -215,9 +215,9 @@ def _axis_text(vector: NDArray[np.float64]) -> str:
     return f"{'+' if vector[k] >= 0.0 else '-'}{'xyz'[k]}"
 
 
-def _plan_settings(plan: MeshPlan) -> dict[str, Any]:
+def _plan_settings(plan: Solve) -> dict[str, Any]:
     return {
-        "id": plan.id,
+        "mesh_id": plan.mesh_id,
         "dt_s": plan.dt_s,
         "reference_speed_ms": plan.reference_speed_ms,
         "speed_range_ms": list(plan.speed_range_ms),
@@ -252,10 +252,10 @@ def _tree(frames: list[dict[str, Any]]) -> list[str]:
 
 def _plan_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | None) -> list[str]:
     if settings is None or rows is None:
-        return ["mesh plan: none"]
+        return ["solve: none"]
     low, high = settings["speed_range_ms"]
     head = (
-        f"mesh plan {settings['id']}: dt_s {settings['dt_s']:g}, reference speed "
+        f"solve, mesh id {settings['mesh_id']}: dt_s {settings['dt_s']:g}, reference speed "
         f"{settings['reference_speed_ms']:g} m/s, speed range {low:g} to {high:g} m/s, "
         f"step ratio limits {settings['step_ratio_limits'][0]:g} to "
         f"{settings['step_ratio_limits'][1]:g}"

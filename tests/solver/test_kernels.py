@@ -156,8 +156,7 @@ def test_flap_angle_changes_the_right_side_only():
     # design 9.1, walree1999 §5.3: a flap turns the kinematic normals, not the matrix. A
     # positive angle moves the trailing edge toward the lower side: more lift circulation.
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     lay = layout(vessel, hs.mesh(vessel, plan))
     flap = vessel.parts.flap_port.angle
     base, turned = lay.geometry(), lay.geometry({flap: 0.1})

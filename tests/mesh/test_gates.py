@@ -17,7 +17,7 @@ PLAN: dict[str, Any] = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_m
 
 def test_reference_boat_passes_all_gates():
     v = hs.reference_boat()
-    m = hs.mesh(v, hs.MeshPlan.for_vessel(v, **PLAN))
+    m = hs.mesh(v, hs.Solve(**PLAN))
     assert m.report.passed and set(m.lattices) == {"front_foil", "front_strut", "elevator", "rudder"}
     assert m.of(v.parts.front_foil).x_over_c.size == 5
     assert "step_ratio" in m.report.table()
@@ -30,7 +30,7 @@ def test_a_part_with_almost_no_thickness_fails_its_gate():
     sec = (hs.Section((0.0, -0.4, 0.45), 0.10, film), hs.Section((0.0, 0.4, 0.45), 0.10, film))
     v = hs.Vessel("thin", Small(BODY_PART, hs.Foil("foil", sections=sec), SERVO))
     with pytest.raises(GateFailed, match="loft_min_thickness.*foil") as caught:
-        hs.mesh(v, hs.MeshPlan.for_vessel(v, **PLAN))
+        hs.mesh(v, hs.Solve(**PLAN))
     assert caught.value.data["passed"] is False
 
 def test_a_sliver_strip_fails_its_gate():
@@ -42,7 +42,7 @@ def test_a_sliver_strip_fails_its_gate():
     flaps = (hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.0, eta_to=0.5),
              hs.Flap(servo.angle, hinge_x_over_c=0.75, eta_from=0.501, eta_to=1.0))
     v = hs.Vessel("sliver", Small(BODY_PART, hs.Foil("foil", sections=sec, flaps=flaps), servo))
-    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    report = hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
     assert bad and bad[0].part == "foil"
     assert bad[0].message.startswith("the hard points (an end, a flap end, a kink or a junction) at eta 0.5 and "
@@ -62,7 +62,7 @@ def test_a_foot_with_no_section_under_it_fails_the_junction_gate():
     rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, af),
                                           hs.Section((-0.85, 0.0, 0.45), 0.08, af)))
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    plan = hs.MeshPlan.for_vessel(v, **PLAN).with_(elevator, least_strips=1)
+    plan = hs.Solve(**PLAN).with_part(elevator.name, least_strips=1)
     lat = hs.mesh_unchecked(v, plan).of(elevator)
     assert (lat.nodes.shape[0] - 1) % 2 == 1          # an odd ring count: a control point at y = 0, under the rudder
     failed = {(g.name, g.part) for g in hs.mesh_unchecked(v, plan).report.failed()}
@@ -70,7 +70,7 @@ def test_a_foot_with_no_section_under_it_fails_the_junction_gate():
 
 def test_a_time_step_too_long_for_the_chord_fails_the_step_ratio_gate():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     report = hs.mesh_unchecked(v, plan).report
     failed = {(g.name, g.part) for g in report.failed()}
     assert ("step_ratio", "elevator") in failed and not report.passed
@@ -81,13 +81,13 @@ def test_a_time_step_too_long_for_the_chord_fails_the_step_ratio_gate():
 # Tests added after the brief: the behaviours that the brief mandates and its tests do not cover.
 
 V = hs.reference_boat()
-M = hs.mesh(V, hs.MeshPlan.for_vessel(V, **PLAN))
+M = hs.mesh(V, hs.Solve(**PLAN))
 AF = hs.Airfoil.naca4("0012")
 
 
 def lone_foil(foil, plan=PLAN):
     v = hs.Vessel("one", Small(BODY_PART, foil, SERVO))
-    return v, hs.MeshPlan.for_vessel(v, **plan)
+    return v, hs.Solve(**plan)
 
 
 def test_each_of_the_8_gates_passes_on_each_lifting_part_of_the_reference_boat():
@@ -101,7 +101,7 @@ def test_each_of_the_8_gates_passes_on_each_lifting_part_of_the_reference_boat()
 def test_chordwise_min_fails_on_a_part_with_one_chordwise_ring():
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
     v, plan = lone_foil(foil)
-    report = hs.mesh_unchecked(v, plan.with_(foil, chordwise=1)).report
+    report = hs.mesh_unchecked(v, plan.with_part(foil.name, chordwise=1)).report
     failed = {(g.name, g.part, g.value) for g in report.failed()}
     assert ("chordwise_min", "foil", 1.0) in failed          # step_ratio fails too: U dt / 0.1 m = 0.2 at 4 m/s
     assert not [g for g in report.results if g.name == "junction_clearance"]   # no other part: no junction result
@@ -110,8 +110,8 @@ def test_chordwise_min_fails_on_a_part_with_one_chordwise_ring():
 def test_ring_aspect_fails_when_the_lattice_is_wider_than_the_plan_allows():
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
     v, plan = lone_foil(foil)
-    wide = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=8.0, least_strips=1)).of(foil)
-    result = gates.ring_aspect(foil, wide, plan.of(foil))           # the plan of the gate allows 4
+    wide = hs.mesh_unchecked(v, plan.with_part(foil.name, max_ring_aspect=8.0, least_strips=1)).of(foil)
+    result = gates.ring_aspect(foil, wide, plan.part(v, foil.name))  # the plan of the gate allows 4
     assert (result.name, result.part, result.passed) == ("ring_aspect", "foil", False)
     assert 4.04 < result.value <= 8.0 * 1.01
 
@@ -139,7 +139,7 @@ def test_loft_volume_positive_fails_on_a_loft_with_reversed_faces():
 
 def test_step_ratio_reports_the_end_that_is_outside():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(1.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(1.0, 10.0))
     result = gates.step_ratio(hs.mesh_unchecked(v, plan).of(v.parts.elevator), plan)
     assert not result.passed and np.isclose(result.value, 0.005 / (0.08 / 3), rtol=1e-6)
     assert "outside 0.5 to 2 at 1 m/s" in result.message
@@ -149,7 +149,7 @@ def test_step_ratio_reports_the_end_that_is_outside():
 
 def test_gate_failed_names_each_failed_gate_and_part_and_carries_the_report():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     with pytest.raises(GateFailed) as caught:
         hs.mesh(v, plan)
     report = hs.mesh_unchecked(v, plan).report
@@ -174,7 +174,7 @@ def test_report_table_and_document():
 
 
 def test_mesh_and_mesh_unchecked_build_the_same_mesh():
-    plan = hs.MeshPlan.for_vessel(V, **PLAN)
+    plan = hs.Solve(**PLAN)
     a, b = hs.mesh(V, plan), hs.mesh_unchecked(V, plan)
     for name in a.lattices:
         assert np.array_equal(a.lattices[name].nodes, b.lattices[name].nodes)
@@ -214,7 +214,7 @@ def test_a_pod_gets_a_loft_and_a_volume_gate():
     pod = hs.Pod("pod", nose_m=(0.1, 0.0, 0.45), stations=((0.0, 0.0), (0.05, 0.02), (0.30, 0.02), (0.35, 0.0)))
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
     v = hs.Vessel("pod", WithPod(BODY_PART, foil, pod))
-    m = hs.mesh(v, hs.MeshPlan.for_vessel(v, **PLAN))
+    m = hs.mesh(v, hs.Solve(**PLAN))
     assert set(m.lofts) == {"foil", "pod"} and set(m.lattices) == {"foil"}
     assert np.isclose(m.loft_of(pod).volume_m3(), loft(pod).volume_m3())
     assert [g.name for g in m.report.results if g.part == "pod"] == ["loft_volume_positive"]
@@ -224,25 +224,25 @@ def test_a_pod_gets_a_loft_and_a_volume_gate():
 
 def test_ring_aspect_passes_on_a_lattice_made_by_its_own_rule():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     report = hs.mesh_unchecked(v, plan).report
     assert {g.name for g in report.failed()} == {"step_ratio"}         # the 0.75 / 0.25 hinge split does not fail
     foil = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF), hs.Section((0.0, 0.4, 0.45), 0.10, AF)),
                    flaps=(hs.Flap(SERVO.angle, hinge_x_over_c=0.75),))
     v, plan = lone_foil(foil)
-    plan = plan.with_(foil, chordwise=3)
+    plan = plan.with_part(foil.name, chordwise=3)
     m = hs.mesh_unchecked(v, plan)
     assert m.of(foil).x_over_c.size == 4 and np.isclose(m.of(foil).x_over_c, 0.75).any()
     assert [g.passed for g in m.report.results if g.name == "ring_aspect"] == [True]
     tapered = hs.Foil("foil", sections=(hs.Section((0.0, -0.4, 0.45), 0.30, AF), hs.Section((0.0, 0.4, 0.45), 0.05, AF)))
     v, plan = lone_foil(tapered)
-    for p in (plan, plan.with_(tapered, tip_inset=0.0)):
+    for p in (plan, plan.with_part(tapered.name, tip_inset=0.0)):
         assert [g.passed for g in hs.mesh_unchecked(v, p).report.results if g.name == "ring_aspect"] == [True]
 
 
 def test_a_step_ratio_on_a_limit_within_round_off_is_inside():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.02, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     lat = hs.mesh_unchecked(v, plan).of(v.parts.elevator)
     assert 4.0 * 0.02 / gates.mean_trailing_ring_chord_m(lat) > 2.0           # 2 with round-off above
     result = gates.step_ratio(lat, plan)
@@ -259,7 +259,7 @@ def three_sections(chord=0.10):
 @pytest.mark.parametrize("dt_s", [0.002, 0.0025, 0.005])
 def test_the_reference_boat_passes_all_gates_at_finer_time_steps(dt_s):
     v = hs.reference_boat()
-    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))).report
+    report = hs.mesh_unchecked(v, hs.Solve(dt_s=dt_s, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))).report
     assert report.passed, report.table()
 
 
@@ -267,7 +267,7 @@ def test_the_reference_boat_passes_all_gates_at_finer_time_steps(dt_s):
 def test_a_narrow_ring_of_uniform_spacing_names_the_aspect_limit(tip_inset):
     foil = three_sections()
     v, plan = lone_foil(foil)
-    report = hs.mesh_unchecked(v, plan.with_(foil, max_ring_aspect=0.05, tip_inset=tip_inset)).report
+    report = hs.mesh_unchecked(v, plan.with_part(foil.name, max_ring_aspect=0.05, tip_inset=tip_inset)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
     assert bad and "uniform spacing of its segment" in bad[0].message and "max_ring_aspect" in bad[0].message
     assert ("the strip width comes from the smaller of max_ring_aspect x the mean ring chord and the span "
@@ -285,10 +285,10 @@ def test_a_hard_point_near_a_free_tip_is_left_out_and_with_no_inset_names_the_tw
     foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in (-0.5, 0.5)),
                    flaps=(flap,))
     v, plan = lone_foil(foil)
-    assert plan.of(foil).tip_inset == 0.25
+    assert plan.part(v, foil.name).tip_inset == 0.25
     report = hs.mesh_unchecked(v, plan).report
     assert report.passed, report.table()
-    no_inset = hs.mesh_unchecked(v, plan.with_(foil, tip_inset=0.0)).report.failed()
+    no_inset = hs.mesh_unchecked(v, plan.with_part(foil.name, tip_inset=0.0)).report.failed()
     bad = [g for g in no_inset if g.name == "ring_min_width"]
     assert bad and bad[0].message.startswith(
         "the hard points (an end, a flap end, a kink or a junction) at eta 0.998 and eta 1 are too close")
@@ -307,7 +307,7 @@ def test_the_junction_message_names_the_parts_the_distance_the_limit_and_the_two
         elevator: hs.Foil
         rudder: hs.Strut
     v = hs.Vessel("tee", Tee(BODY_PART, elevator, rudder))
-    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN).with_(elevator, least_strips=1)).report
+    report = hs.mesh_unchecked(v, hs.Solve(**PLAN).with_part(elevator.name, least_strips=1)).report
     bad = [g for g in report.failed() if (g.name, g.part) == ("junction_clearance", "elevator")]
     assert bad and "from a ring edge of rudder, limit 0.00133 m" in bad[0].message
     assert ("the collocation point of elevator is on or next to a ring edge of rudder: either elevator and "
@@ -336,7 +336,7 @@ def flat_foil(name="f", airfoil=AF, y=(-0.4, 0.0, 0.4), chord=0.12):
 def test_two_lattices_on_top_of_each_other_fail_the_junction_gate():
     f, g = flat_foil("f", CAMBERED), flat_foil("g", CAMBERED)
     v = hs.Vessel("copy", Two(BODY_PART, f, g))
-    report = hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+    report = hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
     bad = {g_.part: g_ for g_ in report.failed() if g_.name == "junction_clearance"}
     assert set(bad) == {"f", "g"} and bad["f"].value == 0.0
     assert "from a collocation point of g" in bad["f"].message
@@ -347,7 +347,7 @@ def test_a_strut_that_passes_through_a_foil_fails_and_a_foot_on_the_foil_passes(
     def report(foot_z):
         strut = hs.Strut("s", sections=(hs.Section((0.0, 0.0, 0.0), 0.12, AF), hs.Section((0.0, 0.0, foot_z), 0.12, AF)))
         v = hs.Vessel("through", Two(BODY_PART, flat_foil(), strut))
-        return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+        return hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
     through = [g for g in report(0.50).failed() if g.name == "junction_clearance"]
     assert [g.part for g in through] == ["s"] and through[0].value == 0.0
     assert "a ring edge of s passes through a panel of f at (" in through[0].message
@@ -383,7 +383,7 @@ def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
     foil = hs.Foil("f", sections=(hs.Section((0.0, -0.5, 0.45), 0.04, AF), hs.Section((0.0, 0.0, 0.45), 0.16, AF),
                                   hs.Section((0.0, 0.5, 0.45), 0.04, AF)))
     v = hs.Vessel("tapered", Small(BODY_PART, foil, SERVO))
-    plan = hs.MeshPlan.for_vessel(v, **PLAN)
+    plan = hs.Solve(**PLAN)
     rows = {g.name: g for g in hs.mesh_unchecked(v, plan).report.results}
     # 3 rings along the chord (mean chord 0.1 m); the root section is not a hard point, and
     # least_strips 16 gives 16 strips of 1 / 16.5 m and a free tip width of a quarter strip: 8 in
@@ -397,7 +397,7 @@ def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
     assert np.isclose(low, 4.0 * 0.005 / widest) and np.isclose(high, 10.0 * 0.005 / narrowest)
     assert np.isclose(low, 0.3929, atol=5e-5) and np.isclose(high, 2.946, atol=5e-4)
     assert f"local value of each strip from {low:.4g} to {high:.4g}" in rows["step_ratio"].message
-    uniform = plan.with_(foil, tip_inset=0.0)
+    uniform = plan.with_part(foil.name, tip_inset=0.0)
     aspect = next(g for g in hs.mesh_unchecked(v, uniform).report.results if g.name == "ring_aspect")
     # 16 strips of 1 / 16 m over the mean ring chord 0.1 / 3 m. The largest local value is the
     # aft ring of the tip strip: its spanwise sides are 0.0633 m and 0.0643 m long (the trailing
@@ -418,7 +418,7 @@ def strut_report(foil, foot_z, below=None):
     zs = (0.0, foot_z) if below is None else (0.0, foot_z, below)
     strut = hs.Strut("s", sections=tuple(hs.Section((0.0, 0.0, z), 0.12, AF) for z in zs))
     v = hs.Vessel("junction", Two(BODY_PART, foil, strut))
-    return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN))
+    return hs.mesh_unchecked(v, hs.Solve(**PLAN))
 
 
 def junction(report):
@@ -480,7 +480,7 @@ def winglet(bend_deg, airfoil=N0012):
 
 def meshed(foil, make=hs.mesh_unchecked):
     v = hs.Vessel("t", Small(BODY_PART, foil, SERVO))
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0))
     return make(v, plan)
 
 
@@ -573,7 +573,7 @@ def test_a_strut_on_a_section_of_the_foil_passes_and_off_a_section_fails_with_th
     def tee(y_strut):
         strut = hs.Strut("s", sections=tuple(hs.Section((0.0, y_strut, z), 0.12, AF) for z in (0.0, 0.45)))
         v = hs.Vessel("tee", Two(BODY_PART, foil, strut))
-        return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN))
+        return hs.mesh_unchecked(v, hs.Solve(**PLAN))
 
     on = tee(y_section)
     assert on.report.passed, on.report.table()
@@ -598,7 +598,7 @@ def test_a_cross_junction_with_a_section_of_the_strut_only_fails_and_asks_for_a_
         foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y, 0.45), 0.10, AF) for y in foil_ys))
         strut = hs.Strut("strut", sections=tuple(hs.Section((0.0, 0.0, z), 0.10, AF) for z in (0.0, 0.45, 0.6)))
         v = hs.Vessel("cross", Two(BODY_PART, foil, strut))
-        return hs.mesh_unchecked(v, hs.MeshPlan.for_vessel(v, **PLAN)).report
+        return hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
 
     assert cross((-0.4, 0.0, 0.4)).passed                       # each part has a section at the junction
     bad = [g for g in junction(cross((-0.4, 0.4))) if not g.passed]

@@ -13,7 +13,7 @@ from hydrosandbox.errors import InvalidDefinition
 @pytest.mark.skipif(shutil.which("pvpython") is None, reason="ParaView is not installed")
 def test_pictures_are_written(tmp_path):
     v = hs.reference_boat()
-    m = hs.mesh(v, hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    m = hs.mesh(v, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
     hs.export.paraview(m, tmp_path)
     files = hs.export.pictures(tmp_path, views=("iso", "top"))
     assert [f.name for f in files] == ["mesh_iso.png", "mesh_top.png"]
@@ -29,7 +29,7 @@ SLEEP = shutil.which("sleep")
 
 def _exported(folder):
     v = hs.reference_boat()
-    m = hs.mesh(v, hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    m = hs.mesh(v, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
     hs.export.paraview(m, folder)
     return folder
 

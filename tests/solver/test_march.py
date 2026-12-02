@@ -12,8 +12,8 @@ from helpers import straight as _straight
 from helpers import wing_layout as _wing_layout
 
 import hydrosandbox as hs
+from hydrosandbox.mesh.solve import WAKE_CORE
 from hydrosandbox.solver.layout import layout
-from hydrosandbox.solver.reference.kernels import WAKE_CORE
 from hydrosandbox.solver.reference.loads import loads
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings, collocation_onset

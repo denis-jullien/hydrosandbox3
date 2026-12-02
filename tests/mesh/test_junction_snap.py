@@ -62,7 +62,7 @@ def test_rows_to_the_hard_point_move_with_the_end_and_normals_stay():
     # from the moved nodes.
     vessel, mesh = tee(0.002)
     snapped = mesh.lattices["strut"]
-    built = lattice(vessel.parts.strut, mesh.plan.of(vessel.parts.strut),
+    built = lattice(vessel.parts.strut, mesh.part_meshes["strut"],
                     junction_ends=(False, True))
     share = np.asarray(built.eta)
     np.testing.assert_allclose(snapped.nodes[..., 2] - built.nodes[..., 2],
@@ -208,8 +208,7 @@ def test_parts_on_two_frames_are_snapped_and_get_a_note():
                                         hs.Section((0.0, 0.0, 0.448), 0.1, AF)), frame=hinge)
     vessel = hs.Vessel("hinged_tee", _HingedTeeParts(BODY_PART, foil, strut, rake),
                        frames=frames)
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh_unchecked(vessel, plan)
     assert np.abs(_foot(mesh)[:, 2] - 0.45).max() <= 1e-12
     assert mesh.junctions == ()
@@ -233,7 +232,7 @@ def test_reference_boat_records():
 
 def test_minipoc_front_struts_get_records():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+    mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
     assert mesh.report.passed
     found = {(j.part, j.end, j.other) for j in mesh.junctions}
     assert found == {("front_strut_port", 1, "front_foil"), ("front_strut_stbd", 1, "front_foil"),
@@ -257,7 +256,7 @@ def test_free_wing_has_no_record():
     assert mesh.junction_notes == ()
     assert mesh.snapped_ends == ()
     wing = vessel.parts.wing
-    built = lattice(wing, mesh.plan.of(wing))
+    built = lattice(wing, mesh.part_meshes[wing.name])
     for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "flap"):
         np.testing.assert_array_equal(getattr(mesh.of(wing), name), getattr(built, name))
 
@@ -320,8 +319,7 @@ def _strut_on_foil(points):
                                           for y_m in (-0.4, 0.0, 0.4)))
     strut = hs.Strut("strut", sections=tuple(hs.Section(point, 0.1, AF) for point in points))
     vessel = hs.Vessel("tee", TeeParts(BODY_PART, foil, strut))
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return hs.mesh_unchecked(vessel, plan)
 
 

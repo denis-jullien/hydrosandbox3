@@ -107,7 +107,7 @@ def test_the_engine_of_a_default_build_is_the_engine_of_the_device_tests(gpu):
     # case (its length and its steady inverse). The settings of the device tests have
     # `free_wake_m` None; the default build has 0, the free wake (design 19.31).
     vessel, mesh, _, settings = craft("boat")
-    warp = hs.build(vessel, mesh, hs.Config(dt_s=mesh.plan.dt_s))._engine
+    warp = hs.build(vessel, mesh, mesh.solve)._engine
     assert isinstance(warp, WarpEngine)
     free = dataclasses.replace(settings, free_wake_m=0.0)
     built, tested = warp._engine, engine_of("boat", free)
@@ -467,7 +467,7 @@ def graph_and_no_graph(gpu, craft_name: str, settings: FlowSettings) -> None:
     """One captured graph against the same launches one by one, with `settings`, over 24 steps
     of the manoeuvre of `cases.motion` with no forward motion at steps 12 to 14."""
     _, mesh, lay, _ = craft(craft_name)
-    plan = mesh.plan
+    plan = mesh.solve
     inputs = [motion(lay, n * settings.dt_s, n in range(12, 15)) for n in range(24)]
     nu = np.array([value[0] for value in inputs])
     angles = [value[1] for value in inputs]

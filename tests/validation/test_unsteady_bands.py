@@ -8,12 +8,12 @@ is added only on a decision of Denis (design 19.11, item 4); no band has a mark.
 The analytic bands use the 2-D stand-in: the rectangular wing of aspect ratio 2000 (span
 200 m), chord 0.1 m, 8 chordwise rings and one strip with no free tip width, through
 `hs.mesh_unchecked` (one strip of a very large aspect ratio cannot pass the ring aspect gate).
-Its sections are at the two tips and its part plan has `least_strips` 1, so the mesher keeps the
+Its sections are at the two tips and its part mesh has `least_strips` 1, so the mesher keeps the
 one strip (design 19.13, item 6).
 The quarter-chord line goes through the body origin, so the midchord is at body x = -c/4.
 Settings: 6 m/s, density 1025 kg/m^3 (`SPEED_MS`, `CHORD_M` and `DENSITY_KGM3` of
-`scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the mesh plan), `te_fraction = 0.2` (the
-default of `hs.Lattice`, set from the Wagner case), wake 75 chords = 7.5 m (`walree1999` §5.2:
+`scripts/validate_stage2a.py`), `dt_s = c / (8 U)` (the solve), `te_fraction = 0.2` (the
+default of `hs.Solve`, set from the Wagner case), wake 75 chords = 7.5 m (`walree1999` §5.2:
 "more than sufficient"). The lift for each metre of span is the force over the span.
 
 The reduced frequency is `k = w c / (2 U)`. A period has `pi N / k` steps (N = 8: 502.7, 251.3
@@ -31,8 +31,8 @@ The bands on the oscillating wing (design 19.11, item 2, rows 3 and 4; `walree19
 3-D wing of the record (`heave_run` and `pitch_run` of `scripts/validate_stage2a.py`): aspect
 ratio 6, flat section, 16 strips with the free tip width 0.25 (sections at the two tips, part
 plan `least_strips` 1: design 19.13, item 6), `hs.mesh`, `dt_s = c / (N U)`, the `te_fraction`
-of `hs.Lattice` (its default, 0.2 today; the settings of the reference file record it, so a new
-default makes the file stale) and the default wake of `hs.Lattice` (design 9.3), mean incidence
+of `hs.Solve` (its default, 0.2 today; the settings of the reference file record it, so a new
+default makes the file stale) and the default wake of `hs.Solve` (design 9.3), mean incidence
 4 degrees, k = 0.20, 3 periods. They compare the first-harmonic amplitudes of the lift (normal to
 the mean flight path in heave, to the velocity of the body origin in pitch) and of the body x
 force with our own N 16 result, in `data/stage2a_reference.json`; make it with
@@ -40,6 +40,7 @@ force with our own N 16 result, in `data/stage2a_reference.json`; make it with
 """
 
 import cmath
+import dataclasses
 import json
 import math
 from pathlib import Path
@@ -72,9 +73,9 @@ SEMICHORD_M = 0.5 * CHORD_M
 REDUCED_FREQUENCIES = (0.05, 0.10, 0.25)
 
 
-def _stand_in() -> tuple[hs.Vessel[Any], hs.MeshPlan]:
+def _stand_in() -> tuple[hs.Vessel[Any], hs.Solve]:
     """The 2-D stand-in, 8 x 1, with no free tip width (the lift for each metre of span is the
-    force over the full span); its plan has `dt_s = c / (8 U)`."""
+    force over the full span); its solve has `dt_s = c / (8 U)`."""
     return rectangular(aspect_ratio=2000.0, chord_m=CHORD_M, chordwise=8, spanwise=1,
                        speed_ms=SPEED_MS, tip_inset=0.0)
 
@@ -92,9 +93,9 @@ def _run(case: hs.Prescribed) -> tuple[NDArray[np.float64], NDArray[np.float64]]
     """The step times and the body wrenches (K, 6) of `case` on the 2-D stand-in through
     `hs.mesh_unchecked`, `te_fraction` 0.2, wake 75 chords. A march that stops early fails."""
     vessel, plan = _stand_in()
-    config = hs.Config(dt_s=plan.dt_s, density_kgm3=DENSITY_KGM3,
-                       model=hs.Lattice(te_fraction=0.2, wake_length_m=75.0 * CHORD_M))
-    result = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config, engine="reference").prescribed(case)
+    config = dataclasses.replace(plan, density_kgm3=DENSITY_KGM3, te_fraction=0.2,
+                                 wake_length_m=75.0 * CHORD_M, engine="reference")
+    result = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config).prescribed(case)
     assert result.time_s is not None and len(result.time_s) == _steps(case.duration_s), (
         result.health)
     return result.time_s, result.total_wrench_body
@@ -239,11 +240,11 @@ REFERENCE = Path(__file__).parent / "data" / "stage2a_reference.json"
 
 def _oscillating_reference(motion: Motion) -> dict[str, complex]:
     """The first harmonics of the N 16 x M 16 case of `motion` in the reference file. The file
-    holds the finer case of the bands: a change of the wing builder, of the mesh plan or of a
+    holds the finer case of the bands: a change of the wing builder, of the solve or of a
     setting makes it stale (run the script again), and the test stops here."""
     finer = json.loads(REFERENCE.read_text())["unsteady"]["rectangular_ar6_16x16"]
     vessel, plan = record_wing(OSCILLATING_FINER, 0.0)
-    assert (finer["vessel_id"], finer["plan_id"]) == (vessel.id, plan.id), (
+    assert (finer["vessel_id"], finer["plan_id"]) == (vessel.id, plan.mesh_id), (
         "stale reference file: run scripts/validate_stage2a.py --unsteady")
     assert finer["settings"] == rounded(oscillating_settings()), (
         "stale reference file: run scripts/validate_stage2a.py --unsteady")

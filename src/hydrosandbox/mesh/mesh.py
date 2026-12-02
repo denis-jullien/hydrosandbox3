@@ -38,8 +38,8 @@ from hydrosandbox.mesh.junctions import Junction, junction_stations, snap_juncti
 from hydrosandbox.mesh.junctions import junction_ends as find_junction_ends
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
-from hydrosandbox.mesh.plan import MeshPlan
 from hydrosandbox.mesh.position import source_position
+from hydrosandbox.mesh.solve import PartMesh, Solve
 
 _AROUND = 40
 """Points in each loop of a loft that `mesh` makes. A display setting, not physics, with no
@@ -50,8 +50,10 @@ source in the corpus: the loft is for pictures and the thickness gates, not for 
 class Mesh:
     """The mesh of a vessel. `lattices` and `lofts` are read-only mappings by part name.
 
-    `vessel_id` is the `id` of the vessel that the mesh was made from. `import_report` is the
-    import report that the gates read, or None. `junctions` holds a record of each junction
+    `vessel_id` is the `id` of the vessel that the mesh was made from. `solve` is the solve
+    that it was made with, and `part_meshes` holds the counts of each lifting part by part name,
+    in the order of the craft (`Solve.part`: the given counts, else the rule). `import_report`
+    is the import report that the gates read, or None. `junctions` holds a record of each junction
     that has the wake rule, and `junction_notes` tells each junction end that has no record and
     why (design 19.23, rules E and F; `hydrosandbox.mesh.junctions.snap_junction_ends`).
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
@@ -62,7 +64,8 @@ class Mesh:
     """
 
     vessel_id: str
-    plan: MeshPlan
+    solve: Solve
+    part_meshes: Mapping[str, PartMesh]
     lattices: Mapping[str, LatticeMesh]
     lofts: Mapping[str, Loft]
     report: GateReport
@@ -72,13 +75,15 @@ class Mesh:
     snapped_ends: tuple[tuple[str, int, str], ...]
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "part_meshes", MappingProxyType(dict(self.part_meshes)))
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
         object.__setattr__(self, "lofts", MappingProxyType(dict(self.lofts)))
 
     @property
     def made_by(self) -> dict[str, str]:
-        """What made the mesh: the vessel id, the plan id and the code id (`hs.code_id`)."""
-        return {"vessel": self.vessel_id, "plan": self.plan.id, "code": code_id()}
+        """What made the mesh: the vessel id, the mesh id of the solve (`Solve.mesh_id`) and the
+        code id (`hs.code_id`)."""
+        return {"vessel": self.vessel_id, "mesh": self.solve.mesh_id, "code": code_id()}
 
     def of(self, part: LiftingPart) -> LatticeMesh:
         """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
@@ -90,20 +95,21 @@ class Mesh:
 
 
 def mesh(
-    vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None
+    vessel: Vessel[Any], solve: Solve, *, import_report: ImportReport | None = None
 ) -> Mesh:
-    """Make the mesh of `vessel` with `plan`. Raise `GateFailed` when a gate fails.
+    """Make the mesh of `vessel` with the mesh settings of `solve`. Raise `GateFailed` when a
+    gate fails.
 
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     The error data is `report.document()` of the gate report. An import report that names a
     part that is not a lifting part of the vessel raises `InvalidDefinition`.
     """
-    made = mesh_unchecked(vessel, plan, import_report=import_report)
+    made = mesh_unchecked(vessel, solve, import_report=import_report)
     failed = made.report.failed()
     if failed:
         head = (
             f"mesh of vessel {vessel.name!r}: {len(failed)} gate result(s) failed, vessel "
-            f"declared at {vessel.declared_at}, plan declared at {plan.declared_at}"
+            f"declared at {vessel.declared_at}, solve declared at {solve.declared_at}"
         )
         lines = [head]
         lines += [f"  {result.name} on {result.part}: {result.message}" for result in failed]
@@ -112,9 +118,10 @@ def mesh(
 
 
 def mesh_unchecked(
-    vessel: Vessel[Any], plan: MeshPlan, *, import_report: ImportReport | None = None
+    vessel: Vessel[Any], solve: Solve, *, import_report: ImportReport | None = None
 ) -> Mesh:
-    """Make the mesh of `vessel` with `plan` and run the gates. Do not raise when a gate fails.
+    """Make the mesh of `vessel` with the mesh settings of `solve` and run the gates. Do not
+    raise when a gate fails.
 
     The lattice of each lifting part gets the junction stations of the part
     (`hydrosandbox.mesh.junctions`): hard points of its strip layout (design 19.13, item 1). It
@@ -125,12 +132,15 @@ def mesh_unchecked(
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     An import report that names a part that the vessel does not have, or a part that is not a
     lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
+    A `solve` whose `parts` names a part that is not a lifting part of the vessel raises
+    `UnknownKeys` (`Solve.check_parts`).
     """
     _named(vessel, import_report)
     lifting = vessel.lifting_parts()
+    counts = _part_meshes(vessel, solve)
     junctions = junction_stations(lifting)
     made, records, notes, snapped_ends = _snapped(
-        vessel, plan, junctions, find_junction_ends(lifting)
+        lifting, counts, junctions, find_junction_ends(lifting)
     )
     lofts: dict[str, Loft] = {}
     for part in vessel.parts:
@@ -152,19 +162,20 @@ def mesh_unchecked(
             loft_volume_positive(lofts[part.name]),
             loft_min_thickness(part, lofts[part.name]),
             chordwise_min(lat),
-            ring_aspect(part, lat, plan.of(part)),
+            ring_aspect(part, lat, counts[part.name]),
             ring_min_width(part, lat, junctions[part.name]),
         ]
         clearance = junction_clearance(lat, others)
         if clearance is not None:
             results.append(clearance)
-        results += [normals(part, lat), step_ratio(lat, plan)]
+        results += [normals(part, lat), step_ratio(lat, solve)]
         deviation = None if import_report is None else import_report.of(part)
         if deviation is not None:
             results.append(source_position(part, deviation))
     return Mesh(
         vessel_id=vessel.id,
-        plan=plan,
+        solve=solve,
+        part_meshes=counts,
         lattices=made,
         lofts=lofts,
         report=GateReport(
@@ -185,11 +196,12 @@ def mesh_unchecked(
 
 def lattices(
     vessel: Vessel[Any],
-    plan: MeshPlan,
+    solve: Solve,
     junctions: Mapping[str, tuple[float, ...]] | None = None,
     junction_ends: Mapping[str, tuple[bool, bool]] | None = None,
 ) -> dict[str, LatticeMesh]:
-    """The lattice of each lifting part of `vessel` with `plan`, by part name, in field order:
+    """The lattice of each lifting part of `vessel` with the counts of `solve` (`Solve.part`),
+    by part name, in field order:
     the lattices of `mesh` and `mesh_unchecked`. Each lattice gets the junction stations of its
     part (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1),
     and the junction ends of its part, with no free tip width (design 19.17, rule A). The nodes
@@ -197,24 +209,31 @@ def lattices(
     `snap_junction_ends`). `junctions` and `junction_ends` are the results of `junction_stations`
     and `junction_ends` on the lifting parts, if the caller has them already; None makes them
     here."""
-    return _snapped(vessel, plan, junctions, junction_ends)[0]
+    lifting = vessel.lifting_parts()
+    return _snapped(lifting, _part_meshes(vessel, solve), junctions, junction_ends)[0]
+
+
+def _part_meshes(vessel: Vessel[Any], solve: Solve) -> dict[str, PartMesh]:
+    """The counts of each lifting part of `vessel` (`Solve.part`), by part name, in field order.
+    A name of `solve.parts` that is not a lifting part raises `UnknownKeys`."""
+    solve.check_parts(vessel)
+    return {part.name: solve.part(vessel, part.name) for part in vessel.lifting_parts()}
 
 
 def _snapped(
-    vessel: Vessel[Any],
-    plan: MeshPlan,
+    lifting: tuple[LiftingPart, ...],
+    counts: Mapping[str, PartMesh],
     junctions: Mapping[str, tuple[float, ...]] | None,
     junction_ends: Mapping[str, tuple[bool, bool]] | None,
 ) -> tuple[
     dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...], tuple[tuple[str, int, str], ...]
 ]:
     """`lattices` with the records, the notes and the snapped ends of `snap_junction_ends`."""
-    lifting = vessel.lifting_parts()
     found = junction_stations(lifting) if junctions is None else junctions
     ends = find_junction_ends(lifting) if junction_ends is None else junction_ends
     built = {
         part.name: lattice(
-            part, plan.of(part), junctions=found[part.name], junction_ends=ends[part.name]
+            part, counts[part.name], junctions=found[part.name], junction_ends=ends[part.name]
         )
         for part in lifting
     }

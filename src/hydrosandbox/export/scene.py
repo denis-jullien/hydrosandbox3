@@ -18,8 +18,8 @@ geometry.
   about the hinge line of the layout.
 - `mass_totals(scene, angles)`: the totals of the mass of the vessel of `scene`
   (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
-- `display_plan(vessel)`: a mesh plan for display of a vessel that has no mesh plan (the
-  values of the reference boat).
+- `display_solve()`: the solve settings for display of a vessel that has no solve (the values
+  of the reference boat).
 
 A named point of a part (`rudder.first.le`) is not here: `hs.export.points(vessel)` gives the
 named points (`hydrosandbox.export.points`).
@@ -54,7 +54,7 @@ from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys,
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh
-from hydrosandbox.mesh.plan import MeshPlan
+from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.body import MassTotals, mass_matrix, totals_of
 from hydrosandbox.sim.statics import point_masses
 from hydrosandbox.solver.layout import Layout, layout
@@ -74,7 +74,7 @@ __all__ = [
     "PropellerScene",
     "RadarScene",
     "Scene",
-    "display_plan",
+    "display_solve",
     "mass_totals",
     "pose",
     "scene",
@@ -83,7 +83,7 @@ __all__ = [
 DISPLAY_DT_S = 0.005
 DISPLAY_REFERENCE_SPEED_MS = 6.0
 DISPLAY_SPEED_RANGE_MS = (4.0, 10.0)
-"""The values of `display_plan`: those of the reference boat (`hs new-reference`)."""
+"""The values of `display_solve`: those of the reference boat (`hs new-reference`)."""
 
 _NO_FACES = (range(0), range(0))
 _IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
@@ -257,8 +257,8 @@ class Scene:
     - `body`: the rigid body.
     - `point_masses`, `radars`: each point mass and each height radar, in the field order of
       the vessel.
-    - `plan_is_display`: True when the mesh uses the display plan (`display_plan`), not the
-      plan of the craft.
+    - `plan_is_display`: True when the mesh uses the solve for display (`display_solve`), not
+      the solve of the craft.
 
     `vessel` and `layout` are what `pose` reads: the vessel and the layout of its mesh, which
     `scene` made from a mesh of that vessel. They are not part of the picture.
@@ -320,11 +320,11 @@ class Poses:
 # The picture
 
 
-def display_plan(vessel: Vessel[Any]) -> MeshPlan:
-    """A mesh plan for display of a vessel that has no mesh plan: `MeshPlan.for_vessel` with the
-    values of the reference boat, step 5 ms, reference speed 6 m/s, speed range 4 to 10 m/s."""
-    return MeshPlan.for_vessel(
-        vessel,
+def display_solve() -> Solve:
+    """The solve settings for display of a vessel that has no solve: the values of the
+    reference boat, step 5 ms, reference speed 6 m/s, speed range 4 to 10 m/s, and the counts
+    of the rule of `Solve.part` for each lifting part."""
+    return Solve(
         dt_s=DISPLAY_DT_S,
         reference_speed_ms=DISPLAY_REFERENCE_SPEED_MS,
         speed_range_ms=DISPLAY_SPEED_RANGE_MS,
@@ -336,7 +336,7 @@ def scene(vessel: Vessel[Any], mesh: Mesh, *, plan_is_display: bool = False) -> 
 
     `mesh` can be a mesh that fails a gate (`mesh_unchecked`): the picture shows it as it is.
     A mesh made for another vessel is refused (the identity of the vessel is compared one time,
-    here). `plan_is_display` says that the mesh uses `display_plan`.
+    here). `plan_is_display` says that the mesh uses `display_solve`.
     """
     site = caller_site()
     if mesh.vessel_id != vessel.id:

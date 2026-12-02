@@ -1,0 +1,297 @@
+"""`hs.Solve`: the solve settings of a craft (design 6.8; stage 2 of the craft in Python, Task 3).
+
+One object holds the mesh settings (the time step, the speeds, the counts of each lifting part),
+the flow settings, the viscous settings and the engine. It gives three ids (design 6.6; ruling
+T11). The defaults are those of `MeshPlan`, `PartPlan`, `Config`, `Lattice` and `Viscous` of
+before (inventory A.2): none changes. The tests of the time step against the chordwise panel
+(`walree1999` §5.2) and of the counts of a part are those of the mesh plan of before.
+"""
+
+import dataclasses
+import json
+import math
+from typing import Any, cast
+
+import numpy as np
+import pytest
+from table_fixture import make_table
+
+import hydrosandbox as hs
+from hydrosandbox.errors import InvalidDefinition, UnknownKeys
+from hydrosandbox.mesh.solve import (
+    LEAST_STRIPS,
+    STRUT_LEAST_STRIPS,
+    TIP_INSET,
+    WAKE_CORE,
+    PartChange,
+)
+
+V = hs.reference_boat()
+P = V.parts
+SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+AF = hs.Airfoil.naca4("0012")
+
+
+def _solve(**fields: Any) -> hs.Solve:
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), **fields)
+
+
+def _other_table():
+    table = make_table()
+    cd = table.cd.copy()
+    cd[0, 0, 0, 0] += 1e-3
+    return dataclasses.replace(table, cd=cd)
+
+
+# The defaults (inventory A.2: no default changes).
+
+def test_each_default_is_that_of_the_objects_of_before():
+    assert (SOLVE.parts, SOLVE.step_ratio_limits) == (None, (0.5, 2.0))       # MeshPlan
+    assert (SOLVE.te_fraction, SOLVE.wake_length_m, SOLVE.wake_core, SOLVE.free_wake_m) == (
+        0.2, None, WAKE_CORE, 0.0)                                             # Lattice
+    assert WAKE_CORE == 1.0
+    assert SOLVE.density_kgm3 == 1025.0                                        # Config
+    assert (SOLVE.tables, SOLVE.transition, SOLVE.viscosity_m2s) == (None, "tripped", 1.189e-6)
+    assert SOLVE.engine == "warp"                                              # hs.build
+    part = hs.PartMesh(chordwise=4)                                            # PartPlan
+    assert (part.max_ring_aspect, part.tip_inset, part.least_strips) == (4.0, 0.25, 16)
+    assert (TIP_INSET, LEAST_STRIPS, STRUT_LEAST_STRIPS) == (0.25, 16, 8)
+    assert "device" not in {field.name for field in dataclasses.fields(hs.Solve)}
+
+
+def test_the_first_three_fields_are_positional_and_the_others_by_keyword():
+    assert hs.Solve(0.005, 6.0, (4.0, 10.0)) == SOLVE
+    with pytest.raises(TypeError):
+        hs.Solve(0.005, 6.0, (4.0, 10.0), None)  # type: ignore[misc]
+
+
+# The counts of a part: the rule of `MeshPlan.for_vessel` of before, or the given counts.
+
+def test_the_rule_ties_the_chordwise_count_to_the_time_step():
+    assert SOLVE.part(V, "front_foil").chordwise == 4    # mean chord 0.12 m over 0.03 m per step
+    assert SOLVE.part(V, "front_strut").chordwise == 3   # 0.10 / 0.03
+    assert SOLVE.part(V, "elevator").chordwise == 3 and SOLVE.part(V, "rudder").chordwise == 3
+    for part in V.lifting_parts():
+        counts = SOLVE.part(V, part.name)
+        expected = 16 if isinstance(part, hs.Foil) else 8   # design 19.17, rule B
+        assert (counts.max_ring_aspect, counts.tip_inset, counts.least_strips) == (
+            4.0, 0.25, expected), part.name
+        assert type(counts.chordwise) is int and type(counts.least_strips) is int
+        assert type(counts.max_ring_aspect) is float and type(counts.tip_inset) is float
+
+
+def test_the_chordwise_count_of_the_rule_stays_in_2_to_12():
+    fine = hs.Solve(dt_s=0.0001, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    coarse = hs.Solve(dt_s=0.1, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    assert {fine.part(V, p.name).chordwise for p in V.lifting_parts()} == {12}
+    assert {coarse.part(V, p.name).chordwise for p in V.lifting_parts()} == {2}
+
+
+def test_a_given_part_mesh_is_the_counts_of_its_part():
+    given = hs.PartMesh(chordwise=6, max_ring_aspect=2.0, tip_inset=0.0, least_strips=4)
+    solve = _solve(parts={"elevator": given})
+    assert solve.part(V, "elevator") is given
+    assert solve.part(V, "front_foil") == SOLVE.part(V, "front_foil")
+    assert dict(solve.parts or {}) == {"elevator": given}
+    with pytest.raises(TypeError):
+        cast(Any, solve.parts)["rudder"] = given                            # read-only
+    assert _solve(parts={}).parts is None
+
+
+def test_with_part_changes_only_the_given_counts_and_keeps_the_rule_for_the_others():
+    changed = SOLVE.with_part("rudder", tip_inset=0.0)                     # a strut: 8 strips
+    assert changed.part(V, "rudder") == hs.PartMesh(chordwise=3, tip_inset=0.0, least_strips=8)
+    assert SOLVE.part(V, "rudder") == hs.PartMesh(chordwise=3, least_strips=8)
+    assert isinstance((changed.parts or {})["rudder"], PartChange)
+    again = changed.with_part("rudder", chordwise=5)
+    assert again.part(V, "rudder") == hs.PartMesh(chordwise=5, tip_inset=0.0, least_strips=8)
+    for part in ("front_foil", "front_strut", "elevator"):
+        assert again.part(V, part) == SOLVE.part(V, part)
+    given = _solve(parts={"elevator": hs.PartMesh(chordwise=4, least_strips=8)})
+    assert given.with_part("elevator", tip_inset=0.1).part(V, "elevator") == hs.PartMesh(
+        chordwise=4, tip_inset=0.1, least_strips=8)
+    assert changed.dt_s == SOLVE.dt_s and changed.speed_range_ms == SOLVE.speed_range_ms
+
+
+def test_part_names_the_nearest_lifting_part_and_the_mesh_refuses_an_unknown_name():
+    with pytest.raises(UnknownKeys, match=r"front_foyl; did you mean front_foil\?") as caught:
+        SOLVE.part(V, "front_foyl")
+    assert caught.value.data["nearest"] == "front_foil"
+    assert "test_solve.py" in str(caught.value)                  # the solve was made in this file
+    with pytest.raises(UnknownKeys, match="motor"):
+        SOLVE.part(V, "motor")                                   # not a lifting part
+    stranger = SOLVE.with_part("front_foyl", chordwise=6)
+    with pytest.raises(UnknownKeys, match="front_foyl; did you mean front_foil"):
+        hs.mesh(V, stranger)
+
+
+# The three ids (design 6.6; ruling T11).
+
+def test_each_setting_changes_the_ids_of_its_layers_only():
+    base = (SOLVE.mesh_id, SOLVE.flow_id, SOLVE.viscous_id)
+    assert len(set(base)) == 3 and all(len(i) == 16 for i in base)
+    tables = (make_table(),)
+
+    def changed(solve: hs.Solve) -> tuple[bool, bool, bool]:
+        return (solve.mesh_id != base[0], solve.flow_id != base[1], solve.viscous_id != base[2])
+
+    assert changed(_solve(wake_core=0.5)) == (False, True, False)
+    assert changed(_solve(transition="free")) == (False, False, True)
+    assert changed(SOLVE.with_part("front_foil", chordwise=6)) == (True, False, False)
+    assert changed(hs.Solve(dt_s=0.004, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))) == (
+        True, True, False)
+    assert changed(hs.Solve(dt_s=0.005, reference_speed_ms=5.0, speed_range_ms=(4.0, 10.0))) == (
+        True, True, False)
+    assert changed(hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(3.0, 10.0))) == (
+        True, True, False)
+    assert changed(_solve(step_ratio_limits=(0.4, 2.0))) == (True, False, False)
+    for flow in ({"te_fraction": 0.25}, {"wake_length_m": 3.0}, {"free_wake_m": None},
+                 {"density_kgm3": 1000.0}, {"engine": "reference"}):
+        assert changed(_solve(**flow)) == (False, True, False), flow
+    for viscous in ({"tables": tables}, {"viscosity_m2s": 1.3e-6}):
+        assert changed(_solve(**viscous)) == (False, False, True), viscous
+    assert _solve(tables=(_other_table(),)).viscous_id != _solve(tables=tables).viscous_id
+    assert _solve(tables=(make_table(),)).viscous_id == _solve(tables=tables).viscous_id
+
+
+def test_the_rule_and_the_same_counts_given_by_hand_are_two_mesh_ids_and_one_mesh():
+    # The mesh id holds the settings, not the counts that the rule gives: a mesh of each has
+    # the same lattices.
+    by_hand = _solve(parts={p.name: SOLVE.part(V, p.name) for p in V.lifting_parts()})
+    assert by_hand.mesh_id != SOLVE.mesh_id
+    a, b = hs.mesh(V, SOLVE), hs.mesh(V, by_hand)
+    for part in V.lifting_parts():
+        assert np.array_equal(a.of(part).nodes, b.of(part).nodes), part.name
+    assert dict(a.part_meshes) == dict(b.part_meshes)
+    assert a.made_by["mesh"] == SOLVE.mesh_id and b.made_by["mesh"] == by_hand.mesh_id
+
+
+def test_equal_solves_have_one_hash():
+    assert hash(_solve()) == hash(SOLVE) and _solve() == SOLVE
+    assert len({_solve(), SOLVE, _solve(wake_core=0.5)}) == 2
+
+
+# The checks (the sites name the line that made the solve or the part mesh).
+
+def test_part_meshes_refuse_bad_values_and_name_this_file():
+    for bad in ({"chordwise": 0}, {"chordwise": 2.5}, {"chordwise": True},
+                {"chordwise": 4, "max_ring_aspect": 0.0}):
+        with pytest.raises(InvalidDefinition, match="test_solve.py"):
+            hs.PartMesh(**bad)  # type: ignore[arg-type]
+    for bad in (-0.1, 1.0, True, float("nan")):
+        with pytest.raises(InvalidDefinition, match="tip_inset.*test_solve.py") as caught:
+            hs.PartMesh(chordwise=4, tip_inset=bad)
+        assert caught.value.data["field"] == "tip_inset"
+    for bad in (True, 0, -1, 2.5, "8"):
+        with pytest.raises(InvalidDefinition, match="least_strips.*test_solve.py") as caught:
+            hs.PartMesh(chordwise=4, least_strips=bad)  # type: ignore[arg-type]
+        assert caught.value.data["field"] == "least_strips"
+    numpy_count = hs.PartMesh(chordwise=4, least_strips=np.int64(8)).least_strips  # pyright: ignore[reportArgumentType]
+    assert numpy_count == 8 and type(numpy_count) is int
+    with pytest.raises(InvalidDefinition, match="least_strips"):
+        SOLVE.with_part("rudder", least_strips=0)
+
+
+def test_the_solve_refuses_bad_values_and_names_this_file():
+    with pytest.raises(InvalidDefinition, match="dt_s.*test_solve.py"):
+        hs.Solve(dt_s=0.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    with pytest.raises(InvalidDefinition, match="speed_range_ms.*low < high"):
+        hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(10.0, 4.0))
+    with pytest.raises(InvalidDefinition, match="katz1991"):
+        _solve(te_fraction=0.5)
+    with pytest.raises(InvalidDefinition, match="wake_length_m"):
+        _solve(wake_length_m=0.0)
+    with pytest.raises(InvalidDefinition, match="density_kgm3"):
+        _solve(density_kgm3=-1.0)
+    with pytest.raises(InvalidDefinition, match="give a PartMesh"):
+        _solve(parts={"rudder": 3})
+    with pytest.raises(InvalidDefinition, match="'numpy'") as caught:
+        _solve(engine="numpy")
+    assert caught.value.data["field"] == "engine"
+
+
+def test_the_solve_refuses_a_wrong_setting_and_two_tables_of_one_section():
+    table = make_table()
+    for setting in ("laminar", "", None, 1):
+        with pytest.raises(hs.InvalidDefinition, match="transition"):
+            _solve(tables=(table,), transition=cast(Any, setting))
+    for nu in (0.0, -1e-6, float("nan"), True, "x"):
+        with pytest.raises(hs.InvalidDefinition, match="viscosity_m2s"):
+            _solve(tables=(table,), viscosity_m2s=cast(Any, nu))
+    with pytest.raises(hs.InvalidDefinition, match="one section and one hinge"):
+        _solve(tables=(table, _other_table()))
+    with pytest.raises(hs.InvalidDefinition, match="tables"):
+        _solve(tables=cast(Any, ("not a table",)))
+    # one section with two hinges is allowed
+    plain = dataclasses.replace(make_table(hinge=None), section=table.section)
+    assert len(_solve(tables=(table, plain)).tables or ()) == 2
+    assert _solve(tables=[table]).tables == (table,)
+
+
+# The document.
+
+def test_the_document_of_a_solve_with_tables_has_the_digests_and_is_not_read_back():
+    table = make_table()
+    doc = hs.to_document(_solve(tables=(table,)))
+    assert doc["transition"] == "tripped" and doc["viscosity_m2s"] == 1.189e-6
+    assert doc["tables"] == [
+        {
+            "section": table.section,
+            "name": table.name,
+            "hinge_x_over_c": 0.7,
+            "tool": "formula",
+            "n_crit": 9.0,
+            "trip_x_over_c": 0.05,
+            "digest": table.digest,
+        }
+    ]
+    assert hs.to_document(table) == doc["tables"][0]
+    assert len(json.dumps(doc)) < 3000
+    with pytest.raises(hs.InvalidDefinition) as error:
+        hs.from_document(doc)
+    text = str(error.value)
+    assert "digests" in text and "read_section_tables" in text and "hs.Solve" in text
+
+
+def test_a_solve_goes_through_a_document():
+    solve = _solve(parts={"elevator": hs.PartMesh(chordwise=5)}, wake_core=0.5,
+                   free_wake_m=math.inf, engine="reference").with_part("rudder", tip_inset=0.0)
+    doc = json.loads(json.dumps(hs.to_document(solve), allow_nan=False))
+    back = hs.from_document(doc)
+    assert back == solve and hs.to_document(back) == doc
+    assert (back.mesh_id, back.flow_id, back.viscous_id) == (
+        solve.mesh_id, solve.flow_id, solve.viscous_id)
+    assert doc["parts"][1] == ["rudder", {"type": "PartChange", "chordwise": None,
+                                          "max_ring_aspect": None, "tip_inset": 0.0,
+                                          "least_strips": None,
+                                          "declared_at": doc["parts"][1][1]["declared_at"]}]
+
+
+def test_a_document_of_before_keeps_its_strut_values():
+    by_hand = _solve(parts={p.name: SOLVE.part(V, p.name) for p in V.lifting_parts()})
+    doc = hs.to_document(by_hand)
+    for name, counts in doc["parts"]:
+        if name in ("front_strut", "rudder"):                    # the strut values of before
+            counts["tip_inset"], counts["least_strips"] = 0.0, 1
+    loaded = hs.from_document(json.loads(json.dumps(doc)))
+    for strut in ("front_strut", "rudder"):
+        assert loaded.part(V, strut).tip_inset == 0.0 and loaded.part(V, strut).least_strips == 1
+    assert loaded.part(V, "front_foil") == SOLVE.part(V, "front_foil")
+    mesh = hs.mesh(V, loaded)
+    for strut, strips in ((P.front_strut, 4), (P.rudder, 5)):   # the counts of max_ring_aspect only
+        eta = mesh.of(strut).eta
+        assert eta[0] == 0.0 and eta[-1] == 1.0 and eta.size == strips + 1, strut.name
+        assert np.allclose(np.diff(eta), 1.0 / strips, rtol=0.0, atol=1e-12), strut.name
+
+
+def test_mean_chord_is_the_mean_over_the_span_length():
+    foil = hs.Foil("f", sections=(hs.Section((0.0, -0.1, 0.4), 0.10, AF),
+                                  hs.Section((0.0, 0.0, 0.4), 0.20, AF),
+                                  hs.Section((0.0, 0.3, 0.4), 0.20, AF)))
+    assert np.isclose(foil.shape.mean_chord_m, (0.1 * 0.15 + 0.3 * 0.20) / 0.4)
+    assert np.isclose(P.front_foil.shape.mean_chord_m, 0.12)
+
+
+def test_the_tip_cosine_field_is_gone():
+    with pytest.raises(TypeError, match="tip_cosine"):
+        hs.PartMesh(chordwise=4, tip_cosine=False)  # type: ignore[call-arg]

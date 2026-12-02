@@ -4,15 +4,15 @@ import hydrosandbox as hs
 
 def test_project_folder_round_trip(tmp_path):
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     # At 6 the trailing ring behind the hinge is 0.015 m: step ratio 3.3 at 10 m/s, above the limit.
-    project = hs.Project(v, plan.with_(v.parts.front_foil, chordwise=5))
+    project = hs.Project(v, plan.with_part("front_foil", chordwise=5))
     project.save(tmp_path)
-    assert {p.name for p in tmp_path.iterdir()} == {"vessel.json", "mesh_plan.json"}
+    assert {p.name for p in tmp_path.iterdir()} == {"vessel.json", "solve.json"}
     back = hs.Project.load(tmp_path)
-    assert back.id == project.id and back.plan.of(back.vessel.parts.front_foil).chordwise == 5
-    m = hs.mesh(back.vessel, back.plan)
-    assert m.made_by == {"vessel": v.id, "plan": back.plan.id, "code": hs.code_id()}
+    assert back.id == project.id and back.solve.part(back.vessel, "front_foil").chordwise == 5
+    m = hs.mesh(back.vessel, back.solve)
+    assert m.made_by == {"vessel": v.id, "mesh": back.solve.mesh_id, "code": hs.code_id()}
 
 
 # Tests added after the brief: each ruling of task 11.
@@ -27,7 +27,7 @@ from hydrosandbox.project.document import identity, to_document
 
 def _project():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return hs.Project(v, plan)
 
 
@@ -35,7 +35,7 @@ def test_save_makes_the_folder_and_writes_sorted_documents(tmp_path):
     project = _project()
     folder = tmp_path / "a" / "b"
     project.save(str(folder))
-    for name, obj in (("vessel.json", project.vessel), ("mesh_plan.json", project.plan)):
+    for name, obj in (("vessel.json", project.vessel), ("solve.json", project.solve)):
         text = (folder / name).read_text()
         assert text == json.dumps(to_document(obj), indent=1, sort_keys=True) + "\n"
     assert json.loads((folder / "vessel.json").read_text())["format"] == 1
@@ -43,55 +43,61 @@ def test_save_makes_the_folder_and_writes_sorted_documents(tmp_path):
     assert hs.Project.load(str(folder)).id == project.id
 
 
-def test_project_id_is_the_identity_of_the_two_ids():
+def test_project_id_is_the_identity_of_the_vessel_id_and_the_three_solve_ids():
     project = _project()
-    assert project.id == identity({"vessel": project.vessel.id, "plan": project.plan.id})
+    solve = project.solve
+    assert project.id == identity({"vessel": project.vessel.id, "mesh": solve.mesh_id,
+                                   "flow": solve.flow_id, "viscous": solve.viscous_id})
     assert len(project.id) == 16
-    other = hs.Project(project.vessel, project.plan.with_(project.vessel.parts.rudder, chordwise=2))
+    other = hs.Project(project.vessel, project.solve.with_part("rudder", chordwise=2))
     assert other.id != project.id and other.vessel.id == project.vessel.id
 
 
 def test_mesh_carries_the_vessel_id_and_made_by():
     project = _project()
-    m = hs.mesh(project.vessel, project.plan)
+    m = hs.mesh(project.vessel, project.solve)
     assert m.vessel_id == project.vessel.id
-    assert m.made_by == {"vessel": project.vessel.id, "plan": project.plan.id, "code": hs.code_id()}
-    assert hs.mesh_unchecked(project.vessel, project.plan).vessel_id == project.vessel.id
+    assert m.made_by == {"vessel": project.vessel.id, "mesh": project.solve.mesh_id,
+                         "code": hs.code_id()}
+    assert hs.mesh_unchecked(project.vessel, project.solve).vessel_id == project.vessel.id
 
 
 def test_load_refuses_a_folder_with_a_missing_file(tmp_path):
-    with pytest.raises(MissingKeys, match="vessel.json, mesh_plan.json") as caught:
+    with pytest.raises(MissingKeys, match="vessel.json, solve.json") as caught:
         hs.Project.load(tmp_path / "nowhere")
     assert caught.value.data == {"folder": str(tmp_path / "nowhere"),
-                                 "missing": ["vessel.json", "mesh_plan.json"]}
+                                 "missing": ["vessel.json", "solve.json"]}
     _project().save(tmp_path)
-    (tmp_path / "mesh_plan.json").unlink()
-    with pytest.raises(MissingKeys, match="mesh_plan.json") as caught:
+    (tmp_path / "solve.json").unlink()
+    with pytest.raises(MissingKeys, match="solve.json") as caught:
         hs.Project.load(tmp_path)
-    assert caught.value.data["missing"] == ["mesh_plan.json"]
+    assert caught.value.data["missing"] == ["solve.json"]
 
 
-def test_load_refuses_a_plan_that_does_not_match_the_vessel(tmp_path):
-    _project().save(tmp_path)
-    path = tmp_path / "mesh_plan.json"
+def test_load_refuses_a_solve_that_does_not_match_the_vessel(tmp_path):
+    project = _project()
+    hs.Project(project.vessel, project.solve.with_part("front_foil", chordwise=5)).save(tmp_path)
+    path = tmp_path / "solve.json"
     doc = json.loads(path.read_text())
-    doc["plans"][0][0] = "front_foyl"
+    doc["parts"][0][0] = "front_foyl"
     path.write_text(json.dumps(doc))
     with pytest.raises(InvalidDefinition, match="front_foyl, not a lifting part") as caught:
         hs.Project.load(tmp_path)
-    assert caught.value.data["extra"] == ["front_foyl"] and caught.value.data["missing"] == ["front_foil"]
-    assert caught.value.data["folder"] == str(tmp_path) and "no plan for the lifting part(s) front_foil" in str(caught.value)
+    assert caught.value.data["extra"] == ["front_foyl"]
+    assert caught.value.data["folder"] == str(tmp_path)
 
 
-def test_project_refuses_a_plan_that_does_not_match_the_vessel():
-    from helpers import small
-
+def test_project_refuses_a_solve_that_does_not_match_the_vessel():
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(small(), dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    with pytest.raises(InvalidDefinition, match=r"plans for foil, not a lifting part.*test_project\.py:") as caught:
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    parts={"foil": hs.PartMesh(chordwise=4)})
+    with pytest.raises(InvalidDefinition,
+                       match=r"part meshes for foil, not a lifting part.*test_project\.py:") as caught:
         hs.Project(v, plan)
-    assert caught.value.data["missing"] == ["front_foil", "front_strut", "elevator", "rudder"]
-    with pytest.raises(InvalidDefinition, match="plan is str, give a MeshPlan"):
+    assert caught.value.data["extra"] == ["foil"]
+    # A lifting part with no counts is not a fault: it gets the counts of the rule.
+    hs.Project(v, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+    with pytest.raises(InvalidDefinition, match="solve is str, give a Solve"):
         hs.Project(v, "plan")  # type: ignore[arg-type]
 
 
@@ -108,8 +114,8 @@ def test_load_names_the_file_of_a_bad_document(tmp_path):
     with pytest.raises(InvalidDefinition, match=r"vessel\.json:3: not JSON") as caught:
         hs.Project.load(tmp_path)
     assert caught.value.data["line"] == 3
-    path.write_text((tmp_path / "mesh_plan.json").read_text())
-    with pytest.raises(InvalidDefinition, match="a MeshPlan document, give a Vessel document"):
+    path.write_text((tmp_path / "solve.json").read_text())
+    with pytest.raises(InvalidDefinition, match="a Solve document, give a Vessel document"):
         hs.Project.load(tmp_path)
 
 
@@ -130,23 +136,23 @@ def test_project_and_compare_are_public():
     assert hs.project is package  # pyright: ignore[reportAttributeAccessIssue]  # a subpackage
 
 
-def test_load_needs_the_format_of_the_plan_file(tmp_path):
+def test_load_needs_the_format_of_the_solve_file(tmp_path):
     _project().save(tmp_path)
-    path = tmp_path / "mesh_plan.json"
+    path = tmp_path / "solve.json"
     doc = json.loads(path.read_text())
     assert doc["format"] == 1
     path.write_text(json.dumps({**doc, "format": 2}))
-    with pytest.raises(InvalidDefinition, match=r"mesh_plan\.json: document: mesh plan document format 2") as caught:
+    with pytest.raises(InvalidDefinition, match=r"solve\.json: document: solve document format 2") as caught:
         hs.Project.load(tmp_path)
     assert caught.value.data["file"] == str(path) and caught.value.data["expected"] == 1
     del doc["format"]
     path.write_text(json.dumps(doc))
-    with pytest.raises(MissingKeys, match=r"mesh_plan\.json: document: missing field\(s\) format"):
+    with pytest.raises(MissingKeys, match=r"solve\.json: document: missing field\(s\) format"):
         hs.Project.load(tmp_path)
 
 
 def test_load_names_a_file_that_is_not_utf8(tmp_path):
-    for name in ("vessel.json", "mesh_plan.json"):
+    for name in ("vessel.json", "solve.json"):
         folder = tmp_path / name.removesuffix(".json")
         _project().save(folder)
         path = folder / name
@@ -181,7 +187,7 @@ def test_a_wrong_value_in_any_field_gives_an_hs_error_and_no_other_exception(tmp
 
     from hydrosandbox.errors import HsError
     v = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(v, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     hs.Project(v, plan).save(tmp_path)
     base = json.loads((tmp_path / "vessel.json").read_text())
     paths = list({shape: path for path, shape in _shapes(base)}.values())

@@ -4,21 +4,22 @@ A document is a dictionary of plain values: `str`, `int`, `float`, `bool`, `None
 dictionaries. `json.dumps` writes it with no custom encoder. Each record has the key `"type"`,
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
-- A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `MeshPlan`, a `PartPlan`, an
-  `ImportReport`, a `PartDeviation`, a `SourceFile`, a CAD `Binding`, a `LiftingBinding`, a
-  `PodBinding`, a `SolidInfo`, an `AxesMap`, a case (`Captive`, `Prescribed`), a `SineGust`, a
-  law (`Hold`, `Sine`, `Step`, `Samples`), a `Config` and a `Lattice` give one key per
+- A part, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
+  `PartChange`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a CAD `Binding`, a
+  `LiftingBinding`, a `PodBinding`, a `SolidInfo`, an `AxesMap`, a case (`Captive`,
+  `Prescribed`), a `SineGust` and a law (`Hold`, `Sine`, `Step`, `Samples`) give one key per
   dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
   "name": ..., "unit": ...}`. The `motion` and `angles` of a case are lists of `[key, value]`
-  pairs. A `MeshPlan`, an `ImportReport`, a `Binding`, a `Config` and a case also give
-  `"format"`; `from_document` requires it in a top-level document only.
+  pairs. The `parts` of a `Solve` are a list of `[part name, PartMesh or PartChange]` pairs.
+  A `Solve`, an `ImportReport`, a `Binding` and a case also give `"format"`; `from_document`
+  requires it in a top-level document only.
 - A `FrameTree` gives `"joints"`: one `Joint` record per frame, in the order of declaration.
 - A `Vessel` gives `"format"`, `"name"`, `"fields"` (the NamedTuple field names, in order),
   `"parts"`, `"frames"` and `"declared_at"`.
 
-`Lattice.free_wake_m` is a number, `null` (None) or the text `"inf"` (`math.inf`; JSON has no
-infinity). A configuration document with no `free_wake_m` (written before design 19.31) reads
-as None: no wake node moves, the behaviour of before the field (`_ABSENT`).
+`Solve.free_wake_m` is a number, `null` (None) or the text `"inf"` (`math.inf`; JSON has no
+infinity). The `tables` of a `Solve` hold the keys and the `digest` of each table and no array:
+`from_document` does not read a `Solve` document with tables.
 
 `declared_at` is written. `from_document` gives it back to each record; a record with no
 `declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
@@ -34,8 +35,8 @@ The document rule (so that a field added later breaks no saved file and changes 
   at that value on the other.
 
 Paths name a place in a document: `parts[body].mass_kg`. A list of records that each have a
-different `name` is indexed by the name; a list of joints by the frame name; the plans of a
-mesh plan by the part name; any other list by the position.
+different `name` is indexed by the name; a list of joints by the frame name; the part meshes
+of a solve by the part name; any other list by the position.
 """
 
 from __future__ import annotations
@@ -61,28 +62,23 @@ from hydrosandbox.definition.vessel import Vessel
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Frame, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
-from hydrosandbox.mesh.plan import MeshPlan, PartPlan
-from hydrosandbox.sim.config import Config, Lattice, Viscous
+from hydrosandbox.mesh.solve import PartChange, PartMesh, Solve
 
 FORMAT_VERSION = 1
-"""The format of a vessel document, a mesh plan document, an import report document, a CAD
-binding document, a configuration document and a case document that this version writes and
-reads. A change of the default value of a record field needs a new format: a document without
-the field, and the identity of each document with the field at its default, then mean another
-value. A new field keeps the format when a document with no field means the behaviour of before
-the field (`_ABSENT`). `Lattice.free_wake_m`: None. Its default is 0.0 (the free wake), so the
-identity of a default configuration is a new one. `Lattice.wake_core` came in with a default
-that is not the behaviour of before (commit 8b47c13: a document with no field reads as 1.0, the
-core, in format 1). This stays as it is. Its question is open and waits for Denis."""
+"""The format of a vessel document, a solve document, an import report document, a CAD binding
+document and a case document that this version writes and reads. A change of the default value
+of a record field needs a new format: a document without the field, and the identity of each
+document with the field at its default, then mean another value. A new field keeps the format
+when a document with no field means the behaviour of before the field (`_ABSENT`)."""
 
-_ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({("Lattice", "free_wake_m"): None})
+_ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({})
 """The value that a document with no such field means: the behaviour of before the field. The
 key is the record type and the field. `from_document` gives this value to a missing field, and
 `identity` and `compare` leave a field out when it has this value (in place of the dataclass
 default)."""
 
 _INF = "inf"
-"""`Lattice.free_wake_m` `math.inf` in a document (JSON has no infinity)."""
+"""`Solve.free_wake_m` `math.inf` in a document (JSON has no infinity)."""
 
 _SITE = "declared_at"
 _NO_SITE = "document"
@@ -100,8 +96,9 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         Control,
         Quantity,
         Frame,
-        MeshPlan,
-        PartPlan,
+        Solve,
+        PartMesh,
+        PartChange,
         ImportReport,
         PartDeviation,
         SourceFile,
@@ -117,8 +114,6 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         Sine,
         Step,
         Samples,
-        Config,
-        Lattice,
     )
 })
 """The records that convert field by field: type name to class. Read-only."""
@@ -126,10 +121,9 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
 _TYPES: tuple[str, ...] = (*_RECORDS, "Vessel", "FrameTree", "Joint")
 
 _FORMATTED: Mapping[type, str] = MappingProxyType({
-    MeshPlan: "mesh plan",
+    Solve: "solve",
     ImportReport: "import report",
     Binding: "CAD binding",
-    Config: "configuration",
     Captive: "case",
     Prescribed: "case",
 })
@@ -150,14 +144,14 @@ _KINDS = ("fixed", "revolute")
 
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Section`, a `Flap`, an `Airfoil`, a
-    handle, a `FrameTree`, a `Vessel`, a `MeshPlan`, a `PartPlan`, an `ImportReport`, a
+    handle, a `FrameTree`, a `Vessel`, a `Solve`, a `PartMesh`, an `ImportReport`, a
     `PartDeviation`, a `SourceFile`, a record of a CAD binding (`Binding`, `LiftingBinding`,
-    `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`, `Prescribed`), a `SineGust`, a
-    law (`Hold`, `Sine`, `Step`, `Samples`), a `Config` or a `Lattice`.
+    `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`, `Prescribed`), a `SineGust` or a
+    law (`Hold`, `Sine`, `Step`, `Samples`).
 
-    A `Viscous` and a `SectionTable` also have a document, with the `digest` of each table and
-    no array. `from_document` does not read them back. A `Config` with no viscous record has no
-    `"viscous"` key. A `Propeller` with no open-water record has no `"open_water"` key."""
+    A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
+    with tables. `from_document` does not read them back. A `Propeller` with no open-water
+    record has no `"open_water"` key."""
     if isinstance(obj, Vessel):
         vessel = cast(Vessel[Any], obj)
         return {
@@ -177,14 +171,6 @@ def to_document(obj: object) -> dict[str, Any]:
         }
     if isinstance(obj, SectionTable):
         return _table_document(obj)
-    if isinstance(obj, Viscous):
-        return {
-            "type": "Viscous",
-            "transition": obj.transition,
-            "viscosity_m2s": obj.viscosity_m2s,
-            "tables": [_table_document(table) for table in obj.tables],
-            _SITE: obj.declared_at,
-        }
     kind = type(obj)
     if _RECORDS.get(kind.__name__) is not kind:
         raise InvalidDefinition(
@@ -196,12 +182,18 @@ def to_document(obj: object) -> dict[str, Any]:
         doc["format"] = FORMAT_VERSION
     for item in dataclasses.fields(cast(Any, obj)):
         value = getattr(obj, item.name)
-        if kind is Config and item.name == "viscous" and value is None:
-            continue  # a configuration with no viscous record has the document of before
+        if kind is Solve and item.name == "parts" and value is not None:
+            parts = cast(Mapping[str, PartMesh | PartChange], value)
+            doc["parts"] = [[name, to_document(mesh)] for name, mesh in parts.items()]
+            continue
+        if kind is Solve and item.name == "tables" and value is not None:
+            tables = cast(tuple[SectionTable, ...], value)
+            doc["tables"] = [_table_document(table) for table in tables]
+            continue
         if kind is Propeller and item.name == "open_water" and value is None:
             continue  # a propeller with no open-water record has the document of before
         doc[item.name] = _value(value)
-    if kind is Lattice and doc["free_wake_m"] == math.inf:
+    if kind is Solve and doc["free_wake_m"] == math.inf:
         doc["free_wake_m"] = _INF  # JSON has no infinity
     return doc
 
@@ -261,8 +253,8 @@ def from_document(doc: Mapping[str, Any]) -> Any:
 
     A vessel comes back as `Vessel[Any]`; its parts are a NamedTuple made from `"fields"`.
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
-    nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel, mesh
-    plan, import report, CAD binding, configuration or case format that is not
+    nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a vessel,
+    solve, import report, CAD binding or case format that is not
     `FORMAT_VERSION`. A check of a record keeps its own error kind.
     """
     return _decode(doc, "")
@@ -302,7 +294,7 @@ def _decode(doc: object, path: str) -> Any:
             plain = _value(item.default)
             if _before(plain) != plain:
                 values[item.name] = _decode(_before(plain), _child(path, item.name))
-    if cls is Lattice and values.get("free_wake_m") == _INF:
+    if cls is Solve and values.get("free_wake_m") == _INF:
         values["free_wake_m"] = math.inf
     if _SITE in names:
         values[_SITE] = _site(record, path)
@@ -316,7 +308,7 @@ def _plain(value: object, path: str) -> Any:
     if isinstance(value, list | tuple):
         items = cast(Sequence[object], value)
         keys, by_name = _list_keys(items)
-        if by_name and not isinstance(items[0], Mapping):  # (part name, plan) pairs
+        if by_name and not isinstance(items[0], Mapping):  # (part name, record) pairs
             pairs = cast(Sequence[Sequence[object]], items)
             return tuple(
                 (pair[0], _plain(pair[1], f"{path}[{key}]"))
@@ -460,19 +452,20 @@ def _list(value: object, path: str) -> list[object]:
     return list(cast(Sequence[object], value))
 
 
-_NOT_READ = ("Viscous", "SectionTable")
-"""The record types that have a document but that `from_document` does not read."""
+_NOT_READ = ("SectionTable",)
+"""The record types that have a document but that `from_document` does not read. A `Solve`
+document with tables is not read either (`_type_of`)."""
 
 
 def _type_of(record: Mapping[str, Any], path: str) -> str:
     if "type" not in record:
         raise _missing(path, ["type"])
     kind = record["type"]
-    if kind in _NOT_READ:
+    if kind in _NOT_READ or (kind == "Solve" and record.get("tables") is not None):
         raise InvalidDefinition(
             f"{_where(path)}: a {kind} document holds the digests of its section tables, not the "
             "tables. The tables are files: make the record again with "
-            "`hs.read_section_tables(folder)` and `hs.Viscous(...)`",
+            "`hs.read_section_tables(folder)` and `hs.Solve(..., tables=...)`",
             data={"path": path, "type": kind},
         )
     if not isinstance(kind, str) or kind not in _TYPES:
@@ -581,9 +574,7 @@ def _number(value: float) -> str:
 
 def _before(value: Any) -> Any:
     """`value` (plain data) with each field of `_ABSENT` set to its value in a record. The
-    default of a field that holds a record is read this way: the default `Config.model` is the
-    behaviour of before the field, so a configuration with `free_wake_m=None` keeps its identity
-    and a default configuration (the free wake) does not."""
+    default of a field that holds a record is read this way."""
     if isinstance(value, list):
         return [_before(item) for item in cast(list[Any], value)]
     if isinstance(value, Mapping):
@@ -658,7 +649,7 @@ def compare(old: object, new: object) -> list[str]:
     """One line per difference between two documents: `path: old -> new`.
 
     Give two documents, or two objects that `to_document` accepts (two `Vessel`s, two
-    `MeshPlan`s); the objects are compared by their documents. A document and an object, or an
+    `Solve`s); the objects are compared by their documents. A document and an object, or an
     object with no document form, raise `InvalidDefinition`.
 
     Numbers compare and print as in `identity` (`parts[body].mass_kg: 70 -> 73`). A key or a
@@ -741,7 +732,7 @@ def _diff_list(old: Sequence[object], new: Sequence[object], path: str, lines: l
 
 
 def _named_value(item: object) -> object:
-    """The plan of a (part name, plan) pair; a record as it is."""
+    """The record of a (part name, record) pair; a record as it is."""
     if isinstance(item, list | tuple):
         return cast(Sequence[object], item)[1]
     return item

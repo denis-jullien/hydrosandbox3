@@ -75,7 +75,7 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float
     zero outside the own block of each rigid group (`layout.ring_group`); each block is the
     inverse of that block of the matrix with the patch (`assemble`, `add_patch`) of the first
     step at zero joint angles for `nu = (speed_ms, 0, 0, 0, 0, 0)` (the aft corners and the
-    patch of `march_wake`). Give the reference speed of the mesh plan. The own block of a group
+    patch of `march_wake`). Give the reference speed of the solve. The own block of a group
     does not change when the group moves as a whole."""
     nu = np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
     phase = march_wake(layout, settings, FlowState.start(layout), layout.geometry({}), nu)

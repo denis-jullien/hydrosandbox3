@@ -1,7 +1,7 @@
 """The kitefoil as a vessel: a front wing, a stabiliser, a mast and a fuselage, from one STEP file.
 
 `python -m vessels.kitefoil.define` opens the STEP file, cuts the parts and writes the project
-(`vessel.json`, `mesh_plan.json`, `import_report.json`, `cad_binding.json`) to
+(`vessel.json`, `solve.json`, `import_report.json`, `cad_binding.json`) to
 `vessels/kitefoil/project/`. When the pixi lock moves the version of the CAD kernel, write the
 project again: the cuts change at the ninth digit and the import report goes stale (the
 `source_position` gate fails with "stale").
@@ -191,11 +191,11 @@ SOLID_SECOND_MOMENTS_M5 = {  # eom.py:1894-1915, measured, about each centre of 
              (-5.6893612366e-06, -3.7945998813e-10, 3.0199460645e-06)),
 }
 
-# Mesh plan. The towing-tank runs of this design are at 3.5 m/s and 4.0 m/s, and the carriage
+# Solve settings. The towing-tank runs of this design are at 3.5 m/s and 4.0 m/s, and the carriage
 # tops out at 4 m/s (martinezbarbera2025 Table B2, free_surface.py:446-460; "4 m/s (laboratory
 # conditions)", free_surface.py:550-566). Reference speed: 4.0 m/s. dt 5 ms is a first setting
 # of a mesh choice, not physics, with no source: it gives 4, 3 and 7 chordwise rings (wing,
-# stabiliser, mast; `MeshPlan.for_vessel`).
+# stabiliser, mast; the rule of `hs.Solve.part`).
 # The speed range is the range of use: 3.0 to 5.0 m/s, a round range about the tank speeds
 # 3.5 m/s and 4.0 m/s above. The step ratio of the `step_ratio` gate (U dt over the mean
 # trailing ring chord, limits 0.5 to 2) at 3.0 and 5.0 m/s: front wing (trailing ring 22.87 mm)
@@ -339,10 +339,12 @@ def kitefoil(
     return hs.Vessel("kitefoil", parts)
 
 
-def mesh_plan(vessel: hs.Vessel[KitefoilParts]) -> hs.MeshPlan:
-    """The mesh plan: dt 5 ms, reference speed 4 m/s (the towing tank), `SPEED_RANGE_MS`."""
-    return hs.MeshPlan.for_vessel(vessel, dt_s=DT_S, reference_speed_ms=REFERENCE_SPEED_MS,
-                                  speed_range_ms=SPEED_RANGE_MS)
+def solve() -> hs.Solve:
+    """The solve settings: dt 5 ms, reference speed 4 m/s (the towing tank), `SPEED_RANGE_MS`;
+    the counts of each lifting part from the rule of `hs.Solve.part`; the defaults of the flow;
+    no section tables (`tables()` gives them)."""
+    return hs.Solve(dt_s=DT_S, reference_speed_ms=REFERENCE_SPEED_MS,
+                    speed_range_ms=SPEED_RANGE_MS)
 
 
 # The import report
@@ -469,14 +471,13 @@ def import_report(
 
 
 def project() -> hs.Project:
-    """The kitefoil project: the vessel, its mesh plan, its import report and its CAD binding,
-    each declaration site set to `SITE`. Opens the STEP file."""
+    """The kitefoil project: the vessel, its solve settings, its import report and its CAD
+    binding, each declaration site set to `SITE`. Opens the STEP file."""
     the_binding = binding()
     with open_step(ASSETS / STEP_NAME, unit=UNIT, axes=AXES) as session:
         vessel = kitefoil(session, the_binding)
         report = import_report(vessel, session, the_binding)
-    plan = mesh_plan(vessel)
-    return hs.Project(sited(vessel, SITE), sited(plan, SITE), sited(report, SITE),
+    return hs.Project(sited(vessel, SITE), sited(solve(), SITE), sited(report, SITE),
                       sited(the_binding, SITE))
 
 
@@ -487,9 +488,9 @@ def tables() -> tuple[hs.SectionTable, ...]:
     """The section tables of the craft (design 19.36), one for each section shape of its lifting
     parts, from `project/tables/`. `scripts/make_section_tables.py` made them (`pixi run -e
     tables python scripts/make_section_tables.py --craft table_craft:kitefoil --out
-    vessels/kitefoil/project/tables --speed-max 10`): the speed range of the plan is 3 to 5 m/s,
+    vessels/kitefoil/project/tables --speed-max 10`): the speed range of the solve is 3 to 5 m/s,
     the tables go to 10 m/s for the record at 10 m/s (design 19.36, test 10). Use them with
-    `hs.Viscous(tables())`."""
+    `hs.Solve(..., tables=tables())`."""
     return hs.read_section_tables(TABLES)
 
 
@@ -497,7 +498,7 @@ def main() -> int:
     """Write the project to `vessels/kitefoil/project/`, print the files and the time."""
     start = time.perf_counter()
     project().save(PROJECT)
-    for name in ("vessel.json", "mesh_plan.json", "import_report.json", "cad_binding.json"):
+    for name in ("vessel.json", "solve.json", "import_report.json", "cad_binding.json"):
         print(PROJECT / name)
     print(f"{time.perf_counter() - start:.1f} s")
     return 0

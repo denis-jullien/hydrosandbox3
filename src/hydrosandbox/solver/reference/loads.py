@@ -185,7 +185,7 @@ def loads(
     part only (design 19.15, item 3). `StepWake` checks the shapes.
 
     `junction_core`: `delta_v` of the junction core (design 19.17, rule C; no source, the
-    reference is the flat T of design 19.17), 0 or more (`hs.Lattice.wake_core`). When it is
+    reference is the flat T of design 19.17), 0 or more (`hs.Solve.wake_core`). When it is
     above 0 and `layout.ring_part` holds more than one value, the bound rings are in one call
     of `kernels.induced_velocity` with the radii of `kernels.bound_core` at `geometry` (the
     radius of a pair is the smaller of the two segments), and the wake rings are in a second

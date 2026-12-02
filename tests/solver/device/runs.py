@@ -75,7 +75,7 @@ STOP_AND_GO = {
     FL.surge: hs.Samples((0.0, 0.03, 0.035, 0.1, 0.105, 0.2), (6.0, 6.0, 0.0, 0.0, 6.0, 6.0)),
     FL.heave: 0.2}
 KITEFOIL_SPEED_MS = 5.0
-"""The speed of the kitefoil run: the high end of the speed range of its mesh plan (3 to 5
+"""The speed of the kitefoil run: the high end of the speed range of its solve (3 to 5
 m/s). The plan range decides (ruling of task 6): the prototype of design 19.31 marched it at
 6 m/s, outside that range."""
 
@@ -150,9 +150,9 @@ def settings_of(run: Run) -> FlowSettings:
 @functools.cache
 def engine_of(name: str, settings: FlowSettings) -> DeviceEngine:
     """One engine of the craft `name` with `settings` for the test session: the low speed and
-    the reference speed of its mesh plan, the straight wake of `Simulator.captive`."""
+    the reference speed of its solve, the straight wake of `Simulator.captive`."""
     _, mesh, lay, _ = craft(name)
-    plan = mesh.plan
+    plan = mesh.solve
     return DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms,
                         runtime.start(None),
                         straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))

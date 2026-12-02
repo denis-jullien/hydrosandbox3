@@ -7,6 +7,7 @@ the same cases with more values. The wakes at a junction (design 19.23, rules D,
 march against the captive solve and the far field on the T with unequal trailing edges, and the
 three bands of record item 13 on the values of the record."""
 
+import dataclasses
 import functools
 import json
 from pathlib import Path
@@ -27,9 +28,9 @@ TEE_SWAY = {**TEE_STILL, hs.flight.sway: 0.5}
 
 
 def _tee_fz(gap_m):
-    """Foil Fz with no sway, foil Fz and strut Fz with a sway of 0.5 m/s (N), default `Lattice`."""
+    """Foil Fz with no sway, foil Fz and strut Fz with a sway of 0.5 m/s (N), default `hs.Solve`."""
     vessel, mesh = tee(gap_m)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     still = sim.captive(TEE_STILL).loads
     sway = sim.captive(TEE_SWAY).loads
     p = vessel.parts
@@ -55,21 +56,19 @@ def _sway_dfz(foil_strips, strut_strips, shape=None):
     """The flat T at `foil_strips` / `strut_strips` x 4, with equal chords (`shape` None,
     `tee(0.0)` and `hs.mesh`) or the shape of `UNEQUAL` (`hs.mesh_unchecked`): the change of
     the total Fz with a sway of 0.5 m/s (N), `(march end, captive)`, both from the loads.
-    `Lattice` with a wake of 3 m, `dt_s` 0.005, a march of 0.7 s from rest (design 19.23)."""
+    The solve with a wake of 3 m, `dt_s` 0.005, a march of 0.7 s from rest (design 19.23)."""
     if shape is None:
         vessel, _ = tee(0.0)
-        p = vessel.parts
-        plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                      speed_range_ms=(4.0, 10.0))
-        plan = (plan.with_(p.foil, chordwise=4, least_strips=foil_strips)
-                .with_(p.strut, chordwise=4, least_strips=strut_strips))
+        plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+        plan = (plan.with_part("foil", chordwise=4, least_strips=foil_strips)
+                .with_part("strut", chordwise=4, least_strips=strut_strips))
         mesh = hs.mesh(vessel, plan)
     else:
         foil_chord_m, strut_chord_m, strut_x_m = UNEQUAL[shape]
         vessel, mesh = tee(0.0, foil_chord_m=foil_chord_m, strut_chord_m=strut_chord_m,
                            strut_x_m=strut_x_m, foil_strips=foil_strips,
                            strut_strips=strut_strips)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005, model=hs.Lattice(wake_length_m=3.0)), engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_length_m=3.0, engine="reference"))
     march, captive = [], []
     for motion in (TEE_STILL, TEE_SWAY):
         march.append(sim.prescribed(hs.Prescribed(motion, duration_s=0.7)).total_wrench_body[-1, 2])
@@ -106,8 +105,8 @@ def _unequal(shape, foil_strips, strut_strips):
     foil_chord_m, strut_chord_m, strut_x_m = UNEQUAL[shape]
     vessel, mesh = tee(0.0, foil_chord_m=foil_chord_m, strut_chord_m=strut_chord_m,
                        strut_x_m=strut_x_m, foil_strips=foil_strips, strut_strips=strut_strips)
-    config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config, engine="reference").layout
+    config = dataclasses.replace(mesh.solve, engine="reference")
+    lay = hs.build(vessel, mesh, config).layout
     strut = lay.part_names.index("strut")
     far, near = [], []
     for motion in (TEE_STILL, TEE_SWAY):
@@ -158,7 +157,7 @@ def test_march_end_agrees_with_captive_unequal_chords(shape):
     against -5.52 N; strut behind -7.92 against -8.04 N and -8.06 against -8.24 N. The limit of
     1.5 N has no source (design 19.23).
 
-    This test marches the default free wake (`hs.Lattice().free_wake_m`, design 19.31; 32 and 64
+    This test marches the default free wake (`hs.Solve.free_wake_m`, design 19.31; 32 and 64
     nodes are free), but record item 13 is made with `free_wake_m=None`: the march values of
     this test are not those of the record (task 7 of plan 2026-11-25-free-ring-wake: march
     minus captive 0.1876 / 0.2016 N strut ahead, 0.1404 / 0.2631 N strut behind, against
@@ -224,12 +223,11 @@ def test_item_13_band_3_march_end_converges(shape):
 
 def _front_strut_fy(least_strips=None):
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     if least_strips is not None:
         for strut in (vessel.parts.front_strut, vessel.parts.rudder):
-            plan = plan.with_(strut, least_strips=least_strips)
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine="reference")
+            plan = plan.with_part(strut.name, least_strips=least_strips)
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.sway: 0.5})
     return out.loads.of(vessel.parts.front_strut).wrench_body[1]
 
@@ -248,7 +246,7 @@ def _sum_change(gap_m):
     """The change of the foil Fz plus the strut Fz with the sway (N) of the "unequal" T: foil
     chord 0.14 m, strut chord 0.10 m with its leading edge 10 mm aft."""
     vessel, mesh = tee(gap_m, foil_chord_m=0.14, strut_chord_m=0.1, strut_x_m=-0.01)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     return sim.captive(TEE_SWAY).total_wrench_body[2] - sim.captive(TEE_STILL).total_wrench_body[2]
 
 
@@ -270,9 +268,9 @@ PLATE_HEIGHT_OVER_SPAN = 0.2 / 0.6
 
 def _drag_over_lift_squared(vessel, mesh):
     """The drag over the lift squared (1/N) of `vessel` captive at `PLATE_MOTION`, default
-    `Lattice`: the drag is the force against the body velocity, the lift is the size of the force
+    `hs.Solve`: the drag is the force against the body velocity, the lift is the size of the force
     across the body velocity."""
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=0.005), engine="reference")
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     force = sim.captive(PLATE_MOTION).total_wrench_body[:3]
     velocity = np.array([PLATE_MOTION[hs.flight.surge], 0.0, PLATE_MOTION[hs.flight.heave]])
     along = velocity / np.linalg.norm(velocity)

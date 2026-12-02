@@ -14,7 +14,7 @@ from hydrosandbox.sim.statics import PointLoad
 @cache
 def _reference_mesh():
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return vessel, hs.mesh(vessel, plan)
 
 

@@ -36,8 +36,8 @@ class Fields:
     - `wake_corners` (W, 4, 3), `wake_gamma` (W,).
 
     For a settled result: the steady `gamma` and the straight wake rings (a captive case keeps a
-    straight wake for each `Lattice.free_wake_m`). For a march: the wake rows of the state after
-    the last step. With the free wake (`Lattice.free_wake_m` not None, design 19.31) these rows
+    straight wake for each `hs.Solve.free_wake_m`). For a march: the wake rows of the state after
+    the last step. With the free wake (`hs.Solve.free_wake_m` not None, design 19.31) these rows
     are after the free move of the last step, not the rows that the solve of that step used.
     """
 
@@ -62,7 +62,7 @@ class PartLoads:
       (K, strips, 3): the lattice, with the strips of the part in the order of the lattice.
     - `viscous_wrench_body` (6,) or (K, 6): the section drag of the part plus the junction drag
       of the part (design 19.36). `strip_drag_n` (strips, 3) or (K, strips, 3): the section drag
-      of each strip. Both are zero when the configuration has no viscous record.
+      of each strip. Both are zero when the solve has no section tables.
     """
 
     part: LiftingPart = field(repr=False)
@@ -79,8 +79,8 @@ class PartLoads:
 @dataclass(frozen=True, eq=False)
 class PodLoads:
     """The loads of one pod: `part`, the pod of the vessel of the simulator; `wrench_body` (6,)
-    settled or (K, 6) in time, the pod drag (design 19.36). Zero when the configuration has no
-    viscous record."""
+    settled or (K, 6) in time, the pod drag (design 19.36). Zero when the solve has no
+    section tables."""
 
     part: Pod = field(repr=False)
     wrench_body: NDArray[np.float64]
@@ -198,13 +198,14 @@ class Result:
     - `_part_loads`, `_pod_loads`: `PartLoads` by part name, in the order of the lifting parts,
       and `PodLoads` by pod name. Private: read them with `loads.of(part)`, the part object is
       the key.
-    - `_viscous`: true when the configuration had a viscous record (design 19.36); the document
+    - `_viscous`: true when the solve had section tables (design 19.36); the document
       has the keys of the section drag and of the pods only then.
     - `health`: one line for each event of the run.
     - `step_time_s`: the mean wall time of one flow step (on the GPU engine with a device
       synchronisation after each step).
-    - `made_by`: the identities of the vessel, the mesh plan, the configuration and the case,
-      the engine (`"warp-fp32"` or `"reference-numpy"`) and the code id (`hs.code_id`).
+    - `made_by`: the identities of the vessel, of the solve (`mesh`, `flow`, `viscous`: the three
+      ids of `hs.Solve`) and of the case, the engine (`"warp-fp32"` or `"reference-numpy"`)
+      and the code id (`hs.code_id`).
     - `fields`: the lattice and the wake of the last step.
     - `_cg_m` (3,) or (K, 3): the centre of gravity of all the masses at the joint angles of the
       case (one row for each step in time), or None. Private: read it with `cg_m`.

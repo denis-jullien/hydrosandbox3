@@ -6,10 +6,11 @@ of the tables of the three craft.
 No case runs on the GPU here: the script makes the record file. The last test reads the tables
 of the craft on the host."""
 
+import dataclasses
 import json
 import math
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -21,7 +22,7 @@ from sim.test_trim_force_x import (
     SHAFT_BAND_REVPS,
     TRIPPED,
 )
-from trim_craft import propelled_boat, viscous_record
+from trim_craft import boat_solve, propelled_boat
 
 import hydrosandbox as hs
 from hydrosandbox.solver.drag_tables import read_strip_drag, strip_tables
@@ -51,7 +52,7 @@ ROWS = (
 )
 KEYS = ("alpha_deg", "speed_ms", "n", "cl", "u_cl", "cd", "u_cd")
 TRIPPED_ABOVE_RE = 3e5  # the Reynolds number of the test of the plan (task 12)
-NU = 1.189e-6  # the default viscosity of `hs.Viscous` (design 19.36)
+NU = 1.189e-6  # the default viscosity of `hs.Solve` (design 19.36)
 
 
 def _record(item: str) -> dict[str, Any]:
@@ -78,31 +79,31 @@ def test_the_data_files_have_the_values_of_the_source_lines():
         0.002, 0.059, 1.0e6, 10.0, 0.0, 0.2)
 
 
-def _boat_identities(transition: str | None) -> dict[str, str]:
-    vessel = propelled_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    viscous = None if transition is None else viscous_record(transition)
-    config = hs.Config(dt_s=0.005, viscous=viscous)
-    return {"vessel": vessel.id, "mesh_plan": plan.id,
-            "config": hs.identity(hs.to_document(config))}
+def _ids(vessel: Any, solve: hs.Solve) -> dict[str, str]:
+    """The ids of a trim of `vessel` with `solve` that the record keeps."""
+    return {"vessel": vessel.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
+            "viscous": solve.viscous_id}
 
 
-def _minipoc_identities(transition: str | None) -> dict[str, str]:
+def _boat_identities(transition: Literal["tripped", "free"] | None) -> dict[str, str]:
+    return _ids(propelled_boat(), boat_solve(transition))
+
+
+def _minipoc_identities(transition: Literal["tripped", "free"] | None) -> dict[str, str]:
     project = hs.Project.load(script.ROOT / "vessels" / "minipoc" / "project")
-    viscous = None if transition is None else hs.Viscous(minipoc_tables(), transition=transition)  # type: ignore[arg-type]
-    config = hs.Config(dt_s=project.plan.dt_s, viscous=viscous)
-    return {"vessel": project.vessel.id, "mesh_plan": project.plan.id,
-            "config": hs.identity(hs.to_document(config))}
+    solve = project.solve
+    if transition is not None:
+        solve = dataclasses.replace(solve, tables=minipoc_tables(), transition=transition)
+    return _ids(project.vessel, solve)
 
 
 def test_the_record_of_the_trims_is_current():
-    """Item 17: each trim was made by the vessel, the mesh plan and the configuration of today,
+    """Item 17: each trim was made by the vessel, the solve and the configuration of today,
     solves its three rows, holds its thrust against its drag terms, and gives the speed back with
     its shaft pinned (design 19.36, test 6). The MiniPOC has its linear model for the three
     settings."""
     item = _record("force_balance_trim")
-    identities: dict[str, Callable[[str | None], dict[str, str]]] = {
+    identities: dict[str, Callable[[Literal["tripped", "free"] | None], dict[str, str]]] = {
         "propelled_boat": _boat_identities, "minipoc": _minipoc_identities}
     assert set(item) == set(script.TRIM_CRAFT_NAMES)
     assert set(item["propelled_boat"]) == set(script.TRANSITIONS)
@@ -110,7 +111,7 @@ def test_the_record_of_the_trims_is_current():
     for craft, cases in item.items():
         for setting, case in cases.items():
             transition = None if setting == "none" else setting
-            made_by = {key: case["made_by"][key] for key in ("vessel", "mesh_plan", "config")}
+            made_by = {key: case["made_by"][key] for key in ("vessel", "mesh", "flow", "viscous")}
             assert made_by == identities[craft](transition), (craft, setting)
             assert case["speed_ms"] == 6.0
             assert all(speed > 0.0 for speed in case["shaft_revps"].values())
@@ -152,12 +153,12 @@ def test_the_kitefoil_record_is_finite_and_has_the_two_settings():
     assert set(item) == set(script.TRANSITIONS)
     for transition in script.TRANSITIONS:
         setting = item[transition]
-        viscous = hs.Viscous(kitefoil_tables(), transition=transition,
-                             viscosity_m2s=water["viscosity_m2s"])
-        config = hs.Config(dt_s=project.plan.dt_s, density_kgm3=water["density_kgm3"],
-                           model=hs.Lattice(free_wake_m=None), viscous=viscous)
+        solve = dataclasses.replace(
+            project.solve, density_kgm3=water["density_kgm3"], free_wake_m=None,
+            tables=kitefoil_tables(), transition=transition,
+            viscosity_m2s=water["viscosity_m2s"], engine="reference")
         assert setting["vessel"] == project.vessel.id
-        assert setting["made_by_config"] == hs.identity(hs.to_document(config))
+        assert setting["made_by_solve"] == {"flow": solve.flow_id, "viscous": solve.viscous_id}
         assert len(setting["tank"]) == len(tank["rows"])
         for case in (*setting["tank"], setting["rans"]):
             assert set(case["cd_section"]) == {"front_wing", "stabiliser", "mast"}
@@ -199,14 +200,14 @@ def test_the_page_has_the_sections_of_items_17_to_19():
         assert words in text
 
 
-def _part_drag(vessel: Any, mesh: hs.Mesh, viscous: hs.Viscous
+def _part_drag(vessel: Any, mesh: hs.Mesh, viscous: hs.Solve
                ) -> dict[str, tuple[float, float]]:
-    """The Reynolds number of each lifting part at the reference speed of its plan (on its mean
+    """The Reynolds number of each lifting part at the reference speed of its solve (on its mean
     chord, the strip area over the strip width) and its drag coefficient at `cl = 0` and flap 0
     (the mean of the strips, by strip area)."""
     lay = layout(vessel, mesh)
     tables, _ = strip_tables(vessel, lay, viscous)
-    count, speed = len(lay.strip_part), mesh.plan.reference_speed_ms
+    count, speed = len(lay.strip_part), mesh.solve.reference_speed_ms
     cd = read_strip_drag(tables, np.zeros(count), np.full(count, speed), lay.strip_chord_m,
                          np.zeros(count))[0]
     out = {}
@@ -218,17 +219,17 @@ def _part_drag(vessel: Any, mesh: hs.Mesh, viscous: hs.Viscous
     return out
 
 
-def _craft() -> dict[str, tuple[Any, hs.Mesh, Callable[[str], hs.Viscous]]]:
+def _craft() -> dict[str, tuple[Any, hs.Mesh, Callable[[Any], hs.Solve]]]:
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    out: dict[str, tuple[Any, hs.Mesh, Callable[[str], hs.Viscous]]] = {
-        "boat": (vessel, hs.mesh(vessel, plan), viscous_record)}
+    plan = boat_solve()
+    out: dict[str, tuple[Any, hs.Mesh, Callable[[Any], hs.Solve]]] = {
+        "boat": (vessel, hs.mesh(vessel, plan), boat_solve)}
     for name, tables in (("minipoc", minipoc_tables), ("kitefoil", kitefoil_tables)):
         project = hs.Project.load(script.ROOT / "vessels" / name / "project")
-        mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+        mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
         out[name] = (project.vessel, mesh,
-                     lambda t, tables=tables: hs.Viscous(tables(), transition=t))  # type: ignore[arg-type,misc]
+                     lambda t, tables=tables, solve=project.solve: dataclasses.replace(
+                         solve, tables=tables(), transition=t))
     return out
 
 

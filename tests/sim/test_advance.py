@@ -136,7 +136,7 @@ def test_the_release_holds_the_trim(name: str, request: pytest.FixtureRequest) -
     command, push = craft.sim.command(trim), craft.sim.thrust_of(trim)
     worst = np.zeros(6)
     worst_pitch = worst_roll = 0.0
-    dt = craft.sim.config.dt_s
+    dt = craft.sim.solve.dt_s
     walked = np.zeros(3)
     outs: list[hs.Outputs] = []
     for _ in range(400):
@@ -149,7 +149,7 @@ def test_the_release_holds_the_trim(name: str, request: pytest.FixtureRequest) -
         worst_roll = max(worst_roll, abs(out[hs.flight.roll]))
     print(f"\n{name}: largest change of nu {worst}, pitch {np.degrees(worst_pitch):.6f} deg, "
           f"roll {np.degrees(worst_roll):.6f} deg")
-    assert state.steps == 400 and state.time_s == pytest.approx(400 * craft.sim.config.dt_s)
+    assert state.steps == 400 and state.time_s == pytest.approx(400 * craft.sim.solve.dt_s)
     assert outs[-1].made_by == state.made_by == trim.made_by
     # The position (design 19.34, "One step", item 6): step by step, `dt R(q_{n+1}) v_{n+1}`
     # with `R(q)` by hand; and against the trim held for 400 steps.
@@ -261,14 +261,14 @@ def test_a_kick_gives_the_step_of_a_state_that_starts_with_the_kicked_velocity(
             + statics.weight_wrench(statics.masses(boat.vessel, angles), roll, pitch)
             + statics.buoyancy_wrench(
                 statics.volumes(boat.vessel, boat.sim.mesh, angles), roll, pitch,
-                boat.sim.config.density_kgm3,
+                boat.sim.solve.density_kgm3,
             )
             + np.array([push.get(row, 0.0) for row in ROW_ORDER])
         )
         hand = body.body_update(
             mass=mass, inertia=state.step_inertia.matrix, momentum_before=mass @ nu,
             relative_now=np.zeros(6), nu=nu, accel_before=accel_before, wrench=wrench, held=(),
-            dt_s=sim.config.dt_s,
+            dt_s=sim.solve.dt_s,
         )
         got = np.array([out.acceleration_of(q) for q in VELOCITIES])
         assert np.max(np.abs(got - hand.accel)) < 1e-12 * np.max(np.abs(hand.accel)), number
@@ -302,7 +302,7 @@ def test_a_moving_mass_gives_the_step_of_scheme_c(mass_craft: Craft, mass_solved
     trim = mass_solved.trim
     sim, vessel = mass_craft.sim, mass_craft.vessel
     rake = vessel.parts.rake
-    dt = sim.config.dt_s
+    dt = sim.solve.dt_s
     command, push = sim.command(trim), sim.thrust_of(trim)
     stepped = command.with_(rake.command, command[rake.command] + 0.1)
     state = sim.state(trim)
@@ -320,7 +320,7 @@ def test_a_moving_mass_gives_the_step_of_scheme_c(mass_craft: Craft, mass_solved
             flow
             + statics.weight_wrench(statics.masses(vessel, angles), roll, pitch)
             + statics.buoyancy_wrench(
-                statics.volumes(vessel, sim.mesh, angles), roll, pitch, sim.config.density_kgm3
+                statics.volumes(vessel, sim.mesh, angles), roll, pitch, sim.solve.density_kgm3
             )
             + np.array([push.get(row, 0.0) for row in ROW_ORDER])
         )
@@ -355,7 +355,7 @@ def test_all_six_held_is_a_prescribed_march(boat: Craft, boat_solved: Solved) ->
     reference = engine.copy_state(flow_state_of(trim))
     angles = dict(trim.angles)
     speeds = {vessel.parts.motor.speed: 0.0}
-    dt = sim.config.dt_s
+    dt = sim.solve.dt_s
     weight_n = statics.G_MS2 * sum(load.value for load in statics.masses(vessel, angles))
     wired = {*sim.layout.joint_signals, *sim.layout.flap_signals}
     checked = 0
@@ -379,7 +379,7 @@ def test_all_six_held_is_a_prescribed_march(boat: Craft, boat_solved: Solved) ->
                 + statics.weight_wrench(statics.masses(vessel, angles), 0.0, pitch)
                 + statics.buoyancy_wrench(
                     statics.volumes(vessel, sim.mesh, angles), 0.0, pitch,
-                    sim.config.density_kgm3,
+                    sim.solve.density_kgm3,
                 )
                 + np.array([push.get(row, 0.0) for row in ROW_ORDER])
             )
@@ -419,7 +419,7 @@ def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: Craft, boat_solved: S
     assert load.flow_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
     pitch = trim[hs.flight.pitch]
     down = statics.attitude(0.0, pitch).T @ np.array([0.0, 0.0, 1.0])
-    rho = sim.config.density_kgm3
+    rho = sim.solve.density_kgm3
     terms = []
     for loft in statics.volumes(vessel, sim.mesh, dict(trim.angles)):
         if loft.name in ("elevator", "rudder"):
@@ -476,7 +476,7 @@ def test_the_joint_load_of_a_point_mass(mass_craft: Craft, mass_solved: Solved) 
     place, axis = _joint(vessel, "aft_rake")
     pitch = trim[hs.flight.pitch]
     down = statics.attitude(0.0, pitch).T @ np.array([0.0, 0.0, 1.0])
-    dt = sim.config.dt_s
+    dt = sim.solve.dt_s
 
     def mass_place(angle: float) -> np.ndarray:
         return place + ARM_M * np.array([-np.cos(angle), 0.0, np.sin(angle)])
@@ -645,7 +645,7 @@ def test_a_command_far_outside_the_limits_is_limited(boat: Craft, boat_solved: S
     assert out.stepped and state.steps == 1 and not state.faulted
     (line,) = out.health
     assert "rake_cmd" in line and "100" in line and f"{low:g}" in line and f"{high:g}" in line
-    dt = sim.config.dt_s
+    dt = sim.solve.dt_s
     expected = high + (start - high) * np.exp(-dt / rake.time_constant_s)
     assert out[rake.angle] == pytest.approx(expected, abs=1e-15)
 
@@ -762,11 +762,11 @@ def test_a_command_step_gives_a_finite_reaction(mass_craft: Craft, mass_solved: 
     assert moving[20] - still[20] < 0.0
 
 
-# 8. A speed outside the speed range of the mesh plan (section 6, rule 13; ruling of Denis,
+# 8. A speed outside the speed range of the solve (section 6, rule 13; ruling of Denis,
 # 2026-11-27)
 
 
-SPEED_RANGE_TEXT = "outside the speed range of the mesh plan"
+SPEED_RANGE_TEXT = "outside the speed range of the solve"
 
 
 def _speed_lines(out: hs.Outputs) -> list[str]:
@@ -774,15 +774,15 @@ def _speed_lines(out: hs.Outputs) -> list[str]:
 
 
 @pytest.mark.parametrize("surge_ms", [12.0, 3.0])
-def test_a_speed_outside_the_range_of_the_mesh_plan_gives_a_line(
+def test_a_speed_outside_the_range_of_the_solve_gives_a_line(
     boat: Craft, boat_solved: Solved, surge_ms: float
 ) -> None:
-    """A step at a speed above the high end or below the low end of `MeshPlan.speed_range_ms`
+    """A step at a speed above the high end or below the low end of `Solve.speed_range_ms`
     gets one health line with the speed and the range, at each step. The step is made; the
     state is not faulted."""
     trim = boat_solved.trim
     sim = boat.sim
-    low, high = sim.mesh.plan.speed_range_ms
+    low, high = sim.mesh.solve.speed_range_ms
     state = sim.state(trim)
     state[hs.flight.surge] = surge_ms
     command, push = sim.command(trim), sim.thrust_of(trim)
@@ -796,14 +796,14 @@ def test_a_speed_outside_the_range_of_the_mesh_plan_gives_a_line(
         assert out.stepped and not state.faulted and state.steps == number
 
 
-def test_a_speed_in_the_range_of_the_mesh_plan_gives_no_line(
+def test_a_speed_in_the_range_of_the_solve_gives_no_line(
     boat: Craft, boat_solved: Solved
 ) -> None:
     """At the trim (6 m/s) and at the two ends of the range (equal): no line. At an end the
     surge is the end value and the sway and the heave are 0, so the speed IS the end value."""
     trim = boat_solved.trim
     sim = boat.sim
-    low, high = sim.mesh.plan.speed_range_ms
+    low, high = sim.mesh.solve.speed_range_ms
     command, push = sim.command(trim), sim.thrust_of(trim)
     state = sim.state(trim)
     out = sim.advance(state, command, outside=push)

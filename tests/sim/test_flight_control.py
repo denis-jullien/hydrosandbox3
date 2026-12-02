@@ -153,7 +153,7 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
     controller asks for more than 1.6 rad from step 223: the final review saw the old record
     raise `LooksLikeDegrees` there). A real numerical fault is allowed: then the state is
     faulted and each later call gives the same line and makes no step. The speed leaves the
-    speed range of the mesh plan (measured: first at step 455, largest 13.5 m/s against 10
+    speed range of the solve (measured: first at step 455, largest 13.5 m/s against 10
     m/s): each step outside it has the line of `advance.speed_line`."""
     sim, trim, p = boat.sim, boat_linear.solved.trim, boat.vessel.parts
     gains = controller_gains(sim, trim, boat_linear.jac)
@@ -163,7 +163,7 @@ def test_a_lost_flight_flies_on(boat: Craft, boat_linear: Linear) -> None:
     state = sim.state(trim)
     state[F.roll_rate] = KICK_RAD_S
     first_limit = fault = first_speed = None
-    low, high = sim.mesh.plan.speed_range_ms
+    low, high = sim.mesh.solve.speed_range_ms
     speed_max = 0.0
     roll_at: dict[int, float] = {}
     largest_command = roll_max = 0.0

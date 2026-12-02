@@ -8,7 +8,7 @@ from helpers import USER_PLAN, read_vtp, user_boat
 import hydrosandbox as hs
 
 V = user_boat()
-PLAN = hs.MeshPlan.for_vessel(V, **USER_PLAN)
+PLAN = hs.Solve(**USER_PLAN)
 M = hs.mesh(V, PLAN)
 
 

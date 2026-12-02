@@ -8,6 +8,7 @@ also runs the reference boat on the reference engine, in the tier `reference_slo
 The tests that run the GPU engine have the marker `gpu`: with no CUDA device they fail, they do
 not skip (decision 13)."""
 
+import dataclasses
 from collections.abc import Mapping
 from functools import cache
 from typing import Any, Literal, NamedTuple
@@ -34,9 +35,8 @@ class Case(NamedTuple):
 @cache
 def _boat(engine: Literal["reference", "warp"]) -> Case:
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(vessel, dt_s=0.005, reference_speed_ms=SPEED_MS,
-                                  speed_range_ms=(4.0, 10.0))
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=0.005), engine=engine)
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0))
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine=engine))
     return Case(sim, vessel.parts.rake.angle, 0.005)
 
 
@@ -44,7 +44,7 @@ def _boat(engine: Literal["reference", "warp"]) -> Case:
 def _wing() -> Case:
     vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=8,
                                speed_ms=SPEED_MS, flap_chord_ratio=0.3)
-    sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s), engine="reference")
+    sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     return Case(sim, vessel.parts.flap.angle, plan.dt_s)
 
 

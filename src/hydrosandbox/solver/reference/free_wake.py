@@ -138,7 +138,7 @@ def bound_node_core(corners: ArrayLike, factor: float) -> NDArray[np.float64]:
     k from corner k to corner k + 1 (rule 4, second item). Segments 0 and 2 (spanwise) get
     `0.5 * factor * chord`, with `chord` the mean of `|c3 - c0|` and `|c2 - c1|`; segments 1
     and 3 (chordwise) get `0.5 * factor * width`, with `width` the mean of `|c1 - c0|` and
-    `|c2 - c3|`. `factor`: `delta_v` (`hs.Lattice.wake_core`). The size rule is `walree1999`
+    `|c2 - c3|`. `factor`: `delta_v` (`hs.Solve.wake_core`). The size rule is `walree1999`
     §5.2; its use on a bound ring has no source."""
     c = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
     chord = 0.5 * (np.linalg.norm(c[:, 3] - c[:, 0], axis=-1)

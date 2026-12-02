@@ -18,8 +18,8 @@ from vessels.minipoc.define import (
     _read_files,
     _sources,
     import_report,
-    mesh_plan,
     minipoc,
+    solve,
     tables,
 )
 
@@ -43,12 +43,12 @@ def saved():
 
 @pytest.fixture(scope="module")
 def made(saved):
-    return hs.mesh(saved.vessel, saved.plan, import_report=saved.import_report)
+    return hs.mesh(saved.vessel, saved.solve, import_report=saved.import_report)
 
 
 def test_the_saved_project_is_current(saved, vessel):
     assert hs.compare(saved.vessel, vessel) == []
-    assert hs.compare(saved.plan, mesh_plan(vessel)) == []
+    assert hs.compare(saved.solve, solve()) == []
     assert saved.import_report is not None
     assert hs.compare(saved.import_report, import_report(vessel)) == []
 
@@ -207,7 +207,7 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
     """The speed range is the speed sweep of the old plant, 4.5 to 8.0 m/s (surfaces.py:64-67,
     82 of fcs-sandbox2). At each end the step ratio of each lifting part is inside the limits of
     the `step_ratio` gate by more than 1 %."""
-    plan = saved.plan
+    plan = saved.solve
     assert plan.dt_s == 0.005 and plan.reference_speed_ms == 6.0
     assert plan.speed_range_ms == (4.5, 8.0)
     low, high = plan.step_ratio_limits
@@ -460,7 +460,7 @@ def test_the_tables_of_the_craft_belong_to_it(saved):
             assert found[key].hinge_x_over_c == hinge, (part.name, key)
             needed.setdefault(key, []).append(section.chord_m)
     assert set(found) == set(needed) and len(found) == 4
-    low, high = saved.plan.speed_range_ms[0], saved.plan.speed_range_ms[1]
+    low, high = saved.solve.speed_range_ms[0], saved.solve.speed_range_ms[1]
     for key, chords in needed.items():
         re = found[key].re
         assert re[0] <= low * min(chords) / 1.189e-6 and re[-1] >= high * max(chords) / 1.189e-6

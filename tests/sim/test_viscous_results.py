@@ -1,9 +1,10 @@
 """The captive and prescribed results with a viscous record (design 19.36, "Outputs" and "Health
 lines"): the loads by part, the pods, the document and the health lines."""
 
+import dataclasses
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -21,26 +22,26 @@ RHO, NU = 1025.0, 1.189e-6
 PITCH_RAD, RAKE_RAD = np.deg2rad(1.0756), np.deg2rad(-0.6540)  # the trim of the boat at 6 m/s
 
 
-def _viscous(folder: str, transition: str = "tripped") -> hs.Viscous:
-    return hs.Viscous(hs.read_section_tables(TABLES / folder), transition=transition)  # type: ignore[arg-type]
+def _viscous(folder: str, transition: Literal["tripped", "free"] = "tripped") -> dict[str, Any]:
+    """The fields of `hs.Solve` of the tables of `folder` in the setting `transition`."""
+    return {"tables": hs.read_section_tables(TABLES / folder), "transition": transition}
 
 
-def _boat_parts(transition="tripped", engine: Literal["warp", "reference"] = "reference",
-                viscous=True):
+def _boat_parts(transition: Literal["tripped", "free"] = "tripped",
+                engine: Literal["warp", "reference"] = "reference", viscous=True):
     vessel = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(
-        vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-    )
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     mesh = hs.mesh(vessel, plan)
-    config = hs.Config(dt_s=0.005, viscous=_viscous("boat", transition) if viscous else None)
-    return vessel, mesh, config, hs.build(vessel, mesh, config, engine=engine)
+    fields = _viscous("boat", transition) if viscous else {}
+    config = dataclasses.replace(plan, engine=engine, **fields)
+    return vessel, mesh, config, hs.build(vessel, mesh, config)
 
 
 _CACHE: dict = {}
 
 
-def boat(transition="tripped", engine: Literal["warp", "reference"] = "reference",
-         viscous=True):
+def boat(transition: Literal["tripped", "free"] = "tripped",
+         engine: Literal["warp", "reference"] = "reference", viscous=True):
     key = (transition, engine, viscous)
     if key not in _CACHE:
         _CACHE[key] = _boat_parts(*key)
@@ -80,8 +81,8 @@ def test_the_strips_add_to_the_part():
     items = appendages(vessel, mesh, lay)
     nu = np.array([6.0, 0.3, 0.4, 0.0, 0.0, 0.0])
     angles = {vessel.parts.rake.angle: 0.05, vessel.parts.yaw.angle: 0.04}
-    assert config.viscous is not None
-    junction = appendage_loads(items, lay.frames, nu, angles, config.viscous, RHO).junction_wrench
+    assert config.tables is not None
+    junction = appendage_loads(items, lay.frames, nu, angles, config, RHO).junction_wrench
     for index, part in enumerate(vessel.lifting_parts()):
         loads = result.loads.of(part)
         want = loads.strip_drag_n.sum(axis=0)
@@ -124,15 +125,15 @@ FORMULA_PIN = 0.001
 
 
 def _saved_craft(name: str):
-    """The vessel, the layout and the tripped viscous record of a saved craft (`minipoc`,
-    `kitefoil`) with the plan of its project, and the reference speed of the plan."""
+    """The vessel, the layout and the solve of a saved craft (`minipoc`, `kitefoil`) with its
+    tables in the tripped setting, and the reference speed of the solve."""
     from vessels.kitefoil.define import tables as kitefoil_tables
 
     project = hs.Project.load(ROOT / "vessels" / name / "project")
-    mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+    mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
     tables = minipoc_tables() if name == "minipoc" else kitefoil_tables()
-    return (project.vessel, layout(project.vessel, mesh), hs.Viscous(tables),
-            project.plan.reference_speed_ms)
+    return (project.vessel, layout(project.vessel, mesh),
+            dataclasses.replace(project.solve, tables=tables), project.solve.reference_speed_ms)
 
 
 @pytest.mark.parametrize("name", ["boat", "minipoc", "kitefoil"])
@@ -144,8 +145,8 @@ def test_the_tripped_tables_against_the_formula_at_zero_lift(name):
     -2.1 % to +2.7 %, MiniPOC -3.9 % to +5.1 %, kitefoil -5.5 % to -3.6 %."""
     if name == "boat":
         vessel, _, _, sim = boat()
-        lay, viscous, speed = sim.layout, sim.config.viscous, 6.0
-        assert viscous is not None
+        lay, viscous, speed = sim.layout, sim.solve, 6.0
+        assert viscous.tables is not None
     else:
         vessel, lay, viscous, speed = _saved_craft(name)
     tables, _ = strip_tables(vessel, lay, viscous)
@@ -256,9 +257,9 @@ def test_the_short_test_of_the_drag_check_gives_the_same_events():
 def minipoc():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
     vessel = project.vessel
-    mesh = hs.mesh(vessel, project.plan, import_report=project.import_report)
-    config = hs.Config(dt_s=project.plan.dt_s, viscous=hs.Viscous(minipoc_tables()))
-    return vessel, hs.build(vessel, mesh, config, engine="reference")
+    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
+    config = dataclasses.replace(project.solve, tables=minipoc_tables(), engine="reference")
+    return vessel, hs.build(vessel, mesh, config)
 
 
 def test_loads_of_a_pod(minipoc):
@@ -295,8 +296,8 @@ def test_loads_of_a_propeller_is_refused(minipoc):
 def test_a_pod_with_no_viscous_record_has_zeros():
     project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
     vessel = project.vessel
-    mesh = hs.mesh(vessel, project.plan, import_report=project.import_report)
-    sim = hs.build(vessel, mesh, hs.Config(dt_s=project.plan.dt_s), engine="reference")
+    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
+    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     result = sim.captive({hs.flight.surge: 6.0})
     pod = next(part for part in map(vessel.part, vessel.part_names()) if isinstance(part, hs.Pod))
     np.testing.assert_array_equal(result.loads.of(pod).wrench_body, np.zeros(6))
@@ -371,8 +372,8 @@ def _the_step(vessel, sim, k):
 def test_a_march_with_pods_has_the_appendage_loads_of_each_step(minipoc, minipoc_march):
     vessel, sim = minipoc
     _, result = minipoc_march
-    lay, config = sim.layout, sim.config
-    assert config.viscous is not None
+    lay, config = sim.layout, sim.solve
+    assert config.tables is not None
     items = appendages(vessel, sim.mesh, lay)
     assert items.junctions and items.pods
     pods = [part for part in map(vessel.part, vessel.part_names()) if isinstance(part, hs.Pod)]
@@ -380,7 +381,7 @@ def test_a_march_with_pods_has_the_appendage_loads_of_each_step(minipoc, minipoc
     seen = []
     for k in steps:
         nu, angles = _the_step(vessel, sim, k)
-        want = appendage_loads(items, lay.frames, nu, angles, config.viscous, RHO)
+        want = appendage_loads(items, lay.frames, nu, angles, config, RHO)
         for row, pod in enumerate(pods):
             np.testing.assert_allclose(
                 result.loads.of(pod).wrench_body[k], want.pod_wrench[row], rtol=1e-12, atol=1e-12

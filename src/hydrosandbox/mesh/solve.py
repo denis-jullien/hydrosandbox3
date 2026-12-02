@@ -1,0 +1,597 @@
+"""The solve settings (design 6.8): one object for the mesh, the flow and the viscous drag.
+
+`Solve` holds the time step one time, the reference speed and the speed range, the counts of
+the lattice of each lifting part (`PartMesh`), the settings of the ring wake, the water density,
+the section tables with the transition setting and the viscosity, and the engine. It gives
+three ids (design 6.6; ruling T11 of the plan of stage 2):
+
+- `mesh_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `step_ratio_limits` and the given
+  part counts (`parts`). The mesh reads them: the gate `step_ratio` reads the step and the speed
+  range, and the rule of `Solve.part` reads the step and the reference speed.
+- `flow_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `te_fraction`, `wake_length_m`,
+  `wake_core`, `free_wake_m`, `density_kgm3` and `engine`. The engine reads them.
+- `viscous_id`: the digest of each table, `transition` and `viscosity_m2s`.
+
+The name of a device is in no id.
+
+The rule of `Solve.part` ties the chordwise ring count to the time step. `walree1999` §5.2 ties
+the time step to the chordwise panel: Δt = c / (N·U). So N = c / (U·Δt), rounded and kept in
+2 to 12, with c the mean chord of the shape of the part (`Shape.mean_chord_m`). The span length
+of a part is the length of the leading-edge line of its shape (`Shape.length_m`).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import KW_ONLY, dataclass, field
+from functools import cached_property
+from types import MappingProxyType
+from typing import Any, Final, Literal, cast
+
+import numpy as np
+
+from hydrosandbox._checks import (
+    check_items,
+    check_positive,
+    check_range,
+    check_real,
+    is_real,
+    refused,
+)
+from hydrosandbox._site import caller_site
+from hydrosandbox.definition.parts import Foil
+from hydrosandbox.definition.section_table import SETTINGS, SectionTable, same_hinge
+from hydrosandbox.definition.vessel import Vessel
+from hydrosandbox.errors import UnknownKeys, nearest
+
+_CHORDWISE_LIMITS = (2, 12)
+"""Smallest and largest chordwise count that the rule of `Solve.part` gives. A first setting of
+a mesh guard, not physics, with no source in the corpus: 2 is the least count for a hinge on a
+ring edge (and the `chordwise_min` gate), 12 keeps a real-time mesh small. Stage 2 sets them."""
+
+TIP_INSET = 0.25
+"""The default free tip width over the strip width (`PartMesh.tip_inset`). `walree1999` §2.5,
+after Hough 1976: "the optimum free tip width is a quarter of the vortex element width when the
+vortex elements have a constant width". Design 19.11, item 1a. The lattice puts it at the free
+ends only, not at a junction end (design 19.17, rule A; `hydrosandbox.mesh.lattice`)."""
+
+LEAST_STRIPS = 16
+"""The default least strip count of a part (`PartMesh.least_strips`). `walree1999` §3.2
+conclusions: "For all uncambered planform cases considered in this Section, N=4 and M=16 are
+required for errors less than 1% in lift and 2% in induced drag" (one rectangular foil and one
+swept, tapered foil, each alone); the same conclusions ask for "at least 32 chordwise vortex
+elements and 16 spanwise vortex elements" for cambered or flapped sections. Design 19.13, item 3.
+The rule of `Solve.part` gives 16 to a foil and `STRUT_LEAST_STRIPS` to a strut."""
+
+STRUT_LEAST_STRIPS = 8
+"""The least strip count that the rule of `Solve.part` gives to a strut (design 19.17, rule B;
+design 19.18, correction 9). `walree1999` §3.2 conclusions: "If 4 chordwise (N) vortex elements
+are selected, 8 spanwise vortex elements are required for the same accuracy" (1 % in lift and
+2 % in induced drag, for rectangular planforms with uncambered sections); §3.4: "Per foil part,
+4 chordwise (N=4) and 8 spanwise (M=8) vortex elements were used". Two limits: a strut can have
+fewer than 4 chordwise rings (2 and 3 on the struts of the MiniPOC and of the reference boat),
+and then the source does not cover it fully; and a strut with two free ends (rule A) also gets
+8. The reading of this design for a strut that stands on a foil: one half of a foil with its
+image in that foil."""
+
+WAKE_CORE = 1.0
+"""The core diameter of a wake segment over the size of its wake element, `delta_v` of
+`walree1999` §5.2: "a practical value for the vortex core diameter or desingularization
+parameter is delta_v = 1.0" (the practical value of the source)."""
+
+TE_FRACTION_RANGE = (0.2, 0.3)
+"""`katz1991` §13.12: the aft edge of each trailing-edge ring is at 0.2 to 0.3 of the path that
+the trailing edge covered in the last step. `FlowSettings` and `Solve` refuse a value
+outside."""
+
+ENGINE_NAMES: Final = ("warp", "reference")
+"""The engines of `Solve.engine`: `"warp"` (the GPU, fp32 flow) and `"reference"` (the fp64
+NumPy reference on the host)."""
+
+_MESH_FIELDS = ("dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits")
+_FLOW_FIELDS = (
+    "dt_s",
+    "reference_speed_ms",
+    "speed_range_ms",
+    "te_fraction",
+    "wake_length_m",
+    "wake_core",
+    "free_wake_m",
+    "density_kgm3",
+    "engine",
+)
+_VISCOUS_FIELDS = ("tables", "transition", "viscosity_m2s")
+"""The fields of the document of a `Solve` in each of its three ids."""
+
+
+def check_wake_core(owner: str, value: object, site: str) -> float:
+    """`value` as the core factor `delta_v` of design 19.15: a finite real number, 0 or more. A
+    value below 0 is refused (`InvalidDefinition`, with the field, the value and the site)."""
+    factor = check_real(owner, "wake_core", value, site)
+    if factor < 0.0:
+        raise refused(
+            owner,
+            f"wake_core={factor:g} is below 0; give 0 (no core) or more (walree1999 §5.2: "
+            "delta_v = 1.0)",
+            site,
+            field="wake_core",
+            value=factor,
+        )
+    return factor
+
+
+def check_free_wake(owner: str, value: object, site: str) -> float | None:
+    """`value` as the free-wake length of design 19.31, rule 3: None, or a real number of 0 or
+    more that is finite or `math.inf`. Each other value is refused (`InvalidDefinition`, with the
+    field, the value and the site)."""
+    if value is None:
+        return None
+    number = float(value) if is_real(value) else math.nan  # type: ignore[arg-type]
+    if math.isnan(number) or number < 0.0:
+        raise refused(
+            owner,
+            f"free_wake_m={value!r} is not None, 0 or a length in m, or math.inf "
+            "(design 19.31, rule 3)",
+            site,
+            field="free_wake_m",
+            value=value,
+        )
+    return number
+
+
+def _check_counts(owner: str, counts: PartMesh | PartChange) -> None:
+    """Check each count of `counts` (a `PartMesh` or a `PartChange`) that is not None, and set
+    it to its plain type: `int` for `chordwise` and `least_strips`, `float` for the others."""
+    site = counts.declared_at
+    count = counts.chordwise
+    if count is not None:
+        if isinstance(count, bool) or not isinstance(count, int | np.integer) or count < 1:
+            raise refused(
+                owner, f"chordwise={count!r} must be an integer >= 1", site, field="chordwise"
+            )
+        object.__setattr__(counts, "chordwise", int(count))
+    least = counts.least_strips
+    if least is not None:
+        if isinstance(least, bool) or not isinstance(least, int | np.integer) or least < 1:
+            raise refused(
+                owner,
+                f"least_strips={least!r} must be an integer >= 1 (16 from walree1999 §3.2, 1 for "
+                "no least count)",
+                site,
+                field="least_strips",
+            )
+        object.__setattr__(counts, "least_strips", int(least))
+    aspect = counts.max_ring_aspect
+    if aspect is not None:
+        aspect = check_positive(owner, "max_ring_aspect", aspect, site)
+        object.__setattr__(counts, "max_ring_aspect", aspect)
+    inset = counts.tip_inset
+    if inset is not None:
+        inset = check_real(owner, "tip_inset", inset, site)
+        if not 0.0 <= inset < 1.0:
+            raise refused(
+                owner,
+                f"tip_inset={inset:g}: tip_inset is the free tip width over the strip width: 0 "
+                "for no inset, 0.25 from walree1999 §2.5, below 1",
+                site,
+                field="tip_inset",
+                value=inset,
+            )
+        object.__setattr__(counts, "tip_inset", inset)
+
+
+@dataclass(frozen=True)
+class PartMesh:
+    """The lattice counts of one lifting part.
+
+    - `chordwise`: the number of rings along the chord, 1 or more.
+    - `max_ring_aspect`: the widest ring of a span segment is not wider than this times the
+      mean ring chord of the part (the mean chord over `chordwise`). The default 4.0 is a first
+      setting of a mesh guard, not physics, with no source in the corpus; stage 2 sets it.
+    - `tip_inset`: the free tip width over the strip width, from 0 to below 1. At each free tip
+      (an end station that is not a junction end) the outermost ring edge is `tip_inset` strip
+      widths inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from
+      `walree1999` §2.5; 0 gives no inset. The source changes the free tip width to put the
+      trailing vortex lines of two foils in line; only 0.25 has a source as a value.
+    - `least_strips`: 1 or more. It sets the strip limit `Shape.length_m / least_strips` (the
+      span length over `least_strips`): no strip is wider than this (with the limit of
+      `max_ring_aspect`). The count rule is `L / (n + t * tip_inset) <= limit` for a segment of
+      length `L` with `t` free tips, so with a `tip_inset` of 0.5 or more a part can get one
+      strip less than `least_strips`; the default inset gives the count. The default
+      `LEAST_STRIPS` (16) is from `walree1999` §3.2; 1 gives the count of `max_ring_aspect`
+      only. Design 19.13, item 3.
+    """
+
+    chordwise: int
+    max_ring_aspect: float = 4.0
+    tip_inset: float = TIP_INSET
+    least_strips: int = LEAST_STRIPS
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        _check_counts("part mesh", self)
+
+
+@dataclass(frozen=True)
+class PartChange:
+    """Some of the counts of one lifting part: the store of `Solve.with_part` for a part that
+    `Solve.parts` gives no `PartMesh` for. A count that is None takes the value of the rule of
+    `Solve.part`. The fields and their checks are those of `PartMesh`."""
+
+    chordwise: int | None = None
+    max_ring_aspect: float | None = None
+    tip_inset: float | None = None
+    least_strips: int | None = None
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        _check_counts("part mesh", self)
+
+
+@dataclass(frozen=True)
+class Solve:
+    """The solve settings of a craft: the mesh, the flow and the viscous drag (design 6.8).
+
+    The mesh:
+
+    - `dt_s`: the time step, s. The rule of `part` sets the chordwise ring count for it, and the
+      engine steps with it.
+    - `reference_speed_ms`: the speed of the rule of `part` and of the test solve of a GPU build
+      (`Simulator.fp32_difference`).
+    - `speed_range_ms`: the speeds of use, low < high. The gate `step_ratio` reads it, a step of
+      `advance` outside it gets a health line, and its low end sets the wake buffer of the GPU
+      engine.
+    - `parts`: the counts of a lifting part by part name (`PartMesh`), or None. A part that is
+      not in it gets the counts of the rule of `part`. `with_part` also puts a `PartChange` in
+      it: some counts of a part, the others from the rule.
+    - `step_ratio_limits`: the limits of U·Δt over the trailing ring chord; the gates use them.
+
+    The flow (the ring wake of `katz1991` §13.12):
+
+    - `te_fraction`: the part of the path of the trailing edge in one step at which the aft
+      corners of the trailing-edge rings are put, inside 0.2 to 0.3, on the node line (design
+      19.23 rule D): the size is `katz1991` §13.12, the direction has no source.
+    - `wake_length_m`: the length of the wake of a march behind each trailing edge, or None:
+      the distance along body x from the foremost to the aftmost trailing edge of the lifting
+      parts (at zero joint angles), plus 2 times the largest span of the lattice of a lifting
+      part. So the wake of each part reaches 2 lattice spans behind the last surface (design
+      9.3: "a resolved wake of 1.5 to 2 spans behind the last surface"; `alvarez2024a` §IV.A:
+      the lift converged after about two span-distances). A free tip width makes a lattice
+      shorter than its part, so this is less than 2 spans of the part: 1.94 on the reference
+      boat (lattice 0.776 m, part 0.8 m), 1.78 for a part of four strips, 1.60 for two strips
+      and 1.33 for one strip (two free tips at 0.25). A captive case uses a straight wake of
+      100 lattice spans in its place. A march cuts its last wake row at this length: the wake
+      ends exactly at `wake_length_m` on its nearest line (design 19.33; the place of the cut
+      inside a row, the nearest line and the one fraction for the row have no source).
+    - `wake_core`: `delta_v` of `walree1999` §5.2, one setting for the wake core and the
+      junction core. The wake core (design 19.15): the core diameter of a wake segment over the
+      size of its wake element; the wake segments have a solid-body core at the collocation
+      points of the other lifting parts (the control points of the source) and at the middles
+      of their bound segments (the loads; a choice of this design with no source, design
+      19.16). The junction core (design 19.17, rule C; no source, the reference is the flat T
+      of design 19.17): at the middles of the chordwise bound segments only (the loads; design
+      19.19, decision 1, no source), a bound segment of another lifting part has the same core
+      law, with the smaller radius of the two segments (`kernels.bound_core`); the circulation
+      does not change. Default 1.0, the practical value of the source (`WAKE_CORE`); the source
+      also says: "For a larger delta_v value the induced velocity reduces too much". 0 gives
+      neither core; a value below 0 is refused. No upper limit is set.
+    - `free_wake_m`: the free wake of design 19.31. In a march, after the loads of each step, a
+      free wake node moves by `dt * v`, with `v` the velocity at the node that the bound rings,
+      the wake rings and the patch triangles induce (`katz1991` §13.12, "each vortex must move
+      with the local stream velocity"). The limit is the x of the aftmost trailing-edge node of
+      the lifting parts minus `free_wake_m` (design 19.31, rule 3). A node moves by `weight *
+      dt * v`: the weight is 0 at and behind the limit, 1 two wake rows or more ahead of it, and
+      linear between (design 19.31, amendment 2; the ramp has no source).
+      The values: 0 (the default), a length in m, `math.inf` (each node is free), or
+      None (no node moves: the wake of design 19.25). With 0 the wake of a front part is free
+      up to the trailing edge of the aftmost part, so an aft foil gets the full effect of the
+      sheet that sinks ahead of it (record item 15 of stage 2a, the GPU engine, a settled
+      march at 6 m/s: the elevator Fz of the reference boat is 72.991 N with 0, 72.821 N with
+      0.4, 72.794 N with `math.inf` and 75.77 N with None). A limit on the free length has a
+      source (`godo2023` §2.5.2, `willis2006` §5.2.3); the place of the limit at the aftmost
+      trailing edge has no source. With 0 a node moves only when it is ahead of the
+      aftmost trailing-edge node of the craft (one x for the whole craft): in forward motion
+      a craft with each trailing-edge node at one body x has no free node, but the inner span
+      of a swept wing alone has free nodes. When its trailing edge is at one body x, the wake of
+      the aftmost part does not move.
+      On a step with `nu[0] <= 0` no node is free, with
+      each value (rule 9 of design 19.31, amendment 1; no source: a fall back to the wake of
+      design 19.25). Limit: after a reverse that leaves wake nodes ahead of the aftmost
+      trailing edge, the first forward steps have free nodes, also on a lone wing (1.611 N of
+      229 N after 10 steps at -1 m/s; 87.644 N after 3 steps at -6 m/s, on each engine).
+      Reverse is not valid with either wake; a rule here has no source. A captive case keeps a
+      straight wake for each value. A value that is not None, a number of 0 or more, or
+      `math.inf` is refused.
+    - `density_kgm3`: the water density. It moves to the sea record when the sea arrives
+      (stage 5).
+    - `engine`: `"warp"` (the default: the GPU, fp32 flow) or `"reference"` (the fp64 NumPy
+      reference on the host, the test oracle; no GPU). The device is an argument of `hs.build`.
+
+    The viscous drag (design 19.36):
+
+    - `tables`: the section tables (`SectionTable`), or None: no section drag, no junction drag
+      and no pod drag. Two tables may not have one `section` and one `hinge_x_over_c`. The
+      simulator takes, for each strip, the tables of the sections around it when it is built.
+    - `transition`: the setting that the simulator reads: `"tripped"` (the default; the
+      transition is forced at `trip_x_over_c` on the two sides) or `"free"` (`n_crit` of the
+      table).
+    - `viscosity_m2s`: the kinematic viscosity of the water, 1.189e-6 m2/s (design 19.36). The
+      Reynolds number of a strip is `U c / viscosity_m2s`.
+
+    The document of a `Solve` with tables holds, for each table, its keys and its `digest` and
+    no array: a table is a file, and the digest tells which one was used. `from_document` does
+    not read such a document back.
+
+    `parts` is a read-only mapping. Give it as a mapping of part name to `PartMesh`; a document
+    gives it as `(name, PartMesh)` pairs. An empty mapping is None. Change the counts of one part
+    with `with_part`, and other fields with `dataclasses.replace`.
+    """
+
+    dt_s: float
+    reference_speed_ms: float
+    speed_range_ms: tuple[float, float]
+    _: KW_ONLY
+    parts: Mapping[str, PartMesh | PartChange] | None = None
+    step_ratio_limits: tuple[float, float] = (0.5, 2.0)
+    # 0.2: the lower end of the range of `katz1991` §13.12, chosen from the Wagner case of stage
+    # 2a (2-D stand-in, 8 rings; bisplinghoff1955 eq. 5-369): at U t / c = 0.5 the lift is
+    # 4.76 % above the Wagner function with 0.2, 7.09 % with 0.25 and 9.07 % with 0.3. The trend
+    # of these three values suggests a smaller difference below 0.2, but no run below 0.2 exists
+    # and a value below 0.2 is outside the source.
+    te_fraction: float = 0.2
+    wake_length_m: float | None = None
+    wake_core: float = WAKE_CORE
+    free_wake_m: float | None = 0.0
+    density_kgm3: float = 1025.0
+    tables: tuple[SectionTable, ...] | None = None
+    transition: Literal["tripped", "free"] = "tripped"
+    viscosity_m2s: float = 1.189e-6
+    engine: Literal["warp", "reference"] = "warp"
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site = self.declared_at
+        owner = "Solve"
+        object.__setattr__(self, "dt_s", check_positive(owner, "dt_s", self.dt_s, site))
+        speed = check_positive(owner, "reference_speed_ms", self.reference_speed_ms, site)
+        object.__setattr__(self, "reference_speed_ms", speed)
+        for label in ("speed_range_ms", "step_ratio_limits"):
+            items = check_items(owner, label, getattr(self, label), 2, site)
+            pair = (
+                check_positive(owner, label, items[0], site),
+                check_positive(owner, label, items[1], site),
+            )
+            check_range(owner, label, pair, site)
+            object.__setattr__(self, label, pair)
+        object.__setattr__(self, "parts", _parts(owner, self.parts, site))
+        fraction = check_real(owner, "te_fraction", self.te_fraction, site)
+        low, high = TE_FRACTION_RANGE
+        if not low <= fraction <= high:
+            raise refused(
+                owner,
+                f"te_fraction={fraction:g} is outside the range of `katz1991` §13.12 ({low:g} to "
+                f"{high:g})",
+                site,
+                field="te_fraction",
+                value=fraction,
+            )
+        object.__setattr__(self, "te_fraction", fraction)
+        if self.wake_length_m is not None:
+            length = check_positive(owner, "wake_length_m", self.wake_length_m, site)
+            object.__setattr__(self, "wake_length_m", length)
+        object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
+        object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
+        density = check_positive(owner, "density_kgm3", self.density_kgm3, site)
+        object.__setattr__(self, "density_kgm3", density)
+        if self.tables is not None:
+            object.__setattr__(self, "tables", _tables(owner, self.tables, site))
+        if not isinstance(self.transition, str) or self.transition not in SETTINGS:
+            raise refused(
+                owner,
+                f"transition={self.transition!r} is not a setting; give one of {SETTINGS}",
+                site,
+                field="transition",
+                value=self.transition,
+            )
+        viscosity = check_positive(owner, "viscosity_m2s", self.viscosity_m2s, site)
+        object.__setattr__(self, "viscosity_m2s", viscosity)
+        if not isinstance(self.engine, str) or self.engine not in ENGINE_NAMES:
+            raise refused(
+                owner,
+                f'engine={self.engine!r} is not an engine; give "warp" (the GPU, the default) or '
+                '"reference" (the fp64 NumPy reference on the host)',
+                site,
+                field="engine",
+                value=self.engine,
+            )
+
+    def __hash__(self) -> int:
+        return hash((self.mesh_id, self.flow_id, self.viscous_id))
+
+    @cached_property
+    def mesh_id(self) -> str:
+        """The identity of the mesh settings: 16 hex digits (module docstring)."""
+        return self._layer_id("mesh", _MESH_FIELDS)
+
+    @cached_property
+    def flow_id(self) -> str:
+        """The identity of the flow settings: 16 hex digits (module docstring)."""
+        return self._layer_id("flow", _FLOW_FIELDS)
+
+    @cached_property
+    def viscous_id(self) -> str:
+        """The identity of the viscous settings: 16 hex digits (module docstring)."""
+        return self._layer_id("viscous", _VISCOUS_FIELDS)
+
+    def _layer_id(self, layer: str, names: tuple[str, ...]) -> str:
+        # Imported here: the document module imports this module.
+        from hydrosandbox.project.document import identity, to_document
+
+        doc = to_document(self)
+        return identity({"type": "Solve", "layer": layer, **{name: doc[name] for name in names}})
+
+    def part(self, vessel: Vessel[Any], name: str) -> PartMesh:
+        """The counts of the lifting part `name` of `vessel`: the `PartMesh` of `parts`, or the
+        rule with the counts of a `PartChange` of `parts` in place of its values.
+
+        The rule: `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms *
+        dt_s))))`, with the mean chord of the shape (`Shape.mean_chord_m`): the time step is
+        tied to the chordwise panel (`walree1999` §5.2). `max_ring_aspect` 4.0. `tip_inset` is
+        `TIP_INSET` (0.25) for each lifting part, strut or foil: the lattice puts the free tip
+        width at the free ends only, so a junction end (a strut foot on a foil) gets none and the
+        gate `junction_clearance` sees a strut foot (design 19.17, rule A). `least_strips` is
+        `LEAST_STRIPS` (16) for a foil (`walree1999` §3.2) and `STRUT_LEAST_STRIPS` (8) for a
+        strut: a strut that stands on a foil is one half of a foil with its image in that foil,
+        a reading of design 19.17 (rule B).
+
+        A name that is not a lifting part of `vessel` raises `UnknownKeys` with the nearest
+        name."""
+        lifting = {part.name: part for part in vessel.lifting_parts()}
+        if name not in lifting:
+            raise self._unknown(name, tuple(lifting))
+        part = lifting[name]
+        given = None if self.parts is None else self.parts.get(name)
+        if isinstance(given, PartMesh):
+            return given
+        site = self.declared_at if given is None else given.declared_at
+        owner = "Solve"
+        speed = check_positive(owner, "reference_speed_ms", self.reference_speed_ms, site)
+        step_m = speed * check_positive(owner, "dt_s", self.dt_s, site)
+        low, high = _CHORDWISE_LIMITS
+        rule = PartMesh(
+            chordwise=min(high, max(low, round(part.shape.mean_chord_m / step_m))),
+            tip_inset=TIP_INSET,
+            # A strut is one half of a foil with its image (design 19.17, rule B).
+            least_strips=LEAST_STRIPS if isinstance(part, Foil) else STRUT_LEAST_STRIPS,
+            declared_at=site,
+        )
+        if given is None:
+            return rule
+        return _changed(rule, given, site)
+
+    def with_part(
+        self,
+        name: str,
+        *,
+        chordwise: int | None = None,
+        max_ring_aspect: float | None = None,
+        tip_inset: float | None = None,
+        least_strips: int | None = None,
+    ) -> Solve:
+        """A copy of this solve with the given counts of the part `name` changed. A count that is
+        not given (None) keeps its value: the value of the `PartMesh` of `parts`, else the
+        value of the rule of `part` (the copy then holds a `PartChange` for `name`). The name is
+        checked when the solve meets a craft (`part`, `check_parts`)."""
+        site = caller_site()
+        old = None if self.parts is None else self.parts.get(name)
+        given = PartChange(chordwise, max_ring_aspect, tip_inset, least_strips, declared_at=site)
+        new: PartMesh | PartChange
+        if isinstance(old, PartMesh):
+            new = _changed(old, given, site)
+        else:
+            new = given if old is None else _merged(old, given, site)
+        parts: dict[str, PartMesh | PartChange] = {} if self.parts is None else dict(self.parts)
+        parts[name] = new
+        return dataclasses.replace(self, parts=parts, declared_at=site)
+
+    def check_parts(self, vessel: Vessel[Any]) -> None:
+        """Refuse (`UnknownKeys`, with the nearest name) a name of `parts` that is not a lifting
+        part of `vessel`: the mesh would not read its counts."""
+        lifting = tuple(part.name for part in vessel.lifting_parts())
+        for name in () if self.parts is None else self.parts:
+            if name not in lifting:
+                raise self._unknown(name, lifting)
+
+    def _unknown(self, name: str, known: tuple[str, ...]) -> UnknownKeys:
+        near = nearest(name, known)
+        hint = f"; did you mean {near}?" if near is not None else ""
+        return UnknownKeys(
+            f"solve: the craft has no lifting part {name}{hint} (solve declared at "
+            f"{self.declared_at})",
+            data={
+                "owner": "Solve",
+                "unknown": [name],
+                "nearest": near,
+                "known": list(known),
+                "site": self.declared_at,
+            },
+        )
+
+
+def _changed(base: PartMesh, change: PartChange, site: str) -> PartMesh:
+    """`base` with each count of `change` that is not None in place of its value."""
+    return PartMesh(
+        chordwise=base.chordwise if change.chordwise is None else change.chordwise,
+        max_ring_aspect=(
+            base.max_ring_aspect if change.max_ring_aspect is None else change.max_ring_aspect
+        ),
+        tip_inset=base.tip_inset if change.tip_inset is None else change.tip_inset,
+        least_strips=base.least_strips if change.least_strips is None else change.least_strips,
+        declared_at=site,
+    )
+
+
+def _merged(base: PartChange, change: PartChange, site: str) -> PartChange:
+    """`base` with each count of `change` that is not None in place of its value."""
+    return PartChange(
+        chordwise=base.chordwise if change.chordwise is None else change.chordwise,
+        max_ring_aspect=(
+            base.max_ring_aspect if change.max_ring_aspect is None else change.max_ring_aspect
+        ),
+        tip_inset=base.tip_inset if change.tip_inset is None else change.tip_inset,
+        least_strips=base.least_strips if change.least_strips is None else change.least_strips,
+        declared_at=site,
+    )
+
+
+def _parts(owner: str, value: object, site: str) -> Mapping[str, PartMesh | PartChange] | None:
+    """`value` (None, a mapping of part name to `PartMesh` or `PartChange`, or `(name, record)`
+    pairs) as a read-only mapping, or None when it is empty."""
+    if value is None:
+        return None
+    if isinstance(value, Mapping):
+        pairs = list(cast(Mapping[object, object], value).items())
+    else:
+        pairs = [
+            tuple(check_items(owner, "parts", item, 2, site))
+            for item in check_items(owner, "parts", value, None, site)
+        ]
+    found: dict[str, PartMesh | PartChange] = {}
+    for name, mesh in pairs:
+        if not isinstance(name, str):
+            raise refused(owner, f"parts key {name!r} is not a part name", site, field="parts")
+        if not isinstance(mesh, PartMesh | PartChange):
+            raise refused(
+                owner,
+                f"the counts of {name} are {type(mesh).__name__}, give a PartMesh",
+                site,
+                field="parts",
+            )
+        if name in found:
+            raise refused(owner, f"two part meshes for the part {name!r}", site, field="parts")
+        found[name] = mesh
+    return MappingProxyType(found) if found else None
+
+
+def _tables(owner: str, value: object, site: str) -> tuple[SectionTable, ...]:
+    """`value` as a tuple of section tables, with no two of one section and one hinge."""
+    items = tuple(cast(Sequence[object], value)) if isinstance(value, list | tuple) else None
+    if items is None or not all(isinstance(item, SectionTable) for item in items):
+        raise refused(owner, "tables must be a tuple of SectionTable or None", site, field="tables")
+    tables = cast(tuple[SectionTable, ...], items)
+    for number, item in enumerate(tables):
+        for earlier in tables[:number]:
+            if earlier.section == item.section and same_hinge(
+                earlier.hinge_x_over_c, item.hinge_x_over_c
+            ):
+                raise refused(
+                    owner,
+                    f"two tables ({earlier.name!r} and {item.name!r}) have one section and "
+                    f"one hinge: section {item.section}, hinge {item.hinge_x_over_c}",
+                    site,
+                    field="tables",
+                    section=item.section,
+                )
+    return tables

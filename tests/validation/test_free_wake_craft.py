@@ -1,10 +1,11 @@
 """Tests 5 and 6 of design 19.31 (the free ring wake, approved by Denis on 2026-11-25): the
 reference boat on the GPU engine (`hs.build`) at 6 m/s, no incidence, dt 0.005 s, with the free
-wake of `hs.Lattice(free_wake_m=...)`. The craft and the settled loads are in
+wake of `free_wake_m=...` of `hs.Solve`. The craft and the settled loads are in
 `free_wake_craft.py`. A band is hard: a band that fails is reported and not tuned (design
 19.31, "Tests and bands"); its test is a strict expected failure with the measured value.
 """
 
+import dataclasses
 import functools
 import math
 
@@ -38,11 +39,10 @@ pytestmark = [pytest.mark.validation_slow, pytest.mark.gpu]
 def test_the_boat_of_the_tests_is_the_reference_boat_node_for_node():
     vessel, mesh = boat()
     reference = hs.reference_boat()
-    plan = hs.MeshPlan.for_vessel(reference, dt_s=0.005, reference_speed_ms=6.0,
-                                  speed_range_ms=(4.0, 10.0))
-    config = hs.Config(dt_s=0.005)
-    ours = hs.build(vessel, mesh, config, engine="reference").layout
-    theirs = hs.build(reference, hs.mesh(reference, plan), config, engine="reference").layout
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    engine="reference")
+    ours = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference")).layout
+    theirs = hs.build(reference, hs.mesh(reference, plan), plan).layout
     assert ours.part_names == theirs.part_names
     assert np.array_equal(ours.corners, theirs.corners)
     assert np.array_equal(ours.te_nodes, theirs.te_nodes)

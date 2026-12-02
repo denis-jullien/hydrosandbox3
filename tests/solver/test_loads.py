@@ -1,3 +1,5 @@
+import dataclasses
+
 import numpy as np
 import pytest
 from helpers import steady_plate as _steady_plate
@@ -319,8 +321,8 @@ def _captive(vessel, mesh, motion, junction_core):
     configuration (wake core 1.0) and the loads at `junction_core`; the layout."""
     from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 
-    config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config, engine="reference").layout
+    config = dataclasses.replace(mesh.solve, engine="reference")
+    lay = hs.build(vessel, mesh, config).layout
     nu = np.asarray(motion, dtype=np.float64)
     return captive_solve(lay, config, nu, {}, largest_span_m(lay),
                          junction_core=junction_core), lay
@@ -390,8 +392,8 @@ def test_free_stream_force_of_one_wing_is_its_force_across_the_flow():
     from hydrosandbox.solver.reference.loads import free_stream_force
 
     vessel, mesh = lone_wing(16)
-    config = hs.Config(dt_s=0.005)
-    lay = hs.build(vessel, mesh, config, engine="reference").layout
+    config = dataclasses.replace(mesh.solve, engine="reference")
+    lay = hs.build(vessel, mesh, config).layout
     assert lay.ring_part.size == 16 * 4
     nu = np.array([6.0, 0.0, 0.42, 0.0, 0.0, 0.0])
     out = captive_solve(lay, config, nu, {}, largest_span_m(lay))

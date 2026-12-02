@@ -36,7 +36,7 @@ SHA = "0" * 64
 
 def _boat():
     v = hs.reference_boat()
-    return v, hs.MeshPlan.for_vessel(v, **PLAN)
+    return v, hs.Solve(**PLAN)
 
 
 def _deviation(part, source_points, source_triangles):
@@ -120,7 +120,7 @@ def test_a_stale_report_fails_with_the_word_stale():
     tip = dataclasses.replace(old.sections[0], chord_m=0.11)
     changed = dataclasses.replace(old, sections=(tip, *old.sections[1:]))
     v2 = hs.Vessel("reference", v.parts._replace(front_foil=changed), frames=v.frames)
-    (row,) = _rows(hs.mesh_unchecked(v2, hs.MeshPlan.for_vessel(v2, **PLAN), import_report=report))
+    (row,) = _rows(hs.mesh_unchecked(v2, hs.Solve(**PLAN), import_report=report))
     assert not row.passed
     assert "stale" in row.message and "front_foil" in row.message
     assert identity(to_document(changed)) in row.message
