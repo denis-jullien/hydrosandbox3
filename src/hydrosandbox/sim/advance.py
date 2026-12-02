@@ -695,24 +695,24 @@ class Outputs:
             wrench = wrench + step.viscous[joint.parts]
         if step.pod_wrench is not None:
             wrench = np.concatenate((wrench, step.pod_wrench[joint.pods]))
-        flow = Wrench(wrench[:, :3], wrench[:, 3:], ORIGIN).about(place)
+        flow = Wrench._made(wrench[:, :3], wrench[:, 3:], ORIGIN)._moved(place)
         flow_nm = float((flow.moment_nm @ axis).sum())
         g = statics.G_MS2
         buoyancy_nm = sum(
-            (float(Wrench.of_force(-table.density_kgm3 * g * table.lofts[i].value * step.down,
-                                   step.loft_places[i], about_m=place).moment_nm @ axis)
+            (float(Wrench._at(-table.density_kgm3 * g * table.lofts[i].value * step.down,
+                              step.loft_places[i], place).moment_nm @ axis)
              for i in joint.lofts),
             0.0,
         )
         weight_nm = sum(
-            (float(Wrench.of_force(table.point_masses[i].value * g * step.down,
-                                   step.mass_places[i], about_m=place).moment_nm @ axis)
+            (float(Wrench._at(table.point_masses[i].value * g * step.down,
+                              step.mass_places[i], place).moment_nm @ axis)
              for i in joint.masses),
             0.0,
         )
         inertia_nm = sum(
-            (float(Wrench.of_force(-table.point_masses[i].value * step.mass_accel[i],
-                                   step.mass_places[i], about_m=place).moment_nm @ axis)
+            (float(Wrench._at(-table.point_masses[i].value * step.mass_accel[i],
+                              step.mass_places[i], place).moment_nm @ axis)
              for i in joint.masses),
             0.0,
         )

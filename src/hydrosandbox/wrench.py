@@ -20,6 +20,11 @@ wrenches add only in one set of axes and about one point.
 The order of the operations is fixed: the sites of `sim/` that use this type give the same bits
 as the inline expressions before it (`tests/baseline`). Do not change an expression here
 without that check.
+
+The sites of `sim/` use the fast path of the package (`Wrench._made`, `Wrench._at`,
+`Wrench._moved`): float64 arrays that the package made, no check and no copy, so that a hot site
+costs what its inline expression did. The public `of_force` and `about` use the same operations
+and then make the wrench with its checks and its copies.
 """
 
 from __future__ import annotations
@@ -91,6 +96,42 @@ class Wrench:
         object.__setattr__(self, "axes", words)
 
     @classmethod
+    def _made(
+        cls, force_n: NDArray[np.float64], moment_nm: NDArray[np.float64],
+        about_m: NDArray[np.float64], axes: Axes = BODY,
+    ) -> Wrench:
+        """Inside the package only: the wrench of float64 arrays that the package made, with no
+        check and no copy (the arrays stay as they are, also writeable). The caller does not
+        change the arrays after this call and gives the wrench to no user."""
+        made = object.__new__(cls)
+        fields = made.__dict__  # a frozen dataclass: the fields go in its dict directly
+        fields["force_n"] = force_n
+        fields["moment_nm"] = moment_nm
+        fields["about_m"] = about_m
+        fields["axes"] = axes
+        return made
+
+    @classmethod
+    def _at(
+        cls, force_n: ArrayLike, at_m: ArrayLike, about_m: ArrayLike | None = None,
+    ) -> Wrench:
+        """Inside the package only: `of_force` in body axes, with the same operations, made
+        with `_made` (no check and no copy)."""
+        force = np.asarray(force_n, dtype=np.float64)
+        at = np.asarray(at_m, dtype=np.float64)
+        if about_m is None:
+            return cls._made(force, np.cross(at, force), ORIGIN)
+        about = np.asarray(about_m, dtype=np.float64)
+        return cls._made(force, np.cross(at - about, force), about)
+
+    def _moved(self, point_m: ArrayLike) -> Wrench:
+        """Inside the package only: `about`, with the same operations, made with `_made` (no
+        check and no copy)."""
+        point = np.asarray(point_m, dtype=np.float64)
+        moment = self.moment_nm - np.cross(point - self.about_m, self.force_n)
+        return Wrench._made(self.force_n, moment, point, self.axes)
+
+    @classmethod
     def of_force(
         cls, force_n: ArrayLike, at_m: ArrayLike, *, about_m: ArrayLike | None = None,
         axes: Sequence[str] = BODY,
@@ -98,19 +139,14 @@ class Wrench:
         """The wrench of the force `force_n` at the point `at_m`. With no `about_m`: about the
         origin of `axes`, the moment `at_m x force_n`. Else about `about_m`, the moment
         `(at_m - about_m) x force_n`."""
-        force = np.asarray(force_n, dtype=np.float64)
-        at = np.asarray(at_m, dtype=np.float64)
-        if about_m is None:
-            return cls(force, np.cross(at, force), ORIGIN, axes)
-        about = np.asarray(about_m, dtype=np.float64)
-        return cls(force, np.cross(at - about, force), about, axes)
+        made = cls._at(force_n, at_m, about_m)
+        return cls(made.force_n, made.moment_nm, made.about_m, axes)
 
     def about(self, point_m: ArrayLike) -> Wrench:
         """The same wrench about `point_m` (in the axes of the wrench): the force stays, the
         moment is `moment_nm - (point_m - about_m) x force_n`."""
-        point = np.asarray(point_m, dtype=np.float64)
-        moment = self.moment_nm - np.cross(point - self.about_m, self.force_n)
-        return Wrench(self.force_n, moment, point, self.axes)
+        moved = self._moved(point_m)
+        return Wrench(moved.force_n, moved.moment_nm, moved.about_m, self.axes)
 
     def in_axes(self, axes: Sequence[str]) -> Wrench:
         """The same wrench in the axes `axes`: each array turned by index and sign. The same

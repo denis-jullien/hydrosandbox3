@@ -183,7 +183,7 @@ def _statics_columns(trim: Trim) -> NDArray[np.float64]:
     for column, down in enumerate(direction):
         for factor, points in loads:
             for load in points:
-                wrench = Wrench.of_force(factor * load.value * down, load.at_m)
+                wrench = Wrench._at(factor * load.value * down, load.at_m)
                 out[:3, column] += wrench.force_n
                 out[3:, column] += wrench.moment_nm
     return out

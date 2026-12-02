@@ -233,7 +233,7 @@ def _moved(
 
 
 def _wrench(point: _Array, onset: _Array, drag: float, speed: float) -> _Array:
-    return Wrench.of_force(drag * onset / speed, point).as_array()
+    return Wrench._at(drag * onset / speed, point).as_array()
 
 
 def appendage_loads(

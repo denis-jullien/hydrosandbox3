@@ -167,7 +167,7 @@ def propeller_loads(
             )
         thrust = density_kgm3 * n**2 * prop.diameter_m**4 * _cubic(record.kt, j)
         torque = density_kgm3 * n**2 * prop.diameter_m**5 * _cubic(record.kq, j)
-        wrench = Wrench.of_force(thrust * axis, hub).as_array()
+        wrench = Wrench._at(thrust * axis, hub).as_array()
         wrench.flags.writeable = False
         loads.append(PropellerLoad(prop.name, thrust, torque, 2.0 * np.pi * n * torque, j, wrench))
     return tuple(loads), tuple(lines)

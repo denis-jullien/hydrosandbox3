@@ -151,7 +151,7 @@ def _wrench(
     down = attitude(roll_rad, pitch_rad).T @ np.array([0.0, 0.0, 1.0])
     out = np.zeros(6)
     for load in loads:
-        wrench = Wrench.of_force(factor * load.value * down, load.at_m)
+        wrench = Wrench._at(factor * load.value * down, load.at_m)
         out[:3] += wrench.force_n
         out[3:] += wrench.moment_nm
     return out
