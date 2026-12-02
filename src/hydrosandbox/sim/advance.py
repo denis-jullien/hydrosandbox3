@@ -645,7 +645,7 @@ class Outputs:
             prop.name: (prop, load)
             for prop, load in zip(table.propellers, step.propellers, strict=True)
         }
-        return LoadsView(parts, pods, propellers)
+        return LoadsView(parts, pods, propellers, craft=table.craft)
 
     def joint_load_of(self, joint: Joint) -> JointLoad:
         """The `JointLoad` of the joint `joint` (design 19.34, "The joint load"; design 6.9:
@@ -671,11 +671,19 @@ class Outputs:
           and their velocity against the body over the step before, which is zero at the first
           step: the things start at rest). A kick changes `V_n`.
 
-        A flap (a flap has no joint load in this design, 19.34) or another object that is not a
-        joint of the craft: `UnknownKeys`."""
+        `joint` is a joint of the craft (`craft.thing(name)`), an equal joint, or the joint as
+        the craft file writes it (`Craft.own`: a craft in other axes). A flap (a flap has no
+        joint load in this design, 19.34) or another object that is not a joint of the craft:
+        `UnknownKeys`."""
         step = self._made("joint loads")
         table = step.table
-        if not isinstance(joint, Joint) or joint not in table.joint_things:
+        own: Joint | None = None
+        if isinstance(joint, Joint):
+            try:
+                own = table.craft.own(joint)
+            except UnknownKeys:
+                own = None
+        if own is None:
             reason = (
                 "; a flap has no joint load in this design (19.34)"
                 if getattr(joint, "angle", None) in table.flaps else ""
@@ -689,7 +697,7 @@ class Outputs:
                 f"{getattr(joint, 'name', joint)!r}{reason}; {joints}",
                 data={"keys": [str(getattr(joint, "name", joint))]},
             )
-        (place_of,) = table.joints[joint.angle]
+        (place_of,) = table.joints[own.angle]
         rotation, position = step.poses[place_of.frame]
         place = rotation @ place_of.place_m + position
         axis = rotation @ place_of.axis

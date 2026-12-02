@@ -41,7 +41,7 @@ Python.
 - `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
 - `class Control(name: str, unit: str | None = None)`
-- `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'body axes at zero joint angles; the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
+- `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'axes of the craft file at zero joint angles (body axes by default; the craft turns them to body axes); the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
 - `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), actuators: Sequence[FirstOrder] = (), declared_at: str | None = None)`
   - `property name: str`
@@ -61,6 +61,7 @@ Python.
   - `def lifting_parts(self) -> tuple[LiftingPart, ...]`
   - `def part(self, name: str, kind: type[Part] | None = None) -> Part`
   - `def thing(self, name: str, kind: type[Thing] | None = None) -> Thing`
+  - `def own(self, item: K) -> K`
   - `def resolve(self, text: str) -> Handle`
 - `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, whole: str)`
 - `class Description(content: dict[str, Any])`
@@ -130,7 +131,7 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...])`
+- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...], _parts: Mapping[str, Foil | Strut | Pod] = <factory>)`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`
@@ -173,7 +174,7 @@ Python.
 - `class RankDeficient(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False, _cg_m: NDArray[np.float64] | None = None, _cg_resolve: Callable[[], NDArray[np.float64]] | None = None)`
+- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False, _cg_m: NDArray[np.float64] | None = None, _cg_resolve: Callable[[], NDArray[np.float64]] | None = None, _craft: Craft | None = None)`
   - `property loads: LoadsView`
   - `property cg_m: NDArray[np.float64]`
   - `def wrench(self, part: LiftingPart | Pod | None = None, *, about: Literal['origin', 'cg'] = 'origin') -> Wrench`

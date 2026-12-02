@@ -22,7 +22,8 @@ def test_conventions_are_declared_and_frozen():
 def test_the_geometry_conventions_are_declared():
     c = hs.CONVENTIONS
     assert c.part_coordinates == (
-        "body axes at zero joint angles; the frame of a part moves it and does not place it")
+        "axes of the craft file at zero joint angles (body axes by default; the craft turns "
+        "them to body axes); the frame of a part moves it and does not place it")
     assert c.section_order == (
         "along the span from the first section to the last; section plane holds x and is normal "
         "to the lateral direction m; upper side = chord direction x m")

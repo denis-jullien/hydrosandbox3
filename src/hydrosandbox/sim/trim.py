@@ -1338,16 +1338,22 @@ class Trim:
 
     def buoyancy_of(self, part: Part) -> float:
         """The buoyancy of `part` in N: a part object of the craft (for example
-        `craft.part("front_foil")`) that has a loft. As `LoadsView.of`: a text, a part that has no
-        buoyancy (no loft, or not a foil, a strut or a pod), a part with an unknown name, or a
-        part with the name of a part of the craft and another definition gives `UnknownKeys`
-        with the nearest name and the names of the parts that have a buoyancy."""
+        `craft.part("front_foil")`) that has a loft, a part equal to it, or the part as the craft
+        file writes it (`Craft.own`: a craft in other axes). As `LoadsView.of`: a text, a part
+        that has no buoyancy (no loft, or not a foil, a strut or a pod), a part with an unknown
+        name, or a part with the name of a part of the craft and another definition gives
+        `UnknownKeys` with the nearest name and the names of the parts that have a buoyancy."""
         craft = context_of(self._problem).craft
         known = list(self._buoyancy_of)
         name = part if isinstance(part, str) else getattr(part, "name", None)
         key = name if isinstance(name, str) else repr(part)
-        if not isinstance(part, str) and key in known and craft.part(key) == part:
-            return self._buoyancy_of[key]
+        if not isinstance(part, str) and key in known:
+            try:
+                craft.own(part)
+            except UnknownKeys:
+                pass  # the refusal below names the parts with a buoyancy
+            else:
+                return self._buoyancy_of[key]
         hint = nearest(key, known)
         if isinstance(part, str):
             reason = f"give the part object, not the text {key!r}"

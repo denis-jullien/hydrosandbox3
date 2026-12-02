@@ -955,6 +955,7 @@ class Simulator:
                         for row, pod in enumerate(pods)},
             _viscous=viscous is not None,
             _cg_resolve=partial(_cg_of, self._craft, self._layout.joint_signals, angles),
+            _craft=self._craft,
         )
 
     def _nu(self, motion: Mapping[Any, Any], time_s: NDArray[np.float64]) -> NDArray[np.float64]:

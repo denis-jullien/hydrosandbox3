@@ -5,28 +5,37 @@ Task 8).
 craft are written. The craft turns each place, direction, axis and inertia to body axes, by index
 and sign, and holds the turned objects.
 
-The numbers of a craft in other axes are written here from the body numbers by unary minus and
-by the order of the axes (`zup`, `turned`, and their matrix forms), with no call of the turn of
-the package. A sign change is exact, so the turn of the craft must give the body numbers back,
-bit for bit. A zero of the body is a -0.0 of the file where the sign changes: the turn gives
-+0.0 back.
+The numbers of a craft in other axes are written here from the body numbers by a sign change
+(`0.0 - v`) and by the order of the axes (`zup`, `turned`, `y_up`, and their matrix forms), with
+no call of the turn of the package. A sign change is exact, so the turn of the craft must give
+the body numbers back, bit for bit. A zero is a plain 0.0 in the file and in body axes: the turn
+(`0.0 - v`) gives +0.0 for a zero.
 
-Two sets of axes: `Z_UP` (x forward, y to port, z up: a common CAD model) and `TURNED` (x to
-starboard, y forward, z up: a set that changes the order of the axes).
+Three sets of axes: `Z_UP` (x forward, y to port, z up: a common CAD model), `TURNED` (x to
+starboard, y forward, z up: a set that changes the order of the axes) and `Y_UP` (x to starboard,
+y up, z aft). `Z_UP` and `TURNED` are their own inverse (`R = R^T`); `Y_UP` is not, so a turn by
+the inverse map gives other numbers there.
 """
 
 import dataclasses
+import gc
+import inspect
 import json
 import math
 import pickle
+import weakref
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pytest
 from helpers import BODY_PART
+from trim_craft import boat_craft
+from trim_craft import solve as trim_solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.definition.parts import BodyDirection
 from hydrosandbox.errors import InvalidDefinition
 from tests.baseline import record
 from tests.baseline.crafts import (
@@ -46,6 +55,11 @@ TURNED = hs.Axes("+y", "+x", "-z")
 """x to starboard, y forward, z up: body forward is file +y, body starboard is file +x, body
 down is file -z. One swap and one minus sign: a rotation."""
 
+Y_UP = hs.Axes("-z", "+x", "-y")
+"""x to starboard, y up, z aft: body forward is file -z, body starboard is file +x, body down is
+file -y. A signed 3-cycle (two swaps, two minus signs): a rotation that is not its own inverse.
+`R` = ((0, 0, -1), (1, 0, 0), (0, -1, 0)): body = (-file z, file x, -file y)."""
+
 AF = hs.Airfoil.naca4("0012")
 
 type Vec = tuple[float, float, float]
@@ -58,33 +72,48 @@ def body_axes(vector: Vec) -> Vec:
 
 def zup(vector: Vec) -> Vec:
     """A body vector written in `Z_UP`: y and z change sign."""
-    return (vector[0], -vector[1], -vector[2])
+    return (vector[0], 0.0 - vector[1], 0.0 - vector[2])
 
 
 def turned(vector: Vec) -> Vec:
     """A body vector written in `TURNED`: file x is body y, file y is body x, file z is -body z."""
-    return (vector[1], vector[0], -vector[2])
+    return (vector[1], vector[0], 0.0 - vector[2])
+
+
+def y_up(vector: Vec) -> Vec:
+    """A body vector written in `Y_UP` (`R^T` of the body vector): file x is body y, file y is
+    -body z, file z is -body x."""
+    return (vector[1], 0.0 - vector[2], 0.0 - vector[0])
 
 
 def body_matrix(matrix: Mat) -> Mat:
     return matrix
 
 
+def _file_matrix(matrix: Mat, order: tuple[int, int, int], sign: tuple[int, int, int]) -> Mat:
+    """A body matrix written in a file whose axis a is body axis `order[a]` with the sign
+    `sign[a]`: the term (a, c) is the body term of these axes, with the two signs."""
+    return tuple(  # type: ignore[return-value]
+        tuple(matrix[order[a]][order[c]] if sign[a] * sign[c] > 0
+              else 0.0 - matrix[order[a]][order[c]] for c in range(3))
+        for a in range(3))
+
+
 def zup_matrix(matrix: Mat) -> Mat:
     """A body matrix written in `Z_UP`: the term (i, k) changes sign when one of i and k is x."""
-    return tuple(  # type: ignore[return-value]
-        tuple(matrix[i][k] if (i == 0) == (k == 0) else -matrix[i][k] for k in range(3))
-        for i in range(3))
+    return _file_matrix(matrix, (0, 1, 2), (1, -1, -1))
 
 
 def turned_matrix(matrix: Mat) -> Mat:
     """A body matrix written in `TURNED`: file axis a is body axis (1, 0, 2)[a], with the sign
-    (+, +, -)[a]; the term (a, c) is the body term of these axes, with the two signs."""
-    order, sign = (1, 0, 2), (1, 1, -1)
-    return tuple(  # type: ignore[return-value]
-        tuple(matrix[order[a]][order[c]] if sign[a] * sign[c] > 0 else -matrix[order[a]][order[c]]
-              for c in range(3))
-        for a in range(3))
+    (+, +, -)[a]."""
+    return _file_matrix(matrix, (1, 0, 2), (1, 1, -1))
+
+
+def y_up_matrix(matrix: Mat) -> Mat:
+    """A body matrix written in `Y_UP`: file axis a is body axis (1, 2, 0)[a], with the sign
+    (+, -, -)[a]."""
+    return _file_matrix(matrix, (1, 2, 0), (1, -1, -1))
 
 
 def _bits(value: object) -> bytes:
@@ -94,14 +123,19 @@ def _bits(value: object) -> bytes:
 # The axes
 
 
-def test_the_two_sets_of_axes_of_these_tests_are_rotations():
+def test_the_three_sets_of_axes_of_these_tests_are_rotations():
     assert Z_UP.forward == "+x" and Z_UP.starboard == "-y" and Z_UP.down == "-z"
     assert TURNED.forward == "+y" and TURNED.starboard == "+x" and TURNED.down == "-z"
+    assert Y_UP.forward == "-z" and Y_UP.starboard == "+x" and Y_UP.down == "-y"
     # The hand forms of the vectors are rotations: the body x, y, z of the file x, y, z (the
     # columns of the matrix of each hand form) make a right-handed set.
-    for hand in (zup, turned):
+    for hand in (zup, turned, y_up):
         columns = np.array([hand((1.0, 0.0, 0.0)), hand((0.0, 1.0, 0.0)), hand((0.0, 0.0, 1.0))])
         assert np.linalg.det(columns) == pytest.approx(1.0)
+    # Z_UP and TURNED are their own inverse; Y_UP is not: two hand forms do not give the vector.
+    vector = (0.3, -0.2, -0.1)
+    assert zup(zup(vector)) == vector and turned(turned(vector)) == vector
+    assert y_up(y_up(vector)) != vector and y_up(y_up(y_up(vector))) == vector
 
 
 def test_a_mirror_is_refused_also_past_the_constructor_of_the_axes():
@@ -142,7 +176,9 @@ def _each_place(axes: hs.Axes) -> hs.Craft:
 @pytest.mark.parametrize(("axes", "expected", "second"), [
     (Z_UP, (0.3, 0.2, 0.1), (0.5, -0.5, -0.5)),       # y and z change sign
     (TURNED, (-0.2, 0.3, 0.1), (0.5, 0.5, -0.5)),     # forward is file y, starboard file x
-], ids=["z_up", "turned"])
+    # body = (-file z, file x, -file y); the inverse map gives (-0.2, 0.1, -0.3).
+    (Y_UP, (0.1, 0.3, 0.2), (-0.5, 0.5, -0.5)),
+], ids=["z_up", "turned", "y_up"])
 def test_each_place_is_turned(axes, expected, second):
     craft = _each_place(axes)
     joint = craft.thing("joint", hs.Joint)
@@ -169,9 +205,10 @@ def test_each_place_is_turned(axes, expected, second):
 
 
 @pytest.mark.parametrize(("axes", "expected"), [
-    (Z_UP, (0.0, -1.0, -0.0)),
-    (TURNED, (1.0, 0.0, -0.0)),
-], ids=["z_up", "turned"])
+    (Z_UP, (0.0, -1.0, 0.0)),
+    (TURNED, (1.0, 0.0, 0.0)),
+    (Y_UP, (0.0, 0.0, -1.0)),   # file y is up: body -z; the inverse map gives (1, 0, 0)
+], ids=["z_up", "turned", "y_up"])
 def test_each_given_direction_is_turned(axes, expected):
     joint = hs.Joint("joint", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.1, 0.1))
     craft = hs.Craft("directions", [
@@ -188,9 +225,12 @@ def test_each_given_direction_is_turned(axes, expected):
 @pytest.mark.parametrize(("axes", "expected"), [
     # R Q R^T of a turn of 0.6 rad-ish (cos 0.8, sin 0.6) about file z (up): about body z
     # (down) by the opposite angle.
-    (Z_UP, ((0.8, 0.6, -0.0), (-0.6, 0.8, 0.0), (-0.0, 0.0, 1.0))),
-    (TURNED, ((0.8, 0.6, -0.0), (-0.6, 0.8, -0.0), (-0.0, -0.0, 1.0))),
-], ids=["z_up", "turned"])
+    (Z_UP, ((0.8, 0.6, 0.0), (-0.6, 0.8, 0.0), (0.0, 0.0, 1.0))),
+    (TURNED, ((0.8, 0.6, 0.0), (-0.6, 0.8, 0.0), (0.0, 0.0, 1.0))),
+    # Y_UP: file z is body aft (-x), so the turn is about body x by the opposite angle. The
+    # inverse map gives ((0.8, 0, -0.6), (0, 1, 0), (0.6, 0, 0.8)).
+    (Y_UP, ((1.0, 0.0, 0.0), (0.0, 0.8, 0.6), (0.0, -0.6, 0.8))),
+], ids=["z_up", "turned", "y_up"])
 def test_the_rotation_of_a_mount_is_turned_on_its_rows_and_its_columns(axes, expected):
     mount = hs.Mount("fuselage", (0.0, 0.0, 0.0),
                      ((0.8, -0.6, 0.0), (0.6, 0.8, 0.0), (0.0, 0.0, 1.0)))
@@ -204,7 +244,10 @@ def test_the_rotation_of_a_mount_is_turned_on_its_rows_and_its_columns(axes, exp
 @pytest.mark.parametrize(("axes", "expected"), [
     (Z_UP, ((20.0, -0.5, 1.2), (-0.5, 35.0, 0.3), (1.2, 0.3, 35.0))),
     (TURNED, ((35.0, 0.5, -0.3), (0.5, 20.0, 1.2), (-0.3, 1.2, 35.0))),
-], ids=["z_up", "turned"])
+    # Y_UP: the term (i, k) is s_i s_k I[j_i][j_k], j = (2, 0, 1), s = (-, +, -). The inverse map
+    # gives ((35, -0.3, -1.2), (-0.3, 35, 0.5), (-1.2, 0.5, 20)).
+    (Y_UP, ((35.0, 1.2, 0.3), (1.2, 20.0, -0.5), (0.3, -0.5, 35.0))),
+], ids=["z_up", "turned", "y_up"])
 def test_an_inertia_with_terms_off_the_diagonal_is_turned(axes, expected):
     body = hs.Body(70.0, (0.0, 0.0, 0.0),
                    inertia_cg_kgm2=((20.0, 0.5, -1.2), (0.5, 35.0, 0.3), (-1.2, 0.3, 35.0)))
@@ -212,19 +255,24 @@ def test_an_inertia_with_terms_off_the_diagonal_is_turned(axes, expected):
     assert _bits(craft.body.inertia_cg_kgm2) == _bits(expected)
 
 
-def test_the_radii_of_gyration_follow_the_order_of_the_body_axes():
-    radii = (1.0, 2.0, 3.0)
-    body = hs.Body(70.0, (0.0, 0.0, 0.0), gyradius_m=radii)
+@pytest.mark.parametrize(("axes", "order", "permuted"), [
+    (Z_UP, (0, 1, 2), (1.0, 2.0, 3.0)),     # a radius has no sign
+    (TURNED, (1, 0, 2), (2.0, 1.0, 3.0)),   # body x is file y, body y is file x
+    (Y_UP, (2, 0, 1), (3.0, 1.0, 2.0)),     # body x, y, z are file z, x, y; inverse (2, 3, 1)
+], ids=["z_up", "turned", "y_up"])
+def test_the_radii_of_gyration_follow_the_order_of_the_body_axes(axes, order, permuted):
+    # The body keeps its inertia, not its radii. The turn of the diagonal inertia (`R I R^T`,
+    # `0.0 - v`) is the inertia of the body from the radii in the order of the body axes, bit
+    # for bit: the same products on the diagonal, +0.0 off the diagonal.
+    assert tuple((1.0, 2.0, 3.0)[j] for j in order) == permuted
     part = [hs.PointMass("mass", 1.0, (0.0, 0.0, 0.0))]
-    # TURNED: body x is file y, body y is file x: the first two radii change places. The body is
-    # the body made from these radii in the body axes, bit for bit (+0.0 off the diagonal too).
-    craft = hs.Craft("heavy", part, body=body, axes=TURNED)
-    want = hs.Body(70.0, (0.0, 0.0, 0.0), gyradius_m=(2.0, 1.0, 3.0))
-    assert _bits(craft.body.inertia_cg_kgm2) == _bits(want.inertia_cg_kgm2)
-    assert craft.body == want and craft.body.declared_at == body.declared_at
-    # Z_UP: a radius has no sign; the body stays the body of the same radii, bit for bit.
-    craft = hs.Craft("heavy", part, body=body, axes=Z_UP)
-    assert _bits(craft.body.inertia_cg_kgm2) == _bits(body.inertia_cg_kgm2)
+    for radii in ((1.0, 2.0, 3.0), (0.37, 0.81, 1.13)):
+        body = hs.Body(70.0, (0.0, 0.0, 0.0), gyradius_m=radii)
+        craft = hs.Craft("heavy", part, body=body, axes=axes)
+        want = hs.Body(70.0, (0.0, 0.0, 0.0), gyradius_m=(radii[order[0]], radii[order[1]],
+                                                          radii[order[2]]))
+        assert _bits(craft.body.inertia_cg_kgm2) == _bits(want.inertia_cg_kgm2)
+        assert craft.body == want and craft.body.declared_at == body.declared_at
 
 
 def test_a_default_direction_is_a_body_direction_and_a_given_one_is_turned():
@@ -239,11 +287,16 @@ def test_a_default_direction_is_a_body_direction_and_a_given_one_is_turned():
     # No axis: forward in each file. The given (1, 0, 0) of TURNED is file x: body starboard.
     assert _bits(craft(TURNED).part("prop", hs.Propeller).axis) == _bits((1.0, 0.0, 0.0))
     assert _bits(craft(TURNED, axis=(1.0, 0.0, 0.0)).part("prop", hs.Propeller).axis) == _bits(
-        (0.0, 1.0, -0.0))
+        (0.0, 1.0, 0.0))
     # No boresight: down in each file. The given (0, 0, 1) of Z_UP is up.
     assert _bits(craft(Z_UP).part("radar", hs.HeightRadar).boresight) == _bits((0.0, 0.0, 1.0))
     assert _bits(craft(Z_UP, boresight=(0.0, 0.0, 1.0)).part(
-        "radar", hs.HeightRadar).boresight) == _bits((0.0, -0.0, -1.0))
+        "radar", hs.HeightRadar).boresight) == _bits((0.0, 0.0, -1.0))
+    # A default copied from another part is the same default: it is not turned (M9).
+    copied = hs.Propeller("copied", (0.0, 0.0, 0.0), 0.1, limits_revps=(0.0, 50.0),
+                          axis=craft(TURNED).part("prop", hs.Propeller).axis)
+    assert _bits(hs.Craft("c", [copied], body=BODY_PART, axes=TURNED).part(
+        "copied", hs.Propeller).axis) == _bits((1.0, 0.0, 0.0))
     # A default has the document and the identity of before: the plain tuple.
     prop = hs.Propeller("prop", (0.0, 0.0, 0.0), 0.1, limits_revps=(0.0, 50.0))
     given = hs.Propeller("prop", (0.0, 0.0, 0.0), 0.1, limits_revps=(0.0, 50.0),
@@ -263,10 +316,15 @@ def test_a_segment_along_body_x_is_refused_after_the_turn():
     good = hs.Craft("good", [hs.Strut("strut", sections=sections)], body=BODY_PART)
     assert set(hs.export.points(good)) >= {"strut.first.le", "strut.last.te"}
     # The craft is made; the first ask of the station rule refuses it, with the error of today.
-    craft = hs.Craft("bad", [hs.Strut("strut", sections=sections)], body=BODY_PART, axes=TURNED)
+    # The error names the line of the person (the strut as the file writes it).
+    strut_line = inspect.currentframe().f_lineno + 1  # type: ignore[union-attr]
+    strut = hs.Strut("strut", sections=sections)
+    craft = hs.Craft("bad", [strut], body=BODY_PART, axes=TURNED)
     with pytest.raises(InvalidDefinition, match="sections 0 and 1: the segment between them is "
-                                                "along x .* goes across the body x axis"):
+                                                "along x .* goes across the body x axis") as caught:
         hs.export.points(craft)
+    assert strut.declared_at.endswith(f"test_craft_axes.py:{strut_line}")
+    assert strut.declared_at in str(caught.value)
     # Written along file x it goes across body x in TURNED: along body y.
     across = (hs.Section((0.0, 0.0, 0.3), 0.1, AF), hs.Section((0.4, 0.0, 0.3), 0.1, AF))
     craft = hs.Craft("ok", [hs.Strut("strut", sections=across)], body=BODY_PART, axes=TURNED)
@@ -287,7 +345,7 @@ def test_the_body_axes_give_the_objects_back_and_other_axes_give_turned_objects(
     craft = hs.Craft("cad", [foil, strut], body=BODY_PART, axes=Z_UP, actuators=[actuator])
     # One turned joint for the two parts, the actuator and the thing; the end on the turned foil.
     turned_joint = craft.thing("joint", hs.Joint)
-    assert turned_joint != joint and turned_joint.at_m == (-0.8, -0.0, -0.0)
+    assert turned_joint != joint and _bits(turned_joint.at_m) == _bits((-0.8, 0.0, 0.0))
     assert craft.part("foil").on is turned_joint and craft.part("strut").on is turned_joint
     assert craft.actuators[0].drives == (turned_joint,) and craft.actuators[0].name == "joint"
     assert craft.actuators[0].declared_at == actuator.declared_at
@@ -314,11 +372,12 @@ def hard_part_in_z_up() -> tuple[hs.Craft, hs.Solve]:
     """`tests.baseline.crafts.hard_part` written in Z_UP (x forward, y to port, z up): each
     vector of its geometry with y and z of the other sign, as a person writes it from a CAD model
     in these axes. The geometry is made with the operations of `hard_part` on these vectors: a
-    sign change goes through each of them exactly."""
-    root = np.array([0.0, -0.0, -0.5])
-    inboard = np.array([math.sin(HARD_SWEEP_RAD), -math.cos(HARD_SWEEP_RAD), -0.0])
-    outboard = _toward(inboard, np.array([-0.5, -0.0, -1.0]), HARD_BEND_RAD)
-    tip = _toward(outboard, np.array([0.0, -1.0, -0.0]), HARD_SECOND_BEND_RAD)
+    sign change goes through each of them exactly. Each zero is a plain 0.0, as a person writes
+    it: the turn (`0.0 - v`) gives the +0.0 of the body axes."""
+    root = np.array([0.0, 0.0, -0.5])
+    inboard = np.array([math.sin(HARD_SWEEP_RAD), -math.cos(HARD_SWEEP_RAD), 0.0])
+    outboard = _toward(inboard, np.array([-0.5, 0.0, -1.0]), HARD_BEND_RAD)
+    tip = _toward(outboard, np.array([0.0, -1.0, 0.0]), HARD_SECOND_BEND_RAD)
     edges = (root - 0.4 * inboard, root - 0.2 * inboard, root, root + 0.2 * outboard,
              root + 0.2 * outboard + 0.2 * tip)
     chords = (0.10, 0.12, 0.14, 0.11, 0.08)
@@ -329,7 +388,7 @@ def hard_part_in_z_up() -> tuple[hs.Craft, hs.Solve]:
         for e, chord, twist, airfoil in zip(edges, chords, twists, airfoils, strict=True)))
     foot = edges[1]
     mast = hs.Strut("mast", sections=(
-        hs.Section((float(foot[0]) + 0.02, float(foot[1]), -0.0), chords[1], NACA0012),
+        hs.Section((float(foot[0]) + 0.02, float(foot[1]), 0.0), chords[1], NACA0012),
         hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)),
         ends_on={"last": wing})
     body = hs.Body(BODY_PART.mass_kg, zup(BODY_PART.cg_m),
@@ -430,6 +489,7 @@ JOINTED = {
     "jointed": lambda: jointed("jointed"),
     "jointed_z_up": lambda: jointed("jointed", Z_UP, zup, zup_matrix),
     "jointed_turned": lambda: jointed("jointed", TURNED, turned, turned_matrix),
+    "jointed_y_up": lambda: jointed("jointed", Y_UP, y_up, y_up_matrix),
 }
 
 MOVED = {"flap_port": 0.1, "flap_stbd": -0.07, "yaw": 0.05, "rake": 0.08, "tilt": 0.2}
@@ -449,7 +509,7 @@ def jointed_recorder(monkeypatch):
     return record
 
 
-@pytest.mark.parametrize("name", ["jointed_z_up", "jointed_turned"])
+@pytest.mark.parametrize("name", ["jointed_z_up", "jointed_turned", "jointed_y_up"])
 def test_a_jointed_craft_in_other_axes_gives_the_numbers_of_the_body_axes(jointed_recorder,
                                                                           name):
     found = _stored(jointed_recorder.arrays(name))
@@ -463,7 +523,8 @@ def test_a_jointed_craft_in_other_axes_gives_the_numbers_of_the_body_axes(jointe
 
 
 @pytest.mark.parametrize(("make", "hand"), [
-    (JOINTED["jointed_z_up"], zup), (JOINTED["jointed_turned"], turned)])
+    (JOINTED["jointed_z_up"], zup), (JOINTED["jointed_turned"], turned),
+    (JOINTED["jointed_y_up"], y_up)])
 def test_the_frame_tree_of_a_craft_in_other_axes_is_that_of_the_body_axes(make, hand):
     craft, _ = make()
     body_craft, _ = jointed("jointed")
@@ -522,6 +583,12 @@ def test_the_document_of_a_craft_in_other_axes_holds_the_turned_parts_and_the_fi
     assert hs.compare(twin, craft) == ["axes[1]: \"+y\" -> \"-y\"", "axes[2]: \"+z\" -> \"-z\""]
 
 
+def zup_wrench(vector: Vec) -> Vec:
+    """A body vector in `Z_UP` by the rule of `hs.Wrench.in_axes`: unary minus (a zero can
+    become -0.0)."""
+    return (vector[0], -vector[1], -vector[2])
+
+
 def test_a_mesh_of_the_boat_in_body_axes_is_good_for_the_boat_in_other_axes():
     craft, solve = JOINTED["jointed_z_up"]()
     twin, _ = jointed("jointed")
@@ -539,15 +606,203 @@ def test_a_mesh_of_the_boat_in_body_axes_is_good_for_the_boat_in_other_axes():
     for wrench in (out.wrench(), out.wrench(front, about="cg")):
         filed = wrench.in_axes(craft.axes)
         assert filed.axes == Z_UP
-        assert _bits(filed.force_n) == _bits(zup(tuple(wrench.force_n)))
-        assert _bits(filed.moment_nm) == _bits(zup(tuple(wrench.moment_nm)))
-        assert _bits(filed.about_m) == _bits(zup(tuple(wrench.about_m)))
-    # The part of the file is not the part of the craft: the result names the part to give.
-    file_front = hs.Foil("front", sections=tuple(
-        hs.Section(zup(s.le_m), s.chord_m, s.airfoil, twist_rad=s.twist_rad)
-        for s in front.sections), flaps=front.flaps)
+        assert _bits(filed.force_n) == _bits(zup_wrench(tuple(wrench.force_n)))
+        assert _bits(filed.moment_nm) == _bits(zup_wrench(tuple(wrench.moment_nm)))
+        assert _bits(filed.about_m) == _bits(zup_wrench(tuple(wrench.about_m)))
+    # The mesh takes the part of the craft (in body axes) and the part of the body-axes twin
+    # (the same shape), not the part as the file writes it: a mesh does not know the axes.
+    assert mesh.of(front) is mesh.of(twin.part("front", hs.Foil))
+    assert mesh.loft_of(craft.part("pod", hs.Pod)) is mesh.lofts["pod"]
+    _, mine = written(twin, Z_UP, zup, zup_matrix)
+    with pytest.raises(hs.UnknownKeys, match=r"mesh: of: the given part 'front' is not the part "
+                                             r"'front' .* give craft.part\('front'\)"):
+        mesh.of(mine["front"])
+    with pytest.raises(hs.UnknownKeys, match=r"loft_of: .* give craft.part\('pod'\)"):
+        mesh.loft_of(mine["pod"])
+
+
+# The objects of the file (ruling (a)): `Craft.own` and the readers that hold the craft.
+
+
+def written(craft: hs.Craft, axes: hs.Axes, v: Callable[[Vec], Vec],
+            m: Callable[[Mat], Mat]) -> tuple[hs.Craft, dict[str, Any]]:
+    """The craft `craft` (in body axes) as a person writes it in `axes` (`v` writes a body
+    vector in them, `m` a body matrix): new objects with each place, given direction, mount
+    rotation and inertia written by the hand forms, the same chains of `on` and `parent`, the
+    same `ends_on` and the same actuators. Gives the craft in `axes` and the objects of the file
+    by name (the parts and the joints and mounts)."""
+    done: dict[int, Any] = {}
+
+    def frame(item):
+        if item is None:
+            return None
+        if id(item) not in done:
+            parent = frame(item.parent)
+            if isinstance(item, hs.Joint):
+                done[id(item)] = dataclasses.replace(item, at_m=v(item.at_m), axis=v(item.axis),
+                                                     parent=parent)
+            else:
+                rotation = None if item.rotation is None else m(item.rotation)
+                done[id(item)] = dataclasses.replace(item, at_m=v(item.at_m), rotation=rotation,
+                                                     parent=parent)
+        return done[id(item)]
+
+    def given(direction):
+        return direction if isinstance(direction, BodyDirection) else v(direction)
+
+    def part(item):
+        if id(item) not in done:
+            on = frame(item.on)
+            if isinstance(item, hs.Foil | hs.Strut):
+                ends = None if item.ends_on is None else {
+                    end: part(other) for end, other in item.ends_on.items()}
+                sections = tuple(dataclasses.replace(s, le_m=v(s.le_m)) for s in item.sections)
+                made = dataclasses.replace(item, sections=sections, on=on, ends_on=ends)
+            elif isinstance(item, hs.Pod):
+                made = dataclasses.replace(item, nose_m=v(item.nose_m), on=on)
+            elif isinstance(item, hs.Propeller):
+                made = dataclasses.replace(item, position_m=v(item.position_m),
+                                           axis=given(item.axis), on=on)
+            elif isinstance(item, hs.HeightRadar):
+                made = dataclasses.replace(item, position_m=v(item.position_m),
+                                           boresight=given(item.boresight), on=on)
+            else:
+                made = dataclasses.replace(item, position_m=v(item.position_m), on=on)
+            done[id(item)] = made
+        return done[id(item)]
+
+    def thing(item):
+        if isinstance(item, hs.Joint):
+            return frame(item)
+        return part(item) if isinstance(item, hs.Propeller) else item
+
+    parts: list[Any] = [part(item) for item in craft.parts]
+    actuators = [dataclasses.replace(act, drives=tuple(thing(t) for t in act.drives))
+                 for act in craft.actuators]
+    body = hs.Body(craft.body.mass_kg, v(craft.body.cg_m),
+                   inertia_cg_kgm2=m(craft.body.inertia_cg_kgm2))
+    made = hs.Craft(craft.name, parts, body=body, axes=axes, actuators=actuators)
+    return made, {item.name: item for item in done.values()}
+
+
+FILE_AXES = pytest.mark.parametrize(("axes", "v", "m"), [
+    (Z_UP, zup, zup_matrix), (Y_UP, y_up, y_up_matrix)], ids=["z_up", "y_up"])
+
+
+@FILE_AXES
+def test_own_gives_the_object_of_the_craft_for_the_object_of_the_file(axes, v, m):
+    twin, _ = jointed("jointed")
+    craft, mine = written(twin, axes, v, m)
+    assert craft.parts == twin.parts and craft.body == twin.body  # the same boat
+    for name in ("front", "mast", "elevator", "pod", "prop", "battery", "radar", "radar_down"):
+        held = craft.part(name)
+        assert mine[name] != held                      # the file writes other numbers
+        assert craft.own(mine[name]) is held           # the object of the file
+        assert craft.own(held) is held                 # the object of the craft
+        assert craft.own(dataclasses.replace(held)) is held   # an equal object
+    for name in ("yaw", "rake", "tilt"):
+        assert craft.own(mine[name]) is craft.thing(name)
+    flap = craft.thing("flap_port", hs.Flap)
+    assert craft.own(flap) is flap
+    # Same name, other definition: refused. A body-axes craft does not turn the object.
+    moved = dataclasses.replace(mine["battery"], position_m=v((-0.85, 0.0, 0.31)))
     with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
-        out.loads.of(file_front)
+        craft.own(moved)
+    with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
+        twin.own(mine["battery"])
+    with pytest.raises(hs.UnknownKeys, match="has no part"):
+        craft.own(dataclasses.replace(mine["battery"], name="ballast"))
+    with pytest.raises(hs.UnknownKeys, match="own takes a part or a thing"):
+        craft.own(mine["fuselage"])  # a mount
+
+
+@FILE_AXES
+def test_a_captive_result_takes_the_object_of_the_file(axes, v, m):
+    twin, solve = jointed("jointed")
+    craft, mine = written(twin, axes, v, m)
+    reference = solve.with_(engine="reference")
+    out = hs.build(craft, hs.mesh_unchecked(craft, reference), reference).captive(
+        hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.1}))
+    for name in ("front", "mast", "elevator", "pod"):
+        held: Any = craft.part(name)
+        assert out.loads.of(mine[name]) is out.loads.of(held)
+        for about in ("origin", "cg"):
+            assert _bits(out.wrench(mine[name], about=about).as_array()) == _bits(
+                out.wrench(held, about=about).as_array())
+    other = dataclasses.replace(mine["front"], sections=tuple(
+        dataclasses.replace(s, chord_m=s.chord_m + 0.01) for s in mine["front"].sections))
+    with pytest.raises(hs.UnknownKeys, match="result: loads.of: .*same name, other definition"):
+        out.loads.of(other)
+    with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
+        out.wrench(other)
+
+
+@pytest.mark.gpu
+@FILE_AXES
+def test_a_step_and_a_trim_take_the_object_of_the_file(axes, v, m):
+    craft, mine = written(hs.reference_boat(), axes, v, m)
+    setup = boat_craft(craft)
+    sim = setup.sim
+    trim = trim_solve(setup).trim
+    out = sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim))
+    for name in ("front_foil", "front_strut", "elevator", "rudder"):
+        part: Any = craft.part(name)
+        assert trim.buoyancy_of(mine[name]) == trim.buoyancy_of(part)
+        assert out.loads.of(mine[name]) is out.loads.of(part)
+    for name in ("rake", "yaw"):
+        assert out.joint_load_of(mine[name]) == out.joint_load_of(craft.thing(name, hs.Joint))
+    # Same name, other definition: refused.
+    other = dataclasses.replace(mine["elevator"], sections=tuple(
+        dataclasses.replace(s, chord_m=s.chord_m + 0.01) for s in mine["elevator"].sections))
+    with pytest.raises(hs.UnknownKeys, match="trim: buoyancy_of: .*same name, other definition"):
+        trim.buoyancy_of(other)
+    with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
+        out.loads.of(other)
+    rake = dataclasses.replace(mine["rake"], limits_rad=(-0.05, 0.05))
+    with pytest.raises(hs.UnknownKeys, match="joint_load_of takes a joint of the craft; not 'rake'"):
+        out.joint_load_of(rake)
+    with pytest.raises(hs.UnknownKeys, match=r"give craft.part\('elevator'\)"):
+        sim.mesh.of(mine["elevator"])
+
+
+# A second turn (ruling (c))
+
+
+def test_a_second_turn_of_the_objects_of_a_craft_is_refused():
+    twin, _ = jointed("jointed")
+    craft, _ = written(twin, Z_UP, zup, zup_matrix)
+    with pytest.raises(InvalidDefinition, match=r"craft 'again': the foil 'front' is in body "
+                                                r"axes already: .* axes=hs.Axes.BODY") as caught:
+        hs.Craft("again", list(craft.parts), body=craft.body, axes=Z_UP,
+                 actuators=list(craft.actuators))
+    assert "test_craft_axes.py" in str(caught.value)
+    # A new part of the file on a joint of the craft: the joint is refused.
+    mass = hs.PointMass("ballast", 2.0, (0.0, 0.0, 0.0), on=craft.thing("rake", hs.Joint))
+    with pytest.raises(InvalidDefinition, match="the joint 'rake' is in body axes already"):
+        hs.Craft("again", [mass], body=twin.body, axes=Z_UP)
+    # The body of the craft.
+    with pytest.raises(InvalidDefinition, match="the body is in body axes already"):
+        hs.Craft("again", [hs.PointMass("ballast", 2.0, (0.0, 0.0, 0.0))], body=craft.body,
+                 axes=Y_UP)
+    # With the body axes the turned objects are good: the same boat, the same objects.
+    body = hs.Craft("again", list(craft.parts), body=craft.body, actuators=list(craft.actuators))
+    assert all(a is b for a, b in zip(body.parts, craft.parts, strict=True))
+    assert body.body is craft.body and body.mechanism == craft.mechanism
+    assert body.ids._replace(whole="") == craft.ids._replace(whole="")
+    assert body.ids._replace(whole="") == twin.ids._replace(whole="")
+    # A copy is a new object: it is not refused (the detection is partial; the docstring).
+    copied = pickle.loads(pickle.dumps(craft.part("battery")))
+    assert copied == craft.part("battery")
+    hs.Craft("copy", [copied], body=twin.body, axes=Z_UP)
+
+
+def test_the_record_of_the_turn_keeps_no_object_alive():
+    craft, _ = written(jointed("jointed")[0], Y_UP, y_up, y_up_matrix)
+    refs = [weakref.ref(part) for part in craft.parts] + [weakref.ref(craft.body)]
+    refs += [weakref.ref(frame) for frame in craft.mechanism]
+    del craft
+    gc.collect()
+    assert [ref() for ref in refs] == [None] * len(refs)
 
 
 def test_a_force_down_in_the_body_is_minus_z_in_a_file_with_z_up():

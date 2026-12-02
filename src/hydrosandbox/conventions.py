@@ -25,9 +25,12 @@ class Conventions:
     quaternion: str = "scalar first"
     """Order of quaternion components: (w, x, y, z)."""
     part_coordinates: str = (
-        "body axes at zero joint angles; the frame of a part moves it and does not place it"
+        "axes of the craft file at zero joint angles (body axes by default; the craft turns "
+        "them to body axes); the frame of a part moves it and does not place it"
     )
-    """Coordinates of each located part. `FrameTree.motion(frame, angles)` moves a point."""
+    """Coordinates of each located part as the craft file writes it (`hs.Craft(axes=...)`). The
+    parts that a craft holds (`craft.part(name)`) are in body axes. `FrameTree.motion(frame,
+    angles)` moves a point."""
     section_order: str = (
         "along the span from the first section to the last; section plane holds x and is normal "
         "to the lateral direction m; upper side = chord direction x m"

@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 
@@ -73,8 +73,13 @@ class Mesh:
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
     onto the lattice of the other part, with a record or with a note only (ruling R16 of the
     plan: the health line of `wake_core` 0 reads it).
-    `of(part)` and `loft_of(part)` take the part object. A mesh is a computed value: it compares
-    and hashes by identity.
+    `of(part)` and `loft_of(part)` take the part object: a part of the craft that the mesh was
+    made from, an equal part, or a part with the same entry in the shape layer
+    (`part_shape_id`: a part of another craft with this shape). They refuse a part with that name
+    and another shape (`UnknownKeys`). A mesh does not know the axes of a craft file: give a part
+    of a craft in other axes as the craft holds it (`craft.part(name)`, in body axes). `_parts`
+    holds the parts that the mesh was made from, by name (empty: the name only). A mesh is a
+    computed value: it compares and hashes by identity.
     """
 
     shape_id: str
@@ -88,11 +93,14 @@ class Mesh:
     junctions: tuple[Junction, ...]
     junction_notes: tuple[str, ...]
     snapped_ends: tuple[tuple[str, int, str], ...]
+    _parts: Mapping[str, Foil | Strut | Pod] = field(default_factory=dict[str, Foil | Strut | Pod],
+                                                     repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "part_meshes", MappingProxyType(dict(self.part_meshes)))
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
         object.__setattr__(self, "lofts", MappingProxyType(dict(self.lofts)))
+        object.__setattr__(self, "_parts", MappingProxyType(dict(self._parts)))
 
     @property
     def made_by(self) -> dict[str, str]:
@@ -101,12 +109,35 @@ class Mesh:
         return {"shape": self.shape_id, "mesh": self.solve.mesh_id, "code": self.code_id}
 
     def of(self, part: LiftingPart) -> LatticeMesh:
-        """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
-        return _lookup("lattice", self.lattices, part.name)
+        """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none,
+        and for a part with that name and another shape (class docstring)."""
+        return _lookup("lattice", self.lattices, self._name_of("of", part))
 
     def loft_of(self, part: Foil | Strut | Pod) -> Loft:
-        """The loft of `part`. Raise `UnknownKeys` with the nearest name if there is none."""
-        return _lookup("loft", self.lofts, part.name)
+        """The loft of `part`. Raise `UnknownKeys` with the nearest name if there is none,
+        and for a part with that name and another shape (class docstring)."""
+        return _lookup("loft", self.lofts, self._name_of("loft_of", part))
+
+    def _name_of(self, call: str, part: Foil | Strut | Pod) -> str:
+        """The name of `part` when the mesh takes it: the part that the mesh was made from, an
+        equal part, or a part with the same entry in the shape layer. Else `UnknownKeys`."""
+        name = part.name
+        held = self._parts.get(name)
+        if held is None or held is part or held == part:
+            return name
+        # The shape id of a part is in the document module, a higher layer: import it here, in
+        # the function, as the gate `source_position` does.
+        from hydrosandbox.project.document import part_shape_id
+
+        if part_shape_id(held) == part_shape_id(part):
+            return name
+        raise UnknownKeys(
+            f"mesh: {call}: the given part {name!r} is not the part {name!r} that the mesh was "
+            f"made from (same name, other shape); give craft.part({name!r}). A craft in other "
+            "axes holds its parts in body axes, and a mesh does not know the axes of a craft "
+            "file: the part as the file writes it is not a key",
+            data={"owner": "mesh", "unknown": [name], "known": list(self._parts)},
+        )
 
 
 def check_shape(caller: str, mesh: Mesh, craft: Craft, site: str) -> None:
@@ -120,8 +151,8 @@ def check_shape(caller: str, mesh: Mesh, craft: Craft, site: str) -> None:
             caller,
             f"the mesh was made for the shape {mesh.shape_id}, not for the shape of "
             f"{craft.name!r} ({shape}): the shape layer differs (a section, a pod, the place or "
-            "the hinge of a flap, a junction, the joint or mount of a foil, a strut or a pod, "
-            "or the axes); make the mesh of this craft",
+            "the hinge of a flap, a junction, or the joint or mount of a foil, a strut or a "
+            "pod); make the mesh of this craft",
             site,
             field="mesh",
             layer="shape",
@@ -231,6 +262,7 @@ def mesh_unchecked(
         junctions=records,
         junction_notes=notes,
         snapped_ends=snapped_ends,
+        _parts={part.name: part for part in craft.parts if isinstance(part, Foil | Strut | Pod)},
     )
 
 

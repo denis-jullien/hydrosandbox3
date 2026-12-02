@@ -205,6 +205,9 @@ EXCEPTIONS = {
     ("hydrosandbox.definition.section_table", "hydrosandbox.project.document"),
     # The `source_position` gate compares the identity of the part with the import report.
     ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
+    # `Mesh.of` and `Mesh.loft_of` compare the shape entry of a part that is not the part of the
+    # mesh.
+    ("hydrosandbox.mesh.mesh", "hydrosandbox.project.document"),
     # The deviation of a CAD binding records the identity of the part it measured.
     ("hydrosandbox.cad.binding", "hydrosandbox.project.document"),
     # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the solve

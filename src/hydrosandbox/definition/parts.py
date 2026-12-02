@@ -92,7 +92,12 @@ class BodyDirection(tuple[float, float, float]):
     axes. The craft does not turn it (`hydrosandbox.definition.axes`); it turns a direction that
     the person gives. It is equal to the plain tuple of its components, it hashes as that tuple,
     and its document is that tuple: a part with a default direction has the document and the
-    identity of before."""
+    identity of before.
+
+    "Given" means a value that is not a `BodyDirection`. A default that a person copies from
+    another part (`axis=other.axis`, where `other` has no `axis`) is the same `BodyDirection`
+    object: it stays a default, a body direction, and it is not turned. A direction from a
+    document is a plain tuple: it is given."""
 
     __slots__ = ()
 
@@ -961,8 +966,9 @@ class Body:
     radii and a body from the same inertia are equal, and they have one document.
 
     `cg_m`, the inertia and the radii are in the axes of the craft file (module docstring, "Part
-    coordinates"). A craft in other axes turns the body; a body from radii is made again from its
-    radii in the order of the body axes (`radii_of`, `hydrosandbox.definition.axes`).
+    coordinates"). A craft in other axes turns the body (`R I R^T`,
+    `hydrosandbox.definition.axes`): the turn of the inertia of a body from radii is the inertia
+    of the body from the radii in the order of the body axes, bit for bit.
     """
 
     mass_kg: float
@@ -993,12 +999,10 @@ class Body:
                 site,
                 field="inertia_cg_kgm2",
             )
-        _set(self, "_radii_m", None)
         if gyradius_m is not None:
             r = check_vec3(owner, "gyradius_m", gyradius_m, site)
             for radius in r:
                 check_positive(owner, "gyradius_m", radius, site)
-            _set(self, "_radii_m", r)
             given: object = (
                 (mass * r[0] * r[0], 0.0, 0.0),
                 (0.0, mass * r[1] * r[1], 0.0),
@@ -1030,14 +1034,6 @@ class Body:
                 inertia=inertia,
             )
         _set(self, "inertia_cg_kgm2", inertia)
-
-
-def radii_of(body: Body) -> Vec3 | None:
-    """The radii of gyration that `body` was made from, or None for a body from an inertia
-    (inside the package). They are not a field: `==`, the hash, `repr` and the document do not
-    read them. A body from a document, from `dataclasses.replace` or from a pickle of before has
-    none."""
-    return cast(Vec3 | None, body.__dict__.get("_radii_m"))
 
 
 @dataclass(frozen=True)

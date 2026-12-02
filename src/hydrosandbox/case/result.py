@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Literal, NamedTuple, overload
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -19,6 +19,9 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Strut
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.wrench import ORIGIN, Wrench
+
+if TYPE_CHECKING:
+    from hydrosandbox.definition.craft import Craft
 
 
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[Any]:
@@ -109,17 +112,22 @@ class LoadsView:
     `propellers`: the part and the `PropellerLoad` of each propeller with an
     `OpenWater` record, by name, for a step of `advance` (design 19.36, "Outputs"). None for a
     result with no propeller term (a captive or a prescribed case): a propeller is then not a
-    key."""
+    key.
+
+    `craft`: the craft of the simulator, or None. With it, `of` also takes the object of the
+    craft file of a part (`Craft.own`)."""
 
     def __init__(
         self,
         parts: Mapping[str, PartLoads],
         pods: Mapping[str, PodLoads] | None = None,
         propellers: Mapping[str, tuple[Propeller, PropellerLoad]] | None = None,
+        craft: Craft | None = None,
     ) -> None:
         self._parts = MappingProxyType(dict(parts))
         self._pods = MappingProxyType(dict(pods or {}))
         self._propellers = None if propellers is None else MappingProxyType(dict(propellers))
+        self._craft = craft
 
     @overload
     def of(self, part: LiftingPart) -> PartLoads: ...
@@ -133,7 +141,9 @@ class LoadsView:
     def of(self, part: LiftingPart | Pod | Propeller) -> PartLoads | PodLoads | PropellerLoad:
         """The loads of `part`, a lifting part, a pod or (in a step of `advance`) a propeller
         with an `OpenWater` record: a part object of the craft of the simulator (for example
-        `craft.part("front_foil")`). A part equal to it is the same key.
+        `craft.part("front_foil")`). A part equal to it is the same key. With the craft of the
+        simulator (a result of a simulator), the part as the craft file writes it is the same
+        key too (`Craft.own`: a craft in other axes).
 
         Raise `UnknownKeys` for another key: a text, a part of another kind, a propeller with no
         `OpenWater` record, a part with an unknown name, or a part with the name of a known part
@@ -142,7 +152,7 @@ class LoadsView:
         props = self._propellers
         if props is not None and isinstance(part, Propeller):
             held = props.get(part.name)
-            if held is not None and held[0] == part:
+            if held is not None and (held[0] == part or self._own(part, held[0])):
                 return held[1]
         pods = list(self._pods)
         known = list(self._parts) + pods + list(props or {})
@@ -151,7 +161,7 @@ class LoadsView:
         found: PartLoads | PodLoads | None = None
         if lifting:
             found = self._pods.get(part.name) if is_pod else self._parts.get(part.name)
-        if found is not None and found.part == part:
+        if found is not None and (found.part == part or self._own(part, found.part)):
             return found
         site = caller_site()
         name = part if isinstance(part, str) else getattr(part, "name", None)
@@ -186,6 +196,17 @@ class LoadsView:
             f"{listed}; called at {site}",
             data={"keys": [key], "nearest": [hint], "known": known, "site": site},
         )
+
+    def _own(self, part: LiftingPart | Pod | Propeller, held: object) -> bool:
+        """True when the craft of the simulator gives `held` for `part` (`Craft.own`): `part`
+        is the object of the craft file. False with no craft, or when the craft refuses it."""
+        if self._craft is None:
+            return False
+        try:
+            own = self._craft.own(part)
+        except UnknownKeys:
+            return False
+        return own is held or own == held
 
     def element(self, part_name: str, element_name: str) -> PartLoads:
         """The loads of the element `element_name` (`Shape.elements`) of the lifting part
@@ -254,6 +275,9 @@ class Result:
     - `fields`: the lattice and the wake of the last step.
     - `_cg_m` (3,) or (K, 3): the centre of gravity of all the masses at the joint angles of the
       case (one row for each step in time), or None. Private: read it with `cg_m`.
+    - `_craft`: the craft of the simulator, or None. `loads.of` and `wrench` give it to the
+      `LoadsView` (`Craft.own`: the part as the craft file writes it). It is not in the document
+      of the result.
     - `_cg_resolve`: the function that makes `_cg_m` (a simulator gives it), or None. `cg_m`
       calls it at the first read only, keeps the value in `_cg_m` and then sets it to None. So a
       case pays for the centre of gravity only when a caller reads it. A store of the fields of
@@ -271,6 +295,7 @@ class Result:
     _viscous: bool = False
     _cg_m: NDArray[np.float64] | None = field(default=None, repr=False)
     _cg_resolve: Callable[[], NDArray[np.float64]] | None = field(default=None, repr=False)
+    _craft: Craft | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.time_s is not None:
@@ -288,7 +313,7 @@ class Result:
     @property
     def loads(self) -> LoadsView:
         """The loads by part: `result.loads.of(part)`."""
-        return LoadsView(self._part_loads, self._pod_loads)
+        return LoadsView(self._part_loads, self._pod_loads, craft=self._craft)
 
     @property
     def cg_m(self) -> NDArray[np.float64]:
@@ -322,7 +347,7 @@ class Result:
         In the axes of the craft file (design 6.9): `result.wrench(part, about=...)
         .in_axes(craft.axes)` turns the force, the moment and the point by index and sign. The
         origin of the file is the body origin. In a craft file in other axes, `part` is a part
-        of the craft (`craft.part(name)`), not the object of the file.
+        of the craft (`craft.part(name)`) or the object as the file writes it (`Craft.own`).
         """
         if part is None:
             values = self.total_wrench_body

@@ -24,13 +24,30 @@ that it got, with no copy. What a person must know:
   is turned with the rest, so the motion is the same.
 - The rules of a lifting part are checked in body axes after the turn: the order of the sections
   for "upper side up" (a foil listed from port to starboard), and the refusal of a segment along
-  body x (the first ask of the shape, as for a craft in body axes).
+  body x (at the first use of the station rule: the frames, the mesh, the named points; as for a
+  craft in body axes).
 - A default direction (a propeller with no `axis`: forward; a radar with no `boresight`: down)
   is a body direction in each file. A given direction is in the axes of the file.
-- The objects that the person made are not the objects of the craft: give `craft.part(name)` and
-  `craft.thing(name)` to the calls that take a part or a joint (`mesh.of`, `result.loads.of`,
-  `result.wrench`, `joint_load_of`). `craft.parts` are in body axes: a craft made from them
-  takes no `axes` (the body axes).
+- The objects that the person made are not the objects of the craft. `craft.own(item)` gives the
+  object of the craft for a part or a thing: the object itself, an equal object, or the object
+  of the file (its turn by `craft.axes` is equal to the object of the craft). `result.loads.of`,
+  `result.wrench`, `out.loads.of`, `out.joint_load_of` and `trim.buoyancy_of` use it, so they
+  take the objects of the file too. `mesh.of` and `mesh.loft_of` do not: a mesh is good for each
+  craft with its shape and does not know the axes of a file. Give them `craft.part(name)`.
+- A second turn. `craft.part(name)`, `craft.parts`, `craft.thing(name)` and `craft.body` are in
+  body axes. Each of these routes gives objects in body axes, and a craft with `axes=craft.axes`
+  turns them a second time:
+  - a craft made from `craft.parts` (or from `craft.part(name)`) with `axes=craft.axes`;
+  - `dataclasses.replace(craft.part(name), ...)` put into a new craft in other axes;
+  - `hydrosandbox.definition.reflection` applied to `craft.part(name)`, put into a craft in
+    other axes;
+  - the parts of a loaded project (`hs.Project.load(...).craft.parts`), put into a craft in
+    other axes.
+  A craft made from these objects takes `axes=hs.Axes.BODY`. The craft refuses an object that a
+  turn made (the first route; `hydrosandbox.definition.axes`), but a copy (the other routes) is a
+  new object and is not refused. For a map that is its own inverse (`hs.Axes("+x", "-y", "-z")`)
+  a second turn gives the numbers of the file as body numbers: no error, and the boat is upside
+  down.
 - A wrench of a result is in body axes; `wrench.in_axes(craft.axes)` gives it in the axes of the
   file (`result.wrench(part, about=...).in_axes(craft.axes)`).
 - `hydrosandbox.definition.reflection` mirrors in the plane `y = 0` of the numbers that it gets:
@@ -85,12 +102,13 @@ from typing import NamedTuple, cast, get_args, overload
 from hydrosandbox._checks import check_name, check_type, owner_text, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.axes import Axes, turn_of
-from hydrosandbox.definition.axes import turned
+from hydrosandbox.definition.axes import turned, turned_item
 from hydrosandbox.definition.frames import FrameTree, frame_tree
 from hydrosandbox.definition.parts import (
     BODY_NAME,
     Body,
     FirstOrder,
+    Flap,
     Foil,
     Joint,
     LiftingPart,
@@ -201,7 +219,7 @@ class Craft:
         check_type(owner, "body", body, Body, site)
         given_axes = _file_axes(owner, axes, site)
         if given_axes != Axes.BODY:
-            items, body, acts_given = turned(given_axes, items, body, actuators)
+            items, body, acts_given = turned(given_axes, items, body, actuators, owner, site)
             actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
         _ends_on_parts(owner, items, site)
         frames, things = walk(owner, items, site)
@@ -387,6 +405,61 @@ class Craft:
                 return thing
         raise self._unknown("thing", name, tuple(t.name for t in self._things), close=3)
 
+    def own[K: Part | Thing](self, item: K) -> K:
+        """The object of the craft for `item`, a part or a thing (a joint, a flap, a propeller)
+        of the craft (module docstring):
+
+        - `item` itself, when it is the object of the craft (no copy, no turn: a fast path);
+        - the object of the craft with the name of `item`, when `item` is equal to it;
+        - for a craft in other axes, the object of the craft with the name of `item`, when the
+          turn of `item` by `craft.axes` is equal to it (`item` is the object as the file
+          writes it).
+
+        Refuse another value (`UnknownKeys`): not a part or a thing, no part or thing with that
+        name, or the name of an object of the craft with another definition ("same name, other
+        definition")."""
+        held: Part | Thing | None = None
+        if isinstance(item, _JOINT_OR_FLAP):
+            name, kind = item.name, "thing"
+            for thing in self._things:
+                if thing.name == name:
+                    held = thing
+                    break
+        elif isinstance(item, _PART_TYPES):
+            name, kind = item.name, "part"
+            for part in self._parts:
+                if part.name == name:
+                    held = part
+                    break
+        else:
+            owner = owner_text("craft", self._name)
+            raise UnknownKeys(
+                f"{owner}: own takes a part or a thing (a joint, a flap, a propeller), not a "
+                f"{type(item).__name__}",
+                data={"owner": owner, "unknown": [repr(item)], "site": self._declared_at},
+            )
+        if held is item:
+            return item
+        if held is None:
+            known = self.part_names() if kind == "part" else tuple(t.name for t in self._things)
+            raise self._unknown(kind, item.name, known, close=3)
+        if held == item:
+            return cast(K, held)
+        if self._axes != Axes.BODY and type(held) is type(item):
+            try:
+                if turned_item(self._axes, item) == held:
+                    return cast(K, held)
+            except InvalidDefinition:
+                pass  # a turn that a check refuses: not the object of the file
+        owner = owner_text("craft", self._name)
+        raise UnknownKeys(
+            f"{owner}: the given {type(item).__name__.lower()} {item.name!r} is not the {kind} "
+            f"{item.name!r} of the craft (same name, other definition): give craft.{kind}"
+            f"({item.name!r}), or the object as the file writes it (craft declared at "
+            f"{self._declared_at})",
+            data={"owner": owner, "unknown": [item.name], "site": self._declared_at},
+        )
+
     def resolve(self, text: str) -> Handle:
         """The handle with the text `text`: a control, then a signal, then a flight quantity."""
         for control in self._controls:
@@ -446,6 +519,7 @@ def frame_tree_of(craft: Craft) -> FrameTree:
 
 _PART_TYPES: tuple[type, ...] = get_args(Part)
 _THING_TYPES: tuple[type, ...] = get_args(Thing)
+_JOINT_OR_FLAP: tuple[type, ...] = (Joint, Flap)
 
 
 def _not_a_kind(
