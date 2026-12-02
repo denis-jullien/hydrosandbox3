@@ -385,7 +385,7 @@ def test_the_joint_load_has_the_viscous_part(
           f"{viscous:.6f} N m")
     assert load.flow_nm == pytest.approx(lattice + viscous, rel=1e-12)
     assert abs(viscous) > 0.1
-    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15)
+    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15, abs=0)
 
 
 def test_the_joint_load_has_the_pods_of_the_joint() -> None:

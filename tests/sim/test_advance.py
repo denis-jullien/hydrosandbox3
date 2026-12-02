@@ -432,7 +432,7 @@ def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: TrimSetup, boat_solve
     assert load.buoyancy_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
     assert load.weight_nm == 0.0 and load.inertia_nm == 0.0
     assert all(type(value) is float for value in dataclasses.astuple(load))
-    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15)
+    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15, abs=0)
     print(f"\nboat rake joint: flow {load.flow_nm:.6f} N m, buoyancy {load.buoyancy_nm:.6f} N m")
     # The yaw joint carries the same parts; the flaps have no joint load.
     yaw = out.joint_load_of(vessel.thing("yaw", hs.Joint))
@@ -471,7 +471,7 @@ def test_the_joint_load_of_a_joint_below_another_joint(boat: TrimSetup, boat_sol
     print(f"\nboat yaw joint at rake {rake:.5f} rad: flow {load.flow_nm:.9f} N m, terms {terms}")
     assert load.flow_nm == pytest.approx(sum(terms), rel=0, abs=1e-12 * max(map(abs, terms)))
     assert max(map(abs, terms)) > 1e-2  # the check has a size (the yaw angle is 0.1 rad)
-    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15)
+    assert load.total_nm == pytest.approx(load.flow_nm + load.buoyancy_nm, rel=1e-15, abs=0)
 
 
 def test_the_joint_load_of_a_point_mass(mass_craft: TrimSetup, mass_solved: Solved) -> None:

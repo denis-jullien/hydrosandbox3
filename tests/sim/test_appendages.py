@@ -104,14 +104,14 @@ def test_the_free_line_is_the_larger_line_and_is_continuous_at_the_crossing():
     )
     assert friction_free(crossing) == pytest.approx(0.00190, abs=5e-6)
     for re in (100.0, 1e4, 1e5, 2.8e5, 4.8e5):
-        assert friction_free(re) == pytest.approx(_laminar(re), rel=1e-15)
+        assert friction_free(re) == pytest.approx(_laminar(re), rel=1e-15, abs=0)
         assert friction_free(re) > 0.0
 
 
 def test_the_tripped_line_has_a_floor_below_re_1e4():
     """A numerical floor against the singular point at `Re` 100 (ruling F10): the value at 1e4."""
     for re in (1e4 * (1 - 1e-9), 5e3, 100.0, 100.0 * (1 + 1e-9), 1.0, 1e-6):
-        assert friction_tripped(re) == pytest.approx(0.01875, rel=1e-15)
+        assert friction_tripped(re) == pytest.approx(0.01875, rel=1e-15, abs=0)
     assert friction_tripped(0.0) == 0.0 and friction_free(0.0) == 0.0
 
 
