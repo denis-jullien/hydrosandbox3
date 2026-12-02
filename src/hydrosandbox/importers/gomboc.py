@@ -1205,8 +1205,9 @@ def surface_deviation(
     - Uncovered: from the source points at span coordinates beyond the end sections of the
       part, at the same station spacing, to the loft.
 
-    `part_id` is the identity of the part that the report names (the caller makes it: this
-    layer does not see `hydrosandbox.project`). `reference` is the text of the report row.
+    `part_id` is the shape id of the part that the report names, `part_shape_id(part)` (the
+    caller makes it: this layer does not see `hydrosandbox.project`). `reference` is the text of
+    the report row.
     """
     site = caller_site()
     shape = part.shape

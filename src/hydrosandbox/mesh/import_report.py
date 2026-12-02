@@ -15,8 +15,11 @@ The source points outside the two end section planes of a part are not in `cover
 beyond the end stations, a strut cut short. `uncovered_max_m` gives the largest distance of
 these points to the loft. No gate judges it.
 
-`part_id` is the identity of the part when it was measured: `identity(to_document(part))`. A
-part that changed after the measurement makes the report stale.
+`part_id` is the shape id of the part when it was measured: `part_shape_id(part)`
+(`hydrosandbox.project.document`), the identity of the entry of the part in the shape layer of a
+craft. A part whose shape changed after the measurement makes the report stale. An edit of
+another layer (a joint, the travel of a flap) does not: the measure is of the loft at zero joint
+angles, and the mesh reads the shape layer only (design 6.6).
 
 The report is a name-keyed record: `of(part)` takes the part object. In a project folder it is
 `import_report.json` (`hydrosandbox.project.project`).
@@ -73,7 +76,7 @@ class PartDeviation:
     """The distance between the loft of one part and the surface of its source, in metres.
 
     - `part`: the name of the part.
-    - `part_id`: `identity(to_document(part))` at the time of the measurement.
+    - `part_id`: `part_shape_id(part)` at the time of the measurement (the module docstring).
     - `on_surface_max_m`: the largest distance from a point of the loft to the source surface.
     - `coverage_max_m`: the largest distance from a point of the source surface to the loft.
     - `mean_m`, `p95_m`: the mean and the 95th percentile of the `on_surface` distances (from the

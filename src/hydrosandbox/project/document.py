@@ -1,5 +1,6 @@
 """Documents: each definition object as plain data, and back; identity and compare; the
-documents of the layers of a craft (`layer_documents`, `craft_ids`; design 6.6).
+documents of the layers of a craft (`layer_documents`, `craft_ids`, `part_shape_id`; design
+6.6).
 
 A document is a dictionary of plain values: `str`, `int`, `float`, `bool`, `None`, lists and
 dictionaries. `json.dumps` writes it with no custom encoder. Each record has the key `"type"`,
@@ -890,19 +891,49 @@ def _place(
     table: Mapping[str, tuple[str, ...]],
 ) -> None:
     """Put the fields of `record` (a part or an actuator) in their layers, below `group`."""
-    entries: dict[str, dict[str, Any]] = {name: {"type": kind} for name in LAYERS}
-    for key, value in record.items():
-        if key in _NOT_A_FIELD:
-            continue
-        for layer in _layers_of(kind, key, table):
-            entries[layer][key] = _field_in(layer, key, value)
-    for layer, entry in entries.items():
+    for layer, entry in _entries(kind, record, table).items():
         if any(
             value is not None and value != []
             for key, value in entry.items()
             if key not in ("type", "name")
         ):
             layers[layer].setdefault(group, []).append(entry)
+
+
+def _entries(
+    kind: str, record: Mapping[str, Any], table: Mapping[str, tuple[str, ...]]
+) -> dict[str, dict[str, Any]]:
+    """The entry of `record` (a part or an actuator) in each layer, by layer name: its type and
+    the fields of `record` that `table` puts in that layer."""
+    entries: dict[str, dict[str, Any]] = {name: {"type": kind} for name in LAYERS}
+    for key, value in record.items():
+        if key in _NOT_A_FIELD:
+            continue
+        for layer in _layers_of(kind, key, table):
+            entries[layer][key] = _field_in(layer, key, value)
+    return entries
+
+
+def part_shape_id(part: Part) -> str:
+    """The identity of the entry of `part` in the shape layer of a craft (`layer_documents`):
+    16 hex digits.
+
+    The entry holds the type and the name of the part, its sections (or the nose and the
+    stations of a pod), the place and the hinge of each flap, its `ends_on` and the name of its
+    joint or mount. It does not hold the travel of a flap, or the place, the axis, the travel or
+    the parent of the joint or mount: these are in the mechanism layer.
+
+    The `part_id` of an import report (`hs.PartDeviation`) is this identity. The report
+    measures the loft of the part at zero joint angles, and the mesh reads the shape layer only
+    (design 6.6). So an edit of another layer keeps the report current, and a mesh kept from
+    before and a new mesh give the same verdict of the gate `source_position` (rule K0, design
+    6.7). An edit of the shape of the part makes the report stale."""
+    doc = to_document(part)
+    kind = doc["type"]
+    table = _PART_LAYERS.get(kind)
+    if table is None:
+        raise _no_layer(kind, "type")
+    return identity(_entries(kind, doc, table)[_SHAPE])
 
 
 def _field_in(layer: str, key: str, value: Any) -> Any:

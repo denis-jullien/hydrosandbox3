@@ -11,7 +11,7 @@ from hydrosandbox.cli import main
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
-from hydrosandbox.project.document import from_document, identity, to_document
+from hydrosandbox.project.document import from_document, identity, part_shape_id, to_document
 
 PLAN = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
 SHA = "ab" * 32
@@ -22,7 +22,7 @@ def _deviation(foil, **change):
     gap = distance_to_triangles(surface.points, loft_triangles(surface))
     deviation = hs.PartDeviation(
         foil.name,
-        identity(to_document(foil)),
+        part_shape_id(foil),
         on_surface_max_m=float(gap.max()),
         coverage_max_m=float(gap.max()),
         mean_m=float(gap.mean()),

@@ -65,7 +65,13 @@ from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.solve import PartMesh, Solve
-from hydrosandbox.project.document import compare, from_document, identity, to_document
+from hydrosandbox.project.document import (
+    compare,
+    from_document,
+    identity,
+    part_shape_id,
+    to_document,
+)
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
@@ -176,6 +182,7 @@ __all__ = [
     "importers",
     "mesh",
     "mesh_unchecked",
+    "part_shape_id",
     "read_section_tables",
     "reference",
     "reference_boat",

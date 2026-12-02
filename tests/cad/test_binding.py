@@ -80,7 +80,7 @@ def test_a_straight_foil_comes_back(step_files):
         assert section.twist_rad == pytest.approx(0.0, abs=1e-6)
         assert section.le_m == pytest.approx((0.0, y, 0.0), abs=1e-6)
     assert found.on_surface_max_m < 1e-5 and found.coverage_max_m < 1e-5
-    assert found.part == "wing" and found.part_id == hs.identity(hs.to_document(part))
+    assert found.part == "wing" and found.part_id == hs.part_shape_id(part)
     assert found.mean_m <= found.p95_m <= found.on_surface_max_m
     assert found.reference.startswith("exact distance to the CAD faces; CAD surface points at ")
     assert found.reference.endswith(f"{0.02 * CHORD:.3g} m")

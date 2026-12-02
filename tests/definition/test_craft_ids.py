@@ -7,6 +7,7 @@ field of a craft document is in no layer.
 
 import pickle
 from pathlib import Path
+from typing import Any
 
 import pytest
 from helpers import BODY_PART, user_boat
@@ -250,3 +251,45 @@ def test_each_field_of_a_craft_document_is_in_a_layer(make):
         walked += 1
     assert layer_ids(doc) == (before, whole)  # each value is back
     assert walked > 20
+
+
+# The shape id of one part: the key of an import report (Task 7 fix round 1, ruling U9).
+
+
+@pytest.mark.parametrize("make", [
+    hs.reference_boat,
+    lambda: hs.Project.load(ROOT / "vessels" / "minipoc" / "project").craft,
+    lambda: hs.Project.load(ROOT / "vessels" / "kitefoil" / "project").craft,
+    full,
+], ids=["reference_boat", "minipoc", "kitefoil", "full"])
+def test_the_shape_id_of_a_part_is_its_entry_in_the_shape_layer_of_the_craft(make):
+    craft = make()
+    entries = {entry["name"]: entry
+               for entry in layer_documents(to_document(craft))["shape"]["parts"]}
+    for part in craft.lifting_parts():
+        assert hs.part_shape_id(part) == identity(entries[part.name]), part.name
+
+
+def _foil(*, chord_m=0.1, flap_limits=(-0.3, 0.3), flap_eta=(0.0, 0.5), hinge=0.75,
+          joint="rake", joint_at=(-0.8, 0.0, 0.0), ends_on=None):
+    """A foil on a joint, with one flap. The keywords edit one value each."""
+    rake = hs.Joint(joint, joint_at, (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
+    flap = hs.Flap("flap", hinge, limits_rad=flap_limits, eta=flap_eta)
+    sections = (hs.Section((-0.8, -0.2, 0.6), chord_m, AF), hs.Section((-0.8, 0.2, 0.6), 0.07, AF))
+    return hs.Foil("elevator", sections=sections, flaps=(flap,), on=rake, ends_on=ends_on)
+
+
+def test_the_shape_id_of_a_part_holds_its_shape_only():
+    base = hs.part_shape_id(_foil())
+    # The mechanism: the travel of a flap, the place of the joint. The whole part document moves.
+    same: list[dict[str, Any]] = [{"flap_limits": (-0.25, 0.3)}, {"joint_at": (-0.85, 0.0, 0.01)}]
+    for edit in same:
+        assert hs.part_shape_id(_foil(**edit)) == base, edit
+        assert identity(to_document(_foil(**edit))) != identity(to_document(_foil())), edit
+    # The shape: a section, the place and the hinge of a flap, the name of the joint, a junction.
+    other = hs.Strut("strut", sections=(hs.Section((-0.8, 0.0, 0.0), 0.1, AF),
+                                        hs.Section((-0.8, 0.0, 0.59), 0.1, AF)))
+    edits: list[dict[str, Any]] = [{"chord_m": 0.11}, {"flap_eta": (0.0, 0.6)}, {"hinge": 0.7},
+                                   {"joint": "tilt"}, {"ends_on": {"first": other}}]
+    for edit in edits:
+        assert hs.part_shape_id(_foil(**edit)) != base, edit

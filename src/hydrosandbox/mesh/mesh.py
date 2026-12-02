@@ -61,8 +61,11 @@ class Mesh:
 
     `shape_id` is the shape id of the craft that the mesh was made from (`Craft.ids.shape`,
     design 6.6): the mesh reads the shape layer only, so it is good for each craft with that
-    shape. `code_id` is the code id (`hs.code_id`) of the code that made it. `solve` is the solve
-    that it was made with, and `part_meshes` holds the counts of each lifting part by part name,
+    shape. This is also true with an import report: the gate `source_position` compares the
+    `part_id` of the report with `part_shape_id(part)`, the entry of the part in the shape layer.
+    The rows of that gate are of the import report that the mesh was made with. `code_id` is
+    the code id (`hs.code_id`) of the code that made it. `solve` is the solve that it was made
+    with, and `part_meshes` holds the counts of each lifting part by part name,
     in the order of the craft (`Solve.part`: the given counts, else the rule). `import_report`
     is the import report that the gates read, or None. `junctions` holds a record of each junction
     that has the wake rule, and `junction_notes` tells each junction end that has no record and

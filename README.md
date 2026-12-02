@@ -1696,8 +1696,10 @@ to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).
 When the project has an import report, a ninth gate runs: `source_position`, the distance of
 each imported lifting part to its source surface (the `.foil` laws or the CAD faces), measured
 in two directions. Its limit is 1 % of the mean chord of the part. This limit is a first
-setting of a mesh guard, not a value from a source. The gate also fails when the part changed
-after the report measured it.
+setting of a mesh guard, not a value from a source. The gate also fails when the shape of the
+part changed after the report measured it: the report keeps `hs.part_shape_id(part)`, the id of
+the part in the shape layer, so an edit of a joint or of the travel of a flap keeps the report
+current.
 
 What the gate does not see. It reads the numbers of the import report; it does not measure. It
 does not see a part cut short (the source points outside its end sections are not in the

@@ -312,6 +312,7 @@ Python.
 - `importers`: module, `hydrosandbox.importers`
 - `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
 - `def mesh_unchecked(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
+- `def part_shape_id(part: Part) -> str`
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `reference`: module, `hydrosandbox.reference`
 - `def reference_boat() -> Craft`

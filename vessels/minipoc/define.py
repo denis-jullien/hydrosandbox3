@@ -627,7 +627,7 @@ def _deviation(part: hs.Foil | hs.Strut, surface: GombocSurface) -> hs.PartDevia
         f"the placement against the old plant."
     )
     return surface_deviation(
-        part, surface, part_id=hs.identity(hs.to_document(part)), reference=reference
+        part, surface, part_id=hs.part_shape_id(part), reference=reference
     )
 
 

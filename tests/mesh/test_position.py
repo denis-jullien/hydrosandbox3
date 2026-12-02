@@ -25,11 +25,13 @@ def test_points_of_a_loft_are_on_its_triangles():
 # Tests added after the brief's tests: the behaviours that the brief and the dispatch mandate.
 
 import dataclasses
+from functools import cache
+from pathlib import Path
 
 from hydrosandbox.errors import GateFailed, InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.gates import GATES
 from hydrosandbox.mesh.position import POSITION_LIMIT
-from hydrosandbox.project.document import identity, to_document
+from hydrosandbox.project.document import part_shape_id
 
 PLAN = {"dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": (4.0, 10.0)}
 SHA = "0" * 64
@@ -48,7 +50,7 @@ def _deviation(part, source_points, source_triangles):
     both = np.concatenate((on_surface, coverage))
     return hs.PartDeviation(
         part.name,
-        identity(to_document(part)),
+        part_shape_id(part),
         on_surface_max_m=float(on_surface.max()),
         coverage_max_m=float(coverage.max()),
         mean_m=float(both.mean()),
@@ -124,7 +126,104 @@ def test_a_stale_report_fails_with_the_word_stale():
     (row,) = _rows(hs.mesh_unchecked(v2, hs.Solve(**PLAN), import_report=report))
     assert not row.passed
     assert "stale" in row.message and "front_foil" in row.message
-    assert identity(to_document(changed)) in row.message
+    assert part_shape_id(changed) in row.message
+
+
+# The report keys on the shape (Task 7 fix round 1, ruling U9; design 6.6, rule K0 of 6.7): an
+# edit of the mechanism keeps the gate row of a kept mesh and of a new mesh equal.
+
+MINIPOC = Path(__file__).resolve().parents[2] / "vessels" / "minipoc" / "project"
+
+
+@cache
+def _minipoc():
+    """The saved MiniPOC and its mesh with its import report."""
+    saved = hs.Project.load(MINIPOC)
+    return saved, hs.mesh(saved.craft, saved.solve, import_report=saved.import_report)
+
+
+def _edited(craft, edit):
+    """`craft` made again from its document after `edit(doc)`."""
+    doc = hs.to_document(craft)
+    edit(doc)
+    return hs.from_document(doc)
+
+
+def _set_records(doc, kind, name, **fields):
+    """Set `fields` in each record of the type `kind` and the name `name` of `doc`, at each
+    depth: a joint is in the chain of each part on it."""
+    if isinstance(doc, dict):
+        if doc.get("type") == kind and doc.get("name") == name:
+            doc.update(fields)
+        for value in doc.values():
+            _set_records(value, kind, name, **fields)
+    elif isinstance(doc, list):
+        for value in doc:
+            _set_records(value, kind, name, **fields)
+
+
+_MECHANISM_EDITS = {
+    # yaw_port is the parent of rake_port: it is in the `on` chain of rudder_port and
+    # elevator_port, two parts that the report names.
+    "a joint travel": (lambda doc: _set_records(doc, "Joint", "yaw_port", limits_rad=[-0.6, 0.6]),
+                       ("rudder_port", "elevator_port")),
+    "a flap travel": (lambda doc: _set_records(doc, "Flap", "flap_port", limits_rad=[-0.3, 0.3]),
+                      ("front_foil",)),
+}
+
+
+@pytest.mark.parametrize("edit", list(_MECHANISM_EDITS))
+def test_an_edit_of_the_mechanism_keeps_one_verdict_of_the_report(edit):
+    saved, old = _minipoc()
+    change, parts = _MECHANISM_EDITS[edit]
+    edited = _edited(saved.craft, change)
+    assert edited.ids.shape == saved.craft.ids.shape
+    assert edited.ids.mechanism != saved.craft.ids.mechanism
+    report = saved.import_report
+    assert report is not None
+    for name in parts:
+        before, after = saved.craft.part(name), edited.part(name)
+        # The whole part document moved (the old part id); the shape id did not.
+        assert hs.identity(hs.to_document(after)) != hs.identity(hs.to_document(before))
+        deviation = report.of(after)
+        assert deviation is not None
+        assert part_shape_id(after) == part_shape_id(before) == deviation.part_id
+    # The kept mesh: the build accepts it.
+    sim = hs.build(edited, old, dataclasses.replace(saved.solve, engine="reference"))
+    assert sim.mesh is old
+    # A new mesh: all gates pass (no GateFailed), and the rows of `source_position` are the rows
+    # of the kept mesh.
+    new = hs.mesh(edited, saved.solve, import_report=report)
+    assert all(row.passed for row in _rows(new)) and len(_rows(new)) == len(report.deviations)
+    assert _rows(new) == _rows(old)
+    assert new.report.document() == old.report.document()
+
+
+def test_an_edit_of_a_section_makes_the_report_stale():
+    saved, _ = _minipoc()
+    report = saved.import_report
+    assert report is not None
+
+    def wider(doc):
+        (rudder,) = [part for part in doc["parts"] if part["name"] == "rudder_port"]
+        rudder["sections"][0]["chord_m"] *= 1.01
+
+    edited = _edited(saved.craft, wider)
+    assert edited.ids.shape != saved.craft.ids.shape
+    part = edited.part("rudder_port")
+    deviation = report.of(part)
+    assert deviation is not None
+    old_id = deviation.part_id
+    assert part_shape_id(part) != old_id
+    m = hs.mesh_unchecked(edited, saved.solve, import_report=report)
+    rows = {row.part: row for row in _rows(m)}
+    assert not rows["rudder_port"].passed
+    assert rows["rudder_port"].message.startswith(
+        f"stale report: the deviation of rudder_port was measured on the part with id {old_id}, "
+        f"the part is now {part_shape_id(part)}; import or measure rudder_port again. The stale "
+        "measure: rudder_port is "
+    )
+    assert all(row.passed for name, row in rows.items() if name != "rudder_port")
 
 
 def test_no_report_means_no_row():

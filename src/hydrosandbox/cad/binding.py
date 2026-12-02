@@ -614,13 +614,13 @@ def deviation(
     outside = cloud[~inside]
     uncovered = float(_to_triangles(outside, triangles).max()) if len(outside) else 0.0
 
-    # The identity of a part is in the document module, a higher layer: import it here, in the
+    # The shape id of a part is in the document module, a higher layer: import it here, in the
     # function, as `hydrosandbox.mesh.position.source_position` does.
-    from hydrosandbox.project.document import identity, to_document
+    from hydrosandbox.project.document import part_shape_id
 
     return PartDeviation(
         part=part.name,
-        part_id=identity(to_document(part)),
+        part_id=part_shape_id(part),
         on_surface_max_m=float(on_surface.max()),
         coverage_max_m=float(coverage.max()),
         mean_m=float(on_surface.mean()),

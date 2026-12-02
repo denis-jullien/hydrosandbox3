@@ -234,17 +234,19 @@ def source_position(part: LiftingPart, deviation: PartDeviation) -> GateResult:
     """The gate `source_position` of `part`, from its deviation in the import report.
 
     It fails when the larger of `on_surface_max_m` and `coverage_max_m` is above
-    `position_limit_m(part)`, or when the report is stale: its `part_id` is not the identity of
-    the part now. The value is the larger distance over the mean chord of the part.
+    `position_limit_m(part)`, or when the report is stale: its `part_id` is not the shape id of
+    the part now (`part_shape_id`: the entry of the part in the shape layer). An edit of another
+    layer (a joint, the travel of a flap) keeps the report current. The value is the larger
+    distance over the mean chord of the part.
     """
-    # The identity of a part is in the document module, a higher layer: import it here, in the
+    # The shape id of a part is in the document module, a higher layer: import it here, in the
     # function, as `Solve.mesh_id` does.
-    from hydrosandbox.project.document import identity, to_document
+    from hydrosandbox.project.document import part_shape_id
 
     chord = part.shape.mean_chord_m
     limit = POSITION_LIMIT * chord
     largest = max(deviation.on_surface_max_m, deviation.coverage_max_m)
-    now = identity(to_document(part))
+    now = part_shape_id(part)
     stale = deviation.part_id != now
     message = (
         f"{part.name} is {_mm(largest)} from its source: on surface "
