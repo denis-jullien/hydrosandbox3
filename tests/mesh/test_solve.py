@@ -22,6 +22,7 @@ from table_fixture import make_table
 import hydrosandbox as hs
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
 from hydrosandbox.mesh.solve import (
+    _KEPT_IDS,
     LEAST_STRIPS,
     STRUT_LEAST_STRIPS,
     TIP_INSET,
@@ -260,6 +261,18 @@ def test_a_solve_with_given_parts_goes_through_pickle_and_deepcopy():
         with pytest.raises(TypeError):
             cast(Any, back.parts)["rudder"] = hs.PartMesh(chordwise=2)       # read-only
     assert pickle.loads(pickle.dumps(SOLVE)) == SOLVE
+
+
+def test_a_copy_made_after_the_ids_were_read_holds_no_id():
+    # The solve keeps its three ids after their first ask. A pickle and a copy do not hold them:
+    # the code that loads a pickle makes the ids again with its own rules.
+    solve = _solve(parts={"elevator": hs.PartMesh(chordwise=5)}, wake_core=0.5).with_part(
+        "rudder", tip_inset=0.0)
+    ids = (solve.mesh_id, solve.flow_id, solve.viscous_id)
+    assert set(_KEPT_IDS) <= set(vars(solve))
+    for back in (pickle.loads(pickle.dumps(solve)), copy.deepcopy(solve), copy.copy(solve)):
+        assert not set(_KEPT_IDS) & set(vars(back))
+        assert (back.mesh_id, back.flow_id, back.viscous_id) == ids
 
 
 def test_equal_solves_have_one_hash():
