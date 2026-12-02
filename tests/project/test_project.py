@@ -26,9 +26,9 @@ from hydrosandbox.project.document import identity, to_document
 
 
 def _project():
-    v = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    return hs.Project(v, plan)
+    craft = hs.reference_boat()
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return hs.Project(craft, solve)
 
 
 def test_save_makes_the_folder_and_writes_sorted_documents(tmp_path):
@@ -95,6 +95,21 @@ def test_load_of_a_folder_of_before_the_craft_says_that_it_has_the_old_form(tmp_
     text = caught.value.message
     assert "the form of before `hs.Craft` (vessel.json)" in text and "define.py" in text
     assert caught.value.data["missing"] == ["craft.json"]
+
+
+def test_load_of_a_craft_file_with_frames_says_that_it_has_the_old_form(tmp_path):
+    # A `craft.json` of before `hs.Joint` (Task 5): actuators as parts and a frame tree.
+    _project().save(tmp_path)
+    path = tmp_path / "craft.json"
+    doc = json.loads(path.read_text())
+    doc["frames"] = {"type": "FrameTree", "format": 1, "joints": []}
+    path.write_text(json.dumps(doc))
+    with pytest.raises(InvalidDefinition, match='craft document with "frames" is of the old form'
+                       ) as caught:
+        hs.Project.load(tmp_path)
+    text = caught.value.message
+    assert text.startswith(f"{path}:") and "define.py" in text
+    assert caught.value.data["file"] == str(path)
 
 
 def test_project_refuses_a_solve_with_tables_and_keeps_the_good_folder(tmp_path):
