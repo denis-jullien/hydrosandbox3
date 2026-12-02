@@ -1,29 +1,37 @@
 {
- "declared_at": "vessels/minipoc/define.py",
- "fields": [
-  "body",
-  "front_foil",
-  "front_strut_port",
-  "front_strut_stbd",
-  "pod_port",
-  "pod_stbd",
-  "rudder_port",
-  "rudder_stbd",
-  "elevator_port",
-  "elevator_stbd",
-  "flap_port",
-  "flap_stbd",
-  "rake_port",
-  "rake_stbd",
-  "yaw_port",
-  "yaw_stbd",
-  "shaft_port",
-  "shaft_stbd",
-  "prop_port",
-  "prop_stbd",
-  "radar_port",
-  "radar_stbd"
+ "axes": [
+  "+x",
+  "+y",
+  "+z"
  ],
+ "body": {
+  "cg_m": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "declared_at": "vessels/minipoc/define.py",
+  "inertia_cg_kgm2": [
+   [
+    9.47437373376,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    10.81431,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    10.3751964
+   ]
+  ],
+  "mass_kg": 71.1,
+  "type": "Body"
+ },
+ "declared_at": "vessels/minipoc/define.py",
  "format": 1,
  "frames": {
   "joints": [
@@ -148,34 +156,6 @@
  },
  "name": "minipoc",
  "parts": [
-  {
-   "cg_m": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "declared_at": "vessels/minipoc/define.py",
-   "inertia_cg_kgm2": [
-    [
-     9.47437373376,
-     0.0,
-     0.0
-    ],
-    [
-     0.0,
-     10.81431,
-     0.0
-    ],
-    [
-     0.0,
-     0.0,
-     10.3751964
-    ]
-   ],
-   "mass_kg": 71.1,
-   "name": "body",
-   "type": "RigidBody"
-  },
   {
    "declared_at": "vessels/minipoc/define.py",
    "flaps": [
@@ -58679,5 +58659,5 @@
    "type": "HeightRadar"
   }
  ],
- "type": "Vessel"
+ "type": "Craft"
 }
