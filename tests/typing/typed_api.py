@@ -24,6 +24,8 @@ def typed_surface() -> None:
     hs.Flap("flap_port", "0.75", limits_rad=(-0.3, 0.3))  # expect-error[reportArgumentType]
     hs.Joint("j", (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=0.35)  # expect-error[reportArgumentType]
     hs.FirstOrder("a", v.part("front_foil", hs.Foil), 0.05)  # expect-error[reportArgumentType]
+    flaps: list[hs.Flap] = [hs.Flap("flap_port", 0.75, limits_rad=(-0.3, 0.3))]
+    hs.FirstOrder("flaps", flaps, 0.05)  # a list of one kind of thing is a sequence of things
     hs.Propeller("p", 0.1, (0.0, 0.0, 0.0), limits_revps=(0.0, 1.0))  # expect-error[reportArgumentType]
     joint: hs.Joint = v.thing("rake", hs.Joint)  # with a kind: the thing has the kind
     hs.Foil("f", sections=foil.sections, on=joint)

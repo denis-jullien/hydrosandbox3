@@ -24,6 +24,9 @@ packages = ["src/hydrosandbox"]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
 addopts = '-m "not cad_slow and not validation_slow and not reference_slow"'
+# A test craft with an end near another part and no ends_on fails; a test that expects the
+# warning reads it with pytest.warns.
+filterwarnings = ["error::hydrosandbox.errors.JunctionWarning"]
 markers = [
     "cad_slow: needs more than a few seconds of CAD kernel time; run by `pixi run test-cad`",
     "validation_slow: a band of the flow solver; run by `pixi run test-validation`",

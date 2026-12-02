@@ -444,6 +444,16 @@ def test_a_foot_that_touches_the_top_of_a_cambered_foil_passes_and_a_deep_one_pa
     deep = [g for g in junction(strut_report(foil, peak + 15e-3).report) if not g.passed]
     assert [g.part for g in deep] == ["s"] and deep[0].value == 0.0
     assert "a ring edge of s passes through a panel of f at (" in deep[0].message
+    # Review M6: the declaration of the foot 15 mm into the foil is refused. The nearest point
+    # of the mean surface is not under the peak, so the distance is between 6 mm and 15 mm.
+    with pytest.raises(hs.InvalidDefinition) as caught:
+        strut_report(foil, peak + 15e-3, declared=True)
+    data = caught.value.data
+    assert (data["part"], data["other"], data["end"]) == ("s", "f", "last")
+    assert data["limit_m"] == pytest.approx(0.006, abs=1e-15)
+    distance_m = data["distance_m"]
+    assert isinstance(distance_m, float) and 0.006 < distance_m < 0.015
+    assert str(caught.value).startswith("strut 's': ends_on['last']: the last end is ")
 
 
 def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_distance_the_limit_and_the_causes():
@@ -602,10 +612,40 @@ def test_a_cross_junction_of_one_strut_fails_and_asks_for_two_parts():
         return hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
 
     for foil_ys in ((-0.4, 0.0, 0.4), (-0.4, 0.4)):
-        bad = [g for g in junction(cross(foil_ys)) if not g.passed]
-        assert "strut" in [g.part for g in bad], foil_ys
-        (crossing,) = [g for g in bad if g.part == "strut"]
+        rows = junction(cross(foil_ys))
+        assert [(g.part, g.passed) for g in rows] == [("foil", True), ("strut", False)], foil_ys
+        assert rows[0].value == pytest.approx(0.7739475589385616, rel=1e-12)  # the foil row passes
+        (crossing,) = [g for g in rows if not g.passed]
         assert crossing.value == 0.0
         assert "a ring edge of strut passes through a panel of foil" in crossing.message
         assert ("make each side of strut its own part, with its end declared on foil by ends_on"
                 in crossing.message)
+
+
+def test_a_declared_end_that_touches_a_third_part_gets_a_text_that_says_so():
+    # Review M10: the strut foot (chord 0.12 m from x -0.06 to -0.18) stands on two tandem foils
+    # (fore from x 0 to -0.12, aft from x -0.127 to -0.247; 7 mm between them, more than 0.05 x
+    # 0.12 m) and is declared on the fore foil only. The foot is at the middle of a strip of the
+    # aft foil (16 strips with a tip inset of 0.25: width 0.8 / 16.5 m), so a collocation point
+    # of the aft foil is on the ring edge of the foot. An end stands on one part only: the text
+    # does not ask for ends_on, it names the end and tells to move it or to cut a part.
+    y_foot = -0.4 + 8.75 * 0.8 / 16.5
+    fore = flat_foil("fore")
+    aft = hs.Foil("aft", sections=tuple(hs.Section((-0.127, y, 0.45), 0.12, AF)
+                                        for y in (-0.4, 0.0, 0.4)))
+    strut = hs.Strut("s", sections=tuple(hs.Section((-0.06, y_foot, z), 0.12, AF)
+                                         for z in (0.0, 0.45)), ends_on={"last": fore})
+    found = junctions.declared_junctions([fore, aft, strut])
+    assert found.touches == (junctions.TouchedEnd("s", 1, "fore", "aft"),) and found.free == ()
+    mesh = hs.mesh_unchecked(hs.Craft("tandem", [fore, aft, strut], body=BODY_PART),
+                             hs.Solve(**PLAN))
+    assert [(j.part, j.end, j.other) for j in mesh.junctions] == [("s", 1, "fore")]
+    rows = {g.part: g for g in junction(mesh.report)}
+    assert [part for part, g in rows.items() if not g.passed] == ["aft"]
+    message = rows["aft"].message
+    assert message.startswith("a collocation point of aft is ")
+    assert ("; the collocation point of aft is on or next to a ring edge of s: the last end of s "
+            "touches aft, but its ends_on declares it on fore; an end stands on one part only, so "
+            "aft gets no ring edge there: move the end of s off aft, or cut the parts so that "
+            "each end touches only the part that it is declared on") in message
+    assert "give the end that stands on the other part ends_on" not in message

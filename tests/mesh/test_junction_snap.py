@@ -12,15 +12,19 @@ import pytest
 from helpers import AF, BODY_PART, lone_wing, reference, tee
 
 import hydrosandbox as hs
-from hydrosandbox.mesh.gates import GateReport
+from hydrosandbox.mesh.gates import GateReport, junction_clearance
 from hydrosandbox.mesh.junctions import (
     JUNCTION_FRACTION,
+    JoinedEnd,
     Junction,
+    Junctions,
+    declared_junctions,
     grid_triangles,
     point_segment_distances,
     point_triangle_distances,
+    snap_joined_ends,
 )
-from hydrosandbox.mesh.lattice import lattice, rings_and_collocation
+from hydrosandbox.mesh.lattice import hard_points, lattice, rings_and_collocation
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -359,3 +363,82 @@ def test_a_strut_with_a_kink_at_end_0_leans_over_the_segment_between_the_kink_an
     assert record.end == 0
     assert record.moved_m == pytest.approx(0.001)
     assert record.lean_rad == pytest.approx(math.atan2(0.001, math.hypot(0.2, 0.25)), rel=1e-6)
+
+
+# Review M3 of Task 6: the three branches of the snap that the old tests reached. The place
+# rule of design 6.3 puts a hard point of the foil under a declared foot, so on the old
+# geometries the snap welds at that place. To reach each branch on its old geometry with its old
+# expected values, the snap gets the joined end and the places of the search before design 6.3.
+
+
+def _snap_with_search_places(vessel, mesh, place):
+    """`snap_joined_ends` of the T `vessel` (the part meshes of `mesh`) with the strut foot
+    joined on the foil and the junction place `place` on the foil (None: no place, as the search
+    before design 6.3 gave; the end `eta` 1.0 is not an inner place)."""
+    junctions = Junctions((JoinedEnd("strut", 1, "foil", 1.0 if place is None else place, True),),
+                          ())
+    parts = vessel.lifting_parts()
+    built = {part.name: lattice(part, mesh.part_meshes[part.name],
+                                junctions=junctions.places(part.name),
+                                joined_ends=junctions.joined(part.name)) for part in parts}
+    return snap_joined_ends(parts, built, junctions)
+
+
+def test_end_beside_the_node_line_at_a_place_gets_a_note():
+    # The old geometry of the note "beside": foil chord 0.3 m, foot 8 mm beside the section at
+    # y 0, which the search made a junction station (8 mm < 0.05 x 0.3 m). The node line at y 0
+    # is a hard point; 8 mm > 0.05 x 0.1 m (the end chord), so no weld.
+    vessel, mesh = tee(0.0, foil_chord_m=0.3, strut_y_m=0.008)
+    snapped, records, notes, ends = _snap_with_search_places(vessel, mesh, 0.5)
+    assert records == ()
+    assert notes == ("strut end 1: beside the node lines of foil (8.000 mm), no wake rule",)
+    assert np.abs(np.asarray(snapped["strut"].nodes[-1])[:, 1] - 0.008).max() <= 1e-12  # no weld
+    assert ends == (("strut", 1, "foil"),)
+
+
+@pytest.mark.parametrize("foil_strips", [16, 32, 64, 128])
+def test_end_with_no_node_line_at_a_hard_point_gets_a_note_at_each_strip_count(foil_strips):
+    # The old geometry of ruling R15: the strut at y 20 mm, the foil with no junction place, so
+    # no node line of the foil is at a hard point (its tips have a free tip width).
+    vessel, mesh = tee(0.0, foil_chord_m=0.14, strut_x_m=-0.01, strut_y_m=0.02,
+                       foil_strips=foil_strips, strut_strips=foil_strips // 2)
+    snapped, records, notes, ends = _snap_with_search_places(vessel, mesh, None)
+    assert records == ()
+    assert notes == (
+        "strut end 1: no node line of foil at a hard point or at the foot, no wake rule",)
+    assert np.abs(np.asarray(snapped["strut"].nodes[-1])[:, 1] - 0.02).max() <= 1e-12  # no weld
+    assert ends == (("strut", 1, "foil"),)
+    # The gate junction_clearance of the foil fails (no ring edge of the foil under the foot).
+    foil_gate = junction_clearance(snapped["foil"], [snapped["strut"]])
+    assert foil_gate is not None and not foil_gate.passed
+
+
+def test_end_on_a_node_line_that_is_not_a_hard_point_is_welded_by_round_off():
+    # The old geometry of the round-off part of ruling R15: the foil has its two end sections
+    # only and no junction place, so its node line at y 0 is not a hard point; the foot is on it
+    # within round-off (`_AT_THE_FOOT_M`) and gets the record.
+    vessel, mesh = tee(0.0, middle_section=False, foil_strips=16, strut_strips=8)
+    foil = vessel.part("foil", hs.Foil)
+    assert hard_points(foil, (), ()) == (0.0, 1.0)
+    snapped, records, notes, _ = _snap_with_search_places(vessel, mesh, None)
+    (record,) = records
+    assert (record.part, record.end, record.other) == ("strut", 1, "foil")
+    assert record.line == _line_at(snapped["foil"], 0.0)
+    assert record.moved_m <= 1e-12
+    assert notes == ()
+
+
+def test_a_declared_place_that_the_short_end_rule_leaves_out_gets_the_note():
+    # The note "no node line ... at a hard point" with a declared place (no hand-made place):
+    # the foot is at y 0.3865 m, 13.5 mm inside the tip of the foil (16 strips). Its place,
+    # eta 0.983125, is nearer the free tip than the short end rule allows, so the foil lattice
+    # leaves it out; the foot is over the lattice of the foil, and no node line is at a hard
+    # point.
+    vessel, mesh = tee(0.002, strut_y_m=0.3865, foil_strips=16)
+    assert declared_junctions(vessel.lifting_parts()).places("foil") == pytest.approx(
+        ((0.4 + 0.3865) / 0.8,), abs=1e-9)
+    assert not np.any(np.abs(mesh.lattices["foil"].eta - (0.4 + 0.3865) / 0.8) <= 1e-9)
+    assert mesh.junctions == ()
+    assert mesh.junction_notes == (
+        "strut end 1: no node line of foil at a hard point or at the foot, no wake rule",)
+    assert mesh.snapped_ends == (("strut", 1, "foil"),)

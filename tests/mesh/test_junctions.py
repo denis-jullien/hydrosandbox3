@@ -11,6 +11,7 @@ import pytest
 from helpers import BODY_PART, tee
 
 import hydrosandbox as hs
+from hydrosandbox.definition.shape import Corner
 from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, declared_junctions
 
@@ -332,3 +333,93 @@ def test_a_break_that_the_short_end_rule_leaves_out_is_refused():
     with pytest.raises(hs.InvalidDefinition, match=r"the break of the elements 'inboard' and "
                                                    r"'outboard' at eta 0.005 is too near a free tip"):
         hs.mesh_unchecked(hs.Craft("broken", [broken], body=BODY_PART), PLAN)
+
+
+# Fix round 1 of Task 6.
+
+
+def test_ruling_t22_one_declaration_joins_both_ends_of_an_l_junction_with_no_warning():
+    # Ruling T22: the strut foot is declared on the foil at a tip of the foil (an L). Its place is
+    # that end of the foil (eta 1 or 0), so the end of the foil is joined too: no second
+    # declaration, no free tip width on either end and no JunctionWarning.
+    for strut_y_m, foil_end in ((0.4, 1), (-0.4, 0)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", hs.JunctionWarning)
+            vessel, mesh = tee(0.0, strut_y_m=strut_y_m, foil_strips=16, strut_strips=8)
+        assert vessel.part("foil", hs.Foil).ends_on is None
+        found = declared_junctions(vessel.lifting_parts())
+        assert found.free == ()
+        assert ends(vessel.lifting_parts()) == [
+            ("foil", foil_end, "strut", 1.0, False), ("strut", 1, "foil", float(foil_end), True)]
+        records = {(j.part, j.end, j.other) for j in mesh.junctions}
+        assert records == {("strut", 1, "foil"), ("foil", foil_end, "strut")}
+        assert found.joined("foil") == (foil_end == 0, foil_end == 1)
+        assert mesh.lattices["foil"].eta[0 if foil_end == 0 else -1] == float(foil_end)
+        assert mesh.lattices["strut"].eta[-1] == 1.0
+
+
+class _CornerAt(TypedShape):
+    """A typed shape with one more corner at eta 0.3, with no turn (so no kink of the lattice).
+    A typed shape has a corner only at a section, which is an own station: this test shape puts
+    a corner where the shape has no station, to test the corner candidate of the place rule."""
+
+    @property
+    def corners(self):
+        extra = Corner(0.3, "test corner", 0.0, np.zeros((2, 3)), 1.0, 1.0)
+        return (*super().corners, extra)
+
+
+def test_a_declared_end_near_a_corner_that_is_not_a_station_lands_on_the_corner():
+    # Review M2: the foil has its two end sections only (stations 0 and 1) and a corner at eta
+    # 0.3 (y -0.16). A foot 2 mm beside the corner (< 6 mm) lands on it (0.3); with no corner the
+    # place is its own line, eta (0.4 - 0.16 + 0.002) / 0.8 = 0.3025. So this test fails when the
+    # corners are not candidates.
+    y_foot = -0.16 + 0.002
+    plain = flat_foil(y=(-0.4, 0.4))
+    assert places([plain, strut(y=y_foot, on=plain)])["f"] == pytest.approx((0.3025,), abs=1e-11)
+    cornered = flat_foil(y=(-0.4, 0.4))
+    vars(cornered)["shape"] = _CornerAt(cornered.sections, cornered.shape.owner,
+                                        cornered.declared_at, name=cornered.name)
+    assert 0.3 not in cornered.shape.stations
+    assert places([cornered, strut(y=y_foot, on=cornered)])["f"] == (0.3,)
+
+
+def test_the_place_reads_the_part_of_the_craft_not_the_object_in_ends_on():
+    # Review M5: `ends_on` holds a foil that is equal (by value) to the foil of the parts, but
+    # its shape has no break. The place reads the shape of the foil of the parts, which has the
+    # break at 0.3: the foot 2 mm beside it lands on the break.
+    held = flat_foil(y=(-0.4, 0.4))
+    broken = _with_break(flat_foil(y=(-0.4, 0.4)))
+    assert held == broken and held.shape.breaks == ()
+    assert places([broken, strut(y=-0.16 + 0.002, on=held)])["f"] == (0.3,)
+
+
+def test_a_declared_end_at_the_limit_fraction_is_accepted():
+    # Review M6: the foot 4 mm above the foil (< 0.05 x 0.1 m = 5 mm) is declared: one record,
+    # moved 4 mm onto the foil node line at y 0.
+    vessel, mesh = tee(0.004)
+    assert declared_junctions(vessel.lifting_parts()).places("foil") == (0.5,)
+    (record,) = mesh.junctions
+    assert (record.part, record.end, record.other) == ("strut", 1, "foil")
+    assert record.moved_m == pytest.approx(0.004, abs=1e-12)
+    assert mesh.junction_notes == ()
+
+
+def test_the_place_off_a_sample_with_a_gap_is_the_own_line_of_the_foot():
+    # Review M7: the foot 2 mm above the foil at y 12.3 mm, with no station of the foil within
+    # 6 mm (the section at y 0 is 12.46 mm away). The place is the station line of the foil
+    # under the foot: eta (0.4 + 0.0123) / 0.8 = 0.515375, not one of the 201 samples (steps of
+    # 0.005). With the gap the distance is flat near the place, so it holds to round-off only.
+    vessel, _ = tee(0.002, strut_y_m=0.0123)
+    (place,) = declared_junctions(vessel.lifting_parts()).places("foil")
+    assert type(place) is float
+    assert place == pytest.approx((0.4 + 0.0123) / 0.8, abs=1e-9)
+
+
+def test_of_two_near_candidates_the_nearest_is_the_place():
+    # Review M8: the foil has sections at y 0 and y 4 mm, the foot is at y 3 mm (strut chord
+    # 0.12 m, limit 6 mm). The two station lines are 3 mm and 1 mm away: the place is the
+    # section at y 4 mm, eta 0.404 / 0.8 = 0.505.
+    foil = flat_foil(y=(-0.4, 0.0, 0.004, 0.4))
+    assert places([foil, strut(y=0.003, on=foil)])["f"] == (float(foil.shape.stations[2]),)
+    assert float(foil.shape.stations[2]) == pytest.approx(0.505, abs=1e-12)
