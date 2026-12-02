@@ -1804,6 +1804,7 @@
           "statics": 31.4524950307
         },
         "health": [
+          "viscous: the free setting, viscosity 1.189e-06 m2/s, 4 tables",
           "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 21 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
@@ -1849,6 +1850,7 @@
             ]
           ],
           "health": [
+            "viscous: the free setting, viscosity 1.189e-06 m2/s, 4 tables",
             "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 21 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
             "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
             "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the free setting is 0.0333 at flap 0.0 deg, Re 2.56e+05, below 0.5; the section drag there is not reliable",
@@ -1860,10 +1862,11 @@
           "thrust_slope_nsm": -31.3092909588
         },
         "made_by": {
-          "config": "665e2cfe8d1a22c6",
           "engine": "warp-fp32",
-          "mesh_plan": "9c01f37d4bbcc3f2",
-          "vessel": "d0585705601b944c"
+          "flow": "1b7617dc16729ecd",
+          "mesh": "496d91b130bb4407",
+          "vessel": "d0585705601b944c",
+          "viscous": "c02b452e8a62d30f"
         },
         "pitch_deg": -2.7435347241,
         "propellers": {
@@ -1890,7 +1893,7 @@
           "shaft_port.speed": 52.5026735517,
           "shaft_stbd.speed": 52.5026735517
         },
-        "solve_s": 1.40097363712,
+        "solve_s": 1.40749888308,
         "speed_back_ms": 6.0000021491,
         "speed_back_steps": 328,
         "speed_ms": 6.0,
@@ -1942,10 +1945,11 @@
           "thrust_slope_nsm": -25.7279009527
         },
         "made_by": {
-          "config": "4b843c6a3ffa92bc",
           "engine": "warp-fp32",
-          "mesh_plan": "9c01f37d4bbcc3f2",
-          "vessel": "d0585705601b944c"
+          "flow": "1b7617dc16729ecd",
+          "mesh": "496d91b130bb4407",
+          "vessel": "d0585705601b944c",
+          "viscous": "27aebdfc665980d3"
         },
         "pitch_deg": -2.72775327685,
         "rake_deg": 1.74576972346,
@@ -2103,6 +2107,7 @@
           "statics": 31.5308269908
         },
         "health": [
+          "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
           "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.228 at flap 15.0 deg, Re 3.21e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 23 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
@@ -2149,6 +2154,7 @@
             ]
           ],
           "health": [
+            "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
             "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.228 at flap 15.0 deg, Re 3.21e+05, below 0.5; the section drag there is not reliable",
             "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 23 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
             "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 5.06e+05, below 0.5; the section drag there is not reliable",
@@ -2161,10 +2167,11 @@
           "thrust_slope_nsm": -33.3637954887
         },
         "made_by": {
-          "config": "3a98263f110e071c",
           "engine": "warp-fp32",
-          "mesh_plan": "9c01f37d4bbcc3f2",
-          "vessel": "d0585705601b944c"
+          "flow": "1b7617dc16729ecd",
+          "mesh": "496d91b130bb4407",
+          "vessel": "d0585705601b944c",
+          "viscous": "c35f3aa918de44f9"
         },
         "pitch_deg": -2.75037270207,
         "propellers": {
@@ -2191,7 +2198,7 @@
           "shaft_port.speed": 56.0634810109,
           "shaft_stbd.speed": 56.0634810109
         },
-        "solve_s": 1.40508989501,
+        "solve_s": 1.40745990211,
         "speed_back_ms": 6.00000196765,
         "speed_back_steps": 329,
         "speed_ms": 6.0,
@@ -2295,6 +2302,7 @@
           "statics": -13.5205228478
         },
         "health": [
+          "viscous: the free setting, viscosity 1.189e-06 m2/s, 2 tables",
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the confidence of the free setting is 0.0433 at flap 20.1 deg, Re 3.78e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 11 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
@@ -2303,10 +2311,11 @@
           "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
         ],
         "made_by": {
-          "config": "0ab5c1a5b627eec6",
           "engine": "warp-fp32",
-          "mesh_plan": "b013cc912592fbe9",
-          "vessel": "602288bf1f9aae0a"
+          "flow": "eb3e7b2ff1b7df8e",
+          "mesh": "b19a5ca932c1e383",
+          "vessel": "602288bf1f9aae0a",
+          "viscous": "f29862ff7c668549"
         },
         "pitch_deg": 1.15866258597,
         "propellers": {
@@ -2326,7 +2335,7 @@
         "shaft_revps": {
           "motor.speed": 54.099302528
         },
-        "solve_s": 0.680213537998,
+        "solve_s": 0.67836638866,
         "speed_back_ms": 5.99999821789,
         "speed_back_steps": 329,
         "speed_ms": 6.0,
@@ -2428,6 +2437,7 @@
           "statics": -14.335709195
         },
         "health": [
+          "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 2 tables",
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the confidence of the tripped setting is 0.0568 at flap 20.1 deg, Re 3.78e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 9 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
@@ -2436,10 +2446,11 @@
           "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
         ],
         "made_by": {
-          "config": "c8bdc93a7c754bdb",
           "engine": "warp-fp32",
-          "mesh_plan": "b013cc912592fbe9",
-          "vessel": "602288bf1f9aae0a"
+          "flow": "eb3e7b2ff1b7df8e",
+          "mesh": "b19a5ca932c1e383",
+          "vessel": "602288bf1f9aae0a",
+          "viscous": "35c8418ce6c25e53"
         },
         "pitch_deg": 1.22853167243,
         "propellers": {
@@ -2459,7 +2470,7 @@
         "shaft_revps": {
           "motor.speed": 60.7318558848
         },
-        "solve_s": 0.68058064091,
+        "solve_s": 0.677896346431,
         "speed_back_ms": 5.99999888472,
         "speed_back_steps": 327,
         "speed_ms": 6.0,
@@ -10229,6 +10240,7 @@
   "kitefoil_drag": {
     "free": {
       "build_notes": [
+        "viscous: the free setting, viscosity 1.0034e-06 m2/s, 40 tables",
         "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the confidence of the free setting is 0.106 at flap 0.0 deg, Re 1.88e+05, below 0.5; the section drag there is not reliable",
         "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the incidence sweep is open low in 3 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
         "viscous: part 'front_wing', section 'front_wing 1' (0f036f3352f3aac3): the confidence of the free setting is 0.0932 at flap 0.0 deg, Re 2.41e+05, below 0.5; the section drag there is not reliable",
@@ -10364,7 +10376,10 @@
           "tables": 17
         }
       },
-      "made_by_config": "70ed720023f695ad",
+      "made_by_solve": {
+        "flow": "894961bbaa6be877",
+        "viscous": "e282a3a1eaccbf45"
+      },
       "mast_span_m": 0.8965,
       "rans": {
         "cd": 0.0216065003673,
@@ -10614,6 +10629,7 @@
     },
     "tripped": {
       "build_notes": [
+        "viscous: the tripped setting, viscosity 1.0034e-06 m2/s, 40 tables",
         "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the confidence of the tripped setting is 0.0997 at flap 0.0 deg, Re 5.07e+05, below 0.5; the section drag there is not reliable",
         "viscous: part 'front_wing', section 'front_wing 16' (07c04a286fb9dea5): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
         "viscous: part 'front_wing', section 'front_wing 1' (0f036f3352f3aac3): the confidence of the tripped setting is 0.177 at flap 0.0 deg, Re 3.35e+05, below 0.5; the section drag there is not reliable",
@@ -10751,7 +10767,10 @@
           "tables": 17
         }
       },
-      "made_by_config": "6d789ffbc1b38ca4",
+      "made_by_solve": {
+        "flow": "894961bbaa6be877",
+        "viscous": "6dfbe27a5716b65f"
+      },
       "mast_span_m": 0.8965,
       "rans": {
         "cd": 0.0406459009759,

@@ -4,7 +4,7 @@
 craft. You define a vessel as typed parts: rigid bodies, point masses, foils with flaps,
 struts, pods, servos, shafts, propellers and height radars. Every part is given in body axes at
 zero joint angles. A frame tree with fixed and revolute joints moves the parts; it does not
-place them. A mesh plan sets the vortex-lattice size of each lifting part. `hs.mesh` makes the
+place them. A solve sets the vortex-lattice size of each lifting part. `hs.mesh` makes the
 lattices and the lofts and runs the build gates. A gate reports a fault; it does not repair the
 mesh. The mesh goes to ParaView files.
 
@@ -69,10 +69,8 @@ from pathlib import Path
 import hydrosandbox as hs
 
 vessel = hs.reference_boat()
-plan = hs.MeshPlan.for_vessel(
-    vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-)
-mesh = hs.mesh(vessel, plan)  # raises hs.GateFailed if a gate fails
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+mesh = hs.mesh(vessel, solve)  # raises hs.GateFailed if a gate fails
 print(mesh.report.table())
 
 with tempfile.TemporaryDirectory() as folder:
@@ -80,9 +78,13 @@ with tempfile.TemporaryDirectory() as folder:
     print(f"{len(files)} files written")
 ```
 
-A part is a key: `plan.of(vessel.parts.front_foil)` and `mesh.of(vessel.parts.front_foil)`
-take the part object, not its name. `pixi run python examples/reference_boat.py` prints the
-description of the reference boat.
+`hs.Solve` holds the settings of the mesh, of the flow and of the viscous drag, and the engine
+(design 6.8). The counts of the lattice of a lifting part come from the rule of
+`solve.part(vessel, "front_foil")` (the chordwise count from the time step, 16 strips on a foil,
+8 on a strut) or from `hs.PartMesh` in `parts=`; `solve.with_part("front_foil", chordwise=5)`
+changes some counts of one part. A solve gives three ids: `mesh_id`, `flow_id` and `viscous_id`.
+`mesh.of(vessel.parts.front_foil)` takes the part object, not its name. `pixi run python
+examples/reference_boat.py` prints the description of the reference boat.
 
 A saved craft loads with `hs.Project.load`. Run this from the root of the repository:
 
@@ -90,7 +92,7 @@ A saved craft loads with `hs.Project.load`. Run this from the root of the reposi
 import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
-mesh = hs.mesh(project.vessel, project.plan, import_report=project.import_report)
+mesh = hs.mesh(project.vessel, project.solve, import_report=project.import_report)
 print(mesh.report.table())  # with a source_position row for each lifting part
 ```
 
@@ -104,9 +106,11 @@ is in work: a later stage gives the new definition of a craft and its guide.
 
 ## Run a case
 
-`hs.build` joins a vessel, its mesh and a configuration. It runs the cases on the GPU engine
-(`engine="warp"`, the default: fp32 on a CUDA device, `device="cuda:0"` when not given), or on
-the fp64 NumPy reference on the host (`engine="reference"`: the test oracle, no GPU). With the
+`hs.build(vessel, mesh, solve)` joins a vessel, its mesh and its solve settings (`hs.Solve`; the
+mesh settings of the solve must be those of the mesh, the flow and the viscous settings can be
+other). It runs the cases on the engine of the solve: the GPU engine (`engine="warp"`, the
+default: fp32 on a CUDA device; `hs.build(..., device=)`, `"cuda:0"` when not given), or the
+fp64 NumPy reference on the host (`engine="reference"`: the test oracle, no GPU). With the
 default engine and no CUDA device, `hs.build` raises `hs.NoDevice`. The two engines give a result
 of the same form. On the cases of the bands of design 19.27 (with the wake core) each part load
 of the GPU engine is within 1e-4 of the largest part load of the reference (for a small
@@ -171,7 +175,7 @@ The simulator runs two kinds of case:
 - `hs.Prescribed`: the body velocities and the angles as laws in time (`hs.Hold`, `hs.Sine`,
   `hs.Step`, `hs.Samples`, or a number) for a duration, with an optional frozen gust
   (`hs.SineGust`). A time march with the ring wake of `katz1991` §13.12, one row for each step
-  of `dt_s` (the time step of the mesh plan). The aft corners of the trailing-edge rings are on
+  of `dt_s` (the time step of the solve). The aft corners of the trailing-edge rings are on
   their node lines (rule D, below). By default the free wake nodes move with the flow after the
   loads of each step (the free wake, below). The fields list the wake rings and then the patch
   triangles of the last step.
@@ -195,14 +199,13 @@ collocation points) only; the same core at the middles of the bound segments, wh
 read the velocity, is a choice of this design with no source (design 19.16). The source also
 says that with a core the potential does not satisfy the Laplace equation, that in reality the
 wake sheet cannot pass through the aft foil, and that "for a larger delta_v value the induced
-velocity reduces too much". `hs.Lattice(wake_core=1.0)` sets `delta_v`; 0 gives no core (the law
+velocity reduces too much". `wake_core=1.0` of `hs.Solve` sets `delta_v`; 0 gives no core (the law
 before; on a mesh with a snapped junction end, `Mesh.snapped_ends`, with a record or with a note
 only, each captive and each prescribed result then gets the health line `"wake_core 0 with a
 junction (<part> on <other>, ...): the loads at the junction have no core and are not valid
 (design 19.23)"`, and the loads are computed as before), a value below 0 is refused, no upper limit
-is set, and the value is in the configuration document (it changes the identity of a configuration).
-A configuration document written before this change has no `wake_core` and reads as 1.0 (format 1,
-no message).
+is set, and the value is in the solve document (it changes the flow id of the solve). A solve
+document with no `wake_core` reads as 1.0.
 
 The free wake (design 19.31). In a march, after the loads of each step, each free wake node (a
 corner of a wake ring, or a start corner of the wake) moves by `dt * v`. `v` is the velocity at
@@ -220,7 +223,7 @@ rows next to a junction keep the common line of rule E (a test on each engine). 
 is not finite stops the march with the fault `"fault, not a number in the wake"`, and the state
 is not written.
 
-`hs.Lattice(free_wake_m=0.0)` sets which nodes are free. The limit `x_lim` is the x of the
+`free_wake_m=0.0` of `hs.Solve` sets which nodes are free. The limit `x_lim` is the x of the
 aftmost trailing-edge node of the lifting parts minus `free_wake_m`. A node moves by `weight *
 dt * v`. The weight is 0 for a node at or behind the limit (`x <= x_lim`), 1 for a node two
 wake rows or more ahead of it (`x >= x_lim + L`, `L = 2 * nu[0] * dt`), and `(x - x_lim) / L`
@@ -247,7 +250,7 @@ wake of the aftmost part does not move with 0. Limit: this holds with no earlier
 a reverse that leaves wake nodes ahead of the aftmost trailing edge, the first forward steps
 have free nodes, also on a lone wing (see the limits below). On a step with no forward motion
 (`nu[0] <= 0`) no node is free, with each value (rule 9, the limits below). A value below 0 or not a
-number is refused. In a configuration document `free_wake_m` is a number, `null` (None) or
+number is refused. In a solve document `free_wake_m` is a number, `null` (None) or
 the text `"inf"` (JSON has no infinity).
 
 The core at a wake node. `katz1991` §14.1: "an artificial vortex core (or cut-off distance)
@@ -412,18 +415,12 @@ The limits of the free wake:
   90 degrees is not valid with either value. This is an open item for Denis, with the open
   decision of the Warp run on the flow past 90 degrees; no rule is added.
 
-The identity of a configuration leaves out a field at its default value, but for `free_wake_m`:
-it leaves out `free_wake_m` when it is None (the behaviour of before the free wake) and writes
-it for each other value, also 0. So a configuration with `free_wake_m=None` has the identity of
-before (6a33447ef23a8ee0 for `hs.Config(dt_s=0.005, ...)` with None), and the default
-configuration (`hs.Lattice()`, 0) has a new identity (4b843c6a3ffa92bc): its march results
-change on a craft that has a wake node ahead of its aftmost trailing-edge node (in
+The flow id of a solve (`hs.Solve.flow_id`) leaves out a field at its default value: the
+default `free_wake_m` 0 (the free wake) is not in it, None is. The march results of the free
+wake change on a craft that has a wake node ahead of its aftmost trailing-edge node (in
 forward motion: a craft with two or more lifting parts at different x, or a swept trailing
-edge). A configuration document written before this change has no `free_wake_m` and reads as
-None, the behaviour of when it was written (format 1, no message); a `Config` document with no
-`model` reads as the default `Lattice` with `free_wake_m` None. A document written now always
-has the field. Give
-`hs.Lattice(free_wake_m=None)` for the results of before. Each number of record items 1 to 14
+edge). A solve document with no `free_wake_m` reads as the default 0. Give
+`free_wake_m=None` of `hs.Solve` for the results of before. Each number of record items 1 to 14
 in this README (in the sections above and below) is made with `free_wake_m=None`. These tests
 also take `free_wake_m=None` (design 19.31, "Results of the run"): the stored cases of design
 19.30 (`tests/solver/device/cases.py`, `runs.PROBE_RUNS`, the stored results of
@@ -455,7 +452,7 @@ drag over the lift squared, against that of the wing alone, is 0.6113, 0.6148 an
 8, 32 / 16 and 64 / 32 strips with the core, against 0.6122 of `hoerner1965` chapter VII,
 equation 18 (`k` about 1.9); the drag with and without the junction core differs by at most
 0.0003 N (it was +39 % with the rule of design 19.17, design 19.19; not in the record).
-`hs.Lattice(wake_core=...)` sets `delta_v` for the wake core and for the junction core; 0 gives
+`wake_core=...` of `hs.Solve` sets `delta_v` for the wake core and for the junction core; 0 gives
 neither. A case of one lifting part has no pair and keeps its values bit for bit. This rule has
 no source: no source in the corpus gives a rule for the force at a junction of two lattices
 (design 19.17, measure 8). One text of the corpus is on the cause (the velocity at the middle of
@@ -562,10 +559,8 @@ import hydrosandbox as hs
 
 vessel = hs.reference_boat()
 p = vessel.parts
-plan = hs.MeshPlan.for_vessel(
-    vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-)
-sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
 
 level = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {p.flap_port.angle: 0.05}))
 fx, _, fz = level.total_wrench_body[:3]
@@ -591,8 +586,9 @@ What stage 2a is and is not:
 - Unbounded water: no free surface. A case that gives `height`, `pitch`, `roll`, `down`,
   `position` or `q` is refused; give the body velocities (`surge`, `sway`, `heave`) and the
   rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
-- With no viscous record in the config (the default), no viscous effect: no friction drag and
-  no stall, the drag is the induced drag only. With `hs.Config(viscous=hs.Viscous(tables))` a
+- With no section tables in the solve (`tables=None`, the default), no viscous effect: no
+  friction drag and no stall, the drag is the induced drag only. With `hs.Solve(...,
+  tables=tables)` a
   captive and a prescribed result also have the section drag of each strip, the junction drag
   and the pod drag ("Drag and thrust" below). The lift is that of the lattice in the two cases.
 - `made_by["engine"]` is `"warp-fp32"` for the GPU engine and `"reference-numpy"` for the fp64
@@ -616,7 +612,7 @@ What stage 2a is and is not:
 - The wake of a march moves with the onset of the body motion. With the default free wake its
   free nodes also move with the flow (the free wake, above); with `free_wake_m=None` they do not
   (no roll-up and no sinking). Unless
-  `hs.Lattice(wake_length_m=...)` sets it, its length is the distance along x from the foremost
+  `wake_length_m=...` of `hs.Solve` sets it, its length is the distance along x from the foremost
   to the aftmost trailing edge plus 2 times the largest span of the lattice of a lifting part
   (a free tip width makes the lattice shorter than the part): each wake reaches 2 lattice spans
   behind the last surface (design 9.3; 1.94 spans of the part on the reference boat, 1.33 for a
@@ -649,7 +645,7 @@ What stage 2a is and is not:
   with the core; with `wake_core` 0 it is 103.4, 55.5, 55.9, 62.2, 68.3, 82.0, 78.3 and 76.2 N and
   -6.3 to +36.8 N m. With the elevator at 16 strips and 12, 14, 16, 18 and 20 on the front foil it
   is 74.82 to 75.49 N with the core, 55.9 to 69.3 N with `wake_core` 0 (record item 11b).
-  `MeshPlan.for_vessel` gives 16 strips to each foil. The load with the core still moves by 4 %
+  The rule of `hs.Solve.part` gives 16 strips to each foil. The load with the core still moves by 4 %
   from 8 to 64 strips and by 1.6 % from 16 to 64, in order: the discretisation of the wake sheet
   of the front foil. `walree1999` §2.5 asks that the element widths of a forward and an aft foil
   make their trailing vortex lines coincide when they lie in the same plane; the strip layout
@@ -782,7 +778,7 @@ What stage 2a is and is not:
   - The wake core acts at a junction too, in two directions: the wake line of a strut foot is in
     the core of the foil points near it, and the wake line of the foil is in the core of the
     strut points near it (design 19.16).
-  - `MeshPlan.for_vessel` gives each part `tip_inset` 0.25, and the mesher puts the free tip
+  - The rule of `hs.Solve.part` gives each part `tip_inset` 0.25, and the mesher puts the free tip
     width at free ends only (rule A): an end of a part that touches the mean surface of another
     lifting part is a junction end, with no free tip width and no short end rule. A strut gets
     `least_strips` 8 (rule B; `walree1999` §3.2 and §3.4: 8 spanwise elements with 4 chordwise
@@ -825,10 +821,8 @@ import hydrosandbox as hs
 
 vessel = hs.reference_boat()
 p = vessel.parts
-plan = hs.MeshPlan.for_vessel(
-    vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-)
-sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
 
 problem = sim.trim_problem(motion=hs.STRAIGHT)  # the only way to make a TrimProblem
 trim = problem.solve(
@@ -962,8 +956,8 @@ Two records of design 19.36 give the craft a real drag and a real thrust. Both a
 default: with neither of them each result is that of stage 2, bit for bit on the reference
 engine.
 
-- **The viscous record.** `hs.Config(viscous=hs.Viscous(tables, transition="tripped",
-  viscosity_m2s=1.189e-6))`. `tables` holds one `hs.SectionTable` for each section shape of the
+- **The viscous record.** `hs.Solve(..., tables=tables, transition="tripped",
+  viscosity_m2s=1.189e-6)`. `tables` holds one `hs.SectionTable` for each section shape of the
   lifting parts; `hs.read_section_tables(folder)` reads the `*.npz` files of a folder. The tables
   of the two saved craft are in `vessels/minipoc/project/tables/` (4 tables, 0.19 MB) and
   `vessels/kitefoil/project/tables/` (40 tables, 3.0 MB, made up to 10 m/s);
@@ -1008,14 +1002,16 @@ A trim with three rows: the MiniPOC with its tables, at 6 m/s. Run this from the
 repository:
 
 ```python
+import dataclasses
+
 import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
-vessel, plan = project.vessel, project.plan
+vessel, solve = project.vessel, project.solve
 p = vessel.parts
-viscous = hs.Viscous(hs.read_section_tables("vessels/minipoc/project/tables"))  # "tripped"
-mesh = hs.mesh(vessel, plan, import_report=project.import_report)
-sim = hs.build(vessel, mesh, hs.Config(dt_s=plan.dt_s, viscous=viscous))
+tables = hs.read_section_tables("vessels/minipoc/project/tables")
+mesh = hs.mesh(vessel, solve, import_report=project.import_report)
+sim = hs.build(vessel, mesh, dataclasses.replace(solve, tables=tables))  # "tripped"
 problem = sim.trim_problem(
     motion=hs.STRAIGHT,
     ties={
@@ -1038,7 +1034,7 @@ print(f"thrust {load.thrust_n:.2f} N, J {load.advance_ratio:.3f}, power {load.po
 The MiniPOC at 6 m/s, the two shafts tied (GPU engine; `tests/sim/test_trim_force_x.py`,
 `tests/sim/test_trim.py`):
 
-| Config | Pitch | Rake | Shaft speed | Thrust, 2 propellers | `J` | Shaft power, each |
+| Setting | Pitch | Rake | Shaft speed | Thrust, 2 propellers | `J` | Shaft power, each |
 |---|---|---|---|---|---|---|
 | Tripped tables | -2.7504 deg | 1.9626 deg | 56.06 rev/s | 93.71 N | 1.069 | 421 W |
 | Free tables | -2.7435 deg | 1.8998 deg | 52.50 rev/s | 70.29 N | 1.142 | 310 W |
@@ -1121,10 +1117,8 @@ import hydrosandbox as hs
 
 vessel = hs.reference_boat()
 p = vessel.parts
-plan = hs.MeshPlan.for_vessel(
-    vessel, dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)
-)
-sim = hs.build(vessel, hs.mesh(vessel, plan), hs.Config(dt_s=plan.dt_s))
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
 trim = sim.trim_problem(motion=hs.STRAIGHT).solve(
     {
         hs.flight.speed: 6.0,
@@ -1179,8 +1173,8 @@ print(out.joint_load_of(p.rake).total_nm)  # N m about the rake axis
   `out.mass_added`, `out.health`, `out.flow_step_s`, `out.stepped` (True when the call made a step)
   and `out.made_by` (the identities of the simulator). `total_nm` is the moment of the loads about
   the axis of the joint; the servo applies minus that moment. A flap has no joint load.
-- **A speed outside the mesh plan.** When the speed of a step (`hs.flight.speed` before the step) is
-  below or above `MeshPlan.speed_range_ms`, `out.health` gets one line with the speed and the range,
+- **A speed outside the solve.** When the speed of a step (`hs.flight.speed` before the step) is
+  below or above `Solve.speed_range_ms`, `out.health` gets one line with the speed and the range,
   at each such step. The ends of the range give no line. The mesh gates checked the step ratio of
   the lattice (U dt / trailing ring chord) for this range only. The low end of the range also gives
   the size of the wake buffer of the GPU engine: below it the buffer can fill, and the engine gives
@@ -1248,7 +1242,7 @@ and the MiniPOC with its open-water record and no viscous record):
   deg. The roll is 57.06 deg at step 223 and 171.65 deg at step 600 (largest 179.79 deg); the
   controller asks the flaps for up to 4.710 rad. The run goes on: each step gives its
   `Outputs` and its health lines, and no numerical fault comes in the 600 steps. From step 455
-  the speed is above the range of the mesh plan (largest 13.5 m/s against 10 m/s), and each
+  the speed is above the range of the solve (largest 13.5 m/s against 10 m/s), and each
   such step has the line of the speed.
 - **The two engines.** Each engine makes its own trim and its own state. After the heave kick,
   100 steps: the six body velocities of the reference engine differ from those of the GPU
@@ -1325,8 +1319,8 @@ What the run found:
   no line. The question is open from stage 2b. Two measured facts: (1) the boat with no
   controller, 30 s, turns to a roll of 180 deg and a pitch from -74 to +58 deg, its surge goes
   up to 27.7 m/s and it goes 39 m down, with no fault. When it was measured, `out.health` was
-  empty in each of the 6,000 steps. Now a speed outside the range of the mesh plan (4 to 10 m/s
-  for the boat) gives a line ("A speed outside the mesh plan"). The attitude and the incidence
+  empty in each of the 6,000 steps. Now a speed outside the range of the solve (4 to 10 m/s
+  for the boat) gives a line ("A speed outside the solve"). The attitude and the incidence
   still give no line: the stall line waits for the section tables of stage 3. (2) the check of
   19.29 would give a line in none of these steps, and in none of the 222 steps of the lost
   flight that the final review flew (the old code stopped it at step 223). As built, the check
@@ -1404,13 +1398,13 @@ free tip width is a quarter of the vortex element width when the vortex elements
 width". The source rule is one width on the whole span; one width in each segment between hard
 points has no source. A segment of length `L` with `t` free tips gets the smallest count `n` with
 `w = L / (n + t tip_inset)` not wider than the strip limit of the part: the smaller of
-`max_ring_aspect` times the mean ring chord and the span length over `PartPlan.least_strips` (with
+`max_ring_aspect` times the mean ring chord and the span length over `PartMesh.least_strips` (with
 a `tip_inset` of 0.5 or more a part can get one strip less than `least_strips`). `least_strips` is
 16 by default: `walree1999` §3.2, "For all uncambered planform cases considered in this Section,
 N=4 and M=16 are required for errors less than 1% in lift and 2% in induced drag" (one rectangular
 foil and one swept, tapered foil, each alone; for cambered or flapped sections the same conclusions
 ask for 32 chordwise and 16 spanwise elements). The count also lowers the error at a junction
-(design 19.13, item 3). `MeshPlan.for_vessel` gives each lifting part `tip_inset` 0.25, a foil
+(design 19.13, item 3). The rule of `hs.Solve.part` gives each lifting part `tip_inset` 0.25, a foil
 `least_strips` 16 and a strut 8 (design 19.17, rules A and B). The free tip width is at free ends
 only (rule A): an end of a part is a junction end when its end station touches the mean surface of
 another lifting part (not farther than `JUNCTION_FRACTION` times the chord of its end section). A
@@ -1462,14 +1456,13 @@ strips 8 times finer (record item 11): the "2% in induced drag" of `walree1999` 
 uncambered foil alone, not a property of a craft. On the kitefoil the differences between the four
 meshes have one sign and fall; on the MiniPOC the body x force, Fz and the pitch moment do not, with
 the core and with `wake_core` 0 (record item 11). The MiniPOC pitch moment of the saved plan is
-+3.7 % from the value with strips 8 times finer (69.25 against 66.79 N m). A mesh plan document
-written before design 19.13 has no `least_strips`, and each part then gets 16, also a strut
-(`for_vessel` now gives a strut 8): the MiniPOC plan of before reads as 296 rings (216 now) and the
-kitefoil plan as 230 (195), all gates pass, with the same plan id (not in the record, design 19.18).
-A plan document keeps the strut values that it has. But a plan document written before rule A can
-give another mesh with the same plan id (an end with a `tip_inset` above 0 that touches another part
-now has no free tip width), and a configuration with the same id gives other loads for a craft of
-two or more lifting parts (rule C). Make such a plan again with `MeshPlan.for_vessel`.
++3.7 % from the value with strips 8 times finer (69.25 against 66.79 N m). A part mesh with no
+`least_strips` gets 16, also on a strut (the rule of `hs.Solve.part` gives a strut 8). A solve
+document keeps the strut values of the part meshes that it has. A part mesh written before rule A
+can give another mesh with the same mesh id (an end with a `tip_inset` above 0 that touches
+another part now has no free tip width), and a solve with the same ids gives other loads for a
+craft of two or more lifting parts (rule C). Leave out such a part mesh: the rule of
+`hs.Solve.part` then gives the counts.
 
 Normal of a ring. `katz1991` §11.1.1, Eq. (11.3), and `walree1999` eq. 2.53: the flow condition
 uses the slope of the mean surface at the collocation point. The normal of a ring is the normal
@@ -1512,7 +1505,7 @@ it the lift is above the band: +4.76 % at U t / c = 0.5 and +3.11 % at 0.75 (in 
 
 The oscillating bands read the N 16 x M 16 result in `tests/validation/data/stage2a_reference.json`
 (`pixi run python scripts/validate_stage2a.py --unsteady`, about 11 minutes). The two meshes of
-an oscillating band have the same wake rule (the default of `hs.Lattice`, 1.16 m on this wing),
+an oscillating band have the same wake rule (the default of `hs.Solve`, 1.16 m on this wing),
 so the band measures the chordwise count only: a wake twice as long (2.33 m) changes the
 amplitude of the force along x of the 8 x 16 heave case by +0.34 % and of the lift by +0.10 %
 (with rule D; not in the record, the probe above; design 19.12 gave +0.34 % and +0.11 %).
@@ -1569,7 +1562,7 @@ count; a test against the old plant checks the placement of the MiniPOC.
 
 ## The `hs` command
 
-A project is a folder with `vessel.json` and `mesh_plan.json`, and `import_report.json` when an
+A project is a folder with `vessel.json` and `solve.json`, and `import_report.json` when an
 importer made the vessel. A project made from a STEP file also has `cad_binding.json`: which
 solid makes which part. Add `--json` to a command to get one JSON document. The exit code is 0
 on success, 1 when a gate fails, and 2 on another error (a definition error, a usage error, or a
@@ -1577,7 +1570,7 @@ file or folder that cannot be read or written). `hs studio` takes no `--json`; i
 that of its server, or 128 + the number of a signal that stopped it (SIGTERM, SIGHUP).
 
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
-- `hs describe <folder>`: print the parts, the frames, the controls, the signals, the mesh plan
+- `hs describe <folder>`: print the parts, the frames, the controls, the signals, the solve
   and the import report.
 - `hs check <folder>`: make the mesh and print one line for each gate and part. With an import
   report, `source_position` gives the distance of each imported part to its source.
