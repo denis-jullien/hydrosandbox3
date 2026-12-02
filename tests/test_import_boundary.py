@@ -177,7 +177,7 @@ def test_a_build_with_the_reference_engine_does_not_import_warp():
 LAYERS = {
     # base: no import of a higher layer
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
-    "handles": 0, "units": 0,
+    "handles": 0, "units": 0, "wrench": 0,
     "definition": 1, "store": 1,
     "rhino": 1,                         # the one module that imports rhino3dm; imports layer 0 only
     "case": 2, "mesh": 2,               # one layer, and neither imports the other

@@ -70,6 +70,7 @@ from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
 from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
+from hydrosandbox.wrench import Wrench
 
 __all__ = [
     "BODY",
@@ -158,6 +159,7 @@ __all__ = [
     "Vec3",
     "Vessel",
     "Viscous",
+    "Wrench",
     "WrenchMatrix",
     "__version__",
     "build",

@@ -289,6 +289,11 @@ Python.
   - `def part(self, name: str) -> Part`
   - `def resolve(self, text: str) -> Handle`
 - `class Viscous(tables: tuple[SectionTable, ...], transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, declared_at: str = <factory>)`
+- `class Wrench(force_n: ArrayLike, moment_nm: ArrayLike, about_m: ArrayLike, axes: Sequence[str] = ('+x', '+y', '+z'))`
+  - `classmethod of_force(force_n: ArrayLike, at_m: ArrayLike, *, about_m: ArrayLike | None = None, axes: Sequence[str] = ('+x', '+y', '+z')) -> Wrench`
+  - `def about(self, point_m: ArrayLike) -> Wrench`
+  - `def in_axes(self, axes: Sequence[str]) -> Wrench`
+  - `def as_array(self) -> NDArray[np.float64]`
 - `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
   - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`
