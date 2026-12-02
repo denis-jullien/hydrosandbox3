@@ -1442,8 +1442,10 @@ end of another lifting part that the craft declares on it (`ends_on`, design 6.3
 own station, corner or break of the part whose mean line is not farther than 0.05 of the end
 chord (`JUNCTION_FRACTION`, the fraction of the gate `junction_clearance`) from the mean line of
 the end, else the `eta` whose station line is nearest to the line of the end (a search over
-`eta`: 200 samples and the own stations, then the golden section to 1e-12; a result within
-`SAME_ETA` of a sample is that sample). So a declared junction needs no section there. Between
+`eta`: 200 samples and the own stations, then the golden section until the bracket in `eta` is
+not wider than 1e-12; this is the width of the bracket, not the error of the place: the place is
+exact to the round-off of the distance, and a result within `SAME_ETA` of a sample is that
+sample). So a declared junction needs no section there. Between
 two hard points the strips have one width, and at a free tip the outermost ring
 edge is a quarter of a strip inside the tip: `walree1999` §2.5 (after Hough 1976), "the optimum
 free tip width is a quarter of the vortex element width when the vortex elements have a constant
@@ -1461,9 +1463,14 @@ ask for 32 chordwise and 16 spanwise elements). The count also lowers the error 
 only (rule A): an end of a part is a junction end when the craft declares it on another lifting
 part (`ends_on`). A declared end farther than `JUNCTION_FRACTION` times the chord of its end
 section from the mean surface of the other part is refused; an end that is not declared and is
-nearer than that gives a `hs.JunctionWarning` and is a free tip. When the place of a declared end
-is an end of the other part (an L junction), that end of the other part is a junction end too
-when it touches the declaring part (the rule of the junction ends before design 6.3). A
+nearer than that gives a `hs.JunctionWarning` and is a free tip. One declaration makes a junction
+(ruling T22 of the plan of stage 2): when the place of a declared end is an end of the other part
+(an L junction, or two foils whose ends meet), that end of the other part is a junction end too
+when it touches the declaring part (the rule of the junction ends before design 6.3), with no
+second declaration and no warning. A declaration from both sides is a loop: Python cannot make it,
+and a document with it is refused. A declared end that also touches a third part stands on the
+declared part only: the third part gets no ring edge there, and the gate `junction_clearance` of
+the two parts names the end and tells to move it or to cut a part. A
 junction end gets no free tip width and no short end rule, so the foot of a strut stays at its
 section and the gate `junction_clearance` sees it. The foot snap (design 19.23, rule F; the weld,
 the rows that move with the end and the ring nodes of the end row are rulings of the plan of the
@@ -1501,7 +1508,11 @@ ends of the MiniPOC front foil) is shorter than `1 + tip_inset` strips of the ne
 tip width is `tip_inset` strips of the next segment and it is one strip of the rest; when the rest
 is narrower than 0.1 of the mean ring chord (`MIN_WIDTH_FRACTION`, the limit of the gate
 `ring_min_width`), the hard point is left out. The short end rule has no source. A flap that gets no
-strip is refused. `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION` are mesh guards with no
+strip is refused, and so is a break that the rule leaves out (design 6.4: "No strip crosses a
+break"; the loads of an element are the strips of its range). A junction place that the rule leaves
+out is not refused: the foot snap gives the end a note and no record (the rule of the junction
+stations before design 6.3, which design 6.3 keeps: "The move of the end rows onto the other part
+(the foot snap) stays as it is"). `KINK_RAD`, `JUNCTION_FRACTION` and `MIN_WIDTH_FRACTION` are mesh guards with no
 source; `WIDTH_TOLERANCE` (1e-9, relative) is a numerical guard against round-off in the count and
 in the short end rule. On the wing of aspect ratio 6 with 8 chordwise rings, the lift at 16 strips
 is -0.28 % from the value extrapolated to 1/M -> 0 with the free tip width and +3.86 % with strips

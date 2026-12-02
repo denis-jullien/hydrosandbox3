@@ -176,7 +176,7 @@ def mesh_unchecked(
             ring_aspect(part, lat, counts[part.name]),
             ring_min_width(part, lat, junctions.places(part.name)),
         ]
-        clearance = junction_clearance(lat, others)
+        clearance = junction_clearance(lat, others, junctions.touches)
         if clearance is not None:
             results.append(clearance)
         results += [normals(part, lat), step_ratio(lat, solve)]

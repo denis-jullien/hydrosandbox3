@@ -43,10 +43,11 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.definition.parts import END_NAMES, Foil, LiftingPart
 from hydrosandbox.definition.shape import BEND_LIMIT_RAD
 from hydrosandbox.mesh.junctions import (
     JUNCTION_FRACTION,
+    TouchedEnd,
     grid_triangles,
     in_triangle,
     point_segment_distances,
@@ -322,7 +323,9 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh, junctions: Sequence[floa
     )
 
 
-def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateResult | None:
+def junction_clearance(
+    lat: LatticeMesh, others: Sequence[LatticeMesh], touches: Sequence[TouchedEnd] = ()
+) -> GateResult | None:
     """The junction of `lat` with the other parts. None if there is no other part.
 
     It fails when a collocation point of `lat` is nearer than 0.05 x its ring chord to a ring
@@ -340,6 +343,9 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
     on it (`ends_on`, design 6.3; `hydrosandbox.mesh.junctions`). So an end that meets the other
     part with no declaration, and a cross junction (a part that goes on past the other, with no
     end there), have no ring edge on the other part; the messages say so and name the two parts.
+    An end stands on one part only: when a declared end of one of the two parts also touches the
+    other (`touches`, `hydrosandbox.mesh.junctions.Junctions.touches`), the message names the end
+    and the part that it is declared on, and tells to move the end or to cut a part.
 
     The value is the smallest distance over ring chord, of the two distances; it is 0 when a
     ring edge passes through a panel.
@@ -371,7 +377,19 @@ def junction_clearance(lat: LatticeMesh, others: Sequence[LatticeMesh]) -> GateR
         f"a collocation point of {lat.part} is {distance:.3g} m ({ratio:.3g} x its ring "
         f"chord) from a {what} of {part}, limit {JUNCTION_FRACTION * chord:.3g} m"
     )
-    if ratio < JUNCTION_FRACTION and what == "ring edge":
+    pair = {lat.part, part}
+    touched = [item for item in touches if {item.part, item.touched} == pair]
+    if ratio < JUNCTION_FRACTION and what == "ring edge" and touched:
+        item = touched[0]
+        message += (
+            f"; the collocation point of {lat.part} is on or next to a ring edge of {part}: "
+            f"the {END_NAMES[item.end]} end of {item.part} touches {item.touched}, but its "
+            f"ends_on declares it on {item.other}; an end stands on one part only, so "
+            f"{item.touched} gets no ring edge there: move the end of {item.part} off "
+            f"{item.touched}, or cut the parts so that each end touches only the part that it "
+            "is declared on"
+        )
+    elif ratio < JUNCTION_FRACTION and what == "ring edge":
         message += (
             f"; the collocation point of {lat.part} is on or next to a ring edge of "
             f"{part}: either {lat.part} and {part} meet with no declared junction (a ring edge "

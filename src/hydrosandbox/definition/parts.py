@@ -42,7 +42,7 @@ sign.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from functools import cached_property
 from itertools import pairwise
@@ -285,7 +285,7 @@ class FirstOrder:
     def __init__(
         self,
         name: str,
-        drives: Thing | tuple[Thing, ...] | list[Thing],
+        drives: Thing | Sequence[Thing],
         time_constant_s: float,
         *,
         limits: tuple[float, float] | None = None,
@@ -625,6 +625,18 @@ class Foil:
     (`"first"`: the end at `eta` 0; `"last"`: the end at `eta` 1) to the `Foil` or the `Strut`
     that the end stands on, for example `ends_on={"last": front_foil}`. The mesh finds the place
     on the other part (`hydrosandbox.mesh.junctions`). An empty mapping is None.
+
+    One declaration makes a junction (ruling T22): when the place of a declared end is an end of
+    the other part (an L junction, or two foils whose ends meet), that end of the other part is
+    joined too, with no second declaration and no warning. A declaration from both sides is a
+    loop: Python cannot make it (a part must exist before another part can hold it), and a
+    document with it is refused.
+
+    The craft checks only that each declared part is one of its parts. The geometry is checked
+    when the lattices are made (`hs.mesh`, `hs.mesh_unchecked`, and `hs.describe` with a
+    solve), not when the part or the craft is made: a declared end
+    that is farther than 0.05 x its end chord from the other part is refused there, and so is a
+    break of the shape that the short end rule of the lattice leaves out.
     """
 
     name: str
@@ -664,6 +676,10 @@ class Strut:
     Coordinates: body axes at zero joint angles; `on` moves the part (module docstring).
     `ends_on` declares the junctions of the strut, as for a `Foil`: for example
     `ends_on={"last": front_foil}` for a strut whose last section stands on the front foil.
+    One declaration makes a junction: when the place is an end of the other part (an L
+    junction), that end is joined too, with no second declaration and no warning (ruling T22;
+    `Foil`). The geometry of a declaration is checked when the mesh is made, not when the strut
+    or the craft is made (`Foil`).
     """
 
     name: str

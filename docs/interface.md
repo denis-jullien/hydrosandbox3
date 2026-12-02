@@ -68,7 +68,7 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class Element(name: str, eta_from: float, eta_to: float)`
-- `class FirstOrder(name: str, drives: Thing | tuple[Thing, ...] | list[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, declared_at: str | None = None)`
+- `class FirstOrder(name: str, drives: Thing | Sequence[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, declared_at: str | None = None)`
   - `property unit: str`
   - `property command: Control`
 - `class Flap(name: str, hinge_x_over_c: float, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, eta: tuple[float, float] = (0.0, 1.0), declared_at: str | None = None)`
