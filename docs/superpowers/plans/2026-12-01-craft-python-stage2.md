@@ -44,7 +44,7 @@ Where the design is silent or the code makes its words impossible in this stage:
 - **T6. The clip is as today:** the command is clipped (to the limit of the actuator when it has one, else to the travel), then the lag acts. With a command inside the travel the state stays inside the travel. No clip of the state. A thing with no actuator takes the clipped command at once.
 - **T7. Limits in degrees or in radians:** `limits_deg` or `limits_rad`, one of the two. Radians inside. Degrees become radians with the expression that `vessels/minipoc/define.py` uses today. So no limit of a typed craft moves by a bit.
 - **T8. `hs.Body(mass_kg, cg_m, gyradius_m=None, inertia_cg_kgm2=None)`**, one of the two last; the diagonal from radii is `mass_kg * r * r`, in this order.
-- **T9. Orders.** The commands: the actuators in the order of their list, then each thing with no actuator in the order of a walk of the parts. The frames: the order of a walk of the parts, a parent before its child. The typed crafts give their actuators in the old order of their servos and shafts.
+- **T9. Orders (amended in Task 5).** The commands: the actuators in the order of their list, then each thing with no actuator in the order of a walk of the parts. The frames have ONE order: for each command in order, the chain of each joint that it drives, root first, each frame one time; then each frame that is left (a mount with no joint below it) in the order of a walk of the parts. This gives the order of the joint signals of today on each typed craft (the frozen keys `layout/joint_signals`). The typed crafts give their actuators in the old order of their servos and shafts.
 - **T10. `axes` of `hs.Craft` has a default: body axes.** `hs.Craft(name, parts, *, body, axes=hs.Axes.BODY, actuators=())`. Cost if wrong: one keyword more in each craft.
 - **T11. `dt_s`, the reference speed and the speed range are in the mesh id and in the flow id:** the mesh gates and the engine both read them.
 - **T12. The views of a wrench (about the centre of gravity, in the axes of the file) are on the results of a case, not on the captive record.**
@@ -53,6 +53,8 @@ Where the design is silent or the code makes its words impossible in this stage:
 - **T15. A typed shape refuses two stations with one `eta`** (ruling S11 of stage 1 becomes a refusal).
 - **T16. The name `hs.Joint` goes to the new joint.** The record of the frame tree of today is renamed and is not exported.
 - **T17. The whole-craft id stays (design 6.6) and is the id of the saved project.**
+- **T18 (Task 4).** `hs.Craft` refuses a part named `body`: the body has that fixed name in documents and errors.
+- **T19 (Task 5). A validation wing with no flap has no command.** `validation/wings.py` gave each wing a servo `flap`, also with no flap, because the old `Vessel` asked for a servo. No command exists without a thing that it moves. So for the baseline crafts `rectangular` and `elliptic` 40 keys each go: the command order, the limits and the time constant of that servo, and the 36 `captive/moved` keys (each equal to its `captive/plain` twin: the angle never reached the lattice). The tool gets a mode `--remove CRAFT PREFIX... --ruling TEXT` that deletes keys of one craft, changes no value, checks each other key, and writes the craft, the prefixes, the count and the text to `tests/baseline/rulings.md`. Cost if wrong: 80 keys with no physics are gone.
 
 ## The names (binding; each task builds its part)
 
