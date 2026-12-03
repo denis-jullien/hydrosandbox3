@@ -216,10 +216,11 @@ _CRAFT_OF: weakref.WeakKeyDictionary[hs.Mesh, Craft] = weakref.WeakKeyDictionary
 records the shape id of its craft and not the id of the whole craft, which `mesh_ids` gives."""
 
 
-def mesh(craft: Craft, solve: Plan, report: hs.ImportReport | None) -> hs.Mesh:
+def mesh(craft: Craft, solve: Plan, report: hs.ImportReport | None,
+         store: hs.store.Store | None = None) -> hs.Mesh:
     """The mesh of `craft` with no gate check (`hs.mesh_unchecked`): some crafts of the tests
-    fail a gate."""
-    made = hs.mesh_unchecked(craft, solve, import_report=report)
+    fail a gate. `store`: the store of the kept results of a solid part (`crafts.store`)."""
+    made = hs.mesh_unchecked(craft, solve, import_report=report, store=store)
     _CRAFT_OF[made] = craft
     return made
 

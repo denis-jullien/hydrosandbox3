@@ -21,13 +21,15 @@ from hydrosandbox.definition.typed_shape import TypedShape, typed_shape
 from hydrosandbox.errors import HsError, InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.gates import _SAME_DIRECTION
 from hydrosandbox.mesh.loft import _STRAIGHT
-from tests.baseline.crafts import CAD_CRAFTS, crafts
+from tests.baseline.crafts import CAD_CRAFTS, FILE_CRAFTS, crafts
 from tests.baseline.record import FRAME_ARRAYS
 
 SAVED = ("saved_minipoc", "saved_kitefoil", *CAD_CRAFTS)
 """Slow to load; `defined_minipoc` covers the MiniPOC. A craft of `CAD_CRAFTS` opens a STEP file
 (about 70 s): its test in `tests/baseline` has the mark `cad_slow`."""
-NAMES = [name for name in crafts() if name not in SAVED]
+NAMES = [name for name in crafts() if name not in SAVED and name not in FILE_CRAFTS]
+"""The typed crafts of the baseline: the crafts of the craft files (`FILE_CRAFTS`) are not
+typed."""
 
 X = np.linspace(0, 1, 9)
 """The `x` of the recorder of Task 1 (`shape_arrays`); its `eta` is made in each test."""

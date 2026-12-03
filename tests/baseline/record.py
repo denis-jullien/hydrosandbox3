@@ -5,8 +5,10 @@ simulator keys and the update tool: stage 2, Task 1).
 `crafts()` give, by a key such as `mesh/lattice/front_foil/nodes`:
 
 - `shape/<part>/...`: the span measure and the station rule of each lifting part
-  (`shape_arrays`, through the `Shape` interface; `frames/...` for a typed shape only), and
-  `shape/<part>/hard_points` with the junction stations of the parts;
+  (`shape_arrays`, through the `Shape` interface of the shape that the mesh read,
+  `Mesh.shape_of`: the shape of a typed or a spline part, the blend of a solid part;
+  `frames/...` for a typed shape only), and `shape/<part>/hard_points` with the junction
+  stations of the parts;
 - `bends/<part>`: for a part with 3 own stations or more (`Shape.stations`; for a typed part, 3
   sections or more), `loft` with the two ends only: "refused" with the `eta` of each missing
   bent station, or "not refused";
@@ -121,6 +123,7 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import LiftingPart
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.sim.trim import ROW_ORDER
@@ -142,6 +145,7 @@ from tests.baseline.crafts import (
     WARP_VISCOUS,
     crafts,
     import_report,
+    store,
     tables,
     with_actuator_limits,
 )
@@ -185,13 +189,17 @@ FLIGHT = (hs.flight.surge, hs.flight.sway, hs.flight.heave, hs.flight.roll_rate,
 VELOCITIES = FLIGHT[:6]
 
 
-def shape_arrays(part: LiftingPart) -> dict[str, Value]:
+def shape_arrays(part: LiftingPart, shape: Shape | None = None) -> dict[str, Value]:
     """The span measure and the station rule of `part`, by a key below `shape/<part>/`. This is
     the one block of the recorder that asks the shape of the part. It reads the calls of the
-    `Shape` interface (`part.shape`); only for a typed shape (`TypedShape`) it also reads the
+    `Shape` interface: of `shape`, the shape that the mesh read (`Mesh.shape_of(part)`), else of
+    `part.shape`. A typed and a spline shape are the shape of the part (`Shape.sampled` gives them
+    back); a solid shape is the blend of its chosen cuts (stage 3, Task 9: the exact solid shape
+    cuts at each asked place, and a place within micrometres of the seam of the kitefoil
+    stabiliser is not an airfoil). Only for a typed shape (`TypedShape`) it also reads the
     frames, which no other kind has (`shape/<part>/frames/...`). The keys keep the names of the
     functions of stage 0."""
-    shape = part.shape
+    shape = part.shape if shape is None else shape
     stations = shape.stations
     found: dict[str, Value] = {
         "station_eta": stations,
@@ -445,15 +453,15 @@ def arrays(name: str) -> dict[str, Value]:
     (module docstring)."""
     craft, plan = crafts()[name]()
     found: dict[str, Value] = {}
+    report = import_report(name, craft)
+    made = adapter.mesh(craft, plan, report, store(name))
     hard = adapter.hard_points_of(craft)
     for part in adapter.lifting_parts(craft):
-        for key, value in shape_arrays(part).items():
+        for key, value in shape_arrays(part, made.shape_of(part)).items():
             _walk(found, f"shape/{part.name}/{key}", value)
         found[f"shape/{part.name}/hard_points"] = hard[part.name]
         _bends(found, part)
         _walk(found, f"loft_default/{part.name}", loft(part))
-    report = import_report(name, craft)
-    made = adapter.mesh(craft, plan, report)
     for key, value in adapter.mesh_ids(made).items():
         found[f"ids/{key}"] = value
     for key, value in adapter.plan_items(made):
@@ -612,7 +620,7 @@ def warp_arrays(name: str) -> dict[str, Value]:
     `crafts.WARP_LINEAR` `sim/warp/jacobian/...` and `sim/warp/linear/...`, and for a craft of
     `crafts.WARP_MARCHES` `sim/warp/advance/...` (after the linear model)."""
     craft, plan = crafts()[name]()
-    made = adapter.mesh(craft, plan, import_report(name, craft))
+    made = adapter.mesh(craft, plan, import_report(name, craft), store(name))
     sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(plan)), adapter.WARP)
     names = adapter.neutral_names(craft)
     found: dict[str, Value] = {}
@@ -656,7 +664,7 @@ def viscous_arrays(name: str) -> dict[str, Value]:
     """The keys of `VISCOUS_PREFIXES` of the craft `name` of `crafts.VISCOUS_TRIMS`, on the
     reference engine: `sim/viscous/trim/...` and `sim/viscous/advance/...` (`_viscous_flight`)."""
     craft, plan = crafts()[name]()
-    made = adapter.mesh(craft, plan, import_report(name, craft))
+    made = adapter.mesh(craft, plan, import_report(name, craft), store(name))
     found: dict[str, Value] = {}
     _viscous_flight(found, "sim/viscous", name, craft, made, VISCOUS_TRIMS[name], adapter.ENGINE)
     return found
@@ -704,7 +712,7 @@ def flight_arrays(name: str) -> dict[str, Value]:
     on the reference engine."""
     case = TRIMS[name]
     craft, plan = crafts()[name]()
-    made = adapter.mesh(craft, plan, import_report(name, craft))
+    made = adapter.mesh(craft, plan, import_report(name, craft), store(name))
     sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(plan)))
     names = adapter.neutral_names(craft)
     found: dict[str, Value] = {}

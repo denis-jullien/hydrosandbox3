@@ -23,6 +23,11 @@ This module reaches the plan and the saved project through `adapter`.
 cuts each part through the CAD binding (about 70 s). Its test has the mark `cad_slow`
 (`CAD_CRAFTS`), so the default tier does not run it.
 
+`file_minipoc` and `file_kitefoil` are the craft files of `vessels/` (`hs.load`; stage 3, Task 9),
+with the solve of the file and no drag tables (ruling X25). `file_kitefoil` cuts the solids of
+its STEP file (about 100 s for its keys): it is in `CAD_CRAFTS`, and its mesh gets a store in a
+new temporary folder (`store`).
+
 This module calls no function of the station rule (`hydrosandbox.definition.typed_shape`;
 `mesh/stations.py` before stage 1) and no span function of `mesh/solve.py`: the craft
 `hard_part` is made from coordinates.
@@ -34,6 +39,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import math
+import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import NamedTuple
@@ -41,6 +47,8 @@ from typing import NamedTuple
 import numpy as np
 
 import hydrosandbox as hs
+from hydrosandbox.cad import solid_file
+from hydrosandbox.store import Store
 from hydrosandbox.validation.wings import elliptic, rectangular
 from tests.baseline import adapter
 from tests.baseline.adapter import TrimCase
@@ -56,8 +64,12 @@ TEST_TABLES = ROOT / "tests" / "data" / "tables"
 
 type Made = adapter.Made
 
-CAD_CRAFTS = ("defined_kitefoil",)
+CAD_CRAFTS = ("defined_kitefoil", "file_kitefoil")
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
+
+FILE_CRAFTS = ("file_minipoc", "file_kitefoil")
+"""The crafts of the craft files of `vessels/` (`hs.load`; stage 3, Task 9): their parts are not
+typed (a `.foil` file, a STEP file)."""
 
 
 def _rule_solve(craft: adapter.Craft) -> adapter.Plan:
@@ -127,6 +139,46 @@ def _kitefoil_project() -> hs.Project:
 
 def defined_kitefoil() -> Made:
     return adapter.project_craft(_kitefoil_project())
+
+
+def _loaded(path: str) -> Made:
+    """The craft of the craft file `path` (from the root of the repository) and its solve with no
+    drag tables (ruling X25 of the stage 3 plan: the kept tables need the `tables` environment,
+    which the default tests do not have)."""
+    loaded = hs.load(ROOT / path)
+    if loaded.solve is None:
+        raise ValueError(f"crafts: the craft file {path} has no solve")
+    return loaded.craft, loaded.solve.with_(tables=None)
+
+
+def file_minipoc() -> Made:
+    """The MiniPOC craft file `vessels/minipoc/minipoc.py` (its parts from two `.foil` files)."""
+    return _loaded("vessels/minipoc/minipoc.py")
+
+
+def file_kitefoil() -> Made:
+    """The kitefoil craft file `vessels/kitefoil/kitefoil.py` (its lifting parts cut from the
+    solids of its STEP file; a first build is about 75 s). The memory of the kept cuts of the
+    process is emptied first: a cut near the seam of the stabiliser can depend on the cuts made
+    before it in one session (`hydrosandbox.cad.solid_file`, rule K0), so each record starts
+    from an empty memory and an empty store (`store`)."""
+    solid_file.forget()
+    return _loaded("vessels/kitefoil/kitefoil.py")
+
+
+_STORES: dict[str, tempfile.TemporaryDirectory[str]] = {}
+"""The temporary folder of the store of each craft of `CAD_CRAFTS` in this process."""
+
+
+def store(name: str) -> Store | None:
+    """The store of the kept results of the craft `name` that the mesh of the recorder gets: for
+    `file_kitefoil` a store in a new temporary folder (one in a process; removed at the end of
+    the process), so that no key depends on cuts kept by an earlier run; else None."""
+    if name != "file_kitefoil":
+        return None
+    if name not in _STORES:
+        _STORES[name] = tempfile.TemporaryDirectory(prefix="hs_baseline_store_")
+    return Store(_STORES[name].name)
 
 
 def rectangular_wing() -> Made:
@@ -233,6 +285,8 @@ def crafts() -> dict[str, Callable[[], Made]]:
         "saved_kitefoil": saved_kitefoil,
         "defined_minipoc": defined_minipoc,
         "defined_kitefoil": defined_kitefoil,
+        "file_minipoc": file_minipoc,
+        "file_kitefoil": file_kitefoil,
         "rectangular": rectangular_wing,
         "elliptic": elliptic_wing,
         "hard_part": hard_part,
@@ -318,6 +372,7 @@ WARP_TRIMS: dict[str, TrimCase] = {
     "saved_minipoc": MINIPOC_TRIM,
     "user_boat": TRIMS["user_boat"],
     "saved_kitefoil": TrimCase(4.0, {}, {}),
+    "file_minipoc": MINIPOC_TRIM,
 }
 """The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): `MINIPOC_TRIM`
 for `saved_minipoc`, the problems of `TRIMS` for the reference boat and the user boat, with no
@@ -377,8 +432,11 @@ MOVED: dict[str, dict[str, float]] = {
                       "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
     "defined_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
                         "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
+    "file_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
+                     "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
     "saved_kitefoil": {"elevator": 0.1},
     "defined_kitefoil": {"elevator": 0.1},
+    "file_kitefoil": {"elevator": 0.1},
     "tilted_propeller": {"tilt": 0.3},
 }
 """For each craft with a joint or a flap, a non-zero angle (rad) of each
