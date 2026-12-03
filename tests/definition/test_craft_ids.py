@@ -7,10 +7,10 @@ field of a craft document is in no layer.
 
 import fnmatch
 import pickle
-from pathlib import Path
 from typing import Any
 
 import pytest
+from built_crafts import typed_kitefoil, typed_minipoc
 from helpers import BODY_PART, user_boat
 
 import hydrosandbox as hs
@@ -23,7 +23,6 @@ from hydrosandbox.project.document import (
     to_document,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
 AF = hs.Airfoil.naca4("0012")
 FULL_TAU_S = 0.05
 
@@ -331,7 +330,7 @@ def _expected_layers(key, record):
 
 @pytest.mark.parametrize("make", [
     hs.reference_boat,
-    lambda: hs.Project.load(ROOT / "vessels" / "minipoc" / "project").craft,
+    lambda: typed_minipoc()[0],
     user_boat,
     full,
 ], ids=["reference_boat", "minipoc", "user_boat", "full"])
@@ -373,8 +372,8 @@ def test_each_field_of_a_craft_document_is_in_its_layers(make):
 
 @pytest.mark.parametrize("make", [
     hs.reference_boat,
-    lambda: hs.Project.load(ROOT / "vessels" / "minipoc" / "project").craft,
-    lambda: hs.Project.load(ROOT / "vessels" / "kitefoil" / "project").craft,
+    lambda: typed_minipoc()[0],
+    lambda: typed_kitefoil()[0],
     full,
 ], ids=["reference_boat", "minipoc", "kitefoil", "full"])
 def test_the_shape_id_of_a_part_is_its_entry_in_the_shape_layer_of_the_craft(make):

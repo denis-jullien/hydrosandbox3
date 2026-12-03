@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 import numpy as np
 import pytest
+from built_crafts import typed_project, typed_tables
 from sim.test_trim_force_x import (
     ANGLE_BAND_DEG,
     FREE,
@@ -28,8 +29,6 @@ import hydrosandbox as hs
 from hydrosandbox.solver.drag_tables import read_strip_drag, strip_tables
 from hydrosandbox.solver.layout import layout
 from scripts import validate_stage2a as script
-from vessels.kitefoil.define import tables as kitefoil_tables
-from vessels.minipoc.define import tables as minipoc_tables
 
 # martinezbarbera2025 Tables B1 to B3 at h_c = 9.5 (corpus lines 528 to 604): alpha (deg),
 # U (m/s), N, C_l, U(C_l), C_d, U(C_d).
@@ -90,10 +89,10 @@ def _boat_identities(transition: Literal["tripped", "free"] | None) -> dict[str,
 
 
 def _minipoc_identities(transition: Literal["tripped", "free"] | None) -> dict[str, str]:
-    project = hs.Project.load(script.ROOT / "vessels" / "minipoc" / "project")
+    project = typed_project("minipoc")
     solve = project.solve
     if transition is not None:
-        solve = dataclasses.replace(solve, tables=minipoc_tables(), transition=transition)
+        solve = dataclasses.replace(solve, tables=typed_tables("minipoc"), transition=transition)
     return _ids(project.craft, solve)
 
 
@@ -149,13 +148,13 @@ def test_the_kitefoil_record_is_finite_and_has_the_two_settings():
     item = _record("kitefoil_drag")
     tank = json.loads(script.MARTINEZ_FILE.read_text())
     water = tank["water"]
-    project = hs.Project.load(script.ROOT / "vessels" / "kitefoil" / "project")
+    project = typed_project("kitefoil")
     assert set(item) == set(script.TRANSITIONS)
     for transition in script.TRANSITIONS:
         setting = item[transition]
         solve = dataclasses.replace(
             project.solve, density_kgm3=water["density_kgm3"], free_wake_m=None,
-            tables=kitefoil_tables(), transition=transition,
+            tables=typed_tables("kitefoil"), transition=transition,
             viscosity_m2s=water["viscosity_m2s"], engine="reference")
         assert setting["vessel"] == project.craft.id
         assert setting["made_by_solve"] == {"flow": solve.flow_id, "viscous": solve.viscous_id}
@@ -224,12 +223,12 @@ def _craft() -> dict[str, tuple[Any, hs.Mesh, Callable[[Any], hs.Solve]]]:
     plan = boat_solve()
     out: dict[str, tuple[Any, hs.Mesh, Callable[[Any], hs.Solve]]] = {
         "boat": (vessel, hs.mesh(vessel, plan), boat_solve)}
-    for name, tables in (("minipoc", minipoc_tables), ("kitefoil", kitefoil_tables)):
-        project = hs.Project.load(script.ROOT / "vessels" / name / "project")
+    for name in ("minipoc", "kitefoil"):
+        project = typed_project(name)
         mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
         out[name] = (project.craft, mesh,
-                     lambda t, tables=tables, solve=project.solve: dataclasses.replace(
-                         solve, tables=tables(), transition=t))
+                     lambda t, name=name, solve=project.solve: dataclasses.replace(
+                         solve, tables=typed_tables(name), transition=t))
     return out
 
 

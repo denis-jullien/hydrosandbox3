@@ -8,13 +8,13 @@ from typing import Any, Literal
 
 import numpy as np
 import pytest
+from built_crafts import typed_project, typed_tables
 
 import hydrosandbox as hs
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.validity import DragCheck, DragEvent
 from hydrosandbox.solver.drag_tables import StripDrag, read_strip_drag, strip_tables
 from hydrosandbox.solver.layout import layout
-from vessels.minipoc.define import tables as minipoc_tables
 
 ROOT = Path(__file__).parents[2]
 TABLES = ROOT / "tests" / "data" / "tables"
@@ -125,13 +125,12 @@ FORMULA_PIN = 0.001
 
 
 def _saved_craft(name: str):
-    """The vessel, the layout and the solve of a saved craft (`minipoc`, `kitefoil`) with its
-    tables in the tripped setting, and the reference speed of the solve."""
-    from vessels.kitefoil.define import tables as kitefoil_tables
-
-    project = hs.Project.load(ROOT / "vessels" / name / "project")
+    """The vessel, the layout and the solve of a frozen typed craft (`minipoc`, `kitefoil`;
+    `built_crafts.typed_project`) with its tables in the tripped setting, and the reference
+    speed of the solve."""
+    project = typed_project(name)
     mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
-    tables = minipoc_tables() if name == "minipoc" else kitefoil_tables()
+    tables = typed_tables(name)
     return (project.craft, layout(project.craft, mesh),
             dataclasses.replace(project.solve, tables=tables), project.solve.reference_speed_ms)
 
@@ -255,10 +254,10 @@ def test_the_short_test_of_the_drag_check_gives_the_same_events():
 
 @pytest.fixture(scope="module")
 def minipoc():
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    project = typed_project("minipoc")
     vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
-    config = dataclasses.replace(project.solve, tables=minipoc_tables(), engine="reference")
+    config = dataclasses.replace(project.solve, tables=typed_tables("minipoc"), engine="reference")
     return vessel, hs.build(vessel, mesh, config)
 
 
@@ -319,7 +318,7 @@ def test_loads_of_a_propeller_is_refused(minipoc):
 
 
 def test_a_pod_with_no_viscous_record_has_zeros():
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    project = typed_project("minipoc")
     vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))

@@ -2,7 +2,8 @@
 by hand on 2026-11-28 (each built part of the MiniPOC against its own shells of the STEP file,
 with libigl, from the vertices of the lofts: 95 % of the vertices within 0.12 mm for the
 elevators, 0.31 mm for the rudders, 0.49 and 1.03 mm for the two front struts, 2.63 mm for the
-front foil), made again by `hs.reference.distances` on the saved MiniPOC project.
+front foil), made again by `hs.reference.distances` on the frozen typed MiniPOC
+(`built_crafts.typed_minipoc`).
 
 The hand measure used a deflection of 1.0 mm and 0.1 rad for the triangles of the STEP file; the
 reader's default is 1.0245 mm, so the values can move by some hundredths of a millimetre. The
@@ -19,7 +20,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from built_crafts import saved_minipoc
+from built_crafts import typed_minipoc
 from minipoc_reference import hull, lifting_surfaces
 
 import hydrosandbox as hs
@@ -29,7 +30,7 @@ MM = 1e-3
 
 @pytest.fixture(scope="module")
 def summaries() -> dict[str, Any]:
-    vessel, plan = saved_minipoc()
+    vessel, plan = typed_minipoc()
     made = hs.mesh(vessel, plan)
     found = hs.reference.distances([lifting_surfaces()], made, tolerance_m=1.0 * MM)
     for name, (d, _) in found.items():  # match names the groups of each part: no cap

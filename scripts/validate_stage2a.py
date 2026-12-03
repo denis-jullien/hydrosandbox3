@@ -1090,14 +1090,15 @@ def _flap_start(
 def _craft_case(
     name: str, speed_ms: float, factor: int = 1, wake_core: float = WAKE_CORE
 ) -> tuple[hs.Project, hs.Simulator, dict[Any, float], hs.Result, hs.Mesh]:
-    """Items 6 and 11: the saved craft `vessels/<name>/project` with the strips of each lifting
-    part `factor` times finer (`max_ring_aspect` divided and `least_strips` multiplied by
-    `factor`), captive at `speed_ms` with heave for an incidence of 2 degrees (density 1025, the
-    default of `hs.Solve`; `wake_core` and `free_wake_m=FREE_WAKE_M`): the
+    """Items 6 and 11: the frozen typed craft `tests/data/crafts/<name>_typed` (the copy of
+    `vessels/<name>/project` at commit 8f7404a; `built_crafts.typed_project`) with the strips
+    of each lifting part `factor` times finer (`max_ring_aspect` divided and `least_strips`
+    multiplied by `factor`), captive at `speed_ms` with heave for an incidence of 2 degrees
+    (density 1025, the default of `hs.Solve`; `wake_core` and `free_wake_m=FREE_WAKE_M`): the
     project, the simulator, the motion, the captive result and the mesh. The mesh of the saved
     solve (`factor` 1) is `hs.mesh` with the import report (the gates must pass); a finer mesh is
     `hs.mesh_unchecked` (its gate report has the failed gates)."""
-    project = hs.Project.load(ROOT / "vessels" / name / "project")
+    project = _test_module("built_crafts").typed_project(name)
     solve = project.solve
     for part in project.craft.lifting_parts():
         old = solve.part(project.craft, part.name)
@@ -1650,7 +1651,7 @@ def _engine_craft(name: str) -> tuple[hs.Craft, hs.Mesh]:
                         speed_range_ms=BOAT_SPEED_RANGE_MS)
         return craft, hs.mesh(craft, solve)
     if name == "minipoc":
-        project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+        project = _test_module("built_crafts").typed_project("minipoc")
         return project.craft, hs.mesh(project.craft, project.solve,
                                        import_report=project.import_report)
     foil_strips, strut_strips, chordwise = ENGINE_TEE_MESH
@@ -2134,7 +2135,7 @@ def _free_sim(name: str, strips: int, free_wake_m: float | None) -> tuple[hs.Sim
     if name == "boat":
         craft, mesh = _validation("free_wake_craft").boat(strips=strips)
     elif name == "kitefoil":
-        project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
+        project = _test_module("built_crafts").typed_project("kitefoil")
         craft, mesh = project.craft, hs.mesh(project.craft, project.solve,
                                                import_report=project.import_report)
     else:
@@ -2307,8 +2308,8 @@ def free_wake_item(jobs: dict[str, Any]) -> dict[str, Any]:
 
 
 def _test_module(name: str) -> Any:
-    """Items 17 to 19: the module `name` of `tests/` (`trim_craft`), or of the repository
-    (`vessels.kitefoil.define`): the root and `tests/` go on the path, as in pytest."""
+    """Items 6, 11, 14 to 19: the module `name` of `tests/` (`trim_craft`, `built_crafts`), or of
+    the repository: the root and `tests/` go on the path, as in pytest."""
     import importlib
 
     for folder in (str(ROOT), str(ROOT / "tests")):
@@ -2593,9 +2594,10 @@ def kitefoil_drag(transition: Literal["tripped", "free"]) -> dict[str, Any]:
     `OCANA_FILE` (the mast cut at the span of the RANS mast)."""
     tank, rans = json.loads(MARTINEZ_FILE.read_text()), json.loads(OCANA_FILE.read_text())
     water = tank["water"]
-    project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
+    typed = _test_module("built_crafts")
+    project = typed.typed_project("kitefoil")
     craft, solve = project.craft, project.solve
-    tables = _test_module("vessels.kitefoil.define").tables()
+    tables = typed.typed_tables("kitefoil")
     viscous = solve.with_(
         density_kgm3=water["density_kgm3"], free_wake_m=FREE_WAKE_M, tables=tables,
         transition=transition, viscosity_m2s=water["viscosity_m2s"], engine="reference")
@@ -3124,7 +3126,8 @@ def _craft_section(record: dict[str, Any]) -> list[str]:
     lines = [
         "## 6. The saved craft",
         "",
-        ("`hs.Project.load(\"vessels/<craft>/project\")`, `hs.mesh` with its import report, "
+        ("The frozen typed craft `tests/data/crafts/<craft>_typed` (`built_crafts.typed_project`), "
+         "`hs.mesh` with its import report, "
         "`hs.Solve`, captive with surge `U cos(2 deg)` and heave "
         "`U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body "
         "origin). The step time is the mean wall time of one reference step in a 40-step "
@@ -5164,9 +5167,10 @@ def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
          "`tests/validation/data/martinezbarbera2025_deep.json` and "
          "`tests/validation/data/ocanablanco2017_drag.json` with their source lines."),
         "",
-        ("Our model. The saved kitefoil (`vessels/kitefoil/project`), captive on the reference "
-         "engine (`free_wake_m=None`), the elevator at 0, its tables (`vessels/kitefoil/project/"
-         "tables`, made up to 10 m/s), in the water of the tank file: density "
+        ("Our model. The frozen typed kitefoil (`tests/data/crafts/kitefoil_typed`), captive on "
+         "the reference engine (`free_wake_m=None`), the elevator at 0, its tables "
+         "(`tests/data/crafts/kitefoil_typed/tables`, made up to 10 m/s), in the water of the "
+         "tank file: density "
          f"{water['density_kgm3']:g} kg/m^3 and viscosity {water['viscosity_m2s']:g} m^2/s "
          "(fresh water at 20 deg C, `ittc2024`; the paper states neither, see the file). The "
          "incidence is the angle between the body x axis and the flow (surge `U cos(alpha)`, "

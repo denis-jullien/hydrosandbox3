@@ -3,8 +3,8 @@
 2026-11-24-stage2b-warp-engine).
 
 `craft(name)` gives `(craft, mesh, layout, settings)` for each name of `CRAFT`: the reference
-boat with the default solve, the saved MiniPOC, and the five T shapes of the proof probe of
-design 19.25 at 32/16 strips x 4 chordwise rings.
+boat with the default solve, the frozen typed MiniPOC (`built_crafts.typed_project`), and the
+five T shapes of the proof probe of design 19.25 at 32/16 strips x 4 chordwise rings.
 
 `reference_states(name)` marches the fp64 reference to two states and gives, for each, every
 intermediate array of the step that follows (`StepArrays`). Each array comes from the reference
@@ -25,10 +25,10 @@ import dataclasses
 import functools
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 import numpy as np
+from built_crafts import typed_project
 from helpers import tee
 from numpy.typing import NDArray
 from oracle import stored
@@ -91,7 +91,6 @@ from hydrosandbox.solver.reference.step import (
 )
 from hydrosandbox.solver.reference.wake import StepWake
 
-ROOT = Path(__file__).resolve().parents[3]
 """The root of the repository (this file is `tests/solver/device/cases.py`)."""
 
 CRAFT = ("boat", "minipoc", "t_equal", "t_ahead_flat", "t_ahead_4412", "t_behind_flat",
@@ -124,7 +123,7 @@ STOP_STEPS = 3
 @functools.cache
 def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
     """`(craft, mesh, layout, settings)` of the craft `name` (one of `CRAFT`, or `"kitefoil"`:
-    the saved kitefoil, for the free-wake run of `runs.RUNS` only). The settings:
+    the frozen typed kitefoil, for the free-wake run of `runs.RUNS` only). The settings:
     `dt_s` of the solve, `te_fraction` 0.2, the default wake length of the simulator, the
     density of sea water, `wake_core` 1."""
     if name == "boat":
@@ -132,7 +131,7 @@ def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
         solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
         mesh = hs.mesh(made, solve)
     elif name in ("minipoc", "kitefoil"):
-        project = hs.Project.load(ROOT / "vessels" / name / "project")
+        project = typed_project(name)
         made = project.craft
         mesh = hs.mesh(made, project.solve, import_report=project.import_report)
     elif name in TEE_SHAPES:

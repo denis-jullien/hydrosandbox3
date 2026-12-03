@@ -2,17 +2,15 @@
 import copy
 import json
 import pickle
-from pathlib import Path
 
 import numpy as np
 import pytest
+from built_crafts import typed_folder
 from helpers import BODY_PART, FLAP, SEC, flap, small
 
 import hydrosandbox as hs
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Frame
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_craft_lists_its_handles_and_resolves_text():
@@ -197,8 +195,8 @@ def test_a_body_from_radii_is_the_inertia_mass_r_r_bit_for_bit():
     assert body == hs.Body(mass, (0.0, 0.0, 0.0), inertia_cg_kgm2=expected)
     assert hs.identity(hs.to_document(body)) == hs.identity(hs.to_document(
         hs.Body(mass, (0.0, 0.0, 0.0), inertia_cg_kgm2=expected)))
-    # The saved MiniPOC holds these numbers: its body did not move by a bit.
-    saved = json.loads((ROOT / "vessels" / "minipoc" / "project" / "craft.json").read_text())
+    # The frozen typed MiniPOC holds these numbers: its body did not move by a bit.
+    saved = json.loads((typed_folder("minipoc") / "craft.json").read_text())
     assert saved["body"]["inertia_cg_kgm2"] == [list(row) for row in expected]
     assert saved["body"]["mass_kg"] == mass
 

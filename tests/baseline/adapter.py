@@ -69,6 +69,7 @@ from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.simulator import CaptiveSolve, captive_solve, largest_span_m
 from hydrosandbox.solver.drag_tables import StripTables, strip_tables
 from hydrosandbox.solver.layout import Layout, layout
+from tests.built_crafts import typed_project, typed_tables
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -155,24 +156,27 @@ def viscous(tables: Tables) -> hs.Solve:
 
 @functools.cache
 def saved_project(folder: str) -> hs.Project:
-    """The saved project `vessels/<folder>/project`, loaded one time in a process."""
-    return hs.Project.load(ROOT / "vessels" / folder / "project")
+    """The frozen typed project `folder` (`"minipoc"` or `"kitefoil"`: the copy of
+    `vessels/<folder>/project` at commit 8f7404a in `tests/data/crafts/<folder>_typed`, ruling
+    W1 of stage 3; `built_crafts.typed_project`), loaded one time in a process. The crafts keep
+    the names `saved_minipoc` and `saved_kitefoil`."""
+    return typed_project(folder)
 
 
 def saved_craft(folder: str) -> Made:
-    """The craft and the solve of the saved project `vessels/<folder>/project`."""
+    """The craft and the solve of the frozen typed project `folder`."""
     project = saved_project(folder)
     return project.craft, project.solve
 
 
 def saved_report(folder: str) -> hs.ImportReport | None:
-    """The import report of the saved project `vessels/<folder>/project`."""
+    """The import report of the frozen typed project `folder`."""
     return saved_project(folder).import_report
 
 
 def saved_tables(folder: str) -> Tables:
-    """The section tables of the saved project `vessels/<folder>/project`."""
-    return hs.read_section_tables(ROOT / "vessels" / folder / "project" / "tables")
+    """The section tables of the frozen typed project `folder`."""
+    return typed_tables(folder)
 
 
 def project_craft(project: hs.Project) -> Made:

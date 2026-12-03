@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 import pytest
-from built_crafts import saved_minipoc, twin_elevators, two_masses
+from built_crafts import twin_elevators, two_masses, typed_minipoc
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
@@ -337,7 +337,7 @@ def test_mass_totals_of_a_craft_with_no_point_mass_is_the_body(reference):
 
 
 def test_a_propeller_of_the_scene_names_its_speed_signal():
-    vessel, plan = saved_minipoc()
+    vessel, plan = typed_minipoc()
     s = scene(vessel, hs.mesh_unchecked(vessel, plan))
     assert [(p.name, p.signal) for p in s.propellers] == [
         ("prop_port", "prop_port.speed"), ("prop_stbd", "prop_stbd.speed")]

@@ -7,14 +7,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from built_crafts import typed_project
 from helpers import tee
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.sim import engines, simulator
 from hydrosandbox.validation.wings import rectangular
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 @cache
@@ -683,7 +682,7 @@ def test_the_craft_have_the_rings_of_design_19_17():
     rings = {"reference": sum(lat.collocation.shape[0] * lat.collocation.shape[1]
                               for lat in mesh.lattices.values())}
     for craft in ("minipoc", "kitefoil"):
-        project = hs.Project.load(ROOT / "vessels" / craft / "project")
+        project = typed_project(craft)
         made = hs.mesh(project.craft, project.solve, import_report=project.import_report)
         rings[craft] = sum(lat.collocation.shape[0] * lat.collocation.shape[1]
                            for lat in made.lattices.values())

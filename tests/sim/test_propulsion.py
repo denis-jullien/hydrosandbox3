@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from built_crafts import typed_project
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import PropellerLoad
@@ -16,7 +17,6 @@ from hydrosandbox.handles import Frame
 from hydrosandbox.project.document import from_document, identity, to_document
 from hydrosandbox.sim.propulsion import carried_notes, propeller_items, propeller_loads
 
-ROOT = Path(__file__).parents[2]
 RHO = 1025.0
 KT = (0.503559, -0.42431, 0.125257, -0.039024)
 KQ = (0.099406, -0.08904, 0.051152, -0.020949)
@@ -227,6 +227,6 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     assert notes[0] in sim.captive({hs.flight.surge: 6.0}).health
     saved = [boat, hs.reference_boat()]
     for craft in ("minipoc", "kitefoil"):
-        saved.append(hs.Project.load(ROOT / "vessels" / craft / "project").craft)
+        saved.append(typed_project(craft).craft)
     for craft in saved:
         assert carried_notes(frame_tree_of(craft), propeller_items(craft)) == ()

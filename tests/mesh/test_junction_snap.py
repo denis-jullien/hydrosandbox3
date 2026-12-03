@@ -5,10 +5,10 @@
 # width); the ring nodes of the end row go onto the other lattice; the mesh keeps a record of
 # each welded junction.
 import math
-from pathlib import Path
 
 import numpy as np
 import pytest
+from built_crafts import typed_project
 from helpers import AF, BODY_PART, lone_wing, reference, tee
 
 import hydrosandbox as hs
@@ -25,8 +25,6 @@ from hydrosandbox.mesh.junctions import (
     snap_joined_ends,
 )
 from hydrosandbox.mesh.lattice import hard_points, lattice, rings_and_collocation
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 def _on_lattice(points, other):
@@ -241,7 +239,7 @@ def test_reference_boat_records():
 
 
 def test_minipoc_front_struts_get_records():
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    project = typed_project("minipoc")
     mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
     assert mesh.report.passed
     found = {(j.part, j.end, j.other) for j in mesh.junctions}

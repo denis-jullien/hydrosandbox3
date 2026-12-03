@@ -4,7 +4,7 @@ Each test reads the written file back with `hydrosandbox.rhino.open_file`."""
 
 import numpy as np
 import pytest
-from built_crafts import saved_minipoc
+from built_crafts import typed_minipoc
 from minipoc_reference import lifting_surfaces
 
 import hydrosandbox as hs
@@ -227,7 +227,7 @@ def test_a_wrong_path_or_point_is_refused_before_a_file_is_written(boat, tmp_pat
 
 
 def test_the_propellers_of_the_minipoc(tmp_path):
-    vessel, plan = saved_minipoc()
+    vessel, plan = typed_minipoc()
     mesh = hs.mesh(vessel, plan)
     first = lifting_surfaces()
     assert (first.unit, first.axes) == ("mm", MINIPOC_CAD_MM)

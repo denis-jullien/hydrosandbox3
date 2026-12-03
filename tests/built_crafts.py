@@ -1,6 +1,14 @@
-"""Crafts built in Python for the tests: small crafts made from typed sections, and the saved
-MiniPOC project. The small crafts are not real crafts and they are not copies of a YAML craft.
-Body axes: +x forward, +y starboard, +z down.
+"""Crafts built in Python for the tests: small crafts made from typed sections, and the frozen
+typed MiniPOC and kitefoil. The small crafts are not real crafts and they are not copies of a
+YAML craft. Body axes: +x forward, +y starboard, +z down.
+
+The frozen typed crafts (ruling W1 of stage 3) are copies of `vessels/minipoc/project` and
+`vessels/kitefoil/project` at commit 8f7404a: `tests/data/crafts/minipoc_typed/` and
+`tests/data/crafts/kitefoil_typed/` (the craft, the solve, the section tables, the import report
+and, for the kitefoil, the CAD binding). A test that needs the typed MiniPOC or kitefoil for a
+number that must not move reads them through `typed_project`, `typed_tables`, `typed_minipoc`
+and `typed_kitefoil`. The folders under `vessels/` are written again from the craft files in
+stage 3; these copies do not change.
 
 The port copy of a mirrored part is the mirror image of the starboard copy in the plane y = 0
 (`hydrosandbox.definition.reflection.reflect`): each leading edge gets y -> -y and the sections
@@ -115,7 +123,38 @@ def twin_elevators() -> tuple[hs.Craft, hs.Solve]:
     return craft, _plan(craft)
 
 
-def saved_minipoc() -> tuple[hs.Craft, hs.Solve]:
-    """The saved MiniPOC project (`vessels/minipoc/project`) and its solve."""
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+TYPED = ROOT / "tests" / "data" / "crafts"
+"""The folder of the frozen typed crafts (module docstring)."""
+
+TYPED_NAMES = ("minipoc", "kitefoil")
+"""The names of the frozen typed crafts: the folder of each is `TYPED / f"{name}_typed"`."""
+
+
+def typed_folder(name: str) -> Path:
+    """The project folder of the frozen typed craft `name` (`"minipoc"` or `"kitefoil"`)."""
+    if name not in TYPED_NAMES:
+        raise KeyError(f"built_crafts: no frozen typed craft {name!r}; give one of {TYPED_NAMES}")
+    return TYPED / f"{name}_typed"
+
+
+def typed_project(name: str) -> hs.Project:
+    """The project of the frozen typed craft `name`: the craft, the solve, the import report
+    and (for the kitefoil) the CAD binding. Each call loads the files again."""
+    return hs.Project.load(typed_folder(name))
+
+
+def typed_tables(name: str) -> tuple[hs.SectionTable, ...]:
+    """The section tables of the frozen typed craft `name` (`tables/` of its folder)."""
+    return hs.read_section_tables(typed_folder(name) / "tables")
+
+
+def typed_minipoc() -> tuple[hs.Craft, hs.Solve]:
+    """The frozen typed MiniPOC and its solve."""
+    project = typed_project("minipoc")
+    return project.craft, project.solve
+
+
+def typed_kitefoil() -> tuple[hs.Craft, hs.Solve]:
+    """The frozen typed kitefoil and its solve."""
+    project = typed_project("kitefoil")
     return project.craft, project.solve

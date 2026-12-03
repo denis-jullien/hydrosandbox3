@@ -12,11 +12,11 @@ import os
 import subprocess
 import sys
 from functools import cache
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from built_crafts import typed_project
 from helpers import tee
 from oracle import stored
 
@@ -25,8 +25,6 @@ from hydrosandbox.handles import Quantity
 from hydrosandbox.sim import engines, simulator
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
 from hydrosandbox.validation import wings
-
-ROOT = Path(__file__).resolve().parents[2]
 
 FL = hs.flight
 
@@ -194,7 +192,7 @@ def test_the_simulator_gives_its_health_lines_on_the_gpu_engine(gpu):
 def test_the_build_reports_the_fp32_difference(gpu):
     # Ruling P22: the test case has an incidence and a leeway of 2 degrees, so a craft with
     # symmetric sections (the flat T, exactly 0 straight ahead) has a circulation to compare.
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    project = typed_project("minipoc")
     minipoc = hs.mesh(project.craft, project.solve, import_report=project.import_report)
     flat_tee, tee_mesh = tee(0.0)
     sims = {"boat": _device_boat(),

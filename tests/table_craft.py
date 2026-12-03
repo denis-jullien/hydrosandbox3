@@ -1,13 +1,10 @@
 """The test craft as functions `() -> (craft, solve)`, for `scripts/make_section_tables.py`
 (`--craft table_craft:boat`). The script imports this file; this file imports no table tool."""
 
-from pathlib import Path
-
+from built_crafts import typed_kitefoil, typed_minipoc
 from helpers import USER_PLAN, user_boat
 
 import hydrosandbox as hs
-
-ROOT = Path(__file__).parents[1]
 
 
 def boat():
@@ -22,12 +19,14 @@ def user():
 
 
 def minipoc():
-    """The saved MiniPOC project (`--out vessels/minipoc/project/tables`)."""
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
-    return project.craft, project.solve
+    """The frozen typed MiniPOC (`built_crafts.typed_minipoc`). Its tables are in
+    `tests/data/crafts/minipoc_typed/tables` (made with `--out vessels/minipoc/project/tables`
+    before the copy)."""
+    return typed_minipoc()
 
 
 def kitefoil():
-    """The saved kitefoil project (`--out vessels/kitefoil/project/tables --speed-max 10`)."""
-    project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
-    return project.craft, project.solve
+    """The frozen typed kitefoil (`built_crafts.typed_kitefoil`). Its tables are in
+    `tests/data/crafts/kitefoil_typed/tables` (made with `--out vessels/kitefoil/project/tables
+    --speed-max 10` before the copy)."""
+    return typed_kitefoil()

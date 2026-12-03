@@ -4,10 +4,10 @@
 # a hard point of the other part. A joined end gets no free tip width (design 19.17, rule A).
 import math
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pytest
+from built_crafts import typed_project
 from helpers import BODY_PART, tee
 
 import hydrosandbox as hs
@@ -15,14 +15,13 @@ from hydrosandbox.definition.shape import Corner
 from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, declared_junctions
 
-ROOT = Path(__file__).resolve().parents[2]
 AF = hs.Airfoil.naca4("0012")
 CHORD = 0.12
 PLAN = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 
 
 def saved(craft):
-    return hs.Project.load(ROOT / "vessels" / craft / "project").craft
+    return typed_project(craft).craft
 
 
 def flat_foil(name="f", y=(-0.4, 0.0, 0.4), chord=CHORD):

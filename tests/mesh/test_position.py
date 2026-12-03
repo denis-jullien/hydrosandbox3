@@ -1,6 +1,7 @@
 # tests/mesh/test_position.py
 import numpy as np
 import pytest
+from built_crafts import typed_project
 from flight_craft import with_parts
 
 import hydrosandbox as hs
@@ -26,7 +27,6 @@ def test_points_of_a_loft_are_on_its_triangles():
 
 import dataclasses
 from functools import cache
-from pathlib import Path
 
 from hydrosandbox.errors import GateFailed, InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.gates import GATES
@@ -132,13 +132,11 @@ def test_a_stale_report_fails_with_the_word_stale():
 # The report keys on the shape (Task 7 fix round 1, ruling U9; design 6.6, rule K0 of 6.7): an
 # edit of the mechanism keeps the gate row of a kept mesh and of a new mesh equal.
 
-MINIPOC = Path(__file__).resolve().parents[2] / "vessels" / "minipoc" / "project"
-
-
 @cache
 def _minipoc():
-    """The saved MiniPOC and its mesh with its import report."""
-    saved = hs.Project.load(MINIPOC)
+    """The frozen typed MiniPOC (`built_crafts.typed_project`) and its mesh with its import
+    report."""
+    saved = typed_project("minipoc")
     return saved, hs.mesh(saved.craft, saved.solve, import_report=saved.import_report)
 
 

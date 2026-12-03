@@ -99,11 +99,14 @@ def tip_plates_craft() -> Made:
 
 
 def saved_kitefoil() -> Made:
+    """The frozen typed kitefoil (`tests/data/crafts/kitefoil_typed`, the copy of
+    `vessels/kitefoil/project` at commit 8f7404a; ruling W1 of stage 3) and its solve."""
     return adapter.saved_craft("kitefoil")
 
 
 def saved_minipoc() -> Made:
-    """The saved MiniPOC project (`vessels/minipoc/project`) and its solve."""
+    """The frozen typed MiniPOC (`tests/data/crafts/minipoc_typed`, the copy of
+    `vessels/minipoc/project` at commit 8f7404a; ruling W1 of stage 3) and its solve."""
     return adapter.saved_craft("minipoc")
 
 

@@ -1,10 +1,10 @@
 # tests/definition/test_frames.py
 """The frame tree (internal): made by the craft from its joints and mounts (`frame_tree`), with
 each place and axis given in the axes of the craft at zero joint angles (design 7.2)."""
-from pathlib import Path
 
 import numpy as np
 import pytest
+from built_crafts import typed_minipoc
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
@@ -230,9 +230,8 @@ def test_pose_refuses_a_bool_or_a_text_as_an_angle():
 # The lean form of `motion` (host path of the device inputs).
 
 def _craft_trees():
-    root = Path(__file__).resolve().parents[2]
     return {"boat": frame_tree_of(hs.reference_boat()),
-            "minipoc": frame_tree_of(hs.Project.load(root / "vessels" / "minipoc" / "project").craft)}
+            "minipoc": frame_tree_of(typed_minipoc()[0])}
 
 
 @pytest.mark.parametrize("name", ["boat", "minipoc"])

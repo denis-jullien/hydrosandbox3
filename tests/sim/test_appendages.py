@@ -3,11 +3,11 @@ the test by another path than the code: the formulas written out, the stations s
 the pose of a frame by `FrameTree.motion`."""
 
 import dataclasses
-from pathlib import Path
 from typing import Literal
 
 import numpy as np
 import pytest
+from built_crafts import typed_project
 from flight_craft import with_parts
 
 import hydrosandbox as hs
@@ -23,7 +23,6 @@ from hydrosandbox.sim.appendages import (
 )
 from hydrosandbox.solver.layout import layout
 
-ROOT = Path(__file__).parents[2]
 RHO, NU = 1025.0, 1.189e-6
 FORWARD = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
@@ -41,7 +40,7 @@ def boat():
 
 @pytest.fixture(scope="module")
 def minipoc():
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    project = typed_project("minipoc")
     vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
@@ -49,7 +48,7 @@ def minipoc():
 
 @pytest.fixture(scope="module")
 def kitefoil():
-    project = hs.Project.load(ROOT / "vessels" / "kitefoil" / "project")
+    project = typed_project("kitefoil")
     vessel = project.craft
     mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))

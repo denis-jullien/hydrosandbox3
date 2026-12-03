@@ -11,12 +11,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
+from built_crafts import typed_project, typed_tables
 from flight_craft import with_parts
 
 import hydrosandbox as hs
 from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.trim import TrimProblem
-from vessels.minipoc.define import tables as minipoc_tables
 
 ROOT = Path(__file__).parents[1]
 SPEED_MS = 6.0
@@ -110,19 +110,21 @@ def minipoc_craft(
     transition: Literal["tripped", "free"] | None = None,
     open_water: bool = True,
 ) -> TrimSetup:
-    """The saved MiniPOC. Its two propellers have their open-water record, so the trim has three
-    rows; the unknowns are the pitch, `rake_port` and `prop_port` (`prop_stbd` is tied to it).
+    """The frozen typed MiniPOC (`built_crafts.typed_project`). Its two propellers have their
+    open-water record, so the trim has three rows; the unknowns are the pitch, `rake_port` and
+    `prop_port` (`prop_stbd` is tied to it).
 
     With `transition` None (the default) the solve has no section tables: the thrust balances
     the induced drag only. With `"tripped"` or `"free"` it has the tables of the craft
-    (`vessels.minipoc.define.tables`) in that setting. With `open_water` False the
+    (`built_crafts.typed_tables`) in that setting. With `open_water` False the
     propellers have no record (`without_open_water`): the trim has two rows and no shaft tie."""
-    project = hs.Project.load(ROOT / "vessels" / "minipoc" / "project")
+    project = typed_project("minipoc")
     craft, solve = project.craft, project.solve
     if not open_water:
         craft = without_open_water(craft)
     mesh = hs.mesh(craft, solve, import_report=project.import_report)
-    viscous = {} if transition is None else {"tables": minipoc_tables(), "transition": transition}
+    viscous = ({} if transition is None
+               else {"tables": typed_tables("minipoc"), "transition": transition})
     sim = hs.build(craft, mesh, dataclasses.replace(solve, engine=engine, **viscous))
     pins = {
         hs.flight.speed: solve.reference_speed_ms,
