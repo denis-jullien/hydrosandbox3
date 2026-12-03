@@ -802,3 +802,183 @@ reports, reviews): `~/claude-scratch/2026-12-01/python-craft/stage1-sdd/`.
   - `scripts/make_section_tables.py` and `scripts/validate_stage2a.py` read `.sections`;
   - the CAD binding makes a typed part to get the frames: decide if it stays when the kitefoil
     becomes a solid craft.
+
+## Results of stage 2 (2026-12-03)
+
+Stage 2 is done on the branch `craft-python`, commits 9c4d034 (the plan) to fe2f85b (87 commits;
+212 files changed; in `src/` 70 files, 6259 lines added, 3206 deleted). Plan:
+`docs/superpowers/plans/2026-12-01-craft-python-stage2.md` (its rulings T1 to T23 are there, each
+with its reason and its cost). Records of the run (ledger, briefs, reports, reviews):
+`~/claude-scratch/2026-12-01/python-craft/stage2-sdd/`. Inventory made before the stage:
+`~/claude-scratch/2026-12-01/python-craft/stage2-inventory.md`.
+
+### What exists
+
+- `hs.Craft(name, parts, *, body, axes=hs.Axes.BODY, actuators=())`: frozen; the parts are a
+  list; `craft.part(name, kind=None)`; `craft.own(item)` gives the craft's object for an object
+  that a person made. `hs.Body(mass_kg, cg_m, gyradius_m or inertia_cg_kgm2)`. `hs.Vessel`, the
+  tuple classes of parts, `hs.RigidBody`, `project/typegen.py` and `hs project types` are
+  deleted.
+- `hs.Axes(forward, starboard, down)`: a frozen record of three signed axis words, a rotation.
+  A craft written in other axes is turned to body axes by index and sign when it is made;
+  `craft.part(name)` gives the turned part. The craft document holds the turned parts and the
+  axes of the file. A second turn is refused (a mark in the declaration site of each turned
+  object).
+- The mechanism: `hs.Joint(name, at_m, axis, limits_deg or limits_rad, parent)` (its place is in
+  craft axes at zero angles, also under a parent), `hs.Mount(name, at_m, rotation, parent)`,
+  `hs.Flap(name, hinge_x_over_c, limits, eta)`, `hs.Propeller(name, position_m, diameter_m,
+  limits_revps, ...)`; each owns its signals (`angle`, `rate`; `speed`) and its command
+  `<name>_cmd`; a part is on a joint or a mount by `on=`. The actuation is apart:
+  `hs.FirstOrder(name, drives, time_constant_s, limits=None)`; a thing with no actuator follows
+  its command at once; one actuator on several things gives one command. `hs.Servo`,
+  `hs.Shaft`, the frame builder and `frame=` are deleted; the frame tree is internal.
+- Declared junctions: `ends_on={"first": other, "last": other}` on a foil or a strut; the place
+  rule of 6.3; `hs.JunctionWarning` for a near end that is not declared (an error in the test
+  settings). The junction search is deleted. `shape.elements`, `shape.breaks`,
+  `result.loads.element(part, element)` (for an element that is the whole part).
+- `hs.Solve(dt_s, reference_speed_ms, speed_range_ms, ...)` with `hs.PartMesh`,
+  `solve.with_(...)`, `solve.with_part(...)`, three ids (mesh, flow, viscous). `MeshPlan`,
+  `PartPlan`, `Config`, `Lattice`, `Viscous` are deleted. A saved project holds `craft.json` and
+  `solve.json`.
+- `craft.ids` (shape, mechanism, mass, propulsion, sensors, actuation, whole), each made one
+  time. A mesh records the shape id, the mesh id and the code id; `hs.build` accepts a mesh for
+  each craft with that shape. `hs.part_shape_id(part)` keys the import report.
+  `hs.code_id()` (a hash of the source files, made at import) is in each `made_by`.
+- `hs.Wrench(force_n, moment_nm, about_m, axes)` with `about` and `in_axes`; the eight places of
+  `sim/` that made or moved a moment by hand use it; `Result.cg_m`, `Result.wrench(part,
+  about=)`.
+
+### The gate: each typed craft, difference exactly 0
+
+- Task 1 put the simulator in the baseline with the code of stage 1 (no `src` file changed
+  before commit 05c44fa): trims, marches, joint loads, statics, actuator steps, propulsion,
+  appendage loads, the order of the commands, limits and time constants, on the reference
+  engine and on the Warp engine (two processes give the same bytes on this GPU).
+- The final review compared the file on the data. From the end of stage 1 (463f752) to the
+  head: all 5838 keys of the frozen families are equal and none is gone. From the end of Task 1
+  (c024cd1): 9077 of 9157 frozen keys are equal, 0 changed, 80 gone. The 80 are the keys of
+  ruling T19 (the two validation wings with no flap lost their dummy servo; each of their 72
+  `captive/moved` keys equals its `captive/plain` twin). No frozen key changed or was added
+  after Task 1, but the 8 keys of the clip to an actuator limit (fix wave). The file has 11880
+  lines at the head. `tests/baseline/rulings.md` holds the two removals.
+- The declared junctions land on the places of the search on all 15 crafts with a junction
+  (every lattice, loft, hard point and gate result equal).
+- `tests/validation/data/stage2a_reference.json` moved at the 4th digit when it was made again.
+  A run on an extract of 74eaf41 (the `src/` of the end of stage 1) gives the 8 values of the
+  head exactly, at the 12 significant digits that the file holds (largest difference 0.0): the
+  file was stale since 9dac1a0; stage 2 did not move it.
+- Not seen by the baseline (carry to stage 3): a flight with section tables; a case through the
+  simulator (`Result`, `cg_m`, `wrench`): its guard is the test store, which is made again at
+  each change of `src/`; flights of the kitefoil and of the other jointed crafts; the frame
+  order of the layout.
+- The `sim/warp/*` keys hold on one GPU, driver and Warp version (RTX 5060 Ti, 595.99.02,
+  Warp 1.19.0). The tool refuses to record them again.
+
+### Tests
+
+- On the final tree of the nine tasks (2e9ba51; core on bd72011, the same source), one run
+  each, under a 6 GB cap: core 2396 passed, 1 skipped, 603 s; CAD tier 185 passed, 743 s;
+  validation tier 160 passed, 2 xfailed, 2935 s (it did not run at the end of stage 1).
+- After the fix wave, on fe2f85b: the whole default run 2403 passed, 1 skipped, 600 s; the slow
+  baseline check 4 passed. The CAD tier and the validation tier did not run again.
+- No tolerance and no expected physical number changed. 13 tests of the junctions changed
+  their expected value by design 6.3 and rulings T13, T21. Test functions: 1513 to 1682.
+
+### Measures (one run each, GPU idle)
+
+- Saved MiniPOC, Warp, 1000 warm steps: plain march 4166 us before the stage, 4161 us mean
+  (4165 median) at the end: no measurable change (two runs of the same old code differ by 5.6
+  us). With 4 joint loads read at each step: 4431 us before, 4448 us mean (4453 median) at the
+  end: about +5.5 us for a read (the wrench type).
+- `hs.build` of the saved MiniPOC: 711 to 620 ms (first), 313 to 217 ms (second).
+- Ids of the saved MiniPOC craft: `craft.id` 50.9 ms, `craft.ids` 86.9 ms, one time; then
+  about 1 us (the old whole id took 49 ms at each ask).
+- A project saved from its `define.py`: MiniPOC 5.3 s, kitefoil 67.7 s. The 36 stored reference
+  results of the tests made again: 152 s of the 603 s run.
+
+### Rulings of the run (Denis ruled on none)
+
+T1 to T23 are in the plan. Those that change the design:
+
+- T1: `hs.Placement`, `hs.Reference` on the craft and the deletion of the CAD `AxesMap` move to
+  stage 3 (the kitefoil is cut with an origin of 88 mm; a placement cannot give the same bits).
+- T2: a fixed frame stays, `hs.Mount`. T3: the rate stays a signal of the state and outputs.
+- T4: `hs project types` deleted; `craft.part(name, kind)`.
+- T5: a command is `<thing>_cmd`; one actuator on several things gives `<actuator>_cmd`; which
+  command drives which thing is in the mechanism id. T6: the clip stays on the command, before
+  the lag. T7: `limits_deg` or `limits_rad`. T9: the orders (commands; one order of the frames,
+  from the commands). T10: `axes` defaults to body axes.
+- T13, T21, T22: declared junctions change 13 test results by design; a cross junction cannot
+  be declared (cut the part in two); an end on an end joins both ends with one declaration.
+- T18: no part named `body`. T19: a validation wing with no flap has no command (80 keys gone).
+- T20: an input of the linear model is keyed by the signal of the thing, not by the command.
+- T23: the "beside" note and the round-off weld of the foot snap keep their code and tests.
+
+Rulings made during the run (U): U5 the stale reference file keeps its new values; U6
+`solve.with_`; U7, U8 the wrench fast path, the rest of the cost accepted; U9 `part_shape_id`
+for the import report (one gate verdict after a mechanism edit); U10 a person's own objects
+are accepted in lookups, a zero stays +0.0 at a sign change; U12 a second turn is refused.
+
+### Open for Denis
+
+1. T20: the Jacobian keys a column by the command, the linear model by the signal. The final
+   review recommends to key the linear model by the command in stage 4.
+2. Design 6.7 keys a kept linear model by the actuation id; the model reads no actuator law.
+   The `made_by` of a trim holds an id that moves with a time constant: stage 4 must key a kept
+   trim on its layer ids.
+3. T21: a `crosses=` declaration for one part that goes on past another.
+4. One rule for a junction place and for a break that the short end rule leaves out (a note
+   today, a refusal for a break). The final review recommends a refusal for both and to delete
+   the round-off weld (no path to it was found; the two notes are reachable).
+5. A saved project of a craft written in CAD axes shows body-axes numbers beside the axes of
+   the file. `hs.load` of a craft file: should it require that the file names its axes?
+6. A saved project no longer pins its strip counts (the rule follows the craft).
+7. The Warp keys of the baseline: a way to record them again on another GPU or driver.
+8. Names: `craft.mechanism` against `ids.mechanism`; `craft.own` public; `FirstOrder.limits`
+   with no unit in its keyword; `Pod(nose_m, stations)` against the sketch's `tail_m`,
+   `profile_m`; `PartMesh`; two meanings of "command"; the error classes.
+9. A joint with no actuator moves to its command in one step: the point masses on it get a
+   one-step acceleration and the joint load a one-step inertia peak.
+
+### Carry-over
+
+- Stage 3:
+  - `hs.reflected(part)` (design 7.2) is not built; it needs rules for a flap and a joint.
+  - `hs.Flap` has no `span_m` and no optional hinge (design 7.2, 6.1).
+  - `hs.Placement`, `hs.Reference` on the craft, the deletion of `AxesMap` (T1); two rotation
+    checks exist until then.
+  - `sections` is a required field of `Foil` and `Strut`: the turn, the reflection, the layer
+    tables and `part_shape_id` read it; a spline part has none. The owner text and the
+    `declared_at` of objects that `FoilFile` makes.
+  - `loads.element` for an element that covers a part of the span needs strip wrenches from
+    both engines. `airfoils` has no law between its entries (a spline needs steps).
+  - The sampling settings of `hs.Solve` (design 6.8). The import report and the binding go;
+    a CAD-bound part cannot declare `ends_on` through the binding.
+  - The baseline: keys for a viscous flight, a case through the simulator, flights of the
+    kitefoil; the recorder builds crafts by constructors.
+  - The sketch's yaw axis turns to body up; `define.py` points it body down: the yaw angle of
+    the craft file is the negative of today's (the trim yaw, the joint load and the helm of the
+    Gomboc comparison change sign): for the report of stage 3.
+  - A foot whose chord line crosses several station lines takes the first place of the tied
+    range. The junction search over `eta` is exact for a typed part.
+- Stage 4:
+  - Rule K0 against the identity at 9 significant digits (two crafts that differ below the
+    ninth digit have one shape id). One low-layer home for the identity (7 layer exceptions).
+  - A `Mesh` cannot be pickled (read-only mapping fields); a copied `Result` drops its craft.
+  - `hs.code_id()` is `"no-source"` for a package with no readable source: a result made with
+    it is never current.
+  - `hs project types` in another form; the four commands of ruling Z2 of stage 0.
+- Stage 5: `studio/` reads `.vessel`, `project.plan`, `hs.Config`, `revolute`, `.frames`,
+  servos and shafts, the YAML loader; two studio scripts read the deleted `minipoc.yaml`; the
+  viewer must read a declaration site before the mark ", turned to body axes".
+- Stage 3, first task (the recorder is rewritten there for craft files): the 8 keys
+  `tilted_propeller/sim/actuator_limits/*` mix actuator names and neutral names, and the
+  recorder reads `actuator.name` and `actuator.limits` directly: key them again by neutral
+  names through the adapter (`--remove` with a ruling, then `--add`). Also parked from the
+  re-review of the fix wave: `scripts/validate_stage2a.py:916` builds a solve with
+  `parts=solve.parts` (use `solve.with_`); the `Solve` docstring says that
+  `dataclasses.replace(solve, parts=...)` keeps the `with_part` counts of the other names and
+  `with_(parts=...)` resets them; `_changes` shows in the public signature of `Solve`; a
+  turned object turned back by hand keeps its mark; the hint of the Warp test runs
+  `nvidia-smi` also when the test passes; one long README line.
+- Later, a note: 83 test files keep locals named `vessel`, `plan` or `config`.
