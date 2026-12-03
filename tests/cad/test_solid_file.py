@@ -732,6 +732,26 @@ def test_a_solid_placed_with_its_forward_axis_reversed_is_refused(solid_files):
     assert _wing(solid_files).shape.length_m > 0.0
 
 
+def test_the_round_nose_guard_refuses_a_cut_read_from_a_store(solid_files, tmp_path, monkeypatch):
+    # Review N2 of the Task 9b re-review: a store of before the guard can keep a cut whose round
+    # end is aft. The read of a kept cut runs the guard too. Here the guard is off while the
+    # cuts of the reversed placement are made and kept, then on for a new process (forget).
+    reversed_axes = hs.Placement((0.0, -0.2, 0.0), hs.Axes("-x", "+y", "-z"), "mm")
+    store = Store(tmp_path / "store")
+    with monkeypatch.context() as off:
+        off.setattr(SolidShape, "_round_nose", lambda self, airfoil, c: None)
+        shape = _wing(solid_files, placement=reversed_axes).shape
+        assert isinstance(shape, SolidShape)
+        shape.coordinate_at(0.5, store=store)  # the first set, kept in the store
+    solid_file.forget()
+    before = solid_file.kernel_counts()
+    shape = _wing(solid_files, placement=reversed_axes).shape
+    assert isinstance(shape, SolidShape)
+    with pytest.raises(hs.InvalidGeometry, match="its round, thick end is aft"):
+        shape.coordinate_at(0.5, store=store)
+    assert _delta(before)["cut"] == 0  # read from the store: no cut
+
+
 def test_a_flap_must_give_its_hinge_and_can_be_given_by_span_m(solid_files):
     file = hs.SolidFile(solid_files["tapered"], AXES)
     with pytest.raises(hs.InvalidDefinition, match="a solid has no hinge to give"):

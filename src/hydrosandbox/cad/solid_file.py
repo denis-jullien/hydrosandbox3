@@ -50,7 +50,15 @@ The exact shape (`SolidShape`, `ruled` False):
   `eta`; in the first set, the span coordinate of the plane). A cut at a place that a reader
   asks (a lattice line of `solid_cuts="lattice"`, `station(eta)`) is not moved: a cut there that
   is not an airfoil is refused with the place and the reason. The airfoil check runs before a
-  cut is kept: a cut that is not an airfoil is never kept.
+  cut is kept: a cut that is not an airfoil is never kept. Then the round-nose check
+  (`ROUND_NOSE_AT`): a cut that is thinner at 0.05 of the chord than at 0.95 (its round, thick
+  end is aft) is refused and not kept, also a cut read from a store. The likely cause is a
+  placement whose forward axis points aft; a section that is truly thicker aft (a wedge, a blunt
+  base) is refused too, with no way out (a stated limit).
+- The seam rule cuts the middle of each interval that the tolerance rule measures, also when
+  the interval is accepted. A seam that refuses the three tries at such a middle fails the build
+  (a note: `d` is about 1e-4 m and the intervals are centimetres; three states of the kitefoil
+  meet no such seam).
 - Rule K0 near a seam: within about 5e-6 m of a seam the answer of the kernel at one place
   depends on the cuts made before it in the session (measured on the kitefoil stabiliser), so
   one key of a chosen cut can hold the cut at `c` or at `c + d` (or `c - d`) by the history of
@@ -102,7 +110,10 @@ The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
   of the blend are within 0.75 x the limit of the cut. What it does not promise: two kinks in one
   interval; a feature between its places; a part of the solid outside the blend at the trailing
   edge away from the middle (the edge distance sees a chord kink between 1/3 and 2/3 of the
-  interval at 0.75 or more of its size, nearer an end at 0.5 or more).
+  interval at 0.75 or more of its size, nearer an end at 0.5 or more). So a chord of the solid
+  that is longer than the blend's at the trailing edge, with its kink nearer a cut than 1/3 of
+  the interval, can pass the rule with an edge miss up to 1.5 x the limit, and the gate does not
+  see it.
 - The gate (design 6.1, the gate `source_distance` of the mesh): when the blend is made, the
   largest exact distance from the blend to the solid at `GATE_PLACES` equal steps of `eta`, 42
   points a place, and the `eta` where it is, are measured one time and kept in the record of the
@@ -134,8 +145,12 @@ The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
   and `_inverse` of this module (a copy; the binding is deleted in stage 3, Task 9). Only its
   unit-chord points are taken; the leading edge, the chord, the twist and the loop of the
   surface stay those of the cut normal to the span axis. Each is a kept cut (key part
-  `"strip"`). The exact shape (`solid_cuts="lattice"`) has no strip sections: its `airfoils`
-  are the cuts of the first set, normal to the span axis (a stated limit of `"lattice"`).
+  `"strip"`). The plane of a strip section turns with the neighbour stations, so another set of
+  cuts (another `solid_tolerance`, rule or `BLEND_VERSION`) gives other strip airfoils and so
+  other drag tables (measured: 8.1e-5 in thickness ratio at the stabiliser tip of the kitefoil
+  between the fix rounds 1 and 2 of Task 8). The exact shape (`solid_cuts="lattice"`) has no
+  strip sections: its `airfoils` are the cuts of the first set, normal to the span axis (a
+  stated limit of `"lattice"`).
 - `solid_cuts="lattice"`: the exact shape itself (ruling X3), which cuts at each `eta` that a
   reader asks: the lattice lines, the places of the junction search and of the loft. Good only
   for a solid that cuts fast (`hs.Solve`).
@@ -230,7 +245,7 @@ CUT_VERSION = 2
 each kept result of this module. Raise it when a change of the code changes a kept cut, also a
 change of the rules of `CadSession.cut` and `hydrosandbox.cad.session.section_of` (another module:
 no key holds their code), and of the frames and the inverse of the station rule that the strip
-sections read (`_frames`, `_inverse`). The
+sections read (`station_frames` of the typed shape, `_inverse`). The
 version of the kernel (OCP) is in no key, as for the reference reads. 2: the airfoil check before
 the keep, the seam rule (`SEAM_STEP`), `cut_m` in the record, the strip sections."""
 
@@ -1282,7 +1297,13 @@ class SolidShape(Shape):
         """The `eta` of the cut plane at the body coordinate `coordinate_m` along the span axis
         (for example the body y of the end of a flap of a foil). Refuses a place outside the two
         end cuts. It needs the first set: `store` keeps it (a craft file that gives the `eta` of
-        a flap by this call opens the file in each new process with no store)."""
+        a flap by this call opens the file in each new process with no store).
+
+        The axes: the shape of a part that is not yet in a craft is in the axes of the craft
+        file (`hs.Craft` turns the part), so there `coordinate_m` is along the axis of the file
+        and `eta` runs along it: in a file whose y is body -y, that `eta` is the mirror of the
+        `eta` of the turned part. Give the flap of a solid part by `span_m`, or call this on the
+        part of the craft (`craft.part(name)`)."""
         site = caller_site()
         value = check_real(self.owner, "coordinate_m", coordinate_m, site)
         first = self._first_with(store)

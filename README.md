@@ -1838,7 +1838,7 @@ studio").
 - `--kept <folder>` of `describe`, `check` and `mesh`: the folder of the kept results; a part
   cut from a STEP file keeps its cuts there, so a second run cuts nothing. With no `--kept` the
   cuts are kept in the memory of the command only (no file is written): a solid craft cuts again
-  on each call (the kitefoil: about 70 s). For example, give the folder of `hs studio`,
+  on each call (the kitefoil: about 75 s). For example, give the folder of `hs studio`,
   `build/<stem>/kept/` (`build/` is in `.gitignore`).
 - `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
   When a gate fails, it prints the gate report and writes no file.
