@@ -1,6 +1,6 @@
 """Craft: the parts of a craft, its body, its mechanism and its actuators (design 7.1, 7.2).
 
-`hs.Craft(name, parts, *, body, axes=hs.Axes.BODY, actuators=())`:
+`hs.Craft(name, parts, *, body, axes=hs.Axes.BODY, actuators=(), references=())`:
 
 - `parts` is a list or a tuple of parts, in the order of the craft file. The craft keeps this
   order: the order of `part_names()` and `lifting_parts()` is the order of the list.
@@ -10,14 +10,19 @@
   in these axes.
 - `actuators` is a list of actuators (`hs.FirstOrder`), each of which names the things that it
   drives.
+- `references` is a list of references (`hs.Reference`, design 7.3): outside files to measure
+  the built parts against. Each has its own name (the stem of its path). No part is made from a
+  reference.
 
 The axes of the file (design 7.1). For axes that are not the body axes the craft turns each
 place, direction, axis and inertia of the parts, the body, the joints and the mounts to body
 axes (`hydrosandbox.definition.axes`), and it holds the turned objects: `craft.part(name)`,
 `craft.parts`, `craft.body`, `craft.thing(name)`, `craft.mechanism` and the things of
-`craft.actuators` are in body axes, as each reader of the package expects. The origin does not
-move. `craft.axes` keeps the axes of the file. With the body axes the craft holds the objects
-that it got, with no copy. What a person must know:
+`craft.actuators` are in body axes, as each reader of the package expects. The placement of
+each reference is turned too: `at_m` of `craft.references` is in body axes
+(`hs.Reference.turned`; the axes of the file do not change). The origin does not move.
+`craft.axes` keeps the axes of the file. With the body axes the craft holds the objects that it
+got, with no copy. What a person must know:
 
 - A twist and a flap angle keep their meaning: right-hand about the lateral direction of the
   section, after the turn. A joint angle is right-hand about the joint axis as written: the axis
@@ -89,7 +94,8 @@ The craft checks its values at construction:
 - each item of `actuators` is an `hs.FirstOrder` with a name of its own (`DuplicateName`); a
   thing that it drives must be in the walk
   (`UnknownKeys`), and no thing has two actuators (`InvalidDefinition`); no two commands have
-  one name (`DuplicateName`).
+  one name (`DuplicateName`);
+- each item of `references` is an `hs.Reference` with a name of its own (`DuplicateName`).
 
 After construction nothing changes: the attributes are read-only. `craft.part(name)` gives a
 part by its name and `craft.thing(name)` a thing; with a kind (`hs.Foil`, `hs.Joint`, ...) the
@@ -108,7 +114,7 @@ from typing import NamedTuple, cast, get_args, overload
 from hydrosandbox._checks import check_name, check_type, owner_text, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.axes import Axes, turn_of
-from hydrosandbox.definition.axes import marked_objects, turned, turned_item
+from hydrosandbox.definition.axes import has_mark, marked, marked_objects, turned, turned_item
 from hydrosandbox.definition.frames import FrameTree, frame_tree
 from hydrosandbox.definition.parts import (
     BODY_NAME,
@@ -126,6 +132,7 @@ from hydrosandbox.definition.parts import (
     travel_of,
     unit_of,
 )
+from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Handle, Signal
@@ -160,6 +167,9 @@ class CraftIds(NamedTuple):
     - `propulsion`: the propellers and their open-water records.
     - `sensors`: the height radars.
     - `actuation`: the law of each actuator (its time constant and its limits).
+    - `references`: the references (`hs.Reference`): the SHA-256 of each file, its placement in
+      body axes, `measure`, `match` and `deflection_m` (not the path: a file that moves to
+      another folder with the same bytes keeps the id). The distances and the scene read it.
     - `whole`: the whole craft document (`Craft.id`; the craft id that the id of a saved project
       holds: `Project.id` is made from `craft.id` and the three ids of the solve), with the axes
       of the craft file.
@@ -175,6 +185,7 @@ class CraftIds(NamedTuple):
     propulsion: str
     sensors: str
     actuation: str
+    references: str
     whole: str
 
 
@@ -200,6 +211,7 @@ class Craft:
         "_mechanism",
         "_name",
         "_parts",
+        "_references",
         "_signals",
         "_things",
     )
@@ -212,6 +224,7 @@ class Craft:
         body: Body,
         axes: Axes = Axes.BODY,
         actuators: Sequence[FirstOrder] = (),
+        references: Sequence[Reference] = (),
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
@@ -225,10 +238,12 @@ class Craft:
         _unique(owner, items, site)
         check_type(owner, "body", body, Body, site)
         given_axes = _file_axes(owner, axes, site)
+        refs = _references(owner, references, site)
         if given_axes != Axes.BODY:
-            _refuse_marked(owner, given_axes, items, body, actuators, site)
+            _refuse_marked(owner, given_axes, items, body, actuators, refs, site)
             items, body, acts_given = turned(given_axes, items, body, actuators)
             actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
+            refs = tuple(ref.turned(given_axes, marked(ref.declared_at)) for ref in refs)
         _ends_on_parts(owner, items, site)
         frames, things = walk(owner, items, site)
         acts = _actuators(owner, actuators, things, site)
@@ -239,6 +254,7 @@ class Craft:
         self._body: Body = body
         self._axes: Axes = given_axes
         self._actuators: tuple[FirstOrder, ...] = acts
+        self._references: tuple[Reference, ...] = refs
         self._map: tuple[CommandEntry, ...] = entries
         by_command = {str(act.command): act for act in acts}
         self._laws: tuple[FirstOrder | None, ...] = tuple(
@@ -292,6 +308,12 @@ class Craft:
     def actuators(self) -> tuple[FirstOrder, ...]:
         """The actuators, in the order of the list given at construction."""
         return self._actuators
+
+    @property
+    def references(self) -> tuple[Reference, ...]:
+        """The references, in the order of the list given at construction, with `at_m` of each
+        placement in body axes (module docstring)."""
+        return self._references
 
     @property
     def mechanism(self) -> tuple[Joint | Mount, ...]:
@@ -658,20 +680,29 @@ def _file_axes(owner: str, axes: object, site: str) -> Axes:
 
 
 def _refuse_marked(
-    owner: str, axes: Axes, items: Sequence[Part], body: Body, actuators: object, site: str
+    owner: str,
+    axes: Axes,
+    items: Sequence[Part],
+    body: Body,
+    actuators: object,
+    references: Sequence[Reference],
+    site: str,
 ) -> None:
     """Refuse (`InvalidDefinition`) a craft in the axes `axes` (not the body axes) with a given
     object that is in body axes already: its site carries the mark of the turn
     (`hydrosandbox.definition.axes.TURNED_MARK`). A second turn would give the numbers of the
-    file as body numbers."""
+    file as body numbers. A reference of `craft.references` has the mark too."""
     found = marked_objects(items, body, actuators)
+    found += [f"the reference {ref.name!r} (declared at {ref.declared_at})"
+              for ref in references if has_mark(ref.declared_at)]
     if not found:
         return
     raise refused(
         owner,
         f"{'; '.join(found)}: already in body axes (it came from craft.part, craft.parts, "
-        f"craft.thing, craft.body or a loaded project), and axes={tuple(axes)} would turn it a "
-        "second time; give the objects as the file writes them, or give axes=hs.Axes.BODY",
+        f"craft.thing, craft.body, craft.references or a loaded project), and "
+        f"axes={tuple(axes)} would turn it a second time; give the objects as the file writes "
+        "them, or give axes=hs.Axes.BODY",
         site,
         field="axes",
         axes=list(axes),
@@ -686,12 +717,14 @@ def craft_of_document(
     body: Body,
     axes: Axes,
     actuators: Sequence[FirstOrder],
+    references: Sequence[Reference],
     declared_at: str,
 ) -> Craft:
     """The craft of a craft document (inside the package; `hydrosandbox.project.document`): the
-    parts, the body and the actuators are in body axes already, as the craft held them. The
-    craft turns nothing and keeps `axes` as the axes of its file."""
-    craft = Craft(name, parts, body=body, actuators=actuators, declared_at=declared_at)
+    parts, the body, the actuators and the references are in body axes already, as the craft
+    held them. The craft turns nothing and keeps `axes` as the axes of its file."""
+    craft = Craft(name, parts, body=body, actuators=actuators, references=references,
+                  declared_at=declared_at)
     craft._axes = _file_axes(owner_text("craft", name), axes, declared_at)
     return craft
 
@@ -766,6 +799,34 @@ def walk(
             data={"owner": owner, "clashes": unique, "site": site},
         )
     return frames, things
+
+
+def _references(owner: str, references: object, site: str) -> tuple[Reference, ...]:
+    """The references: a list or a tuple of `hs.Reference`, each with a name of its own
+    (`DuplicateName`)."""
+    if not isinstance(references, list | tuple):
+        raise refused(
+            owner,
+            f"references is {type(references).__name__}, give a list or a tuple of hs.Reference",
+            site,
+            field="references",
+        )
+    items = cast(Sequence[object], references)
+    for index, item in enumerate(items):
+        if not isinstance(item, Reference):
+            raise refused(owner, f"references[{index}] is {type(item).__name__}, give "
+                          "hs.Reference", site, field="references")
+    refs = cast(tuple[Reference, ...], tuple(items))
+    names = [ref.name for ref in refs]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        raise DuplicateName(
+            f"{owner}: two references have the name {twice[0]!r} (the stem of the path: "
+            f"{', '.join(ref.path for ref in refs if ref.name == twice[0])}), declared at "
+            f"{site}; give each reference a file with its own name",
+            data={"owner": owner, "duplicates": twice, "site": site},
+        )
+    return refs
 
 
 def _actuators(

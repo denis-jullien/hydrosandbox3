@@ -1,16 +1,17 @@
 """A CAD session: read a STEP file, list its solids, cut a solid with a plane, measure a distance.
 
-`open_step(path, unit=..., axes=...)` checks the unit of the file and reads the file into a
+`open_step(path, placement)` checks the unit of the file and reads the file into a
 model of the kernel (`hydrosandbox.cad.kernel`). The session keeps the model. The session is a
 context manager; `close()` (or the end of the `with` block, also after an error) lets the model
 go. Each session has its own model: two sessions can be open at one time.
 
-Units and axes. The caller gives the unit of the file (`"mm"`, `"m"` or `"inch"`); the session
-reads the unit from the text of the file and refuses a file with a different unit. An `AxesMap`
-says which CAD axis is body x (forward), body y (starboard) and body z (down), and which CAD point
-is the body origin (in the unit of the file). Everything that the session gives is in metres and
-in body axes: the solid table, the cuts, the distances, the surface points. A plane and a point
-that the caller gives are in body axes and metres.
+Units and axes. The caller gives the placement of the file (`hs.Placement`: its unit, `"mm"`,
+`"m"` or `"inch"`, its axes and the place `at_m` of its origin; `hydrosandbox.placement`). The
+session reads the unit from the text of the file and refuses a file with a different unit. The
+session reads `at_m` as body axes. Everything that the session gives is in metres and in body
+axes: the solid table, the cuts, the distances, the surface points. A plane and a point that the
+caller gives are in body axes and metres. The turns between the axes of the file and the body
+axes are by index and sign (`Placement.to_body`, `Placement.to_file`).
 
 A loop (`CadSession.section_loop`) is the one closed loop of the section of a solid by a plane,
 as the kernel gives it. A cut (`CadSession.cut`, or `section_of` of a loop) is that loop read as
@@ -30,7 +31,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType, TracebackType
 from typing import Self
@@ -44,12 +45,7 @@ from hydrosandbox.cad import kernel
 from hydrosandbox.definition.parts import Vec3
 from hydrosandbox.errors import InvalidGeometry, UnknownKeys
 from hydrosandbox.mesh.import_report import SourceFile
-
-UNITS = MappingProxyType({"mm": 1e-3, "m": 1.0, "inch": 0.0254})
-"""The units that a caller can give, and their length in metres."""
-
-AXES = ("+x", "-x", "+y", "-y", "+z", "-z")
-"""The names of the CAD axes in an `AxesMap`."""
+from hydrosandbox.placement import Placement
 
 DENSE_POINTS = 50
 """Points of the kernel along a cut for each point of the result. The chord, the twist and the
@@ -87,90 +83,6 @@ _CONTEXT = re.compile(r"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)")
 _LENGTH_UNIT = re.compile(r"#\d+\s*=[^;]*LENGTH_UNIT[^;]*;")
 _SI_UNIT = re.compile(r"SI_UNIT\(([^,]*),\.METRE\.\)")
 _CONVERSION = re.compile(r"CONVERSION_BASED_UNIT\('([^']*)'")
-
-
-def _rotation(forward: str, starboard: str, down: str) -> NDArray[np.float64]:
-    rows = []
-    for name in (forward, starboard, down):
-        row = np.zeros(3)
-        row["xyz".index(name[1])] = 1.0 if name[0] == "+" else -1.0
-        rows.append(row)
-    return np.array(rows)
-
-
-def rotation_problem(forward: str, starboard: str, down: str) -> str | None:
-    """None when the three CAD axes (each one of `AXES`) of body x, y and z make a rotation
-    (determinant +1); else the problem in words. The rule of `AxesMap`.
-    `hydrosandbox.axes.turn_of` has the same rule for `hs.Axes`; stage 3 removes `AxesMap`."""
-    determinant = round(float(np.linalg.det(_rotation(forward, starboard, down))))
-    if determinant == 1:
-        return None
-    what = ("a reflection, not a rotation" if determinant == -1
-            else "not a rotation: a CAD axis is used two times")
-    return f"({forward}, {starboard}, {down}) is {what} (determinant {determinant}, give +1)"
-
-
-@dataclass(frozen=True)
-class AxesMap:
-    """How the axes of a CAD file map to body axes.
-
-    `forward`, `starboard` and `down` each name the CAD axis (one of `AXES`) that is body x,
-    body y and body z. `origin` is the CAD point, in the unit of the file, that is the body
-    origin. The map must be a rotation (determinant +1): a mirror image of the CAD is refused.
-    """
-
-    forward: str
-    starboard: str
-    down: str
-    origin: Vec3
-    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
-
-    def __post_init__(self) -> None:
-        owner, site = "axes map", self.declared_at
-        for label in ("forward", "starboard", "down"):
-            value = getattr(self, label)
-            if value not in AXES:
-                raise refused(
-                    owner, f"{label}={value!r} is not one of {', '.join(AXES)}", site, field=label
-                )
-        object.__setattr__(self, "origin", check_vec3(owner, "origin", self.origin, site))
-        problem = rotation_problem(self.forward, self.starboard, self.down)
-        if problem is not None:
-            determinant = round(float(np.linalg.det(self.rotation)))
-            raise refused(owner, problem, site, determinant=determinant)
-
-    @property
-    def rotation(self) -> NDArray[np.float64]:
-        """The 3 x 3 matrix whose rows are body x, y and z in CAD axes: body = R (cad - origin)."""
-        return _rotation(self.forward, self.starboard, self.down)
-
-    def to_body(self, points_cad_m: ArrayLike, *, unit: str) -> NDArray[np.float64]:
-        """Points in CAD axes and metres to body axes and metres. `unit` is the unit of the
-        file, the unit of `origin`."""
-        cad = np.asarray(points_cad_m, dtype=float)
-        return (cad - self._origin_m(unit)) @ self.rotation.T
-
-    def to_cad(self, points_body_m: ArrayLike, *, unit: str) -> NDArray[np.float64]:
-        """Points in body axes and metres to CAD axes and metres (the inverse of `to_body`)."""
-        body = np.asarray(points_body_m, dtype=float)
-        return body @ self.rotation + self._origin_m(unit)
-
-    def in_unit(self, unit_of_origin: str, unit: str) -> AxesMap:
-        """This map with its origin in `unit` (it is given in `unit_of_origin`): the same points
-        in metres map to the same points."""
-        self._origin_m(unit)  # the error of a wrong unit
-        x, y, z = (float(v) / UNITS[unit] for v in self._origin_m(unit_of_origin))
-        return replace(self, origin=(x, y, z))
-
-    def _origin_m(self, unit: str) -> NDArray[np.float64]:
-        if unit not in UNITS:
-            raise refused(
-                "axes map",
-                f"unit={unit!r} is not one of {', '.join(map(repr, UNITS))}",
-                self.declared_at,
-                field="unit",
-            )
-        return np.asarray(self.origin, dtype=float) * UNITS[unit]
 
 
 @dataclass(frozen=True)
@@ -380,20 +292,19 @@ def _unit_of(statement: str) -> str:
 
 
 def open_step(
-    path: str | Path, *, unit: str, axes: AxesMap, declared_at: str | None = None
+    path: str | Path, placement: Placement, *, declared_at: str | None = None
 ) -> CadSession:
-    """Open a STEP file in the CAD kernel. `unit` is the unit of the file (`"mm"`, `"m"`,
-    `"inch"`); a file whose text declares another unit, or no unit that can be read, is refused.
-    Two sessions can be open at one time. `declared_at` is the site that the errors name: None
-    takes the line of user code that calls `open_step` (the `hs` command gives its text)."""
+    """Open a STEP file in the CAD kernel, placed by `placement` (module docstring). The unit of
+    the placement is the unit of the file (`"mm"`, `"m"`, `"inch"`); a file whose text declares
+    another unit, or no unit that can be read, is refused. Two sessions can be open at one time.
+    `declared_at` is the site that the errors name: None takes the line of user code that calls
+    `open_step` (the `hs` command gives its text)."""
     site = caller_site() if declared_at is None else str(declared_at)
     owner = f"STEP file {str(path)!r}"
-    if unit not in UNITS:
-        raise refused(owner, f"unit={unit!r} is not one of {', '.join(map(repr, UNITS))}", site,
-                      field="unit")
-    if not isinstance(axes, AxesMap):
-        raise refused(owner, f"axes is {type(axes).__name__}, give an AxesMap", site,
-                      field="axes")
+    if not isinstance(placement, Placement):
+        raise refused(owner, f"placement is {type(placement).__name__}, give hs.Placement",
+                      site, field="placement")
+    unit = placement.unit
     file = Path(path)
     if not file.is_file():
         raise refused(owner, "there is no file at this path", site, path=str(file))
@@ -423,30 +334,29 @@ def open_step(
             found=list(found),
         )
     source = SourceFile(str(path), hashlib.sha256(raw).hexdigest())
-    return CadSession(source, unit, axes, kernel.load(str(file), site), site)
+    return CadSession(source, placement, kernel.load(str(file), site), site)
 
 
 class CadSession:
     """An open STEP file in the CAD kernel. Make it with `open_step`.
 
-    `source` is the file and its SHA-256. The solids are known by their index in `solids()`.
-    All values are in body axes and metres.
+    `source` is the file and its SHA-256, `placement` its placement (`hs.Placement`). The
+    solids are known by their index in `solids()`. All values are in body axes and metres.
     """
 
-    __slots__ = ("_model", "axes", "declared_at", "source", "unit")
+    __slots__ = ("_model", "declared_at", "placement", "source")
 
     def __init__(
-        self, source: SourceFile, unit: str, axes: AxesMap, model: kernel.Model, site: str
+        self, source: SourceFile, placement: Placement, model: kernel.Model, site: str
     ) -> None:
         self.source: SourceFile = source
-        self.unit: str = unit
-        self.axes: AxesMap = axes
+        self.placement: Placement = placement
         self.declared_at: str = site
         self._model: kernel.Model | None = model
 
     def __repr__(self) -> str:
         state = "open" if self._model is not None else "closed"
-        return f"CadSession({self.source.path!r}, unit={self.unit!r}, {state})"
+        return f"CadSession({self.source.path!r}, unit={self.placement.unit!r}, {state})"
 
     def __enter__(self) -> Self:
         return self
@@ -507,7 +417,7 @@ class CadSession:
         model, index = self._solid(solid, site)
         points = self._points(points_m, site)
         try:
-            return kernel.distances(model, index, self.axes.to_cad(points, unit=self.unit), site)
+            return kernel.distances(model, index, self.placement.to_file(points), site)
         except InvalidGeometry as error:
             k = int(str(error.data["point"]))
             point = _vec3(points[k])
@@ -523,8 +433,7 @@ class CadSession:
         site = caller_site()
         model, index = self._solid(solid, site)
         spacing = check_positive(self._owner, "spacing_m", spacing_m, site)
-        return self.axes.to_body(kernel.surface_nodes(model, index, spacing, site),
-                                 unit=self.unit)
+        return self.placement.to_body(kernel.surface_nodes(model, index, spacing, site))
 
     def _points(self, points_m: ArrayLike, site: str) -> NDArray[np.float64]:
         try:
@@ -597,11 +506,11 @@ class CadSession:
         side = (box - np.array(point)) @ np.array(unit_normal)
         loops: list[tuple[NDArray[np.float64], list[int]]] = []
         if side.min() < 0.0 < side.max():
-            rotation = self.axes.rotation
+            placement = self.placement
             curves = kernel.section(
-                model, index, self.axes.to_cad(point, unit=self.unit),
-                np.array(unit_normal) @ rotation, DENSE_POINTS * samples, site)
-            body = [(a, b, self.axes.to_body(xyz, unit=self.unit)) for a, b, xyz in curves]
+                model, index, placement.to_file(point),
+                placement.direction_to_file(unit_normal), DENSE_POINTS * samples, site)
+            body = [(a, b, placement.to_body(xyz)) for a, b, xyz in curves]
             loops = _chain(body, owner, where, data)
         if len(loops) != 1:
             text = "misses the solid: no loop" if not loops else f"gives {len(loops)} loops"
@@ -618,7 +527,7 @@ class CadSession:
         box, volume, faces = kernel.volume_info(*self._solid(solid, site), site)
         corners = np.array([[box[3 * i], box[3 * j + 1], box[3 * k + 2]]
                             for i in (0, 1) for j in (0, 1) for k in (0, 1)])
-        return self.axes.to_body(corners, unit=self.unit), volume, faces
+        return self.placement.to_body(corners), volume, faces
 
 
 def _where(plane: tuple[Vec3, Vec3]) -> str:

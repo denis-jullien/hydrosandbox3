@@ -209,12 +209,9 @@ def test_a_result_read_from_disk_stays_in_memory(tmp_path, monkeypatch):
 
 def test_the_lists_that_are_typed_in_two_places_are_one():
     # One list typed in two places: a rename in one place only would fail here, not later.
-    from hydrosandbox import rhino
-    from hydrosandbox.cad import session
-    from hydrosandbox.export import rhino as rhino_export
+    from hydrosandbox import placement, rhino
     from hydrosandbox.reference import reader
 
     assert reader.KIND in ON_DISK
-    assert (set(session.UNITS) == set(rhino.UNIT_NAMES.values())
-            == set(rhino_export.ORIGIN_DECIMALS))
-    assert len(session.UNITS) == len(rhino.UNIT_NAMES) == 3
+    assert set(placement.UNITS) == set(rhino.UNIT_NAMES.values())
+    assert len(placement.UNITS) == len(rhino.UNIT_NAMES) == 3

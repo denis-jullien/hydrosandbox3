@@ -1,14 +1,15 @@
 """The CAD binding: from the solids of a STEP file to the parts of a craft.
 
-A `Binding` keeps the choices of the user: the file (`SourceFile`), its unit and its axes map,
-and for each part the solid and the stations. A solid is known by its measured row of the solid
+A `Binding` keeps the choices of the user: the file (`SourceFile`), its placement
+(`hs.Placement`: the unit, the axes and the place of the file), and for each part the solid and
+the stations. A solid is known by its measured row of the solid
 table (`SolidInfo`), not by its index: `find_solid` finds the one row of the file that matches.
 `apply` cuts the solids and makes the parts. `deviation` measures how far the loft of a part is
 from the CAD surface; an importer puts the result in its `ImportReport`. In a project folder a
 binding is `cad_binding.json` (`hydrosandbox.project.project`).
 
 A binding is for one file: `apply` and `deviation` refuse a session whose file has another
-SHA-256, another unit or another axes map than the binding.
+SHA-256 or another placement than the binding.
 
 A lifting part (`LiftingBinding`: a `Foil` or a `Strut`, with no flap) is cut by the station rule
 of `hydrosandbox.definition.typed_shape`:
@@ -25,9 +26,9 @@ of `hydrosandbox.definition.typed_shape`:
    `InvalidGeometry` with the part, the station and the move.
 5. The round, thick end of each section must be forward: a section whose thickness at
    `ROUND_NOSE_AT[0]` of the chord is below its thickness at `ROUND_NOSE_AT[1]` is refused
-   (`InvalidGeometry`). The trailing edge of a cut is the aft end by body x, so an axes map
+   (`InvalidGeometry`). The trailing edge of a cut is the aft end by body x, so a placement
    whose forward axis points aft gives sections that are thick at the trailing edge. A wedge
-   section (thick aft) is refused by the same rule. An axes map that turns the craft upside
+   section (thick aft) is refused by the same rule. A placement that turns the craft upside
    down is not found: the shape cannot tell it (a stabiliser can be inverted on purpose).
 
 The inverse of the station rule. The rule makes the station curve `P = E + ch [a (-X) + b (sigma
@@ -75,8 +76,6 @@ from hydrosandbox._checks import (
 )
 from hydrosandbox._site import caller_site
 from hydrosandbox.cad.session import (
-    UNITS,
-    AxesMap,
     CadSession,
     SectionCut,
     SectionLoop,
@@ -99,6 +98,7 @@ from hydrosandbox.errors import DuplicateName, InvalidDefinition, InvalidGeometr
 from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
+from hydrosandbox.placement import Placement
 
 KINDS = ("foil", "strut")
 """The kinds of a `LiftingBinding`."""
@@ -244,25 +244,21 @@ class PodBinding:
 
 @dataclass(frozen=True)
 class Binding:
-    """The CAD binding of a craft: the STEP file, its unit, its axes map and the parts.
+    """The CAD binding of a craft: the STEP file, its placement and the parts.
 
-    `unit` and `axes` are those of `open_step`; the solid rows of the parts are in the body axes
-    that `axes` gives. The parts have different names.
+    `placement` is the placement of `open_step`; the solid rows of the parts are in the body
+    axes that it gives. The parts have different names.
     """
 
     source: SourceFile
-    unit: str
-    axes: AxesMap
+    placement: Placement
     parts: tuple[LiftingBinding | PodBinding, ...]
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         owner, site = "CAD binding", self.declared_at
         check_type(owner, "source", self.source, SourceFile, site)
-        if self.unit not in UNITS:
-            raise refused(owner, f"unit={self.unit!r} is not one of "
-                          f"{', '.join(map(repr, UNITS))}", site, field="unit")
-        check_type(owner, "axes", self.axes, AxesMap, site)
+        check_type(owner, "placement", self.placement, Placement, site)
         parts = check_items(owner, "parts", self.parts, None, site)
         wrong = [type(p).__name__ for p in parts if not isinstance(p, LiftingBinding | PodBinding)]
         if wrong:
@@ -331,7 +327,7 @@ def _find(session: CadSession, wanted: SolidInfo, owner: str, site: str) -> int:
 
 
 def _check_session(binding: Binding, session: CadSession, owner: str, site: str) -> None:
-    """Refuse a session of another file (SHA-256), or with another unit or axes map."""
+    """Refuse a session of another file (SHA-256), or with another placement."""
     check_type(owner, "session", session, CadSession, site)
     if session.source.sha256 != binding.source.sha256:
         raise refused(
@@ -347,12 +343,12 @@ def _check_session(binding: Binding, session: CadSession, owner: str, site: str)
             binding_file=binding.source.path,
             binding_sha256=binding.source.sha256,
         )
-    if session.unit != binding.unit or session.axes != binding.axes:
+    if session.placement != binding.placement:
         raise refused(
             owner,
-            f"the session reads {session.source.path!r} with unit {session.unit!r} and axes "
-            f"{session.axes}; the binding has unit {binding.unit!r} and axes {binding.axes}: "
-            "open the file with the unit and the axes of the binding",
+            f"the session reads {session.source.path!r} with the placement "
+            f"{session.placement}; the binding has the placement {binding.placement}: open the "
+            "file with the placement of the binding",
             site,
             field="session",
         )
@@ -361,7 +357,7 @@ def _check_session(binding: Binding, session: CadSession, owner: str, site: str)
 def apply(binding: Binding, session: CadSession) -> BoundParts:
     """Cut the solids of `session` and make the parts of `binding` (module docstring).
 
-    Raises `InvalidDefinition` for a session of another file (SHA-256), unit or axes map,
+    Raises `InvalidDefinition` for a session of another file (SHA-256) or placement,
     `UnknownKeys` when the solid of a part is not in the file (`find_solid`), and the error of
     the session, with the part and the station added (`part`, `station`, `station_m` in the
     data), when a station gives no loop or more than one. Raises `InvalidGeometry` when a
@@ -435,17 +431,18 @@ def _lifting(
                   "move": float(moves[k]), "limit": LE_MOVE},
         )
     for k, section in enumerate(sections):
-        _round_nose_forward(section, k, item, session.axes, owner)
+        _round_nose_forward(section, k, item, session.placement, owner)
     kind = Foil if item.kind == "foil" else Strut
     part = kind(item.name, tuple(sections), on=item.on, declared_at=item.declared_at)
     return part, tuple(cuts)
 
 
 def _round_nose_forward(
-    section: Section, k: int, item: LiftingBinding, axes: AxesMap, owner: str
+    section: Section, k: int, item: LiftingBinding, placement: Placement, owner: str
 ) -> None:
     """Refuse a section whose thickness near the leading edge is below its thickness near the
     trailing edge (step 5 of the module docstring)."""
+    axes = placement.axes
     fore, aft = (float(v) for v in section.airfoil.thickness(np.array(ROUND_NOSE_AT)))
     if fore >= aft:
         return
@@ -454,14 +451,14 @@ def _round_nose_forward(
         f"{owner}, station {k} at {station:g} m along {item.lateral}: the section is thinner "
         f"at {ROUND_NOSE_AT[0]:g} of the chord ({fore:.4g} of the chord) than at "
         f"{ROUND_NOSE_AT[1]:g} ({aft:.4g}): its round, thick end is aft. The likely cause is "
-        f"the forward axis of the axes map (forward={axes.forward!r}, starboard="
+        f"the forward axis of the placement (forward={axes.forward!r}, starboard="
         f"{axes.starboard!r}, down={axes.down!r}): it points aft; give the CAD axis that "
         "points forward",
         data={"part": item.name, "station": k, "station_m": station,
               "thickness_fore": fore, "thickness_aft": aft,
               "chord_fractions": list(ROUND_NOSE_AT),
               "axes": {"forward": axes.forward, "starboard": axes.starboard,
-                       "down": axes.down, "origin": list(axes.origin)}},
+                       "down": axes.down, "at_m": list(placement.at_m)}},
     )
 
 
@@ -544,8 +541,8 @@ def deviation(
     """The distance between the loft of `part` and the surface of its solid: the solid of the
     `LiftingBinding` of `binding` that has the name of the part.
 
-    The session must read the file of the binding (the same SHA-256), with its unit and its axes
-    map (`InvalidDefinition` if not). The loft is `loft(part)` at the section stations (no
+    The session must read the file of the binding (the same SHA-256), with its placement
+    (`InvalidDefinition` if not). The loft is `loft(part)` at the section stations (no
     `eta`), with `DEVIATION_AROUND` points per loop.
 
     - `on_surface_max_m`: from the loft to the CAD faces (`CadSession.distance_m`, exact). The

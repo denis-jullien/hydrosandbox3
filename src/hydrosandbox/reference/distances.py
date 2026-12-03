@@ -2,23 +2,29 @@
 measure, no physics).
 
 `distances(specs, mesh, tolerance_m=..., cap_m=None, store=None, budget=..., references=None)`
-measures each foil, strut and pod of the mesh against the references of `specs` with
-`measure: true`. It knows no craft file: it takes built objects only.
+measures each foil, strut and pod of the mesh against the references of `specs` (each an
+`hs.Reference`) with `measure` true. `specs` is a craft (`hs.Craft`: its references, with `at_m`
+in body axes) or a list of references (each `at_m` read as body axes). It knows no craft file:
+it takes built objects only.
 
 - Each spec of `specs` has its own name: two specs of one name raise `DuplicateName`, before
-  a file is read. The name is the key of a reference in `references` and in the notes.
+  the triangles of a file are read. The name is the key of a reference in `references` and in
+  the notes.
 - The points of a part are all vertices of its loft (`Mesh.lofts`), body axes at zero joint
   angles. The flat end faces of a loft add no vertex of their own.
 - The measure goes one way: from each vertex of the built part to the nearest triangle of the
   reference. A surface of the reference that no built vertex is near is not seen, so a part
   that is shorter than its CAD reads as right.
-- `match` of a reference: for a part that is a key of it, an empty list means "not measured
-  against this reference" and a list of names "against these groups only"; a part that is not a
-  key is measured against all groups. A key that is not a part of the mesh raises
-  `UnknownKeys`. A group name that the reference does not have raises `UnknownKeys`, with the
-  nearest group name or else the groups of the file (ruling R4). Named groups that have no
-  triangle (each of their faces gave none) do not stop the measure: the part is not measured
-  against that reference, and a note says so.
+- `match` of a reference: for a part that is a key of it, an empty list means "not measured against
+  this reference" and a list of names "against these groups only"; a part that is not a key is
+  measured against all groups. A key that is not a part of the mesh raises `UnknownKeys`. With a
+  craft (design 7.3): a foil or a strut that `match` does not name is measured against each group
+  whose name is the name of an element of its shape (the shape of the mesh, `Mesh.shape_of`; the one
+  element of a typed part has the name of the part), when the reference has such a group; else
+  against all groups. A list of references has no parts, so this rule needs a craft. A group name
+  that the reference does not have raises `UnknownKeys`, with the nearest group name or else the
+  groups of the file (ruling R4). Named groups that have no triangle (each of their faces gave none)
+  do not stop the measure: the part is not measured against that reference, and a note says so.
 - Several references: the distance of a point is the smallest over them
   (`hs.reference.measure.smallest`). A part with an empty list in each reference is not
   measured: its `Distance` is None and its notes say why.
@@ -47,17 +53,20 @@ from __future__ import annotations
 import dataclasses
 import math
 from collections.abc import Collection, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from hydrosandbox.definition import reference_file
+from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.parts import Foil, Strut
 from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.reference.measure import JOIN, KIND, Distance, PartSummary, smallest, summary
 from hydrosandbox.reference.measure import distance as point_distance
 from hydrosandbox.reference.measure import key as distance_key
 from hydrosandbox.reference.reader import BUDGET, Reference, read
-from hydrosandbox.reference.spec import ReferenceSpec
 from hydrosandbox.store import Store
 
 __all__ = ["CAP_OF_SIZE", "NEAREST_SHOWN", "distances", "lacking_notes"]
@@ -70,27 +79,34 @@ NEAREST_SHOWN = 4
 """`against` names at most this count of groups that hold the nearest triangles."""
 
 
-def distances(specs: Sequence[ReferenceSpec], mesh: Mesh, *, tolerance_m: float,
-              cap_m: float | None = None, store: Store | None = None, budget: int = BUDGET,
-              references: Mapping[str, Reference] | None = None,
+def distances(specs: Craft | Sequence[reference_file.Reference], mesh: Mesh, *,
+              tolerance_m: float, cap_m: float | None = None, store: Store | None = None,
+              budget: int = BUDGET, references: Mapping[str, Reference] | None = None,
               ) -> dict[str, tuple[Distance | None, PartSummary]]:
-    """The distance of each foil, strut and pod of `mesh` to the references of `specs` with
-    `measure: true`, and its numbers, by the name of the part in the order of the mesh
-    (module docstring). `{}` when no reference has `measure: true`. Two specs of one name raise
-    `DuplicateName`. The cap applies only to a part that `match` does not limit. The measure
-    goes one way, from each vertex of the built part to the nearest triangle: a surface of the
-    reference that no built vertex is near is not seen, so a part that is shorter than its CAD
-    reads as right."""
+    """The distance of each foil, strut and pod of `mesh` to the references of `specs` (a craft
+    or a list of `hs.Reference`) with `measure` true, and its numbers, by the name of the part in
+    the order of the mesh (module docstring). `{}` when no reference has `measure` true. Two
+    specs of one name raise `DuplicateName`. The cap applies only to a part that `match` does
+    not limit. The measure goes one way, from each vertex of the built part to the nearest triangle:
+    a surface of the reference that no built vertex is near is not seen, so a part that is shorter
+    than its CAD reads as right."""
     if cap_m is not None and not (isinstance(cap_m, int | float) and cap_m > 0.0):
         raise InvalidDefinition(f"cap_m={cap_m!r} must be a number > 0 (metres)",
                                 data={"cap_m": repr(cap_m)})
-    names = [spec.name for spec in specs]
+    craft = specs if isinstance(specs, Craft) else None
+    given_specs = specs.references if isinstance(specs, Craft) else tuple(specs)
+    wrong = [type(spec).__name__ for spec in given_specs
+             if not isinstance(spec, reference_file.Reference)]
+    if wrong:
+        raise InvalidDefinition(f"specs holds {', '.join(wrong)}; give hs.Reference items or "
+                                "a craft", data={"argument": "specs", "types": wrong})
+    names = [spec.name for spec in given_specs]
     twice = sorted({name for name in names if names.count(name) > 1})
     if twice:
         raise DuplicateName(f"specs: two references named {', '.join(twice)}; give each "
                             "reference its own name",
                             data={"argument": "specs", "duplicates": twice})
-    specs = [spec for spec in specs if spec.measure]
+    specs = [spec for spec in given_specs if spec.measure]
     if not specs:
         return {}
     lofts = dict(mesh.lofts)
@@ -102,16 +118,21 @@ def distances(specs: Sequence[ReferenceSpec], mesh: Mesh, *, tolerance_m: float,
     made = {spec.name: given[spec.name] if spec.name in given
             else read(spec, budget=budget, store=store) for spec in specs}
     _check_groups(specs, made)
+    elements = _element_names(craft, mesh, lofts)
 
     # The references and the groups of each part, why a reference does not measure it, its cap.
-    used: dict[str, list[tuple[ReferenceSpec, tuple[str, ...] | None]]] = {}
+    used: dict[str, list[tuple[reference_file.Reference, tuple[str, ...] | None]]] = {}
     empty: dict[str, list[str]] = {}
     missing: dict[str, list[str]] = {}
     caps: dict[str, float] = {}
     for part in lofts:
         used[part], empty[part], missing[part] = [], [], []
         for spec in specs:
-            groups = spec.match.get(part)
+            groups = spec.groups_of(part)
+            if groups is None and part in elements:
+                named = tuple(group.name for group in made[spec.name].groups
+                              if group.name in elements[part])
+                groups = named or None
             if groups == ():
                 empty[part].append(f"an empty match list in references.{spec.name}")
             elif groups is not None and not any(
@@ -178,10 +199,20 @@ def distances(specs: Sequence[ReferenceSpec], mesh: Mesh, *, tolerance_m: float,
     return out
 
 
-def _check_parts(specs: Sequence[ReferenceSpec], lofts: Mapping[str, Any]) -> None:
+def _element_names(craft: Craft | None, mesh: Mesh,
+                   lofts: Mapping[str, Any]) -> dict[str, frozenset[str]]:
+    """The names of the elements of each foil and strut of the mesh (the shape of the mesh),
+    by part name; empty with no craft (module docstring)."""
+    if craft is None:
+        return {}
+    return {part.name: frozenset(element.name for element in mesh.shape_of(part).elements)
+            for part in craft.parts if isinstance(part, Foil | Strut) and part.name in lofts}
+
+
+def _check_parts(specs: Sequence[reference_file.Reference], lofts: Mapping[str, Any]) -> None:
     """Each key of `match` is a part of the mesh (a foil, a strut or a pod): else
     `UnknownKeys` with the names that the mesh does not have."""
-    unknown = sorted({part for spec in specs for part in spec.match if part not in lofts})
+    unknown = sorted({part for spec in specs for part, _ in spec.match if part not in lofts})
     if not unknown:
         return
     near = {part: nearest(part, list(lofts)) for part in unknown}
@@ -193,21 +224,21 @@ def _check_parts(specs: Sequence[ReferenceSpec], lofts: Mapping[str, Any]) -> No
         data={"unknown": unknown, "nearest": near, "known": list(lofts)})
 
 
-def _check_groups(specs: Sequence[ReferenceSpec], made: Mapping[str, Reference]) -> None:
+def _check_groups(specs: Sequence[reference_file.Reference], made: Mapping[str, Reference]) -> None:
     """Each group name of `match` is a group of its reference (ruling R4): else `UnknownKeys`
     with the nearest group name, or with the groups of the file when no name is near."""
     lines: list[str] = []
     unknown: list[dict[str, str | None]] = []
     for spec in specs:
         names = [group.name for group in made[spec.name].groups]
-        for part, groups in spec.match.items():
+        for part, groups in spec.match:
             for group in groups:
                 if group in names:
                     continue
                 near = nearest(group, names)
                 hint = f" Did you mean `{near}`?" if near else f" Its groups: {', '.join(names)}."
                 lines.append(f"the reference `{spec.name}` has no group `{group}` "
-                             f"({spec.file.name}).{hint}")
+                             f"({Path(spec.path).name}).{hint}")
                 unknown.append({"reference": spec.name, "part": part, "group": group,
                                 "nearest": near})
     if lines:
@@ -249,7 +280,7 @@ def lacking_notes(name: str, made: Reference, groups: Collection[str] | None,
         if group.faces_with_no_triangles and (groups is None or group.name in groups))
 
 
-def _key(points: Any, pairs: Sequence[tuple[ReferenceSpec, tuple[str, ...] | None]],
+def _key(points: Any, pairs: Sequence[tuple[reference_file.Reference, tuple[str, ...] | None]],
          made: Mapping[str, Reference], cap_m: float) -> str | None:
     """The key of a kept distance of a part; None when a reference has no key (made by hand)."""
     keys = [made[spec.name].key for spec, _ in pairs]

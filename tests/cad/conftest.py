@@ -1,9 +1,11 @@
 # tests/cad/conftest.py
 # STEP files made by the kernel, so that the tests know the exact answer. Each file is written in
-# millimetres in CAD axes; AXES maps them to body axes (x forward, y starboard, z down).
+# millimetres in CAD axes; the placement AXES puts them in body axes (x forward, y starboard, z
+# down).
 #
-# CAD axes of the files: x forward, y port, z up. So the map turns by pi about x, and the origin
-# (0, 200, 0) mm puts the middle of the 400 mm extrusion at body y = 0.
+# CAD axes of the files: x forward, y port, z up. So the placement turns by pi about x, and the
+# origin of the file at body (0, 0.2, 0) m puts the middle of the 400 mm extrusion at body y = 0:
+# body y = 0.2 - 1e-3 file y.
 import contextlib
 import ctypes
 import importlib
@@ -19,7 +21,6 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.cad import AxesMap
 
 try:
     importlib.import_module("OCP")
@@ -34,7 +35,7 @@ HERE = Path(__file__).resolve().parent
 SKIP_REASON = ("the CAD kernel is not installed: no module 'OCP' (pixi: cadquery-ocp-novtk under "
                "[pypi-dependencies])")
 
-AXES = AxesMap(forward="+x", starboard="-y", down="-z", origin=(0.0, 200.0, 0.0))
+AXES = hs.Placement((0.0, 0.2, 0.0), hs.Axes("+x", "-y", "-z"), "mm")
 CHORD = 0.1          # m, the extruded foil
 SPAN = 0.4           # m, the extruded foil, from body y = -0.2 to 0.2
 NACA = hs.Airfoil.naca4("0012", n=101)  # 101 stations per side: a loop of 201 points
@@ -69,14 +70,14 @@ POD_LENGTH = 0.3              # m, along -x
 POD_RADII = (0.01, 0.03)      # m, at the front and at the back
 SCALE = 1.01                  # the scaled copy of the pair
 
-# Solids with trimmed analytic faces, in CAD axes (the files are in mm; IDENTITY maps them to
+# Solids with trimmed analytic faces, in CAD axes (the files are in mm; IDENTITY places them in
 # body axes with no turn). SPHERES: two spheres of radius SPHERE_RADIUS, centres SPHERE_GAP
 # apart on x, joined: each sphere loses the cap inside the other, and the two faces meet on a
 # circle of radius 0.04 m in the plane x = 0.03 m. BODY: a round body along +x (radius
 # BODY_RADIUS, length BODY_LENGTH, from x = 0); STRUT: a round strut along +z joined to it, axis
 # at (x, y) = STRUT_AXIS, radius STRUT_RADIUS, from z = 0 to STRUT_HEIGHT; HOLE: the round body
 # with a round hole along z cut through it, axis at (x, y) = HOLE_AXIS, radius HOLE_RADIUS.
-IDENTITY = AxesMap(forward="+x", starboard="+y", down="+z", origin=(0.0, 0.0, 0.0))
+IDENTITY = hs.Placement((0.0, 0.0, 0.0), hs.Axes.BODY, "mm")
 SPHERE_RADIUS = 0.05
 SPHERE_GAP = 0.06
 BODY_RADIUS = 0.03

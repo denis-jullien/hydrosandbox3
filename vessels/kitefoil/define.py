@@ -15,7 +15,7 @@ hydrosandbox2 calls estimated or unmeasured.
 
 Axes and origin. The file is in millimetres; its x axis points aft, its z axis up, and the craft
 is symmetric about the plane y = 88 mm. Body axes: x forward, y starboard, z down; the origin is
-the CAD origin moved to the plane of symmetry (`AXES`). Which side is starboard cannot be seen
+the CAD origin moved to the plane of symmetry (`PLACEMENT`). Which side is starboard cannot be seen
 on a symmetric craft: +y of the file is starboard, as in the earlier projects.
 
 Parts. Each solid is found by its measured row of the solid table (`SOLIDS`), not by its index.
@@ -61,8 +61,8 @@ from typing import NamedTuple, cast
 import numpy as np
 
 import hydrosandbox as hs
+from hydrosandbox.axes import turn_of
 from hydrosandbox.cad import (
-    AxesMap,
     Binding,
     CadSession,
     LiftingBinding,
@@ -73,6 +73,7 @@ from hydrosandbox.cad import (
     find_solid,
     open_step,
 )
+from hydrosandbox.definition.axes import turn_matrix
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
 from vessels._project import sited
@@ -87,12 +88,16 @@ path of one machine."""
 STEP_NAME = "V05_final_view_003_clean2.STEP"
 STEP_PATH = f"vessels/kitefoil/assets/{STEP_NAME}"
 """The STEP file, as a path from the root of the repository (the binding and the report)."""
-UNIT = "mm"
-AXES = AxesMap(forward="-x", starboard="+y", down="-z", origin=(0.0, 88.0, 0.0), declared_at=SITE)
+# The placement of the file: x aft, y starboard, z up, in mm. Body point = turn(axes, 1e-3 p)
+# + at_m. The plane of symmetry y = 88 mm of the file is body y = 0: at_m = (0, -0.088, 0). This
+# is the axes map of before ("-x", "+y", "-z", body origin at file (0, 88, 0) mm): it gave
+# body = R (1e-3 p - 1e-3 (0, 88, 0)), and at_m = -turn(axes, 1e-3 (0, 88, 0)) = (-0.0, -0.088,
+# -0.0), written with +0.0. 88 * 1e-3 == 0.088 in float64, so the numbers are the same.
+PLACEMENT = hs.Placement((0.0, -0.088, 0.0), hs.Axes("-x", "+y", "-z"), "mm", declared_at=SITE)
 DEG = math.pi / 180.0
 
 # The solid table of the file in body axes (`hs cad solids <file> --unit mm --axes -x,+y,-z
-# --origin 0,88,0`), as `find_solid` matches it: box and volume within 1e-3, the same faces.
+# --at-m 0,-0.088,0`), as `find_solid` matches it: box and volume within 1e-3, the same faces.
 SOLIDS = {
     "front_wing": SolidInfo(0, (-0.0552465, -0.3169689, 0.0015323),
                             (0.0651626, 0.3169716, 0.0422792), 3.9339444530674e-04, 367,
@@ -240,8 +245,8 @@ def _mast_stations() -> tuple[float, ...]:
 
 
 def binding() -> Binding:
-    """The CAD binding of the kitefoil: the file, its unit and axes, and the four parts. Reads
-    the STEP file once for its SHA-256."""
+    """The CAD binding of the kitefoil: the file, its placement, and the four parts. Reads the
+    STEP file once for its SHA-256."""
     sha256 = hashlib.sha256((ASSETS / STEP_NAME).read_bytes()).hexdigest()
     parts = (
         LiftingBinding("front_wing", "foil", SOLIDS["front_wing"], _wing_stations(), "+y", "-z",
@@ -252,7 +257,7 @@ def binding() -> Binding:
                        declared_at=SITE),
         PodBinding("fuselage", SOLIDS["fuselage"], FUSELAGE_STATIONS, declared_at=SITE),
     )
-    return Binding(hs.SourceFile(STEP_PATH, sha256, declared_at=SITE), UNIT, AXES, parts,
+    return Binding(hs.SourceFile(STEP_PATH, sha256, declared_at=SITE), PLACEMENT, parts,
                    declared_at=SITE)
 
 
@@ -263,7 +268,8 @@ def _body() -> hs.Body:
     """The rigid body of hydrosandbox2 (eom.py:1984-2013): the mass of each solid is its volume
     times `BULK_DENSITY_KGM3`; the centre of gravity is the centre of the masses; the inertia is
     the sum of the second moment of each solid times the density and of its parallel-axis term
-    about the centre of gravity. Then turned to body axes by `AXES`."""
+    about the centre of gravity. Then turned to body axes by `PLACEMENT`, by index and sign
+    (the centre of gravity is moved by `at_m` too)."""
     names = tuple(SOLID_VOLUMES_M3)
     masses = np.array([BULK_DENSITY_KGM3 * SOLID_VOLUMES_M3[name] for name in names])
     centres = np.array([SOLID_CENTROIDS_M[name] for name in names])
@@ -274,14 +280,13 @@ def _body() -> hs.Body:
         d = centres[k] - cg
         inertia += BULK_DENSITY_KGM3 * np.array(SOLID_SECOND_MOMENTS_M5[name])
         inertia += masses[k] * (float(d @ d) * np.eye(3) - np.outer(d, d))
-    turn = AXES.rotation
-    cg_body = AXES.to_body(cg, unit=UNIT)
-    body = turn @ inertia @ turn.T
-    rows = tuple(tuple(float(v) for v in row) for row in body)
+    turn = turn_of(tuple(PLACEMENT.axes))
+    cg_body = PLACEMENT.to_body(cg)
+    rows = cast(hs.Mat3, tuple(tuple(float(v) for v in row) for row in inertia))
     return hs.Body(
         mass_kg=mass,
         cg_m=(float(cg_body[0]), float(cg_body[1]), float(cg_body[2])),
-        inertia_cg_kgm2=cast(hs.Mat3, rows),
+        inertia_cg_kgm2=turn_matrix(turn, rows),
     )
 
 
@@ -302,7 +307,7 @@ def _flap_eta(foil: hs.Foil) -> tuple[float, float]:
 
 
 def kitefoil(session: CadSession, the_binding: Binding | None = None) -> hs.Craft:
-    """Make the kitefoil from its STEP file, open in `session` with `UNIT` and `AXES`.
+    """Make the kitefoil from its STEP file, open in `session` with `PLACEMENT`.
     `the_binding` is `binding()` when not given. The parts: three lifting parts (front wing,
     stabiliser with the flap `elevator`, mast) and the fuselage; one actuator, on the flap."""
     bound = apply(binding() if the_binding is None else the_binding, session)
@@ -454,7 +459,7 @@ def project() -> hs.Project:
     """The kitefoil project: the craft, its solve settings, its import report and its CAD
     binding, each declaration site set to `SITE`. Opens the STEP file."""
     the_binding = binding()
-    with open_step(ASSETS / STEP_NAME, unit=UNIT, axes=AXES) as session:
+    with open_step(ASSETS / STEP_NAME, PLACEMENT) as session:
         craft = kitefoil(session, the_binding)
         report = import_report(craft, session, the_binding)
     return hs.Project(sited(craft, SITE), sited(solve(), SITE), sited(report, SITE),

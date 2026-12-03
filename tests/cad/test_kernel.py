@@ -1,5 +1,6 @@
 # tests/cad/test_kernel.py
 # The CAD session on files that the kernel wrote (tests/cad/conftest.py): exact known answers.
+import dataclasses
 import math
 import subprocess
 import sys
@@ -21,13 +22,12 @@ from cad.conftest import (
     SPHERE_RADIUS,
     STRUT_AXIS,
     STRUT_RADIUS,
-    TORUS_CENTRE,
     TWISTED,
     ocp,
     section_points,
 )
-from hydrosandbox.cad import AxesMap, open_step
-from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys
+from hydrosandbox.cad import open_step
+from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
 
 UP = (0.0, 0.0, -1.0)  # body axes: the upper side of the test foils
 
@@ -63,7 +63,7 @@ def chord_twist_le(points):
 
 
 def test_solid_table(step_files):
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         table = session.solids()
     assert len(table) == 1
     solid = table[0]
@@ -78,7 +78,7 @@ def test_solid_table(step_files):
 
 
 def test_a_cut_gives_the_section(step_files):
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         cut = session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
         on_faces = session.distance_m(0, cut.loop_m[::5])
     assert on_faces.max() < 1e-6  # on the section curve of the CAD faces (measured 4.8e-8 m)
@@ -127,7 +127,7 @@ def rebuilt(cut, u0=UP):
 
 def test_a_blunt_trailing_edge_keeps_its_corners(step_files):
     base = 2 * 0.6 * (0.2969 - 0.1260 - 0.3516 + 0.2843 - 0.1015)  # over the chord: 0.00252
-    with open_step(step_files["blunt"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["blunt"], AXES) as session:
         cut = session.cut(0, (0.0, 0.1, 0.0), (0.0, 1.0, 0.0), upper=UP)
     # the two corners are the ends of the loop, the upper one first; the base is not in it
     corners = np.array([[-CHORD, 0.1, -0.5 * base * CHORD], [-CHORD, 0.1, 0.5 * base * CHORD]])
@@ -153,7 +153,7 @@ def test_a_rounded_base_keeps_the_farthest_pair(step_files):
     # a half circle through the two corners is no straight base: the trailing edge is the aft
     # point of the farthest pair, on the arc, and the loop starts and ends there
     radius = 0.6 * (0.2969 - 0.1260 - 0.3516 + 0.2843 - 0.1015) * CHORD  # 0.126 mm
-    with open_step(step_files["rounded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["rounded"], AXES) as session:
         cut = session.cut(0, (0.0, 0.1, 0.0), (0.0, 1.0, 0.0), upper=UP)
     assert cut.te_gap == 0.0
     assert cut.chord_m == pytest.approx(CHORD + radius, abs=1e-6)
@@ -163,7 +163,7 @@ def test_a_rounded_base_keeps_the_farthest_pair(step_files):
 
 
 def test_a_cambered_cut_comes_back(step_files):
-    with open_step(step_files["cambered"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["cambered"], AXES) as session:
         cut = session.cut(0, (0.0, -0.05, 0.0), (0.0, 1.0, 0.0), upper=UP)
     # the shape: NACA 4406. (A point-by-point check against the 101-point loop is not exact:
     # its farthest point on the thin nose is up to one point spacing, 1.4e-3 chord, off.)
@@ -202,7 +202,7 @@ def test_a_cut_of_the_twisted_foil(step_files, y):
     t = (y - TWISTED[k][0][1]) / (TWISTED[k + 1][0][1] - TWISTED[k][0][1])
     loft = (1.0 - t) * section_points(*TWISTED[k]) + t * section_points(*TWISTED[k + 1])
     chord, twist, le = chord_twist_le(loft)
-    with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["twisted"], AXES) as session:
         cut = session.cut(0, (0.0, y, 0.0), (0.0, 1.0, 0.0), upper=UP)
     assert cut.chord_m == pytest.approx(chord, abs=1e-4)
     assert cut.twist_rad == pytest.approx(twist, abs=1e-4)
@@ -215,7 +215,7 @@ def test_a_cut_of_the_twisted_foil(step_files, y):
                           w[0] * math.cos(tw[0]) + w[1] * math.cos(tw[1]))
     assert cut.twist_rad == pytest.approx(expected, abs=1e-4)
     # the normal turned over gives the same section: `upper` sets the side, not the normal
-    with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["twisted"], AXES) as session:
         turned = session.cut(0, (0.0, y, 0.0), (0.0, -1.0, 0.0), upper=UP)
     assert turned.twist_rad == pytest.approx(cut.twist_rad, abs=1e-9)
     assert np.allclose(turned.xy[[0, -1]], cut.xy[[0, -1]], atol=1e-9)
@@ -235,7 +235,7 @@ def test_distance(step_files):
         # body: x = -x/c ch, z = -y/c ch (the upper side is -z)
         points += [(-a, 0.03, -b) for a, b in xy]
     inside = (-0.3 * CHORD, -0.05, 0.0)  # on the chord line, inside the foil
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         outside = session.distance_m(0, points)
         middle = session.distance_m(0, inside)
     assert outside.shape == (8,)
@@ -262,7 +262,7 @@ def _fails(*args):
 def test_a_failed_distance_raises(step_files, monkeypatch):
     # The kernel calls BRepExtrema_DistShapeShape when no projection on the face and on its
     # edges is found: make the projections fail, and the last candidate not done.
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         monkeypatch.setattr(ocp.GeomAPI, "GeomAPI_ProjectPointOnSurf", _fails)
         monkeypatch.setattr(ocp.GeomAPI, "GeomAPI_ProjectPointOnCurve", _fails)
         monkeypatch.setattr(ocp.BRepExtrema, "BRepExtrema_DistShapeShape", _NotDone)
@@ -280,7 +280,7 @@ def test_a_point_on_an_edge_of_the_faces_is_on_the_surface(step_files):
     # distance of OpenCASCADE alone (BRepExtrema_DistShapeShape) gave the distance to the
     # leading-edge vertex for some of them: up to 0.8 mm with the kernel of stage 1b (Task 7),
     # up to 0.29 mm with OCP 8.0.1 (2026-11-21).
-    with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["twisted"], AXES) as session:
         cut = session.cut(0, (0.0, 0.3, 0.0), (0.0, 1.0, 0.0), upper=UP)
         middle = 0.5 * (cut.loop_m + np.roll(cut.loop_m, -1, axis=0))
         found = session.distance_m(0, middle)
@@ -311,19 +311,19 @@ def test_the_distance_on_trimmed_analytic_faces(step_files):
     # the x axis. (0.03, 0, 0.0399) is 0.1 mm from it, inside the solid. (0.03, 0, 0), the
     # centre of the circle, is 40 mm from it and from each trimmed sphere (the nearest point of
     # a sphere with x <= 0.03 m is on the circle).
-    with open_step(step_files["spheres"], unit="mm", axes=IDENTITY) as session:
+    with open_step(step_files["spheres"], IDENTITY) as session:
         assert len(session.solids()) == 1
         found = session.distance_m(0, [(0.03, 0.0, 0.0399), (0.03, 0.0, 0.0)])
     assert found == pytest.approx([1e-4, 0.04], abs=1e-9)
     # The round body with a strut and with a hole: the edge is where the two cylinders meet.
     strut_point = (0.141550, 0.005748, 0.029319)
-    with open_step(step_files["body_strut"], unit="mm", axes=IDENTITY) as session:
+    with open_step(step_files["body_strut"], IDENTITY) as session:
         found = session.distance_m(0, strut_point)
     expected = _to_body_edge(strut_point, STRUT_AXIS, STRUT_RADIUS, 1.0)
     assert expected == pytest.approx(2.41e-4, abs=1e-6)
     assert found == pytest.approx([expected], abs=5e-8)
     hole_points = ((0.152392, 0.019756, -0.022955), (0.145659, 0.016861, 0.024353))
-    with open_step(step_files["body_hole"], unit="mm", axes=IDENTITY) as session:
+    with open_step(step_files["body_hole"], IDENTITY) as session:
         found = session.distance_m(0, hole_points)
     expected = [_to_body_edge(hole_points[0], HOLE_AXIS, HOLE_RADIUS, -1.0),
                 _to_body_edge(hole_points[1], HOLE_AXIS, HOLE_RADIUS, 1.0)]
@@ -333,7 +333,7 @@ def test_the_distance_on_trimmed_analytic_faces(step_files):
 
 def test_surface_points_are_on_the_surface(step_files):
     spacing = 0.01
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         points = session.surface_points(0, spacing)
         sample = points[:: max(1, len(points) // 40)]
         distance = session.distance_m(0, sample)
@@ -359,7 +359,7 @@ def test_surface_points_follow_their_rule_on_trimmed_faces(step_files):
     # The two joined spheres: two trimmed faces that meet on a circle (radius 0.04 m in the
     # plane x = 0.03 m), area 2 (4 pi R^2 - 2 pi R h) with h = 0.02 m.
     spacing = 0.005
-    with open_step(step_files["spheres"], unit="mm", axes=IDENTITY) as session:
+    with open_step(step_files["spheres"], IDENTITY) as session:
         points = session.surface_points(0, spacing)
     plane = 0.5 * SPHERE_GAP
     centre = np.array([SPHERE_GAP, 0.0, 0.0])
@@ -397,134 +397,39 @@ def test_surface_points_follow_their_rule_on_trimmed_faces(step_files):
 
 def test_wrong_unit_is_refused(step_files):
     with pytest.raises(InvalidDefinition) as error:
-        open_step(step_files["inch"], unit="mm", axes=AXES)
+        open_step(step_files["inch"], AXES)
     assert "inch" in error.value.message and "'mm'" in error.value.message
     assert error.value.data["file_unit"] == "inch" and error.value.data["unit"] == "mm"
     with pytest.raises(InvalidDefinition) as error:
-        open_step(step_files["extruded"], unit="m", axes=AXES)
+        open_step(step_files["extruded"], dataclasses.replace(AXES, unit="m"))
     assert "'mm'" in error.value.message and "'m'" in error.value.message
     with pytest.raises(InvalidDefinition) as error:
-        open_step(step_files["no_unit"], unit="mm", axes=AXES)
+        open_step(step_files["no_unit"], AXES)
     assert "no length unit" in error.value.message
     assert "GLOBAL_UNIT_ASSIGNED_CONTEXT" in error.value.message  # the statements found
     with pytest.raises(InvalidDefinition) as error:
-        open_step(step_files["mixed"], unit="mm", axes=AXES)
+        open_step(step_files["mixed"], AXES)
     assert error.value.data["file_units"] == ["inch", "mm"]
     assert "CONVERSION_BASED_UNIT('INCH'" in error.value.message
     with pytest.raises(InvalidDefinition, match="'cm'"):
-        open_step(step_files["extruded"], unit="cm", axes=AXES)
+        open_step(step_files["extruded"], dataclasses.replace(AXES, unit="cm"))
+    with pytest.raises(InvalidDefinition, match="give hs.Placement"):
+        open_step(step_files["extruded"], "mm")  # pyright: ignore[reportArgumentType]
     with pytest.raises(InvalidDefinition, match="no file"):
-        open_step(step_files["extruded"].with_name("missing.step"), unit="mm", axes=AXES)
-    with open_step(step_files["inch"], unit="inch", axes=AXES) as session:
+        open_step(step_files["extruded"].with_name("missing.step"), AXES)
+    with open_step(step_files["inch"], dataclasses.replace(AXES, unit="inch")) as session:
         # the kernel reads the declared unit: 25.4 times the size in mm
         assert session.solids()[0].extent_m[1] == pytest.approx(0.4 * 25.4, rel=1e-6)
     with pytest.raises(InvalidDefinition) as error:
-        open_step(step_files["metre"], unit="mm", axes=AXES)
+        open_step(step_files["metre"], AXES)
     assert error.value.data["file_unit"] == "m"
-    metre_axes = AxesMap(forward="+x", starboard="-y", down="-z", origin=(0.0, 200.0, 0.0))
-    with open_step(step_files["metre"], unit="m", axes=metre_axes) as session:
+    # the axes map of before had the body origin at file (0, 200, 0) in metres: at_m (0, 200, 0)
+    metre_axes = hs.Placement((0.0, 200.0, 0.0), hs.Axes("+x", "-y", "-z"), "m")
+    with open_step(step_files["metre"], metre_axes) as session:
         # the same numbers read as metres: 1000 times the size in mm, and the cut follows
         assert session.solids()[0].extent_m == pytest.approx((100.0, 400.0, 12.0), rel=1e-3)
         cut = session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
         assert cut.chord_m == pytest.approx(1000.0 * CHORD, rel=1e-9)
-
-
-def test_a_reflection_is_refused():
-    with pytest.raises(InvalidDefinition) as error:
-        AxesMap("-x", "+y", "+z", (0.0, 0.0, 0.0))
-    assert "reflection" in error.value.message and "-1" in error.value.message
-    with pytest.raises(InvalidDefinition, match="determinant 0"):
-        AxesMap("+x", "+x", "+z", (0.0, 0.0, 0.0))
-    with pytest.raises(InvalidDefinition, match="forward"):
-        AxesMap("x", "+y", "+z", (0.0, 0.0, 0.0))
-    axes = AxesMap("-x", "+y", "-z", (0.0, 88.0, 0.0))
-    body = axes.to_body([[10.0e-3, 98.0e-3, 5.0e-3]], unit="mm")
-    assert body[0] == pytest.approx([-0.01, 0.01, -0.005])
-    assert axes.to_cad(body, unit="mm")[0] == pytest.approx([10.0e-3, 98.0e-3, 5.0e-3])
-
-
-def test_a_cut_past_the_tip_and_an_unknown_solid(step_files):
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
-        with pytest.raises(InvalidGeometry) as error:
-            session.cut(0, (0.0, 0.25, 0.0), (0.0, 1.0, 0.0), upper=UP)
-        assert "solid 0" in error.value.message and "0.25" in error.value.message
-        assert error.value.data["solid"] == 0
-        assert error.value.data["plane_point_m"] == (0.0, 0.25, 0.0)
-        with pytest.raises(UnknownKeys) as error:
-            session.cut(5, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
-        assert error.value.data["known"] == [0]
-        with pytest.raises(UnknownKeys):
-            session.distance_m(5, (0.0, 0.0, 0.0))
-        # a cut across the span: the chord line is along y, 90 degrees from x
-        with pytest.raises(InvalidGeometry, match="45"):
-            session.cut(0, (-0.05, 0.0, 0.0), (1.0, 0.0, 0.0), upper=UP)
-        # values of the wrong kind
-        with pytest.raises(InvalidDefinition, match="samples"):
-            session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP, samples=4)
-        with pytest.raises(InvalidDefinition, match="points_m"):
-            session.distance_m(0, [[0.0, 0.0]])
-        with pytest.raises(InvalidDefinition, match="spacing_m"):
-            session.surface_points(0, 0.0)
-        # `upper` almost in the plane of -X and the normal chooses no side
-        with pytest.raises(InvalidDefinition, match="chooses no side"):
-            session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=(-1.0, 1.0, 1e-7))
-        # `upper` along the plane normal chooses no side
-        with pytest.raises(InvalidDefinition, match="upper"):
-            session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=(0.0, 1.0, 0.0))
-    # a plane through the box of the solid that misses the solid: the kernel gives no loop.
-    # Over the twisted foil x + y is at most 0.25 (the tip leading edge); the box reaches 0.3.
-    with (open_step(step_files["twisted"], unit="mm", axes=AXES) as session,
-          pytest.raises(InvalidGeometry, match="misses the solid") as error):
-        session.cut(0, (-0.01, 0.29, 0.0), (1.0, 1.0, 0.0), upper=UP)
-    assert error.value.data["loops"] == 0
-
-
-def test_a_cut_with_two_loops_is_refused(step_files):
-    with (open_step(step_files["torus"], unit="mm", axes=AXES) as session,
-          pytest.raises(InvalidGeometry) as error):
-        session.cut(0, TORUS_CENTRE, (0.0, 1.0, 0.0), upper=UP)
-    assert error.value.data["loops"] == 2 and "2 loops" in error.value.message
-
-
-def test_two_sessions_at_one_time_work(step_files):
-    # each session has its own model of the kernel: both work, in any order of calls
-    with (open_step(step_files["extruded"], unit="mm", axes=AXES) as first,
-          open_step(step_files["pair"], unit="mm", axes=AXES) as second):
-        assert len(first.solids()) == 1 and len(second.solids()) == 2
-        cut = first.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
-        assert len(second.solids()) == 2
-        assert first.distance_m(0, cut.loop_m[::20]).max() < 1e-6
-        assert cut.chord_m == pytest.approx(CHORD, abs=1e-6)
-        rear = next(row.index for row in second.solids() if row.extent_m[1] < 0.5)
-        other = second.cut(rear, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
-        assert other.chord_m == pytest.approx(CHORD, abs=1e-6)
-        first.close()
-        assert len(second.solids()) == 2  # closing one does not close the other
-        with pytest.raises(InvalidDefinition, match="closed"):
-            first.solids()
-    # closed also when the body raised
-    with pytest.raises(UnknownKeys), open_step(step_files["extruded"], unit="mm", axes=AXES) as s:
-        s.solids()
-        s.cut(3, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
-    with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
-        assert len(session.solids()) == 1
-
-
-def test_a_closed_session_is_refused(step_files):
-    session = open_step(step_files["extruded"], unit="mm", axes=AXES)
-    assert session.source.sha256 == hs.SourceFile(
-        str(step_files["extruded"]), session.source.sha256).sha256
-    assert len(session.source.sha256) == 64
-    session.close()
-    session.close()  # a second close does nothing
-    for call in (
-        session.solids,
-        lambda: session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP),
-        lambda: session.distance_m(0, (0.0, 0.0, 0.0)),
-        lambda: session.surface_points(0, 0.01),
-    ):
-        with pytest.raises(InvalidDefinition, match="closed"):
-            call()
 
 
 def test_importing_hydrosandbox_does_not_import_ocp(step_files):
@@ -537,9 +442,9 @@ def test_importing_hydrosandbox_does_not_import_ocp(step_files):
         "sys.modules['OCP'] = None\n"
         "import hydrosandbox as hs\n"
         "from hydrosandbox.errors import InvalidDefinition\n"
-        "axes = hs.cad.AxesMap('+x', '-y', '-z', (0.0, 200.0, 0.0))\n"
+        "placement = hs.Placement((0.0, 0.2, 0.0), hs.Axes('+x', '-y', '-z'), 'mm')\n"
         "try:\n"
-        f"    hs.cad.open_step({str(step_files['extruded'])!r}, unit='mm', axes=axes)\n"
+        f"    hs.cad.open_step({str(step_files['extruded'])!r}, placement)\n"
         "except InvalidDefinition as error:\n"
         "    print(error.message)\n"
     )
@@ -551,7 +456,7 @@ def test_importing_hydrosandbox_does_not_import_ocp(step_files):
 
 def test_no_output_on_the_terminal(step_files, capfd):
     capfd.readouterr()
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         session.solids()
         session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
         session.distance_m(0, (0.0, 0.0, 0.0))

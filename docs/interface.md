@@ -44,12 +44,13 @@ Python.
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'axes of the craft file at zero joint angles (body axes by default; the craft turns them to body axes); the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
-- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), actuators: Sequence[FirstOrder] = (), declared_at: str | None = None)`
+- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), actuators: Sequence[FirstOrder] = (), references: Sequence[Reference] = (), declared_at: str | None = None)`
   - `property name: str`
   - `property parts: tuple[Part, ...]`
   - `property body: Body`
   - `property axes: Axes`
   - `property actuators: tuple[FirstOrder, ...]`
+  - `property references: tuple[Reference, ...]`
   - `property mechanism: tuple[Joint | Mount, ...]`
   - `property declared_at: str`
   - `property id: str`
@@ -63,7 +64,7 @@ Python.
   - `def thing(self, name: str, kind: type[Thing] | None = None) -> Thing`
   - `def own(self, item: K) -> K`
   - `def resolve(self, text: str) -> Handle`
-- `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, whole: str)`
+- `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, references: str, whole: str)`
 - `class Description(content: dict[str, Any])`
   - `def document(self) -> dict[str, Any]`
   - `def text(self) -> str`
@@ -164,6 +165,12 @@ Python.
 - `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
 - `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
+- `class Placement(at_m: Vec3, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), unit: str = 'm', *, declared_at: str = <factory>)`
+  - `property unit_m: float`
+  - `def to_body(self, points_m: ArrayLike) -> NDArray[np.float64]`
+  - `def to_file(self, points_m: ArrayLike) -> NDArray[np.float64]`
+  - `def direction_to_file(self, direction: ArrayLike) -> NDArray[np.float64]`
+  - `def turned(self, axes: Axes, *, declared_at: str | None = None) -> Placement`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
@@ -178,6 +185,12 @@ Python.
 - `class RankDeficient(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class Reference(path: str | os.PathLike[str], placement: Placement, *, measure: bool = True, match: Mapping[str, Sequence[str]] | Sequence[tuple[str, Sequence[str]]] | None = None, deflection_m: float | None = None, sha256: str = '', declared_at: str | None = None, _located: str = '')`
+  - `property name: str`
+  - `property file: Path`
+  - `property unit: str`
+  - `def groups_of(self, part: str) -> tuple[str, ...] | None`
+  - `def turned(self, axes: Axes, site: str) -> Reference`
 - `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False, _cg_m: NDArray[np.float64] | None = None, _cg_resolve: Callable[[], NDArray[np.float64]] | None = None, _craft: Craft | None = None)`
   - `property loads: LoadsView`
   - `property cg_m: NDArray[np.float64]`
@@ -344,14 +357,9 @@ Python.
 
 ## `hydrosandbox.cad`
 
-- `class AxesMap(forward: str, starboard: str, down: str, origin: Vec3, declared_at: str = <factory>)`
-  - `property rotation: NDArray[np.float64]`
-  - `def to_body(self, points_cad_m: ArrayLike, *, unit: str) -> NDArray[np.float64]`
-  - `def to_cad(self, points_body_m: ArrayLike, *, unit: str) -> NDArray[np.float64]`
-  - `def in_unit(self, unit_of_origin: str, unit: str) -> AxesMap`
-- `class Binding(source: SourceFile, unit: str, axes: AxesMap, parts: tuple[LiftingBinding | PodBinding, ...], declared_at: str = <factory>)`
+- `class Binding(source: SourceFile, placement: Placement, parts: tuple[LiftingBinding | PodBinding, ...], declared_at: str = <factory>)`
 - `class BoundParts(parts: Mapping[str, Foil | Strut | Pod], cuts: Mapping[str, tuple[SectionCut, ...]])`
-- `class CadSession(source: SourceFile, unit: str, axes: AxesMap, model: kernel.Model, site: str)`
+- `class CadSession(source: SourceFile, placement: Placement, model: kernel.Model, site: str)`
   - `def close(self) -> None`
   - `def solids(self) -> tuple[SolidInfo, ...]`
   - `def distance_m(self, solid: int, points_m: ArrayLike) -> NDArray[np.float64]`
@@ -369,7 +377,7 @@ Python.
 - `def apply(binding: Binding, session: CadSession) -> BoundParts`
 - `def deviation(part: LiftingPart, binding: Binding, session: CadSession, *, points: int = 1500) -> PartDeviation`
 - `def find_solid(session: CadSession, wanted: SolidInfo) -> int`
-- `def open_step(path: str | Path, *, unit: str, axes: AxesMap, declared_at: str | None = None) -> CadSession`
+- `def open_step(path: str | Path, placement: Placement, *, declared_at: str | None = None) -> CadSession`
 - `def section_of(loop: SectionLoop, *, upper: Vec3, samples: int = 200) -> SectionCut`
 
 ## `hydrosandbox.export`
@@ -439,10 +447,9 @@ Python.
 - `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int, faces: int = 0, faces_with_no_triangles: int = 0, faces_evaluated: int = 0)`
 - `class PartSummary(part: str, points: int, mean_m: float | None, p95_m: float | None, max_m: float | None, within: float | None, no_counterpart: int, measured: bool, against: tuple[str, ...], nearest: tuple[tuple[str, float], ...], notes: tuple[str, ...])`
 - `class Reference(name: str, points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32], groups: tuple[Group, ...], deflection_m: float | None, notes: tuple[str, ...], key: str | None = None)`
-- `class ReferenceSpec(name: str, file: Path, unit: str, axes: AxesMap, measure: bool, match: Mapping[str, tuple[str, ...]], deflection_m: float | None)`
 - `def distance(points_body_m: ArrayLike, reference: Reference, *, groups: Collection[str] | None = None, cap_m: float) -> Distance`
-- `def distances(specs: Sequence[ReferenceSpec], mesh: Mesh, *, tolerance_m: float, cap_m: float | None = None, store: Store | None = None, budget: int = 6000000, references: Mapping[str, Reference] | None = None) -> dict[str, tuple[Distance | None, PartSummary]]`
+- `def distances(specs: Craft | Sequence[reference_file.Reference], mesh: Mesh, *, tolerance_m: float, cap_m: float | None = None, store: Store | None = None, budget: int = 6000000, references: Mapping[str, Reference] | None = None) -> dict[str, tuple[Distance | None, PartSummary]]`
 - `def kept(name: str, key: str, store: Store) -> Reference | None`
-- `def key(spec: ReferenceSpec, budget: int) -> str`
-- `def read(spec: ReferenceSpec, *, budget: int = 6000000, store: Store | None = None) -> Reference`
+- `def key(spec: reference_file.Reference, budget: int) -> str`
+- `def read(spec: reference_file.Reference, *, budget: int = 6000000, store: Store | None = None) -> Reference`
 - `def summary(part: str, distance: Distance | None, *, tolerance_m: float, against: Iterable[str], notes: Iterable[str]) -> PartSummary`

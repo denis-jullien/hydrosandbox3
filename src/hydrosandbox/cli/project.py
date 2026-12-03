@@ -6,12 +6,14 @@ import argparse
 from pathlib import Path
 from typing import Any, cast
 
-from hydrosandbox.cad.session import AxesMap, open_step
+from hydrosandbox.axes import axes_of
+from hydrosandbox.cad.session import open_step
 from hydrosandbox.cli.output import SUCCESS, emit, vec
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.describe import describe
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.placement import Placement
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import (
     CRAFT_FILE,
@@ -28,7 +30,7 @@ REFERENCE_SPEED_RANGE_MS = (4.0, 10.0)
 REFERENCE_SITE = "hs new-reference"
 """The declaration site of each record of a project that `hs new-reference` writes."""
 CAD_SOLIDS_SITE = "hs cad solids"
-"""The declaration site of the axes map and the CAD session that `hs cad solids` makes: the
+"""The declaration site of the placement and the CAD session that `hs cad solids` makes: the
 command, not the line of the launcher script of one machine."""
 
 TARGET = "a project folder (it holds craft.json and solve.json)"
@@ -104,24 +106,28 @@ def run_cad_solids(args: argparse.Namespace) -> int:
             data={"axes": args.axes},
         )
     try:
-        origin = tuple(float(value) for value in str(args.origin).split(","))
+        at = tuple(float(value) for value in str(args.at_m).split(","))
     except ValueError:
-        origin = ()
-    if len(origin) != 3:
+        at = ()
+    if len(at) != 3:
         raise InvalidDefinition(
-            f"--origin {args.origin!r}: give three numbers separated by commas, as \"0,88,0\"",
-            data={"origin": args.origin},
+            f"--at-m {args.at_m!r}: give three numbers separated by commas, as \"0,-0.088,0\"",
+            data={"at_m": args.at_m},
         )
-    axes = AxesMap(names[0], names[1], names[2], (origin[0], origin[1], origin[2]),
-                   declared_at=CAD_SOLIDS_SITE)
-    with open_step(args.file, unit=args.unit, axes=axes, declared_at=CAD_SOLIDS_SITE) as session:
+    try:
+        axes = axes_of(names)
+    except InvalidDefinition as error:
+        raise InvalidDefinition(f"--axes {args.axes!r}: {error.message}",
+                                data={**error.data, "site": CAD_SOLIDS_SITE}) from None
+    placement = Placement((at[0], at[1], at[2]), axes, args.unit, declared_at=CAD_SOLIDS_SITE)
+    with open_step(args.file, placement, declared_at=CAD_SOLIDS_SITE) as session:
         table = session.solids()
     if args.json:
         emit({
             "file": str(args.file),
             "unit": args.unit,
-            "axes": {"forward": axes.forward, "starboard": axes.starboard, "down": axes.down,
-                     "origin": list(axes.origin)},
+            "axes": list(axes),
+            "at_m": list(placement.at_m),
             "solids": [row.as_row() for row in table],
         })
     else:

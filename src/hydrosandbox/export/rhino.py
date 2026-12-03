@@ -1,7 +1,8 @@
 """The built craft as a Rhino file (`.3dm`), for display in a CAD tool. No physics.
 
-`write(craft, mesh, path, axes=..., unit=...)` writes the craft at zero joint angles in the
-axes and the unit of a CAD model, so that it lies on that model when both are open in Rhino.
+`write(craft, mesh, path, placement=...)` writes the craft at zero joint angles in the axes and
+the unit of a CAD model placed by `placement` (`hs.Placement`), so that it lies on that model
+when both are open in Rhino.
 The numbers that a person reads in Rhino are then in the axes of the CAD; the definition of the
 craft keeps body axes (+x forward, +y starboard, +z down) and metres.
 
@@ -35,17 +36,16 @@ from __future__ import annotations
 import itertools
 from collections.abc import Mapping
 from pathlib import Path
-from types import MappingProxyType
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._version import code_id
-from hydrosandbox.cad.session import UNITS, AxesMap
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export.scene import scene
 from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.placement import Placement
 from hydrosandbox.rhino import new_file
 
 __all__ = ["AXIS_LINE_LENGTH_M", "DISC_POINTS", "FRAMES_COLOUR", "FRAMES_LAYER",
@@ -66,21 +66,23 @@ DISC_POINTS = 64
 """The points of the circle of a propeller disc. For display."""
 SUFFIX = ".3dm"
 """The suffix of a Rhino file (in any case): Rhino chooses how to read a file by its suffix."""
-ORIGIN_DECIMALS = MappingProxyType({"mm": 3, "m": 6, "inch": 5})
-"""The decimals of the origin in `axes_text`, for each unit: 1 micrometre or finer."""
+AT_DECIMALS = 6
+"""The decimals of `at_m` in `axes_text`: 1 micrometre."""
 _AXIS_WORDS = (("forward", "aft"), ("starboard", "port"), ("down", "up"))
 """The words of the + and the - direction of body x, y and z."""
 
 
-def write(craft: Craft, mesh: Mesh, path: str | Path, *, axes: AxesMap | None = None,
-          unit: str = "m", points: Mapping[str, ArrayLike] | None = None,
+def write(craft: Craft, mesh: Mesh, path: str | Path, *, placement: Placement | None = None,
+          points: Mapping[str, ArrayLike] | None = None,
           text: Mapping[str, str] | None = None) -> Path:
     """Write the built craft at `path` as a Rhino file and return the path (module docstring).
 
     `mesh` is a mesh of `craft` (`hs.mesh`, or `mesh_unchecked` when a gate fails). Each
-    position goes from body axes to the axes of `axes` (`AxesMap.to_cad`; its origin is in
-    `unit`), then to `unit` (`mm`, `m` or `inch`; the unit of the file). With no `axes`, the
-    file is in body axes. `points`: named points in body axes and metres, as
+    position goes from body axes to the axes of the file (`Placement.to_file`, by index and
+    sign), then to the unit of the placement (`mm`, `m` or `inch`; the unit of the file). The
+    `at_m` of `placement` is in the axes of the craft file, as on a craft: the export turns it by
+    `craft.axes`. With no `placement`, the file is in body axes and metres. `points`: named
+    points in body axes and metres, as
     `hs.export.points(craft)` gives them; `<part>.first.le` goes on the layer of `<part>`. With
     none, no named point is written. `text`: texts of the document to add or replace. A `path`
     that does not end with `.3dm` (in any case) is refused.
@@ -89,6 +91,12 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, axes: AxesMap | None = 
         raise InvalidDefinition(f"Rhino file {path}: a Rhino file ends with {SUFFIX}; give a "
                                 f"path that ends with {SUFFIX}",
                                 data={"argument": "path", "file": str(path)})
+    if placement is not None and not isinstance(placement, Placement):
+        raise InvalidDefinition(f"Rhino file {path}: placement is {type(placement).__name__}, "
+                                "give hs.Placement or None",
+                                data={"argument": "placement", "file": str(path)})
+    placed_file = None if placement is None else placement.turned(craft.axes)
+    unit = "m" if placed_file is None else placed_file.unit
     out = new_file(unit)
     picture = scene(craft, mesh)
     owners = {part.name for part in picture.parts if part.kind != "pod"}
@@ -105,8 +113,9 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, axes: AxesMap | None = 
     def to_file(points_body_m: ArrayLike) -> NDArray[np.float64]:
         """Points in body axes and metres to the axes and the unit of the file."""
         body_m = np.asarray(points_body_m, dtype=np.float64).reshape(-1, 3)
-        file_m = body_m if axes is None else axes.to_cad(body_m, unit=unit)
-        return file_m / UNITS[unit]
+        if placed_file is None:
+            return body_m
+        return placed_file.to_file(body_m) / placed_file.unit_m
 
     out.layer((TOP_LAYER,))
     colours = itertools.cycle(LAYER_COLOURS)
@@ -142,26 +151,26 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, axes: AxesMap | None = 
             out.add_line(a, b, name=f"{frame.name} axis", layer=layer)
     ids = craft.ids
     texts = {"shape_id": ids.shape, "mechanism_id": ids.mechanism,
-             "propulsion_id": ids.propulsion, "axes": axes_text(axes, unit), "unit": unit,
+             "propulsion_id": ids.propulsion, "axes": axes_text(placed_file), "unit": unit,
              "made_by": f"hydrosandbox {code_id()}", **(text or {})}
     for key, value in texts.items():
         out.set_text(key, value)
     return out.write(path)
 
 
-def axes_text(axes: AxesMap | None, unit: str) -> str:
+def axes_text(placement: Placement | None) -> str:
     """The axes of a file in words, as the text `axes` of the document gives them: the body
-    direction of each file axis, and the body origin as a point of the file in `unit` (the unit
-    of the origin of `axes`), with `ORIGIN_DECIMALS`."""
-    if axes is None:
+    direction of each file axis, and the origin of the file as a body point in metres (the
+    `at_m` of `placement`, read as body axes), with `AT_DECIMALS`."""
+    if placement is None:
         return "body axes: x forward, y starboard, z down"
-    words = (axes.forward, axes.starboard, axes.down)
+    words = tuple(placement.axes)
     directions = []
     for letter in "xyz":
         body = next(k for k, word in enumerate(words) if word[1] == letter)
         directions.append(f"{letter} {_AXIS_WORDS[body][words[body][0] == '-']}")
-    origin = ", ".join(_number(value, ORIGIN_DECIMALS[unit]) for value in axes.origin)
-    return f"file {', '.join(directions)}; body origin at file ({origin}) {unit}"
+    at = ", ".join(_number(value, AT_DECIMALS) for value in placement.at_m)
+    return f"file {', '.join(directions)}; file origin at body ({at}) m"
 
 
 def _number(value: float, decimals: int) -> str:

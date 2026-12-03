@@ -1,22 +1,20 @@
 # tests/export/test_rhino_export.py
-"""`hs.export.rhino`: the built craft as a Rhino file, in the axes and the unit of a CAD model.
+"""`hs.export.rhino`: the built craft as a Rhino file, in the axes and the unit of a CAD model
+placed by an `hs.Placement`.
 Each test reads the written file back with `hydrosandbox.rhino.open_file`."""
 
 import numpy as np
 import pytest
 from built_crafts import typed_minipoc
-from minipoc_reference import lifting_surfaces
+from minipoc_reference import MINIPOC_CAD, lifting_surfaces
 
 import hydrosandbox as hs
 from hydrosandbox import rhino
-from hydrosandbox.cad import AxesMap
+from hydrosandbox.axes import turn_of
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export import rhino as built
 from hydrosandbox.export.scene import scene
 
-MINIPOC_CAD_MM = AxesMap("+x", "-y", "-z", (850.0, 0.0, 0.0))
-"""The axes of the MiniPOC STEP file: x forward from the transom, y to port, z up; the file
-point (0.85, 0, 0) m is the body origin."""
 SITE = "test"
 
 
@@ -121,7 +119,7 @@ def test_a_named_point_is_at_its_place_on_the_layer_of_its_part(boat, tmp_path):
 
 def test_the_axes_and_the_unit_of_a_cad_model(boat, tmp_path):
     vessel, mesh = boat
-    path = built.write(vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
+    path = built.write(vessel, mesh, tmp_path / "cad.3dm", placement=MINIPOC_CAD,
                        points={"rudder.first.le": (0.0, 0.1, 0.2)})
     opened, objects = _objects(path)
     assert opened.unit == "mm"
@@ -137,7 +135,7 @@ def test_a_station_outline_is_a_closed_curve_of_the_ring_of_the_loft(boat, tmp_p
     vessel, mesh = boat
     picture = scene(vessel, mesh)
     _, objects = _objects(built.write(vessel, mesh, tmp_path / "cad.3dm",
-                                      axes=MINIPOC_CAD_MM, unit="mm"))
+                                      placement=MINIPOC_CAD))
     part = picture.parts[0]
     for k in (1, 10, 19):
         ring = part.outlines[k - 1]
@@ -151,7 +149,7 @@ def test_a_station_outline_is_a_closed_curve_of_the_ring_of_the_loft(boat, tmp_p
 def test_a_frame_pivot_and_the_direction_of_its_axis_line(boat, tmp_path):
     vessel, mesh = boat
     _, objects = _objects(built.write(vessel, mesh, tmp_path / "cad.3dm",
-                                      axes=MINIPOC_CAD_MM, unit="mm"))
+                                      placement=MINIPOC_CAD))
     np.testing.assert_allclose(_points(objects["yaw pivot"]), [[20.0, 0.0, 0.0]], rtol=0,
                                atol=1e-9)  # body x -0.83 m is 20 mm ahead of the transom
     np.testing.assert_allclose(_points(objects["body pivot"]), [[850.0, 0.0, 0.0]], rtol=0,
@@ -170,7 +168,7 @@ def test_a_flap_hinge_line(boat, tmp_path):
     vessel, mesh = boat
     flaps = scene(vessel, mesh).parts[0].flaps
     _, objects = _objects(built.write(vessel, mesh, tmp_path / "cad.3dm",
-                                      axes=MINIPOC_CAD_MM, unit="mm"))
+                                      placement=MINIPOC_CAD))
     for n, flap in enumerate(flaps, start=1):
         line = objects[f"front_foil flap {n} hinge"]
         np.testing.assert_allclose(_points(line), _to_mm([flap.hinge_a, flap.hinge_b]), rtol=0,
@@ -181,7 +179,7 @@ def test_a_flap_hinge_line(boat, tmp_path):
 
 def test_the_document_text(boat, tmp_path):
     vessel, mesh = boat
-    path = built.write(vessel, mesh, tmp_path / "cad.3dm", axes=MINIPOC_CAD_MM, unit="mm",
+    path = built.write(vessel, mesh, tmp_path / "cad.3dm", placement=MINIPOC_CAD,
                        text={"top_file": "reference.yaml", "made_by": "a test"})
     texts = dict(rhino.open_file(path, SITE).texts)
     # The ids of the layers that the file shows (Task 7): the parts, the frames, the propellers.
@@ -192,7 +190,7 @@ def test_the_document_text(boat, tmp_path):
     assert texts["top_file"] == "reference.yaml"
     assert texts["made_by"] == "a test"                   # the caller replaces a key
     assert texts["unit"] == "mm"
-    assert texts["axes"] == "file x forward, y port, z up; body origin at file (850, 0, 0) mm"
+    assert texts["axes"] == "file x forward, y port, z up; file origin at body (-0.85, 0, 0) m"
     plain = dict(rhino.open_file(built.write(vessel, mesh, tmp_path / "body.3dm"),
                                  SITE).texts)
     assert plain["made_by"] == f"hydrosandbox {hs.code_id()}"
@@ -201,14 +199,20 @@ def test_the_document_text(boat, tmp_path):
 
 
 def test_the_axes_in_words_name_each_file_axis_and_the_origin_to_a_micrometre():
-    assert built.axes_text(MINIPOC_CAD_MM.in_unit("mm", "inch"), "inch") == (
-        "file x forward, y port, z up; body origin at file (33.46457, 0, 0) inch")  # 850/25.4
-    kitefoil = AxesMap("-x", "+y", "-z", (0.0, 88.0, 0.0))
-    assert built.axes_text(kitefoil, "mm") == (
-        "file x aft, y starboard, z up; body origin at file (0, 88, 0) mm")
-    turned = AxesMap("+y", "-z", "-x", (0.1, -0.000_000_4, 1.0 / 3.0))
-    assert built.axes_text(turned, "m") == (
-        "file x up, y forward, z port; body origin at file (0.1, 0, 0.333333) m")
+    # Task 7: the text gives `at_m` of the placement (the origin of the file in body axes, in
+    # metres) in the place of the body origin in the file. The texts of before, on the same
+    # files: "body origin at file (33.46457, 0, 0) inch", "(0, 88, 0) mm", "(0.1, 0, 0.333333) m".
+    inch = hs.Placement((-0.85, 0.0, 0.0), hs.Axes("+x", "-y", "-z"), "inch")
+    assert built.axes_text(inch) == (
+        "file x forward, y port, z up; file origin at body (-0.85, 0, 0) m")
+    kitefoil = hs.Placement((0.0, -0.088, 0.0), hs.Axes("-x", "+y", "-z"), "mm")
+    assert built.axes_text(kitefoil) == (
+        "file x aft, y starboard, z up; file origin at body (0, -0.088, 0) m")
+    # the map of before had the body origin at file (0.1, -4e-7, 1/3) m; at_m = -turn(axes, o)
+    turned = hs.Placement((0.000_000_4, 1.0 / 3.0, 0.1), hs.Axes("+y", "-z", "-x"), "m")
+    assert built.axes_text(turned) == (
+        "file x up, y forward, z port; file origin at body (0, 0.333333, 0.1) m")
+    assert built.axes_text(None) == "body axes: x forward, y starboard, z down"
 
 
 def test_a_wrong_path_or_point_is_refused_before_a_file_is_written(boat, tmp_path):
@@ -230,9 +234,9 @@ def test_the_propellers_of_the_minipoc(tmp_path):
     vessel, plan = typed_minipoc()
     mesh = hs.mesh(vessel, plan)
     first = lifting_surfaces()
-    assert (first.unit, first.axes) == ("mm", MINIPOC_CAD_MM)
-    path = built.write(vessel, mesh, tmp_path / "minipoc.3dm", axes=first.axes,
-                       unit=first.unit, points=hs.export.points(vessel))
+    assert first.placement == MINIPOC_CAD and first.unit == "mm"
+    path = built.write(vessel, mesh, tmp_path / "minipoc.3dm", placement=first.placement,
+                       points=hs.export.points(vessel))
     opened, objects = _objects(path)
     assert ("built", "prop_port") in opened.layers and ("built", "prop_stbd") in opened.layers
     for propeller in scene(vessel, mesh).propellers:
@@ -254,28 +258,40 @@ def test_the_propellers_of_the_minipoc(tmp_path):
     assert le[0] == pytest.approx(948.17, abs=0.01) and le[2] < 0.0  # the foils are below z 0
 
 
-# The inverse of the axes map
+# The inverse of the placement
 
 
-@pytest.mark.parametrize("axes", [
-    MINIPOC_CAD_MM,
-    AxesMap("-x", "+y", "-z", (120.0, -4.0, 35.0)),             # the kitefoil: x aft, z up
+@pytest.mark.parametrize("placement", [
+    MINIPOC_CAD,
+    hs.Placement((-0.12, -0.004, 0.035), hs.Axes("-x", "+y", "-z"), "mm"),  # x aft, z up
 ], ids=["minipoc", "kitefoil"])
-def test_file_to_body_of_body_to_file_is_the_identity(axes):
+def test_file_to_body_of_body_to_file_is_the_identity(placement):
     body_m = np.array([[0.0, 0.0, 0.0], [0.1, 0.2, 0.3], [-1.5, 0.7, -0.2]])
-    file_m = axes.to_cad(body_m, unit="mm")
-    np.testing.assert_allclose(axes.to_body(file_m, unit="mm"), body_m, rtol=0, atol=1e-15)
-    np.testing.assert_allclose(file_m[1], np.array([0.1, 0.2, 0.3]) @ axes.rotation
-                               + np.array(axes.origin) / 1000.0, rtol=0, atol=1e-15)
+    file_m = placement.to_file(body_m)
+    np.testing.assert_allclose(placement.to_body(file_m), body_m, rtol=0, atol=1e-15)
+    # by hand: file = turn^-1 (body - at_m), each file axis the body axis that names it
+    turn = turn_of(tuple(placement.axes))
+    moved = np.array([0.1, 0.2, 0.3]) - np.array(placement.at_m)
+    expected = np.empty(3)
+    for i, (j, minus) in enumerate(turn):
+        expected[j] = -moved[i] if minus else moved[i]
+    np.testing.assert_allclose(file_m[1], expected, rtol=0, atol=1e-15)
 
 
-def test_an_axes_map_in_another_unit_maps_the_same_points():
-    in_m = AxesMap("+x", "-y", "-z", (0.85, 0.0, 0.135))
-    in_mm = in_m.in_unit("m", "mm")
-    assert in_mm == AxesMap("+x", "-y", "-z", (850.0, 0.0, 135.0))
-    body_m = np.array([[0.1, 0.2, 0.3]])
-    np.testing.assert_allclose(in_mm.to_cad(body_m, unit="mm"), in_m.to_cad(body_m, unit="m"),
-                               rtol=0, atol=1e-15)
-    assert in_mm.in_unit("mm", "m") == in_m
-    with pytest.raises(InvalidDefinition, match="unit"):
-        in_m.in_unit("m", "cm")
+def test_the_export_turns_at_m_of_a_craft_in_other_axes(boat, tmp_path):
+    # `at_m` of a placement is in the axes of the craft file: the export turns it by
+    # `craft.axes`. The reference boat written in the axes of the MiniPOC file (x forward, y to
+    # port, z up) with the MiniPOC placement written in those axes, at_m (-0.85, -0.0, -0.0),
+    # gives the file of the craft in body axes with at_m (-0.85, 0, 0).
+    vessel, mesh = boat
+    axes = hs.Axes("+x", "-y", "-z")
+    in_body = built.write(vessel, mesh, tmp_path / "body.3dm", placement=MINIPOC_CAD)
+    # The same craft in body axes, with the axes of its file set to `axes` (a document of a
+    # craft holds the parts in body axes and the axes of the file apart).
+    turned = hs.from_document({**hs.to_document(vessel), "axes": list(axes)})
+    assert turned.axes == axes and turned.ids.shape == vessel.ids.shape
+    other = built.write(turned, mesh, tmp_path / "other.3dm",
+                        placement=hs.Placement((-0.85, -0.0, -0.0), axes, "mm"))
+    _, first = _objects(in_body)
+    _, second = _objects(other)
+    np.testing.assert_array_equal(_points(first["yaw pivot"]), _points(second["yaw pivot"]))

@@ -30,6 +30,7 @@ from hydrosandbox.definition.parts import (
     Vec3,
 )
 from hydrosandbox.definition.reference import reference_boat
+from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.definition.section_table import (
     SectionTable,
     read_section_tables,
@@ -66,6 +67,7 @@ from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.loft import Loft
 from hydrosandbox.mesh.mesh import Mesh, mesh, mesh_unchecked
 from hydrosandbox.mesh.solve import PartMesh, Solve
+from hydrosandbox.placement import Placement
 from hydrosandbox.project.document import (
     compare,
     from_document,
@@ -139,6 +141,7 @@ __all__ = [
     "Part",
     "PartDeviation",
     "PartMesh",
+    "Placement",
     "Pod",
     "PointMass",
     "Prescribed",
@@ -146,6 +149,7 @@ __all__ = [
     "Propeller",
     "Quantity",
     "RankDeficient",
+    "Reference",
     "Result",
     "Samples",
     "Section",

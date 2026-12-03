@@ -24,26 +24,28 @@ from typing import Any
 
 import numpy as np
 import pytest
-from minipoc_reference import lifting_surfaces
+from minipoc_reference import MINIPOC_CAD, lifting_surfaces
 
 import hydrosandbox as hs
-from hydrosandbox.cad import AxesMap, kernel
+from hydrosandbox.cad import kernel
 from hydrosandbox.errors import HsError, OverBudget
-from hydrosandbox.reference import Reference, ReferenceSpec, read, reader, stl
+from hydrosandbox.reference import Reference, read, reader, stl
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
-MINIPOC_CAD = AxesMap(forward="+x", starboard="-y", down="-z", origin=(850.0, 0.0, 0.0))
 KITEFOIL = ROOT / "vessels" / "kitefoil" / "assets" / "V05_final_view_003_clean2.STEP"
-SAME = AxesMap(forward="+x", starboard="+y", down="+z", origin=(0.0, 0.0, 0.0))
+SAME = hs.Placement((0.0, 0.0, 0.0), hs.Axes.BODY, "m")
+"""A file in body axes, its origin at the body origin."""
 
 ONE = [((850.0, -100.0, -200.0), (860.0, -100.0, -200.0), (850.0, -110.0, -200.0))]
 TWO = [((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
        ((1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0))]   # share the edge (1,0,0)-(0,1,0)
 
 
-def _spec(path, *, unit="m", axes=SAME, deflection_m=None, name="ref"):
-    return ReferenceSpec(name, Path(path), unit, axes, True, {}, deflection_m)
+def _spec(path, *, unit="m", placement=SAME, deflection_m=None):
+    """An `hs.Reference` of `path` (its name is the stem of the file) with `placement` in
+    `unit`."""
+    return hs.Reference(Path(path), replace(placement, unit=unit), deflection_m=deflection_m)
 
 
 def _text_stl(path, triangles, name="plate"):
@@ -77,11 +79,11 @@ def _of(ref, name):
 
 def test_an_stl_in_millimetres_with_axes_lands_in_body_axes(tmp_path):
     # one triangle at file (850, -100, -200) mm, (860, -100, -200), (850, -110, -200); axes minipoc_cad
-    ref = read(_spec(_text_stl(tmp_path / "t.stl", ONE), unit="mm", axes=MINIPOC_CAD))
+    ref = read(_spec(_text_stl(tmp_path / "t.stl", ONE), unit="mm", placement=MINIPOC_CAD))
     np.testing.assert_allclose(ref.points[0], [0.0, 0.1, 0.2], atol=1e-12)
     np.testing.assert_allclose(ref.points[ref.triangles[0]],
                                [[0.0, 0.1, 0.2], [0.01, 0.1, 0.2], [0.0, 0.11, 0.2]], atol=1e-12)
-    assert isinstance(ref, Reference) and ref.name == "ref" and ref.deflection_m is None
+    assert isinstance(ref, Reference) and ref.name == "t" and ref.deflection_m is None
     assert ref.points.dtype == np.float64 and ref.triangles.dtype == np.int64
     assert ref.group.dtype == np.int32 and ref.group.tolist() == [0]
     for array in (ref.points, ref.triangles, ref.group):
@@ -186,7 +188,7 @@ def test_over_the_budget_is_refused_before_arrays(tmp_path, monkeypatch, write):
 
 def test_a_kept_reference_is_not_read_again(tmp_path, monkeypatch):
     path = _text_stl(tmp_path / "t.stl", ONE)
-    spec = _spec(path, unit="mm", axes=MINIPOC_CAD)
+    spec = _spec(path, unit="mm", placement=MINIPOC_CAD)
     first = read(spec, store=Store(tmp_path / "kept"))
     assert len(list((tmp_path / "kept" / "reference").glob("*.npz"))) == 1
 
@@ -194,7 +196,9 @@ def test_a_kept_reference_is_not_read_again(tmp_path, monkeypatch):
         raise AssertionError("the file was read again")
 
     monkeypatch.setattr(stl, "read", no_read)
-    again = read(_spec(path, unit="mm", axes=MINIPOC_CAD, name="other"),
+    other = tmp_path / "other.stl"  # the same bytes under another name: the same key
+    other.write_bytes(path.read_bytes())
+    again = read(_spec(other, unit="mm", placement=MINIPOC_CAD),
                  store=Store(tmp_path / "kept"))  # a new store: from the disk
     assert again.name == "other"
     np.testing.assert_array_equal(again.points, first.points)
@@ -203,15 +207,15 @@ def test_a_kept_reference_is_not_read_again(tmp_path, monkeypatch):
     assert again.groups == first.groups and again.notes == first.notes
     assert again.points.dtype == np.float64 and again.group.dtype == np.int32
     assert not again.points.flags.writeable
-    # Another budget or another axes map is another key: the file is read.
+    # Another budget or another placement is another key: the file is read.
     with pytest.raises(AssertionError, match="read again"):
         read(spec, budget=10, store=Store(tmp_path / "kept"))
     with pytest.raises(AssertionError, match="read again"):
-        read(_spec(path, unit="mm", axes=SAME), store=Store(tmp_path / "kept"))
+        read(_spec(path, unit="mm", placement=SAME), store=Store(tmp_path / "kept"))
 
 
 def test_kept_gives_the_reference_of_a_read_with_no_read_of_the_file(tmp_path, monkeypatch):
-    spec = _spec(_text_stl(tmp_path / "t.stl", TWO), unit="mm", axes=MINIPOC_CAD)
+    spec = _spec(_text_stl(tmp_path / "t.stl", TWO), unit="mm", placement=MINIPOC_CAD)
     store = Store(tmp_path / "kept")
     ref = read(spec, store=store)
     assert ref.key == hs.reference.key(spec, hs.reference.BUDGET)
@@ -229,17 +233,26 @@ def test_kept_gives_the_reference_of_a_read_with_no_read_of_the_file(tmp_path, m
 def test_a_changed_file_is_read_again(tmp_path):
     path = _text_stl(tmp_path / "t.stl", TWO)
     store = Store(tmp_path / "kept")
-    first = read(_spec(path), store=store)
+    spec = _spec(path)
+    first = read(spec, store=store)
     moved = [tuple((x + 5.0, y, z) for x, y, z in triangle) for triangle in TWO]
     _text_stl(path, moved)
     second = read(_spec(path), store=store)
     np.testing.assert_allclose(second.points - first.points, [[5.0, 0.0, 0.0]] * 4)
+    # The reference made before the change holds the SHA-256 of the old bytes: its kept read is
+    # used, and with no store the changed file is refused (Task 7: the hash is taken when the
+    # reference is made).
+    assert np.array_equal(read(spec, store=store).points, first.points)
+    with pytest.raises(hs.InvalidDefinition, match="changed after the reference was made"):
+        read(spec)
 
 
 def test_a_missing_file_a_3dm_and_another_kind_are_errors(tmp_path):
+    # Task 7: the reference reads the bytes of its file when it is made: a missing file is
+    # refused there.
     with pytest.raises(HsError, match="no file") as error:
-        read(_spec(tmp_path / "none.stl"))
-    assert error.value.data["file"] == str(tmp_path / "none.stl")
+        _spec(tmp_path / "none.stl")
+    assert error.value.data["path"] == str(tmp_path / "none.stl")
     rhino = tmp_path / "boat.3dm"
     rhino.write_bytes(b"3D Geometry File Format")
     with pytest.raises(HsError, match="cannot read it") as error:
@@ -399,7 +412,7 @@ def small_steps(tmp_path_factory):
 
 
 def test_a_small_step_gives_named_groups_in_body_axes(small_steps):
-    ref = read(_spec(small_steps.named, unit="mm", axes=MINIPOC_CAD, deflection_m=1e-3))
+    ref = read(_spec(small_steps.named, unit="mm", placement=MINIPOC_CAD, deflection_m=1e-3))
     assert [g.name for g in ref.groups] == ["Block", "Plate", "Plate#2"]
     assert ref.notes == () and ref.deflection_m == 1e-3
     assert [(g.count, g.faces, g.faces_with_no_triangles) for g in ref.groups] == [
@@ -458,9 +471,13 @@ def test_a_deflection_far_under_the_size_is_a_unit_fault(small_steps):
     assert error.value.data["file"] == str(small_steps.named)
     assert error.value.data["deflection_m"] == 1e-7
     assert error.value.data["smallest_deflection_m"] == pytest.approx(2e-7, rel=1e-4)
+    # Task 7: `hs.Reference` refuses a deflection that is not a finite number over 0 when it is
+    # made (before: the kernel at the read, "finite number over 0"); the kernel keeps its guard.
     for wrong in (0.0, -1e-3, float("nan")):
+        with pytest.raises(HsError, match="deflection_m"):
+            _spec(small_steps.named, unit="mm", deflection_m=wrong)
         with pytest.raises(HsError, match="finite number over 0"):
-            read(_spec(small_steps.named, unit="mm", deflection_m=wrong))
+            kernel.triangles(str(small_steps.named), wrong, 0.1, 100, "test")
 
 
 def test_a_step_over_the_budget_stops_at_the_first_shape_that_passes(small_steps):
@@ -510,13 +527,13 @@ def sphere(tmp_path_factory):
 SPHERE_AT_ONE_MICROMETRE = """\
 import resource, sys, time
 from pathlib import Path
-from hydrosandbox.cad import AxesMap
+import hydrosandbox as hs
 from hydrosandbox.errors import OverBudget
 from hydrosandbox.cad import kernel
-from hydrosandbox.reference import ReferenceSpec, read
+from hydrosandbox.reference import read
 kernel._ocp("test")  # the libraries of the kernel are loaded before the measure
-spec = ReferenceSpec("s", Path(sys.argv[1]), "mm", AxesMap("+x", "+y", "+z", (0, 0, 0)), True,
-                     {}, 1e-6)
+spec = hs.Reference(Path(sys.argv[1]), hs.Placement((0, 0, 0), hs.Axes.BODY, "mm"),
+                    deflection_m=1e-6)
 before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 start = time.perf_counter()
 data = {}
@@ -747,7 +764,7 @@ def test_a_step_or_a_rhino_file_over_its_size_is_refused_before_it_is_read(tmp_p
     with pytest.raises(OverBudget, match=re.escape(
             f"over the limit of {size_mb / 2.0:.4g} MB for a STEP file. Make the file smaller: "
             "export only the solids that the craft cuts")):
-        hs.cad.open_step(small_steps.named, unit="mm", axes=SAME, declared_at="test")
+        hs.cad.open_step(small_steps.named, replace(SAME, unit="mm"), declared_at="test")
     model = tmp_path / "model.3dm"
     model.write_bytes(bytes(1000))
     monkeypatch.setattr(reader, "LARGEST_RHINO_FILE_MB", 999 / 1e6)

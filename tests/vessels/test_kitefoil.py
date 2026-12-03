@@ -173,7 +173,7 @@ def test_the_solids_are_found_in_the_file():
 
     the_binding = binding()
     path = ROOT / the_binding.source.path
-    with open_step(path, unit=the_binding.unit, axes=the_binding.axes) as session:
+    with open_step(path, the_binding.placement) as session:
         assert session.source.sha256 == the_binding.source.sha256
         table = session.solids()
         assert len(table) == len(SOLIDS) == 4

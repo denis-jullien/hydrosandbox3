@@ -1,15 +1,16 @@
 """Read a Rhino file (`.3dm`) as triangles, for display and for a measure. No physics.
 
-`read(spec, file, budget, ...)` gives a `Made`: the points in the unit and in the axes of the
-file, the triangles, the group of each triangle, the groups and the notes.
+`read(spec, file, budget, ...)` gives a `Made` (`spec` is an `hs.Reference`): the points in the
+unit and in the axes of the file, the triangles, the group of each triangle, the groups and the
+notes.
 `hydrosandbox.reference.reader` makes the points body axes and metres. The file is read with
 `hydrosandbox.rhino`, the one module that imports rhino3dm.
 
-- Unit. The unit of the model in the file must be the `unit` of the spec: a wrong unit scales
-  each distance (1000 for mm and m, 25.4 for mm and inch). When they differ, `UnitMismatch`
-  names both (data `file_unit` and `unit`) and the factor; a model in a unit that a reference
-  does not take (`UNITS`: mm, m, inch) must be saved in one of them. A file that gives no unit
-  is read in the unit of the spec, and a note says so.
+- Unit. The unit of the model in the file must be the unit of the placement of the spec: a wrong
+  unit scales each distance (1000 for mm and m, 25.4 for mm and inch). When they differ,
+  `UnitMismatch` names both (data `file_unit` and `unit`) and the factor; a model in a unit that a
+  reference does not take (`UNITS`: mm, m, inch) must be saved in one of them. A file that gives no
+  unit is read in the unit of the spec, and a note says so.
 - Groups. One group for each object of the kinds Mesh, Brep, Extrusion and Surface, in the
   order of the file; each object of a block instance is one group (`hydrosandbox.rhino`). The
   name of a group is the name of its object; for an object with no name, the name of its block;
@@ -56,9 +57,10 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.cad.session import UNITS
+from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.errors import InvalidDefinition, OverBudget, UnitMismatch
-from hydrosandbox.reference.spec import ReferenceSpec, numbered
+from hydrosandbox.placement import UNITS
+from hydrosandbox.reference.names import numbered
 from hydrosandbox.rhino import RhinoFace, RhinoObject, open_file
 
 __all__ = ["READ_KINDS", "Made", "read"]
@@ -113,7 +115,7 @@ class _Plan:
         return sum(piece.triangles for piece in self.pieces if not piece.evaluate)
 
 
-def read(spec: ReferenceSpec, file: Path, budget: int, *, face_budget: int,
+def read(spec: Reference, file: Path, budget: int, *, face_budget: int,
          deflection_of_size: float) -> Made:
     """The triangles of the Rhino file of `spec` (module docstring)."""
     model = open_file(file, f"references.{spec.name}")
@@ -134,7 +136,7 @@ def read(spec: ReferenceSpec, file: Path, budget: int, *, face_budget: int,
         else:
             skipped[item.kind] += 1
     names, nameless = _names(readable)
-    wanted = {name for names_of_part in spec.match.values() for name in names_of_part}
+    wanted = {name for _, names_of_part in spec.match for name in names_of_part}
     plans: list[_Plan] = []
     layers: Counter[str] = Counter()
     total, stopped = 0, None
@@ -221,7 +223,7 @@ def _plan(item: RhinoObject, name: str, matched: bool) -> _Plan:
     return plan
 
 
-def _deflection(spec: ReferenceSpec, plans: Sequence[_Plan], unit_m: float,
+def _deflection(spec: Reference, plans: Sequence[_Plan], unit_m: float,
                 deflection_of_size: float) -> float | None:
     """The deflection of the evaluated faces in the unit of the file; None with no such
     face."""

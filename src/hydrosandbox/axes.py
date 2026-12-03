@@ -1,7 +1,7 @@
 """Axes: a set of axes as three signed axis words (design 7.1).
 
 `hs.Axes(forward, starboard, down)` says which axis of a set of axes is each body axis: word `i`
-names the axis of these axes that is body axis `i` (as `cad.AxesMap`). The words are `"+x"`,
+names the axis of these axes that is body axis `i`. The words are `"+x"`,
 `"-x"`, `"+y"`, `"-y"`, `"+z"` and `"-z"`. `hs.Axes.BODY` is `("+x", "+y", "+z")`: the body axes,
 +x forward, +y starboard, +z down.
 
@@ -12,8 +12,8 @@ a vector under a reflection, and a craft file in mirror axes would turn the craf
 A turn by a set of axes is done by index and sign, never by a matrix product (a product turns
 -0.0 into 0.0): `turn_of` gives the index and the sign of each body axis.
 
-The CAD module has its own rotation check for its axes map (`cad.session.rotation_problem`,
-`AxesMap`). Stage 3 removes `AxesMap`; until then the two checks stay apart.
+This is the one rotation check of the package: the axes of a craft file (`hs.Craft`) and the
+axes of an outside file (`hs.Placement`, `hydrosandbox.placement`) are both `hs.Axes`.
 """
 
 from __future__ import annotations

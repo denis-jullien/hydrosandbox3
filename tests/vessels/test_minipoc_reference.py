@@ -10,6 +10,11 @@ reader's default is 1.0245 mm, so the values can move by some hundredths of a mi
 front foil is 2.63 mm off at the 95th percentile because the simulator turns it 2 degrees nose up
 about its quarter chord and the CAD has it at 0.
 
+Stage 3, Task 7: the references are `hs.Reference` records on the craft (`hs.Craft(...,
+references=...)`), placed by `hs.Placement` (`tests/minipoc_reference.py`), and the measure takes
+the craft. The bounds did not change. The name of the STEP reference is the stem of its file:
+`minipoc_surfaces_and_points` (it was `lifting_surfaces`).
+
 The test of the STEP file reads the STEP file: marker `cad_slow`; run it under a memory cap
 (`systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ...`). The test of the hull
 reads the STL file only (no CAD kernel): it has no marker.
@@ -21,7 +26,7 @@ from typing import Any
 import numpy as np
 import pytest
 from built_crafts import typed_minipoc
-from minipoc_reference import hull, lifting_surfaces
+from minipoc_reference import hull, with_references
 
 import hydrosandbox as hs
 
@@ -31,8 +36,9 @@ MM = 1e-3
 @pytest.fixture(scope="module")
 def summaries() -> dict[str, Any]:
     vessel, plan = typed_minipoc()
-    made = hs.mesh(vessel, plan)
-    found = hs.reference.distances([lifting_surfaces()], made, tolerance_m=1.0 * MM)
+    craft = with_references(vessel)
+    made = hs.mesh(craft, plan)
+    found = hs.reference.distances(craft, made, tolerance_m=1.0 * MM)
     for name, (d, _) in found.items():  # match names the groups of each part: no cap
         assert d is None or d.cap_m == math.inf, name
     return {name: summary for name, (_, summary) in found.items()}
@@ -49,7 +55,7 @@ def test_the_minipoc_against_its_step(summaries):
         assert s[f"pod_{side}"].p95_m is None
     assert s["front_foil"].p95_m == pytest.approx(2.63 * MM, abs=0.15 * MM)
     assert s["front_foil"].against == (
-        "lifting_surfaces: WingIBPort, WingIBStbd, WingOBPort, WingOBStbd",)
+        "minipoc_surfaces_and_points: WingIBPort, WingIBStbd, WingOBPort, WingOBStbd",)
     assert all(summary.no_counterpart == 0 for summary in s.values())
 
 

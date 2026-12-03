@@ -27,7 +27,6 @@ from cad.conftest import (
 )
 from cad.test_kernel import distance_to_polyline
 from hydrosandbox.cad import (
-    AxesMap,
     Binding,
     LiftingBinding,
     PodBinding,
@@ -58,7 +57,7 @@ def lifting_part(bound, name) -> hs.Foil | hs.Strut:
 
 
 def binding(session, *parts):
-    return Binding(session.source, session.unit, session.axes, parts)
+    return Binding(session.source, session.placement, parts)
 
 
 def selig(airfoil):
@@ -68,7 +67,7 @@ def selig(airfoil):
 
 def test_a_straight_foil_comes_back(step_files):
     stations = (-0.19, -0.095, 0.0, 0.095, 0.19)
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         wing = lifting(session, "wing", stations)
         bound = apply(binding(session, wing), session)
         part = lifting_part(bound, "wing")
@@ -88,7 +87,7 @@ def test_a_straight_foil_comes_back(step_files):
 
 def test_a_tapered_twisted_foil_comes_back(step_files):
     stations = tuple(row[0][1] for row in TWISTED)  # the three input sections: y 0, 0.15, 0.3
-    with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["twisted"], AXES) as session:
         wing = lifting(session, "wing", stations)
         part = lifting_part(apply(binding(session, wing), session), "wing")
         found = deviation(part, binding(session, wing), session)
@@ -101,7 +100,7 @@ def test_a_tapered_twisted_foil_comes_back(step_files):
 
 @pytest.mark.cad_slow  # four deviations: 13 s
 def test_a_v_foil_comes_back(step_files):
-    with open_step(step_files["v"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["v"], AXES) as session:
         full = lifting(session, "v", (-NEAR_TIP, 0.0, NEAR_TIP))
         part = lifting_part(apply(binding(session, full), session), "v")
         found = deviation(part, binding(session, full), session)
@@ -121,7 +120,7 @@ def test_the_binding_is_the_inverse_of_the_station_rule(step_files, name):
     # unswept V, twist 0.03 rad, NACA 4412). Bound at the root and near each tip, the sections
     # come back: so the inverse in the binding is the inverse of the rule in the mesh.
     nominal = v_foil(name)
-    with open_step(step_files[name], unit="mm", axes=AXES) as session:
+    with open_step(step_files[name], AXES) as session:
         wing = lifting(session, name, (-NEAR_TIP, 0.0, NEAR_TIP))
         part = lifting_part(apply(binding(session, wing), session), name)
         found = deviation(part, binding(session, wing), session)
@@ -159,12 +158,12 @@ def _pair(session):
 
 
 def test_a_solid_is_found_by_its_size(step_files):
-    with open_step(step_files["pair"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["pair"], AXES) as session:
         parts = _pair(session)
         the_binding = binding(session, *parts)
         assert [find_solid(session, part.solid) for part in parts] == [0, 1]
         first = apply(the_binding, session)
-    with open_step(step_files["pair_swapped"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["pair_swapped"], AXES) as session:
         assert [find_solid(session, part.solid) for part in parts] == [1, 0]
         # A binding is for one file (fix wave of 1b): the same parts, bound to this file.
         second = apply(binding(session, *parts), session)
@@ -179,7 +178,7 @@ def test_a_solid_is_found_by_its_size(step_files):
             assert a.twist_rad == pytest.approx(b.twist_rad, abs=1e-9)
             assert np.abs(selig(a.airfoil) - selig(b.airfoil)).max() < 1e-9
     # the V foil scaled by 1.01: no solid of the file matches it
-    with open_step(step_files["pair_scaled"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["pair_scaled"], AXES) as session:
         assert find_solid(session, parts[1].solid) == 1
         with pytest.raises(UnknownKeys) as error:
             apply(binding(session, *parts), session)
@@ -214,7 +213,7 @@ def test_two_solids_that_match_are_refused():
 
 
 def test_binding_document_round_trip(step_files, tmp_path):
-    with open_step(step_files["pair"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["pair"], AXES) as session:
         parts = (*_pair(session), PodBinding("pod", session.solids()[1], (0.01, 0.05)))
         the_binding = binding(session, *parts)
     doc = hs.to_document(the_binding)
@@ -235,7 +234,7 @@ def test_binding_document_round_trip(step_files, tmp_path):
 
 
 def test_a_station_that_gives_no_loop_names_the_part_and_the_station(step_files):
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         wing = lifting(session, "wing", (0.0, 0.25))
         with pytest.raises(InvalidGeometry) as error:
             apply(binding(session, wing), session)
@@ -246,7 +245,7 @@ def test_a_station_that_gives_no_loop_names_the_part_and_the_station(step_files)
 
 def test_a_station_that_gives_two_loops_names_the_part_and_the_station(step_files):
     # The torus has its axis along body z: the plane y = 0 cuts it in two loops.
-    with open_step(step_files["torus"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["torus"], AXES) as session:
         ring = lifting(session, "ring", (0.0, 0.05))
         with pytest.raises(InvalidGeometry) as error:
             apply(binding(session, ring), session)
@@ -259,7 +258,7 @@ def test_a_station_that_gives_two_loops_names_the_part_and_the_station(step_file
 def test_hs_cad_solids(step_files, capsys):
     path = str(step_files["pair"])
     code = main(["cad", "solids", path, "--unit", "mm", "--axes", "+x,-y,-z",
-                 "--origin", "0,200,0", "--json"])
+                 "--at-m", "0,0.2,0", "--json"])
     out = json.loads(capsys.readouterr().out)
     assert code == 0 and out["unit"] == "mm" and len(out["solids"]) == 2
     front = out["solids"][0]
@@ -269,18 +268,19 @@ def test_hs_cad_solids(step_files, capsys):
     assert front["extent_m"][2] > V_HALF * math.tan(DIHEDRAL)
     assert front["bbox_min_m"][1] == pytest.approx(-V_HALF, abs=0.01)
     # a value that starts with "-" after its option, as a separate argument
-    code = main(["cad", "solids", path, "--unit", "mm", "--axes", "-x,-y,+z", "--origin",
-                 "-10,200,0", "--json"])
+    code = main(["cad", "solids", path, "--unit", "mm", "--axes", "-x,-y,+z", "--at-m",
+                 "-0.01,0.2,0", "--json"])
     turned = json.loads(capsys.readouterr().out)
-    assert code == 0 and turned["axes"]["forward"] == "-x"
-    assert turned["axes"]["origin"] == [-10.0, 200.0, 0.0]
-    # the default map: CAD axes are body axes, origin 0
+    assert code == 0 and turned["axes"] == ["-x", "-y", "+z"]
+    assert turned["at_m"] == [-0.01, 0.2, 0.0]
+    # the default placement: CAD axes are body axes, at 0
     code = main(["cad", "solids", path, "--unit", "mm"])
     text = capsys.readouterr().out
     assert code == 0 and "volume" in text and len(text.strip().splitlines()) == 3
     # wrong unit, no file, a reflection, a bad axes text: exit 2, one line, no traceback
     for args in (["--unit", "m"], ["--unit", "mm", "--axes", "+x,+y,-z"],
-                 ["--unit", "mm", "--axes", "x,y"], ["--unit", "mm", "--origin", "0,1"]):
+                 ["--unit", "mm", "--axes", "x,y"], ["--unit", "mm", "--at-m", "0,1"],
+                 ["--unit", "cm"]):
         assert main(["cad", "solids", path, *args]) == 2
         captured = capsys.readouterr()
         assert captured.out == "" and len(captured.err.strip().splitlines()) == 1
@@ -290,7 +290,7 @@ def test_hs_cad_solids(step_files, capsys):
 
 
 def test_a_pod_is_bound_by_the_area_of_its_cuts(step_files):
-    with open_step(step_files["pod"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["pod"], AXES) as session:
         cone = PodBinding("pod", session.solids()[0], (0.05, 0.15, 0.25))
         bound = apply(binding(session, cone), session)
         outside = PodBinding("pod", session.solids()[0], (0.05, 0.35))
@@ -309,7 +309,7 @@ def test_a_pod_is_bound_by_the_area_of_its_cuts(step_files):
 
 
 def test_section_of_a_loop_is_the_cut(step_files):
-    with open_step(step_files["twisted"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["twisted"], AXES) as session:
         cut = session.cut(0, (0.0, 0.1, 0.0), (0.0, 1.0, 0.0), upper=(0.0, 0.0, -1.0))
         loop = session.section_loop(0, (0.0, 0.1, 0.0), (0.0, 1.0, 0.0))
         # a loop across the span has no chord line along x, but it is a loop
@@ -322,12 +322,12 @@ def test_section_of_a_loop_is_the_cut(step_files):
 
 
 def test_the_records_check_their_values(step_files):
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         row = session.solids()[0]
         good = lifting(session, "wing", (0.0, 0.1))
-        with pytest.raises(InvalidDefinition, match="axes"):
-            other = AxesMap("+x", "-y", "-z", (0.0, 0.0, 0.0))
-            apply(Binding(session.source, "mm", other, (good,)), session)
+        with pytest.raises(InvalidDefinition, match="placement"):
+            other = hs.Placement((0.0, 0.0, 0.0), hs.Axes("+x", "-y", "-z"), "mm")
+            apply(Binding(session.source, other, (good,)), session)
     for kwargs, text in (
         ({"kind": "wing"}, "kind"),
         ({"lateral": "+x"}, "lateral"),
@@ -349,9 +349,9 @@ def test_the_records_check_their_values(step_files):
     with pytest.raises(InvalidDefinition, match="stations_m"):
         PodBinding("pod", row, (-0.1, 0.1))
     with pytest.raises(DuplicateName):
-        Binding(session.source, "mm", AXES, (good, good))
-    with pytest.raises(InvalidDefinition, match="unit"):
-        Binding(session.source, "furlong", AXES, (good,))
+        Binding(session.source, AXES, (good, good))
+    with pytest.raises(InvalidDefinition, match="placement"):
+        Binding(session.source, "mm", (good,))  # pyright: ignore[reportArgumentType]
 
 
 # Added in the fix wave of stage 1b.
@@ -360,7 +360,7 @@ def test_the_records_check_their_values(step_files):
 def test_a_part_cut_short_gives_its_uncovered_distance(step_files):
     # The solid goes from y = -0.2 to 0.2; the part from -0.1 to 0.1. The end faces of the solid
     # are 0.1 m from the end loops of the loft; the gate does not judge this number.
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         short = lifting(session, "wing", (-0.1, 0.0, 0.1))
         part = lifting_part(apply(binding(session, short), session), "wing")
         found = deviation(part, binding(session, short), session)
@@ -376,11 +376,11 @@ def test_a_part_cut_short_gives_its_uncovered_distance(step_files):
 def test_a_binding_is_for_the_file_of_its_sha256(step_files):
     """`apply` and `deviation` refuse a session whose file has another SHA-256 than the binding:
     a binding of one file cuts no other file."""
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["extruded"], AXES) as session:
         wing = lifting(session, "wing", (-0.19, 0.0, 0.19))
         right = binding(session, wing)
         part = lifting_part(apply(right, session), "wing")
-        other = Binding(hs.SourceFile("some/other/file.step", "0" * 64), "mm", AXES, (wing,))
+        other = Binding(hs.SourceFile("some/other/file.step", "0" * 64), AXES, (wing,))
         for call in (lambda: apply(other, session), lambda: deviation(part, other, session)):
             with pytest.raises(InvalidDefinition, match="SHA-256") as error:
                 call()
@@ -405,7 +405,7 @@ def test_a_leading_edge_that_does_not_settle_in_the_repeat_pass_is_refused(step_
     from hydrosandbox.cad import binding as binding_module
 
     monkeypatch.setattr(binding_module, "LE_MOVE", 1e-17)
-    with open_step(step_files["v_swept"], unit="mm", axes=AXES) as session:
+    with open_step(step_files["v_swept"], AXES) as session:
         wing = lifting(session, "v_swept", (-NEAR_TIP, 0.0, NEAR_TIP))
         with pytest.raises(InvalidGeometry, match="still moves") as error:
             apply(binding(session, wing), session)
@@ -417,12 +417,12 @@ def test_a_leading_edge_that_does_not_settle_in_the_repeat_pass_is_refused(step_
 
 
 def test_a_foil_opened_with_its_forward_axis_reversed_is_refused(step_files):
-    """The straight NACA 0012 foil with the forward axis of the map reversed (a turn of 180
-    degrees about z: a rotation, so the map is accepted): the trailing edge of each cut is the
-    aft end, which is now the round nose. The section is thin at 0.05 of the chord and thick at
-    0.95: refused, with the part, the station, the two thicknesses and the axes map."""
-    backwards = AxesMap("-x", "+y", "-z", (0.0, 200.0, 0.0))
-    with open_step(step_files["extruded"], unit="mm", axes=backwards) as session:
+    """The straight NACA 0012 foil with the forward axis of the placement reversed (a turn of
+    180 degrees about z: a rotation, so the placement is accepted): the trailing edge of each cut
+    is the aft end, which is now the round nose. The section is thin at 0.05 of the chord and
+    thick at 0.95: refused, with the part, the station, the two thicknesses and the axes."""
+    backwards = hs.Placement((0.0, -0.2, 0.0), hs.Axes("-x", "+y", "-z"), "mm")
+    with open_step(step_files["extruded"], backwards) as session:
         wing = lifting(session, "wing", (-0.19, 0.0, 0.19))
         with pytest.raises(InvalidGeometry, match="round, thick end is aft") as error:
             apply(binding(session, wing), session)
@@ -431,9 +431,10 @@ def test_a_foil_opened_with_its_forward_axis_reversed_is_refused(step_files):
     assert data["thickness_fore"] < data["thickness_aft"]
     assert data["thickness_aft"] == pytest.approx(NACA.thickness([0.05])[0], abs=2e-3)
     assert data["axes"]["forward"] == "-x" and data["chord_fractions"] == [0.05, 0.95]
-    assert "forward axis of the axes map" in error.value.message
-    # the right map passes, and its sections have the round end forward
-    with open_step(step_files["extruded"], unit="mm", axes=AXES) as session:
+    assert data["axes"]["at_m"] == [0.0, -0.2, 0.0]
+    assert "forward axis of the placement" in error.value.message
+    # the right placement passes, and its sections have the round end forward
+    with open_step(step_files["extruded"], AXES) as session:
         wing = lifting(session, "wing", (-0.19, 0.0, 0.19))
         part = lifting_part(apply(binding(session, wing), session), "wing")
     for section in part.sections:

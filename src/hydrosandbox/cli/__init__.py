@@ -13,10 +13,11 @@ Commands:
 - `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the
   ParaView files (and with `--pictures` the PNG files) and print the list of files. When a gate
   fails, print the report and write no file.
-- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
-  table of a STEP file in body axes and metres: index, box, extent, volume and face count.
-  `--axes` names the CAD axes that are body x, y and z; `--origin` is the CAD point of the body
-  origin, in the unit of the file. The default map is the identity, origin 0.
+- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,-0.088,0"]`: print the solid
+  table of a STEP file in body axes and metres: index, box, extent, volume and face count. The
+  options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
+  body x, y and z; `--at-m` is the place of the origin of the file in body axes, in metres. The
+  default placement is the body axes, at 0.
 - `hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]`: start the studio
   server of the top file (the package of `studio/server`, environment `studio` of pixi) as a
   child process and wait for it. It prints the address `http://127.0.0.1:<port>` and opens the
@@ -59,7 +60,7 @@ from hydrosandbox.cli.project import (
 from hydrosandbox.cli.studio import run_studio
 from hydrosandbox.errors import GateFailed, HsError
 
-_VALUE_OPTIONS = ("--axes", "--origin")
+_VALUE_OPTIONS = ("--axes", "--at-m")
 """Options whose value can start with "-" ("-x,+y,-z"): `main` joins them to their value
 ("--axes=-x,+y,-z"), so that argparse does not read the value as an option."""
 
@@ -180,7 +181,8 @@ def _parser() -> argparse.ArgumentParser:
         "--axes", default="+x,+y,+z", help='the CAD axes of body x, y and z, as "-x,+y,-z"'
     )
     solids.add_argument(
-        "--origin", default="0,0,0", help="the CAD point of the body origin, unit of the file"
+        "--at-m", default="0,0,0",
+        help='the origin of the file in body axes, metres, as "0,-0.088,0"'
     )
     solids.set_defaults(run=run_cad_solids)
     return parser

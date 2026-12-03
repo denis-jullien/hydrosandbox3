@@ -1,16 +1,4 @@
 {
- "axes": {
-  "declared_at": "vessels/kitefoil/define.py",
-  "down": "-z",
-  "forward": "-x",
-  "origin": [
-   0.0,
-   88.0,
-   0.0
-  ],
-  "starboard": "+y",
-  "type": "AxesMap"
- },
  "declared_at": "vessels/kitefoil/define.py",
  "format": 1,
  "parts": [
@@ -197,12 +185,26 @@
    "type": "PodBinding"
   }
  ],
+ "placement": {
+  "at_m": [
+   0.0,
+   -0.088,
+   0.0
+  ],
+  "axes": [
+   "-x",
+   "+y",
+   "-z"
+  ],
+  "declared_at": "vessels/kitefoil/define.py",
+  "type": "Placement",
+  "unit": "mm"
+ },
  "source": {
   "declared_at": "vessels/kitefoil/define.py",
   "path": "vessels/kitefoil/assets/V05_final_view_003_clean2.STEP",
   "sha256": "6ca8ea06830a413e2dd121f2c6f35ddb01c4318e1bd09a83e11946cf131a03ec",
   "type": "SourceFile"
  },
- "type": "Binding",
- "unit": "mm"
+ "type": "Binding"
 }

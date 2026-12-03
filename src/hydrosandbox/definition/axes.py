@@ -90,10 +90,11 @@ TURNED_MARK: Final = ", turned to body axes"
 
 TURNED_TYPES: Final = frozenset(
     {"Foil", "Strut", "Pod", "Propeller", "PointMass", "HeightRadar", "Section", "Joint", "Mount",
-     "Body"}
+     "Body", "Reference"}
 )
 """The record types that the turn makes again, so that their site carries `TURNED_MARK`. A flap,
-an airfoil, an open-water record and an actuator are not turned."""
+an airfoil, an open-water record and an actuator are not turned. The craft turns the placement
+of a reference itself (`hs.Reference.turned`); the reader of a craft document marks it too."""
 
 
 def marked(site: str) -> str:

@@ -4,8 +4,9 @@ YAML craft. Body axes: +x forward, +y starboard, +z down.
 
 The frozen typed crafts (ruling W1 of stage 3) are copies of `vessels/minipoc/project` and
 `vessels/kitefoil/project` at commit 8f7404a: `tests/data/crafts/minipoc_typed/` and
-`tests/data/crafts/kitefoil_typed/` (the craft, the solve, the section tables, the import report
-and, for the kitefoil, the CAD binding). A test that needs the typed MiniPOC or kitefoil for a
+`tests/data/crafts/kitefoil_typed/` (the craft, the solve, the section tables and the import
+report). The CAD binding of the kitefoil (`cad_binding.json`) was dropped in stage 3, Task 7: it
+held the deleted `AxesMap`, and no test read it. A test that needs the typed MiniPOC or kitefoil for a
 number that must not move reads them through `typed_project`, `typed_tables`, `typed_minipoc`
 and `typed_kitefoil`. The folders under `vessels/` are written again from the craft files in
 stage 3; these copies do not change.
@@ -141,8 +142,8 @@ def typed_folder(name: str) -> Path:
 
 
 def typed_project(name: str) -> hs.Project:
-    """The project of the frozen typed craft `name`: the craft, the solve, the import report
-    and (for the kitefoil) the CAD binding. Each call loads the files again."""
+    """The project of the frozen typed craft `name`: the craft, the solve and the import report
+    (no CAD binding). Each call loads the files again."""
     return hs.Project.load(typed_folder(name))
 
 

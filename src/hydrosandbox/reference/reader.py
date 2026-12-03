@@ -2,11 +2,13 @@
 No physics.
 
 `read(spec, budget=..., store=...)` gives a `Reference`: the points, the triangles, the group of
-each triangle and the groups (design 7.3 of the studio workbench). An error names the file of
-the reference.
+each triangle and the groups (design 7.3 of the studio workbench). `spec` is an `hs.Reference`
+(`hydrosandbox.definition.reference_file`): the file, its placement and `match`. An error names
+the file of the reference. The bytes of the file must have the SHA-256 of the reference: a file
+that changed after the reference was made is refused (`InvalidDefinition`).
 
 - STL (`.stl`): `hydrosandbox.reference.stl`, one group. The points of the file are in its unit:
-  they are made metres with the unit of the spec.
+  they are made metres with the unit of the placement.
 - STEP (`.stp`, `.step`): `hydrosandbox.cad.kernel.triangles`, one group for each shape (each
   solid, then each shell that is in no solid, then each face that is in no shell), from one
   read of the file. The kernel gives metres. The linear deflection is the one of the spec, else
@@ -19,11 +21,13 @@ the reference.
   visibility. The meshes that Rhino stored are used; a face that is its whole surface is
   evaluated when it has no stored mesh, or when its group is in `match`, at the deflection of
   the spec, else `kernel.DEFLECTION_OF_SIZE` of the size of the objects. The unit of the model
-  in the file must be the unit of the spec (`UnitMismatch`). The points of the file are in its
-  unit: they are made metres with the unit of the spec.
+  in the file must be the unit of the placement (`UnitMismatch`). The points of the file are in
+  its unit: they are made metres with the unit of the placement.
 - Names: a name that the file gives two times gets `#2`, `#3` in the order of the shapes.
-- Axes: `AxesMap.to_body` of the spec, as for a STEP source; its origin is in the unit of the
-  file.
+- Axes: `Placement.to_body` of the placement of the spec (`hs.Placement`): the points in metres
+  turned by index and sign, then moved by `at_m`. A craft gives its references with `at_m` in
+  body axes (`hs.Craft.references`); a reference that is on no craft has `at_m` read as body
+  axes.
 - The size: a STEP file over `kernel.LARGEST_STEP_FILE_MB` and a Rhino file over
   `LARGEST_RHINO_FILE_MB` are refused before a reader opens them (`OverBudget`).
 - The budget: no reader makes more triangles than `budget` (`OverBudget`; for a STEP file the
@@ -32,10 +36,10 @@ the reference.
   one face).
 - Kept: with a store, the result is kept under the kind `"reference"` (on the disk when the
   store has a folder); `kept(name, key, store)` gives it back with no read of the file. The
-  key is made from `VERSION`, the SHA-256 of the file, the unit, the axes map, the deflection
-  of the spec, the budget, and the rules of the kernel (`DEFLECTION_OF_SIZE`,
-  `ANGULAR_DEFLECTION_RAD`): a changed file is read again; the path and the name of the entry
-  are not in the key. For a Rhino file the key also has the sorted names
+  key is made from `VERSION`, the SHA-256 of the reference, the placement (unit, axes, `at_m`),
+  the deflection of the spec, the budget, and the rules of the kernel (`DEFLECTION_OF_SIZE`,
+  `ANGULAR_DEFLECTION_RAD`): a changed file is read again; the path and the name of the
+  reference are not in the key. For a Rhino file the key also has the sorted names
   of the groups that a `match` list of the spec names (they select the faces that are made from
   the exact surface); the names of the parts in `match` are not in it. `match` does not change
   the triangles of a STEP or an STL file: it is not in their key.
@@ -52,11 +56,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.cad import kernel
-from hydrosandbox.cad.session import UNITS
+from hydrosandbox.definition import reference_file
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.placement import UNITS
 from hydrosandbox.reference import rhino as rhino_file
 from hydrosandbox.reference import stl
-from hydrosandbox.reference.spec import ReferenceSpec, numbered
+from hydrosandbox.reference.names import numbered
 from hydrosandbox.store import Store, file_hash, key_of
 
 __all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "Reference", "kept",
@@ -65,12 +70,13 @@ __all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "Refer
 KIND = "reference"
 """The kind of a kept reference in a `Store`."""
 
-VERSION = 4
+VERSION = 5
 """The version of the code of the reader; it is part of the key. Raise it when a change of the
 code changes the result of a read: the results kept on the disk then are not used again.
 2: names from the transfer map of the kernel, the face counts of the groups. 3: a Rhino file is
 read (it was refused). 4: the groups of `match` are in the key of a Rhino file;
-`Group.faces_evaluated`."""
+`Group.faces_evaluated`. 5: a placement (`hs.Placement`) in the place of the axes map; the key
+holds the SHA-256 of the reference."""
 
 BUDGET = 6_000_000
 """The default largest count of triangles of one reference (design 7.3)."""
@@ -151,25 +157,29 @@ class Reference:
                 object.__setattr__(self, label, array)
 
 
-def key(spec: ReferenceSpec, budget: int) -> str:
-    """The key of the kept result of a read (module docstring). It reads the bytes of the
-    file."""
-    axes = spec.axes
-    parts: list[Any] = [file_hash(Path(spec.file)), spec.unit,
-                        {"forward": axes.forward, "starboard": axes.starboard,
-                         "down": axes.down, "origin": list(axes.origin)}, spec.deflection_m,
-                        budget, {"deflection_of_size": kernel.DEFLECTION_OF_SIZE,
-                                 "angular_deflection_rad": kernel.ANGULAR_DEFLECTION_RAD}]
-    if Path(spec.file).suffix.lower() in RHINO_SUFFIXES:
-        parts.append({"match_groups": sorted({group for groups in spec.match.values()
+def key(spec: reference_file.Reference, budget: int) -> str:
+    """The key of the kept result of a read (module docstring). It does not read the file: the
+    reference holds the SHA-256 of its bytes."""
+    placement = spec.placement
+    parts: list[Any] = [spec.sha256, placement.unit,
+                        {"axes": list(placement.axes), "at_m": list(placement.at_m)},
+                        spec.deflection_m, budget,
+                        {"deflection_of_size": kernel.DEFLECTION_OF_SIZE,
+                         "angular_deflection_rad": kernel.ANGULAR_DEFLECTION_RAD}]
+    if Path(spec.path).suffix.lower() in RHINO_SUFFIXES:
+        parts.append({"match_groups": sorted({group for _, groups in spec.match
                                               for group in groups})})
     return key_of(KIND, VERSION, *parts)
 
 
-def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = None) -> Reference:
+def read(spec: reference_file.Reference, *, budget: int = BUDGET,
+         store: Store | None = None) -> Reference:
     """The triangles of the file of a reference (module docstring). `budget` is the largest
     count of triangles. With `store`, a kept result is used and a new result is kept."""
-    file = Path(spec.file)
+    if not isinstance(spec, reference_file.Reference):
+        raise InvalidDefinition(f"read: spec is {type(spec).__name__}, give hs.Reference",
+                                data={"type": type(spec).__name__})
+    file = spec.file
     if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
         raise InvalidDefinition(f"reference {spec.name!r}: budget={budget!r} must be an "
                                 "integer >= 1", data={"file": str(file), "budget": budget})
@@ -181,10 +191,6 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
     if not file.is_file():
         raise InvalidDefinition(f"reference {spec.name!r}: there is no file at {file}",
                                 data={"file": str(file)})
-    if spec.unit not in UNITS:
-        raise InvalidDefinition(f"reference {spec.name!r}: unit={spec.unit!r} is not one of "
-                                f"{', '.join(map(repr, UNITS))}", data={"file": str(file),
-                                                                        "unit": spec.unit})
     largest_mb = (kernel.LARGEST_STEP_FILE_MB if suffix in STEP_SUFFIXES else
                   LARGEST_RHINO_FILE_MB if suffix in RHINO_SUFFIXES else None)
     if largest_mb is not None:
@@ -193,6 +199,13 @@ def read(spec: ReferenceSpec, *, budget: int = BUDGET, store: Store | None = Non
     found = key(spec, budget)
     kept = None if store is None else store.get(KIND, found)
     if kept is None:
+        now = file_hash(file)
+        if now != spec.sha256:
+            raise InvalidDefinition(
+                f"reference {spec.name!r}: {file}: the bytes of the file have the SHA-256 {now}, "
+                f"not {spec.sha256}: the file changed after the reference was made; make the "
+                "reference again", data={"file": str(file), "sha256": now,
+                                         "expected": spec.sha256})
         reader = (_stl if suffix in STL_SUFFIXES else _rhino if suffix in RHINO_SUFFIXES
                   else _step)
         arrays, record = reader(spec, file, budget)
@@ -216,17 +229,17 @@ Arrays = dict[str, NDArray[Any]]
 Record = dict[str, Any]
 
 
-def _stl(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]:
+def _stl(spec: reference_file.Reference, file: Path, budget: int) -> tuple[Arrays, Record]:
     points, triangles, name = stl.read(file, budget)
     points *= UNITS[spec.unit]  # the reader gives a new float64 array: made metres in place
-    body = spec.axes.to_body(points, unit=spec.unit)
+    body = spec.placement.to_body(points)
     del points
     group = _group(name, 0, len(triangles), 0, 0)
     return _arrays(body, triangles, np.zeros(len(triangles), dtype=np.int32), [group], None,
                    [])
 
 
-def _step(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]:
+def _step(spec: reference_file.Reference, file: Path, budget: int) -> tuple[Arrays, Record]:
     path, site = str(file), f"references.{spec.name}"
     made = kernel.triangles(path, spec.deflection_m, kernel.ANGULAR_DEFLECTION_RAD, budget, site)
     shapes = made.shapes
@@ -262,17 +275,17 @@ def _step(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]
         at_triangle += m
     deflection_m = made.deflection_m
     del made, shapes
-    body = spec.axes.to_body(points, unit=spec.unit)
+    body = spec.placement.to_body(points)  # the kernel gives metres
     del points
     return _arrays(body, triangles, group, groups, deflection_m, notes)
 
 
-def _rhino(spec: ReferenceSpec, file: Path, budget: int) -> tuple[Arrays, Record]:
+def _rhino(spec: reference_file.Reference, file: Path, budget: int) -> tuple[Arrays, Record]:
     made = rhino_file.read(spec, file, budget, face_budget=kernel.FACE_BUDGET,
                            deflection_of_size=kernel.DEFLECTION_OF_SIZE)
     points = made.points
     points *= UNITS[spec.unit]  # a new float64 array of the reader: made metres in place
-    body = spec.axes.to_body(points, unit=spec.unit)
+    body = spec.placement.to_body(points)
     del points
     return _arrays(body, made.triangles, made.group, made.groups, made.deflection_m, made.notes)
 

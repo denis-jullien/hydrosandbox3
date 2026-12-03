@@ -8,7 +8,7 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 - A part, a `Body`, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
   `PartChange`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a CAD `Binding`, a
-  `LiftingBinding`, a `PodBinding`, a `SolidInfo`, an `AxesMap`, a case (`Captive`,
+  `LiftingBinding`, a `PodBinding`, a `SolidInfo`, a `Placement`, a case (`Captive`,
   `Prescribed`), a `SineGust` and a law (`Hold`, `Sine`, `Step`, `Samples`) give one key per
   dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
   "name": ..., "unit": ...}`. The `motion` and `angles` of a case are lists of `[key, value]`
@@ -33,17 +33,20 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`). Each field
   but `declared_at` is required; a field that comes later with a default follows the document
   rule below by `_FIRST_ORDER_DEFAULTS`.
-- A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words of the craft file),
-  `"body"`, `"parts"` (a list, in the order of the craft), `"actuators"` (a list, in the order
-  of the craft) and `"declared_at"`. The frame tree is not written: the craft makes it from the
-  parts. The body and the parts are in body axes, as the craft holds them (a craft file in
-  other axes is turned when the craft is made; `hydrosandbox.definition.axes`): `from_document`
-  turns nothing again (`craft_of_document`), and `"axes"` gives `craft.axes` back. So a craft
-  and its document give one craft with the same ids, and one boat written in two axes has one
-  document but for `"axes"`. A document
-  of an old form is refused with a message that says so: `"type": "Vessel"` (a NamedTuple of
-  parts with the body in it) and a craft with `"frames"` (actuators as parts, a frame
-  tree; the form before the joints, the mounts and the actuators of the craft-in-Python design).
+- A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words of the craft file), `"body"`,
+  `"parts"` (a list, in the order of the craft), `"actuators"` (a list, in the order of the craft),
+  `"references"` (a list, in the order of the craft; left out when the craft has no reference, so
+  that no saved file and no id of a craft of before moves) and `"declared_at"`. A `Reference` gives
+  its path as written, its placement, `measure`, `match` (a list of `[part, [group, ...]]` pairs),
+  `deflection_m`, `sha256` and `declared_at`: not where the file was read (no path of one machine).
+  The frame tree is not written: the craft makes it from the parts. The body and the parts are in
+  body axes, as the craft holds them (a craft file in other axes is turned when the craft is made;
+  `hydrosandbox.definition.axes`): `from_document` turns nothing again (`craft_of_document`), and
+  `"axes"` gives `craft.axes` back. So a craft and its document give one craft with the same ids,
+  and one boat written in two axes has one document but for `"axes"`. A document of an old form is
+  refused with a message that says so: `"type": "Vessel"` (a NamedTuple of parts with the body in
+  it) and a craft with `"frames"` (actuators as parts, a frame tree; the form before the joints, the
+  mounts and the actuators of the craft-in-Python design).
 - A `Body` gives its mass, its centre of gravity and its inertia. It does not keep the radii of
   gyration: a body from radii has the document of the same body from its inertia.
 
@@ -84,7 +87,7 @@ from typing import Any, cast, get_args
 
 from hydrosandbox.axes import Axes, axes_of
 from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
-from hydrosandbox.cad.session import AxesMap, SolidInfo
+from hydrosandbox.cad.session import SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
@@ -103,6 +106,7 @@ from hydrosandbox.definition.parts import (
     Section,
     Strut,
 )
+from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.definition.source import (
     ShapeSource,
@@ -114,6 +118,7 @@ from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, Unknown
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.solve import SAMPLING_FIELDS, PartChange, PartMesh, Solve, given_parts
+from hydrosandbox.placement import Placement
 
 FORMAT_VERSION = 1
 """The format of a craft document, a solve document, an import report document, a CAD binding
@@ -182,7 +187,8 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         LiftingBinding,
         PodBinding,
         SolidInfo,
-        AxesMap,
+        Placement,
+        Reference,
         Captive,
         Prescribed,
         SineGust,
@@ -233,14 +239,14 @@ def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
     `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a `Solve`, a
     `PartMesh`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a record of a CAD binding
-    (`Binding`, `LiftingBinding`, `PodBinding`, `SolidInfo`, `AxesMap`), a case (`Captive`,
-    `Prescribed`), a `SineGust` or a law (`Hold`, `Sine`, `Step`, `Samples`).
+    (`Binding`, `LiftingBinding`, `PodBinding`, `SolidInfo`), a `Placement`, a `Reference`, a
+    case (`Captive`, `Prescribed`), a `SineGust` or a law (`Hold`, `Sine`, `Step`, `Samples`).
 
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
     record has no `"open_water"` key."""
     if isinstance(obj, Craft):
-        return {
+        craft: dict[str, Any] = {
             "type": "Craft",
             "format": FORMAT_VERSION,
             "name": obj.name,
@@ -248,8 +254,11 @@ def to_document(obj: object) -> dict[str, Any]:
             "body": to_document(obj.body),
             "parts": [to_document(part) for part in obj.parts],
             "actuators": [to_document(actuator) for actuator in obj.actuators],
-            _SITE: obj.declared_at,
         }
+        if obj.references:  # left out with no reference: the documents of before stay
+            craft["references"] = [to_document(ref) for ref in obj.references]
+        craft[_SITE] = obj.declared_at
+        return craft
     if isinstance(obj, FirstOrder):
         return {
             "type": "FirstOrder",
@@ -448,7 +457,8 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
             "document again from its define.py: hs.Project(craft, solve).save(folder)",
             data={"path": path, "type": "Craft"},
         )
-    _keys(record, path, ["format", "name", "axes", "body", "parts"], ["actuators", _SITE])
+    _keys(record, path, ["format", "name", "axes", "body", "parts"],
+          ["actuators", "references", _SITE])
     axes_path, parts_path = _child(path, "axes"), _child(path, "parts")
     words = _list(record["axes"], axes_path)
     axes = _built(axes_path, lambda: axes_of(cast(list[str], words)))
@@ -456,7 +466,8 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
         # The parts and the body of the document are turned already: they get the mark of the
         # turn, as the craft gave it (`hydrosandbox.definition.axes`).
         record = {**record, "body": _turned_mark(record["body"]),
-                  "parts": _turned_mark(record["parts"])}
+                  "parts": _turned_mark(record["parts"]),
+                  "references": _turned_mark(record.get("references", []))}
     body_path = _child(path, "body")
     body = _decode(record["body"], body_path)
     if not isinstance(body, Body):
@@ -476,10 +487,24 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
         _actuator(item, f"{actuators_path}[{key}]", things)
         for key, item in zip(act_keys, acts, strict=True)
     ]
+    references_path = _child(path, "references")
+    refs = _list(record.get("references", []), references_path)
+    ref_keys, _ = _list_keys(refs)
+    references: list[Reference] = []
+    for key, item in zip(ref_keys, refs, strict=True):
+        where = f"{references_path}[{key}]"
+        ref = _decode(item, where)
+        if not isinstance(ref, Reference):
+            raise InvalidDefinition(
+                f"{where}: a {type(ref).__name__} document, give a Reference",
+                data={"path": where, "type": type(ref).__name__},
+            )
+        references.append(ref)
     return _built(
         path,
         lambda: craft_of_document(
-            record["name"], parts, body=body, axes=axes, actuators=actuators, declared_at=site
+            record["name"], parts, body=body, axes=axes, actuators=actuators,
+            references=references, declared_at=site
         ),
     )
 
@@ -815,20 +840,28 @@ def identity(doc: Mapping[str, Any]) -> str:
 
 # The layers of a craft (design 6.6)
 
-LAYERS: tuple[str, ...] = ("shape", "mechanism", "mass", "propulsion", "sensors", "actuation")
+LAYERS: tuple[str, ...] = (
+    "shape", "mechanism", "mass", "propulsion", "sensors", "actuation", "references"
+)
 """The layers of a craft, in the order of the fields of `CraftIds` (the whole craft is apart)."""
 
-_SHAPE, _MECHANISM, _MASS, _PROPULSION, _SENSORS, _ACTUATION = LAYERS
+_SHAPE, _MECHANISM, _MASS, _PROPULSION, _SENSORS, _ACTUATION, _REFERENCES = LAYERS
 
 _CRAFT_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "name": (),  # a text for a person: no layer reads it (the whole id has it)
     "axes": (),  # the axes of the craft file: the parts of the document are in body axes
     "body": (_MASS,),
+    "references": (_REFERENCES,),  # each reference with no path (`_field_in`)
 })
 """The layers of each field of a craft document but `parts` and `actuators` (each part and
 each actuator goes in its layers by `_PART_LAYERS` and `_ACTUATOR_LAYERS`). Read-only.
 
-The axes of the craft file are in the whole id only. The shape layer holds `"axes"` with the body
+The axes of the craft file are in the whole id only. The references layer holds each reference
+with each key but `"path"` (the SHA-256 of the file, the placement in body axes, `measure`,
+`match`, `deflection_m`): a reference read and a distance are kept by the hash of the file, not
+by its path (`hydrosandbox.reference.reader.key`), and the path is in the whole id only, as the
+path of a shape source. A craft with no reference has no `"references"` key: its references
+layer is the empty layer, and no other id moves. The shape layer holds `"axes"` with the body
 axes, the axes of the parts of a craft document (`_PART_AXES`): one boat written in two axes has
 one id for each layer, and a mesh of one is good for the other. Before the axes of a craft
 file, the shape layer held the axes of the file, which were always the body axes: so no id of a
@@ -938,7 +971,7 @@ def layer_documents(doc: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         if key in _NOT_A_FIELD or key in ("parts", "actuators"):
             continue
         for layer in _layers_of("Craft", key, _CRAFT_LAYERS):
-            layers[layer][key] = value
+            layers[layer][key] = _field_in(layer, key, value)
     for part in doc.get("parts", []):
         kind = part["type"]
         table = _PART_LAYERS.get(kind)
@@ -1022,9 +1055,13 @@ def part_shape_id(part: Part) -> str:
 
 def _field_in(layer: str, key: str, value: Any) -> Any:
     """The value of the field `key` in `layer`: the name of the joint or mount of `on` out of
-    the mechanism layer; the fields of each flap that are in `layer`; else the value."""
+    the mechanism layer; a shape source and each reference of a craft with no `"path"`; the
+    fields of each flap that are in `layer`; else the value."""
     if key == "on" and layer != _MECHANISM:
         return None if value is None else value["name"]
+    if key == "references":
+        refs = cast(list[Mapping[str, Any]], value)
+        return [{name: item for name, item in ref.items() if name != "path"} for ref in refs]
     if key == "source" and value is not None:
         source = cast(Mapping[str, Any], value)
         return {name: item for name, item in source.items() if name != "path"}

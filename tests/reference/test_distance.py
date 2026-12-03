@@ -188,8 +188,8 @@ def test_points_that_are_not_finite_are_refused():
 
 D_M = 0.004
 """The move of the reference along z in the tests of a moved reference, metres."""
-IDENTITY = hs.cad.AxesMap("+x", "+y", "+z", (0.0, 0.0, 0.0))
-"""The axes of an STL file written in body axes."""
+IDENTITY = hs.Placement((0.0, 0.0, 0.0), hs.Axes.BODY, "m")
+"""The placement of an STL file written in body axes and metres."""
 
 
 @pytest.fixture(scope="module")
@@ -217,7 +217,17 @@ def _loft_stl(path, made, name, dz_m=0.0, keep=None):
 
 
 def _spec(path, name="ref", match=None):
-    return hs.reference.ReferenceSpec(name, path, "m", IDENTITY, True, match or {}, None)
+    """An `hs.Reference` named `name` in body axes. The name of a reference is the stem of its
+    file: the file `path` is moved to `<name><suffix>` in its folder. A missing file is made
+    empty: the test gives the triangles by hand (`references=`), or it tests a check that comes
+    before a read."""
+    path = Path(path)
+    named = path.with_name(f"{name}{path.suffix}")
+    if path.is_file():
+        path.replace(named)
+    elif not named.is_file():
+        named.write_bytes(b"")
+    return hs.Reference(named, IDENTITY, match=match)
 
 
 def test_a_part_against_the_stl_of_its_own_loft(tmp_path, boat_mesh):
@@ -229,6 +239,32 @@ def test_a_part_against_the_stl_of_its_own_loft(tmp_path, boat_mesh):
     assert d.distance_m.max() < 1e-9
     assert s.measured and s.max_m is not None and s.max_m < 1e-9 and s.within == 1.0
     assert s.against == ("ref: elevator 100 %",) and s.notes == ()
+
+
+def test_with_a_craft_a_group_with_the_name_of_an_element_is_matched_to_its_part(tmp_path,
+                                                                                boat_mesh):
+    # Design 7.3 (stage 3, Task 7): with a craft, a group of the file whose name is the name of an
+    # element of a part is matched to that part (the one element of a typed part has the name of
+    # the part); `match` gives the rest. A list of references has no parts: all groups.
+    stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator")
+    spec = _spec(stl)
+    boat = hs.reference_boat()
+    craft = hs.Craft(boat.name, boat.parts, body=boat.body, actuators=boat.actuators,
+                     references=[spec])
+    found = hs.reference.distances(craft, boat_mesh, tolerance_m=1e-3)
+    d, s = found["elevator"]
+    assert d is not None and d.cap_m == math.inf and s.against == ("ref: elevator",)
+    d, s = found["rudder"]  # no group has the name of its element: all groups, with the cap
+    assert d is not None and d.cap_m == _default_cap(boat_mesh)
+    d, s = hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3)["elevator"]
+    assert d is not None and d.cap_m == _default_cap(boat_mesh)
+    assert s.against == ("ref: elevator 100 %",)
+    # `match` comes first: an empty list for the part is "not measured"
+    matched = _spec(tmp_path / "ref.stl", match={"elevator": ()})
+    craft = hs.Craft(boat.name, boat.parts, body=boat.body, actuators=boat.actuators,
+                     references=[matched])
+    d, s = hs.reference.distances(craft, boat_mesh, tolerance_m=1e-3)["elevator"]
+    assert d is None and not s.measured
 
 
 def test_a_moved_reference_gives_the_move(tmp_path, boat_mesh):
@@ -246,7 +282,8 @@ def test_a_moved_reference_gives_the_move(tmp_path, boat_mesh):
 
 def test_two_references_of_one_name_are_refused_before_a_file_is_read(tmp_path, boat_mesh):
     # The references are kept by their name: with two of one name, the second file would
-    # replace the first with no message. The files do not exist: the check comes first.
+    # replace the first with no message. The files are empty: the check comes before a read of
+    # the triangles.
     specs = [_spec(tmp_path / "a.stl", name="ref"), _spec(tmp_path / "b.stl", name="ref"),
              _spec(tmp_path / "c.stl", name="other")]
     with pytest.raises(hs.DuplicateName, match="ref") as caught:
@@ -270,7 +307,7 @@ def test_a_match_group_that_the_reference_does_not_have(tmp_path, boat_mesh):
     with pytest.raises(hs.UnknownKeys) as caught:
         hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3)
     message = str(caught.value)
-    assert "`ref`" in message and "elevator.stl" in message
+    assert "`ref`" in message and "ref.stl" in message  # the file of the reference
     assert "`elevatr`" in message and "Did you mean `elevator`?" in message
 
 

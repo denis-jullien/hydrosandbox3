@@ -1830,11 +1830,11 @@ file or folder that cannot be read or written). `hs studio` does not work on thi
 - `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
   When a gate fails, it prints the gate report and writes no file.
 - `hs mesh <folder> --out <out> --pictures`: also write four PNG pictures (needs `pvpython`).
-- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--origin "0,88,0"]`: print the solid
-  table of a STEP file in body axes and metres: index, box, extent, volume and face count.
-  `--unit` is the unit of the file (`mm`, `m` or `inch`). `--axes` names the CAD axes that are
-  body x, y and z; `--origin` is the CAD point of the body origin, in the unit of the file. It
-  needs the CAD kernel.
+- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,-0.088,0"]`: print the
+  solid table of a STEP file in body axes and metres: index, box, extent, volume and face count.
+  The options make the placement of the file (`hs.Placement`): `--unit` is the unit of the file
+  (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
+  the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
 
 Run them with `pixi run`, for example `pixi run hs check boat`.
 
@@ -1853,8 +1853,8 @@ and notes on what was not imported.
 
 - Gomboc `.foil` files: `hydrosandbox.importers.gomboc.read_foil` reads the laws and the
   sections of each element, in the axes of the file. It needs numpy only.
-- STEP files: `hydrosandbox.cad.open_step` opens a file with its unit and a map of its axes to
-  body axes (`hydrosandbox.cad.AxesMap`) and gives a session: the solid table, the exact cut of
+- STEP files: `hydrosandbox.cad.open_step(path, placement)` opens a file placed by an
+  `hs.Placement` (below) and gives a session: the solid table, the exact cut of
   a solid by a plane, and the distance of a point to the faces, in body axes and metres. A
   `hydrosandbox.cad.Binding` says which solid makes which part; `hydrosandbox.cad.apply` makes
   the parts and `hydrosandbox.cad.deviation` measures their distance to the CAD surface.
@@ -1865,6 +1865,32 @@ and notes on what was not imported.
   by one. The kernel is optional: `pixi install` installs it, and with pip it is the extra
   `cad`. Only the module `hydrosandbox.cad.kernel` imports it, inside its functions, so
   `import hydrosandbox` works without it.
+
+## Outside files: placement and references
+
+`hs.Placement(at_m, axes=hs.Axes.BODY, unit="m")` is the one way to place an outside file (a
+reference, a STEP file of the CAD session, a Rhino export). `unit` is the unit of the file
+(`mm`, `m` or `inch`). `axes` names the axis of the file that is body x, y and z, as `hs.Axes`
+of a craft file; axes that are not a rotation are refused. `at_m` is where the origin of the
+file is, in metres, in the axes of the craft file. A point `p` of the file is at the body point
+`turn(axes, unit_m * p) + at_m`, turned by index and sign; a craft in other axes turns `at_m`.
+
+`hs.Reference(path, placement, *, measure=True, match=None, deflection_m=None)` is a reference
+of a craft: a STEP, STL or Rhino file to measure the built parts against. Its name is the stem
+of its path. A relative path is from the folder of the Python file that makes it. It reads the
+SHA-256 of the file when it is made; the reader refuses a file that changed after that.
+`match` gives, for a part, the groups of the file that it is measured against (`#2` for a second
+group of one name; an empty list: not measured). `hs.Craft(..., references=[...])` holds them,
+each with its own name; their document and the references layer of `craft.ids` hold them (the
+path is in the whole id only). A craft with no reference has no `"references"` key in its
+document.
+
+`hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
+mesh against the references of the craft. With a craft, a foil or a strut that `match` does not
+name is measured against each group whose name is the name of an element of the part, when the
+file has one; else against all groups. A list of references in the place of the craft has no
+parts: `match` only. `hs.export.rhino.write(craft, mesh, path, placement=...)` writes the
+built craft in the axes and the unit of a placed file.
 
 ## Vessels
 
@@ -1892,7 +1918,7 @@ pixi run python -m vessels.minipoc.define    # write vessels/minipoc/project/
 pixi run python -m vessels.kitefoil.define   # needs the CAD kernel; about 70 s
 pixi run hs check vessels/minipoc/project    # each gate, with source_position
 pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
-    --unit mm --axes "-x,+y,-z" --origin "0,88,0"
+    --unit mm --axes "-x,+y,-z" --at-m "0,-0.088,0"
 ```
 
 ## Known limits

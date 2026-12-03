@@ -1,8 +1,8 @@
 """One id for each layer of a craft (design 6.6; stage 2 of the craft in Python, Task 7).
 
 `craft.ids` gives the id of each layer: shape, mechanism, mass, propulsion, sensors, actuation,
-and the whole craft. An edit of one layer changes the id of that layer and the whole id only. No
-field of a craft document is in no layer.
+references (stage 3, Task 7), and the whole craft. An edit of one layer changes the id of that
+layer and the whole id only. No field of a craft document is in no layer.
 """
 
 import fnmatch
@@ -10,7 +10,7 @@ import pickle
 from typing import Any
 
 import pytest
-from built_crafts import typed_kitefoil, typed_minipoc
+from built_crafts import ROOT, typed_kitefoil, typed_minipoc
 from helpers import BODY_PART, user_boat
 from made_source import source_craft, spanned_craft
 
@@ -28,13 +28,19 @@ AF = hs.Airfoil.naca4("0012")
 FULL_TAU_S = 0.05
 
 
+HULL_STL = ROOT / "vessels" / "minipoc" / "assets" / "MINIPOC_2m_cut.stl"
+"""A file for the references of `full` (the file is not read as triangles here)."""
+
+
 def full(*, chord_m=0.1, rake_limits=(-0.2, 0.2), battery_kg=4.0, kt=(0.5, -0.3, 0.0, 0.0),
          radar_z_m=-0.3, tau_s=FULL_TAU_S, one_flap_actuator=True, radar=True,
-         fuselage_rotation=((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0))):
+         fuselage_rotation=((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)),
+         reference_at_m=None):
     """A craft with each kind of part and each optional record: two flaps, a declared foot
     (`ends_on`), a joint, a turned mount, a pod, a point mass on the joint, a propeller with an
-    open-water record and a radar on the mount, an actuator with limits. The keywords edit one
-    value each."""
+    open-water record and a radar on the mount, an actuator with limits; with `reference_at_m`,
+    a reference placed there with a `match` and a deflection. The keywords edit one value
+    each."""
     rake = hs.Joint("rake", (-0.8, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=rake_limits)
     fuselage = hs.Mount("fuselage", (0.0, 0.0, 0.6), fuselage_rotation)
     flap_port = hs.Flap("flap_port", 0.75, limits_rad=(-0.3, 0.3), eta=(0.0, 0.5))
@@ -62,7 +68,10 @@ def full(*, chord_m=0.1, rake_limits=(-0.2, 0.2), battery_kg=4.0, kt=(0.5, -0.3,
         flaps = [hs.FirstOrder("flap_port", flap_port, tau_s),
                  hs.FirstOrder("flap_stbd", flap_stbd, tau_s)]
     actuators = [*flaps, hs.FirstOrder("rake", rake, tau_s), hs.FirstOrder("prop", prop, 0.1)]
-    return hs.Craft("full", parts, body=BODY_PART, actuators=actuators)
+    references = () if reference_at_m is None else (hs.Reference(
+        HULL_STL, hs.Placement(reference_at_m, hs.Axes("+x", "-y", "-z"), "m"),
+        match={"foil": ("wing",), "pod": ()}, deflection_m=1e-3),)
+    return hs.Craft("full", parts, body=BODY_PART, actuators=actuators, references=references)
 
 
 def _changed(a, b):
@@ -92,9 +101,26 @@ def test_craft_ids_has_a_field_for_each_layer_and_the_whole_id_is_the_craft_id()
     ("propulsion", {"kt": (0.55, -0.3, 0.0, 0.0)}),  # an open-water curve
     ("sensors", {"radar_z_m": -0.35}),          # a radar
     ("actuation", {"tau_s": 0.06}),             # a time constant
+    # a reference (Task 7): its placement, with a reference on both crafts
+    ("references", {"reference_at_m": (-0.85, 0.0, 0.14)}),
 ])
 def test_an_edit_of_one_layer_changes_its_id_and_the_whole_id_only(layer, edit):
-    assert _changed(full().ids, full(**edit).ids) == {layer, "whole"}
+    base: dict[str, Any] = (
+        {"reference_at_m": (-0.85, 0.0, 0.135)} if layer == "references" else {})
+    assert _changed(full(**base).ids, full(**edit).ids) == {layer, "whole"}
+
+
+def test_a_reference_is_in_the_references_layer_and_the_whole_id_only():
+    # Task 7: a craft with no reference has no "references" key in its document, so its ids are
+    # those of before; a reference changes the references layer and the whole id only.
+    plain, placed = full(), full(reference_at_m=(-0.85, 0.0, 0.135))
+    assert "references" not in to_document(plain)
+    assert _changed(plain.ids, placed.ids) == {"references", "whole"}
+    # The path of the file is in the whole id only (as the path of a shape source).
+    doc = to_document(placed)
+    moved = {**doc, "references": [{**doc["references"][0], "path": "elsewhere/hull.stl"}]}
+    ids, whole = layer_ids(moved)
+    assert ids == layer_ids(doc)[0] and whole != placed.id
 
 
 def test_a_mass_of_the_body_is_in_the_mass_layer():
@@ -147,7 +173,7 @@ def test_the_ids_are_made_one_time_for_a_craft(monkeypatch):
 
 def test_the_whole_id_alone_does_not_make_the_ids_of_the_layers(monkeypatch):
     # Review M5: `craft.id` makes the whole id only (one identity); `craft.ids` then makes the
-    # six layer ids and reads the kept whole id. Each is made one time for a craft object.
+    # seven layer ids and reads the kept whole id. Each is made one time for a craft object.
     calls = []
     real = document.identity
 
@@ -162,7 +188,7 @@ def test_the_whole_id_alone_does_not_make_the_ids_of_the_layers(monkeypatch):
     assert craft.id is whole and calls == ["whole"]
     ids = craft.ids
     assert ids.whole is whole
-    assert sorted(calls) == sorted((*LAYERS, "whole"))  # the six layers, no second whole
+    assert sorted(calls) == sorted((*LAYERS, "whole"))  # the seven layers, no second whole
     assert craft.ids is ids and craft.id is whole and len(calls) == len(LAYERS) + 1
 
 
@@ -252,6 +278,10 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "name": frozenset(),
     "axes": frozenset(),
     "body.*": frozenset({"mass"}),
+    # The references (Task 7): each field but the path is in the references layer; the path is in
+    # the whole id only.
+    "references.path": frozenset(),
+    "references.*": frozenset({"references"}),
     # Shape: each shape, each pod, each flap place and hinge, each junction.
     "Foil.name": frozenset({"shape", _ON_FRAME}),
     "Foil.sections.*": frozenset({"shape"}),
@@ -342,9 +372,11 @@ def _expected_layers(key, record):
     lambda: typed_minipoc()[0],
     user_boat,
     full,
+    lambda: full(reference_at_m=(-0.85, 0.0, 0.135)),
     source_craft,
     spanned_craft,
-], ids=["reference_boat", "minipoc", "user_boat", "full", "source_craft", "spanned_craft"])
+], ids=["reference_boat", "minipoc", "user_boat", "full", "full_with_reference", "source_craft",
+        "spanned_craft"])
 def test_each_field_of_a_craft_document_is_in_its_layers(make):
     # For each field of each record of the document (each part, flap, joint, mount, section,
     # airfoil, open-water record, body, actuator), a change of its value changes the whole id and

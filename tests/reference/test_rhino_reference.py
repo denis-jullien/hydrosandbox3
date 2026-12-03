@@ -3,6 +3,7 @@
 through `hydrosandbox.reference.rhino`. Each test makes its file in `tmp_path` with rhino3dm
 (`tests/rhino_files.py`); no test reads a large file."""
 
+import dataclasses
 import importlib
 from pathlib import Path
 from typing import Any
@@ -13,20 +14,23 @@ import pytest
 r: Any = importlib.import_module("rhino3dm")  # its stubs miss calls that it has
 import rhino_files as rf
 
+import hydrosandbox as hs
 from hydrosandbox import rhino
-from hydrosandbox.cad import AxesMap
 from hydrosandbox.errors import HsError, OverBudget, UnitMismatch
-from hydrosandbox.reference import ReferenceSpec, read, reader, stl
+from hydrosandbox.reference import read, reader, stl
 from hydrosandbox.reference import rhino as rhino_reference
 from hydrosandbox.store import Store
 
-BODY_AS_FILE = AxesMap(forward="+x", starboard="+y", down="+z", origin=(0.0, 0.0, 0.0))
+BODY_AS_FILE = hs.Placement((0.0, 0.0, 0.0), hs.Axes.BODY, "mm")
 TRIANGLE = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
 
 
-def _spec(path, *, unit="mm", axes=BODY_AS_FILE, deflection_mm=None, match=None, name="ref"):
+def _spec(path, *, unit="mm", placement=BODY_AS_FILE, deflection_mm=None, match=None):
+    """An `hs.Reference` of `path` (its name is the stem of the file) with `placement` in
+    `unit`."""
     deflection_m = None if deflection_mm is None else deflection_mm * 1e-3
-    return ReferenceSpec(name, Path(path), unit, axes, True, match or {}, deflection_m)
+    return hs.Reference(Path(path), dataclasses.replace(placement, unit=unit), match=match,
+                        deflection_m=deflection_m)
 
 
 def _of(ref, name):
@@ -56,7 +60,7 @@ def test_a_whole_surface_with_no_stored_mesh_is_evaluated(tmp_path):
     # a quarter cylinder of radius 100 mm, length 200 mm, as one NURBS surface, no mesh, layer
     # "wing"
     path = _cylinder_file(tmp_path / "wing.3dm")
-    ref = read(_spec(path, unit="mm", axes=BODY_AS_FILE, deflection_mm=0.05))
+    ref = read(_spec(path, unit="mm", placement=BODY_AS_FILE, deflection_mm=0.05))
     r_m = np.hypot(ref.points[:, 1], ref.points[:, 2])
     assert np.abs(r_m - 0.100).max() < 1e-9                       # the points are on the surface
     assert _largest_sag(ref, radius_m=0.100) < 0.05e-3              # the triangles are within it
@@ -82,8 +86,9 @@ def test_a_mesh_object_is_read_with_its_name_and_layer(tmp_path):
     plate = rf.mesh([(0, 0, 0), (2, 0, 0), (2, 1, 0), (0, 1, 0)], [(0, 1, 2, 3)])
     made.Objects.AddMesh(plate, rf.attributes("deck", hull))
     path = rf.write(made, tmp_path / "deck.3dm")
-    axes = AxesMap(forward="+x", starboard="-y", down="-z", origin=(1.0, 0.0, 0.0))
-    ref = read(_spec(path, unit="m", axes=axes))
+    # the axes map of before had the body origin at file (1, 0, 0) m: at_m = (-1, 0, 0)
+    placement = hs.Placement((-1.0, 0.0, 0.0), hs.Axes("+x", "-y", "-z"), "m")
+    ref = read(_spec(path, unit="m", placement=placement))
     (group,) = ref.groups
     assert (group.name, group.layer, group.colour, group.visible) == (
         "deck", ("hull",), (10, 20, 30), True)
@@ -318,7 +323,10 @@ def test_a_rhino_reference_is_kept_and_not_read_again(tmp_path, monkeypatch):
         raise AssertionError("the file was read again")
 
     monkeypatch.setattr(rhino_reference, "open_file", no_read)
-    again = read(_spec(path, deflection_mm=0.5, name="other"), store=Store(tmp_path / "kept"))
+    other = tmp_path / "other.3dm"  # the same bytes under another name: the same key
+    other.write_bytes(path.read_bytes())
+    again = read(_spec(other, deflection_mm=0.5), store=Store(tmp_path / "kept"))
+    assert again.name == "other"
     np.testing.assert_array_equal(again.points, first.points)
     np.testing.assert_array_equal(again.triangles, first.triangles)
     assert again.groups == first.groups and again.notes == first.notes
