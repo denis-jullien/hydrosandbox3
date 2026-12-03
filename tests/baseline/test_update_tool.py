@@ -3,6 +3,8 @@ recorder (`tests/baseline/record.py`, with a stub record), on a small made-up fi
 
 import difflib
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -379,3 +381,45 @@ def test_remove_of_a_craft_that_is_not_recorded_is_refused_while_the_list_has_it
                  known=("boat", "wing")) == 1
     assert "match no key" in capsys.readouterr().out
     assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
+
+
+
+# The rulings of the file of today (final wave of stage 3, final review of the gate M2). The tool
+# writes a section of `rulings.md` for each `--remove`, and `--remove` needs a ruling
+# (`test_remove_with_no_ruling_is_refused`); `--update` refuses a frozen prefix
+# (`test_update_refuses_a_prefix_of_a_frozen_family`). The test below reads the sections back:
+# a removed group cannot come back into the file of today with no word.
+
+HERE = Path(__file__).parent
+RE_KEYED = {("tilted_propeller", "sim/actuator_limits"): "keyed again by neutral names"}
+"""A remove whose keys came back by `--add` under the same prefix, with the words of its
+ruling: F3 of stage 2 removed 8 keys and put 8 back, 6 with the same names (the final review of
+the gate, stage 3)."""
+
+
+def _ruled_removes() -> list[tuple[str, str, str]]:
+    """(craft, prefix, ruling) for each craft and prefix of each section of `rulings.md`."""
+    found = []
+    text = (HERE / "rulings.md").read_text()
+    for section in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
+        head, *lines = section.splitlines()
+        crafts = [name.strip() for name in head.split(": ", 1)[1].split(",")]
+        prefixes = re.findall(r"`([^`]+)`", next(x for x in lines if x.startswith("- prefixes:")))
+        ruling = next(x for x in lines if x.startswith("- ruling: "))
+        found += [(craft, prefix, ruling) for craft in crafts for prefix in prefixes]
+    return found
+
+
+def test_each_ruled_remove_matches_no_key_of_the_baseline_of_today():
+    baseline = json.loads((HERE / "typed_crafts.json").read_text())
+    removes = _ruled_removes()
+    assert len(removes) == 29  # 8 sections: 4 + 4 + 1 + 1 + 1 + 3 + 3 + 12 crafts x 1
+    for craft, prefix, ruling in removes:
+        if prefix == "*":
+            assert craft not in baseline, (craft, ruling)  # a whole craft went
+        elif (craft, prefix) in RE_KEYED:
+            assert RE_KEYED[craft, prefix] in ruling
+            assert any(under(key, [prefix]) for key in baseline[craft])
+        else:
+            back = [key for key in baseline.get(craft, {}) if under(key, [prefix])]
+            assert back == [], (craft, prefix, ruling)

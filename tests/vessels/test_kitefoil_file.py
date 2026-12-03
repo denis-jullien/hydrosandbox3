@@ -288,7 +288,11 @@ def test_the_craft_is_symmetric_about_its_plane(loaded, made, store):
     leading edge in y and its loft no mirror check: the seam rule moves its middle cut by
     1.03e-4 m along y (`SEAM_STEP`; measured: station pair 2.08e-4 m, loft 1.06e-4 m). Its pairs
     of stations mirror in chord, twist x chord and the x and z of the leading edge within 1e-4 m
-    (review N8 of the Task 9b re-review)."""
+    (review N8 of the Task 9b re-review). Measured one time in the final wave of stage 3 (25
+    stations; the largest of each column): leading edge x 8.46e-6 m, leading edge z 4.8e-9 m,
+    chord 1.40e-5 m (stations 11 and 13, beside the moved middle cut), twist x chord 8.4e-6 m
+    (the end stations). The bound 1e-4 m is the bound of the typed kitefoil and of the front wing
+    above, about 7 times the largest value."""
     mirror, shift = np.array([1.0, -1.0, 1.0]), np.array([0.0, 2.0 * PLANE_Y_M, 0.0])
     for name in ("front_wing", "stabiliser"):
         nodes = made.of(loaded.craft.part(name, hs.Foil)).nodes

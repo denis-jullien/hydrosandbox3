@@ -38,7 +38,9 @@ STABILISER_EXTENT_M = 0.342258
 FLAP_END_Y = 0.08471  # define.py
 COUNTS = {"front_wing": 37, "stabiliser": 25, "mast": 11}
 """The cuts that the tolerance rule chose (measured; the kernel gives the same cuts on each
-run)."""
+run). An exact pin, so a change detector, not a bound: the counts move with the rule of the cuts
+(`RULE_PLACES`, `RULE_SEEN`, the tolerance), the seam step and the version of the OCC kernel
+(final review of the gate, stage 3, M3)."""
 DENSE = 400
 """The places of the dense measure of this test: equal steps of `eta`, not the 200 of the gate."""
 
@@ -136,7 +138,8 @@ def test_the_tip_airfoils_are_the_strip_sections_not_the_slanted_cuts(kitefoil):
     # 0.090382. The plane of a strip section turns with the neighbour stations of the blend
     # (m_k of the station rule), so the strip airfoil moves when the rule chooses other cuts: at
     # the stations of fix round 1 the stabiliser tip was 0.090388 (1.0e-5 from today), now
-    # 0.090478 (8.1e-5). Bound 2.4e-4 on strip against today: 3 times the largest measured. The
+    # 0.090478 (8.1e-5). Bound 2.4e-4 on strip against today: 3 times the largest measured, a
+    # margin on a measure, not a derived bound (final review of the gate, stage 3, M3). The
     # slant makes the cut thicker by 0.00541 (wing) and 0.01394 (stabiliser) measured: the
     # bound is half of each, so the test fails when the strip airfoil is the slanted cut.
     typed, _, craft, made, _ = kitefoil

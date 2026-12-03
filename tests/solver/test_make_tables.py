@@ -18,6 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 from built_crafts import typed_minipoc
 
@@ -110,3 +111,25 @@ def test_the_command_of_a_refusal_makes_the_tables_and_the_build_then_takes_them
     assert sim.solve.tables != "kept" and len(sim.solve.tables or ()) == 2
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0}))
     assert result.total_wrench_body[0] < 0.0
+
+
+@pytest.mark.gpu
+def test_the_minipoc_craft_file_with_its_own_solve_end_to_end(tmp_path):
+    # The shipped default solve of the craft file (tables="kept", the GPU engine) built end to
+    # end, from an empty store (final review of stage 3, design review m9): the load, the jobs,
+    # the maker, the mesh and the build with the store, one captive case.
+    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py")
+    craft, solve = loaded.craft, loaded.solve
+    assert solve is not None and solve.tables == "kept" and solve.engine == "warp"
+    jobs = hs.tables_needed(craft, solve, store=Store(tmp_path))
+    assert [job.airfoil.name for job in jobs] == [
+        "minipoc_aft_elev_v3_root_top", "YAN_Minipoc_v6", "RudderSec", "StrutSec"]
+    _make(write_jobs(jobs, tmp_path))
+    store = Store(tmp_path)
+    assert hs.tables_needed(craft, solve, store=store) == ()
+    sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
+    assert isinstance(sim.solve.tables, tuple) and len(sim.solve.tables) == 4
+    result = sim.captive(hs.Captive({hs.flight.surge: 6.0}))
+    drag = np.asarray(result.loads.of(craft.part("front_foil", hs.Foil)).strip_drag_n)
+    # The section drag of each strip opposes the forward motion (+x forward): not zero, aft.
+    assert drag.shape[-1] == 3 and np.all(drag[..., 0] < 0.0)
