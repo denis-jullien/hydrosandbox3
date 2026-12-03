@@ -66,7 +66,11 @@ got, with no copy. What a person must know:
 - A wrench of a result is in body axes; `wrench.in_axes(craft.axes)` gives it in the axes of the
   file (`result.wrench(part, about=...).in_axes(craft.axes)`).
 - `hydrosandbox.definition.reflection` mirrors in the plane `y = 0` of the numbers that it gets:
-  the centre plane only when the file has starboard along +y or -y.
+  the centre plane only when the file has starboard along +y or -y. `hs.reflected` writes a
+  mark after the site of the part, the joints and the mounts that it makes
+  (`hydrosandbox.axes.REFLECTED_MARK`), and a craft whose `axes` have starboard along x or z
+  refuses an object with this mark (`InvalidDefinition`, field `axes`): write the part of the
+  other side by its numbers.
 - A mirror is not a set of axes: `hs.Axes` refuses it, and the craft checks the axes again.
 
 The document of a craft holds the parts and the body as the craft holds them (in body axes) and
@@ -120,7 +124,7 @@ from typing import NamedTuple, cast, get_args, overload
 
 from hydrosandbox._checks import check_name, check_type, owner_text, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.axes import Axes, has_mark, marked, turn_of
+from hydrosandbox.axes import REFLECTED_MARK, Axes, has_mark, marked, turn_of
 from hydrosandbox.definition.axes import marked_objects, turned, turned_item
 from hydrosandbox.definition.frames import FrameTree, frame_tree
 from hydrosandbox.definition.parts import (
@@ -254,6 +258,7 @@ class Craft:
         refs = _references(owner, references, site)
         if given_axes != Axes.BODY:
             _refuse_marked(owner, given_axes, items, body, actuators, refs, site)
+            _refuse_reflected(owner, given_axes, items, body, actuators, site)
             items, body, acts_given = turned(given_axes, items, body, actuators)
             actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
             refs = tuple(ref.turned(given_axes, marked(ref.declared_at)) for ref in refs)
@@ -726,6 +731,37 @@ def _refuse_marked(
         field="axes",
         axes=list(axes),
         turned=found,
+    )
+
+
+def _refuse_reflected(
+    owner: str,
+    axes: Axes,
+    items: Sequence[Part],
+    body: Body,
+    actuators: object,
+    site: str,
+) -> None:
+    """Refuse (`InvalidDefinition`) a craft in the axes `axes` with starboard along x or z and a
+    given object that `hs.reflected` made (its site carries `REFLECTED_MARK`). The reflection is
+    about the plane y = 0 of the numbers of the file. With such axes that plane is not the
+    centre plane, and the mirror is not the other side of the boat."""
+    if axes.starboard in ("+y", "-y"):
+        return
+    found = marked_objects(items, body, actuators, mark=REFLECTED_MARK)
+    if not found:
+        return
+    raise refused(
+        owner,
+        f"{'; '.join(found)}: made by hs.reflected, which mirrors the numbers of the file about "
+        f"its plane y = 0; with axes={tuple(axes)} the starboard axis of the file is "
+        f"{axes.starboard!r}, not '+y' or '-y', so that plane is not the centre plane and the "
+        "mirror is not the other side of the boat; write the part of the other side (and its "
+        "joints and mounts) by its numbers",
+        site,
+        field="axes",
+        axes=list(axes),
+        reflected=found,
     )
 
 

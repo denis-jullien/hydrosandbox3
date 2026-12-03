@@ -5,6 +5,9 @@ A reflection is about the plane y = 0 of the numbers that it gets: the axes of t
 That plane is the centre plane of the boat only when the file has starboard along +y or -y (the
 body axes; a CAD model with y to port). For a file with starboard along x or z, the plane y = 0 is
 not the centre plane, and `reflected` gives no mirror of the boat: write the other side.
+`reflected` writes `REFLECTED_MARK` (`hydrosandbox.axes`) after the site of the part, the joints
+and the mounts that it makes, and `hs.Craft` refuses them when its axes have starboard along x or
+z.
 """
 
 from collections.abc import Sequence
@@ -12,7 +15,7 @@ from typing import overload
 
 from hydrosandbox._checks import check_name, owner_text, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.axes import has_mark, marked
+from hydrosandbox.axes import REFLECTED_MARK, has_mark, marked
 from hydrosandbox.definition.parts import (
     END_NAMES,
     Flap,
@@ -80,8 +83,8 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
     the file. For a file with starboard along +y or -y (the body axes; `hs.Axes("+x", "-y",
     "-z")`) this plane is the centre plane of the boat, and a reflection in the file followed by
     the turn of the craft is the turn followed by a reflection about body y = 0 (the sign of a
-    zero can differ). For a file with starboard along x or z it is NOT the centre plane: do not
-    use `reflected` there.
+    zero can differ). For a file with starboard along x or z it is NOT the centre plane: a craft
+    with such axes refuses the reflected part, joints and mounts (the mark below).
 
     The reflected part holds:
 
@@ -117,9 +120,13 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
     `dataclasses.replace(image, on=...)`.
 
     The declaration site of each new part, flap, joint and mount is the line that calls
-    `reflected`. It gets the mark of the turn (`hydrosandbox.axes.TURNED_MARK`) when the object
-    that it reflects has the mark. So the reflection of `craft.part(name)` of a craft in other
-    axes is in body axes, and a craft in other axes refuses it, as it refuses the part.
+    `reflected`. The site of the part, of each joint and of each mount has the mark of the
+    reflection after it (`hydrosandbox.axes.REFLECTED_MARK`): `hs.Craft` refuses an object with
+    this mark when the starboard axis of its `axes` is not `"+y"` or `"-y"`. The mark is in no
+    identity, in no equality and in no document. The site also gets the mark of the turn
+    (`hydrosandbox.axes.TURNED_MARK`) when the object that it reflects has the mark. So the
+    reflection of `craft.part(name)` of a craft in other axes is in body axes, and a craft in
+    other axes refuses it, as it refuses the part.
 
     Refused: a part that is not a `Foil` or a `Strut`; a `Foil` or a `Strut` with a shape source
     (a `.foil` file is not symmetric by rule, and a solid is cut from its file: place the other
@@ -160,8 +167,10 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
                       field="name")
     new: str = name
 
+    made_at = site + REFLECTED_MARK
+
     def new_site(old: str) -> str:
-        return marked(site) if has_mark(old) else site
+        return marked(made_at) if has_mark(old) else made_at
 
     def renamed(what: str, old: str, route: str) -> str:
         if not (old == part.name or old.startswith(part.name + "_")):

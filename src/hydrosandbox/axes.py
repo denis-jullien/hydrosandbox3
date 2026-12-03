@@ -55,6 +55,20 @@ def has_mark(site: object) -> bool:
     return isinstance(site, str) and TURNED_MARK in site
 
 
+REFLECTED_MARK: Final = ", reflected about y = 0 of its file"
+"""The text that `hs.reflected` writes after the declaration site of the part, and of each joint
+and mount, that it makes (`hydrosandbox.definition.reflection`). The reflection is about the
+plane y = 0 of the numbers of the craft file. That plane is the centre plane only when the file
+has starboard along +y or -y, so a craft with other axes refuses an object with this mark. As
+`TURNED_MARK`, it is in no identity and in no equality. A document does not hold it
+(`without_reflected_mark`)."""
+
+
+def without_reflected_mark(site: str) -> str:
+    """`site` with no `REFLECTED_MARK` (the site that a document holds)."""
+    return site.replace(REFLECTED_MARK, "")
+
+
 class Axes(tuple[str, str, str]):
     """A set of axes: the three signed axis words `(forward, starboard, down)` (module
     docstring). It is a frozen tuple of three texts, equal to the plain tuple of its words. A set

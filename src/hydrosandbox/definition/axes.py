@@ -60,7 +60,7 @@ import dataclasses
 from collections.abc import Sequence
 from typing import Final, cast
 
-from hydrosandbox.axes import Axes, has_mark, marked, turn_of
+from hydrosandbox.axes import TURNED_MARK, Axes, marked, turn_of
 from hydrosandbox.definition.parts import (
     Body,
     BodyDirection,
@@ -80,7 +80,6 @@ from hydrosandbox.definition.parts import (
     Thing,
     Vec3,
 )
-from hydrosandbox.definition.source import is_turned
 
 type Turn = tuple[tuple[int, bool], ...]
 
@@ -96,14 +95,20 @@ document in other axes marks both. A reference and a source of a STEP solid
 it as values, and its placement has the site, and so the mark, of the source."""
 
 
-def marked_objects(parts: Sequence[object], body: object, actuators: object) -> list[str]:
-    """A text for each given object whose site carries `TURNED_MARK` (an object in body axes
-    already): the parts, their sections, the joints and the mounts of their `on` chains, the
+def marked_objects(
+    parts: Sequence[object], body: object, actuators: object, *, mark: str = TURNED_MARK
+) -> list[str]:
+    """A text for each given object whose site carries the text `mark`: `TURNED_MARK` (an object
+    in body axes already; the default) or `REFLECTED_MARK` (an object that `hs.reflected` made).
+    The objects: the parts, their sections, the joints and the mounts of their `on` chains, the
     parts of their `ends_on`, the body and the things of the actuators. A section, and a shape
-    source with the mark of the turn (`hydrosandbox.definition.source.is_turned`), is named only
-    when its part has no mark. Each object one time, in the order of the parts."""
+    source with the mark (`hydrosandbox.definition.source.is_turned` for the turn), is named
+    only when its part has no mark. Each object one time, in the order of the parts."""
     found: list[str] = []
     seen: set[int] = set()
+
+    def has_mark(site: object) -> bool:
+        return isinstance(site, str) and mark in site
 
     def frame(item: object) -> None:
         if not isinstance(item, Joint | Mount) or id(item) in seen:
@@ -128,7 +133,7 @@ def marked_objects(parts: Sequence[object], body: object, actuators: object) -> 
         if has_mark(item.declared_at):
             found.append(f"the {kind} {item.name!r} (declared at {item.declared_at})")
         elif isinstance(item, Foil | Strut) and item.source is not None:
-            if is_turned(item.source):
+            if has_mark(getattr(item.source, "declared_at", None)):
                 found.append(
                     f"the shape source {item.source.kind!r} ({item.source.path}) of the {kind} "
                     f"{item.name!r} (declared at {item.declared_at})"

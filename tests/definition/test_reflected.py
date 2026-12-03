@@ -7,14 +7,17 @@ the sections in the reverse order with y negated (`reflect`), a flap `eta` `(a, 
 `reflected_axis(axis, False)`, a new name for each flap and each joint by the prefix rule."""
 
 import dataclasses
+import json
 import math
+from typing import cast
 
 import numpy as np
 import pytest
 from made_source import made
 
 import hydrosandbox as hs
-from hydrosandbox.axes import has_mark
+from hydrosandbox.axes import REFLECTED_MARK, has_mark
+from hydrosandbox.project.document import from_document, to_document
 
 AF0012 = hs.Airfoil.naca4("0012")
 AF4412 = hs.Airfoil.naca4("4412")
@@ -313,6 +316,47 @@ def test_a_reflection_of_a_turned_part_keeps_the_mark_and_a_craft_in_other_axes_
     with pytest.raises(hs.InvalidDefinition, match="already in body axes"):
         hs.Craft("c", [image], body=BODY, axes=z_up)
     hs.Craft("c", [image], body=BODY)  # in body axes it is the reflected boat
+
+
+def test_a_craft_whose_starboard_axis_is_not_y_refuses_a_reflected_part_and_its_joints():
+    # A CAD model with y up and z to starboard: the plane y = 0 of the file is a water plane,
+    # so the reflection of the file numbers is a mirror top to bottom, not the other side.
+    y_up = hs.Axes(forward="+x", starboard="+z", down="-y")
+    part = stbd_elevator()
+    image = hs.reflected(part, name="elevator_port")
+    assert REFLECTED_MARK in image.declared_at and REFLECTED_MARK in image.on.declared_at  # type: ignore[union-attr]
+    assert REFLECTED_MARK not in part.declared_at
+    with pytest.raises(hs.InvalidDefinition, match="made by hs.reflected") as caught:
+        hs.Craft("c", [part, image], body=BODY, axes=y_up)
+    message = caught.value.message
+    assert "the starboard axis of the file is '+z', not '+y' or '-y'" in message
+    assert "write the part of the other side (and its joints and mounts) by its numbers" in message
+    found = cast(list[str], caught.value.data["reflected"])
+    assert [text.split(" (declared at")[0] for text in found] == [
+        "the joint 'elevator_port_yaw'", "the joint 'elevator_port_rake'",
+        "the foil 'elevator_port'"]
+    # A reflected mount on a part that is not reflected is refused too.
+    mount = hs.Mount("w_mount", (-0.8, 0.3, 0.0))
+    wing = hs.Foil("w", (hs.Section((-0.8, 0.1, 0.45), 0.08, AF0012),
+                         hs.Section((-0.8, 0.3, 0.45), 0.08, AF0012)), on=mount)
+    other = dataclasses.replace(wing, name="v", on=hs.reflected(wing, name="w2").on)
+    with pytest.raises(hs.InvalidDefinition, match="the mount 'w2_mount'"):
+        hs.Craft("c", [other], body=BODY, axes=y_up)
+    # Starboard along -y (a CAD model with y to port) and the body axes: as before.
+    hs.Craft("c", [part, image], body=BODY, axes=hs.Axes(forward="+x", starboard="-y", down="-z"))
+    hs.Craft("c", [part, image], body=BODY, axes=hs.Axes.BODY)
+
+
+def test_the_mark_of_the_reflection_is_in_no_document_and_no_id():
+    part = stbd_elevator()
+    image = hs.reflected(part, name="elevator_port")
+    craft = hs.Craft("c", [part, image], body=BODY, axes=hs.Axes.BODY)
+    document = to_document(craft)
+    assert REFLECTED_MARK not in json.dumps(document)
+    again = from_document(document)
+    assert REFLECTED_MARK not in again.part("elevator_port").declared_at
+    assert again.ids == craft.ids and again.id == craft.id
+    assert image == dataclasses.replace(image, declared_at="x.py:1")
 
 
 # What is refused

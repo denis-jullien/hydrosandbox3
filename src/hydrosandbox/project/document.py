@@ -57,8 +57,9 @@ infinity). The `tables` of a `Solve` hold the keys and the `digest` of each tabl
 `from_document` does not read a `Solve` document with tables. A `Solve` with `tables="kept"` has
 the text `"kept"` there, and `from_document` reads it.
 
-`declared_at` is written. `from_document` gives it back to each record; a record with no
-`declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
+`declared_at` is written, with no mark of `hs.reflected` (`hydrosandbox.axes.REFLECTED_MARK`).
+`from_document` gives it back to each record; a record with no `declared_at` gets the text
+`"document"`. `identity` and `compare` do not read it.
 
 The document rule (so that a field added later breaks no saved file and changes no identity):
 
@@ -88,7 +89,7 @@ from types import MappingProxyType
 from typing import Any, cast, get_args
 
 from hydrosandbox._site import absolute_path
-from hydrosandbox.axes import Axes, axes_of, has_mark, marked
+from hydrosandbox.axes import Axes, axes_of, has_mark, marked, without_reflected_mark
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
@@ -293,6 +294,9 @@ def to_document(obj: object) -> dict[str, Any]:
         if kind in (Foil, Strut) and item.name == "ends_on" and value is not None:
             ends = cast(Mapping[str, Foil | Strut], value)
             doc["ends_on"] = {end: other.name for end, other in ends.items()}
+            continue
+        if item.name == _SITE and isinstance(value, str):
+            doc[_SITE] = without_reflected_mark(value)  # the mark of hs.reflected stays out
             continue
         doc[item.name] = _value(value)
     if kind is Solve and doc["free_wake_m"] == math.inf:
