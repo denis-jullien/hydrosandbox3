@@ -35,11 +35,28 @@ near the leading edge (design 19.36)."""
 
 # The rules of the table maker (`scripts/make_tables.py`, design 6.5). The maker reads them from
 # here, so that the package and the maker have one copy. Raise `TABLE_MAKER_VERSION` by hand
-# when one of them changes, or when the maker or its tool (NeuralFoil, its pin in `pixi.toml`)
-# changes: the version is in the key of each kept table.
+# when one of them changes, or when the maker or its tool (`TABLE_TOOL`) changes: the version is
+# in the key of each kept table.
 
 TABLE_MAKER_VERSION: Final = 1
-"""The version of the table maker, a number raised by hand (design 6.5, 6.6)."""
+"""The version of the table maker, a number raised by hand (design 6.5, 6.6). It is in the key
+of each kept table (`hydrosandbox.solver.table_jobs`).
+
+Raise it by 1 when the maker or one of its rules changes: `scripts/make_tables.py`, a grid
+(`TABLE_ALPHA_DEG`, `TABLE_RE_RATIO`, `TABLE_FLAP_STEP_DEG`, `table_re_axis`,
+`table_flap_axis`), `TABLE_N_CRIT`, `TABLE_TRIP`, `TABLE_MODEL` or the tool (`TABLE_TOOL`).
+
+When you update NeuralFoil or aerosandbox: change the pin of NeuralFoil in `pixi.toml`, make the
+lock again (`pixi.lock`; aerosandbox comes with NeuralFoil), write the two versions of the lock
+in `TABLE_TOOL`, and raise this version by 1. The maker refuses to start when the installed
+versions are not those of `TABLE_TOOL`. A kept table of an older version is not read: its key
+is another key."""
+
+TABLE_TOOL: Final = "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
+"""The tool text of a made table (`SectionTable.tool`): the maker, the NeuralFoil version and
+model, and the aerosandbox version (the two versions of `pixi.lock`). The maker writes it in each
+table and refuses to start when the installed versions are not these. A kept table with another
+tool text is refused when it is read and when it is kept (`hydrosandbox.solver.table_jobs`)."""
 
 TABLE_ALPHA_DEG: Final = np.arange(-16.0, 20.0 + 0.25, 0.5)
 """The incidence axis of a made table: -16 to +20 deg in steps of 0.5 (a call of the plan

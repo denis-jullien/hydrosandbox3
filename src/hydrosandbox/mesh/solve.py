@@ -371,7 +371,7 @@ class Solve:
       and one `hinge_x_over_c`. The simulator takes, for each strip, the tables of the sections
       around it when it is built. With `"kept"` the tables are the kept results of the step of
       design 6.5 (`hs.tables_needed`, `scripts/make_tables.py`): the build reads the table of
-      each airfoil of the craft from the store (`hydrosandbox.store.default_folder`) and
+      each airfoil of the craft from the store that it gets (`hs.build(..., store=...)`) and
       refuses with the list of the missing tables and the command that makes them.
     - `transition`: the setting that the simulator reads: `"tripped"` (the default; the
       transition is forced at `trip_x_over_c` on the two sides) or `"free"` (`n_crit` of the

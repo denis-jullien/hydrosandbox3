@@ -3,8 +3,9 @@
 A result that costs seconds to make (a CAD file turned into triangles, a distance of a part to its
 source, a drag table) is kept here. The key comes from `key_of`. A result is some arrays and a
 record. It stays in memory. A kind in `on_disk` is also written to `<folder>/<kind>/<key>.npz`
-and `<key>.json`. `default_folder` gives the folder of the kept results that a solve reads (the
-drag tables, design 6.5). This module does no physics.
+and `<key>.json`. The caller gives the folder (`Store(folder)`); one store holds all the kinds (a
+read of a reference file, a drag table of design 6.5). A relative folder is made absolute when
+the store is made. This module does no physics.
 """
 
 import copy
@@ -26,21 +27,6 @@ from hydrosandbox.errors import HsError
 
 ON_DISK = ("reference", "drag_table")
 """The kinds that a `Store` with a folder writes to disk when `on_disk` is not given."""
-
-FOLDER_VARIABLE = "HYDROSANDBOX_STORE"
-"""The environment variable that gives the folder of `default_folder`."""
-
-
-def default_folder() -> Path:
-    """The folder of the kept results that a solve reads (the drag tables, design 6.5): the
-    environment variable `HYDROSANDBOX_STORE` when it is set and not empty, else
-    `$XDG_CACHE_HOME/hydrosandbox` (`~/.cache/hydrosandbox` when `XDG_CACHE_HOME` is not set).
-    Read at each call, not at import."""
-    given = os.environ.get(FOLDER_VARIABLE)
-    if given:
-        return Path(given).expanduser()
-    cache = os.environ.get("XDG_CACHE_HOME")
-    return (Path(cache) if cache else Path.home() / ".cache") / "hydrosandbox"
 
 _BLOCK = 1 << 20
 _KIND = re.compile(r"[a-z_]+")
@@ -151,9 +137,16 @@ class Store:
     """Kept results by kind and key. With no folder, all stay in memory."""
 
     def __init__(self, folder: Path | None = None, on_disk: Collection[str] | None = None) -> None:
-        self._folder = folder
+        # Absolute here: a path that the store gives out (a jobs file, a command) names the same
+        # folder from each working folder.
+        self._folder = None if folder is None else Path(folder).expanduser().absolute()
         self._on_disk = frozenset(ON_DISK if on_disk is None else on_disk)
         self._memory: dict[tuple[str, str], Kept] = {}  # the record in it is plain JSON data
+
+    @property
+    def folder(self) -> Path | None:
+        """The folder of the store, absolute; None for a store in memory only."""
+        return self._folder
 
     def _paths(self, kind: str, key: str) -> tuple[Path, Path] | None:
         _check_name(kind, key)

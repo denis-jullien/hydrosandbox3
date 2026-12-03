@@ -13,9 +13,15 @@ FLAPS_RAD = np.array([-0.2, 0.0, 0.2])
 RE = np.array([1e5, 10**5.5, 1e6])
 
 
-def make_table(alpha_max_deg: float = 20.0, hinge: float | None = 0.7, re=RE):
-    alpha = np.arange(-16.0, alpha_max_deg + 0.25, 0.5)
-    flaps = FLAPS_RAD if hinge is not None else np.zeros(1)
+def make_table(alpha_max_deg: float = 20.0, hinge: float | None = 0.7, re=RE, *,
+               airfoil: hs.Airfoil | None = None, alpha=None, flaps=None, tool: str = "formula",
+               n_crit: float = 9.0, trip_x_over_c: float = 0.05):
+    """The formula table. With no keyword: NACA 0012, incidence -16 deg to `alpha_max_deg`,
+    `FLAPS_RAD` (one flap value 0.0 with no hinge). The keywords give the airfoil, the axes and
+    the other fields (the fake maker of `tests/solver/test_table_jobs.py`)."""
+    alpha = np.arange(-16.0, alpha_max_deg + 0.25, 0.5) if alpha is None else np.asarray(alpha)
+    if flaps is None:
+        flaps = FLAPS_RAD if hinge is not None else np.zeros(1)
     cl_line = np.where(alpha <= 12.0, 0.1 * alpha, 1.2 - 0.05 * (alpha - 12.0))
     shape = (2, flaps.size, len(re), alpha.size)
     cl = np.broadcast_to(cl_line, shape).copy()
@@ -23,9 +29,10 @@ def make_table(alpha_max_deg: float = 20.0, hinge: float | None = 0.7, re=RE):
     re_index = np.arange(len(re))[None, None, :, None]
     cd = 0.01 + 0.005 * cl**2 + 0.001 * flap_index + 0.002 * re_index
     cd[1] += 0.003
-    foil = hs.Airfoil.naca4("0012")
+    foil = hs.Airfoil.naca4("0012") if airfoil is None else airfoil
     return hs.SectionTable(
-        section=hs.section_id(foil), name=foil.name, hinge_x_over_c=hinge, tool="formula",
-        n_crit=9.0, trip_x_over_c=0.05, alpha_deg=alpha, re=np.asarray(re), flap_rad=flaps,
+        section=hs.section_id(foil), name=foil.name, hinge_x_over_c=hinge, tool=tool,
+        n_crit=n_crit, trip_x_over_c=trip_x_over_c, alpha_deg=alpha, re=np.asarray(re),
+        flap_rad=flaps,
         cl=cl, cd=cd, cm=np.zeros(shape), confidence=np.ones(shape),
     )

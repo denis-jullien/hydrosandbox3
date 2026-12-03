@@ -1,5 +1,7 @@
 """The store of kept results: a key from the inputs, memory, and files for some kinds."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -215,3 +217,18 @@ def test_the_lists_that_are_typed_in_two_places_are_one():
     assert reader.KIND in ON_DISK
     assert set(placement.UNITS) == set(rhino.UNIT_NAMES.values())
     assert len(placement.UNITS) == len(rhino.UNIT_NAMES) == 3
+
+
+def test_a_relative_folder_is_made_absolute_when_the_store_is_made(tmp_path, monkeypatch):
+    # M3 of the review of Task 6: the store keeps the folder of the working folder of the time
+    # when it was made.
+    root = tmp_path.resolve()
+    monkeypatch.chdir(root)
+    s = Store(Path("kept"))
+    assert s.folder == root / "kept"
+    (root / "other").mkdir()
+    monkeypatch.chdir(root / "other")
+    s.put("reference", "k", _arrays(), {})
+    assert (root / "kept" / "reference" / "k.npz").is_file()
+    assert not (root / "other" / "kept").exists()
+    assert Store().folder is None

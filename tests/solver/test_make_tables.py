@@ -7,9 +7,12 @@ import NeuralFoil: it starts the script with the Python of the environment.
 Measured before the test was written (stage 3, Task 6 report): two runs of the maker on one job
 give bit-equal tables, and the tables of the MiniPOC of today come again bit for bit from the
 inputs of the maker of today. So the band is 0: the made table has the digest of the file of
-today.
+today, with one field changed by ruling M1 of the fix round: the tool text is now `TABLE_TOOL`
+(it names the maker and the aerosandbox version too), the file of today has
+"neuralfoil 0.3.3 xlarge".
 """
 
+import dataclasses
 import shlex
 import subprocess
 import sys
@@ -19,8 +22,9 @@ import pytest
 from built_crafts import typed_minipoc
 
 import hydrosandbox as hs
+from hydrosandbox.definition.section_table import TABLE_TOOL
 from hydrosandbox.solver.table_jobs import TableJob, kept_table, write_jobs
-from hydrosandbox.store import FOLDER_VARIABLE, Store
+from hydrosandbox.store import Store
 
 pytestmark = pytest.mark.tables
 
@@ -30,7 +34,7 @@ TODAY = ROOT / "tests" / "data" / "crafts" / "minipoc_typed" / "tables"
 
 def _job_of_today(name: str) -> TableJob:
     """The job of the MiniPOC airfoil `name` with the inputs of the maker of today
-    (`make_section_tables.py`, deleted in this task): the chords of the sections that have the
+    (`make_section_tables.py`, deleted in Task 6): the chords of the sections that have the
     airfoil, the speed range of the solve and no rounding of the Reynolds range; the hinge and
     the union of the travels of the flaps of the parts with the airfoil."""
     craft, solve = typed_minipoc()
@@ -65,21 +69,44 @@ def test_the_maker_makes_the_minipoc_table_of_today(tmp_path, name):
     made = kept_table(Store(tmp_path), job)
     today = next(t for t in hs.read_section_tables(TODAY) if t.name == name)
     assert made is not None
-    assert made.digest == today.digest  # all fields and arrays, bit for bit
+    assert made.tool == TABLE_TOOL and today.tool == "neuralfoil 0.3.3 xlarge"
+    # All the other fields and all the arrays, bit for bit.
+    assert dataclasses.replace(made, tool=today.tool).digest == today.digest
 
 
-def test_the_command_of_a_refusal_makes_the_tables_and_the_build_then_takes_them(
-        tmp_path, monkeypatch):
-    monkeypatch.setenv(FOLDER_VARIABLE, str(tmp_path))
+def test_the_maker_makes_the_rounded_jobs_of_the_frozen_minipoc_and_the_build_takes_them(
+        tmp_path):
+    # The jobs of `hs.tables_needed` (the Reynolds ranges rounded on the grid): made, kept, read
+    # back with the check of the whole table (ruling X9), and a build with tables="kept".
+    craft, solve = typed_minipoc()
+    store = Store(tmp_path)
+    jobs = hs.tables_needed(craft, solve, store)
+    assert len(jobs) == 4 and all(job.re_grid is not None for job in jobs)
+    yan = next(job for job in jobs if job.airfoil.name == "YAN_Minipoc_v6")
+    assert yan.re_range != _job_of_today("YAN_Minipoc_v6").re_range
+    _make(write_jobs(jobs, tmp_path))
+    for job in jobs:
+        made = kept_table(Store(tmp_path), job)
+        assert made is not None and made.tool == TABLE_TOOL
+        assert (made.re[0], made.re[-1]) == pytest.approx(job.re_range, rel=1e-15)
+    assert hs.tables_needed(craft, solve, Store(tmp_path)) == ()
+    reference = solve.with_(engine="reference")
+    sim = hs.build(craft, hs.mesh(craft, reference), reference.with_(tables="kept"),
+                   store=Store(tmp_path))
+    assert isinstance(sim.solve.tables, tuple) and len(sim.solve.tables) == 4
+    assert sim._strip_tables is not None
+
+
+def test_the_command_of_a_refusal_makes_the_tables_and_the_build_then_takes_them(tmp_path):
     craft = hs.reference_boat()
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                      engine="reference", tables="kept")
     mesh = hs.mesh(craft, solve)
     with pytest.raises(hs.MissingKeys) as error:
-        hs.build(craft, mesh, solve)
+        hs.build(craft, mesh, solve, store=Store(tmp_path))
     subprocess.run(shlex.split(str(error.value.data["command"])), check=True, cwd=tmp_path)
-    assert hs.tables_needed(craft, solve) == ()
-    sim = hs.build(craft, mesh, solve)
+    assert hs.tables_needed(craft, solve, Store(tmp_path)) == ()
+    sim = hs.build(craft, mesh, solve, store=Store(tmp_path))
     assert sim.solve.tables != "kept" and len(sim.solve.tables or ()) == 2
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0}))
     assert result.total_wrench_body[0] < 0.0

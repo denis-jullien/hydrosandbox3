@@ -3,8 +3,8 @@ import ast
 import sys
 from pathlib import Path
 
-FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "rclpy", "fcs_poc_pycontrol", "vtk", "pyvista",
-             "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware"}
+FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "neuralfoil", "rclpy", "fcs_poc_pycontrol",
+             "vtk", "pyvista", "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware"}
 ALLOWED_THIRD_PARTY = {"numpy"}
 KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
 RHINO = "hydrosandbox.rhino"  # the one module that imports rhino3dm, inside its functions only
@@ -73,10 +73,12 @@ OUTSIDE_ALLOWED = {
     # The FORBIDDEN names that a file outside the package may import directly, by folder.
     # tests/: the tests of the GPU engine (tests/solver/device, tests/validation) drive warp.
     # scripts/: stage 2a validation (warp), the cross-check of the `crosscheck` environment
-    # (pterasoftware) and the section tables of the `tables` environment (aerosandbox, from
-    # NeuralFoil). scipy is in none: it is in the default environment only because libigl needs it.
+    # (pterasoftware) and the maker of the drag tables of the `tables` environment
+    # (scripts/make_tables.py: neuralfoil and aerosandbox; the test of the maker starts the script
+    # and imports neither). scipy is in none: it is in the default environment only because
+    # libigl needs it.
     "tests": {"warp"},
-    "scripts": {"warp", "pterasoftware", "aerosandbox"},
+    "scripts": {"warp", "pterasoftware", "aerosandbox", "neuralfoil"},
     "vessels": set(),
     "studio/server": set(),  # the studio server (environment `studio`)
 }

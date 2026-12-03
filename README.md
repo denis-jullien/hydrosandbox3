@@ -1172,17 +1172,21 @@ engine.
   The script of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it
   (below). No file of `src/` or `tests/` imports NeuralFoil.
 - **The kept tables** (design 6.5). `hs.Solve(..., tables="kept")` takes the table of each
-  airfoil of the craft from the store (`hs.store.default_folder()`: the variable
-  `HYDROSANDBOX_STORE`, else `~/.cache/hydrosandbox`). `hs.tables_needed(craft, solve)` lists
+  airfoil of the craft from the store of the kept results that the build gets:
+  `hs.build(craft, mesh, solve, store=hs.store.Store(folder))` (the store of the other kept
+  results; a relative folder is made absolute). `hs.tables_needed(craft, solve, store)` lists
   the `hs.TableJob` of each table that the store does not keep. A build with a missing table is
   refused: the message lists each missing table (airfoil, hinge, flap range, Reynolds range,
   parts) and one command, `pixi run -e tables make-tables <jobs file>`, that makes them all
-  (`scripts/make_tables.py`, NeuralFoil in the pixi environment `tables`). The key of a table
-  holds the airfoil points, the hinge, the flap travel, the Reynolds range (from the speed range
-  and the strip chords with the margins 0.8 and 1.25, rounded outward on the grid
-  `2 ** (k / 4)`), the two transition settings and the version of the maker. The built
-  simulator holds the solve with the tables in place of `"kept"`: its viscous id is that of the
-  same tables given by hand. With the
+  (`scripts/make_tables.py`, NeuralFoil in the pixi environment `tables`; the jobs file is in
+  the folder of the store). The key of a table holds the airfoil points, the hinge, the flap
+  travel, the Reynolds range (from the speed range and the strip chords with the margins 0.8
+  and 1.25, rounded outward on the grid `2 ** (k / 4)`; the key holds the integers `k`), the
+  two transition settings and the version of the maker. One table for each airfoil: an airfoil
+  with two hinge places is refused. A kept table is checked whole when it is read and kept: its
+  axes, settings, hinge, airfoil and tool text must be those that the maker gives for its key.
+  The built simulator holds the solve with the tables in place of `"kept"`, each with the name
+  of the airfoil of the craft: its viscous id is that of the same tables given by hand. With the
   record a step, a captive result and a trim have the section drag of each strip (read in the
   table at the lift coefficient of the lattice, the Reynolds number and the flap angle of the
   strip), the drag of each junction where the end of a strut is welded on a foil or on another

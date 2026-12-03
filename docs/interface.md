@@ -227,7 +227,7 @@ Python.
   - `def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float`
   - `def flap_range(self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[float, float]`
 - `class Signal(part: str, name: str, unit: str | None = None)`
-- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None)`
+- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None)`
   - `property id: str`
   - `property craft: Craft`
   - `property mesh: Mesh`
@@ -276,7 +276,7 @@ Python.
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
 - `class Strut(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
-- `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1)`
+- `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1)`
   - `property section: str`
 - `Thing`: Union, `Joint | Flap | Propeller`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
@@ -333,7 +333,7 @@ Python.
 - `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
   - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`
-- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None) -> Simulator`
+- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
 - `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`
@@ -352,7 +352,7 @@ Python.
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
 - `store`: module, `hydrosandbox.store`
-- `def tables_needed(craft: Craft, solve: Solve) -> tuple[TableJob, ...]`
+- `def tables_needed(craft: Craft, solve: Solve, store: Store) -> tuple[TableJob, ...]`
 - `def to_document(obj: object) -> dict[str, Any]`
 
 ## `hydrosandbox.cad`

@@ -19,12 +19,15 @@ the key of the job (`<store>/drag_table/<key>.npz`, the table file of `hs.Sectio
 
 The flap is `aerosandbox.Airfoil.add_control_surface(deflection=<deg, down positive>,
 hinge_point_x=<hinge>)`. A positive flap angle of `hs` moves the trailing edge toward the lower
-side, so the two signs are the same; the script asserts it with `cl`.
+side, so the two signs are the same; the script checks it with `cl` and stops when it fails.
 
 It prints, for each table and setting, the smallest confidence of all cells and of the cells at
 the flap node nearest 0, and the ends of the sweep that are open. The rules are in the package
 (`hydrosandbox.definition.section_table`) beside `TABLE_MAKER_VERSION`: raise the version when
-this script or a rule changes. NeuralFoil is not a dependency of `src/` or `tests/`.
+this script or a rule changes. Each table has the tool text `TABLE_TOOL`; the script stops before
+it makes a table when the installed NeuralFoil and aerosandbox are not the versions of that text
+(the docstring of `TABLE_MAKER_VERSION` says what to do after an update). NeuralFoil is not a
+dependency of `src/` or `tests/`.
 """
 
 import argparse
@@ -41,12 +44,19 @@ from hydrosandbox.definition.section_table import (
     SETTINGS,
     TABLE_ALPHA_DEG,
     TABLE_MODEL,
+    TABLE_TOOL,
     table_flap_axis,
     table_re_axis,
 )
 from hydrosandbox.solver.drag_tables import branch_of
 from hydrosandbox.solver.table_jobs import TableJob, keep_table, kept_table, read_jobs
 from hydrosandbox.store import Store
+
+
+def installed_tool() -> str:
+    """The tool text of the installed maker (the form of `TABLE_TOOL`)."""
+    return (f"scripts/make_tables.py, neuralfoil {neuralfoil.__version__} {TABLE_MODEL}, "
+            f"aerosandbox {asb.__version__}")
 
 
 def selig(airfoil: hs.Airfoil) -> np.ndarray:
@@ -87,10 +97,16 @@ def make_table(job: TableJob) -> hs.SectionTable:
                   n_crit)["CL"]
         zero = aero(airfoil, hinge, 0.0, float(re[mid]), job.trip_x_over_c, n_crit)["CL"]
         at = int(np.argmin(abs(TABLE_ALPHA_DEG)))
-        assert up[at] > zero[at], "a positive flap angle must give more lift"
+        if not up[at] > zero[at]:
+            raise SystemExit(
+                f"{job.key} {airfoil.name}: the flap +5 deg gives cl {up[at]:.4f} at "
+                f"{TABLE_ALPHA_DEG[at]:g} deg and Re {re[mid]:.4g}, not more than cl "
+                f"{zero[at]:.4f} at flap 0: a positive flap angle must give more lift (the sign "
+                "of the flap of aerosandbox is not the sign of hs)"
+            )
     return hs.SectionTable(
         section=job.section, name=airfoil.name, hinge_x_over_c=hinge,
-        tool=f"neuralfoil {neuralfoil.__version__} {TABLE_MODEL}", n_crit=n_crit,
+        tool=TABLE_TOOL, n_crit=n_crit,
         trip_x_over_c=job.trip_x_over_c, alpha_deg=TABLE_ALPHA_DEG, re=re, flap_rad=flaps,
         **arrays,
     )
@@ -100,6 +116,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("jobs", type=Path, help="the jobs file (table_jobs.write_jobs)")
     args = parser.parse_args()
+    tool = installed_tool()
+    if tool != TABLE_TOOL:
+        raise SystemExit(
+            f"the installed maker is {tool!r}, the package needs {TABLE_TOOL!r}: install the "
+            "versions of pixi.lock (pixi install -e tables), or, after an update, follow the "
+            "docstring of TABLE_MAKER_VERSION"
+        )
     folder, jobs = read_jobs(args.jobs)
     store = Store(folder)
     print(f"{len(jobs)} jobs, store {folder}")

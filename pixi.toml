@@ -36,8 +36,9 @@ crosscheck-ptera = "python scripts/crosscheck_ptera.py"
 
 # Development only: NeuralFoil (MIT, brings aerosandbox) makes the drag tables of design 6.5
 # with `scripts/make_tables.py`. No file of src/ or tests/ imports it
-# (tests/test_import_boundary.py); the tables are kept results in the store. A change of the pin
-# needs a new TABLE_MAKER_VERSION (hydrosandbox/definition/section_table.py).
+# (tests/test_import_boundary.py); the tables are kept results in the store. A change of the pin,
+# or of the aerosandbox version of pixi.lock, needs a new TABLE_TOOL and TABLE_MAKER_VERSION
+# (hydrosandbox/definition/section_table.py); scripts/make_tables.py checks the two versions.
 [feature.tables.pypi-dependencies]
 neuralfoil = "==0.3.3"   # the version that installs with Python 3.14
 

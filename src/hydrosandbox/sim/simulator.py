@@ -119,6 +119,7 @@ from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads,
 from hydrosandbox.solver.reference.step import FlowSettings, onset_of_body, straight_step_wake
 from hydrosandbox.solver.reference.wake import StepWake
 from hydrosandbox.solver.table_jobs import kept_solve
+from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
@@ -388,8 +389,8 @@ class _ViscousLoads(NamedTuple):
     lines: tuple[str, ...]
 
 
-def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None
-          ) -> Simulator:
+def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
+          store: Store | None = None) -> Simulator:
     """The simulator of `craft` with `mesh` and `solve` on the engine `solve.engine` (design
     19.27, decision 1; design 6.8): `"warp"` (the default) runs the cases on the GPU in fp32, on
     the CUDA device `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64
@@ -408,8 +409,12 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None
     those of the mesh (`mesh.solve.with_(...)`). With `"warp"` and no CUDA device, or a `device`
     that is not one: `NoDevice`, which names a solve with `engine="reference"`. A mesh of
     `hs.mesh_unchecked` is accepted.
+
+    `store`: the store of the kept results (`hs.store.Store(folder)`). A solve with
+    `tables="kept"` reads the drag tables from it (design 6.5); with no store, or a store with no
+    folder, that solve is refused. A solve with no `"kept"` does not read it.
     """
-    return Simulator(craft, mesh, solve, device=device)
+    return Simulator(craft, mesh, solve, device=device, store=store)
 
 
 def _cg_of(
@@ -446,11 +451,13 @@ class Simulator:
     """
 
     def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
-                 device: str | None = None) -> None:
+                 device: str | None = None, store: Store | None = None) -> None:
         site = caller_site()
         check_type("build", "craft", craft, Craft, site)
         check_type("build", "mesh", mesh, Mesh, site)
         check_type("build", "solve", solve, Solve, site)
+        if store is not None:
+            check_type("build", "store", store, Store, site)
         engine = solve.engine
         if device is not None and not isinstance(device, str):
             raise refused(
@@ -496,7 +503,7 @@ class Simulator:
         # The kept drag tables (design 6.5): `tables="kept"` becomes the tuple of the kept
         # tables before the engine is made, or the build is refused with the missing tables and
         # the command that makes them. The simulator keeps the solve with the tables.
-        solve = kept_solve(craft, lay, solve)
+        solve = kept_solve(craft, lay, solve, store)
         self._craft = craft
         self._mesh = mesh
         self._solve = solve
