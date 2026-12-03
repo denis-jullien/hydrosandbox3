@@ -12,7 +12,7 @@ from trim_craft import boat_craft, propelled_boat, propelled_boat_craft, twin_bo
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of, laws_of
 from hydrosandbox.handles import Frame
-from hydrosandbox.sim.linearize import _commands, _shafts
+from hydrosandbox.sim.linearize import _commands, _speed_entries
 from hydrosandbox.sim.trim import _common, _limit_subject
 
 VELOCITIES = (hs.flight.surge, hs.flight.sway, hs.flight.heave,
@@ -85,7 +85,7 @@ def test_a_speed_command_over_two_propellers() -> None:
     setup = propelled_boat_craft(craft=craft)
     problem = setup.sim.trim_problem(motion=hs.STRAIGHT)
     command = hs.Control("props_cmd")
-    assert problem.shaft_unknowns == (command,)
+    assert problem.speed_unknowns == (command,)
     assert [str(h) for h in problem.candidates] == [
         "pitch", "surge", "flap_port_cmd", "flap_stbd_cmd", "rake_cmd", "yaw_cmd", "props_cmd"]
     trim = problem.solve(setup.pins)
@@ -142,7 +142,7 @@ def test_a_list_of_actuators_with_a_propeller_between_two_joints() -> None:
     problem = setup.sim.trim_problem(motion=hs.STRAIGHT)
     assert [str(h) for h in problem.candidates] == [
         "pitch", "surge", "rake_cmd", "yaw_cmd", "flap_port_cmd", "flap_stbd_cmd", "prop_cmd"]
-    columns = [str(e.command) for e in _commands(craft)] + [str(e.command) for e in _shafts(problem)]
+    columns = [str(e.command) for e in _commands(craft)] + [str(e.command) for e in _speed_entries(problem)]
     assert columns == ["rake_cmd", "yaw_cmd", "flap_port_cmd", "flap_stbd_cmd", "prop_cmd"]
 
 

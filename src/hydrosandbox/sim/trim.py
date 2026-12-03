@@ -10,12 +10,12 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
   result only.
 - The unknowns are `flight.pitch`, `flight.surge`, each command of an angle that is not tied (in the
   order of `craft.controls()`) and, with the row `force_x`, each command of a speed that drives
-  a propeller with an `OpenWater` record and is not tied (the shaft unknowns). Another command
+  a propeller with an `OpenWater` record and is not tied (the speed unknowns). Another command
   of a speed is not an unknown: no row depends on it. `flight.speed` can be pinned in place of the
   surge. A pin on `flight.height` or on a command of a speed that is not an unknown is taken; its
   role is "no effect".
 - A tie `{a: b}` gives the command `a` the value of the command `b`: a command of an angle to a
-  command of an angle, or a shaft unknown to a shaft unknown.
+  command of an angle, or a speed unknown to a speed unknown.
 - The rows are `tau_flow + tau_weight + tau_buoyancy + tau_appendages + tau_propellers`
   (design 19.36, "Where the terms enter"). `tau_flow` is the lattice wrench plus the section
   drag wrench of the engine. With the section tables of the solve, `tau_appendages` is the
@@ -51,14 +51,14 @@ the buoyancy, the health, and the settled flow state (private). Its arrays are r
 The numbers are those of design 19.32 (no source): the tolerance (1e-5 of the weight for a force,
 1e-5 of the weight times the largest span for a moment), and the steps of the differences (0.1
 deg for an angle, `U tan(0.1 deg)` for a velocity). The step for a command of a speed is 0.5 rev/s
-(`SHAFT_STEP_REVPS`, a call of the plan `2026-11-27-force-balance`).
+(`SPEED_STEP_REVPS`, a call of the plan `2026-11-27-force-balance`).
 
 Calls of the trim plan (`2026-11-27-trim-and-linearize`; no source, 19.32 leaves them open): the
 error `IllPosedTrim`; the handles `rows`; 8 iterations at most in stage 1; a free surge needs a
 guess. The rank tolerance 1e-4 is the choice of Denis (2026-11-27, design 19.35, probe 2).
 A call of Task 8 of the plan `2026-11-27-force-balance` (ruling F6 of its ledger; no source): a
 free command of a speed with no guess starts at the middle of the `J` range of its open-water record
-at the start speed (`TrimProblem._shaft_start`).
+at the start speed (`TrimProblem._speed_start`).
 Internal: `Stage1`, `stage_1` and `straight_jacobian` are not in `hydrosandbox.__all__`.
 """
 
@@ -106,7 +106,7 @@ if TYPE_CHECKING:
 STEP_DEG = 0.1
 """The step of a difference for an angle, in degrees (design 19.32; no source)."""
 
-SHAFT_STEP_REVPS: Final = 0.5
+SPEED_STEP_REVPS: Final = 0.5
 """The step of a difference for a command of a speed, in rev/s (a call of the plan
 `2026-11-27-force-balance`; no source)."""
 
@@ -372,10 +372,10 @@ class TrimProblem:
     public (the `context` is internal).
 
     The trim of the simulator behind `context` for `motion`, with `ties` (a mapping `{a: b}`
-    of commands of angles or of shaft unknowns: `a` takes the value of `b`; None: no tie).
+    of commands of angles or of speed unknowns: `a` takes the value of `b`; None: no tie).
 
     Refused: a motion that is not `STRAIGHT` or a handle that is not a command of an angle or a
-    shaft unknown of the craft (`UnknownKeys`); a tie of a command of a speed to a command of an
+    speed unknown of the craft (`UnknownKeys`); a tie of a command of a speed to a command of an
     angle, a tie to itself and a chain of ties (`IllPosedTrim`)."""
 
     def __init__(
@@ -452,13 +452,13 @@ class TrimProblem:
         return self._wired
 
     @property
-    def shaft_commands(self) -> tuple[Control, ...]:
-        """The commands of speeds of the craft. A pin on one that is not a shaft unknown has no
+    def speed_commands(self) -> tuple[Control, ...]:
+        """The commands of speeds of the craft. A pin on one that is not a speed unknown has no
         effect."""
         return tuple(entry.command for entry in self._speed_entries)
 
     @property
-    def shaft_unknowns(self) -> tuple[Control, ...]:
+    def speed_unknowns(self) -> tuple[Control, ...]:
         """The commands of speeds that drive a propeller with an `OpenWater` record, in the
         order of the craft. They are unknowns of the row `force_x` (design 19.36)."""
         return tuple(entry.command for entry in self._driven)
@@ -466,18 +466,18 @@ class TrimProblem:
     @property
     def candidates(self) -> tuple[Handle, ...]:
         """The unknowns that a pin can fix: `flight.pitch`, `flight.surge`, each command of an angle
-        that is not tied, in the order of `craft.controls()`, then each shaft unknown that is not
+        that is not tied, in the order of `craft.controls()`, then each speed unknown that is not
         tied."""
         commands = tuple(
             entry.command for entry in self._angle_entries if entry.command not in self._ties
         )
-        shafts = tuple(c for c in self.shaft_unknowns if c not in self._ties)
-        return (flight.pitch, flight.surge, *commands, *shafts)
+        spun = tuple(c for c in self.speed_unknowns if c not in self._ties)
+        return (flight.pitch, flight.surge, *commands, *spun)
 
     def _check_ties(self) -> None:
         turns = {entry.command for entry in self._angle_entries}
-        shafts = set(self.shaft_unknowns)
-        known = turns | shafts
+        spun = set(self.speed_unknowns)
+        known = turns | spun
         unknown = [h for pair in self._ties.items() for h in pair if h not in known]
         if unknown:
             others = {entry.command for entry in self._speed_entries}
@@ -493,7 +493,7 @@ class TrimProblem:
                 f"craft: {names}{note}; give commands of {_text(sorted(known, key=str))}",
                 data={"keys": [str(h) for h in unknown]},
             )
-        mixed = [(a, b) for a, b in self._ties.items() if (a in shafts) != (b in shafts)]
+        mixed = [(a, b) for a, b in self._ties.items() if (a in spun) != (b in spun)]
         if mixed:
             shown = ", ".join(f"{a} to {b}" for a, b in mixed)
             raise IllPosedTrim(
@@ -535,7 +535,7 @@ class TrimProblem:
         needed = [
             flight.pitch,
             *(e.command for e in self._angle_entries if e.command not in self._ties),
-            *(c for c in self.shaft_unknowns if c not in self._ties),
+            *(c for c in self.speed_unknowns if c not in self._ties),
         ]
         have_speed, have_surge = flight.speed in values, flight.surge in values
         if have_speed and have_surge:
@@ -619,8 +619,8 @@ class TrimProblem:
         out = np.asarray(wrench_flow, dtype=np.float64) + weight + buoyancy
         return with_terms(self, out, nu, angles, speeds)
 
-    def _shaft_start(self, values: Mapping[Handle, float], command: Control) -> float:
-        """The start of the free shaft unknown `command` with no guess, at the start `values`: the
+    def _speed_start(self, values: Mapping[Handle, float], command: Control) -> float:
+        """The start of the free speed unknown `command` with no guess, at the start `values`: the
         propeller speed `n = (1 - w) U / (J D)` at which the advance ratio of the first propeller
         of the command is the middle `J` of the range of its record, with the speed `U` of the
         start point, clipped to the common range of the travels of the command. At a propeller
@@ -823,8 +823,8 @@ class TrimProblem:
         number, a free surge with no guess, and a count of free unknowns that is not the count of
         solved rows (`IllPosedTrim`, naming the free unknowns and the rows)."""
         candidates = self.candidates
-        shafts = self.shaft_commands
-        pinnable = {*candidates, *self._ties, flight.speed, flight.height, *shafts}
+        spun = self.speed_commands
+        pinnable = {*candidates, *self._ties, flight.speed, flight.height, *spun}
         wrong_pins = [h for h in pins if h not in pinnable]
         wrong_guess = [h for h in guess if h not in candidates]
         tied = {h for h in guess if h in self._ties}
@@ -927,13 +927,13 @@ class Stage1:
 def _step(problem: TrimProblem, values: Mapping[Handle, float], handle: Handle) -> float:
     """The step of a difference of `handle` at `values`: 0.1 deg for an angle (the pitch and a
     command of an angle), `U tan(0.1 deg)` for the surge (design 19.32; no source),
-    `SHAFT_STEP_REVPS` for a command of a speed (a call of the plan `2026-11-27-force-balance`)."""
+    `SPEED_STEP_REVPS` for a command of a speed (a call of the plan `2026-11-27-force-balance`)."""
     angle = math.radians(STEP_DEG)
     if handle == flight.surge:
         nu, _, _ = problem.point(values)
         return float(np.linalg.norm(nu[:3])) * math.tan(angle)
-    if handle in problem.shaft_unknowns:
-        return SHAFT_STEP_REVPS
+    if handle in problem.speed_unknowns:
+        return SPEED_STEP_REVPS
     return angle
 
 
@@ -1027,8 +1027,8 @@ def stage_1(
     first point at which each solved row is within its tolerance. The rank is checked at the guess
     and at the solution (`RankDeficient`). A point that does not converge, or a value that is not
     finite, gives `TrimFailed` with the values, the rows and the history (a count of captive
-    solves of at most `MAX_ITERATIONS` times 1 + 2 for each free unknown). A free shaft unknown
-    with no guess starts at `TrimProblem._shaft_start`."""
+    solves of at most `MAX_ITERATIONS` times 1 + 2 for each free unknown). A free speed unknown
+    with no guess starts at `TrimProblem._speed_start`."""
     free = problem.unknowns(pins, guess)
     solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
     values: dict[Handle, float] = {h: float(v) for h, v in pins.items()}
@@ -1036,8 +1036,8 @@ def stage_1(
         values[handle] = float(guess.get(handle, 0.0))
     problem.point(values)  # a pin or a guess in degrees: `LooksLikeDegrees` at once
     for handle in free:
-        if handle in problem.shaft_unknowns and handle not in guess:
-            values[handle] = problem._shaft_start(values, handle)
+        if handle in problem.speed_unknowns and handle not in guess:
+            values[handle] = problem._speed_start(values, handle)
     history: list[dict[str, object]] = []
     last = np.full(len(ROW_ORDER), np.nan)
     for iteration in range(MAX_ITERATIONS):
@@ -1107,9 +1107,9 @@ def _roles(
     problem: TrimProblem, pins: Mapping[Handle, float], free: tuple[Handle, ...]
 ) -> dict[Handle, Role]:
     """The role of each pinned and free handle. A pin on the height or on a command of a speed that
-    is not a shaft unknown has no effect (design 19.32, 19.36)."""
-    shafts = set(problem.shaft_unknowns)
-    no_effect = {flight.height, *(c for c in problem.shaft_commands if c not in shafts)}
+    is not a speed unknown has no effect (design 19.32, 19.36)."""
+    spun = set(problem.speed_unknowns)
+    no_effect = {flight.height, *(c for c in problem.speed_commands if c not in spun)}
     roles: dict[Handle, Role] = {h: ROLE_NO_EFFECT if h in no_effect else ROLE_PINNED for h in pins}
     roles.update({h: ROLE_SOLVED for h in free})
     return roles
@@ -1239,7 +1239,7 @@ class Trim:
 
     - `trim[handle]`: the value of a handle (a pin, a solved unknown, a tied command, a derived
       flight quantity); `trim.role(handle)`: `"pinned"`, `"solved"`, `"derived"` or `"no effect"`.
-      A pin on the height or on a command of a speed that is not a shaft unknown has no effect. A
+      A pin on the height or on a command of a speed that is not a speed unknown has no effect. A
       key that is not in the trim: `UnknownKeys`.
     - `trim.row_left(row)` (N or N m): the value of a row of `hs.rows` at the settled march.
       `trim.tolerance_of(row)`: the tolerance of the row. A handle that is not a row:

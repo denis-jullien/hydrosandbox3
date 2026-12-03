@@ -1,5 +1,5 @@
-"""The actuators and the command over one step (design 19.34, "The servo and the shaft";
-design 7.2).
+"""The actuators and the command over one step (design 19.34, the section on the old servo and
+shaft objects; design 7.2).
 
 A first-order actuator (`hs.FirstOrder`): over a step the value goes from `value` to
 `c + (value - c) exp(-dt / tau)`, with `c` the command clipped (ruling T6): to the limits of the
@@ -37,7 +37,7 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
 
-SHAFT_UNIT = "rev/s"
+SPEED_UNIT = "rev/s"
 
 
 def first_order(
@@ -184,7 +184,7 @@ def actuator_step(
     health: list[str] = []
     for entry, actuator in zip(craft.command_map(), laws_of(craft), strict=True):
         value_cmd = command[entry.command]
-        unit = SHAFT_UNIT if entry.unit == SHAFT_UNIT else "rad"
+        unit = SPEED_UNIT if entry.unit == SPEED_UNIT else "rad"
         for thing, travel in zip(entry.things, entry.travels, strict=True):
             limits = (
                 actuator.limits if actuator is not None and actuator.limits is not None

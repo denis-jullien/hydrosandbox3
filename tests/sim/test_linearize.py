@@ -126,7 +126,7 @@ def test_the_matrix_has_the_handles(boat: TrimSetup, boat_linear: Linear) -> Non
     head = (f.surge, f.sway, f.heave, f.roll_rate, f.pitch_rate, f.yaw_rate, f.roll, f.pitch)
     assert jac.columns[:8] == head
     servos = [
-        c for c in boat.craft.controls() if c not in boat_linear.solved.problem.shaft_commands
+        c for c in boat.craft.controls() if c not in boat_linear.solved.problem.speed_commands
     ]
     assert jac.columns[8:] == tuple(servos)
     assert boat.craft.thing("rake", hs.Joint).command in jac.columns
@@ -229,7 +229,7 @@ def test_a_fault_in_a_march_of_linearize(boat: TrimSetup, boat_solved: Solved) -
 
 SURGE_STEP_MS = 0.05  # the step of the captive difference of the surge row (the brief of Task 9)
 SURGE_BAND = 0.05  # 5 % (the brief of Task 9)
-SHAFT_STEP_REVPS = 0.5  # the step of a shaft command (a call of the plan `2026-11-27-force-balance`)
+SPEED_STEP_REVPS = 0.5  # the step of a speed command (a call of the plan `2026-11-27-force-balance`)
 
 
 def _head() -> tuple[hs.Handle, ...]:
@@ -309,9 +309,9 @@ def test_the_shaft_column_is_the_slope_of_the_thrust(
     prop = propelled.craft.part("prop", hs.Propeller)
     n = trim.speeds[prop.speed]
     by_hand = (
-        _thrust_wrench(propelled, propelled_solved, trim.nu, n + SHAFT_STEP_REVPS)
-        - _thrust_wrench(propelled, propelled_solved, trim.nu, n - SHAFT_STEP_REVPS)
-    ) / (2.0 * SHAFT_STEP_REVPS)
+        _thrust_wrench(propelled, propelled_solved, trim.nu, n + SPEED_STEP_REVPS)
+        - _thrust_wrench(propelled, propelled_solved, trim.nu, n - SPEED_STEP_REVPS)
+    ) / (2.0 * SPEED_STEP_REVPS)
     column = _column(jac, prop.command)
     slope = jac.of(hs.rows.force_x, prop.command)
     print(
