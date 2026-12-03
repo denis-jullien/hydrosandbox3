@@ -85,7 +85,9 @@ def craft(p: hs.Params) -> hs.Craft:
     for side, sign in (("stbd", -1.0), ("port", 1.0)):
         unit, yaws[side], rakes[side] = aft_unit(side, sign * 0.381541)  # Parameters.bic:115
         props[side], pod = drive(side, sign * 0.249)            # Parameters.bic:122
-        # The A121 radar, beam down (physical.py:119-120).
+        # The A121 radar, beam down: physical.py:119-120 gives body (0.9401, -0.145, -0.0669)
+        # at the old body origin (0.85, 0, 0.135) of this file (physical.py:23-25), so here
+        # (0.85 + x, -y, 0.135 - z).
         radar = hs.HeightRadar(f"radar_{side}", position_m=(1.7901, sign * 0.145, 0.2019))
         parts += [*unit, props[side], pod, radar]
 
@@ -107,13 +109,16 @@ def craft(p: hs.Params) -> hs.Craft:
         actuators=actuators,
         references=[
             # The lifting surfaces of the CAD model, in millimetres, its origin 0.135 m above
-            # the origin of this file. The aft file is placed two times, so each aft part has
-            # the element names of both sides: the starboard shells are the second of each name.
+            # the origin of this file (the CAD z datum, physical.py:25). The aft file is placed
+            # two times, so each aft part has the element names of both sides: the starboard
+            # shells are the second of each name.
             hs.Reference("assets/minipoc_surfaces_and_points.stp",
                          hs.Placement((0, 0, 0.135), unit="mm"),
                          match={"rudder_stbd": ("AftStrut#2",),
                                 "elevator_stbd": ("AftElevatorPort#2", "AftElevatorStbd#2"),
                                 "pod_port": (), "pod_stbd": ()}),
+            # The hull, in metres, in the axes of this file (the hull test of
+            # tests/vessels/test_minipoc_reference.py, its ruling W20).
             hs.Reference("assets/MINIPOC_2m_cut.stl", measure=False),
         ],
     )

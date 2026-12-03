@@ -19,7 +19,8 @@ FROZEN = ROOT / "tests" / "data" / "crafts" / "minipoc_typed" / "craft.json"
 def _frozen_open_water() -> dict[str, object]:
     """The open-water record of the propellers of the frozen typed MiniPOC (ruling W1): the
     record that `vessels/minipoc/define.py` gave from this curve file (`hs.compare` of the
-    fixture and of `define.minipoc()` was empty on 339ca2f)."""
+    fixture and of `define.minipoc()` was empty on the tree after 339ca2f, where no reader
+    of define.py changed)."""
     found = []
 
     def walk(item: object) -> None:

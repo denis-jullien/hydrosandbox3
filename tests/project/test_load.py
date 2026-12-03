@@ -211,6 +211,20 @@ def test_load_refuses_values_of_the_parameters_from_outside_the_file(tmp_path):
         hs.load(path)
 
 
+def test_a_missing_reference_file_refuses_the_whole_craft_with_the_line(tmp_path):
+    # The rule of the Task 7 review for Task 9: hs.Reference refuses a missing file when it is
+    # made, so hs.load refuses the craft, with the line of the craft file.
+    path = write(tmp_path, HEAD + """
+def craft(p):
+    hull = hs.Reference("assets/none.stl", measure=False)
+    return hs.Craft("small", [wing(0.4)], body=BODY, axes=hs.Axes.BODY, references=[hull])
+""")
+    with pytest.raises(hs.InvalidDefinition, match="there is no file at 'assets/none.stl'") as caught:
+        hs.load(path)
+    assert caught.value.message.startswith(f"craft file {path}, line 14: ")
+    assert caught.value.data["located"] == str(tmp_path / "assets" / "none.stl")
+
+
 def test_load_refuses_a_path_that_is_not_a_file(tmp_path):
     with pytest.raises(hs.InvalidDefinition, match="there is no file"):
         hs.load(tmp_path / "none.py")
