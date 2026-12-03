@@ -30,11 +30,12 @@ from hydrosandbox.importers.foil_file import (
     SplineShape,
     parse_count,
 )
-from hydrosandbox.importers.gomboc import GombocCut, GombocPiece, GombocSurface, read_foil
+from hydrosandbox.importers.gomboc import read_foil
 from hydrosandbox.mesh import loft as loft_module
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.project.document import from_document, to_document
+from tests.importers.gomboc_surface import GombocCut, GombocPiece, GombocSurface
 
 STRAIGHT = DATA / "straight_tapered.foil"
 CURVED = DATA / "curved.foil"

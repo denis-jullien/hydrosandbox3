@@ -36,9 +36,9 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   `d = -X cos(a) + (m x -X) sin(a)` (right-hand about `m`; a positive incidence moves the
   trailing edge toward the lower side), and the quarter-chord point stays. So the leading edge
   of the part is `E = Q - (c / 4) d`, with `Q` the quarter-chord point. This is the rule of
-  `GombocSurface` of the reader (the turn of each section about its quarter chord), and the
-  ruling W11 ("for each element about its quarter-chord line, as Gomboc's
-  `SpanwiseElementRotation`"). A strut has no incidence.
+  `GombocSurface` of stage 2 (the turn of each section about its quarter chord; the oracle of
+  the tests, `tests/importers/gomboc_surface.py`), and the ruling W11 ("for each element about
+  its quarter-chord line, as Gomboc's `SpanwiseElementRotation`"). A strut has no incidence.
 - A point of the section at `(x, y)` of the airfoil (unit chord) is
   `E + c [(x cos(a) + y sin(a)) (-X) + (y cos(a) - x sin(a)) u0]`: the typed rule with a mitre
   scale of 1 and no shear (a spline has no mitre: each place has its own section plane).
@@ -799,8 +799,8 @@ class SplineShape(Shape):
     within `JOINT_M` and the lateral directions within `SAME_LATERAL` (ruling X4).
 
     The lateral direction `m` of a station (ruling X5) is the unit tangent of the quarter-chord
-    line of the file in the (y, z) plane, as the reader of today has it
-    (`hydrosandbox.importers.gomboc.GombocSurface`). It does not change with the incidence: the
+    line of the file in the (y, z) plane, as `GombocSurface` of stage 2 has it (the oracle of
+    the tests, `tests/importers/gomboc_surface.py`). It does not change with the incidence: the
     incidence turns each section rigidly about `m`. With an incidence `a` on an element whose
     chord changes, `m` is not the (y, z) tangent of the leading-edge line `E` of the part: the
     two differ by `atan(0.25 |dc/ds| sin(a))`, with `s` the arc length of the quarter-chord line

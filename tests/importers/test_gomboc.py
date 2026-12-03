@@ -387,10 +387,10 @@ def test_a_path_with_no_file_is_refused_with_the_path(tmp_path):
     assert "test_gomboc.py" in str(error.value.data["site"])
 
 
-# The cut of placed elements (moved from vessels/minipoc/define.py, task 7 of the vessel-file
-# plan).
+# The cut of placed elements: the oracle of the spline kind (`tests/importers/gomboc_surface.py`;
+# from vessels/minipoc/define.py, task 7 of the vessel-file plan, then src until stage 3, Task 9b).
 
-from hydrosandbox.importers.gomboc import GombocCut, GombocPiece, GombocSurface
+from tests.importers.gomboc_surface import GombocCut, GombocPiece, GombocSurface
 
 POSITIONS = json.loads((ASSETS / "positions.json").read_text())
 X_DATUM = POSITIONS["xRefLCB"]  # body x = Gomboc x - xRefLCB, as vessels/minipoc/define.py

@@ -646,7 +646,8 @@ def test_a_solid_placed_with_its_forward_axis_reversed_is_refused(solid_files):
     assert "forward='-x', starboard='+y', down='-z'" in text
     assert "Check the axes of the hs.Placement" in text
     assert "vertex" not in caught.value.data  # not a seam: the seam rule does not retry it
-    assert caught.value.data["axes"]["forward"] == "-x"
+    assert caught.value.data["axes"] == {"forward": "-x", "starboard": "+y", "down": "-z",
+                                         "at_m": [0.0, -0.2, 0.0]}
     assert _delta(before)["cut"] == 1  # one cut, no retry
     # The refused cut is not kept: a second ask cuts again and is refused again.
     before = solid_file.kernel_counts()
