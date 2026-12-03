@@ -199,8 +199,9 @@ def test_the_measured_asymmetry_of_the_geometry_of_the_front_file(loaded):
                                           pytest.approx(-0.250125, abs=1e-9))
     assert (y(stbd, 0.0), y(stbd, 1.0)) == (pytest.approx(0.372875, abs=1e-9),
                                           pytest.approx(0.248875, abs=1e-9))
-    assert port.station(0.5).chord_m == pytest.approx(0.08486, abs=1e-9)
-    assert stbd.station(0.5).chord_m == pytest.approx(0.08460, abs=1e-9)
+    for eta in (0.0, 0.5, 1.0):  # the chord of each strut is constant (measured at 5 places)
+        assert port.station(eta).chord_m == pytest.approx(0.08486, abs=1e-9)
+        assert stbd.station(eta).chord_m == pytest.approx(0.08460, abs=1e-9)
 
 
 def test_the_craft_is_not_symmetric_in_a_captive_case(loaded, plain):
@@ -209,7 +210,8 @@ def test_the_craft_is_not_symmetric_in_a_captive_case(loaded, plain):
     # about the centre of gravity, body axes. Mz about the CG holds -x_cg Fy. Measured on this
     # tree: |F| 1131.21 N; Fy/|F| +7.28e-5, Mx/|F| +3.81e-4 m, Mz/|F| +8.38e-5 m. The frozen typed
     # MiniPOC (symmetric by construction) gives in the same case 2.8e-7, -7.3e-8 m, 1.2e-7 m (cause
-    # not shown). The measured ratios are 260, 5200 and 700 times these. The test asks the
+    # not shown): one run of this case on `tests/data/crafts/minipoc_typed` (stage 3, Task 9a).
+    # No baseline key holds these ratios (the captive keys of `saved_minipoc` hold digests). The measured ratios are 260, 5200 and 700 times these. The test asks the
     # measured sign and at least 20 times the floor: a symmetric craft fails it, and Fy can fall
     # by 13 times before it fails.
     # Mx/|F| also has a band of 25 %. By part (N m, about the CG): front foil +0.507 (its four
@@ -226,8 +228,6 @@ def test_the_craft_is_not_symmetric_in_a_captive_case(loaded, plain):
     force, moment = np.asarray(wrench.force_n), np.asarray(wrench.moment_nm)
     size = float(np.linalg.norm(force))
     ratios = (force[1] / size, moment[0] / size, moment[2] / size)
-    print(f"asymmetry: |F| {size:.8g} N, Fy/|F| {ratios[0]:.6g}, Mx/|F| {ratios[1]:.6g} m, "
-          f"Mz/|F| {ratios[2]:.6g} m")
     for ratio, floor in zip(ratios, (2.8e-7, 7.3e-8, 1.2e-7), strict=True):
         assert ratio > 20.0 * floor
     assert ratios[1] == pytest.approx(3.8067e-4, rel=0.25)
@@ -235,7 +235,9 @@ def test_the_craft_is_not_symmetric_in_a_captive_case(loaded, plain):
 
 def _craft_with_incidence(incidence_deg: float) -> hs.Craft:
     """The craft of the craft file with `incidence_deg` in the place of the written value: the
-    function `craft` of the file, given a `Params` that changes only that number."""
+    function `craft` of the file, given a `Params` that changes only that number. It runs
+    `craft` outside `hs.load` (no check of the loader), so the declaration site of these
+    parameters is this test file, not the craft file."""
     spec = importlib.util.spec_from_file_location("minipoc_craft_file", CRAFT_FILE)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

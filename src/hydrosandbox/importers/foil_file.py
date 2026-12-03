@@ -813,7 +813,8 @@ class SplineShape(Shape):
     chord changes, `m` is not the (y, z) tangent of the leading-edge line `E` of the part: the
     two differ by `atan(0.25 |dc/ds| sin(a))`, with `s` the arc length of the quarter-chord line
     in the (y, z) plane (8.7e-4 rad on the made tapered wing of the tests at 2 degrees; 0 for a
-    constant chord). A typed part made from the stations of this shape takes its lateral
+    constant chord). This value is exact for a straight quarter-chord line; a curved line adds a
+    term of its curvature. A typed part made from the stations of this shape takes its lateral
     direction from its turned leading edges, so it differs by that angle.
     """
 
@@ -916,6 +917,10 @@ class SplineShape(Shape):
             raise self._not_continuous(
                 names, f"the trailing edges are {gap:.3g} m apart (more than {JOINT_M:g} m)",
                 "trailing edge", distance_m=gap)
+        # A guard of the algebra: `u0 = (-X) x m` has no component larger than the same
+        # component of `m`, so after the lateral check this difference is at most SAME_LATERAL
+        # x cos(a). The trailing-edge check can fail alone: it is the sum of the leading-edge gap
+        # and the chord difference, up to about 2 x JOINT_M (tested).
         upper = float(np.abs(math.cos(a) * (u0_1 - u0_2)).max())
         if upper > SAME_LATERAL:
             raise self._not_continuous(

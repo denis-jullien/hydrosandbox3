@@ -284,8 +284,11 @@ def test_the_craft_is_symmetric_about_its_plane(loaded, made, store):
     boxes). On the front wing, as on the typed kitefoil, each pair of port and starboard stations
     mirrors within 1e-4 m (measured: leading edge 2.75e-6 m, chord 3.5e-8 m, twist x chord 8.6e-6
     m), and each point of the loft has a mirror point on the loft within 1e-4 m (measured
-    9.1e-6 m). The stabiliser has no such check: the seam rule moves its middle cut by 1.03e-4 m
-    (`SEAM_STEP`; measured: station pair 2.08e-4 m, loft 1.06e-4 m)."""
+    9.1e-6 m). The lattice check covers the stabiliser too. Its stations have no check of the
+    leading edge in y and its loft no mirror check: the seam rule moves its middle cut by
+    1.03e-4 m along y (`SEAM_STEP`; measured: station pair 2.08e-4 m, loft 1.06e-4 m). Its pairs
+    of stations mirror in chord, twist x chord and the x and z of the leading edge within 1e-4 m
+    (review N8 of the Task 9b re-review)."""
     mirror, shift = np.array([1.0, -1.0, 1.0]), np.array([0.0, 2.0 * PLANE_Y_M, 0.0])
     for name in ("front_wing", "stabiliser"):
         nodes = made.of(loaded.craft.part(name, hs.Foil)).nodes
@@ -304,6 +307,10 @@ def test_the_craft_is_symmetric_about_its_plane(loaded, made, store):
     np.testing.assert_allclose(edges[::-1] * mirror + shift, edges, rtol=0.0, atol=1e-4)
     np.testing.assert_allclose(chords[::-1], chords, rtol=0.0, atol=1e-4)
     np.testing.assert_allclose(turns[::-1], turns, rtol=0.0, atol=1e-4)
+    stabiliser = _stations(made, loaded.craft.part("stabiliser", hs.Foil))
+    tail = np.array([[s.le_m[0], s.le_m[2], s.chord_m, s.twist_rad * s.chord_m]
+                     for s in stabiliser])
+    np.testing.assert_allclose(tail[::-1], tail, rtol=0.0, atol=1e-4)
     lofted = made.loft_of(wing).points
     mirrored = lofted * mirror + shift
     gaps = np.min(np.linalg.norm(mirrored[:, None, :] - lofted[None, :, :], axis=2), axis=1)

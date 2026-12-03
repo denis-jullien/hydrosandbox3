@@ -161,7 +161,9 @@ def _exact_lateral(element, t):
     """The unit lateral direction of the reader laws at each `t`, in body axes, toward a larger
     body y (as `GombocSurface` for a foil): the (y, z) derivative of the cubic through four
     reader points of the rondure in the knot piece that holds `t`. Inside one knot piece the
-    rondure is a cubic, so this derivative is exact to round-off, at the ends too. (The central
+    rondure is a cubic, so this derivative is exact to round-off, at the ends too. A fifth
+    reader point, at the middle of the piece, checks that the cubic is the curve (measured
+    1.8e-15 m at most on the test files and the MiniPOC files; bound 1e-14 m). (The central
     difference of `GombocSurface` has an error of up to 3.5e-10 inside an element and 4e-7 at
     an end of `curved.foil`, where it is one-sided: measured.)"""
     t = np.atleast_1d(np.asarray(t, dtype=np.float64))
@@ -172,7 +174,10 @@ def _exact_lateral(element, t):
     for k in np.unique(piece):
         a, b = float(breaks[k]), float(breaks[k + 1])
         yz = station(element, a + (b - a) * u).quarter_chord_yz
-        derivative = np.polynomial.polynomial.polyder(np.polynomial.polynomial.polyfit(u, yz, 3))
+        fit = np.polynomial.polynomial.polyfit(u, yz, 3)
+        fifth = station(element, a + (b - a) * 0.5).quarter_chord_yz[0]
+        assert np.abs(np.polynomial.polynomial.polyval(0.5, fit) - fifth).max() <= 1e-14
+        derivative = np.polynomial.polynomial.polyder(fit)
         here = piece == k
         tangent[here] = np.polynomial.polynomial.polyval((t[here] - a) / (b - a), derivative).T
     lateral = np.column_stack((np.zeros(t.size), -tangent))  # file (y, z) -> body (-y, -z)
@@ -291,6 +296,24 @@ def test_two_elements_that_do_not_meet_are_refused_with_the_distance():
     assert float(error.value.data["distance_m"]) > 1.0  # pyright: ignore[reportArgumentType]
 
 
+def test_a_trailing_edge_gap_in_the_band_of_the_two_other_checks_is_refused(tmp_path):
+    # Each of the leading-edge gap and the chord difference can pass below JOINT_M, and the
+    # trailing-edge gap is their sum along x: it can be up to about 2 x JOINT_M (Task 3
+    # re-review). "Outer" moves forward by 0.9e-9 m (each control of its sweep law) and its chord
+    # is 0.9e-9 m shorter: the leading edges are 0.675e-9 m apart (x = sweep + chord / 4), the
+    # chords 0.9e-9 m, and the trailing edges 1.575e-9 m.
+    data = json.loads(CURVED.read_text())
+    outer = next(item for item in data["Elements"] if item["Name"] == "Outer")
+    outer["Sweep"]["B"] = [value + 0.9e-9 for value in outer["Sweep"]["B"]]
+    outer["Chord"]["B"] = [value - 0.9e-9 for value in outer["Chord"]["B"]]
+    path = tmp_path / "band.foil"
+    path.write_text(json.dumps(data))
+    wing = hs.FoilFile(path, at_m=AT_M).foil("wing", ("Inner", "Outer"))
+    with pytest.raises(hs.InvalidDefinition, match=r"the trailing edges are 1\.5\de-09 m apart") as error:
+        _ = wing.shape.length_m
+    assert error.value.data["distance_m"] == pytest.approx(1.575e-9, abs=1e-15)
+
+
 @pytest.mark.parametrize(("gap_m", "refused"), [(1.01 * JOINT_M, True), (0.99 * JOINT_M, False)])
 def test_a_gap_just_above_joint_m_is_refused_and_a_gap_just_below_is_accepted(
     tmp_path, gap_m, refused
@@ -387,7 +410,8 @@ def test_a_corner_is_where_the_leading_edge_line_turns_at_a_break_with_one_later
     lateral = corner.lateral
     assert np.abs(lateral[0] - lateral[1]).max() <= SAME_LATERAL
     assert corner.lateral_cos == pytest.approx(float(lateral[0] @ lateral[1]), abs=1e-16)
-    assert corner.mitre == 1.0 and corner.turn_rad > 0.03
+    assert corner.mitre == 1.0
+    assert corner.turn_rad == pytest.approx(0.0353087, abs=1e-7)  # measured 0.035308680678570695
     # The straight wing of one element has no corner.
     assert hs.FoilFile(STRAIGHT, at_m=AT_M).foil("w", "Wing").shape.corners == ()
 
@@ -452,7 +476,6 @@ def test_the_lateral_direction_does_not_change_with_the_incidence():
     step = edge[1] - edge[0]
     angle = float(np.arctan2(abs(step[2]), step[1]))
     assert angle == pytest.approx(np.arctan(0.25 * 0.1 * np.sin(np.radians(2.0))), rel=1e-9)
-    assert angle > 8.7e-4
 
 
 def test_the_elements_the_breaks_and_the_own_stations_of_the_minipoc_front_foil():
