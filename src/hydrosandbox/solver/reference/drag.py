@@ -10,7 +10,7 @@ loads of the lattice (`loads.loads`).
 from __future__ import annotations
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, read_strip_drag
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
@@ -78,3 +78,12 @@ def section_drag(
         strip_cl=read_only(cl, np.float64),
         strip_speed_ms=read_only(speed, np.float64),
     )
+
+
+def strip_drag_moments(geometry: Geometry, drag: StripDrag) -> NDArray[np.float64]:
+    """The moment (..., S, 3) about the body origin of the section drag of each strip, N m:
+    `strip_point x dF` (item 6 of `section_drag`), the terms that `StripDrag.part_wrench` adds
+    for the moment of a part. `geometry` is the geometry that `section_drag` got (in a march, the
+    geometry of the step); `drag` its result. `section_drag` does not call this function: its
+    sums keep their order (stage 3, Task 5)."""
+    return read_only(np.cross(geometry.strip_point, drag.strip_drag_n), np.float64)

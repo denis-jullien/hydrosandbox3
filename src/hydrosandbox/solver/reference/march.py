@@ -19,6 +19,8 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
+from hydrosandbox.solver.reference.drag import strip_drag_moments
+from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
     FlowSettings,
@@ -66,6 +68,10 @@ class MarchOutput:
     - `state`: the state after the march, the state that `march` got when it got one.
     - `drag`: with `FlowSettings.tables`, the section drag of the K steps (`StepOutput.drag`),
       each array with the axis of the steps first; else None.
+    - `strip_moment_nm` (K, S, 3), N m: the moment of the lattice loads of each strip about the
+      body origin (`loads.strip_moments` of each step). `strip_drag_moment_nm` (K, S, 3): the
+      moment of the section drag of each strip (`drag.strip_drag_moments`) with
+      `FlowSettings.tables`, else None. The loads of an element (design 6.4) read them.
 
     The arrays are read-only.
     """
@@ -82,6 +88,8 @@ class MarchOutput:
     health: tuple[str, ...]
     state: FlowState
     drag: StripDrag | None
+    strip_moment_nm: NDArray[np.float64]
+    strip_drag_moment_nm: NDArray[np.float64] | None
 
 
 def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
@@ -165,7 +173,9 @@ def march(
     gammas: list[NDArray[np.float64]] = []
     wrenches: list[NDArray[np.float64]] = []
     strip_forces: list[NDArray[np.float64]] = []
+    moments: list[NDArray[np.float64]] = []
     drags: list[StripDrag] = []
+    drag_moments: list[NDArray[np.float64]] = []
     health: list[tuple[int, str]] = []
     geometry = layout.geometry()
     patch_corners = np.zeros((0, 4, 3))
@@ -181,8 +191,10 @@ def march(
         gammas.append(out.gamma)
         wrenches.append(np.asarray(out.loads.part_wrench))
         strip_forces.append(np.asarray(out.loads.strip_force_n))
+        moments.append(strip_moments(layout, out.geometry, out.loads))
         if out.drag is not None:
             drags.append(out.drag)
+            drag_moments.append(strip_drag_moments(out.geometry, out.drag))
         geometry = out.geometry
         junction = out.wake.junction       # a march step always gives one
         patch_corners = np.zeros((0, 4, 3)) if junction is None else junction.patch_corners
@@ -191,8 +203,9 @@ def march(
     done = len(times)
     rings, parts = len(layout.ring_part), len(layout.part_names)
     strips = len(layout.te_ring)
-    drag = None
+    drag = drag_moment = None
     if settings.tables is not None:
+        drag_moment = read_only(np.reshape(drag_moments, (done, strips, 3)), np.float64)
         drag = StripDrag(
             strip_drag_n=read_only(np.reshape([d.strip_drag_n for d in drags], (done, strips, 3)),
                                    np.float64),
@@ -217,4 +230,6 @@ def march(
         health=_stopped_ranges(health),
         state=state,
         drag=drag,
+        strip_moment_nm=read_only(np.reshape(moments, (done, strips, 3)), np.float64),
+        strip_drag_moment_nm=drag_moment,
     )

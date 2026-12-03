@@ -264,6 +264,30 @@ def loads(
     )
 
 
+def strip_moments(layout: Layout, geometry: Geometry, out: Loads) -> NDArray[np.float64]:
+    """The moment (S, 3) about the body origin of the lattice loads of each strip, N m: the
+    moment of `Loads.strip_force_n`, from the loads `out` of `loads` at `geometry`.
+
+    The terms are those of the moment of `Loads.part_wrench`: `middle x force` of each bound
+    segment (`segment_middles`) and `collocation x unsteady force` of each ring. The strip rule
+    of the strip forces gives them to the strips: a chordwise segment between two neighbour
+    strips gives half of its moment to each of them; another segment and each ring give all
+    of it to their strip. So the moments of the strips of a part add up to the moment of the
+    part to the round-off of the order of the sums. `loads` does not call this function: the
+    sums of `loads` keep their order (stage 3, Task 5)."""
+    strips = len(layout.te_ring)
+    shared = layout.seg_strip_other >= 0
+    share = np.where(shared, 0.5, 1.0)[:, None] * np.cross(
+        segment_middles(geometry), out.segment_force_n
+    )
+    moment = (
+        sum_by(layout.seg_strip, share, strips)
+        + sum_by(layout.seg_strip_other[shared], share[shared], strips)
+        + sum_by(layout.ring_strip, np.cross(geometry.collocation, out.ring_unsteady_n), strips)
+    )
+    return read_only(moment, np.float64)
+
+
 def free_stream_force(
     layout: Layout,
     geometry: Geometry,

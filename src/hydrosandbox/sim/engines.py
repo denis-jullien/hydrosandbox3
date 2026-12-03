@@ -42,6 +42,8 @@ from hydrosandbox.sim.simulator import (
 )
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.reference.drag import strip_drag_moments
+from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
     FlowSettings,
@@ -67,12 +69,18 @@ class EngineStep(NamedTuple):
     - `drag`: the section drag of the strips of the step (`StripDrag`, design 19.36) when the
       settings of the engine have section tables (`FlowSettings.tables`), else None. None when
       the step has a fault. `part_wrench` is the wrench of the lattice only.
+    - `strip_moment_nm`: (S, 3), N m, the moment about the body origin of the lattice loads of
+      each strip (the moment of `strip_force_n`). `strip_drag_moment_nm`: (S, 3), the moment of
+      the section drag of each strip, with `drag` only. None when the step has a fault. The loads
+      of an element read them (design 6.4).
     """
 
     part_wrench: NDArray[np.float64] | None
     strip_force_n: NDArray[np.float64] | None
     health: tuple[str, ...]
     drag: StripDrag | None
+    strip_moment_nm: NDArray[np.float64] | None = None
+    strip_drag_moment_nm: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +100,10 @@ class EngineRun:
       array has the axis of the steps first) when the settings of the engine have section
       tables (`FlowSettings.tables`), else None. `part_wrench` is the wrench of the lattice
       only.
+    - `strip_moment_nm`: (S, 3) or (K, S, 3), N m, the moment about the body origin of the
+      lattice loads of each strip; `strip_drag_moment_nm`: the moment of the section drag of each
+      strip, with `drag` only. None from an engine that gives none (a test seam). The loads of an
+      element read them (design 6.4).
     """
 
     time_s: NDArray[np.float64] | None
@@ -106,6 +118,8 @@ class EngineRun:
     patch_corners: NDArray[np.float64]
     patch_gamma: NDArray[np.float64]
     drag: StripDrag | None = None
+    strip_moment_nm: NDArray[np.float64] | None = None
+    strip_drag_moment_nm: NDArray[np.float64] | None = None
 
 
 class ReferenceEngine:
@@ -148,6 +162,8 @@ class ReferenceEngine:
             patch_corners=junction.patch_corners,
             patch_gamma=gamma[lay.te_ring[junction.patch_strip]],
             drag=drag,
+            strip_moment_nm=strip_moments(lay, geometry, out),
+            strip_drag_moment_nm=None if drag is None else strip_drag_moments(geometry, drag),
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
@@ -176,6 +192,8 @@ class ReferenceEngine:
             patch_corners=out.patch_corners,
             patch_gamma=out.patch_gamma,
             drag=out.drag,
+            strip_moment_nm=out.strip_moment_nm,
+            strip_drag_moment_nm=out.strip_drag_moment_nm,
         )
 
     def new_state(self) -> FlowState:
@@ -195,6 +213,8 @@ class ReferenceEngine:
             np.array(out.loads.strip_force_n, dtype=np.float64),
             out.health,
             out.drag,
+            strip_moments(self._layout, out.geometry, out.loads),
+            None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
         )
 
     def copy_state(self, state: FlowState) -> FlowState:
