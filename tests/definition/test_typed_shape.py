@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.definition.shape import AirfoilRun
 from hydrosandbox.definition.typed_shape import TypedShape, typed_shape
 from hydrosandbox.errors import HsError, InvalidDefinition, InvalidGeometry
 from hydrosandbox.mesh.gates import _SAME_DIRECTION
@@ -192,8 +193,14 @@ def test_the_corners_give_the_kinks_and_the_bends_of_stage_0(name):
 def test_the_airfoils_are_the_sections_at_their_stations(name):
     for part in lifting(name):
         shape = part.shape
-        assert shape.airfoils == tuple(zip(shape.stations, [s.airfoil for s in part.sections], strict=True))
-        assert all(type(eta) is float for eta, _ in shape.airfoils)
+        # One run for each pair of neighbour sections: the linear mix of the drag tables.
+        assert shape.airfoils == tuple(
+            AirfoilRun(float(shape.stations[k]), float(shape.stations[k + 1]),
+                       part.sections[k].airfoil, part.sections[k + 1].airfoil)
+            for k in range(len(part.sections) - 1))
+        assert all(type(run.eta_from) is float and type(run.eta_to) is float for run in shape.airfoils)
+        assert all(run.airfoil_from is part.sections[k].airfoil and run.airfoil_to is part.sections[k + 1].airfoil
+                   for k, run in enumerate(shape.airfoils))
         for k, section in enumerate(part.sections):
             assert shape.airfoil(shape.stations[k]) is section.airfoil
         assert shape.airfoil(0.0) is part.sections[0].airfoil
@@ -251,7 +258,8 @@ def test_a_geometry_error_is_raised_by_the_first_call_that_needs_it():
         assert shape.stations[0] == 0.0 and shape.stations[-1] == 1.0
         assert shape.length_m == pytest.approx(length_m, rel=0.0, abs=1e-15)
         assert shape.mean_chord_m == pytest.approx(0.1, rel=0.0, abs=1e-15)
-        assert shape.airfoils == tuple((float(eta), N0012) for eta in shape.stations)
+        assert shape.airfoils == tuple(AirfoilRun(float(shape.stations[k]), float(shape.stations[k + 1]), N0012, N0012)
+                                       for k in range(len(shape.stations) - 1))
         assert shape.airfoil(0.0) is part.sections[0].airfoil
 
 

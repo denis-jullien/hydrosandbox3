@@ -76,6 +76,7 @@ from hydrosandbox._checks import (
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.shape import Shape
+from hydrosandbox.definition.source import ShapeSource
 from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.handles import BODY, Control, Frame, Signal
 
@@ -451,12 +452,27 @@ class Section:
 class Flap:
     """A trailing-edge flap of a foil, with a name: a thing that turns.
 
-    `Flap(name, hinge_x_over_c, *, limits_deg=None, limits_rad=None, eta=(0.0, 1.0))`:
+    `Flap(name, hinge_x_over_c=None, *, limits_deg=None, limits_rad=None, eta=None,
+    span_m=None)`:
 
-    - `eta = (from, to)`: fractions of the span length along the sections,
+    - `hinge_x_over_c`: the hinge, a fraction of the chord in (0, 1). None: the hinge of the
+      shape source of the foil (`ShapeSource.flap_hinge`). A foil with sections (a typed foil)
+      refuses a flap with no hinge.
+    - The place along the span: give `eta` or `span_m`, not both. With neither, the flap covers
+      the whole span: `eta` is `(0.0, 1.0)`.
+    - `eta = (from, to)`: fractions of the span length along the leading-edge line,
       `0 <= from < to <= 1`.
+    - `span_m`: a mapping from an element name of the shape to `(from_m, to_m)`, the range in
+      metres along the leading-edge line of that element, from its end that is nearer to the
+      plane y = 0 of the craft axes (ruling W10). The shape source of the foil gives the `eta`
+      range (`ShapeSource.flap_range`). The record keeps a tuple of `(name, (from_m, to_m))`,
+      in the order of the names; `eta` is then None. A typed foil refuses a flap with `span_m`.
     - The travel: give exactly one of `limits_deg` and `limits_rad` (ruling T7). The record
       keeps radians (`limits_rad`).
+
+    The flap keeps the values that the person gave. The readers ask the foil for the hinge and
+    the `eta` range that they use (`flap_hinge`, `flap_range`): a flap is not copied with
+    resolved values, because the craft finds a driven thing by its name and `==`.
 
     The flap owns its signals: `angle` (rad), `rate` (rad/s) and its command `<name>_cmd`. A
     positive flap angle is right-hand about the lateral direction `m` at the flap: it moves the
@@ -464,42 +480,56 @@ class Flap:
     """
 
     name: str
-    hinge_x_over_c: float
+    hinge_x_over_c: float | None
     limits_rad: tuple[float, float]
-    eta: tuple[float, float] = (0.0, 1.0)
+    # The default (0.0, 1.0) is the default of the document: a flap on the whole span has the
+    # identity of before (`hydrosandbox.project.document`).
+    eta: tuple[float, float] | None = (0.0, 1.0)
+    span_m: tuple[tuple[str, tuple[float, float]], ...] | None = None
     declared_at: str = field(default="", compare=False, repr=False)
 
     def __init__(
         self,
         name: str,
-        hinge_x_over_c: float,
+        hinge_x_over_c: float | None = None,
         *,
         limits_deg: tuple[float, float] | None = None,
         limits_rad: tuple[float, float] | None = None,
-        eta: tuple[float, float] = (0.0, 1.0),
+        eta: tuple[float, float] | None = None,
+        span_m: Mapping[str, tuple[float, float]]
+        | Iterable[tuple[str, tuple[float, float]]]
+        | None = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
         check_name("flap", name, site)
         owner = owner_text("flap", name)
-        hinge = check_real(owner, "hinge_x_over_c", hinge_x_over_c, site)
-        if not 0.0 < hinge < 1.0:
-            raise refused(owner, f"hinge_x_over_c={hinge:g} must be in (0, 1)", site, value=hinge)
-        items = check_items(owner, "eta", eta, 2, site)
-        eta_from = check_real(owner, "eta", items[0], site)
-        eta_to = check_real(owner, "eta", items[1], site)
-        if not 0.0 <= eta_from < eta_to <= 1.0:
+        hinge: float | None = None
+        if hinge_x_over_c is not None:
+            hinge = check_real(owner, "hinge_x_over_c", hinge_x_over_c, site)
+            if not 0.0 < hinge < 1.0:
+                raise refused(
+                    owner, f"hinge_x_over_c={hinge:g} must be in (0, 1)", site, value=hinge
+                )
+        if eta is not None and span_m is not None:
             raise refused(
                 owner,
-                f"eta=({eta_from:g}, {eta_to:g}): give 0 <= from < to <= 1",
+                "eta and span_m are both given; give the place of the flap one time: eta (a "
+                "fraction of the span) or span_m (metres along the elements)",
                 site,
-                eta_from=eta_from,
-                eta_to=eta_to,
+                field="eta",
             )
+        place: tuple[float, float] | None = None
+        spans: tuple[tuple[str, tuple[float, float]], ...] | None = None
+        if span_m is None:
+            place = check_eta(owner, (0.0, 1.0) if eta is None else eta, site)
+        else:
+            spans = _span_m(owner, span_m, site)
         _set(self, "name", name)
         _set(self, "hinge_x_over_c", hinge)
         _set(self, "limits_rad", _limits_rad(owner, limits_deg, limits_rad, site))
-        _set(self, "eta", (eta_from, eta_to))
+        _set(self, "eta", place)
+        _set(self, "span_m", spans)
         _set(self, "declared_at", site)
 
     @property
@@ -518,6 +548,60 @@ class Flap:
         return Control(f"{self.name}_cmd", "rad")
 
 
+def check_eta(owner: str, eta: object, site: str) -> tuple[float, float]:
+    """`eta` as a range `(from, to)` of floats with `0 <= from < to <= 1`."""
+    items = check_items(owner, "eta", eta, 2, site)
+    eta_from = check_real(owner, "eta", items[0], site)
+    eta_to = check_real(owner, "eta", items[1], site)
+    if not 0.0 <= eta_from < eta_to <= 1.0:
+        raise refused(
+            owner,
+            f"eta=({eta_from:g}, {eta_to:g}): give 0 <= from < to <= 1",
+            site,
+            eta_from=eta_from,
+            eta_to=eta_to,
+        )
+    return (eta_from, eta_to)
+
+
+def _span_m(
+    owner: str, span_m: object, site: str
+) -> tuple[tuple[str, tuple[float, float]], ...]:
+    """`span_m` of a flap as a tuple of `(element name, (from_m, to_m))`, in the order of the
+    names. Refuses a value that is not a mapping or pairs, no element, a name that is not a text
+    or that comes two times, and a range that is not `0 <= from_m < to_m`."""
+    given: object = span_m
+    if isinstance(span_m, Mapping):
+        given = tuple(cast(Mapping[object, object], span_m).items())
+    pairs = check_items(owner, "span_m", given, None, site)
+    if not pairs:
+        raise refused(owner, "span_m has no element; give one element name or more", site,
+                      field="span_m")
+    found: dict[str, tuple[float, float]] = {}
+    for pair in pairs:
+        items = check_items(owner, "span_m", pair, 2, site)
+        name = items[0]
+        if not isinstance(name, str) or not name:
+            raise refused(owner, f"span_m: the element name {name!r} is not a text", site,
+                          field="span_m")
+        if name in found:
+            raise refused(owner, f"span_m: the element {name!r} comes two times", site,
+                          field="span_m", element=name)
+        ends = check_items(owner, f"span_m[{name!r}]", items[1], 2, site)
+        start = check_real(owner, f"span_m[{name!r}]", ends[0], site)
+        end = check_real(owner, f"span_m[{name!r}]", ends[1], site)
+        if not 0.0 <= start < end:
+            raise refused(
+                owner,
+                f"span_m[{name!r}]=({start:g}, {end:g}) m: give 0 <= from_m < to_m",
+                site,
+                field="span_m",
+                element=name,
+            )
+        found[name] = (start, end)
+    return tuple(sorted(found.items()))
+
+
 def _sections(owner: str, sections: object, site: str) -> tuple[Section, ...]:
     items = check_items(owner, "sections", sections, None, site)
     if len(items) < 2:
@@ -527,9 +611,16 @@ def _sections(owner: str, sections: object, site: str) -> tuple[Section, ...]:
     return tuple(item for item in items if isinstance(item, Section))
 
 
-def _flap_rule(owner: str, flaps: tuple[Flap, ...], site: str) -> None:
-    """The flaps of one foil share one `hinge_x_over_c` and do not overlap in `eta`."""
-    hinges = list(dict.fromkeys(flap.hinge_x_over_c for flap in flaps))
+type FlapPlace = tuple[float, tuple[float, float]]
+"""The hinge and the `eta` range of a flap on its foil, as the readers use them."""
+
+
+def _flap_rule(
+    owner: str, flaps: tuple[Flap, ...], places: tuple[FlapPlace, ...], site: str
+) -> None:
+    """The flaps of one foil share one `hinge_x_over_c` and do not overlap in `eta`. `places`
+    gives the hinge and the `eta` range of each flap, in the order of `flaps`."""
+    hinges = list(dict.fromkeys(hinge for hinge, _ in places))
     if len(hinges) > 1:
         shown = ", ".join(f"{hinge:g}" for hinge in hinges)
         raise refused(
@@ -538,17 +629,161 @@ def _flap_rule(owner: str, flaps: tuple[Flap, ...], site: str) -> None:
             site,
             hinges=hinges,
         )
-    ordered = sorted(flaps, key=lambda flap: flap.eta[0])
-    for first, second in pairwise(ordered):
-        if second.eta[0] < first.eta[1]:
+    ordered = sorted(zip(flaps, places, strict=True), key=lambda item: item[1][1][0])
+    for (first, (_, one)), (second, (_, two)) in pairwise(ordered):
+        if two[0] < one[1]:
             raise refused(
                 owner,
-                f"the flaps at eta ({first.eta[0]:g}, {first.eta[1]:g}) and "
-                f"({second.eta[0]:g}, {second.eta[1]:g}) overlap",
+                f"the flaps at eta ({one[0]:g}, {one[1]:g}) and "
+                f"({two[0]:g}, {two[1]:g}) overlap",
                 site,
-                eta=[first.eta, second.eta],
+                eta=[one, two],
                 flap_sites=[first.declared_at, second.declared_at],
             )
+
+
+def flap_range(part: Foil | Strut, flap: Flap) -> tuple[float, float]:
+    """The `eta` range `(from, to)` of `flap` on the foil `part`: the `eta` of the flap, or for a
+    flap given by `span_m` the range that the shape source of the foil gives. For a typed foil it
+    is `flap.eta`, the same object. Each reader of the place of a flap calls this function (the
+    lattice, the scene); the flap object is not copied (class `Flap`)."""
+    foil = _foil_of(part, flap)
+    return foil._flap_places[_flap_index(foil, flap)][1]
+
+
+def flap_hinge(part: Foil | Strut, flap: Flap) -> float:
+    """The hinge of `flap` on the foil `part`, a fraction of the chord: `flap.hinge_x_over_c`, or
+    for a flap with no hinge the hinge that the shape source of the foil gives. For a typed foil
+    it is `flap.hinge_x_over_c`, the same float. Each reader of the hinge of a flap calls this
+    function (the lattice, the drag tables)."""
+    foil = _foil_of(part, flap)
+    return foil._flap_places[_flap_index(foil, flap)][0]
+
+
+def _foil_of(part: Foil | Strut, flap: Flap) -> Foil:
+    """`part` as a foil. Refuses a strut: a strut has no flap."""
+    if isinstance(part, Foil):
+        return part
+    raise refused(
+        owner_text("strut", part.name),
+        f"the flap {flap.name!r} is not a flap of this strut: a strut has no flap",
+        part.declared_at,
+        flap=flap.name,
+    )
+
+
+def _flap_index(part: Foil, flap: Flap) -> int:
+    """The index of `flap` in `part.flaps`: the same object first, else an equal flap. Refuses a
+    flap that is not a flap of `part`."""
+    for index, item in enumerate(part.flaps):
+        if item is flap:
+            return index
+    for index, item in enumerate(part.flaps):
+        if item == flap:
+            return index
+    raise refused(
+        owner_text("foil", part.name),
+        f"the flap {flap.name!r} is not a flap of this foil",
+        part.declared_at,
+        flap=flap.name,
+    )
+
+
+def _shape_fields(owner: str, sections: object, source: object, site: str) -> tuple[Section, ...]:
+    """The sections of a lifting part: 2 or more for a typed part (no source), none for a part
+    with a source. Refuses both and neither, and a source that is not a `ShapeSource`."""
+    if source is None:
+        if isinstance(sections, tuple | list) and not sections:
+            raise refused(
+                owner,
+                "no sections and no source; give 2 or more sections (a typed part) or source= "
+                "(a shape source)",
+                site,
+                field="sections",
+            )
+        return _sections(owner, sections, site)
+    check_type(owner, "source", source, ShapeSource, site)
+    items = check_items(owner, "sections", sections, None, site)
+    if items:
+        raise refused(
+            owner,
+            f"{len(items)} section(s) and a source are given; give sections (a typed part) or "
+            "a source, not both",
+            site,
+            field="source",
+        )
+    return ()
+
+
+def _source_shape(source: ShapeSource, owner: str, name: str, site: str) -> Shape:
+    """The shape that `source` gives for the part `name`. Refuses a value that is not a
+    `Shape`."""
+    shape = source.shape(owner, name, site)
+    if not isinstance(shape, Shape):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise refused(
+            owner,
+            f"the shape source {source.kind!r} gives a {type(shape).__name__}, not a Shape",
+            site,
+            field="source",
+        )
+    return shape
+
+
+def _typed_places(owner: str, flaps: tuple[Flap, ...], site: str) -> tuple[FlapPlace, ...]:
+    """The hinge and the `eta` of each flap of a typed foil, the values of the flaps. Refuses a
+    flap with no hinge and a flap given by `span_m`: a typed foil has no source to give them."""
+    places: list[FlapPlace] = []
+    for flap in flaps:
+        if flap.hinge_x_over_c is None:
+            raise refused(
+                owner,
+                f"the flap {flap.name!r} has no hinge_x_over_c; a foil with sections has no "
+                "source to give the hinge: give hinge_x_over_c",
+                site,
+                field="flaps",
+                flap=flap.name,
+            )
+        if flap.eta is None:
+            raise refused(
+                owner,
+                f"the flap {flap.name!r} is given by span_m; a foil with sections has no "
+                "elements: give eta",
+                site,
+                field="flaps",
+                flap=flap.name,
+            )
+        places.append((flap.hinge_x_over_c, flap.eta))
+    return tuple(places)
+
+
+def _source_places(part: Foil, source: ShapeSource, owner: str) -> tuple[FlapPlace, ...]:
+    """The hinge and the `eta` range of each flap of the foil `part` with the source `source`:
+    the values of the flap, else the values of the source. Each value of the source is checked,
+    then the flap rule."""
+    site = part.declared_at
+    shape = part.shape
+    places: list[FlapPlace] = []
+    for flap in part.flaps:
+        what = f"the flap {flap.name!r}"
+        eta = flap.eta
+        if eta is None:
+            spans = cast(tuple[tuple[str, tuple[float, float]], ...], flap.span_m)
+            eta = check_eta(f"{owner}, {what} (span_m)", source.flap_range(shape, spans), site)
+        hinge = flap.hinge_x_over_c
+        if hinge is None:
+            hinge = check_real(owner, "hinge_x_over_c", source.flap_hinge(shape, eta), site)
+            if not 0.0 < hinge < 1.0:
+                raise refused(
+                    owner,
+                    f"the source gives {what} the hinge_x_over_c {hinge:g}; it must be in (0, 1)",
+                    site,
+                    field="flaps",
+                    flap=flap.name,
+                )
+        places.append((hinge, eta))
+    found = tuple(places)
+    _flap_rule(owner, part.flaps, found, site)
+    return found
 
 
 END_NAMES = ("first", "last")
@@ -651,6 +886,13 @@ def _ends_on(owner: str, name: str, ends_on: object, site: str) -> EndsOn | None
 class Foil:
     """A lifting foil: sections from port to starboard, and its flaps.
 
+    `Foil(name, sections=(), *, source=None, flaps=(), on=None, ends_on=None)`: give exactly one
+    of `sections` (a typed foil, 2 or more sections) and `source` (a `ShapeSource`: a shape that
+    is not typed, ruling W6 of the stage 3 plan; `sections` is then empty). A flap of a typed
+    foil gives its hinge and its `eta`. A flap of a foil with a source can take its hinge and its
+    `eta` range from the source (`Flap`); the flap rule below is then checked at the first ask of
+    `flap_hinge` or `flap_range`.
+
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
     The flaps share one `hinge_x_over_c` and do not overlap in `eta`. A foil can bend (a V
@@ -676,7 +918,9 @@ class Foil:
     """
 
     name: str
-    sections: tuple[Section, ...]
+    sections: tuple[Section, ...] = ()
+    _: KW_ONLY
+    source: ShapeSource | None = None
     flaps: tuple[Flap, ...] = ()
     on: Joint | Mount | None = None
     ends_on: Mapping[str, Foil | Strut] | None = None
@@ -686,28 +930,45 @@ class Foil:
         site = self.declared_at
         check_name("foil", self.name, site)
         owner = owner_text("foil", self.name)
-        _set(self, "sections", _sections(owner, self.sections, site))
+        _set(self, "sections", _shape_fields(owner, self.sections, self.source, site))
         items = check_items(owner, "flaps", self.flaps, None, site)
         for flap in items:
             check_type(owner, "a flap", flap, Flap, site)
         flaps = tuple(flap for flap in items if isinstance(flap, Flap))
-        _flap_rule(owner, flaps, site)
+        if self.source is None:
+            _flap_rule(owner, flaps, _typed_places(owner, flaps, site), site)
         _set(self, "flaps", flaps)
         check_on(owner, self.on, site)
         _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
 
     @cached_property
     def shape(self) -> Shape:
-        """The shape of the foil: the typed shape of its sections. It is made at the first ask
-        and kept. It is not a field: `==`, the hash, `repr` and the document do not read it."""
-        return TypedShape(
-            self.sections, owner_text("foil", self.name), self.declared_at, name=self.name
-        )
+        """The shape of the foil: the typed shape of its sections, or the shape that its source
+        gives (`ShapeSource.shape`). It is made at the first ask and kept. It is not a field:
+        `==`, the hash, `repr` and the document do not read it."""
+        owner = owner_text("foil", self.name)
+        if self.source is None:
+            return TypedShape(self.sections, owner, self.declared_at, name=self.name)
+        return _source_shape(self.source, owner, self.name, self.declared_at)
+
+    @cached_property
+    def _flap_places(self) -> tuple[FlapPlace, ...]:
+        """The hinge and the `eta` range of each flap (`flap_hinge`, `flap_range`), kept at the
+        first ask. A typed foil gives the values of its flaps, the same objects. A foil with a
+        source asks the source for each hinge and range that a flap does not give, and checks the
+        flap rule on the result."""
+        owner = owner_text("foil", self.name)
+        if self.source is None:
+            return _typed_places(owner, self.flaps, self.declared_at)
+        return _source_places(self, self.source, owner)
 
 
 @dataclass(frozen=True)
 class Strut:
     """A strut: a lifting surface with no flap, sections from root to tip.
+
+    `Strut(name, sections=(), *, source=None, on=None, ends_on=None)`: give exactly one of
+    `sections` and `source`, as for a `Foil`.
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
@@ -720,7 +981,9 @@ class Strut:
     """
 
     name: str
-    sections: tuple[Section, ...]
+    sections: tuple[Section, ...] = ()
+    _: KW_ONLY
+    source: ShapeSource | None = None
     on: Joint | Mount | None = None
     ends_on: Mapping[str, Foil | Strut] | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
@@ -729,17 +992,19 @@ class Strut:
         site = self.declared_at
         check_name("strut", self.name, site)
         owner = owner_text("strut", self.name)
-        _set(self, "sections", _sections(owner, self.sections, site))
+        _set(self, "sections", _shape_fields(owner, self.sections, self.source, site))
         check_on(owner, self.on, site)
         _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
 
     @cached_property
     def shape(self) -> Shape:
-        """The shape of the strut: the typed shape of its sections. It is made at the first ask
-        and kept. It is not a field: `==`, the hash, `repr` and the document do not read it."""
-        return TypedShape(
-            self.sections, owner_text("strut", self.name), self.declared_at, name=self.name
-        )
+        """The shape of the strut: the typed shape of its sections, or the shape that its source
+        gives (`ShapeSource.shape`). It is made at the first ask and kept. It is not a field:
+        `==`, the hash, `repr` and the document do not read it."""
+        owner = owner_text("strut", self.name)
+        if self.source is None:
+            return TypedShape(self.sections, owner, self.declared_at, name=self.name)
+        return _source_shape(self.source, owner, self.name, self.declared_at)
 
 
 # Bodies of revolution and thrust
@@ -1089,7 +1354,7 @@ class HeightRadar:
 
 
 LiftingPart = Foil | Strut
-"""A part with sections: the mesh puts vortex rings on it."""
+"""A part with a shape (its sections or its source): the mesh puts vortex rings on it."""
 
 Part = Foil | Strut | Pod | Propeller | PointMass | HeightRadar
 """Any part of a craft. The body (`Body`), the joints, the mounts and the actuators are not

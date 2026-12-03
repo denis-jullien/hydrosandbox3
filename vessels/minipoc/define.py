@@ -91,6 +91,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
+from hydrosandbox.definition.parts import flap_range
 from hydrosandbox.importers.gomboc import (
     STATION_FACTOR,
     GombocElement,
@@ -658,7 +659,7 @@ def import_report(craft: hs.Craft) -> hs.ImportReport:
     rudder_top, rudder_foot = sources.rudder_stbd.range_m()
     _, tip_y = sources.front_foil.range_m()
     front_foil = craft.part("front_foil", hs.Foil)
-    flap_end_y = (front_foil.flaps[1].eta[1] - 0.5) * 2.0 * tip_y
+    flap_end_y = (flap_range(front_foil, front_foil.flaps[1])[1] - 0.5) * 2.0 * tip_y
     elevator = craft.part("elevator_stbd", hs.Foil)
     root = elevator.sections[len(elevator.sections) // 2]
     butt_m = craft.part("rudder_stbd", hs.Strut).sections[-1].le_m[0] - (

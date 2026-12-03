@@ -61,6 +61,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -69,7 +70,15 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.shape import BEND_LIMIT_RAD, Break, Corner, Element, Shape, Station
+from hydrosandbox.definition.shape import (
+    BEND_LIMIT_RAD,
+    AirfoilRun,
+    Break,
+    Corner,
+    Element,
+    Shape,
+    Station,
+)
 from hydrosandbox.errors import InvalidGeometry
 
 if TYPE_CHECKING:
@@ -151,7 +160,7 @@ class TypedShape(Shape):
       lateral direction of the segment;
     - `airfoil` gives the airfoil of the two sections if they have one airfoil, and refuses two
       different airfoils: there the surface is a blend of points, not one airfoil. `airfoils`
-      gives the airfoil at each section.
+      gives one run for each pair of neighbour sections.
     """
 
     sections: tuple[Section, ...]
@@ -367,15 +376,18 @@ class TypedShape(Shape):
         return tuple(found)
 
     @property
-    def airfoils(self) -> tuple[tuple[float, Airfoil], ...]:
-        """`(eta, airfoil)` of each section, in section order."""
+    def airfoils(self) -> tuple[AirfoilRun, ...]:
+        """One run for each pair of neighbour sections, in section order: from the `eta` of
+        section k to the `eta` of section k + 1, with the airfoils of the two sections (the
+        linear mix of the drag tables between two sections)."""
         return self._airfoils
 
     @cached_property
-    def _airfoils(self) -> tuple[tuple[float, Airfoil], ...]:
+    def _airfoils(self) -> tuple[AirfoilRun, ...]:
+        stations = self.stations
         return tuple(
-            (float(eta), section.airfoil)
-            for eta, section in zip(self.stations, self.sections, strict=True)
+            AirfoilRun(float(stations[k]), float(stations[k + 1]), first.airfoil, second.airfoil)
+            for k, (first, second) in enumerate(pairwise(self.sections))
         )
 
     @property

@@ -20,6 +20,8 @@ What is turned:
 
 - a place: `Section.le_m`, `Pod.nose_m`, `Propeller.position_m`, `PointMass.position_m`,
   `HeightRadar.position_m`, `Joint.at_m`, `Mount.at_m`, `Body.cg_m`;
+- the shape source of a part that is not typed: the source turns itself
+  (`ShapeSource.turned(axes)`, for example the place `at_m` of a `.foil` file);
 - a direction: `Joint.axis`, a given `Propeller.axis`, a given `HeightRadar.boresight`;
 - a rotation: `Mount.rotation` (`R Q R^T`);
 - an inertia: `Body.inertia_cg_kgm2` (`R I R^T`). The inertia of a body made from radii of
@@ -160,7 +162,7 @@ def turned(
     axes. `actuators` is the value that the craft got: a list or a tuple gives a tuple with each
     `hs.FirstOrder` made again on the turned things; another value comes back as it is (the craft
     refuses it)."""
-    turn = _Turn(turn_of(tuple(axes)))
+    turn = _Turn(axes)
     items = tuple(turn.part(part) for part in parts)
     acts: object = actuators
     if isinstance(actuators, list | tuple):
@@ -173,7 +175,7 @@ def turned_item[K: Part | Thing](axes: Axes, item: K) -> K:
     turns it (inside the package: `Craft.own`). A flap has no place: it comes back as it is."""
     if isinstance(item, Flap):
         return item
-    turn = _Turn(turn_of(tuple(axes)))
+    turn = _Turn(axes)
     if isinstance(item, Joint):
         return cast(K, turn.frame(item))
     return cast(K, turn.part(cast(Part, item)))
@@ -211,8 +213,9 @@ def turn_matrix(turn: Turn, matrix: Mat3) -> Mat3:
 class _Turn:
     """The turn of the objects of one craft, each object one time (by its identity)."""
 
-    def __init__(self, turn: Turn) -> None:
-        self._turn = turn
+    def __init__(self, axes: Axes) -> None:
+        self._axes = axes
+        self._turn: Turn = turn_of(tuple(axes))
         self._done: dict[int, object] = {}
 
     def _vector(self, vector: Vec3) -> Vec3:
@@ -267,10 +270,16 @@ class _Turn:
             if part.ends_on is not None:
                 ends = {end: cast(Foil | Strut, self.part(other))
                         for end, other in part.ends_on.items()}
-            sections = tuple(self._section(section) for section in part.sections)
-            made = dataclasses.replace(
-                part, sections=sections, on=on, ends_on=ends, declared_at=site
-            )
+            if part.source is not None:
+                made = dataclasses.replace(
+                    part, source=part.source.turned(self._axes), on=on, ends_on=ends,
+                    declared_at=site,
+                )
+            else:
+                sections = tuple(self._section(section) for section in part.sections)
+                made = dataclasses.replace(
+                    part, sections=sections, on=on, ends_on=ends, declared_at=site
+                )
         elif isinstance(part, Pod):
             made = dataclasses.replace(
                 part, nose_m=self._vector(part.nose_m), on=on, declared_at=site

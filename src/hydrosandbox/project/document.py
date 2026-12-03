@@ -17,7 +17,14 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   requires it in a top-level document only.
 - A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
   or a mount hold the whole record (so the document of a part holds the chain of its frames). A
-  `Flap` gives its name, hinge, travel (`limits_rad`) and `eta`.
+  `Flap` gives its name, hinge (`null`: the hinge of the shape source), travel (`limits_rad`)
+  and `eta` (`null` for a flap given by `span_m`), and `span_m` (a list of `[element name,
+  [from_m, to_m]]`) when it is given.
+- The `source` of a `Foil` or a `Strut` (a part that is not typed, ruling W6 of the stage 3 plan)
+  is the source document (`hydrosandbox.definition.source.source_document`): a mapping with the
+  kind, the path, the SHA-256 of the file and the values that the craft file gave, with no
+  `"type"`. The reader finds the kind by its name (`source_of_document`). A part with a source
+  has no `"sections"`; a typed part has no `"source"`.
 - The `ends_on` of a `Foil` or a `Strut` (design 6.3) gives the name of each other part:
   `{"last": "front_foil"}`, or `null`. It is read only in the parts of a `Craft`: the names
   find the parts of the craft, and a part is made after the parts that it stands on.
@@ -49,7 +56,9 @@ infinity). The `tables` of a `Solve` hold the keys and the `digest` of each tabl
 
 The document rule (so that a field added later breaks no saved file and changes no identity):
 
-- `to_document` writes every field: a file says all it knows.
+- `to_document` writes every field: a file says all it knows. A field of `_LEFT_OUT` at its
+  default value is not written: these fields came after saved files, and so the saved files of
+  before stay byte-equal.
 - On read, a field that has a default in its record is optional; a missing one takes the
   default, or the value of `_ABSENT` when the field is in that table.
   A field with no default is required (`MissingKeys`). An unknown field is refused.
@@ -94,10 +103,11 @@ from hydrosandbox.definition.parts import (
     Strut,
 )
 from hydrosandbox.definition.section_table import SectionTable
+from hydrosandbox.definition.source import ShapeSource, source_document, source_of_document
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
-from hydrosandbox.mesh.solve import PartChange, PartMesh, Solve, given_parts
+from hydrosandbox.mesh.solve import SAMPLING_FIELDS, PartChange, PartMesh, Solve, given_parts
 
 FORMAT_VERSION = 1
 """The format of a craft document, a solve document, an import report document, a CAD binding
@@ -122,6 +132,18 @@ leaves out and that `compare` reads as missing (the document rule; `FirstOrder` 
 document (`_actuator`), so a document with no `limits` cannot have a second identity, and the
 identity of each craft of today keeps `"limits": null`. A field that comes later with a default
 goes here, so that no saved identity moves."""
+
+_LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
+    Propeller: frozenset({"open_water"}),
+    Foil: frozenset({"sections", "source"}),
+    Strut: frozenset({"sections", "source"}),
+    Flap: frozenset({"span_m"}),
+    Solve: frozenset(SAMPLING_FIELDS),
+})
+"""The fields that `to_document` leaves out at their default value (the document rule): a
+propeller with no open-water record, a typed part (no `source`), a part with a source (no
+`sections`), a flap with no `span_m`, a solve with the default sampling settings. Each came after
+saved files: with this rule the saved files of before stay byte-equal. Read-only."""
 
 _INF = "inf"
 """`Solve.free_wake_m` `math.inf` in a document (JSON has no infinity)."""
@@ -254,8 +276,11 @@ def to_document(obj: object) -> dict[str, Any]:
             tables = cast(tuple[SectionTable, ...], value)
             doc["tables"] = [_table_document(table) for table in tables]
             continue
-        if kind is Propeller and item.name == "open_water" and value is None:
-            continue  # a propeller with no open-water record has the document of before
+        if item.name in _LEFT_OUT.get(kind, ()) and value == item.default:
+            continue  # the document of before (`_LEFT_OUT`)
+        if kind in (Foil, Strut) and item.name == "source":
+            doc["source"] = source_document(cast(ShapeSource, value))
+            continue
         if kind in (Foil, Strut) and item.name == "ends_on" and value is not None:
             ends = cast(Mapping[str, Foil | Strut], value)
             doc["ends_on"] = {end: other.name for end, other in ends.items()}
@@ -342,7 +367,12 @@ def _decode(doc: object, path: str) -> Any:
         optional.append("format")
     _keys(record, path, required, optional)
     given = [item.name for item in fields if item.name in record]
-    values = {name: _plain(record[name], _child(path, name)) for name in given}
+    values: dict[str, Any] = {
+        name: (source_of_document(record[name], _child(path, name))
+               if cls in (Foil, Strut) and name == "source" and record[name] is not None
+               else _plain(record[name], _child(path, name)))
+        for name in given
+    }
     for (type_name, name), absent in _ABSENT.items():
         if type_name == kind and name not in record:
             values[name] = absent
@@ -796,6 +826,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
     "Foil": MappingProxyType({
         "name": (_SHAPE, _MECHANISM),
         "sections": (_SHAPE,),
+        "source": (_SHAPE,),  # each key of the source but its path (`_field_in`)
         "flaps": (_SHAPE, _MECHANISM),  # each field of a flap by `_FLAP_LAYERS`
         "on": (_SHAPE, _MECHANISM),
         "ends_on": (_SHAPE,),
@@ -803,6 +834,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
     "Strut": MappingProxyType({
         "name": (_SHAPE, _MECHANISM),
         "sections": (_SHAPE,),
+        "source": (_SHAPE,),
         "on": (_SHAPE, _MECHANISM),
         "ends_on": (_SHAPE,),
     }),
@@ -837,13 +869,17 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
 """The layers of each field of the document of each kind of part (design 6.6). A field that
 two layers read is in the two. A record in a field (a section, an airfoil, an open-water
 record) goes with all its fields. `on` is the whole record of the joint or the mount (with its
-parents) in the mechanism layer, and its name in another layer. Read-only."""
+parents) in the mechanism layer, and its name in another layer. The `source` of a part goes in
+the shape layer with each key but `"path"`: the shape id is made from the kind, the hash of the
+file and the values that the craft file gave (ruling W6), and the path is in the whole id only,
+as the name of the craft. Read-only."""
 
 _FLAP_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "name": (_MECHANISM,),
     "hinge_x_over_c": (_SHAPE,),
     "limits_rad": (_MECHANISM,),
     "eta": (_SHAPE,),
+    "span_m": (_SHAPE,),
 })
 """The layers of each field of a flap: the mesh reads its place and its hinge; the mechanism
 holds the thing (its name) and its travel. Read-only."""
@@ -950,9 +986,10 @@ def part_shape_id(part: Part) -> str:
     16 hex digits.
 
     The entry holds the type and the name of the part, its sections (or the nose and the
-    stations of a pod), the place and the hinge of each flap, its `ends_on` and the name of its
-    joint or mount. It does not hold the travel of a flap, or the place, the axis, the travel or
-    the parent of the joint or mount: these are in the mechanism layer.
+    stations of a pod, or the source document with no path for a part with a source), the place
+    and the hinge of each flap, its `ends_on` and the name of its joint or mount. It does not
+    hold the travel of a flap, or the place, the axis, the travel or the parent of the joint or
+    mount: these are in the mechanism layer.
 
     The `part_id` of an import report (`hs.PartDeviation`) is this identity. The report
     measures the loft of the part at zero joint angles, and the mesh reads the shape layer only
@@ -972,6 +1009,9 @@ def _field_in(layer: str, key: str, value: Any) -> Any:
     the mechanism layer; the fields of each flap that are in `layer`; else the value."""
     if key == "on" and layer != _MECHANISM:
         return None if value is None else value["name"]
+    if key == "source" and value is not None:
+        source = cast(Mapping[str, Any], value)
+        return {name: item for name, item in source.items() if name != "path"}
     if key == "flaps":
         flaps = cast(list[Mapping[str, Any]], value)
         return [

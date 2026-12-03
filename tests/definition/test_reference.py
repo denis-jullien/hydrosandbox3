@@ -7,7 +7,7 @@ import pytest
 import hydrosandbox as hs
 from examples import reference_boat
 from hydrosandbox.definition.craft import frame_tree_of
-from hydrosandbox.definition.parts import frame_of
+from hydrosandbox.definition.parts import flap_range, frame_of
 from hydrosandbox.handles import BODY, Frame
 
 
@@ -17,7 +17,7 @@ def test_reference_boat():
     assert {str(c) for c in v.controls()} == {"flap_port_cmd", "flap_stbd_cmd", "rake_cmd", "yaw_cmd", "prop_cmd"}
     assert [part.name for part in v.lifting_parts()] == ["front_foil", "front_strut", "elevator", "rudder"]
     assert frame_of(v.part("elevator", hs.Foil)) == Frame("yaw") and frame_tree_of(v).parent(Frame("yaw")) == Frame("rake")
-    assert v.part("front_foil", hs.Foil).flaps[0] is v.thing("flap_port", hs.Flap) and v.part("front_foil", hs.Foil).flaps[0].eta[1] == 0.5
+    assert v.part("front_foil", hs.Foil).flaps[0] is v.thing("flap_port", hs.Flap) and flap_range(v.part("front_foil", hs.Foil), v.part("front_foil", hs.Foil).flaps[0])[1] == 0.5
 
 
 # Tests added after the brief's test: each value of the brief's table.
@@ -59,9 +59,10 @@ def test_reference_boat_lifting_parts():
     assert all(s.twist_rad == 0.0 for part in (p.part("front_foil", hs.Foil), p.part("front_strut", hs.Strut), p.part("elevator", hs.Foil), p.part("rudder", hs.Strut))
                for s in part.sections)
     port, stbd = p.part("front_foil", hs.Foil).flaps
-    assert (*port.eta, port.hinge_x_over_c) == pytest.approx((0.0, 0.5, 0.75))
+    front = p.part("front_foil", hs.Foil)
+    assert (*flap_range(front, port), port.hinge_x_over_c) == pytest.approx((0.0, 0.5, 0.75))
     assert stbd.angle == p.thing("flap_stbd", hs.Flap).angle
-    assert (*stbd.eta, stbd.hinge_x_over_c) == pytest.approx((0.5, 1.0, 0.75))
+    assert (*flap_range(front, stbd), stbd.hinge_x_over_c) == pytest.approx((0.5, 1.0, 0.75))
     assert frame_of(p.part("front_foil", hs.Foil)) == BODY and frame_of(p.part("front_strut", hs.Strut)) == BODY
     assert p.part("rudder", hs.Strut).on is p.thing("yaw", hs.Joint) and frame_of(p.part("rudder", hs.Strut)) == Frame("yaw")
 

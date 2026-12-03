@@ -123,6 +123,26 @@ class Break:
     after: str
 
 
+@dataclass(frozen=True)
+class AirfoilRun:
+    """A range of `eta` where the airfoil of a shape is one airfoil or a linear mix of two (design
+    6.2; the drag tables read it).
+
+    - `eta_from`, `eta_to`: the range, `eta_from < eta_to`.
+    - `airfoil_from`, `airfoil_to`: the airfoil at `eta_from` and at `eta_to`. Between them the
+      drag tables mix the two linearly in `eta`.
+
+    A step (a range with one airfoil, for example a step of the section index of a spline shape)
+    has the two airfoils equal. The runs of a shape follow each other along the span: the first
+    starts at 0.0, the last ends at 1.0, and each next run starts where the one before it ends.
+    """
+
+    eta_from: float
+    eta_to: float
+    airfoil_from: Airfoil
+    airfoil_to: Airfoil
+
+
 class Shape(ABC):
     """The shape of a lifting part. Each kind of shape gives these calls, for any `eta` in
     [0, 1]. `eta` is the fraction of the arc length of the leading-edge line: 0 at the first
@@ -138,8 +158,8 @@ class Shape(ABC):
       turn angle, the two lateral directions and the mitre scale. A kind can give a corner whose
       turn is only round-off (the typed shape gives one at each inner section that is not
       exactly straight). A reader applies its own limit.
-    - `airfoils`: `(eta, airfoil)` at each place where the shape gives an airfoil, with `eta`
-      increasing. The drag tables read it.
+    - `airfoils`: the runs of airfoils along the span (`AirfoilRun`), `eta` increasing, from
+      0.0 to 1.0 with no gap. The drag tables read them.
     - `mean_surface(eta, x_over_c)`: the points of the mean surface `(e, x, 3)` and the upper
       vector `(e, 3)` at each `eta` (the lattice).
     - `surface(eta, s)`: the points of the upper and of the lower surface, `(e, s, 3)` each (the
@@ -192,8 +212,8 @@ class Shape(ABC):
 
     @property
     @abstractmethod
-    def airfoils(self) -> tuple[tuple[float, Airfoil], ...]:
-        """`(eta, airfoil)` at each place where the shape gives an airfoil, `eta` increasing."""
+    def airfoils(self) -> tuple[AirfoilRun, ...]:
+        """The runs of airfoils along the span, from 0.0 to 1.0 with no gap."""
 
     @property
     @abstractmethod

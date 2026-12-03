@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from hydrosandbox.definition.parts import Section, Vec3
+from hydrosandbox.errors import InvalidDefinition
 
 __all__ = ["reflect", "reflected_axis"]
 
@@ -14,7 +15,16 @@ def reflect(sections: Sequence[Section]) -> tuple[Section, ...]:
     change. The order is reversed: the upper side `c x m` of the image is the mirror image of
     the upper side, and a positive twist or flap moves the trailing edge toward the lower side,
     as on the part (`hydrosandbox.definition.parts`).
+
+    No sections is refused: a part with a shape source (ruling W6) has no sections, and the
+    reflection is for a typed part only (design 7.2).
     """
+    if not sections:
+        raise InvalidDefinition(
+            "reflect: no sections; a part with a shape source has no sections, and the "
+            "reflection is for a typed part only (a part with 2 or more sections)",
+            data={"count": 0},
+        )
     return tuple(Section((s.le_m[0], -s.le_m[1], s.le_m[2]), s.chord_m, s.airfoil, s.twist_rad,
                          declared_at=s.declared_at) for s in reversed(sections))
 

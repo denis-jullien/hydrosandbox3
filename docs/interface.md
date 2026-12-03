@@ -31,6 +31,7 @@ Python.
   - `def camber(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `def thickness(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `property thickness_ratio: float`
+- `class AirfoilRun(eta_from: float, eta_to: float, airfoil_from: Airfoil, airfoil_to: Airfoil)`
 - `class Axes(forward: str, starboard: str, down: str)`
   - `property forward: str`
   - `property starboard: str`
@@ -73,12 +74,12 @@ Python.
 - `class FirstOrder(name: str, drives: Thing | Sequence[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, declared_at: str | None = None)`
   - `property unit: str`
   - `property command: Control`
-- `class Flap(name: str, hinge_x_over_c: float, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, eta: tuple[float, float] = (0.0, 1.0), declared_at: str | None = None)`
+- `class Flap(name: str, hinge_x_over_c: float | None = None, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, eta: tuple[float, float] | None = None, span_m: Mapping[str, tuple[float, float]] | Iterable[tuple[str, tuple[float, float]]] | None = None, declared_at: str | None = None)`
   - `property angle: Signal`
   - `property rate: Signal`
   - `property command: Control`
 - `class FlightQuantities()`
-- `class Foil(name: str, sections: tuple[Section, ...], flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
+- `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -184,7 +185,7 @@ Python.
   - `property mean_chord_m: float`
   - `property stations: NDArray[np.float64]`
   - `property corners: tuple[Corner, ...]`
-  - `property airfoils: tuple[tuple[float, Airfoil], ...]`
+  - `property airfoils: tuple[AirfoilRun, ...]`
   - `property elements: tuple[Element, ...]`
   - `property breaks: tuple[Break, ...]`
   - `def mean_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
@@ -192,6 +193,13 @@ Python.
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
+- `class ShapeSource()`
+  - `def values(self) -> Mapping[str, Any]`
+  - `classmethod from_document(path: str, sha256: str, values: Mapping[str, Any]) -> Self`
+  - `def shape(self, owner: str, name: str, declared_at: str) -> Shape`
+  - `def turned(self, axes: Axes) -> ShapeSource`
+  - `def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float`
+  - `def flap_range(self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[float, float]`
 - `class Signal(part: str, name: str, unit: str | None = None)`
 - `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None)`
   - `property id: str`
@@ -215,7 +223,7 @@ Python.
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', declared_at: str = <factory>, _changes: Mapping[str, PartChange] | None = None)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cut_limit_s: float = 0.05, solid_tolerance: float = 0.01, declared_at: str = <factory>, _changes: Mapping[str, PartChange] | None = None)`
   - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`
   - `property flow_id: str`
@@ -239,7 +247,7 @@ Python.
   - `def c(self) -> NDArray[np.float64]`
   - `def u(self) -> NDArray[np.float64]`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
-- `class Strut(name: str, sections: tuple[Section, ...], on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
+- `class Strut(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `Thing`: Union, `Joint | Flap | Propeller`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
@@ -271,7 +279,7 @@ Python.
   - `property mean_chord_m: float`
   - `property stations: NDArray[np.float64]`
   - `property corners: tuple[Corner, ...]`
-  - `property airfoils: tuple[tuple[float, Airfoil], ...]`
+  - `property airfoils: tuple[AirfoilRun, ...]`
   - `property elements: tuple[Element, ...]`
   - `property breaks: tuple[Break, ...]`
   - `def mean_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`

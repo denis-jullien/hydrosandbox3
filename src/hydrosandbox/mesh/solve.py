@@ -6,9 +6,12 @@ the section tables with the transition setting and the viscosity, and the engine
 three ids (design 6.6; craft-in-Python design: the time step and the speeds are in the mesh id
 and in the flow id):
 
-- `mesh_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `step_ratio_limits` and the given
-  part counts (`parts`). The mesh reads them: the gate `step_ratio` reads the step and the speed
-  range, and the rule of `Solve.part` reads the step and the reference speed.
+- `mesh_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `step_ratio_limits`, the given
+  part counts (`parts`) and the sampling settings (`loft_tolerance`, `solid_cut_limit_s`,
+  `solid_tolerance`). The mesh reads them: the gate `step_ratio` reads the step and the speed
+  range, and the rule of `Solve.part` reads the step and the reference speed. A sampling setting
+  at its default is not in the id and not in the document: so the mesh id of a solve from before
+  these settings does not move.
 - `flow_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `te_fraction`, `wake_length_m`,
   `wake_core`, `free_wake_m`, `density_kgm3` and `engine`. The engine reads them.
 - `viscous_id`: the digest of each table, `transition` and `viscosity_m2s`. With no tables
@@ -99,7 +102,26 @@ ENGINES: Final = MappingProxyType({"warp": "warp-fp32", "reference": "reference-
 The value is the name of the engine in `Simulator.document()` and in the `made_by` of a result
 and of a trim."""
 
-_MESH_FIELDS = ("dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits")
+LOFT_TOLERANCE = 1e-3
+"""The default `Solve.loft_tolerance`: a fraction of the mean chord of the part. A first setting
+of the sampling of a shape that is not typed (design 6.2), not physics, with no source in the
+corpus."""
+
+SOLID_CUT_LIMIT_S = 0.05
+"""The default `Solve.solid_cut_limit_s`: 50 ms, the limit of design 6.1 for the rule "the cuts
+at the lattice lines"."""
+
+SOLID_TOLERANCE = 0.01
+"""The default `Solve.solid_tolerance`: a fraction of the mean chord of the part (ruling W5 of
+the stage 3 plan: what the 40 stations by hand of the kitefoil meet)."""
+
+SAMPLING_FIELDS = ("loft_tolerance", "solid_cut_limit_s", "solid_tolerance")
+"""The sampling settings of a `Solve` (design 6.8). The document of a solve leaves out each one
+at its default (`hydrosandbox.project.document`)."""
+
+_MESH_FIELDS = (
+    "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
+)
 _FLOW_FIELDS = (
     "dt_s",
     "reference_speed_ms",
@@ -333,6 +355,19 @@ class Solve:
     - `viscosity_m2s`: the kinematic viscosity of the water, 1.189e-6 m2/s (design 19.36). The
       Reynolds number of a strip is `U c / viscosity_m2s`.
 
+    The sampling of a shape that is not typed (design 6.2, 6.8; the mesh id holds them, the
+    code of this stage reads none of them):
+
+    - `loft_tolerance`: the tolerance of the loft stations that the mesh adds on a shape that is
+      not typed, a fraction of the mean chord of the part (`LOFT_TOLERANCE`, 1e-3). A typed part
+      adds no station by it.
+    - `solid_cut_limit_s`: the time of one cut of a solid, s, above which the cuts are not made
+      at the lattice lines but chosen by `solid_tolerance` (design 6.1, ruling W5;
+      `SOLID_CUT_LIMIT_S`, 0.05 s). 0 or more.
+    - `solid_tolerance`: the largest distance of the straight blend between two cuts of a solid
+      from the solid, a fraction of the mean chord of the part (ruling W5; `SOLID_TOLERANCE`,
+      0.01).
+
     The document of a `Solve` with tables holds, for each table, its keys and its `digest` and
     no array: a table is a file, and the digest tells which one was used. `from_document` does
     not read such a document back.
@@ -372,6 +407,9 @@ class Solve:
     transition: Literal["tripped", "free"] = "tripped"
     viscosity_m2s: float = 1.189e-6
     engine: Literal["warp", "reference"] = "warp"
+    loft_tolerance: float = LOFT_TOLERANCE
+    solid_cut_limit_s: float = SOLID_CUT_LIMIT_S
+    solid_tolerance: float = SOLID_TOLERANCE
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
     _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
     """The counts of `with_part` for the parts that `parts` gives no `PartMesh` for, by part
@@ -440,6 +478,19 @@ class Solve:
                 field="engine",
                 value=self.engine,
             )
+        for label in ("loft_tolerance", "solid_tolerance"):
+            value = check_positive(owner, label, getattr(self, label), site)
+            object.__setattr__(self, label, value)
+        limit = check_real(owner, "solid_cut_limit_s", self.solid_cut_limit_s, site)
+        if limit < 0.0:
+            raise refused(
+                owner,
+                f"solid_cut_limit_s={limit:g} is below 0; give 0 s or more",
+                site,
+                field="solid_cut_limit_s",
+                value=limit,
+            )
+        object.__setattr__(self, "solid_cut_limit_s", limit)
 
     def __hash__(self) -> int:
         return hash((self.mesh_id, self.flow_id, self.viscous_id))
@@ -543,7 +594,9 @@ class Solve:
         from hydrosandbox.project.document import identity, to_document
 
         doc = to_document(self)
-        return identity({"type": "Solve", "layer": layer, **{name: doc[name] for name in names}})
+        # A sampling setting at its default is not in the document (and so not in the id).
+        given = {name: doc[name] for name in names if name in doc}
+        return identity({"type": "Solve", "layer": layer, **given})
 
     def part(self, craft: Craft, name: str) -> PartMesh:
         """The counts of the lifting part `name` of `craft`: the `PartMesh` of `parts`, or the

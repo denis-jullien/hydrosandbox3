@@ -75,7 +75,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, refused
-from hydrosandbox.definition.parts import Flap, Foil, LiftingPart
+from hydrosandbox.definition.parts import Flap, Foil, LiftingPart, flap_hinge, flap_range
 from hydrosandbox.mesh.solve import PartMesh
 
 SAME_ETA = 1e-9
@@ -222,7 +222,8 @@ def lattice(
     mid_eta = 0.5 * (eta[:-1] + eta[1:])
     flap = np.full((eta.size - 1, x_over_c.size - 1), -1, dtype=np.int64)
     for index, item in enumerate(flaps):
-        strips = np.flatnonzero((mid_eta > item.eta[0]) & (mid_eta < item.eta[1]))
+        place = flap_range(part, item)
+        strips = np.flatnonzero((mid_eta > place[0]) & (mid_eta < place[1]))
         if strips.size == 0:
             raise _no_strip(part, index, item, eta, left_out)
         flap[strips, hinge_index:] = index
@@ -270,7 +271,7 @@ def _chordwise(
             part.declared_at,
             chordwise=count,
         )
-    hinge = flaps[0].hinge_x_over_c
+    hinge = flap_hinge(part, flaps[0])
     fore = max(1, min(count - 1, round(count * hinge)))
     stations = np.concatenate(
         (np.linspace(0.0, hinge, fore + 1), np.linspace(hinge, 1.0, count - fore + 1)[1:])
@@ -305,7 +306,8 @@ def hard_points(
             )
         values.append(number)
     points = [0.0, 1.0]
-    ends = [value for item in flaps for value in (item.eta[0], item.eta[1])]
+    places = [flap_range(part, item) for item in flaps]
+    ends = [value for place in places for value in (place[0], place[1])]
     breaks = [item.eta for item in part.shape.breaks]
     for value in (*ends, *_kinks(part), *values, *breaks):
         if min(abs(value - known) for known in points) > SAME_ETA:
@@ -462,11 +464,12 @@ def _no_strip(
 ) -> Exception:
     """The refusal of a flap that gets no strip of the layout."""
     span_m = part.shape.length_m
-    near_start = item.eta[0] + item.eta[1] < 1.0
+    place = flap_range(part, item)
+    near_start = place[0] + place[1] < 1.0
     tip, free_eta = ("0", float(eta[0])) if near_start else ("1", 1.0 - float(eta[-1]))
     strip = float(eta[1] - eta[0]) if near_start else float(eta[-1] - eta[-2])
     problem = (
-        f"flap {index} (eta {item.eta[0]:g} to {item.eta[1]:g}) gets no strip: no strip centre "
+        f"flap {index} (eta {place[0]:g} to {place[1]:g}) gets no strip: no strip centre "
         f"is between its two ends; the free tip width at eta {tip} is {free_eta * span_m:.3g} m "
         f"and the strip next to it is {strip * span_m:.3g} m wide"
     )
@@ -483,8 +486,8 @@ def _no_strip(
         part.declared_at,
         field="flaps",
         flap=index,
-        eta_from=item.eta[0],
-        eta_to=item.eta[1],
+        eta_from=place[0],
+        eta_to=place[1],
     )
 
 

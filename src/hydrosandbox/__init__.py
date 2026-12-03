@@ -35,7 +35,8 @@ from hydrosandbox.definition.section_table import (
     read_section_tables,
     section_id,
 )
-from hydrosandbox.definition.shape import Break, Corner, Element, Shape, Station
+from hydrosandbox.definition.shape import AirfoilRun, Break, Corner, Element, Shape, Station
+from hydrosandbox.definition.source import ShapeSource
 from hydrosandbox.definition.typed_shape import StationFrames, TypedShape
 from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import (
@@ -84,6 +85,7 @@ __all__ = [
     "CONVENTIONS",
     "STRAIGHT",
     "Airfoil",
+    "AirfoilRun",
     "Axes",
     "Body",
     "Break",
@@ -146,6 +148,7 @@ __all__ = [
     "Section",
     "SectionTable",
     "Shape",
+    "ShapeSource",
     "Signal",
     "Simulator",
     "Sine",

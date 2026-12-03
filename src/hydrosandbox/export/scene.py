@@ -50,6 +50,7 @@ from hydrosandbox.definition.parts import (
     Pod,
     Propeller,
     Strut,
+    flap_range,
     frame_of,
 )
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
@@ -393,7 +394,7 @@ def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
             signal=str(flap.angle),
             hinge_a=_read_only(lattice.nodes[strips[0], lattice.hinge_index]),
             hinge_b=_read_only(lattice.nodes[strips[-1] + 1, lattice.hinge_index]),
-            eta=flap.eta,
+            eta=flap_range(part, flap),
             rings=_read_only(np.flatnonzero(behind.reshape(-1)), np.int64),
             trailing_edge=_read_only(lattice.nodes[strips[0]:strips[-1] + 2, -1]),
         ))
