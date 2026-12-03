@@ -277,12 +277,18 @@ def solid_craft(solid_files):
 
 def test_a_craft_with_solid_parts_meshes_builds_and_solves_a_captive_case(solid_craft):
     made = hs.mesh(solid_craft, SOLVE)
-    result = hs.build(solid_craft, made, SOLVE).captive(hs.Captive({hs.flight.surge: 4.0}))
+    built = hs.build(solid_craft, made, SOLVE)
+    result = built.captive(hs.Captive({hs.flight.surge: 4.0}))
     force = np.asarray(result.total_wrench_body)[:3]
     assert np.all(np.isfinite(result.total_wrench_body))
     # body axes: the drag opposes the motion (x < 0); the cambered wing (upper side -z) lifts
     # toward -z at no angle of attack
     assert force[0] < 0.0 and force[2] < 0.0
+    # a positive angle of attack (the craft moves down: heave > 0) lifts more toward -z (the
+    # inviscid x force can turn forward at an angle: not checked)
+    angled = built.captive(hs.Captive({hs.flight.surge: 4.0, hs.flight.heave: 0.2}))
+    assert np.all(np.isfinite(angled.total_wrench_body))
+    assert np.asarray(angled.total_wrench_body)[2] < force[2] < 0.0
     strut = solid_craft.part("strut", hs.Strut)
     assert made.shape_of(strut).elements == (hs.Element("strut", 0.0, 1.0),)
     assert made.shape_of(strut).station(0.0).lateral.tolist() == [0.0, 0.0, 1.0]
