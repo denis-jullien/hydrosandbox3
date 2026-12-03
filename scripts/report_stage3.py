@@ -36,7 +36,7 @@ from numpy.typing import ArrayLike
 
 import hydrosandbox as hs
 from hydrosandbox.cad import solid_file
-from hydrosandbox.definition.parts import Body
+from hydrosandbox.definition.parts import Body, flap_range
 from hydrosandbox.definition.section_table import section_id
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.mesh.solve import KEPT
@@ -747,6 +747,13 @@ def minipoc_part(cache: Cache, store: Store, tables: Mapping[str, Any]) -> dict[
                 strips[f"{step}/{count}/{case}"] = cache.get(
                     f"minipoc/{step}/strips/{count}/{case}",
                     lambda v=variant, n=nu: captive_case(v, n, {}, False))
+    flap_ends: dict[str, dict[str, dict[str, list[float]]]] = {}
+    for step in ("0", "1a"):
+        foil = variants[step].craft.part("front_foil", hs.Foil)
+        for flap in foil.flaps:
+            ends = flap_range(foil, flap)
+            flap_ends.setdefault(step, {})[flap.name] = {"eta": [float(e) for e in ends], "y_m": [
+                float(foil.shape.station(e).le_m[1]) for e in ends]}
     zero_craft, one_craft = variants["0"].craft, variants["1a"].craft
     swapped = {
         "0, spline front foil": variants["0"]._replace(craft=rebuilt(
@@ -762,6 +769,7 @@ def minipoc_part(cache: Cache, store: Store, tables: Mapping[str, Any]) -> dict[
     return {"results": results, "differences": differences(results, MINIPOC_BEFORE, scale),
             "step0": zero, "scale_m": scale, "identity": identity, "checks": checks,
             "ids": craft_ids, "straight": straight, "strips": strips, "swaps": swaps,
+            "flap_ends_y_m": flap_ends,
             "solve_ids": {step: {"mesh": v.solve.mesh_id, "flow": v.solve.flow_id}
                           for step, v in variants.items()},
             "tables": tables_check(tables["old"], made_tables(store, [tables["control"]])[0]),
@@ -1219,10 +1227,21 @@ def _record_sections(record: Mapping[str, Any]) -> list[str]:
               "3": "Step 3: the hinge of the file",
               "4": "Step 4: the mass and the centre of gravity of the file",
               "4k": "Step 4k: the kept tables of the craft file"}
+    ends = mini["flap_ends_y_m"]
+
+    def flap_words(step: str) -> str:
+        return "; ".join(
+            f"{name} eta {item['eta'][0]:.5f} to {item['eta'][1]:.5f} (y {item['y_m'][0]:.6f} to "
+            f"{item['y_m'][1]:.6f} m)" for name, item in ends[step].items())
+
     words = {
-        "1a": "The lifting parts from the two `.foil` files (spline kind), with the pivot, the "
-              "hinge, the body and the tables of today. The front file is the whole file (ruling "
-              "W2): its halves meet 0.125 mm off the centre plane, the tips differ by 0.77 mm.",
+        "1a": ("The lifting parts from the two `.foil` files (spline kind), with the pivot, the "
+               "hinge, the body and the tables of today. The front file is the whole file "
+               "(ruling W2): its halves meet 0.125 mm off the centre plane, the tips differ by "
+               "0.77 mm. The flaps are those of the craft file with the hinge of today: their "
+               "ends come from `span_m` (ruling W10), not from the `eta` of the typed craft. "
+               f"Step 0: {flap_words('0')}. Step 1a: {flap_words('1a')}. A flap end is a hard "
+               "point of the lattice."),
         "1b": "The front file as its starboard half and the mirror of it about the plane where "
               "the halves meet (file y -0.372; craft y 0.125 mm to port of the centre plane): a "
               "copy of the file with the starboard elements only, each marked "
@@ -1340,7 +1359,11 @@ def _not_known(record: Mapping[str, Any]) -> list[str]:
     mini, kite = record["minipoc"], record["kitefoil"]
     step0 = [mini["differences"]["0"]["today"]["cases"][label]["values"]
              for label in ("trim", "trim_tables")]
-    angle = max(abs(v) for values in step0 for k, v in values.items() if "shaft" not in k)
+    angle = max(abs(v) for values in step0 for k, v in values.items()
+                if k in ("flight/pitch", "flight/roll")
+                or (k.startswith("command/") and "shaft" not in k))
+    velocity = max(abs(v) for values in step0 for k, v in values.items()
+                   if k in ("flight/surge", "flight/heave"))
     shaft = max(abs(v) for values in step0 for k, v in values.items() if "shaft" in k)
     top = STRIP_COUNTS[-1]
 
@@ -1366,8 +1389,9 @@ def _not_known(record: Mapping[str, Any]) -> list[str]:
          "today with these cases holds it. The trims have no rate. Ruling W3 expected round-off "
          "for step 0; with rates the model does not give it."),
         (f"- The Warp trims are fp32: step 0 of the MiniPOC moves an angle of a trim by up to "
-         f"{_g(angle)} rad and a shaft speed by up to {_g(shaft)} rev/s against today. That is "
-         "the floor of a trim difference."),
+         f"{_g(angle)} rad (the pitch and the commands of the joints and flaps), a body velocity "
+         f"of the trim (surge, heave) by up to {_g(velocity)} m/s and a shaft speed by up to "
+         f"{_g(shaft)} rev/s against today. That is the floor of a trim difference."),
         ("- The joint loads are those of one step of `advance` from each Warp trim (fp32). A "
          "captive result has no joint load."),
         (f"- Step 1a, the front struts: at the strip count of the rule the side force of each "
@@ -1389,7 +1413,8 @@ def _not_known(record: Mapping[str, Any]) -> list[str]:
          "this record."),
         ("- The cause of each difference of steps 1 to 4 is the change of that step: the steps "
          "change one thing each. Which part of the shape (the splines, the incidence about the "
-         "quarter chord, the lattice that the new shape gives, the wake length from the span) "
+         "quarter chord, the lattice that the new shape gives, the flap ends from `span_m`, the "
+         "wake length from the span) "
          "gives which part of a difference of step 1: cause not shown."),
         ("- The kitefoil step 1 holds the solid shape, its airfoils (the strip airfoils of the "
          "cuts), the flap by `span_m` and the rounded nose of the fuselage together: which of "
