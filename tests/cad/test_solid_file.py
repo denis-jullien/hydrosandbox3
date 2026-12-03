@@ -26,7 +26,16 @@ from hydrosandbox.definition.parts import flap_range
 from hydrosandbox.definition.source import is_turned
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.store import Store
-from tests.cad.conftest import AXES, DROOP_DEG, DROOP_Y, KINK_Y, NACA_4412, SOLID_CODE, TAPERED
+from tests.cad.conftest import (
+    AXES,
+    DROOP_DEG,
+    DROOP_Y,
+    KINK_Y,
+    NACA_4412,
+    NOTCH_Y,
+    SOLID_CODE,
+    TAPERED,
+)
 
 CUT_BOUND_M = 5e-6
 """The largest distance of a cut point from the made section (module docstring)."""
@@ -356,6 +365,56 @@ def test_the_gate_source_distance_reports_the_blend_and_fails_against_a_tighter_
     assert source_distance(typed, typed.shape, SOLVE) is None
 
 
+def _edge_distance(blend, exact, count):
+    """The largest distance (m) of the leading-edge point and of the trailing-edge point of the
+    blend (the ends of its chord line) from those of the exact cut at `count` equal steps of
+    `eta` (a dense set of exact cuts)."""
+    eta = np.linspace(0.0, 1.0, count)
+    return max(float(np.max(np.linalg.norm(blend.chord_line(eta, end) - exact.chord_line(eta, end),
+                                           axis=1))) for end in (0.0, 1.0))
+
+
+def test_a_chord_longer_than_the_blend_at_a_kink_is_caught_by_the_edges_of_the_middle_cut(
+        solid_files):
+    # The review of fix round 1, I3: the "kinked_long" wing has a chord LONGER at the kink (0.3 of
+    # interval 4) than the blend of cuts 4 and 5, so the solid is outside the blend at the
+    # trailing edge. The one-sided distance from the blend to the solid sees the local half
+    # thickness there: the code of fix round 1 (339ca2f) added no cut, its gate read 0.267 mm,
+    # and the trailing edge of its blend missed the exact cuts by 1.276 mm at 400 places (1.20 x
+    # the limit 1.062 mm; probe_round1_rule.out of fix round 2). The rule now compares the two
+    # chord ends of the middle cut with the blend: 10 stations, edge miss 0.718 mm (0.68 x).
+    exact = hs.SolidFile(solid_files["kinked_long"], AXES).foil("wing", "kinked wing").shape
+    blend = exact.sampled(SOLVE.sampling)
+    assert isinstance(exact, SolidShape) and isinstance(blend, SolidBlend)
+    limit = 0.01 * exact.mean_chord_m
+    edges = _edge_distance(blend, exact, 400)
+    assert edges <= limit, (edges, limit)
+    added = [eta for eta in blend.stations if eta not in exact.stations]
+    assert added and all(exact.stations[4] < eta < exact.stations[5] for eta in added)
+    assert blend.rule_edge_m <= solid_file.RULE_SEEN * limit
+
+
+def test_hs_mesh_raises_gate_failed_for_a_notch_between_the_places_of_the_rule(solid_files):
+    # M11 of the re-review: the real path. The "notched" wing has a notch of the trailing edge
+    # (4 mm deep, 6 mm wide) at 1/8 of interval 4 of the first set: the rule measures at 1/4, 1/2
+    # and 3/4 of each interval and cuts the middle, so it sees nothing there; the gate (200 equal
+    # steps of eta, 2 mm apart) sees the blend outside the solid by the notch.
+    part = hs.SolidFile(solid_files["notched"], AXES).foil("wing", "notched wing")
+    craft = hs.Craft("c", [part], body=BODY)
+    with pytest.raises(hs.GateFailed, match=r"source_distance on wing: .* at eta 0\.5[0-9]* *;"):
+        hs.mesh(craft, SOLVE)
+    made = hs.mesh_unchecked(craft, SOLVE)
+    blend = made.shape_of(part)
+    assert isinstance(blend, SolidBlend) and blend.stations.size == solid_file.FIRST_CUTS
+    row = next(row for row in made.report.results if row.name == "source_distance")
+    assert not row.passed and row.value > 0.01
+    # the eta of the largest distance is at the notch (body y NOTCH_Y, within one gate step)
+    where = blend.source_distance_eta
+    exact = part.shape
+    assert isinstance(exact, SolidShape)
+    assert abs(exact.coordinate_at(where) - NOTCH_Y) <= 0.4 / 199
+
+
 def _largest_difference(one, two):
     """The largest difference of the upper and of the lower surface of two airfoils (over the
     chord) at 197 places from x/c 0.01 to 0.99."""
@@ -672,3 +731,43 @@ def test_the_seam_rule_moves_a_middle_of_the_tolerance_rule(solid_files, tmp_pat
     # the blend is within the tolerance on the dense set, as with no seam
     distance = _kernel_distance(path, "kinked wing", blend, 400)
     assert distance <= 0.01 * exact.mean_chord_m
+
+
+def _refused_at(monkeypatch, body_y, data, text):
+    """A fake refusal of the session (`InvalidGeometry` with `data`) when the plane is within
+    5e-5 m of a body y of `body_y` (the turned frame as `_seam_at`)."""
+    original = CadSession.cut
+    places = [y - AXES.at_m[1] for y in body_y]
+
+    def cut(self, solid, point_m, normal, *, upper, samples=200):
+        if any(abs(point_m[1] - c) < 5e-5 for c in places):
+            raise hs.InvalidGeometry(f"CAD session: the plane through {point_m} {text}",
+                                     data={"owner": "CAD session", **data})
+        return original(self, solid, point_m, normal, upper=upper, samples=samples)
+
+    monkeypatch.setattr(CadSession, "cut", cut)
+
+
+def test_the_seam_rule_retries_a_loop_that_is_not_closed_and_never_a_plane_with_no_loop(
+        solid_files, tmp_path, monkeypatch):
+    # Ruling X22, I4: at a chosen place the seam rule also retries the refusal "a loop that is
+    # not closed" (`session._chain`, data "vertex"), the other kind that the kitefoil seam gives
+    # (probe_history.out of fix round 1). A plane that finds no loop (data "loops" 0) is not
+    # retried: it could hide a wrong inset.
+    path = _copy(solid_files["tapered"], tmp_path / "tapered.step", "open")
+    _refused_at(monkeypatch, [0.0], {"vertex": 33},
+                "gives a loop that is not closed (at vertex 33)")
+    shape = hs.SolidFile(path, AXES).foil("wing", "tapered wing").shape
+    assert isinstance(shape, SolidShape)
+    step = solid_file.SEAM_STEP * 0.4
+    assert shape.coordinate_at(float(shape.stations[4])) == pytest.approx(step, rel=1e-3)
+    # a reader place there is not moved
+    with pytest.raises(hs.InvalidGeometry, match="loop that is not closed"):
+        shape.station(shape.eta_at(1e-6))
+    # no loop at a chosen place: refused, no retry
+    other = _copy(solid_files["tapered"], tmp_path / "tapered2.step", "none")
+    _refused_at(monkeypatch, [0.0], {"loops": 0}, "misses the solid: no loop")
+    before = solid_file.kernel_counts()
+    with pytest.raises(hs.InvalidGeometry, match="no loop"):
+        _ = hs.SolidFile(other, AXES).foil("wing", "tapered wing").shape.length_m
+    assert _delta(before)["cut"] == 5  # cuts 0 to 3, then the middle (no retry)

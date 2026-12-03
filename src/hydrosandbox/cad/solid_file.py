@@ -41,13 +41,25 @@ The exact shape (`SolidShape`, `ruled` False):
   seam of the solid (a face edge across the span, for example where two halves meet) can give a
   loop that is not an airfoil. A cut at a place that the code chose (the first set, a middle of
   the tolerance rule) that is not an airfoil is made again at `c + d`, then at `c - d`
-  (`SEAM_STEP`); when both fail too, it is refused with the place. The key of the kept cut holds
-  the asked place; its record holds the place that was cut, and the shape and the blend use that
-  place (its `eta`; in the first set, the span coordinate of the plane). A refusal of the session
-  (no loop, two loops, a loop that is not closed) at the asked place is not tried again. A cut at
-  a place that a reader asks (a lattice line of `solid_cuts="lattice"`, `station(eta)`) is not
-  moved: a cut there that is not an airfoil is refused with the place and the reason. The
-  airfoil check runs before a cut is kept: a cut that is not an airfoil is never kept.
+  (`SEAM_STEP`); when both fail too, it is refused with the place. The same retry takes the
+  refusal of the session "a loop that is not closed" at a chosen place, the other kind that a
+  seam gives (ruling X22). No other refusal of the session at the asked place is tried again: a
+  plane that finds no loop (an end cut outside the solid: a retry could hide a wrong inset), two
+  loops, a chord line more than 45 degrees from x. The key of the kept cut holds the asked place;
+  its record holds the place that was cut, and the shape and the blend use that place (its
+  `eta`; in the first set, the span coordinate of the plane). A cut at a place that a reader
+  asks (a lattice line of `solid_cuts="lattice"`, `station(eta)`) is not moved: a cut there that
+  is not an airfoil is refused with the place and the reason. The airfoil check runs before a
+  cut is kept: a cut that is not an airfoil is never kept.
+- Rule K0 near a seam: within about 5e-6 m of a seam the answer of the kernel at one place
+  depends on the cuts made before it in the session (measured on the kitefoil stabiliser), so
+  one key of a chosen cut can hold the cut at `c` or at `c + d` (or `c - d`) by the history of
+  the session. The move `d` is about 1e-4 m, far inside the tolerance. Away from a seam a kept
+  cut was the same, bit for bit, in a new and in a used session.
+- A stated limit (M13 of the re-review): at a middle of the rule that the seam rule moved, the
+  station of the blend is at the `eta` of the plane that was cut; the exact shape maps that `eta`
+  back to a span coordinate that can differ from the plane by round-off and makes its own cut
+  there, so the exact shape there is the blend station within round-off, not bit for bit.
 
 The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
 
@@ -55,28 +67,52 @@ The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
   the straight blend of the chosen cuts, point to point and linear in `eta` (the typed rule with
   no mitre and no shear: every section plane is normal to the span axis). At each station the
   blend is the cut, bit for bit. It keeps the `eta` of the exact shape.
-- The rule that chooses the cuts (ruling X16 of the fix round of Task 8) starts from the first
-  set. The limit is `solid_tolerance` times the mean chord of the first set. The distance of an
-  interval of two neighbour cuts is the largest exact distance (the kernel,
-  `CadSession.distance_m`) from the solid to a point of the blend at three places of the
-  interval (`RULE_PLACES`: the quarter, the middle and the three-quarter of its `eta`), 42
-  points a place (21 cosine-spaced `s` a side). An interval within the limit is accepted. An
-  interval above it is split at its middle, where a cut is made and kept; the two halves are
-  measured again (the blend of each half is new; the cuts are kept and not made again). More
-  than `CUTS_MOST` added cuts, or an interval narrower than `NARROWEST` still above the limit,
-  is refused with the place.
-- What the rule promises: at the three places of each interval of the chosen cuts, the blend is
-  within the limit. What it does not promise: the blend between those places. One kink of the
-  solid inside an interval, at a place that is not one of the three, is seen at about 0.75 to 1
-  of its true size (the hat of the blend over the kink falls linearly to each end of the
-  interval), so a kink up to about 1/0.75 times the limit can pass. The gate measures the blend at
-  other places.
+- The rule that chooses the cuts (rulings X16 and X22 of the fix rounds of Task 8) starts from
+  the first set. The limit is `solid_tolerance` times the mean chord of the first set; the rule
+  accepts at `RULE_SEEN` (0.75) times the limit. Each round cuts the middle of each pending
+  interval of two neighbour cuts (a kept cut of a chosen place: the seam rule applies) and
+  measures two things:
+  - the surface distance: the largest exact distance (the kernel, `CadSession.distance_m`) from
+    a point of the blend to the surface of the solid at three places of the interval
+    (`RULE_PLACES`: the quarter, the middle and the three-quarter of its `eta`), 42 points a
+    place (21 cosine-spaced `s` a side). It is one-sided: from the blend to the solid. A blend
+    point outside the solid is seen at its distance; a blend point inside the solid is seen at
+    its distance to the nearest surface, so a part of the solid outside the blend at the thin
+    trailing edge (a chord of the solid that is longer than the blend's) is seen only as the
+    local half thickness.
+  - the edge distance: the distance of the leading-edge point and of the trailing-edge point of
+    the middle cut from the two ends of the chord line of the blend at the same `eta` (the
+    straight blend of the leading edges and of the trailing edges of the two neighbours). It
+    sees a change of the chord in both directions, in full at the middle; a kink of the chord
+    law at the fraction `f` of the interval is seen at `1 / (2 max(f, 1 - f))` of its size.
+  The interval is accepted when both are within `RULE_SEEN` x the limit; else the middle cut is
+  a station and the two halves are measured again (the cuts are kept and not made again). More
+  than `CUTS_MOST` added cuts, or an interval narrower than `NARROWEST` still above, is refused
+  with the place.
+- The margin `RULE_SEEN` (0.75, a bound of the method, not physics). One kink of the solid
+  inside an interval makes a hat of the miss of the blend: the miss falls linearly from its top
+  at the kink (the fraction `f` of the interval) to 0 at each end: at the place `g` it is `g / f`
+  of the top for `g <= f` and `(1 - g) / (1 - f)` for `g >= f`. The largest of the three places
+  (`g` = 1/4, 1/2, 3/4) is at least 0.75 of the top (0.75 at `f` = 1/3 and 2/3, and as `f` goes
+  to 0 or 1). So an interval
+  whose surface distance is within 0.75 x the limit has one kink within the limit, and that
+  kink passes the gate.
+- What the rule promises: at the three places of each interval of the chosen cuts the blend is
+  within 0.75 x the limit from the solid, and at the middle of each interval the two chord ends
+  of the blend are within 0.75 x the limit of the cut. What it does not promise: two kinks in one
+  interval; a feature between its places; a part of the solid outside the blend at the trailing
+  edge away from the middle (the edge distance sees a chord kink between 1/3 and 2/3 of the
+  interval at 0.75 or more of its size, nearer an end at 0.5 or more).
 - The gate (design 6.1, the gate `source_distance` of the mesh): when the blend is made, the
-  largest exact distance of the blend to the solid at `GATE_PLACES` equal steps of `eta`, 42
-  points a place, is measured one time and kept in the record of the blend
-  (`SolidBlend.source_distance_m`). The mesh reports it against `solid_tolerance` times the mean
-  chord of the first set. A feature of the solid narrower than one step of the gate (1/199 of
-  the span) can still be missed.
+  largest exact distance from the blend to the solid at `GATE_PLACES` equal steps of `eta`, 42
+  points a place, and the `eta` where it is, are measured one time and kept in the record of the
+  blend (`SolidBlend.source_distance_m`, `source_distance_eta`). The mesh reports it against the
+  whole limit (`solid_tolerance` times the mean chord of the first set). A stated limit: it is
+  one-sided, as the surface distance of the rule. It cannot see a part of the solid outside the
+  blend at the trailing edge (a chord of the solid longer than the blend's shows as the local
+  half thickness), and a feature of the solid narrower than one step of the gate (1/199 of the
+  span) can be missed. A failure of the gate means a feature outside the model of the margin:
+  two kinks in one interval, a feature between the places of the rule, a seam.
 - The cut planes: a stated choice (ruling X18 of the fix round of Task 8), a deviation from the
   words "a solid of a STEP file with its binding" of design 6.1 and from the inventory of stage
   3 (C.4: the two-pass cut of the binding). The GEOMETRY of each cut and of the blend is in
@@ -167,7 +203,7 @@ from hydrosandbox.cad.session import (
     section_of,
 )
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.parts import Flap, Foil, Joint, Mount, Section, Strut
+from hydrosandbox.definition.parts import Flap, Foil, Joint, Mount, Strut
 from hydrosandbox.definition.shape import (
     AirfoilRun,
     Break,
@@ -178,14 +214,15 @@ from hydrosandbox.definition.shape import (
     Station,
 )
 from hydrosandbox.definition.source import ShapeSource
-from hydrosandbox.definition.typed_shape import StationFrames, typed_shape
+from hydrosandbox.definition.typed_shape import StationFrames, station_frames
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.mesh.loft import SEED_STEPS
 from hydrosandbox.placement import Placement
 from hydrosandbox.store import Kept, Store, file_hash, key_of
 
 __all__ = ["BLEND_VERSION", "CUTS_MOST", "CUT_VERSION", "END_INSET", "FIRST_CUTS",
-           "GATE_PLACES", "KEPT_FILES", "NARROWEST", "RULE_PLACES", "SEAM_STEP", "SolidBlend",
+           "GATE_PLACES", "KEPT_FILES", "NARROWEST", "RULE_PLACES", "RULE_SEEN", "SEAM_STEP",
+           "SolidBlend",
            "SolidFile", "SolidShape", "SolidSource", "forget", "kernel_counts"]
 
 CUT_VERSION = 2
@@ -205,12 +242,15 @@ the tolerance rule) that is not an airfoil is made again at `c + d`, then at `c 
 meet at a seam on the plane of symmetry): a cut 1.4e-6 m from the seam is not an airfoil; in a
 session that made other cuts, cuts from 4e-6 m on one side to 5e-6 m on the other fail; 1e-5 m
 from the default middle cut passes in each state seen. `d` is 1.03e-4 m there: 10 times the
-smallest offset that passes. A first setting of a robustness rule of the kernel use, not
-physics."""
+smallest offset that passes. The same retry takes the refusal "a loop that is not closed" (ruling
+X22: the other kind that the seam gives). Within about 5e-6 m of a seam a chosen cut is a
+function of its key only up to the move `d` (module docstring, rule K0). A first setting of a
+robustness rule of the kernel use, not physics."""
 
-BLEND_VERSION = 1
+BLEND_VERSION = 2
 """The version by hand of the maker of a blend: the tolerance rule and the gate measure (design
-6.6). Only the key of a blend holds it, so a raise makes the blends again and keeps the cuts."""
+6.6). Only the key of a blend holds it, so a raise makes the blends again and keeps the cuts. 2:
+the edge distance at the middle, the margin `RULE_SEEN`, the `eta` of the gate distance."""
 
 END_INSET = 0.005
 """The default distance of each end cut inside its end of the box of the solid, as a fraction of
@@ -238,8 +278,9 @@ each kind would drop the cuts of a part while the part is made, and a second mes
 object in one process would cut again. A kept cut or strip section is about 3.3 kB (200 points);
 the kitefoil file keeps 108 of them and 3 blends (about 0.4 MB), and one file can keep at most
 about 2 x (`FIRST_CUTS` + `CUTS_MOST`) cuts for each part. The cuts that a shape object holds
-(`SolidShape._cuts`) are not bounded by this: in `"lattice"` they grow with each place that a
-reader asks."""
+(`SolidShape._cuts`) and the keys of one file in the memory are not bounded by count: in
+`"lattice"` they grow with each place that a reader asks, and each `solid_tolerance` and each
+axes adds its own keys."""
 
 SAMPLES = 200
 """The points of a cut (`CadSession.cut`, its default; the CAD binding uses it too)."""
@@ -253,6 +294,11 @@ RULE_PLACES = (0.25, 0.5, 0.75)
 """The places inside an interval of two neighbour cuts (fractions of its `eta`) where the
 tolerance rule measures the distance of the blend to the solid (ruling X16 of the fix round of
 Task 8)."""
+
+RULE_SEEN = 0.75
+"""The rule accepts an interval when its measured distances are within this fraction of the limit
+(ruling X22): the smallest fraction of one kink between the three `RULE_PLACES` that they see
+(module docstring). A bound of the method, not physics. The gate keeps the whole limit."""
 
 GATE_PLACES = 200
 """The places of the gate measure: equal steps of `eta` from 0 to 1 (the set of the measure of the
@@ -310,23 +356,22 @@ def _vec3(values: NDArray[np.float64]) -> tuple[float, float, float]:
     return (float(values[0]), float(values[1]), float(values[2]))
 
 
-# The strip sections (ruling X18 of the fix round of Task 8). The two functions below are the code
-# of `_frames` and `_inverse` of `hydrosandbox.cad.binding` (one pass of the inverse each): a
-# module does not import a private name of another (tests/test_import_boundary.py), and the
-# binding does not change before Task 9, which deletes it and its copy of this code.
+def _seam_kind(error: InvalidGeometry | InvalidDefinition) -> bool:
+    """True for a refusal of the session that a seam of the solid gives (ruling X22, I4): "a
+    loop that is not closed" (`hydrosandbox.cad.session._chain`, its data holds `"vertex"`).
+    Not a plane that finds no loop (`loops` 0: it could hide a wrong inset), two loops, or a
+    chord line more than 45 degrees from x (a wrong placement)."""
+    return isinstance(error, InvalidGeometry) and "vertex" in error.data
+
+
+# The strip sections (ruling X18 of the fix round of Task 8). The function below is the code of
+# `_inverse` of `hydrosandbox.cad.binding` (one pass): a module does not import a private name of
+# another (tests/test_import_boundary.py), and the binding does not change before Task 9, which
+# deletes it. The frames come from `station_frames` of the typed shape (ruling X22).
 
 _LE_PASSES = 4
 """The most passes of the leading-edge search of `_inverse`. Two are enough; more means a fault
 (`hydrosandbox.cad.binding`)."""
-
-
-def _frames(kind: str, name: str, edges: NDArray[np.float64], site: str) -> StationFrames:
-    """The frames of the station rule at the leading edges `edges` (turned frame): the rule uses
-    only the leading edges, so a part with these edges and any chord and airfoil gives them."""
-    airfoil = Airfoil.naca4("0012", n=5)
-    sections = tuple(Section(_vec3(edge), 1.0, airfoil, declared_at=site) for edge in edges)
-    part = (Foil if kind == "foil" else Strut)(name, sections, declared_at=site)
-    return typed_shape(part).frames
 
 
 def _inverse(loop: SectionLoop, frames: StationFrames, k: int, name: str) -> Airfoil:
@@ -950,8 +995,10 @@ class SolidShape(Shape):
 
     def _made_cut(self, cutter: _Cutter, c: float, name: str, chosen: bool, key: str) -> Kept:
         """Cut the solid at `c`, and for a chosen place at `c + d`, then `c - d` when the cut is
-        not an airfoil (`_cut`); keep the first cut that is an airfoil. A refusal of the session
-        at the asked place (no loop, two loops) is not tried again."""
+        not an airfoil or the session refuses it as "a loop that is not closed" (`_seam_kind`;
+        `_cut`); keep the first cut that is an airfoil. Each other refusal of the session at the
+        asked place (no loop, two loops, a chord line more than 45 degrees from x) is not tried
+        again."""
         row = self._row(cutter)
         session = cutter.session()
         axis = self._axis
@@ -966,7 +1013,7 @@ class SolidShape(Shape):
                                    samples=SAMPLES)
             except (InvalidGeometry, InvalidDefinition) as error:
                 _MEMORY.counts["cut"] += 1
-                if place == c:
+                if place == c and not (chosen and _seam_kind(error)):
                     raise type(error)(
                         f"{self.owner}: the cut of the solid {self.source.solid!r} at "
                         f"{self.span_axis} {c:.9g} m (turned frame of the file): {error.message}",
@@ -1276,20 +1323,23 @@ class SolidShape(Shape):
         return key_of(BLEND_KIND, *self._frame_key(), BLEND_VERSION, self.source.solid,
                       self.span_axis, SAMPLES, DENSE_POINTS, start, end, FIRST_CUTS,
                       {"solid_tolerance": tolerance}, CUTS_MOST, NARROWEST, _S_STEPS,
-                      list(RULE_PLACES), GATE_PLACES)
+                      list(RULE_PLACES), RULE_SEEN, GATE_PLACES)
 
     def _made_blend(self, cutter: _Cutter, first: _First, tolerance: float, key: str) -> Kept:
-        """Choose the cuts (`_chosen`), measure the gate distance of their blend (`_gate`) and
-        keep the span coordinates and the `eta` of the cuts, the rule distance, the gate distance
-        and the count of the added cuts (each cut is kept apart)."""
-        chosen, worst, added = self._chosen(cutter, first, tolerance)
+        """Choose the cuts (`_chosen`), measure the gate distance of their blend and its `eta`
+        (`_gate`) and keep the span coordinates and the `eta` of the cuts, the two rule
+        distances, the gate distance, its `eta` and the count of the added cuts (each cut is
+        kept apart)."""
+        chosen, worst, edge, added = self._chosen(cutter, first, tolerance)
         etas = np.array([eta for eta, _, _ in chosen], dtype=np.float64)
         asked = np.array([c for _, c, _ in chosen], dtype=np.float64)
         cuts = [cut for _, _, cut in chosen]
-        distance = self._gate(cutter, self._assemble(cuts, etas, worst, 0.0, added))
+        distance, where = self._gate(cutter, self._assemble(cuts, etas, worst, edge, 0.0, 0.0,
+                                                            added))
         _MEMORY.counts["blend"] += 1
         return cutter.keeper.put(BLEND_KIND, key, {"c": asked, "eta": etas},
-                                 {"rule_distance_m": worst, "distance_m": distance,
+                                 {"rule_distance_m": worst, "rule_edge_m": edge,
+                                  "distance_m": distance, "distance_eta": where,
                                   "added": added})
 
     def _turned_points(self, cuts: Sequence[_Cut]) -> NDArray[np.float64]:
@@ -1299,13 +1349,20 @@ class SolidShape(Shape):
         return np.concatenate((upper, lower), axis=1) - self._at_m
 
     def _chosen(self, cutter: _Cutter, first: _First, tolerance: float) -> tuple[
-        list[tuple[float, float, _Cut]], float, int
+        list[tuple[float, float, _Cut]], float, float, int
     ]:
         """The cuts of the tolerance rule (module docstring) as `(eta, asked coordinate, cut)` in
-        the order of `eta`, the largest distance at the places of an interval that passed, and
-        the count of the added cuts. A middle that the seam rule moved (`SEAM_STEP`) is a
-        station at the `eta` of the plane that was cut, not at the middle."""
+        the order of `eta`, the largest surface distance and the largest edge distance of an
+        interval that passed, and the count of the added cuts.
+
+        Each round cuts the middle of each pending interval (`chosen`: the seam rule applies; a
+        middle that it moved is at the `eta` of the plane that was cut). The interval passes
+        when the distance of the blend to the solid at `RULE_PLACES` and the distance of the
+        leading-edge and the trailing-edge point of the middle cut from the two ends of the
+        blend's chord line at that `eta` are each within `RULE_SEEN` x the limit. Else the
+        middle cut is a station and the two halves are pending."""
         limit_m = tolerance * first.mean_chord_m
+        accept_m = RULE_SEEN * limit_m
         index = self._row(cutter).index
         order = [float(value) for value in first.eta]
         known = dict(zip(order, self._turned_points(first.cuts), strict=True))
@@ -1313,65 +1370,73 @@ class SolidShape(Shape):
             order, first.asked.tolist(), first.cuts, strict=True)}
         places = np.array(RULE_PLACES)[None, :, None, None]
         pending = list(itertools.pairwise(order))
-        added, worst = 0, 0.0
+        added, worst, edge_worst = 0, 0.0, 0.0
         while pending:
-            ends = np.array([[known[a], known[b]] for a, b in pending])  # (n, 2, 42, 3)
-            blend = (1.0 - places) * ends[:, :1] + places * ends[:, 1:]  # (n, 3, 42, 3)
-            gaps = cutter.session().distance_m(index, blend.reshape(-1, 3))
-            gaps = gaps.reshape(len(pending), -1).max(axis=1)
-            failed: list[tuple[float, float, float]] = []
-            for (a, b), gap in zip(pending, gaps.tolist(), strict=True):
-                if gap <= limit_m:
-                    worst = max(worst, gap)
-                    continue
+            middles: list[tuple[float, float, _Cut]] = []  # (eta of the plane, asked c, cut)
+            asked = self._c_of(np.array([0.5 * (a + b) for a, b in pending]))
+            for (a, b), c in zip(pending, asked.tolist(), strict=True):
                 value = 0.5 * (a + b)
-                if b - a < NARROWEST:
-                    raise refused(
-                        self.owner,
-                        f"the solid jumps at eta {value:.6g}: in an interval narrower than "
-                        f"{NARROWEST:g} the straight blend of two cuts is still {gap:.3g} m from "
-                        f"the solid, more than solid_tolerance {tolerance:g} x the mean chord "
-                        f"({limit_m:.3g} m); give inset_m to leave out the end of the solid, or "
-                        "a larger solid_tolerance",
-                        self.declared_at, field="solid_tolerance", eta=value, distance_m=gap)
-                added += 1
-                if added > CUTS_MOST:
-                    raise refused(
-                        self.owner,
-                        f"the tolerance rule needs more than {CUTS_MOST} added cuts to be within "
-                        f"solid_tolerance {tolerance:g} x the mean chord ({limit_m:.3g} m); the "
-                        f"distance left at eta {value:.6g} is {gap:.3g} m; give a larger "
-                        "solid_tolerance",
-                        self.declared_at, field="solid_tolerance", eta=value, distance_m=gap,
-                        count=added)
-                failed.append((a, b, value))
-            if not failed:
-                break
-            middles = self._c_of(np.array([value for _, _, value in failed]))
-            split: list[tuple[float, float]] = []
-            for (a, b, value), c in zip(failed, middles.tolist(), strict=True):
                 cut = self._cut(cutter, c, f"{self.name} eta {value:.6f}", chosen=True)
-                if cut.c != c:  # moved by the seam rule: the station is where the plane is
+                if cut.c != c:  # moved by the seam rule: the place is where the plane is
                     value = float(np.interp(cut.c, first.c, first.eta))
                     if not a < value < b:
                         raise self._not_airfoil(
                             c, f"the seam rule cut it at {self._body(cut.c):.9g} m, out of its "
                             f"interval (eta {a:.9g} to {b:.9g})", chosen=True)
+                middles.append((value, c, cut))
+            ends = np.array([[known[a], known[b]] for a, b in pending])  # (n, 2, 42, 3)
+            blend = (1.0 - places) * ends[:, :1] + places * ends[:, 1:]  # (n, 3, 42, 3)
+            gaps = cutter.session().distance_m(index, blend.reshape(-1, 3))
+            gaps = gaps.reshape(len(pending), -1).max(axis=1)
+            split: list[tuple[float, float]] = []
+            for (a, b), gap, (value, c, cut) in zip(pending, gaps.tolist(), middles, strict=True):
+                w = (value - a) / (b - a)
+                one, two = stations[a][1], stations[b][1]
+                edge = max(float(np.linalg.norm(cut.le - ((1.0 - w) * one.le + w * two.le))),
+                           float(np.linalg.norm(cut.te - ((1.0 - w) * one.te + w * two.te))))
+                if gap <= accept_m and edge <= accept_m:
+                    worst, edge_worst = max(worst, gap), max(edge_worst, edge)
+                    continue
+                miss = max(gap, edge)
+                if b - a < NARROWEST:
+                    raise refused(
+                        self.owner,
+                        f"the solid jumps at eta {value:.6g}: in an interval narrower than "
+                        f"{NARROWEST:g} the straight blend of two cuts is still {miss:.3g} m from "
+                        f"the solid (surface {gap:.3g} m, edges {edge:.3g} m), more than "
+                        f"{RULE_SEEN:g} x solid_tolerance {tolerance:g} x the mean chord "
+                        f"({accept_m:.3g} m); give inset_m to leave out the end of the solid, or a "
+                        "larger solid_tolerance",
+                        self.declared_at, field="solid_tolerance", eta=value, distance_m=miss)
+                added += 1
+                if added > CUTS_MOST:
+                    raise refused(
+                        self.owner,
+                        f"the tolerance rule needs more than {CUTS_MOST} added cuts to be within "
+                        f"{RULE_SEEN:g} x solid_tolerance {tolerance:g} x the mean chord "
+                        f"({accept_m:.3g} m); the distance left at eta {value:.6g} is {miss:.3g} "
+                        "m; give a larger solid_tolerance",
+                        self.declared_at, field="solid_tolerance", eta=value, distance_m=miss,
+                        count=added)
                 known[value] = self._turned_points([cut])[0]
                 stations[value] = (c, cut)
                 split += [(a, value), (value, b)]
             pending = split
-        return [(eta, *stations[eta]) for eta in sorted(stations)], worst, added
+        return [(eta, *stations[eta]) for eta in sorted(stations)], worst, edge_worst, added
 
-    def _gate(self, cutter: _Cutter, blend: SolidBlend) -> float:
-        """The largest distance (m) of the blend to the solid at `GATE_PLACES` equal steps of
-        `eta`, 42 points a place (the gate of design 6.1)."""
-        upper, lower = blend.surface(np.linspace(0.0, 1.0, GATE_PLACES), _S)
+    def _gate(self, cutter: _Cutter, blend: SolidBlend) -> tuple[float, float]:
+        """The largest distance (m) from the blend to the solid at `GATE_PLACES` equal steps of
+        `eta`, 42 points a place (the gate of design 6.1), and the `eta` where it is."""
+        eta = np.linspace(0.0, 1.0, GATE_PLACES)
+        upper, lower = blend.surface(eta, _S)
         points = np.concatenate((upper, lower), axis=1).reshape(-1, 3) - self._at_m
-        return float(np.max(cutter.session().distance_m(self._row(cutter).index, points)))
+        distance = cutter.session().distance_m(self._row(cutter).index, points)
+        largest = distance.reshape(GATE_PLACES, -1).max(axis=1)
+        k = int(np.argmax(largest))
+        return float(largest[k]), float(eta[k])
 
     def _assemble(self, cuts: Sequence[_Cut], eta: NDArray[np.float64], rule_distance_m: float,
-                  distance_m: float, added: int,
+                  rule_edge_m: float, distance_m: float, distance_eta: float, added: int,
                   strips: tuple[Airfoil, ...] | None = None) -> SolidBlend:
         """The blend of the cuts at their `eta`, with the strip airfoils `strips` (None: the
         airfoils of the cuts, for the gate measure only). The airfoil of the cut of station `k`
@@ -1380,8 +1445,8 @@ class SolidShape(Shape):
         airfoils = tuple(Airfoil(f"{self.name} cut {k}", cut.airfoil.upper, cut.airfoil.lower)
                          for k, cut in enumerate(cuts))
         return SolidBlend(self, _read_only(eta), le, chord, twist, airfoils,
-                          airfoils if strips is None else strips, rule_distance_m, distance_m,
-                          added)
+                          airfoils if strips is None else strips, rule_distance_m, rule_edge_m,
+                          distance_m, distance_eta, added)
 
     def _strips(self, cutter: _Cutter, cuts: Sequence[_Cut],
                 known: tuple[Airfoil, ...] | None = None) -> tuple[Airfoil, ...]:
@@ -1391,10 +1456,27 @@ class SolidShape(Shape):
         read by the inverse of the station rule (`_inverse`: the height divided by `sigma_k`, the
         shear `kappa_k` taken out), one pass, no repeat. Only the unit-chord points are taken.
         Each is a kept cut (kind `"solid_cut"`, key part `"strip"`). The airfoil of station `k`
-        is named `"<part> <k>"`."""
+        is named `"<part> <k>"`.
+
+        A strip cut has no seam rule: its plane is fixed by the station (through the leading edge
+        of the cut, normal to `m_k`), and a move would change the section that the drag tables
+        read. On a part with a seam across the span a turned plane can cross the seam inside the
+        section. A failure there is refused with the station and the plane (loud, not a wrong
+        number); a strip airfoil that the kernel gives near a seam is not checked against a
+        neighbour (not safe against a wrong loop that is still an airfoil; none seen on the
+        kitefoil or the made solids)."""
         row = self._row(cutter)
-        frames = _frames(self.owner.split(" ", 1)[0], self.name,
-                         np.array([cut.le for cut in cuts]), self.declared_at)
+        try:
+            frames = station_frames(np.array([cut.le for cut in cuts]),
+                                    kind=self.owner.split(" ", 1)[0], name=self.name,
+                                    declared_at=self.declared_at)
+        except (InvalidGeometry, InvalidDefinition) as error:
+            raise type(error)(
+                f"{self.owner}: the station rule refuses the leading edges of the stations of "
+                f"the blend (the planes of the strip sections; \"section k\" below is station "
+                f"k of the blend): {error.message}",
+                data={**error.data, "part": self.name},
+            ) from None
         found: list[Airfoil] = []
         for k, cut in enumerate(cuts):
             edge, normal, up = (_vec3(cut.le), _vec3(frames.m[k]), _vec3(frames.u0[k]))
@@ -1438,7 +1520,8 @@ class SolidShape(Shape):
                 for k, value in enumerate(c)]
         record = kept.record
         return self._assemble(cuts, eta, float(record["rule_distance_m"]),
-                              float(record["distance_m"]), int(record["added"]),
+                              float(record["rule_edge_m"]), float(record["distance_m"]),
+                              float(record["distance_eta"]), int(record["added"]),
                               self._strips(cutter, cuts, None if known is None else
                                            known.strip_airfoils))
 
@@ -1449,7 +1532,8 @@ class SolidBlend(Shape):
     shape.
 
     - At a station each call gives the cut there, bit for bit (a point `E + c [a (-X) + b u0]`
-      of the exact shape). Between two stations each point is the straight blend, linear in
+      of the exact shape; at a rule middle that the seam rule moved, within round-off: module
+      docstring). Between two stations each point is the straight blend, linear in
       `eta`, of the two points with the same chordwise place (`x_over_c` or `s`): the rule of the
       typed shape with no mitre and no shear (`hydrosandbox.definition.typed_shape`), because
       every section plane is normal to the span axis. `station` gives the linear blend of the
@@ -1467,11 +1551,13 @@ class SolidBlend(Shape):
       stations, the linear mix of the drag tables) and `airfoil(eta)` (the junction drag reads
       its thickness). Where the leading-edge line does not turn away from the span axis the two
       are one airfoil within the noise of the cut.
-    - `rule_distance_m`: the largest distance to the solid at the places of an interval that the
-      rule measured and passed; `added`: the count of the cuts that the rule added to the first
-      set.
-    - `source_distance_m`: the gate measure (design 6.1): the largest distance of the blend to
-      the solid at `GATE_PLACES` equal steps of `eta`, measured one time when the blend was made
+    - `rule_distance_m`: the largest surface distance (from the blend to the solid) at the
+      places of an interval that the rule measured and passed; `rule_edge_m`: the largest edge
+      distance (the chord ends of the blend against the middle cut) of an interval that passed;
+      `added`: the count of the cuts that the rule added to the first set.
+    - `source_distance_m`, `source_distance_eta`: the gate measure (design 6.1): the largest
+      distance from the blend to the solid at `GATE_PLACES` equal steps of `eta` (one-sided: a
+      stated limit, module docstring) and its `eta`, measured one time when the blend was made
       and kept with it.
     """
 
@@ -1480,7 +1566,8 @@ class SolidBlend(Shape):
     def __init__(self, exact: SolidShape, eta: NDArray[np.float64], le: NDArray[np.float64],
                  chord: NDArray[np.float64], twist: NDArray[np.float64],
                  airfoils: tuple[Airfoil, ...], strips: tuple[Airfoil, ...],
-                 rule_distance_m: float, distance_m: float, added: int) -> None:
+                 rule_distance_m: float, rule_edge_m: float, distance_m: float,
+                 distance_eta: float, added: int) -> None:
         super().__init__(exact.owner, exact.declared_at)
         self.name = exact.name
         self.span_axis = exact.span_axis
@@ -1494,7 +1581,9 @@ class SolidBlend(Shape):
         self._axis = _read_only(LATERAL_AXES[exact.span_axis])
         self._upper = _read_only(RULE_UPPER[exact.span_axis])
         self.rule_distance_m = rule_distance_m
+        self.rule_edge_m = rule_edge_m
         self._distance_m = distance_m
+        self._distance_eta = distance_eta
         self.added = added
 
     def __repr__(self) -> str:
@@ -1507,9 +1596,14 @@ class SolidBlend(Shape):
 
     @property
     def source_distance_m(self) -> float:
-        """The gate measure: the largest distance of the blend to the solid at `GATE_PLACES`
-        equal steps of `eta` (class docstring)."""
+        """The gate measure: the largest distance from the blend to the solid at `GATE_PLACES`
+        equal steps of `eta`, one-sided (class docstring)."""
         return self._distance_m
+
+    @property
+    def source_distance_eta(self) -> float:
+        """The `eta` of the gate place where `source_distance_m` is."""
+        return self._distance_eta
 
     @property
     def length_m(self) -> float:

@@ -468,6 +468,21 @@ STRUT_SECTIONS = (((-0.3, 0.0, STRUT_Z[0]), 0.10), ((-0.32, 0.0, STRUT_Z[1]), 0.
 KINK_Y = 0.3 * 0.0495
 KINKED = (((0.0, -SOLID_HALF, 0.0), 0.10), ((0.0, KINK_Y, 0.0), 0.0876),
           ((0.0, SOLID_HALF, 0.0), 0.10))
+# "kinked_long": KINKED with the chord LONGER at the kink than the blend of the two neighbour cuts
+# (the review of fix round 1, I3): the solid is outside the blend at the trailing edge, where the
+# one-sided distance from the blend to the solid sees only the local half thickness.
+KINKED_LONG = (((0.0, -SOLID_HALF, 0.0), 0.10), ((0.0, KINK_Y, 0.0), 0.1124),
+               ((0.0, SOLID_HALF, 0.0), 0.10))
+# "notched": chord 0.1, straight leading edge, with a notch of the trailing edge NOTCH_DEPTH deep
+# and 2 x NOTCH_HALF wide at NOTCH_Y: 1/8 of interval 4 of the first set, between the places of
+# the rule (1/4, 1/2, 3/4 of the interval) and at the places of the gate (steps of 2 mm). The rule
+# does not see it; the gate does (M11 of the re-review: the real path of a failed gate).
+NOTCH_Y = 0.0495 / 8
+NOTCH_HALF = 0.003
+NOTCH_DEPTH = 0.004
+NOTCHED = (((0.0, -SOLID_HALF, 0.0), 0.10), ((0.0, NOTCH_Y - NOTCH_HALF, 0.0), 0.10),
+           ((0.0, NOTCH_Y, 0.0), 0.10 - NOTCH_DEPTH), ((0.0, NOTCH_Y + NOTCH_HALF, 0.0), 0.10),
+           ((0.0, SOLID_HALF, 0.0), 0.10))
 # "drooped": NACA 4412 (NACA_4412), chord 0.1, no sweep, no twist; flat from body y -DROOP_Y to
 # DROOP_Y, each tip panel bent down (toward +z) by DROOP_DEG out to y = +-SOLID_HALF. The ruled loft
 # through the station curves of the four sections by the station rule (`_foil_wires`: the kink
@@ -533,7 +548,8 @@ def _named(path, *names):
 @pytest.fixture(scope="session")
 def solid_files(tmp_path_factory):
     """The STEP files of the solid kind (paths): "tapered" (solid "tapered wing"), "curved"
-    (solid "curved wing"), "kinked" (solid "kinked wing"), "drooped" (solid "drooped wing"),
+    (solid "curved wing"), "kinked" and "kinked_long" (solid "kinked wing"), "notched" (solid
+    "notched wing"), "drooped" (solid "drooped wing"),
     "strut" (solid "strut"), "pair"
     (solids "tapered wing" and "strut"), "twice" (two solids named "wing")."""
     folder = tmp_path_factory.mktemp("solid")
@@ -546,10 +562,14 @@ def solid_files(tmp_path_factory):
     curved = _smooth_loft([wire(*row) for row in curved_rows()])
     strut = _ruled_loft([wire(le, chord, "0012", "+z") for le, chord in STRUT_SECTIONS])
     kinked = _ruled_loft([wire(*row) for row in KINKED])
+    kinked_long = _ruled_loft([wire(*row) for row in KINKED_LONG])
+    notched = _ruled_loft([wire(*row) for row in NOTCHED])
     drooped = _ruled_loft(_foil_wires(drooped_foil()))
     for name, solids, names in (("tapered", (tapered,), ("tapered wing",)),
                                 ("curved", (curved,), ("curved wing",)),
                                 ("kinked", (kinked,), ("kinked wing",)),
+                                ("kinked_long", (kinked_long,), ("kinked wing",)),
+                                ("notched", (notched,), ("notched wing",)),
                                 ("drooped", (drooped,), ("drooped wing",)),
                                 ("strut", (strut,), ("strut",)),
                                 ("pair", (tapered, strut), ("tapered wing", "strut")),

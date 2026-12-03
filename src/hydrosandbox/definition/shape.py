@@ -340,11 +340,19 @@ class Shape(ABC):
 
     @property
     def source_distance_m(self) -> float | None:
-        """The largest distance (m) of this shape from its source, measured one time when the
+        """The largest distance (m) from this shape to its source, measured one time when the
         shape was made, at places that the shape did not choose; None when the shape is its
         source. A typed shape, a spline shape and the exact shape of a solid give None. The blend
-        of the cuts of a solid (`solid_cuts="tolerance"`) gives the distance of the blend to the
-        solid: the mesh reports it as the gate `source_distance` (design 6.1)."""
+        of the cuts of a solid (`solid_cuts="tolerance"`) gives the distance from points of the
+        blend to the surface of the solid: the mesh reports it as the gate `source_distance`
+        (design 6.1). One-sided, a stated limit: a part of the source outside the shape at a thin
+        trailing edge (a chord of the source longer than the shape's) shows only as the local
+        half thickness (`hydrosandbox.cad.solid_file`)."""
+        return None
+
+    @property
+    def source_distance_eta(self) -> float | None:
+        """The `eta` of the place where `source_distance_m` is; None when that is None."""
         return None
 
     def _fractions(self, label: str, values: ArrayLike, site: str) -> NDArray[np.float64]:

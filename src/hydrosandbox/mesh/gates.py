@@ -19,8 +19,9 @@
 | `source_position` | the larger distance between the loft and its source surface (the two
   directions of the import report) is <= 0.01 x the mean chord, and the report is not stale
   (`hydrosandbox.mesh.position`) |
-| `source_distance` | the distance of the shape that the mesh reads from its source
-  (`Shape.source_distance_m`) is <= `solid_tolerance` x the mean chord of the exact shape |
+| `source_distance` | the distance from the shape that the mesh reads to its source
+  (`Shape.source_distance_m`: one-sided, from points of the shape to the surface of the source,
+  at the places of the measure) is <= `solid_tolerance` x the mean chord of the exact shape |
 
 `source_position` runs only when the mesh has an import report, one result per lifting part that
 the report names. A part that the report does not name gets no result. `source_distance` runs
@@ -530,25 +531,40 @@ def step_ratio(lat: LatticeMesh, solve: Solve) -> GateResult:
 
 
 def source_distance(part: LiftingPart, shape: Shape, solve: Solve) -> GateResult | None:
-    """The distance of the shape that the mesh reads (`shape`, `Shape.sampled`) from its source
+    """The distance from the shape that the mesh reads (`shape`, `Shape.sampled`) to its source
     (`Shape.source_distance_m`, design 6.1) is <= `solid_tolerance` of `solve` x the mean chord
     of the exact shape of the part (`part.shape.mean_chord_m`: for a solid part, the chord of the
     limit of the tolerance rule). None (no result) for a shape that is its source: a typed
     shape, a spline shape, the exact shape of a solid. The value is the distance over that mean
-    chord."""
+    chord; the message gives the distance, the limit and the `eta` of the place
+    (`Shape.source_distance_eta`).
+
+    A stated limit: the measure is one-sided, from points of the shape to the surface of the
+    source, at the places of the measure only (for a solid blend: 200 equal steps of `eta`). A
+    part of the source outside the shape at a thin trailing edge (a chord of the source longer
+    than the shape's) shows only as the local half thickness, and a feature narrower than a step
+    is not seen."""
     distance = shape.source_distance_m
     if distance is None:
         return None
     chord = part.shape.mean_chord_m
     tolerance = solve.sampling.solid_tolerance
     limit = tolerance * chord
+    where = shape.source_distance_eta
+    at = "" if where is None else f" at eta {where:.4g}"
     message = (
-        f"the shape of {part.name} is {distance * 1e3:.3g} mm from its source at most "
-        f"(measured when the shape was made, at places that it did not choose); limit "
-        f"{limit * 1e3:.3g} mm (solid_tolerance {tolerance:g} x mean chord {chord:.4g} m)"
+        f"the largest distance from the shape of {part.name} to its source at the places of the "
+        f"gate is {distance * 1e3:.3g} mm{at}; limit {limit * 1e3:.3g} mm (solid_tolerance "
+        f"{tolerance:g} x mean chord {chord:.4g} m)"
     )
     if distance > limit:
-        message += "; give a smaller solid_tolerance, or solid_cuts=\"lattice\""
+        message += (
+            f"; the cuts that the tolerance rule chose do not follow a feature of the solid "
+            f"there (two kinks in one interval, a feature between the places of the rule, or a "
+            f"seam). Look at the solid{at}. solid_cuts=\"lattice\" reads the exact cuts (no "
+            "gate; slow on a costly file); inset_m leaves out an end of the solid; another "
+            "solid_tolerance moves the cuts but does not always clear the failure"
+        )
     return GateResult("source_distance", part.name, distance <= limit, distance / chord,
                       f"<= {tolerance:g} x mean chord ({limit * 1e3:.3g} mm)", message)
 
