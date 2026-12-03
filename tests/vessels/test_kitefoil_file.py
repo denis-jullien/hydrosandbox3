@@ -66,7 +66,9 @@ def test_the_craft_file_loads_with_no_cad_work():
     solid_file.forget()
     before = solid_file.kernel_counts()
     loaded = hs.load(CRAFT_FILE)
-    assert solid_file.kernel_counts() == before == {"open": 0, "read": 0, "cut": 0, "blend": 0}
+    # The counts of the process are not set to 0 by `forget` (an earlier test can have cut):
+    # the load adds nothing to them.
+    assert solid_file.kernel_counts() == before
     for part in loaded.craft.lifting_parts():
         assert isinstance(part.source, SolidSource)
         assert part.source.path == "assets/V05_final_view_003_clean2.STEP"

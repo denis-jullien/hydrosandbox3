@@ -7,14 +7,12 @@ dictionaries. `json.dumps` writes it with no custom encoder. Each record has the
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 - A part, a `Body`, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
-  `PartChange`, a `Placement`, a case
-  (`Captive`,
-  `Prescribed`), a `SineGust` and a law (`Hold`, `Sine`, `Step`, `Samples`) give one key per
-  dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
-  "name": ..., "unit": ...}`. The `motion` and `angles` of a case are lists of `[key, value]`
-  pairs. The `parts` of a `Solve` are a list of `[part name, PartMesh or PartChange]` pairs.
-  A `Solve` and a case also give `"format"`; `from_document`
-  requires it in a top-level document only.
+  `PartChange`, a `Placement`, a case (`Captive`, `Prescribed`), a `SineGust` and a law (`Hold`,
+  `Sine`, `Step`, `Samples`) give one key per dataclass field. A handle is its kind and its
+  fields: `{"type": "Signal", "part": ..., "name": ..., "unit": ...}`. The `motion` and
+  `angles` of a case are lists of `[key, value]` pairs. The `parts` of a `Solve` are a list of
+  `[part name, PartMesh or PartChange]` pairs. A `Solve` and a case also give `"format"`;
+  `from_document` requires it in a top-level document only.
 - A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
   or a mount hold the whole record (so the document of a part holds the chain of its frames). A
   `Flap` gives its name, hinge (`null`: the hinge of the shape source), travel (`limits_rad`)
@@ -124,8 +122,8 @@ from hydrosandbox.mesh.solve import SAMPLING_FIELDS, PartChange, PartMesh, Solve
 from hydrosandbox.placement import Placement
 
 FORMAT_VERSION = 1
-"""The format of a craft document, a solve document, an import report document and a case
-document that this version writes and reads. A change of the default value
+"""The format of a craft document, a solve document and a case document that this version
+writes and reads. A change of the default value
 of a record field needs a new format: a document without the field, and the identity of each
 document with the field at its default, then mean another value. A new field keeps the format
 when a document with no field means the behaviour of before the field (`_ABSENT`).
@@ -235,9 +233,8 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
     `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a `Solve`, a
-    `PartMesh`, a `Placement`, a
-    `Reference`, a case (`Captive`, `Prescribed`), a `SineGust` or a law (`Hold`, `Sine`,
-    `Step`, `Samples`).
+    `PartMesh`, a `Placement`, a `Reference`, a case (`Captive`, `Prescribed`), a `SineGust` or
+    a law (`Hold`, `Sine`, `Step`, `Samples`).
 
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
