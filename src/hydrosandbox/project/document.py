@@ -36,7 +36,7 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   document but for `"axes"`. A document
   of an old form is refused with a message that says so: `"type": "Vessel"` (a NamedTuple of
   parts with the body in it) and a craft with `"frames"` (actuators as parts, a frame
-  tree; before Task 5 of stage 2).
+  tree; the form before the joints, the mounts and the actuators of the craft-in-Python design).
 - A `Body` gives its mass, its centre of gravity and its inertia. It does not keep the radii of
   gyration: a body from radii has the document of the same body from its inertia.
 
@@ -784,9 +784,9 @@ each actuator goes in its layers by `_PART_LAYERS` and `_ACTUATOR_LAYERS`). Read
 
 The axes of the craft file are in the whole id only. The shape layer holds `"axes"` with the body
 axes, the axes of the parts of a craft document (`_PART_AXES`): one boat written in two axes has
-one id for each layer, and a mesh of one is good for the other. Before Task 8 of stage 2 the
-shape layer held the axes of the file, which were always the body axes: no id of a layer
-moved."""
+one id for each layer, and a mesh of one is good for the other. Before the axes of a craft
+file, the shape layer held the axes of the file, which were always the body axes: so no id of a
+layer moved when the axes came."""
 
 _PART_AXES: tuple[str, ...] = tuple(Axes.BODY)
 """The axes of the parts and the body of a craft document: the body axes (the craft holds them

@@ -3,7 +3,8 @@
 `Solve` holds the time step one time, the reference speed and the speed range, the counts of
 the lattice of each lifting part (`PartMesh`), the settings of the ring wake, the water density,
 the section tables with the transition setting and the viscosity, and the engine. It gives
-three ids (design 6.6; ruling T11 of the plan of stage 2):
+three ids (design 6.6; craft-in-Python design: the time step and the speeds are in the mesh id
+and in the flow id):
 
 - `mesh_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `step_ratio_limits` and the given
   part counts (`parts`). The mesh reads them: the gate `step_ratio` reads the step and the speed
@@ -55,7 +56,7 @@ from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
 _CHORDWISE_LIMITS = (2, 12)
 """Smallest and largest chordwise count that the rule of `Solve.part` gives. A first setting of
 a mesh guard, not physics, with no source in the corpus: 2 is the least count for a hinge on a
-ring edge (and the `chordwise_min` gate), 12 keeps a real-time mesh small. Stage 2 sets them."""
+ring edge (and the `chordwise_min` gate), 12 keeps a real-time mesh small."""
 
 TIP_INSET = 0.25
 """The default free tip width over the strip width (`PartMesh.tip_inset`). `walree1999` §2.5,
@@ -199,7 +200,7 @@ class PartMesh:
     - `chordwise`: the number of rings along the chord, 1 or more.
     - `max_ring_aspect`: the widest ring of a span segment is not wider than this times the
       mean ring chord of the part (the mean chord over `chordwise`). The default 4.0 is a first
-      setting of a mesh guard, not physics, with no source in the corpus; stage 2 sets it.
+      setting of a mesh guard, not physics, with no source in the corpus.
     - `tip_inset`: the free tip width over the strip width, from 0 to below 1. At each free tip
       (an end station that is not a junction end) the outermost ring edge is `tip_inset` strip
       widths inside the tip (`hydrosandbox.mesh.lattice`). The default `TIP_INSET` (0.25) is from

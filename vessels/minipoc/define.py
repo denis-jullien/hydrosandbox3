@@ -91,7 +91,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
-from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.importers.gomboc import (
     STATION_FACTOR,
     GombocElement,
@@ -374,7 +373,7 @@ def _check_bends(part: hs.Foil | hs.Strut) -> None:
     an unswept part; at other bends each point moves along x by up to 0.5 tan(bend / 2)
     |tan(sweep_in) + tan(sweep_out)| |b|max of the chord
     (`hydrosandbox.definition.typed_shape`)."""
-    frames = typed_shape(part).frames
+    frames = cast(hs.TypedShape, part.shape).frames
     lateral = frames.lateral
     edges = frames.edge
     across = np.diff(edges, axis=0)
@@ -401,8 +400,8 @@ def minipoc() -> hs.Craft:
     """Make the MiniPOC: a body, 13 parts, 8 actuators and 8 controls, a yaw joint and a rake
     joint on each side. The parts: the front foil (with the flaps `flap_port`, `flap_stbd`), the
     two front struts, the two pods, the two rudders, the two elevators, the two propellers and
-    the two height radars. The actuators, in the order of the servos and the shafts before Task
-    5 of stage 2: flaps, rakes, yaws, propellers."""
+    the two height radars. The actuators, in the order of the servos and the shafts of the old
+    plant and of the old craft file: flaps, rakes, yaws, propellers."""
     files = _read_files()
     sources = _sources(files)
     articulation = files.articulation
@@ -576,8 +575,8 @@ def minipoc() -> hs.Craft:
     for part in (front_foil, front_strut_port, front_strut_stbd, *aft_parts["port"],
                  *aft_parts["stbd"]):
         _check_bends(part)
-    # The actuators in the order of the servos and the shafts before Task 5 (the commands, the
-    # trim unknowns and the columns of a Jacobian follow it).
+    # The actuators in the order of the servos and the shafts of the old plant (the commands
+    # follow it; the trim unknowns and the columns of a Jacobian take the angles first).
     tau, prop_tau = SERVO_TIME_CONSTANT_S, SHAFT_TIME_CONSTANT_S
     actuators = [
         hs.FirstOrder("flap_port", flap_port, tau),
