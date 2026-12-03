@@ -51,10 +51,12 @@ sign.
 from __future__ import annotations
 
 import math
+import os
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from functools import cached_property
 from itertools import pairwise
+from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -73,7 +75,7 @@ from hydrosandbox._checks import (
     owner_text,
     refused,
 )
-from hydrosandbox._site import caller_site
+from hydrosandbox._site import absolute_path, caller_folder, caller_site
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.definition.source import ShapeSource
@@ -1175,6 +1177,47 @@ class OpenWater:
             for coefficients, points in ((record.kt, kt_points), (record.kq, kq_points))
         )
         return record, (residuals[0], residuals[1])
+
+    @classmethod
+    def read(cls, path: str | os.PathLike[str], *, wake_fraction: float = 0.0) -> OpenWater:
+        """The record of the open-water curve in the file `path`: a text file of comma-separated
+        values with one header line. The columns `J` and `KT` are read, and `KQ` or else `10KQ`
+        (`K_Q = 10KQ / 10`); other columns are not read. The record is `OpenWater.fit` of these
+        points (cubics in `J`); the residuals of the fit are not given.
+
+        A relative path is from the folder of the Python file that calls `read` (so a craft
+        file can write `"assets/curves.csv"`), as for `hs.FoilFile` and `hs.Reference`; a call
+        with no file takes the current folder. The record does not keep the path."""
+        site, owner = caller_site(), "OpenWater.read"
+        if not isinstance(path, str | os.PathLike) or not os.fspath(path):
+            raise refused(owner, f"path={path!r} is not a path", site, field="path")
+        written = os.fspath(path)
+        located = absolute_path(written, caller_folder())
+        if not Path(located).is_file():
+            raise refused(owner, f"there is no file at {written!r} ({located})", site,
+                          field="path", path=written, located=located)
+        with open(located) as text:
+            header = [name.strip() for name in text.readline().strip().split(",")]
+            column = "KQ" if "KQ" in header else "10KQ"
+            missing = [name for name in ("J", "KT", column) if name not in header]
+            if missing:
+                raise refused(owner, f"{written}: columns {header}, no column "
+                              f"{', '.join(missing)}; give J, KT and KQ or 10KQ", site,
+                              field="path", path=written, columns=header)
+            try:
+                rows = np.loadtxt(text, delimiter=",", ndmin=2)
+            except ValueError as error:
+                raise refused(owner, f"{written}: a row is not a list of numbers ({error})",
+                              site, field="path", path=written) from None
+        if rows.shape[1] != len(header):
+            raise refused(owner, f"{written}: {rows.shape[1]} values in a row, {len(header)} "
+                          "names in the header", site, field="path", path=written)
+        kq = rows[:, header.index(column)]
+        if column == "10KQ":
+            kq = kq / 10.0
+        record, _ = cls.fit(rows[:, header.index("J")], rows[:, header.index("KT")], kq,
+                            wake_fraction=wake_fraction)
+        return record
 
 
 @dataclass(frozen=True)

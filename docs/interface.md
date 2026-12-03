@@ -155,6 +155,7 @@ Python.
   - `def document(self) -> dict[str, object]`
 - `class OpenWater(kt: tuple[float, float, float, float], kq: tuple[float, float, float, float], j_range: tuple[float, float], wake_fraction: float = 0.0, declared_at: str = <factory>)`
   - `classmethod fit(j: ArrayLike, kt: ArrayLike, kq: ArrayLike, *, wake_fraction: float = 0.0) -> tuple[OpenWater, tuple[float, float]]`
+  - `classmethod read(path: str | os.PathLike[str], *, wake_fraction: float = 0.0) -> OpenWater`
 - `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
