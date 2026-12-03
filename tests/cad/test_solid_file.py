@@ -632,6 +632,31 @@ def test_names_and_axes_are_checked_at_the_first_shape(solid_files):
     assert pair.strut("s", "strut").shape.station(0.5).lateral.tolist() == [0.0, 0.0, 1.0]
 
 
+def test_a_solid_placed_with_its_forward_axis_reversed_is_refused(solid_files):
+    # The round-nose guard of the CAD binding of stage 2, moved into the cut (ROUND_NOSE_AT).
+    # The file placed with its x aft: a turn by pi about z (determinant +1), so hs.Axes takes it.
+    # Each cut is then read from its trailing edge: measured 0.0141 of the chord thick at 0.05
+    # and 0.0713 at 0.95 (the right placement: 0.0713 and 0.0141).
+    reversed_axes = hs.Placement((0.0, -0.2, 0.0), hs.Axes("-x", "+y", "-z"), "mm")
+    before = solid_file.kernel_counts()
+    with pytest.raises(hs.InvalidGeometry, match="its round, thick end is aft") as caught:
+        _ = _wing(solid_files, placement=reversed_axes).shape.length_m
+    text = caught.value.message
+    assert "'tapered wing'" in text and "at body y = " in text
+    assert "forward='-x', starboard='+y', down='-z'" in text
+    assert "Check the axes of the hs.Placement" in text
+    assert "vertex" not in caught.value.data  # not a seam: the seam rule does not retry it
+    assert caught.value.data["axes"]["forward"] == "-x"
+    assert _delta(before)["cut"] == 1  # one cut, no retry
+    # The refused cut is not kept: a second ask cuts again and is refused again.
+    before = solid_file.kernel_counts()
+    with pytest.raises(hs.InvalidGeometry, match="its round, thick end is aft"):
+        _ = _wing(solid_files, placement=reversed_axes).shape.length_m
+    assert _delta(before)["cut"] == 1
+    # The same solid placed right passes.
+    assert _wing(solid_files).shape.length_m > 0.0
+
+
 def test_a_flap_must_give_its_hinge_and_can_be_given_by_span_m(solid_files):
     file = hs.SolidFile(solid_files["tapered"], AXES)
     with pytest.raises(hs.InvalidDefinition, match="a solid has no hinge to give"):

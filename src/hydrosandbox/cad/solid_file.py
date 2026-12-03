@@ -258,6 +258,15 @@ the extent of the box along the span axis. The value of the CAD binding of the k
 stage 2 (`END_STATION_INSET` of its deleted `define.py`, from `WING_STATION_INSET` of
 hydrosandbox2): a plane through a rounded tip cuts nothing. A first setting, not physics."""
 
+ROUND_NOSE_AT = (0.05, 0.95)
+"""The two chord fractions of the round-nose check of a cut (`SolidShape._cut`): the thickness
+at the first must not be below the thickness at the second. The trailing edge of a cut is its aft
+end by body x, so a placement whose forward axis points aft gives airfoils that are thick at the
+trailing edge. A wedge section (thick aft) is refused by the same rule. A placement that turns
+the craft upside down is not found: the shape cannot tell it (a stabiliser can be inverted on
+purpose). The constant and the check of the CAD binding of stage 2 (`ROUND_NOSE_AT` of its
+deleted `cad/binding.py`, step 5), moved: first setting of a guard, not physics."""
+
 FIRST_CUTS = SEED_STEPS + 1
 """The cuts of the first set: the seed steps of the loft (`SEED_STEPS`, Task 4: the rule checks
 the middle of each interval only, so the intervals start narrow) plus one."""
@@ -822,8 +831,9 @@ class SolidShape(Shape):
 
     Making it computes nothing. The first set is made at the first ask of a member that needs it
     and kept; each cut is kept (module docstring). A geometry error (a name that is not a solid
-    of the file, a cut with no loop or with two, a solid along the wrong axis) is raised by the
-    first call that needs it, with the declaration site of the part.
+    of the file, a cut with no loop or with two, a solid along the wrong axis, a cut whose round
+    end is aft: `ROUND_NOSE_AT`) is raised by the first call that needs it, with the declaration
+    site of the part.
 
     `sampled` gives the blend (`"tolerance"`) or this shape (`"lattice"`). The extra members:
     `span_axis`, `coordinate_at(eta)` and `eta_at(coordinate_m)` (the body coordinate of the cut
@@ -965,6 +975,7 @@ class SolidShape(Shape):
                 kept = self._made_cut(cutter, c, name, chosen, key)
             cut_m = float(kept.record["cut_m"])
             airfoil = Airfoil.from_points(name, kept.arrays["xy"])  # checked before the keep
+            self._round_nose(airfoil, cut_m)  # also a cut of a store of before the check
             known = _Cut(cut_m, _read_only(kept.arrays["le"]), _read_only(kept.arrays["te"]),
                          float(kept.record["chord_m"]), float(kept.record["twist_rad"]), airfoil,
                          dict(kept.arrays), dict(kept.record))
@@ -997,6 +1008,33 @@ class SolidShape(Shape):
             f"{self.span_axis[1]} = {where:.9g} m is not an airfoil ({why}). {hint}",
             data={**(data or {}), "part": self.name, "coordinate_m": where})
 
+    def _round_nose(self, airfoil: Airfoil, c: float) -> None:
+        """Refuse the airfoil of the cut at `c` (turned frame) when it is thinner at
+        `ROUND_NOSE_AT[0]` of the chord than at `ROUND_NOSE_AT[1]`: its round, thick end is aft.
+        The data holds no `"vertex"`, so the seam rule does not take this refusal
+        (`_seam_kind`)."""
+        fore, aft = (float(v) for v in airfoil.thickness(np.array(ROUND_NOSE_AT)))
+        if fore >= aft:
+            return
+        source = self.source
+        axes = source.axes
+        where = self._body(c)
+        raise InvalidGeometry(
+            f"{self.owner}: the cut of the solid {source.solid!r} of {source.path} at body "
+            f"{self.span_axis[1]} = {where:.9g} m is thinner at {ROUND_NOSE_AT[0]:g} of the chord "
+            f"({fore:.4g} of the chord) than at {ROUND_NOSE_AT[1]:g} ({aft:.4g}): its round, "
+            "thick end is aft. The likely cause is the forward axis of the placement of the "
+            f"file (against the body axes: forward={axes.forward!r}, starboard="
+            f"{axes.starboard!r}, down={axes.down!r}): it points aft. Check the axes of the "
+            "hs.Placement of the hs.SolidFile (and the axes= of the craft): give the axis of the "
+            f"file that points forward. Declared at {self.declared_at}",
+            data={"part": self.name, "solid": source.solid, "coordinate_m": where,
+                  "thickness_fore": fore, "thickness_aft": aft,
+                  "chord_fractions": list(ROUND_NOSE_AT),
+                  "axes": {"forward": axes.forward, "starboard": axes.starboard,
+                           "down": axes.down, "at_m": list(source.at_m)},
+                  "site": self.declared_at})
+
     def _made_cut(self, cutter: _Cutter, c: float, name: str, chosen: bool, key: str) -> Kept:
         """Cut the solid at `c`, and for a chosen place at `c + d`, then `c - d` when the cut is
         not an airfoil or the session refuses it as "a loop that is not closed" (`_seam_kind`;
@@ -1027,11 +1065,12 @@ class SolidShape(Shape):
                 continue
             _MEMORY.counts["cut"] += 1
             try:
-                Airfoil.from_points(name, made.xy)
+                airfoil = Airfoil.from_points(name, made.xy)
             except InvalidGeometry as error:
                 reasons.append(f"at {self._body(place):.9g} m: {error.message}")
                 data = dict(error.data)
                 continue
+            self._round_nose(airfoil, float(place))  # a refusal, not a retry: not kept
             return cutter.keeper.put(
                 CUT_KIND, key,
                 {"xy": made.xy, "le": np.array(made.leading_edge_m),
