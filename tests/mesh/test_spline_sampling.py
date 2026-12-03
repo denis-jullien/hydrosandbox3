@@ -19,6 +19,7 @@ import dataclasses
 import numpy as np
 import pytest
 from foil_files import AFT, BODY, DATA, minipoc_craft
+from made_source import RunsShape
 from numpy.typing import ArrayLike, NDArray
 
 import hydrosandbox as hs
@@ -311,10 +312,13 @@ def test_a_step_of_the_airfoil_is_a_hard_point_of_a_spline_part_and_of_no_typed_
     for step in steps:
         assert step in set(lat.eta)  # a ring edge exactly at the step
         assert not np.any((lat.eta[:-1] < step) & (lat.eta[1:] > step))  # no strip crosses it
-    # A typed shape has no step place (its runs mix, `step=False`), also with the flag forced.
+    # A typed shape has no step place: its runs mix (`step=False`), and a ruled shape gives
+    # none also when its runs are steps (`RunsShape` of the tests, edit "step").
     for part in hs.reference_boat().lifting_parts():
         assert step_places(part.shape) == ()
-    assert hs.TypedShape.ruled
+        stepped = RunsShape(part.sections, part.shape.owner, part.declared_at, name=part.name,
+                            edit="step")
+        assert all(run.step for run in stepped.airfoils) and step_places(stepped) == ()
 
 
 def test_the_strips_of_a_spline_part_take_one_table_in_a_step_run():
