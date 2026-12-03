@@ -1,11 +1,32 @@
-"""The reflection rules: the sections of a mirrored part and the axis of a mirrored joint."""
+"""The reflection rules: the sections of a mirrored part, the axis of a mirrored joint, and the
+reflection of a typed part (`hs.reflected`, design 7.2).
+
+A reflection is about the plane y = 0 of the numbers that it gets: the axes of the craft file.
+That plane is the centre plane of the boat only when the file has starboard along +y or -y (the
+body axes; a CAD model with y to port). For a file with starboard along x or z, the plane y = 0 is
+not the centre plane, and `reflected` gives no mirror of the boat: write the other side.
+"""
 
 from collections.abc import Sequence
+from typing import overload
 
-from hydrosandbox.definition.parts import Section, Vec3
+from hydrosandbox._checks import check_name, owner_text, refused
+from hydrosandbox._site import caller_site
+from hydrosandbox.axes import has_mark, marked
+from hydrosandbox.definition.parts import (
+    END_NAMES,
+    Flap,
+    Foil,
+    Joint,
+    Mount,
+    Pod,
+    Section,
+    Strut,
+    Vec3,
+)
 from hydrosandbox.errors import InvalidDefinition
 
-__all__ = ["reflect", "reflected_axis"]
+__all__ = ["reflect", "reflected", "reflected_axis"]
 
 
 def reflect(sections: Sequence[Section]) -> tuple[Section, ...]:
@@ -45,3 +66,162 @@ def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
     """
     ax, ay, az = axis
     return (ax, -ay, az) if antisymmetric else (-ax, ay, -az)
+
+
+@overload
+def reflected(part: Foil, *, name: str | None = None) -> Foil: ...
+@overload
+def reflected(part: Strut, *, name: str | None = None) -> Strut: ...
+def reflected(part: Foil | Strut, *, name: str | None = None) -> Foil | Strut:
+    """The reflection of the typed part `part` about the plane y = 0 of the axes of the craft
+    file, with the name `name` (design 7.2).
+
+    The numbers of a part are in the axes of the craft file, so the reflection negates the y of
+    the file. For a file with starboard along +y or -y (the body axes; `hs.Axes("+x", "-y",
+    "-z")`) this plane is the centre plane of the boat, and a reflection in the file followed by
+    the turn of the craft is the turn followed by a reflection about body y = 0 (the sign of a
+    zero can differ). For a file with starboard along x or z it is NOT the centre plane: do not
+    use `reflected` there.
+
+    The reflected part holds:
+
+    - `sections`: `reflect(part.sections)`: the reverse order, y negated, the chord, the twist
+      and the airfoil kept. So the first end of the reflection is the mirror of the last end of
+      the part.
+    - `flaps`: each flap in the same order, with a new name, its hinge and its travel kept, and
+      its `eta` `(a, b)` mirrored to `(1.0 - b, 1.0 - a)`. A flap on `(0.0, 1.0)` keeps exact
+      ends. A second reflection gives `1.0 - (1.0 - a)`: that is `a` for `a` in [0.5, 1] and
+      for some other values (0.0, 0.25, 0.4), not for each value (0.1 gives
+      0.09999999999999998).
+    - `on`: each joint and each mount of the chain of `on` (the frame of the part and its
+      parents) reflected, with a new name: the place `at_m` with y negated; the axis of a joint
+      by `reflected_axis(axis, False)` (equal commands give mirror-image motions: two rake
+      joints both lift the nose, two yaw joints turn in opposite directions); the travel kept.
+      A mount with a rotation is refused: there is no reflection rule for it. For two rudders
+      that turn the craft the same way on one command, give that joint yourself
+      (`dataclasses.replace(image, on=...)` with `reflected_axis(axis, True)`).
+    - `ends_on`: the ends swapped (`"first"` is the old `"last"`), each end on the same part
+      object. That is correct for a part on the centre plane (a front foil that two struts
+      stand on). An end on a side part must stand on the part of the other side: give it with
+      `dataclasses.replace(image, ends_on={...})`.
+
+    The names. `name` is the name of the reflected part: give it (the design gives no rule for
+    a default name), and it must not be the name of `part`. The name of each flap, and of each
+    joint and mount of the chain, must start with the name of `part`; the reflection puts `name`
+    in its place (`"elevator_stbd_flap"` of the part `"elevator_stbd"` becomes
+    `"elevator_port_flap"` with `name="elevator_port"`). Another name is refused, with a way
+    around it: reflect the part with `flaps=()` or `on=None` (`dataclasses.replace`) and give
+    the flaps or the joint yourself. So a joint that two parts share is reflected through the
+    part that it is named after; the other part takes that reflected joint by
+    `dataclasses.replace(image, on=...)`.
+
+    The declaration site of each new part, flap, joint and mount is the line that calls
+    `reflected`. It gets the mark of the turn (`hydrosandbox.axes.TURNED_MARK`) when the object
+    that it reflects has the mark. So the reflection of `craft.part(name)` of a craft in other
+    axes is in body axes, and a craft in other axes refuses it, as it refuses the part.
+
+    Refused: a part that is not a `Foil` or a `Strut`; a `Foil` or a `Strut` with a shape source
+    (a `.foil` file is not symmetric by rule, and a solid is cut from its file: place the other
+    side from its file); a `Pod` (no reflection rule: write the pod of the other side).
+    """
+    site = caller_site()
+    if isinstance(part, Pod):
+        raise refused(
+            owner_text("pod", part.name),
+            "no reflection rule for a pod; write the pod of the other side, hs.Pod(name, "
+            "nose_m=(x, -y, z), stations=...)",
+            site,
+            field="part",
+        )
+    if not isinstance(part, Foil | Strut):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise refused(
+            "reflected",
+            f"the part is a {type(part).__name__}; give a typed hs.Foil or hs.Strut (a part "
+            "with sections)",
+            site,
+            field="part",
+        )
+    kind = "foil" if isinstance(part, Foil) else "strut"
+    owner = owner_text(kind, part.name)
+    if part.source is not None:
+        raise refused(
+            owner,
+            f"the part has a shape source ({part.source.kind!r}), not sections: a .foil file "
+            "is not symmetric by rule and a solid is cut from its file; place the other side "
+            "from its file (the reflected element of the .foil file, or the solid of the other "
+            "side)",
+            site,
+            field="source",
+        )
+    if name is None:
+        raise refused(owner, "no name for the reflection: give name=", site, field="name")
+    check_name(kind, name, site)
+    if name == part.name:
+        raise refused(owner, f"name={name!r} is the name of the part; give a new name", site,
+                      field="name")
+    new: str = name
+
+    def new_site(old: str) -> str:
+        return marked(site) if has_mark(old) else site
+
+    def renamed(what: str, old: str, route: str) -> str:
+        if not old.startswith(part.name):
+            raise refused(
+                owner,
+                f"the {what} {old!r}: the reflection gives a new name only to a {what} whose "
+                f"name starts with the part name {part.name!r} (it puts {new!r} in its place); "
+                f"give the {what} a name that starts with {part.name!r}, or reflect "
+                f"dataclasses.replace(part, {route}) and give the {what} of the reflection "
+                "yourself",
+                site,
+                field="name",
+                name=old,
+            )
+        return new + old[len(part.name):]
+
+    def frame(item: Joint | Mount) -> Joint | Mount:
+        parent = None if item.parent is None else frame(item.parent)
+        x, y, z = item.at_m
+        if isinstance(item, Joint):
+            return Joint(
+                renamed("joint", item.name, "on=None"), (x, -y, z),
+                reflected_axis(item.axis, False), limits_rad=item.limits_rad, parent=parent,
+                declared_at=new_site(item.declared_at),
+            )
+        if item.rotation is not None:
+            raise refused(
+                owner,
+                f"the mount {item.name!r} has a rotation: no reflection rule for a turned "
+                "mount; reflect dataclasses.replace(part, on=None) and give the mount of the "
+                "reflection yourself",
+                site,
+                field="on",
+                mount=item.name,
+            )
+        return Mount(renamed("mount", item.name, "on=None"), (x, -y, z), parent=parent,
+                     declared_at=new_site(item.declared_at))
+
+    on = None if part.on is None else frame(part.on)
+    ends_on = None
+    if part.ends_on is not None:
+        given = part.ends_on
+        ends_on = {end: given[other]
+                   for end, other in zip(END_NAMES, reversed(END_NAMES), strict=True)
+                   if other in given}
+    sections = reflect(part.sections)
+    declared_at = new_site(part.declared_at)
+    if isinstance(part, Strut):
+        return Strut(new, sections, on=on, ends_on=ends_on, declared_at=declared_at)
+    flaps = tuple(_reflected_flap(flap, renamed("flap", flap.name, "flaps=()"), site)
+                  for flap in part.flaps)
+    return Foil(new, sections, flaps=flaps, on=on, ends_on=ends_on, declared_at=declared_at)
+
+
+def _reflected_flap(flap: Flap, name: str, site: str) -> Flap:
+    """`flap` with the name `name` and its `eta` `(a, b)` mirrored to `(1.0 - b, 1.0 - a)`; the
+    hinge and the travel in radians kept. A typed foil refuses a flap with no hinge and a flap
+    given by `span_m`, so a flap of a typed foil has both."""
+    assert flap.eta is not None and flap.hinge_x_over_c is not None  # a typed foil
+    start, end = flap.eta
+    return Flap(name, flap.hinge_x_over_c, limits_rad=flap.limits_rad,
+                eta=(1.0 - end, 1.0 - start), declared_at=site)

@@ -9,11 +9,13 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "hydrosandbox"
 
-SECTION_READERS = {"definition/parts.py", "definition/typed_shape.py", "definition/axes.py"}
+SECTION_READERS = {"definition/parts.py", "definition/typed_shape.py", "definition/axes.py",
+                   "definition/reflection.py"}
 """The modules that can read the attribute `sections` (`.sections` or `getattr(x, "sections")`).
 `definition/axes.py` turns a craft file in other axes to body axes (Task 8 of stage 2): it makes
-each section again with its leading edge turned. It changes the definition; it reads no
-geometry."""
+each section again with its leading edge turned. `definition/reflection.py` (`hs.reflected`, Task
+10 of stage 3) makes each section of a typed part again with its leading edge mirrored. Both
+change the definition; they read no geometry."""
 
 TYPED_SHAPE_CALLERS = ("definition/", "cad/binding.py")
 """The modules that can call `typed_shape(`. The CAD binding needs the full frame record for the

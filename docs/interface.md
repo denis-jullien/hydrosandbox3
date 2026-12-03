@@ -355,6 +355,7 @@ Python.
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `reference`: module, `hydrosandbox.reference`
 - `def reference_boat() -> Craft`
+- `def reflected(part: Foil | Strut, *, name: str | None = None) -> Foil | Strut`
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
 - `store`: module, `hydrosandbox.store`

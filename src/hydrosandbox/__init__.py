@@ -32,6 +32,7 @@ from hydrosandbox.definition.parts import (
 )
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.definition.reference_file import Reference
+from hydrosandbox.definition.reflection import reflected
 from hydrosandbox.definition.section_table import (
     SectionTable,
     read_section_tables,
@@ -197,6 +198,7 @@ __all__ = [
     "read_section_tables",
     "reference",
     "reference_boat",
+    "reflected",
     "rows",
     "section_id",
     "store",

@@ -208,6 +208,15 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
 - **Junctions.** `ends_on={"first": part}` or `{"last": part}` on a foil or a strut declares on
   which part its end stands; the mesh joins the two lattices there ("Strip layout" under
   "Validation" gives the rule).
+- **The other side.** `hs.reflected(part, name="elevator_port")` gives the reflection of a
+  typed foil or strut about the plane y = 0 of the craft file (the centre plane when the file
+  has starboard along +y or -y): the sections in the reverse order with y negated, each flap
+  `eta` `(a, b)` as `(1 - b, 1 - a)`, each joint of the `on` chain with its place mirrored and
+  its axis by `reflected_axis(axis, False)` (equal commands give mirror-image motions), and the
+  ends of `ends_on` swapped on the same parts. Give the name: the name of each flap and joint
+  must start with the part name, and the new part name takes its place
+  (`elevator_stbd_flap` becomes `elevator_port_flap`). A part with a shape source and a pod are
+  refused: place their other side from the file, or write it.
 - **Lookups.** `craft.part("front_foil", hs.Foil)` gives a part and checks its kind;
   `craft.thing("rake", hs.Joint)` gives a joint, a flap or a propeller. `craft.controls()` gives
   the commands in order: the actuators first, then each thing with no actuator.
