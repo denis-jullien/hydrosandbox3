@@ -346,9 +346,11 @@ def _table_for(
     need = _hinge_text(hinge_of_flap if hinge_of_flap is not None else part_hinge)
     raise MissingKeys(
         f"viscous: {where} needs a section table with the hinge {need}, but the tables of the "
-        f"section have the hinges {have_text}. Give the table of that hinge, or use the kept "
-        'tables (tables="kept", made with scripts/make_tables.py): they have a table for '
-        "each hinge that the craft needs",
+        f"section have the hinges {have_text}. One section with two hinge places (two foils "
+        "with a flap, or a part with no flap and two hinged tables) needs a table for each "
+        "hinge that the craft needs: give them, give the flaps of the foils with this section "
+        "one hinge place, or use the kept tables (tables=\"kept\", made with "
+        "scripts/make_tables.py)",
         data={
             "part": part.name, "section": sid, "name": airfoil.name, "hinge": need,
             "available": [tables[i].hinge_x_over_c for i in same],

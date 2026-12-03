@@ -43,7 +43,8 @@ TABLE_MAKER_VERSION: Final = 1
 
 TABLE_ALPHA_DEG: Final = np.arange(-16.0, 20.0 + 0.25, 0.5)
 """The incidence axis of a made table: -16 to +20 deg in steps of 0.5 (a call of the plan
-`2026-11-27-force-balance`)."""
+`2026-11-27-force-balance`). Read-only."""
+TABLE_ALPHA_DEG.setflags(write=False)
 
 TABLE_RE_RATIO: Final = 1.5
 """The largest ratio between two neighbour nodes of the Reynolds axis (a call of the plan
