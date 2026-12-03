@@ -62,7 +62,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import pairwise
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -161,8 +161,12 @@ class TypedShape(Shape):
     - `airfoil` gives the airfoil of the two sections if they have one airfoil, and refuses two
       different airfoils: there the surface is a blend of points, not one airfoil. `airfoils`
       gives one run for each pair of neighbour sections.
+
+    `ruled` is True: the surface between two sections is the ruled blend of the two, so the mesh
+    adds no loft station (design 6.2).
     """
 
+    ruled: ClassVar[bool] = True
     sections: tuple[Section, ...]
     name: str
 

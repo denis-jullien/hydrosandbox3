@@ -26,7 +26,7 @@ from hydrosandbox.definition.craft import Craft, command_map_of
 from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
-from hydrosandbox.mesh.mesh import lattices
+from hydrosandbox.mesh.mesh import lattices, sampled_shapes
 from hydrosandbox.mesh.position import position_limit_m
 from hydrosandbox.mesh.solve import Solve
 
@@ -106,7 +106,8 @@ def describe(
     `speed_range_ms`) and `step_ratio_local` (the smallest and the largest local value: each
     strip with its own trailing ring chord, at the two ends of the speed range). The lattice of
     each row is the lattice of the mesh (`hydrosandbox.mesh.mesh.lattices`, with the junction
-    places on the part). A part whose lattice cannot be made raises the error of the lattice.
+    places on the part), made from the shapes that the mesh reads (`Shape.sampled`); `mean_chord_m`
+    is of that shape. A part whose lattice cannot be made raises the error of the lattice.
 
     With an import report, each part that it names gets a row: `part`, `on_surface_max_mm`,
     `coverage_max_mm`, `limit_mm` (the limit of the `source_position` gate; None for a name
@@ -210,7 +211,10 @@ def _frame_row(item: Joint | Mount) -> dict[str, Any]:
 
 def _part_mesh_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    made = lattices(craft, solve)  # the lattices of the mesh, with their junction places
+    # The shapes that the mesh reads (`Shape.sampled`, one time for each part), and the lattices
+    # of the mesh made from them, with their junction places.
+    shapes = sampled_shapes(craft.lifting_parts(), solve)
+    made = lattices(craft, solve, shapes=shapes)
     for part in craft.lifting_parts():
         lat = made[part.name]
         rows.append(
@@ -219,7 +223,7 @@ def _part_mesh_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
                 "chordwise": int(lat.x_over_c.size - 1),
                 "spanwise": int(lat.eta.size - 1),
                 "upper": _axis_text(lat.normals.reshape(-1, 3).mean(axis=0)),
-                "mean_chord_m": part.shape.mean_chord_m,
+                "mean_chord_m": shapes[part.name].mean_chord_m,
                 "mean_trailing_ring_chord_m": mean_trailing_ring_chord_m(lat),
                 "step_ratio": list(step_ratios(lat, solve)),
                 "step_ratio_local": list(local_step_ratios(lat, solve)),

@@ -33,7 +33,9 @@ the volume by the divergence theorem is positive. Nothing flips a face to make i
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -60,6 +62,19 @@ the chord. Round-off only."""
 _STRAIGHT = 1e-12
 """A station is straight (no bend) when its mitre scale is 1 and its two segments have the same
 lateral direction, each within this value. Round-off only."""
+
+JUMP_ETA = 1e-6
+"""The width in `eta` of the band that holds a jump of the surface of a shape that is not typed
+(`tolerance_eta`): a station at `p - JUMP_ETA` and a station at `p`. A mesh setting, not physics,
+with no source in the corpus. It is larger than `SAME_ETA` (two stations nearer than that are
+one) and small enough that the loop at `p - JUMP_ETA` is the loop before the jump to about 1e-6
+of the length times the slope of the surface. It is also the narrowest interval that the
+refinement splits."""
+
+LOFT_MOST = 1000
+"""The most stations that `tolerance_eta` gives for one part; more is refused with the numbers.
+A mesh guard, not physics, with no source in the corpus. The file MiniPOC needs at most 43 at the
+default tolerance and 125 at 1e-4 (the elevator; stage 3, Task 4 report)."""
 
 
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
@@ -249,6 +264,134 @@ def _holds_bends(shape: Shape, owner: str, eta: NDArray[np.float64], site: str) 
             field="eta",
             missing=values,
         )
+
+
+type Points = Callable[[NDArray[np.float64]], NDArray[np.float64]]
+"""The points of a shape at each `eta` of an array: `(e, k, 3)`, the same `k` points at each
+`eta` (for example the points of the loops of a loft, `loop_points`)."""
+
+
+def loop_points(shape: Shape, around: int) -> Points:
+    """The points of the loop of the loft of `shape` at each `eta`: the upper surface, then the
+    lower surface, at the `around // 2 + 1` values of `s` that `loft` uses, `(e, around + 2, 3)`
+    (the shared leading-edge point and trailing-edge point are in it two times)."""
+    m = around // 2
+    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
+    s[-1] = 1.0
+
+    def points(eta: NDArray[np.float64]) -> NDArray[np.float64]:
+        upper, lower = shape.surface(eta, s)
+        return np.concatenate((upper, lower), axis=1)
+
+    return points
+
+
+def tolerance_eta(
+    shape: Shape, eta: ArrayLike, points: Points, tolerance: float
+) -> NDArray[np.float64]:
+    """The stations of a surface of `shape` (the loft, or the mean surface that a junction end
+    is measured against): the stations `eta` and the places that the rule below adds (design
+    6.2). `points` gives the points of the surface at each `eta` that the rule measures;
+    `tolerance` is a fraction of the mean chord of the shape (`hs.Solve.loft_tolerance`).
+
+    A ruled shape (`Shape.ruled`: the typed shape) adds no station: this gives `eta` itself
+    (the rule of today, so the buoyancy of a typed part does not move). For another shape:
+
+    1. The stations are `eta`, each break, each corner, and each place where an airfoil run
+       starts (a step of the airfoil). A station nearer than `SAME_ETA` to one before it is
+       left out. `eta` must hold 0.0 and 1.0.
+    2. A band holds each jump of the surface: at each break, corner and step `p` where the
+       points at `p - JUMP_ETA` and at `p` are farther apart than the limit (`tolerance` times
+       the mean chord), the station `p - JUMP_ETA` is added, unless a station is less than
+       `2 JUMP_ETA` before `p`. For example the plane of the section turns at a corner of two
+       elements (a shape with no mitre), or the airfoil changes at a step. The band is not split.
+    3. The distance of two neighbour stations `a`, `b` is the largest distance, over the points,
+       from the point at the middle `(a + b) / 2` to the straight blend (the mean) of the two
+       points at `a` and `b` with the same index: point to point, so it is not less than the
+       distance of the blend from the surface, and the rule can add a little more than it
+       needs. While the distance of two neighbours is more than the limit, their middle is
+       added, level by level.
+
+    The rule is a mesh setting, not physics, with no source in the corpus: the default
+    tolerance (1e-3) keeps the distance below the chordwise error of the loop of the loft (40
+    points, 1.7e-3 to 3.6e-3 of the mean chord on the parts of the file MiniPOC; stage 3, Task 4
+    report). It checks the middle only, so a surface that crosses the blend at the middle is not
+    seen. More than `LOFT_MOST` stations is refused with the count, the largest distance left
+    and its place. An interval narrower than `JUMP_ETA` that is still farther than the limit is
+    a jump at a place that is not a break, a corner or a step: it is refused with the place."""
+    values = np.asarray(eta, dtype=np.float64)
+    if shape.ruled:
+        return values
+    limit_m = tolerance * shape.mean_chord_m
+    places = sorted({
+        *(float(item.eta) for item in shape.breaks),
+        *(float(item.eta) for item in shape.corners),
+        *(float(run.eta_from) for run in shape.airfoils[1:]),
+    })
+    stations: list[float] = []
+    for value in np.sort(np.concatenate((values, places))):
+        if not stations or value - stations[-1] > SAME_ETA:
+            stations.append(float(value))
+    if stations[0] != 0.0 or stations[-1] != 1.0:
+        raise refused(shape.owner, "the stations must hold 0.0 and 1.0", shape.declared_at,
+                      field="eta")
+    known = dict(zip(stations, points(np.array(stations)), strict=True))
+    bands: set[tuple[float, float]] = set()
+    inner = [p for p in places if 0.0 < p < 1.0]
+    sides = [p - JUMP_ETA for p in inner]
+    if inner:
+        before = points(np.array(sides))
+        for p, side, at_side in zip(inner, sides, before, strict=True):
+            near = [value for value in stations if p - 2.0 * JUMP_ETA < value < p]
+            p_kept = min(stations, key=lambda value: abs(value - p))
+            jump = float(np.max(np.linalg.norm(at_side - known[p_kept], axis=-1)))
+            if not near and jump > limit_m:
+                known[side] = at_side
+                bands.add((side, p_kept))
+    order = sorted(known)
+    pending = [pair for pair in pairwise(order) if pair not in bands]
+    while pending:
+        middle = np.array([0.5 * (a + b) for a, b in pending])
+        at_middle = points(middle)
+        blend = 0.5 * (np.stack([known[a] for a, _ in pending])
+                       + np.stack([known[b] for _, b in pending]))
+        distance = np.max(np.linalg.norm(at_middle - blend, axis=-1), axis=-1)
+        split: list[tuple[float, float]] = []
+        for (a, b), value, at, gap in zip(pending, middle, at_middle, distance, strict=True):
+            if gap <= limit_m:
+                continue
+            if b - a < JUMP_ETA:
+                raise refused(
+                    shape.owner,
+                    f"the surface jumps at eta {value:.6g}, which is not a break, a corner or a "
+                    f"step of the airfoil: in an interval narrower than {JUMP_ETA:g} the straight "
+                    f"blend is still {gap:.3g} m from the surface, more than loft_tolerance "
+                    f"{tolerance:g} x the mean chord ({limit_m:.3g} m)",
+                    shape.declared_at,
+                    field="loft_tolerance",
+                    eta=float(value),
+                    distance_m=float(gap),
+                )
+            known[float(value)] = at
+            split += [(a, float(value)), (float(value), b)]
+        if len(known) > LOFT_MOST:
+            worst = int(np.argmax(distance))
+            raise refused(
+                shape.owner,
+                f"the loft needs more than {LOFT_MOST} stations to be within loft_tolerance "
+                f"{tolerance:g} x the mean chord ({limit_m:.3g} m): with {len(known)} stations "
+                f"the largest distance of the straight blend from the surface is "
+                f"{float(distance[worst]):.3g} m at eta {float(middle[worst]):.6g}; give a "
+                "larger loft_tolerance",
+                shape.declared_at,
+                field="loft_tolerance",
+                count=len(known),
+                most=LOFT_MOST,
+                distance_m=float(distance[worst]),
+                eta=float(middle[worst]),
+            )
+        pending = split
+    return np.array(sorted(known), dtype=np.float64)
 
 
 def _lifting_loft(name: str, shape: Shape, around: int, eta: NDArray[np.float64]) -> Loft:

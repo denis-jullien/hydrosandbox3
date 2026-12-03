@@ -434,6 +434,12 @@ def test_the_mesh_and_its_readers_read_the_sampled_shape_and_not_the_exact_shape
         np.testing.assert_array_equal(made_mesh.loft_of(part).points,
                                       typed_mesh.loft_of(other).points)
     assert made_mesh.part_meshes == typed_mesh.part_meshes
+    # The mesh rows of `describe` (stage 3, Task 4): one `sampled` for each part, and the rows
+    # of the typed boat.
+    SAMPLED.clear()
+    rows = hs.describe(craft, plan).document()["part_mesh"]
+    assert [owner for owner, _ in SAMPLED] == [part.shape.owner for part in craft.lifting_parts()]
+    assert rows == hs.describe(typed, plan).document()["part_mesh"]
     with pytest.raises(hs.UnknownKeys, match="mesh has no shape for the part"):
         made_mesh.shape_of(hs.Strut("nope", SECTIONS))
     # The layout, the drag tables of the strips and the junction items read the kept shapes.

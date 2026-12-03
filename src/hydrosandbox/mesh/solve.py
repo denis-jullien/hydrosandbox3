@@ -105,9 +105,14 @@ The value is the name of the engine in `Simulator.document()` and in the `made_b
 and of a trim."""
 
 LOFT_TOLERANCE = 1e-3
-"""The default `Solve.loft_tolerance`: a fraction of the mean chord of the part. A first setting
-of the sampling of a shape that is not typed (design 6.2), not physics, with no source in the
-corpus."""
+"""The default `Solve.loft_tolerance`: a fraction of the mean chord of the part. A setting of the
+sampling of a shape that is not typed (design 6.2; `hydrosandbox.mesh.loft.tolerance_eta`), not
+physics, with no source in the corpus. Its source is a measure on the MiniPOC from its two files
+(stage 3, Task 4 report): at 1e-3 the spanwise distance of the loft from the shape is below the
+chordwise distance of the loop of the loft (40 points: 1.7e-3 to 3.6e-3 of the mean chord) on
+each part; the loft volume of the elevator is then 7e-4 below the volume at 1e-6, against 4e-3
+for the 40 points of the loop. At 1e-2 the elevator volume is 2.2e-3 below; 1e-4 needs 125
+stations on the elevator in place of 43 for a change of 6e-4."""
 
 SOLID_TOLERANCE = 0.01
 """The default `Solve.solid_tolerance`: a fraction of the mean chord of the part (ruling W5 of

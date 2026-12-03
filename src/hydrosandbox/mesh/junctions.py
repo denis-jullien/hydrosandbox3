@@ -11,9 +11,13 @@ gets no free tip width.
 - The line of a station is its mean line, `part.shape.mean_surface(eta, x)` with `x` at
   `_CHORD_POINTS` values from 0 to 1. The lines are in body axes at zero joint angles, as the
   lattice. The line of an end is the line of the end station of the part.
-- The mean surface of a part is the triangles between the lines of its own stations
-  (`Shape.stations`), two triangles for each cell of four neighbour points (for a typed shape
-  the surface between two sections is ruled).
+- The mean surface of a part is the triangles between the lines of its surface stations
+  (`surface_eta`), two triangles for each cell of four neighbour points. For a typed shape these
+  are its own stations (`Shape.stations`; the surface between two sections is ruled). For a
+  shape that is not typed the stations get the places of the loft rule
+  (`hydrosandbox.mesh.loft.tolerance_eta`) on the points of the lines, so the triangles are
+  within the tolerance of the solve (`hs.Solve.loft_tolerance`) of its mean surface (design
+  6.3).
 - The distance of an end to a part is the smallest distance from the points of the line of the
   end to the mean surface of the part. A declared end that is farther than `JUNCTION_FRACTION`
   times the chord of the part at that end (the end chord) is refused, with the distance.
@@ -55,6 +59,8 @@ from hydrosandbox._checks import owner_text, refused
 from hydrosandbox.definition.parts import END_NAMES, Foil, LiftingPart, frame_of
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, hard_points, rings_and_collocation
+from hydrosandbox.mesh.loft import tolerance_eta
+from hydrosandbox.mesh.solve import LOFT_TOLERANCE
 
 JUNCTION_FRACTION = 0.05
 """An end stands on another part when it is not farther than this fraction of its end chord from
@@ -80,6 +86,12 @@ _SEARCH_TOL = 1e-12
 
 _GOLDEN = 0.5 * (np.sqrt(5.0) - 1.0)
 """The golden section ratio of the bracket search, about 0.618."""
+
+_ZOOM_STEPS = 64
+"""The search of the nearest station line on a shape that is not typed (`_nearest_eta`) measures
+the bracket at this count of equal steps in one call of the shape, and keeps the two steps around
+the nearest: the bracket gets 32 times narrower at each call. A setting of the search, no
+source."""
 
 _BORDER = 1e-9
 """Round-off on the barycentric coordinates of a point in the plane of a triangle: a point on the
@@ -176,7 +188,10 @@ class Junctions:
 
 
 def declared_junctions(
-    parts: Sequence[LiftingPart], *, shapes: Mapping[str, Shape] | None = None
+    parts: Sequence[LiftingPart],
+    *,
+    shapes: Mapping[str, Shape] | None = None,
+    tolerance: float = LOFT_TOLERANCE,
 ) -> Junctions:
     """The joined ends of `parts`, the place of each and the free ends near another part (module
     docstring). Each part of `ends_on` of a part must be in `parts` (a `Craft` makes sure of
@@ -184,12 +199,12 @@ def declared_junctions(
     A declared end that is too far from the other part is refused (`InvalidDefinition`) with
     the distance, the two part names and the site of the declaration. `shapes` holds the shape
     to read for each part, by name (the mesh gives the shapes that it reads, `Shape.sampled`);
-    None reads `part.shape`."""
+    None reads `part.shape`. `tolerance` is the tolerance of the surface stations of a shape that
+    is not typed (`surface_eta`; the mesh gives `hs.Solve.loft_tolerance`)."""
     shape_of = _shapes_of(parts, shapes)
     x = np.linspace(0.0, 1.0, _CHORD_POINTS)
-    lines = {
-        name: shape.mean_surface(shape.stations, x)[0] for name, shape in shape_of.items()
-    }
+    etas = {name: surface_eta(shape, tolerance) for name, shape in shape_of.items()}
+    lines = {name: shape.mean_surface(etas[name], x)[0] for name, shape in shape_of.items()}
     surfaces = {name: grid_triangles(line)[0] for name, line in lines.items()}
     by_name = {part.name: part for part in parts}
     found: list[JoinedEnd] = []
@@ -227,13 +242,14 @@ def declared_junctions(
                     distance_m=distance_m,
                     limit_m=limit_m,
                 )
-            eta = _place(points, limit_m, shape_of[other.name], lines[other.name], x)
+            eta = _place(points, limit_m, shape_of[other.name], etas[other.name],
+                         lines[other.name], x)
             found.append(JoinedEnd(part.name, end, other.name, eta, True))
             touches += [
                 TouchedEnd(part.name, end, other.name, third.name)
                 for third in parts
                 if third.name not in (part.name, other.name)
-                and _surface_distance(points, surfaces[third.name]) <= limit_m
+                and _near_distance(points, surfaces[third.name], limit_m) <= limit_m
             ]
     found += _ends_on_ends(found, by_name, shape_of, lines, surfaces)
     order = {part.name: index for index, part in enumerate(parts)}
@@ -250,6 +266,20 @@ def declared_junctions(
             if text is not None:
                 free.append(text)
     return Junctions(tuple(found), tuple(free), tuple(touches))
+
+
+def surface_eta(shape: Shape, tolerance: float) -> NDArray[np.float64]:
+    """The stations of the lines of the mean surface of `shape` that a junction end is measured
+    against (module docstring): the own stations of the shape (`Shape.stations`) with the places
+    of the loft rule (`hydrosandbox.mesh.loft.tolerance_eta`) on the points of the lines (the
+    `_CHORD_POINTS` points of a station line), with `tolerance` a fraction of the mean chord. A
+    typed shape: its own stations, the array `shape.stations` itself."""
+    x = np.linspace(0.0, 1.0, _CHORD_POINTS)
+
+    def points(eta: NDArray[np.float64]) -> NDArray[np.float64]:
+        return shape.mean_surface(eta, x)[0]
+
+    return tolerance_eta(shape, shape.stations, points, tolerance)
 
 
 def _shapes_of(
@@ -319,7 +349,7 @@ def _free_text(
     points = lines[0 if end == 0 else -1]
     chord_m = shape_of[part.name].station(float(end)).chord_m
     limit_m = JUNCTION_FRACTION * chord_m
-    near = [(_surface_distance(points, surface), other) for other, surface in others]
+    near = [(_near_distance(points, surface, limit_m), other) for other, surface in others]
     near = [(distance, other) for distance, other in near if distance <= limit_m]
     if not near:
         return None
@@ -339,24 +369,46 @@ def _surface_distance(points: NDArray[np.float64], surface: Triangles) -> float:
     return float(np.min(point_triangle_distances(points, surface)[1]))
 
 
+def _near_distance(points: NDArray[np.float64], surface: Triangles, limit_m: float) -> float:
+    """`_surface_distance` when it can be `limit_m` or less, else infinity. The distance from a
+    point to the box of the corners of the triangles is not more than its distance to the
+    triangles, so a surface whose box is farther than `2 limit_m` from each point (a margin far
+    above round-off) is not measured. Only for a reader that keeps a distance of `limit_m` or
+    less: the result is the same, with less time."""
+    a, b, c, _ = surface
+    if len(a):
+        corners = np.concatenate((a, b, c))
+        outside = np.maximum(np.maximum(corners.min(axis=0) - points,
+                                        points - corners.max(axis=0)), 0.0)
+        if float(np.min(np.linalg.norm(outside, axis=1))) > 2.0 * limit_m:
+            return float("inf")
+    return _surface_distance(points, surface)
+
+
 def _place(
     points: NDArray[np.float64],
     limit_m: float,
     shape: Shape,
+    eta_lines: NDArray[np.float64],
     lines: NDArray[np.float64],
     x: NDArray[np.float64],
 ) -> float:
     """The place on the other part of the end with the line `points` (module docstring). `lines`
-    holds the line of each own station of `shape`."""
+    holds the line of each surface station `eta_lines` of `shape` (`surface_eta`); they hold the
+    own stations of `shape`. The candidates are the own stations, the corners and the breaks,
+    not the places that the loft rule adds."""
     stations = shape.stations
+    rows = np.searchsorted(eta_lines, stations)
     candidates: list[tuple[float, NDArray[np.float64]]] = [
-        (float(eta), lines[k]) for k, eta in enumerate(stations)
+        (float(eta), lines[k]) for k, eta in zip(rows, stations, strict=True)
     ]
     known = {value for value, _ in candidates}
     extra = [float(item.eta) for item in (*shape.corners, *shape.breaks)]
     for eta in extra:
         if eta not in known:
-            candidates.append((eta, shape.mean_surface([eta], x)[0][0]))
+            at = np.flatnonzero(eta_lines == eta)
+            line = lines[at[0]] if at.size else shape.mean_surface([eta], x)[0][0]
+            candidates.append((eta, line))
             known.add(eta)
     near = [(_distance(points, line), eta) for eta, line in candidates]
     near = [(distance, eta) for distance, eta in near if distance <= limit_m]
@@ -376,7 +428,15 @@ def _nearest_eta(points: NDArray[np.float64], shape: Shape, x: NDArray[np.float6
     nearer than `SAME_ETA` are one): a foot over the middle of a foil gets 0.5, not 0.5 minus
     round-off. When the distance is 0 over a range of `eta` (a foot on the mean surface whose
     chord line crosses several station lines of the other part), the search gives the first
-    `eta` of that range that it measured, not the middle of the foot."""
+    `eta` of that range that it measured, not the middle of the foot.
+
+    On a shape that is not typed, one place costs as much as many places in one call (a spline
+    shape finds the parameter of each `eta` by a Newton iteration), so the narrowing is not the
+    golden section: at each call it measures `_ZOOM_STEPS` equal steps of the bracket and keeps
+    the two steps around the nearest (`_zoomed_eta`). A ruled shape (`Shape.ruled`: the typed
+    shape) keeps the golden section."""
+    if not shape.ruled:
+        return _zoomed_eta(points, shape, x)
 
     def distance(eta: float) -> float:
         return _distance(points, shape.mean_surface([eta], x)[0][0])
@@ -405,6 +465,35 @@ def _nearest_eta(points: NDArray[np.float64], shape: Shape, x: NDArray[np.float6
             low, left, at_left = left, right, at_right
             right = low + _GOLDEN * (high - low)
             at_right = distance(right)
+
+
+def _zoomed_eta(points: NDArray[np.float64], shape: Shape, x: NDArray[np.float64]) -> float:
+    """`_nearest_eta` on a shape that is not typed: the samples of `_nearest_eta`, then at each
+    call of the shape `_ZOOM_STEPS` equal steps of the bracket, until the bracket is not wider than
+    `_SEARCH_TOL`. The nearest `eta` measured, and the same rule at a sample (`SAME_ETA`)."""
+    grid = np.unique(np.concatenate((shape.stations, np.linspace(0.0, 1.0, _SEARCH_SAMPLES + 1))))
+    measured = _line_distances(points, shape.mean_surface(grid, x)[0])
+    k = int(np.argmin(measured))
+    best, place = float(measured[k]), float(grid[k])
+    low, high = float(grid[max(k - 1, 0)]), float(grid[min(k + 1, grid.size - 1)])
+    while high - low > _SEARCH_TOL:
+        eta = np.linspace(low, high, _ZOOM_STEPS + 1)
+        measured = _line_distances(points, shape.mean_surface(eta, x)[0])
+        j = int(np.argmin(measured))
+        if measured[j] < best:
+            best, place = float(measured[j]), float(eta[j])
+        low, high = float(eta[max(j - 1, 0)]), float(eta[min(j + 1, eta.size - 1)])
+    nearest = int(np.argmin(np.abs(grid - place)))
+    return float(grid[nearest]) if abs(grid[nearest] - place) <= SAME_ETA else place
+
+
+def _line_distances(points: NDArray[np.float64], lines: NDArray[np.float64]) -> NDArray[np.float64]:
+    """For each line of `lines` (e, p, 3): the smallest distance from `points` (n, 3) to its
+    polyline, (e,)."""
+    count, size = lines.shape[0], lines.shape[1] - 1
+    found = point_segment_distances(points, lines[:, :-1].reshape(-1, 3),
+                                    lines[:, 1:].reshape(-1, 3))
+    return np.min(found.reshape(points.shape[0], count, size), axis=(0, 2))
 
 
 def snap_joined_ends(

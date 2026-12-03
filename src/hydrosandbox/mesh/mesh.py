@@ -44,7 +44,7 @@ from hydrosandbox.mesh.junctions import (
     snap_joined_ends,
 )
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
-from hydrosandbox.mesh.loft import Loft, loft
+from hydrosandbox.mesh.loft import Loft, loft, loop_points, tolerance_eta
 from hydrosandbox.mesh.position import source_position
 from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts, part_counts
 
@@ -230,7 +230,7 @@ def mesh_unchecked(
     lifting = craft.lifting_parts()
     shapes = sampled_shapes(lifting, solve)
     counts = _part_meshes(craft, solve, shapes)
-    junctions = declared_junctions(lifting, shapes=shapes)
+    junctions = declared_junctions(lifting, shapes=shapes, tolerance=solve.loft_tolerance)
     for text in junctions.free:
         warnings.warn(text, JunctionWarning, skip_file_prefixes=(_PACKAGE,))
     made, records, notes, snapped_ends = _snapped(lifting, counts, junctions, shapes)
@@ -238,7 +238,7 @@ def mesh_unchecked(
     for part in craft.parts:
         if isinstance(part, Foil | Strut):
             shape = shapes[part.name]
-            eta = _loft_eta(shape, made[part.name])
+            eta = loft_eta(shape, made[part.name], solve.loft_tolerance)
             lofts[part.name] = loft(part, around=_AROUND, eta=eta, shape=shape)
         elif isinstance(part, Pod):
             lofts[part.name] = loft(part, around=_AROUND)
@@ -291,7 +291,9 @@ def mesh_unchecked(
     )
 
 
-def lattices(craft: Craft, solve: Solve) -> dict[str, LatticeMesh]:
+def lattices(
+    craft: Craft, solve: Solve, *, shapes: Mapping[str, Shape] | None = None
+) -> dict[str, LatticeMesh]:
     """The lattice of each lifting part of `craft` with the counts of `solve` (`Solve.part`),
     by part name, in the order of the parts of the craft (`craft.lifting_parts()`): the lattices
     of `mesh` and `mesh_unchecked`. Each lattice gets the junction places on its part
@@ -299,10 +301,11 @@ def lattices(craft: Craft, solve: Solve) -> dict[str, LatticeMesh]:
     and the joined ends of its part, with no free tip width (design 19.17, rule A). The nodes
     of each joined end are on the lattice of the other part (design 19.23, rule F;
     `snap_joined_ends`). It gives no `JunctionWarning`: `mesh` does. The lattices are made
-    from the shapes that the mesh reads (`Shape.sampled`)."""
+    from the shapes that the mesh reads (`Shape.sampled`): `shapes` holds them by part name
+    (`sampled_shapes`, for a reader that also reads the shapes); None asks them here."""
     lifting = craft.lifting_parts()
-    shapes = sampled_shapes(lifting, solve)
-    junctions = declared_junctions(lifting, shapes=shapes)
+    shapes = sampled_shapes(lifting, solve) if shapes is None else shapes
+    junctions = declared_junctions(lifting, shapes=shapes, tolerance=solve.loft_tolerance)
     return _snapped(lifting, _part_meshes(craft, solve, shapes), junctions, shapes)[0]
 
 
@@ -361,13 +364,18 @@ def _snapped(
     return snap_joined_ends(lifting, built, junctions, shapes=shapes)
 
 
-def _loft_eta(shape: Shape, lat: LatticeMesh) -> NDArray[np.float64]:
-    """The loft stations of a lifting part with the shape `shape` (the shape that the mesh reads):
-    each own station of the shape (`Shape.stations`), each break of the shape (`Shape.breaks`,
-    design 6.2), each lattice station and the two tips (design 19.13, item 5). With a tip inset
-    the lattice ends inside each free tip; the loft keeps the full span (design 19.11, item 1a;
-    design 19.17, rule A). Two stations nearer than `SAME_ETA` are one, and a station nearer
-    than `SAME_ETA` to a tip is the tip, so that the loft has no band of zero width."""
+def loft_eta(shape: Shape, lat: LatticeMesh, tolerance: float) -> NDArray[np.float64]:
+    """The loft stations of a lifting part with the shape `shape` (the shape that the mesh reads)
+    and the lattice `lat`: each own station of the shape (`Shape.stations`), each break of the
+    shape (`Shape.breaks`, design 6.2), each lattice station and the two tips (design 19.13, item
+    5). With a tip inset the lattice ends inside each free tip; the loft keeps the full span
+    (design 19.11, item 1a; design 19.17, rule A). Two stations nearer than `SAME_ETA` are one,
+    and a station nearer than `SAME_ETA` to a tip is the tip, so that the loft has no band of
+    zero width. A shape that is not typed then gets the places of `tolerance_eta` on the loops
+    of the loft (`tolerance`: `hs.Solve.loft_tolerance`, a fraction of the mean chord; design
+    6.2): the corners, the steps of the airfoil, a band at each jump of the surface, and places
+    until the straight blend of two neighbour loops is within the tolerance at their middle. A
+    typed shape gets no place by it."""
     breaks = np.array([item.eta for item in shape.breaks], dtype=np.float64)
     values = np.sort(np.concatenate((shape.stations, breaks, lat.eta)))
     inner = values[(values > SAME_ETA) & (values < 1.0 - SAME_ETA)]
@@ -378,7 +386,8 @@ def _loft_eta(shape: Shape, lat: LatticeMesh) -> NDArray[np.float64]:
     if 1.0 - kept[-1] <= SAME_ETA:
         kept.pop()
     kept.append(1.0)
-    return np.array(kept, dtype=np.float64)
+    return tolerance_eta(shape, np.array(kept, dtype=np.float64), loop_points(shape, _AROUND),
+                         tolerance)
 
 
 def _named(craft: Craft, report: object) -> None:

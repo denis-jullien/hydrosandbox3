@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Literal
+from typing import ClassVar, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -243,11 +243,17 @@ class Shape(ABC):
     - `sampled(sampling)`: the shape that the mesh reads, for the sampling settings of a solve
       (ruling W13 of the stage 3 plan). `hs.mesh` asks it one time for each lifting part and
       keeps it (`Mesh.shape_of`); each reader that has a mesh reads that shape.
+    - `ruled` (a class value): True when the surface between two neighbour own stations is the
+      straight (ruled) blend of the two, point to point: the typed shape. The mesh then adds no
+      station to the loft and to the surface that a junction end is measured against (design
+      6.2; `hydrosandbox.mesh.loft.tolerance_eta`). False (the default): the mesh adds places by
+      `hs.Solve.loft_tolerance`.
 
     A value of a geometry that is not correct (for example two sections with one leading edge)
     is refused by the first call that needs it, not when the shape is made.
     """
 
+    ruled: ClassVar[bool] = False
     owner: str
     declared_at: str
 
