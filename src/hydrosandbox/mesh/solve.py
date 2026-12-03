@@ -112,7 +112,13 @@ physics, with no source in the corpus. Its source is a measure on the MiniPOC fr
 chordwise distance of the loop of the loft (40 points: 1.7e-3 to 3.6e-3 of the mean chord) on
 each part; the loft volume of the elevator is then 7e-4 below the volume at 1e-6, against 4e-3
 for the 40 points of the loop. At 1e-2 the elevator volume is 2.2e-3 below; 1e-4 needs 125
-stations on the elevator in place of 43 for a change of 6e-4."""
+stations on the elevator in place of 43 for a change of 6e-4.
+
+The limit is in metres: the tolerance times the mean chord of the part, the same at each station.
+On a tapered part a small tip chord so gets a larger spanwise error as a fraction of its own
+chord (the mean chord over the tip chord times the tolerance), while the chordwise error of the
+loop scales with the local chord. The comparison above holds for the part as a whole, not at
+each station."""
 
 SOLID_TOLERANCE = 0.01
 """The default `Solve.solid_tolerance`: a fraction of the mean chord of the part (ruling W5 of

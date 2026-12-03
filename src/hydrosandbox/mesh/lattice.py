@@ -32,7 +32,10 @@ the shape (`Shape.corners`) where the leading-edge line turns by more than `KINK
 place is the place on the part of an end of another lifting part that is declared on it
 (`ends_on`, design 6.3; `hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`).
 A break is the place where one element of the shape ends and the next starts (`Shape.breaks`,
-design 6.4): no strip crosses a break. Two hard points nearer than `SAME_ETA` are one.
+design 6.4): no strip crosses a break. A shape that is not ruled also has a hard point at each step
+of its airfoil (`step_places`; ruling X7 of the stage 3 plan): a strip takes the drag table of one
+airfoil run (design 6.2), so no strip crosses a step. A typed shape has none. Two hard points
+nearer than `SAME_ETA` are one.
 
 Between two hard points the strips have one width: `walree1999` §2.5, after Hough 1976, vortex
 elements of a constant width. A segment of length `L` has the strip width
@@ -58,7 +61,7 @@ times the mean ring chord), the hard point is left out: the end segment and the 
 one segment, and the counts are made again. The rule does not act at a junction end. The rule
 looks at the next segment only, and it tests the two ends against the same layout (so the layout
 does not depend on the order of the sections). A flap that gets no strip is refused, and so is a
-break that the rule leaves out (a strip would cross it).
+break or a step of the airfoil that the rule leaves out (a strip would cross it).
 
 The two mesh guards of the layout, `KINK_RAD` and `MIN_WIDTH_FRACTION`, have no source.
 `WIDTH_TOLERANCE` is a numerical guard against round-off when a width is compared with a limit.
@@ -213,6 +216,17 @@ def lattice(
                 field="breaks",
                 eta=item.eta,
             )
+    for value in step_places(shape):
+        if any(abs(out - value) <= SAME_ETA for out in left_out):
+            raise refused(
+                shape.owner,
+                f"the step of the airfoil at eta {value:g} is too near a free tip: the short end "
+                "segment rule leaves it out, so a strip would cross it; give a smaller tip_inset "
+                "or a larger least_strips",
+                part.declared_at,
+                field="airfoils",
+                eta=value,
+            )
     nodes, upper = shape.mean_surface(eta, x_over_c)
     ring_nodes, collocation = rings_and_collocation(nodes)
 
@@ -292,10 +306,11 @@ def hard_points(
     shape: Shape | None = None,
 ) -> tuple[float, ...]:
     """The hard points of the strip layout of `part`, in `eta`, increasing, from 0.0 to 1.0: the
-    two ends, each flap end, each kink (`KINK_RAD`), each value of `junctions` and each break of
-    the shape (`Shape.breaks`). Two values nearer than `SAME_ETA` are one (the first in that
-    order is kept). The short end segment rule
-    can leave out a hard point of this tuple in the lattice (module docstring).
+    two ends, each flap end, each kink (`KINK_RAD`), each value of `junctions`, each break of
+    the shape (`Shape.breaks`) and each step of the airfoil of a shape that is not ruled
+    (`step_places`). Two values nearer than `SAME_ETA` are one (the first in that order is
+    kept). The short end segment rule can leave out a hard point of this tuple in the lattice
+    (module docstring).
 
     A value of `junctions` that is not a finite number from 0 to 1 is refused. The kinks need the
     corners of the shape: for a part that the station rule refuses (for example a segment along
@@ -306,7 +321,7 @@ def hard_points(
     """
     shape = part.shape if shape is None else shape
     owner, site = shape.owner, part.declared_at
-    values: list[float] = []
+    values: list[float] = []  # the junction places
     for value in junctions:
         number = check_real(owner, "junctions", value, site)
         if not 0.0 <= number <= 1.0:
@@ -322,10 +337,23 @@ def hard_points(
     places = [flap_range(part, item) for item in flaps]
     ends = [value for place in places for value in (place[0], place[1])]
     breaks = [item.eta for item in shape.breaks]
-    for value in (*ends, *_kinks(shape), *values, *breaks):
+    for value in (*ends, *_kinks(shape), *values, *breaks, *step_places(shape)):
         if min(abs(value - known) for known in points) > SAME_ETA:
             points.append(float(value))
     return tuple(sorted(points))
+
+
+def step_places(shape: Shape) -> tuple[float, ...]:
+    """The `eta` of each step of the airfoil of `shape` that is not ruled (`Shape.ruled`): each
+    place where one airfoil run ends and the next starts (`Shape.airfoils`), when one of the two
+    runs is a step run (`AirfoilRun.step`). A ruled shape (the typed shape) gives none. A hard
+    point of the strip layout (ruling X7 of the stage 3 plan; design 6.2: the drag tables take one
+    airfoil in a step), so no strip crosses a step."""
+    if shape.ruled:
+        return ()
+    runs = shape.airfoils
+    return tuple(float(after.eta_from) for before, after in pairwise(runs)
+                 if before.step or after.step)
 
 
 def _kinks(shape: Shape) -> list[float]:

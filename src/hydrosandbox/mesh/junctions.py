@@ -14,7 +14,7 @@ gets no free tip width.
 - The mean surface of a part is the triangles between the lines of its surface stations
   (`surface_eta`), two triangles for each cell of four neighbour points. For a typed shape these
   are its own stations (`Shape.stations`; the surface between two sections is ruled). For a
-  shape that is not typed the stations get the places of the loft rule
+  shape that is not typed the stations get the seed and the places of the loft rule
   (`hydrosandbox.mesh.loft.tolerance_eta`) on the points of the lines, so the triangles are
   within the tolerance of the solve (`hs.Solve.loft_tolerance`) of its mean surface (design
   6.3).
@@ -200,7 +200,10 @@ def declared_junctions(
     the distance, the two part names and the site of the declaration. `shapes` holds the shape
     to read for each part, by name (the mesh gives the shapes that it reads, `Shape.sampled`);
     None reads `part.shape`. `tolerance` is the tolerance of the surface stations of a shape that
-    is not typed (`surface_eta`; the mesh gives `hs.Solve.loft_tolerance`)."""
+    is not typed (`surface_eta`). Each caller in the package gives `hs.Solve.loft_tolerance` of
+    its solve. The default is the default of `hs.Solve` (`LOFT_TOLERANCE`, 1e-3), for a reader
+    that has no solve: the baseline adapter (`tests/baseline/adapter.py`, the hard points of the
+    typed crafts) and the tests of typed parts. A typed part does not read it."""
     shape_of = _shapes_of(parts, shapes)
     x = np.linspace(0.0, 1.0, _CHORD_POINTS)
     etas = {name: surface_eta(shape, tolerance) for name, shape in shape_of.items()}
@@ -272,8 +275,10 @@ def surface_eta(shape: Shape, tolerance: float) -> NDArray[np.float64]:
     """The stations of the lines of the mean surface of `shape` that a junction end is measured
     against (module docstring): the own stations of the shape (`Shape.stations`) with the places
     of the loft rule (`hydrosandbox.mesh.loft.tolerance_eta`) on the points of the lines (the
-    `_CHORD_POINTS` points of a station line), with `tolerance` a fraction of the mean chord. A
-    typed shape: its own stations, the array `shape.stations` itself."""
+    `_CHORD_POINTS` points of a station line), with `tolerance` a fraction of the mean chord. The
+    rule first cuts each element into `SEED_STEPS` (8) equal steps (the seed), so an element whose
+    surface crosses the straight blend at its middle (an S-shaped element) is refined. A typed
+    shape: its own stations, the array `shape.stations` itself."""
     x = np.linspace(0.0, 1.0, _CHORD_POINTS)
 
     def points(eta: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -397,11 +402,13 @@ def _place(
     """The place on the other part of the end with the line `points` (module docstring). `lines`
     holds the line of each surface station `eta_lines` of `shape` (`surface_eta`); they hold the
     own stations of `shape`. The candidates are the own stations, the corners and the breaks,
-    not the places that the loft rule adds."""
+    not the places that the loft rule adds. A candidate that is not exactly a value of
+    `eta_lines` gets its line from the shape."""
     stations = shape.stations
-    rows = np.searchsorted(eta_lines, stations)
+    rows = np.minimum(np.searchsorted(eta_lines, stations), eta_lines.size - 1)
     candidates: list[tuple[float, NDArray[np.float64]]] = [
-        (float(eta), lines[k]) for k, eta in zip(rows, stations, strict=True)
+        (float(eta), lines[k] if eta_lines[k] == eta else shape.mean_surface([eta], x)[0][0])
+        for k, eta in zip(rows, stations, strict=True)
     ]
     known = {value for value, _ in candidates}
     extra = [float(item.eta) for item in (*shape.corners, *shape.breaks)]

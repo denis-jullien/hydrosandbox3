@@ -33,6 +33,8 @@ the volume by the divergence theorem is positive. Nothing flips a face to make i
 
 from __future__ import annotations
 
+import math
+from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
@@ -72,9 +74,37 @@ of the length times the slope of the surface. It is also the narrowest interval 
 refinement splits."""
 
 LOFT_MOST = 1000
-"""The most stations that `tolerance_eta` gives for one part; more is refused with the numbers.
-A mesh guard, not physics, with no source in the corpus. The file MiniPOC needs at most 43 at the
-default tolerance and 125 at 1e-4 (the elevator; stage 3, Task 4 report)."""
+"""The most stations that the refinement of `tolerance_eta` adds to one surface; more is refused
+with the numbers. The given stations, the seed (`SEED_STEPS`) and the sides of the bands are not
+counted: a larger tolerance does not remove them. A mesh guard, not physics, with no source in
+the corpus. On the file MiniPOC the elevator needs the most: 24 added stations on its loft and 26
+on its junction surface at the default tolerance, 106 on its loft at 1e-4 (stage 3, Task 4 fix
+round 1)."""
+
+SEED_STEPS = 8
+"""Before the refinement, `tolerance_eta` cuts each interval that is wider than this fraction
+(1 / `SEED_STEPS`) of its element into equal steps (the seed). A mesh setting, not physics, with
+no source in the corpus.
+
+The refinement measures the middle of an interval only. A surface whose distance from the
+straight blend is 0 at the middle of an interval (an S-shaped element) is not seen there. The
+seed makes the first intervals narrow, so such an interval is narrow too: the part of the
+distance that the middle cannot see is the cubic term, about 0.008 h^3 |P'''| for an interval of
+width `h`, 512 times smaller with 8 steps than over the whole element. The laws of a Gomboc
+element are cubic pieces (the leading-edge line of each element of the files here is one cubic
+piece; a chord or sweep law has up to 7 pieces), and the distance of a cubic from its blend has
+one inner zero at most, so 8 steps leave at most one hidden zero in a few intervals. No finite
+seed sees a wave of the surface with a period of 2 / `SEED_STEPS` of the element or less.
+
+The surface that a junction end is measured against starts from the own stations (the ends and
+the breaks): each element gets 8 equal steps. The loft starts from the lattice lines (about
+1 / 16 of the span for a foil): the seed adds a station only where the lattice is coarser than
+1 / 8 of an element (for example a part with one strip)."""
+
+_SEED_ROUND = 1e-9
+"""An interval that is wider than 1 / `SEED_STEPS` of its element by this fraction of a step or
+less gets no seed station: the width of an element over 8 steps is not exact in floating point.
+Round-off only."""
 
 
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
@@ -291,22 +321,30 @@ def tolerance_eta(
 ) -> NDArray[np.float64]:
     """The stations of a surface of `shape` (the loft, or the mean surface that a junction end
     is measured against): the stations `eta` and the places that the rule below adds (design
-    6.2). `points` gives the points of the surface at each `eta` that the rule measures;
-    `tolerance` is a fraction of the mean chord of the shape (`hs.Solve.loft_tolerance`).
-    `surface` names the surface in a refusal, for example `"the loft"`.
+    6.2). `eta` holds 0.0 and 1.0 and increases. `points` gives the points of the surface at
+    each `eta` that the rule measures; `tolerance` is a fraction of the mean chord of the shape
+    (`hs.Solve.loft_tolerance`). `surface` names the surface in a refusal, for example
+    `"the loft"`.
 
     A ruled shape (`Shape.ruled`: the typed shape) adds no station: this gives `eta` itself
     (the rule of today, so the buoyancy of a typed part does not move). For another shape:
 
-    1. The stations are `eta`, each break, each corner, and each place where an airfoil run
-       starts (a step of the airfoil). A station nearer than `SAME_ETA` to one before it is
-       left out. `eta` must hold 0.0 and 1.0.
-    2. A band holds each jump of the surface: at each break, corner and step `p` where the
-       points at `p - JUMP_ETA` and at `p` are farther apart than the limit (`tolerance` times
-       the mean chord), the station `p - JUMP_ETA` is added, unless a station is less than
-       `2 JUMP_ETA` before `p`. For example the plane of the section turns at a corner of two
-       elements (a shape with no mitre), or the airfoil changes at a step. The band is not split.
-    3. The distance of two neighbour stations `a`, `b` is the largest distance, over the points,
+    1. The stations are the two tips (0.0 and 1.0), the own stations of the shape, each break,
+       each corner, the values of `eta`, and each place where an airfoil run starts (a step of
+       the airfoil). Two values nearer than `SAME_ETA` are one: the value of the first group in
+       this order is kept (a tip, then an own station, a break or a corner, then a value of
+       `eta`, then a step). So a step does not move a tip, an own station or a break.
+    2. The seed (`SEED_STEPS`): an interval wider than 1 / `SEED_STEPS` of its element is cut
+       into equal steps not wider than that.
+    3. A band holds each jump of the surface: at each break, corner and step `p`, the station
+       `s` that holds it (`p`, or the station nearer than `SAME_ETA` that the merge kept), and
+       the station before `s` when the point at `s` is of the side after the jump, else the
+       station after `s`. That other station is the station nearer than `2 JUMP_ETA` to `s`
+       on that side, else a new station `JUMP_ETA` from `s`. When the points at the two
+       stations of the band are farther apart than the limit (`tolerance` times the mean
+       chord), the band is kept and is not split. For example the airfoil changes at a step;
+       a shape gives the point at a step of the run after it.
+    4. The distance of two neighbour stations `a`, `b` is the largest distance, over the points,
        from the point at the middle `(a + b) / 2` to the straight blend (the mean) of the two
        points at `a` and `b` with the same index: point to point, so it is not less than the
        distance of the blend from the surface, and the rule can add a little more than it
@@ -316,41 +354,30 @@ def tolerance_eta(
     The rule is a mesh setting, not physics, with no source in the corpus: the default
     tolerance (1e-3) keeps the distance below the chordwise error of the loop of the loft (40
     points, 1.7e-3 to 3.6e-3 of the mean chord on the parts of the file MiniPOC; stage 3, Task 4
-    report). It checks the middle only, so a surface that crosses the blend at the middle is not
-    seen. More than `LOFT_MOST` stations is refused with the count, the largest distance left
-    and its place. An interval narrower than `JUMP_ETA` that is still farther than the limit is
-    a jump at a place that is not a break, a corner or a step: it is refused with the place."""
+    report). The limit is in metres: the tolerance times the MEAN chord of the part. On a
+    tapered part the limit is the same number of metres at the root and at the tip, so a small
+    tip chord gets a larger error as a fraction of its own chord (the mean chord over the tip
+    chord times the tolerance); the comparison with the chordwise error holds for the part, not
+    at each station. The rule checks the middle of each interval only; the seed (step 2) makes
+    the intervals narrow before that check. More than `LOFT_MOST` stations added by step 4 is
+    refused with the count, the largest distance left and its place. An interval narrower than
+    `JUMP_ETA` that is still farther than the limit is a jump at a place that is not a break, a
+    corner or a step: it is refused with the place."""
     values = np.asarray(eta, dtype=np.float64)
     if shape.ruled:
         return values
     limit_m = tolerance * shape.mean_chord_m
-    places = sorted({
-        *(float(item.eta) for item in shape.breaks),
-        *(float(item.eta) for item in shape.corners),
-        *(float(run.eta_from) for run in shape.airfoils[1:]),
-    })
-    stations: list[float] = []
-    for value in np.sort(np.concatenate((values, places))):
-        if not stations or value - stations[-1] > SAME_ETA:
-            stations.append(float(value))
-    if stations[0] != 0.0 or stations[-1] != 1.0:
-        raise refused(shape.owner, "the stations must hold 0.0 and 1.0", shape.declared_at,
-                      field="eta")
+    own = [*(float(value) for value in shape.stations),
+           *(float(item.eta) for item in shape.breaks),
+           *(float(item.eta) for item in shape.corners)]
+    steps = [float(run.eta_from) for run in shape.airfoils[1:]]
+    stations = _seeded(shape, _merged(([0.0, 1.0], own, values.tolist(), steps)))
     known = dict(zip(stations, points(np.array(stations)), strict=True))
-    bands: set[tuple[float, float]] = set()
-    inner = [p for p in places if 0.0 < p < 1.0]
-    sides = [p - JUMP_ETA for p in inner]
-    if inner:
-        before = points(np.array(sides))
-        for p, side, at_side in zip(inner, sides, before, strict=True):
-            near = [value for value in stations if p - 2.0 * JUMP_ETA < value < p]
-            p_kept = min(stations, key=lambda value: abs(value - p))
-            jump = float(np.max(np.linalg.norm(at_side - known[p_kept], axis=-1)))
-            if not near and jump > limit_m:
-                known[side] = at_side
-                bands.add((side, p_kept))
+    places = sorted({value for value in (*own, *steps) if 0.0 < value < 1.0})
+    bands = _bands(stations, places, points, known, limit_m)
     order = sorted(known)
     pending = [pair for pair in pairwise(order) if pair not in bands]
+    added = 0
     while pending:
         middle = np.array([0.5 * (a + b) for a, b in pending])
         at_middle = points(middle)
@@ -375,25 +402,91 @@ def tolerance_eta(
                     distance_m=float(gap),
                 )
             known[float(value)] = at
+            added += 1
+            if added > LOFT_MOST:
+                worst = int(np.argmax(distance))
+                raise refused(
+                    shape.owner,
+                    f"{surface} needs more than {LOFT_MOST} added stations to be within "
+                    f"loft_tolerance {tolerance:g} x the mean chord ({limit_m:.3g} m): after "
+                    f"{added} added stations the largest distance of the straight blend from the "
+                    f"surface is {float(distance[worst]):.3g} m at eta "
+                    f"{float(middle[worst]):.6g}; give a larger loft_tolerance (the rule adds "
+                    "fewer stations to a larger tolerance; the stations of the lattice are not "
+                    "counted)",
+                    shape.declared_at,
+                    field="loft_tolerance",
+                    count=added,
+                    most=LOFT_MOST,
+                    distance_m=float(distance[worst]),
+                    eta=float(middle[worst]),
+                )
             split += [(a, float(value)), (float(value), b)]
-        if len(known) > LOFT_MOST:
-            worst = int(np.argmax(distance))
-            raise refused(
-                shape.owner,
-                f"{surface} needs more than {LOFT_MOST} stations to be within loft_tolerance "
-                f"{tolerance:g} x the mean chord ({limit_m:.3g} m): with {len(known)} stations "
-                f"the largest distance of the straight blend from the surface is "
-                f"{float(distance[worst]):.3g} m at eta {float(middle[worst]):.6g}; give a "
-                "larger loft_tolerance",
-                shape.declared_at,
-                field="loft_tolerance",
-                count=len(known),
-                most=LOFT_MOST,
-                distance_m=float(distance[worst]),
-                eta=float(middle[worst]),
-            )
         pending = split
     return np.array(sorted(known), dtype=np.float64)
+
+
+def _merged(groups: tuple[list[float], ...]) -> list[float]:
+    """The values of `groups`, increasing. A value nearer than `SAME_ETA` to a value that is
+    kept is left out; the groups are taken in order, so a value of an earlier group is kept."""
+    kept: list[float] = []
+    for group in groups:
+        for value in sorted(group):
+            at = bisect_left(kept, value)
+            if (at < len(kept) and kept[at] - value <= SAME_ETA) or (
+                    at > 0 and value - kept[at - 1] <= SAME_ETA):
+                continue
+            kept.insert(at, value)
+    return kept
+
+
+def _seeded(shape: Shape, stations: list[float]) -> list[float]:
+    """`stations` with the seed of `tolerance_eta` (`SEED_STEPS`): each interval wider than
+    1 / `SEED_STEPS` of the element that holds its middle is cut into the smallest count of equal
+    steps that are not wider than that."""
+    seeded: list[float] = [stations[0]]
+    for a, b in pairwise(stations):
+        middle = 0.5 * (a + b)
+        width = next((item.eta_to - item.eta_from for item in shape.elements
+                      if item.eta_from <= middle <= item.eta_to), 1.0)
+        count = math.ceil((b - a) * SEED_STEPS / width - _SEED_ROUND)
+        seeded += [a + (b - a) * k / count for k in range(1, count)]
+        seeded.append(b)
+    return seeded
+
+
+def _bands(
+    stations: list[float],
+    places: list[float],
+    points: Points,
+    known: dict[float, NDArray[np.float64]],
+    limit_m: float,
+) -> set[tuple[float, float]]:
+    """The bands of step 3 of `tolerance_eta` at the jump places `places`. A new station of a
+    band that is kept is put in `known`."""
+    found: list[tuple[float, float, float]] = []  # (station before, station after, new station)
+    for p in places:
+        at = bisect_left(stations, p)
+        held = min(stations[max(at - 1, 0):at + 1], key=lambda value: abs(value - p))
+        if held >= p:  # the point at `held` is of the side after the jump
+            near = [value for value in stations if held - 2.0 * JUMP_ETA < value < held]
+            other = max(near) if near else held - JUMP_ETA
+            found.append((other, held, math.nan if near else other))
+        else:
+            near = [value for value in stations if held < value < held + 2.0 * JUMP_ETA]
+            other = min(near) if near else held + JUMP_ETA
+            found.append((held, other, math.nan if near else other))
+    new = sorted({item[2] for item in found if not math.isnan(item[2])})
+    extra = dict(zip(new, points(np.array(new)), strict=True)) if new else {}
+    bands: set[tuple[float, float]] = set()
+    for a, b, _ in found:
+        at_a = known[a] if a in known else extra[a]
+        at_b = known[b] if b in known else extra[b]
+        if float(np.max(np.linalg.norm(at_b - at_a, axis=-1))) > limit_m:
+            known.setdefault(a, at_a)
+            known.setdefault(b, at_b)
+            bands.add((a, b))
+    return bands
 
 
 def _lifting_loft(name: str, shape: Shape, around: int, eta: NDArray[np.float64]) -> Loft:
