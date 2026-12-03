@@ -393,12 +393,13 @@ class Solve:
       junction search (about 656 on a shape that is not ruled) and of the loft (ruling X3).
       `"tolerance"` (the default): a set of cuts chosen so that the straight blend between two
       cuts is within `solid_tolerance` of the solid (a fraction of the mean chord), measured by
-      the kernel at three places of each interval; the mesh reports the distance at other places
-      as the gate `source_distance`. Use `"lattice"` only for a solid that cuts in less than
+      the kernel at three places of each interval and at the two chord ends of its middle cut,
+      each within 0.75 of the tolerance; the mesh reports the distance at other places as the
+      gate `source_distance`. Use `"lattice"` only for a solid that cuts in less than
       about 50 ms (design 6.1): a cut of the kitefoil file takes 57 to 133 ms and an open of it
       2.1 s (stage 3 inventory C.2), so `"lattice"` there costs minutes for each mesh with no
-      kept cuts; `"tolerance"` made its three parts in 48 s with no kept cuts (the rule, the
-      gate and the strip sections) and in 0.2 s with them (Task 8 report, fix round 1). A
+      kept cuts; `"tolerance"` made its three parts in 67 s with no kept cuts (the rule, the
+      gate and the strip sections) and in 0.2 s with them (Task 8 report, fix round 2). A
       stated limit of `"lattice"`: the drag tables read the airfoils of the first set of cuts
       (`Shape.airfoils` of the exact shape: 9 cuts normal to the span axis, slanted at a tip
       that bends), not the cuts at the lattice lines and not the strip sections of the blend.

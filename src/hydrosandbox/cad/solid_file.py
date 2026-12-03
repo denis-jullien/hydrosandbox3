@@ -273,11 +273,13 @@ the tolerance rule refuses it with the place (as `hydrosandbox.mesh.loft.JUMP_ET
 KEPT_FILES = 16
 """The files whose results the memory of the process keeps; each file keeps all its results. A
 stated deviation from design 6.7 ("at most 16 keys for each kind"): one part needs more keys of
-one kind than that (the kitefoil front wing has 27 cuts and 27 strip sections), so 16 keys for
-each kind would drop the cuts of a part while the part is made, and a second mesh of a new craft
-object in one process would cut again. A kept cut or strip section is about 3.3 kB (200 points);
-the kitefoil file keeps 108 of them and 3 blends (about 0.4 MB), and one file can keep at most
-about 2 x (`FIRST_CUTS` + `CUTS_MOST`) cuts for each part. The cuts that a shape object holds
+one kind than that (the kitefoil front wing keeps 110 cuts: the first set, the middle of each
+interval that the rule measured, the strip sections), so 16 keys for each kind would drop the
+cuts of a part while the part is made, and a second mesh of a new craft object in one process
+would cut again. A kept cut or strip section is about 4 kB (200 points); the kitefoil file keeps
+216 of them and 3 blends (about 0.9 MB), and one part keeps at most about `FIRST_CUTS` + 3 x
+(`FIRST_CUTS` + `CUTS_MOST`) cuts (each added cut: a station, a strip section and the middles of
+its two halves). The cuts that a shape object holds
 (`SolidShape._cuts`) and the keys of one file in the memory are not bounded by count: in
 `"lattice"` they grow with each place that a reader asks, and each `solid_tolerance` and each
 axes adds its own keys."""
