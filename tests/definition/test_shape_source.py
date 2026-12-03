@@ -15,15 +15,26 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from made_source import FAKE_SHA, TURNS, MadeSource, made, source_craft, spanned_craft
+from made_source import (
+    FAKE_SHA,
+    SAMPLED,
+    TURNS,
+    MadeSource,
+    SampledSource,
+    made,
+    source_craft,
+    spanned_craft,
+)
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import flap_hinge, flap_range
 from hydrosandbox.definition.reflection import reflect
+from hydrosandbox.definition.shape import Sampling
 from hydrosandbox.definition.source import source_document, source_kinds
 from hydrosandbox.export.scene import scene
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.project.document import from_document, layer_ids, to_document
+from hydrosandbox.sim.appendages import appendages
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.layout import layout
 
@@ -312,23 +323,83 @@ def test_the_reflection_refuses_a_part_with_a_source():
 
 def test_the_sampling_settings_are_in_the_mesh_id_only_when_not_at_their_default():
     base = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    assert (base.loft_tolerance, base.solid_cut_limit_s, base.solid_tolerance) == (1e-3, 0.05, 0.01)
+    assert (base.loft_tolerance, base.solid_cuts, base.solid_tolerance) == (1e-3, "tolerance", 0.01)
+    assert base.sampling == Sampling(1e-3, "tolerance", 0.01)
     doc = to_document(base)
-    assert not {"loft_tolerance", "solid_cut_limit_s", "solid_tolerance"} & set(doc)
-    assert "loft_tolerance" not in str(base)
-    for name, value in (("loft_tolerance", 2e-3), ("solid_cut_limit_s", 0.0), ("solid_tolerance", 0.02)):
+    assert not {"loft_tolerance", "solid_cuts", "solid_tolerance"} & set(doc)
+    assert "loft_tolerance" not in str(base) and "solid_cuts" not in str(base)
+    for name, value in (("loft_tolerance", 2e-3), ("solid_cuts", "lattice"), ("solid_tolerance", 0.02)):
         other = base.with_(**{name: value})
         assert other.mesh_id != base.mesh_id, name
         assert (other.flow_id, other.viscous_id) == (base.flow_id, base.viscous_id), name
+        assert other.sampling != base.sampling and getattr(other.sampling, name) == value, name
         assert to_document(other)[name] == value
         assert from_document(to_document(other)).mesh_id == other.mesh_id
-        assert f"  {name}: {value:g}" in str(other)
+        shown = value if isinstance(value, str) else f"{value:g}"
+        assert f"  {name}: {shown}" in str(other)
         assert base.with_(**{name: getattr(base, name)}).mesh_id == base.mesh_id
     for name, value, text in (("loft_tolerance", 0.0, "loft_tolerance"),
                               ("solid_tolerance", -1.0, "solid_tolerance"),
-                              ("solid_cut_limit_s", -0.01, "solid_cut_limit_s=-0.01 is below 0")):
+                              ("solid_cuts", "cuts", "solid_cuts='cuts' is not a rule")):
         with pytest.raises(hs.InvalidDefinition, match=text):
             base.with_(**{name: value})
+    with pytest.raises(hs.UnknownKeys, match="solid_cut_limit_s"):  # the field of Task 2 is gone
+        base.with_(solid_cut_limit_s=0.05)
+
+
+def test_the_sampling_record_is_a_value_and_a_typed_shape_gives_itself():
+    one = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)).sampling
+    two = Sampling(1e-3, "tolerance", 0.01)
+    assert one == two and hash(one) == hash(two) and one is not two
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        one.solid_cuts = "lattice"  # pyright: ignore[reportAttributeAccessIssue]
+    for part in hs.reference_boat().lifting_parts():
+        assert part.shape.sampled(one) is part.shape
+        assert part.shape.sampled(Sampling(2e-3, "lattice", 0.02)) is part.shape
+
+
+def test_the_mesh_and_its_readers_read_the_sampled_shape_and_not_the_exact_shape():
+    # Ruling W13. `SampledSource` gives an exact shape that raises at each geometry call; its
+    # sampled shape is the typed shape of the sections. So each number below is the number of the
+    # typed boat only when the mesh asks `sampled` and each reader reads `mesh.shape_of(part)`.
+    typed = hs.reference_boat()
+    craft = source_craft(typed, source_class=SampledSource)
+    tables = hs.read_section_tables(ROOT / "tests/data/tables/boat")
+    plan = PLAN.with_(tables=tables)
+    SAMPLED.clear()
+    made_mesh = hs.mesh(craft, plan)
+    names = [part.name for part in craft.lifting_parts()]
+    assert [owner for owner, _ in SAMPLED] == [part.shape.owner for part in craft.lifting_parts()]
+    assert all(sampling == plan.sampling for _, sampling in SAMPLED)  # one call for each part
+    typed_mesh = hs.mesh(typed, plan)
+    for part, other in zip(craft.lifting_parts(), typed.lifting_parts(), strict=True):
+        shape = made_mesh.shape_of(part)
+        assert shape is made_mesh.shape_of(part) and shape is not part.shape
+        for array in ("nodes", "ring_nodes", "collocation", "normals", "flap", "eta"):
+            np.testing.assert_array_equal(getattr(made_mesh.of(part), array),
+                                          getattr(typed_mesh.of(other), array))
+        np.testing.assert_array_equal(made_mesh.loft_of(part).points,
+                                      typed_mesh.loft_of(other).points)
+    assert made_mesh.part_meshes == typed_mesh.part_meshes
+    with pytest.raises(hs.UnknownKeys, match="mesh has no shape for the part"):
+        made_mesh.shape_of(hs.Strut("nope", SECTIONS))
+    # The layout, the drag tables of the strips and the junction items read the kept shapes.
+    lay, typed_lay = layout(craft, made_mesh), layout(typed, typed_mesh)
+    assert [lay.shape_of(k) for k in range(len(names))] == [
+        made_mesh.shape_of(part) for part in craft.lifting_parts()]
+    one, two = strip_tables(craft, lay, plan)[0], strip_tables(typed, typed_lay, plan)[0]
+    np.testing.assert_array_equal(one.strip_table, two.strip_table)
+    np.testing.assert_array_equal(one.strip_mix, two.strip_mix)
+    items = appendages(craft, made_mesh, lay).junctions
+    assert [(i.t_over_c, tuple(i.point_m)) for i in items] == [
+        (i.t_over_c, tuple(i.point_m)) for i in appendages(typed, typed_mesh, typed_lay).junctions]
+    # One captive case on the reference engine: the same loads, and `sampled` is not asked again.
+    count = len(SAMPLED)
+    case = hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.2})
+    found = hs.build(craft, made_mesh, plan).captive(case)
+    np.testing.assert_array_equal(found.total_wrench_body,
+                                  hs.build(typed, typed_mesh, plan).captive(case).total_wrench_body)
+    assert len(SAMPLED) == count
 
 
 def test_a_craft_with_a_flap_given_by_span_m_meshes_and_comes_back_from_its_document():

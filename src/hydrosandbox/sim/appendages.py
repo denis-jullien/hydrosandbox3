@@ -168,8 +168,9 @@ def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
             )
             continue
         end = 0.0 if record.end == 0 else 1.0  # the junction end of the strut
-        station = part.shape.station(end)
-        ratio = part.shape.airfoil(end).thickness_ratio
+        shape = mesh.shape_of(part)  # the shape that the mesh read (`Shape.sampled`)
+        station = shape.station(end)
+        ratio = shape.airfoil(end).thickness_ratio
         point = station.le_m + 0.5 * station.chord_m * station.chord
         coefficient = junction_coefficient(ratio)
         if ratio < THIN_STRUT:

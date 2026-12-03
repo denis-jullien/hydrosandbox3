@@ -76,6 +76,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, refused
 from hydrosandbox.definition.parts import Flap, Foil, LiftingPart, flap_hinge, flap_range
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.mesh.solve import PartMesh
 
 SAME_ETA = 1e-9
@@ -189,18 +190,22 @@ def lattice(
     *,
     junctions: Sequence[float] = (),
     joined_ends: tuple[bool, bool] = (False, False),
+    shape: Shape | None = None,
 ) -> LatticeMesh:
     """Make the vortex lattice of `part` with the counts `part_mesh`. `junctions` is the `eta` of
     each junction place on the part (`hydrosandbox.mesh.junctions`): a hard point of the strip
     layout. `joined_ends` tells whether the first and the last end of the part is a junction
-    end: it gets no free tip width and no short end rule (module docstring)."""
+    end: it gets no free tip width and no short end rule (module docstring). `shape` is the shape
+    to read: the mesh gives the shape that it reads (`Shape.sampled`, `Mesh.shape_of`); None
+    reads `part.shape`. The flaps are read on the part (`flap_range`, `flap_hinge`)."""
+    shape = part.shape if shape is None else shape
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
-    x_over_c, hinge_index = _chordwise(part, part_mesh, flaps)
-    eta, left_out = _spanwise(part, part_mesh, flaps, junctions, joined_ends)
-    for item in part.shape.breaks:
+    x_over_c, hinge_index = _chordwise(part, shape, part_mesh, flaps)
+    eta, left_out = _spanwise(part, shape, part_mesh, flaps, junctions, joined_ends)
+    for item in shape.breaks:
         if any(abs(value - item.eta) <= SAME_ETA for value in left_out):
             raise refused(
-                part.shape.owner,
+                shape.owner,
                 f"the break of the elements {item.before!r} and {item.after!r} at eta "
                 f"{item.eta:g} is too near a free tip: the short end segment rule leaves it out, "
                 "so a strip would cross it; give a smaller tip_inset or a larger least_strips",
@@ -208,10 +213,10 @@ def lattice(
                 field="breaks",
                 eta=item.eta,
             )
-    nodes, upper = part.shape.mean_surface(eta, x_over_c)
+    nodes, upper = shape.mean_surface(eta, x_over_c)
     ring_nodes, collocation = rings_and_collocation(nodes)
 
-    half = part.shape.mean_surface(eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
+    half = shape.mean_surface(eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
     first = nodes[1:, 1:] - half[:-1]
     second = half[1:] - nodes[:-1, 1:]
     normals = np.cross(first, second)
@@ -225,7 +230,7 @@ def lattice(
         place = flap_range(part, item)
         strips = np.flatnonzero((mid_eta > place[0]) & (mid_eta < place[1]))
         if strips.size == 0:
-            raise _no_strip(part, index, item, eta, left_out)
+            raise _no_strip(part, shape, index, item, eta, left_out)
         flap[strips, hinge_index:] = index
 
     return LatticeMesh(
@@ -257,7 +262,7 @@ def rings_and_collocation(
 
 
 def _chordwise(
-    part: LiftingPart, part_mesh: PartMesh, flaps: tuple[Flap, ...]
+    part: LiftingPart, shape: Shape, part_mesh: PartMesh, flaps: tuple[Flap, ...]
 ) -> tuple[NDArray[np.float64], int]:
     """The chordwise stations and the node index of the hinge (-1 with no flap)."""
     count = part_mesh.chordwise
@@ -265,7 +270,7 @@ def _chordwise(
         return np.linspace(0.0, 1.0, count + 1), -1
     if count < 2:
         raise refused(
-            part.shape.owner,
+            shape.owner,
             f"chordwise={count}: a part with flaps needs chordwise >= 2 to put the hinge on a "
             "ring edge",
             part.declared_at,
@@ -280,7 +285,11 @@ def _chordwise(
 
 
 def hard_points(
-    part: LiftingPart, flaps: Sequence[Flap], junctions: Sequence[float]
+    part: LiftingPart,
+    flaps: Sequence[Flap],
+    junctions: Sequence[float],
+    *,
+    shape: Shape | None = None,
 ) -> tuple[float, ...]:
     """The hard points of the strip layout of `part`, in `eta`, increasing, from 0.0 to 1.0: the
     two ends, each flap end, each kink (`KINK_RAD`), each value of `junctions` and each break of
@@ -291,8 +300,12 @@ def hard_points(
     A value of `junctions` that is not a finite number from 0 to 1 is refused. The kinks need the
     corners of the shape: for a part that the station rule refuses (for example a segment along
     x), this function raises the refusal of the station rule (ruling S9 of stage 1).
+
+    `shape` is the shape to read (the mesh gives the shape that it reads, `Shape.sampled`); None
+    reads `part.shape`.
     """
-    owner, site = part.shape.owner, part.declared_at
+    shape = part.shape if shape is None else shape
+    owner, site = shape.owner, part.declared_at
     values: list[float] = []
     for value in junctions:
         number = check_real(owner, "junctions", value, site)
@@ -308,18 +321,18 @@ def hard_points(
     points = [0.0, 1.0]
     places = [flap_range(part, item) for item in flaps]
     ends = [value for place in places for value in (place[0], place[1])]
-    breaks = [item.eta for item in part.shape.breaks]
-    for value in (*ends, *_kinks(part), *values, *breaks):
+    breaks = [item.eta for item in shape.breaks]
+    for value in (*ends, *_kinks(shape), *values, *breaks):
         if min(abs(value - known) for known in points) > SAME_ETA:
             points.append(float(value))
     return tuple(sorted(points))
 
 
-def _kinks(part: LiftingPart) -> list[float]:
+def _kinks(shape: Shape) -> list[float]:
     """The `eta` of each corner of the shape where the leading-edge line turns by more than
     `KINK_RAD` (`Corner.turn_rad`). The corners need the frames of the shape, so a part that the
     station rule refuses raises that refusal here (ruling S9 of stage 1)."""
-    return [corner.eta for corner in part.shape.corners if corner.turn_rad > KINK_RAD]
+    return [corner.eta for corner in shape.corners if corner.turn_rad > KINK_RAD]
 
 
 # A segment of the layout: (start, end, free tip width at the start, at the end). The free tip
@@ -329,6 +342,7 @@ type _Segment = tuple[float, float, float, float]
 
 def _spanwise(
     part: LiftingPart,
+    shape: Shape,
     part_mesh: PartMesh,
     flaps: tuple[Flap, ...],
     junctions: Sequence[float],
@@ -336,20 +350,20 @@ def _spanwise(
 ) -> tuple[NDArray[np.float64], list[float]]:
     """The ring edges of the strip layout (module docstring) and the hard points that the short
     end segment rule left out."""
-    span_m = part.shape.length_m
-    ring_chord_m = part.shape.mean_chord_m / part_mesh.chordwise
+    span_m = shape.length_m
+    ring_chord_m = shape.mean_chord_m / part_mesh.chordwise
     widest_m = min(part_mesh.max_ring_aspect * ring_chord_m, span_m / part_mesh.least_strips)
     least_m = MIN_WIDTH_FRACTION * ring_chord_m
     # The free tip width of the first and the last end: 0 at a junction end (design 19.17).
     first, last = (0.0 if joined else part_mesh.tip_inset for joined in joined_ends)
-    points = list(hard_points(part, flaps, junctions))
+    points = list(hard_points(part, flaps, junctions, shape=shape))
     left_out: list[float] = []
     while True:
         segments: list[_Segment] = [
             (start, end, first if start == 0.0 else 0.0, last if end == 1.0 else 0.0)
             for start, end in pairwise(points)
         ]
-        counts = _strip_counts(part, part_mesh, segments, span_m, widest_m)
+        counts = _strip_counts(part, shape, part_mesh, segments, span_m, widest_m)
         # The strip width of each segment, in eta.
         widths = [
             (end - start) / (count + fore + aft)
@@ -415,6 +429,7 @@ def _short_ends(
 
 def _strip_counts(
     part: LiftingPart,
+    shape: Shape,
     part_mesh: PartMesh,
     segments: list[_Segment],
     span_m: float,
@@ -437,9 +452,9 @@ def _strip_counts(
         ]
     needed = sum(counts) if counts else sum(estimates)
     if needed > STRIP_LIMIT:
-        mean_m = part.shape.mean_chord_m
+        mean_m = shape.mean_chord_m
         raise refused(
-            part.shape.owner,
+            shape.owner,
             f"about {needed:.4g} spanwise strips are needed (span {span_m:.4g} m, mean chord "
             f"{mean_m:.4g} m, widest strip {widest_m:.4g} m, least_strips "
             f"{part_mesh.least_strips}); "
@@ -457,13 +472,14 @@ def _strip_counts(
 
 def _no_strip(
     part: LiftingPart,
+    shape: Shape,
     index: int,
     item: Flap,
     eta: NDArray[np.float64],
     left_out: list[float],
 ) -> Exception:
     """The refusal of a flap that gets no strip of the layout."""
-    span_m = part.shape.length_m
+    span_m = shape.length_m
     place = flap_range(part, item)
     near_start = place[0] + place[1] < 1.0
     tip, free_eta = ("0", float(eta[0])) if near_start else ("1", 1.0 - float(eta[-1]))
@@ -481,7 +497,7 @@ def _no_strip(
         )
     problem += "; move the flap end away from the tip, or give a larger least_strips"
     return refused(
-        part.shape.owner,
+        shape.owner,
         problem,
         part.declared_at,
         field="flaps",

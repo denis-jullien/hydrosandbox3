@@ -367,7 +367,8 @@ def strip_tables(
 
     Rule (design 19.36, design 6.2): a strip takes the tables of the two airfoils of the run of
     `Shape.airfoils` of its part around its `strip_eta`, with `strip_mix` linear in `eta` between
-    the two ends of the run. For a typed part a run goes from one section to the next. A table
+    the two ends of the run. The shape is the shape that the mesh read (`Layout.shape_of`,
+    `Mesh.shape_of`). For a typed part a run goes from one section to the next. A table
     matches a section when `section == section_id(airfoil)` and its hinge is the hinge of the
     flap of the strip (None for a strip with no flap; a table with a hinge also
     serves a strip with no flap of a part that has that hinge, at flap angle 0). Raise
@@ -397,7 +398,7 @@ def strip_tables(
     strip_mix = np.zeros(count)
     used: dict[tuple[int, int], None] = {}
     for p, part in enumerate(parts):
-        runs = part.shape.airfoils
+        runs = lay.shape_of(p).airfoils
         # The ends of the runs: the first `eta_from`, then each `eta_to`. For a typed part these
         # are the `eta` of its sections.
         stations = np.array([runs[0].eta_from, *(run.eta_to for run in runs)])

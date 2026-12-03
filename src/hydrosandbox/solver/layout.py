@@ -35,7 +35,7 @@ collocation points and the normals of the matrix do not move.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -43,6 +43,7 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Flap, Foil, frame_of
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.mesh import Mesh
@@ -134,6 +135,10 @@ class Layout:
       L junction, where the end of each part is on the end line of the other, has two records
       and one row; ruling R14). So `junction_wake` sees one junction for one line.
     - `joint_signals`: the joint signals of the frame tree. `frames`: the frame tree.
+    - `shape_of(index)`: the shape of the part `part_names[index]` that the lattice was made
+      from (`Mesh.shape_of`, ruling W13 of the stage 3 plan). `layout` gives the shapes of the
+      mesh (the init value `part_shapes`, one for each part name); they are not a field, so they
+      are in no array and in no comparison. The drag tables read the airfoils there.
 
     The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
     """
@@ -173,6 +178,22 @@ class Layout:
     junction_line: NDArray[np.int64]
     joint_signals: tuple[Signal, ...]
     frames: FrameTree = field(repr=False)
+    part_shapes: InitVar[tuple[Shape, ...]]
+
+    def __post_init__(self, part_shapes: tuple[Shape, ...]) -> None:
+        shapes = tuple(part_shapes)
+        if len(shapes) != len(self.part_names):
+            raise ValueError(
+                f"layout: {len(shapes)} shape(s) for {len(self.part_names)} part(s); give one "
+                "shape for each part name"
+            )
+        object.__setattr__(self, "_part_shapes", shapes)
+
+    def shape_of(self, index: int) -> Shape:
+        """The shape of the part `part_names[index]` that the lattice was made from
+        (`Mesh.shape_of`)."""
+        shapes: tuple[Shape, ...] = self._part_shapes  # pyright: ignore[reportAttributeAccessIssue]
+        return shapes[index]
 
     def geometry(self, angles: Mapping[Signal, float] | None = None) -> Geometry:
         """The arrays moved to `angles` (joint and flap angles, rad). A missing angle is 0.
@@ -387,6 +408,7 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         junction_line=read_only(np.array(junction_line).reshape(-1, 2), np.int64),
         joint_signals=frame_tree_of(craft).joint_signals(),
         frames=frame_tree_of(craft),
+        part_shapes=tuple(mesh.shape_of(part) for part in parts),
     )
 
 

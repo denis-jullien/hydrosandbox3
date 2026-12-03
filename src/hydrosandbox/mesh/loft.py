@@ -43,7 +43,8 @@ from hydrosandbox._checks import (
     refused,
 )
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
+from hydrosandbox.definition.parts import Foil, Pod, Strut
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.mesh.lattice import SAME_ETA
 
@@ -169,14 +170,21 @@ class Loft:
         return float(np.min(np.linalg.norm(gap, axis=1)))
 
 
-def loft(part: Foil | Strut | Pod, *, around: int = 40, eta: ArrayLike | None = None) -> Loft:
+def loft(
+    part: Foil | Strut | Pod,
+    *,
+    around: int = 40,
+    eta: ArrayLike | None = None,
+    shape: Shape | None = None,
+) -> Loft:
     """Make the closed surface of `part`.
 
     `around` is the number of points of each loop or ring: an even integer, 8 or more. `eta` is
     the span stations of a lifting part, from 0 to 1, increasing; with None, the own stations of
     the shape (`Shape.stations`). A given `eta` must hold the `eta` of each corner of the shape
     where the part bends (within 1e-9), so that no face goes across the corner. A pod takes no
-    `eta`.
+    `eta` and no `shape`. `shape` is the shape of a lifting part to read: the mesh gives the shape
+    that it reads (`Shape.sampled`, `Mesh.shape_of`); None reads `part.shape`.
     """
     site = caller_site()
     if isinstance(part, Pod):
@@ -184,15 +192,18 @@ def loft(part: Foil | Strut | Pod, *, around: int = 40, eta: ArrayLike | None = 
         _around(owner, around, site)
         if eta is not None:
             raise refused(owner, "a pod takes no eta", site, field="eta")
+        if shape is not None:
+            raise refused(owner, "a pod takes no shape", site, field="shape")
         return _pod_loft(part, around)
     if not isinstance(part, Foil | Strut):
         raise TypeError(f"loft: the part is {type(part).__name__}, give a Foil, a Strut or a Pod")
-    owner = part.shape.owner
+    shape = part.shape if shape is None else shape
+    owner = shape.owner
     _around(owner, around, site)
-    stations = part.shape.stations if eta is None else _eta(owner, eta, site)
+    stations = shape.stations if eta is None else _eta(owner, eta, site)
     if eta is not None:
-        _holds_bends(part, owner, stations, site)
-    return _lifting_loft(part, around, stations)
+        _holds_bends(shape, owner, stations, site)
+    return _lifting_loft(part.name, shape, around, stations)
 
 
 def _around(owner: str, around: object, site: str) -> None:
@@ -217,12 +228,12 @@ def _eta(owner: str, eta: ArrayLike, site: str) -> NDArray[np.float64]:
     return values
 
 
-def _holds_bends(part: LiftingPart, owner: str, eta: NDArray[np.float64], site: str) -> None:
+def _holds_bends(shape: Shape, owner: str, eta: NDArray[np.float64], site: str) -> None:
     """Refuse an `eta` that leaves out a corner of the shape where the part bends: a bend is a
     mitre scale that is not 1, or two different lateral directions (`Shape.corners`)."""
     bent = [
         corner
-        for corner in part.shape.corners
+        for corner in shape.corners
         if abs(corner.mitre - 1.0) > _STRAIGHT
         or np.max(np.abs(corner.lateral[1] - corner.lateral[0])) > _STRAIGHT
     ]
@@ -240,11 +251,11 @@ def _holds_bends(part: LiftingPart, owner: str, eta: NDArray[np.float64], site: 
         )
 
 
-def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> Loft:
+def _lifting_loft(name: str, shape: Shape, around: int, eta: NDArray[np.float64]) -> Loft:
     m = around // 2  # s intervals; m + 1 s stations on each surface, k = 0 at the leading edge
     s = 0.5 * (1.0 - np.cos(np.pi * np.arange(m + 1) / m))
     s[-1] = 1.0
-    upper, lower = part.shape.surface(eta, s)
+    upper, lower = shape.surface(eta, s)
     inside = np.flatnonzero((s >= _THICKNESS_X[0]) & (s <= _THICKNESS_X[1]))
     loops: list[NDArray[np.float64]] = []
     slots: list[NDArray[np.int64]] = []  # loop point index of each slot, see `_slot_index`
@@ -279,9 +290,9 @@ def _lifting_loft(part: LiftingPart, around: int, eta: NDArray[np.float64]) -> L
     first, end = slots[0], slots[-1]
     faces.append(np.stack((first[upper_a], first[lower_a], first[lower_b], first[upper_b]), 1))
     faces.append(np.stack((end[upper_a], end[upper_b], end[lower_b], end[lower_a]), 1))
-    quads, tris = _without_repeats(part.shape.owner, np.concatenate(faces))
+    quads, tris = _without_repeats(shape.owner, np.concatenate(faces))
     return Loft(
-        part=part.name,
+        part=name,
         points=np.concatenate(loops),
         quads=quads,
         tris=tris,

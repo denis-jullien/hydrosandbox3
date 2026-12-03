@@ -11,12 +11,23 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Self
+from typing import Any, NoReturn, Self
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.axes import Axes, turn_of
 from hydrosandbox.definition.axes import turn_vector
-from hydrosandbox.definition.shape import Shape
+from hydrosandbox.definition.shape import (
+    AirfoilRun,
+    Break,
+    Corner,
+    Element,
+    Sampling,
+    Shape,
+    Station,
+)
 from hydrosandbox.definition.source import ShapeSource
 from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.project.document import from_document, to_document
@@ -66,16 +77,95 @@ class MadeSource(ShapeSource, kind="made_for_tests"):
         return (start_m / shape.length_m, end_m / shape.length_m)
 
 
-def made(part: hs.Foil | hs.Strut, **fields: Any) -> hs.Foil | hs.Strut:
-    """`part` with a `MadeSource` of its sections in the place of its sections. `fields` go to
-    the source."""
-    source = MadeSource(part.sections, **fields)
+SAMPLED: list[tuple[str, Sampling]] = []
+"""The owner and the sampling of each call of `ExactOnly.sampled`, in order."""
+
+
+class ExactOnly(Shape):
+    """An exact shape that a reader must not read (ruling W13): each geometry call raises
+    `AssertionError`. `sampled` gives the typed shape of the sections and records the call in
+    `SAMPLED`. So a mesh of a part with this shape is the mesh of the typed part only when each
+    reader reads the shape that the mesh keeps (`Mesh.shape_of`)."""
+
+    def __init__(self, sections: tuple[hs.Section, ...], owner: str, declared_at: str,
+                 name: str) -> None:
+        super().__init__(owner, declared_at)
+        self._sections = sections
+        self._name = name
+
+    def sampled(self, sampling: Sampling) -> Shape:
+        SAMPLED.append((self.owner, sampling))
+        return TypedShape(self._sections, self.owner, self.declared_at, name=self._name)
+
+    def _read(self, what: str) -> NoReturn:
+        raise AssertionError(f"{self.owner}: the exact shape was read ({what})")
+
+    @property
+    def length_m(self) -> float:
+        self._read("length_m")
+
+    @property
+    def mean_chord_m(self) -> float:
+        self._read("mean_chord_m")
+
+    @property
+    def stations(self) -> NDArray[np.float64]:
+        self._read("stations")
+
+    @property
+    def corners(self) -> tuple[Corner, ...]:
+        self._read("corners")
+
+    @property
+    def airfoils(self) -> tuple[AirfoilRun, ...]:
+        self._read("airfoils")
+
+    @property
+    def elements(self) -> tuple[Element, ...]:
+        self._read("elements")
+
+    @property
+    def breaks(self) -> tuple[Break, ...]:
+        self._read("breaks")
+
+    def mean_surface(self, eta: ArrayLike, x_over_c: ArrayLike
+                     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        self._read("mean_surface")
+
+    def surface(self, eta: ArrayLike, s: ArrayLike
+                ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        self._read("surface")
+
+    def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]:
+        self._read("chord_line")
+
+    def station(self, eta: float) -> Station:
+        self._read("station")
+
+    def airfoil(self, eta: float) -> hs.Airfoil:
+        self._read("airfoil")
+
+
+@dataclass(frozen=True)
+class SampledSource(MadeSource, kind="made_sampled_for_tests"):
+    """A `MadeSource` whose shape is `ExactOnly`: the mesh must read the sampled shape."""
+
+    def shape(self, owner: str, name: str, declared_at: str) -> Shape:
+        return ExactOnly(self.sections, owner, declared_at, name)
+
+
+def made(part: hs.Foil | hs.Strut, source_class: type[MadeSource] = MadeSource,
+         **fields: Any) -> hs.Foil | hs.Strut:
+    """`part` with a `source_class` source of its sections in the place of its sections.
+    `fields` go to the source."""
+    source = source_class(part.sections, **fields)
     return dataclasses.replace(part, sections=(), source=source)
 
 
-def source_craft(craft: hs.Craft | None = None) -> hs.Craft:
-    """`craft` (the reference boat by default) with each lifting part made from a `MadeSource`;
-    the parts that stand on a lifting part stand on its new part."""
+def source_craft(craft: hs.Craft | None = None, *,
+                 source_class: type[MadeSource] = MadeSource) -> hs.Craft:
+    """`craft` (the reference boat by default) with each lifting part made from a
+    `source_class` source; the parts that stand on a lifting part stand on its new part."""
     craft = hs.reference_boat() if craft is None else craft
     done: dict[str, Any] = {}
     parts = []
@@ -83,7 +173,7 @@ def source_craft(craft: hs.Craft | None = None) -> hs.Craft:
         if isinstance(part, hs.Foil | hs.Strut):
             ends = None if part.ends_on is None else {
                 end: done[other.name] for end, other in part.ends_on.items()}
-            part = dataclasses.replace(made(part), ends_on=ends)
+            part = dataclasses.replace(made(part, source_class), ends_on=ends)
             done[part.name] = part
         parts.append(part)
     return hs.Craft(craft.name, parts, body=craft.body, axes=craft.axes,

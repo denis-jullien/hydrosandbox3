@@ -131,10 +131,11 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...], _parts: Mapping[str, Foil | Strut | Pod] = <factory>)`
+- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...], _parts: Mapping[str, Foil | Strut | Pod] = <factory>, _shapes: Mapping[str, Shape] = <factory>)`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`
+  - `def shape_of(self, part: LiftingPart) -> Shape`
 - `class MissingKeys(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -193,6 +194,7 @@ Python.
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
+  - `def sampled(self, sampling: Sampling) -> Shape`
 - `class ShapeSource()`
   - `def values(self) -> Mapping[str, Any]`
   - `classmethod from_document(path: str, sha256: str, values: Mapping[str, Any]) -> Self`
@@ -223,7 +225,8 @@ Python.
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cut_limit_s: float = 0.05, solid_tolerance: float = 0.01, declared_at: str = <factory>, _changes: Mapping[str, PartChange] | None = None)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, declared_at: str = <factory>, _changes: Mapping[str, PartChange] | None = None)`
+  - `property sampling: Sampling`
   - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`
   - `property flow_id: str`
@@ -287,6 +290,7 @@ Python.
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
+  - `def sampled(self, sampling: Sampling) -> Shape`
   - `property frames: StationFrames`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`

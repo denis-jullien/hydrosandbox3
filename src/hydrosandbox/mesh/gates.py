@@ -44,7 +44,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.definition.parts import END_NAMES, Foil, LiftingPart
-from hydrosandbox.definition.shape import BEND_LIMIT_RAD
+from hydrosandbox.definition.shape import BEND_LIMIT_RAD, Shape
 from hydrosandbox.mesh.junctions import (
     JUNCTION_FRACTION,
     TouchedEnd,
@@ -211,10 +211,14 @@ def loft_volume_positive(loft: Loft) -> GateResult:
     )
 
 
-def loft_min_thickness(part: LiftingPart, loft: Loft) -> GateResult:
-    """The loft of a lifting part is thicker than 1e-4 x its mean chord."""
+def loft_min_thickness(
+    part: LiftingPart, loft: Loft, *, shape: Shape | None = None
+) -> GateResult:
+    """The loft of a lifting part is thicker than 1e-4 x its mean chord. `shape` is the shape to
+    read (the mesh gives the shape that it reads, `Shape.sampled`); None reads `part.shape`."""
+    shape = part.shape if shape is None else shape
     thickness = loft.min_thickness_m()
-    limit = _THICKNESS_FRACTION * part.shape.mean_chord_m
+    limit = _THICKNESS_FRACTION * shape.mean_chord_m
     passed = thickness > limit
     return GateResult(
         "loft_min_thickness",
@@ -240,7 +244,9 @@ def chordwise_min(lat: LatticeMesh) -> GateResult:
     )
 
 
-def ring_aspect(part: LiftingPart, lat: LatticeMesh, counts: PartMesh) -> GateResult:
+def ring_aspect(
+    part: LiftingPart, lat: LatticeMesh, counts: PartMesh, *, shape: Shape | None = None
+) -> GateResult:
     """The widest ring of the part over the mean ring chord of the part is not above
     `max_ring_aspect` x 1.01.
 
@@ -250,10 +256,13 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, counts: PartMesh) -> GateRe
     aft ring behind a hinge split can be shorter than the mean ring chord, so its own aspect can be
     higher. Stage 2 measures whether this needs a tighter rule. The message also gives the
     smallest and the largest local value: the width of each ring over its own ring chord.
+    `shape` is the shape to read (the mesh gives the shape that it reads, `Shape.sampled`); None
+    reads `part.shape`.
     """
+    shape = part.shape if shape is None else shape
     widths = np.linalg.norm(np.diff(lat.nodes[:, 0], axis=0), axis=-1)
     strip = int(np.argmax(widths))
-    mean_ring_chord = part.shape.mean_chord_m / (lat.x_over_c.size - 1)
+    mean_ring_chord = shape.mean_chord_m / (lat.x_over_c.size - 1)
     largest = float(widths[strip]) / mean_ring_chord
     limit = counts.max_ring_aspect * _ASPECT_MARGIN
     passed = largest <= limit
@@ -271,7 +280,9 @@ def ring_aspect(part: LiftingPart, lat: LatticeMesh, counts: PartMesh) -> GateRe
     )
 
 
-def ring_min_width(part: LiftingPart, lat: LatticeMesh, junctions: Sequence[float]) -> GateResult:
+def ring_min_width(
+    part: LiftingPart, lat: LatticeMesh, junctions: Sequence[float], *, shape: Shape | None = None
+) -> GateResult:
     """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part
     (`MIN_WIDTH_FRACTION`).
 
@@ -280,20 +291,22 @@ def ring_min_width(part: LiftingPart, lat: LatticeMesh, junctions: Sequence[floa
     point too close to a free tip, or a ring of the uniform spacing of a segment. A station is on
     a hard point by its value. The inset station next to a free tip (the first or the last
     station when the lattice starts or ends inside the tip) stands for the tip: the strip next to
-    it is the end strip of a segment that ends at the tip.
+    it is the end strip of a segment that ends at the tip. `shape` is the shape to read (the
+    mesh gives the shape that it reads, `Shape.sampled`); None reads `part.shape`.
     """
+    shape = part.shape if shape is None else shape
     widths = ring_widths_m(lat)
     strip = int(np.unravel_index(int(np.argmin(widths)), widths.shape)[0])
     narrowest = float(np.min(widths))
     count = lat.x_over_c.size - 1
-    limit = MIN_WIDTH_FRACTION * part.shape.mean_chord_m / count
+    limit = MIN_WIDTH_FRACTION * shape.mean_chord_m / count
     passed = narrowest >= limit
     start, end = float(lat.eta[strip]), float(lat.eta[strip + 1])
     a, b = _eta_text(start), _eta_text(end)
     size = f"{narrowest:.3g} m wide, limit {limit:.3g} m"
     message = f"narrowest ring {narrowest:.3g} m wide, in the strip from eta {a} to {b}"
     flaps = part.flaps if isinstance(part, Foil) else ()
-    points = np.array(hard_points(part, flaps, junctions), dtype=np.float64)
+    points = np.array(hard_points(part, flaps, junctions, shape=shape), dtype=np.float64)
     on_point = [bool(np.min(np.abs(points - value)) <= SAME_ETA) for value in (start, end)]
     at_tip = [strip == 0 and float(lat.eta[0]) > SAME_ETA,
               strip == lat.eta.size - 2 and float(lat.eta[-1]) < 1.0 - SAME_ETA]
@@ -426,7 +439,7 @@ def junction_clearance(
     )
 
 
-def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
+def normals(part: LiftingPart, lat: LatticeMesh, *, shape: Shape | None = None) -> GateResult:
     """Each normal is unit within 1e-9, and each pair of neighbours (along the span and along the
     chord) has a dot product above its limit. The value is the smallest dot product of a pair.
 
@@ -436,12 +449,14 @@ def normals(part: LiftingPart, lat: LatticeMesh) -> GateResult:
     to `BEND_LIMIT_RAD` (135 degrees): their limit is `cos(BEND_LIMIT_RAD)`, about -0.707. So a
     winglet of 90 or 120 degrees passes, and a flipped normal next to a small bend (dot near -1)
     fails. No pair is left out. A failure across a bend names the place (`Corner.where`) and its
-    bend angle.
+    bend angle. `shape` is the shape to read (the mesh gives the shape that it reads,
+    `Shape.sampled`); None reads `part.shape`.
     """
+    shape = part.shape if shape is None else shape
     n = lat.normals
     unit_error = float(np.max(np.abs(np.linalg.norm(n, axis=-1) - 1.0)))
     # The corners that bend.
-    bent = [c for c in part.shape.corners if c.lateral_cos < 1.0 - _SAME_DIRECTION]
+    bent = [c for c in shape.corners if c.lateral_cos < 1.0 - _SAME_DIRECTION]
     edges = lat.eta[1:-1]  # the edge between strip j and strip j + 1
     station = np.full(edges.size, -1)  # the index in `bent` of the corner at each edge, or -1
     for index, corner in enumerate(bent):

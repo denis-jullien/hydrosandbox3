@@ -7,11 +7,12 @@ three ids (design 6.6; craft-in-Python design: the time step and the speeds are 
 and in the flow id):
 
 - `mesh_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `step_ratio_limits`, the given
-  part counts (`parts`) and the sampling settings (`loft_tolerance`, `solid_cut_limit_s`,
+  part counts (`parts`) and the sampling settings (`loft_tolerance`, `solid_cuts`,
   `solid_tolerance`). The mesh reads them: the gate `step_ratio` reads the step and the speed
-  range, and the rule of `Solve.part` reads the step and the reference speed. A sampling setting
-  at its default is not in the id and not in the document: so the mesh id of a solve from before
-  these settings does not move.
+  range, the rule of `Solve.part` reads the step and the reference speed, and the shape that the
+  mesh reads is `Shape.sampled(solve.sampling)`. A sampling setting at its default is not in the
+  id and not in the document: so the mesh id of a solve from before these settings does not
+  move.
 - `flow_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `te_fraction`, `wake_length_m`,
   `wake_core`, `free_wake_m`, `density_kgm3` and `engine`. The engine reads them.
 - `viscous_id`: the digest of each table, `transition` and `viscosity_m2s`. With no tables
@@ -33,7 +34,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from functools import cached_property
 from types import MappingProxyType
@@ -52,8 +53,9 @@ from hydrosandbox._checks import (
 )
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Foil
+from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable, same_hinge
+from hydrosandbox.definition.shape import SOLID_CUTS, Sampling, Shape
 from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
 
 _CHORDWISE_LIMITS = (2, 12)
@@ -107,15 +109,11 @@ LOFT_TOLERANCE = 1e-3
 of the sampling of a shape that is not typed (design 6.2), not physics, with no source in the
 corpus."""
 
-SOLID_CUT_LIMIT_S = 0.05
-"""The default `Solve.solid_cut_limit_s`: 50 ms, the limit of design 6.1 for the rule "the cuts
-at the lattice lines"."""
-
 SOLID_TOLERANCE = 0.01
 """The default `Solve.solid_tolerance`: a fraction of the mean chord of the part (ruling W5 of
 the stage 3 plan: what the 40 stations by hand of the kitefoil meet)."""
 
-SAMPLING_FIELDS = ("loft_tolerance", "solid_cut_limit_s", "solid_tolerance")
+SAMPLING_FIELDS = ("loft_tolerance", "solid_cuts", "solid_tolerance")
 """The sampling settings of a `Solve` (design 6.8). The document of a solve leaves out each one
 at its default (`hydrosandbox.project.document`)."""
 
@@ -355,18 +353,23 @@ class Solve:
     - `viscosity_m2s`: the kinematic viscosity of the water, 1.189e-6 m2/s (design 19.36). The
       Reynolds number of a strip is `U c / viscosity_m2s`.
 
-    The sampling of a shape that is not typed (design 6.2, 6.8; the mesh id holds them, the
-    code of this stage reads none of them):
+    The sampling of a shape that is not typed (design 6.2, 6.8; rulings W5 and W13 of the stage
+    3 plan). `sampling` gives the three settings as one record (`Sampling`); the mesh asks
+    `part.shape.sampled(solve.sampling)` one time for each lifting part (`Shape.sampled`). A
+    typed shape gives itself, so these settings change no number of a typed part:
 
     - `loft_tolerance`: the tolerance of the loft stations that the mesh adds on a shape that is
       not typed, a fraction of the mean chord of the part (`LOFT_TOLERANCE`, 1e-3). A typed part
       adds no station by it.
-    - `solid_cut_limit_s`: the time of one cut of a solid, s, above which the cuts are not made
-      at the lattice lines but chosen by `solid_tolerance` (design 6.1, ruling W5;
-      `SOLID_CUT_LIMIT_S`, 0.05 s). 0 or more.
+    - `solid_cuts`: the rule that chooses the cuts of a solid shape. `"lattice"`: the cuts are at
+      the places of the lattice lines. `"tolerance"` (the default): a set of cuts chosen so that
+      the straight blend between two cuts is within `solid_tolerance` of the solid (a fraction of
+      the mean chord). A cut that takes more than about 50 ms makes `"lattice"` slow (design
+      6.1). The choice is a setting and not a measure of time, because a clock read cannot be an
+      input of a kept result (rule K0). Another text is refused.
     - `solid_tolerance`: the largest distance of the straight blend between two cuts of a solid
       from the solid, a fraction of the mean chord of the part (ruling W5; `SOLID_TOLERANCE`,
-      0.01).
+      0.01). Above 0.
 
     The document of a `Solve` with tables holds, for each table, its keys and its `digest` and
     no array: a table is a file, and the digest tells which one was used. `from_document` does
@@ -408,7 +411,7 @@ class Solve:
     viscosity_m2s: float = 1.189e-6
     engine: Literal["warp", "reference"] = "warp"
     loft_tolerance: float = LOFT_TOLERANCE
-    solid_cut_limit_s: float = SOLID_CUT_LIMIT_S
+    solid_cuts: Literal["tolerance", "lattice"] = "tolerance"
     solid_tolerance: float = SOLID_TOLERANCE
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
     _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
@@ -481,19 +484,25 @@ class Solve:
         for label in ("loft_tolerance", "solid_tolerance"):
             value = check_positive(owner, label, getattr(self, label), site)
             object.__setattr__(self, label, value)
-        limit = check_real(owner, "solid_cut_limit_s", self.solid_cut_limit_s, site)
-        if limit < 0.0:
+        if not isinstance(self.solid_cuts, str) or self.solid_cuts not in SOLID_CUTS:
             raise refused(
                 owner,
-                f"solid_cut_limit_s={limit:g} is below 0; give 0 s or more",
+                f"solid_cuts={self.solid_cuts!r} is not a rule; give \"tolerance\" (the cuts that "
+                "the solid_tolerance needs, the default) or \"lattice\" (the cuts at the lattice "
+                "lines)",
                 site,
-                field="solid_cut_limit_s",
-                value=limit,
+                field="solid_cuts",
+                value=self.solid_cuts,
             )
-        object.__setattr__(self, "solid_cut_limit_s", limit)
 
     def __hash__(self) -> int:
         return hash((self.mesh_id, self.flow_id, self.viscous_id))
+
+    @property
+    def sampling(self) -> Sampling:
+        """The sampling settings (`loft_tolerance`, `solid_cuts`, `solid_tolerance`) as one
+        record: what `Shape.sampled` takes (ruling W13 of the stage 3 plan)."""
+        return Sampling(self.loft_tolerance, self.solid_cuts, self.solid_tolerance)
 
     def __getstate__(self) -> dict[str, object]:
         # `pickle` and `copy` cannot copy a read-only mapping: the state holds a plain dict. The
@@ -603,8 +612,9 @@ class Solve:
         rule with the counts of a `PartChange` of `parts` in place of its values.
 
         The rule: `chordwise = min(12, max(2, round(mean_chord_m / (reference_speed_ms *
-        dt_s))))`, with the mean chord of the shape (`Shape.mean_chord_m`): the time step is
-        tied to the chordwise panel (`walree1999` §5.2). `max_ring_aspect` 4.0. `tip_inset` is
+        dt_s))))`, with the mean chord (`Shape.mean_chord_m`) of the shape that the mesh reads
+        (`part.shape.sampled(self.sampling)`): the time step is tied to the chordwise panel
+        (`walree1999` §5.2). `max_ring_aspect` 4.0. `tip_inset` is
         `TIP_INSET` (0.25) for each lifting part, strut or foil: the lattice puts the free tip
         width at the free ends only, so a junction end (a strut foot on a foil) gets none and the
         gate `junction_clearance` sees a strut foot (design 19.17, rule A). `least_strips` is
@@ -623,24 +633,7 @@ class Solve:
         if name not in lifting:
             raise _unknown(self, name, tuple(lifting))
         part = lifting[name]
-        given = self._given(name)
-        if isinstance(given, PartMesh):
-            return given
-        site = self.declared_at if given is None else given.declared_at
-        owner = "Solve"
-        speed = check_positive(owner, "reference_speed_ms", self.reference_speed_ms, site)
-        step_m = speed * check_positive(owner, "dt_s", self.dt_s, site)
-        low, high = _CHORDWISE_LIMITS
-        rule = PartMesh(
-            chordwise=min(high, max(low, round(part.shape.mean_chord_m / step_m))),
-            tip_inset=TIP_INSET,
-            # A strut is one half of a foil with its image (design 19.17, rule B).
-            least_strips=LEAST_STRIPS if isinstance(part, Foil) else STRUT_LEAST_STRIPS,
-            declared_at=site,
-        )
-        if given is None:
-            return rule
-        return _changed(rule, given, site)
+        return part_counts(self, part, lambda: part.shape.sampled(self.sampling))
 
     def with_part(
         self,
@@ -688,6 +681,32 @@ class Solve:
         if self.parts is not None and name in self.parts:
             return self.parts[name]
         return None if self._changes is None else self._changes.get(name)
+
+
+
+def part_counts(solve: Solve, part: LiftingPart, shape: Callable[[], Shape]) -> PartMesh:
+    """The counts of the lifting part `part` (`Solve.part`), with the rule on the shape that
+    `shape()` gives: the shape that the mesh reads (`Shape.sampled`). `shape` is called only when
+    the rule is needed (no `PartMesh` of `parts` for the part). The mesh gives the shape that it
+    keeps, so it asks `Shape.sampled` one time for each part."""
+    given = given_parts(solve).get(part.name)
+    if isinstance(given, PartMesh):
+        return given
+    site = solve.declared_at if given is None else given.declared_at
+    owner = "Solve"
+    speed = check_positive(owner, "reference_speed_ms", solve.reference_speed_ms, site)
+    step_m = speed * check_positive(owner, "dt_s", solve.dt_s, site)
+    low, high = _CHORDWISE_LIMITS
+    rule = PartMesh(
+        chordwise=min(high, max(low, round(shape().mean_chord_m / step_m))),
+        tip_inset=TIP_INSET,
+        # A strut is one half of a foil with its image (design 19.17, rule B).
+        least_strips=LEAST_STRIPS if isinstance(part, Foil) else STRUT_LEAST_STRIPS,
+        declared_at=site,
+    )
+    if given is None:
+        return rule
+    return _changed(rule, given, site)
 
 
 def given_parts(solve: Solve) -> dict[str, PartMesh | PartChange]:

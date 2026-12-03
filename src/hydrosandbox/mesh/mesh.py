@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -22,6 +22,7 @@ from hydrosandbox._checks import refused
 from hydrosandbox._version import code_id
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import GateFailed, InvalidDefinition, JunctionWarning, UnknownKeys, nearest
 from hydrosandbox.mesh.gates import (
     GateReport,
@@ -45,7 +46,7 @@ from hydrosandbox.mesh.junctions import (
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft
 from hydrosandbox.mesh.position import source_position
-from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts
+from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts, part_counts
 
 _PACKAGE = str(Path(__file__).resolve().parents[1])
 """The folder of the package: a `JunctionWarning` names the first line of code outside it."""
@@ -73,13 +74,17 @@ class Mesh:
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
     onto the lattice of the other part, with a record or with a note only (ruling R16 of the
     plan: the health line of `wake_core` 0 reads it).
-    `of(part)` and `loft_of(part)` take the part object: a part of the craft that the mesh was
-    made from, an equal part, or a part with the same entry in the shape layer
-    (`part_shape_id`: a part of another craft with this shape). They refuse a part with that name
+    `of(part)`, `loft_of(part)` and `shape_of(part)` take the part object: a part of the craft
+    that the mesh was made from, an equal part, or a part with the same entry in the shape layer
+    (`part_shape_id`: a part of another craft with this shape). `shape_of(part)` gives the shape
+    that the mesh was made from: `part.shape.sampled(solve.sampling)`, asked one time for each
+    lifting part (`Shape.sampled`, ruling W13 of the stage 3 plan). Each reader that has a mesh
+    reads that shape, not `part.shape`. They refuse a part with that name
     and another shape (`UnknownKeys`). A mesh does not know the axes of a craft file: give a part
     of a craft in other axes as the craft holds it (`craft.part(name)`, in body axes). `_parts`
-    holds the parts that the mesh was made from, by name (empty: the name only). A mesh is a
-    computed value: it compares and hashes by identity.
+    holds the parts that the mesh was made from, by name (empty: the name only), and `_shapes`
+    the shape of each lifting part that the mesh was made from (not in `made_by` and in no
+    document). A mesh is a computed value: it compares and hashes by identity.
     """
 
     shape_id: str
@@ -95,12 +100,14 @@ class Mesh:
     snapped_ends: tuple[tuple[str, int, str], ...]
     _parts: Mapping[str, Foil | Strut | Pod] = field(default_factory=dict[str, Foil | Strut | Pod],
                                                      repr=False)
+    _shapes: Mapping[str, Shape] = field(default_factory=dict[str, Shape], repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "part_meshes", MappingProxyType(dict(self.part_meshes)))
         object.__setattr__(self, "lattices", MappingProxyType(dict(self.lattices)))
         object.__setattr__(self, "lofts", MappingProxyType(dict(self.lofts)))
         object.__setattr__(self, "_parts", MappingProxyType(dict(self._parts)))
+        object.__setattr__(self, "_shapes", MappingProxyType(dict(self._shapes)))
         # The shape id of each held part (`part_shape_id`), kept at its first use by `_name_of`.
         # Not a field: not in `made_by` or a document. 9 parts of the MiniPOC take about 47 ms,
         # so the mesh does not make them before a part needs them.
@@ -121,6 +128,13 @@ class Mesh:
         """The loft of `part`. Raise `UnknownKeys` with the nearest name if there is none,
         and for a part with that name and another shape (class docstring)."""
         return _lookup("loft", self.lofts, self._name_of("loft_of", part))
+
+    def shape_of(self, part: LiftingPart) -> Shape:
+        """The shape that the lattice and the loft of `part` were made from: the shape that the
+        mesh read (`part.shape.sampled(solve.sampling)`, `Shape.sampled`). Raise `UnknownKeys`
+        with the nearest name if there is none (a pod), and for a part with that name and another
+        shape (class docstring)."""
+        return _lookup("shape", self._shapes, self._name_of("shape_of", part))
 
     def _name_of(self, call: str, part: Foil | Strut | Pod) -> str:
         """The name of `part` when the mesh takes it: the part that the mesh was made from, an
@@ -214,16 +228,18 @@ def mesh_unchecked(
     """
     _named(craft, import_report)
     lifting = craft.lifting_parts()
-    counts = _part_meshes(craft, solve)
-    junctions = declared_junctions(lifting)
+    shapes = sampled_shapes(lifting, solve)
+    counts = _part_meshes(craft, solve, shapes)
+    junctions = declared_junctions(lifting, shapes=shapes)
     for text in junctions.free:
         warnings.warn(text, JunctionWarning, skip_file_prefixes=(_PACKAGE,))
-    made, records, notes, snapped_ends = _snapped(lifting, counts, junctions)
+    made, records, notes, snapped_ends = _snapped(lifting, counts, junctions, shapes)
     lofts: dict[str, Loft] = {}
     for part in craft.parts:
         if isinstance(part, Foil | Strut):
-            eta = _loft_eta(part, made[part.name])
-            lofts[part.name] = loft(part, around=_AROUND, eta=eta)
+            shape = shapes[part.name]
+            eta = _loft_eta(shape, made[part.name])
+            lofts[part.name] = loft(part, around=_AROUND, eta=eta, shape=shape)
         elif isinstance(part, Pod):
             lofts[part.name] = loft(part, around=_AROUND)
 
@@ -234,21 +250,22 @@ def mesh_unchecked(
         if not isinstance(part, Foil | Strut):
             continue
         lat = made[part.name]
+        shape = shapes[part.name]
         others = [other for name, other in made.items() if name != part.name]
         results += [
             loft_volume_positive(lofts[part.name]),
-            loft_min_thickness(part, lofts[part.name]),
+            loft_min_thickness(part, lofts[part.name], shape=shape),
             chordwise_min(lat),
-            ring_aspect(part, lat, counts[part.name]),
-            ring_min_width(part, lat, junctions.places(part.name)),
+            ring_aspect(part, lat, counts[part.name], shape=shape),
+            ring_min_width(part, lat, junctions.places(part.name), shape=shape),
         ]
         clearance = junction_clearance(lat, others, junctions.touches)
         if clearance is not None:
             results.append(clearance)
-        results += [normals(part, lat), step_ratio(lat, solve)]
+        results += [normals(part, lat, shape=shape), step_ratio(lat, solve)]
         deviation = None if import_report is None else import_report.of(part)
         if deviation is not None:
-            results.append(source_position(part, deviation))
+            results.append(source_position(part, deviation, shape=shape))
     return Mesh(
         shape_id=craft.ids.shape,
         code_id=code_id(),
@@ -270,6 +287,7 @@ def mesh_unchecked(
         junction_notes=notes,
         snapped_ends=snapped_ends,
         _parts={part.name: part for part in craft.parts if isinstance(part, Foil | Strut | Pod)},
+        _shapes=shapes,
     )
 
 
@@ -280,22 +298,52 @@ def lattices(craft: Craft, solve: Solve) -> dict[str, LatticeMesh]:
     (`hydrosandbox.mesh.junctions`), hard points of its strip layout (design 19.13, item 1),
     and the joined ends of its part, with no free tip width (design 19.17, rule A). The nodes
     of each joined end are on the lattice of the other part (design 19.23, rule F;
-    `snap_joined_ends`). It gives no `JunctionWarning`: `mesh` does."""
+    `snap_joined_ends`). It gives no `JunctionWarning`: `mesh` does. The lattices are made
+    from the shapes that the mesh reads (`Shape.sampled`)."""
     lifting = craft.lifting_parts()
-    junctions = declared_junctions(lifting)
-    return _snapped(lifting, _part_meshes(craft, solve), junctions)[0]
+    shapes = sampled_shapes(lifting, solve)
+    junctions = declared_junctions(lifting, shapes=shapes)
+    return _snapped(lifting, _part_meshes(craft, solve, shapes), junctions, shapes)[0]
 
 
-def _part_meshes(craft: Craft, solve: Solve) -> dict[str, PartMesh]:
-    """The counts of each lifting part of `craft` (`Solve.part`), by part name, in the order
-    of the parts of the craft (`craft.lifting_parts()`). A name of `solve.parts` that is not a
-    lifting part raises `UnknownKeys`."""
+def sampled_shapes(lifting: Sequence[LiftingPart], solve: Solve) -> dict[str, Shape]:
+    """The shape that the mesh reads for each part of `lifting`, by part name:
+    `part.shape.sampled(solve.sampling)` (`Shape.sampled`, ruling W13 of the stage 3 plan),
+    asked one time for each part. A value that is not a `Shape` is refused
+    (`InvalidDefinition`)."""
+    shapes: dict[str, Shape] = {}
+    for part in lifting:
+        shape = part.shape.sampled(solve.sampling)
+        if not isinstance(shape, Shape):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise refused(
+                part.shape.owner,
+                f"the shape gives a {type(shape).__name__} for the sampling of the solve, not a "
+                "Shape",
+                part.declared_at,
+                field="shape",
+            )
+        shapes[part.name] = shape
+    return shapes
+
+
+def _part_meshes(
+    craft: Craft, solve: Solve, shapes: Mapping[str, Shape]
+) -> dict[str, PartMesh]:
+    """The counts of each lifting part of `craft` (`Solve.part`, on the shape of `shapes`), by
+    part name, in the order of the parts of the craft (`craft.lifting_parts()`). A name of
+    `solve.parts` that is not a lifting part raises `UnknownKeys`."""
     check_parts(solve, craft)
-    return {part.name: solve.part(craft, part.name) for part in craft.lifting_parts()}
+    return {
+        part.name: part_counts(solve, part, lambda part=part: shapes[part.name])
+        for part in craft.lifting_parts()
+    }
 
 
 def _snapped(
-    lifting: tuple[LiftingPart, ...], counts: Mapping[str, PartMesh], junctions: Junctions
+    lifting: tuple[LiftingPart, ...],
+    counts: Mapping[str, PartMesh],
+    junctions: Junctions,
+    shapes: Mapping[str, Shape],
 ) -> tuple[
     dict[str, LatticeMesh], tuple[Junction, ...], tuple[str, ...], tuple[tuple[str, int, str], ...]
 ]:
@@ -306,21 +354,22 @@ def _snapped(
             counts[part.name],
             junctions=junctions.places(part.name),
             joined_ends=junctions.joined(part.name),
+            shape=shapes[part.name],
         )
         for part in lifting
     }
-    return snap_joined_ends(lifting, built, junctions)
+    return snap_joined_ends(lifting, built, junctions, shapes=shapes)
 
 
-def _loft_eta(part: LiftingPart, lat: LatticeMesh) -> NDArray[np.float64]:
-    """The loft stations of a lifting part: each own station of the shape (`Shape.stations`), each
-    break of the shape (`Shape.breaks`, design 6.2), each lattice station and the two tips
-    (design 19.13, item 5). With a tip inset the lattice ends
-    inside each free tip; the loft keeps the full span (design 19.11, item 1a; design 19.17,
-    rule A). Two stations nearer than `SAME_ETA` are one, and a station nearer than `SAME_ETA` to
-    a tip is the tip, so that the loft has no band of zero width."""
-    breaks = np.array([item.eta for item in part.shape.breaks], dtype=np.float64)
-    values = np.sort(np.concatenate((part.shape.stations, breaks, lat.eta)))
+def _loft_eta(shape: Shape, lat: LatticeMesh) -> NDArray[np.float64]:
+    """The loft stations of a lifting part with the shape `shape` (the shape that the mesh reads):
+    each own station of the shape (`Shape.stations`), each break of the shape (`Shape.breaks`,
+    design 6.2), each lattice station and the two tips (design 19.13, item 5). With a tip inset
+    the lattice ends inside each free tip; the loft keeps the full span (design 19.11, item 1a;
+    design 19.17, rule A). Two stations nearer than `SAME_ETA` are one, and a station nearer
+    than `SAME_ETA` to a tip is the tip, so that the loft has no band of zero width."""
+    breaks = np.array([item.eta for item in shape.breaks], dtype=np.float64)
+    values = np.sort(np.concatenate((shape.stations, breaks, lat.eta)))
     inner = values[(values > SAME_ETA) & (values < 1.0 - SAME_ETA)]
     kept: list[float] = [0.0]
     for value in inner:

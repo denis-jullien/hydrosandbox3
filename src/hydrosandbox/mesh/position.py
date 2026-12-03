@@ -52,6 +52,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.definition.parts import LiftingPart
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.mesh.gates import PAIR_BLOCK, GateResult
 from hydrosandbox.mesh.import_report import PartDeviation
@@ -220,30 +221,35 @@ def loft_triangles(loft: Loft) -> NDArray[np.float64]:
     return loft.points[np.concatenate((index, loft.tris))]
 
 
-def position_limit_m(part: LiftingPart) -> float:
+def position_limit_m(part: LiftingPart, *, shape: Shape | None = None) -> float:
     """The largest distance between the loft of `part` and its source: `POSITION_LIMIT` x the
-    mean chord of the part."""
-    return POSITION_LIMIT * part.shape.mean_chord_m
+    mean chord of the part. `shape` is the shape to read (the mesh gives the shape that it
+    reads, `Shape.sampled`); None reads `part.shape`."""
+    shape = part.shape if shape is None else shape
+    return POSITION_LIMIT * shape.mean_chord_m
 
 
 def _mm(value_m: float) -> str:
     return f"{value_m * _MM:.3g} mm"
 
 
-def source_position(part: LiftingPart, deviation: PartDeviation) -> GateResult:
+def source_position(
+    part: LiftingPart, deviation: PartDeviation, *, shape: Shape | None = None
+) -> GateResult:
     """The gate `source_position` of `part`, from its deviation in the import report.
 
     It fails when the larger of `on_surface_max_m` and `coverage_max_m` is above
     `position_limit_m(part)`, or when the report is stale: its `part_id` is not the shape id of
     the part now (`part_shape_id`: the entry of the part in the shape layer). An edit of another
     layer (a joint, the travel of a flap) keeps the report current. The value is the larger
-    distance over the mean chord of the part.
+    distance over the mean chord of the part. `shape` is the shape to read (the mesh gives the
+    shape that it reads, `Shape.sampled`); None reads `part.shape`.
     """
     # The shape id of a part is in the document module, a higher layer: import it here, in the
     # function, as `Solve.mesh_id` does.
     from hydrosandbox.project.document import part_shape_id
 
-    chord = part.shape.mean_chord_m
+    chord = (part.shape if shape is None else shape).mean_chord_m
     limit = POSITION_LIMIT * chord
     largest = max(deviation.on_surface_max_m, deviation.coverage_max_m)
     now = part_shape_id(part)

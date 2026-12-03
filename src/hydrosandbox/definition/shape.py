@@ -13,6 +13,7 @@ import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -30,6 +31,30 @@ itself. Each kind of shape has this limit: the typed shape refuses a larger bend
 CHORD_POINTS = MappingProxyType({"le": 0.0, "qc": 0.25, "te": 1.0})
 """The named points of a station, as a fraction of the chord on its chord line
 (`Shape.chord_line`): the leading edge, the quarter chord and the trailing edge."""
+
+SOLID_CUTS = ("tolerance", "lattice")
+"""The values of `Sampling.solid_cuts` (`hs.Solve.solid_cuts`): the rule that chooses the cuts of
+a solid shape (ruling W13 of the stage 3 plan)."""
+
+
+@dataclass(frozen=True)
+class Sampling:
+    """The sampling settings of a solve (`hs.Solve.sampling`, ruling W13 of the stage 3 plan):
+    what `Shape.sampled` takes. A value: it compares and hashes by value.
+
+    - `loft_tolerance`: the tolerance of the loft stations that the mesh adds on a shape that is
+      not typed, a fraction of the mean chord of the part.
+    - `solid_cuts`: the rule that chooses the cuts of a solid shape, one of `SOLID_CUTS`.
+    - `solid_tolerance`: the largest distance of the straight blend between two cuts of a solid
+      from the solid, a fraction of the mean chord of the part.
+
+    `hs.Solve` checks the values and gives this record. The text of each setting is in
+    `hs.Solve`.
+    """
+
+    loft_tolerance: float
+    solid_cuts: Literal["tolerance", "lattice"]
+    solid_tolerance: float
 
 
 @dataclass(frozen=True, eq=False)
@@ -178,6 +203,9 @@ class Shape(ABC):
     - `breaks`: each place where one element ends and the next starts, with the two names
       (`Break`), `eta` increasing: one fewer than the elements. The lattice and the loft of the
       mesh hold each break (design 6.2).
+    - `sampled(sampling)`: the shape that the mesh reads, for the sampling settings of a solve
+      (ruling W13 of the stage 3 plan). `hs.mesh` asks it one time for each lifting part and
+      keeps it (`Mesh.shape_of`); each reader that has a mesh reads that shape.
 
     A value of a geometry that is not correct (for example two sections with one leading edge)
     is refused by the first call that needs it, not when the shape is made.
@@ -249,6 +277,19 @@ class Shape(ABC):
     @abstractmethod
     def airfoil(self, eta: float) -> Airfoil:
         """The airfoil at `eta`."""
+
+    def sampled(self, sampling: Sampling) -> Shape:
+        """The shape that the mesh reads, for these sampling settings (`hs.Solve.sampling`,
+        ruling W13 of the stage 3 plan).
+
+        This gives the shape itself: a typed shape and a spline shape are not costly to ask, and
+        the added loft stations of a spline part come from the loft of the mesh (it has the
+        solve). A kind that is costly to ask gives another shape that is not costly: a solid
+        shape gives the straight blend of the cuts of the solid that `sampling` chooses
+        (`solid_cuts`, `solid_tolerance`; stage 3, Task 8). The mesh asks it one time for each
+        lifting part and keeps the result (`Mesh.shape_of`). The result must give the same
+        `owner`, `declared_at`, `elements` and `breaks` as this shape."""
+        return self
 
     def _fractions(self, label: str, values: ArrayLike, site: str) -> NDArray[np.float64]:
         """`values` as a 1-D array of float64. Refuses an array that is not 1-D or that has a
