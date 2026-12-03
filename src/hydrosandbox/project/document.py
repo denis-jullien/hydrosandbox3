@@ -163,10 +163,10 @@ _INF = "inf"
 
 _SITE = "declared_at"
 _NO_SITE = "document"
+"""The declaration site of a record whose document has no `declared_at`."""
 _LOCATED = "located"
 """The field of `hs.Reference` that holds where its file was read on this machine. It is not in a
 document (so it is in no id), and a document that gives it is refused (an unknown key)."""
-"""The declaration site of a record whose document has no `declared_at`."""
 
 _RECORDS: Mapping[str, type] = MappingProxyType({
     kind.__name__: kind

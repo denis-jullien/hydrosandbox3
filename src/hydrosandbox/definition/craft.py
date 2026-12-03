@@ -174,8 +174,12 @@ class CraftIds(NamedTuple):
     - `actuation`: the law of each actuator (its time constant and its limits).
     - `references`: the references (`hs.Reference`): the SHA-256 of each file, its placement
       against the body axes, `measure`, `match` and `deflection_m` (not the path: a file that
-      moves to another folder with the same bytes keeps the id). Nothing reads it yet (the key
-      of a kept read or distance holds the same values).
+      moves to another folder with the same bytes keeps the id). Nothing reads it yet. The keys
+      of the kept results are made apart and do not hold the same values: the key of a kept
+      read (`hydrosandbox.reference.reader.key`) holds the SHA-256, the placement, the
+      deflection, the budget and the kernel settings, and `match` only as its group names (a
+      Rhino file), not `measure`; the key of a kept distance holds the points of the part, the
+      key of each read with its groups, and the cap.
     - `whole`: the whole craft document (`Craft.id`; the craft id that the id of a saved project
       holds: `Project.id` is made from `craft.id` and the three ids of the solve), with the axes
       of the craft file.

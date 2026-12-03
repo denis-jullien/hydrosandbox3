@@ -75,10 +75,12 @@ def test_a_placement_that_is_not_a_rotation_is_refused():
 
 
 def test_a_turn_by_the_axes_of_a_craft_file_composes_the_axes_and_turns_at_m():
-    # A craft file with x aft, y to port, z down (a turn of pi about z). AFT_UP_MM written in it
-    # is a file with x along craft x (aft: body forward is file -(-x) = +x), y along craft y
-    # (port: body y is file -y) and z along -craft z (up: body z is file -z): axes against the
-    # body (+x, -y, -z). at_m (1, 2, 3) in the axes of the craft file is body (-1, -2, 3).
+    # A craft file with x aft, y to port, z down (a turn of pi about z). Slot i of the axes of
+    # AFT_UP_MM names the axis of the file that is axis i of the CRAFT FILE (placement.py): craft
+    # x is file -x, craft y is file +y, craft z is file -z. Slot i of the craft axes names the
+    # craft-file axis that is body axis i: body x is craft -x = file +x, body y is craft -y =
+    # file -y, body z is craft +z = file -z: axes against the body (+x, -y, -z). at_m (1, 2, 3)
+    # in the axes of the craft file is body (-1, -2, 3).
     craft = hs.Axes("-x", "-y", "+z")
     turned = AFT_UP_MM.turned(craft)
     assert turned.axes == hs.Axes("+x", "-y", "-z") and turned.unit == "mm"
@@ -93,6 +95,24 @@ def test_a_turn_by_the_axes_of_a_craft_file_composes_the_axes_and_turns_at_m():
     with pytest.raises(hs.InvalidDefinition, match="would turn it a second time") as error:
         turned.turned(craft)
     assert error.value.data["field"] == "axes" and "against the body axes already" in str(error.value)
+
+
+def test_a_turn_that_is_not_diagonal_composes_in_the_right_order():
+    # Review of Task 7: a cycle of the three file axes in a craft file with the axes of the
+    # MiniPOC sketch (FILE_AXES of tests/minipoc_reference.py: x forward, y to port, z up). A
+    # wrong order of the composition or an inverse reading of the slots gives other axes. Worked
+    # by hand: craft x = file y, craft y = file z, craft z = file x; body = (x, -y, -z) of the
+    # craft file. All values are exact in float64.
+    craft = hs.Axes(forward="+x", starboard="-y", down="-z")
+    placement = hs.Placement((1.25, -0.5, 0.25), hs.Axes("+y", "+z", "+x"))
+    turned = placement.turned(craft)
+    assert tuple(turned.axes) == ("+y", "-z", "-x")
+    assert turned.at_m == (1.25, 0.5, -0.25)
+    # file (0.5, 0.25, -0.125): craft file (0.25, -0.125, 0.5) + (1.25, -0.5, 0.25)
+    # = (1.5, -0.625, 0.75); body (1.5, 0.625, -0.75)
+    assert turned.to_body([0.5, 0.25, -0.125]).tolist() == [1.5, 0.625, -0.75]
+    # the placement out of a craft (a craft file in body axes) gives the craft-file point
+    assert placement.to_body([0.5, 0.25, -0.125]).tolist() == [1.5, -0.625, 0.75]
 
 
 def test_a_placement_in_another_unit_maps_the_same_points():

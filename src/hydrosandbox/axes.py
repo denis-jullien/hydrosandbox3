@@ -5,6 +5,12 @@ names the axis of these axes that is body axis `i`. The words are `"+x"`,
 `"-x"`, `"+y"`, `"-y"`, `"+z"` and `"-z"`. `hs.Axes.BODY` is `("+x", "+y", "+z")`: the body axes,
 +x forward, +y starboard, +z down.
 
+On a placement (`hs.Placement.axes`) the reference axes are the axes of the CRAFT FILE, not the
+body axes (ruling X11 of stage 3): slot `i` (`forward`, `starboard`, `down`) names the signed
+axis of the outside file that is axis `i` (x, y, z) of the craft file. The slot names tell a body
+direction only when the craft file is in body axes. For a craft (`hs.Craft(axes=...)`) the slots
+are the body axes.
+
 Only a rotation is a set of axes: three words that use each axis one time, with an even count
 of swaps and minus signs (determinant +1). A reflection is refused: a moment does not change as
 a vector under a reflection, and a craft file in mirror axes would turn the craft inside out.
@@ -54,6 +60,10 @@ class Axes(tuple[str, str, str]):
     docstring). It is a frozen tuple of three texts, equal to the plain tuple of its words. A set
     of axes that is not a rotation is refused (`InvalidDefinition`, with the site of the call).
 
+    The slots say which axis of these axes is each axis of the reference axes: the body axes for
+    a craft, the axes of the craft file for a placement (`hs.Placement.axes`; module docstring).
+    So on a placement `forward`, `starboard` and `down` are the x, y and z of the craft file.
+
     The check is in the constructor, and the class has no other way to make a set of axes (it is
     not a named tuple: the `_make` and `_replace` of a named tuple do not call `__new__`)."""
 
@@ -79,17 +89,20 @@ class Axes(tuple[str, str, str]):
 
     @property
     def forward(self) -> str:
-        """The axis of these axes that is body x (forward)."""
+        """The axis of these axes that is body x (forward); on a placement, the axis that is
+        x of the craft file (class docstring)."""
         return self[0]
 
     @property
     def starboard(self) -> str:
-        """The axis of these axes that is body y (starboard)."""
+        """The axis of these axes that is body y (starboard); on a placement, the axis that is
+        y of the craft file (class docstring)."""
         return self[1]
 
     @property
     def down(self) -> str:
-        """The axis of these axes that is body z (down)."""
+        """The axis of these axes that is body z (down); on a placement, the axis that is
+        z of the craft file (class docstring)."""
         return self[2]
 
     def __repr__(self) -> str:

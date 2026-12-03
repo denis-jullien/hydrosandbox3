@@ -71,7 +71,9 @@ class Placement:
 
     - `at_m`: the origin of the file, metres, in the axes of the craft file.
     - `axes`: the axes of the file against the axes of the craft file (`hs.Axes`, or three axis
-      words that make one). The default is the identity: the axes of the craft file.
+      words that make one). Slot `i` (`forward`, `starboard`, `down`) names the signed axis of
+      the file that is axis `i` (x, y, z) of the CRAFT FILE, not of the body. The default is the
+      identity: the axes of the craft file.
     - `unit`: the length unit of the file, one of `UNITS`.
     - `declared_at`: the declaration site. Not in equality or in an id. A placement that a
       craft turned has the mark of the turn after its site.
