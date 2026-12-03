@@ -21,7 +21,8 @@ section, `"last"` the end of the last section). The mesh finds the place on the 
 that place is a ring edge of the other part (design 6.3 of the craft in Python).
 
 Two importers bring real craft into this definition: a reader of Gomboc `.foil` files and a CAD
-session that reads STEP files. The folder `vessels/` holds two craft made with them.
+session that reads STEP files. The folder `vessels/` holds two craft files made with them (see
+"Craft files").
 
 `hs.build` makes a simulator of the craft. In stage 2a it computes the loads of the lifting
 parts with an unsteady vortex-ring lattice in unbounded water (see "Run a case").
@@ -40,8 +41,8 @@ pixi run lint       # ruff
 ```
 
 `pixi run test` does not run the slow CAD tests (marker `cad_slow`); `pixi run test-cad` runs
-them, with the other tests of `tests/cad/`, `tests/vessels/`, `tests/test_cli.py` and the slow
-baseline check of `tests/baseline/`.
+them, with the other tests of `tests/cad/`, `tests/vessels/`, `tests/reference/test_read.py`,
+`tests/test_cli.py` and the slow baseline check of `tests/baseline/`.
 
 444 of the 1,433 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
 they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
@@ -297,6 +298,177 @@ print(craft.thing("rake", hs.Joint).axis)  # (0.0, -1.0, 0.0): a zero of the fil
 print(craft.part("radar", hs.HeightRadar).boresight)  # (0.0, 0.0, 1.0): body down
 lift = hs.Wrench((0.0, 0.0, -500.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))  # up is -z in the body
 print(lift.in_axes(craft.axes).force_n)  # up is +z in the file: [0, -0, 500] (in_axes keeps -0)
+```
+
+## Craft files
+
+### A craft file
+
+A craft file is a Python file that makes a craft (design 5, 7.1). Read
+`vessels/minipoc/minipoc.py` as the example. The file has a function `craft(p: hs.Params) ->
+hs.Craft`, and it can have a function `solve(p: hs.Params) -> hs.Solve` (the solve settings of
+the boat). Nothing happens at import. `hs.load(path)` runs the file, calls the two functions and
+gives `hs.Loaded(craft, solve, params)`.
+
+- **Axes.** The file must give `axes=` to `hs.Craft` (`axes=hs.Axes.BODY` for body axes).
+  `hs.load` refuses a craft with the default axes.
+- **Parameters.** `p.number(name, value, low=..., high=...)` gives the written value. It refuses
+  a value outside its range and records the parameter (`loaded.params`). In this stage the value
+  is always the written value: values from outside the file are stage 4.
+- **Paths.** A relative path of an outside file (`hs.FoilFile`, `hs.SolidFile`, `hs.Reference`,
+  `hs.OpenWater.read`) is read from the folder of the craft file, not from the current folder.
+- **Errors.** An error of the file comes back with the path and the line of the craft file.
+
+```python
+import tempfile
+from pathlib import Path
+
+import hydrosandbox as hs
+
+loaded = hs.load("vessels/minipoc/minipoc.py")  # runs craft(p), then solve(p)
+assert loaded.craft.name == "minipoc" and loaded.solve is not None
+assert [(each.name, each.value) for each in loaded.params] == [("mass_kg", 55.54),
+                                                                ("incidence_deg", 2.0)]
+with tempfile.TemporaryDirectory() as folder:  # a craft file with no axes= is refused
+    path = Path(folder) / "no_axes.py"
+    path.write_text("import hydrosandbox as hs\n\n\ndef craft(p):\n"
+                    "    ballast = hs.PointMass('ballast', 1.0, (0.0, 0.0, 0.0))\n"
+                    "    return hs.Craft('bare', [ballast], body=hs.Body(\n"
+                    "        10.0, (0.0, 0.0, 0.0), gyradius_m=(0.1, 0.1, 0.1)))\n")
+    try:
+        hs.load(path)
+    except hs.InvalidDefinition as error:
+        refusal = error.message
+assert "a craft file must say in which axes it is written" in refusal
+```
+
+The saved project. `vessels/<craft>/project/` holds `craft.json` and `solve.json`, the written
+form of the craft file (design 7.5). Do not edit them: `pixi run python -m vessels.projects`
+writes them again from the craft files (`vessels/projects.py`; about 1 s, it opens no STEP
+file). The documents keep the relative paths as the craft file writes them.
+`hs.Project.load(folder)` reads these paths from the parent of the project folder, or from
+`files_from=`. `hs.Project.save(folder)` refuses, and writes nothing, when a relative path has no
+file in the parent of `folder`: save a project beside its craft file.
+
+### A part from a `.foil` file
+
+`hs.FoilFile(path, at_m)` reads a Gomboc `.foil` file; the read is kept in memory by the SHA-256
+of the bytes. `at_m` is the place of the origin of the file, in the axes of the craft file. The
+axes of the file are fixed by the format (x forward, y to port, z up), so a craft turns `at_m`
+only. `file.foil(name, elements, *, incidence_deg=0.0, flaps=(), on=None, ends_on=None)` and
+`file.strut(name, elements, *, on=None, ends_on=None)` make a `hs.Foil` and a `hs.Strut` from
+elements of the file (one name, or a tuple of names in the order of the span). The shape reads
+the laws of the file as they are.
+
+- **Elements and breaks.** Each element of the file is an element of the part
+  (`shape.elements`, each with its `eta` range). Where two elements meet, the shape has a break
+  (`shape.breaks`). `eta` is the fraction of the length of the leading-edge line.
+  `result.loads.element(part, name)` gives the loads of one element.
+- **Incidence.** `incidence_deg` turns each element about its quarter-chord line (as
+  `SpanwiseElementRotation` of Gomboc). A strut has no incidence.
+- **Flaps.** `span_m={element: (from_m, to_m)}` gives the place of a flap in metres along the
+  leading-edge line of each element, from the end of the element that is nearer to the plane
+  y = 0 of the craft axes. A flap with no hinge takes the hinge of the file (`HingePosition` of
+  its section). A flap can give `eta=` in place of `span_m`.
+- **Refused.** A twist law that is not zero (no file says how Gomboc applies it). Two elements
+  that meet at a jump of the section (of the lateral direction, the chord or the trailing edge):
+  cut the file into two parts, or change the file.
+
+```python
+import hydrosandbox as hs
+
+front = hs.FoilFile("vessels/minipoc/assets/front_251017_v4.foil",
+                    at_m=(0.86759, -0.372125, -0.04861))  # in body axes here
+flap = hs.Flap("flap_port", limits_deg=(-7, 15),  # no hinge: the hinge of the file, 0.5948
+               span_m={"WingIBPort": (0, 0.327), "WingOBPort": (0, 0.182)})
+wing = front.foil("front_foil", ("WingOBPort", "WingIBPort", "WingIBStbd", "WingOBStbd"),
+                  incidence_deg=2.0, flaps=(flap,))
+strut = front.strut("front_strut_port", "StrutPort", ends_on={"last": wing})
+assert [item.name for item in wing.shape.elements] == ["WingOBPort", "WingIBPort",
+                                                       "WingIBStbd", "WingOBStbd"]
+assert [round(item.eta, 4) for item in wing.shape.breaks] == [0.1933, 0.5004, 0.8075]
+```
+
+### A part cut from a solid
+
+`hs.SolidFile(path, placement)` names a STEP file and its place, `hs.Placement(at_m, axes,
+unit)`, with `axes` and `at_m` against the axes of the craft file (see "Outside files: placement
+and references"). `file.foil(name, solid, *, flaps=(), on=None, ends_on=None, inset_m=None)` and
+`file.strut(name, solid, *, on=None, ends_on=None, inset_m=None)` make a part from the solid of
+that name in the file (`vessels/kitefoil/kitefoil.py`: `hs.SolidFile(STEP,
+hs.Placement(unit="mm")).foil("front_wing", "Skin mit Leitprofilen[1]")`). The part does no CAD
+work when it is made: the mesh opens the file and cuts the solid. A flap must give its hinge.
+
+- **The span axis.** The cut planes are normal to body y for a foil (from port to starboard) and
+  to body z for a strut (from its top down). The two end cuts are `inset_m` inside the ends of
+  the box of the solid (default: 0.005 of its extent at each end).
+- **The cuts.** `hs.Solve(solid_cuts="tolerance", solid_tolerance=0.01)` are the defaults: the
+  solve chooses the cuts so that the straight blend between two cuts is within
+  `solid_tolerance` x the mean chord of the solid. The rule measures the blend at three places of
+  each interval, and the chord ends at its middle, each within 0.75 of that limit. It does not
+  see two kinks in one interval or a feature between its places, and a longer trailing edge with
+  its kink near a cut can pass with an edge miss up to 1.5 x the limit.
+  `solid_cuts="lattice"` cuts at each lattice line: only for a solid that cuts in less than
+  about 50 ms.
+- **The gate.** `source_distance` measures the blend against the solid at 199 steps of the span,
+  against the whole limit. It is one-sided: it does not see a part of the solid outside the
+  blend at the trailing edge.
+- **The store.** The cuts are kept in the memory of the process, and in a store when you give
+  one: `hs.mesh(craft, solve, store=hs.store.Store(folder))`, or `--kept <folder>` of `hs
+  describe`, `check` and `mesh`. A first build of the kitefoil cuts its file 217 times: 67.1 s
+  and 75.6 s in two measures of stage 3 (Task 8, Task 9). A build from the store takes about
+  0.2 s.
+- **Guards.** A cut that is thinner at 0.05 of the chord than at 0.95 (its round end is aft) is
+  refused: check the forward axis of the placement. A cut near a seam of the solid that is not
+  an airfoil is made again 3e-4 of the extent to each side, at a place that the code chose.
+
+```python
+import hydrosandbox as hs
+
+loaded = hs.load("vessels/kitefoil/kitefoil.py")  # no CAD work: the mesh cuts the file
+wing = loaded.craft.part("front_wing", hs.Foil)
+assert wing.source is not None and wing.source.kind == "solid_file"
+assert loaded.solve is not None and loaded.solve.solid_cuts == "tolerance"
+```
+
+### The drag tables step
+
+`hs.Solve(tables="kept")` takes the drag table of each airfoil of the craft from the store that
+`hs.build` gets: `hs.build(craft, mesh, solve, store=hs.store.Store(folder))`.
+`hs.tables_needed(craft, solve, store)` lists the tables that the store does not keep
+(`hs.TableJob`). A build with a missing table is refused (`hs.MissingKeys`). The build writes the
+jobs to a file in the folder of the store, and the message lists each missing table and gives
+one command that makes them all. Then build again:
+
+```bash
+pixi run -e tables make-tables <jobs file>   # NeuralFoil, in the pixi environment tables
+```
+
+The key of a table holds the airfoil points (9 significant digits), the hinge, the flap travel,
+the Reynolds range (rounded outward on a grid of factor `2 ** 0.25`), the two transition
+settings and the version of the maker: so a table is made again only when one of these changes.
+Tables given by hand (`tables=hs.read_section_tables(folder)`) do not use this step. A limit:
+the kept route has one table for each airfoil, so an airfoil with two hinge places (two foils
+with one section and two hinges) is refused. Give one hinge place, another section, or the
+tables by hand.
+
+```python
+import tempfile
+
+import hydrosandbox as hs
+
+craft = hs.reference_boat()
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                 engine="reference", tables="kept")
+with tempfile.TemporaryDirectory() as folder:
+    store = hs.store.Store(folder)
+    jobs = hs.tables_needed(craft, solve, store)
+    assert [job.airfoil.name for job in jobs] == ["NACA 0012", "NACA 4412"]
+    try:
+        hs.build(craft, hs.mesh(craft, solve), solve, store=store)
+    except hs.MissingKeys as error:
+        command = error.data["command"]  # the command, with the jobs file in the store folder
+assert command.split()[-2] == "make-tables"
 ```
 
 ## Run a case
@@ -1186,28 +1358,18 @@ engine.
   frozen copies (the `project/tables/` folders of `vessels/` were deleted in stage 3). The script
   of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it (below). No file
   of `src/` or `tests/` imports NeuralFoil.
-- **The kept tables** (design 6.5). `hs.Solve(..., tables="kept")` takes the table of each
-  airfoil of the craft from the store of the kept results that the build gets:
-  `hs.build(craft, mesh, solve, store=hs.store.Store(folder))` (the store of the other kept
-  results; a relative folder is made absolute). `hs.tables_needed(craft, solve, store)` lists
-  the `hs.TableJob` of each table that the store does not keep. A build with a missing table is
-  refused: the message lists each missing table (airfoil, hinge, flap range, Reynolds range,
-  parts) and one command, `pixi run -e tables make-tables <jobs file>`, that makes them all
-  (`scripts/make_tables.py`, NeuralFoil in the pixi environment `tables`; the jobs file is in
-  the folder of the store). The key of a table holds the airfoil points, the hinge, the flap
-  travel, the Reynolds range (from the speed range and the strip chords with the margins 0.8
-  and 1.25, rounded outward on the grid `2 ** (k / 4)`; the key holds the integers `k`), the
-  two transition settings and the version of the maker. One table for each airfoil: an airfoil
-  with two hinge places is refused. A kept table is checked whole when it is read and kept: its
-  axes, settings, hinge, airfoil and tool text must be those that the maker gives for its key.
-  The built simulator holds the solve with the tables in place of `"kept"`, each with the name
-  of the airfoil of the craft: its viscous id is that of the same tables given by hand. With the
-  record a step, a captive result and a trim have the section drag of each strip (read in the
-  table at the lift coefficient of the lattice, the Reynolds number and the flap angle of the
-  strip), the drag of each junction where the end of a strut is welded on a foil or on another
-  strut (`walree1999` eq. 2.114; the force goes to that strut), and the drag of each pod (eq.
-  2.116). A junction where the end of a foil is welded on a strut has no drag term (a build note
-  says so). A captive and a prescribed result have no thrust, also for a craft with an
+- **The kept tables** (design 6.5). `hs.Solve(..., tables="kept")`: see "The drag tables step" under
+  "Craft files". The Reynolds range of a table comes from the speed range and the strip chords with
+  the margins 0.8 and 1.25. A kept table is checked whole when it is read and kept: its axes,
+  settings, hinge, airfoil and tool text must be those that the maker (`scripts/make_tables.py`)
+  gives for its key. The built simulator holds the solve with the tables in place of `"kept"`, each
+  with the name of the airfoil of the craft: its viscous id is that of the same tables given by
+  hand. With the record a step, a captive result and a trim have the section drag of each strip
+  (read in the table at the lift coefficient of the lattice, the Reynolds number and the flap angle
+  of the strip), the drag of each junction where the end of a strut is welded on a foil or on
+  another strut (`walree1999` eq. 2.114; the force goes to that strut), and the drag of each pod
+  (eq. 2.116). A junction where the end of a foil is welded on a strut has no drag term (a build
+  note says so). A captive and a prescribed result have no thrust, also for a craft with an
   open-water record: a captive case is a towed craft and has no propeller speed.
 - **The two settings.** `"tripped"` (the default: the transition is forced at 0.05 of the
   chord on the two sides) and `"free"` (`n_crit` 9, no forced transition). No data in the corpus
@@ -1818,9 +1980,8 @@ to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).
 
 A part cut from a solid of a STEP file (`hs.SolidFile`) has one more gate, `source_distance`:
 the distance of the blend of its cuts to the solid, against `solid_tolerance` of `hs.Solve` (1 %
-of the mean chord by default; `hydrosandbox.cad.solid_file` says what it does not see). The
-import report and its gate `source_position` were deleted in stage 3: a part of a `.foil` file
-lies on its laws.
+of the mean chord by default; see "A part cut from a solid"). A part of a `.foil` file lies on
+its laws: it has no such gate.
 
 ## The `hs` command
 
@@ -1865,17 +2026,17 @@ A craft file reads its outside files with `hs.FoilFile` (a Gomboc `.foil` file) 
 
 - Gomboc `.foil` files: `hydrosandbox.importers.gomboc.read_foil` reads the laws and the
   sections of each element, in the axes of the file. It needs numpy only.
-- STEP files: `hydrosandbox.cad.open_step(path, placement)` opens a file placed by an
-  `hs.Placement` (below) and gives a session: the solid table, the exact cut of
-  a solid by a plane, and the distance of a point to the faces, in body axes and metres.
-  `hs.SolidFile` cuts the parts of a craft from it (the CAD binding of stage 2 was deleted in
-  stage 3). `hydrosandbox.cad` needs the CAD kernel: OpenCascade through the Python package
-  `OCP`, from the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade is
-  LGPL-2.1 with its exception). The wheel carries other libraries under their own licences
-  (FreeImage, LibRaw, OpenEXR, libgomp and others, in `cadquery_ocp_novtk.libs`); they were not
-  checked one by one. The kernel is optional: `pixi install` installs it, and with pip it is the
-  extra `cad`. Only the module `hydrosandbox.cad.kernel` imports it, inside its functions, so
-  `import hydrosandbox` works without it.
+- STEP files: `hydrosandbox.cad.open_step(path, placement)` opens a file placed by an `hs.Placement`
+  (below) and gives a session: the solid table, the exact cut of a solid by a plane, and the
+  distance of a point to the faces, in body axes and metres. `hs.SolidFile` cuts the parts of a
+  craft from it (see "A part cut from a solid"). `hydrosandbox.cad` needs the CAD kernel:
+  OpenCascade through the Python package `OCP`, from the pip wheel `cadquery-ocp-novtk` (its
+  metadata says Apache-2.0; OpenCascade is LGPL-2.1 with its exception). The wheel carries other
+  libraries under their own licences (FreeImage, LibRaw, OpenEXR, libgomp and others, in
+  `cadquery_ocp_novtk.libs`); they were not checked one by one. The kernel is optional: `pixi
+  install` installs it, and with pip it is the extra `cad`. Only the module
+  `hydrosandbox.cad.kernel` imports it, inside its functions, so `import hydrosandbox` works without
+  it.
 
 ## Outside files: placement and references
 
@@ -1940,6 +2101,11 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 
 ## Known limits
 
+- A part cut from a solid: a section that is truly thicker aft than at its nose (a wedge, a
+  blunt base, a plate with a long bevel at the nose and a square tail) is refused by the
+  round-nose check of the cuts, with no way out.
+- The kept drag tables: an airfoil with two hinge places is refused (see "The drag tables
+  step").
 - The fuselage of the kitefoil is a body of revolution with the area of the CAD section at each
   station. The CAD solid is not round aft, so a point of the CAD surface is up to 11 mm from
   the loft. No gate judges a pod.
