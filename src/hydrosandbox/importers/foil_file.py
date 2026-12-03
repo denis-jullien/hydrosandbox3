@@ -1,0 +1,1240 @@
+"""The spline kind of shape: a lifting part made from the laws of a Gomboc `.foil` file (design
+6.1, 7.2; stage 3, Task 3).
+
+`hs.FoilFile(path, at_m)` reads a `.foil` file as it is (`hydrosandbox.importers.gomboc`).
+`file.foil(name, elements, ...)` and `file.strut(name, elements, ...)` give a `hs.Foil` and a
+`hs.Strut` with a shape source of kind `"foil_file"` (`FoilSource`). Its shape (`SplineShape`)
+follows the laws of the elements, with no cut to sections.
+
+The axes. The axes of a `.foil` file are fixed by the format: x forward, y to port, z up (the
+axes of the Gomboc frame; `hydrosandbox.importers.gomboc`). A point `p` of the file is at the
+body point `diag(1, -1, -1) p + at_m`, with `at_m` in body axes. The mirror of an element (the
+reflection that the file names, `DuplicatedAndReflectedName`) first changes the sign of the y of
+the file. `at_m` is where the origin of the file is, in the axes of the craft file: when the
+craft file is in other axes, the turn of the craft turns `at_m` to body axes
+(`FoilSource.to_body_axes`); the laws of the file need no turn, because their axes are fixed.
+Before that turn (a part that is not in a craft in other axes), the shape reads `at_m` as body
+axes.
+
+The shape of a part (`SplineShape`), for the elements in the order of the span:
+
+- The quarter-chord point of an element at its parameter `t` is `(sweep, y, z)` of the file;
+  the leading edge of the file is `(sweep + chord / 4, y, z)` (`hydrosandbox.importers.gomboc`).
+- The lateral direction `m` is the unit tangent of the quarter-chord curve in the (y, z) plane
+  (the rondure), in the direction of the span, in body axes: the tangent of the leading-edge
+  line of the file with its x removed, as the typed rule defines the lateral direction of a
+  segment (`hydrosandbox.definition.typed_shape`). It comes from the exact derivative of the
+  law. `u0 = (-X) x m` is the upper side of a section with no twist.
+- The twist law of each element must be zero (ruling W11): no file here says how Gomboc
+  applies it. A foil has an incidence `a` (`incidence_deg`), applied to each section of each
+  element about its quarter-chord point, as the twist of the typed rule: the chord direction is
+  `d = -X cos(a) + (m x -X) sin(a)` (right-hand about `m`; a positive incidence moves the
+  trailing edge toward the lower side), and the quarter-chord point stays. So the leading edge
+  of the part is `E = Q - (c / 4) d`, with `Q` the quarter-chord point. This is the rule of
+  `GombocSurface` of the reader (the turn of each section about its quarter chord), and the
+  ruling W11 ("for each element about its quarter-chord line, as Gomboc's
+  `SpanwiseElementRotation`"). A strut has no incidence.
+- A point of the section at `(x, y)` of the airfoil (unit chord) is
+  `E + c [(x cos(a) + y sin(a)) (-X) + (y cos(a) - x sin(a)) u0]`: the typed rule with a mitre
+  scale of 1 and no shear (a spline has no mitre: each place has its own section plane).
+- `eta` is the fraction of the arc length of the leading-edge line `E` of the part (design 6.1),
+  over the elements joined end to end. The length of each knot piece of an element (the union
+  of the breaks of its rondure, chord and sweep laws) is a Gauss-Legendre sum with 16 points on
+  the exact speed `|dE/dt|`; the inverse (`t` of an arc length) is a Newton iteration on that
+  sum, inside the knot piece.
+- An element runs against the span (its `t` decreases along the span) when its end at `t = 1`
+  meets the element before it, or the element after it meets its end at `t = 0`. Two
+  neighbour elements whose leading edges do not meet within `JOINT_M` are refused.
+- The airfoil at a place is the section of the file at the rounded section index (`SectionID`),
+  as the file gives it: it changes in steps, with no mix (`AirfoilRun(..., step=True)`, ruling
+  W14). The airfoil of a section is its shape whose flap angle is nearest 0
+  (`GombocSection.base`).
+
+The read of a file is kept in memory by the SHA-256 of its bytes (design 6.7), for at most
+`KEPT_FILES` files: a second `hs.FoilFile` of the same bytes reads the bytes and their hash, and
+does not parse them again.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import functools
+import hashlib
+import itertools
+import math
+import os
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Self, cast
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox._checks import check_real, check_vec3, owner_text, refused
+from hydrosandbox._site import caller_file, caller_site
+from hydrosandbox.axes import Axes, turn_of
+from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.axes import turn_vector
+from hydrosandbox.definition.parts import Flap, Foil, Joint, Mount, Strut, Vec3
+from hydrosandbox.definition.shape import (
+    BEND_LIMIT_RAD,
+    AirfoilRun,
+    Break,
+    Corner,
+    Element,
+    Shape,
+    Station,
+)
+from hydrosandbox.definition.source import ShapeSource
+from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
+from hydrosandbox.importers.gomboc import (
+    DEGREE,
+    GombocElement,
+    GombocFoil,
+    GombocSection,
+    GombocSpline,
+    read_foil,
+)
+
+__all__ = ["JOINT_M", "KEPT_FILES", "FoilFile", "FoilSource", "SplineShape", "parse_count"]
+
+JOINT_M = 1e-9
+"""Two neighbour elements meet when the leading edges of their ends are nearer than this (m)
+(design 6.1). Round-off only."""
+
+KEPT_FILES = 16
+"""The reads of `.foil` files that the memory keeps, by the SHA-256 of their bytes (design 6.7)."""
+
+_GAUSS_POINTS = 16
+"""The points of the Gauss-Legendre sum on each knot piece (inventory B.3: equal to the sum with
+64 points within 2.2e-16 m on the MiniPOC elements)."""
+
+_ARC_SAMPLES = 32
+"""The steps of `t` of each knot piece where `_Arc` keeps the arc length and the speed: the start
+of the Newton iteration of the inverse."""
+
+_NEWTON_STEPS = 40
+"""The most Newton steps of the inverse of the arc length. It stops when a step is below
+`_NEWTON_TOL`; 2 or 3 steps are usual."""
+
+_NEWTON_TOL = 1e-12
+"""The Newton iteration of the arc length stops after a step of `t` below this fraction of the
+range of `t` of the element. The convergence is quadratic, so the error after that step is near
+the square of it: round-off."""
+
+_SAME_DISTANCE_M = 1e-9
+"""Two ends of an element are at one distance from the plane y = 0 when their distances differ
+by less than this (m) (ruling W10). Round-off only."""
+
+_SPAN_M = 1e-9
+"""A flap range `span_m` that ends beyond the end of its element by less than this length (m)
+ends at the end of the element. Round-off only."""
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _read_only(values: ArrayLike) -> NDArray[np.float64]:
+    array = np.array(values, dtype=np.float64)
+    array.setflags(write=False)
+    return array
+
+
+_X = _read_only([1.0, 0.0, 0.0])
+"""The body x axis. Read-only."""
+
+_NODES, _WEIGHTS = (_read_only(values) for values in np.polynomial.legendre.leggauss(_GAUSS_POINTS))
+"""The Gauss-Legendre points on [-1, 1] and their weights. Read-only."""
+
+
+# The memory of the reads
+
+
+@dataclass(frozen=True)
+class _Ticket:
+    """The key of a read in the memory: the SHA-256 of the bytes. `path` (not in the key) is
+    where the bytes are, for a read that is not kept."""
+
+    sha256: str
+    path: str = field(compare=False)
+
+
+@functools.lru_cache(maxsize=KEPT_FILES)
+def _parsed(ticket: _Ticket) -> GombocFoil:
+    """The read of the file of `ticket`, kept by its SHA-256. A file whose bytes are not the
+    bytes of the hash (it changed since the hash was made) is refused."""
+    foil = read_foil(ticket.path)
+    if foil.source.sha256 != ticket.sha256:
+        raise InvalidDefinition(
+            f"the .foil file {ticket.path} changed: the SHA-256 of its bytes is "
+            f"{foil.source.sha256}, not {ticket.sha256}",
+            data={"file": ticket.path, "sha256": foil.source.sha256, "expected": ticket.sha256},
+        )
+    return foil
+
+
+def parse_count() -> int:
+    """The count of the `.foil` files that the memory parsed in this process (a read that was
+    not kept). A second `hs.FoilFile` of the same bytes does not add one."""
+    return _parsed.cache_info().misses
+
+
+def _resolved(path: str, folder: str | None) -> str:
+    """`path` as an absolute path: a relative path is from `folder` (else from the current
+    folder)."""
+    given = Path(path).expanduser()
+    if not given.is_absolute() and folder is not None:
+        given = Path(folder) / given
+    return str(given.resolve())
+
+
+# The source
+
+
+def _element_names(owner: str, elements: object, site: str) -> tuple[str, ...]:
+    """`elements` (one name or a sequence of names) as a tuple of names. Refuses no name, a
+    value that is not a text, and a name that comes two times."""
+    items: tuple[object, ...]
+    if isinstance(elements, str):
+        items = (elements,)
+    elif isinstance(elements, Sequence):
+        items = tuple(cast(Sequence[object], elements))
+    else:
+        raise refused(owner, f"elements={elements!r}: give an element name or a sequence of "
+                      "element names, in the order of the span", site, field="elements")
+    if not items:
+        raise refused(owner, "elements is empty: give one element name or more", site,
+                      field="elements")
+    names: list[str] = []
+    for item in items:
+        if not isinstance(item, str) or not item:
+            raise refused(owner, f"elements: {item!r} is not an element name", site,
+                          field="elements")
+        if item in names:
+            raise refused(owner, f"elements: the element {item!r} comes two times", site,
+                          field="elements", element=item)
+        names.append(item)
+    return tuple(names)
+
+
+@dataclass(frozen=True)
+class FoilSource(ShapeSource, kind="foil_file"):
+    """The shape source of a part made from the elements of a `.foil` file (ruling W6).
+
+    - `path`: the path of the file as the craft file wrote it.
+    - `sha256`: the SHA-256 of the bytes of the file.
+    - `elements`: the names of the elements, in the order of the span (a reflection by the name
+      that the file gives it).
+    - `at_m`: the place of the origin of the file (module docstring, "The axes").
+    - `incidence_deg`: the incidence of a foil (module docstring); 0 for a strut.
+    - `located`: where the bytes were read (an absolute path), for a read that the memory does
+      not keep. Not in equality, the hash, the document or an id. Empty: `path` from the current
+      folder (a source from a document; `hs.load` gives the folder, Task 9).
+    - `declared_at`: the declaration site (`ShapeSource`).
+
+    The document holds `path`, `sha256` and the values `elements`, `at_m`, `incidence_deg`;
+    not the laws (ruling W6). Each of these keys is always in the document.
+    """
+
+    path: str
+    sha256: str
+    elements: tuple[str, ...]
+    at_m: tuple[float, float, float]
+    incidence_deg: float = 0.0
+    located: str = field(default="", compare=False, repr=False)
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False,
+                             kw_only=True)
+
+    def __post_init__(self) -> None:
+        site = self.declared_at
+        owner = "the .foil source"
+        if not isinstance(self.path, str) or not self.path:
+            raise refused(owner, f"path={self.path!r} is not a path", site, field="path")
+        if not isinstance(self.sha256, str) or _SHA256.fullmatch(self.sha256) is None:
+            raise refused(owner, f"sha256={self.sha256!r} is not 64 hex digits", site,
+                          field="sha256")
+        object.__setattr__(self, "elements", _element_names(owner, self.elements, site))
+        object.__setattr__(self, "at_m", check_vec3(owner, "at_m", self.at_m, site))
+        incidence = check_real(owner, "incidence_deg", self.incidence_deg, site)
+        object.__setattr__(self, "incidence_deg", incidence)
+        if not isinstance(self.located, str):
+            raise refused(owner, f"located={self.located!r} is not a path", site,
+                          field="located")
+
+    def values(self) -> Mapping[str, Any]:
+        """The elements, the place and the incidence, as plain data."""
+        return {"elements": list(self.elements), "at_m": list(self.at_m),
+                "incidence_deg": self.incidence_deg}
+
+    @classmethod
+    def from_document(cls, path: str, sha256: str, values: Mapping[str, Any]) -> Self:
+        """The source of a document. Refuses a key that is not one of the three values, and a
+        missing one."""
+        known = ("elements", "at_m", "incidence_deg")
+        unknown = sorted(key for key in values if key not in known)
+        missing = [key for key in known if key not in values]
+        if unknown or missing:
+            raise InvalidDefinition(
+                f"the .foil source document has the unknown key(s) {unknown} and lacks "
+                f"{missing}; its keys are {', '.join(known)}",
+                data={"unknown": unknown, "missing": missing},
+            )
+        elements = values["elements"]
+        at_m = values["at_m"]
+        return cls(
+            path,
+            sha256,
+            tuple(elements) if isinstance(elements, list) else elements,
+            tuple(at_m) if isinstance(at_m, list) else at_m,
+            values["incidence_deg"],
+        )
+
+    def shape(self, owner: str, name: str, declared_at: str) -> Shape:
+        """The spline shape of the part (`SplineShape`). A strut with an incidence is refused:
+        a strut has none (ruling W11)."""
+        if owner.startswith("strut ") and self.incidence_deg != 0.0:
+            raise refused(owner, f"the .foil source has incidence_deg={self.incidence_deg:g}; "
+                          "a strut has no incidence", declared_at, field="source")
+        return SplineShape(self, owner, declared_at)
+
+    def to_body_axes(self, axes: Axes) -> FoilSource:
+        """This source with `at_m` turned from `axes` to body axes (`turn_vector`, index and
+        sign). The laws of the file need no turn (module docstring)."""
+        return dataclasses.replace(self, at_m=turn_vector(turn_of(tuple(axes)), self.at_m))
+
+    def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float:
+        """The hinge of the section of the file over `eta` (`SplineShape.hinge_over`)."""
+        return _spline(shape).hinge_over(eta)
+
+    def flap_range(
+        self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]
+    ) -> tuple[float, float]:
+        """The `eta` range of `span_m` (`SplineShape.span_range`, ruling W10)."""
+        return _spline(shape).span_range(span_m)
+
+    def read(self) -> GombocFoil:
+        """The read of the file, from the memory (`located`, else `path` from the current
+        folder)."""
+        return _parsed(_Ticket(self.sha256, self.located or _resolved(self.path, None)))
+
+
+def _spline(shape: Shape) -> SplineShape:
+    if not isinstance(shape, SplineShape):
+        raise InvalidDefinition(
+            f"the .foil source got a shape of kind {type(shape).__name__}, not a spline shape",
+            data={"kind": type(shape).__name__},
+        )
+    return shape
+
+
+# The file
+
+
+class FoilFile:
+    """A Gomboc `.foil` file placed on a craft: `hs.FoilFile(path, at_m)`.
+
+    - `path`: the path of the file. A relative path is from the folder of the Python file that
+      calls `hs.FoilFile` (so a craft file can write `"assets/front.foil"`); a call with no file
+      (an interactive line) takes the current folder. The source document holds the path as it
+      is written.
+    - `at_m`: where the origin of the file is, in the axes of the craft file (module docstring,
+      "The axes"). The axes of the file are fixed by the format: x forward, y to port, z up.
+
+    The read is kept in memory by the SHA-256 of the bytes (module docstring).
+    `foil(name, elements, ...)` and `strut(name, elements, ...)` give the parts.
+    """
+
+    def __init__(self, path: str | os.PathLike[str], at_m: Vec3) -> None:
+        site = caller_site()
+        owner = "hs.FoilFile"
+        if not isinstance(path, str | os.PathLike) or not os.fspath(path):
+            raise refused(owner, f"path={path!r} is not a path", site, field="path")
+        written = os.fspath(path)
+        self._path = written
+        self._at_m = check_vec3(owner, "at_m", at_m, site)
+        self._located = _resolved(written, _folder_of(caller_file()))
+        if not Path(self._located).is_file():
+            raise refused(owner, f"there is no file at {written!r} ({self._located})", site,
+                          path=written, located=self._located)
+        self._sha256 = hashlib.sha256(Path(self._located).read_bytes()).hexdigest()
+        self._foil = _parsed(_Ticket(self._sha256, self._located))
+        self.declared_at = site
+
+    @property
+    def path(self) -> str:
+        """The path as it is written."""
+        return self._path
+
+    @property
+    def at_m(self) -> tuple[float, float, float]:
+        """The place of the origin of the file, in the axes of the craft file."""
+        return self._at_m
+
+    @property
+    def sha256(self) -> str:
+        """The SHA-256 of the bytes of the file."""
+        return self._sha256
+
+    @property
+    def name(self) -> str:
+        """The name of the foil of the file."""
+        return self._foil.name
+
+    @property
+    def elements(self) -> tuple[str, ...]:
+        """The names of the elements of the file, then the names of their reflections."""
+        return self._foil.names()
+
+    def __repr__(self) -> str:
+        return f"FoilFile({self._path!r}, at_m={self._at_m})"
+
+    def foil(
+        self,
+        name: str,
+        elements: str | Sequence[str],
+        *,
+        incidence_deg: float = 0.0,
+        flaps: Sequence[Flap] = (),
+        on: Joint | Mount | None = None,
+        ends_on: Mapping[str, Foil | Strut] | None = None,
+    ) -> Foil:
+        """A foil made from `elements` (the order of the span), with the incidence
+        `incidence_deg` (module docstring) and its flaps. A flap with no hinge takes the hinge
+        of the section of the file; a flap with `span_m` gives a range in metres along the
+        leading-edge line of each element, from its end that is nearer to the plane y = 0 of
+        the craft axes (ruling W10)."""
+        site = caller_site()
+        source = self._source(owner_text("foil", str(name)), elements, incidence_deg, site)
+        return Foil(name, source=source, flaps=tuple(flaps), on=on, ends_on=ends_on,
+                    declared_at=site)
+
+    def strut(
+        self,
+        name: str,
+        elements: str | Sequence[str],
+        *,
+        on: Joint | Mount | None = None,
+        ends_on: Mapping[str, Foil | Strut] | None = None,
+    ) -> Strut:
+        """A strut made from `elements` (the order of the span). A strut has no incidence."""
+        site = caller_site()
+        source = self._source(owner_text("strut", str(name)), elements, 0.0, site)
+        return Strut(name, source=source, on=on, ends_on=ends_on, declared_at=site)
+
+    def _source(self, owner: str, elements: object, incidence_deg: object,
+                site: str) -> FoilSource:
+        names = _element_names(owner, elements, site)
+        for item in names:
+            found = self._foil.find(item)
+            if found is None:
+                known = list(self._foil.names())
+                near = nearest(item, known)
+                hint = f"; did you mean {near}?" if near is not None else ""
+                raise UnknownKeys(
+                    f"{owner}: the file {self._path} has no element {item!r}{hint} (elements: "
+                    f"{', '.join(known)}), declared at {site}",
+                    data={"owner": owner, "unknown": [item], "nearest": near, "known": known,
+                          "site": site},
+                )
+            _check_twist(owner, item, found[0], site)
+        incidence = check_real(owner, "incidence_deg", incidence_deg, site)
+        return FoilSource(self._path, self._sha256, names, self._at_m, incidence,
+                          located=self._located, declared_at=site)
+
+
+def _folder_of(file: str | None) -> str | None:
+    return None if file is None else str(Path(file).resolve().parent)
+
+
+def _check_twist(owner: str, name: str, element: GombocElement, site: str) -> None:
+    """Refuse a twist law that is not zero (ruling W11). A clamped B-spline is zero when each of
+    its control values is zero."""
+    if np.any(element.twist.control != 0.0):
+        raise refused(
+            owner,
+            f"the element {name!r} has a twist law that is not zero (largest control value "
+            f"{float(np.max(np.abs(element.twist.control))):.3g} rad); no file of Gomboc says "
+            "how the twist law is applied (ruling W11), so the spline kind refuses it",
+            site, field="elements", element=name,
+        )
+
+
+# Laws
+
+
+@dataclass(frozen=True, eq=False)
+class _Law:
+    """A clamped B-spline with its knot vector, ready for de Boor on arrays of `t`."""
+
+    knots: NDArray[np.float64]
+    control: NDArray[np.float64]  # (n, d)
+    degree: int
+
+    @classmethod
+    def of(cls, spline: GombocSpline) -> _Law:
+        breaks = spline.breaks
+        knots = np.concatenate((np.full(DEGREE, breaks[0]), breaks, np.full(DEGREE, breaks[-1])))
+        control = spline.control.reshape(spline.control.shape[0], -1)
+        return cls(_read_only(knots), _read_only(control), DEGREE)
+
+    def derivative(self) -> _Law:
+        """The derivative: a clamped B-spline of one degree less on the same breaks."""
+        p, u, c = self.degree, self.knots, self.control
+        n = c.shape[0]
+        span = (u[p + 1 : p + n] - u[1:n])[:, None]
+        return _Law(_read_only(u[1:-1]), _read_only(p * (c[1:] - c[:-1]) / span), p - 1)
+
+    def at(self, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The value at each `t` (m, d), by de Boor's algorithm on all `t` at one time."""
+        p, knots, points = self.degree, self.knots, self.control
+        n = points.shape[0]
+        k = np.clip(np.searchsorted(knots, t, side="right") - 1, p, n - 1)
+        d = np.stack([points[k - p + j] for j in range(p + 1)], axis=1)
+        for r in range(1, p + 1):
+            for j in range(p, r - 1, -1):
+                i = k - p + j
+                alpha = ((t - knots[i]) / (knots[i + p + 1 - r] - knots[i]))[:, None]
+                d[:, j] = (1.0 - alpha) * d[:, j - 1] + alpha * d[:, j]
+        return d[:, p]
+
+
+_POWER_OF_BEZIER = MappingProxyType({
+    3: _read_only([[1, 0, 0, 0], [-3, 3, 0, 0], [3, -6, 3, 0], [-1, 3, -3, 1]]),
+    2: _read_only([[1, 0, 0], [-2, 2, 0], [1, -2, 1]]),
+    1: _read_only([[1, 0], [-1, 1]]),
+})
+"""The power coefficients in `u` of a Bezier curve of degree 1, 2 or 3 from its points (the rows:
+the coefficient of `u^k`). Read-only."""
+
+
+def _power(law: _Law, start: NDArray[np.float64], end: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The power coefficients (pieces, degree + 1, d) in `u = (t - a) / (b - a)` of `law` on each
+    piece `[a, b]` (inside one knot span of the law). The Bezier points of a piece are the
+    blossom of the law at `(a, .., a, b, .., b)` (de Boor's algorithm with one argument at each
+    level); a law with equal control values (a derivative that is zero) gives zero
+    coefficients exactly."""
+    p, knots, points = law.degree, law.knots, law.control
+    n = points.shape[0]
+    k = np.clip(np.searchsorted(knots, start, side="right") - 1, p, n - 1)
+    bezier = []
+    for count in range(p + 1):  # `count` arguments b, the others a
+        arguments = [start] * (p - count) + [end] * count
+        d = np.stack([points[k - p + j] for j in range(p + 1)], axis=1)
+        for r in range(1, p + 1):
+            u = arguments[r - 1]
+            for j in range(p, r - 1, -1):
+                i = k - p + j
+                alpha = ((u - knots[i]) / (knots[i + p + 1 - r] - knots[i]))[:, None]
+                d[:, j] = (1.0 - alpha) * d[:, j - 1] + alpha * d[:, j]
+        bezier.append(d[:, p])
+    if p == 0:
+        return np.stack(bezier, axis=1)
+    return np.einsum("kj,pjd->pkd", _POWER_OF_BEZIER[p], np.stack(bezier, axis=1))
+
+
+class _Table:
+    """The laws of an element (the channels: y and z of the rondure, the chord, the sweep) as
+    polynomials in `u = (t - a) / (b - a)` on each knot piece `[a, b]` of the union of their
+    breaks: the law (a cubic), its derivative (a quadratic) and its second derivative (a line),
+    each from its Bezier points on the piece (`_power`). So an evaluation is one look-up and
+    three Horner steps for all channels and all places at one time. The derivatives are the
+    exact derivatives of the laws (in `t`)."""
+
+    def __init__(self, laws: Sequence[_Law], knots: NDArray[np.float64]) -> None:
+        a, b = knots[:-1], knots[1:]
+        self.knots = knots
+        self.start = _read_only(a)
+        self.width = _read_only(b - a)
+        tables = []
+        for order in range(3):
+            parts = []
+            for law in laws:
+                for _ in range(order):
+                    law = law.derivative()
+                parts.append(_power(law, a, b))
+            table = np.concatenate(parts, axis=2)
+            table.setflags(write=False)
+            tables.append(table)
+        self.value, self.first, self.second = tables
+
+    def at(self, t: NDArray[np.float64]) -> tuple[
+        NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]
+    ]:
+        """The values, the first and the second derivatives in `t` at each `t` (m, channels)."""
+        j = np.clip(np.searchsorted(self.knots, t, side="right") - 1, 0, self.start.size - 1)
+        u = ((t - self.start[j]) / self.width[j])[:, None]
+        c, d, e = self.value[j], self.first[j], self.second[j]
+        value = ((c[:, 3] * u + c[:, 2]) * u + c[:, 1]) * u + c[:, 0]
+        first = (d[:, 2] * u + d[:, 1]) * u + d[:, 0]
+        second = e[:, 1] * u + e[:, 0]
+        return value, first, second
+
+
+class _Piece:
+    """One element of a part, placed: its laws, its orientation along the span and the mirror of
+    a reflection. Each method takes an array of `t` (the parameter of the file)."""
+
+    def __init__(self, name: str, element: GombocElement, sections: tuple[GombocSection, ...],
+                 mirror: bool, at_m: NDArray[np.float64], incidence_rad: float) -> None:
+        self.name = name
+        self.element = element
+        self.catalogue = sections
+        self.mirror = mirror
+        self.at_m = at_m
+        self.incidence = incidence_rad
+        self.reversed = False
+        self.t0, self.t1 = (float(v) for v in element.rondure.breaks[[0, -1]])
+        self._y = 1.0 if mirror else -1.0  # body y of the y of the file
+        self.section_id = _Law.of(element.section_id)
+        pieces = np.unique(np.concatenate(
+            (element.rondure.breaks, element.chord.breaks, element.sweep.breaks)))
+        self.knots = _read_only(pieces)
+        laws = (_Law.of(element.rondure), _Law.of(element.chord), _Law.of(element.sweep))
+        self.table = _Table(laws, self.knots)
+
+    @property
+    def sign(self) -> float:
+        """+1 when `t` increases along the span, -1 for an element that runs against it."""
+        return -1.0 if self.reversed else 1.0
+
+    def _yz(self, values: NDArray[np.float64]) -> NDArray[np.float64]:
+        """(y, z) of the file to (y, z) of the body (m, 2)."""
+        return np.column_stack((self._y * values[:, 0], -values[:, 1]))
+
+    def chord(self, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The chord at each `t` (m,)."""
+        return self.table.at(t)[0][:, 2]
+
+    def _lateral(self, d_yz: NDArray[np.float64], t: NDArray[np.float64]) -> tuple[
+        NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]
+    ]:
+        """The unit lateral direction `m` (m, 3) in the direction of the span, the upper side
+        `u0 = (-X) x m` (m, 3) and `|r'|` (m,), from `d_yz`, the derivative of the (y, z) of
+        the body. Refuses a place where the quarter-chord curve has no direction in the (y, z)
+        plane."""
+        size = np.hypot(d_yz[:, 0], d_yz[:, 1])
+        if not np.all(size > 0.0):
+            raise InvalidGeometry(
+                f"the element {self.name!r}: the quarter-chord curve has no direction in the "
+                f"(y, z) plane at t={float(t[np.argmin(size)]):.6g}, so it has no lateral "
+                "direction",
+                data={"element": self.name},
+            )
+        unit = self.sign * d_yz / size[:, None]
+        zero = np.zeros(t.size)
+        m = np.column_stack((zero, unit)) + 0.0
+        u0 = np.column_stack((zero, unit[:, 1], -unit[:, 0])) + 0.0
+        return m, u0, size
+
+    def lateral(self, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The unit lateral direction `m` (m, 3) at each `t`."""
+        return self._lateral(self._yz(self.table.at(t)[1]), t)[0]
+
+    def file_edge(self, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The leading edge of the file `(sweep + c / 4, y, z)` (no incidence) (m, 3), body
+        axes."""
+        value = self.table.at(t)[0]
+        x = value[:, 3] + 0.25 * value[:, 2]
+        return np.column_stack((x, self._yz(value))) + self.at_m
+
+    def frame(self, t: NDArray[np.float64]) -> tuple[
+        NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]
+    ]:
+        """The leading edge `E` (m, 3), the chord (m,), the lateral direction `m` (m, 3) and the
+        upper side `u0 = (-X) x m` (m, 3) at each `t`."""
+        value, first, _ = self.table.at(t)
+        m, u0, _ = self._lateral(self._yz(first), t)
+        chord = value[:, 2]
+        quarter = np.column_stack((value[:, 3], self._yz(value))) + self.at_m
+        a = self.incidence
+        # E = Q - (c / 4) d, d = -X cos(a) - u0 sin(a).
+        edge = quarter + (0.25 * chord)[:, None] * (_X * math.cos(a) + u0 * math.sin(a))
+        return edge, chord, m, u0
+
+    def d_edge(self, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """`dE/dt` (m, 3) at each `t`, from the exact derivatives of the laws:
+        `dQ/dt + (c' / 4) (X cos(a) + u0 sin(a)) + (c / 4) sin(a) du0/dt`, with
+        `dm/dt = sign (r'' - r^ (r^ . r'')) / |r'|` (r: the (y, z) of the body, r^ = r' / |r'|).
+        """
+        value, first, second = self.table.at(t)
+        d_yz = self._yz(first)
+        a = self.incidence
+        _, u0, size = self._lateral(d_yz, t)
+        d_edge = np.column_stack((first[:, 3], d_yz))
+        d_edge += (0.25 * first[:, 2])[:, None] * (_X * math.cos(a) + u0 * math.sin(a))
+        if a != 0.0:
+            dd = self._yz(second)
+            unit = d_yz / size[:, None]
+            dm = self.sign * (dd - unit * np.sum(unit * dd, axis=1)[:, None]) / size[:, None]
+            du0 = np.column_stack((np.zeros(t.size), dm[:, 1], -dm[:, 0]))
+            d_edge += (0.25 * value[:, 2] * math.sin(a))[:, None] * du0
+        return d_edge
+
+    def speed(self, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """`|dE/dt|` at each `t`."""
+        return np.linalg.norm(self.d_edge(t), axis=1)
+
+    def section_index(self, t: NDArray[np.float64]) -> NDArray[np.int64]:
+        """The rounded section index at each `t` (`np.rint`, as the reader)."""
+        return np.rint(self.section_id.at(t)[:, 0]).astype(np.int64)
+
+
+class _Arc:
+    """The arc length of the leading-edge line of a piece, from `t0`, and its inverse.
+
+    Each knot piece is cut in `_ARC_SAMPLES` equal steps of `t`. The arc length of each step is a
+    Gauss-Legendre sum with 16 points on the exact speed (the speed is smooth inside a knot
+    piece). The inverse starts from the cubic Hermite guess between the two samples (`dt/ds` is
+    `1 / speed` at each sample) and makes Newton steps on the Gauss-Legendre sum from the
+    sample, inside the step."""
+
+    def __init__(self, piece: _Piece) -> None:
+        self.piece = piece
+        knots = piece.knots
+        fractions = np.linspace(0.0, 1.0, _ARC_SAMPLES + 1)[:-1]
+        inner = (knots[:-1, None] + (knots[1:] - knots[:-1])[:, None] * fractions).ravel()
+        t = np.concatenate((inner, knots[-1:]))
+        steps = self._integral(t[:-1], t[1:])
+        self.t = _read_only(t)
+        self.s = _read_only(np.concatenate(([0.0], np.cumsum(steps))))
+        self.speed = _read_only(piece.speed(t))
+        self.length_m = float(self.s[-1])
+
+    def _integral(self, a: NDArray[np.float64], b: NDArray[np.float64],
+                  also: NDArray[np.float64] | None = None) -> NDArray[np.float64]:
+        """The arc length from each `a` to each `b` (inside one knot piece), Gauss-Legendre with
+        16 points. With `also`, the speed at `also` too, from the same evaluation: the result is
+        then `(2, m)`."""
+        half = 0.5 * (b - a)
+        t = (0.5 * (a + b))[:, None] + half[:, None] * _NODES[None, :]
+        flat = t.ravel() if also is None else np.concatenate((t.ravel(), also))
+        speed = self.piece.speed(flat)
+        length = half * (speed[: t.size].reshape(t.shape) @ _WEIGHTS)
+        return length if also is None else np.stack((length, speed[t.size :]))
+
+    def of_t(self, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The arc length from `t0` to each `t`."""
+        j = np.clip(np.searchsorted(self.t, t, side="right") - 1, 0, self.t.size - 2)
+        return self.s[j] + self._integral(self.t[j], t)
+
+    def t_of(self, s: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The `t` of each arc length `s` from `t0` (in [0, length]) (class docstring)."""
+        s = np.clip(s, 0.0, self.length_m)
+        j = np.clip(np.searchsorted(self.s, s, side="right") - 1, 0, self.t.size - 2)
+        a, b = self.t[j], self.t[j + 1]
+        ds = self.s[j + 1] - self.s[j]
+        x = (s - self.s[j]) / ds
+        # Cubic Hermite of t(s) on the step: t' = 1 / speed at each end.
+        slope_a, slope_b = ds / self.speed[j], ds / self.speed[j + 1]
+        x2, x3 = x * x, x * x * x
+        t = (a * (2 * x3 - 3 * x2 + 1) + slope_a * (x3 - 2 * x2 + x)
+             + b * (-2 * x3 + 3 * x2) + slope_b * (x3 - x2))
+        target = s - self.s[j]
+        for _ in range(_NEWTON_STEPS):
+            t = np.clip(t, a, b)
+            length, speed = self._integral(a, t, also=t)
+            step = (length - target) / speed
+            t = np.clip(t - step, a, b)
+            if np.all(np.abs(step) <= _NEWTON_TOL * (self.piece.t1 - self.piece.t0)):
+                break
+        else:
+            raise InvalidGeometry(
+                f"the element {self.piece.name!r}: the inverse of the arc length did not "
+                f"converge in {_NEWTON_STEPS} steps",
+                data={"element": self.piece.name},
+            )
+        t[s <= 0.0] = self.piece.t0
+        t[s >= self.length_m] = self.piece.t1
+        return t
+
+
+@dataclass(frozen=True)
+class _Segment:
+    """A range of `eta` of one element with one section of the file."""
+
+    element: str
+    eta_from: float
+    eta_to: float
+    section: GombocSection
+    airfoil: Airfoil
+
+
+class SplineShape(Shape):
+    """The shape of a part made from the elements of a `.foil` file (module docstring).
+
+    Each value is computed at its first ask and kept; a geometry error (two elements that do not
+    meet, a bend above `BEND_LIMIT_RAD` at a joint, a curve with no lateral direction) is raised
+    by the first call that needs it. `sampled` gives the shape itself: it is exact at each
+    `eta` (ruling W13).
+
+    At the `eta` of a break the calls give the value of the element after the break (the two
+    elements meet there within `JOINT_M`).
+    """
+
+    def __init__(self, source: FoilSource, owner: str, declared_at: str) -> None:
+        super().__init__(owner, declared_at)
+        self.source = source
+
+    def __getstate__(self) -> dict[str, object]:
+        """The state for `pickle` and `copy`: the source, the owner and the site. A copy reads
+        the file from the memory (or the file) and computes each value again."""
+        return {"source": self.source, "owner": self.owner, "declared_at": self.declared_at}
+
+    def __repr__(self) -> str:
+        return f"SplineShape({self.owner}, {', '.join(self.source.elements)})"
+
+    # The pieces and the span measure
+
+    @cached_property
+    def _pieces(self) -> tuple[_Piece, ...]:
+        foil = self.source.read()
+        at_m = _read_only(self.source.at_m)
+        incidence = math.radians(self.source.incidence_deg)
+        pieces: list[_Piece] = []
+        for name in self.source.elements:
+            found = foil.find(name)
+            if found is None:
+                raise refused(self.owner, f"the file {self.source.path} has no element {name!r}",
+                              self.declared_at, field="source", element=name)
+            element, mirror = found
+            _check_twist(self.owner, name, element, self.declared_at)
+            pieces.append(_Piece(name, element, foil.sections_of[element.name], mirror, at_m,
+                                 incidence))
+        self._orient(pieces)
+        return tuple(pieces)
+
+    def _file_ends(self, piece: _Piece) -> NDArray[np.float64]:
+        """The leading edges of the file (no incidence) at `t0` and `t1` (2, 3), body axes."""
+        return piece.file_edge(np.array([piece.t0, piece.t1]))
+
+    def _orient(self, pieces: list[_Piece]) -> None:
+        """Set the orientation of each piece so that the end of each piece meets the start of
+        the next (module docstring), on the leading edges of the file. Refuses two neighbours
+        that do not meet within `JOINT_M`."""
+        if len(pieces) < 2:
+            return
+        ends = [self._file_ends(piece) for piece in pieces]
+        gaps = np.linalg.norm(ends[0][:, None, :] - ends[1][None, :, :], axis=-1)
+        first, second = np.unravel_index(int(np.argmin(gaps)), gaps.shape)
+        pieces[0].reversed = first == 0
+        self._joint(pieces[0], pieces[1], float(gaps[first, second]))
+        pieces[1].reversed = second == 1
+        for k in range(1, len(pieces) - 1):
+            end = ends[k][0 if pieces[k].reversed else 1]
+            gaps_next = np.linalg.norm(ends[k + 1] - end, axis=1)
+            nearer = int(np.argmin(gaps_next))
+            self._joint(pieces[k], pieces[k + 1], float(gaps_next[nearer]))
+            pieces[k + 1].reversed = nearer == 1
+
+    def _joint(self, before: _Piece, after: _Piece, gap_m: float) -> None:
+        if gap_m > JOINT_M:
+            raise refused(
+                self.owner,
+                f"the elements {before.name!r} and {after.name!r} do not meet: the nearest ends "
+                f"of their leading edges are {gap_m:.6g} m apart, more than {JOINT_M:g} m; give "
+                "the elements in the order of the span, each next to the one before it",
+                self.declared_at, field="source", elements=[before.name, after.name],
+                distance_m=gap_m,
+            )
+
+    @cached_property
+    def _arcs(self) -> tuple[_Arc, ...]:
+        arcs = tuple(_Arc(piece) for piece in self._pieces)
+        for before, after in zip(self._pieces[:-1], self._pieces[1:], strict=True):
+            # With an incidence the leading edges move: they must still meet.
+            one = before.frame(np.array([before.t0 if before.reversed else before.t1]))[0]
+            two = after.frame(np.array([after.t1 if after.reversed else after.t0]))[0]
+            self._joint(before, after, float(np.linalg.norm(one - two)))
+        return arcs
+
+    @cached_property
+    def _bounds(self) -> NDArray[np.float64]:
+        """The `eta` of the start of each element, then 1.0."""
+        lengths = np.array([arc.length_m for arc in self._arcs])
+        bounds = np.concatenate(([0.0], np.cumsum(lengths) / np.sum(lengths)))
+        bounds[-1] = 1.0
+        if not np.all(np.diff(bounds) > 0.0):
+            raise refused(self.owner, "an element has no length along the span",
+                          self.declared_at, field="source")
+        return _read_only(bounds)
+
+    @property
+    def length_m(self) -> float:
+        """The length of the leading-edge line of the part: the sum of the element lengths."""
+        return float(sum(arc.length_m for arc in self._arcs))
+
+    def place(self, eta: ArrayLike) -> tuple[NDArray[np.intp], NDArray[np.float64]]:
+        """The element (its index in the order of the span) and its parameter `t` of the file at
+        each `eta` (design 6.1). At a break: the element after it."""
+        values = np.atleast_1d(np.asarray(eta, dtype=np.float64))
+        bounds = self._bounds
+        index = np.clip(np.searchsorted(bounds, values, side="right") - 1, 0, bounds.size - 2)
+        t = np.empty(values.size)
+        length = self.length_m
+        for k in np.unique(index):
+            here = index == k
+            arc = self._arcs[int(k)]
+            local = (values[here] - bounds[k]) * length
+            local = np.clip(local, 0.0, arc.length_m)
+            from_t0 = arc.length_m - local if self._pieces[int(k)].reversed else local
+            t[here] = arc.t_of(from_t0)
+        return index, t
+
+    def eta_of(self, index: int, t: ArrayLike) -> NDArray[np.float64]:
+        """The `eta` of the parameters `t` of the element `index` (the inverse of `place`)."""
+        values = np.atleast_1d(np.asarray(t, dtype=np.float64))
+        arc = self._arcs[index]
+        s = arc.of_t(values)
+        local = arc.length_m - s if self._pieces[index].reversed else s
+        return self._bounds[index] + local / self.length_m
+
+    @property
+    def mean_chord_m(self) -> float:
+        """The mean chord over the length of the leading-edge line: `integral(c ds) / length`,
+        a Gauss-Legendre sum with 16 points on each knot piece of the speed times the chord
+        (the rule and the accuracy of the arc length)."""
+        return self._mean_chord_m
+
+    @cached_property
+    def _mean_chord_m(self) -> float:
+        total = 0.0
+        for piece in self._pieces:
+            a, b = piece.knots[:-1], piece.knots[1:]
+            half = 0.5 * (b - a)
+            t = (0.5 * (a + b))[:, None] + half[:, None] * _NODES[None, :]
+            flat = t.ravel()
+            product = (piece.speed(flat) * piece.chord(flat)).reshape(t.shape)
+            total += float(np.sum(half * (product @ _WEIGHTS)))
+        return total / self.length_m
+
+    # Elements, breaks, corners, stations
+
+    @property
+    def elements(self) -> tuple[Element, ...]:
+        """One element for each element of the file, in the order of the span, with its range
+        of `eta` (design 6.4)."""
+        bounds = self._bounds
+        return tuple(Element(piece.name, float(bounds[k]), float(bounds[k + 1]))
+                     for k, piece in enumerate(self._pieces))
+
+    @property
+    def breaks(self) -> tuple[Break, ...]:
+        """One break at each joint of two elements."""
+        bounds = self._bounds
+        return tuple(Break(float(bounds[k + 1]), self._pieces[k].name, self._pieces[k + 1].name)
+                     for k in range(len(self._pieces) - 1))
+
+    @property
+    def stations(self) -> NDArray[np.float64]:
+        """The own stations: the two ends and each break. Read-only."""
+        return self._bounds
+
+    @property
+    def corners(self) -> tuple[Corner, ...]:
+        """One corner at each break where the tangent of the leading-edge line jumps (`turn_rad`
+        is not 0) or where the two lateral directions differ in one bit or more. `turn_rad` is
+        the angle of the two unit tangents of the 3-D leading-edge line (`atan2` of the cross
+        and the dot product); `lateral` the lateral directions of the two elements at the
+        joint; `mitre` 1.0 (a spline has no mitre); `lateral_cos` the dot product of the two
+        lateral directions, clipped to [-1, 1]. A lateral jump above `BEND_LIMIT_RAD` is
+        refused."""
+        return self._corners
+
+    @cached_property
+    def _corners(self) -> tuple[Corner, ...]:
+        found: list[Corner] = []
+        pieces = self._pieces
+        _ = self._arcs  # the joints are checked
+        for k, item in enumerate(self.breaks):
+            before, after = pieces[k], pieces[k + 1]
+            t_end = np.array([before.t0 if before.reversed else before.t1])
+            t_start = np.array([after.t1 if after.reversed else after.t0])
+            tangents = (self._tangent(before, t_end), self._tangent(after, t_start))
+            turn = math.atan2(float(np.linalg.norm(np.cross(*tangents))),
+                              float(np.dot(*tangents)))
+            lateral = np.concatenate((before.lateral(t_end), after.lateral(t_start)))
+            lateral.setflags(write=False)
+            cos = float(np.clip(np.dot(lateral[0], lateral[1]), -1.0, 1.0))
+            if cos < math.cos(BEND_LIMIT_RAD):
+                raise refused(
+                    self.owner,
+                    f"the part bends by {math.degrees(math.acos(cos)):.4g} degrees at the break "
+                    f"of {item.before!r} and {item.after!r}, more than the bend limit of "
+                    f"{math.degrees(BEND_LIMIT_RAD):.4g} degrees",
+                    self.declared_at, field="source", bend_rad=math.acos(cos),
+                )
+            if turn != 0.0 or lateral[0].tobytes() != lateral[1].tobytes():
+                where = f"the break of {item.before!r} and {item.after!r}"
+                found.append(Corner(item.eta, where, turn, lateral, 1.0, cos))
+        return tuple(found)
+
+    @staticmethod
+    def _tangent(piece: _Piece, t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The unit tangent (3,) of the leading-edge line along the span at the one `t`."""
+        vector = piece.sign * piece.d_edge(t)[0]
+        return vector / np.linalg.norm(vector)
+
+    # Airfoils
+
+    @cached_property
+    def _segments(self) -> tuple[_Segment, ...]:
+        """The ranges of one section, in the order of the span: a new range at each break and at
+        each place where the rounded section index changes."""
+        found: list[_Segment] = []
+        bounds = self._bounds
+        airfoils: dict[tuple[str, int], Airfoil] = {}
+        for k, piece in enumerate(self._pieces):
+            crossings = _crossings(piece)
+            etas = self.eta_of(k, crossings) if crossings.size else np.empty(0)
+            inner = np.sort(etas[(etas > bounds[k]) & (etas < bounds[k + 1])])
+            edges = [float(bounds[k]), *(float(v) for v in inner), float(bounds[k + 1])]
+            _, t_mid = self.place(0.5 * (np.array(edges[:-1]) + np.array(edges[1:])))
+            ids = piece.section_index(t_mid)
+            for j, index in enumerate(ids):
+                section = piece.catalogue[int(index)]
+                key = (piece.element.name, int(index))
+                if key not in airfoils:
+                    airfoils[key] = section.base()
+                found.append(_Segment(piece.name, edges[j], edges[j + 1], section, airfoils[key]))
+        return tuple(found)
+
+    @property
+    def airfoils(self) -> tuple[AirfoilRun, ...]:
+        """One run (`step=True`, ruling W14) for each range of one airfoil: the steps of the
+        rounded section index and the breaks; two neighbour ranges with one airfoil are one
+        run. From exactly 0.0 to exactly 1.0, each run from the end of the run before it."""
+        return self._runs
+
+    @cached_property
+    def _runs(self) -> tuple[AirfoilRun, ...]:
+        runs: list[AirfoilRun] = []
+        for segment in self._segments:
+            if runs and runs[-1].airfoil_from == segment.airfoil:
+                last = runs[-1]
+                runs[-1] = AirfoilRun(last.eta_from, segment.eta_to, last.airfoil_from,
+                                      last.airfoil_to, step=True)
+            else:
+                runs.append(AirfoilRun(segment.eta_from, segment.eta_to, segment.airfoil,
+                                       segment.airfoil, step=True))
+        return tuple(runs)
+
+    @cached_property
+    def _run_starts(self) -> NDArray[np.float64]:
+        return _read_only([run.eta_from for run in self._runs])
+
+    def _run_of(self, eta: NDArray[np.float64]) -> NDArray[np.intp]:
+        starts = self._run_starts
+        return np.clip(np.searchsorted(starts, eta, side="right") - 1, 0, starts.size - 1)
+
+    def airfoil(self, eta: float) -> Airfoil:
+        """The airfoil of the run at `eta` (at a step: the run after it)."""
+        value = self._fraction("eta", eta, caller_site())
+        return self._runs[int(self._run_of(np.array([value]))[0])].airfoil_from
+
+    # The geometry at many places
+
+    def _frames(self, eta: NDArray[np.float64]) -> tuple[
+        NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]
+    ]:
+        """`E`, the chord, `m` and `u0` at each `eta`: one evaluation for each element."""
+        index, t = self.place(eta)
+        edge, chord = np.empty((eta.size, 3)), np.empty(eta.size)
+        lateral, upper = np.empty((eta.size, 3)), np.empty((eta.size, 3))
+        for k in np.unique(index):
+            here = index == k
+            edge[here], chord[here], lateral[here], upper[here] = self._pieces[int(k)].frame(
+                t[here])
+        return edge, chord, lateral, upper
+
+    def _points(
+        self, frames: tuple[NDArray[np.float64], ...], x: NDArray[np.float64],
+        y: NDArray[np.float64],
+    ) -> NDArray[np.float64]:
+        """`E + c [(x cos + y sin)(-X) + (y cos - x sin) u0]` (e, p, 3) on the frames of
+        `_frames`; `x`, `y` are (e, p)."""
+        edge, chord, _, u0 = frames
+        a = math.radians(self.source.incidence_deg)
+        cos, sin = math.cos(a), math.sin(a)
+        along = x * cos + y * sin
+        normal = y * cos - x * sin
+        shape = along[:, :, None] * -_X + normal[:, :, None] * u0[:, None, :]
+        return edge[:, None, :] + chord[:, None, None] * shape
+
+    def mean_surface(
+        self, eta: ArrayLike, x_over_c: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The nodes of the mean surface `(e, x, 3)` (`y = camber(x)` of the airfoil at each
+        `eta`) and the upper vector `sin(a) (-X) + cos(a) u0` `(e, 3)`."""
+        site = caller_site()
+        values = self._fractions("eta", eta, site)
+        x = self._fractions("x_over_c", x_over_c, site)
+        run = self._run_of(values)
+        camber = np.empty((values.size, x.size))
+        for r in np.unique(run):
+            camber[run == r] = self._runs[int(r)].airfoil_from.camber(x)
+        frames = self._frames(values)
+        nodes = self._points(frames, np.broadcast_to(x, camber.shape), camber)
+        u0 = frames[3]
+        a = math.radians(self.source.incidence_deg)
+        upper = math.sin(a) * -_X + math.cos(a) * u0
+        return nodes, upper
+
+    def surface(
+        self, eta: ArrayLike, s: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The upper and the lower surface `(e, s, 3)` each: the airfoil at each `eta` at
+        `x = x_le + s (1 - x_le)`, as the typed shape."""
+        site = caller_site()
+        values = self._fractions("eta", eta, site)
+        fraction = self._fractions("s", s, site)
+        run = self._run_of(values)
+        x = np.empty((values.size, fraction.size))
+        upper, lower = np.empty_like(x), np.empty_like(x)
+        for r in np.unique(run):
+            airfoil = self._runs[int(r)].airfoil_from
+            here = run == r
+            xs = fraction + airfoil.upper[0][0] * (1.0 - fraction)
+            x[here] = xs
+            upper[here] = airfoil.surface(xs, "upper")
+            lower[here] = airfoil.surface(xs, "lower")
+        frames = self._frames(values)
+        return self._points(frames, x, upper), self._points(frames, x, lower)
+
+    def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]:
+        """`E + fraction c d` at each `eta` `(e, 3)`, with `d` the chord direction."""
+        values = self._fractions("eta", eta, caller_site())
+        points = self._points(self._frames(values), np.full((values.size, 1), float(fraction)),
+                              np.zeros((values.size, 1)))
+        return points[:, 0]
+
+    def station(self, eta: float) -> Station:
+        """The frame at `eta`: the leading edge, the chord, the twist (the incidence), the
+        lateral direction `m` and the chord direction `d`."""
+        value = self._fraction("eta", eta, caller_site())
+        edge, chord, lateral, u0 = self._frames(np.array([value]))
+        a = math.radians(self.source.incidence_deg)
+        direction = -_X * math.cos(a) - u0[0] * math.sin(a)
+        return Station(eta=value, le_m=_read_only(edge[0]), chord_m=float(chord[0]),
+                       twist_rad=a, lateral=_read_only(lateral[0]),
+                       chord=_read_only(direction))
+
+    # The flaps
+
+    def hinge_over(self, eta: tuple[float, float]) -> float:
+        """The hinge (x/c of `HingePosition`) of the sections of the file from `eta[0]` to
+        `eta[1]`. Refuses a section with no hinge and two different hinges."""
+        low, high = eta
+        found: dict[float, list[str]] = {}
+        for segment in self._segments:
+            if segment.eta_to <= low or segment.eta_from >= high:
+                continue
+            where = f"the section {segment.section.name!r} of the element {segment.element!r}"
+            if segment.section.hinge_xy is None:
+                raise InvalidDefinition(
+                    f"{where} has no hinge (HingePosition) in the file; give hinge_x_over_c",
+                    data={"element": segment.element, "section": segment.section.name},
+                )
+            found.setdefault(segment.section.hinge_xy[0], []).append(where)
+        if len(found) != 1:
+            text = "; ".join(f"{hinge:g} ({', '.join(places)})" for hinge, places in found.items())
+            raise InvalidDefinition(
+                f"the file gives {len(found)} hinges over eta ({low:g}, {high:g}): {text}; give "
+                "hinge_x_over_c",
+                data={"hinges": list(found), "eta": [low, high]},
+            )
+        return next(iter(found))
+
+    def span_range(self, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[
+        float, float
+    ]:
+        """The `eta` range of a flap given by `span_m` (ruling W10): for each element, metres
+        along its leading-edge line from its end that is nearer to the plane y = 0 (the body y of
+        its leading edge; for two ends at one distance, from its first end in the order of the
+        part). The elements must be neighbours and their ranges must join into one range."""
+        names = [piece.name for piece in self._pieces]
+        bounds, length = self._bounds, self.length_m
+        ranges: list[tuple[int, float, float]] = []
+        for name, (start_m, end_m) in span_m:
+            if name not in names:
+                near = nearest(name, names)
+                hint = f"; did you mean {near}?" if near is not None else ""
+                raise InvalidDefinition(
+                    f"span_m names the element {name!r}, which is not an element of the part "
+                    f"(elements: {', '.join(names)}){hint}",
+                    data={"element": name, "known": names},
+                )
+            k = names.index(name)
+            element_m = self._arcs[k].length_m
+            if end_m > element_m + _SPAN_M:
+                raise InvalidDefinition(
+                    f"span_m[{name!r}]=({start_m:g}, {end_m:g}) m goes beyond the element: its "
+                    f"leading-edge line is {element_m:.9g} m long",
+                    data={"element": name, "length_m": element_m},
+                )
+            ends = self.chord_line(bounds[k : k + 2], 0.0)
+            near_first = abs(abs(ends[0, 1]) - abs(ends[1, 1])) <= _SAME_DISTANCE_M or (
+                abs(ends[0, 1]) < abs(ends[1, 1]))
+
+            def at(metres: float, k: int = k, near_first: bool = near_first,
+                   element_m: float = element_m) -> float:
+                if metres <= 0.0:
+                    return float(bounds[k] if near_first else bounds[k + 1])
+                if metres >= element_m - _SPAN_M:
+                    return float(bounds[k + 1] if near_first else bounds[k])
+                offset = metres / length
+                return float(bounds[k] + offset if near_first else bounds[k + 1] - offset)
+
+            one, two = at(start_m), at(end_m)
+            ranges.append((k, min(one, two), max(one, two)))
+        ranges.sort()
+        for (k, _, high), (j, low, _) in itertools.pairwise(ranges):
+            if j != k + 1:
+                raise InvalidDefinition(
+                    f"span_m names the elements {names[k]!r} and {names[j]!r}, which are not "
+                    "neighbours along the span; a flap is one range",
+                    data={"elements": [names[k], names[j]]},
+                )
+            if high != low:
+                raise InvalidDefinition(
+                    f"span_m: the ranges on {names[k]!r} and {names[j]!r} do not join (eta "
+                    f"{high:.9g} and {low:.9g}); a flap is one range: each range must reach the "
+                    "joint of the two elements",
+                    data={"elements": [names[k], names[j]], "eta": [high, low]},
+                )
+        return (ranges[0][1], ranges[-1][2])
+
+
+def _crossings(piece: _Piece) -> NDArray[np.float64]:
+    """Each `t` where the section index law of `piece` crosses a value `k + 0.5` (where the
+    rounded index changes). On each knot piece the law is a cubic: its roots from the cubic
+    through four values, then Newton steps on the law."""
+    law = piece.section_id
+    derivative = law.derivative()
+    breaks = np.unique(law.knots)
+    found: list[float] = []
+    for a, b in itertools.pairwise(breaks):
+        sample = np.linspace(a, b, 4)
+        values = law.at(sample)[:, 0]
+        low, high = float(np.min(values)), float(np.max(values))
+        # The cubic between two samples can go outside them: widen by the full range.
+        span = high - low
+        levels = np.arange(math.floor(low - span), math.ceil(high + span) + 1) + 0.5
+        coefficients = np.polynomial.polynomial.polyfit((sample - a) / (b - a), values, 3)
+        for level in levels:
+            shifted = coefficients.copy()
+            shifted[0] -= level
+            for root in np.polynomial.polynomial.polyroots(shifted):
+                if abs(root.imag) > 1e-9 or not -1e-9 <= root.real <= 1.0 + 1e-9:
+                    continue
+                t = np.array([a + (b - a) * min(max(root.real, 0.0), 1.0)])
+                for _ in range(8):
+                    slope = derivative.at(t)[:, 0]
+                    if slope[0] == 0.0:
+                        break
+                    t = np.clip(t - (law.at(t)[:, 0] - level) / slope, a, b)
+                found.append(float(t[0]))
+    inner = [t for t in found if piece.t0 < t < piece.t1]
+    return np.unique(np.array(inner, dtype=np.float64))

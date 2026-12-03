@@ -81,6 +81,14 @@ Python.
 - `class FlightQuantities()`
 - `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
+- `class FoilFile(path: str | os.PathLike[str], at_m: Vec3)`
+  - `property path: str`
+  - `property at_m: tuple[float, float, float]`
+  - `property sha256: str`
+  - `property name: str`
+  - `property elements: tuple[str, ...]`
+  - `def foil(self, name: str, elements: str | Sequence[str], *, incidence_deg: float = 0.0, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None) -> Foil`
+  - `def strut(self, name: str, elements: str | Sequence[str], *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None) -> Strut`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

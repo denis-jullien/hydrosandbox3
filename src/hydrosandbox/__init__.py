@@ -58,6 +58,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
+from hydrosandbox.importers.foil_file import FoilFile
 from hydrosandbox.mesh.gates import GateReport, GateResult
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.junctions import Junction
@@ -103,6 +104,7 @@ __all__ = [
     "Flap",
     "FlightQuantities",
     "Foil",
+    "FoilFile",
     "GateFailed",
     "GateReport",
     "GateResult",
