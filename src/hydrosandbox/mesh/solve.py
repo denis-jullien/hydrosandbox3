@@ -604,7 +604,7 @@ def given_parts(solve: Solve) -> dict[str, PartMesh | PartChange]:
     records of `parts` and the internal records of `with_part`. The document and the mesh id
     hold them in this order."""
     found: dict[str, PartMesh | PartChange] = dict(solve.parts or {})
-    found.update(solve._changes or {})  # pyright: ignore[reportPrivateUsage]
+    found.update(solve._changes or {})
     return dict(sorted(found.items()))
 
 
