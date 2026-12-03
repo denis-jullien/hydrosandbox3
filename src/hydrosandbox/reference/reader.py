@@ -1,7 +1,7 @@
 """Read a reference file as triangles in body axes and metres, for display and for a measure.
 No physics.
 
-`read(spec, budget=..., store=...)` gives a `Reference`: the points, the triangles, the group of
+`read(spec, budget=..., store=...)` gives a `ReferenceMesh`: the points, the triangles, the group of
 each triangle and the groups (design 7.3 of the studio workbench). `spec` is an `hs.Reference`
 (`hydrosandbox.definition.reference_file`): the file, its placement and `match`. An error names
 the file of the reference. The bytes of the file must have the SHA-256 of the reference: a file
@@ -64,7 +64,7 @@ from hydrosandbox.reference import stl
 from hydrosandbox.reference.names import numbered
 from hydrosandbox.store import Store, file_hash, key_of
 
-__all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "Reference", "kept",
+__all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "ReferenceMesh", "kept",
            "key", "read"]
 
 KIND = "reference"
@@ -118,7 +118,7 @@ class Group:
 
 
 @dataclass(frozen=True, eq=False)
-class Reference:
+class ReferenceMesh:
     """A reference file as triangles, for display and for a measure.
 
     - `name`: the name of the entry of `references`.
@@ -173,7 +173,7 @@ def key(spec: reference_file.Reference, budget: int) -> str:
 
 
 def read(spec: reference_file.Reference, *, budget: int = BUDGET,
-         store: Store | None = None) -> Reference:
+         store: Store | None = None) -> ReferenceMesh:
     """The triangles of the file of a reference (module docstring). `budget` is the largest
     count of triangles. With `store`, a kept result is used and a new result is kept."""
     if not isinstance(spec, reference_file.Reference):
@@ -216,8 +216,8 @@ def read(spec: reference_file.Reference, *, budget: int = BUDGET,
     return _reference(spec.name, kept.arrays, kept.record, found)
 
 
-def kept(name: str, key: str, store: Store) -> Reference | None:
-    """The `Reference` that a read kept in `store` under `key` (`Reference.key`, or
+def kept(name: str, key: str, store: Store) -> ReferenceMesh | None:
+    """The `ReferenceMesh` that a read kept in `store` under `key` (`ReferenceMesh.key`, or
     `key(spec, budget)`), with the name `name`; None when the store does not have it. It does
     not open the file of the reference: a process that did not read it (the server of the studio
     after its worker) gets the result of the read."""
@@ -307,13 +307,13 @@ def _arrays(points: NDArray[np.float64], triangles: NDArray[np.int64], group: ND
 
 
 def _reference(name: str, arrays: Mapping[str, NDArray[Any]],
-               record: Mapping[str, Any], found: str) -> Reference:
+               record: Mapping[str, Any], found: str) -> ReferenceMesh:
     groups = tuple(Group(str(g["name"]), tuple(str(n) for n in g["layer"]), _colour(g["colour"]),
                          bool(g["visible"]), int(g["first"]), int(g["count"]), int(g["faces"]),
                          int(g["faces_with_no_triangles"]), int(g["faces_evaluated"]))
                    for g in record["groups"])
     deflection = record["deflection_m"]
-    return Reference(name, arrays["points"], arrays["triangles"], arrays["group"], groups,
+    return ReferenceMesh(name, arrays["points"], arrays["triangles"], arrays["group"], groups,
                      None if deflection is None else float(deflection), tuple(record["notes"]),
                      found)
 

@@ -41,7 +41,7 @@ it takes built objects only.
 - The notes of a measured part: each group of a reference that it is measured against with
   faces that gave no triangles (`lacking_notes`).
 - `references`: the references read already, by name; the others are read here
-  (`hs.reference.read`). Each reference is read one time (its key is `Reference.key`).
+  (`hs.reference.read`). Each reference is read one time (its key is `ReferenceMesh.key`).
 - With `store`, the distance of each part is kept (`hs.reference.measure.KIND`, in memory) under
   the key of its points, of each reference and its groups (sorted), and of the cap: a second
   call with the same inputs does not measure again. A reference made by hand (no key) is not
@@ -66,7 +66,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.reference.measure import JOIN, KIND, Distance, PartSummary, smallest, summary
 from hydrosandbox.reference.measure import distance as point_distance
 from hydrosandbox.reference.measure import key as distance_key
-from hydrosandbox.reference.reader import BUDGET, Reference, read
+from hydrosandbox.reference.reader import BUDGET, ReferenceMesh, read
 from hydrosandbox.store import Store
 
 __all__ = ["CAP_OF_SIZE", "NEAREST_SHOWN", "distances", "lacking_notes"]
@@ -81,7 +81,7 @@ NEAREST_SHOWN = 4
 
 def distances(specs: Craft | Sequence[reference_file.Reference], mesh: Mesh, *,
               tolerance_m: float, cap_m: float | None = None, store: Store | None = None,
-              budget: int = BUDGET, references: Mapping[str, Reference] | None = None,
+              budget: int = BUDGET, references: Mapping[str, ReferenceMesh] | None = None,
               ) -> dict[str, tuple[Distance | None, PartSummary]]:
     """The distance of each foil, strut and pod of `mesh` to the references of `specs` (a craft
     or a list of `hs.Reference`) with `measure` true, and its numbers, by the name of the part in
@@ -224,7 +224,8 @@ def _check_parts(specs: Sequence[reference_file.Reference], lofts: Mapping[str, 
         data={"unknown": unknown, "nearest": near, "known": list(lofts)})
 
 
-def _check_groups(specs: Sequence[reference_file.Reference], made: Mapping[str, Reference]) -> None:
+def _check_groups(specs: Sequence[reference_file.Reference],
+                  made: Mapping[str, ReferenceMesh]) -> None:
     """Each group name of `match` is a group of its reference (ruling R4): else `UnknownKeys`
     with the nearest group name, or with the groups of the file when no name is near."""
     lines: list[str] = []
@@ -269,7 +270,7 @@ def _percent(share: float) -> str:
     return "< 1 %" if 0.0 < percent < 0.5 else f"{percent:.0f} %"
 
 
-def lacking_notes(name: str, made: Reference, groups: Collection[str] | None,
+def lacking_notes(name: str, made: ReferenceMesh, groups: Collection[str] | None,
                   ) -> tuple[str, ...]:
     """A note for each group of the reference `name` (of `groups` only, when given) with faces
     that gave no triangles: the reference has no surface there to measure against."""
@@ -281,7 +282,7 @@ def lacking_notes(name: str, made: Reference, groups: Collection[str] | None,
 
 
 def _key(points: Any, pairs: Sequence[tuple[reference_file.Reference, tuple[str, ...] | None]],
-         made: Mapping[str, Reference], cap_m: float) -> str | None:
+         made: Mapping[str, ReferenceMesh], cap_m: float) -> str | None:
     """The key of a kept distance of a part; None when a reference has no key (made by hand)."""
     keys = [made[spec.name].key for spec, _ in pairs]
     if not pairs or any(key is None for key in keys):

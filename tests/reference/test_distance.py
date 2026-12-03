@@ -3,7 +3,7 @@
 `hs.reference.distance`, `hs.reference.summary` (module `hydrosandbox.reference.measure`)
 and `hs.reference.distances`.
 
-The references of the point tests are made by hand (a `Reference` record). The tests of
+The references of the point tests are made by hand (a `ReferenceMesh` record). The tests of
 `hs.reference.distances` use the reference boat and an STL file of the loft of one of its
 parts. No test here reads a STEP file (`tests/vessels/test_minipoc_reference.py` does).
 """
@@ -27,7 +27,7 @@ from hydrosandbox.reference import (
     Distance,
     Group,
     PartSummary,
-    Reference,
+    ReferenceMesh,
     distance,
     measure,
     summary,
@@ -42,7 +42,7 @@ SQUARE = (np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0
 
 
 def _by_hand(*groups, name="ref", deflection_m=None):
-    """A `Reference` made by hand: one group for each `(name, points, triangles)`."""
+    """A `ReferenceMesh` made by hand: one group for each `(name, points, triangles)`."""
     points, triangles, made, group = [], [], [], []
     at_point = at_triangle = 0
     for k, (label, p, t) in enumerate(groups):
@@ -52,7 +52,7 @@ def _by_hand(*groups, name="ref", deflection_m=None):
         group.append(np.full(len(t), k, dtype=np.int32))
         at_point += len(p)
         at_triangle += len(t)
-    return Reference(name, np.vstack(points), np.vstack(triangles), np.concatenate(group),
+    return ReferenceMesh(name, np.vstack(points), np.vstack(triangles), np.concatenate(group),
                      tuple(made), deflection_m, ())
 
 
@@ -390,7 +390,7 @@ def _default_cap(made):
 
 
 def _strips(made, count, name="strips"):
-    """The loft `made` as a `Reference` made by hand with `count` groups `strip_1` ...: the
+    """The loft `made` as a `ReferenceMesh` made by hand with `count` groups `strip_1` ...: the
     triangles of `_skin(made)` in the order of the y of their centre, cut in `count` parts of
     about the same size. Each group holds the points of the loft."""
     triangles = _skin(made)

@@ -29,7 +29,7 @@ from minipoc_reference import MINIPOC_CAD, lifting_surfaces
 import hydrosandbox as hs
 from hydrosandbox.cad import kernel
 from hydrosandbox.errors import HsError, OverBudget
-from hydrosandbox.reference import Reference, read, reader, stl
+from hydrosandbox.reference import ReferenceMesh, read, reader, stl
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -83,7 +83,7 @@ def test_an_stl_in_millimetres_with_axes_lands_in_body_axes(tmp_path):
     np.testing.assert_allclose(ref.points[0], [0.0, 0.1, 0.2], atol=1e-12)
     np.testing.assert_allclose(ref.points[ref.triangles[0]],
                                [[0.0, 0.1, 0.2], [0.01, 0.1, 0.2], [0.0, 0.11, 0.2]], atol=1e-12)
-    assert isinstance(ref, Reference) and ref.name == "t" and ref.deflection_m is None
+    assert isinstance(ref, ReferenceMesh) and ref.name == "t" and ref.deflection_m is None
     assert ref.points.dtype == np.float64 and ref.triangles.dtype == np.int64
     assert ref.group.dtype == np.int32 and ref.group.tolist() == [0]
     for array in (ref.points, ref.triangles, ref.group):

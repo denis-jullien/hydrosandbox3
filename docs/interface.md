@@ -446,10 +446,10 @@ Python.
 - `class Distance(distance_m: NDArray[np.float64], group: NDArray[np.int32], groups: tuple[str, ...], no_counterpart: NDArray[np.bool_], cap_m: float, deflection_m: float | None)`
 - `class Group(name: str, layer: tuple[str, ...], colour: tuple[int, int, int] | None, visible: bool, first: int, count: int, faces: int = 0, faces_with_no_triangles: int = 0, faces_evaluated: int = 0)`
 - `class PartSummary(part: str, points: int, mean_m: float | None, p95_m: float | None, max_m: float | None, within: float | None, no_counterpart: int, measured: bool, against: tuple[str, ...], nearest: tuple[tuple[str, float], ...], notes: tuple[str, ...])`
-- `class Reference(name: str, points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32], groups: tuple[Group, ...], deflection_m: float | None, notes: tuple[str, ...], key: str | None = None)`
-- `def distance(points_body_m: ArrayLike, reference: Reference, *, groups: Collection[str] | None = None, cap_m: float) -> Distance`
-- `def distances(specs: Craft | Sequence[reference_file.Reference], mesh: Mesh, *, tolerance_m: float, cap_m: float | None = None, store: Store | None = None, budget: int = 6000000, references: Mapping[str, Reference] | None = None) -> dict[str, tuple[Distance | None, PartSummary]]`
-- `def kept(name: str, key: str, store: Store) -> Reference | None`
+- `class ReferenceMesh(name: str, points: NDArray[np.float64], triangles: NDArray[np.int64], group: NDArray[np.int32], groups: tuple[Group, ...], deflection_m: float | None, notes: tuple[str, ...], key: str | None = None)`
+- `def distance(points_body_m: ArrayLike, reference: ReferenceMesh, *, groups: Collection[str] | None = None, cap_m: float) -> Distance`
+- `def distances(specs: Craft | Sequence[reference_file.Reference], mesh: Mesh, *, tolerance_m: float, cap_m: float | None = None, store: Store | None = None, budget: int = 6000000, references: Mapping[str, ReferenceMesh] | None = None) -> dict[str, tuple[Distance | None, PartSummary]]`
+- `def kept(name: str, key: str, store: Store) -> ReferenceMesh | None`
 - `def key(spec: reference_file.Reference, budget: int) -> str`
-- `def read(spec: reference_file.Reference, *, budget: int = 6000000, store: Store | None = None) -> Reference`
+- `def read(spec: reference_file.Reference, *, budget: int = 6000000, store: Store | None = None) -> ReferenceMesh`
 - `def summary(part: str, distance: Distance | None, *, tolerance_m: float, against: Iterable[str], notes: Iterable[str]) -> PartSummary`

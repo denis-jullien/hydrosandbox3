@@ -18,7 +18,7 @@ check, no physics (design 7.4 of the studio workbench).
 - `key(...)` is the key of a kept distance (kind `KIND`, kept in memory only: it is not in
   `hydrosandbox.store.ON_DISK`).
 
-The triangles of a CAD reference can be up to `Reference.deflection_m` from the CAD surface,
+The triangles of a CAD reference can be up to `ReferenceMesh.deflection_m` from the CAD surface,
 so a difference under that value can come from the triangles: a `Distance` holds the value,
 and each display of a distance states it. This module knows no craft:
 `hydrosandbox.reference.distances` measures the parts of a mesh.
@@ -35,7 +35,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidDefinition, nearest
-from hydrosandbox.reference.reader import Reference
+from hydrosandbox.reference.reader import ReferenceMesh
 from hydrosandbox.store import key_of
 
 __all__ = ["IGL_PIXI_LINE", "KIND", "VERSION", "Distance", "PartSummary", "distance", "key",
@@ -69,7 +69,7 @@ class Distance:
     - `no_counterpart` (n,): bool, the distance is over `cap_m`.
     - `cap_m`: the distance over which a point has no counterpart, in metres; `math.inf`: no
       point lacks a counterpart.
-    - `deflection_m`: the tolerance of the triangles of the reference (`Reference.deflection_m`;
+    - `deflection_m`: the tolerance of the triangles of the reference (`ReferenceMesh.deflection_m`;
       of several references, the largest); None for a mesh file. A difference under it can come
       from the triangles.
 
@@ -127,7 +127,7 @@ class PartSummary:
     notes: tuple[str, ...]
 
 
-def distance(points_body_m: ArrayLike, reference: Reference, *,
+def distance(points_body_m: ArrayLike, reference: ReferenceMesh, *,
              groups: Collection[str] | None = None, cap_m: float) -> Distance:
     """The distance of each point (body axes, metres) to the nearest triangle of `reference`,
     or of its groups `groups` only (module docstring). A name that the reference does not have
@@ -265,7 +265,7 @@ def _cap(cap_m: float) -> float:
     return float(cap_m)
 
 
-def _chosen(reference: Reference, groups: Collection[str]) -> list[int]:
+def _chosen(reference: ReferenceMesh, groups: Collection[str]) -> list[int]:
     """The indices of the groups `groups` of `reference`, in the order of the reference."""
     names = [group.name for group in reference.groups]
     for name in groups:

@@ -5,8 +5,8 @@ A reference is a file (`.stp`, `.step`, `.stl` or `.3dm`) that a person gives wi
 not change the shape of the craft: only the references layer of the craft holds it
 (`hs.Craft.ids`). `hs.Reference` (`hydrosandbox.definition.reference_file`) is the record of one
 reference: the file and its placement (`hs.Placement`). `read(spec)` gives a
-`hs.reference.Reference`, another class: the triangles of the file in body axes and metres, with
-their `Group`s (`hydrosandbox.reference.reader`). With a store,
+`ReferenceMesh`: the triangles of the file in body axes and metres, with their `Group`s
+(`hydrosandbox.reference.reader`). With a store,
 `key(spec, budget)` names the result of a read (`BUDGET` is the default budget) and
 `kept(name, key, store)` gives it back with no read of the file.
 `distance(points_body_m, reference, cap_m=...)` gives the distance of points to its triangles
@@ -23,7 +23,7 @@ CAP_OF_SIZE`.
 
 from hydrosandbox.reference.distances import distances
 from hydrosandbox.reference.measure import Distance, PartSummary, distance, summary
-from hydrosandbox.reference.reader import BUDGET, Group, Reference, kept, key, read
+from hydrosandbox.reference.reader import BUDGET, Group, ReferenceMesh, kept, key, read
 
-__all__ = ["BUDGET", "Distance", "Group", "PartSummary", "Reference", "distance", "distances",
-           "kept", "key", "read", "summary"]
+__all__ = ["BUDGET", "Distance", "Group", "PartSummary", "ReferenceMesh", "distance",
+           "distances", "kept", "key", "read", "summary"]
