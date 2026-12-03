@@ -77,7 +77,7 @@ from hydrosandbox.project.document import (
     part_shape_id,
     to_document,
 )
-from hydrosandbox.project.load import Loaded, Params, load
+from hydrosandbox.project.load import Loaded, Parameter, Params, load
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
@@ -142,6 +142,7 @@ __all__ = [
     "OpenWater",
     "Outputs",
     "OverBudget",
+    "Parameter",
     "Params",
     "Part",
     "PartDeviation",

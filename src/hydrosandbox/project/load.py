@@ -21,15 +21,17 @@ by default. Nothing happens at import: the file defines functions, and `hs.load`
 The refusals (`InvalidDefinition`, the message names the file and the reason):
 
 - a path that is not a file;
-- a file with no function `craft`; a `craft` that is not a function; a file that makes an
-  `hs.Craft` at import (a value of the module that is a craft: one craft only, from `craft(p)`,
-  and nothing is made at import);
+- a file with no function `craft`; a `craft` that is not a function; a file whose module holds
+  an `hs.Craft` value after the module code runs (a craft made at import): a craft is made only
+  by `craft(p)`. Other values at the top of the file (axes, a body, a part) are accepted.
 - a `craft(p)` that does not give an `hs.Craft`, or a `solve(p)` that does not give an
   `hs.Solve`;
 - a craft made with the default axes (ruling W9 of stage 3): the craft file must say in which
   axes it is written (`hs.Craft(..., axes=...)`; `axes=hs.Axes.BODY` for the body axes);
-- `params` that are not None or an empty mapping, and a file `<stem>.params.json` beside the
-  craft file: the values of the parameters from outside the file are stage 4 (design 7.4).
+- `params` that are not None or an empty mapping, and (with `params` None) a file
+  `<stem>.params.json` beside the craft file: the values of the parameters from outside the file
+  are stage 4 (design 7.4). An empty mapping gives the values written in the file and does not
+  read that file (design 7.4).
 
 An error that the file raises (also a syntax error) comes back with the path and the line of the
 craft file. An `HsError` keeps its class; another error becomes an `InvalidDefinition`. The data
@@ -153,9 +155,9 @@ def _loaded(file: Path, module: types.ModuleType, code: types.CodeType) -> Loade
     namespace = module.__dict__
     made_at_import = [name for name, value in namespace.items() if isinstance(value, Craft)]
     if made_at_import:
-        raise _refused(file, f"the craft file makes a craft at import ({', '.join(made_at_import)})"
-                       "; nothing is made at import: make the one craft in a function "
-                       "`craft(p: hs.Params) -> hs.Craft`", names=made_at_import)
+        raise _refused(file, "a craft is made only by `craft(p: hs.Params) -> hs.Craft`: the "
+                       "module holds an hs.Craft value at its top "
+                       f"({', '.join(made_at_import)})", names=made_at_import)
     craft_function = namespace.get("craft")
     if craft_function is None:
         raise _refused(file, "the craft file has no function `craft`; give `def craft(p: "
@@ -187,9 +189,11 @@ def _loaded(file: Path, module: types.ModuleType, code: types.CodeType) -> Loade
 
 def _check_params(params: object, file: Path, site: str) -> None:
     """Refuse values of the parameters from outside the file (stage 4, design 7.4)."""
-    if params is not None and not (isinstance(params, Mapping) and not params):
+    if params is not None:
+        if isinstance(params, Mapping) and not params:
+            return  # an empty mapping: the values written in the file (design 7.4)
         raise refused("hs.load", f"params={params!r}: values of the parameters from outside the "
-                      "craft file are stage 4; give None (the values written in the file)",
+                      "craft file are stage 4; give None or {} (the values written in the file)",
                       site, field="params", file=str(file))
     sets = file.with_name(f"{file.stem}.params.json")
     if sets.exists():

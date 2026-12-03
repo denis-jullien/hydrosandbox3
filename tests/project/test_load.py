@@ -15,7 +15,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import axes_given
 from hydrosandbox.importers.foil_file import FoilSource
-from hydrosandbox.project.load import MODULE_PREFIX, Parameter
+from hydrosandbox.project.load import MODULE_PREFIX
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "vessels" / "minipoc" / "assets"
@@ -65,8 +65,8 @@ def test_load_gives_the_craft_the_solve_and_the_parameters(tmp_path):
     assert loaded.craft.name == "small" and loaded.craft.part_names() == ("wing",)
     assert loaded.craft.part("wing", hs.Foil).sections[1].le_m == (0.0, 0.4, 0.45)
     assert isinstance(loaded.solve, hs.Solve) and loaded.solve.reference_speed_ms == 6.0
-    assert loaded.params == (Parameter("span_m", 0.4, 0.2, 0.6),
-                             Parameter("speed_ms", 6.0, 4.0, 8.0))
+    assert loaded.params == (hs.Parameter("span_m", 0.4, 0.2, 0.6),
+                             hs.Parameter("speed_ms", 6.0, 4.0, 8.0))
     # The line of the craft file that asked for each parameter, and that made the craft.
     assert loaded.params[0].declared_at == f"{path}:{(HEAD + CRAFT).count(chr(10)) - 1}"
     assert loaded.craft.declared_at == f"{path}:{(HEAD + CRAFT).count(chr(10))}"
@@ -175,7 +175,8 @@ def test_import_of_the_package_loads_no_craft_file():
     (HEAD, "has no function `craft`"),
     (HEAD + "craft = 3\n", "`craft` is a int, not a function"),
     (HEAD + "made = hs.Craft('small', [wing(0.4)], body=BODY, axes=hs.Axes.BODY)\n" + CRAFT,
-     r"makes a craft at import \(made\)"),
+     (r"a craft is made only by `craft\(p: hs.Params\) -> hs.Craft`: the module holds an "
+      r"hs.Craft value at its top \(made\)")),
     (HEAD + "def craft(p):\n    return wing(0.4)\n", r"craft\(p\) gives a Foil, not an hs.Craft"),
     (HEAD + CRAFT + "def solve(p):\n    return 6.0\n", r"solve\(p\) gives a float"),
     (HEAD + CRAFT + "solve = 6.0\n", "`solve` is a float, not a function"),
@@ -209,6 +210,9 @@ def test_load_refuses_values_of_the_parameters_from_outside_the_file(tmp_path):
     (tmp_path / "small.params.json").write_text("{}")
     with pytest.raises(hs.InvalidDefinition, match=r"small.params.json gives values .* stage 4"):
         hs.load(path)
+    # Design 7.4: an empty mapping gives the values written in the file; it does not read the
+    # params file, so it does not refuse it.
+    assert hs.load(path, params={}).params == (hs.Parameter("span_m", 0.4, 0.2, 0.6),)
 
 
 def test_a_missing_reference_file_refuses_the_whole_craft_with_the_line(tmp_path):
@@ -219,7 +223,8 @@ def craft(p):
     hull = hs.Reference("assets/none.stl", measure=False)
     return hs.Craft("small", [wing(0.4)], body=BODY, axes=hs.Axes.BODY, references=[hull])
 """)
-    with pytest.raises(hs.InvalidDefinition, match="there is no file at 'assets/none.stl'") as caught:
+    with pytest.raises(hs.InvalidDefinition, match="there is no file at 'assets/none.stl' .*: put "
+                       "the file at that path, or remove the reference from the craft file") as caught:
         hs.load(path)
     assert caught.value.message.startswith(f"craft file {path}, line 14: ")
     assert caught.value.data["located"] == str(tmp_path / "assets" / "none.stl")
@@ -285,8 +290,8 @@ def test_a_number_is_the_written_value_checked_and_recorded():
     p = hs.Params()
     assert p.number("mass_kg", 55, low=45, high=75) == 55.0
     assert type(p.number("incidence_deg", 2, low=-5, high=5)) is float
-    assert p.records == (Parameter("mass_kg", 55.0, 45.0, 75.0),
-                         Parameter("incidence_deg", 2.0, -5.0, 5.0))
+    assert p.records == (hs.Parameter("mass_kg", 55.0, 45.0, 75.0),
+                         hs.Parameter("incidence_deg", 2.0, -5.0, 5.0))
     assert p.number("edge", 45.0, low=45.0, high=75.0) == 45.0  # the ends are inside
     assert repr(p) == "Params(mass_kg, incidence_deg, edge)"
 

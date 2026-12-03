@@ -164,6 +164,7 @@ Python.
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class Parameter(name: str, value: float, low: float, high: float, declared_at: str = '')`
 - `class Params()`
   - `def number(self, name: str, value: float, *, low: float, high: float) -> float`
   - `property records: tuple[Parameter, ...]`

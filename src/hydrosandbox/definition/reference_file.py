@@ -121,8 +121,9 @@ class Reference:
         if sha256 == "":
             located = located or absolute_path(written, caller_folder())
             if not Path(located).is_file():
-                raise refused(owner, f"there is no file at {written!r} ({located})", site,
-                              field="path", path=written, located=located)
+                raise refused(owner, f"there is no file at {written!r} ({located}): put the "
+                              "file at that path, or remove the reference from the craft file",
+                              site, field="path", path=written, located=located)
             with open(located, "rb") as handle:
                 sha256 = hashlib.file_digest(handle, "sha256").hexdigest()
         elif not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
