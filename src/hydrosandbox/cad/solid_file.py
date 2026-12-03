@@ -93,7 +93,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from types import TracebackType
+from types import MappingProxyType, TracebackType
 from typing import Any, ClassVar, Self
 
 import numpy as np
@@ -175,17 +175,17 @@ BLEND_KIND = "solid_blend"
 _X = np.array([1.0, 0.0, 0.0])
 _X.setflags(write=False)
 
-_SPAN_OF_KIND = {"foil": "+y", "strut": "+z"}
+_SPAN_OF_KIND = MappingProxyType({"foil": "+y", "strut": "+z"})
 """The span axis of each kind of part (module docstring)."""
 
-LATERAL_AXES = {"+y": (0.0, 1.0, 0.0), "+z": (0.0, 0.0, 1.0)}
+LATERAL_AXES = MappingProxyType({"+y": (0.0, 1.0, 0.0), "+z": (0.0, 0.0, 1.0)})
 """The unit vector of each span axis: the lateral direction `m` of each cut."""
 
-RULE_UPPER = {"+y": (0.0, 0.0, -1.0), "+z": (0.0, 1.0, 0.0)}
+RULE_UPPER = MappingProxyType({"+y": (0.0, 0.0, -1.0), "+z": (0.0, 1.0, 0.0)})
 """The upper side `u0 = (-X) x m` of a section with no twist, for each span axis (the station
 rule, `hydrosandbox.definition.typed_shape`; the same as `RULE_UPPER` of the CAD binding)."""
 
-_AXIS_INDEX = {"+y": 1, "+z": 2}
+_AXIS_INDEX = MappingProxyType({"+y": 1, "+z": 2})
 
 
 def _read_only(values: ArrayLike) -> NDArray[np.float64]:
@@ -197,22 +197,15 @@ def _read_only(values: ArrayLike) -> NDArray[np.float64]:
 # The memory of the process and the counts of the kernel calls
 
 
-_COUNTS = {"open": 0, "read": 0, "cut": 0, "blend": 0}
-
-
-def kernel_counts() -> dict[str, int]:
-    """The kernel work of this module in this process: the files opened (`"open"`), the reads of
-    the solid table (`"read"`), the cuts (`"cut"`), and the blends whose cuts the tolerance
-    rule chose (`"blend"`: no kernel work of its own). A kept result adds nothing."""
-    return dict(_COUNTS)
-
-
 class _Memory:
     """The kept results of the process, by file (the SHA-256) and by kind and key, for at most
-    `KEPT_FILES` files (the file asked last is kept)."""
+    `KEPT_FILES` files (the file asked last is kept), and the counts of the kernel work
+    (`kernel_counts`). The one object of the module that changes: the memory of design 6.7, as
+    the read of a `.foil` file is kept in the cache of `hydrosandbox.importers.foil_file`."""
 
     def __init__(self) -> None:
         self.files: OrderedDict[str, dict[tuple[str, str], Kept]] = OrderedDict()
+        self.counts = {"open": 0, "read": 0, "cut": 0, "blend": 0}
 
     def get(self, sha256: str, kind: str, key: str) -> Kept | None:
         group = self.files.get(sha256)
@@ -230,6 +223,13 @@ class _Memory:
 
 
 _MEMORY = _Memory()
+
+
+def kernel_counts() -> dict[str, int]:
+    """The kernel work of this module in this process: the files opened (`"open"`), the reads of
+    the solid table (`"read"`), the cuts (`"cut"`), and the blends whose cuts the tolerance
+    rule chose (`"blend"`: no kernel work of its own). A kept result adds nothing."""
+    return dict(_MEMORY.counts)
 
 
 def forget() -> None:
@@ -567,7 +567,7 @@ class _Cutter:
             frame = Placement((0.0, 0.0, 0.0), source.axes, source.unit,
                               declared_at=shape.declared_at)
             session = open_step(source.file(), frame, declared_at=shape.declared_at)
-            _COUNTS["open"] += 1
+            _MEMORY.counts["open"] += 1
             if session.source.sha256 != source.sha256:
                 session.close()
                 raise refused(shape.owner, f"the STEP file {source.path} changed: the SHA-256 "
@@ -649,7 +649,7 @@ class SolidShape(Shape):
             session = cutter.session()
             rows = [[*row.bbox_min_m, *row.bbox_max_m, row.volume_m3, row.faces]
                     for row in session.solids()]
-            _COUNTS["read"] += 1
+            _MEMORY.counts["read"] += 1
             kept = cutter.keeper.put(READ_KIND, key, {},
                                      {"names": list(session.solid_names()), "rows": rows})
         return kept
@@ -728,7 +728,7 @@ class SolidShape(Shape):
                     f"{self.span_axis} {c:.9g} m (turned frame of the file): {error.message}",
                     data={**error.data, "part": self.name, "coordinate_m": float(c)},
                 ) from None
-            _COUNTS["cut"] += 1
+            _MEMORY.counts["cut"] += 1
             kept = cutter.keeper.put(
                 CUT_KIND, key,
                 {"xy": made.xy, "le": np.array(made.leading_edge_m),
@@ -1044,7 +1044,7 @@ class SolidShape(Shape):
         """Choose the cuts (`_chosen`) and keep their span coordinates and `eta` (each cut is
         kept apart)."""
         etas, worst, added = self._chosen(cutter, first, tolerance)
-        _COUNTS["blend"] += 1
+        _MEMORY.counts["blend"] += 1
         return cutter.keeper.put(BLEND_KIND, key,
                                  {"c": self._c_of(etas), "eta": etas},
                                  {"distance_m": worst, "added": added})
