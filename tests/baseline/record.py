@@ -28,11 +28,16 @@ simulator keys and the update tool: stage 2, Task 1).
   `crafts.MOVED`, for each craft with a joint or a flap;
 - `sim/order/commands/<i>` (`command/<name>`), `sim/limits/<name>/{0,1}` and
   `sim/time_constant/<name>`: the order of the commands (ruling T9), the limits (rad or rev/s)
-  and the time constant (s) of each moved thing;
+  and the time constant (s) of each moved thing. `sim/limits` reads the travel of the thing (no
+  actuator of a typed craft has limits of its own); `sim/actuator_limits` has the clip to the
+  limits of an actuator;
 - `sim/statics/<case>/...`: the masses, the volumes, the weight and the buoyancy wrenches and
   the rigid mass matrix at set joint angles (`crafts.STATICS`);
 - `sim/actuators/...`: one step of the actuators with a command outside the limits
   (`crafts.ACTUATED`);
+- `sim/actuator_limits/...`: the limits of each actuator of a craft made again with limits of
+  its own inside the travel, and one step of its actuators with each command between the limit
+  of its actuator and the travel (`crafts.ACTUATOR_LIMITS`, `crafts.with_actuator_limits`);
 - `sim/propulsion/...`: the loads of the propellers at a set speed (`crafts.PROPELLED`);
 - `sim/appendage_loads/<case>/...`: the junction and pod wrenches at `NU`
   (`crafts.APPENDAGE_CASES`).
@@ -106,6 +111,7 @@ from tests.baseline import adapter, update
 from tests.baseline.adapter import LAYOUT_OBJECTS, OBJECT_FIELDS, SITE_FIELDS
 from tests.baseline.crafts import (
     ACTUATED,
+    ACTUATOR_LIMITS,
     APPENDAGE_CASES,
     MOVED,
     PROPELLED,
@@ -117,6 +123,7 @@ from tests.baseline.crafts import (
     crafts,
     import_report,
     tables,
+    with_actuator_limits,
 )
 
 JSON_PATH = Path(__file__).with_name("typed_crafts.json")
@@ -323,6 +330,25 @@ def _actuators(found: dict[str, Value], name: str, craft: adapter.Craft) -> None
     found["sim/actuators/lines"] = step.lines
 
 
+def _actuator_limits(found: dict[str, Value], name: str, craft: adapter.Craft) -> None:
+    """The limits and one step of the actuators of `crafts.ACTUATOR_LIMITS[name]`: the craft
+    made again with actuators that have limits of their own inside the travel."""
+    if name not in ACTUATOR_LIMITS:
+        return
+    limits, commands, angles, speeds = ACTUATOR_LIMITS[name]
+    limited = with_actuator_limits(craft, limits)
+    for actuator in limited.actuators:
+        _walk(found, f"sim/actuator_limits/limits/{actuator.name}", actuator.limits)
+    step = adapter.actuators(limited, commands, angles, speeds, adapter.DT_S)
+    for thing, value in step.angles.items():
+        found[f"sim/actuator_limits/angle/{thing}"] = value
+    for thing, value in step.rates.items():
+        found[f"sim/actuator_limits/rate/{thing}"] = value
+    for thing, value in step.speeds.items():
+        found[f"sim/actuator_limits/speed/{thing}"] = value
+    found["sim/actuator_limits/lines"] = step.lines
+
+
 def _propulsion(found: dict[str, Value], name: str, craft: adapter.Craft) -> None:
     """The loads of the propellers of `crafts.PROPELLED[name]` at the body velocity `NU`."""
     if name not in PROPELLED:
@@ -414,6 +440,7 @@ def arrays(name: str) -> dict[str, Value]:
         _captive(found, "captive/tables", lay, strips)
     _statics(found, name, craft, made)
     _actuators(found, name, craft)
+    _actuator_limits(found, name, craft)
     _propulsion(found, name, craft)
     _moved_things(found, craft)
     _layout_signals(found, craft, lay)

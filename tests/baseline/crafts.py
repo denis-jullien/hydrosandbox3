@@ -12,8 +12,8 @@ The inputs of the simulator keys (stage 2, Task 1), each by the neutral names of
 `WARP_TRIMS`, `WARP_LINEAR` and `WARP_MARCHES` (the keys on the Warp engine), `MOVED` (the
 joint and flap angles of the captive solve `captive/moved` and of the cases `moved`),
 `STATICS` (the joint angles of the static loads), `APPENDAGE_CASES` (the junction and pod
-loads), `ACTUATED` (one step of the actuators) and `PROPELLED` (the propellers at a set
-speed).
+loads), `ACTUATED` (one step of the actuators), `ACTUATOR_LIMITS` (one step of the actuators
+with limits of their own) and `PROPELLED` (the propellers at a set speed).
 
 This module reaches the plan and the saved project through `adapter`.
 
@@ -407,6 +407,33 @@ ACTUATED: dict[str, tuple[dict[str, float], dict[str, float], dict[str, float]]]
 """For each craft, one step of the actuators: the commands, the angles before the step and the
 speeds before the step, by neutral name. The commands of `flap_port`, `rake_port` and
 `shaft_port` are outside their limits."""
+
+ACTUATOR_LIMITS: dict[str, tuple[dict[str, tuple[float, float]], dict[str, float],
+                                  dict[str, float], dict[str, float]]] = {
+    "tilted_propeller": (
+        {"tilt": (-0.2, 0.3), "prop": (10.0, 60.0)},
+        {"tilt": 0.45, "motor": 90.0},
+        {"tilt": 0.1},
+        {"motor": 30.0},
+    ),
+}
+"""For each craft, one step of the actuators with limits of their own (ruling T6: the command
+is clipped to the limits of the actuator when it has them): the limits by actuator name (inside
+the travel: `tilt` -0.5 to 0.5 rad, the propeller 0 to 100 rev/s), then the commands, the angles
+before the step and the speeds before the step by neutral name. Each command is above the
+limit of its actuator and inside the travel, so the clip to the actuator limit and the clip to
+the travel give different values. The craft is `with_actuator_limits(craft, limits)`."""
+
+
+def with_actuator_limits(craft: hs.Craft, limits: dict[str, tuple[float, float]]) -> hs.Craft:
+    """`craft` with each actuator made again with the limits of `limits` (by actuator name; an
+    actuator that is not named keeps no limits). The parts and the body are those of `craft`
+    (body axes)."""
+    actuators = [hs.FirstOrder(act.name, list(act.drives), act.time_constant_s,
+                               limits=limits.get(act.name))
+                 for act in craft.actuators]
+    return hs.Craft(craft.name, list(craft.parts), body=craft.body, actuators=actuators)
+
 
 PROPELLED: dict[str, tuple[dict[str, float], dict[str, float]]] = {
     "saved_minipoc": ({"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
