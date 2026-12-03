@@ -772,9 +772,10 @@ def _actuators(
     owner: str, actuators: object, things: dict[str, Thing], site: str
 ) -> tuple[FirstOrder, ...]:
     """The actuators. No two actuators have one name (`DuplicateName`). Each thing that one
-    drives must be a thing of the walk of the parts, and no thing has two actuators. All the faults come in one error: `InvalidDefinition` when a
-    driven thing is not the thing of the craft with its name or has two actuators (with the
-    missing things in the same text), else `UnknownKeys` for the missing things."""
+    drives must be a thing of the walk of the parts, and no thing has two actuators. All the
+    faults of the things come in one error: `InvalidDefinition` when a driven thing is not the
+    thing of the craft with its name or has two actuators (with the missing things in the same
+    text), else `UnknownKeys` for the missing things."""
     if not isinstance(actuators, list | tuple):
         raise refused(
             owner,
