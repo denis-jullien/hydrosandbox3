@@ -22,12 +22,13 @@ from cad.conftest import (
     SPHERE_RADIUS,
     STRUT_AXIS,
     STRUT_RADIUS,
+    TORUS_CENTRE,
     TWISTED,
     ocp,
     section_points,
 )
 from hydrosandbox.cad import open_step
-from hydrosandbox.errors import InvalidDefinition, InvalidGeometry
+from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys
 
 UP = (0.0, 0.0, -1.0)  # body axes: the upper side of the test foils
 
@@ -430,6 +431,90 @@ def test_wrong_unit_is_refused(step_files):
         assert session.solids()[0].extent_m == pytest.approx((100.0, 400.0, 12.0), rel=1e-3)
         cut = session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
         assert cut.chord_m == pytest.approx(1000.0 * CHORD, rel=1e-9)
+
+
+def test_a_cut_past_the_tip_and_an_unknown_solid(step_files):
+    with open_step(step_files["extruded"], AXES) as session:
+        with pytest.raises(InvalidGeometry) as error:
+            session.cut(0, (0.0, 0.25, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        assert "solid 0" in error.value.message and "0.25" in error.value.message
+        assert error.value.data["solid"] == 0
+        assert error.value.data["plane_point_m"] == (0.0, 0.25, 0.0)
+        with pytest.raises(UnknownKeys) as error:
+            session.cut(5, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        assert error.value.data["known"] == [0]
+        with pytest.raises(UnknownKeys):
+            session.distance_m(5, (0.0, 0.0, 0.0))
+        # a cut across the span: the chord line is along y, 90 degrees from x
+        with pytest.raises(InvalidGeometry, match="45"):
+            session.cut(0, (-0.05, 0.0, 0.0), (1.0, 0.0, 0.0), upper=UP)
+        # values of the wrong kind
+        with pytest.raises(InvalidDefinition, match="samples"):
+            session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP, samples=4)
+        with pytest.raises(InvalidDefinition, match="points_m"):
+            session.distance_m(0, [[0.0, 0.0]])
+        with pytest.raises(InvalidDefinition, match="spacing_m"):
+            session.surface_points(0, 0.0)
+        # `upper` almost in the plane of -X and the normal chooses no side
+        with pytest.raises(InvalidDefinition, match="chooses no side"):
+            session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=(-1.0, 1.0, 1e-7))
+        # `upper` along the plane normal chooses no side
+        with pytest.raises(InvalidDefinition, match="upper"):
+            session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=(0.0, 1.0, 0.0))
+    # a plane through the box of the solid that misses the solid: the kernel gives no loop.
+    # Over the twisted foil x + y is at most 0.25 (the tip leading edge); the box reaches 0.3.
+    with (open_step(step_files["twisted"], AXES) as session,
+          pytest.raises(InvalidGeometry, match="misses the solid") as error):
+        session.cut(0, (-0.01, 0.29, 0.0), (1.0, 1.0, 0.0), upper=UP)
+    assert error.value.data["loops"] == 0
+
+
+def test_a_cut_with_two_loops_is_refused(step_files):
+    with (open_step(step_files["torus"], AXES) as session,
+          pytest.raises(InvalidGeometry) as error):
+        session.cut(0, TORUS_CENTRE, (0.0, 1.0, 0.0), upper=UP)
+    assert error.value.data["loops"] == 2 and "2 loops" in error.value.message
+
+
+def test_two_sessions_at_one_time_work(step_files):
+    # each session has its own model of the kernel: both work, in any order of calls
+    with (open_step(step_files["extruded"], AXES) as first,
+          open_step(step_files["pair"], AXES) as second):
+        assert len(first.solids()) == 1 and len(second.solids()) == 2
+        cut = first.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        assert len(second.solids()) == 2
+        assert first.distance_m(0, cut.loop_m[::20]).max() < 1e-6
+        assert cut.chord_m == pytest.approx(CHORD, abs=1e-6)
+        rear = next(row.index for row in second.solids() if row.extent_m[1] < 0.5)
+        other = second.cut(rear, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
+        assert other.chord_m == pytest.approx(CHORD, abs=1e-6)
+        first.close()
+        assert len(second.solids()) == 2  # closing one does not close the other
+        with pytest.raises(InvalidDefinition, match="closed"):
+            first.solids()
+    # closed also when the body raised
+    with pytest.raises(UnknownKeys), open_step(step_files["extruded"], AXES) as s:
+        s.solids()
+        s.cut(3, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP)
+    with open_step(step_files["twisted"], AXES) as session:
+        assert len(session.solids()) == 1
+
+
+def test_a_closed_session_is_refused(step_files):
+    session = open_step(step_files["extruded"], AXES)
+    assert session.source.sha256 == hs.SourceFile(
+        str(step_files["extruded"]), session.source.sha256).sha256
+    assert len(session.source.sha256) == 64
+    session.close()
+    session.close()  # a second close does nothing
+    for call in (
+        session.solids,
+        lambda: session.cut(0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), upper=UP),
+        lambda: session.distance_m(0, (0.0, 0.0, 0.0)),
+        lambda: session.surface_points(0, 0.01),
+    ):
+        with pytest.raises(InvalidDefinition, match="closed"):
+            call()
 
 
 def test_importing_hydrosandbox_does_not_import_ocp(step_files):
