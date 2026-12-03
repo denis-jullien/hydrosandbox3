@@ -28,7 +28,9 @@ one craft cannot have one name.
 The reference reads the file one time, when it is made: `sha256` is the SHA-256 of its bytes
 (64 hex digits), read in blocks. `located` is where the bytes were read (an absolute path), as
 `located` of a `.foil` source. A reference of a document gets `sha256` from the document and
-reads no file: its `located` is empty and its `file` is `path` from the current folder. The
+reads no file: `hs.Project.load` sets its `located` from the folder of the craft file
+(`files_from`); with no folder (`hs.from_document` alone) it is empty and its `file` is `path`
+from the current folder. The
 reader of the triangles (`hs.reference.read`) refuses a file whose bytes have another SHA-256:
 the file changed after the reference was made. The size limits of a STEP and a Rhino file are
 in their readers (`hs.reference.read`), not here: a reference reads the bytes for the hash only.
@@ -70,8 +72,9 @@ class Reference:
     """A reference file of a craft (module docstring).
 
     `sha256` is empty when a person makes the reference: the reference reads the file. A
-    document gives it. `located` is where the bytes were read (an absolute path); empty for a
-    reference of a document (the path from the current folder). `located` and `declared_at`
+    document gives it. `located` is where the bytes were read (an absolute path); for a
+    reference of a document, the path from the folder that `hs.Project.load` gives
+    (`files_from`), else empty (the path from the current folder). `located` and `declared_at`
     are not in equality, in a document or in an id.
     """
 

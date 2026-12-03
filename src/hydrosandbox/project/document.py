@@ -39,10 +39,12 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   that no saved file and no id of a craft of before moves) and `"declared_at"`. A `Reference` gives
   its path as written, its placement, `measure`, `match` (a list of `[part, [group, ...]]` pairs),
   `deflection_m`, `sha256` and `declared_at`: not where the file was read (`located`, a path of
-  one machine). The placement of a reference of a craft is against the body axes (the craft
-  turned it, `hs.Placement.turned`). The frame tree is not written: the craft makes it from the
-  parts. The body and the parts are in body axes, as the craft holds them (a craft file in other
-  axes is turned when the craft is made; `hydrosandbox.definition.axes`): `from_document` turns
+  one machine; `from_document(doc, files_from=...)` sets it, and the `located` of a shape
+  source, from the folder of the craft file). The placement of a reference of a craft is
+  against the body axes (the craft turned it, `hs.Placement.turned`). The frame tree is not
+  written: the craft makes it from the parts. The body and the parts are in body axes, as the
+  craft holds them (a craft file in other axes is turned when the craft is made;
+  `hydrosandbox.definition.axes`): `from_document` turns
   nothing again (`craft_of_document`), and `"axes"` gives `craft.axes` back. So a craft and its
   document give one craft with the same ids, and one boat written in two axes has one document
   but for `"axes"`. A document of an old form is

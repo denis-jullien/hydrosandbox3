@@ -11,9 +11,10 @@ earlier projects. (The typed kitefoil of stage 2, `tests/data/crafts/kitefoil_ty
 origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut by hand.)
 
 The front wing, the stabiliser and the mast are cut from the solids of the STEP file
-(`hs.SolidFile`): the solve chooses the cuts (`hs.Solve(solid_tolerance=...)`). A first build
-cuts the solid about 400 times (about 70 s); give a store to `hs.mesh` to keep the cuts. Loading
-this file opens no STEP file. The fuselage is a pod by numbers.
+(`hs.SolidFile`): the solve chooses the cuts (`hs.Solve(solid_tolerance=...)`). A first mesh
+opens the file one time and cuts the solids 217 times (75.6 s, measured in stage 3, Task 9);
+give a store to `hs.mesh` to keep the cuts. Loading this file opens no STEP file. The fuselage
+is a pod by numbers.
 
 The source of each number is in a comment:
 - `contributors.py:N`, `eom.py:N`, `servo.py:N`: line N of `src/hydrosandbox/dynamics/<file>` of

@@ -527,7 +527,9 @@ class SolidSource(ShapeSource, kind="solid_file"):
       span axis: port for a foil, the top for a strut), then the end at `eta` 1, whatever the
       axes of the craft file. None: `END_INSET` of the extent at each end.
     - `located`: where the bytes were read (an absolute path). Not in equality, the hash, the
-      document or an id. Empty: `path` from the current folder (a source from a document).
+      document or an id. A source from a document gets it from the folder that
+      `hs.Project.load` gives (`files_from`); with no folder it is empty: `path` from the
+      current folder.
     - `declared_at`: the declaration site (`ShapeSource`).
 
     `placement` is the placement made from the three fields with the site of the source, so it

@@ -248,8 +248,10 @@ class FoilSource(ShapeSource, kind="foil_file"):
     - `at_m`: the place of the origin of the file (module docstring, "The axes").
     - `incidence_deg`: the incidence of a foil (module docstring); 0 for a strut.
     - `located`: where the bytes were read (an absolute path), for a read that the memory does
-      not keep. Not in equality, the hash, the document or an id. Empty: `path` from the current
-      folder (a source from a document; `hs.load` gives the folder, Task 9). `hs.Reference` has
+      not keep. Not in equality, the hash, the document or an id. A source from a document gets
+      it from the folder that `hs.Project.load` gives (`files_from`,
+      `hydrosandbox.definition.source.read_from`); with no folder it is empty: `path` from the
+      current folder. `hs.Reference` has
       the same field (`hydrosandbox._site.absolute_path` makes both).
     - `declared_at`: the declaration site (`ShapeSource`).
 
