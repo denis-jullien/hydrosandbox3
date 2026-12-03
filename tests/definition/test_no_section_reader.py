@@ -1,8 +1,9 @@
 # tests/definition/test_no_section_reader.py
 """Each reader of the geometry of a lifting part asks its shape (stage 1 of the craft in Python,
 Task 4). Only the typed shape reads the sections. Only the CAD binding asks for the typed shape
-of a part, and only `definition/`, the CAD binding and the package `__init__.py` import the
-module of the typed shape (ruling S10: no module of `mesh/` imports it)."""
+of a part (and the solid kind, for the frames of its strip sections), and only `definition/`,
+the CAD binding, the solid kind and the package `__init__.py` import the module of the typed
+shape (ruling S10: no module of `mesh/` imports it)."""
 
 import ast
 from pathlib import Path
@@ -17,15 +18,18 @@ each section again with its leading edge turned. `definition/reflection.py` (`hs
 10 of stage 3) makes each section of a typed part again with its leading edge mirrored. Both
 change the definition; they read no geometry."""
 
-TYPED_SHAPE_CALLERS = ("definition/", "cad/binding.py")
+TYPED_SHAPE_CALLERS = ("definition/", "cad/binding.py", "cad/solid_file.py")
 """The modules that can call `typed_shape(`. The CAD binding needs the full frame record for the
-inverse of the station rule (`u0`, `sigma`, `kappa`); `Shape` does not give it."""
+inverse of the station rule (`u0`, `sigma`, `kappa`); `Shape` does not give it. The solid kind
+needs it for the same inverse: the strip section of each station of its blend (ruling X18 of the
+fix round of Task 8 of stage 3; its copy of the binding's `_frames` and `_inverse`)."""
 
 TYPED_SHAPE_MODULE = "hydrosandbox.definition.typed_shape"
 
-TYPED_SHAPE_IMPORTERS = ("definition/", "cad/binding.py", "__init__.py")
-"""The modules that can import `TYPED_SHAPE_MODULE`: `definition/`, the CAD binding and the
-package `__init__.py` (it exports `TypedShape` and `StationFrames`). `__init__.py` is the file of
+TYPED_SHAPE_IMPORTERS = ("definition/", "cad/binding.py", "cad/solid_file.py", "__init__.py")
+"""The modules that can import `TYPED_SHAPE_MODULE`: `definition/`, the CAD binding, the solid
+kind (`typed_shape` and `StationFrames`, for its strip sections) and the package `__init__.py`
+(it exports `TypedShape` and `StationFrames`). `__init__.py` is the file of
 the package folder only, not the `__init__.py` of a subpackage."""
 
 
