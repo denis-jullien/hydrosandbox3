@@ -117,7 +117,8 @@ def test_the_blend_and_the_stations_of_today_against_the_solid(kitefoil):
                 found[name, label] = float(session.distance_m(names.index(solid),
                                                               points).max()) / mean
     # Each blend is within solid_tolerance 0.01 of the mean chord on the dense set (ruling X16;
-    # the gate at 200 places measured 0.0092, 0.0093 and 0.0073).
+    # measured at 400 places: 0.009177, 0.009483 and 0.007736; the gate at 200 places: 0.009173,
+    # 0.009364 and 0.007323).
     for name in SOLIDS:
         assert found[name, "blend"] <= 0.01, (name, found[name, "blend"])
     # The 40 stations by hand of today meet 0.01 of the mean chord (ruling W5; measured at 200
