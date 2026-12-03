@@ -35,7 +35,13 @@ from hydrosandbox.mesh import loft as loft_module
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.project.document import from_document, to_document
-from tests.importers.gomboc_surface import GombocCut, GombocPiece, GombocSurface
+from tests.importers.gomboc_surface import (
+    GombocCut,
+    GombocPiece,
+    GombocSurface,
+    spline_at,
+    station,
+)
 
 STRAIGHT = DATA / "straight_tapered.foil"
 CURVED = DATA / "curved.foil"
@@ -53,7 +59,7 @@ def body_point(file_point, at_m=AT_M, mirror=False):
 
 def reader_point(element, t, at_m=AT_M):
     """The leading edge, the quarter-chord point and the chord of the reader at `t`."""
-    stations = element.station([t])
+    stations = station(element, [t])
     y, z = stations.quarter_chord_yz[0]
     sweep, chord = float(stations.sweep_m[0]), float(stations.chord_m[0])
     return (body_point((sweep + 0.25 * chord, y, z), at_m), body_point((sweep, y, z), at_m),
@@ -165,7 +171,7 @@ def _exact_lateral(element, t):
     u = np.linspace(0.0, 1.0, 4)
     for k in np.unique(piece):
         a, b = float(breaks[k]), float(breaks[k + 1])
-        yz = element.station(a + (b - a) * u).quarter_chord_yz
+        yz = station(element, a + (b - a) * u).quarter_chord_yz
         derivative = np.polynomial.polynomial.polyder(np.polynomial.polynomial.polyfit(u, yz, 3))
         here = piece == k
         tangent[here] = np.polynomial.polynomial.polyval((t[here] - a) / (b - a), derivative).T
@@ -480,10 +486,10 @@ def test_the_airfoil_changes_in_steps_at_the_rounded_section_index():
     # At each step the rounded section index of the reader changes.
     for boundary in (runs[0].eta_to, runs[1].eta_to):
         _index, t = shape.place([boundary - 1e-9, boundary + 1e-9])
-        ids = [int(element.station([tk]).section_id[0]) for tk in t]
+        ids = [int(station(element, [tk]).section_id[0]) for tk in t]
         assert sorted(ids) == [0, 1]
         _, (t_step,) = shape.place([boundary])
-        assert element.section_id.at([t_step])[0] == pytest.approx(0.5, abs=1e-12)
+        assert spline_at(element.section_id, [t_step])[0] == pytest.approx(0.5, abs=1e-12)
     # The two steps are mirror places of the reflection: the elevator is symmetric.
     assert runs[0].eta_to == pytest.approx(1.0 - runs[1].eta_to, abs=1e-12)
     assert shape.airfoil(0.5).name == "ElevatorSec"

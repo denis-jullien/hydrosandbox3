@@ -9,11 +9,12 @@ import numpy as np
 import pytest
 
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, MissingKeys, UnknownKeys
-from hydrosandbox.importers.gomboc import (
+from hydrosandbox.importers.gomboc import read_foil
+from tests.importers.gomboc_surface import (
     GombocStations,
     clamped_bspline,
     leading_edge_body,
-    read_foil,
+    station,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,7 +69,7 @@ def test_the_reader_agrees_with_the_old_reader(foils):
                 element = foil.element(wing["reflected_from"])
                 assert element.reflected_name == wing["name"]
                 mirror = True
-            st = element.station(t)
+            st = station(element, t)
             le = leading_edge_body(st, (0.0, 0.0, 0.0), mirror_y=mirror)
             want_le = np.array([s["xyz_le"] for s in stations])
             want_chord = np.array([s["chord"] for s in stations])
@@ -93,7 +94,7 @@ def test_front_foil_numbers(foils):
     foil = foils[FRONT.name]
     for name in WINGS:
         element = foil.element(name)
-        st = element.station(np.linspace(0.0, 1.0, 25))
+        st = station(element, np.linspace(0.0, 1.0, 25))
         assert st.chord_m == pytest.approx(np.full(25, 0.10596), abs=1e-4)
         sections = foil.sections_of[name]
         for index in st.section_id:
@@ -106,7 +107,7 @@ def test_the_base_shape_is_a_valid_airfoil(foils):
     x = np.linspace(0.0, 1.0, 201)
     for foil in foils.values():
         for element in foil.elements:
-            used = set(element.station(np.linspace(0.0, 1.0, 25)).section_id.tolist())
+            used = set(station(element, np.linspace(0.0, 1.0, 25)).section_id.tolist())
             for index in used:
                 section = foil.sections_of[element.name][index]
                 airfoil = section.base()
@@ -191,7 +192,7 @@ def test_station_values_and_records(foils):
     foil = foils[AFT.name]
     assert [e.name for e in foil.elements] == ["AftStrut", "AftElevatorStbd"]
     strut = foil.element("AftStrut")
-    st = strut.station([0.0, 1.0])
+    st = station(strut, [0.0, 1.0])
     assert isinstance(st, GombocStations)
     # file axes: the rudder runs down (z < 0) from the origin, in the plane y = 0
     assert st.quarter_chord_yz == pytest.approx(np.array([[0.0, 0.0], [0.0, -0.3454]]), abs=1e-12)
@@ -200,7 +201,7 @@ def test_station_values_and_records(foils):
     assert st.section_id.dtype == np.int64
     for name in ("t", "quarter_chord_yz", "chord_m", "sweep_m", "twist_rad", "section_id"):
         assert not getattr(st, name).flags.writeable, name
-    assert np.asarray(strut.station(0.5).chord_m).shape == (1,)
+    assert np.asarray(station(strut, 0.5).chord_m).shape == (1,)
     with pytest.raises(dataclasses.FrozenInstanceError):
         strut.name = "x"  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -208,10 +209,10 @@ def test_station_values_and_records(foils):
 def test_station_t_outside_the_rondure_is_refused(foils):
     strut = foils[AFT.name].element("AftStrut")
     with pytest.raises(InvalidDefinition, match="AftStrut") as caught:
-        strut.station([0.5, 1.2])
+        station(strut, [0.5, 1.2])
     assert caught.value.data["value"] == 1.2
     with pytest.raises(InvalidDefinition, match="not finite"):
-        strut.station([float("nan")])
+        station(strut, [float("nan")])
 
 
 def test_an_unknown_element_name_is_refused_with_the_nearest(foils):
@@ -230,7 +231,7 @@ def test_the_names_of_the_file_are_kept_as_they_are(tmp_path):
     element = foil.element("Aft strut.1")
     section = foil.sections_of["Aft strut.1"][1]
     assert section.name == "Rudder sec-2" and section.base().name == "Rudder sec-2"
-    assert element.station([0.0]).section_id.tolist() == [1]
+    assert station(element, [0.0]).section_id.tolist() == [1]
 
 
 def test_leading_edge_body_maps_file_axes_to_body_axes():
@@ -462,7 +463,7 @@ def test_cut_at_t_equals_cut_at_the_span_coordinate_of_that_t(foils):
     t = np.array([0.0, 0.1, 0.37, 0.8, 1.0])
     for surface in (_elevator(foils), _front_foil(foils), strut):
         for index, piece in enumerate(surface.pieces):
-            span = leading_edge_body(piece.element.station(t), piece.origin_m, piece.mirror_y)
+            span = leading_edge_body(station(piece.element, t), piece.origin_m, piece.mirror_y)
             at_t = surface.cut_at_t(index, t)
             # The joint of two pieces goes to the first piece: compare inside each piece.
             inside = slice(1, -1) if index else slice(None)
@@ -537,7 +538,7 @@ def test_cut_refuses_a_value_at_two_places_of_a_path(tmp_path):
     element, section = _folded_element(tmp_path)
     surface = GombocSurface("folded", (GombocPiece(element, (0.0, 0.0, 0.0)),), 1, section)
     t = np.linspace(0.0, 1.0, 2001)
-    y = leading_edge_body(element.station(t), (0.0, 0.0, 0.0))[:, 1]
+    y = leading_edge_body(station(element, t), (0.0, 0.0, 0.0))[:, 1]
     turn = int(np.argmax(y[: y.size // 2]))  # the turn back, near t = 0.3
     low = turn + int(np.argmin(y[turn:]))  # the turn out again, near t = 0.7
     twice = 0.5 * (y[turn] + y[low])  # on the way out, back and out again
@@ -551,7 +552,7 @@ def test_cut_refuses_a_value_at_two_places_of_a_path(tmp_path):
     once = y[-1] - 1e-4
     assert np.sum(np.diff(np.sign(y - once)) != 0) == 1
     (found,) = surface.t_of(0, [once])
-    assert leading_edge_body(element.station([found]), (0.0, 0.0, 0.0))[0, 1] == pytest.approx(
+    assert leading_edge_body(station(element, [found]), (0.0, 0.0, 0.0))[0, 1] == pytest.approx(
         once, abs=1e-12)
     with pytest.raises(InvalidDefinition, match="not reached") as caught:
         surface.t_of(0, [y.max() + 0.01])

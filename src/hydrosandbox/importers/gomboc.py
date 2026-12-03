@@ -23,8 +23,8 @@ f465d47), and `tests/importers/test_gomboc.py` compares the two readers:
   The breaks are not uniform. A law has (number of breaks + 2) control values.
 - The leading edge is at x = sweep + chord / 4 (foil.py:151; the docstring of that module says
   "-", its code says "+", and the code is what made the old craft).
-- The axes of the file are x forward, y to port, z up. `leading_edge_body` turns them into body
-  axes with diag(1, -1, -1) (foil.py:157).
+- The axes of the file are x forward, y to port, z up. Body axes are diag(1, -1, -1) of them
+  (foil.py:157).
 
 The reader refuses what it does not know, with the key and the value: a `Version` other than 3,
 a law whose count does not fit the clamped cubic rule, a law whose breaks do not cover the
@@ -35,10 +35,12 @@ the range of `Sections`. It does not guess a rule. It does not read `Structure`,
 The names of the file (foil, element, section) are data: the reader keeps them as they are. A
 file whose `Name` is empty (`""`) takes the stem of its file name.
 
-The module reads a file; it does not place or cut an element. The spline kind
-(`hydrosandbox.importers.foil_file`, `hs.FoilFile`) makes a part from the laws that it reads. The
-cut of placed elements of stage 2 (`GombocSurface`) is the oracle of the spline kind in the tests
-(`tests/importers/gomboc_surface.py`, stage 3, Task 9b).
+The module reads a file; it does not place, evaluate or cut an element. The spline kind
+(`hydrosandbox.importers.foil_file`, `hs.FoilFile`) makes a part from the laws that it reads, with
+its own evaluation of the laws. The evaluation of stage 2 (`clamped_bspline`, the laws at a value
+of t, the leading edge in body axes) and the cut of placed elements (`GombocSurface`) are the
+oracle of the spline kind in the tests (`tests/importers/gomboc_surface.py`, stage 3, Task 9b and
+ruling X29 of Task 12).
 """
 
 from __future__ import annotations
@@ -55,10 +57,9 @@ from typing import cast
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox._checks import check_type, check_vec3, refused
+from hydrosandbox._checks import check_type, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil, Points
-from hydrosandbox.definition.parts import Vec3
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.store import SourceFile
 
@@ -68,9 +69,6 @@ __all__ = [
     "GombocSection",
     "GombocShape",
     "GombocSpline",
-    "GombocStations",
-    "clamped_bspline",
-    "leading_edge_body",
     "read_foil",
 ]
 
@@ -104,64 +102,6 @@ def _spline_fault(n_control: int, breaks: NDArray[np.float64], degree: int) -> s
     return None
 
 
-def clamped_bspline(
-    control: ArrayLike, breaks: ArrayLike, t: ArrayLike, degree: int = DEGREE
-) -> NDArray[np.float64]:
-    """A clamped B-spline evaluated at `t`, by de Boor's algorithm.
-
-    The knot vector is `[b0] * degree + breaks + [b_last] * degree`, so the curve starts at the
-    first control value and ends at the last. `breaks` increase strictly. `control` is `(n,)` or
-    `(n, d)` with n = len(breaks) + degree - 1. Each t is in [b0, b_last]; t = b_last is the
-    end of the last span. The result has the shape `t.shape + control.shape[1:]`.
-    """
-    site = caller_site()
-    owner = "clamped B-spline"
-    if isinstance(degree, bool) or not isinstance(degree, int) or degree < 1:
-        raise refused(owner, f"degree={degree!r} must be an integer >= 1", site, field="degree")
-    c = np.asarray(control, dtype=float)
-    b = np.asarray(breaks, dtype=float)
-    x = np.asarray(t, dtype=float)
-    if c.ndim not in (1, 2) or c.shape[0] < 1:
-        raise refused(owner, f"control of shape {c.shape}, give (n,) or (n, d)", site)
-    fault = _spline_fault(c.shape[0], b, degree)
-    if fault is not None:
-        raise refused(
-            owner, fault, site, field="control", count=c.shape[0], needed=b.size + degree - 1
-        )
-    if not np.isfinite(c).all():
-        raise refused(owner, "a control value is not finite", site, field="control")
-    flat = x.reshape(-1)
-    bad = np.flatnonzero(~np.isfinite(flat) | (flat < b[0]) | (flat > b[-1]))
-    if bad.size:
-        value = float(flat[bad[0]])
-        raise refused(
-            owner,
-            f"t={value!r} is outside [{b[0]:g}, {b[-1]:g}] or not finite",
-            site,
-            field="t",
-            value=value,
-        )
-    return _de_boor(c, b, flat, degree).reshape(x.shape + c.shape[1:])
-
-
-def _de_boor(
-    control: NDArray[np.float64], breaks: NDArray[np.float64], t: NDArray[np.float64], p: int
-) -> NDArray[np.float64]:
-    """De Boor's algorithm for each t at once. The inputs are checked."""
-    knots = np.concatenate([np.full(p, breaks[0]), breaks, np.full(p, breaks[-1])])
-    n = control.shape[0]
-    points = control.reshape(n, -1)
-    # The span k of each t: knots[k] <= t < knots[k + 1], with k in [p, n - 1].
-    k = np.clip(np.searchsorted(knots, t, side="right") - 1, p, n - 1)
-    d = np.stack([points[k - p + j] for j in range(p + 1)], axis=1)  # (m, p + 1, dim)
-    for r in range(1, p + 1):
-        for j in range(p, r - 1, -1):
-            i = k - p + j
-            alpha = ((t - knots[i]) / (knots[i + p + 1 - r] - knots[i]))[:, None]
-            d[:, j] = (1.0 - alpha) * d[:, j - 1] + alpha * d[:, j]
-    return d[:, p].reshape((t.size, *control.shape[1:]))
-
-
 def _read_only(values: ArrayLike, dtype: type) -> NDArray[np.generic]:
     array = np.array(values, dtype=dtype)
     array.setflags(write=False)
@@ -187,55 +127,8 @@ class GombocSpline:
         object.__setattr__(self, "breaks", breaks)
         object.__setattr__(self, "control", control)
 
-    def at(self, t: ArrayLike) -> NDArray[np.float64]:
-        """The value of the law at each t."""
-        return clamped_bspline(self.control, self.breaks, t, DEGREE)
-
 
 # Records
-
-
-@dataclass(frozen=True, eq=False)
-class GombocStations:
-    """The laws of one element at n values of t, in the axes of the file (x forward, y to port,
-    z up), in metres and radians. Read-only arrays.
-
-    - `t` (n,): the span parameter.
-    - `quarter_chord_yz` (n, 2): y and z of the quarter-chord curve (the rondure).
-    - `chord_m` (n,): the chord.
-    - `sweep_m` (n,): the x of the quarter chord.
-    - `twist_rad` (n,): the twist.
-    - `section_id` (n,): the index of the section in `sections_of[element name]`.
-    """
-
-    t: NDArray[np.float64]
-    quarter_chord_yz: NDArray[np.float64]
-    chord_m: NDArray[np.float64]
-    sweep_m: NDArray[np.float64]
-    twist_rad: NDArray[np.float64]
-    section_id: NDArray[np.int64]
-
-    def __post_init__(self) -> None:
-        for name in ("t", "quarter_chord_yz", "chord_m", "sweep_m", "twist_rad"):
-            object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
-        object.__setattr__(self, "section_id", _read_only(self.section_id, np.int64))
-        n = self.t.shape[0] if self.t.ndim == 1 else -1
-        shapes = {
-            "t": (self.t.shape, (n,)),
-            "quarter_chord_yz": (self.quarter_chord_yz.shape, (n, 2)),
-            "chord_m": (self.chord_m.shape, (n,)),
-            "sweep_m": (self.sweep_m.shape, (n,)),
-            "twist_rad": (self.twist_rad.shape, (n,)),
-            "section_id": (self.section_id.shape, (n,)),
-        }
-        for name, (shape, needed) in shapes.items():
-            if shape != needed:
-                raise refused(
-                    "Gomboc stations",
-                    f"{name} has shape {shape}, give {needed}",
-                    caller_site(),
-                    field=name,
-                )
 
 
 @dataclass(frozen=True)
@@ -303,7 +196,7 @@ class GombocElement:
     """One element of a `.foil` file: its laws along the span parameter t.
 
     `reflected_name` is the name of its mirror about the plane y = 0 of the file, or None. The
-    mirror has the same laws; `leading_edge_body(..., mirror_y=True)` gives its points.
+    mirror has the same laws, mirrored about that plane.
     """
 
     name: str
@@ -344,39 +237,11 @@ class GombocElement:
                     field=label,
                 )
 
-    def station(self, t: ArrayLike) -> GombocStations:
-        """The laws at each t (a number or a 1-D sequence), in the axes of the file."""
-        values = np.atleast_1d(np.asarray(t, dtype=float))
-        site = caller_site()
-        owner = f"Gomboc element {self.name!r}"
-        if values.ndim != 1:
-            raise refused(owner, f"t of shape {values.shape} is not 1-D", site, field="t")
-        low, high = (float(v) for v in self.rondure.breaks[[0, -1]])
-        bad = np.flatnonzero(~np.isfinite(values) | (values < low) | (values > high))
-        if bad.size:
-            value = float(values[bad[0]])
-            reason = "is not finite" if not math.isfinite(value) else "is outside"
-            raise refused(
-                owner,
-                f"t={value!r} {reason} the rondure [{low:g}, {high:g}]",
-                site,
-                field="t",
-                value=value,
-            )
-        return GombocStations(
-            t=values,
-            quarter_chord_yz=self.rondure.at(values),
-            chord_m=self.chord.at(values),
-            sweep_m=self.sweep.at(values),
-            twist_rad=self.twist.at(values),
-            section_id=np.rint(self.section_id.at(values)).astype(np.int64),
-        )
-
 
 @dataclass(frozen=True, eq=False)
 class GombocFoil:
     """A `.foil` file: its name, its elements in the order of the file, the sections of each
-    element (by element name; a station's `section_id` indexes them) and the file it came
+    element (by element name; the rounded `SectionID` law indexes them) and the file it came
     from."""
 
     name: str
@@ -429,29 +294,6 @@ class GombocFoil:
             f"Gomboc foil {self.name!r} ({self.source.path}) has no element {name!r}{hint}",
             data={"owner": "Gomboc foil", "unknown": [name], "nearest": near, "known": known},
         )
-
-
-# Leading edge in body axes
-
-
-def leading_edge_body(
-    stations: GombocStations, origin_m: Vec3, mirror_y: bool = False
-) -> NDArray[np.float64]:
-    """The leading-edge points (n, 3) in body axes (x forward, y starboard, z down).
-
-    The point of the file (sweep + chord / 4, y, z) goes to body (x, -y, -z). With `mirror_y`,
-    the body y changes sign (the mirror about the plane y = 0 of the file). Then `origin_m`,
-    the body position of the origin of the file, is added.
-    """
-    site = caller_site()
-    owner = "leading_edge_body"
-    origin = np.array(check_vec3(owner, "origin_m", origin_m, site))
-    check_type(owner, "mirror_y", mirror_y, bool, site)
-    check_type(owner, "stations", stations, GombocStations, site)
-    y, z = stations.quarter_chord_yz[:, 0], stations.quarter_chord_yz[:, 1]
-    x = stations.sweep_m + 0.25 * stations.chord_m
-    body = np.column_stack([x, y if mirror_y else -y, -z])
-    return body + origin
 
 
 # Reader

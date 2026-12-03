@@ -414,7 +414,6 @@ Python.
 ## `hydrosandbox.importers.gomboc`
 
 - `class GombocElement(name: str, reflected_name: str | None, rondure: GombocSpline, chord: GombocSpline, sweep: GombocSpline, twist: GombocSpline, section_id: GombocSpline)`
-  - `def station(self, t: ArrayLike) -> GombocStations`
 - `class GombocFoil(name: str, elements: tuple[GombocElement, ...], sections_of: Mapping[str, tuple[GombocSection, ...]], source: SourceFile)`
   - `def names(self) -> tuple[str, ...]`
   - `def find(self, name: str) -> tuple[GombocElement, bool] | None`
@@ -424,10 +423,6 @@ Python.
   - `def base_xy(self) -> NDArray[np.float64]`
 - `class GombocShape(morph_deg: float, xy: Points)`
 - `class GombocSpline(breaks: NDArray[np.float64], control: NDArray[np.float64])`
-  - `def at(self, t: ArrayLike) -> NDArray[np.float64]`
-- `class GombocStations(t: NDArray[np.float64], quarter_chord_yz: NDArray[np.float64], chord_m: NDArray[np.float64], sweep_m: NDArray[np.float64], twist_rad: NDArray[np.float64], section_id: NDArray[np.int64])`
-- `def clamped_bspline(control: ArrayLike, breaks: ArrayLike, t: ArrayLike, degree: int = 3) -> NDArray[np.float64]`
-- `def leading_edge_body(stations: GombocStations, origin_m: Vec3, mirror_y: bool = False) -> NDArray[np.float64]`
 - `def read_foil(path: str | Path) -> GombocFoil`
 
 ## `hydrosandbox.reference`
