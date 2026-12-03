@@ -321,7 +321,8 @@ def tolerance_eta(
 ) -> NDArray[np.float64]:
     """The stations of a surface of `shape` (the loft, or the mean surface that a junction end
     is measured against): the stations `eta` and the places that the rule below adds (design
-    6.2). `eta` holds 0.0 and 1.0 and increases. `points` gives the points of the surface at
+    6.2). Each value of `eta` is in [0, 1] (else refused); the rule adds the tips 0.0 and 1.0
+    when `eta` does not hold them. `points` gives the points of the surface at
     each `eta` that the rule measures; `tolerance` is a fraction of the mean chord of the shape
     (`hs.Solve.loft_tolerance`). `surface` names the surface in a refusal, for example
     `"the loft"`.
@@ -366,6 +367,15 @@ def tolerance_eta(
     values = np.asarray(eta, dtype=np.float64)
     if shape.ruled:
         return values
+    outside = values[~((values >= 0.0) & (values <= 1.0))]
+    if outside.size:
+        raise refused(
+            shape.owner,
+            f"the station eta {float(outside[0])!r} of {surface} is not in [0, 1]",
+            shape.declared_at,
+            field="eta",
+            eta=float(outside[0]),
+        )
     limit_m = tolerance * shape.mean_chord_m
     own = [*(float(value) for value in shape.stations),
            *(float(item.eta) for item in shape.breaks),

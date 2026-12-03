@@ -285,8 +285,9 @@ def ring_min_width(
     """The narrowest ring is not narrower than 0.1 x the mean ring chord of the part
     (`MIN_WIDTH_FRACTION`).
 
-    The message names the cause of a narrow strip: two hard points (an end, a flap end, a kink or
-    a junction; `hard_points`, with the `junctions` of the part) that are too close, a hard
+    The message names the cause of a narrow strip: two hard points (an end, a flap end, a kink, a
+    break, a step of the airfoil or a junction; `hard_points`, with the `junctions` of the part)
+    that are too close, a hard
     point too close to a free tip, or a ring of the uniform spacing of a segment. A station is on
     a hard point by its value. The inset station next to a free tip (the first or the last
     station when the lattice starts or ends inside the tip) stands for the tip: the strip next to
@@ -313,9 +314,9 @@ def ring_min_width(
     if not passed and all(ends):
         shown = ["0" if at_tip[0] else a, "1" if at_tip[1] else b]
         message = (
-            f"the hard points (an end, a flap end, a kink or a junction) at eta {shown[0]} and eta "
-            f"{shown[1]} are too close: the strip between them is {size}; move or merge them in "
-            "the definition"
+            "the hard points (an end, a flap end, a kink, a break, a step of the airfoil or a "
+            f"junction) at eta {shown[0]} and eta {shown[1]} are too close: the strip between "
+            f"them is {size}; move or merge them in the definition"
         )
     elif not passed:
         message = (

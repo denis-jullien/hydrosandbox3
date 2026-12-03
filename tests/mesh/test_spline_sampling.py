@@ -186,6 +186,19 @@ def test_the_bound_counts_only_the_stations_that_the_rule_adds():
     np.testing.assert_array_equal(found, given)
 
 
+def test_a_station_outside_0_to_1_is_refused_and_the_tips_are_added():
+    # Task 4 re-review: the merge adds the tips when the given stations do not hold them, and a
+    # value outside [0, 1] is refused (it was kept with no error after the fix round of Task 4).
+    shape = hs.FoilFile(STRAIGHT, at_m=(0, 0, 0)).foil("w", "Wing").shape
+    found = tolerance_eta(shape, np.array([0.5]), loop_points(shape, 40), 1e-3, surface="the loft")
+    assert found[0] == 0.0 and found[-1] == 1.0 and 0.5 in set(found)
+    for value in (-1e-12, 1.0 + 1e-12, float("nan")):
+        with pytest.raises(hs.InvalidDefinition, match=r"the station eta \S+ of the loft is not "
+                                                        r"in \[0, 1\]"):
+            tolerance_eta(shape, np.array([0.0, value, 1.0]), loop_points(shape, 40), 1e-3,
+                          surface="the loft")
+
+
 class _Jumped(SplineShape):
     """A spline shape with its surface moved by 1 mm along body z for `eta` of 0.3 and more: a
     jump that is not a break, a corner or a step of the airfoil."""
