@@ -166,6 +166,24 @@ class PartLoads:
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         _restore(self, state)
+        # The arrays of `_strips` of a copy are writable: read-only views of them (a flag on a
+        # view, not a copy, so an array that the parts share stays one array in memory).
+        strips = self._strips
+        if strips is not None:
+            object.__setattr__(self, "_strips", PartStrips(
+                _read_only_view(strips.moment_nm), _read_only_view(strips.drag_moment_nm),
+                _read_only_view(strips.rows),
+                tuple(item._replace(strips=_read_only_view(item.strips))
+                      for item in strips.elements)))
+
+
+def _read_only_view[T: np.ndarray | None](array: T) -> T:
+    """`array` when it is None or read-only, else a read-only view of it (no copy)."""
+    if array is None or not array.flags.writeable:
+        return array
+    view = array.view()
+    view.setflags(write=False)
+    return view
 
 
 @dataclass(frozen=True, eq=False)

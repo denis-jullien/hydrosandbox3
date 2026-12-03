@@ -1093,7 +1093,7 @@ class Simulator:
                                     np.zeros(wrench.shape[:-2] + (0, 6)), ())
         found: dict[str, PartLoads] = {}
         for index, name in enumerate(lay.part_names):
-            strips = lay.strip_part == index
+            strips = self._rows[index]  # the strips of the part, in the order of the lattice
             found[name] = PartLoads(
                 parts[name],
                 wrench[..., index, :],

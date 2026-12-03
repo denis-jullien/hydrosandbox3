@@ -169,6 +169,25 @@ def test_an_element_that_covers_a_part_of_the_span_gives_the_loads_of_its_strips
     assert inboard.strip_drag_n.shape == (len(low), 3)
 
 
+def test_the_strip_arrays_of_a_part_record_stay_read_only_after_pickle_and_copy():
+    # Review M2 of Task 5: the arrays of `_strips` came back writable after pickle or copy.
+    import copy
+    import pickle
+
+    wing, out = _result(broken=True)
+    part = out.loads.of(wing)
+    for back in (pickle.loads(pickle.dumps(part)), copy.deepcopy(part), copy.copy(part)):
+        strips = back._strips
+        assert strips is not None and strips.moment_nm is not None
+        arrays = [strips.moment_nm, strips.rows, *(item.strips for item in strips.elements)]
+        assert all(not array.flags.writeable for array in arrays)
+        assert back.wrench_body.tobytes() == part.wrench_body.tobytes()
+        assert strips.moment_nm.tobytes() == part._strips.moment_nm.tobytes()  # type: ignore[union-attr]
+    for name in ("inboard", "outboard"):
+        again = pickle.loads(pickle.dumps(out)).loads.element(wing, name)
+        assert again.wrench_body.tobytes() == out.loads.element(wing, name).wrench_body.tobytes()
+
+
 def test_an_element_load_is_the_sum_of_the_segments_and_rings_of_its_strips_by_hand():
     # The segment forces of the solver, the strips of the element from the node eta, the share
     # of a chordwise segment and the moment arms of this file: a wrong map of the strips or a
