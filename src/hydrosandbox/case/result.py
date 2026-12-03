@@ -7,7 +7,7 @@ the result as an `hs.Wrench`, about the body origin or about the centre of gravi
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
@@ -17,7 +17,8 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Strut
-from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nearest
+from hydrosandbox.definition.shape import Element
+from hydrosandbox.errors import InvalidGeometry, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.wrench import ORIGIN, Wrench
 
 if TYPE_CHECKING:
@@ -69,6 +70,51 @@ class Fields:
         _restore(self, state)
 
 
+class ElementStrips(NamedTuple):
+    """The strips of one element of a lifting part (design 6.4): the element `name`, its range
+    `eta_from` to `eta_to` in the shape that the mesh was made from (ruling W13 of the stage 3
+    plan: `Mesh.shape_of`, `Layout.shape_of`), and `strips` (n,), the index of each of its
+    strips in the strips of the part (the order of the lattice). `element_strips` makes them."""
+
+    name: str
+    eta_from: float
+    eta_to: float
+    strips: NDArray[np.int64]
+
+
+def element_strips(elements: Sequence[Element], eta: ArrayLike, owner: str
+                   ) -> tuple[ElementStrips, ...]:
+    """The strips of each element of `elements` (the elements of the shape that the lattice was
+    made from), from `eta` (n + 1,), the node `eta` of the n strips of the lattice
+    (`LatticeMesh.eta`). A strip is in an element when its two node lines are in the range of
+    the element (exact comparisons: the lattice puts a node line on each break, design 6.4).
+
+    No strip crosses a break, so each strip is in exactly one element. A strip in no element or
+    in two raises `InvalidGeometry` (`owner` names the part): the shape and the lattice do not
+    agree."""
+    nodes = np.asarray(eta, dtype=np.float64)
+    low, high = nodes[:-1], nodes[1:]
+    found = tuple(
+        ElementStrips(item.name, item.eta_from, item.eta_to,
+                      _read_only(np.flatnonzero((low >= item.eta_from) & (high <= item.eta_to)),
+                                 np.int64))
+        for item in elements
+    )
+    count = np.zeros(len(low), dtype=np.int64)
+    for item in found:
+        count[item.strips] += 1
+    wrong = np.flatnonzero(count != 1)
+    if wrong.size:
+        strip = int(wrong[0])
+        raise InvalidGeometry(
+            f"{owner}: the strip {strip} (eta {low[strip]!r} to {high[strip]!r}) is in "
+            f"{int(count[strip])} elements, not one; the elements are "
+            f"{', '.join(f'{e.name} ({e.eta_from!r} to {e.eta_to!r})' for e in elements)}",
+            data={"owner": owner, "strip": strip, "elements": [e.name for e in elements]},
+        )
+    return found
+
+
 @dataclass(frozen=True, eq=False)
 class PartLoads:
     """The loads of one part: `part`, the lifting part of the craft of the simulator.
@@ -78,6 +124,12 @@ class PartLoads:
     - `viscous_wrench_body` (6,) or (K, 6): the section drag of the part plus the junction drag
       of the part (design 19.36). `strip_drag_n` (strips, 3) or (K, strips, 3): the section drag
       of each strip. Both are zero when the solve has no section tables.
+
+    Private, for `LoadsView.element` (a record of a simulator has them; a record made by hand or
+    a record of an element has the defaults): `_strip_moment_nm` (strips, 3) or (K, strips, 3),
+    the moment about the body origin of the lattice loads of each strip; `_strip_drag_moment_nm`,
+    the moment of the section drag of each strip (None with no section tables);
+    `_elements`, the strips of each element of the part (`ElementStrips`).
     """
 
     part: LiftingPart = field(repr=False)
@@ -85,10 +137,17 @@ class PartLoads:
     strip_force_n: NDArray[np.float64]
     viscous_wrench_body: NDArray[np.float64]
     strip_drag_n: NDArray[np.float64]
+    _strip_moment_nm: NDArray[np.float64] | None = field(default=None, repr=False)
+    _strip_drag_moment_nm: NDArray[np.float64] | None = field(default=None, repr=False)
+    _elements: tuple[ElementStrips, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         for name in ("wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n"):
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
+        for name in ("_strip_moment_nm", "_strip_drag_moment_nm"):
+            if getattr(self, name) is not None:
+                object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
+        object.__setattr__(self, "_elements", tuple(self._elements))
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         _restore(self, state)
@@ -233,19 +292,39 @@ class LoadsView:
         return own is held or own == held
 
     def element(self, part: LiftingPart, element_name: str) -> PartLoads:
-        """The loads of the element `element_name` (`Shape.elements`) of the lifting part
-        `part` (design 6.4): the strips of the element, the strips whose `eta` range is inside
-        the `eta` range of the element. `part` is a part object, found as `of` finds it (the
-        object of the craft, an equal object, or the object as the craft file writes it); the
-        element name is a text (the names of the shape).
+        """The loads of the element `element_name` of the lifting part `part` (design 6.4): the
+        sum of the loads of the strips of the element, about the body origin in body axes, in a
+        `PartLoads` record (settled or in time, as `of`). `part` is a part object, found as `of`
+        finds it (the object of the craft, an equal object, or the object as the craft file
+        writes it); the element name is a text. The elements are those of the shape that the
+        mesh was made from (`Mesh.shape_of`, ruling W13 of the stage 3 plan), kept in the
+        result when it was made: the exact shape of the part is not read.
 
-        An element from `eta` 0 to 1 (the one element of a typed part, with the name of the
-        part) has all the strips of the part: it gives the loads of the part, the same record as
-        `of(part)`. An element that covers a part of the span is refused (`InvalidDefinition`):
-        the engines give the force of each strip but not its moment, so the wrench of a part of
-        the strips is not known (a shape with breaks comes in stage 3). A part that `of`
-        refuses gives the error of `of`; a pod (no elements) and an element name that is not
-        known raise `UnknownKeys`, the second with the nearest name."""
+        A part with one element (a typed part: the element has the name of the part): the
+        element gives the record of `of(part)` itself, with all its terms.
+
+        An element of a part with two elements or more: the strips whose two node lines are in
+        the range of the element (no strip crosses a break: each strip is in one element). The
+        record holds the terms of the strips only:
+
+        - `wrench_body`: the force of the strips (`strip_force_n`) and their moment, from the
+          segments and the rings of each strip (the terms of the part wrench; a chordwise segment
+          on the line between two strips gives half of its force and moment to each strip, so a
+          segment on a break gives half to each element);
+        - `strip_force_n`, `strip_drag_n`: the rows of the strips of the element;
+        - `viscous_wrench_body`: the section drag of the strips and its moment (zero with no
+          section tables).
+
+        It leaves out the terms of a part that are not loads of a strip: the junction drag of a
+        strut end (`viscous_wrench_body` of the part has it) and the loads of the pods and of the
+        propellers (`of(pod)`, `of(propeller)`). So the sum of the element loads of a part is
+        the part load to the round-off of the order of the sums (fp64 on the reference engine,
+        fp32 on the GPU engine), less the junction drag of the part.
+
+        A part that `of` refuses gives the error of `of`; a pod (no elements) and an element name
+        that the part does not have raise `UnknownKeys`, the second with the nearest name and
+        the names of the elements of the part. A record that holds no elements or no moments of
+        its strips (made by hand, not by a simulator) raises `MissingKeys`."""
         site = caller_site()
         loads = self._found(part, "loads.element")
         if not isinstance(loads, PartLoads):
@@ -255,7 +334,13 @@ class LoadsView:
                 data={"keys": [part.name], "known": list(self._parts), "site": site},
             )
         part_name = loads.part.name
-        elements = loads.part.shape.elements
+        elements = loads._elements
+        if not elements:
+            raise MissingKeys(
+                f"result: loads.element: the loads of the part {part_name!r} hold no elements "
+                f"(the record was not made by a simulator); called at {site}",
+                data={"keys": [element_name], "site": site},
+            )
         names = [item.name for item in elements]
         found = next((item for item in elements if item.name == element_name), None)
         if found is None:
@@ -266,16 +351,27 @@ class LoadsView:
                 f"{element_name!r}{shown}. Its elements are {', '.join(names)}; called at {site}",
                 data={"keys": [element_name], "nearest": [hint], "known": names, "site": site},
             )
-        if found.eta_from == 0.0 and found.eta_to == 1.0:
+        if len(elements) == 1:
             return loads
-        raise InvalidDefinition(
-            f"result: loads.element: the element {element_name!r} of the part {part_name!r} "
-            f"covers eta {found.eta_from:g} to {found.eta_to:g}, a part of the span: the engines "
-            "give the force of each strip but not its moment, so the wrench of a part of the "
-            f"strips is not known; called at {site}",
-            data={"part": part_name, "element": element_name, "eta_from": found.eta_from,
-                  "eta_to": found.eta_to, "site": site},
+        moment, drag_moment = loads._strip_moment_nm, loads._strip_drag_moment_nm
+        if moment is None:
+            raise MissingKeys(
+                f"result: loads.element: the loads of the part {part_name!r} hold no moments of "
+                f"its strips (the record was not made by a simulator); called at {site}",
+                data={"keys": [element_name], "site": site},
+            )
+        strips = found.strips
+        force = loads.strip_force_n[..., strips, :]
+        wrench = np.concatenate(
+            (force.sum(axis=-2), moment[..., strips, :].sum(axis=-2)), axis=-1
         )
+        drag = loads.strip_drag_n[..., strips, :]
+        viscous = (
+            np.zeros_like(wrench) if drag_moment is None
+            else np.concatenate((drag.sum(axis=-2), drag_moment[..., strips, :].sum(axis=-2)),
+                                axis=-1)
+        )
+        return PartLoads(loads.part, wrench, force, viscous, drag)
 
 
 @dataclass(frozen=True, eq=False)

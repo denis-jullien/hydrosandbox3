@@ -89,7 +89,14 @@ from hydrosandbox._site import caller_site
 from hydrosandbox._version import code_id
 from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
-from hydrosandbox.case.result import Fields, PartLoads, PodLoads, Result
+from hydrosandbox.case.result import (
+    ElementStrips,
+    Fields,
+    PartLoads,
+    PodLoads,
+    Result,
+    element_strips,
+)
 from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
@@ -355,6 +362,17 @@ def force_check_differences(
     return np.linalg.norm(across - free, axis=1) / scale
 
 
+def part_elements(lay: Layout, mesh: Mesh) -> tuple[tuple[ElementStrips, ...], ...]:
+    """The strips of each element of each lifting part of `lay`, in the order of
+    `Layout.part_names` (`case.result.element_strips`): the elements of the shape that the mesh
+    was made from (`Layout.shape_of`, ruling W13 of the stage 3 plan) and the node `eta` of the
+    lattice of the part in `mesh`. Made one time by the simulator and by each `StepTable`."""
+    return tuple(
+        element_strips(lay.shape_of(index).elements, mesh.lattices[name].eta, name)
+        for index, name in enumerate(lay.part_names)
+    )
+
+
 class _ViscousLoads(NamedTuple):
     """The viscous loads of a run: `part_wrench` (..., parts, 6) (the section drag and the
     junction drag of each part), `strip_drag` (..., S, 3), `pod_wrench` (..., P, 6) and the
@@ -476,6 +494,7 @@ class Simulator:
         self._engine_name = engine
         self._layout = layout(craft, mesh)
         lay = self._layout
+        self._elements = part_elements(lay, mesh)
         span_m = largest_span_m(lay)
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
         self._build_health = junction_without_core(mesh, solve)
@@ -939,7 +958,7 @@ class Simulator:
         pods = [self._craft.part(name) for name in self._craft.part_names()]
         pods = [part for part in pods if isinstance(part, Pod)]
         wrench = np.zeros(run.part_wrench.shape[:-2] + (len(pods), 6))
-        parts = self._part_loads(run.part_wrench, run.strip_force_n, viscous)
+        parts = self._part_loads(run, viscous)
         if viscous is not None:
             wrench = viscous.pod_wrench
             total = total + viscous.part_wrench.sum(axis=-2) + wrench.sum(axis=-2)
@@ -1041,27 +1060,32 @@ class Simulator:
                 keys=outside,
             )
 
-    def _part_loads(
-        self, wrench: NDArray[np.float64], strip_force: NDArray[np.float64],
-        viscous: _ViscousLoads | None,
-    ) -> dict[str, PartLoads]:
-        """`PartLoads` by part name from the part wrenches (..., parts, 6) and the strip forces
-        (..., S, 3) of the lattice, and the viscous loads (None: zeros)."""
+    def _part_loads(self, run: EngineRun, viscous: _ViscousLoads | None) -> dict[str, PartLoads]:
+        """`PartLoads` by part name from the part wrenches (..., parts, 6), the strip forces
+        (..., S, 3) and the strip moments of the lattice of `run`, and the viscous loads (None:
+        zeros). Each record also gets the moments of the section drag of its strips and the
+        strips of its elements (`LoadsView.element`)."""
         lay = self._layout
+        wrench, strip_force = run.part_wrench, run.strip_force_n
+        moment, drag_moment = run.strip_moment_nm, run.strip_drag_moment_nm
         parts = {part.name: part for part in self._craft.lifting_parts()}
         if viscous is None:
             viscous = _ViscousLoads(np.zeros_like(wrench), np.zeros_like(strip_force),
                                     np.zeros(wrench.shape[:-2] + (0, 6)), ())
-        return {
-            name: PartLoads(
+        found: dict[str, PartLoads] = {}
+        for index, name in enumerate(lay.part_names):
+            strips = lay.strip_part == index
+            found[name] = PartLoads(
                 parts[name],
                 wrench[..., index, :],
-                strip_force[..., lay.strip_part == index, :],
+                strip_force[..., strips, :],
                 viscous.part_wrench[..., index, :],
-                viscous.strip_drag[..., lay.strip_part == index, :],
+                viscous.strip_drag[..., strips, :],
+                _strip_moment_nm=None if moment is None else moment[..., strips, :],
+                _strip_drag_moment_nm=None if drag_moment is None else drag_moment[..., strips, :],
+                _elements=self._elements[index],
             )
-            for index, name in enumerate(lay.part_names)
-        }
+        return found
 
     def _made_by(self, case: Captive | Prescribed) -> dict[str, str]:
         """The identities of the result of `case`: the layers of the craft that it reads

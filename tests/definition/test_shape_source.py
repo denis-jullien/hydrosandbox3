@@ -458,6 +458,10 @@ def test_the_mesh_and_its_readers_read_the_sampled_shape_and_not_the_exact_shape
     found = hs.build(craft, made_mesh, plan).captive(case)
     np.testing.assert_array_equal(found.total_wrench_body,
                                   hs.build(typed, typed_mesh, plan).captive(case).total_wrench_body)
+    # The element loads read the elements of the kept shapes (stage 3, Task 5; finding R2 of
+    # the re-review of Task 2): the one element of each part gives the record of the part.
+    for part in craft.lifting_parts():
+        assert found.loads.element(part, part.name) is found.loads.of(part)
     assert len(SAMPLED) == count
 
 

@@ -76,6 +76,7 @@ from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
+from hydrosandbox.sim.simulator import part_elements
 from hydrosandbox.sim.trim import (
     ROW_ORDER,
     Terms,
@@ -228,6 +229,8 @@ class StepTable:
         self.strips = tuple(
             np.flatnonzero(lay.strip_part == index) for index in range(len(lay.part_names))
         )
+        # The strips of each element of each lifting part (`Outputs.loads`, design 6.4).
+        self.elements = part_elements(lay, context.mesh)
         self.joint_things = tuple(t for t in craft.things() if isinstance(t, Joint))
         joints: dict[Signal, list[_Joint]] = {}
         for frame in frames.frames()[1:]:
@@ -515,7 +518,9 @@ class _StepLoads(NamedTuple):
     """What an `Outputs` of a step keeps for its loads and its joint loads. `viscous` (parts, 6):
     the section drag and the junction drag of each lifting part, `strip_drag` (S, 3) and
     `pod_wrench` (pods, 6): None with no section tables. `propellers`: the loads of the
-    propellers with an `OpenWater` record (empty with none)."""
+    propellers with an `OpenWater` record (empty with none). `strip_moment` (S, 3): the moment of
+    the lattice loads of each strip; `strip_drag_moment` (S, 3): the moment of the section drag
+    of each strip, None with no section tables (`LoadsView.element` reads them)."""
 
     table: StepTable
     part_wrench: NDArray[np.float64]
@@ -529,6 +534,8 @@ class _StepLoads(NamedTuple):
     strip_drag: NDArray[np.float64] | None
     pod_wrench: NDArray[np.float64] | None
     propellers: tuple[PropellerLoad, ...]
+    strip_moment: NDArray[np.float64] | None
+    strip_drag_moment: NDArray[np.float64] | None
 
 
 @dataclass(frozen=True, eq=False)
@@ -628,13 +635,17 @@ class Outputs:
         step = self._made("loads")
         table = step.table
         parts: dict[str, PartLoads] = {}
+        moment, drag_moment = step.strip_moment, step.strip_drag_moment
         for index, (part, strips) in enumerate(zip(table.lifting, table.strips, strict=True)):
             if step.viscous is None or step.strip_drag is None:
                 viscous, strip_drag = np.zeros(6), np.zeros((len(strips), 3))
             else:
                 viscous, strip_drag = step.viscous[index], step.strip_drag[strips]
             parts[part.name] = PartLoads(
-                part, step.part_wrench[index], step.strip_force_n[strips], viscous, strip_drag
+                part, step.part_wrench[index], step.strip_force_n[strips], viscous, strip_drag,
+                _strip_moment_nm=None if moment is None else moment[strips],
+                _strip_drag_moment_nm=None if drag_moment is None else drag_moment[strips],
+                _elements=table.elements[index],
             )
         pod_wrench = step.pod_wrench
         pods = {
@@ -1123,6 +1134,7 @@ def advance(
             table, part_wrench, np.asarray(flow.strip_force_n, dtype=np.float64), poses,
             statics.attitude(roll, pitch).T @ np.array([0.0, 0.0, 1.0]), places, mass_accel,
             loft_places, viscous, strip_drag, pod_wrench, () if terms is None else terms.propellers,
+            flow.strip_moment_nm, flow.strip_drag_moment_nm,
         ),
     )
 
