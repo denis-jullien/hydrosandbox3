@@ -20,8 +20,10 @@ import pytest
 from helpers import BODY_PART
 
 import hydrosandbox as hs
+from hydrosandbox.case.result import element_strips
 from hydrosandbox.definition.typed_shape import TypedShape
-from hydrosandbox.errors import UnknownKeys
+from hydrosandbox.errors import InvalidGeometry, UnknownKeys
+from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver.reference.step import FlowState, StepInput, StepOutput, step
 
@@ -226,3 +228,22 @@ def test_the_section_drag_of_the_strips_is_in_the_element_loads():
         _close(item.viscous_wrench_body, expected)
         total += item.viscous_wrench_body
     _close(total, part.viscous_wrench_body)
+
+
+def test_each_strip_is_in_one_element_with_the_hard_point_rule_of_the_lattice():
+    # The node eta of a lattice: tip insets at both ends, a node line on each break.
+    eta = [0.01, 0.1, 0.3, 0.6, 0.8, 0.99]
+    elements = (hs.Element("a", 0.0, 0.3), hs.Element("b", 0.3, 0.8), hs.Element("c", 0.8, 1.0))
+    found = element_strips(elements, eta, "wing", SAME_ETA)
+    assert [(item.name, item.strips.tolist()) for item in found] == [
+        ("a", [0, 1]), ("b", [2, 3]), ("c", [4])]
+    # The lattice takes two hard points nearer than `SAME_ETA` as one: a break 2e-16 from the
+    # node line 0.3 is on that line (measured: a break at 0.4999999999999998 has the line 0.5).
+    near = (hs.Element("a", 0.0, 0.3 - 2e-16), hs.Element("b", 0.3 - 2e-16, 0.8),
+            hs.Element("c", 0.8, 1.0))
+    assert [item.strips.tolist() for item in element_strips(near, eta, "wing", SAME_ETA)] == [
+        [0, 1], [2, 3], [4]]
+    # A strip that crosses a break (no node line within SAME_ETA of 0.45) is refused.
+    across = (hs.Element("a", 0.0, 0.45), hs.Element("b", 0.45, 1.0))
+    with pytest.raises(InvalidGeometry, match="wing: the strip 2 .* is in 0 elements, not one"):
+        element_strips(across, eta, "wing", SAME_ETA)

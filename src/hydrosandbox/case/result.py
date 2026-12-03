@@ -82,12 +82,15 @@ class ElementStrips(NamedTuple):
     strips: NDArray[np.int64]
 
 
-def element_strips(elements: Sequence[Element], eta: ArrayLike, owner: str
+def element_strips(elements: Sequence[Element], eta: ArrayLike, owner: str, same_eta: float
                    ) -> tuple[ElementStrips, ...]:
     """The strips of each element of `elements` (the elements of the shape that the lattice was
     made from), from `eta` (n + 1,), the node `eta` of the n strips of the lattice
     (`LatticeMesh.eta`). A strip is in an element when its two node lines are in the range of
-    the element (exact comparisons: the lattice puts a node line on each break, design 6.4).
+    the element, each end widened by `same_eta`: the lattice puts a node line on each break
+    (design 6.4), and it takes two hard points nearer than `same_eta` as one (the caller gives
+    `mesh.lattice.SAME_ETA`), so the node line of a break can be another hard point within
+    `same_eta` of it (measured: 0.5 for a break at 0.4999999999999998).
 
     No strip crosses a break, so each strip is in exactly one element. A strip in no element or
     in two raises `InvalidGeometry` (`owner` names the part): the shape and the lattice do not
@@ -96,8 +99,8 @@ def element_strips(elements: Sequence[Element], eta: ArrayLike, owner: str
     low, high = nodes[:-1], nodes[1:]
     found = tuple(
         ElementStrips(item.name, item.eta_from, item.eta_to,
-                      _read_only(np.flatnonzero((low >= item.eta_from) & (high <= item.eta_to)),
-                                 np.int64))
+                      _read_only(np.flatnonzero((low >= item.eta_from - same_eta)
+                                                & (high <= item.eta_to + same_eta)), np.int64))
         for item in elements
     )
     count = np.zeros(len(low), dtype=np.int64)
@@ -107,8 +110,8 @@ def element_strips(elements: Sequence[Element], eta: ArrayLike, owner: str
     if wrong.size:
         strip = int(wrong[0])
         raise InvalidGeometry(
-            f"{owner}: the strip {strip} (eta {low[strip]!r} to {high[strip]!r}) is in "
-            f"{int(count[strip])} elements, not one; the elements are "
+            f"{owner}: the strip {strip} (eta {float(low[strip])!r} to {float(high[strip])!r}) "
+            f"is in {int(count[strip])} elements, not one; the elements are "
             f"{', '.join(f'{e.name} ({e.eta_from!r} to {e.eta_to!r})' for e in elements)}",
             data={"owner": owner, "strip": strip, "elements": [e.name for e in elements]},
         )

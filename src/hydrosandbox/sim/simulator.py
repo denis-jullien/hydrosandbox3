@@ -101,6 +101,7 @@ from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
+from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
 from hydrosandbox.sim.actuators import Command
@@ -366,9 +367,10 @@ def part_elements(lay: Layout, mesh: Mesh) -> tuple[tuple[ElementStrips, ...], .
     """The strips of each element of each lifting part of `lay`, in the order of
     `Layout.part_names` (`case.result.element_strips`): the elements of the shape that the mesh
     was made from (`Layout.shape_of`, ruling W13 of the stage 3 plan) and the node `eta` of the
-    lattice of the part in `mesh`. Made one time by the simulator and by each `StepTable`."""
+    lattice of the part in `mesh`, with the rule of the lattice for one hard point (`SAME_ETA`).
+    Made one time by the simulator and by each `StepTable`."""
     return tuple(
-        element_strips(lay.shape_of(index).elements, mesh.lattices[name].eta, name)
+        element_strips(lay.shape_of(index).elements, mesh.lattices[name].eta, name, SAME_ETA)
         for index, name in enumerate(lay.part_names)
     )
 
