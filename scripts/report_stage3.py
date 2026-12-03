@@ -1,15 +1,18 @@
 """The report of stage 3 (design section 11; plan task 11): the MiniPOC and the kitefoil as craft
 files against the frozen typed crafts of stage 2, step by step.
 
-    pixi run python -m scripts.report_stage3 STORE_FOLDER [--fresh]
+    pixi run python -m scripts.report_stage3 STORE_FOLDER [--fresh] [--against CACHE_FILE]
 
 Run it from the root of the repository, in the default environment (`-m`: the script reads the
-baseline cases of `tests/baseline`). It writes `docs/validation/stage3.md` and
-`docs/validation/stage3.json`. The store folder keeps the cuts of the kitefoil, the made drag
-tables, the jobs files and a cache of the records of a run (`--fresh` empties it); it is not a
-folder of the repository. When a drag table is missing, the script writes the jobs file and stops
-with the one command that makes the tables (NeuralFoil, the pixi environment `tables`), as
-`hs.build` does for `tables="kept"`; run that command, then this script again.
+baseline cases of `tests/baseline`). It writes `docs/validation/stage3.md`, the appendix
+`docs/validation/stage3-parts.md` and `docs/validation/stage3.json`. The store folder keeps the
+cuts of the kitefoil, the made drag tables, the jobs files and a cache of the records of a run
+(`--fresh` empties it; a cache made by another code id or other report scripts is refused); it
+is not a folder of the repository. When a drag table is missing, the script writes the jobs file
+and stops with the one command that makes the tables (NeuralFoil, the pixi environment
+`tables`), as `hs.build` does for `tables="kept"`; run that command, then this script again.
+`--against` compares each number of the records with the cache file of an earlier run, bit for
+bit, and writes the result into the record.
 
 The tooling of the comparison (one physical motion on two crafts, rulings W3 and W12) is in
 `scripts/report_tools.py`.
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import importlib.util
 import json
 import shutil
@@ -137,6 +141,8 @@ def minipoc_variants(typed: hs.Craft, folder: Path) -> dict[str, hs.Craft]:
       (0.618) and today's body (71.1 kg, the centre of gravity and the inertia of the typed craft);
     - `1b`: `1a` with the front file as its starboard half and the mirror of it
       (`half_mirror_file`);
+    - `1c`: `1b` with its plane of symmetry on the centre plane of the craft (the front unit
+      0.125 mm to starboard): a craft symmetric about the centre plane;
     - `2`: `1a` with the joints of the file (the pivot at the origin of the aft file);
     - `3`: `2` with the flaps of the file (the hinge of the file, 0.5948);
     - `4`: `3` with the body of the file: the craft file as `hs.load` gives it.
@@ -161,10 +167,17 @@ def minipoc_variants(typed: hs.Craft, folder: Path) -> dict[str, hs.Craft]:
     front = hs.FoilFile(path, at_m=(0.86759, 0.372125 - move, 0.04861))  # Parameters.bic:109-111
     _, half = module.front_parts(front, incidence_deg)
     half_parts = {part.name: part for part in turned_parts(MINIPOC_AXES, half)}
+    # The same mirrored file with its plane of symmetry on the centre plane of the craft: the
+    # whole front unit moves 0.125 mm to starboard (`1c`).
+    centred = hs.FoilFile(path, at_m=(0.86759, 0.0, 0.04861))
+    _, mirrored = module.front_parts(centred, incidence_deg)
+    centred_parts = {part.name: part for part in turned_parts(MINIPOC_AXES, mirrored)}
     step1 = Change(joints=today_joints, flaps=today_flaps, body=today_body)
     return {
         "1a": rebuilt(loaded, step1, name="minipoc_1a"),
         "1b": rebuilt(loaded, dataclasses.replace(step1, parts=half_parts), name="minipoc_1b"),
+        "1c": rebuilt(loaded, dataclasses.replace(step1, parts=centred_parts),
+                      name="minipoc_1c"),
         "2": rebuilt(loaded, Change(flaps=today_flaps, body=today_body), name="minipoc_2"),
         "3": rebuilt(loaded, Change(body=today_body), name="minipoc_3"),
         "4": rebuilt(loaded, Change(), references=True),
@@ -344,14 +357,27 @@ def trim_difference(base: Mapping[str, Any], other: Mapping[str, Any]) -> dict[s
 
 class Cache:
     """The records of the sections of a run, kept in a JSON file of the store folder, so that a
-    second run after a stop (a missing table) does not make them again. `--fresh` empties it."""
+    second run after a stop (a missing table) does not make them again. `--fresh` empties it.
+
+    The cache holds the code that made its records (`_code`: the commit, `hs.code_id()` of the
+    package and the SHA-256 of the two report scripts). A cache of another code id or of other
+    report scripts is refused: run with `--fresh`. So a record is never the mix of two codes."""
 
     def __init__(self, path: Path, fresh: bool) -> None:
         self.path = path
         self.items: dict[str, Any] = {}
         self.made = 0
+        code = code_key()
         if path.is_file() and not fresh:
             self.items = json.loads(path.read_text(encoding="utf-8"))
+            kept = self.items.get("_code", {})
+            if {k: kept.get(k) for k in ("code_id", "scripts")} != {
+                    k: code[k] for k in ("code_id", "scripts")}:
+                raise SystemExit(
+                    f"report: the cache {path} was made by other code ({kept}); this code is "
+                    f"{code}. Run again with --fresh.")
+        else:
+            self.items = {"_code": code}
 
     def put(self, key: str, value: Any) -> None:
         """Keep `value` under `key` and write the file."""
@@ -370,6 +396,17 @@ class Cache:
         return self.items[key]
 
 
+def code_key() -> dict[str, str]:
+    """The commit of the worktree, `hs.code_id()` and the SHA-256 of the two report scripts."""
+    run = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                         check=False)
+    scripts = hashlib.sha256()
+    for name in ("report_stage3.py", "report_tools.py"):
+        scripts.update((ROOT / "scripts" / name).read_bytes())
+    return {"commit": run.stdout.strip(), "code_id": hs.code_id(),
+            "scripts": scripts.hexdigest()[:16]}
+
+
 def _plain(value: object) -> object:
     if isinstance(value, np.ndarray):
         return cast(Array, value).tolist()
@@ -380,11 +417,12 @@ def _plain(value: object) -> object:
 
 # The MiniPOC.
 
-MINIPOC_STEPS = ("today", "0", "1a", "1b", "2", "3", "4", "4k")
+MINIPOC_STEPS = ("today", "0", "1a", "1b", "1c", "2", "3", "4", "4k")
 """The rows of the MiniPOC: the typed MiniPOC of stage 2, then the steps. `1b` (the front file as
 its starboard half and the mirror of it) is compared with `1a`; `2` follows `1a`; `4k` (the kept
 tables of the craft file, the route of `tables="kept"`) is compared with `4`."""
-MINIPOC_BEFORE = {"0": "today", "1a": "0", "1b": "1a", "2": "1a", "3": "2", "4": "3", "4k": "4"}
+MINIPOC_BEFORE = {"0": "today", "1a": "0", "1b": "1a", "1c": "1b", "2": "1a", "3": "2", "4": "3",
+                  "4k": "4"}
 
 
 def minipoc_tables(store: Store) -> dict[str, Any]:
@@ -426,6 +464,7 @@ def minipoc_variant_set(store: Store, tables: Mapping[str, Any]) -> dict[str, Va
                      MINIPOC_DR, flipped),
         "1a": Variant(crafts["1a"], solve, today, MINIPOC_DR, flipped),
         "1b": Variant(crafts["1b"], solve, today, MINIPOC_DR, flipped),
+        "1c": Variant(crafts["1c"], solve, today, MINIPOC_DR, flipped),
         "2": Variant(crafts["2"], solve, today, MINIPOC_DR, flipped),
         "3": Variant(crafts["3"], solve, with_new, MINIPOC_DR, flipped),
         "4": Variant(crafts["4"], solve, with_new, MINIPOC_DR, flipped),
@@ -735,7 +774,7 @@ def minipoc_part(cache: Cache, store: Store, tables: Mapping[str, Any]) -> dict[
     craft_ids = {step: dict(v.craft.ids._asdict()) for step, v in variants.items()}
     straight = {step: cache.get(f"minipoc/{step}/captive/straight",
                                 lambda v=variants[step]: captive_case(v, STRAIGHT, {}, False))
-                for step in ("today", "0", "1a", "1b", "2", "3", "4")}
+                for step in ("today", "0", "1a", "1b", "1c", "2", "3", "4")}
     strips = {}
     for step in ("0", "1a"):
         for count in STRIP_COUNTS:
@@ -743,17 +782,27 @@ def minipoc_part(cache: Cache, store: Store, tables: Mapping[str, Any]) -> dict[
             if count is not None:
                 variant = variant._replace(
                     solve=variant.solve.with_part("front_foil", least_strips=count))
-            for case, nu in (("straight", STRAIGHT), ("NU", np.asarray(NU))):
+            for case, nu, angles in (("straight", STRAIGHT, {}), ("NU", np.asarray(NU), {}),
+                                     ("moved", np.asarray(NU), moved)):
                 strips[f"{step}/{count}/{case}"] = cache.get(
                     f"minipoc/{step}/strips/{count}/{case}",
-                    lambda v=variant, n=nu: captive_case(v, n, {}, False))
-    flap_ends: dict[str, dict[str, dict[str, list[float]]]] = {}
-    for step in ("0", "1a"):
-        foil = variants[step].craft.part("front_foil", hs.Foil)
-        for flap in foil.flaps:
-            ends = flap_range(foil, flap)
-            flap_ends.setdefault(step, {})[flap.name] = {"eta": [float(e) for e in ends], "y_m": [
-                float(foil.shape.station(e).le_m[1]) for e in ends]}
+                    lambda v=variant, n=nu, a=angles: captive_case(v, n, a, False))
+    def ends_of() -> dict[str, dict[str, dict[str, list[float]]]]:
+        found: dict[str, dict[str, dict[str, list[float]]]] = {}
+        for step in ("0", "1a"):
+            foil = variants[step].craft.part("front_foil", hs.Foil)
+            for flap in foil.flaps:
+                ends = flap_range(foil, flap)
+                found.setdefault(step, {})[flap.name] = {
+                    "eta": [float(e) for e in ends],
+                    "y_m": [float(foil.shape.station(e).le_m[1]) for e in ends]}
+        return found
+
+    flap_ends = cache.get("minipoc/flap_ends", ends_of)
+    strips_difference = {
+        f"{count}/{case}": case_difference(strips[f"0/{count}/{case}"],
+                                           strips[f"1a/{count}/{case}"], scale)
+        for count in STRIP_COUNTS for case in ("straight", "NU", "moved")}
     zero_craft, one_craft = variants["0"].craft, variants["1a"].craft
     swapped = {
         "0, spline front foil": variants["0"]._replace(craft=rebuilt(
@@ -769,7 +818,7 @@ def minipoc_part(cache: Cache, store: Store, tables: Mapping[str, Any]) -> dict[
     return {"results": results, "differences": differences(results, MINIPOC_BEFORE, scale),
             "step0": zero, "scale_m": scale, "identity": identity, "checks": checks,
             "ids": craft_ids, "straight": straight, "strips": strips, "swaps": swaps,
-            "flap_ends_y_m": flap_ends,
+            "flap_ends_y_m": flap_ends, "strips_difference": strips_difference,
             "solve_ids": {step: {"mesh": v.solve.mesh_id, "flow": v.solve.flow_id}
                           for step, v in variants.items()},
             "tables": tables_check(tables["old"], made_tables(store, [tables["control"]])[0]),
@@ -810,7 +859,79 @@ def kitefoil_part(cache: Cache, store: Store, jobs: Mapping[str, Sequence[TableJ
     return {"results": results, "differences": differences(results, KITEFOIL_BEFORE, scale),
             "step0": zero, "scale_m": scale, "checks": checks, "geometry": geometry,
             "times": times, "jobs": {"raw": len(jobs["raw"]), "kept": len(jobs["kept"])},
-            "ids": {step: dict(v.craft.ids._asdict()) for step, v in variants.items()}}
+            "ids": {step: dict(v.craft.ids._asdict()) for step, v in variants.items()},
+            "solve_ids": {step: {"mesh": v.solve.mesh_id, "flow": v.solve.flow_id}
+                          for step, v in variants.items()}}
+
+
+SKIPPED = ("_code", "listing_s", "measure_s", "kitefoil/build_times")
+"""The cache keys that `compared` does not compare: the code key and the times."""
+TIMES = ("time_s", "seconds", "edges_s")
+
+
+def _numbers(value: Any, path: str, found: dict[str, float]) -> None:
+    """Each number of `value` by its path (times left out)."""
+    if isinstance(value, dict):
+        for key, item in cast(dict[str, Any], value).items():
+            if key not in TIMES:
+                _numbers(item, f"{path}/{key}", found)
+    elif isinstance(value, list):
+        for index, item in enumerate(cast(list[Any], value)):
+            _numbers(item, f"{path}/{index}", found)
+    elif isinstance(value, int | float):
+        found[path] = float(value)
+
+
+def compared(now: Mapping[str, Any], path: Path, label: str | None = None) -> dict[str, Any]:
+    """The records of this run against the cache `path` of an earlier run: each number of the
+    records that both have, bit for bit (a NaN equals a NaN); the records that only one has."""
+    other = json.loads(path.read_text(encoding="utf-8"))
+    mine: dict[str, float] = {}
+    theirs: dict[str, float] = {}
+    keys = [k for k in now if k in other and k not in SKIPPED]
+    for key in keys:
+        _numbers(now[key], key, mine)
+        _numbers(other[key], key, theirs)
+    common = [p for p in mine if p in theirs]
+    moved = []
+    for p in common:
+        a, b = theirs[p], mine[p]
+        if not (a == b or (np.isnan(a) and np.isnan(b))):
+            moved.append({"path": p, "before": a, "now": b, "difference": b - a})
+    moved.sort(key=lambda item: -abs(item["difference"]))
+    return {"cache": str(path), "code": other.get("_code"), "label": label,
+            "records": len(keys),
+            "numbers": len(common), "equal": len(common) - len(moved), "moved": moved[:40],
+            "moved_count": len(moved),
+            "only_now": sorted(k for k in now if k not in other and k not in SKIPPED),
+            "only_before": sorted(k for k in other if k not in now and k not in SKIPPED)}
+
+
+def shared_health(record: dict[str, Any]) -> dict[str, Any]:
+    """`record` with each list of health lines replaced by the indices of its lines in one list
+    `health_lines` (each line one time): the JSON keeps each line one time."""
+    lines: list[str] = []
+    index: dict[str, int] = {}
+
+    def walk(value: Any) -> Any:
+        if isinstance(value, dict):
+            items = cast(dict[str, Any], value)
+            out: dict[str, Any] = {}
+            for key, item in items.items():
+                if key == "health" and isinstance(item, list):
+                    out[key] = [index.setdefault(str(line), len(index))
+                                for line in cast(list[Any], item)]
+                else:
+                    out[key] = walk(item)
+            return out
+        if isinstance(value, list):
+            return [walk(item) for item in cast(list[Any], value)]
+        return value
+
+    found = cast(dict[str, Any], walk(record))
+    lines = sorted(index, key=lambda line: index[line])
+    found["health_lines"] = lines
+    return found
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -820,6 +941,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--fresh", action="store_true",
                         help="make each record again (the cache of the store folder is emptied)")
     parser.add_argument("--out", type=Path, default=OUT, help="the folder of stage3.md and .json")
+    parser.add_argument("--against", type=Path, action="append", default=[],
+                        help="the cache file of an earlier run: compare each number by bits")
+    parser.add_argument("--against-label", action="append", default=[],
+                        help="the commit of the run of each --against (a cache with no code key)")
     parser.add_argument("--time-build", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.time_build is not None:
@@ -854,11 +979,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     record["run_s"] = cache.items.get("measure_s", elapsed)
     record["listing_s"] = cache.items.get("listing_s")
     record["tables_made"] = len(needed)
+    record["measured_at"] = cache.items.get("_code")
+    labels = [*args.against_label, *([None] * len(args.against))]
+    record["against"] = [compared(cache.items, cast(Path, p), labels[i])
+                         for i, p in enumerate(args.against)]
     out = cast(Path, args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "stage3.json").write_text(json.dumps(record, indent=1, default=_plain) + "\n",
+    (out / "stage3.json").write_text(json.dumps(shared_health(record), indent=1,
+                                                default=_plain) + "\n",
                                      encoding="utf-8")
     (out / "stage3.md").write_text(markdown(record), encoding="utf-8")
+    (out / "stage3-parts.md").write_text(parts_markdown(record), encoding="utf-8")
     print(f"wrote {out / 'stage3.md'} and {out / 'stage3.json'} ({record['run_s']:.0f} s)")
     return 0
 
@@ -867,22 +998,26 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 MINIPOC_CHANGES = {
     "0": "the typed MiniPOC moved to the CAD origin, written in CAD axes, yaw axis up",
-    "1a": "the spline parts of the two `.foil` files (whole front file); pivot, hinge 0.618, "
-          "body and tables of today",
-    "1b": "as 1a, the front file as its starboard half and its mirror (against 1a)",
+    "1a": "the spline parts of the two `.foil` files (whole front file); pivot, hinge 0.618 "
+          "and body of today",
+    "1b": "1a with the front file as its starboard half and its mirror about the meet plane "
+          "(against 1a)",
+    "1c": "1b with the plane of symmetry on the centre plane (against 1b)",
     "2": "the pivot at the origin of the aft file (against 1a)",
-    "3": "the hinge of the file, 0.5948, and its table on today's Reynolds range",
+    "3": "the hinge of the file, 0.5948",
     "4": "the mass and the centre of gravity of `Parameters.bic`: the craft file",
-    "4k": "the kept tables of the craft file (`tables=\"kept\"`, the rounded Reynolds range; "
-          "against 4)",
+    "4k": "the kept tables of the craft file (against 4)",
+}
+MINIPOC_TABLES = {
+    "0": "today", "1a": "today", "1b": "today", "1c": "today", "2": "today",
+    "3": "today + YAN 0.5948", "4": "today + YAN 0.5948", "4k": "kept",
 }
 KITEFOIL_CHANGES = {
     "0": "the typed kitefoil moved 88 mm to the CAD origin, written in CAD axes",
-    "1": "the craft file: solid parts cut from the STEP file; tables made on today's Reynolds "
-         "range",
-    "1k": "the kept tables of the craft file (`tables=\"kept\"`; against 1)",
+    "1": "the craft file: solid parts cut from the STEP file",
+    "1k": "the kept tables of the craft file (against 1)",
 }
-CASE_WORDS = {"plain": "plain", "moved": "moved", "tables": "tables"}
+KITEFOIL_TABLES = {"0": "today", "1": "53 on today's range", "1k": "kept"}
 
 
 def _g(value: float | None, digits: int = 3) -> str:
@@ -898,98 +1033,85 @@ def _deg(value: float | None) -> str:
 
 
 def _largest(cases: Mapping[str, Any], field: str) -> tuple[str | None, float | None]:
-    found = [(case, cases[case][field]) for case in CAPTIVE_CASES if case in cases]
+    found = [(case, cases[case][field]) for case in CAPTIVE_CASES
+             if case in cases and cases[case][field] is not None]
     if not found:
         return None, None
     case, value = max(found, key=lambda item: item[1])
     return case, value
 
 
-def _summary_rows(name: str, part: Mapping[str, Any], changes: Mapping[str, str]) -> list[str]:
+def _trim_words(cases: Mapping[str, Any]) -> str:
+    trims = [cases[t] for t in ("trim", "trim_tables") if t in cases]
+    angles = [t for t in trims if t.get("converged") and t.get("angle")]
+    if not angles:
+        return "-"
+    worst = max(angles, key=lambda t: abs(t["angle_rad"]))
+    if worst["angle_rad"] == 0.0:
+        return "0"
+    words = f"{_deg(worst['angle_rad'])} deg {worst['angle'].split('/')[-1]}"
+    speeds = [t for t in trims if t.get("converged") and t.get("speed")]
+    if speeds:
+        shaft = max(speeds, key=lambda t: abs(t["speed_revps"]))
+        words += f"; shaft {_g(shaft['speed_revps'])} rev/s"
+    return words
+
+
+def _summary_rows(name: str, part: Mapping[str, Any], changes: Mapping[str, str],
+                  tables: Mapping[str, str]) -> list[str]:
     rows = []
     for step, change in changes.items():
-        before = part["differences"][step]["before"]
+        cases = part["differences"][step]["before"]["cases"]
         today = part["differences"][step]["today"]["cases"]
-        cases = before["cases"]
         case, force = _largest(cases, "force_n")
         rel = cases[case]["force_rel"] if case else None
         mcase, moment = _largest(cases, "moment_nm")
-        mrel = cases[mcase]["moment_rel"] if mcase else None
         pcase, pforce = _largest(cases, "part_force_n")
-        pname = cases[pcase]["part"] if pcase else None
-        trims = [cases[t] for t in ("trim", "trim_tables") if t in cases]
-        angles = [t for t in trims if t.get("converged") and t.get("angle")]
-        worst = max(angles, key=lambda t: abs(t["angle_rad"])) if angles else None
-        speeds = [t for t in trims if t.get("converged") and t.get("speed")]
-        shaft = max(speeds, key=lambda t: abs(t["speed_revps"])) if speeds else None
+        part_words = "-" if not pforce else (
+            f"{_g(pforce)} N {cases[pcase]['part']} ({pcase})")
         tcase, tforce = _largest(today, "force_rel")
+        note = " **(mostly the lattice: see 1a)**" if (name, step) == ("MiniPOC", "1a") else ""
         rows.append(
-            f"| {name} | {step} | {change} | {_g(force)} N ({_g(rel)}, {case}) | {_g(moment)} N m "
-            f"({_g(mrel)}) | {_g(pforce)} N ({pname}, {pcase}) | "
-            + (f"{_deg(worst['angle_rad'])} deg ({worst['angle']})" if worst else "-")
-            + " | " + (f"{_g(shaft['speed_revps'])}" if shaft else "-")
-            + f" | {_g(tforce)} ({tcase}) |")
+            f"| {name} {step} | {change}{note} | {tables[step]} | "
+            + ("0 (the captive cases do not read the mass)" if not force else
+               f"{_g(force)} N, {_g(rel)} ({case})")
+            + " | " + ("0" if not moment else f"{_g(moment)} N m ({mcase})")
+            + f" | {part_words} | {_trim_words(cases)} | {_g(tforce)} ({tcase}) |")
     return rows
 
 
 def _step_table(part: Mapping[str, Any], step: str) -> list[str]:
-    """The table of one step: each captive case against the step before and against today (one
-    table when the step before is today), then each part against the step before, with the size
-    of the force of that part in the plain case of the step before."""
-    lines = []
-    labels = ("before",) if part["differences"][step]["before"]["against"] == "today" else (
-        "before", "today")
-    for label in labels:
-        block = part["differences"][step][label]
-        lines.append(f"Against {block['against']}:")
-        lines.append("")
-        lines.append("| Case | dF (N) | dF / F | dM (N m) | dM / (F L) | dF (N), the three "
-                     "axes | dM (N m), the three axes |")
-        lines.append("|---|---|---|---|---|---|---|")
-        for case in CAPTIVE_CASES:
-            row = block["cases"].get(case)
-            if row is None:
-                continue
-            v = row["vector"]
-            lines.append(f"| {case} | {_g(row['force_n'])} | {_g(row['force_rel'])} | "
-                         f"{_g(row['moment_nm'])} | {_g(row['moment_rel'])} | "
-                         f"{_g(v[0])}, {_g(v[1])}, {_g(v[2])} | {_g(v[3])}, {_g(v[4])}, "
-                         f"{_g(v[5])} |")
-        lines.append("")
-    prior = part["differences"][step]["before"]["against"]
-    block = part["differences"][step]["before"]["cases"]
-    names = sorted({n for case in CAPTIVE_CASES if case in block for n in block[case]["parts"]})
-    present = [case for case in CAPTIVE_CASES if case in block]
-    base = part["results"][prior].get("plain") or part["results"][prior].get("tables")
-    lines.append(f"Each part against {prior}, |dF| (N) / |dM| (N m); |F| of the part in the "
-                 f"{'plain' if 'plain' in part['results'][prior] else 'tables'} case of {prior} "
-                 "for its size:")
-    lines.append("")
-    lines.append("| Part | F of the part (N) | " + " | ".join(present) + " |")
-    lines.append("|---|---|" + "---|" * len(present))
-    for name in names:
-        cells = []
-        for case in present:
-            item = block[case]["parts"].get(name)
-            cells.append("-" if item is None else
-                         f"{_g(item['force_n'])} / {_g(item['moment_nm'])}")
-        size = norm(np.asarray(base["parts"][name][:3])) if name in base["parts"] else None
-        lines.append(f"| {name} | {_g(size)} | " + " | ".join(cells) + " |")
+    """The difference of one step against the step before, case by case."""
+    block = part["differences"][step]["before"]
+    lines = [(f"| Case (against {block['against']}) | dF (N) | dF / F | dM (N m) | dM / (F L) | "
+              "dF x, y, z (N) | dM x, y, z (N m) | Largest part dF (N) |"),
+             "|---|---|---|---|---|---|---|---|"]
+    for case in CAPTIVE_CASES:
+        row = block["cases"].get(case)
+        if row is None:
+            continue
+        v = row["vector"]
+        largest = "-" if not row["part_force_n"] else (
+            f"{_g(row['part_force_n'])} ({row['part']})")
+        lines.append(f"| {case} | {_g(row['force_n'])} | {_g(row['force_rel'])} | "
+                     f"{_g(row['moment_nm'])} | {_g(row['moment_rel'])} | "
+                     f"{_g(v[0])}, {_g(v[1])}, {_g(v[2])} | {_g(v[3])}, {_g(v[4])}, "
+                     f"{_g(v[5])} | {largest} |")
     lines.append("")
     return lines
 
 
 def _trim_table(part: Mapping[str, Any], steps: Sequence[str], keys: Sequence[str],
                 rows: Sequence[str]) -> list[str]:
-    lines = ["| Step | Trim | " + " | ".join(keys) + " | " +
-             " | ".join(f"{row} left" for row in rows) + " |",
+    lines = ["| Step | Trim | " + " | ".join(k.split("/")[-1] for k in keys) + " | "
+             + " | ".join(f"{row} left" for row in rows) + " |",
              "|---|---|" + "---|" * (len(keys) + len(rows))]
     for step in steps:
         for label in ("trim", "trim_tables"):
             trim = part["results"][step].get(label)
             if trim is None:
                 continue
-            words = "no tables" if label == "trim" else "tables, tripped"
+            words = "none" if label == "trim" else "tripped"
             if not trim.get("converged"):
                 lines.append(f"| {step} | {words} | did not converge: {trim.get('error')} |")
                 continue
@@ -1002,15 +1124,19 @@ def _trim_table(part: Mapping[str, Any], steps: Sequence[str], keys: Sequence[st
                     cells.append(f"{value:.5g}")
                 else:
                     cells.append(f"{np.degrees(value):.4f}")
-            cells += [f"{trim['rows_left'][row]:.3g}" for row in rows]
+            for row in rows:
+                here = trim["rows_left"][row]
+                own = trim["rows_left_own_origin"][row]
+                cells.append(f"{here:.3g}" if here == own or row.startswith("force")
+                             else f"{here:.3g} ({own:.3g})")
             lines.append(f"| {step} | {words} | " + " | ".join(cells) + " |")
     lines.append("")
     return lines
 
 
 def _joint_table(part: Mapping[str, Any], steps: Sequence[str]) -> list[str]:
-    joints = ("yaw_port", "rake_port", "yaw_stbd", "rake_stbd")
-    lines = ["| Step | " + " | ".join(f"{j} flow / buoyancy / total" for j in joints) + " |",
+    joints = ("yaw_port", "rake_port")
+    lines = ["| Step | " + " | ".join(f"{j}: flow, buoyancy, total" for j in joints) + " |",
              "|---|" + "---|" * len(joints)]
     for step in steps:
         trim = part["results"][step].get("trim")
@@ -1019,53 +1145,57 @@ def _joint_table(part: Mapping[str, Any], steps: Sequence[str]) -> list[str]:
         cells = []
         for joint in joints:
             load = trim["joint_loads"][joint]
-            cells.append(f"{load['flow_nm']:.4f} / {load['buoyancy_nm']:.4f} / "
+            cells.append(f"{load['flow_nm']:.4f}, {load['buoyancy_nm']:.4f}, "
                          f"{load['total_nm']:.4f}")
         lines.append(f"| {step} | " + " | ".join(cells) + " |")
     lines.append("")
     return lines
 
 
+def _strip_numbers(part: Mapping[str, Any]) -> dict[str, Any]:
+    """The numbers of the strip diagnostic that the text quotes."""
+    diff = part["strips_difference"]
+    top = STRIP_COUNTS[-1]
+    typed = part["strips"]
+
+    def fz(count: int | None, case: str) -> float:
+        return float(typed[f"0/{count}/{case}"]["total"][2])
+
+    lattice = abs(fz(top, "straight") - fz(None, "straight"))
+    return {"diff": diff, "top": top, "lattice_n": lattice,
+            "lattice_rel": lattice / abs(fz(None, "straight")),
+            "lattice_nu_n": abs(fz(top, "NU") - fz(None, "NU")),
+            "lattice_nu_rel": abs(fz(top, "NU") - fz(None, "NU")) / abs(fz(None, "NU"))}
+
+
 def _strips_table(part: Mapping[str, Any]) -> list[str]:
-    """The diagnostic of step 1a: the side force of the two front struts and the total lift
-    against the count of strips of the front foil, for step 0 and step 1a."""
+    diff = part["strips_difference"]
     lines = [
-        ("The front struts. In 1a the side force moves between the two front struts (the parts "
-         "table above). A diagnostic of this script: the same cases with more strips on the "
-         "front foil (`hs.Solve.with_part(\"front_foil\", least_strips=n)`; the rule gives 16). "
-         "Side force Fy of each strut and the total Fz (N), straight ahead at 6 m/s and at `NU`, "
-         "no tables:"),
-        "",
-        ("| Step | least_strips | Foil strips | Straight: port Fy, stbd Fy, total Fz | NU: port "
-        "Fy, stbd Fy, total Fz |"),
-        "|---|---|---|---|---|",
+        ("| least_strips | Foil strips (0, 1a) | 1a - 0, straight: dF, dM | plain: dF, dM | "
+        "moved: dF, dM | moved, strut port, stbd: dF | Fz of 0, straight |"),
+        "|---|---|---|---|---|---|---|",
     ]
-    for step in ("0", "1a"):
-        for count in STRIP_COUNTS:
-            cells = []
-            strips = None
-            for case in ("straight", "NU"):
-                item = part["strips"][f"{step}/{count}/{case}"]
-                strips = item["strips"]["front_foil"]
-                port, stbd = (item["parts"][n][1] for n in ("front_strut_port",
-                                                            "front_strut_stbd"))
-                cells.append(f"{port:.2f}, {stbd:.2f}, {item['total'][2]:.2f}")
-            lines.append(f"| {step} | {count or 'rule'} | {strips} | " + " | ".join(cells) + " |")
-    lines += ["", ("Two more crafts of this diagnostic, straight ahead, the counts of the rule: "
-                   "step 0 with the spline front foil of 1a, and 1a with the typed front struts "
-                   "of step 0 (port Fy, stbd Fy, total Fz, N):"), ""]
-    for label, item in part["swaps"].items():
-        port, stbd = (item["parts"][n][1] for n in ("front_strut_port", "front_strut_stbd"))
-        lines.append(f"- {label}: {port:.2f}, {stbd:.2f}, {item['total'][2]:.2f}")
+    for count in STRIP_COUNTS:
+        zero = part["strips"][f"0/{count}/straight"]
+        one = part["strips"][f"1a/{count}/straight"]
+        cells = []
+        for case in ("straight", "NU", "moved"):
+            row = diff[f"{count}/{case}"]
+            cells.append(f"{_g(row['force_n'])}, {_g(row['moment_nm'])}")
+        moved = diff[f"{count}/moved"]["parts"]
+        struts = (f"{_g(moved['front_strut_port']['force_n'])}, "
+                  f"{_g(moved['front_strut_stbd']['force_n'])}")
+        lines.append(f"| {count or 'rule (16)'} | {zero['strips']['front_foil']}, "
+                     f"{one['strips']['front_foil']} | " + " | ".join(cells)
+                     + f" | {struts} | {zero['total'][2]:.2f} |")
     lines.append("")
     return lines
 
 
 def _step0_table(part: Mapping[str, Any]) -> list[str]:
     against = part["differences"]["0"]["today"]["cases"]
-    lines = [("| Case | NU as the baseline (rates 0.02, 0.03, 0.04 rad/s): dF / F, dM / (F L) | "
-             "rates 0: dF / F, dM / (F L) | NU, the wake of the old origin: dF / F, dM / (F L) |"),
-             "|---|---|---|---|"]
+    lines = [("| Case | `NU` (rates 0.02, 0.03, 0.04 rad/s) | rates 0 | `NU`, the wake of the old "
+             "origin |"), "|---|---|---|---|"]
     for case in CAPTIVE_CASES:
         a, b, c = against[case], part["step0"][case]["norate"], part["step0"][case]["wake"]
         lines.append(f"| {case} | {_g(a['force_rel'])}, {_g(a['moment_rel'])} | "
@@ -1075,243 +1205,332 @@ def _step0_table(part: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def _trims_count(record: Mapping[str, Any]) -> tuple[int, int]:
+    trims = [item for boat in ("minipoc", "kitefoil")
+             for step in record[boat]["results"].values()
+             for label, item in step.items() if label.startswith("trim")]
+    return sum(1 for t in trims if t.get("converged")), len(trims)
+
+
+def _check_counts(record: Mapping[str, Any]) -> tuple[int, int]:
+    found: list[Mapping[str, Any]] = []
+    for boat in ("minipoc", "kitefoil"):
+        checks = record[boat]["checks"]
+        found += list(checks["captive"]["captive"].values())
+        found.append(checks["captive"]["tie_plain"])
+        if "result" in checks["captive"]:
+            found.append(checks["captive"]["result"])
+        found += [checks[k] for k in ("trim", "trim_tables", "step4_trim") if k in checks]
+    return sum(c.get("equal", 0) for c in found), sum(c.get("of", 0) for c in found)
+
+
+def _run_name(run: Mapping[str, Any]) -> str:
+    return str(run.get("label") or (run.get("code") or {}).get("commit"))[:7]
+
+
+def _results(record: Mapping[str, Any]) -> list[str]:
+    mini, kite = record["minipoc"], record["kitefoil"]
+    step0 = mini["differences"]["0"]["today"]["cases"]
+    k0 = kite["differences"]["0"]["today"]["cases"]
+    zero_m = max(step0[c]["force_rel"] for c in CAPTIVE_CASES)
+    zero_k = max(k0[c]["force_rel"] for c in CAPTIVE_CASES)
+    norate = max(mini["step0"][c]["norate"]["force_rel"] for c in CAPTIVE_CASES)
+    norate_k = max(kite["step0"][c]["norate"]["force_rel"] for c in CAPTIVE_CASES)
+    wake = max(mini["step0"][c]["wake"]["force_rel"] for c in CAPTIVE_CASES)
+    wake_k = max(kite["step0"][c]["wake"]["force_rel"] for c in CAPTIVE_CASES)
+    today = [mini["differences"][s]["today"]["cases"][c]["force_rel"]
+             for s in ("1a", "2", "3", "4") for c in CAPTIVE_CASES]
+    s = _strip_numbers(mini)
+    d = s["diff"]
+    plain = ", ".join(f"{_g(d[f'{n}/NU']['force_n'])}" for n in STRIP_COUNTS[1:])
+    moved = ", ".join(f"{_g(d[f'{n}/moved']['force_n'])}" for n in STRIP_COUNTS[1:])
+    four = mini["differences"]["4"]["before"]["cases"]["trim"]["values"]
+    trim4 = mini["results"]["4"]["trim"]["values"]
+    k1 = kite["differences"]["1"]["before"]["cases"]
+    geo = kite["geometry"]
+    edge = max(max(item["edges_400"]["leading"]["over_mean_chord"],
+                   item["edges_400"]["trailing"]["over_mean_chord"]) for item in geo.values())
+    gate = max(item["gate_over_mean_chord"] for item in geo.values())
+    elevator = kite["differences"]["1"]["before"]["cases"]["trim_tables"]["values"][
+        "command/elevator"]
+    done, trims = _trims_count(record)
+    equal, checked = _check_counts(record)
+    runs = record.get("against", [])
+    run_words = "; ".join(
+        f"this run and the run at `{_run_name(r)}`"
+        f" (another store): {r['equal']} of {r['numbers']} numbers of {r['records']} common "
+        "records are equal by bits"
+        + ("" if not r["moved_count"] else
+           f", {r['moved_count']} moved (the largest by {_g(r['moved'][0]['difference'])} at "
+           f"`{r['moved'][0]['path']}`)")
+        for r in runs) or "no earlier run compared"
+    return [
+        "## The results in short",
+        "",
+        (f"1. **The origin.** Step 0 moves the body origin to the CAD origin. With the rotation "
+         f"rates of `NU` this alone moves the captive loads by up to {_g(zero_m)} of F (MiniPOC, "
+         f"0.86 m) and {_g(zero_k)} of F (kitefoil, 88 mm). The cause: the straight wake of a "
+         "captive solve runs along the velocity of the body origin "
+         "(`solver/reference/step.py`, about line 612). With the rates at 0 the difference is "
+         f"{_g(norate)} and {_g(norate_k)}; with the wake of the old origin {_g(wake)} and "
+         f"{_g(wake_k)}: round-off. So each number \"against the step before\" is free of it. "
+         "Each MiniPOC number \"against today\" of a case with rates holds it: step 0 alone is "
+         f"{_g(min(step0[c]['force_rel'] for c in CAPTIVE_CASES))} to {_g(zero_m)} of F, the "
+         f"\"today\" differences of steps 1a to 4 are {_g(min(today))} to {_g(max(today))} of F. "
+         "The trims have no rate."),
+        (f"2. **Step 1a is mostly the lattice.** At the strip rule 1a differs from step 0 by "
+         f"{_g(d['None/NU']['force_n'])} N (plain), {_g(d['None/moved']['force_n'])} N (moved) "
+         f"and {_g(d['None/straight']['force_n'])} N (straight ahead). With 24, 32, 48 and "
+         f"{s['top']} strips on the front foil: {plain} N (plain) and {moved} N (moved). The "
+         f"difference of the shapes alone is at most about the value at {s['top']} strips, and "
+         "it still falls. The strip rule is not converged: the vertical force of the typed "
+         f"craft moves by {_g(s['lattice_n'])} N ({_g(100 * s['lattice_rel'])} %) from the rule "
+         f"to {s['top']} strips straight ahead ({_g(s['lattice_nu_n'])} N at `NU`). This is more "
+         "than each step of this report but 1a. It is a fact of the lattice of today, not a "
+         "change of this stage."),
+        (f"3. **Step 4 is the largest trim move.** The mass and the centre of gravity of "
+         f"`Parameters.bic` move the trim at 6 m/s (no tables) by pitch "
+         f"{_deg(four['flight/pitch'])} deg, rake {_deg(four['command/rake_port'])} deg, shaft "
+         f"{_g(four['command/shaft_port'])} rev/s. The craft file trims at pitch "
+         f"{_deg(trim4['flight/pitch'])} deg, rake {_deg(trim4['command/rake_port'])} deg, shaft "
+         f"{_g(trim4['command/shaft_port'])} rev/s."),
+        (f"4. **The kitefoil as a solid craft** moves the loads by {_g(k1['plain']['force_rel'])} "
+         f"of F with no tables and {_g(k1['tables']['force_rel'])} of F with the tables, and the "
+         f"trimmed elevator by {_deg(elevator)} deg. Its blend is within {edge:.4f} of the mean "
+         f"chord at the edges at 400 places (gate {gate:.4f}; the tolerance is 0.01)."),
+        f"5. **All {done} of {trims} trims converged.**",
+        (f"6. **The today column is the baseline** where the baseline can check it: {equal} of "
+         f"{checked} digests and trim values are equal. Repeat: {run_words}."),
+        "",
+    ]
+
+
 def markdown(record: Mapping[str, Any]) -> str:
     """The record as text (`docs/validation/stage3.md`)."""
     mini, kite = record["minipoc"], record["kitefoil"]
     m = record["machine"]
+    measured = record.get("measured_at") or {}
     lines = [
         "# Stage 3: the craft files against the typed crafts of stage 2",
         "",
-        (f"Made by `pixi run python -m scripts.report_stage3 STORE_FOLDER` at commit "
-         f"`{m['commit'][:7]}` (code id `{m['code_id']}`). GPU of the Warp trims: {m['gpu']}, "
-         f"Warp {m['warp']}. All numbers: `stage3.json`. One run each. Time: "
-         + (f"a first run in an empty store lists the {record['tables_made']} drag tables and "
-            f"stops ({record['listing_s']:.0f} s; it cuts the kitefoil), the maker makes them "
-            "(`pixi run -e tables make-tables <jobs file>`, about 9 s, measured one time), then "
-            if record.get("listing_s") is not None else "")
-         + f"this run made the record ({record['run_s']:.0f} s)."),
+        ("Axes: body axes, +x forward, +y starboard, +z down. Point: each wrench and each moment "
+        "is about the body origin of the typed craft of stage 2 (MiniPOC: CAD point (0.85, 0, "
+        "0.135) m; kitefoil: CAD point (0, 0.088, 0) m), where no other point is named."),
         "",
-        ("**Axes and point.** Body axes: +x forward, +y starboard, +z down. Each wrench is about "
-        "one fixed physical point: the body origin of the typed craft of stage 2 (MiniPOC: the "
-        "CAD point (0.85, 0, 0.135) m; kitefoil: the CAD point (0, 0.088, 0) m). The craft files "
-        "have their body origin at the CAD origin. A case of a craft file is the same physical "
-        "motion as the case of the typed craft (ruling W3): the velocity of its origin is "
-        "`v + omega x dr`, and its yaw angles and yaw commands have the other sign (the yaw axis "
-        "of the MiniPOC craft file points up)."),
+        *_results(record),
+        "## The run",
         "",
-        ("**Cases.** The captive cases of the baseline (`tests/baseline/record.py`), on the "
-        f"reference engine: `NU` = {tuple(record['nu'])} (u, v, w in m/s; p, q, r in rad/s), "
-        "`plain` (no angle), `moved` (the angles of `crafts.MOVED`), `tables` (the drag tables, "
-        "tripped). The trims: the Warp trim of the baseline (MiniPOC 6 m/s: the port flap and "
-        "yaw pinned at 0, the starboard commands tied to the port commands, the pitch, "
-        "`rake_port` and `shaft_port` solved; kitefoil 4 m/s: the pitch and `elevator` solved), "
-        "with no tables and with the tables (tripped)."),
+        (f"Measured at commit `{str(measured.get('commit', '?'))[:7]}` (code id "
+         f"`{measured.get('code_id')}`); text written at `{m['commit'][:7]}`. Warp trims on "
+         f"{m['gpu']}, Warp {m['warp']}. Command: `pixi run python -m scripts.report_stage3 "
+         "STORE_FOLDER`. "
+         + (f"A first run in an empty store lists the {record['tables_made']} drag tables and "
+            f"stops ({record['listing_s']:.0f} s; it cuts the kitefoil); the maker makes them "
+            "(`pixi run -e tables make-tables <jobs file>`, about 9 s). "
+            if record.get("listing_s") is not None else
+            f"In an empty store a first run lists the {record['tables_made']} drag tables and "
+            "stops with the one command that makes them. ")
+         + f"The run that made the records took {record['run_s']:.0f} s."),
         "",
-        ("**Scales.** F: the size of the total force of the case of the craft that is compared "
-        f"against. L: the largest span of the lattice of the typed craft (MiniPOC "
-        f"{mini['scale_m']:.4f} m, kitefoil {kite['scale_m']:.4f} m). The largest part "
-        "difference is in N; divide by F for a fraction of the total."),
+        ("Cases: the captive cases of the baseline on the reference engine at `NU` = "
+         f"{tuple(record['nu'])} (u, v, w m/s; p, q, r rad/s): `plain`, `moved` (the angles of "
+         "`crafts.MOVED`), `tables` (drag tables, tripped). The Warp trims of the baseline "
+         "(MiniPOC 6 m/s: pitch, `rake_port`, `shaft_port` solved; kitefoil 4 m/s: pitch and "
+         "`elevator`), with no tables and with the tables (tripped). The cases of a craft file "
+         "are the same physical motion (ruling W3): `v + omega x dr` at its origin, the yaw angles "
+         "and commands negated (the yaw axis of the MiniPOC craft file points up)."),
+        "",
+        (f"Scales: F is the total force of the case compared against (MiniPOC about 1600 N, "
+         f"kitefoil about 690 N). L is the largest lattice span of the typed craft (MiniPOC "
+         f"{mini['scale_m']:.4f} m, kitefoil {kite['scale_m']:.4f} m). Each part number: "
+         "`stage3-parts.md`; each number: `stage3.json`."),
         "",
         "## Summary: each step against the step before",
         "",
-        ("dF, dM: the total force and moment difference, the largest of the three captive cases "
-        "(that case named). Largest part: the part with the largest force difference. Trim: the "
-        "largest difference of the pitch or of a joint or flap command, of the two trims; shaft: "
-        "the largest difference of a propeller command (rev/s). Today: dF / F against the typed "
-        "craft, the largest of the three cases. Each number against today has the difference of "
-        "step 0 in it (the next section)."),
+        ("dF, dM: the total force and moment difference, the largest of the three cases (the "
+         "case named). Trim: the largest change of the pitch or of a joint or flap command, and "
+         "of a shaft, over the two trims. Today: dF / F against the typed craft (the largest "
+         "case; it holds step 0, result 1)."),
         "",
-        ("| Boat | Step | What changes | dF (dF / F) | dM (dM / (F L)) | Largest part | Trim | "
-        "Shaft | Today |"),
-        "|---|---|---|---|---|---|---|---|---|",
-        *_summary_rows("MiniPOC", mini, MINIPOC_CHANGES),
-        *_summary_rows("kitefoil", kite, KITEFOIL_CHANGES),
+        "| Step | What changes | Tables | dF, dF / F | dM | Largest part | Trim | Today |",
+        "|---|---|---|---|---|---|---|---|",
+        *_summary_rows("MiniPOC", mini, MINIPOC_CHANGES, MINIPOC_TABLES),
+        *_summary_rows("kitefoil", kite, KITEFOIL_CHANGES, KITEFOIL_TABLES),
         "",
     ]
-    lines += _record_sections(record)
+    lines += _minipoc_sections(record)
+    lines += _kitefoil_sections(record)
+    lines += _not_known(record)
     return "\n".join(lines) + "\n"
 
 
-def _check_line(check: Mapping[str, Any]) -> str:
-    if "equal" in check:
-        return f"{check['equal']} of {check['of']} equal"
-    return "not converged"
-
-
-def _record_sections(record: Mapping[str, Any]) -> list[str]:
-    mini, kite = record["minipoc"], record["kitefoil"]
-    mc, kc = mini["checks"], kite["checks"]
+def _minipoc_sections(record: Mapping[str, Any]) -> list[str]:
+    mini = record["minipoc"]
     keys = ("flight/pitch", "command/rake_port", "command/shaft_port", "flight/heave")
-    lines = [
-        "## The today column against the baseline",
-        "",
-        ("The values of the typed crafts of this report are those of the baseline "
-        "(`tests/baseline/typed_crafts.json`):"),
-        "",
-        "| Craft | Check | Result |",
-        "|---|---|---|",
-    ]
-    for name, checks in (("saved_minipoc", mc), ("saved_kitefoil", kc)):
-        cap = checks["captive"]
-        for case in CAPTIVE_CASES:
-            lines.append(f"| {name} | digest of each part wrench, `captive/{case}` "
-                         f"(`adapter.captive`) | {_check_line(cap['captive'][case])} |")
-        lines.append(f"| {name} | each lattice part wrench of `Simulator.captive` (this report) "
-                     "= that of `adapter.captive`, plain, bit for bit | "
-                     f"{_check_line(cap['tie_plain'])} |")
-        if "result" in cap:
-            lines.append(f"| {name} | digests of `sim/result/captive` (moved, tables) | "
-                         f"{_check_line(cap['result'])} |")
-        lines.append(f"| {name} | each value of the Warp trim, `sim/warp/trim` | "
-                     f"{_check_line(checks['trim'])}, largest difference "
-                     f"{_g(checks['trim'].get('largest'))} |")
-    lines += [
-        (f"| saved_minipoc | each value of the Warp trim with tables, `sim/warp/viscous/trim` | "
-        f"{_check_line(mc['trim_tables'])}, largest difference "
-        f"{_g(mc['trim_tables'].get('largest'))} |"),
-        (f"| file_minipoc | each value of the Warp trim of step 4 against `sim/warp/trim` of the "
-        f"craft file | {_check_line(mc['step4_trim'])}, largest difference "
-        f"{_g(mc['step4_trim'].get('largest'))} |"),
-        "",
-    ]
     identity = mini["identity"]
-    same = all(identity["layers_equal"].values())
     table = mini["tables"]
-    lines += [
+    ends = mini["flap_ends_y_m"]
+    straight = mini["straight"]
+
+    def flap_words(step: str) -> str:
+        item = ends[step]["flap_port"]
+        return (f"eta {item['eta'][0]:.5f} to {item['eta'][1]:.5f} (y {item['y_m'][0]:.6f} to "
+                f"{item['y_m'][1]:.6f} m)")
+
+    two = mini["differences"]["2"]["before"]["cases"]["moved"]
+    joints = {s: mini["results"][s]["trim"]["joint_loads"]["yaw_port"]["total_nm"]
+              for s in ("today", "1a", "2", "4")}
+    lines = [
         "## The MiniPOC",
         "",
-        ("Each step is a craft that this script makes from the craft file "
-        "`vessels/minipoc/minipoc.py` (ruling W12): the things of today are given by hand, then "
-        "they go one by one. The pivot of today: the joints at the rudder root (the typed place "
-        "moved to the new origin, CAD x 0.106091 m). The hinge of today: 0.618. The body of today: "
-        "71.1 kg, the centre of gravity at the CAD point (0.85, 0, 0.135) m, the inertia of the "
-        "typed craft. The tables of today: the four tables of `tests/data/crafts/minipoc_typed`. "
-        "The propellers, the pods, the radars, the travels of the joints and flaps and the "
-        "actuators of the craft file are those of the typed craft (read: the places are equal "
-        "after the move of the origin). Three numbers of the craft file follow the typed craft "
-        "and not Gomboc (the yaw travel, the propeller limit, the wake fraction): they did not "
-        "change, so they are not steps."),
+        ("Each step is a craft that the script makes from `vessels/minipoc/minipoc.py` (ruling "
+         "W12): the pivot (the rudder root, CAD x 0.106091 m), the hinge (0.618) and the body "
+         "(71.1 kg, centre of gravity CAD (0.85, 0, 0.135) m) of today are given by hand, then "
+         "they go one by one. The propellers, pods, radars, travels and actuators of the file "
+         "equal today's after the move of the origin (read). Step 4 is the craft of `hs.load`: "
+         "the layer ids are "
+         f"{'all equal' if all(identity['layers_equal'].values()) else 'NOT all equal'}"
+         ", the plain case is "
+         f"{'equal bit for bit' if identity['plain_bits_equal'] else 'NOT equal'} (the whole id "
+         "differs by the axes only)."),
         "",
-        (f"Step 4 is the craft of `hs.load`: the layer ids (shape, mechanism, mass, propulsion, "
-        f"sensors, actuation, references) are {'all equal' if same else 'NOT all equal'}; the "
-        f"whole id differs ({identity['whole'][0]} against {identity['whole'][1]}) because the "
-        "variant is written in body axes and the craft file in CAD axes; the plain captive case "
-        f"of the two is {'equal bit for bit' if identity['plain_bits_equal'] else 'NOT equal'}."),
-        "",
-        "The table of step 3: the maker (`scripts/make_tables.py`) on the Reynolds range of "
-        f"today's table of `YAN_Minipoc_v6` ({mini['new_table']['re_range'][0]:.6g} to "
-        f"{mini['new_table']['re_range'][1]:.6g}, not on the grid), its flap range, the hinge "
-        f"{mini['new_table']['hinge']} (digest {mini['new_table']['digest']}). A control table at "
-        "the hinge of today on that range: its arrays against today's table: "
-        + ", ".join(f"{k} {'equal' if v else 'NOT equal'}" for k, v in table["equal"].items())
-        + f" (digests {table['digest_today']} today, {table['digest_control']} control: the "
-        "digest also holds the tool text).",
+        ("The table of step 3: the maker on the Reynolds range of today's YAN table "
+         f"({mini['new_table']['re_range'][0]:.6g} to {mini['new_table']['re_range'][1]:.6g}, "
+         f"not on the grid), hinge {mini['new_table']['hinge']}. A control table at the hinge of "
+         "today on that range equals today's table in each array: "
+         + ("yes" if all(table["equal"].values()) else "NO")
+         + ". So step 3 is the hinge alone."),
         "",
         "### Step 0: the typed MiniPOC at the CAD origin",
         "",
-        ("The typed MiniPOC with each place moved by `-dr`, written in CAD axes, its yaw axis "
-        "negated (the yaw angles negated), against the typed MiniPOC. With the rotation rates of "
-        "`NU` the difference is not round-off: the straight wake of a captive solve runs along "
-        "the velocity of the body origin (`straight_step_wake`, `hydrosandbox.sim.simulator`), "
-        "and the two origins have two velocities. Each result has the health line `captive: "
-        "rotation rate with a straight wake`. With the rates at 0, or with the wake of the moved "
-        "craft along the velocity of the old origin (a diagnostic of this script, `wake_along`), "
-        "the difference is round-off:"),
+        "dF / F and dM / (F L) against today (result 1):",
         "",
         *_step0_table(mini),
-        *_step_table(mini, "0"),
+        "### Step 1a: the spline shapes",
+        "",
+        ("The lifting parts from the two `.foil` files, the whole front file (ruling W2: the "
+         "halves meet 0.125 mm off the centre plane, the tips differ by 0.77 mm). The flaps have "
+         "today's hinge; their ends come from `span_m` (ruling W10): flap_port "
+         f"{flap_words('1a')} against today's {flap_words('0')}. A flap end is a hard point of "
+         "the lattice. The spline foil also has two more hard points (its element breaks), so "
+         "20 strips against 18."),
+        "",
+        *_step_table(mini, "1a"),
+        ("The strip diagnostic (result 2): the same cases with more strips on the front foil "
+         "(`hs.Solve.with_part(\"front_foil\", least_strips=n)`), no tables; 1a minus 0, dF (N) "
+         "and dM (N m):"),
+        "",
+        *_strips_table(mini),
     ]
-    titles = {"1a": "Step 1a: the spline shapes (the whole front file)",
-              "1b": "Step 1b: the front file as one half and its mirror",
-              "2": "Step 2: the pivot at the origin of the aft file",
-              "3": "Step 3: the hinge of the file",
-              "4": "Step 4: the mass and the centre of gravity of the file",
-              "4k": "Step 4k: the kept tables of the craft file"}
-    ends = mini["flap_ends_y_m"]
-
-    def flap_words(step: str) -> str:
-        return "; ".join(
-            f"{name} eta {item['eta'][0]:.5f} to {item['eta'][1]:.5f} (y {item['y_m'][0]:.6f} to "
-            f"{item['y_m'][1]:.6f} m)" for name, item in ends[step].items())
-
-    words = {
-        "1a": ("The lifting parts from the two `.foil` files (spline kind), with the pivot, the "
-               "hinge, the body and the tables of today. The front file is the whole file "
-               "(ruling W2): its halves meet 0.125 mm off the centre plane, the tips differ by "
-               "0.77 mm. The flaps are those of the craft file with the hinge of today: their "
-               "ends come from `span_m` (ruling W10), not from the `eta` of the typed craft. "
-               f"Step 0: {flap_words('0')}. Step 1a: {flap_words('1a')}. A flap end is a hard "
-               "point of the lattice."),
-        "1b": "The front file as its starboard half and the mirror of it about the plane where "
-              "the halves meet (file y -0.372; craft y 0.125 mm to port of the centre plane): a "
-              "copy of the file with the starboard elements only, each marked "
-              "`DuplicatedAndReflected` with the name of its port twin (the rule of the reader "
-              "and of the aft file), written by this script to the store folder. Against 1a, "
-              "this is the effect of the asymmetry of the file.",
-        "2": "The joints at the origin of the aft file (CAD x 0.084641 m, 21.45 mm aft of the "
-             "rudder root). At zero angles the pivot has no effect; in the moved case and in the "
-             "trims it has. The joint loads (one step of `advance` from the Warp trim with no "
-             "tables, the moment about each joint axis, N m; the yaw loads in the sign of the "
-             "typed craft):",
-        "3": "The flaps with the hinge of the file (0.5948 in place of 0.618) and the table of "
-             "that hinge on today's Reynolds range.",
-        "4": "The body of the file: 55.54 kg, the centre of gravity at the CAD point (0.794, 0, "
-             "0.185) m, the inertia from the radii of the file with that mass.",
-        "4k": "The route of the craft file: `tables=\"kept\"`, the four kept tables on the "
-              "Reynolds range rounded outward on the grid of factor 2 ** 0.25. Against 4 this is "
-              "the effect of the Reynolds axis alone.",
-    }
-    for step in ("1a", "1b", "2", "3", "4", "4k"):
-        lines += [f"### {titles[step]}", "", words[step], ""]
-        if step == "2":
-            lines += _joint_table(mini, ("today", "0", "1a", "2", "3", "4"))
-        lines += _step_table(mini, step)
-        if step == "1a":
-            lines += _strips_table(mini)
+    swaps = mini["swaps"]
+    lines += [("Two more crafts, straight ahead, at the rule: step 0 with the spline front foil "
+               "gives strut side forces "
+               + ", ".join(f"{swaps[k]['parts']['front_strut_port'][1]:.2f} / "
+                           f"{swaps[k]['parts']['front_strut_stbd'][1]:.2f} N ({k})"
+                           for k in swaps)
+               + f"; step 1a has {straight['1a']['parts']['front_strut_port'][1]:.2f} / "
+               f"{straight['1a']['parts']['front_strut_stbd'][1]:.2f} N, step 0 "
+               f"{straight['0']['parts']['front_strut_port'][1]:.2f} / "
+               f"{straight['0']['parts']['front_strut_stbd'][1]:.2f} N. The strut loads follow "
+               "the front foil, not the struts."), ""]
+    mx = {s: straight[s]["total"][3] for s in ("1a", "1b", "1c")}
+    lift = abs(straight["1b"]["total"][2])
     lines += [
+        "### Step 1b and step 1c: the front file made symmetric",
+        "",
+        ("1b: the starboard half of the front file and its mirror about the plane where the "
+         "two halves meet (a copy of the file, each starboard element marked "
+         "`DuplicatedAndReflected`: the rule of the reader, as in the aft file). That plane is "
+         "0.125 mm to port of the centre plane. So 1b is symmetric about the meet plane, not "
+         "about the centre plane: straight ahead it has a roll moment Mx "
+         f"{mx['1b']:.3f} N m (1a: {mx['1a']:.3f} N m); lift times 0.125 mm is "
+         f"{lift * 0.000125:.3f} N m (estimated). 1b against 1a measures the difference "
+         "between the two halves of the file, without the offset of the meet plane."),
+        "",
+        *_step_table(mini, "1b"),
+        ("1c: 1b with its plane of symmetry on the centre plane (the whole front unit 0.125 mm "
+         f"to starboard): a craft symmetric about the centre plane. Straight ahead Mx "
+         f"{mx['1c']:.3g} N m; its trims have no \"not symmetric\" line. 1c against 1b "
+         "measures the offset of the meet plane."),
+        "",
+        *_step_table(mini, "1c"),
+        "### Step 2: the pivot at the origin of the aft file",
+        "",
+        ("The joints at the origin of the aft file, CAD x 0.084641 m: 21.45 mm aft of the rudder "
+         "root. At zero angles the pivot has no effect (plain and tables: 0). The joint loads "
+         "(one `advance` step from the Warp trim with no tables; the moment about the joint "
+         "axis, N m; yaw in the sign of the typed craft):"),
+        "",
+        *_joint_table(mini, ("today", "1a", "2", "4")),
+        (f"The yaw hinge moment changes sign at step 2: {joints['1a']:.3f} N m (1a) to "
+         f"{joints['2']:.3f} N m (2), {joints['4']:.3f} N m (4). The load on the yaw joint turns "
+         "the other way when the pivot moves to the origin of the aft file: the yaw actuator "
+         "holds a moment of the other sign."),
+        "",
+        (f"Captive cases against 1a: plain and tables 0 exactly; moved dF "
+         f"{_g(two['force_n'])} N ({_g(two['force_rel'])} of F), dM {_g(two['moment_nm'])} N m, "
+         f"largest part {two['part']} {_g(two['part_force_n'])} N."),
+        "",
+        "### Step 3: the hinge of the file",
+        "",
+        *_step_table(mini, "3"),
+        "### Step 4: the mass and the centre of gravity of the file",
+        "",
+        ("55.54 kg, centre of gravity CAD (0.794, 0, 0.185) m, the inertia from the radii of the "
+         "file. The captive cases do not read the mass: each captive difference is 0 exactly. "
+         "The trims move (result 3; the table below)."),
+        "",
+        "### Step 4k: the kept tables of the craft file",
+        "",
+        ("`tables=\"kept\"`: the four kept tables on the Reynolds range rounded outward on the "
+         "grid of factor 2 ** 0.25. Against 4 this is the effect of the Reynolds axis alone."),
+        "",
+        *_step_table(mini, "4k"),
         "### The trims of the MiniPOC",
         "",
-        ("Angles in degrees, the shaft in rev/s, the heave in m/s (the body velocity of the "
-         "trim). The last three columns: the side force (N) and the roll and yaw moments (N m) "
-         "that the straight trim leaves, about the point of this record (rows that it does not "
-         "solve; each step from 1a has the "
-         "health line \"the craft or its commands are not symmetric; this motion cannot trim "
-         "it\" for the rows above their tolerance)."),
+        ("Angles in degrees, shaft in rev/s, heave in m/s. Tables: none or tripped. The last "
+         "three columns: the rows that a straight trim does not solve (side force N, roll and "
+         "yaw moment N m), about the point of this record; in brackets about the body origin of "
+         "the craft, where the health lines give them. Each trim of 1a, 1b, 2, 3, 4 and 4k has "
+         "the health line \"the craft or its commands are not symmetric; this motion cannot "
+         "trim it\" (the tolerance of a row is about 0.007 N or N m, about the body origin of "
+         "the craft); the trims of today, 0 and 1c have none."),
         "",
         *_trim_table(mini, MINIPOC_STEPS, keys, ("force_y", "moment_x", "moment_z")),
-        ("The asymmetry (ruling W2): the side force and the roll and yaw moments straight ahead "
-         "at 6 m/s (no sway, no rate, no angle, no tables; N and N m, about the point of this "
-         "record):"),
+        ("The asymmetry (ruling W2): straight ahead at 6 m/s, no tables (N, N m):"),
         "",
         "| Step | Fy | Mx | Mz | Fz |",
         "|---|---|---|---|---|",
     ]
-    for step, item in mini["straight"].items():
+    for step, item in straight.items():
+        if step in ("0", "2", "4"):
+            continue  # equal to today, 1a and 3 in each digit shown (the JSON has them)
         total = item["total"]
         lines.append(f"| {step} | {total[1]:.4f} | {total[3]:.4f} | {total[5]:.4f} | "
                      f"{total[2]:.2f} |")
     lines.append("")
+    return lines
+
+
+def _kitefoil_sections(record: Mapping[str, Any]) -> list[str]:
+    kite = record["kitefoil"]
     geo = kite["geometry"]
-    times = kite["times"]
-    lines += [
+    first, kept = kite["times"]["first"], kite["times"]["kept"]
+    lines = [
         "## The kitefoil",
         "",
-        ("Step 1 is the craft file `vessels/kitefoil/kitefoil.py` as `hs.load` gives it: the "
-        "front wing, the stabiliser and the mast cut from the STEP file (solid kind, the cuts "
-        "chosen by the tolerance rule, 0.01 of the mean chord). It also differs from the typed "
-        "kitefoil by: the flap `elevator` given by `span_m` in place of `eta`; the nose of the "
-        "fuselage rounded to 0.1 micrometre; the body made from the same numbers. Its tables: "
-        f"{kite['jobs']['raw']} tables made by the maker for the airfoils of the solid craft, on "
-        "the range of the maker of today (0.8 x 3 m/s x c / nu to 1.25 x 10 m/s x c / nu, the "
-        "speeds of today's kitefoil tables, c the chords of the strips that read the airfoil; not "
-        "on the grid), so that the difference is the shape and its airfoils. Step 1k: the "
-        f"{kite['jobs']['kept']} kept tables of the craft file (speed range 3 to 5 m/s, rounded "
-        "on the grid)."),
+        ("Step 1 is `vessels/kitefoil/kitefoil.py` as `hs.load` gives it: the front wing, the "
+         "stabiliser and the mast cut from the STEP file (the tolerance rule, 0.01 of the mean "
+         "chord). It also differs from the typed kitefoil by the flap given by `span_m`, the "
+         "fuselage nose rounded to 0.1 micrometre, and the body made again from the same "
+         f"numbers. Its tables: {kite['jobs']['raw']} made for the airfoils of the solid craft "
+         "on the range of the maker of today (0.8 x 3 m/s x c / nu to 1.25 x 10 m/s x c / nu, "
+         "c the chords of the strips; not on the grid). Step 1k: the "
+         f"{kite['jobs']['kept']} kept tables (3 to 5 m/s, on the grid)."),
         "",
-        "### Step 0: the typed kitefoil at the CAD origin",
+        "### Step 0",
         "",
         *_step0_table(kite),
-        *_step_table(kite, "0"),
         "### Step 1: the solid craft file",
         "",
         *_step_table(kite, "1"),
@@ -1320,43 +1539,39 @@ def _record_sections(record: Mapping[str, Any]) -> list[str]:
         *_step_table(kite, "1k"),
         "### The trims of the kitefoil",
         "",
-        ("The kitefoil has no propeller: the trim does not solve the force along x (the row "
-         "left in the column force_x is the drag that a kite pull holds). The side force and "
-         "the roll moment left come with the health line \"not symmetric\"."),
+        ("No propeller: the trim does not solve the force along x (force_x left: the drag that a "
+         "kite pull holds). The typed kitefoil already leaves a side force and a roll moment, "
+         "with the health line \"not symmetric\": cause not shown."),
         "",
         *_trim_table(kite, KITEFOIL_STEPS, ("flight/pitch", "command/elevator", "flight/heave"),
-                     ("force_x", "force_y", "moment_x", "moment_z")),
+                     ("force_x", "force_y", "moment_x")),
         "### The geometry of the solid kind",
         "",
-        ("For each solid part: the cuts that the rule chose; the gate (the distance of the blend "
-        "to the solid over the mean chord, `source_distance`); the leading-edge and the "
-        "trailing-edge point of the blend against an exact cut of the solid at 400 equal steps "
-        "of `eta` (ruling X24), over the mean chord, with the `eta` of the largest."),
+        ("The cuts that the rule chose; the gate (the distance of the blend to the solid over "
+         "the mean chord); the leading-edge and trailing-edge points of the blend against exact "
+         "cuts at 400 equal steps of `eta` (ruling X24), over the mean chord, at the `eta` "
+         "given:"),
         "",
-        "| Part | Cuts | Mean chord (m) | Gate | Leading edge (eta) | Trailing edge (eta) |",
-        "|---|---|---|---|---|---|",
+        "| Part | Cuts | Gate | Leading edge (eta) | Trailing edge (eta) |",
+        "|---|---|---|---|---|",
     ]
     for name, item in geo.items():
         le, te = item["edges_400"]["leading"], item["edges_400"]["trailing"]
-        lines.append(f"| {name} | {item['cuts']} | {item['mean_chord_m']:.6f} | "
-                     f"{item['gate_over_mean_chord']:.4f} "
-                     f"({'pass' if item['gate_passed'] else 'FAIL'}) | "
+        lines.append(f"| {name} | {item['cuts']} | {item['gate_over_mean_chord']:.4f} | "
                      f"{le['over_mean_chord']:.4f} ({le['eta']:.4f}) | "
                      f"{te['over_mean_chord']:.4f} ({te['eta']:.4f}) |")
-    first, kept = times["first"], times["kept"]
     lines += [
         "",
-        (f"The build of the solid parts (one mesh, a new process each): first build, empty store, "
-        f"{first['seconds']:.1f} s (kernel: {first['kernel']}); kept build from that store "
-        f"{kept['seconds']:.2f} s (kernel: {kept['kernel']})."),
+        (f"Build of the solid parts, a new process each: first build in an empty store "
+         f"{first['seconds']:.1f} s ({first['kernel'].get('cut')} cuts); kept build "
+         f"{kept['seconds']:.2f} s (no kernel call)."),
         "",
     ]
-    lines += _not_known(record)
     return lines
 
 
 def _not_known(record: Mapping[str, Any]) -> list[str]:
-    mini, kite = record["minipoc"], record["kitefoil"]
+    mini = record["minipoc"]
     step0 = [mini["differences"]["0"]["today"]["cases"][label]["values"]
              for label in ("trim", "trim_tables")]
     angle = max(abs(v) for values in step0 for k, v in values.items()
@@ -1365,70 +1580,73 @@ def _not_known(record: Mapping[str, Any]) -> list[str]:
     velocity = max(abs(v) for values in step0 for k, v in values.items()
                    if k in ("flight/surge", "flight/heave"))
     shaft = max(abs(v) for values in step0 for k, v in values.items() if "shaft" in k)
-    top = STRIP_COUNTS[-1]
-
-    def struts(step: str, count: int | None) -> tuple[float, float]:
-        item = mini["strips"][f"{step}/{count}/straight"]
-        return (item["parts"]["front_strut_port"][1], item["parts"]["front_strut_stbd"][1])
-
-    rule0, rule1 = struts("0", None), struts("1a", None)
-    top0, top1 = struts("0", top), struts("1a", top)
-    left = {step: mini["results"][step]["trim"]["rows_left"] for step in ("1a", "1b", "4")}
-    geo = kite["geometry"]
-    edge = max(max(item["edges_400"]["leading"]["over_mean_chord"],
-                   item["edges_400"]["trailing"]["over_mean_chord"]) for item in geo.values())
-    gate = max(item["gate_over_mean_chord"] for item in geo.values())
     return [
         "## What is measured and what is not known",
         "",
-        ("- Each number of this record is measured, one run, on the machine above. No number is "
-         "estimated. No band and no verdict: the last step gives the new values."),
-        ("- Step 0 with the rates of `NU`: the difference is the straight wake of a captive "
-         "solve, which runs along the velocity of the body origin. Measured: with the rates at "
-         "0, or with the wake of the old origin, it falls to round-off. So each number against "
-         "today with these cases holds it. The trims have no rate. Ruling W3 expected round-off "
-         "for step 0; with rates the model does not give it."),
-        (f"- The Warp trims are fp32: step 0 of the MiniPOC moves an angle of a trim by up to "
-         f"{_g(angle)} rad (the pitch and the commands of the joints and flaps), a body velocity "
-         f"of the trim (surge, heave) by up to {_g(velocity)} m/s and a shaft speed by up to "
-         f"{_g(shaft)} rev/s against today. That is the floor of a trim difference."),
-        ("- The joint loads are those of one step of `advance` from each Warp trim (fp32). A "
+        ("- Each number is measured on the machine above. No number is estimated but the "
+         "lift times the offset of 1b (said there). No band and no verdict: step 4 gives the "
+         "new values, with the lattice of result 2."),
+        (f"- The Warp trims are fp32: step 0 moves a trim angle by up to {_g(angle)} rad, a "
+         f"body velocity by up to {_g(velocity)} m/s and a shaft by up to {_g(shaft)} rev/s. "
+         "That is the floor of a trim difference."),
+        ("- The joint loads are those of one `advance` step from each Warp trim (fp32). A "
          "captive result has no joint load."),
-        (f"- Step 1a, the front struts: at the strip count of the rule the side force of each "
-         f"front strut straight ahead is {rule0[0]:.2f} / {rule0[1]:.2f} N (step 0) and "
-         f"{rule1[0]:.2f} / {rule1[1]:.2f} N (1a); with {top} strips at least on the front foil "
-         f"it is {top0[0]:.2f} / {top0[1]:.2f} N and {top1[0]:.2f} / {top1[1]:.2f} N. The spline "
-         "front foil has two more hard points (the element breaks), so its lattice near the "
-         "strut feet is not that of the typed foil. Measured: the strut loads of 1a follow the "
-         "front foil, not the struts (the two crafts of the diagnostic of step 1a). So a part of "
-         "the difference of 1a at the counts of the rule is the lattice near the junctions; how "
-         "much of each total: cause not shown."),
-        (f"- The straight trims of the craft file leave the rows that they do not solve: step "
-         f"1a Fy {left['1a']['force_y']:.3g} N, Mx {left['1a']['moment_x']:.3g} N m, Mz "
-         f"{left['1a']['moment_z']:.3g} N m (the whole front file, ruling W2); 1b "
-         f"{left['1b']['force_y']:.3g} N, {left['1b']['moment_x']:.3g} N m, "
-         f"{left['1b']['moment_z']:.3g} N m; step 4 {left['4']['force_y']:.3g} N, "
-         f"{left['4']['moment_x']:.3g} N m, {left['4']['moment_z']:.3g} N m. Each such trim "
-         "has the health line \"not symmetric\". A trim that solves the side rows is not in "
-         "this record."),
-        ("- The cause of each difference of steps 1 to 4 is the change of that step: the steps "
-         "change one thing each. Which part of the shape (the splines, the incidence about the "
-         "quarter chord, the lattice that the new shape gives, the flap ends from `span_m`, the "
-         "wake length from the span) "
-         "gives which part of a difference of step 1: cause not shown."),
-        ("- The kitefoil step 1 holds the solid shape, its airfoils (the strip airfoils of the "
-         "cuts), the flap by `span_m` and the rounded nose of the fuselage together: which of "
-         "these gives which part: cause not shown."),
-        ("- The confidence of NeuralFoil is below 0.5 in some cells of the tables of today and "
-         "of the new tables (the health lines of each result, in `stage3.json`): the section "
-         "drag there is not reliable. Not examined here."),
-        (f"- The kitefoil solid kind: the largest gate value is {gate:.4f} and the largest edge "
-         f"difference at 400 places is {edge:.4f} of the mean chord (the tolerance is 0.01). A "
-         "miss between two of the 400 places is not known. The gate measures from the blend to "
-         "the solid only (a stated limit of the solid kind)."),
+        ("- Steps 1b, 1c, 2, 3, 4 and 4k change one thing each. Step 1a changes several: the "
+         "splines, the incidence about the quarter chord, the flap ends from `span_m`, the "
+         "lattice that the new shape gives, the wake length from the span. Result 2 shows the "
+         "lattice share; the rest of 1a is not split further. Kitefoil step 1 also changes "
+         "several (the solid shape, its airfoils, the flap by `span_m`, the nose): not split."),
+        ("- The difference of the shapes alone (1a at a converged lattice) is not measured: "
+         "it still falls at 64 strips."),
+        ("- NeuralFoil confidence is below 0.5 in some cells of today's tables and of the new "
+         "tables (the health lines, in `stage3.json`): the section drag there is not reliable. "
+         "Not examined here."),
+        ("- The kitefoil edges were measured at 400 places; a miss between two places is not "
+         "known. The gate measures from the blend to the solid only (a stated limit)."),
+        ("- Three numbers of the MiniPOC craft file follow the typed craft and disagree with "
+         "Gomboc (the yaw travel, the propeller speed limit, the wake fraction). They did not "
+         "change, so they are not steps: open points of the craft file."),
         ("- Not measured: the linear model of the trims (design section 11 does not ask for it); "
-         "the MiniPOC at another speed; the kitefoil with joints (it has none)."),
+         "a trim that solves the side rows; the MiniPOC at another speed."),
+        "",
     ]
+
+
+def parts_markdown(record: Mapping[str, Any]) -> str:
+    """The appendix `docs/validation/stage3-parts.md`: the difference of each part, each step,
+    each case, against the step before and against today."""
+    lines = ["# Stage 3: the parts", "",
+             ("The appendix of `stage3.md`: for each step, the difference of each part (lattice "
+              "plus viscous; the pods have the viscous wrench only) against the step before and "
+              "against today, |dF| (N) / |dM| (N m), about the point of `stage3.md`, body axes. "
+              "F of the part: the size of its force in the plain case (else tables) of the craft "
+              "compared against."), ""]
+    for boat, title in (("minipoc", "MiniPOC"), ("kitefoil", "kitefoil")):
+        part = record[boat]
+        for step, block in part["differences"].items():
+            for label in ("before", "today"):
+                against = block[label]["against"]
+                if label == "today" and against == block["before"]["against"]:
+                    continue
+                cases = block[label]["cases"]
+                present = [c for c in CAPTIVE_CASES if c in cases]
+                base = part["results"][against].get("plain") or part["results"][against].get(
+                    "tables")
+                lines += [f"## {title} {step} against {against}", "",
+                          "| Part | F of the part (N) | " + " | ".join(present) + " |",
+                          "|---|---|" + "---|" * len(present)]
+                names = sorted({n for c in present for n in cases[c]["parts"]})
+                for name in names:
+                    size = norm(np.asarray(base["parts"][name][:3])) if name in base[
+                        "parts"] else None
+                    cells = []
+                    for case in present:
+                        item = cases[case]["parts"].get(name)
+                        cells.append("-" if item is None else
+                                     f"{_g(item['force_n'])} / {_g(item['moment_nm'])}")
+                    lines.append(f"| {name} | {_g(size)} | " + " | ".join(cells) + " |")
+                lines.append("")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":

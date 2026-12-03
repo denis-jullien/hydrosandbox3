@@ -21,6 +21,7 @@ import hydrosandbox as hs
 from hydrosandbox.axes import turn_of
 from hydrosandbox.definition.axes import turn_matrix, turn_vector
 from scripts.report_tools import (
+    Change,
     Variant,
     about_old_origin,
     captive_case,
@@ -28,6 +29,7 @@ from scripts.report_tools import (
     moved_craft,
     moved_nu,
     negated,
+    rebuilt,
     to_file,
 )
 from tests.baseline.crafts import MOVED, TEST_TABLES, small_reference_boat
@@ -101,3 +103,8 @@ def test_a_moved_craft_gives_the_same_wrenches_to_round_off(case):
             assert np.linalg.norm(d[:3]) / force < BOUND, (label, d)
             assert np.linalg.norm(d[3:]) / (force * scale) < BOUND, (label, d)
         assert np.allclose(other["cg_m"], base["cg_m"], rtol=0, atol=1e-15)
+
+
+def test_a_craft_made_again_with_no_change_has_the_same_ids():
+    craft, _ = small_reference_boat()
+    assert rebuilt(craft, Change()).ids == craft.ids
