@@ -96,7 +96,7 @@ class ExactOnly(Shape):
         self._sections = sections
         self._name = name
 
-    def sampled(self, sampling: Sampling) -> Shape:
+    def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape:
         SAMPLED.append((self.owner, sampling))
         return TypedShape(self._sections, self.owner, self.declared_at, name=self._name)
 

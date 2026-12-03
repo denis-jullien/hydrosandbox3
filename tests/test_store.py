@@ -54,7 +54,9 @@ def test_a_second_store_gets_an_on_disk_kind_and_not_another_kind(tmp_path):
 
 
 def test_default_on_disk_is_the_module_constant(tmp_path):
-    assert ON_DISK == ("reference", "drag_table")  # the drag tables of design 6.5 (Task 6)
+    # the drag tables of design 6.5 (Task 6); the read, the cuts and the blends of a solid part
+    # (Task 8)
+    assert ON_DISK == ("reference", "drag_table", "solid_read", "solid_cut", "solid_blend")
     s = Store(tmp_path)
     for kind in ON_DISK:
         s.put(kind, "k", _arrays(), {})

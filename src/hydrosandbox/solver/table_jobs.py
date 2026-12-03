@@ -447,11 +447,11 @@ def make_command(path: Path) -> str:
 def tables_needed(craft: Craft, solve: Solve, store: Store) -> tuple[TableJob, ...]:
     """The jobs of the drag tables that a solve of `craft` with the settings `solve` reads and
     that `store` does not keep, in the order of `table_jobs`. The layout is the layout of the
-    mesh of `craft` and `solve` (`hs.mesh_unchecked`). It does not read `solve.tables`: it lists
-    the tables that `tables="kept"` reads. A kept file that does not match its key is refused
-    (`kept_table`). Write the jobs to a file with `write_jobs`; `scripts/make_tables.py` makes
-    them."""
-    lay = layout(craft, mesh_unchecked(craft, solve))
+    mesh of `craft` and `solve` (`hs.mesh_unchecked`, with `store`: a solid part keeps its cuts
+    there). It does not read `solve.tables`: it lists the tables that `tables="kept"` reads. A
+    kept file that does not match its key is refused (`kept_table`). Write the jobs to a file
+    with `write_jobs`; `scripts/make_tables.py` makes them."""
+    lay = layout(craft, mesh_unchecked(craft, solve, store=store))
     return tuple(job for job in table_jobs(craft, lay, solve) if kept_table(store, job) is None)
 
 

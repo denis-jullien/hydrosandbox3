@@ -47,6 +47,7 @@ from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft, loop_points, tolerance_eta
 from hydrosandbox.mesh.position import source_position
 from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts, part_counts
+from hydrosandbox.store import Store
 
 _PACKAGE = str(Path(__file__).resolve().parents[1])
 """The folder of the package: a `JunctionWarning` names the first line of code outside it."""
@@ -183,16 +184,22 @@ def check_shape(caller: str, mesh: Mesh, craft: Craft, site: str) -> None:
 
 
 def mesh(
-    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None
+    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None,
+    store: Store | None = None,
 ) -> Mesh:
     """Make the mesh of `craft` with the mesh settings of `solve`. Raise `GateFailed` when a
     gate fails.
+
+    `store`: the store of the kept results (`hs.store.Store(folder)`), or None. A shape that is
+    costly to ask keeps its samples in it (`Shape.sampled`: a solid part keeps the read of its
+    file and its cuts; `hydrosandbox.cad.solid_file`), so a second process with a store of the
+    same folder does not make them again. With no store they are kept in memory only.
 
     With `import_report`, the gate `source_position` runs on each lifting part that it names.
     The error data is `report.document()` of the gate report. An import report that names a
     part that is not a lifting part of the craft raises `InvalidDefinition`.
     """
-    made = mesh_unchecked(craft, solve, import_report=import_report)
+    made = mesh_unchecked(craft, solve, import_report=import_report, store=store)
     failed = made.report.failed()
     if failed:
         head = (
@@ -206,7 +213,8 @@ def mesh(
 
 
 def mesh_unchecked(
-    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None
+    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None,
+    store: Store | None = None,
 ) -> Mesh:
     """Make the mesh of `craft` with the mesh settings of `solve` and run the gates. Do not
     raise when a gate fails.
@@ -224,11 +232,11 @@ def mesh_unchecked(
     An import report that names a part that the craft does not have, or a part that is not a
     lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
     A `solve` whose `parts` names a part that is not a lifting part of the craft raises
-    `UnknownKeys` (`hydrosandbox.mesh.solve.check_parts`).
+    `UnknownKeys` (`hydrosandbox.mesh.solve.check_parts`). `store`: as for `mesh`.
     """
     _named(craft, import_report)
     lifting = craft.lifting_parts()
-    shapes = sampled_shapes(lifting, solve)
+    shapes = sampled_shapes(lifting, solve, store=store)
     counts = _part_meshes(craft, solve, shapes)
     junctions = declared_junctions(lifting, shapes=shapes, tolerance=solve.loft_tolerance)
     for text in junctions.free:
@@ -309,14 +317,16 @@ def lattices(
     return _snapped(lifting, _part_meshes(craft, solve, shapes), junctions, shapes)[0]
 
 
-def sampled_shapes(lifting: Sequence[LiftingPart], solve: Solve) -> dict[str, Shape]:
+def sampled_shapes(
+    lifting: Sequence[LiftingPart], solve: Solve, *, store: Store | None = None
+) -> dict[str, Shape]:
     """The shape that the mesh reads for each part of `lifting`, by part name:
-    `part.shape.sampled(solve.sampling)` (`Shape.sampled`, ruling W13 of the stage 3 plan),
-    asked one time for each part. A value that is not a `Shape` is refused
+    `part.shape.sampled(solve.sampling, store=store)` (`Shape.sampled`, ruling W13 of the stage
+    3 plan), asked one time for each part. A value that is not a `Shape` is refused
     (`InvalidDefinition`)."""
     shapes: dict[str, Shape] = {}
     for part in lifting:
-        shape = part.shape.sampled(solve.sampling)
+        shape = part.shape.sampled(solve.sampling, store=store)
         if not isinstance(shape, Shape):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise refused(
                 part.shape.owner,

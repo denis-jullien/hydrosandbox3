@@ -321,7 +321,7 @@ class Shape(ABC):
     def airfoil(self, eta: float) -> Airfoil:
         """The airfoil at `eta`."""
 
-    def sampled(self, sampling: Sampling) -> Shape:
+    def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape:
         """The shape that the mesh reads, for these sampling settings (`hs.Solve.sampling`,
         ruling W13 of the stage 3 plan).
 
@@ -331,7 +331,11 @@ class Shape(ABC):
         shape gives the straight blend of the cuts of the solid that `sampling` chooses
         (`solid_cuts`, `solid_tolerance`; stage 3, Task 8). The mesh asks it one time for each
         lifting part and keeps the result (`Mesh.shape_of`). The result must give the same
-        `owner`, `declared_at`, `elements` and `breaks` as this shape."""
+        `owner`, `declared_at`, `elements` and `breaks` as this shape.
+
+        `store`: the store of the kept results that the caller gives (`hydrosandbox.store.Store`,
+        `hs.mesh(..., store=...)`), or None. A costly kind keeps its samples in it (a solid shape:
+        the read of its file and its cuts); this shape does not read it."""
         return self
 
     def _fractions(self, label: str, values: ArrayLike, site: str) -> NDArray[np.float64]:

@@ -235,15 +235,18 @@ class _Faces:
 class Model:
     """The solids of one STEP file in the kernel. Make it with `load`.
 
-    `solids` holds the solids (shapes of OCP), in the order of the file. The results of
-    `volume_info` and the face tables of `distances` are kept here when they are made, one per
-    solid: the session asks for the box of a solid at each cut."""
+    `solids` holds the solids (shapes of OCP), in the order of the file; `names` the name of
+    each solid from the transfer map of the reader (module docstring, "Names of the shapes"; `""`
+    for a solid with no name). The results of `volume_info` and the face tables of `distances`
+    are kept here when they are made, one per solid: the session asks for the box of a solid at
+    each cut."""
 
-    __slots__ = ("_faces", "_info", "path", "solids")
+    __slots__ = ("_faces", "_info", "names", "path", "solids")
 
-    def __init__(self, path: str, solids: tuple[Any, ...]) -> None:
+    def __init__(self, path: str, solids: tuple[Any, ...], names: tuple[str, ...]) -> None:
         self.path: str = path
         self.solids: tuple[Any, ...] = solids
+        self.names: tuple[str, ...] = names
         self._faces: dict[int, _Faces] = {}
         self._info: dict[int, tuple[NDArray[np.float64], float, int]] = {}
 
@@ -270,10 +273,12 @@ def _xyz(point: Any) -> NDArray[np.float64]:
 
 
 def load(path: str, site: str) -> Model:
-    """Read a STEP file. Its solids are in the order of the file."""
+    """Read a STEP file. Its solids are in the order of the file, with their names (`_names`,
+    from the same read)."""
     ocp = _ocp(site)
-    shape = _reader(ocp, path, site).OneShape()
-    return Model(path, tuple(_each(ocp, shape, ocp.TopAbs.TopAbs_SOLID)))
+    reader = _reader(ocp, path, site)
+    solids = _each(ocp, reader.OneShape(), ocp.TopAbs.TopAbs_SOLID)
+    return Model(path, tuple(solids), tuple(_names(ocp, reader, solids)))
 
 
 def _reader(ocp: ModuleType, path: str, site: str) -> Any:

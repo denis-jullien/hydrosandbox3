@@ -25,8 +25,10 @@ from numpy.typing import NDArray
 
 from hydrosandbox.errors import HsError
 
-ON_DISK = ("reference", "drag_table")
-"""The kinds that a `Store` with a folder writes to disk when `on_disk` is not given."""
+ON_DISK = ("reference", "drag_table", "solid_read", "solid_cut", "solid_blend")
+"""The kinds that a `Store` with a folder writes to disk when `on_disk` is not given: a read of a
+reference file, a drag table (design 6.5), and the read of a STEP file of a solid part, a cut of a
+solid and the chosen cuts of a solid blend (`hydrosandbox.cad.solid_file`, design 6.7)."""
 
 _BLOCK = 1 << 20
 _KIND = re.compile(r"[a-z_]+")

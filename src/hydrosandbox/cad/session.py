@@ -411,6 +411,13 @@ class CadSession:
                                   volume, faces, declared_at=site))
         return tuple(rows)
 
+    def solid_names(self) -> tuple[str, ...]:
+        """The name of each solid of the file, in the order of `solids()`: the name of its entity
+        in the file (`hydrosandbox.cad.kernel`, "Names of the shapes"); `""` for a solid with no
+        name. No kernel work: the read of the file gave the names."""
+        site = caller_site()
+        return self._check_open(site).names
+
     def distance_m(self, solid: int, points_m: ArrayLike) -> NDArray[np.float64]:
         """The exact distance of each point (body axes, m) to the faces of the solid: shape
         (n,) for n points, (1,) for one point. A point inside the solid gets its distance to
