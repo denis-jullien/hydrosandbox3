@@ -67,7 +67,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real
-from hydrosandbox.case.result import LoadsView, PartLoads, PodLoads, PropellerLoad
+from hydrosandbox.case.result import LoadsView, PartLoads, PartStrips, PodLoads, PropellerLoad
 from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import BODY_NAME, Joint, LiftingPart, Pod, Propeller, frame_of
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
@@ -643,9 +643,7 @@ class Outputs:
                 viscous, strip_drag = step.viscous[index], step.strip_drag[strips]
             parts[part.name] = PartLoads(
                 part, step.part_wrench[index], step.strip_force_n[strips], viscous, strip_drag,
-                _strip_moment_nm=None if moment is None else moment[strips],
-                _strip_drag_moment_nm=None if drag_moment is None else drag_moment[strips],
-                _elements=table.elements[index],
+                _strips=PartStrips(moment, drag_moment, strips, table.elements[index]),
             )
         pod_wrench = step.pod_wrench
         pods = {

@@ -118,6 +118,26 @@ def element_strips(elements: Sequence[Element], eta: ArrayLike, owner: str, same
     return found
 
 
+class PartStrips(NamedTuple):
+    """What `LoadsView.element` reads of one lifting part, made by the simulator (design 6.4):
+
+    - `moment_nm` (S, 3) settled or (K, S, 3) in time: the moment about the body origin of the
+      lattice loads of each strip of the run, all the parts (one array for all the parts, not a
+      copy for each part), or None from an engine that gives none;
+    - `drag_moment_nm`: the same for the section drag of each strip, None with no section
+      tables;
+    - `rows` (n,): the strips of the part in these arrays (the order of the lattice);
+    - `elements`: the strips of each element of the part (`ElementStrips`, an index in `rows`).
+
+    The arrays are those of the engine (read-only); a `PartLoads` keeps a reference, so a view of
+    the loads pays for no copy of them."""
+
+    moment_nm: NDArray[np.float64] | None
+    drag_moment_nm: NDArray[np.float64] | None
+    rows: NDArray[np.int64]
+    elements: tuple[ElementStrips, ...]
+
+
 @dataclass(frozen=True, eq=False)
 class PartLoads:
     """The loads of one part: `part`, the lifting part of the craft of the simulator.
@@ -128,11 +148,9 @@ class PartLoads:
       of the part (design 19.36). `strip_drag_n` (strips, 3) or (K, strips, 3): the section drag
       of each strip. Both are zero when the solve has no section tables.
 
-    Private, for `LoadsView.element` (a record of a simulator has them; a record made by hand or
-    a record of an element has the defaults): `_strip_moment_nm` (strips, 3) or (K, strips, 3),
-    the moment about the body origin of the lattice loads of each strip; `_strip_drag_moment_nm`,
-    the moment of the section drag of each strip (None with no section tables);
-    `_elements`, the strips of each element of the part (`ElementStrips`).
+    Private, for `LoadsView.element`: `_strips`, the moments of the strips and the strips of
+    each element (`PartStrips`). A record of a simulator has it; a record made by hand or a
+    record of an element has None.
     """
 
     part: LiftingPart = field(repr=False)
@@ -140,17 +158,11 @@ class PartLoads:
     strip_force_n: NDArray[np.float64]
     viscous_wrench_body: NDArray[np.float64]
     strip_drag_n: NDArray[np.float64]
-    _strip_moment_nm: NDArray[np.float64] | None = field(default=None, repr=False)
-    _strip_drag_moment_nm: NDArray[np.float64] | None = field(default=None, repr=False)
-    _elements: tuple[ElementStrips, ...] = field(default=(), repr=False)
+    _strips: PartStrips | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         for name in ("wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n"):
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
-        for name in ("_strip_moment_nm", "_strip_drag_moment_nm"):
-            if getattr(self, name) is not None:
-                object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
-        object.__setattr__(self, "_elements", tuple(self._elements))
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         _restore(self, state)
@@ -337,13 +349,14 @@ class LoadsView:
                 data={"keys": [part.name], "known": list(self._parts), "site": site},
             )
         part_name = loads.part.name
-        elements = loads._elements
-        if not elements:
+        strips_of = loads._strips
+        if strips_of is None:
             raise MissingKeys(
                 f"result: loads.element: the loads of the part {part_name!r} hold no elements "
                 f"(the record was not made by a simulator); called at {site}",
                 data={"keys": [element_name], "site": site},
             )
+        elements = strips_of.elements
         names = [item.name for item in elements]
         found = next((item for item in elements if item.name == element_name), None)
         if found is None:
@@ -356,7 +369,7 @@ class LoadsView:
             )
         if len(elements) == 1:
             return loads
-        moment, drag_moment = loads._strip_moment_nm, loads._strip_drag_moment_nm
+        moment, drag_moment = strips_of.moment_nm, strips_of.drag_moment_nm
         if moment is None:
             raise MissingKeys(
                 f"result: loads.element: the loads of the part {part_name!r} hold no moments of "
@@ -364,14 +377,13 @@ class LoadsView:
                 data={"keys": [element_name], "site": site},
             )
         strips = found.strips
+        rows = strips_of.rows[strips]
         force = loads.strip_force_n[..., strips, :]
-        wrench = np.concatenate(
-            (force.sum(axis=-2), moment[..., strips, :].sum(axis=-2)), axis=-1
-        )
+        wrench = np.concatenate((force.sum(axis=-2), moment[..., rows, :].sum(axis=-2)), axis=-1)
         drag = loads.strip_drag_n[..., strips, :]
         viscous = (
             np.zeros_like(wrench) if drag_moment is None
-            else np.concatenate((drag.sum(axis=-2), drag_moment[..., strips, :].sum(axis=-2)),
+            else np.concatenate((drag.sum(axis=-2), drag_moment[..., rows, :].sum(axis=-2)),
                                 axis=-1)
         )
         return PartLoads(loads.part, wrench, force, viscous, drag)

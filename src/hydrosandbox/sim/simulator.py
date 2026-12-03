@@ -93,6 +93,7 @@ from hydrosandbox.case.result import (
     ElementStrips,
     Fields,
     PartLoads,
+    PartStrips,
     PodLoads,
     Result,
     element_strips,
@@ -497,6 +498,8 @@ class Simulator:
         self._layout = layout(craft, mesh)
         lay = self._layout
         self._elements = part_elements(lay, mesh)
+        self._rows = tuple(np.flatnonzero(lay.strip_part == index)
+                           for index in range(len(lay.part_names)))
         span_m = largest_span_m(lay)
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.
         self._build_health = junction_without_core(mesh, solve)
@@ -1083,9 +1086,7 @@ class Simulator:
                 strip_force[..., strips, :],
                 viscous.part_wrench[..., index, :],
                 viscous.strip_drag[..., strips, :],
-                _strip_moment_nm=None if moment is None else moment[..., strips, :],
-                _strip_drag_moment_nm=None if drag_moment is None else drag_moment[..., strips, :],
-                _elements=self._elements[index],
+                _strips=PartStrips(moment, drag_moment, self._rows[index], self._elements[index]),
             )
         return found
 
