@@ -1,16 +1,16 @@
 """Read a Rhino file (`.3dm`) as triangles, for display and for a measure. No physics.
 
-`read(spec, file, budget, ...)` gives a `Made` (`spec` is an `hs.Reference`): the points in the
-unit and in the axes of the file, the triangles, the group of each triangle, the groups and the
-notes.
+`read(reference, file, budget, ...)` gives a `Made` (`reference` is an `hs.Reference`): the points
+in the unit and in the axes of the file, the triangles, the group of each triangle, the groups and
+the notes.
 `hydrosandbox.reference.reader` makes the points body axes and metres. The file is read with
 `hydrosandbox.rhino`, the one module that imports rhino3dm.
 
-- Unit. The unit of the model in the file must be the unit of the placement of the spec: a wrong
-  unit scales each distance (1000 for mm and m, 25.4 for mm and inch). When they differ,
+- Unit. The unit of the model in the file must be the unit of the placement of the reference: a
+  wrong unit scales each distance (1000 for mm and m, 25.4 for mm and inch). When they differ,
   `UnitMismatch` names both (data `file_unit` and `unit`) and the factor; a model in a unit that a
   reference does not take (`UNITS`: mm, m, inch) must be saved in one of them. A file that gives no
-  unit is read in the unit of the spec, and a note says so.
+  unit is read in the unit of the reference, and a note says so.
 - Groups. One group for each object of the kinds Mesh, Brep, Extrusion and Surface, in the
   order of the file; each object of a block instance is one group (`hydrosandbox.rhino`). The
   name of a group is the name of its object; for an object with no name, the name of its block;
@@ -23,14 +23,14 @@ notes.
   - Mesh: its triangles (a quad gives two).
   - Brep and Surface, face by face: a face that is a whole surface is evaluated
     (`RhinoFace.evaluate`) when it has no stored mesh, or when its group is named in a `match`
-    list of the spec (so that a coarse stored mesh does not limit a measure). Every other face
+    list of the reference (so that a coarse stored mesh does not limit a measure). Every other face
     uses the mesh that Rhino stored. A face that is not a whole surface and has no stored mesh
     gives no triangle: it counts in `faces_with_no_triangles`, and a note names its group.
   - Extrusion: its stored mesh, when it has one and its group is not in `match`; else the
     faces of its Brep, as for a Brep (its caps are trimmed faces with no mesh of their own: they
     give no triangle; in `match` the stored mesh of the extrusion is not used, as it cannot be
     split by face, and a note says so).
-- Deflection of an evaluated face: the deflection of the spec, else `deflection_of_size` of the
+- Deflection of an evaluated face: the deflection of the reference, else `deflection_of_size` of the
   longest side of the box of the objects (as for a STEP file). `Made.deflection_m` is the
   deflection of the evaluated faces in metres, or None when no face was evaluated.
 - Budget. A first pass counts the triangles of the stored meshes, object by object, with no
@@ -115,16 +115,16 @@ class _Plan:
         return sum(piece.triangles for piece in self.pieces if not piece.evaluate)
 
 
-def read(spec: Reference, file: Path, budget: int, *, face_budget: int,
+def read(reference: Reference, file: Path, budget: int, *, face_budget: int,
          deflection_of_size: float) -> Made:
-    """The triangles of the Rhino file of `spec` (module docstring)."""
-    model = open_file(file, f"references.{spec.name}")
+    """The triangles of the Rhino file of `reference` (module docstring)."""
+    model = open_file(file, f"references.{reference.name}")
     notes: list[str] = []
-    if model.unit != spec.unit:
+    if model.unit != reference.unit:
         if model.unit:
-            raise _unit_mismatch(file, model.unit, spec.unit)
+            raise _unit_mismatch(file, model.unit, reference.unit)
         notes.append(f"the file gives no unit: it is read in the unit of the reference, "
-                     f"{spec.unit}")
+                     f"{reference.unit}")
     readable: list[RhinoObject] = []
     skipped: Counter[str] = Counter()
     for item in model.objects():
@@ -136,7 +136,7 @@ def read(spec: Reference, file: Path, budget: int, *, face_budget: int,
         else:
             skipped[item.kind] += 1
     names, nameless = _names(readable)
-    wanted = {name for _, names_of_part in spec.match for name in names_of_part}
+    wanted = {name for _, names_of_part in reference.match for name in names_of_part}
     plans: list[_Plan] = []
     layers: Counter[str] = Counter()
     total, stopped = 0, None
@@ -152,8 +152,8 @@ def read(spec: Reference, file: Path, budget: int, *, face_budget: int,
         hidden = {path[0] for path, shown in zip(model.layers, model.layers_visible, strict=True)
                   if len(path) == 1 and not shown}
         raise _over_stored(file, budget, stopped, layers, total, hidden)
-    unit_m = UNITS[spec.unit]
-    deflection_file_unit = _deflection(spec, plans, unit_m, deflection_of_size)
+    unit_m = UNITS[reference.unit]
+    deflection_file_unit = _deflection(reference, plans, unit_m, deflection_of_size)
     used = total
     for plan in plans:
         for piece in plan.pieces:
@@ -223,26 +223,27 @@ def _plan(item: RhinoObject, name: str, matched: bool) -> _Plan:
     return plan
 
 
-def _deflection(spec: Reference, plans: Sequence[_Plan], unit_m: float,
+def _deflection(reference: Reference, plans: Sequence[_Plan], unit_m: float,
                 deflection_of_size: float) -> float | None:
     """The deflection of the evaluated faces in the unit of the file; None with no such
     face."""
     if not any(piece.evaluate for plan in plans for piece in plan.pieces):
         return None
-    if spec.deflection_m is not None:
-        return spec.deflection_m / unit_m
+    if reference.deflection_m is not None:
+        return reference.deflection_m / unit_m
     boxes = [box for plan in plans if (box := plan.item.box()) is not None]
     if not boxes:
-        raise InvalidDefinition(f"Rhino file {spec.file}: its objects give no box, so the default "
-                                "deflection cannot be found: give deflection_mm",
-                                data={"file": str(spec.file)})
+        raise InvalidDefinition(f"Rhino file {reference.file}: its objects give no box, so the "
+                                "default deflection cannot be found: give deflection_mm",
+                                data={"file": str(reference.file)})
     low = np.min([box[0] for box in boxes], axis=0)
     high = np.max([box[1] for box in boxes], axis=0)
     size_file_unit = float((high - low).max())
     if not size_file_unit > 0.0:
-        raise InvalidDefinition(f"Rhino file {spec.file}: the box of its objects has no size, so "
-                                "the default deflection cannot be found: give deflection_mm",
-                                data={"file": str(spec.file)})
+        raise InvalidDefinition(f"Rhino file {reference.file}: the box of its objects has no "
+                                "size, so the default deflection cannot be found: give "
+                                "deflection_mm",
+                                data={"file": str(reference.file)})
     return deflection_of_size * size_file_unit
 
 

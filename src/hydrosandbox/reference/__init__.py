@@ -4,15 +4,15 @@ A reference is a file (`.stp`, `.step`, `.stl` or `.3dm`) that a person gives wi
 `distances` measures the distance of the built parts to it. No part is made from it, and it does
 not change the shape of the craft: only the references layer of the craft holds it
 (`hs.Craft.ids`). `hs.Reference` (`hydrosandbox.definition.reference_file`) is the record of one
-reference: the file and its placement (`hs.Placement`). `read(spec)` gives a
+reference: the file and its placement (`hs.Placement`). `read(reference)` gives a
 `ReferenceMesh`: the triangles of the file in body axes and metres, with their `Group`s
 (`hydrosandbox.reference.reader`). With a store,
-`key(spec, budget)` names the result of a read (`BUDGET` is the default budget) and
+`key(reference, budget)` names the result of a read (`BUDGET` is the default budget) and
 `kept(name, key, store)` gives it back with no read of the file.
 `distance(points_body_m, reference, cap_m=...)` gives the distance of points to its triangles
 and `summary` the numbers of one part (the module `hydrosandbox.reference.measure`).
-`distances(specs, mesh, tolerance_m=...)` measures each foil, strut and pod of a mesh against the
-references of `specs`, a craft or a list of `hs.Reference` (the module
+`distances(references, mesh, tolerance_m=...)` measures each foil, strut and pod of a mesh
+against `references`, a craft (its references) or a list of `hs.Reference` (the module
 `hydrosandbox.reference.distances`).
 
 `hs.reference.distances` is the function: it hides the module of the same name as an attribute

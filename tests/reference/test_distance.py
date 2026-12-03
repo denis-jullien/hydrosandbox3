@@ -453,7 +453,8 @@ def test_against_names_at_most_the_groups_shown_then_the_others(tmp_path, boat_m
     elevator = boat_mesh.lofts["elevator"]
     strips = _strips(elevator, count)
     found = hs.reference.distances([_spec(tmp_path / "strips.stl", name="strips")], boat_mesh,
-                                   tolerance_m=1e-3, references={"strips": strips})
+                                   tolerance_m=1e-3,
+                                   reference_meshes={"strips": strips})
     _, s = found["elevator"]
     assert len(s.nearest) == count                  # each strip holds nearest triangles
     assert sum(share for _, share in s.nearest) == pytest.approx(1.0)
@@ -479,7 +480,8 @@ def test_a_matched_group_with_no_triangle_is_a_note_and_the_others_are_measured(
                    if group.name == "hole" else group for group in made.groups)
     made = dataclasses.replace(made, groups=groups)
     spec = _spec(tmp_path / "ref.stl", match={"elevator": ("hole",)})
-    found = hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3, references={"ref": made})
+    found = hs.reference.distances([spec], boat_mesh, tolerance_m=1e-3,
+                                    reference_meshes={"ref": made})
     d, s = found["elevator"]
     assert d is None and not s.measured and s.against == () and s.nearest == ()
     assert (s.points, s.mean_m, s.p95_m, s.max_m, s.within) == (0, None, None, None, None)
