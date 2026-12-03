@@ -143,7 +143,7 @@ At the step of the jump the flap rate (2 degrees in one step) is in the boundary
 
 ## 6. The saved craft
 
-`hs.Project.load("vessels/<craft>/project")`, `hs.mesh` with its import report, `hs.Solve`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
+The frozen typed craft `tests/data/crafts/<craft>_typed` (a copy of `vessels/<craft>/project` at 8f7404a; `built_crafts.typed_project`), `hs.mesh` with its import report, `hs.Solve`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
 
 ### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 92.8 ms
 
@@ -864,7 +864,7 @@ Reading (measured, no band). With the drag the two real slow poles of the MiniPO
 
 What is compared: the lift and the drag coefficients of the kitefoil with its tables, free and tripped, against the deep rows of the tank data of `martinezbarbera2025` (Tables B1 to B3 at `h_c` 9.5: the whole assembly, 3.5 and 4 m/s, -5 to 10 deg), and the drag at 10 m/s and 0 deg against the RANS of `ocanablanco2017` (design 19.36, record 10). This is a comparison with no band, no pass or fail. The data are typed in `tests/validation/data/martinezbarbera2025_deep.json` and `tests/validation/data/ocanablanco2017_drag.json` with their source lines.
 
-Our model. The saved kitefoil (`vessels/kitefoil/project`), captive on the reference engine (`free_wake_m=None`), the elevator at 0, its tables (`vessels/kitefoil/project/tables`, made up to 10 m/s), in the water of the tank file: density 1000 kg/m^3 and viscosity 1.0034e-06 m^2/s (fresh water at 20 deg C, `ittc2024`; the paper states neither, see the file). The incidence is the angle between the body x axis and the flow (surge `U cos(alpha)`, heave `U sin(alpha)`): we take the x axis of the device of the paper as our body x axis (not checked). The coefficients are on the area of the main foil, 0.059 m^2. The 10 m/s case is in the same water (Reynolds number 7.3e5 on the mean chord, the value that `martinezbarbera2025` gives at 10 m/s).
+Our model. The frozen typed kitefoil (`tests/data/crafts/kitefoil_typed`, a copy of `vessels/kitefoil/project` at 8f7404a), captive on the reference engine (`free_wake_m=None`), the elevator at 0, its tables (`tests/data/crafts/kitefoil_typed/tables`, made up to 10 m/s), in the water of the tank file: density 1000 kg/m^3 and viscosity 1.0034e-06 m^2/s (fresh water at 20 deg C, `ittc2024`; the paper states neither, see the file). The incidence is the angle between the body x axis and the flow (surge `U cos(alpha)`, heave `U sin(alpha)`): we take the x axis of the device of the paper as our body x axis (not checked). The coefficients are on the area of the main foil, 0.059 m^2. The 10 m/s case is in the same water (Reynolds number 7.3e5 on the mean chord, the value that `martinezbarbera2025` gives at 10 m/s).
 
 Limits of the comparison:
 
