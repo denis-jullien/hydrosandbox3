@@ -10,7 +10,7 @@ from flight_craft import ARM_M, MASS_KG, mass_on_joint
 from trim_craft import boat_craft, propelled_boat, propelled_boat_craft, twin_boat
 
 import hydrosandbox as hs
-from hydrosandbox.definition.craft import frame_tree_of, laws_of
+from hydrosandbox.definition.craft import command_map_of, frame_tree_of, laws_of
 from hydrosandbox.handles import Frame
 from hydrosandbox.sim.linearize import _commands, _speed_entries
 from hydrosandbox.sim.trim import _common, _limit_subject
@@ -153,7 +153,7 @@ def test_the_limit_line_of_the_trim_names_the_command_of_several_things() -> Non
     port, stbd = boat.thing("flap_port", hs.Flap), boat.thing("flap_stbd", hs.Flap)
     craft = _without(boat, "flap_port", "flap_stbd", name="shared",
                      add=(hs.FirstOrder("flaps", [port, stbd], 0.05),))
-    entries = {str(e.command): e for e in craft.command_map()}
+    entries = {str(e.command): e for e in command_map_of(craft)}
     assert _limit_subject(entries["rake_cmd"], "rake") == "the command of rake"
     assert (_limit_subject(entries["flaps_cmd"], "flap_stbd")
             == "the value of flap_stbd (command flaps_cmd)")

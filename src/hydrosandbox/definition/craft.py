@@ -65,10 +65,12 @@ its `on`, root first; then the flaps of a foil; then the part itself if it is a 
 the frames (the joints and the mounts) and the things that move (the joints, the flaps, the
 propellers), each one time.
 
-The command map (`command_map()`, ruling T5 and T9): one entry for each actuator, in the order
-of the list (its command and the things that it drives), then one entry for each thing with no
-actuator, in the order of the walk (its own command). The commands (`controls()`), the trim
-unknowns and the columns of a Jacobian follow this order.
+The command map (`command_map_of(craft)`, inside the package; ruling T5 and T9): one entry for
+each actuator, in the order of the list (its command and the things that it drives), then one
+entry for each thing with no actuator, in the order of the walk (its own command). The commands
+(`controls()`) follow this order. The trim unknowns and the columns of a Jacobian put the
+commands of angles first, then the commands of speeds, each in the order of the command map: with
+a speed actuator before an angle actuator in the list, the two orders differ.
 
 The frames have one order (ruling T9): for each command in order, the chain of each joint that
 it drives, root first, each frame one time; then each frame that is left, in the order of the
@@ -129,7 +131,7 @@ from hydrosandbox.handles import Control, Handle, Signal
 
 
 class CommandEntry(NamedTuple):
-    """One entry of the command map (`Craft.command_map`): a command, the things that it drives
+    """One entry of the command map (`command_map_of`): a command, the things that it drives
     (in the order of the actuator, or the one thing with no actuator) and the travel of each
     thing (rad or rev/s). No law of an actuator is here: the command map is the mechanism."""
 
@@ -333,19 +335,13 @@ class Craft:
         """The part names, in the order of the parts."""
         return tuple(part.name for part in self._parts)
 
-    def command_map(self) -> tuple[CommandEntry, ...]:
-        """Which command drives which things, and the travel of each thing: one entry for each
-        actuator in the order of the list, then one for each thing with no actuator in the
-        order of the walk of the parts (ruling T5, T9). The trim, the linearization and the
-        simulator read this; the time march reads the actuators for their laws."""
-        return self._map
-
     def controls(self) -> tuple[Control, ...]:
-        """The commands, in the order of `command_map()`."""
+        """The commands, in the order of the command map (module docstring): the actuators in
+        the order of their list, then each thing with no actuator in the order of the walk."""
         return self._controls
 
     def things(self) -> tuple[Thing, ...]:
-        """The things that move (joints, flaps, propellers), in the order of `command_map()`."""
+        """The things that move (joints, flaps, propellers), in the order of the command map."""
         return self._things
 
     def signals(self) -> tuple[Signal, ...]:
@@ -507,8 +503,17 @@ class Craft:
         )
 
 
+def command_map_of(craft: Craft) -> tuple[CommandEntry, ...]:
+    """Which command drives which things of `craft`, and the travel of each thing (inside the
+    package only): one entry for each actuator in the order of the list, then one for each thing
+    with no actuator in the order of the walk of the parts (ruling T5, T9). The trim, the
+    linearization and the simulator read this; the time march reads the actuators for their
+    laws (`laws_of`)."""
+    return craft._map
+
+
 def laws_of(craft: Craft) -> tuple[FirstOrder | None, ...]:
-    """The actuator of each entry of `craft.command_map()`, in its order; None for a thing with
+    """The actuator of each entry of `command_map_of(craft)`, in its order; None for a thing with
     no actuator (inside the package only). The time march reads it for the law of each command;
     the craft makes it one time."""
     return craft._laws
@@ -844,7 +849,7 @@ def _actuators(
 def _command_map(
     owner: str, acts: tuple[FirstOrder, ...], things: dict[str, Thing], site: str
 ) -> tuple[CommandEntry, ...]:
-    """The command map (`Craft.command_map`). Two commands with one name are refused."""
+    """The command map (`command_map_of`). Two commands with one name are refused."""
     entries = [
         CommandEntry(act.command, act.drives, tuple(travel_of(t) for t in act.drives))
         for act in acts

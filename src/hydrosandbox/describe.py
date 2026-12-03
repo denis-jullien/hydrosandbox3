@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.craft import Craft, command_map_of
 from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.import_report import ImportReport
@@ -120,7 +120,7 @@ def describe(
         frames.append(_frame_row(item))
     laws = {actuator.command: actuator for actuator in craft.actuators}
     controls: list[dict[str, Any]] = []
-    for entry in craft.command_map():
+    for entry in command_map_of(craft):
         actuator = laws.get(entry.command)
         limits = (
             actuator.limits if actuator is not None and actuator.limits is not None

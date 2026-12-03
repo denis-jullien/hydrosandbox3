@@ -90,7 +90,7 @@ from hydrosandbox._version import code_id
 from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import Fields, PartLoads, PodLoads, Result
-from hydrosandbox.definition.craft import Craft, frame_tree_of
+from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
@@ -494,7 +494,7 @@ class Simulator:
         # The travel of each joint and flap bounds its angle (the command map holds the travel).
         travels = {
             thing.angle: travel
-            for entry in craft.command_map()
+            for entry in command_map_of(craft)
             for thing, travel in zip(entry.things, entry.travels, strict=True)
             if not isinstance(thing, Propeller)
         }
@@ -690,7 +690,7 @@ class Simulator:
         moves the state at the first step of a march (`advance` clips it, with a health line)."""
         self._check_own("command", "trim", trim.made_by)
         values: dict[Control, float] = {}
-        for entry in self._craft.command_map():
+        for entry in command_map_of(self._craft):
             first = entry.things[0]  # each thing of a command has its value in the trim
             if isinstance(first, Propeller):
                 values[entry.command] = trim.speeds[first.speed]

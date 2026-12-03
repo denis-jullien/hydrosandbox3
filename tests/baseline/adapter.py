@@ -42,7 +42,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
-from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.definition.craft import command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import (
     Foil,
     LiftingPart,
@@ -358,7 +358,7 @@ def _things(craft: Craft) -> dict[str, tuple[hs.Thing, Control]]:
     """The thing of each moved thing and its command, by neutral name, in the order of the
     command map. A command of several things has no neutral name (no typed craft has one)."""
     found: dict[str, tuple[hs.Thing, Control]] = {}
-    for entry in craft.command_map():
+    for entry in command_map_of(craft):
         if len(entry.things) != 1:
             raise ValueError(f"adapter: the command {entry.command} of {craft.name} drives "
                              "several things; a typed craft has none")
@@ -444,7 +444,7 @@ def limits_of(craft: Craft, name: str) -> tuple[float, float]:
     if actuator is not None and actuator.limits is not None:
         raise ValueError(f"adapter: the actuator {actuator.name} of {craft.name} has limits of "
                          "its own; the baseline records the travel only")
-    entry = next(e for e in craft.command_map() if e.command == command)
+    entry = next(e for e in command_map_of(craft) if e.command == command)
     return entry.travels[0]
 
 

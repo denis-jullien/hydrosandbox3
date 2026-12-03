@@ -44,6 +44,7 @@ from typing import Any, Final, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.definition.craft import command_map_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import UnknownKeys
 from hydrosandbox.flight import flight
@@ -171,7 +172,7 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
     # The input of a command column: the angle of a joint or a flap, the speed of a propeller.
     # A command of several things gives the tuple of their signals.
     input_of: dict[Handle, Signal | tuple[Signal, ...]] = {}
-    for entry in craft.command_map():
+    for entry in command_map_of(craft):
         signals = tuple(
             thing.speed if isinstance(thing, Propeller) else thing.angle for thing in entry.things
         )

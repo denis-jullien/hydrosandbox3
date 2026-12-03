@@ -50,7 +50,7 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
-from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.definition.craft import command_map_of, frame_tree_of
 from hydrosandbox.mesh.gates import step_ratios
 from hydrosandbox.mesh.solve import STRUT_LEAST_STRIPS, TIP_INSET
 from hydrosandbox.sim.simulator import (
@@ -2342,7 +2342,7 @@ def _setting_key(transition: str | None) -> str:
 def _speed_commands(setup: Any) -> list[Any]:
     """The commands of the speeds of the propellers of the craft of `setup`, in the order of its
     commands."""
-    return [entry.command for entry in setup.craft.command_map() if entry.unit == "rev/s"]
+    return [entry.command for entry in command_map_of(setup.craft) if entry.unit == "rev/s"]
 
 
 def _trim_terms(setup: Any, solved: Any) -> tuple[dict[str, Any], dict[str, Any]]:

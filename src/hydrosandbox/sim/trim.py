@@ -74,6 +74,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.case.result import PropellerLoad
+from hydrosandbox.definition.craft import command_map_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import (
     IllPosedTrim,
@@ -391,9 +392,9 @@ class TrimProblem:
         self._mesh: Any = context.mesh
         self._density: float = context.density_kgm3
         self._motion = motion
-        # The command map (`Craft.command_map`): the commands of angles (joints and flaps) and
+        # The command map (`command_map_of`): the commands of angles (joints and flaps) and
         # the commands of speeds (propellers), each in the order of the map.
-        entries: tuple[CommandEntry, ...] = self._craft.command_map()
+        entries: tuple[CommandEntry, ...] = command_map_of(self._craft)
         self._angle_entries: tuple[CommandEntry, ...] = tuple(e for e in entries if e.unit == "rad")
         self._speed_entries: tuple[CommandEntry, ...] = tuple(e for e in entries if e.unit != "rad")
         recorded = {

@@ -10,7 +10,7 @@ import pytest
 from helpers import BODY_PART, SEC
 
 import hydrosandbox as hs
-from hydrosandbox.definition.craft import frame_tree_of, laws_of
+from hydrosandbox.definition.craft import command_map_of, frame_tree_of, laws_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.handles import BODY, Frame
 from hydrosandbox.project.document import from_document, identity, to_document
@@ -134,9 +134,9 @@ def test_the_commands_are_the_actuators_in_their_order_then_the_things_with_none
         "yaw_s_cmd", "yaw_p_cmd", "rake_s_cmd", "rake_p_cmd", "flap_b_cmd", "flap_a_cmd",
         "prop_cmd",
     ]
-    assert [[t.name for t in entry.things] for entry in craft.command_map()] == [
+    assert [[t.name for t in entry.things] for entry in command_map_of(craft)] == [
         ["yaw_s"], ["yaw_p"], ["rake_s"], ["rake_p"], ["flap_b"], ["flap_a"], ["prop"]]
-    assert [entry.travels for entry in craft.command_map()] == [
+    assert [entry.travels for entry in command_map_of(craft)] == [
         ((-0.35, 0.35),), ((-0.35, 0.35),), ((-0.3, 0.3),), ((-0.3, 0.3),), ((-0.3, 0.3),),
         ((-0.2, 0.2),), ((0.0, 100.0),)]
     assert [str(s) for s in craft.signals()] == [
@@ -445,7 +445,7 @@ def test_the_laws_follow_the_command_map():
     """`laws_of(craft)`: the actuator of each entry of the command map, None for a thing with no
     actuator (`flap_a` and the propeller of `_ordered`)."""
     craft = _ordered()
-    assert [str(entry.command) for entry in craft.command_map()] == [
+    assert [str(entry.command) for entry in command_map_of(craft)] == [
         "yaw_s_cmd", "yaw_p_cmd", "rake_s_cmd", "rake_p_cmd", "flap_b_cmd", "flap_a_cmd",
         "prop_cmd"]
     assert [None if law is None else law.name for law in laws_of(craft)] == [
@@ -549,8 +549,8 @@ def test_the_document_holds_the_mechanism_and_reads_back():
     back = from_document(doc)
     assert identity(to_document(back)) == identity(doc) == both.id
     assert [(str(e.command), [t.name for t in e.things], e.travels)
-            for e in back.command_map()] == [
-        (str(e.command), [t.name for t in e.things], e.travels) for e in both.command_map()]
+            for e in command_map_of(back)] == [
+        (str(e.command), [t.name for t in e.things], e.travels) for e in command_map_of(both)]
     assert [str(f) for f in frame_tree_of(back).frames()] == [str(f) for f in frame_tree_of(both).frames()]
 
 

@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.definition.craft import command_map_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
@@ -203,7 +204,7 @@ def _statics(trim: Trim, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
 
 def _commands(craft: Craft) -> list[CommandEntry]:
     """The commands of angles (joints and flaps) of `craft`, in the order of its command map."""
-    return [entry for entry in craft.command_map() if entry.unit == "rad"]
+    return [entry for entry in command_map_of(craft) if entry.unit == "rad"]
 
 
 def _speed_entries(problem: TrimProblem) -> list[CommandEntry]:
@@ -212,7 +213,7 @@ def _speed_entries(problem: TrimProblem) -> list[CommandEntry]:
     speed has no column."""
     craft = context_of(problem).craft
     driven = set(problem.speed_unknowns)
-    return [entry for entry in craft.command_map() if entry.command in driven]
+    return [entry for entry in command_map_of(craft) if entry.command in driven]
 
 
 def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:

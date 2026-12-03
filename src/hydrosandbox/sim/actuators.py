@@ -32,7 +32,7 @@ from types import MappingProxyType
 from typing import Any
 
 from hydrosandbox._checks import is_real
-from hydrosandbox.definition.craft import Craft, laws_of
+from hydrosandbox.definition.craft import Craft, command_map_of, laws_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
@@ -166,7 +166,7 @@ def actuator_step(
     dt_s: float,
 ) -> ActuatorStep:
     """All things of `craft` over one step of `dt_s` with `command` held, in the order of the
-    command map (`Craft.command_map`).
+    command map (`command_map_of`).
 
     For each command and each thing that it drives: the command is clipped to the limits of the
     actuator when it has some, else to the travel of the thing (ruling T6); then the
@@ -182,7 +182,7 @@ def actuator_step(
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}
     health: list[str] = []
-    for entry, actuator in zip(craft.command_map(), laws_of(craft), strict=True):
+    for entry, actuator in zip(command_map_of(craft), laws_of(craft), strict=True):
         value_cmd = command[entry.command]
         unit = SPEED_UNIT if entry.unit == SPEED_UNIT else "rad"
         for thing, travel in zip(entry.things, entry.travels, strict=True):
