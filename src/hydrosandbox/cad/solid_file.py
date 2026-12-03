@@ -1,0 +1,1301 @@
+"""The solid kind of shape: a lifting part cut from a solid of a STEP file (design 6.1; stage 3,
+Task 8).
+
+`hs.SolidFile(path, placement)` names a STEP file and its placement (`hs.Placement`).
+`file.foil(name, solid, ...)` and `file.strut(name, solid, ...)` give a `hs.Foil` and a
+`hs.Strut` with a shape source of kind `"solid_file"` (`SolidSource`). `solid` is the name of the
+solid in the file (the name of its entity, `hydrosandbox.cad.kernel`, "Names of the shapes"); a
+solid with no name is `"shape_<k>"`, with `k` its place in the file from 1 (the rule of the
+reader of references). The names are checked at the first ask of the shape, not when the part is
+made: the open of a file takes seconds (2.1 s for the kitefoil file).
+
+The span axis. The cut planes are normal to one body axis, as the first pass of the CAD binding of
+today (`hydrosandbox.cad.binding`): a foil goes along body +y (from port to starboard; its upper
+side is -z), a strut along body +z (from its top down to its foot; its upper side is +y)
+(`RULE_UPPER`). A solid whose box is longer along the other lateral body axis is refused. This
+kind does not use the binding: it shares only the cut of the session (`CadSession.cut`).
+The two end cuts are `inset_m` inside the two ends of the box of the solid along the span axis
+(default: `END_INSET` of the extent at each end: a plane through a rounded tip cuts nothing).
+
+The exact shape (`SolidShape`, `ruled` False):
+
+- The first set: `FIRST_CUTS` cuts at equal steps of the span coordinate from the first end cut
+  to the last (the seed steps of the loft, `hydrosandbox.mesh.loft.SEED_STEPS`, plus one).
+- A cut is the section of the solid by the plane normal to the span axis (`CadSession.cut`): its
+  leading edge, chord, twist and airfoil, by the rules of the session.
+- `eta` is the fraction of the arc length of the line through the leading edges of the first set
+  (a polyline). The span coordinate of an `eta` is linear in `eta` between two cuts of the first
+  set. So `eta` is one measure for each reader: the cut at an `eta` is the cut at that span
+  coordinate.
+- `station(eta)` and each surface call cut the solid at each asked `eta` (a kept cut). The section
+  plane of each station is normal to the span axis; the section points are the station rule of a
+  section with no bend: `E + c [a (-X) + b u0]`, `u0 = (-X) x m`, with `m` the span axis
+  (`hydrosandbox.definition.typed_shape`).
+- `length_m`, `mean_chord_m` (the trapezoid rule on the first set), `stations` (the first set),
+  `airfoils` (the airfoil of each cut of the first set, the linear mix between two), `elements`
+  (one element with the name of the part) and `breaks` (none) need the first set only. So the
+  readers with no mesh (`hs.describe`, the export, the flap readers, the element loads) cut at
+  most the first set.
+- `corners` is empty: no source gives a rule to find a corner of the planform from cuts (the
+  turns of the polyline of the first set are not corners of the solid). A limit.
+
+The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
+
+- `solid_cuts="tolerance"` (the default): the blend (`SolidBlend`, `ruled` True). The rule that
+  chooses the cuts starts from the first set. While an interval of two neighbour cuts is not
+  within the limit (`solid_tolerance` times the mean chord of the first set), its middle is cut
+  and added. The distance of an interval is the largest distance from a point of the cut at the
+  middle to the point at the same chordwise place `s` of the straight blend of the two
+  neighbours, on the upper and the lower side (`s` = 0 is the leading edge). More than
+  `CUTS_MOST` added cuts, or an interval narrower than `NARROWEST` still above the limit, is
+  refused with the place. The blend is the straight blend of the chosen cuts, point to point and
+  linear in `eta` (the typed rule with no mitre and no shear: every section plane is normal to
+  the span axis). So the surface that the rule measures is the surface of the blend, and at each
+  station the blend is the cut, bit for bit. It keeps the `eta` of the exact shape.
+- A limit of both: a plane normal to the span axis cuts a part whose leading-edge line turns away
+  from that axis (a tip that bends down) at a slant, so the airfoil of the cut there is longer
+  and thicker than the section normal to the leading-edge line. No source gives the plane of a
+  section of a solid; the binding of today cuts in the plane of the station rule.
+- `solid_cuts="lattice"`: the exact shape itself (ruling X3), which cuts at each `eta` that a
+  reader asks: the lattice lines, the places of the junction search and of the loft. Good only
+  for a solid that cuts fast (`hs.Solve`).
+
+Kept results (design 6.7, rule K0). All the geometry of the cuts is in the turned frame of the
+file: the axes of the placement against the body axes, with no move (`at_m` 0). The keys hold no
+`at_m`, so a move of the placement makes no new cut; `at_m` is added to each point that a shape
+gives. A turn of the placement makes new cuts (the reading of a section uses body -X). Each key
+holds `CUT_VERSION` (a version by hand) and the SHA-256 of the file.
+
+- the read (kind `"solid_read"`): the names and the solid table (box, volume, faces); key: the
+  SHA-256, the axes, the unit;
+- a cut (kind `"solid_cut"`): key: the SHA-256, the solid name, the axes, the unit, the span axis,
+  the span coordinate of the plane in the turned frame, the samples of a cut, `DENSE_POINTS`;
+- a blend (kind `"solid_blend"`): the chosen span coordinates and their `eta` (each cut is kept
+  apart); key: that of a cut with no coordinate, the two end cuts, `FIRST_CUTS` and
+  `solid_tolerance` (the resolved sampling), and `CUTS_MOST`, `NARROWEST`.
+
+They are kept in the memory of the process (`KEPT_FILES` files, each with all its results) and,
+when the caller gives a store (`hs.mesh(..., store=...)`, `Shape.sampled`), in the store
+(`hydrosandbox.store.ON_DISK` holds the three kinds). A second mesh in one process cuts nothing;
+a second process with a store of the same folder does not open the file. The kernel session is
+opened at the first result that is not kept, inside one call, and closed at the end of that
+call; no shape holds it.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import itertools
+import math
+import os
+from collections import OrderedDict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
+from types import TracebackType
+from typing import Any, ClassVar, Self
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox._checks import check_real, owner_text, refused
+from hydrosandbox._site import absolute_path, caller_folder, caller_site
+from hydrosandbox.axes import Axes, axes_of, has_mark
+from hydrosandbox.cad.session import DENSE_POINTS, CadSession, SolidInfo, open_step
+from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.parts import Flap, Foil, Joint, Mount, Strut
+from hydrosandbox.definition.shape import (
+    AirfoilRun,
+    Break,
+    Corner,
+    Element,
+    Sampling,
+    Shape,
+    Station,
+)
+from hydrosandbox.definition.source import ShapeSource
+from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
+from hydrosandbox.mesh.loft import SEED_STEPS
+from hydrosandbox.placement import Placement
+from hydrosandbox.store import Kept, Store, file_hash, key_of
+
+__all__ = ["CUTS_MOST", "CUT_VERSION", "END_INSET", "FIRST_CUTS", "KEPT_FILES", "NARROWEST",
+           "SolidBlend", "SolidFile", "SolidShape", "SolidSource", "forget", "kernel_counts"]
+
+CUT_VERSION = 1
+"""The version by hand of the maker of a cut, a first set and a blend (design 6.6): it is in the
+key of each kept result of this module. Raise it when a change of the code changes a kept
+result."""
+
+END_INSET = 0.005
+"""The default distance of each end cut inside its end of the box of the solid, as a fraction of
+the extent of the box along the span axis. The value of the CAD binding of the kitefoil
+(`vessels/kitefoil/define.py`, `END_STATION_INSET`, from `WING_STATION_INSET` of
+hydrosandbox2): a plane through a rounded tip cuts nothing. A first setting, not physics."""
+
+FIRST_CUTS = SEED_STEPS + 1
+"""The cuts of the first set: the seed steps of the loft (`SEED_STEPS`, Task 4: the rule checks
+the middle of each interval only, so the intervals start narrow) plus one."""
+
+CUTS_MOST = 200
+"""The most cuts that the tolerance rule adds to the first set of one part. A guard on the time
+(a cut of the kitefoil takes 57 to 133 ms), not physics."""
+
+NARROWEST = 1e-6
+"""An interval of `eta` narrower than this that is still above the limit is a jump of the solid:
+the tolerance rule refuses it with the place (as `hydrosandbox.mesh.loft.JUMP_ETA`)."""
+
+KEPT_FILES = 16
+"""The files whose results the memory of the process keeps (design 6.7: at most 16 keys for
+each kind); each file keeps all its results."""
+
+SAMPLES = 200
+"""The points of a cut (`CadSession.cut`, its default; the CAD binding uses it too)."""
+
+_S_STEPS = 20
+"""The chordwise steps of each side where the tolerance rule compares a cut with the blend:
+cosine-spaced `s` from 0 (the leading edge) to 1 (the trailing edge), 21 places a side."""
+
+_SAME_DISTANCE_M = 1e-9
+"""Two ends of the leading-edge line at one distance from the plane y = 0 (ruling W10)."""
+
+_SAME_COORDINATE_M = 1e-12
+"""A body coordinate outside an end cut by less than this (m) is at the end cut (`eta_at`): the
+round-off of the move by `at_m`."""
+
+_SPAN_M = 1e-9
+"""A flap range `span_m` that ends beyond the end of the part by less than this (m) ends at the
+end. Round-off only."""
+
+READ_KIND = "solid_read"
+CUT_KIND = "solid_cut"
+BLEND_KIND = "solid_blend"
+
+_X = np.array([1.0, 0.0, 0.0])
+_X.setflags(write=False)
+
+_SPAN_OF_KIND = {"foil": "+y", "strut": "+z"}
+"""The span axis of each kind of part (module docstring)."""
+
+LATERAL_AXES = {"+y": (0.0, 1.0, 0.0), "+z": (0.0, 0.0, 1.0)}
+"""The unit vector of each span axis: the lateral direction `m` of each cut."""
+
+RULE_UPPER = {"+y": (0.0, 0.0, -1.0), "+z": (0.0, 1.0, 0.0)}
+"""The upper side `u0 = (-X) x m` of a section with no twist, for each span axis (the station
+rule, `hydrosandbox.definition.typed_shape`; the same as `RULE_UPPER` of the CAD binding)."""
+
+_AXIS_INDEX = {"+y": 1, "+z": 2}
+
+
+def _read_only(values: ArrayLike) -> NDArray[np.float64]:
+    array = np.array(values, dtype=np.float64)
+    array.setflags(write=False)
+    return array
+
+
+# The memory of the process and the counts of the kernel calls
+
+
+_COUNTS = {"open": 0, "read": 0, "cut": 0, "blend": 0}
+
+
+def kernel_counts() -> dict[str, int]:
+    """The kernel work of this module in this process: the files opened (`"open"`), the reads of
+    the solid table (`"read"`), the cuts (`"cut"`), and the blends whose cuts the tolerance
+    rule chose (`"blend"`: no kernel work of its own). A kept result adds nothing."""
+    return dict(_COUNTS)
+
+
+class _Memory:
+    """The kept results of the process, by file (the SHA-256) and by kind and key, for at most
+    `KEPT_FILES` files (the file asked last is kept)."""
+
+    def __init__(self) -> None:
+        self.files: OrderedDict[str, dict[tuple[str, str], Kept]] = OrderedDict()
+
+    def get(self, sha256: str, kind: str, key: str) -> Kept | None:
+        group = self.files.get(sha256)
+        if group is None:
+            return None
+        self.files.move_to_end(sha256)
+        return group.get((kind, key))
+
+    def put(self, sha256: str, kind: str, key: str, kept: Kept) -> None:
+        group = self.files.setdefault(sha256, {})
+        self.files.move_to_end(sha256)
+        group[(kind, key)] = kept
+        while len(self.files) > KEPT_FILES:
+            self.files.popitem(last=False)
+
+
+_MEMORY = _Memory()
+
+
+def forget() -> None:
+    """Forget the kept results of the memory of the process (a store keeps its own)."""
+    _MEMORY.files.clear()
+
+
+class _Keeper:
+    """The memory of the process and the store of the caller (or None), for one file."""
+
+    def __init__(self, sha256: str, store: Store | None) -> None:
+        self.sha256 = sha256
+        self.store = store
+
+    def get(self, kind: str, key: str) -> Kept | None:
+        """The kept result: from the memory, else from the store. A result of the memory that
+        the store does not keep is put in the store too."""
+        kept = _MEMORY.get(self.sha256, kind, key)
+        if kept is None:
+            if self.store is not None:
+                kept = self.store.get(kind, key)
+                if kept is not None:
+                    _MEMORY.put(self.sha256, kind, key, kept)
+            return kept
+        if self.store is not None and self.store.get(kind, key) is None:
+            self.store.put(kind, key, kept.arrays, kept.record)
+        return kept
+
+    def put(self, kind: str, key: str, arrays: Mapping[str, NDArray[Any]],
+            record: Mapping[str, Any]) -> Kept:
+        """Keep a result in the memory and in the store."""
+        kept = (Store() if self.store is None else self.store).put(kind, key, arrays, record)
+        _MEMORY.put(self.sha256, kind, key, kept)
+        return kept
+
+
+# The source
+
+
+def _inset(owner: str, value: object, site: str) -> tuple[float, float] | None:
+    if value is None:
+        return None
+    if isinstance(value, str) or not isinstance(value, Sequence) or len(value) != 2:
+        raise refused(owner, f"inset_m={value!r}: give two distances in metres (the first end, "
+                      "the last end) or None", site, field="inset_m")
+    items = tuple(check_real(owner, "inset_m", item, site) for item in value)
+    if any(item < 0.0 for item in items):
+        raise refused(owner, f"inset_m={items}: a distance below 0", site, field="inset_m")
+    return (items[0], items[1])
+
+
+@dataclass(frozen=True)
+class SolidSource(ShapeSource, kind="solid_file"):
+    """The shape source of a part cut from a solid of a STEP file (ruling W6).
+
+    - `path`, `sha256`: the path of the file as the craft file wrote it, the SHA-256 of its bytes.
+    - `solid`: the name of the solid in the file (module docstring).
+    - `at_m`, `axes`, `unit`: the placement of the file (`placement`).
+    - `inset_m`: the distances of the two end cuts inside the ends of the box of the solid along
+      the span axis (m), or None (`END_INSET` of the extent at each end).
+    - `located`: where the bytes were read (an absolute path). Not in equality, the hash, the
+      document or an id. Empty: `path` from the current folder (a source from a document).
+    - `declared_at`: the declaration site (`ShapeSource`).
+
+    `placement` is the placement made from the three fields with the site of the source, so it
+    has the mark of the turn when the source has it: a source that a craft in other axes turned
+    (`to_body_axes` turns the placement one time, `Placement.turned`), and a source that the
+    reader of a craft document in other axes marked, hold a placement against the body axes. A
+    source with no mark (a craft in body axes) holds the placement as the craft file wrote it,
+    which is then against the body axes too.
+
+    The document holds `path`, `sha256` and the values `solid`, `at_m`, `axes`, `unit`, and
+    `inset_m` when it is given.
+    """
+
+    path: str
+    sha256: str
+    solid: str
+    at_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    axes: Axes = Axes.BODY
+    unit: str = "m"
+    inset_m: tuple[float, float] | None = None
+    located: str = field(default="", compare=False, repr=False)
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False,
+                             kw_only=True)
+
+    def __post_init__(self) -> None:
+        site = self.declared_at
+        owner = "the STEP solid source"
+        if not isinstance(self.path, str) or not self.path:
+            raise refused(owner, f"path={self.path!r} is not a path", site, field="path")
+        if not isinstance(self.sha256, str) or len(self.sha256) != 64 or any(
+                ch not in "0123456789abcdef" for ch in self.sha256):
+            raise refused(owner, f"sha256={self.sha256!r} is not 64 hex digits", site,
+                          field="sha256")
+        if not isinstance(self.solid, str) or not self.solid:
+            raise refused(owner, f"solid={self.solid!r} is not the name of a solid", site,
+                          field="solid")
+        made = Placement(self.at_m, self.axes, self.unit, declared_at=site)
+        object.__setattr__(self, "at_m", made.at_m)
+        object.__setattr__(self, "axes", made.axes)
+        object.__setattr__(self, "inset_m", _inset(owner, self.inset_m, site))
+        if not isinstance(self.located, str):
+            raise refused(owner, f"located={self.located!r} is not a path", site,
+                          field="located")
+
+    @property
+    def placement(self) -> Placement:
+        """The placement of the file, with the site of this source (class docstring)."""
+        return Placement(self.at_m, self.axes, self.unit, declared_at=self.declared_at)
+
+    def values(self) -> Mapping[str, Any]:
+        """The solid, the placement and the inset, as plain data."""
+        values: dict[str, Any] = {"solid": self.solid, "at_m": list(self.at_m),
+                                  "axes": list(self.axes), "unit": self.unit}
+        if self.inset_m is not None:
+            values["inset_m"] = list(self.inset_m)
+        return values
+
+    @classmethod
+    def from_document(cls, path: str, sha256: str, values: Mapping[str, Any]) -> Self:
+        """The source of a document. Refuses an unknown key and a missing one."""
+        known = ("solid", "at_m", "axes", "unit", "inset_m")
+        unknown = sorted(key for key in values if key not in known)
+        missing = [key for key in known[:4] if key not in values]
+        if unknown or missing:
+            raise InvalidDefinition(
+                f"the STEP solid source document has the unknown key(s) {unknown} and lacks "
+                f"{missing}; its keys are {', '.join(known)} (inset_m when given)",
+                data={"unknown": unknown, "missing": missing},
+            )
+        at_m, words, inset = values["at_m"], values["axes"], values.get("inset_m")
+        return cls(path, sha256, values["solid"],
+                   tuple(at_m) if isinstance(at_m, list) else at_m,
+                   axes_of(tuple(words)) if isinstance(words, list | tuple) else words,
+                   values["unit"], tuple(inset) if isinstance(inset, list) else inset)
+
+    def shape(self, owner: str, name: str, declared_at: str) -> Shape:
+        """The exact shape of the part (`SolidShape`). The span axis comes from the kind of the
+        part: a foil along body +y, a strut along body +z (module docstring)."""
+        kind = owner.split(" ", 1)[0]
+        if kind not in _SPAN_OF_KIND:
+            raise refused(owner, "a STEP solid source makes a foil or a strut", declared_at,
+                          field="source")
+        return SolidShape(self, owner, name, declared_at, _SPAN_OF_KIND[kind])
+
+    def to_body_axes(self, axes: Axes) -> SolidSource:
+        """This source with its placement turned from the axes of the craft file `axes` to the
+        body axes, one time (`Placement.turned`)."""
+        turned = self.placement.turned(axes)
+        return dataclasses.replace(self, at_m=turned.at_m, axes=turned.axes)
+
+    def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float:
+        """Refused: a solid has no hinge (give `hinge_x_over_c`)."""
+        raise InvalidDefinition(
+            "it has no hinge_x_over_c; a solid has no hinge to give: give hinge_x_over_c",
+            data={"field": "flaps"},
+        )
+
+    def flap_range(
+        self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]
+    ) -> tuple[float, float]:
+        """The `eta` range of `span_m` (`SolidShape.span_range`, ruling W10)."""
+        if not isinstance(shape, SolidShape):
+            raise InvalidDefinition(
+                f"the STEP solid source got a shape of kind {type(shape).__name__}",
+                data={"kind": type(shape).__name__})
+        return shape.span_range(span_m)
+
+    def file(self) -> str:
+        """The absolute path of the file (`located`, else `path` from the current folder)."""
+        return self.located or absolute_path(self.path, None)
+
+
+# The file
+
+
+class SolidFile:
+    """A STEP file with solids, placed on a craft: `hs.SolidFile(path, placement)`.
+
+    - `path`: the path of the file. A relative path is from the folder of the Python file that
+      calls `hs.SolidFile` (as `hs.FoilFile`); the document holds the path as it is written.
+    - `placement`: where the file is (`hs.Placement`, against the axes of the craft file; None:
+      `hs.Placement()`). A placement with the mark of a turn is refused.
+
+    Making it reads the bytes for their SHA-256 and does no kernel work: the names of the solids
+    are checked at the first ask of a shape (module docstring). `foil` and `strut` give the
+    parts.
+    """
+
+    def __init__(self, path: str | os.PathLike[str], placement: Placement | None = None) -> None:
+        site = caller_site()
+        owner = "hs.SolidFile"
+        if not isinstance(path, str | os.PathLike) or not os.fspath(path):
+            raise refused(owner, f"path={path!r} is not a path", site, field="path")
+        written = os.fspath(path)
+        located = absolute_path(written, caller_folder())
+        if not Path(located).is_file():
+            raise refused(owner, f"there is no file at {written!r} ({located})", site,
+                          path=written, located=located)
+        if placement is None:
+            placement = Placement(declared_at=site)
+        if not isinstance(placement, Placement):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise refused(owner, f"placement is {type(placement).__name__}, give hs.Placement",
+                          site, field="placement")
+        if has_mark(placement.declared_at):
+            raise refused(owner, "the placement is against the body axes already (a turned "
+                          "placement); give the placement as the craft file writes it", site,
+                          field="placement")
+        self._path = written
+        self._located = located
+        self._placement = placement
+        self._sha256 = file_hash(Path(located))
+        self.declared_at = site
+
+    @property
+    def path(self) -> str:
+        """The path as it is written."""
+        return self._path
+
+    @property
+    def placement(self) -> Placement:
+        """The placement of the file."""
+        return self._placement
+
+    @property
+    def sha256(self) -> str:
+        """The SHA-256 of the bytes of the file."""
+        return self._sha256
+
+    def __repr__(self) -> str:
+        return f"SolidFile({self._path!r}, {self._placement})"
+
+    def foil(
+        self,
+        name: str,
+        solid: str,
+        *,
+        flaps: Sequence[Flap] = (),
+        on: Joint | Mount | None = None,
+        ends_on: Mapping[str, Foil | Strut] | None = None,
+        inset_m: tuple[float, float] | None = None,
+    ) -> Foil:
+        """A foil cut from the solid `solid`, along body +y (from port to starboard). A flap must
+        give its hinge (`hinge_x_over_c`): a solid has no hinge. `inset_m`: the two end cuts
+        (module docstring)."""
+        site = caller_site()
+        owner = owner_text("foil", str(name))
+        for flap in flaps:
+            if isinstance(flap, Flap) and flap.hinge_x_over_c is None:
+                raise refused(owner, f"the flap {flap.name!r} has no hinge_x_over_c; a solid has "
+                              "no hinge to give: give hinge_x_over_c", site, field="flaps",
+                              flap=flap.name)
+        source = self._source(owner, solid, inset_m, site)
+        return Foil(name, source=source, flaps=tuple(flaps), on=on, ends_on=ends_on,
+                    declared_at=site)
+
+    def strut(
+        self,
+        name: str,
+        solid: str,
+        *,
+        on: Joint | Mount | None = None,
+        ends_on: Mapping[str, Foil | Strut] | None = None,
+        inset_m: tuple[float, float] | None = None,
+    ) -> Strut:
+        """A strut cut from the solid `solid`, along body +z (from its top down to its foot)."""
+        site = caller_site()
+        source = self._source(owner_text("strut", str(name)), solid, inset_m, site)
+        return Strut(name, source=source, on=on, ends_on=ends_on, declared_at=site)
+
+    def _source(self, owner: str, solid: object, inset_m: object, site: str) -> SolidSource:
+        if not isinstance(solid, str) or not solid:
+            raise refused(owner, f"solid={solid!r}: give the name of a solid of the file", site,
+                          field="solid")
+        place = self._placement
+        return SolidSource(self._path, self._sha256, solid, place.at_m, place.axes, place.unit,
+                           _inset(owner, inset_m, site), located=self._located,
+                           declared_at=site)
+
+
+# The cuts
+
+
+@dataclass(frozen=True, eq=False)
+class _Cut:
+    """A cut in the turned frame (module docstring): the span coordinate `c`, the leading edge
+    and the trailing edge (3,), the chord, the twist, the airfoil, and the arrays and the record
+    of the kept result (to keep it again)."""
+
+    c: float
+    le: NDArray[np.float64]
+    te: NDArray[np.float64]
+    chord_m: float
+    twist_rad: float
+    airfoil: Airfoil
+    arrays: dict[str, NDArray[Any]]
+    record: dict[str, Any]
+
+
+@dataclass(frozen=True, eq=False)
+class _First:
+    """The first set: the span coordinates, their `eta`, their cuts, the length of the line
+    through the leading edges and the mean chord."""
+
+    c: NDArray[np.float64]
+    eta: NDArray[np.float64]
+    cuts: tuple[_Cut, ...]
+    length_m: float
+    mean_chord_m: float
+
+
+class _Cutter:
+    """The kernel session of one call: opened at the first result that is not kept, closed at
+    the end of the call (a context manager)."""
+
+    def __init__(self, shape: SolidShape, store: Store | None) -> None:
+        self.shape = shape
+        self.keeper = _Keeper(shape.source.sha256, store)
+        self._session: CadSession | None = None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, kind: type[BaseException] | None, error: BaseException | None,
+                 trace: TracebackType | None) -> None:
+        if self._session is not None:
+            self._session.close()
+            self._session = None
+
+    def session(self) -> CadSession:
+        if self._session is None:
+            shape = self.shape
+            source = shape.source
+            frame = Placement((0.0, 0.0, 0.0), source.axes, source.unit,
+                              declared_at=shape.declared_at)
+            session = open_step(source.file(), frame, declared_at=shape.declared_at)
+            _COUNTS["open"] += 1
+            if session.source.sha256 != source.sha256:
+                session.close()
+                raise refused(shape.owner, f"the STEP file {source.path} changed: the SHA-256 "
+                              f"of its bytes is {session.source.sha256}, not {source.sha256}",
+                              shape.declared_at, field="source")
+            self._session = session
+        return self._session
+
+
+class SolidShape(Shape):
+    """The exact shape of a part cut from a solid (module docstring).
+
+    Making it computes nothing. The first set is made at the first ask of a member that needs it
+    and kept; each cut is kept (module docstring). A geometry error (a name that is not a solid
+    of the file, a cut with no loop or with two, a solid along the wrong axis) is raised by the
+    first call that needs it, with the declaration site of the part.
+
+    `sampled` gives the blend (`"tolerance"`) or this shape (`"lattice"`). The extra members:
+    `span_axis`, `coordinate_at(eta)` and `eta_at(coordinate_m)` (the body coordinate of the cut
+    plane along the span axis, and back), `span_range` (the flap readers).
+    """
+
+    ruled: ClassVar[bool] = False
+
+    def __init__(self, source: SolidSource, owner: str, name: str, declared_at: str,
+                 span: str, *, store: Store | None = None) -> None:
+        super().__init__(owner, declared_at)
+        self.source = source
+        self.name = name
+        self.span_axis = span
+        self._store = store
+        self._cuts: dict[float, _Cut] = {}
+        self._blends: dict[float, tuple[SolidBlend, Kept]] = {}
+
+    def __getstate__(self) -> dict[str, object]:
+        """The state for `pickle` and `copy`: the source, the owner, the name, the site, the
+        span axis and the first set when it is made (plain arrays and airfoils). No kernel
+        session and no store."""
+        state: dict[str, object] = {"source": self.source, "owner": self.owner, "name": self.name,
+                                    "declared_at": self.declared_at, "span_axis": self.span_axis}
+        if "_first" in self.__dict__:
+            state["_first"] = self.__dict__["_first"]
+        return state
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        vars(self).update(state)
+        self._store = None
+        self._cuts = {}
+        self._blends = {}
+
+    def __repr__(self) -> str:
+        return f"SolidShape({self.owner}, {self.source.solid!r})"
+
+    # The frame of the cuts
+
+    @property
+    def _axis(self) -> NDArray[np.float64]:
+        return np.array(LATERAL_AXES[self.span_axis], dtype=np.float64)
+
+    @property
+    def _upper(self) -> NDArray[np.float64]:
+        return np.array(RULE_UPPER[self.span_axis], dtype=np.float64)
+
+    @property
+    def _at_m(self) -> NDArray[np.float64]:
+        return np.array(self.source.at_m, dtype=np.float64)
+
+    def _frame_key(self) -> list[Any]:
+        source = self.source
+        return [CUT_VERSION, source.sha256, list(source.axes), source.unit]
+
+    def _cutter(self, store: Store | None = None) -> _Cutter:
+        return _Cutter(self, store if store is not None else self._store)
+
+    def _read(self, cutter: _Cutter) -> Kept:
+        key = key_of(READ_KIND, *self._frame_key())
+        kept = cutter.keeper.get(READ_KIND, key)
+        if kept is None:
+            session = cutter.session()
+            rows = [[*row.bbox_min_m, *row.bbox_max_m, row.volume_m3, row.faces]
+                    for row in session.solids()]
+            _COUNTS["read"] += 1
+            kept = cutter.keeper.put(READ_KIND, key, {},
+                                     {"names": list(session.solid_names()), "rows": rows})
+        return kept
+
+    def _row(self, cutter: _Cutter) -> SolidInfo:
+        """The row of the solid of this part in the solid table, in the turned frame."""
+        record = self._read(cutter).record
+        names = [name or f"shape_{k + 1}" for k, name in enumerate(record["names"])]
+        wanted = self.source.solid
+        found = [k for k, name in enumerate(names) if name == wanted]
+        if not found:
+            near = nearest(wanted, names)
+            hint = f"; did you mean {near}?" if near is not None else ""
+            raise UnknownKeys(
+                f"{self.owner}: the file {self.source.path} has no solid {wanted!r}{hint} "
+                f"(solids: {', '.join(map(repr, names))}), declared at {self.declared_at}",
+                data={"owner": self.owner, "unknown": [wanted], "nearest": near,
+                      "known": names, "site": self.declared_at},
+            )
+        if len(found) > 1:
+            raise refused(self.owner, f"the file {self.source.path} has {len(found)} solids "
+                          f"named {wanted!r} (places {[k + 1 for k in found]}): a name must "
+                          "name one solid", self.declared_at, field="solid")
+        k = found[0]
+        row = [float(value) for value in record["rows"][k]]
+        return SolidInfo(k, (row[0], row[1], row[2]), (row[3], row[4], row[5]), row[6],
+                         int(row[7]), declared_at=self.declared_at)
+
+    def _ends(self, row: SolidInfo) -> tuple[float, float]:
+        """The span coordinates of the two end cuts in the turned frame. Refuses a solid whose box
+        is longer along the other lateral axis, and end cuts that do not leave a span."""
+        i = _AXIS_INDEX[self.span_axis]
+        extent = row.extent_m
+        other = 3 - i
+        if extent[i] < extent[other]:
+            raise refused(
+                self.owner,
+                f"the box of the solid {self.source.solid!r} is {extent[i]:.4g} m along body "
+                f"{'yz'[i - 1]} and {extent[other]:.4g} m along body {'yz'[other - 1]}: a "
+                f"{self.owner.split(' ')[0]} goes along body {self.span_axis} (a foil along +y, "
+                "a strut along +z); check the placement",
+                self.declared_at, field="source", extent_m=list(extent))
+        inset = self.source.inset_m
+        if inset is None:
+            inset = (END_INSET * extent[i], END_INSET * extent[i])
+        start, end = row.bbox_min_m[i] + inset[0], row.bbox_max_m[i] - inset[1]
+        if not start < end:
+            raise refused(self.owner, f"inset_m={inset} leaves no span of the solid (extent "
+                          f"{extent[i]:.6g} m)", self.declared_at, field="inset_m")
+        return start, end
+
+    def _cut_key(self, c: float) -> str:
+        return key_of(CUT_KIND, *self._frame_key(), self.source.solid, self.span_axis, float(c),
+                      SAMPLES, DENSE_POINTS)
+
+    def _cut(self, cutter: _Cutter, c: float, name: str) -> _Cut:
+        """The kept cut at the span coordinate `c` (turned frame), else a new one."""
+        known = self._cuts.get(c)
+        key = self._cut_key(c)
+        kept = cutter.keeper.get(CUT_KIND, key)
+        if known is not None:
+            if kept is None:  # the memory let it go: keep it again
+                cutter.keeper.put(CUT_KIND, key, known.arrays, known.record)
+            return known
+        if kept is None:
+            row = self._row(cutter)
+            session = cutter.session()
+            axis = self._axis
+            point = (float(c * axis[0]), float(c * axis[1]), float(c * axis[2]))
+            try:
+                made = session.cut(row.index, point, tuple(axis), upper=tuple(self._upper),
+                                   samples=SAMPLES)
+            except (InvalidGeometry, InvalidDefinition) as error:
+                raise type(error)(
+                    f"{self.owner}: the cut of the solid {self.source.solid!r} at "
+                    f"{self.span_axis} {c:.9g} m (turned frame of the file): {error.message}",
+                    data={**error.data, "part": self.name, "coordinate_m": float(c)},
+                ) from None
+            _COUNTS["cut"] += 1
+            kept = cutter.keeper.put(
+                CUT_KIND, key,
+                {"xy": made.xy, "le": np.array(made.leading_edge_m),
+                 "te": np.array(made.trailing_edge_m)},
+                {"chord_m": made.chord_m, "twist_rad": made.twist_rad, "te_gap": made.te_gap})
+        try:
+            airfoil = Airfoil.from_points(name, kept.arrays["xy"])
+        except InvalidGeometry as error:
+            where = float(c) + self.source.at_m[_AXIS_INDEX[self.span_axis]]
+            raise InvalidGeometry(
+                f"{self.owner}: the cut of the solid {self.source.solid!r} at body "
+                f"{self.span_axis[1]} = {where:.9g} m is not an airfoil ({error.message}). A plane "
+                "that is within a few micrometres of a seam of the solid (a face edge across the "
+                "span, for example where two halves meet) can give such a loop; give inset_m so "
+                "that no cut is near it",
+                data={**error.data, "part": self.name, "coordinate_m": where},
+            ) from None
+        known = _Cut(float(c), _read_only(kept.arrays["le"]), _read_only(kept.arrays["te"]),
+                     float(kept.record["chord_m"]), float(kept.record["twist_rad"]), airfoil,
+                     dict(kept.arrays), dict(kept.record))
+        self._cuts[c] = known
+        return known
+
+    # The first set
+
+    @cached_property
+    def _first(self) -> _First:
+        with self._cutter() as cutter:
+            return self._first_set(cutter)
+
+    def _first_set(self, cutter: _Cutter) -> _First:
+        if "_first" in self.__dict__:
+            if cutter.keeper.store is not None:  # the store keeps them too
+                for c in self.__dict__["_first"].c:
+                    cutter.keeper.get(CUT_KIND, self._cut_key(float(c)))
+                cutter.keeper.get(READ_KIND, key_of(READ_KIND, *self._frame_key()))
+            return self.__dict__["_first"]
+        start, end = self._ends(self._row(cutter))
+        steps = np.arange(FIRST_CUTS) / (FIRST_CUTS - 1)
+        c = start + steps * (end - start)
+        c[0], c[-1] = start, end
+        cuts = tuple(self._cut(cutter, float(value), f"{self.name} first {k}")
+                     for k, value in enumerate(c))
+        edges = np.array([cut.le for cut in cuts])
+        lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
+        total = float(np.sum(lengths))
+        eta = np.concatenate(([0.0], np.cumsum(lengths) / total))
+        eta[-1] = 1.0
+        if not np.all(np.diff(eta) > 0.0):
+            raise refused(self.owner, "two cuts of the first set have one leading edge",
+                          self.declared_at, field="source")
+        chords = np.array([cut.chord_m for cut in cuts])
+        mean = float(np.sum(np.diff(eta) * 0.5 * (chords[:-1] + chords[1:])))
+        first = _First(_read_only(c), _read_only(eta), cuts, total, mean)
+        vars(self)["_first"] = first
+        return first
+
+    def _c_of(self, eta: NDArray[np.float64]) -> NDArray[np.float64]:
+        first = self._first
+        return np.interp(eta, first.eta, first.c)
+
+    def _at(self, eta: NDArray[np.float64], cutter: _Cutter | None = None) -> list[_Cut]:
+        """The cut at each `eta` (kept or new): the cuts of the first set at its stations. With
+        no `cutter`, one cutter for the first set and the cuts."""
+        if cutter is None:
+            with self._cutter() as own:
+                return self._at(eta, own)
+        first = self._first_set(cutter)
+        c = self._c_of(eta)
+        index = np.searchsorted(first.eta, eta)
+        found: list[_Cut] = []
+        missing = [k for k, value in enumerate(eta)
+                   if not (index[k] < first.eta.size and first.eta[index[k]] == value)]
+        made: dict[float, _Cut] = {}
+        for k in missing:
+            value = float(c[k])
+            if value not in made:
+                made[value] = self._cut(cutter, value, f"{self.name} eta {eta[k]:.6f}")
+        for k, value in enumerate(eta):
+            if index[k] < first.eta.size and first.eta[index[k]] == value:
+                found.append(first.cuts[int(index[k])])
+            else:
+                found.append(made[float(c[k])])
+        return found
+
+    # The members of a shape
+
+    @property
+    def length_m(self) -> float:
+        """The length of the line through the leading edges of the first set."""
+        return self._first.length_m
+
+    @property
+    def mean_chord_m(self) -> float:
+        """The mean chord over `eta`: the trapezoid rule on the cuts of the first set."""
+        return self._first.mean_chord_m
+
+    @property
+    def stations(self) -> NDArray[np.float64]:
+        """The `eta` of the first set. Read-only."""
+        return self._first.eta
+
+    @property
+    def corners(self) -> tuple[Corner, ...]:
+        """None: no rule finds a corner of the solid from its cuts (module docstring)."""
+        return ()
+
+    @property
+    def airfoils(self) -> tuple[AirfoilRun, ...]:
+        """One run for each pair of neighbour cuts of the first set, with their airfoils (the
+        linear mix of the drag tables between two cuts)."""
+        first = self._first
+        return tuple(AirfoilRun(float(first.eta[k]), float(first.eta[k + 1]),
+                                first.cuts[k].airfoil, first.cuts[k + 1].airfoil)
+                     for k in range(first.eta.size - 1))
+
+    @property
+    def elements(self) -> tuple[Element, ...]:
+        """One element with the name of the part (a solid has no element names, design 6.4)."""
+        return (Element(self.name, 0.0, 1.0),)
+
+    @property
+    def breaks(self) -> tuple[Break, ...]:
+        """None: one element."""
+        return ()
+
+    def _geometry(self, cuts: Sequence[_Cut]) -> tuple[
+        NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]
+    ]:
+        le = np.array([cut.le for cut in cuts]) + self._at_m
+        return (le, np.array([cut.chord_m for cut in cuts]),
+                np.array([cut.twist_rad for cut in cuts]))
+
+    def _points(self, le: NDArray[np.float64], chord: NDArray[np.float64],
+                twist: NDArray[np.float64], x: NDArray[np.float64],
+                y: NDArray[np.float64]) -> NDArray[np.float64]:
+        """`E + c [a (-X) + b u0]` (e, p, 3), `a = x cos + y sin`, `b = y cos - x sin`."""
+        cos, sin = np.cos(twist)[:, None], np.sin(twist)[:, None]
+        a = x * cos + y * sin
+        b = y * cos - x * sin
+        shape = a[:, :, None] * -_X + b[:, :, None] * self._upper
+        return le[:, None, :] + chord[:, None, None] * shape
+
+    def mean_surface(
+        self, eta: ArrayLike, x_over_c: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The nodes of the mean surface `(e, x, 3)` of the cut at each `eta` and the upper vector
+        `sin(tw) (-X) + cos(tw) u0` `(e, 3)`."""
+        site = caller_site()
+        values = self._fractions("eta", eta, site)
+        x = self._fractions("x_over_c", x_over_c, site)
+        cuts = self._at(values)
+        le, chord, twist = self._geometry(cuts)
+        camber = np.array([cut.airfoil.camber(x) for cut in cuts]).reshape(values.size, x.size)
+        nodes = self._points(le, chord, twist, np.broadcast_to(x, camber.shape), camber)
+        upper = np.sin(twist)[:, None] * -_X + np.cos(twist)[:, None] * self._upper
+        return nodes, upper
+
+    def surface(
+        self, eta: ArrayLike, s: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The upper and the lower surface `(e, s, 3)` of the cut at each `eta`, at
+        `x = x_le + s (1 - x_le)` of its airfoil (as the typed shape)."""
+        site = caller_site()
+        values = self._fractions("eta", eta, site)
+        fraction = self._fractions("s", s, site)
+        return self._surfaces(self._at(values), fraction)
+
+    def _surfaces(self, cuts: Sequence[_Cut], fraction: NDArray[np.float64]) -> tuple[
+        NDArray[np.float64], NDArray[np.float64]
+    ]:
+        le, chord, twist = self._geometry(cuts)
+        x = np.array([fraction + cut.airfoil.upper[0][0] * (1.0 - fraction) for cut in cuts])
+        x = x.reshape(len(cuts), fraction.size)
+        upper = np.array([cut.airfoil.surface(x[k], "upper") for k, cut in enumerate(cuts)])
+        lower = np.array([cut.airfoil.surface(x[k], "lower") for k, cut in enumerate(cuts)])
+        return (self._points(le, chord, twist, x, upper.reshape(x.shape)),
+                self._points(le, chord, twist, x, lower.reshape(x.shape)))
+
+    def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]:
+        """`E + fraction c d` at each `eta` `(e, 3)`, with `d` the chord direction of the cut."""
+        values = self._fractions("eta", eta, caller_site())
+        le, chord, twist = self._geometry(self._at(values))
+        return self._points(le, chord, twist, np.full((values.size, 1), float(fraction)),
+                            np.zeros((values.size, 1)))[:, 0]
+
+    def station(self, eta: float) -> Station:
+        """The frame of the cut at `eta`: the leading edge, the chord, the twist, the span axis
+        as the lateral direction, and the chord direction `-X cos(tw) - u0 sin(tw)`."""
+        value = self._fraction("eta", eta, caller_site())
+        le, chord, twist = self._geometry(self._at(np.array([value])))
+        tw = float(twist[0])
+        return Station(eta=value, le_m=_read_only(le[0]), chord_m=float(chord[0]),
+                       twist_rad=tw, lateral=_read_only(self._axis),
+                       chord=_read_only(-_X * math.cos(tw) - self._upper * math.sin(tw)))
+
+    def airfoil(self, eta: float) -> Airfoil:
+        """The airfoil of the cut at `eta`."""
+        value = self._fraction("eta", eta, caller_site())
+        return self._at(np.array([value]))[0].airfoil
+
+    # The span coordinate
+
+    def _first_with(self, store: Store | None) -> _First:
+        """The first set, kept in `store` too when it is given."""
+        if store is None:
+            return self._first
+        with self._cutter(store) as cutter:
+            return self._first_set(cutter)
+
+    def coordinate_at(self, eta: float, *, store: Store | None = None) -> float:
+        """The body coordinate along the span axis of the cut plane at `eta`. `store`: the store
+        of the kept results for the first set (as `hs.mesh`), or None."""
+        value = self._fraction("eta", eta, caller_site())
+        first = self._first_with(store)
+        i = _AXIS_INDEX[self.span_axis]
+        return float(np.interp(value, first.eta, first.c)) + self.source.at_m[i]
+
+    def eta_at(self, coordinate_m: float, *, store: Store | None = None) -> float:
+        """The `eta` of the cut plane at the body coordinate `coordinate_m` along the span axis
+        (for example the body y of the end of a flap of a foil). Refuses a place outside the two
+        end cuts. It needs the first set: `store` keeps it (a craft file that gives the `eta` of
+        a flap by this call opens the file in each new process with no store)."""
+        site = caller_site()
+        value = check_real(self.owner, "coordinate_m", coordinate_m, site)
+        first = self._first_with(store)
+        c = value - self.source.at_m[_AXIS_INDEX[self.span_axis]]
+        if first.c[0] - _SAME_COORDINATE_M <= c <= first.c[-1] + _SAME_COORDINATE_M:
+            c = min(max(c, float(first.c[0])), float(first.c[-1]))  # round-off of `at_m`
+        else:
+            raise refused(self.owner, f"coordinate_m={value:g} is not between the end cuts "
+                          f"({first.c[0] + value - c:.6g} to {first.c[-1] + value - c:.6g} m "
+                          f"along body {self.span_axis})", site, field="coordinate_m")
+        return float(np.interp(c, first.c, first.eta))
+
+    def span_range(self, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[
+        float, float
+    ]:
+        """The `eta` range of a flap given by `span_m` (ruling W10): metres along the leading-edge
+        line of the one element (the name of the part), from its end that is nearer to the plane
+        y = 0 (for two ends at one distance, from its first end)."""
+        names = [self.name]
+        if len(span_m) != 1 or span_m[0][0] != self.name:
+            given = [name for name, _ in span_m]
+            raise InvalidDefinition(
+                f"span_m names {given}; a part cut from a solid has one element, {self.name!r}",
+                data={"elements": given, "known": names})
+        start_m, end_m = span_m[0][1]
+        length = self.length_m
+        if end_m > length + _SPAN_M:
+            raise InvalidDefinition(
+                f"span_m[{self.name!r}]=({start_m:g}, {end_m:g}) m goes beyond the part: its "
+                f"leading-edge line is {length:.9g} m long",
+                data={"element": self.name, "length_m": length})
+        ends = self.chord_line(np.array([0.0, 1.0]), 0.0)
+        near_first = abs(abs(ends[0, 1]) - abs(ends[1, 1])) <= _SAME_DISTANCE_M or (
+            abs(ends[0, 1]) < abs(ends[1, 1]))
+
+        def at(metres: float) -> float:
+            if metres <= 0.0:
+                return 0.0 if near_first else 1.0
+            if metres >= length - _SPAN_M:
+                return 1.0 if near_first else 0.0
+            return metres / length if near_first else 1.0 - metres / length
+
+        one, two = at(start_m), at(end_m)
+        return (min(one, two), max(one, two))
+
+    # The sampled shape
+
+    def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape:
+        """The shape that the mesh reads (module docstring): the blend for `solid_cuts=
+        "tolerance"`, this shape for `"lattice"`. `store` (a `hydrosandbox.store.Store` or None)
+        keeps the read, the cuts and the blend; for `"lattice"` with a store the result is a
+        twin of this shape (the same source, owner, name and site) that keeps its cuts there."""
+        if store is not None and not isinstance(store, Store):
+            raise refused(self.owner, f"store is {type(store).__name__}, give a "
+                          "hydrosandbox.store.Store or None", self.declared_at, field="store")
+        if sampling.solid_cuts == "lattice":
+            if store is None or store is self._store:
+                return self
+            twin = SolidShape(self.source, self.owner, self.name, self.declared_at,
+                              self.span_axis, store=store)
+            twin._cuts = self._cuts
+            if "_first" in self.__dict__:
+                vars(twin)["_first"] = self.__dict__["_first"]
+            with twin._cutter() as cutter:
+                twin._first_set(cutter)  # the read and the first set go in the store
+            return twin
+        tolerance = float(sampling.solid_tolerance)
+        with self._cutter(store) as cutter:
+            first = self._first_set(cutter)
+            key = self._blend_key(cutter, tolerance)
+            kept = cutter.keeper.get(BLEND_KIND, key)
+            known = self._blends.get(tolerance)
+            if known is not None:
+                if kept is None:  # the memory let it go: keep it again
+                    cutter.keeper.put(BLEND_KIND, key, known[1].arrays, known[1].record)
+                return known[0]
+            if kept is None:
+                kept = self._made_blend(cutter, first, tolerance, key)
+            blend = self._blend_of(cutter, kept, first)
+        self._blends[tolerance] = (blend, kept)
+        return blend
+
+    def _blend_key(self, cutter: _Cutter, tolerance: float) -> str:
+        start, end = self._ends(self._row(cutter))
+        return key_of(BLEND_KIND, *self._frame_key(), self.source.solid, self.span_axis,
+                      SAMPLES, DENSE_POINTS, start, end, FIRST_CUTS,
+                      {"solid_tolerance": tolerance}, CUTS_MOST, NARROWEST)
+
+    def _made_blend(self, cutter: _Cutter, first: _First, tolerance: float, key: str) -> Kept:
+        """Choose the cuts (`_chosen`) and keep their span coordinates and `eta` (each cut is
+        kept apart)."""
+        etas, worst, added = self._chosen(cutter, first, tolerance)
+        _COUNTS["blend"] += 1
+        return cutter.keeper.put(BLEND_KIND, key,
+                                 {"c": self._c_of(etas), "eta": etas},
+                                 {"distance_m": worst, "added": added})
+
+    def _chosen(self, cutter: _Cutter, first: _First, tolerance: float) -> tuple[
+        NDArray[np.float64], float, int
+    ]:
+        """The `eta` of the cuts of the tolerance rule (module docstring), the largest distance
+        of an interval that passed, and the count of the added cuts."""
+        limit_m = tolerance * first.mean_chord_m
+        steps = np.arange(_S_STEPS + 1) / _S_STEPS
+        s = 0.5 * (1.0 - np.cos(np.pi * steps))
+        s[-1] = 1.0
+
+        def points(etas: Sequence[float]) -> NDArray[np.float64]:
+            upper, lower = self._surfaces(self._at(np.array(etas), cutter), s)
+            return np.concatenate((upper, lower), axis=1)
+
+        order = [float(value) for value in first.eta]
+        known = dict(zip(order, points(order), strict=True))
+        pending = list(itertools.pairwise(order))
+        added, worst = 0, 0.0
+        while pending:
+            middle = [0.5 * (a + b) for a, b in pending]
+            at_middle = points(middle)
+            split: list[tuple[float, float]] = []
+            for (a, b), value, at in zip(pending, middle, at_middle, strict=True):
+                blend = 0.5 * (known[a] + known[b])
+                gap = float(np.max(np.linalg.norm(at - blend, axis=-1)))
+                if gap <= limit_m:
+                    worst = max(worst, gap)
+                    continue
+                if b - a < NARROWEST:
+                    raise refused(
+                        self.owner,
+                        f"the solid jumps at eta {value:.6g}: in an interval narrower than "
+                        f"{NARROWEST:g} the straight blend of two cuts is still {gap:.3g} m from "
+                        f"the cut at the middle, more than solid_tolerance {tolerance:g} x the "
+                        f"mean chord ({limit_m:.3g} m); give inset_m to leave out the end of "
+                        "the solid, or a larger solid_tolerance",
+                        self.declared_at, field="solid_tolerance", eta=value, distance_m=gap)
+                known[value] = at
+                added += 1
+                if added > CUTS_MOST:
+                    raise refused(
+                        self.owner,
+                        f"the tolerance rule needs more than {CUTS_MOST} added cuts to be within "
+                        f"solid_tolerance {tolerance:g} x the mean chord ({limit_m:.3g} m); the "
+                        f"distance left at eta {value:.6g} is {gap:.3g} m; give a larger "
+                        "solid_tolerance",
+                        self.declared_at, field="solid_tolerance", eta=value, distance_m=gap,
+                        count=added)
+                split += [(a, value), (value, b)]
+            pending = split
+        return np.array(sorted(known), dtype=np.float64), worst, added
+
+    def _blend_of(self, cutter: _Cutter, kept: Kept, first: _First) -> SolidBlend:
+        """The blend of the kept chosen cuts. Each station airfoil is named `"<part> <k>"` (the
+        points of the cut): the name does not depend on which call made the cut."""
+        c, eta = kept.arrays["c"], kept.arrays["eta"]
+        cuts = [self._cut(cutter, float(value), f"{self.name} eta {eta[k]:.6f}")
+                for k, value in enumerate(c)]
+        le, chord, twist = self._geometry(cuts)
+        airfoils = tuple(Airfoil(f"{self.name} {k}", cut.airfoil.upper, cut.airfoil.lower)
+                         for k, cut in enumerate(cuts))
+        return SolidBlend(self, _read_only(eta), le, chord, twist, airfoils,
+                          float(kept.record["distance_m"]), int(kept.record["added"]))
+
+
+class SolidBlend(Shape):
+    """The straight blend of the cuts of a solid that the tolerance rule chose (module
+    docstring): a ruled shape whose stations are the kept cuts, at their `eta` of the exact
+    shape.
+
+    - At a station each call gives the cut there, bit for bit (a point `E + c [a (-X) + b u0]`
+      of the exact shape). Between two stations each point is the straight blend, linear in
+      `eta`, of the two points with the same chordwise place (`x_over_c` or `s`): the rule of the
+      typed shape with no mitre and no shear (`hydrosandbox.definition.typed_shape`), because
+      every section plane is normal to the span axis. `station` gives the linear blend of the
+      leading edge, the chord and the twist, with the span axis as the lateral direction.
+    - `owner`, `declared_at`, `elements`, `breaks` and `length_m` are those of the exact shape.
+      `mean_chord_m` is the trapezoid rule on the stations (the rule of the exact shape on more
+      cuts).
+    - `corners`: as the typed shape, one at each inner station where the line through the
+      leading edges turns (the two lateral directions are the span axis, the mitre 1).
+    - `airfoils`: one run for each pair of neighbour stations (the linear mix of the drag
+      tables). The airfoil of station `k` is named `"<part> <k>"`.
+    - `rule_distance_m`: the largest distance of an interval that the rule measured and passed;
+      `added`: the count of the cuts that the rule added to the first set.
+    """
+
+    ruled: ClassVar[bool] = True
+
+    def __init__(self, exact: SolidShape, eta: NDArray[np.float64], le: NDArray[np.float64],
+                 chord: NDArray[np.float64], twist: NDArray[np.float64],
+                 airfoils: tuple[Airfoil, ...], rule_distance_m: float, added: int) -> None:
+        super().__init__(exact.owner, exact.declared_at)
+        self.name = exact.name
+        self.span_axis = exact.span_axis
+        self._length_m = exact.length_m
+        self._eta = eta
+        self._le = _read_only(le)
+        self._chord = _read_only(chord)
+        self._twist = _read_only(twist)
+        self._airfoils = airfoils
+        self._axis = _read_only(LATERAL_AXES[exact.span_axis])
+        self._upper = _read_only(RULE_UPPER[exact.span_axis])
+        self.rule_distance_m = rule_distance_m
+        self.added = added
+
+    def __repr__(self) -> str:
+        return f"SolidBlend({self.owner}, {self._eta.size} cuts)"
+
+    @property
+    def length_m(self) -> float:
+        """The length of the leading-edge line of the exact shape (its `eta` measure)."""
+        return self._length_m
+
+    @property
+    def mean_chord_m(self) -> float:
+        """The mean chord over `eta`: the trapezoid rule on the stations."""
+        return float(np.sum(np.diff(self._eta) * 0.5 * (self._chord[:-1] + self._chord[1:])))
+
+    @property
+    def stations(self) -> NDArray[np.float64]:
+        """The `eta` of the chosen cuts. Read-only."""
+        return self._eta
+
+    @cached_property
+    def _corners(self) -> tuple[Corner, ...]:
+        along = np.diff(self._le, axis=0)
+        along /= np.linalg.norm(along, axis=1, keepdims=True)
+        lateral = _read_only(np.stack((self._axis, self._axis)))
+        found: list[Corner] = []
+        for k in range(1, self._eta.size - 1):
+            cos = float(np.clip(np.dot(along[k - 1], along[k]), -1.0, 1.0))
+            turn = math.acos(cos)
+            if turn != 0.0:
+                found.append(Corner(float(self._eta[k]), f"cut {k}", turn, lateral, 1.0, 1.0))
+        return tuple(found)
+
+    @property
+    def corners(self) -> tuple[Corner, ...]:
+        """One corner at each inner station where the leading-edge line turns (class
+        docstring)."""
+        return self._corners
+
+    @cached_property
+    def _runs(self) -> tuple[AirfoilRun, ...]:
+        eta, airfoils = self._eta, self._airfoils
+        return tuple(AirfoilRun(float(eta[k]), float(eta[k + 1]), airfoils[k], airfoils[k + 1])
+                     for k in range(eta.size - 1))
+
+    @property
+    def airfoils(self) -> tuple[AirfoilRun, ...]:
+        """One run for each pair of neighbour stations (the linear mix between two)."""
+        return self._runs
+
+    @property
+    def elements(self) -> tuple[Element, ...]:
+        """One element with the name of the part, as the exact shape."""
+        return (Element(self.name, 0.0, 1.0),)
+
+    @property
+    def breaks(self) -> tuple[Break, ...]:
+        """None, as the exact shape."""
+        return ()
+
+    def _segments(self, eta: NDArray[np.float64]) -> tuple[NDArray[np.intp], NDArray[np.float64]]:
+        """The segment of each `eta` and the fraction `t` of `eta` between its two stations."""
+        stations = self._eta
+        segment = np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, stations.size - 2)
+        t = (eta - stations[segment]) / (stations[segment + 1] - stations[segment])
+        return segment, t
+
+    def _curves(self, x: NDArray[np.float64], y: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The station curves `E + c [a (-X) + b u0]` (n, p, 3); `x`, `y` are (n, p)."""
+        cos, sin = np.cos(self._twist)[:, None], np.sin(self._twist)[:, None]
+        a = x * cos + y * sin
+        b = y * cos - x * sin
+        shape = a[:, :, None] * -_X + b[:, :, None] * self._upper
+        return self._le[:, None, :] + self._chord[:, None, None] * shape
+
+    def _blend(self, curves: NDArray[np.float64], eta: NDArray[np.float64]) -> NDArray[np.float64]:
+        segment, t = self._segments(eta)
+        weight = t[:, None, None]
+        return (1.0 - weight) * curves[segment] + weight * curves[segment + 1]
+
+    def mean_surface(
+        self, eta: ArrayLike, x_over_c: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The blend of the mean lines of the stations `(e, x, 3)` and the blend of their upper
+        vectors `sin(tw) (-X) + cos(tw) u0` `(e, 3)`."""
+        site = caller_site()
+        values = self._fractions("eta", eta, site)
+        x = self._fractions("x_over_c", x_over_c, site)
+        camber = np.array([airfoil.camber(x) for airfoil in self._airfoils])
+        curves = self._curves(np.broadcast_to(x, camber.shape), camber)
+        rise = np.sin(self._twist)[:, None] * -_X + np.cos(self._twist)[:, None] * self._upper
+        segment, t = self._segments(values)
+        upper = (1.0 - t)[:, None] * rise[segment] + t[:, None] * rise[segment + 1]
+        return self._blend(curves, values), upper
+
+    def surface(
+        self, eta: ArrayLike, s: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The blend of the upper and of the lower surface of the stations `(e, s, 3)` each, at
+        `x = x_le + s (1 - x_le)` of each airfoil."""
+        site = caller_site()
+        values = self._fractions("eta", eta, site)
+        fraction = self._fractions("s", s, site)
+        x = np.array([fraction + airfoil.upper[0][0] * (1.0 - fraction)
+                      for airfoil in self._airfoils])
+        found: list[NDArray[np.float64]] = []
+        for side in ("upper", "lower"):
+            y = np.array([airfoil.surface(x[k], side) for k, airfoil in enumerate(self._airfoils)])
+            found.append(self._blend(self._curves(x, y), values))
+        return found[0], found[1]
+
+    def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]:
+        """The blend of the points at `fraction` of the chord of the stations `(e, 3)`."""
+        values = self._fractions("eta", eta, caller_site())
+        size = self._eta.size
+        points = self._curves(np.full((size, 1), float(fraction)), np.zeros((size, 1)))
+        return self._blend(points, values)[:, 0]
+
+    def station(self, eta: float) -> Station:
+        """The linear blend of the leading edge, the chord and the twist at `eta` (the station
+        itself at a station), with the span axis as the lateral direction."""
+        value = self._fraction("eta", eta, caller_site())
+        segment, t = self._segments(np.array([value]))
+        k, w = int(segment[0]), float(t[0])
+        le = (1.0 - w) * self._le[k] + w * self._le[k + 1]
+        twist = (1.0 - w) * float(self._twist[k]) + w * float(self._twist[k + 1])
+        chord = (1.0 - w) * float(self._chord[k]) + w * float(self._chord[k + 1])
+        return Station(eta=value, le_m=_read_only(le), chord_m=chord, twist_rad=twist,
+                       lateral=self._axis,
+                       chord=_read_only(-_X * math.cos(twist) - self._upper * math.sin(twist)))
+
+    def airfoil(self, eta: float) -> Airfoil:
+        """The airfoil of the station at `eta`; between two stations it is refused (their
+        airfoils differ: the surface there is a blend of points; read `airfoils`)."""
+        site = caller_site()
+        value = self._fraction("eta", eta, site)
+        index = int(np.searchsorted(self._eta, value))
+        if index < self._eta.size and self._eta[index] == value:
+            return self._airfoils[index]
+        raise refused(self.owner, f"eta={value:g} is between two cuts: the surface there is a "
+                      "blend of points, not one airfoil; read the airfoils of the cuts "
+                      "(`airfoils`)", site, field="eta")
+
+    def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape:
+        """This blend."""
+        return self

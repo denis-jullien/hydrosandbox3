@@ -1,0 +1,120 @@
+"""The kitefoil as solid parts (stage 3, Task 8; ruling W5): its front wing, stabiliser and mast cut
+from `vessels/kitefoil/assets/` with the placement of `vessels/kitefoil/define.py`, against the 40
+stations by hand of today (the frozen typed kitefoil, `tests/built_crafts.py`).
+
+The measure script of the task and its output are in the report of Task 8. The numbers here are
+the measured ones (one run, 2026-12-03): the counts of the cuts of the tolerance rule at the
+default `solid_tolerance` 0.01, and the distances of the blend and of today's parts to the solid
+(the exact distance of the kernel, at 100 places, 42 points each).
+"""
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.cad import open_step, solid_file
+from hydrosandbox.cad.solid_file import SolidBlend, SolidShape
+from hydrosandbox.store import Store
+from tests.built_crafts import ROOT, typed_kitefoil
+
+pytestmark = pytest.mark.cad_slow
+
+STEP = ROOT / "vessels/kitefoil/assets/V05_final_view_003_clean2.STEP"
+PLACEMENT = hs.Placement((0.0, -0.088, 0.0), hs.Axes("-x", "+y", "-z"), "mm")  # define.py
+SOLIDS = {"front_wing": "Skin mit Leitprofilen[1]", "stabiliser": "Skin mit Leitprofilen[2]",
+          "mast": "Sweep-Körper[1]"}
+# The mast: the box of its solid is from body z -0.9086245438745101 (the board plate) to
+# -0.0024990358833160632 (the flat foot face). The end cuts of define.py: 0.5 mm below the plate
+# face (z -0.8995) and 0.5 mm above the foot face (z -0.0030).
+MAST_INSET = (-0.8995 - -0.9086245438745101, -0.0024990358833160632 - -0.0030)
+# The stabiliser: with the default inset its middle cut of the first set is 1.4e-6 m from the
+# seam of its two halves (the plane of symmetry, file y 88 mm), and that cut is not an airfoil.
+# This inset puts the middle cut on the plane: the default inset at port, and at starboard the
+# inset that makes the two end cuts symmetric about it (the box is 2.75e-6 m longer to starboard).
+STABILISER_INSET = (0.00171128996437737, 0.0017140444897195684)
+FLAP_END_Y = 0.08471  # define.py
+COUNTS = {"front_wing": 37, "stabiliser": 25, "mast": 9}
+"""The cuts that the tolerance rule chose (measured; the kernel gives the same cuts on each
+run)."""
+
+
+def _craft(typed, store):
+    file = hs.SolidFile(STEP, PLACEMENT)
+    wing = file.foil("front_wing", SOLIDS["front_wing"])
+    bare = file.foil("stabiliser", SOLIDS["stabiliser"], inset_m=STABILISER_INSET).shape
+    assert isinstance(bare, SolidShape)
+    old = typed.part("stabiliser", hs.Foil).flaps[0]
+    flap = hs.Flap("elevator", old.hinge_x_over_c, limits_rad=old.limits_rad,
+                   eta=(bare.eta_at(-FLAP_END_Y, store=store),
+                        bare.eta_at(FLAP_END_Y, store=store)))
+    stabiliser = file.foil("stabiliser", SOLIDS["stabiliser"], flaps=(flap,),
+                           inset_m=STABILISER_INSET)
+    mast = file.strut("mast", SOLIDS["mast"], inset_m=MAST_INSET)
+    return hs.Craft("kitefoil_solid", [wing, stabiliser, mast, typed.part("fuselage")],
+                    body=typed.body,
+                    actuators=[hs.FirstOrder("elevator", flap,
+                                             typed.actuators[0].time_constant_s)])
+
+
+@pytest.fixture(scope="module")
+def kitefoil(tmp_path_factory):
+    typed, solve = typed_kitefoil()
+    folder = tmp_path_factory.mktemp("kitefoil_store")
+    solid_file.forget()
+    craft = _craft(typed, Store(folder))
+    made = hs.mesh(craft, solve.with_(engine="reference"), store=Store(folder))
+    return typed, solve.with_(engine="reference"), craft, made, folder
+
+
+def test_the_default_first_set_of_the_stabiliser_hits_its_seam():
+    part = hs.SolidFile(STEP, PLACEMENT).foil("stabiliser", SOLIDS["stabiliser"])
+    with pytest.raises(hs.InvalidGeometry, match=r"at body y = 1\.37726267e-06 m is not an airfoil"):
+        _ = part.shape.length_m
+    shape = hs.SolidFile(STEP, PLACEMENT).foil("stabiliser", SOLIDS["stabiliser"],
+                                               inset_m=STABILISER_INSET).shape
+    assert isinstance(shape, SolidShape)
+    assert shape.coordinate_at(float(shape.stations[4])) == 0.0
+
+
+def test_the_kitefoil_solid_parts_mesh_with_the_measured_cuts_and_are_kept(kitefoil):
+    typed, solve, craft, made, folder = kitefoil
+    assert not made.report.failed()
+    for name, count in COUNTS.items():
+        blend = made.shape_of(craft.part(name))
+        assert isinstance(blend, SolidBlend) and blend.stations.size == count, name
+    # kept in the process, and on disk (an empty memory, a new store object): nothing is made
+    before = solid_file.kernel_counts()
+    hs.mesh(_craft(typed, Store(folder)), solve, store=Store(folder))
+    solid_file.forget()
+    store = Store(folder)
+    hs.mesh(_craft(typed, store), solve, store=store)
+    assert solid_file.kernel_counts() == before
+
+
+def test_the_blend_and_the_stations_of_today_against_the_solid(kitefoil):
+    typed, _, craft, made, _ = kitefoil
+    eta = np.linspace(0.0, 1.0, 100)
+    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(21) / 20))
+    found = {}
+    with open_step(STEP, PLACEMENT) as session:
+        names = session.solid_names()
+        for name, solid in SOLIDS.items():
+            mean = craft.part(name).shape.mean_chord_m
+            for label, shape in (("blend", made.shape_of(craft.part(name))),
+                                 ("today", typed.part(name).shape)):
+                upper, lower = shape.surface(eta, s)
+                points = np.concatenate((upper, lower), axis=1).reshape(-1, 3)
+                found[name, label] = float(session.distance_m(names.index(solid),
+                                                              points).max()) / mean
+    # The blend of the wing and of the stabiliser is within solid_tolerance 0.01 (measured at
+    # 200 places: 0.0040 and 0.0053 of the mean chord).
+    assert found["front_wing", "blend"] <= 0.01
+    assert found["stabiliser", "blend"] <= 0.01
+    # The mast is a miss (measured 0.0115 at 200 places): its chord law has two kinks between
+    # the cuts of the first set, and the rule measures the middle of an interval only (a stated
+    # limit: a solid shape has no corners). This pins the miss of the report.
+    assert found["mast", "blend"] > 0.01
+    # The 40 stations by hand of today meet 0.01 of the mean chord (ruling W5; measured at 200
+    # places: 0.0077, 0.0087 and 0.00033).
+    for name in SOLIDS:
+        assert found[name, "today"] <= 0.01, name

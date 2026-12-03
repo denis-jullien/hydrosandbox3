@@ -438,3 +438,93 @@ def _step_files(folder):
     files["metre"].write_text(millimetre.sub("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) )",
                                              text))
     return files
+
+
+# The made wings of the solid kind (stage 3, Task 8). Each is a solid with a NACA 2412 section
+# (by formula, `hs.Airfoil.naca4`), no twist, from port (body y -SOLID_HALF) to starboard (+SOLID
+# HALF), in the CAD axes of the files above (placement AXES). A section of a foil along +y is
+# P = E + c (x (-X) + y (-Z)) (station rule, m = +y, no twist). The STEP writer of OpenCASCADE
+# writes no solid name: `_named` writes one in the text of the file.
+SOLID_CODE = "2412"
+SOLID_HALF = 0.2
+# "tapered": the ruled loft of two sections: (leading edge, chord) at port and at starboard. The
+# two section wires are interpolating splines through the same unit loop moved and scaled, so the
+# ruled loft is that loop at each y: the straight blend of the two (a straight leading edge).
+TAPERED = (((0.0, -SOLID_HALF, 0.0), 0.12), ((-0.05, SOLID_HALF, 0.0), 0.06))
+# "curved": a smooth loft (not ruled) through CURVED_COUNT sections: leading edge
+# x = -CURVED_SWEEP (y / SOLID_HALF)^2, chord 0.12 (1 - 0.5 (y / SOLID_HALF)^2).
+CURVED_COUNT = 9
+CURVED_SWEEP = 0.12
+# "strut": the ruled loft of two NACA 0012 sections along +z (station rule, m = +z: the upper
+# side is +y), from body z STRUT_Z[0] (top) to STRUT_Z[1] (foot), 0.3 m aft of the wings.
+STRUT_Z = (-0.3, 0.0)
+STRUT_SECTIONS = (((-0.3, 0.0, STRUT_Z[0]), 0.10), ((-0.32, 0.0, STRUT_Z[1]), 0.08))
+
+
+def solid_loop(code):
+    """The unit loop of a NACA 4-digit section by formula, Selig order, 201 points with the
+    trailing edge two times (the loop of `naca_loop`)."""
+    airfoil = hs.Airfoil.naca4(code, n=101)
+    return np.vstack([np.array(airfoil.upper)[::-1], np.array(airfoil.lower)[1:]])
+
+
+def solid_section(le, chord, code=SOLID_CODE, lateral="+y"):
+    """The 201 body points of a section with no twist: P = E + c (x (-X) + y u), u = -Z for a
+    foil along +y, +Y for a strut along +z."""
+    xy = solid_loop(code)
+    up = np.array([0.0, 0.0, -1.0]) if lateral == "+y" else np.array([0.0, 1.0, 0.0])
+    return np.asarray(le) + chord * (xy[:, :1] * np.array([-1.0, 0.0, 0.0]) + xy[:, 1:] * up)
+
+
+def curved_rows():
+    """(leading edge, chord) of the sections of the "curved" wing."""
+    rows = []
+    for y in np.linspace(-SOLID_HALF, SOLID_HALF, CURVED_COUNT):
+        f = (y / SOLID_HALF) ** 2
+        rows.append(((-CURVED_SWEEP * f, float(y), 0.0), 0.12 * (1.0 - 0.5 * f)))
+    return rows
+
+
+def _smooth_loft(wires):
+    """The smooth (not ruled) loft through the wires, a solid."""
+    loft = ocp.BRepOffsetAPI.BRepOffsetAPI_ThruSections(True, False)
+    for wire in wires:
+        loft.AddWire(wire)
+    loft.Build()
+    assert loft.IsDone()
+    return loft.Shape()
+
+
+def _named(path, *names):
+    """Write the names of the solids of the STEP file, in the order of the text."""
+    text = path.read_text()
+    blank = "MANIFOLD_SOLID_BREP('',"
+    assert text.count(blank) == len(names), text.count(blank)
+    for name in names:
+        text = text.replace(blank, f"MANIFOLD_SOLID_BREP('{name}',", 1)
+    path.write_text(text)
+
+
+@pytest.fixture(scope="session")
+def solid_files(tmp_path_factory):
+    """The STEP files of the solid kind (paths): "tapered" (solid "tapered wing"), "curved"
+    (solid "curved wing"), "strut" (solid "strut"), "pair" (solids "tapered wing" and "strut"),
+    "twice" (two solids named "wing")."""
+    folder = tmp_path_factory.mktemp("solid")
+    files = {}
+
+    def wire(le, chord, code=SOLID_CODE, lateral="+y"):
+        return _section_wire(to_cad_mm(solid_section(le, chord, code, lateral)))
+
+    tapered = _ruled_loft([wire(*row) for row in TAPERED])
+    curved = _smooth_loft([wire(*row) for row in curved_rows()])
+    strut = _ruled_loft([wire(le, chord, "0012", "+z") for le, chord in STRUT_SECTIONS])
+    for name, solids, names in (("tapered", (tapered,), ("tapered wing",)),
+                                ("curved", (curved,), ("curved wing",)),
+                                ("strut", (strut,), ("strut",)),
+                                ("pair", (tapered, strut), ("tapered wing", "strut")),
+                                ("twice", (tapered, strut), ("wing", "wing"))):
+        files[name] = folder / f"{name}.step"
+        _write(files[name], *solids)
+        _named(files[name], *names)
+    return files

@@ -71,7 +71,7 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     assert "- `class Solve(dt_s: float, reference_speed_ms: float, " in text
     assert (
         "- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None"
-        " = None) -> Mesh`" in text
+        " = None, store: Store | None = None) -> Mesh`" in text
     )
     assert "- `class Joint(name: str, at_m: Vec3, axis: Vec3, *, limits_deg: " in text
     assert "`BODY`" not in text and "class FrameTree" not in text and "Servo" not in text

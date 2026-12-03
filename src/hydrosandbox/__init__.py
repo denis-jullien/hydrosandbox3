@@ -3,6 +3,7 @@
 from hydrosandbox import cad, export, importers, reference, store
 from hydrosandbox._version import __version__, code_id
 from hydrosandbox.axes import Axes
+from hydrosandbox.cad.solid_file import SolidFile
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.case.result import Result
@@ -160,6 +161,7 @@ __all__ = [
     "Simulator",
     "Sine",
     "SineGust",
+    "SolidFile",
     "Solve",
     "SourceFile",
     "State",

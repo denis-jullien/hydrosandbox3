@@ -91,7 +91,9 @@ TURNED_TYPES: Final = frozenset(
 """The record types that the turn makes again, so that their site carries `TURNED_MARK`. A flap,
 an airfoil, an open-water record and an actuator are not turned. The craft turns a reference
 and its placement itself (`hs.Reference.turned`, `hs.Placement.turned`); the reader of a craft
-document in other axes marks both (only a reference holds a placement in a craft document)."""
+document in other axes marks both. A reference and a source of a STEP solid
+(`hydrosandbox.cad.solid_file.SolidSource`) hold a placement in a craft document: the source holds
+it as values, and its placement has the site, and so the mark, of the source."""
 
 
 def marked_objects(parts: Sequence[object], body: object, actuators: object) -> list[str]:

@@ -1,7 +1,8 @@
 """CAD: read a STEP file, cut a solid with a plane, measure a distance, bind solids to parts.
 
 `open_step(path, placement)` opens a file in the CAD kernel (OpenCascade through the package OCP,
-an optional dependency), placed by an `hs.Placement`, and gives a `CadSession`. A `Binding` says
+an optional dependency), placed by an `hs.Placement`, and gives a `CadSession`. `hs.SolidFile`
+gives the parts of the solid kind (`hydrosandbox.cad.solid_file`). A `Binding` says
 which solid makes which part; `apply` makes the parts and `deviation` measures the distance of a
 part to the CAD surface
 (`hydrosandbox.cad.binding`). Only `hydrosandbox.cad.kernel` imports OCP, inside its functions:

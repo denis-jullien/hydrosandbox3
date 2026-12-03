@@ -387,12 +387,18 @@ class Solve:
     - `loft_tolerance`: the tolerance of the loft stations that the mesh adds on a shape that is
       not typed, a fraction of the mean chord of the part (`LOFT_TOLERANCE`, 1e-3). A typed part
       adds no station by it.
-    - `solid_cuts`: the rule that chooses the cuts of a solid shape. `"lattice"`: the cuts are at
-      the places of the lattice lines. `"tolerance"` (the default): a set of cuts chosen so that
-      the straight blend between two cuts is within `solid_tolerance` of the solid (a fraction of
-      the mean chord). A cut that takes more than about 50 ms makes `"lattice"` slow (design
-      6.1). The choice is a setting and not a measure of time, because a clock read cannot be an
-      input of a kept result (rule K0). Another text is refused.
+    - `solid_cuts`: the rule that chooses the cuts of a solid shape
+      (`hydrosandbox.cad.solid_file`). `"lattice"`: the mesh reads the exact shape, which cuts
+      the solid at each place that a reader asks: the lattice lines, and also the places of the
+      junction search (about 656 on a shape that is not ruled) and of the loft (ruling X3).
+      `"tolerance"` (the default): a set of cuts chosen so that the straight blend between two
+      cuts is within `solid_tolerance` of the solid (a fraction of the mean chord). Use
+      `"lattice"` only for a solid that cuts in less than about 50 ms (design 6.1): a cut of the
+      kitefoil file takes 57 to 133 ms and an open of it 2.1 s (stage 3 inventory C.2), so
+      `"lattice"` there costs minutes for each mesh with no kept cuts; `"tolerance"` made its
+      three parts in 24 s with no kept cuts and in 0.2 s with them (Task 8 report). The choice
+      is a setting and not a measure of time, because a clock read cannot be an input of a kept
+      result (rule K0). Another text is refused.
     - `solid_tolerance`: the largest distance of the straight blend between two cuts of a solid
       from the solid, a fraction of the mean chord of the part (ruling W5; `SOLID_TOLERANCE`,
       0.01). Above 0.

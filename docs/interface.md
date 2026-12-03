@@ -217,7 +217,7 @@ Python.
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
-  - `def sampled(self, sampling: Sampling) -> Shape`
+  - `def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape`
 - `class ShapeSource()`
   - `def values(self) -> Mapping[str, Any]`
   - `classmethod from_document(path: str, sha256: str, values: Mapping[str, Any]) -> Self`
@@ -249,6 +249,12 @@ Python.
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
+- `class SolidFile(path: str | os.PathLike[str], placement: Placement | None = None)`
+  - `property path: str`
+  - `property placement: Placement`
+  - `property sha256: str`
+  - `def foil(self, name: str, solid: str, *, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Foil`
+  - `def strut(self, name: str, solid: str, *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Strut`
 - `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, declared_at: str = <factory>, _changes: Mapping[str, PartChange] | None = None)`
   - `property sampling: Sampling`
   - `def with_(self, **fields: Any) -> Solve`
@@ -316,7 +322,7 @@ Python.
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
-  - `def sampled(self, sampling: Sampling) -> Shape`
+  - `def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape`
   - `property frames: StationFrames`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -343,8 +349,8 @@ Python.
 - `def from_document(doc: Mapping[str, Any]) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
 - `importers`: module, `hydrosandbox.importers`
-- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
-- `def mesh_unchecked(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None) -> Mesh`
+- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None, store: Store | None = None) -> Mesh`
+- `def mesh_unchecked(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None, store: Store | None = None) -> Mesh`
 - `def part_shape_id(part: Part) -> str`
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `reference`: module, `hydrosandbox.reference`
@@ -362,6 +368,7 @@ Python.
 - `class CadSession(source: SourceFile, placement: Placement, model: kernel.Model, site: str)`
   - `def close(self) -> None`
   - `def solids(self) -> tuple[SolidInfo, ...]`
+  - `def solid_names(self) -> tuple[str, ...]`
   - `def distance_m(self, solid: int, points_m: ArrayLike) -> NDArray[np.float64]`
   - `def surface_points(self, solid: int, spacing_m: float) -> NDArray[np.float64]`
   - `def section_loop(self, solid: int, point_m: Vec3, normal: Vec3, *, samples: int = 200) -> SectionLoop`

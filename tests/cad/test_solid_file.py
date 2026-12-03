@@ -1,0 +1,403 @@
+"""The solid kind (stage 3, Task 8): `hs.SolidFile`, the exact shape `SolidShape`, the blend
+`SolidBlend`, the kept results, on the made wings of `conftest.solid_files`.
+
+The bounds come from measured numbers (the report of Task 8 gives them):
+
+- a cut against the made section: largest distance 2.67e-6 m at the root chord 0.12 m (four
+  places). The cut has about 200 points and the airfoil is linear between them; the made wire
+  is an interpolating spline through 201 points of the formula. Bound 5e-6 m: about two times
+  the measured value.
+"""
+
+import pickle
+import shutil
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.axes import has_mark
+from hydrosandbox.cad import solid_file
+from hydrosandbox.cad.solid_file import SolidBlend, SolidShape, SolidSource
+from hydrosandbox.definition.parts import flap_range
+from hydrosandbox.definition.source import is_turned
+from hydrosandbox.project.document import from_document, to_document
+from hydrosandbox.store import Store
+from tests.cad.conftest import AXES, SOLID_CODE, TAPERED
+
+CUT_BOUND_M = 5e-6
+"""The largest distance of a cut point from the made section (module docstring)."""
+
+SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=4.0, speed_range_ms=(3.0, 5.0),
+                 engine="reference")
+BODY = hs.Body(10.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
+
+
+def _wing(files, name="tapered", placement=AXES, part="wing"):
+    return hs.SolidFile(files[name], placement).foil(part, f"{name} wing")
+
+
+def _delta(before):
+    after = solid_file.kernel_counts()
+    return {key: after[key] - before[key] for key in after}
+
+
+def _made_section(y):
+    """The dense made section of the "tapered" wing at body y: the leading edge and the chord
+    linear in y, the NACA formula with 2001 points a side (x, z)."""
+    (e0, c0), (e1, c1) = TAPERED
+    t = (y - e0[1]) / (e1[1] - e0[1])
+    le = (1 - t) * np.array(e0) + t * np.array(e1)
+    chord = (1 - t) * c0 + t * c1
+    airfoil = hs.Airfoil.naca4(SOLID_CODE, n=2001)
+    loop = np.vstack([np.array(airfoil.upper)[::-1], np.array(airfoil.lower)[1:]])
+    return le[[0, 2]] + chord * np.column_stack([-loop[:, 0], -loop[:, 1]])
+
+
+def _to_polyline(points, line):
+    """The distance of each 2-D point to the polyline `line`."""
+    p, d = line[:-1], np.diff(line, axis=0)
+    w = np.clip(np.einsum("ijk,jk->ij", points[:, None, :] - p[None], d) / np.sum(d * d, axis=1),
+                0.0, 1.0)
+    near = p[None] + w[:, :, None] * d[None]
+    return np.min(np.linalg.norm(near - points[:, None, :], axis=2), axis=1)
+
+
+@pytest.fixture(scope="module")
+def tapered(solid_files):
+    return _wing(solid_files)
+
+
+# The exact shape
+
+
+def test_a_cut_at_an_eta_is_the_made_section_within_the_kernel_tolerance(tapered):
+    shape = tapered.shape
+    assert isinstance(shape, SolidShape) and not shape.ruled
+    s = np.linspace(0.0, 1.0, 101)
+    for eta in (0.0, 0.37, 0.81, 1.0):
+        upper, lower = shape.surface([eta], s)
+        points = np.vstack([upper[0], lower[0]])
+        # the plane of the cut is normal to the span axis (body y)
+        assert np.ptp(points[:, 1]) == 0.0
+        distance = _to_polyline(points[:, [0, 2]], _made_section(float(points[0, 1])))
+        assert distance.max() < CUT_BOUND_M, (eta, distance.max())
+        station = shape.station(eta)
+        assert station.lateral.tolist() == [0.0, 1.0, 0.0] and station.eta == eta
+    # the airfoil of a cut is the cut of the formula: the thickness within 1e-4 of the chord
+    x = np.linspace(0.02, 0.98, 200)
+    made = hs.Airfoil.naca4(SOLID_CODE, n=401)
+    assert np.max(np.abs(shape.airfoil(0.5).thickness(x) - made.thickness(x))) < 1e-4
+
+
+def test_eta_is_the_arc_length_of_the_leading_edge_line_of_the_first_set(tapered):
+    shape = tapered.shape
+    assert shape.stations.size == solid_file.FIRST_CUTS
+    edges = np.array([shape.station(float(eta)).le_m for eta in shape.stations])
+    lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
+    assert shape.length_m == pytest.approx(float(np.sum(lengths)), rel=1e-15)
+    np.testing.assert_allclose(shape.stations[1:], np.cumsum(lengths) / np.sum(lengths),
+                               rtol=0, atol=1e-15)
+    # The made leading-edge line is straight: each leading edge is on the line of the two end
+    # leading edges, at its eta (the cut finds its leading edge among the points of the kernel:
+    # within 1e-6 m).
+    for eta in (0.1, 0.37, 0.5, 0.93):
+        expected = (1 - eta) * edges[0] + eta * edges[-1]
+        np.testing.assert_allclose(shape.station(eta).le_m, expected, rtol=0, atol=1e-6)
+    # the end cuts are END_INSET of the span inside the ends of the box
+    span = 2 * 0.2
+    assert edges[0][1] == pytest.approx(-0.2 + solid_file.END_INSET * span, abs=1e-6)
+    assert edges[-1][1] == pytest.approx(0.2 - solid_file.END_INSET * span, abs=1e-6)
+    assert shape.eta_at(float(edges[3][1])) == pytest.approx(float(shape.stations[3]), abs=1e-15)
+    assert shape.coordinate_at(0.0) == edges[0][1]
+
+
+def test_the_exact_shape_has_one_element_no_break_no_corner_and_runs_of_the_first_set(tapered):
+    shape = tapered.shape
+    assert shape.elements == (hs.Element("wing", 0.0, 1.0),) and shape.breaks == ()
+    assert shape.corners == ()
+    runs = shape.airfoils
+    assert len(runs) == solid_file.FIRST_CUTS - 1
+    assert runs[0].eta_from == 0.0 and runs[-1].eta_to == 1.0 and not runs[0].step
+
+
+# Kept results
+
+
+def test_a_kept_cut_is_not_made_again_in_one_process_and_from_a_store(solid_files, tmp_path):
+    solid_file.forget()
+    before = solid_file.kernel_counts()
+    one = _wing(solid_files)
+    one.shape.station(0.37)
+    made = _delta(before)
+    assert made == {"open": 1, "read": 1, "cut": solid_file.FIRST_CUTS + 1, "blend": 0}
+    # a second file object and part: nothing is made again
+    before = solid_file.kernel_counts()
+    two = _wing(solid_files)
+    two.shape.station(0.37)
+    assert two.shape is not one.shape
+    assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
+    # a mesh with a store keeps the read, the cuts and the blend on disk; a second store object
+    # on the same folder with an empty memory (a second process) opens nothing
+    craft = hs.Craft("c", [one], body=BODY)
+    hs.mesh(craft, SOLVE, store=Store(tmp_path))
+    solid_file.forget()
+    before = solid_file.kernel_counts()
+    again = _wing(solid_files)
+    first = hs.mesh(hs.Craft("c", [again], body=BODY), SOLVE, store=Store(tmp_path))
+    assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
+    assert isinstance(first.shape_of(again), SolidBlend)
+    for kind in ("solid_read", "solid_cut", "solid_blend"):
+        assert list((tmp_path / kind).glob("*.npz")), kind
+
+
+def test_a_changed_byte_of_the_file_makes_new_cuts(solid_files, tmp_path):
+    copy = tmp_path / "tapered.step"
+    shutil.copy(solid_files["tapered"], copy)
+    text = copy.read_text()
+    assert "FILE_DESCRIPTION(('Open CASCADE Model'" in text
+    copy.write_text(text.replace("Open CASCADE Model", "Open CASCADE Model2", 1))
+    _wing(solid_files).shape.station(0.37)  # kept
+    before = solid_file.kernel_counts()
+    changed = hs.SolidFile(copy, AXES).foil("wing", "tapered wing")
+    assert changed.source is not None and changed.source.sha256 != hs.SolidFile(
+        solid_files["tapered"], AXES).sha256
+    changed.shape.station(0.37)
+    assert _delta(before) == {"open": 1, "read": 1, "cut": solid_file.FIRST_CUTS + 1, "blend": 0}
+
+
+def test_a_moved_placement_makes_no_new_cut_and_moves_the_shape(solid_files):
+    one = _wing(solid_files)
+    blend_one = one.shape.sampled(SOLVE.sampling)
+    move = (0.125, -0.0625, 0.03125)
+    at = AXES.at_m
+    moved = hs.Placement((at[0] + move[0], at[1] + move[1], at[2] + move[2]), AXES.axes,
+                         AXES.unit)
+    before = solid_file.kernel_counts()
+    two = _wing(solid_files, placement=moved)
+    blend_two = two.shape.sampled(SOLVE.sampling)
+    for eta in (0.0, 0.37, 1.0):
+        np.testing.assert_allclose(two.shape.station(eta).le_m - one.shape.station(eta).le_m,
+                                   move, rtol=0, atol=1e-16)
+    np.testing.assert_array_equal(blend_two.stations, blend_one.stations)
+    np.testing.assert_allclose(blend_two.surface([0.3], [0.5])[0] - blend_one.surface([0.3],
+                               [0.5])[0], [[move]], rtol=0, atol=1e-15)
+    assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
+
+
+# The rule of W5
+
+
+def test_with_lattice_cuts_the_mesh_lines_sit_on_exact_cuts(solid_files):
+    part = _wing(solid_files)
+    solve = SOLVE.with_(solid_cuts="lattice")
+    made = hs.mesh(hs.Craft("c", [part], body=BODY), solve)
+    shape = made.shape_of(part)
+    assert type(shape) is SolidShape and shape is part.shape
+    lattice = made.of(part)
+    fresh = _wing(solid_files).shape  # a new shape: the kept cuts of the memory
+    nodes, _ = fresh.mean_surface(lattice.eta, lattice.x_over_c)
+    np.testing.assert_array_equal(lattice.nodes, nodes)
+    # each lattice line is a cut normal to body y
+    assert np.all(np.ptp(lattice.nodes[:, :, 1], axis=1) == 0.0)
+
+
+def _dense_distance(blend, exact, count):
+    """The largest distance (m) of the points of the blend at `count` places from the exact cut
+    at each place: the two are in one plane normal to the span axis (within round-off), so the
+    distance is in body x and z, to the polyline of 1601 points of the cut."""
+    eta = np.linspace(0.0, 1.0, count)
+    s = np.linspace(0.0, 1.0, 41)
+    b_upper, b_lower = blend.surface(eta, s)
+    e_upper, e_lower = exact.surface(eta, np.linspace(0.0, 1.0, 801))
+    worst = 0.0
+    for k in range(count):
+        points = np.vstack([b_upper[k], b_lower[k]])
+        line = np.vstack([e_upper[k][::-1], e_lower[k][1:]])
+        # one plane: the blend of the y of two cuts is the y of the cut within round-off
+        assert np.max(np.abs(points[:, 1] - line[0, 1])) < 1e-15
+        worst = max(worst, float(_to_polyline(points[:, [0, 2]], line[:, [0, 2]]).max()))
+    return worst
+
+
+def test_with_tolerance_cuts_the_blend_is_within_the_tolerance_of_dense_exact_cuts(solid_files):
+    straight = _wing(solid_files).shape
+    curved = hs.SolidFile(solid_files["curved"], AXES).foil("wing", "curved wing").shape
+    counts = {}
+    for tolerance in (0.01, 0.003):
+        sampling = SOLVE.with_(solid_tolerance=tolerance).sampling
+        for name, exact in (("straight", straight), ("curved", curved)):
+            blend = exact.sampled(sampling)
+            assert isinstance(blend, SolidBlend) and blend.ruled
+            counts[name, tolerance] = blend.stations.size
+            distance = _dense_distance(blend, exact, 200 if name == "curved" else 50)
+            assert distance <= tolerance * exact.mean_chord_m, (name, tolerance, distance)
+    # the straight tapered wing: the first set is enough; the curved one needs more cuts, and
+    # more for a tighter tolerance
+    assert counts["straight", 0.01] == counts["straight", 0.003] == solid_file.FIRST_CUTS
+    assert counts["curved", 0.01] > solid_file.FIRST_CUTS
+    assert counts["curved", 0.003] > counts["curved", 0.01]
+
+
+def test_the_blend_keeps_the_owner_site_elements_breaks_and_eta_of_the_exact_shape(solid_files):
+    part = hs.SolidFile(solid_files["curved"], AXES).foil("wing", "curved wing")
+    exact = part.shape
+    blend = exact.sampled(SOLVE.sampling)
+    assert isinstance(blend, SolidBlend)
+    assert (blend.owner, blend.declared_at) == (exact.owner, exact.declared_at)
+    assert blend.elements == exact.elements and blend.breaks == exact.breaks
+    assert blend.length_m == exact.length_m
+    # the stations of the blend are cuts at the eta of the exact shape, the first set in them; at
+    # a station the blend is the exact cut, bit for bit
+    assert set(exact.stations.tolist()) <= set(blend.stations.tolist())
+    s = np.linspace(0.0, 1.0, 21)
+    for eta in blend.stations[[0, 3, 10, -1]]:
+        np.testing.assert_array_equal(blend.surface([eta], s)[0], exact.surface([eta], s)[0])
+        np.testing.assert_array_equal(blend.station(float(eta)).le_m,
+                                      exact.station(float(eta)).le_m)
+        assert blend.station(float(eta)).eta == eta
+    assert blend.mean_chord_m == pytest.approx(exact.mean_chord_m, rel=1e-2)
+    runs = blend.airfoils
+    assert runs[0].eta_from == 0.0 and runs[-1].eta_to == 1.0
+    assert [run.eta_from for run in runs] == blend.stations[:-1].tolist()
+    assert blend.sampled(SOLVE.sampling) is blend
+    assert exact.sampled(SOLVE.sampling) is blend  # kept on the shape
+
+
+# A craft with a solid part
+
+
+@pytest.fixture(scope="module")
+def solid_craft(solid_files):
+    wing = _wing(solid_files)
+    strut_file = hs.SolidFile(solid_files["strut"], AXES)
+    strut = strut_file.strut("strut", "strut")
+    return hs.Craft("solid", [wing, strut], body=BODY)
+
+
+def test_a_craft_with_solid_parts_meshes_builds_and_solves_a_captive_case(solid_craft):
+    made = hs.mesh(solid_craft, SOLVE)
+    result = hs.build(solid_craft, made, SOLVE).captive(hs.Captive({hs.flight.surge: 4.0}))
+    force = np.asarray(result.total_wrench_body)[:3]
+    assert np.all(np.isfinite(result.total_wrench_body))
+    # body axes: the drag opposes the motion (x < 0); the cambered wing (upper side -z) lifts
+    # toward -z at no angle of attack
+    assert force[0] < 0.0 and force[2] < 0.0
+    strut = solid_craft.part("strut", hs.Strut)
+    assert made.shape_of(strut).elements == (hs.Element("strut", 0.0, 1.0),)
+    assert made.shape_of(strut).station(0.0).lateral.tolist() == [0.0, 0.0, 1.0]
+
+
+def test_the_tables_needed_list_each_cut_airfoil_that_a_strip_reads(solid_craft, tmp_path):
+    from hydrosandbox.solver.layout import layout
+
+    solve = SOLVE.with_(tables="kept")
+    store = Store(tmp_path)
+    jobs = hs.tables_needed(solid_craft, solve, store)
+    made = hs.mesh(solid_craft, solve, store=store)
+    lay = layout(solid_craft, made)  # the layout of the tables (as `tables_needed`)
+    wing = solid_craft.part("wing", hs.Foil)
+    blend = made.shape_of(wing)
+    runs = blend.airfoils
+    bounds = np.array([run.eta_from for run in runs] + [1.0])
+    del lay
+    strips = made.of(wing).eta
+    middle = 0.5 * (strips[:-1] + strips[1:])
+    run_of = np.clip(np.searchsorted(bounds, middle, side="right") - 1, 0, len(runs) - 1)
+    read = {runs[k].airfoil_from.name for k in set(run_of.tolist())} | {
+        runs[k].airfoil_to.name for k in set(run_of.tolist())}
+    listed = {job.airfoil.name for job in jobs if "wing" in job.parts}
+    assert read <= listed
+    assert all(name.startswith("wing ") for name in listed)
+    assert len(listed) == len(read)
+
+
+def test_a_craft_its_blend_and_a_result_go_through_pickle(solid_craft):
+    # A `Mesh` does not go through pickle (a mapping proxy in it; a typed craft too, before this
+    # task): the shapes that it keeps and the result do.
+    made = hs.mesh(solid_craft, SOLVE)
+    craft = pickle.loads(pickle.dumps(solid_craft))
+    assert craft.id == solid_craft.id  # a craft compares by identity; its id by value
+    assert craft.part("wing") == solid_craft.part("wing")
+    wing = craft.part("wing", hs.Foil)
+    assert "_first" in vars(wing.shape)  # the first set goes with the shape, no kernel
+    np.testing.assert_array_equal(wing.shape.stations, solid_craft.part("wing").shape.stations)
+    blend = pickle.loads(pickle.dumps(made.shape_of(solid_craft.part("wing"))))
+    assert isinstance(blend, SolidBlend)
+    np.testing.assert_array_equal(blend.surface([0.3], [0.5])[0],
+                                  made.shape_of(wing).surface([0.3], [0.5])[0])
+    result = hs.build(solid_craft, made, SOLVE).captive(hs.Captive({hs.flight.surge: 4.0}))
+    back = pickle.loads(pickle.dumps(result))
+    np.testing.assert_array_equal(back.total_wrench_body, result.total_wrench_body)
+
+
+# The axes of a craft file (ruling X11; re-review of Task 7)
+
+
+def test_a_craft_in_other_axes_gives_the_shape_of_the_craft_in_body_axes(solid_files):
+    craft_axes = hs.Axes(forward="+x", starboard="-y", down="-z")
+    # the files are in the craft-file axes (x forward, y to port, z up): in the craft file the
+    # placement has the axes of the craft file and its origin at craft-file y -0.2
+    in_file = hs.Placement((0.0, -0.2, 0.0), hs.Axes.BODY, "mm")
+    assert in_file.turned(craft_axes) == AXES
+    other = hs.Craft("c", [_wing(solid_files, placement=in_file)], body=BODY, axes=craft_axes)
+    body = hs.Craft("c", [_wing(solid_files)], body=BODY)
+    wing, plain = other.part("wing", hs.Foil), body.part("wing", hs.Foil)
+    source = wing.source
+    assert isinstance(source, SolidSource)
+    assert is_turned(source) and has_mark(source.placement.declared_at)
+    assert source.placement == AXES
+    np.testing.assert_array_equal(wing.shape.stations, plain.shape.stations)
+    np.testing.assert_array_equal(wing.shape.surface([0.4], [0.5])[0],
+                                  plain.shape.surface([0.4], [0.5])[0])
+    # the round trip of the craft document: the source comes back turned, its placement marked
+    back = from_document(to_document(other))
+    source = back.part("wing", hs.Foil).source
+    assert isinstance(source, SolidSource)
+    assert source == wing.source and is_turned(source)
+    assert has_mark(source.placement.declared_at)
+    np.testing.assert_array_equal(back.part("wing").shape.stations, plain.shape.stations)
+
+
+# Refusals and the flap
+
+
+def test_names_and_axes_are_checked_at_the_first_shape(solid_files):
+    unknown = hs.SolidFile(solid_files["pair"], AXES).foil("wing", "taperd wing")
+    with pytest.raises(hs.UnknownKeys, match="did you mean tapered wing"):
+        _ = unknown.shape.length_m
+    twice = hs.SolidFile(solid_files["twice"], AXES).foil("wing", "wing")
+    with pytest.raises(hs.InvalidDefinition, match="2 solids named 'wing'"):
+        _ = twice.shape.length_m
+    wrong = hs.SolidFile(solid_files["tapered"], AXES).strut("strut", "tapered wing")
+    with pytest.raises(hs.InvalidDefinition, match="a strut along"):
+        _ = wrong.shape.length_m
+    # a pair of solids: each part is cut from its own solid
+    pair = hs.SolidFile(solid_files["pair"], AXES)
+    assert pair.strut("s", "strut").shape.station(0.5).lateral.tolist() == [0.0, 0.0, 1.0]
+
+
+def test_a_flap_must_give_its_hinge_and_can_be_given_by_span_m(solid_files):
+    file = hs.SolidFile(solid_files["tapered"], AXES)
+    with pytest.raises(hs.InvalidDefinition, match="a solid has no hinge to give"):
+        file.foil("wing", "tapered wing", flaps=(hs.Flap("f", eta=(0.2, 0.6), limits_deg=(-10.0, 10.0)),))
+    flap = hs.Flap("f", 0.7, span_m={"wing": (0.0, 0.1)}, limits_deg=(-10.0, 10.0))
+    wing = file.foil("wing", "tapered wing", flaps=(flap,))
+    low, high = flap_range(wing, flap)
+    # the two end cuts are at one distance from y = 0 (each END_INSET of the span inside its
+    # end of the box), so span_m is from the first end (ruling W10)
+    assert low == 0.0 and high == pytest.approx(0.1 / wing.shape.length_m, rel=1e-15)
+
+
+def test_the_inset_moves_the_end_cuts_and_is_in_the_document(solid_files):
+    file = hs.SolidFile(solid_files["tapered"], AXES)
+    wing = file.foil("wing", "tapered wing", inset_m=(0.01, 0.02))
+    shape = wing.shape
+    assert isinstance(shape, SolidShape)
+    assert shape.coordinate_at(0.0) == pytest.approx(-0.2 + 0.01, abs=1e-6)
+    assert shape.coordinate_at(1.0) == pytest.approx(0.2 - 0.02, abs=1e-6)
+    doc = to_document(wing)
+    assert from_document(doc) == wing
+    assert from_document(to_document(_wing(solid_files))).source.inset_m is None
+    with pytest.raises(hs.InvalidDefinition, match="inset_m"):
+        file.foil("wing", "tapered wing", inset_m=(0.01,))  # pyright: ignore[reportArgumentType]
