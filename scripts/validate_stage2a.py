@@ -3125,8 +3125,7 @@ def _craft_section(record: dict[str, Any]) -> list[str]:
     lines = [
         "## 6. The saved craft",
         "",
-        ("The frozen typed craft `tests/data/crafts/<craft>_typed` (`built_crafts.typed_project`), "
-         "`hs.mesh` with its import report, "
+        ("`hs.Project.load(\"vessels/<craft>/project\")`, `hs.mesh` with its import report, "
         "`hs.Solve`, captive with surge `U cos(2 deg)` and heave "
         "`U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body "
         "origin). The step time is the mean wall time of one reference step in a 40-step "
@@ -5166,10 +5165,9 @@ def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
          "`tests/validation/data/martinezbarbera2025_deep.json` and "
          "`tests/validation/data/ocanablanco2017_drag.json` with their source lines."),
         "",
-        ("Our model. The frozen typed kitefoil (`tests/data/crafts/kitefoil_typed`), captive on "
-         "the reference engine (`free_wake_m=None`), the elevator at 0, its tables "
-         "(`tests/data/crafts/kitefoil_typed/tables`, made up to 10 m/s), in the water of the "
-         "tank file: density "
+        ("Our model. The saved kitefoil (`vessels/kitefoil/project`), captive on the reference "
+         "engine (`free_wake_m=None`), the elevator at 0, its tables (`vessels/kitefoil/project/"
+         "tables`, made up to 10 m/s), in the water of the tank file: density "
          f"{water['density_kgm3']:g} kg/m^3 and viscosity {water['viscosity_m2s']:g} m^2/s "
          "(fresh water at 20 deg C, `ittc2024`; the paper states neither, see the file). The "
          "incidence is the angle between the body x axis and the flow (surge `U cos(alpha)`, "
