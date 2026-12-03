@@ -13,10 +13,10 @@ import itertools
 import json
 import pickle
 import shutil
-from pathlib import Path
 
 import numpy as np
 import pytest
+from foil_files import AFT, BODY, DATA, FRONT, GOMBOC_AXES, ROOT, WING, minipoc_parts
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import flap_hinge, flap_range
@@ -28,19 +28,10 @@ from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.project.document import from_document, to_document
 
-ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "tests" / "data" / "foil"
 STRAIGHT = DATA / "straight_tapered.foil"
 CURVED = DATA / "curved.foil"
 STEPS = DATA / "aft_250915.foil"
-ASSETS = ROOT / "vessels" / "minipoc" / "assets"
-FRONT = ASSETS / "front_251017_v4.foil"
-AFT = ASSETS / "aft_251017_v5_5cm.foil"
-WING = ("WingOBPort", "WingIBPort", "WingIBStbd", "WingOBStbd")
 AT_M = (0.3, -0.1, 0.25)
-BODY = hs.Body(70.0, (0.0, 0.0, 0.3),
-               inertia_cg_kgm2=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
-GOMBOC_AXES = hs.Axes("+x", "-y", "-z")
 
 
 def body_point(file_point, at_m=AT_M, mirror=False):
@@ -516,25 +507,6 @@ def test_the_parts_refuse_an_unknown_element_and_a_name_given_two_times():
 
 
 # The real files: a mesh
-
-
-def minipoc_parts():
-    """The parts of the MiniPOC from its two files, at the places of the sketch (Gomboc axes):
-    the front file as one foil of its four wing elements and its two struts, the aft file as an
-    elevator and a rudder on each side."""
-    front = hs.FoilFile(FRONT, at_m=(0.86759, 0.372125, 0.04861))
-    flaps = tuple(hs.Flap(f"flap_{side.lower()}", limits_deg=(-7, 15),
-                          span_m={f"WingIB{side}": (0, 0.327), f"WingOB{side}": (0, 0.182)})
-                  for side in ("Port", "Stbd"))
-    wing = front.foil("front_foil", WING, incidence_deg=2.0, flaps=flaps)
-    parts: list[hs.Part] = [wing,
-                            front.strut("front_strut_port", "StrutPort", ends_on={"last": wing}),
-                            front.strut("front_strut_stbd", "StrutStbd", ends_on={"last": wing})]
-    for side, sign in (("stbd", -1.0), ("port", 1.0)):
-        aft = hs.FoilFile(AFT, at_m=(0.084641, sign * 0.381541, 0.066301))
-        elevator = aft.foil(f"elevator_{side}", ("AftElevatorPort", "AftElevatorStbd"))
-        parts += [elevator, aft.strut(f"rudder_{side}", "AftStrut", ends_on={"last": elevator})]
-    return parts
 
 
 def test_the_minipoc_from_its_two_files_meshes_with_finite_nodes():
