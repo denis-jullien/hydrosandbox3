@@ -4,6 +4,11 @@ The folder holds `craft.json` and `solve.json`. Each file is the document of its
 `hydrosandbox.project.document`), written with indent 1, sorted keys and a newline at the end.
 A file of another name in the folder is not read (`import_report.json` and `cad_binding.json` of
 before stage 3: the import report and the CAD binding were deleted in stage 3, Task 9).
+
+The craft document holds the path of each outside file (the `.foil` or STEP file of a part, a
+reference) as the craft file wrote it: from the folder of the craft file. `Project.load` reads
+those paths from the parent of the project folder, or from the folder that it is given
+(`files_from`); `vessels/projects.py` writes `vessels/<craft>/project` beside its craft file.
 """
 
 from __future__ import annotations
@@ -46,8 +51,15 @@ class Project:
         _matched(self.craft, self.solve, f"declared at {site}", {"site": site})
 
     @classmethod
-    def load(cls, folder: str | Path) -> Project:
-        """Read `craft.json` and `solve.json` from `folder`."""
+    def load(cls, folder: str | Path, *, files_from: str | Path | None = None) -> Project:
+        """Read `craft.json` and `solve.json` from `folder`.
+
+        `files_from`: the folder that a relative path of an outside file of the craft (the
+        shape source of a part, a reference) is read from: the folder of the craft file that the
+        project was written from, because the documents hold the paths as the craft file wrote
+        them. None: the parent of `folder`, the place of a project written beside its craft
+        file (`vessels/<craft>/project` for `vessels/<craft>/<craft>.py`, `vessels/projects.py`).
+        The current folder plays no part. An absolute path is read as it is."""
         root = Path(folder)
         missing = [name for name in (CRAFT_FILE, SOLVE_FILE) if not (root / name).is_file()]
         if missing:
@@ -68,7 +80,8 @@ class Project:
                 f"project folder {root}: {', '.join(missing)} is missing{hint}",
                 data={"folder": str(root), "missing": missing},
             )
-        craft = _read(root / CRAFT_FILE, Craft)
+        base = root.resolve().parent if files_from is None else Path(files_from).resolve()
+        craft = _read(root / CRAFT_FILE, Craft, str(base))
         solve = _read(root / SOLVE_FILE, Solve)
         _matched(craft, solve, f"in the project folder {root}", {"folder": str(root)})
         return cls(craft, solve)
@@ -96,7 +109,7 @@ class Project:
                          "viscous": solve.viscous_id})
 
 
-def _read[T](path: Path, kind: type[T]) -> T:
+def _read[T](path: Path, kind: type[T], files_from: str | None = None) -> T:
     """The object of the JSON document in `path`. An error names the file."""
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -116,7 +129,7 @@ def _read[T](path: Path, kind: type[T]) -> T:
             data={"file": str(path)},
         )
     try:
-        obj = from_document(doc)
+        obj = from_document(doc, files_from=files_from)
     except HsError as error:
         raise type(error)(f"{path}: {error.message}", data={**error.data, "file": str(path)}) from (
             error

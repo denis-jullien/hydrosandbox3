@@ -1,5 +1,5 @@
 {
- "declared_at": "vessels/minipoc/define.py",
+ "declared_at": "vessels/minipoc/minipoc.py",
  "density_kgm3": 1025.0,
  "dt_s": 0.005,
  "engine": "warp",
@@ -15,7 +15,7 @@
   0.5,
   2.0
  ],
- "tables": null,
+ "tables": "kept",
  "te_fraction": 0.2,
  "transition": "tripped",
  "type": "Solve",

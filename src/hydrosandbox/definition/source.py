@@ -47,6 +47,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, ClassVar, Self
 
+from hydrosandbox._site import absolute_path
 from hydrosandbox.axes import Axes, has_mark, marked
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import HsError, InvalidDefinition, UnknownKeys, nearest
@@ -198,6 +199,19 @@ def marked_source(source: ShapeSource) -> ShapeSource:
         return source
     made = copy.copy(source)
     object.__setattr__(made, "declared_at", marked(str(getattr(source, "declared_at", ""))))
+    return made
+
+
+def read_from(source: ShapeSource, folder: str) -> ShapeSource:
+    """`source` with its file read from `folder`: a copy with `located` set to the path of the
+    source from `folder` (an absolute path stays as it is), when the source has a field `located`
+    that is empty (a source of a document). Another source is given as it is. The reader of a
+    saved project calls it (`hs.Project.load`, `files_from`): the path of a document is as the
+    craft file wrote it, from the folder of the craft file (stage 3, Task 9)."""
+    if getattr(source, "located", None) != "":
+        return source
+    made = copy.copy(source)
+    object.__setattr__(made, "located", absolute_path(source.path, folder))
     return made
 
 

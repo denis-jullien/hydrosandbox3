@@ -25,6 +25,9 @@ The source of each number is in a comment:
   -x,+y,-z` (body axes, metres; body z is -z of this file).
 - "the typed kitefoil": `tests/data/crafts/kitefoil_typed/craft.json`, the kitefoil of
   `vessels/kitefoil/define.py` at commit 8f7404a (deleted in stage 3).
+
+The saved project `vessels/kitefoil/project/` is written from this file, never by hand:
+`pixi run python -m vessels.projects kitefoil` (`vessels/projects.py`).
 """
 
 import numpy as np

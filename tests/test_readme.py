@@ -90,7 +90,7 @@ def test_the_public_surface_exports_the_types_and_lists_the_verbs():
                  "Shape", "TypedShape", "Corner", "Station", "StationFrames"):
         assert name in hs.__all__ and hasattr(hs, name), name
     text = (Path(__file__).parents[1] / "docs" / "interface.md").read_text()
-    for verb in ("def part(self, craft: Craft, name: str) -> PartMesh", "def with_part(",
+    for verb in ("def part(self, craft: Craft, name: str, *, store: Store | None = None) -> PartMesh", "def with_part(",
                  "def thing(", "def joint_load_of(self, joint: Joint)",
                  "def resolve(",
                  "def of(self, part: LiftingPart) -> LatticeMesh"):

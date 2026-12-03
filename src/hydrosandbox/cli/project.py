@@ -21,6 +21,7 @@ from hydrosandbox.project.project import (
     SOLVE_FILE,
     Project,
 )
+from hydrosandbox.store import Store
 
 REFERENCE_DT_S = 0.005
 REFERENCE_SPEED_MS = 6.0
@@ -34,6 +35,15 @@ command, not the line of the launcher script of one machine."""
 
 TARGET = "a project folder (it holds craft.json and solve.json)"
 """The help text of the folder argument of `hs describe`, `check` and `mesh`."""
+KEPT = ("the folder of the kept results: the cuts of a part from a STEP file (default: none, the "
+        "memory of the command only)")
+"""The help text of `--kept` of `hs describe`, `check` and `mesh`."""
+
+
+def store_of(args: argparse.Namespace) -> Store | None:
+    """The store of the kept results of `--kept`, or None."""
+    kept: Path | None = args.kept
+    return None if kept is None else Store(kept)
 
 
 # Commands
@@ -89,7 +99,7 @@ def _sited[T](obj: T) -> T:
 
 def run_describe(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    description = describe(project.craft, project.solve)
+    description = describe(project.craft, project.solve, store=store_of(args))
     if args.json:
         emit(description.document())
     else:

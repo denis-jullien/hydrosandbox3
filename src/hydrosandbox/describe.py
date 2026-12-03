@@ -24,6 +24,7 @@ from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.mesh import lattices, sampled_shapes
 from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.store import Store
 
 
 @dataclass(frozen=True)
@@ -87,8 +88,11 @@ class Description:
         return "\n".join(lines)
 
 
-def describe(craft: Craft, solve: Solve | None = None) -> Description:
-    """The description of `craft` and, if given, of `solve`.
+def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = None
+             ) -> Description:
+    """The description of `craft` and, if given, of `solve`. `store`: the store of the kept
+    results (`hs.store.Store(folder)`), or None, as for `hs.mesh`: with a solve, a solid part
+    cuts its file for the rows (`hydrosandbox.cad.solid_file`).
 
     With a solve, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `upper` (the
     body axis nearest to the mean normal of the lattice, the upper side: `-z` is up, so a foil
@@ -150,7 +154,7 @@ def describe(craft: Craft, solve: Solve | None = None) -> Description:
         "frames": frames,
         "controls": controls,
         "signals": [{"name": str(s), "unit": s.unit} for s in craft.signals()],
-        "part_mesh": None if solve is None else _part_mesh_rows(craft, solve),
+        "part_mesh": None if solve is None else _part_mesh_rows(craft, solve, store),
         "solve": None if solve is None else _solve_settings(solve),
     }
     return Description(content)
@@ -193,11 +197,11 @@ def _frame_row(item: Joint | Mount) -> dict[str, Any]:
     }
 
 
-def _part_mesh_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
+def _part_mesh_rows(craft: Craft, solve: Solve, store: Store | None) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     # The shapes that the mesh reads (`Shape.sampled`, one time for each part), and the lattices
     # of the mesh made from them, with their junction places.
-    shapes = sampled_shapes(craft.lifting_parts(), solve)
+    shapes = sampled_shapes(craft.lifting_parts(), solve, store=store)
     made = lattices(craft, solve, shapes=shapes)
     for part in craft.lifting_parts():
         lat = made[part.name]

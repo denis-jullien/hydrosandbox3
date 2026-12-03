@@ -65,6 +65,7 @@ from hydrosandbox.definition.section_table import (
 )
 from hydrosandbox.definition.shape import SOLID_CUTS, Sampling, Shape
 from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
+from hydrosandbox.store import Store
 
 _CHORDWISE_LIMITS = (2, 12)
 """Smallest and largest chordwise count that the rule of `Solve.part` gives. A first setting of
@@ -650,7 +651,7 @@ class Solve:
             given["table_maker_version"] = TABLE_MAKER_VERSION
         return identity({"type": "Solve", "layer": layer, **given})
 
-    def part(self, craft: Craft, name: str) -> PartMesh:
+    def part(self, craft: Craft, name: str, *, store: Store | None = None) -> PartMesh:
         """The counts of the lifting part `name` of `craft`: the `PartMesh` of `parts`, or the
         rule with the counts of a `PartChange` of `parts` in place of its values.
 
@@ -667,7 +668,11 @@ class Solve:
 
         A `craft` that is not a `Craft`, or a `name` that is not a text, raises
         `InvalidDefinition` (with the site of this call). A name that is not a lifting part of
-        `craft` raises `UnknownKeys` with the nearest name."""
+        `craft` raises `UnknownKeys` with the nearest name.
+
+        `store`: the store of the kept results (`hs.store.Store(folder)`), or None, as for
+        `hs.mesh`: the rule asks the sampled shape, and a solid part cuts its file for it
+        (`hydrosandbox.cad.solid_file`)."""
         call = caller_site()
         check_type("Solve", "craft", craft, Craft, call)
         if not isinstance(name, str):
@@ -676,7 +681,7 @@ class Solve:
         if name not in lifting:
             raise _unknown(self, name, tuple(lifting))
         part = lifting[name]
-        return part_counts(self, part, lambda: part.shape.sampled(self.sampling))
+        return part_counts(self, part, lambda: part.shape.sampled(self.sampling, store=store))
 
     def with_part(
         self,

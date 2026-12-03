@@ -178,7 +178,7 @@ Python.
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
 - `class Project(craft: Craft, solve: Solve)`
-  - `classmethod load(folder: str | Path) -> Project`
+  - `classmethod load(folder: str | Path, *, files_from: str | Path | None = None) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
 - `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, declared_at: str = <factory>)`
@@ -266,7 +266,7 @@ Python.
   - `property mesh_id: str`
   - `property flow_id: str`
   - `property viscous_id: str`
-  - `def part(self, craft: Craft, name: str) -> PartMesh`
+  - `def part(self, craft: Craft, name: str, *, store: Store | None = None) -> PartMesh`
   - `def with_part(self, name: str, *, chordwise: int | None = None, max_ring_aspect: float | None = None, tip_inset: float | None = None, least_strips: int | None = None) -> Solve`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
 - `class State(*, context: TrimContext, table: StepTable, made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64] | None)`
@@ -350,10 +350,10 @@ Python.
 - `cad`: module, `hydrosandbox.cad`
 - `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`
-- `def describe(craft: Craft, solve: Solve | None = None) -> Description`
+- `def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = None) -> Description`
 - `export`: module, `hydrosandbox.export`
 - `flight`: FlightQuantities, `<FlightQuantities object>`
-- `def from_document(doc: Mapping[str, Any]) -> Any`
+- `def from_document(doc: Mapping[str, Any], *, files_from: str | None = None) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
 - `importers`: module, `hydrosandbox.importers`
 - `def load(path: str | os.PathLike[str], params: Mapping[str, float] | None = None) -> Loaded`

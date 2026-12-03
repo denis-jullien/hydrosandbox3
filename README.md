@@ -257,7 +257,7 @@ order of the body axes. A zero of the file is +0.0 in body axes.
   not know the axes of a file): give them `craft.part(name)`.
 - A second turn. `craft.part(name)`, `craft.parts`, `craft.thing(name)` and `craft.body` are in
   body axes. The turn writes a mark after the site of each object that it makes
-  (`"define.py:12, turned to body axes"`), and a craft with axes other than `hs.Axes.BODY`
+  (`"minipoc.py:12, turned to body axes"`), and a craft with axes other than `hs.Axes.BODY`
   refuses an object with the mark (`hs.InvalidDefinition`: the object is in body axes already).
   These routes keep the mark and are refused: a craft made from `craft.parts` with
   `axes=craft.axes`; `dataclasses.replace(craft.part(name), ...)` put into a new craft in other
@@ -1809,36 +1809,26 @@ to ParaView (`lattice.vtp`, `wake.vtp`, cell data `gamma`).
 `loft_min_thickness`, `chordwise_min`, `ring_aspect`, `ring_min_width`, `junction_clearance`,
 `normals` and `step_ratio`. A pod has the gate `loft_volume_positive` only.
 
-When the project has an import report, a ninth gate runs: `source_position`, the distance of
-each imported lifting part to its source surface (the `.foil` laws or the CAD faces), measured
-in two directions. Its limit is 1 % of the mean chord of the part. This limit is a first
-setting of a mesh guard, not a value from a source. The gate also fails when the shape of the
-part changed after the report measured it: the report keeps `hs.part_shape_id(part)`, the id of
-the part in the shape layer, so an edit of a joint or of the travel of a flap keeps the report
-current.
-
-What the gate does not see. It reads the numbers of the import report; it does not measure. It
-does not see a part cut short (the source points outside its end sections are not in the
-measure; the report gives their largest distance as `uncovered_max_m`, and `hs describe` shows
-it), a lifting part that the report does not name (`hs describe` lists it), a pod, a wrong frame
-or pivot, or a wrong number in the report. For a craft from `.foil` files the script places the
-part and its source with the same numbers, so the row measures the reader and the section
-count; a test against the old plant checks the placement of the MiniPOC.
+A part cut from a solid of a STEP file (`hs.SolidFile`) has one more gate, `source_distance`:
+the distance of the blend of its cuts to the solid, against `solid_tolerance` of `hs.Solve` (1 %
+of the mean chord by default; `hydrosandbox.cad.solid_file` says what it does not see). The
+import report and its gate `source_position` were deleted in stage 3: a part of a `.foil` file
+lies on its laws.
 
 ## The `hs` command
 
-A project is a folder with `craft.json` and `solve.json`, and `import_report.json` when an
-importer made the craft. A project made from a STEP file also has `cad_binding.json`: which
-solid makes which part. Add `--json` to a command to get one JSON document. The exit code is 0
+A project is a folder with `craft.json` and `solve.json`. The paths of the outside files of a
+project (`.foil`, STEP and reference files) are read from the parent of the folder
+(`hs.Project.load(folder, files_from=...)`). Add `--json` to a command to get one JSON document. The exit code is 0
 on success, 1 when a gate fails, and 2 on another error (a definition error, a usage error, or a
 file or folder that cannot be read or written). `hs studio` does not work on this branch (see
 "The studio").
 
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
-- `hs describe <folder>`: print the parts, the frames, the controls, the signals, the solve
-  and the import report.
-- `hs check <folder>`: make the mesh and print one line for each gate and part. With an import
-  report, `source_position` gives the distance of each imported part to its source.
+- `hs describe <folder>`: print the parts, the frames, the controls, the signals and the solve.
+- `hs check <folder>`: make the mesh and print one line for each gate and part.
+- `--kept <folder>` of `describe`, `check` and `mesh`: the folder of the kept results; a part
+  cut from a STEP file keeps its cuts there, so a second run cuts nothing.
 - `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
   When a gate fails, it prints the gate report and writes no file.
 - `hs mesh <folder> --out <out> --pictures`: also write four PNG pictures (needs `pvpython`).
@@ -1859,18 +1849,16 @@ in the `hydrosandbox` package.
 
 ## Importers
 
-The definition script of a craft uses an importer to make the parts in body axes, and writes an
-import report: the source files with their SHA-256, the distance of each part to its source,
-and notes on what was not imported.
+A craft file reads its outside files with `hs.FoilFile` (a Gomboc `.foil` file) and
+`hs.SolidFile` (the solids of a STEP file); the readers below are under them.
 
 - Gomboc `.foil` files: `hydrosandbox.importers.gomboc.read_foil` reads the laws and the
   sections of each element, in the axes of the file. It needs numpy only.
 - STEP files: `hydrosandbox.cad.open_step(path, placement)` opens a file placed by an
   `hs.Placement` (below) and gives a session: the solid table, the exact cut of
-  a solid by a plane, and the distance of a point to the faces, in body axes and metres. A
-  `hydrosandbox.cad.Binding` says which solid makes which part; `hydrosandbox.cad.apply` makes
-  the parts and `hydrosandbox.cad.deviation` measures their distance to the CAD surface.
-  `hydrosandbox.cad` needs the CAD kernel: OpenCascade through the Python package `OCP`, from
+  a solid by a plane, and the distance of a point to the faces, in body axes and metres.
+  `hs.SolidFile` cuts the parts of a craft from it (the CAD binding of stage 2 was deleted in
+  stage 3). `hydrosandbox.cad` needs the CAD kernel: OpenCascade through the Python package `OCP`, from
   the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade is LGPL-2.1
   with its exception). The wheel carries other libraries under their own licences (FreeImage,
   LibRaw, OpenEXR, libgomp and others, in `cadquery_ocp_novtk.libs`); they were not checked one
@@ -1918,37 +1906,31 @@ export turns it one time.
 ## Vessels
 
 The folder `vessels/` holds real craft. It is not part of the `hydrosandbox` wheel. A craft
-folder holds `assets/`, the source files (see `assets/SOURCES.md`); `define.py`, the
-definition script; and `project/`, the saved project that the script writes. `project/tables/`
-holds the section tables of the craft for the viscous record ("Drag and thrust"); `tables()` of
-`define.py` reads them.
+folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft file
+`<craft>.py`, which `hs.load` reads; and `project/`, the saved project that
+`vessels/projects.py` writes from the craft file. The typed crafts of stage 2 (their `define.py`
+and their section tables) are frozen in `tests/data/crafts/`.
 
-- `vessels/minipoc/`: the MiniPOC, a 71 kg foiling catamaran with 7 lifting parts, from its two
-  Gomboc `.foil` files, its propeller CFD curve and the numbers of the simulator that flies it
-  today. Largest distance to
-  the source: 0.405 mm on the front struts (limit 0.846 mm). This row measures the reader and the
-  section count; a test checks the placement against the old simulator itself
-  (`tests/vessels/test_minipoc.py`, values recorded by `scripts/record_minipoc_placement.py`).
-- `vessels/kitefoil/`: a kitefoil with 3 lifting parts (front wing, stabiliser, mast) and a
-  fuselage, cut from one STEP file; its mass data comes from an earlier project. Largest
-  distance to the source: 0.688 mm on the front wing (limit 0.885 mm); the stabiliser is the
-  nearest to its limit, 0.543 mm against 0.571 mm. Not measured by the gate: the rounded tips
-  outside the end stations (3.37 mm on the wing, 2.06 mm on the stabiliser) and the board plate
-  on the mast (63.6 mm), the `uncovered_max_m` of the import report.
+- `vessels/minipoc/`: the MiniPOC, a 2 m foiling catamaran with 7 lifting parts, from its two
+  Gomboc `.foil` files, its propeller CFD curve and the numbers of the Gomboc project
+  (`vessels/minipoc/minipoc.py`).
+- `vessels/kitefoil/`: a kitefoil with 3 lifting parts (front wing, stabiliser, mast) cut from
+  the solids of one STEP file at the origin of the file, and a fuselage by numbers; its mass data
+  comes from an earlier project (`vessels/kitefoil/kitefoil.py`).
 
 ```bash
-pixi run python -m vessels.minipoc.define    # write vessels/minipoc/project/
-pixi run python -m vessels.kitefoil.define   # needs the CAD kernel; about 70 s
-pixi run hs check vessels/minipoc/project    # each gate, with source_position
+pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files
+pixi run hs check vessels/minipoc/project      # each gate
+pixi run hs check vessels/kitefoil/project --kept build/kitefoil   # cuts the STEP file: ~75 s
 pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
-    --unit mm --axes "-x,+y,-z" --at-m "0,-0.088,0"
+    --unit mm --axes "-x,+y,-z"
 ```
 
 ## Known limits
 
 - The fuselage of the kitefoil is a body of revolution with the area of the CAD section at each
   station. The CAD solid is not round aft, so a point of the CAD surface is up to 11 mm from
-  the loft. No gate judges a pod; the import report gives the distance.
+  the loft. No gate judges a pod.
 - The gates `ring_aspect` and `step_ratio` judge the mean of the part. Their messages give the
   smallest and the largest local value, and `hs describe` shows the local step ratio. Over the
   speed range of each saved craft, the local step ratio goes from 0.51 to 2.50 on the kitefoil
@@ -1964,9 +1946,8 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 - A bend whose two sides are swept the same way along the span is not exact for a part made
   from nominal airfoils (written by hand, or made by a script from nominal sections as the
   MiniPOC, which has no bend): each side is not the prism of its own section. For a 10 degree
-  kink of a wing swept 30 degrees, the error is 4.3e-3 of the chord. A part cut by the CAD
-  binding has no such error at its stations: the binding stores each cut with the inverse of
-  the rule. The docstring of `hydrosandbox.definition.typed_shape` gives the rule and more
+  kink of a wing swept 30 degrees, the error is 4.3e-3 of the chord. A part cut from a solid has
+  no such error at its stations: each station is a cut of the solid. The docstring of `hydrosandbox.definition.typed_shape` gives the rule and more
   numbers.
 
 ## Conventions

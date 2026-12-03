@@ -6,6 +6,7 @@ import argparse
 import sys
 
 from hydrosandbox.cli.output import GATE_FAILED, SUCCESS, emit, line
+from hydrosandbox.cli.project import store_of
 from hydrosandbox.errors import GateFailed
 from hydrosandbox.export.paraview import paraview
 from hydrosandbox.export.pictures import pictures
@@ -15,7 +16,7 @@ from hydrosandbox.project.project import Project
 
 def run_check(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    report = mesh_unchecked(project.craft, project.solve).report
+    report = mesh_unchecked(project.craft, project.solve, store=store_of(args)).report
     if args.json:
         emit(report.document())
     else:
@@ -27,7 +28,7 @@ def run_check(args: argparse.Namespace) -> int:
 
 def run_mesh(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    made = mesh_unchecked(project.craft, project.solve)
+    made = mesh_unchecked(project.craft, project.solve, store=store_of(args))
     report = made.report
     if not report.passed:
         error = GateFailed(

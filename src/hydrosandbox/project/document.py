@@ -87,6 +87,7 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, cast, get_args
 
+from hydrosandbox._site import absolute_path
 from hydrosandbox.axes import Axes, axes_of, has_mark, marked
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
@@ -111,6 +112,7 @@ from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.definition.source import (
     ShapeSource,
     marked_source,
+    read_from,
     source_document,
     source_of_document,
 )
@@ -332,24 +334,30 @@ def _value(value: object) -> Any:
 # From a document
 
 
-def from_document(doc: Mapping[str, Any]) -> Any:
+def from_document(doc: Mapping[str, Any], *, files_from: str | None = None) -> Any:
     """The object of a document: the inverse of `to_document`.
 
     A craft comes back as a `Craft`; its parts are a tuple in the order of the document.
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
     nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a craft,
-    solve, import report or case format that is not
+    solve or case format that is not
     `FORMAT_VERSION`, and for a document of the old form (`"type": "Vessel"`). A check of a
     record keeps its own error kind.
+
+    `files_from`: the folder that the relative path of an outside file of the document (the
+    shape source of a part, a reference) is read from: the folder of the craft file that the
+    document was written from (stage 3, Task 9). The objects get it as `located`
+    (`hydrosandbox.definition.source.read_from`). None: no folder; such a path is read from the
+    current folder.
     """
-    return _decode(doc, "")
+    return _decode(doc, "", files_from)
 
 
-def _decode(doc: object, path: str) -> Any:
+def _decode(doc: object, path: str, files_from: str | None = None) -> Any:
     record = _record(doc, path)
     kind = _type_of(record, path)
     if kind == "Craft":
-        return _craft(record, path)
+        return _craft(record, path, files_from)
     if kind == "FirstOrder":
         raise InvalidDefinition(
             f"{_where(path)}: a FirstOrder document is read only in the actuators of a Craft",
@@ -408,6 +416,10 @@ def _decode(doc: object, path: str) -> Any:
     if cls in (Foil, Strut) and values.get("source") is not None and has_mark(values[_SITE]):
         # A part of a craft document in other axes is in body axes, and so is its source.
         values["source"] = marked_source(cast(ShapeSource, values["source"]))
+    if files_from is not None and cls in (Foil, Strut) and values.get("source") is not None:
+        values["source"] = read_from(cast(ShapeSource, values["source"]), files_from)
+    if files_from is not None and cls is Reference:
+        values[_LOCATED] = absolute_path(str(values["path"]), files_from)
     return _built(path, lambda: cls(**values))
 
 
@@ -441,7 +453,7 @@ def _format(record: Mapping[str, Any], path: str, what: str) -> None:
         )
 
 
-def _craft(record: Mapping[str, Any], path: str) -> Craft:
+def _craft(record: Mapping[str, Any], path: str, files_from: str | None = None) -> Craft:
     _format(record, path, "craft")
     if "frames" in record:
         raise InvalidDefinition(
@@ -470,7 +482,7 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
         )
     items = _list(record["parts"], parts_path)
     keys, _ = _list_keys(items)
-    parts = _parts(items, keys, parts_path)
+    parts = _parts(items, keys, parts_path, files_from)
     site = _site(record, path)
     _, things = _built(parts_path, lambda: walk(f"craft {record['name']!r}", parts, site))
     actuators_path = _child(path, "actuators")
@@ -486,7 +498,7 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
     references: list[Reference] = []
     for key, item in zip(ref_keys, refs, strict=True):
         where = f"{references_path}[{key}]"
-        ref = _decode(item, where)
+        ref = _decode(item, where, files_from)
         if not isinstance(ref, Reference):
             raise InvalidDefinition(
                 f"{where}: a {type(ref).__name__} document, give a Reference",
@@ -519,7 +531,8 @@ def _turned_mark(value: object) -> Any:
     return value
 
 
-def _parts(items: list[object], keys: list[str], path: str) -> list[Any]:
+def _parts(items: list[object], keys: list[str], path: str,
+           files_from: str | None = None) -> list[Any]:
     """The parts of a craft document. A foil or a strut with `ends_on` (end to part name) is
     made first with no `ends_on`; then each name finds its part, a part before the part that
     stands on it. A name that is not a part is refused (`UnknownKeys`), and so is a loop (two
@@ -533,7 +546,7 @@ def _parts(items: list[object], keys: list[str], path: str) -> list[Any]:
         if given is not None and record.get("type") in ("Foil", "Strut"):
             named[index] = _end_names(given, _child(where, "ends_on"))
             record = {name: value for name, value in record.items() if name != "ends_on"}
-        parts.append(_decode(record, where))
+        parts.append(_decode(record, where, files_from))
     by_name = {getattr(part, "name", None): index for index, part in enumerate(parts)}
     made: set[int] = set()
 

@@ -293,11 +293,35 @@ def test_a_loaded_vessel_keeps_the_site_of_its_document(tmp_path, capsys):
     assert loaded.declared_at == "document" and loaded.id == hs.reference_boat().id
 
 
-@pytest.mark.parametrize("craft", ["minipoc", "kitefoil"])
-def test_describe_json_of_a_saved_craft_holds_no_path_of_this_machine(capsys, craft):
-    code, out, _ = run_all(capsys, "--json", "describe", str(ROOT / "vessels" / craft / "project"))
+@pytest.mark.parametrize("craft", ["minipoc", pytest.param("kitefoil", marks=pytest.mark.cad_slow)])
+def test_describe_json_of_a_saved_craft_holds_no_path_of_this_machine(capsys, craft, tmp_path,
+                                                                      monkeypatch):
+    # The kitefoil cuts its STEP file for the mesh rows (about 75 s, `cad_slow`). The command
+    # runs in another folder: the project reads its files from the parent of its folder.
+    monkeypatch.chdir(tmp_path)
+    code, out, _ = run_all(capsys, "--json", "describe", str(ROOT / "vessels" / craft / "project"),
+                           "--kept", str(tmp_path / "kept"))
     assert code == 0 and json.loads(out)["craft"]["name"] == craft
     assert "/home/" not in out and str(ROOT) not in out and "test_cli.py" not in out
+
+
+@pytest.mark.cad_slow
+def test_check_keeps_the_cuts_of_a_solid_craft_in_the_kept_folder(capsys, tmp_path):
+    # Stage 3, Task 9 (E): `--kept` gives the store of `hs.mesh` (as `hs studio --kept`). A
+    # second process with the same folder opens no file: here the memory of the process is
+    # emptied (`forget`) and the second check makes no kernel work.
+    from hydrosandbox.cad import solid_file
+
+    folder, kept = str(ROOT / "vessels" / "kitefoil" / "project"), tmp_path / "kept"
+    solid_file.forget()
+    code, out, _ = run_all(capsys, "check", folder, "--kept", str(kept))
+    assert code == 0 and "all gates passed" in out and "source_distance" in out
+    assert sorted(path.name for path in kept.iterdir()) == ["solid_blend", "solid_cut",
+                                                             "solid_read"]
+    solid_file.forget()
+    before = solid_file.kernel_counts()
+    code, again, _ = run_all(capsys, "check", folder, "--kept", str(kept))
+    assert code == 0 and again == out and solid_file.kernel_counts() == before
 
 
 def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine(

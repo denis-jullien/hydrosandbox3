@@ -1,0 +1,86 @@
+"""The saved projects of `vessels/` (`vessels/<craft>/project/`), written from the craft files by
+`vessels/projects.py` (stage 3, Task 9; design 7.5: a saved project is the written form of a
+craft). These tests open no STEP file and cut nothing: they read the craft and its documents."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox.cad.solid_file import SolidSource
+from hydrosandbox.importers.foil_file import FoilSource
+from vessels import projects
+
+ROOT = Path(__file__).resolve().parents[2]
+CRAFTS = ("minipoc", "kitefoil")
+
+
+@pytest.mark.parametrize("name", CRAFTS)
+def test_the_saved_project_is_the_craft_file(name):
+    # The successor of `test_the_saved_project_is_current` of the deleted tests of the two
+    # define.py: the saved project is the project that `vessels/projects.py` writes now.
+    saved = hs.Project.load(ROOT / "vessels" / name / "project")
+    loaded = hs.load(ROOT / "vessels" / name / f"{name}.py")
+    assert loaded.solve is not None
+    assert hs.compare(saved.craft, loaded.craft) == []
+    assert hs.compare(saved.solve, loaded.solve) == []
+    assert saved.craft.id == loaded.craft.id and saved.craft.ids == loaded.craft.ids
+    folder = ROOT / "vessels" / name / "project"
+    assert sorted(path.name for path in folder.iterdir()) == ["craft.json", "solve.json"]
+    made = projects.project(name)
+    for file, obj in (("craft.json", made.craft), ("solve.json", made.solve)):
+        text = json.dumps(hs.to_document(obj), indent=1, sort_keys=True) + "\n"
+        assert (folder / file).read_text() == text, file
+
+
+@pytest.mark.parametrize("name", CRAFTS)
+def test_the_saved_documents_hold_no_path_of_this_machine(name):
+    folder = ROOT / "vessels" / name / "project"
+    for path in sorted(folder.glob("*.json")):
+        text = path.read_text()
+        assert str(ROOT) not in text and "/home/" not in text, path.name
+        assert f'"declared_at": "vessels/{name}/{name}.py"' in text, path.name
+
+
+@pytest.mark.parametrize("name", CRAFTS)
+def test_a_saved_project_read_from_another_folder_finds_its_files(name, tmp_path, monkeypatch):
+    # The paths of the documents are as the craft file wrote them (`assets/...`, from the folder
+    # of the craft file). `hs.Project.load` reads them from the parent of the project folder,
+    # whatever the current folder is.
+    monkeypatch.chdir(tmp_path)
+    saved = hs.Project.load(ROOT / "vessels" / name / "project")
+    assets = ROOT / "vessels" / name / "assets"
+    files = [part.source for part in saved.craft.lifting_parts()]
+    assert files and all(source is not None for source in files)
+    for source in files:
+        assert isinstance(source, FoilSource | SolidSource) and source.path.startswith("assets/")
+        assert Path(source.located) == assets / Path(source.path).name
+    for reference in saved.craft.references:
+        assert reference.file == assets / Path(reference.path).name and reference.file.is_file()
+
+
+def test_a_saved_project_elsewhere_reads_its_files_from_the_folder_it_is_given(tmp_path,
+                                                                               monkeypatch):
+    # A project folder that is not beside its craft file: `files_from` gives the folder of the
+    # craft file. The MiniPOC meshes from there (its parts read the `.foil` files).
+    # (A mesh of the copy with no `files_from` can still pass: the read of a `.foil` file is kept
+    # in the memory of the process by the SHA-256 of its bytes, `hs.FoilFile`.)
+    copy = tmp_path / "copy"
+    shutil.copytree(ROOT / "vessels" / "minipoc" / "project", copy)
+    monkeypatch.chdir(tmp_path)
+    for part in hs.Project.load(copy).craft.lifting_parts():
+        assert isinstance(part.source, FoilSource)
+        assert Path(part.source.located).parent == tmp_path / "assets"  # not there
+    project = hs.Project.load(copy, files_from=ROOT / "vessels" / "minipoc")
+    for part in project.craft.lifting_parts():
+        assert isinstance(part.source, FoilSource)
+        assert Path(part.source.located).parent == ROOT / "vessels" / "minipoc" / "assets"
+    made = hs.mesh(*_plain(project))
+    assert made.report.passed
+    assert project.craft.id == hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py").craft.id
+
+
+def _plain(project: hs.Project) -> tuple[hs.Craft, hs.Solve]:
+    return project.craft, project.solve.with_(tables=None)

@@ -6,11 +6,12 @@ Commands:
   speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
   `hs new-reference`. Refuse a folder that holds a project file already (`craft.json` or
   `solve.json`).
-- `hs describe <folder>`: the description of the craft and the mesh settings of its solve.
-- `hs check <folder>`: make the mesh and print the gate report.
-- `hs mesh <folder> --out <dir> [--pictures]`: make the mesh; when all gates pass, write the
-  ParaView files (and with `--pictures` the PNG files) and print the list of files. When a gate
-  fails, print the report and write no file.
+- `hs describe <folder> [--kept FOLDER]`: the description of the craft and the mesh settings of
+  its solve.
+- `hs check <folder> [--kept FOLDER]`: make the mesh and print the gate report.
+- `hs mesh <folder> --out <dir> [--pictures] [--kept FOLDER]`: make the mesh; when all gates
+  pass, write the ParaView files (and with `--pictures` the PNG files) and print the list of
+  files. When a gate fails, print the report and write no file.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,-0.088,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count. The
   options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
@@ -25,6 +26,12 @@ Commands:
   it says so (exit 2). `hs studio` takes no `--json`. Its exit code is that of the server (2
   for a wrong option or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal
   number after SIGTERM or SIGHUP.
+
+`--kept FOLDER` of `describe`, `check` and `mesh` is the folder of the kept results
+(`hs.store.Store`, as `--kept` of `hs studio`): a part cut from a STEP file keeps its cuts there,
+so a second run cuts nothing. With no `--kept` the cuts are kept in the memory of the command only
+(a first build of the kitefoil cuts for about 75 s). The relative paths of the outside files of a
+project folder are read from the parent of the folder (`hs.Project.load`).
 
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
@@ -50,6 +57,7 @@ from typing import NoReturn
 from hydrosandbox.cli.craft import run_check, run_mesh
 from hydrosandbox.cli.output import ERROR, GATE_FAILED, emit, fail
 from hydrosandbox.cli.project import (
+    KEPT,
     TARGET,
     run_cad_solids,
     run_describe,
@@ -140,16 +148,19 @@ def _parser() -> argparse.ArgumentParser:
 
     show = commands.add_parser("describe", parents=[common], help="describe the project")
     show.add_argument("folder", type=Path, help=TARGET)
+    show.add_argument("--kept", type=Path, default=None, help=KEPT)
     show.set_defaults(run=run_describe)
 
     check = commands.add_parser("check", parents=[common], help="run the mesh gates")
     check.add_argument("folder", type=Path, help=TARGET)
+    check.add_argument("--kept", type=Path, default=None, help=KEPT)
     check.set_defaults(run=run_check)
 
     make = commands.add_parser("mesh", parents=[common], help="write the mesh files")
     make.add_argument("folder", type=Path, help=TARGET)
     make.add_argument("--out", type=Path, required=True, help="folder for the files")
     make.add_argument("--pictures", action="store_true", help="also write the PNG files")
+    make.add_argument("--kept", type=Path, default=None, help=KEPT)
     make.set_defaults(run=run_mesh)
 
     studio = commands.add_parser(
