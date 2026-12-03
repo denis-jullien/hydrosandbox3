@@ -957,7 +957,7 @@ def _step_table(part: Mapping[str, Any], step: str) -> list[str]:
                  f"{'plain' if 'plain' in part['results'][prior] else 'tables'} case of {prior} "
                  "for its size:")
     lines.append("")
-    lines.append("| Part | |F| (N) | " + " | ".join(present) + " |")
+    lines.append("| Part | F of the part (N) | " + " | ".join(present) + " |")
     lines.append("|---|---|" + "---|" * len(present))
     for name in names:
         cells = []
