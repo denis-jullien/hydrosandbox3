@@ -2,15 +2,18 @@
 
     loaded = hs.load("vessels/minipoc/minipoc.py")   # loaded.craft, loaded.solve, loaded.params
 
-Axes of this file: the axes of the CAD model and of the Gomboc project of the boat. x forward
-from the transom, y to port, z up from the base line, metres. The origin is the origin of the
-CAD model. The geometry comes from the two `.foil` files as they are.
+Axes of this file: the axes of the Gomboc project of the boat. x forward from the transom, y to
+port, z up from the base line, metres. The origin is the origin of the Gomboc project: the
+transom, on the centre plane, on the base line (the origin of the hull model). The STEP model of
+the foils has its origin 0.135 m higher. The geometry comes from the two `.foil` files as they
+are.
 
 The source of each number is in a comment:
-- `Parameters.bic:N`, `FrontFoil2Flap.bic:N`, `AftFoil03.bic:N`, `Propeller01.bic:N`: line N of
-  that file of the Gomboc project (`minipoc_sim`, folder `GombocRoot`).
+- `Parameters.bic:N`, `FrontFoil2Flap.bic:N`, `AftFoil03.bic:N`, `Propeller01.bic:N`,
+  `States.bic:N`: line N of that file of the Gomboc project (`minipoc_sim`, folder `GombocRoot`).
 - `physical.py:N`, `surfaces.py:N`: line N of `fcs_vessels/minipoc/` of the old plant
-  (fcs-sandbox2, commit f465d47), as the `define.py` of before used them.
+  (fcs-sandbox2, commit f465d47). The typed MiniPOC of stage 2 (`tests/data/crafts/minipoc_typed`)
+  has these values too.
 """
 
 import hydrosandbox as hs
@@ -38,12 +41,16 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
 def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
     """A rudder with its elevator, on a yaw joint that carries a rake joint. The pivot is the
     origin of the aft file (XRud, YRud, ZRud: "rotation centre measured in Rhino",
-    Parameters.bic:113-117). The two sides have one yaw axis: one command turns both rudders
-    the same way."""
+    Parameters.bic:113-117). The two sides have the same yaw axis, so equal yaw commands turn
+    both rudders the same way. The yaw axis points up in these axes: a positive yaw angle turns
+    the leading edges to port. The typed MiniPOC of stage 2 had the axis down, so a yaw angle
+    here is the negative of its yaw angle."""
     file = hs.FoilFile(AFT, at_m=(0.084641, y_m, 0.066301))     # Parameters.bic:114, 117
     yaw = hs.Joint(f"yaw_{side}", at_m=file.at_m,
                    axis=(0.013361, 0.0, 0.154423),               # AftFoil03.bic:10
-                   limits_deg=(-30, 30))                         # physical.py:56
+                   # physical.py:56 (the servo scales the helm to +-30). Gomboc gives Helm
+                   # -15 to 15 (States.bic:39); kept as in the typed MiniPOC of stage 2.
+                   limits_deg=(-30, 30))
     rake = hs.Joint(f"rake_{side}", parent=yaw, at_m=file.at_m,
                     axis=(0, -1, 0),                             # AftFoil03.bic:96
                     limits_deg=(-4, 10))                         # AftFoil03.bic:66
@@ -56,11 +63,15 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
 
 def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
     """A propeller with the pod that runs forward from it."""
-    # K_T and K_Q = 10KQ / 10 (Propeller01.bic:92) from CFD; wake fraction 0 (physical.py:87).
+    # K_T and K_Q = 10KQ / 10 (Propeller01.bic:92) from CFD. Wake fraction 0: physical.py:87
+    # ("a pod in clean flow"). Gomboc takes Va = 0.91 U (Propeller01.bic:84), a wake fraction
+    # of 0.09; kept as in the typed MiniPOC of stage 2.
     curve = hs.OpenWater.read("assets/minipoc_propeller_cfd_curves.csv", wake_fraction=0.0)
     prop = hs.Propeller(f"prop_{side}", position_m=(0.662, y_m, -0.29),  # Parameters.bic:121-123
                         diameter_m=0.1,                          # Propeller01.bic:83
-                        open_water=curve, limits_revps=(0, 120))  # physical.py:88, assumed
+                        # 120 rev/s: physical.py:88, "assumed". Gomboc gives 7000 rpm, 116.7
+                        # rev/s (Propeller01.bic:15); kept as in the typed MiniPOC of stage 2.
+                        open_water=curve, limits_revps=(0, 120))
     # The pod bulb (physical.py:110-111, there from the aft end): x from the nose, radius. The
     # nose is the propeller place plus the length of the pod (ruling W9).
     profile_m = ((0.0, 0.0063), (0.0314, 0.0229), (0.0629, 0.0273), (0.0943, 0.0275),
@@ -79,26 +90,22 @@ def craft(p: hs.Params) -> hs.Craft:
 
     front = hs.FoilFile(FRONT, at_m=(0.86759, 0.372125, 0.04861))  # Parameters.bic:109-111
     wing, parts = front_parts(front, incidence_deg)
-    yaws: dict[str, hs.Joint] = {}
-    rakes: dict[str, hs.Joint] = {}
-    props: dict[str, hs.Propeller] = {}
+    moved: list[hs.Flap | hs.Joint] = [*wing.flaps]
     for side, sign in (("stbd", -1.0), ("port", 1.0)):
-        unit, yaws[side], rakes[side] = aft_unit(side, sign * 0.381541)  # Parameters.bic:115
-        props[side], pod = drive(side, sign * 0.249)            # Parameters.bic:122
+        unit, yaw, rake = aft_unit(side, sign * 0.381541)        # Parameters.bic:115
         # The A121 radar, beam down: physical.py:119-120 gives body (0.9401, -0.145, -0.0669)
         # at the old body origin (0.85, 0, 0.135) of this file (physical.py:23-25), so here
         # (0.85 + x, -y, 0.135 - z).
         radar = hs.HeightRadar(f"radar_{side}", position_m=(1.7901, sign * 0.145, 0.2019))
-        parts += [*unit, props[side], pod, radar]
+        parts += [*unit, *drive(side, sign * 0.249), radar]     # Parameters.bic:122
+        moved += [yaw, rake]
 
-    # What moves each flap, joint and propeller, and how fast: by object, apart from the
-    # mechanism. The order of the servos and the shafts of the old plant: flaps, rakes, yaws,
-    # propellers, port first.
-    servos = [*wing.flaps, rakes["port"], rakes["stbd"], yaws["port"], yaws["stbd"]]
+    # What moves each joint, flap and propeller, and how fast: by object, apart from the
+    # mechanism. A thing with no actuator follows its command at once.
     actuators = [hs.FirstOrder(each.name, drives=each, time_constant_s=0.05)  # physical.py:47
-                 for each in servos]
-    actuators += [hs.FirstOrder(prop.name, drives=prop, time_constant_s=0.1)  # physical.py:91
-                  for prop in (props["port"], props["stbd"])]
+                 for each in moved]
+    actuators += [hs.FirstOrder(part.name, drives=part, time_constant_s=0.1)  # physical.py:91
+                  for part in parts if isinstance(part, hs.Propeller)]
 
     return hs.Craft(
         "minipoc",
@@ -126,7 +133,12 @@ def craft(p: hs.Params) -> hs.Craft:
 
 def solve(p: hs.Params) -> hs.Solve:
     """The settings that this boat is solved with by default. Not a part of the craft."""
-    return hs.Solve(dt_s=0.005,                    # as define.py of before, source not found
-                    reference_speed_ms=6.0,        # physical.py:43, the design speed
-                    speed_range_ms=(4.5, 8.0),     # surfaces.py:64-67, the speeds of use
-                    tables="kept")                 # the drag tables of the store
+    return hs.Solve(
+        # 5 ms as the typed MiniPOC of stage 2; no source found. The step_ratio gate passes at
+        # 4.5 and 8 m/s (largest 1.846 at 8 m/s, limit 2).
+        dt_s=0.005,
+        reference_speed_ms=6.0,        # physical.py:43, the design speed
+        # The speeds of the side-slope trims of the old plant (SIDE_SLOPE_SPEEDS,
+        # surfaces.py:64-67).
+        speed_range_ms=(4.5, 8.0),
+        tables="kept")                 # the drag tables of the store

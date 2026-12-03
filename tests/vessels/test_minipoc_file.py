@@ -4,6 +4,7 @@ of the craft file name, turned to body axes (+x forward, +y starboard, +z down):
 is in CAD axes (x forward, y to port, z up), so a point (x, y, z) of the file is the body point
 (x, -y, -z), and the body origin is the origin of the CAD model."""
 
+import importlib.util
 import math
 import sys
 import tempfile
@@ -15,7 +16,6 @@ from foil_files import minipoc_craft
 
 import hydrosandbox as hs
 from hydrosandbox.importers.foil_file import FoilSource
-from hydrosandbox.project.load import Parameter
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,22 +61,23 @@ def test_the_parts_the_mechanism_and_the_actuators(loaded):
         "elevator_stbd", "rudder_stbd", "prop_stbd", "pod_stbd", "radar_stbd",
         "elevator_port", "rudder_port", "prop_port", "pod_port", "radar_port")
     assert tuple(part.name for part in craft.lifting_parts()) == LIFTING
-    assert [joint.name for joint in craft.mechanism] == ["yaw_port", "rake_port", "yaw_stbd",
-                                                         "rake_stbd"]
+    assert [joint.name for joint in craft.mechanism] == ["yaw_stbd", "rake_stbd", "yaw_port",
+                                                         "rake_port"]
     assert [flap.name for flap in craft.part("front_foil", hs.Foil).flaps] == ["flap_port",
                                                                                "flap_stbd"]
-    # The actuators of the define.py of before: names, order, time constants, no limits.
+    # The actuators: the names, time constants and limits (none) of the typed MiniPOC of stage
+    # 2; the order of the parts of the craft file (the sketch), starboard unit first.
     assert [(a.name, a.time_constant_s, a.limits) for a in craft.actuators] == [
-        ("flap_port", 0.05, None), ("flap_stbd", 0.05, None), ("rake_port", 0.05, None),
-        ("rake_stbd", 0.05, None), ("yaw_port", 0.05, None), ("yaw_stbd", 0.05, None),
-        ("prop_port", 0.1, None), ("prop_stbd", 0.1, None)]
+        ("flap_port", 0.05, None), ("flap_stbd", 0.05, None), ("yaw_stbd", 0.05, None),
+        ("rake_stbd", 0.05, None), ("yaw_port", 0.05, None), ("rake_port", 0.05, None),
+        ("prop_stbd", 0.1, None), ("prop_port", 0.1, None)]
     assert [[thing.name for thing in a.drives] for a in craft.actuators] == [
         [a.name] for a in craft.actuators]
     assert [str(control) for control in craft.controls()] == [
-        "flap_port_cmd", "flap_stbd_cmd", "rake_port_cmd", "rake_stbd_cmd", "yaw_port_cmd",
-        "yaw_stbd_cmd", "prop_port_cmd", "prop_stbd_cmd"]
-    assert loaded.params == (Parameter("mass_kg", 55.54, 45.0, 75.0),
-                             Parameter("incidence_deg", 2.0, -5.0, 5.0))
+        "flap_port_cmd", "flap_stbd_cmd", "yaw_stbd_cmd", "rake_stbd_cmd", "yaw_port_cmd",
+        "rake_port_cmd", "prop_stbd_cmd", "prop_port_cmd"]
+    assert loaded.params == (hs.Parameter("mass_kg", 55.54, 45.0, 75.0),
+                             hs.Parameter("incidence_deg", 2.0, -5.0, 5.0))
 
 
 def test_the_numbers_in_body_axes(loaded):
@@ -123,7 +124,8 @@ def test_the_numbers_in_body_axes(loaded):
 def test_the_lifting_parts_are_the_parts_of_the_file_helper(loaded):
     # tests/foil_files.py (Task 4) makes the MiniPOC from its two files with no joints, in the
     # same axes. The parts of the craft file are the same parts: the same file bytes, elements,
-    # places, incidence and flaps, and the same mean surface (bit for bit) at zero joint angles.
+    # places, incidence, flaps and junctions (`ends_on`), and the same mean surface (bit for bit)
+    # at zero joint angles.
     # The differences: the aft parts are on their rake joints (`on=`), and the craft file writes
     # its paths from its own folder.
     helper = minipoc_craft()
@@ -140,8 +142,14 @@ def test_the_lifting_parts_are_the_parts_of_the_file_helper(loaded):
         if isinstance(part, hs.Foil):
             assert isinstance(other, hs.Foil) and part.flaps == other.flaps
         assert (part.on is None) == part.name.startswith("front") and other.on is None
+        assert _ends(part) == _ends(other), part.name
         assert np.array_equal(part.shape.mean_surface(eta, x_over_c)[0],
                               other.shape.mean_surface(eta, x_over_c)[0]), part.name
+
+
+def _ends(part: hs.Foil | hs.Strut) -> dict[str, str]:
+    """The junctions of `part`: the end and the name of the part that it stands on."""
+    return {end: other.name for end, other in (part.ends_on or {}).items()}
 
 
 def test_the_craft_meshes_with_all_gates_passed(loaded, plain):
@@ -158,31 +166,102 @@ def test_the_craft_meshes_with_all_gates_passed(loaded, plain):
                       "ring_min_width": 7, "step_ratio": 7}, counts
 
 
-def test_the_measured_asymmetry_of_the_whole_front_file(loaded, plain):
+def test_the_measured_asymmetry_of_the_geometry_of_the_front_file(loaded):
     # Ruling W2: the front foil is the whole front file at yFoil 0.372125, and the file is not
-    # symmetric (the halves meet 0.125 mm off the centre plane, the tips differ by 0.77 mm, the
-    # struts by 1 mm). So the craft has a side force and roll and yaw moments at zero yaw. One
-    # captive case straight ahead at 6 m/s, reference engine, no drag tables, every angle 0; the
-    # wrench about the centre of gravity, body axes. Measured on this tree (two processes gave
-    # the same bits): |F| 1131.2068 N, Fy 0.082402 N, Mx 0.430617 N m, Mz 0.094762 N m. The
-    # frozen typed MiniPOC (symmetric by construction) gives in the same case Fy/|F| 2.8e-7,
-    # Mx/|F| -7.3e-8 m, Mz/|F| 1.2e-7 m: the floor of its nearly symmetric strut and rudder
-    # airfoils. The band, 2 % of each value, is 5 times that floor on Fy (0.4 % of Fy) and more on
-    # the moments; a wrong place of a file moves these values by much more. This test replaces
-    # the symmetry test of the typed MiniPOC (`tests/vessels/test_minipoc.py`,
-    # `test_the_craft_is_symmetric`) when the define.py of before goes.
+    # symmetric. The numbers come from the shapes of the loaded craft (leading edge of the station
+    # at each end and at each break), body axes (+y starboard), exact to 1e-9 m. This is also the
+    # check of the placement of the front file in the default tier.
+    craft = loaded.craft
+    wing = craft.part("front_foil", hs.Foil).shape
+    assert [e.name for e in wing.elements] == ["WingOBPort", "WingIBPort", "WingIBStbd",
+                                              "WingOBStbd"]
+
+    def y(shape: hs.Shape, eta: float) -> float:
+        return float(shape.station(eta).le_m[1])
+
+    port_tip, port_break, centre, stbd_break, stbd_tip = (
+        y(wing, 0.0), *(y(wing, b.eta) for b in wing.breaks), y(wing, 1.0))
+    # The two halves meet 0.125 mm to port of the centre plane (CAD y +0.000125).
+    assert centre == pytest.approx(-0.000125, abs=1e-9)
+    # The tips: port 0.53277 m and starboard 0.532 m from where the halves meet (0.77 mm);
+    # from the centre plane 0.532895 and 0.531875 m.
+    assert port_tip == pytest.approx(-0.532895, abs=1e-9)
+    assert stbd_tip == pytest.approx(0.531875, abs=1e-9)
+    assert (centre - port_tip) - (stbd_tip - centre) == pytest.approx(0.00077, abs=1e-9)
+    # The inboard elements are 0.327 m on each side of the meet point: they are symmetric.
+    assert (port_break, stbd_break) == (pytest.approx(-0.327125, abs=1e-9),
+                                        pytest.approx(0.326875, abs=1e-9))
+    # The struts (eta 0 the top, eta 1 the foot): from the meet point, the tops at 0.372 (port)
+    # and 0.373 m (starboard), the feet at 0.250 and 0.249 m; chords 84.86 and 84.60 mm.
+    port = craft.part("front_strut_port", hs.Strut).shape
+    stbd = craft.part("front_strut_stbd", hs.Strut).shape
+    assert (y(port, 0.0), y(port, 1.0)) == (pytest.approx(-0.372125, abs=1e-9),
+                                          pytest.approx(-0.250125, abs=1e-9))
+    assert (y(stbd, 0.0), y(stbd, 1.0)) == (pytest.approx(0.372875, abs=1e-9),
+                                          pytest.approx(0.248875, abs=1e-9))
+    assert port.station(0.5).chord_m == pytest.approx(0.08486, abs=1e-9)
+    assert stbd.station(0.5).chord_m == pytest.approx(0.08460, abs=1e-9)
+
+
+def test_the_craft_is_not_symmetric_in_a_captive_case(loaded, plain):
+    # Ruling W2: so the craft has a side force and roll and yaw moments at zero yaw. One captive
+    # case straight ahead at 6 m/s, reference engine, no drag tables, every angle 0; the wrench
+    # about the centre of gravity, body axes. Mz about the CG holds -x_cg Fy. Measured on this
+    # tree: |F| 1131.21 N; Fy/|F| +7.28e-5, Mx/|F| +3.81e-4 m, Mz/|F| +8.38e-5 m. The frozen typed
+    # MiniPOC (symmetric by construction) gives in the same case 2.8e-7, -7.3e-8 m, 1.2e-7 m (cause
+    # not shown). The measured ratios are 260, 5200 and 700 times these. The test asks the
+    # measured sign and at least 20 times the floor: a symmetric craft fails it, and Fy can fall
+    # by 13 times before it fails.
+    # Mx/|F| also has a band of 25 %. By part (N m, about the CG): front foil +0.507 (its four
+    # elements +78.94, +64.71, -64.63, -78.52), struts +7.507 - 7.487, elevators +4.889 - 5.038,
+    # rudders +12.320 - 12.267: the sum of the three pairs is -0.077, 18 % of Mx. So the front
+    # foil alone gives the sign and most of the value; but its 0.507 is itself the difference of
+    # the moments of its two halves (+143.66 and -143.15 N m). Fy (struts +0.196, rudders -0.143,
+    # elevators +0.029 N) is a sum whose terms have opposite signs, so it has no band. The exact
+    # values are for the baseline keys of the craft file.
     solve = plain.with_(engine="reference")
     made = hs.mesh(loaded.craft, solve)
     result = hs.build(loaded.craft, made, solve).captive(hs.Captive({hs.flight.surge: 6.0}))
     wrench = result.wrench(about="cg")
     force, moment = np.asarray(wrench.force_n), np.asarray(wrench.moment_nm)
     size = float(np.linalg.norm(force))
-    print(f"asymmetry: |F| {size:.8g} N, Fy {force[1]:.6g} N, Mx {moment[0]:.6g} N m, "
-          f"Mz {moment[2]:.6g} N m")
-    assert size == pytest.approx(1131.2068, rel=0.02)
-    assert force[1] / size == pytest.approx(7.2844e-5, rel=0.02)
-    assert moment[0] / size == pytest.approx(3.8067e-4, rel=0.02)
-    assert moment[2] / size == pytest.approx(8.3770e-5, rel=0.02)
+    ratios = (force[1] / size, moment[0] / size, moment[2] / size)
+    print(f"asymmetry: |F| {size:.8g} N, Fy/|F| {ratios[0]:.6g}, Mx/|F| {ratios[1]:.6g} m, "
+          f"Mz/|F| {ratios[2]:.6g} m")
+    for ratio, floor in zip(ratios, (2.8e-7, 7.3e-8, 1.2e-7), strict=True):
+        assert ratio > 20.0 * floor
+    assert ratios[1] == pytest.approx(3.8067e-4, rel=0.25)
+
+
+def _craft_with_incidence(incidence_deg: float) -> hs.Craft:
+    """The craft of the craft file with `incidence_deg` in the place of the written value: the
+    function `craft` of the file, given a `Params` that changes only that number."""
+    spec = importlib.util.spec_from_file_location("minipoc_craft_file", CRAFT_FILE)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Changed(hs.Params):
+        def number(self, name: str, value: float, *, low: float, high: float) -> float:
+            given = incidence_deg if name == "incidence_deg" else value
+            return super().number(name, given, low=low, high=high)
+
+    return module.craft(Changed())
+
+
+def test_the_incidence_of_the_front_foil_gives_more_lift(loaded, plain):
+    # The sign of the 2 degree incidence: at one captive state straight ahead (6 m/s, reference
+    # engine, no tables) the front foil gives more lift (a force toward -z: +z is down) with the
+    # incidence than with 0. Measured: Fz -1169.03 N at 2 degrees, -820.22 N at 0.
+    solve = plain.with_(engine="reference")
+    lift = {}
+    for incidence, craft in ((2.0, loaded.craft), (0.0, _craft_with_incidence(0.0))):
+        result = hs.build(craft, hs.mesh(craft, solve), solve).captive(
+            hs.Captive({hs.flight.surge: 6.0}))
+        lift[incidence] = float(np.asarray(
+            result.wrench(craft.part("front_foil", hs.Foil)).force_n)[2])
+    print(f"front foil Fz: {lift[2.0]:.6g} N at 2 degrees, {lift[0.0]:.6g} N at 0")
+    assert lift[2.0] < lift[0.0] < 0.0
 
 
 def test_the_drag_tables_that_the_craft_needs(loaded):
