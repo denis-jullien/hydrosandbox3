@@ -110,6 +110,7 @@ def merge_wake_fault(flag: wp.array(dtype=wp.int32), fault: wp.array(dtype=wp.in
 def pack(
     part_wrench: wp.array2d(dtype=wp.float32),
     strip_force: wp.array(dtype=wp.vec3),
+    strip_moment: wp.array(dtype=wp.vec3),
     residual: wp.array(dtype=wp.float32),
     fault: wp.array(dtype=wp.int32),
     wake_flags: wp.array(dtype=wp.int32),
@@ -118,10 +119,11 @@ def pack(
     out: wp.array(dtype=wp.float32),
 ):
     """One thread for each value of the packed output of a step: the part wrenches (parts, 6)
-    by row, the strip forces (S, 3) by row, then from `out[flags]` the residual of the solve,
-    the fault, the two wake flags and the sign flag of the patch (the integers are exact in
-    fp32). The values between the strip forces and `flags` are those of the section drag
-    (`drag.launch_drag` writes them); with no section drag `flags` is `parts * 6 + S * 3`."""
+    by row, the strip forces (S, 3) by row, the strip moments (S, 3) by row, then from
+    `out[flags]` the residual of the solve, the fault, the two wake flags and the sign flag of
+    the patch (the integers are exact in fp32). The values between the strip moments and
+    `flags` are those of the section drag (`drag.launch_drag` writes them); with no section
+    drag `flags` is `parts * 6 + S * 6`."""
     i = wp.tid()
     wrench = part_wrench.shape[0] * 6
     strips = strip_force.shape[0] * 3
@@ -131,6 +133,9 @@ def pack(
     elif i < wrench + strips:
         j = i - wrench
         out[i] = strip_force[j // 3][j % 3]
+    elif i < wrench + 2 * strips:
+        j = i - wrench - strips
+        out[i] = strip_moment[j // 3][j % 3]
     elif i >= flags:  # pyright: ignore[reportOperatorIssue]
         k = i - flags  # pyright: ignore[reportOperatorIssue]
         value = wp.float32(0.0)

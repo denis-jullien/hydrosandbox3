@@ -15,7 +15,8 @@ and the packed outputs are those with no section drag.
    (1/2 rho |V| c w c_d) V` and its moment `p x dF`;
 2. `drag_out`, one thread for each value of `DRAG_LAYOUT`: the strip values and the sums of
    the parts into the packed output of the step or of the captive case, at `offset`. A part
-   wrench that is not finite sets the fault flag of the loads (2) when the flag is 0.
+   wrench that is not finite sets the fault flag of the loads (2) when the flag is 0. The
+   moments of the strips come last (stage 3, Task 5: the loads of an element read them).
 
 The fault rule needs the flag of `_step_kernels.find_fault` first: in the step graph
 `launch_drag` comes after `find_fault` (which is after `loads.launch_loads`) and before the
@@ -44,15 +45,15 @@ from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import read_only
 
 DRAG_LAYOUT = ("strip_drag_n (S, 3)", "part_wrench (parts, 6)", "strip_cl (S,)",
-               "strip_speed_ms (S,)")
+               "strip_speed_ms (S,)", "strip_moment_nm (S, 3)")
 """The values of the drag in the packed output, in this order, each by row (`drag_out`). In
 the packed output of a step and of a captive case they come after the strip forces and before
 the flags."""
 
 
 def drag_values(dl: DeviceLayout) -> int:
-    """The count of values of `DRAG_LAYOUT`: `S * 3 + parts * 6 + 2 S`."""
-    return dl.strips * 3 + dl.parts * 6 + 2 * dl.strips
+    """The count of values of `DRAG_LAYOUT`: `S * 3 + parts * 6 + 2 S + S * 3`."""
+    return dl.strips * 3 + dl.parts * 6 + 2 * dl.strips + dl.strips * 3
 
 
 @dataclass(frozen=True, eq=False)
@@ -167,18 +168,21 @@ def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_k
     )
 
 
-def unpack_drag(values: NDArray[np.float64], strips: int, parts: int) -> StripDrag:
-    """`StripDrag` (host fp64, read-only) from the `drag_values` values of `DRAG_LAYOUT`."""
+def unpack_drag(values: NDArray[np.float64], strips: int, parts: int
+                ) -> tuple[StripDrag, NDArray[np.float64]]:
+    """`StripDrag` and the moments of the strips (S, 3) (host fp64, read-only) from the
+    `drag_values` values of `DRAG_LAYOUT`."""
     flat = np.asarray(values, dtype=np.float64)
-    if flat.shape != (strips * 5 + parts * 6,):
-        raise ValueError(f"unpack_drag: {flat.shape[0]} values, not {strips * 5 + parts * 6}")
+    if flat.shape != (strips * 8 + parts * 6,):
+        raise ValueError(f"unpack_drag: {flat.shape[0]} values, not {strips * 8 + parts * 6}")
     forces, wrench = strips * 3, strips * 3 + parts * 6
+    moments = wrench + 2 * strips
     return StripDrag(
         strip_drag_n=read_only(flat[:forces].reshape(strips, 3), np.float64),
         part_wrench=read_only(flat[forces:wrench].reshape(parts, 6), np.float64),
         strip_cl=read_only(flat[wrench: wrench + strips], np.float64),
-        strip_speed_ms=read_only(flat[wrench + strips:], np.float64),
-    )
+        strip_speed_ms=read_only(flat[wrench + strips: moments], np.float64),
+    ), read_only(flat[moments:].reshape(strips, 3), np.float64)
 
 
 def stacked_drag(drags: list[StripDrag], strips: int, parts: int) -> StripDrag:

@@ -15,6 +15,7 @@ from hydrosandbox.solver.device.loads import StepLoads, launch_loads, step_loads
 from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
 from hydrosandbox.solver.device.wake import wake_buffer
 from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity, segment_velocity
+from hydrosandbox.solver.reference.loads import strip_moments
 
 from .cases import (
     CRAFT,
@@ -76,6 +77,10 @@ def test_the_strip_forces_and_the_part_wrenches(gpu, name, state):
     force, moment = wrench_errors(wrench, reference.part_wrench)
     assert force <= KERNEL_BAND
     assert moment <= KERNEL_BAND
+    # The moment of each strip (stage 3, Task 5): the twin of `loads.strip_moments`.
+    _, _, lay, _ = craft(name)
+    expected = strip_moments(lay, case.phase.geometry, reference)
+    assert band_error(out.strip_moment, expected) <= KERNEL_BAND
 
 
 @pytest.mark.gpu

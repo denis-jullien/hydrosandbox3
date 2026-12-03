@@ -25,8 +25,9 @@ captured graph of the engine).
    `wake_core` (`captive_solve`: no velocity of the segment middles from a motion);
 9. only with section tables: `drag.launch_drag` (design 19.36; the onset of the body at the
    strip points, as `captive_solve`: the inputs have no gust and no rate);
-10. the packed output: the part wrenches, the strip forces, with tables the values of
-    `drag.DRAG_LAYOUT`, then the residual and the sign flag of the patch (`CAPTIVE_VALUES`).
+10. the packed output: the part wrenches, the strip forces, the strip moments, with tables the
+    values of `drag.DRAG_LAYOUT`, then the residual and the sign flag of the patch
+    (`CAPTIVE_VALUES`).
 
 `run_captive` reads the packed output. When the residual is not in `RESIDUAL_BAND` (ruling P19 of
 plan 2026-11-24-stage2b-warp-engine: the stored inverse of a straight run holds the band only
@@ -109,7 +110,7 @@ class CaptiveArrays:
     - `wake`: a wake buffer of one row (S rings): the straight wake.
     - `zeros` (R,) fp32: zeros, the start of the solve and the rate of the circulation.
     - `out` (`flags + CAPTIVE_VALUES`,) fp32: the packed output.
-    - `flags`: the index of the residual in `out`: `parts * 6 + S * 3`, plus
+    - `flags`: the index of the residual in `out`: `parts * 6 + S * 6`, plus
       `drag.drag_values` with section tables.
     - `length_m`: the length of the straight wake.
     """
@@ -131,7 +132,7 @@ def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: 
     length = float(length_m)
     if not (math.isfinite(length) and length > 0.0):
         raise ValueError(f"captive_arrays: length_m={length:g} is not a finite number above 0")
-    flags = dl.parts * 6 + dl.strips * 3
+    flags = dl.parts * 6 + dl.strips * 6
     if settings.tables is not None:
         flags += drag_values(dl)
     return CaptiveArrays(
@@ -229,10 +230,10 @@ def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
                  settings.wake_core, loads, device)
     if drag is not None:
         launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, drag, fault,
-                    arrays.out, dl.parts * 6 + dl.strips * 3, device)
+                    arrays.out, dl.parts * 6 + dl.strips * 6, device)
     wp.launch(captive_pack, dim=arrays.out.shape[0], device=device,
-              inputs=[loads.part_wrench, loads.strip_force, solver.residual, patch.sign_flag,
-                      arrays.flags],
+              inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment, solver.residual,
+                      patch.sign_flag, arrays.flags],
               outputs=[arrays.out])
 
 

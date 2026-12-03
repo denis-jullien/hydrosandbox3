@@ -39,8 +39,9 @@ the launches of one march step in one graph, in the order of `step.step`:
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
 The host writes the inputs of the step before the launch (`geometry.write_inputs`) and reads one
-array after it: the part wrenches, the strip forces, with section tables the values of
-`drag.DRAG_LAYOUT`, then the residual of the solve and the flags.
+array after it: the part wrenches, the strip forces, the strip moments (stage 3, Task 5: the
+loads of an element read them), with section tables the values of `drag.DRAG_LAYOUT`, then the
+residual of the solve and the flags.
 
 The state (`DeviceState`): on the device, the wake buffer, the circulation, the start corners,
 the ring corners and the patch triangles of the last valid step; on the host, the count of steps
@@ -276,7 +277,10 @@ class DeviceStepOutput:
     """The host values of a step that is done: `time_s` (`steps_done * dt_s` before the step),
     `part_wrench` (parts, 6) N and N m about the body origin, `strip_force_n` (S, 3), the
     relative `residual` of the solve, the `health` texts (no step number), and the section
-    `drag` of the strips (design 19.36) when the settings have tables, else None."""
+    `drag` of the strips (design 19.36) when the settings have tables, else None.
+    `strip_moment_nm` (S, 3): the moment of the loads of each strip about the body origin
+    (`loads.strip_moments`); `strip_drag_moment_nm` (S, 3): the moment of the section drag of
+    each strip, with `drag` only, else None."""
 
     time_s: float
     part_wrench: NDArray[np.float64]
@@ -284,6 +288,8 @@ class DeviceStepOutput:
     residual: float
     health: tuple[str, ...]
     drag: StripDrag | None
+    strip_moment_nm: NDArray[np.float64]
+    strip_drag_moment_nm: NDArray[np.float64] | None
 
 
 @dataclass(frozen=True)
@@ -327,7 +333,8 @@ class DeviceMarchOutput:
     for each event with its step number (`march_lines`); `state`: the state
     after the march; `fields`: the fields of that state; `drag`: with section tables the drag
     of the K steps (each array with the axis of the steps first, as `MarchOutput.drag`), else
-    None. The arrays are read-only."""
+    None. `strip_moment_nm` (K, S, 3) and `strip_drag_moment_nm` (K, S, 3) or None: as
+    `MarchOutput`. The arrays are read-only."""
 
     time_s: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
@@ -337,6 +344,8 @@ class DeviceMarchOutput:
     state: DeviceState
     fields: DeviceFields
     drag: StripDrag | None
+    strip_moment_nm: NDArray[np.float64]
+    strip_drag_moment_nm: NDArray[np.float64] | None
 
 
 @dataclass(frozen=True)
@@ -350,7 +359,8 @@ class DeviceCaptive:
     the circulation, the straight wake (S rings, one for each strip, with the circulation of
     its trailing-edge ring) and the patch triangles with an area; the section `drag` of the
     strips (the onset of the body at the strip points, as `captive_solve`) when the settings
-    have tables, else None. The arrays are read-only."""
+    have tables, else None. `strip_moment_nm` (S, 3) and `strip_drag_moment_nm` (S, 3) or None:
+    as `DeviceStepOutput`. The arrays are read-only."""
 
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
@@ -359,6 +369,8 @@ class DeviceCaptive:
     solve_runs: int
     fields: DeviceFields
     drag: StripDrag | None
+    strip_moment_nm: NDArray[np.float64]
+    strip_drag_moment_nm: NDArray[np.float64] | None
 
 
 def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[Any],
@@ -433,7 +445,9 @@ class DeviceEngine:
         self._drag: StepDrag | None = None
         self._wrench_values = dl.parts * 6
         self._strip_values = dl.strips * 3
-        self._flags = self._wrench_values + self._strip_values
+        # The strip forces, then the strip moments (stage 3, Task 5), then the drag, then the
+        # flags.
+        self._flags = self._wrench_values + 2 * self._strip_values
         if settings.tables is not None:
             self._drag = step_drag(dl, settings.tables, device)
             self._flags += drag_values(dl)
@@ -529,7 +543,8 @@ class DeviceEngine:
                   inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[self._fault])
         if self._drag is not None:
             launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, self._drag,
-                        self._fault, self._out, self._wrench_values + self._strip_values, device)
+                        self._fault, self._out, self._wrench_values + 2 * self._strip_values,
+                        device)
         lead = patch.lead
         free = self._free
         if free is not None and settings.free_wake_m is not None:
@@ -541,8 +556,9 @@ class DeviceEngine:
             launch_wake_fault(free, wake, self._fault, device)
             lead = free.lead
         wp.launch(pack, dim=self._out.shape[0], device=device,
-                  inputs=[loads.part_wrench, loads.strip_force, solver.residual, self._fault,
-                          wake.flags, patch.sign_flag, self._flags],
+                  inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment,
+                          solver.residual, self._fault, wake.flags, patch.sign_flag,
+                          self._flags],
                   outputs=[self._out])
         wp.launch(commit, dim=self._commit_size, device=device,
                   inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
@@ -595,24 +611,29 @@ class DeviceEngine:
         state.last_angles = dict(angles)
         state.last_poses = poses
         dl = self._dl
+        drag, drag_moment = self._unpack_drag(out)
+        wrench, strips = self._wrench_values, self._strip_values
         return DeviceStepOutput(
             time_s=time_s,
-            part_wrench=read_only(out[: self._wrench_values].reshape(dl.parts, 6), np.float64),
-            strip_force_n=read_only(
-                out[self._wrench_values: self._wrench_values + self._strip_values].reshape(
-                    dl.strips, 3), np.float64),
+            part_wrench=read_only(out[:wrench].reshape(dl.parts, 6), np.float64),
+            strip_force_n=read_only(out[wrench: wrench + strips].reshape(dl.strips, 3),
+                                    np.float64),
             residual=residual,
             health=health,
-            drag=self._unpack_drag(out),
+            drag=drag,
+            strip_moment_nm=read_only(
+                out[wrench + strips: wrench + 2 * strips].reshape(dl.strips, 3), np.float64),
+            strip_drag_moment_nm=drag_moment,
         )
 
-    def _unpack_drag(self, out: NDArray[np.float64]) -> StripDrag | None:
-        """The section drag of a packed output `out` (of a step or of a captive case), or None
-        with no tables."""
+    def _unpack_drag(self, out: NDArray[np.float64]
+                     ) -> tuple[StripDrag | None, NDArray[np.float64] | None]:
+        """The section drag of a packed output `out` (of a step or of a captive case) and the
+        moments of the section drag of the strips, or `(None, None)` with no tables."""
         if self._drag is None:
-            return None
+            return None, None
         dl = self._dl
-        start = self._wrench_values + self._strip_values
+        start = self._wrench_values + 2 * self._strip_values
         return unpack_drag(out[start: start + drag_values(dl)], dl.strips, dl.parts)
 
     def fields(self, state: DeviceState) -> DeviceFields:
@@ -681,6 +702,7 @@ class DeviceEngine:
                              no_wake_said=False, wake_full=False,
                              sign_flag=bool(out[-CAPTIVE_VALUES + 1]), residual=residual,
                              fault=0)
+        drag, drag_moment = self._unpack_drag(out)
         return DeviceCaptive(
             part_wrench=read_only(out[:wrench].reshape(dl.parts, 6), np.float64),
             strip_force_n=read_only(out[wrench: wrench + strips].reshape(dl.strips, 3),
@@ -689,7 +711,10 @@ class DeviceEngine:
             health=health,
             solve_runs=runs,
             fields=fields,
-            drag=self._unpack_drag(out),
+            drag=drag,
+            strip_moment_nm=read_only(
+                out[wrench + strips: wrench + 2 * strips].reshape(dl.strips, 3), np.float64),
+            strip_drag_moment_nm=drag_moment,
         )
 
     # The march.
@@ -725,8 +750,10 @@ class DeviceEngine:
         times: list[float] = []
         wrenches: list[NDArray[np.float64]] = []
         strip_forces: list[NDArray[np.float64]] = []
+        moments: list[NDArray[np.float64]] = []
         residuals: list[float] = []
         drags: list[StripDrag] = []
+        drag_moments: list[NDArray[np.float64]] = []
         health: list[tuple[int, str]] = []
         for n in range(steps):
             number = state.steps_done
@@ -738,9 +765,12 @@ class DeviceEngine:
             times.append(out.time_s)
             wrenches.append(out.part_wrench)
             strip_forces.append(out.strip_force_n)
+            moments.append(out.strip_moment_nm)
             residuals.append(out.residual)
             if out.drag is not None:
                 drags.append(out.drag)
+            if out.strip_drag_moment_nm is not None:
+                drag_moments.append(out.strip_drag_moment_nm)
         done, dl = len(times), self._dl
         return DeviceMarchOutput(
             time_s=read_only(times, np.float64),
@@ -751,5 +781,8 @@ class DeviceEngine:
             state=state,
             fields=self.fields(state),
             drag=None if self._drag is None else stacked_drag(drags, dl.strips, dl.parts),
+            strip_moment_nm=read_only(np.reshape(moments, (done, dl.strips, 3)), np.float64),
+            strip_drag_moment_nm=None if self._drag is None else read_only(
+                np.reshape(drag_moments, (done, dl.strips, 3)), np.float64),
         )
 

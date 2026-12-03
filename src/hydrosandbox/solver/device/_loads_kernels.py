@@ -4,8 +4,8 @@
 # only; `loads.py` holds the typed launch functions.
 """The Warp kernels of the loads (`loads`): the twins of the junction core radii of
 `kernels.bound_core` and of `loads.loads` (the velocity at the segment middles, the force of
-each bound segment, the unsteady force of each ring, the strip forces and the part wrenches).
-fp32.
+each bound segment, the unsteady force of each ring, the strip forces and the part wrenches),
+and of `loads.strip_moments` (the moment of each strip). fp32.
 
 Each sum is in a fixed order: the index lists of `loads.LoadTables`, made at build. Each kernel
 writes its values and adds nothing to an old value, so a run gives the same bits again.
@@ -168,6 +168,33 @@ def strip_sums(
     for n in range(strip_ring_start[s], strip_ring_start[after]):
         total += unsteady[strip_ring[n]]
     strip_force[s] = total
+
+
+@wp.kernel
+def strip_moments(
+    strip_seg_start: wp.array(dtype=wp.int32),
+    strip_seg: wp.array(dtype=wp.int32),
+    strip_share: wp.array(dtype=wp.float32),
+    strip_ring_start: wp.array(dtype=wp.int32),
+    strip_ring: wp.array(dtype=wp.int32),
+    segment_moment: wp.array(dtype=wp.vec3),
+    ring_moment: wp.array(dtype=wp.vec3),
+    strip_moment: wp.array(dtype=wp.vec3),
+):
+    """One thread for each strip: the moment about the body origin of its loads
+    (`loads.strip_moments`), with the lists and the shares of `strip_sums`: the share (1 or 0.5)
+    of the moment of each of its segments, then the moment of each of its rings, in the order of
+    the lists. A kernel of its own (stage 3, Task 5): `strip_sums` and `part_sums` keep their
+    code."""
+    s = wp.tid()
+    # The stubs of Warp 1.19 do not type `tid` by its count: it is an int here.
+    after = s + 1  # pyright: ignore[reportOperatorIssue]
+    total = wp.vec3(0.0)
+    for n in range(strip_seg_start[s], strip_seg_start[after]):
+        total += strip_share[n] * segment_moment[strip_seg[n]]
+    for n in range(strip_ring_start[s], strip_ring_start[after]):
+        total += ring_moment[strip_ring[n]]
+    strip_moment[s] = total
 
 
 @wp.kernel

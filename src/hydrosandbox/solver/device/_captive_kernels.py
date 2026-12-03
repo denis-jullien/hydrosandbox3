@@ -71,16 +71,18 @@ def wake_circulation(
 def captive_pack(
     part_wrench: wp.array2d(dtype=wp.float32),
     strip_force: wp.array(dtype=wp.vec3),
+    strip_moment: wp.array(dtype=wp.vec3),
     residual: wp.array(dtype=wp.float32),
     sign_flag: wp.array(dtype=wp.int32),
     flags: int,
     out: wp.array(dtype=wp.float32),
 ):
     """One thread for each value of the packed output of a captive case: the part wrenches
-    (parts, 6) by row, the strip forces (S, 3) by row, then from `out[flags]` the residual of
-    the solve and the sign flag of the patch (an integer is exact in fp32). The values between
-    the strip forces and `flags` are those of the section drag (`drag.launch_drag` writes
-    them); with no section drag `flags` is `parts * 6 + S * 3`."""
+    (parts, 6) by row, the strip forces (S, 3) by row, the strip moments (S, 3) by row, then
+    from `out[flags]` the residual of the solve and the sign flag of the patch (an integer is
+    exact in fp32). The values between the strip moments and `flags` are those of the section
+    drag (`drag.launch_drag` writes them); with no section drag `flags` is `parts * 6 + S *
+    6`."""
     i = wp.tid()
     wrench = part_wrench.shape[0] * 6
     strips = strip_force.shape[0] * 3
@@ -90,6 +92,9 @@ def captive_pack(
     elif i < wrench + strips:
         j = i - wrench
         out[i] = strip_force[j // 3][j % 3]
+    elif i < wrench + 2 * strips:
+        j = i - wrench - strips
+        out[i] = strip_moment[j // 3][j % 3]
     elif i == flags:
         out[i] = residual[0]
     elif i > flags:  # pyright: ignore[reportOperatorIssue]

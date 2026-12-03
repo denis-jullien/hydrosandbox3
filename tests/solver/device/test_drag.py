@@ -5,7 +5,8 @@ the captive path of `DeviceEngine`.
 
 The reference is the fp64 engine of task 3 (`captive_solve` and `march` with
 `FlowSettings.tables`). The band is `BAND` relative to the largest value of each array. With no
-tables the step graph has the launches of today and the packed output the size of today."""
+tables the step graph has the launches of today and the packed output the size of today (with
+the strip moments of stage 3, Task 5)."""
 
 from __future__ import annotations
 
@@ -49,9 +50,11 @@ INCIDENCE_RAD = math.radians(2.0)
 FLAP_RAD = math.radians(3.0)
 RAKE_STEP_RAD = math.radians(0.1)
 
-LAUNCHES_TODAY = (87, 80, 53, 14)
+LAUNCHES_TODAY = (88, 81, 53, 15)
 """The launches of the boat with no free wake at commit d3647c2 (before the section drag on the
-device): one march step, then the three captive launches (`first`, `again`, `last`)."""
+device): one march step, then the three captive launches (`first`, `again`, `last`); plus the
+launch of the strip moments in `loads.launch_loads` (stage 3, Task 5; ruling W7: 87, 80, 53, 14
+before)."""
 DRAG_LAUNCHES = 2
 """The launches of `drag.launch_drag`: the strips, then the packed values and the sums."""
 
@@ -122,9 +125,10 @@ def reference_captive(nu, angles) -> StripDrag:
 
 
 def both_marches(nu, angles, gust: SineGust | None = None
-                 ) -> tuple[DeviceMarchOutput, StripDrag]:
+                 ) -> tuple[DeviceMarchOutput, StripDrag, np.ndarray]:
     """The march of `nu` and `angles` on the two engines with the tables, with the gust `gust`
-    and the body origin at the origin of the water axes at each step."""
+    and the body origin at the origin of the water axes at each step; the third value is the
+    moment of the section drag of each strip of the reference (`MarchOutput`)."""
     _, _, lay, _ = craft("boat")
     settings = boat_settings()[1]
     shift = np.zeros((len(nu), 3))
@@ -133,7 +137,8 @@ def both_marches(nu, angles, gust: SineGust | None = None
     reference = march(lay, MarchInput(nu, tuple(angles), water), settings)
     device = tables_engine().march(nu, list(angles), gust, shift)
     assert len(device.time_s) == len(reference.time_s) == len(nu)
-    return device, present(reference.drag)
+    assert reference.strip_drag_moment_nm is not None
+    return device, present(reference.drag), reference.strip_drag_moment_nm
 
 
 @pytest.mark.gpu
@@ -143,7 +148,7 @@ def test_the_two_engines_give_the_same_section_drag(gpu):
     check_close(captive.drag, reference_captive(nu, {}))
     # A craft that goes forward has a drag toward -x.
     assert present(captive.drag).part_wrench[:, 0].sum() < 0.0
-    device, reference = both_marches(np.tile(nu, (STEPS, 1)), [{}] * STEPS)
+    device, reference, _ = both_marches(np.tile(nu, (STEPS, 1)), [{}] * STEPS)
     drag = present(device.drag)
     strips, parts = len(craft("boat")[2].te_ring), len(craft("boat")[2].part_names)
     assert drag.strip_drag_n.shape == (STEPS, strips, 3)
@@ -161,7 +166,7 @@ def test_the_same_with_a_turning_joint_and_a_flap(gpu):
     check_close(tables_engine().captive(nu, held).drag, reference_captive(nu, held))
     angles = [{p.thing("flap_port", hs.Flap).angle: FLAP_RAD, p.thing("rake", hs.Joint).angle: n * RAKE_STEP_RAD}
               for n in range(STEPS)]
-    device, reference = both_marches(np.tile(nu, (STEPS, 1)), angles)
+    device, reference, _ = both_marches(np.tile(nu, (STEPS, 1)), angles)
     check_close(device.drag, reference)
 
 
@@ -175,9 +180,14 @@ def test_the_same_in_the_manoeuvre_of_the_device_tests_with_a_gust(gpu):
     # rates, each joint and each flap in motion) with a gust, 40 steps.
     _, _, lay, settings = craft("boat")
     inputs = [motion(lay, n * settings.dt_s, False) for n in range(40)]
-    device, reference = both_marches(np.array([value[0] for value in inputs]),
-                                     [value[1] for value in inputs], GUST)
+    device, reference, moment = both_marches(np.array([value[0] for value in inputs]),
+                                             [value[1] for value in inputs], GUST)
     check_close(device.drag, reference)
+    # The moment of the section drag of each strip (stage 3, Task 5), with the strip points
+    # moved by the joints: in the band of the drag arrays.
+    found = device.strip_drag_moment_nm
+    assert found is not None and found.shape == moment.shape
+    assert float(np.abs(found - moment).max()) <= BAND * float(np.abs(moment).max())
 
 
 def count_launches(run) -> int:
@@ -209,10 +219,12 @@ def test_no_tables_keeps_the_output_of_today(gpu):
     _, _, lay, _ = craft("boat")
     parts, strips = len(lay.part_names), len(lay.te_ring)
     plain, tabled = plain_engine(), tables_engine()
-    # The packed outputs: the size of today with None; the drag values before the flags.
-    assert plain._out.shape[0] == parts * 6 + strips * 3 + OUTPUT_VALUES
-    assert plain._captive.out.shape[0] == parts * 6 + strips * 3 + CAPTIVE_VALUES
-    drag_values = strips * 3 + parts * 6 + 2 * strips
+    # The packed outputs: the size of today with None (the strip forces and, from stage 3, Task
+    # 5, the strip moments: `strips * 6`; `strips * 3` before); the drag values (with the
+    # moments of the strips last: `+ strips * 3`) before the flags.
+    assert plain._out.shape[0] == parts * 6 + strips * 6 + OUTPUT_VALUES
+    assert plain._captive.out.shape[0] == parts * 6 + strips * 6 + CAPTIVE_VALUES
+    drag_values = strips * 3 + parts * 6 + 2 * strips + strips * 3
     assert tabled._out.shape[0] == plain._out.shape[0] + drag_values
     assert tabled._captive.out.shape[0] == plain._captive.out.shape[0] + drag_values
     # No launch more with None.
@@ -227,8 +239,9 @@ def test_no_tables_keeps_the_output_of_today(gpu):
     a, b = plain.march(nu, angles), tabled.march(nu, angles)
     assert a.drag is None
     assert present(b.drag).strip_cl.shape == (30, strips)
-    for name in ("time_s", "part_wrench", "strip_force_n", "residual"):
+    for name in ("time_s", "part_wrench", "strip_force_n", "residual", "strip_moment_nm"):
         assert getattr(a, name).tobytes() == getattr(b, name).tobytes(), name
+    assert a.strip_drag_moment_nm is None and b.strip_drag_moment_nm is not None
     assert a.health == b.health
     for field in dataclasses.fields(a.fields):
         assert (getattr(a.fields, field.name).tobytes()

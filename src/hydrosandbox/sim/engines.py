@@ -273,6 +273,8 @@ class WarpEngine:
             patch_corners=fields.patch_corners,
             patch_gamma=fields.patch_gamma,
             drag=out.drag,
+            strip_moment_nm=out.strip_moment_nm,
+            strip_drag_moment_nm=out.strip_drag_moment_nm,
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
@@ -298,6 +300,8 @@ class WarpEngine:
             patch_corners=fields.patch_corners,
             patch_gamma=fields.patch_gamma,
             drag=out.drag,
+            strip_moment_nm=out.strip_moment_nm,
+            strip_drag_moment_nm=out.strip_drag_moment_nm,
         )
 
     def new_state(self) -> Any:
@@ -314,7 +318,8 @@ class WarpEngine:
         out = self._engine.step(state, nu, angles)
         if isinstance(out, DeviceStepFault):
             return EngineStep(None, None, out.health, None)
-        return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag)
+        return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag,
+                          out.strip_moment_nm, out.strip_drag_moment_nm)
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other

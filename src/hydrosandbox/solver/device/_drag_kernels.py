@@ -191,10 +191,10 @@ def drag_out(
 ):
     """One thread for each value of the drag in the packed output, from `out[offset]`: the
     strip drag (S, 3) by row, the part wrenches (parts, 6) by row, the lift coefficients (S,),
-    the speeds (S,) (`drag.DRAG_LAYOUT`). Value k of the wrench of part p is the sum of value k
-    of `(dF, p x dF)` over the strips of p, in the order of `part_strip`. A wrench value that is
-    not finite sets `fault[0]` to 2 (the loads) when it is 0 (`step.step`: the section drag is
-    a load); an earlier fault stays."""
+    the speeds (S,), the moments `p x dF` of the strips (S, 3) by row (`drag.DRAG_LAYOUT`).
+    Value k of the wrench of part p is the sum of value k of `(dF, p x dF)` over the strips of
+    p, in the order of `part_strip`. A wrench value that is not finite sets `fault[0]` to 2 (the
+    loads) when it is 0 (`step.step`: the section drag is a load); an earlier fault stays."""
     i = wp.tid()
     # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
     at = offset + i  # pyright: ignore[reportOperatorIssue]
@@ -218,5 +218,8 @@ def drag_out(
             fault[0] = 2
     elif i < strips * 4 + wrench:
         out[at] = strip_cl[i - strips * 3 - wrench]
-    else:
+    elif i < strips * 5 + wrench:
         out[at] = strip_speed[i - strips * 4 - wrench]
+    else:
+        j = i - strips * 5 - wrench
+        out[at] = moment[j // 3][j % 3]

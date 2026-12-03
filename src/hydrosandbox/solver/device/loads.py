@@ -24,6 +24,9 @@
    the unsteady force of its rings; a part gets its strips; the moment of a part about the body
    origin is the sum of `middle x force` of its segments plus the sum of `collocation x
    unsteady force` of its rings. A segment is of the part of its ring `seg_plus`.
+5. The moment of each strip (`loads.strip_moments`, stage 3, Task 5): the moments of its
+   segments with the shares of the strip forces, then the moments of its rings. A launch of
+   its own after the sums: the kernels of step 4 keep their code.
 
 One thread for each strip and one thread for each part: the measurement of the time is in the
 report of task 6 of plan 2026-11-24-stage2b-warp-engine. Each launch size is a count of the
@@ -48,6 +51,7 @@ from hydrosandbox.solver.device._loads_kernels import (
     ring_radii,
     ring_radii_raw,
     segment_forces,
+    strip_moments,
     strip_sums,
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
@@ -112,6 +116,7 @@ class StepLoads:
     - `strip_force` (S,) vec3: the force of each strip, N.
     - `part_wrench` (parts, 6) fp32: the force (N) and the moment (N m) about the body origin of
       each part, in the order of `Layout.part_names`.
+    - `strip_moment` (S,) vec3: the moment of the loads of each strip about the body origin, N m.
 
     Work arrays (written by each launch): `segment_force`, `segment_moment` (M,) vec3;
     `unsteady`, `ring_moment` (R,) vec3; `bound`, `induced` (M,) vec3 (the velocity of the
@@ -123,6 +128,7 @@ class StepLoads:
     velocity: wp.array
     strip_force: wp.array
     part_wrench: wp.array
+    strip_moment: wp.array
     segment_force: wp.array
     segment_moment: wp.array
     unsteady: wp.array
@@ -236,6 +242,7 @@ def step_loads(dl: DeviceLayout, form: PatchForm, device: Any) -> StepLoads:
         velocity=vec3s(segments),
         strip_force=vec3s(dl.strips),
         part_wrench=wp.zeros((dl.parts, 6), dtype=wp.float32, device=device),
+        strip_moment=vec3s(dl.strips),
         segment_force=vec3s(segments),
         segment_moment=vec3s(segments),
         unsteady=vec3s(rings),
@@ -259,7 +266,7 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     (`wake.launch_wake`); `patch`: the patch of the step (`junction.launch_patch`); `gamma`,
     `gamma_rate` (R,) fp32: the circulation and its rate; `density_kgm3`: the fluid density;
     `junction_core`: `delta_v` of the junction core (`hs.Solve.wake_core`; 0: no core), a
-    finite number of 0 or more. 11 launches, and one more for the patch when the form has a
+    finite number of 0 or more. 12 launches, and one more for the patch when the form has a
     triangle. `ValueError` on a shape that does not fit or a `junction_core` that is not a
     finite number of 0 or more."""
     site = "launch_loads"
@@ -322,3 +329,10 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
                       tables.part_seg, tables.part_ring_start, tables.part_ring,
                       out.strip_force, out.segment_moment, out.ring_moment],
               outputs=[out.part_wrench])
+
+    # 5. The moment of each strip.
+    wp.launch(strip_moments, dim=dl.strips, device=device,
+              inputs=[tables.strip_seg_start, tables.strip_seg, tables.strip_share,
+                      tables.strip_ring_start, tables.strip_ring, out.segment_moment,
+                      out.ring_moment],
+              outputs=[out.strip_moment])
