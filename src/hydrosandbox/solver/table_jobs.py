@@ -453,7 +453,7 @@ def make_command(path: Path) -> str:
     return f"pixi run {manifest}-e tables make-tables {shlex.quote(str(path))}"
 
 
-def tables_needed(craft: Craft, solve: Solve, store: Store) -> tuple[TableJob, ...]:
+def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]:
     """The jobs of the drag tables that a solve of `craft` with the settings `solve` reads and
     that `store` does not keep, in the order of `table_jobs`. The layout is the layout of the
     mesh of `craft` and `solve` (`hs.mesh_unchecked`, with `store`: a solid part keeps its cuts

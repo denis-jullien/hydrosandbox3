@@ -355,7 +355,7 @@ def test_the_drag_tables_that_the_craft_needs(loaded, store):
     # One table for each strip section of the blend of each part (no two equal): 53 jobs (Task 8:
     # wing 23, stabiliser 19, mast 11).
     assert loaded.solve is not None
-    jobs = hs.tables_needed(loaded.craft, loaded.solve, store)
+    jobs = hs.tables_needed(loaded.craft, loaded.solve, store=store)
     counts: dict[str, int] = {}
     for job in jobs:
         for part in job.parts:

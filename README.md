@@ -435,7 +435,7 @@ assert loaded.solve is not None and loaded.solve.solid_cuts == "tolerance"
 
 `hs.Solve(tables="kept")` takes the drag table of each airfoil of the craft from the store that
 `hs.build` gets: `hs.build(craft, mesh, solve, store=hs.store.Store(folder))`.
-`hs.tables_needed(craft, solve, store)` lists the tables that the store does not keep
+`hs.tables_needed(craft, solve, store=store)` lists the tables that the store does not keep
 (`hs.TableJob`). A build with a missing table is refused (`hs.MissingKeys`). The build writes the
 jobs to a file in the folder of the store, and the message lists each missing table and gives
 one command that makes them all. Then build again:
@@ -462,7 +462,7 @@ solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                  engine="reference", tables="kept")
 with tempfile.TemporaryDirectory() as folder:
     store = hs.store.Store(folder)
-    jobs = hs.tables_needed(craft, solve, store)
+    jobs = hs.tables_needed(craft, solve, store=store)
     assert [job.airfoil.name for job in jobs] == ["NACA 0012", "NACA 4412"]
     try:
         hs.build(craft, hs.mesh(craft, solve), solve, store=store)

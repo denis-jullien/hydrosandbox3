@@ -119,7 +119,7 @@ def _fake_table(job):
 def _make_kept(craft, solve, store):
     """Make with the fake maker each table of `craft` and `solve` that `store` does not keep,
     and keep it. Give the jobs and the made tables, in the order of the jobs."""
-    jobs = hs.tables_needed(craft, solve, store)
+    jobs = hs.tables_needed(craft, solve, store=store)
     tables = tuple(_fake_table(job) for job in jobs)
     for job, table in zip(jobs, tables, strict=True):
         keep_table(store, job, table)
@@ -260,14 +260,14 @@ def test_the_maker_rules_are_pinned():
 
 def test_tables_needed_of_the_reference_boat_and_of_the_frozen_minipoc(folder):
     boat, boat_solve = _boat()
-    jobs = hs.tables_needed(boat, boat_solve, Store(folder))
+    jobs = hs.tables_needed(boat, boat_solve, store=Store(folder))
     assert [(job.airfoil.name, job.hinge_x_over_c, job.parts) for job in jobs] == [
         ("NACA 0012", None, ("front_strut", "elevator", "rudder")),
         ("NACA 4412", 0.75, ("front_foil",)),
     ]
     assert jobs[1].flap_range_rad == (-0.35, 0.35) and jobs[0].flap_range_rad is None
     minipoc, solve = typed_minipoc()
-    jobs = hs.tables_needed(minipoc, solve, Store(folder))
+    jobs = hs.tables_needed(minipoc, solve, store=Store(folder))
     assert sorted((job.airfoil.name, job.hinge_x_over_c, job.parts) for job in jobs) == [
         ("RudderSec", None, ("rudder_port", "rudder_stbd")),
         ("StrutSec", None, ("front_strut_port", "front_strut_stbd")),
@@ -326,7 +326,7 @@ def test_two_flapped_parts_with_one_airfoil_and_two_hinge_places_are_refused(fol
     craft = _elevator_on_4412(hs.Flap("elevator_flap", 0.6, limits_rad=(-0.2, 0.2)))
     _, solve = _boat()
     with pytest.raises(hs.InvalidDefinition) as error:
-        hs.tables_needed(craft, solve, Store(folder))
+        hs.tables_needed(craft, solve, store=Store(folder))
     text = str(error.value)
     print("\n" + text)
     assert "two hinge places" in text and "one hinge place" in text
@@ -371,14 +371,14 @@ def test_a_kept_solve_with_a_missing_table_is_refused_with_the_jobs_and_the_comm
     text = str(error.value)
     data = cast(dict[str, Any], error.value.data)
     assert "2 of the 2 tables" in text and str(folder) in text
-    for job in hs.tables_needed(craft, solve, store):
+    for job in hs.tables_needed(craft, solve, store=store):
         assert job.airfoil.name in text and job.key in text and str(job) in text
     path = Path(data["jobs_file"])
     assert path.parent == folder / "jobs" and path.is_file()
     assert data["command"] in text
     assert "-e tables make-tables" in data["command"] and str(path) in data["command"]
     got, jobs = read_jobs(path)
-    assert got == folder and jobs == hs.tables_needed(craft, solve, store)
+    assert got == folder and jobs == hs.tables_needed(craft, solve, store=store)
     # One table kept: the other is refused alone.
     keep_table(store, jobs[0], _fake_table(jobs[0]))
     with pytest.raises(hs.MissingKeys, match="1 of the 2 tables") as error:
@@ -395,7 +395,7 @@ def test_a_kept_solve_needs_a_store_with_a_folder():
     with pytest.raises(hs.InvalidDefinition, match="store is str"):
         hs.build(craft, mesh, solve.with_(tables="kept"), store=cast(Any, "folder"))
     with pytest.raises(hs.InvalidDefinition, match="tables_needed: store is NoneType"):
-        hs.tables_needed(craft, solve, cast(Any, None))
+        hs.tables_needed(craft, solve, store=cast(Any, None))
 
 
 def test_a_kept_solve_refuses_a_store_that_keeps_the_tables_in_memory_only(tmp_path):
@@ -435,7 +435,7 @@ def test_a_kept_table_is_read_and_gives_the_strip_drag_of_the_same_table_by_hand
     craft, solve = _boat()
     store = Store(folder)
     jobs, made = _make_kept(craft, solve, store)
-    assert hs.tables_needed(craft, solve, store) == ()
+    assert hs.tables_needed(craft, solve, store=store) == ()
     # The kept file is a table file: it reads by hand too, with the digest of the made table.
     for job, table in zip(jobs, made, strict=True):
         file = folder / KIND / f"{job.key}.npz"
@@ -479,7 +479,7 @@ def test_a_kept_table_takes_the_name_of_the_airfoil_of_the_craft(tmp_path):
     second = _renamed(first, {"NACA 0012": "symmetric b", "NACA 4412": "cambered b"})
     warm = Store(tmp_path / "warm")
     jobs_first, _ = _make_kept(first, solve, warm)  # the first craft makes the tables
-    assert hs.tables_needed(second, solve, warm) == ()  # the second shares the kept files
+    assert hs.tables_needed(second, solve, store=warm) == ()  # the second shares the kept files
     ids = {}
     for craft in (first, second):
         mesh = hs.mesh(craft, solve)
@@ -521,7 +521,7 @@ def test_a_kept_file_whose_content_does_not_match_its_key_is_refused(tmp_path):
         kept_table(Store(folder), hinged)
     assert "the section is" in str(error.value)
     with pytest.raises(hs.InvalidDefinition, match="does not match its key"):
-        hs.tables_needed(craft, solve, Store(folder))
+        hs.tables_needed(craft, solve, store=Store(folder))
     with pytest.raises(hs.InvalidDefinition, match="does not match its key"):
         hs.build(craft, hs.mesh(craft, solve), solve.with_(tables="kept"), store=Store(folder))
     # The two files of another key: the record is of that key.
@@ -595,7 +595,7 @@ def test_a_table_of_today_is_not_the_table_of_a_rounded_key(folder):
     # The boat table of today: the tool text of stage 2 and a narrower Reynolds range (the raw
     # range of the maker of today) than the rounded range of the key.
     craft, solve = _boat()
-    hinged = hs.tables_needed(craft, solve, Store(folder))[1]
+    hinged = hs.tables_needed(craft, solve, store=Store(folder))[1]
     today = next(t for t in hs.read_section_tables(BOAT_TABLES) if t.hinge_x_over_c == 0.75)
     with pytest.raises(hs.InvalidDefinition, match="the tool is"):
         keep_table(Store(folder), hinged, today)

@@ -5,9 +5,9 @@
 
 A build with `hs.Solve(tables="kept")` that misses a table writes the jobs file and prints this
 command (`hydrosandbox.solver.table_jobs.kept_solve`); `hydrosandbox.solver.table_jobs.write_jobs`
-writes such a file for the jobs of `hs.tables_needed(craft, solve, store)`. The file names the store
-folder. For each job that the store does not keep, the script makes one table and keeps it under
-the key of the job (`<store>/drag_table/<key>.npz`, the table file of `hs.SectionTable`):
+writes such a file for the jobs of `hs.tables_needed(craft, solve, store=store)`. The file names
+the store folder. For each job that the store does not keep, the script makes one table and keeps
+it under the key of the job (`<store>/drag_table/<key>.npz`, the table file of `hs.SectionTable`):
 
 - incidence: `TABLE_ALPHA_DEG` (-16 to +20 deg in steps of 0.5);
 - Reynolds axis: `table_re_axis` over the Reynolds range of the job (uniform in `log10`, a ratio

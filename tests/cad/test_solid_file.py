@@ -624,7 +624,7 @@ def test_a_craft_with_solid_parts_meshes_builds_and_solves_a_captive_case(solid_
 def test_the_tables_needed_list_each_cut_airfoil_that_a_strip_reads(solid_craft, tmp_path):
     solve = SOLVE.with_(tables="kept")
     store = Store(tmp_path)
-    jobs = hs.tables_needed(solid_craft, solve, store)
+    jobs = hs.tables_needed(solid_craft, solve, store=store)
     made = hs.mesh(solid_craft, solve, store=store)
     wing = solid_craft.part("wing", hs.Foil)
     blend = made.shape_of(wing)

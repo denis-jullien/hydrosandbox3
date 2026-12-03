@@ -368,7 +368,7 @@ Python.
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
 - `store`: module, `hydrosandbox.store`
-- `def tables_needed(craft: Craft, solve: Solve, store: Store) -> tuple[TableJob, ...]`
+- `def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]`
 - `def to_document(obj: object) -> dict[str, Any]`
 
 ## `hydrosandbox.cad`

@@ -80,7 +80,7 @@ def test_the_maker_makes_the_rounded_jobs_of_the_frozen_minipoc_and_the_build_ta
     # back with the check of the whole table (ruling X9), and a build with tables="kept".
     craft, solve = typed_minipoc()
     store = Store(tmp_path)
-    jobs = hs.tables_needed(craft, solve, store)
+    jobs = hs.tables_needed(craft, solve, store=store)
     assert len(jobs) == 4 and all(job.re_grid is not None for job in jobs)
     yan = next(job for job in jobs if job.airfoil.name == "YAN_Minipoc_v6")
     assert yan.re_range != _job_of_today("YAN_Minipoc_v6").re_range
@@ -89,7 +89,7 @@ def test_the_maker_makes_the_rounded_jobs_of_the_frozen_minipoc_and_the_build_ta
         made = kept_table(Store(tmp_path), job)
         assert made is not None and made.tool == TABLE_TOOL
         assert (made.re[0], made.re[-1]) == pytest.approx(job.re_range, rel=1e-15)
-    assert hs.tables_needed(craft, solve, Store(tmp_path)) == ()
+    assert hs.tables_needed(craft, solve, store=Store(tmp_path)) == ()
     reference = solve.with_(engine="reference")
     sim = hs.build(craft, hs.mesh(craft, reference), reference.with_(tables="kept"),
                    store=Store(tmp_path))
@@ -105,7 +105,7 @@ def test_the_command_of_a_refusal_makes_the_tables_and_the_build_then_takes_them
     with pytest.raises(hs.MissingKeys) as error:
         hs.build(craft, mesh, solve, store=Store(tmp_path))
     subprocess.run(shlex.split(str(error.value.data["command"])), check=True, cwd=tmp_path)
-    assert hs.tables_needed(craft, solve, Store(tmp_path)) == ()
+    assert hs.tables_needed(craft, solve, store=Store(tmp_path)) == ()
     sim = hs.build(craft, mesh, solve, store=Store(tmp_path))
     assert sim.solve.tables != "kept" and len(sim.solve.tables or ()) == 2
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0}))

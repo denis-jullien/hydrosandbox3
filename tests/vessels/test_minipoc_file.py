@@ -269,7 +269,7 @@ def test_the_incidence_of_the_front_foil_gives_more_lift(loaded, plain):
 def test_the_drag_tables_that_the_craft_needs(loaded):
     assert loaded.solve is not None
     with tempfile.TemporaryDirectory() as folder:
-        jobs = hs.tables_needed(loaded.craft, loaded.solve, Store(Path(folder)))
+        jobs = hs.tables_needed(loaded.craft, loaded.solve, store=Store(Path(folder)))
     assert [(job.airfoil.name, job.hinge_x_over_c, job.parts) for job in jobs] == [
         ("minipoc_aft_elev_v3_root_top", None, ("elevator_stbd", "elevator_port")),
         ("YAN_Minipoc_v6", 0.5948, ("front_foil",)),  # the hinge of the section of the file
