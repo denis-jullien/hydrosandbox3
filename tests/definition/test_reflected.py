@@ -1,4 +1,4 @@
-"""`hs.reflected(part, *, name=None)`: the reflection of a typed part about the plane y = 0 of the
+"""`hs.reflected(part, *, name)`: the reflection of a typed part about the plane y = 0 of the
 axes of the craft file (design 7.2; Task 10 of the stage 3 plan).
 
 The expected values are written by hand from the rules of `hydrosandbox.definition.reflection`:
@@ -181,9 +181,15 @@ def test_the_lattice_of_the_reflected_part_is_the_mirror_of_the_lattice_of_the_p
     # panel is kept; eta of the reflection is 1 - eta, reversed.
     #
     # The points: to 1e-15 m. The normals: the bound that the points give. A normal is the unit
-    # cross product of the two diagonals a and b of the aft half of a panel (`lattice`); an
-    # error of at most e on each point moves a diagonal by at most 2 e, and so the normal by at
-    # most 2 e (|a| + |b|) / |a x b| (first order), with e = 1e-15 m.
+    # cross product of the two diagonals a and b of the aft half of a panel (`lattice`), from
+    # the nodes and from `half` (the mean surface at the mid chord of each panel). Each of those
+    # points is the mirror to e = 1e-15 m in each component (checked below for `half` too), so
+    # a point moves by at most sqrt(3) e, a diagonal by at most 2 sqrt(3) e, and the normal by at
+    # most 2 sqrt(3) e (|a| + |b|) / |a x b| (first order).
+    #
+    # The cause of the difference of the normals: the cross product of the lattice is mirrored
+    # bit for bit when its inputs are exactly mirrored, so the difference is only the error of
+    # the points (about 2e-16 m) spread over a small panel (measured 8.84e-15 at most).
     (wing, strut), (wing_port, strut_port) = _pair()
     one = hs.Craft("stbd", [wing, strut], body=BODY)
     two = hs.Craft("port", [wing_port, strut_port], body=BODY)
@@ -201,12 +207,15 @@ def test_the_lattice_of_the_reflected_part_is_the_mirror_of_the_lattice_of_the_p
             got = getattr(b, field)
             want = mirror(getattr(a, field))[::-1]
             points = max(points, float(np.max(np.abs(got - want))))
-        half = mesh_one.shape_of(part).mean_surface(a.eta, 0.5 * (a.x_over_c[:-1]
-                                                                  + a.x_over_c[1:]))[0]
+        mid = 0.5 * (a.x_over_c[:-1] + a.x_over_c[1:])
+        half = mesh_one.shape_of(part).mean_surface(a.eta, mid)[0]
+        half_b = mesh_two.shape_of(two.part(image_name, kind)).mean_surface(b.eta, mid)[0]
+        points = max(points, float(np.max(np.abs(half_b - mirror(half)[::-1]))))
         first = a.nodes[1:, 1:] - half[:-1]
         second = half[1:] - a.nodes[:-1, 1:]
         size = lambda v: np.linalg.norm(v, axis=-1)
-        bound = 2e-15 * (size(first) + size(second)) / size(np.cross(first, second))
+        bound = 2.0 * math.sqrt(3.0) * 1e-15 * (size(first) + size(second)) / size(
+            np.cross(first, second))
         error = size(b.normals - mirror(a.normals)[::-1])
         assert np.all(error <= bound[::-1])
         normals = max(normals, float(np.max(error)))
@@ -233,7 +242,9 @@ def test_a_symmetric_pair_has_no_side_force_roll_or_yaw_moment():
     print(f"pair: |F| {size:.6g} N, Fy {force[1]:.3g} N, Mx {moment[0]:.3g} N m, "
           f"Mz {moment[2]:.3g} N m, Fz {force[2]:.6g} N")
     assert force[2] < 0.0  # lift toward -z at a positive angle of attack
-    # round-off bound: 1e-12 of |F| (and of |F| x 1 m for a moment); see the report of Task 10
+    # round-off bound: 1e-12 of |F| (and of |F| x 1 m for a moment). Measured Fy -3.8e-13 N of
+    # |F| 233.6 N (1.6e-15 of |F|), Mx -1.8e-13 N m, Mz 3.1e-13 N m: the bound is about 600 times
+    # the measure, and far below a real asymmetry.
     assert abs(force[1]) <= 1e-12 * size
     assert abs(moment[0]) <= 1e-12 * size * span
     assert abs(moment[2]) <= 1e-12 * size * span
@@ -326,8 +337,8 @@ def test_a_pod_and_a_part_with_no_sections_are_refused():
 
 def test_a_name_must_be_given_and_new():
     part = stbd_elevator()
-    with pytest.raises(hs.InvalidDefinition, match="give name="):
-        hs.reflected(part)
+    with pytest.raises(TypeError, match="name"):  # a keyword with no default: the type gate too
+        hs.reflected(part)  # pyright: ignore[reportCallIssue]
     with pytest.raises(hs.InvalidDefinition, match="the name of the part"):
         hs.reflected(part, name="elevator_stbd")
     with pytest.raises(hs.InvalidDefinition, match="must not be empty"):
@@ -340,11 +351,23 @@ def test_a_flap_or_a_joint_whose_name_does_not_start_with_the_part_name_is_refus
                    flaps=(hs.Flap("flap_stbd", 0.75, limits_rad=(-0.2, 0.2)),))
     with pytest.raises(hs.InvalidDefinition, match="the flap 'flap_stbd'") as caught:
         hs.reflected(wing, name="wing_port")
-    assert "starts with the part name 'wing'" in caught.value.message
+    assert "is the part name 'wing' or starts with it and '_'" in caught.value.message
     rake = hs.Joint("rake_stbd", (-0.8, 0.3, 0.05), (0.0, 1.0, 0.0), limits_rad=(-0.1, 0.2))
     with pytest.raises(hs.InvalidDefinition, match="the joint 'rake_stbd'") as caught:
         hs.reflected(dataclasses.replace(wing, flaps=(), on=rake), name="wing_port")
     assert "dataclasses.replace" in caught.value.message
+
+
+def test_the_part_name_must_end_a_word_of_the_flap_name():
+    # The part "w" and the flap "wing_flap": "w" is only the start of the word "wing". The rule
+    # takes the part name alone or the part name and "_"; it does not make "w2ing_flap".
+    sections = (hs.Section((0.0, 0.1, 0.5), 0.1, AF0012), hs.Section((0.0, 0.5, 0.5), 0.1, AF0012))
+    wing = hs.Foil("w", sections, flaps=(hs.Flap("wing_flap", 0.75, limits_rad=(-0.2, 0.2)),))
+    with pytest.raises(hs.InvalidDefinition, match="the flap 'wing_flap'") as caught:
+        hs.reflected(wing, name="w2")
+    assert "is the part name 'w' or starts with it and '_'" in caught.value.message
+    alone = hs.Foil("w", sections, flaps=(hs.Flap("w", 0.75, limits_rad=(-0.2, 0.2)),))
+    assert [flap.name for flap in hs.reflected(alone, name="w2").flaps] == ["w2"]
 
 
 def test_a_joint_shared_by_two_parts_is_reflected_through_the_part_it_is_named_after():

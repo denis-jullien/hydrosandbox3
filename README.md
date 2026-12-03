@@ -213,11 +213,16 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
   typed foil or strut about the plane y = 0 of the craft file (the centre plane when the file
   has starboard along +y or -y): the sections in the reverse order with y negated, each flap
   `eta` `(a, b)` as `(1 - b, 1 - a)`, each joint of the `on` chain with its place mirrored and
-  its axis by `reflected_axis(axis, False)` (equal commands give mirror-image motions), and the
-  ends of `ends_on` swapped on the same parts. Give the name: the name of each flap and joint
-  must start with the part name, and the new part name takes its place
-  (`elevator_stbd_flap` becomes `elevator_port_flap`). A part with a shape source and a pod are
-  refused: place their other side from the file, or write it.
+  its axis by `reflected_axis(axis, False)` (equal commands give mirror-image motions), each
+  mount of the chain with its place mirrored (a mount with a rotation is refused), and the
+  ends of `ends_on` swapped on the same parts. Give the name: the name of each flap, joint and
+  mount must be the part name or start with the part name and `_`, and the new part name takes
+  its place (`elevator_stbd_flap` becomes `elevator_port_flap`). The axis rule gives
+  mirror-image motions: two rudders toe in on equal commands. For two rudders that steer the
+  same way, give the yaw joint of the reflection yourself with `reflected_axis(axis, True)`
+  (`vessels/minipoc/minipoc.py` gives its two yaw joints one axis with no y part: that is this
+  form). A part
+  with a shape source and a pod are refused: place their other side from the file, or write it.
 - **Lookups.** `craft.part("front_foil", hs.Foil)` gives a part and checks its kind;
   `craft.thing("rake", hs.Joint)` gives a joint, a flap or a propeller. `craft.controls()` gives
   the commands in order: the actuators first, then each thing with no actuator.

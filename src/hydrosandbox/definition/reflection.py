@@ -69,10 +69,10 @@ def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
 
 
 @overload
-def reflected(part: Foil, *, name: str | None = None) -> Foil: ...
+def reflected(part: Foil, *, name: str) -> Foil: ...
 @overload
-def reflected(part: Strut, *, name: str | None = None) -> Strut: ...
-def reflected(part: Foil | Strut, *, name: str | None = None) -> Foil | Strut:
+def reflected(part: Strut, *, name: str) -> Strut: ...
+def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
     """The reflection of the typed part `part` about the plane y = 0 of the axes of the craft
     file, with the name `name` (design 7.2).
 
@@ -107,9 +107,10 @@ def reflected(part: Foil | Strut, *, name: str | None = None) -> Foil | Strut:
 
     The names. `name` is the name of the reflected part: give it (the design gives no rule for
     a default name), and it must not be the name of `part`. The name of each flap, and of each
-    joint and mount of the chain, must start with the name of `part`; the reflection puts `name`
-    in its place (`"elevator_stbd_flap"` of the part `"elevator_stbd"` becomes
-    `"elevator_port_flap"` with `name="elevator_port"`). Another name is refused, with a way
+    joint and mount of the chain, must be the name of `part` or start with the name of `part`
+    and `_`; the reflection puts `name` in its place (`"elevator_stbd_flap"` of the part
+    `"elevator_stbd"` becomes `"elevator_port_flap"` with `name="elevator_port"`; the flap
+    `"wing_flap"` of the part `"w"` is refused). Another name is refused, with a way
     around it: reflect the part with `flaps=()` or `on=None` (`dataclasses.replace`) and give
     the flaps or the joint yourself. So a joint that two parts share is reflected through the
     part that it is named after; the other part takes that reflected joint by
@@ -153,8 +154,6 @@ def reflected(part: Foil | Strut, *, name: str | None = None) -> Foil | Strut:
             site,
             field="source",
         )
-    if name is None:
-        raise refused(owner, "no name for the reflection: give name=", site, field="name")
     check_name(kind, name, site)
     if name == part.name:
         raise refused(owner, f"name={name!r} is the name of the part; give a new name", site,
@@ -165,14 +164,14 @@ def reflected(part: Foil | Strut, *, name: str | None = None) -> Foil | Strut:
         return marked(site) if has_mark(old) else site
 
     def renamed(what: str, old: str, route: str) -> str:
-        if not old.startswith(part.name):
+        if not (old == part.name or old.startswith(part.name + "_")):
             raise refused(
                 owner,
                 f"the {what} {old!r}: the reflection gives a new name only to a {what} whose "
-                f"name starts with the part name {part.name!r} (it puts {new!r} in its place); "
-                f"give the {what} a name that starts with {part.name!r}, or reflect "
-                f"dataclasses.replace(part, {route}) and give the {what} of the reflection "
-                "yourself",
+                f"name is the part name {part.name!r} or starts with it and '_' (it puts "
+                f"{new!r} in its place); give the {what} a name that starts with "
+                f"{part.name + '_'!r}, or reflect dataclasses.replace(part, {route}) and give "
+                f"the {what} of the reflection yourself",
                 site,
                 field="name",
                 name=old,
