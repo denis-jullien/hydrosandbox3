@@ -12,9 +12,8 @@ made: the open of a file takes seconds (2.1 s for the kitefoil file).
 The span axis. The cut planes are normal to one body axis, as the first pass of the CAD binding of
 today (`hydrosandbox.cad.binding`): a foil goes along body +y (from port to starboard; its upper
 side is -z), a strut along body +z (from its top down to its foot; its upper side is +y)
-(`RULE_UPPER`). A solid whose box is longer along the other lateral body axis is refused. This
-kind does not use the binding: it shares only the cut of the session (`CadSession.cut`).
-The two end cuts are `inset_m` inside the two ends of the box of the solid along the span axis
+(`RULE_UPPER`). A solid whose box is longer along the other lateral body axis is refused. The
+two end cuts are `inset_m` inside the two ends of the box of the solid along the span axis
 (default: `END_INSET` of the extent at each end: a plane through a rounded tip cuts nothing).
 
 The exact shape (`SolidShape`, `ruled` False):
@@ -78,10 +77,29 @@ The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
   (`SolidBlend.source_distance_m`). The mesh reports it against `solid_tolerance` times the mean
   chord of the first set. A feature of the solid narrower than one step of the gate (1/199 of
   the span) can still be missed.
-- A limit of both: a plane normal to the span axis cuts a part whose leading-edge line turns away
-  from that axis (a tip that bends down) at a slant, so the airfoil of the cut there is longer
-  and thicker than the section normal to the leading-edge line. No source gives the plane of a
-  section of a solid; the binding of today cuts in the plane of the station rule.
+- The cut planes: a stated choice (ruling X18 of the fix round of Task 8), a deviation from the
+  words "a solid of a STEP file with its binding" of design 6.1 and from the inventory of stage
+  3 (C.4: the two-pass cut of the binding). The GEOMETRY of each cut and of the blend is in
+  planes normal to the span axis: one rule, no iteration, and the gate measures the blend against
+  the solid. The two-pass cut of the binding (the plane of the station rule, one repeat, the
+  guard `LE_MOVE` 1e-4 of the chord) does not settle on the cuts that the rule chooses on the
+  kitefoil: the leading edge still moves by 1.97e-4 of the chord at the wing tip (station 36 of
+  37) and 1.99e-4 at the stabiliser tip (station 0 of 25); on the first set of 9 it settles.
+- A plane normal to the span axis cuts a part whose leading-edge line turns away from that axis
+  (a tip that bends down) at a slant: the airfoil of that cut is thicker (by about 1 / cos of
+  the slant) than the section that a strip of the model reads. So the AIRFOIL that the drag
+  readers read (`SolidBlend.airfoils`, `SolidBlend.airfoil`) is the strip section of each
+  station of the blend (ruling X18): the loop of one more cut, by the plane through the leading
+  edge of the station normal to the lateral direction `m_k` of the station rule of the stations
+  of the blend (the direction that the blend itself uses between the neighbour stations), read
+  by the inverse of the station rule of the CAD binding (the height divided by `sigma_k`, the
+  shear `kappa_k` taken out), one pass, no repeat. The frames and the inverse are the code of
+  `_frames` and `_inverse` of `hydrosandbox.cad.binding`, copied in this module (`_frames`,
+  `_inverse`): a module does not import a private name of another, and Task 9 deletes the
+  binding. Only its unit-chord points are taken; the leading edge, the chord, the twist and the
+  loop of the surface stay those of the cut normal to the span axis. Each is a kept cut (key part
+  `"strip"`). The exact shape (`solid_cuts="lattice"`) has no strip sections: its `airfoils`
+  are the cuts of the first set, normal to the span axis (a stated limit of `"lattice"`).
 - `solid_cuts="lattice"`: the exact shape itself (ruling X3), which cuts at each `eta` that a
   reader asks: the lattice lines, the places of the junction search and of the loft. Good only
   for a solid that cuts fast (`hs.Solve`).
@@ -98,6 +116,10 @@ holds `CUT_VERSION` (a version by hand) and the SHA-256 of the file.
   twist and the place that was cut (`"cut_m"`); key: the SHA-256, the solid name, the axes, the
   unit, the span axis, the asked span coordinate of the plane in the turned frame, the samples of
   a cut, `DENSE_POINTS`, `SEAM_STEP`;
+- a strip section (kind `"solid_cut"`): the unit-chord points of its airfoil; key: the SHA-256,
+  the solid name, the axes, the unit, `"strip"`, the leading edge of the station in the turned
+  frame, `m_k`, `u0_k`, `sigma_k`, `kappa_k`, the samples of a cut, `DENSE_POINTS`,
+  `_LE_PASSES`;
 - a blend (kind `"solid_blend"`): the chosen span coordinates and their `eta` (each cut is kept
   apart), the rule distance, the gate distance and the count of the added cuts; key: that of a
   cut with no coordinate, `BLEND_VERSION`, the two end cuts, `FIRST_CUTS` and `solid_tolerance`
@@ -132,9 +154,16 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox._checks import check_real, owner_text, refused
 from hydrosandbox._site import absolute_path, caller_folder, caller_site
 from hydrosandbox.axes import Axes, axes_of, has_mark
-from hydrosandbox.cad.session import DENSE_POINTS, CadSession, SolidInfo, open_step
+from hydrosandbox.cad.session import (
+    DENSE_POINTS,
+    CadSession,
+    SectionLoop,
+    SolidInfo,
+    open_step,
+    section_of,
+)
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.parts import Flap, Foil, Joint, Mount, Strut
+from hydrosandbox.definition.parts import Flap, Foil, Joint, Mount, Section, Strut
 from hydrosandbox.definition.shape import (
     AirfoilRun,
     Break,
@@ -145,6 +174,7 @@ from hydrosandbox.definition.shape import (
     Station,
 )
 from hydrosandbox.definition.source import ShapeSource
+from hydrosandbox.definition.typed_shape import StationFrames, typed_shape
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.mesh.loft import SEED_STEPS
 from hydrosandbox.placement import Placement
@@ -158,9 +188,10 @@ CUT_VERSION = 2
 """The version by hand of the maker of a cut and a first set (design 6.6): it is in the key of
 each kept result of this module. Raise it when a change of the code changes a kept cut, also a
 change of the rules of `CadSession.cut` and `hydrosandbox.cad.session.section_of` (another module:
-no key holds their code). The version of the kernel (OCP) is in no key, as for the reference
-reads. 2: the airfoil check before the keep, the seam rule (`SEAM_STEP`), `cut_m` in the
-record."""
+no key holds their code), and of the frames and the inverse of the station rule that the strip
+sections read (`_frames`, `_inverse`). The
+version of the kernel (OCP) is in no key, as for the reference reads. 2: the airfoil check before
+the keep, the seam rule (`SEAM_STEP`), `cut_m` in the record, the strip sections."""
 
 SEAM_STEP = 3e-4
 """The seam rule (ruling X17 of the fix round of Task 8), as a fraction of the extent of the box of
@@ -264,6 +295,58 @@ def _read_only(values: ArrayLike) -> NDArray[np.float64]:
     return array
 
 
+def _vec3(values: NDArray[np.float64]) -> tuple[float, float, float]:
+    return (float(values[0]), float(values[1]), float(values[2]))
+
+
+# The strip sections (ruling X18 of the fix round of Task 8). The two functions below are the code
+# of `_frames` and `_inverse` of `hydrosandbox.cad.binding` (one pass of the inverse each): a
+# module does not import a private name of another (tests/test_import_boundary.py), and the
+# binding does not change before Task 9, which deletes it and its copy of this code.
+
+_LE_PASSES = 4
+"""The most passes of the leading-edge search of `_inverse`. Two are enough; more means a fault
+(`hydrosandbox.cad.binding`)."""
+
+
+def _frames(kind: str, name: str, edges: NDArray[np.float64], site: str) -> StationFrames:
+    """The frames of the station rule at the leading edges `edges` (turned frame): the rule uses
+    only the leading edges, so a part with these edges and any chord and airfoil gives them."""
+    airfoil = Airfoil.naca4("0012", n=5)
+    sections = tuple(Section(_vec3(edge), 1.0, airfoil, declared_at=site) for edge in edges)
+    part = (Foil if kind == "foil" else Strut)(name, sections, declared_at=site)
+    return typed_shape(part).frames
+
+
+def _inverse(loop: SectionLoop, frames: StationFrames, k: int, name: str) -> Airfoil:
+    """The airfoil of station k whose station curve is the loop: the inverse of the station rule
+    (`hydrosandbox.cad.binding`, module docstring). A point of the loop has `alpha` along -X and
+    `beta` along `u0_k` from a point `R` of the loop; `beta' = beta / sigma_k`, `alpha' = alpha -
+    kappa_k beta'`; `section_of` of the changed loop gives the unit-chord points. `R` is the
+    leading edge of the changed loop (found in two passes)."""
+    points = loop.loop_m
+    back = np.array([-1.0, 0.0, 0.0])
+    u0, sigma, kappa = frames.u0[k], float(frames.sigma[k]), float(frames.kappa[k])
+    cut = section_of(loop, upper=_vec3(u0), samples=SAMPLES)
+    start = np.array(cut.leading_edge_m)
+    edge = start
+    for _ in range(_LE_PASSES):
+        beta = (points - edge) @ u0 / sigma
+        alpha = (points - edge) @ back - kappa * beta
+        changed = edge + alpha[:, None] * back + beta[:, None] * u0
+        plain = section_of(SectionLoop(_vec3(edge), _vec3(frames.m[k]), changed, loop.joints),
+                           upper=_vec3(u0), samples=SAMPLES)
+        i = int(np.argmin(np.linalg.norm(changed - np.array(plain.leading_edge_m), axis=1)))
+        if np.array_equal(points[i], edge):
+            return Airfoil.from_points(name, plain.xy)
+        edge = points[i]
+    raise InvalidGeometry(
+        f"the leading edge of the section does not settle after {_LE_PASSES} passes (from "
+        f"{_vec3(start)} to {_vec3(edge)})",
+        data={"start_m": _vec3(start), "last_m": _vec3(edge)},
+    )
+
+
 # The memory of the process and the counts of the kernel calls
 
 
@@ -297,8 +380,10 @@ _MEMORY = _Memory()
 
 def kernel_counts() -> dict[str, int]:
     """The kernel work of this module in this process: the files opened (`"open"`), the reads of
-    the solid table (`"read"`), the cuts (`"cut"`), and the blends whose cuts the tolerance
-    rule chose (`"blend"`: no kernel work of its own). A kept result adds nothing."""
+    the solid table (`"read"`), the cuts of the solid by a plane (`"cut"`: the cuts normal to
+    the span axis, the tries of the seam rule and the strip sections), and the blends whose cuts
+    the tolerance rule chose (`"blend"`: no kernel work of its own). A kept result adds
+    nothing."""
     return dict(_MEMORY.counts)
 
 
@@ -1256,14 +1341,57 @@ class SolidShape(Shape):
         return float(np.max(cutter.session().distance_m(self._row(cutter).index, points)))
 
     def _assemble(self, cuts: Sequence[_Cut], eta: NDArray[np.float64], rule_distance_m: float,
-                  distance_m: float, added: int) -> SolidBlend:
-        """The blend of the cuts at their `eta`. Each station airfoil is named `"<part> <k>"`
-        (the points of the cut): the name does not depend on which call made the cut."""
+                  distance_m: float, added: int,
+                  strips: tuple[Airfoil, ...] | None = None) -> SolidBlend:
+        """The blend of the cuts at their `eta`, with the strip airfoils `strips` (None: the
+        airfoils of the cuts, for the gate measure only). The airfoil of the cut of station `k`
+        is named `"<part> cut <k>"`: the name does not depend on which call made the cut."""
         le, chord, twist = self._geometry(cuts)
-        airfoils = tuple(Airfoil(f"{self.name} {k}", cut.airfoil.upper, cut.airfoil.lower)
+        airfoils = tuple(Airfoil(f"{self.name} cut {k}", cut.airfoil.upper, cut.airfoil.lower)
                          for k, cut in enumerate(cuts))
-        return SolidBlend(self, _read_only(eta), le, chord, twist, airfoils, rule_distance_m,
-                          distance_m, added)
+        return SolidBlend(self, _read_only(eta), le, chord, twist, airfoils,
+                          airfoils if strips is None else strips, rule_distance_m, distance_m,
+                          added)
+
+    def _strips(self, cutter: _Cutter, cuts: Sequence[_Cut]) -> tuple[Airfoil, ...]:
+        """The airfoil of the strip model at each station of the blend (ruling X18 of the fix
+        round of Task 8; module docstring): the loop of the plane through the leading edge of the
+        cut normal to the lateral direction `m_k` of the station rule of the stations (`_frames`),
+        read by the inverse of the station rule (`_inverse`: the height divided by `sigma_k`, the
+        shear `kappa_k` taken out), one pass, no repeat. Only the unit-chord points are taken.
+        Each is a kept cut (kind `"solid_cut"`, key part `"strip"`). The airfoil of station `k`
+        is named `"<part> <k>"`."""
+        row = self._row(cutter)
+        frames = _frames(self.owner.split(" ", 1)[0], self.name,
+                         np.array([cut.le for cut in cuts]), self.declared_at)
+        found: list[Airfoil] = []
+        for k, cut in enumerate(cuts):
+            edge, normal, up = (_vec3(cut.le), _vec3(frames.m[k]), _vec3(frames.u0[k]))
+            key = key_of(CUT_KIND, *self._frame_key(), self.source.solid, "strip", list(edge),
+                         list(normal), list(up), float(frames.sigma[k]), float(frames.kappa[k]),
+                         SAMPLES, DENSE_POINTS, _LE_PASSES)
+            kept = cutter.keeper.get(CUT_KIND, key)
+            if kept is None:
+                session = cutter.session()
+                try:
+                    loop = session.section_loop(row.index, edge, normal, samples=SAMPLES)
+                    _MEMORY.counts["cut"] += 1
+                    airfoil = _inverse(loop, frames, k, f"{self.name} {k}")
+                except (InvalidGeometry, InvalidDefinition) as error:
+                    where = self._body(cut.c)
+                    raise type(error)(
+                        f"{self.owner}: the strip section of station {k} (the cut at body "
+                        f"{self.span_axis[1]} = {where:.9g} m; the plane through its leading edge "
+                        f"normal to {normal}, turned frame of the file): {error.message}",
+                        data={**error.data, "part": self.name, "station": k,
+                              "coordinate_m": where},
+                    ) from None
+                kept = cutter.keeper.put(CUT_KIND, key, {"upper": np.array(airfoil.upper),
+                                                         "lower": np.array(airfoil.lower)}, {})
+            upper, lower = (tuple((float(x), float(y)) for x, y in kept.arrays[side])
+                            for side in ("upper", "lower"))
+            found.append(Airfoil(f"{self.name} {k}", upper, lower))
+        return tuple(found)
 
     def _blend_of(self, cutter: _Cutter, kept: Kept, first: _First) -> SolidBlend:
         """The blend of the kept chosen cuts (the record holds the asked coordinates: the keys of
@@ -1273,7 +1401,8 @@ class SolidShape(Shape):
                 for k, value in enumerate(c)]
         record = kept.record
         return self._assemble(cuts, eta, float(record["rule_distance_m"]),
-                              float(record["distance_m"]), int(record["added"]))
+                              float(record["distance_m"]), int(record["added"]),
+                              self._strips(cutter, cuts))
 
 
 class SolidBlend(Shape):
@@ -1292,8 +1421,14 @@ class SolidBlend(Shape):
       cuts).
     - `corners`: as the typed shape, one at each inner station where the line through the
       leading edges turns (the two lateral directions are the span axis, the mitre 1).
-    - `airfoils`: one run for each pair of neighbour stations (the linear mix of the drag
-      tables). The airfoil of station `k` is named `"<part> <k>"`.
+    - Two airfoils at each station (ruling X18 of the fix round of Task 8). The airfoil of the
+      cut (`"<part> cut <k>"`, in the plane normal to the span axis) gives the geometry: the
+      surface, the mean surface, the chord line. The strip airfoil (`"<part> <k>"`, the section
+      in the plane normal to the lateral direction of the station rule of the stations; module
+      docstring) is what the drag readers read: `airfoils` (one run for each pair of neighbour
+      stations, the linear mix of the drag tables) and `airfoil(eta)` (the junction drag reads
+      its thickness). Where the leading-edge line does not turn away from the span axis the two
+      are one airfoil within the noise of the cut.
     - `rule_distance_m`: the largest distance to the solid at the places of an interval that the
       rule measured and passed; `added`: the count of the cuts that the rule added to the first
       set.
@@ -1306,8 +1441,8 @@ class SolidBlend(Shape):
 
     def __init__(self, exact: SolidShape, eta: NDArray[np.float64], le: NDArray[np.float64],
                  chord: NDArray[np.float64], twist: NDArray[np.float64],
-                 airfoils: tuple[Airfoil, ...], rule_distance_m: float, distance_m: float,
-                 added: int) -> None:
+                 airfoils: tuple[Airfoil, ...], strips: tuple[Airfoil, ...],
+                 rule_distance_m: float, distance_m: float, added: int) -> None:
         super().__init__(exact.owner, exact.declared_at)
         self.name = exact.name
         self.span_axis = exact.span_axis
@@ -1317,6 +1452,7 @@ class SolidBlend(Shape):
         self._chord = _read_only(chord)
         self._twist = _read_only(twist)
         self._airfoils = airfoils
+        self._strips = strips
         self._axis = _read_only(LATERAL_AXES[exact.span_axis])
         self._upper = _read_only(RULE_UPPER[exact.span_axis])
         self.rule_distance_m = rule_distance_m
@@ -1368,13 +1504,14 @@ class SolidBlend(Shape):
 
     @cached_property
     def _runs(self) -> tuple[AirfoilRun, ...]:
-        eta, airfoils = self._eta, self._airfoils
+        eta, airfoils = self._eta, self._strips
         return tuple(AirfoilRun(float(eta[k]), float(eta[k + 1]), airfoils[k], airfoils[k + 1])
                      for k in range(eta.size - 1))
 
     @property
     def airfoils(self) -> tuple[AirfoilRun, ...]:
-        """One run for each pair of neighbour stations (the linear mix between two)."""
+        """One run for each pair of neighbour stations (the linear mix between two), with the
+        strip airfoils (class docstring)."""
         return self._runs
 
     @property
@@ -1459,13 +1596,14 @@ class SolidBlend(Shape):
                        chord=_read_only(-_X * math.cos(twist) - self._upper * math.sin(twist)))
 
     def airfoil(self, eta: float) -> Airfoil:
-        """The airfoil of the station at `eta`; between two stations it is refused (their
-        airfoils differ: the surface there is a blend of points; read `airfoils`)."""
+        """The strip airfoil of the station at `eta` (class docstring); between two stations it
+        is refused (their airfoils differ: the surface there is a blend of points; read
+        `airfoils`)."""
         site = caller_site()
         value = self._fraction("eta", eta, site)
         index = int(np.searchsorted(self._eta, value))
         if index < self._eta.size and self._eta[index] == value:
-            return self._airfoils[index]
+            return self._strips[index]
         raise refused(self.owner, f"eta={value:g} is between two cuts: the surface there is a "
                       "blend of points, not one airfoil; read the airfoils of the cuts "
                       "(`airfoils`)", site, field="eta")

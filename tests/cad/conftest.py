@@ -468,6 +468,22 @@ STRUT_SECTIONS = (((-0.3, 0.0, STRUT_Z[0]), 0.10), ((-0.32, 0.0, STRUT_Z[1]), 0.
 KINK_Y = 0.3 * 0.0495
 KINKED = (((0.0, -SOLID_HALF, 0.0), 0.10), ((0.0, KINK_Y, 0.0), 0.0876),
           ((0.0, SOLID_HALF, 0.0), 0.10))
+# "drooped": NACA 4412 (NACA_4412), chord 0.1, no sweep, no twist; flat from body y -DROOP_Y to
+# DROOP_Y, each tip panel bent down (toward +z) by DROOP_DEG out to y = +-SOLID_HALF. The ruled loft
+# through the station curves of the four sections by the station rule (`_foil_wires`: the kink
+# sections in the mitre plane): with no sweep each panel is the prism of the NACA 4412 section
+# normal to its own lateral direction (`hydrosandbox.definition.typed_shape`). A cut normal to body
+# y in a tip panel is that section with its thickness over cos(DROOP_DEG).
+DROOP_DEG = 30.0
+DROOP_Y = 0.08
+
+
+def drooped_foil():
+    """The typed foil of the "drooped" wing: four sections from port to starboard."""
+    drop = (SOLID_HALF - DROOP_Y) * math.tan(math.radians(DROOP_DEG))
+    edges = ((0.0, -SOLID_HALF, drop), (0.0, -DROOP_Y, 0.0), (0.0, DROOP_Y, 0.0),
+             (0.0, SOLID_HALF, drop))
+    return hs.Foil("drooped", tuple(hs.Section(edge, 0.1, NACA_4412) for edge in edges))
 
 
 def solid_loop(code):
@@ -517,7 +533,8 @@ def _named(path, *names):
 @pytest.fixture(scope="session")
 def solid_files(tmp_path_factory):
     """The STEP files of the solid kind (paths): "tapered" (solid "tapered wing"), "curved"
-    (solid "curved wing"), "kinked" (solid "kinked wing"), "strut" (solid "strut"), "pair"
+    (solid "curved wing"), "kinked" (solid "kinked wing"), "drooped" (solid "drooped wing"),
+    "strut" (solid "strut"), "pair"
     (solids "tapered wing" and "strut"), "twice" (two solids named "wing")."""
     folder = tmp_path_factory.mktemp("solid")
     files = {}
@@ -529,9 +546,11 @@ def solid_files(tmp_path_factory):
     curved = _smooth_loft([wire(*row) for row in curved_rows()])
     strut = _ruled_loft([wire(le, chord, "0012", "+z") for le, chord in STRUT_SECTIONS])
     kinked = _ruled_loft([wire(*row) for row in KINKED])
+    drooped = _ruled_loft(_foil_wires(drooped_foil()))
     for name, solids, names in (("tapered", (tapered,), ("tapered wing",)),
                                 ("curved", (curved,), ("curved wing",)),
                                 ("kinked", (kinked,), ("kinked wing",)),
+                                ("drooped", (drooped,), ("drooped wing",)),
                                 ("strut", (strut,), ("strut",)),
                                 ("pair", (tapered, strut), ("tapered wing", "strut")),
                                 ("twice", (tapered, strut), ("wing", "wing"))):

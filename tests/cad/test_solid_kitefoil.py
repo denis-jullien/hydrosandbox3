@@ -124,3 +124,22 @@ def test_the_blend_and_the_stations_of_today_against_the_solid(kitefoil):
     # places: 0.0077, 0.0087 and 0.00033).
     for name in SOLIDS:
         assert found[name, "today"] <= 0.01, name
+
+
+def test_the_tip_airfoils_are_the_strip_sections_not_the_slanted_cuts(kitefoil):
+    # Ruling X18: the drag readers read the strip section of each station (normal to the
+    # lateral direction of the station rule); the cut normal to body y is slanted at the tips
+    # (17 deg on the wing, 33.5 deg on the stabiliser). Measured thickness ratios (eta 0, eta 1):
+    # wing cut 0.106507 / 0.106514, strip 0.101125 / 0.101111, today 0.101109 / 0.101095;
+    # stabiliser cut 0.104409 / 0.104421, strip 0.090388 / 0.090373, today 0.090398 / 0.090382.
+    # Bound 5e-5 on strip against today: about 3 times the largest measured 1.6e-5.
+    typed, _, craft, made, _ = kitefoil
+    for name in ("front_wing", "stabiliser"):
+        part = craft.part(name)
+        blend = made.shape_of(part)
+        sections = typed.part(name).sections
+        for end, today in ((0.0, sections[0]), (1.0, sections[-1])):
+            strip = blend.airfoil(end).thickness_ratio
+            slanted = part.shape.airfoil(end).thickness_ratio
+            assert abs(strip - today.airfoil.thickness_ratio) <= 5e-5, (name, end, strip)
+            assert slanted - strip > 0.005, (name, end, slanted, strip)

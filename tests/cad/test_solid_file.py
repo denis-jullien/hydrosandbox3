@@ -10,6 +10,7 @@ The bounds come from measured numbers (the report of Task 8 gives them):
 """
 
 import dataclasses
+import math
 import pickle
 import shutil
 
@@ -25,7 +26,7 @@ from hydrosandbox.definition.parts import flap_range
 from hydrosandbox.definition.source import is_turned
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.store import Store
-from tests.cad.conftest import AXES, KINK_Y, SOLID_CODE, TAPERED
+from tests.cad.conftest import AXES, DROOP_DEG, DROOP_Y, KINK_Y, NACA_4412, SOLID_CODE, TAPERED
 
 CUT_BOUND_M = 5e-6
 """The largest distance of a cut point from the made section (module docstring)."""
@@ -297,6 +298,56 @@ def test_the_gate_source_distance_reports_the_blend_and_fails_against_a_tighter_
     typed = hs.Foil("t", (hs.Section((0.0, -0.1, 0.0), 0.1, hs.Airfoil.naca4("0012")),
                           hs.Section((0.0, 0.1, 0.0), 0.1, hs.Airfoil.naca4("0012"))))
     assert source_distance(typed, typed.shape, SOLVE) is None
+
+
+def _largest_difference(one, two):
+    """The largest difference of the upper and of the lower surface of two airfoils (over the
+    chord) at 197 places from x/c 0.01 to 0.99."""
+    x = np.linspace(0.01, 0.99, 197)
+    return max(float(np.max(np.abs(one.surface(x, side) - two.surface(x, side))))
+               for side in ("upper", "lower"))
+
+
+def test_the_strip_airfoil_is_the_section_normal_to_the_local_span(solid_files):
+    # Ruling X18: the drag readers read the strip airfoil of each station of the blend (the
+    # section in the plane of the station rule of the stations); the geometry stays the cut
+    # normal to the span axis. The "drooped" wing: each tip panel is the prism of NACA 4412 normal
+    # to its own lateral direction, bent down by DROOP_DEG.
+    part = hs.SolidFile(solid_files["drooped"], AXES).foil("wing", "drooped wing",
+                                                           inset_m=(0.01, 0.01))
+    exact = part.shape
+    blend = exact.sampled(SOLVE.sampling)
+    assert isinstance(exact, SolidShape) and isinstance(blend, SolidBlend)
+    known = NACA_4412.thickness_ratio
+    slant = 1.0 / math.cos(math.radians(DROOP_DEG))
+    # At the tips the cut normal to body y is thicker by 1 / cos(30 deg) (measured 0.138731
+    # against 0.138733); the strip airfoil is the made section (measured 0.120142 against
+    # 0.120146: 3.5e-5 relative). Bound 1e-4 relative: about 3 times the measured values.
+    for end in (0.0, 1.0):
+        assert exact.airfoil(end).thickness_ratio == pytest.approx(known * slant, rel=1e-4)
+        assert blend.airfoil(end).thickness_ratio == pytest.approx(known, rel=1e-4)
+        # the geometry of the station is the cut: the same leading edge and surface
+        np.testing.assert_array_equal(blend.surface([end], [0.5])[0], exact.surface([end], [0.5])[0])
+    # On the flat part the two planes are one plane (the leading-edge line is along y): the
+    # strip airfoil is the airfoil of the cut, exactly (measured 0).
+    flat = [float(eta) for eta in blend.stations
+            if abs(exact.coordinate_at(float(eta))) < DROOP_Y - 0.005]
+    assert len(flat) >= 3
+    for eta in flat:
+        assert _largest_difference(blend.airfoil(eta), exact.airfoil(eta)) == 0.0
+    # the drag runs hold the strip airfoils, named "<part> <k>"
+    runs = blend.airfoils
+    assert runs[0].airfoil_from is blend.airfoil(0.0) and runs[-1].airfoil_to is blend.airfoil(1.0)
+    assert [run.airfoil_from.name for run in runs] == [f"wing {k}" for k in range(len(runs))]
+    # The straight "tapered" wing: its leading-edge line rises 2.4e-4 m in z for each m of y
+    # (the leading edge of a cambered section of a tapered chord), so the plane of the station
+    # rule turns by 2.4e-4 rad from the plane normal to y: the two airfoils differ by 5.17e-7 of
+    # the chord at most (measured). Bound 1e-6: about 2 times.
+    tapered = _wing(solid_files).shape
+    straight = tapered.sampled(SOLVE.sampling)
+    for eta in straight.stations:
+        assert _largest_difference(straight.airfoil(float(eta)),
+                                   tapered.airfoil(float(eta))) < 1e-6
 
 
 def test_the_blend_keeps_the_owner_site_elements_breaks_and_eta_of_the_exact_shape(solid_files):
