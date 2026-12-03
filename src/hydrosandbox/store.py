@@ -179,6 +179,12 @@ class Store:
         """The folder of the store, absolute; None for a store in memory only."""
         return self._folder
 
+    @property
+    def on_disk(self) -> frozenset[str]:
+        """The kinds that the store writes to its folder and reads from it (`ON_DISK` by
+        default). A kind that is not in it stays in memory."""
+        return self._on_disk
+
     def _paths(self, kind: str, key: str) -> tuple[Path, Path] | None:
         _check_name(kind, key)
         if self._folder is None or kind not in self._on_disk:

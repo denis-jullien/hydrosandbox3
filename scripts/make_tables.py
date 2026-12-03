@@ -5,7 +5,7 @@
 
 A build with `hs.Solve(tables="kept")` that misses a table writes the jobs file and prints this
 command (`hydrosandbox.solver.table_jobs.kept_solve`); `hydrosandbox.solver.table_jobs.write_jobs`
-writes such a file for the jobs of `hs.tables_needed(craft, solve)`. The file names the store
+writes such a file for the jobs of `hs.tables_needed(craft, solve, store)`. The file names the store
 folder. For each job that the store does not keep, the script makes one table and keeps it under
 the key of the job (`<store>/drag_table/<key>.npz`, the table file of `hs.SectionTable`):
 
@@ -14,8 +14,9 @@ the key of the job (`<store>/drag_table/<key>.npz`, the table file of `hs.Sectio
   of 1.5 at most between nodes);
 - flap axis, for a job with a hinge: `table_flap_axis` over the flap range of the job (uniform,
   a step of 5 deg at most); a job with no hinge has the one flap value 0;
-- two settings: free (`xtr` 1.0) and tripped (`xtr` `trip_x_over_c` of the job on the two
-  sides), `n_crit` of the job, the NeuralFoil model `TABLE_MODEL` (numbers of design 19.36).
+- two settings, in the order of `SETTINGS`: free (`xtr` `TABLE_FREE_XTR`, 1.0) and tripped
+  (`xtr` `trip_x_over_c` of the job on the two sides), `n_crit` of the job, the NeuralFoil model
+  `TABLE_MODEL` (numbers of design 19.36).
 
 The flap is `aerosandbox.Airfoil.add_control_surface(deflection=<deg, down positive>,
 hinge_point_x=<hinge>)`. A positive flap angle of `hs` moves the trailing edge toward the lower
@@ -43,6 +44,7 @@ import hydrosandbox as hs
 from hydrosandbox.definition.section_table import (
     SETTINGS,
     TABLE_ALPHA_DEG,
+    TABLE_FREE_XTR,
     TABLE_MODEL,
     TABLE_TOOL,
     table_flap_axis,
@@ -84,7 +86,8 @@ def make_table(job: TableJob) -> hs.SectionTable:
     flaps = table_flap_axis(job.flap_range_rad) if job.flap_range_rad is not None else np.zeros(1)
     shape = (len(SETTINGS), flaps.size, re.size, TABLE_ALPHA_DEG.size)
     arrays = {key: np.zeros(shape) for key in ("cl", "cd", "cm", "confidence")}
-    for s, xtr in enumerate((1.0, job.trip_x_over_c)):
+    xtr_of = {"free": TABLE_FREE_XTR, "tripped": job.trip_x_over_c}
+    for s, xtr in enumerate(xtr_of[setting] for setting in SETTINGS):
         for f, flap in enumerate(flaps):
             for r, value in enumerate(re):
                 out = aero(airfoil, hinge, float(flap), float(value), xtr, n_crit)

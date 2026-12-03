@@ -44,7 +44,10 @@ of each kept table (`hydrosandbox.solver.table_jobs`).
 
 Raise it by 1 when the maker or one of its rules changes: `scripts/make_tables.py`, a grid
 (`TABLE_ALPHA_DEG`, `TABLE_RE_RATIO`, `TABLE_FLAP_STEP_DEG`, `table_re_axis`,
-`table_flap_axis`), `TABLE_N_CRIT`, `TABLE_TRIP`, `TABLE_MODEL` or the tool (`TABLE_TOOL`).
+`table_flap_axis`), `TABLE_N_CRIT`, `TABLE_TRIP`, `TABLE_FREE_XTR`, `TABLE_MODEL`, the tool
+(`TABLE_TOOL`), or the Reynolds grid of the key (`RE_GRID_STEPS` of
+`hydrosandbox.solver.table_jobs`: the key holds the grid lines `k` and not the step, so a new
+step keeps the keys and changes their ranges; the read of an old table then refuses it).
 
 When you update NeuralFoil or aerosandbox: change the pin of NeuralFoil in `pixi.toml`, make the
 lock again (`pixi.lock`; aerosandbox comes with NeuralFoil), write the two versions of the lock
@@ -76,6 +79,10 @@ TABLE_N_CRIT: Final = 9.0
 TABLE_TRIP: Final = 0.05
 """The place of the forced transition of the tripped setting, on the two sides (design
 19.36)."""
+
+TABLE_FREE_XTR: Final = 1.0
+"""The place of the transition of the free setting given to the maker, on the two sides: the
+trailing edge, so the transition is free (design 19.36). A table has no field for it."""
 
 TABLE_MODEL: Final = "xlarge"
 """The NeuralFoil model of the maker (design 19.36)."""

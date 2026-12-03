@@ -34,6 +34,12 @@ tables, the table whose Reynolds range holds the chords of the strip.
 A kept table is checked whole when it is read and when it is kept (ruling X9, `kept_table`,
 `keep_table`): it must be the table that the maker makes for its key.
 
+A stated limit: the points of an airfoil enter the key through `section_id`, which rounds them
+to 9 significant digits. Two crafts whose points differ below that share one key and one table,
+made from the points of the job that made it first. No drag is wrong, but the viscous id of the
+second craft then depends on which craft made the table first (a miss of a kept result of stage 4
+only).
+
 `kept_solve` gives the solve with the kept tables in place of `"kept"`, or refuses with the jobs
 that are missing and the one command that makes them: `scripts/make_tables.py` in the pixi
 environment `tables` (NeuralFoil is not a dependency of the package). The jobs are written to a
@@ -330,7 +336,7 @@ def _two_hinges(airfoil: Airfoil, have: tuple[float, list[tuple[float, float]], 
     """The refusal of an airfoil with two hinge places (the words of the maker of today)."""
     return InvalidDefinition(
         f"viscous: the section {airfoil.name} ({section_id(airfoil)}) has two hinge places, "
-        f"{have[0]:g} (parts {', '.join(have[2])}) and {hinge:g} (part {part}). The kept "
+        f"{have[0]!r} (parts {', '.join(have[2])}) and {hinge!r} (part {part}). The kept "
         'tables (tables="kept") have one table for each section: give the flaps of the foils '
         "with this section one hinge place, give one of the foils a section of another shape, "
         "or give the tables by hand, one for each hinge (tables=...)",
@@ -419,7 +425,10 @@ def keep_table(store: Store, job: TableJob, table: SectionTable) -> None:
 
 def write_jobs(jobs: Iterable[TableJob], folder: Path) -> Path:
     """Write `jobs` to a file in `<folder>/jobs/`, with the store folder `folder`, and give its
-    path. The name of the file comes from the keys of the jobs."""
+    path. The name of the file comes from the keys of the jobs. A relative `folder` is made
+    absolute (from the working folder, as `Store` does): the maker runs in the folder of the pixi
+    manifest, so the file names the folder in full."""
+    folder = Path(folder).expanduser().absolute()
     items = list(jobs)
     path = folder / JOBS_FOLDER / f"{KIND}-{key_of(*(job.key for job in items))}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -450,7 +459,14 @@ def tables_needed(craft: Craft, solve: Solve, store: Store) -> tuple[TableJob, .
     mesh of `craft` and `solve` (`hs.mesh_unchecked`, with `store`: a solid part keeps its cuts
     there). It does not read `solve.tables`: it lists the tables that `tables="kept"` reads. A
     kept file that does not match its key is refused (`kept_table`). Write the jobs to a file
-    with `write_jobs`; `scripts/make_tables.py` makes them."""
+    with `write_jobs`; `scripts/make_tables.py` makes them. Refuses a `store` that is not a
+    `Store`."""
+    if not isinstance(store, Store):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise InvalidDefinition(
+            f"tables_needed: store is {type(store).__name__}; give the store of the kept "
+            "results, hs.store.Store(folder)",
+            data={"field": "store", "type": type(store).__name__},
+        )
     lay = layout(craft, mesh_unchecked(craft, solve, store=store))
     return tuple(job for job in table_jobs(craft, lay, solve) if kept_table(store, job) is None)
 
@@ -461,8 +477,10 @@ def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> 
     its job in this craft: the name is not in the key, so the table does not keep the name of
     the craft that made it first, and the viscous id is a function of this craft and the key.
 
-    Refuse (`InvalidDefinition`) a kept solve with no store or with a store that has no folder
-    (the jobs file goes in the folder). Refuse (`MissingKeys`) when a table is not kept: the
+    Refuse (`InvalidDefinition`) a kept solve with no store, with a store that has no folder
+    (the jobs file goes in the folder), or with a store that does not keep the kind `KIND` on
+    disk (`Store.on_disk`: the maker writes the tables to the folder, and such a store would not
+    read them). Refuse (`MissingKeys`) when a table is not kept: the
     message lists each missing table (the airfoil, the hinge, the flap range, the Reynolds
     range, the parts that read it) and the one command that makes them all; the jobs are
     written to a file of the folder of the store (`write_jobs`). A solve with no `"kept"` is
@@ -476,6 +494,14 @@ def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> 
             "store with a folder; give one: hs.build(craft, mesh, solve, "
             "store=hs.store.Store(folder))",
             data={"field": "store"},
+        )
+    if KIND not in store.on_disk:
+        raise InvalidDefinition(
+            'viscous: the solve takes the kept drag tables (tables="kept"), but the store keeps '
+            f"the kind {KIND!r} in memory only (on_disk={sorted(store.on_disk)}): the maker "
+            "writes the tables to the folder and this store would not read them; give a store "
+            f"that keeps {KIND!r} on disk, hs.store.Store(folder)",
+            data={"field": "store", "on_disk": sorted(store.on_disk)},
         )
     jobs = table_jobs(craft, lay, solve)
     found = {job.key: kept_table(store, job) for job in jobs}

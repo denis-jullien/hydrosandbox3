@@ -22,8 +22,10 @@ from table_fixture import make_table
 
 import hydrosandbox as hs
 from hydrosandbox.definition.section_table import (
+    SETTINGS,
     TABLE_ALPHA_DEG,
     TABLE_FLAP_STEP_DEG,
+    TABLE_FREE_XTR,
     TABLE_MAKER_VERSION,
     TABLE_MODEL,
     TABLE_N_CRIT,
@@ -238,6 +240,8 @@ def test_the_maker_rules_are_pinned():
     assert TABLE_ALPHA_DEG.size == 73 and np.all(np.diff(TABLE_ALPHA_DEG) == 0.5)
     assert (TABLE_RE_RATIO, TABLE_FLAP_STEP_DEG, TABLE_N_CRIT, TABLE_TRIP, TABLE_MODEL) == (
         1.5, 5.0, 9.0, 0.05, "xlarge")
+    # The free setting first, at xtr 1.0 (the literal of the maker before, review N5 of Task 6).
+    assert SETTINGS == ("free", "tripped") and TABLE_FREE_XTR == 1.0
     # The maker and the two versions of pixi.lock (NeuralFoil 0.3.3, aerosandbox 4.2.10).
     assert TABLE_TOOL == "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
     # The axes of the tables of today come again from their ends (the rules moved from the
@@ -390,6 +394,19 @@ def test_a_kept_solve_needs_a_store_with_a_folder():
             hs.build(craft, mesh, solve.with_(tables="kept"), store=store)
     with pytest.raises(hs.InvalidDefinition, match="store is str"):
         hs.build(craft, mesh, solve.with_(tables="kept"), store=cast(Any, "folder"))
+    with pytest.raises(hs.InvalidDefinition, match="tables_needed: store is NoneType"):
+        hs.tables_needed(craft, solve, cast(Any, None))
+
+
+def test_a_kept_solve_refuses_a_store_that_keeps_the_tables_in_memory_only(tmp_path):
+    # Review N1 of Task 6: the maker writes the tables to the folder, and a store that keeps
+    # drag_table in memory only would not read them: each build would refuse again.
+    craft, solve = _boat()
+    store = Store(tmp_path, on_disk=("reference",))
+    assert store.on_disk == frozenset({"reference"}) and KIND in Store(tmp_path).on_disk
+    with pytest.raises(hs.InvalidDefinition, match="keeps the kind 'drag_table' in memory only"):
+        hs.build(craft, hs.mesh(craft, solve), solve.with_(tables="kept"), store=store)
+    assert not (tmp_path / "jobs").exists()
 
 
 def test_a_relative_store_folder_is_made_absolute(tmp_path, monkeypatch):
@@ -595,11 +612,16 @@ def test_keep_table_refuses_a_table_of_another_job(folder):
         keep_table(Store(folder), other, table)
 
 
-def test_a_job_file_reads_back_and_a_changed_job_is_refused(tmp_path):
+def test_a_job_file_reads_back_and_a_changed_job_is_refused(tmp_path, monkeypatch):
     jobs = (_job(parts=("front_foil",)), _job(hinge_x_over_c=None, flap_range_rad=None),
             _job(re_grid=None))
     path = write_jobs(jobs, tmp_path)
     assert read_jobs(path) == (tmp_path, jobs)
+    # A relative folder is written in full (review N6 of Task 6): the maker runs elsewhere.
+    monkeypatch.chdir(tmp_path)
+    relative = write_jobs(jobs, Path("rel"))
+    assert relative == tmp_path / "rel" / relative.relative_to(tmp_path / "rel")
+    assert read_jobs(relative) == (tmp_path / "rel", jobs)
     for job in jobs:
         assert job_from_document(job_document(job), "here") == job
     doc = json.loads(path.read_text())
