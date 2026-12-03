@@ -25,6 +25,10 @@ below it (`FROZEN_EXCEPTIONS`): a saved project that is not saved again changes 
   new or is gone (outside the update prefixes) is a fault. With no fault the tool appends a
   record to `rulings.md` (next to the file): the date, the craft, the prefixes, the count of
   keys removed and the ruling text. A remove with no ruling text is refused.
+- Remove mode for a craft that the list of crafts no longer has (`known` does not name it: its
+  source is deleted, stage 3, Task 9): no run can record it, so its keys below the prefixes are
+  deleted with no compare (the prefix `*` takes each key). A craft with no key left goes from
+  the file. The other rules of the remove mode hold.
 
 With a fault, `apply` gives the list and writes nothing. The tool never deletes a key outside
 the prefixes. A run can skip some keys (`skipped`, the slow keys of `--no-flight`): those
@@ -37,7 +41,7 @@ from __future__ import annotations
 
 import datetime
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -148,9 +152,17 @@ def merge(old: Record, found: Record, prefixes: Sequence[str] | None,
         kept = {key: (values[key] if key in changed and allowed(key) else whole[key])
                 for key in whole if not (key in gone and (allowed(key) or removed(key)))}
         record[name] = {**{key: values[key] for key in written}, **kept}
+    if remove is not None and remove[0] not in found and remove[0] in old:
+        # A craft that no run records (`apply`, `known`): its keys below the prefixes go.
+        craft, gone_prefixes = remove
+        out.gone += [(craft, key) for key in old[craft] if under(key, gone_prefixes)]
+        record[craft] = {key: value for key, value in old[craft].items()
+                         if not under(key, gone_prefixes)}
+        if not record[craft]:
+            del record[craft]
     # A new craft goes in front of the old crafts, for the same reason as a new key.
     new_crafts = [name for name in found if name not in old]
-    out.record = {name: record[name] for name in [*new_crafts, *old]}
+    out.record = {name: record[name] for name in [*new_crafts, *old] if name in record}
     return out
 
 
@@ -175,15 +187,17 @@ def _counts(result: Merge, prefixes: Sequence[str] | None) -> list[str]:
 def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
           dry_run: bool = False, skipped: Sequence[str] = (),
           remove: tuple[str, Sequence[str]] | None = None, ruling: str | None = None,
-          today: str | None = None) -> int:
+          today: str | None = None, known: Collection[str] | None = None) -> int:
     """Merge `found` into the file `path` (add mode with `prefixes` None, else update mode;
     `skipped` and `remove` as in `merge`), print the counts and the faults, and write the file
     when there is no fault and `dry_run` is False. With `remove`, append the record of the
     ruling to `rulings.md` next to `path` (`today`: the date of the record, None: the date of
-    today). Give 0, or 1 when there is a fault, when a prefix of the update mode can match a key
-    of a frozen family (`frozen`), when a remove has no ruling text, when the run did not record
-    the craft of the remove, when a remove prefix matches no key of that craft in the file, or
-    when a remove prefix is below or above a prefix of `skipped` (nothing is written)."""
+    today). `known`: the names of the crafts of the list (`crafts.crafts()`), or None. Give 0,
+    or 1 when there is a fault, when a prefix of the update mode can match a key of a frozen
+    family (`frozen`), when a remove has no ruling text, when the run did not record the craft
+    of the remove and `known` names it (or is None), when a remove prefix matches no key of
+    that craft in the file, or when a remove prefix is below or above a prefix of `skipped`
+    (nothing is written)."""
     refused = [prefix for prefix in prefixes or () if frozen(prefix)]
     if refused:
         print(f"{path.name}: the prefixes {', '.join(refused)} can match a key of a frozen "
@@ -204,7 +218,7 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     old = json.loads(path.read_text())
     if remove is not None:
         craft, gone_prefixes = remove
-        if craft not in found:
+        if craft not in found and (known is None or craft in known):
             print(f"{path.name}: the run did not record {craft}, the craft of the remove; "
                   "nothing written")
             return 1

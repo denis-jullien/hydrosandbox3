@@ -1,5 +1,9 @@
-"""The MiniPOC vessel of `vessels/minipoc/define.py`: the saved project, the numbers of the old
-plant (fcs-sandbox2), the frames, the gates, the symmetry and the import report."""
+"""The frozen typed MiniPOC and kitefoil (`tests/data/crafts/minipoc_typed` and `kitefoil_typed`,
+ruling W1 of stage 3): the crafts of the two `define.py` of `vessels/` at commit 8f7404a, which
+stage 3 deleted (Task 9). The baseline, the stored results and the report of stage 3 read them.
+These tests come from `tests/vessels/test_minipoc.py`: the numbers of the old plant
+(fcs-sandbox2), the frames, the gates, the import report and the drag tables of the typed
+MiniPOC; and the drag tables of the typed kitefoil (`tests/vessels/test_kitefoil.py`)."""
 
 import hashlib
 import json
@@ -14,20 +18,10 @@ from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.definition.typed_shape import typed_shape
 from hydrosandbox.handles import BODY
-from hydrosandbox.importers.gomboc import loft_chord_parameter, shape_at
 from hydrosandbox.mesh.gates import step_ratios
-from vessels.minipoc.define import (
-    TABLES,
-    _read_files,
-    _sources,
-    import_report,
-    minipoc,
-    solve,
-    tables,
-)
+from tests.built_crafts import typed_folder, typed_project, typed_tables
 
 ROOT = Path(__file__).parents[2]
-PROJECT = ROOT / "vessels" / "minipoc" / "project"
 ASSETS = ROOT / "vessels" / "minipoc" / "assets"
 DEG = math.pi / 180.0
 LIFTING = ("front_foil", "front_strut_port", "front_strut_stbd", "rudder_port", "rudder_stbd",
@@ -35,25 +29,18 @@ LIFTING = ("front_foil", "front_strut_port", "front_strut_stbd", "rudder_port", 
 
 
 @pytest.fixture(scope="module")
-def vessel():
-    return minipoc()
+def saved():
+    return typed_project("minipoc")
 
 
 @pytest.fixture(scope="module")
-def saved():
-    return hs.Project.load(PROJECT)
+def vessel(saved):
+    return saved.craft
 
 
 @pytest.fixture(scope="module")
 def made(saved):
     return hs.mesh(saved.craft, saved.solve, import_report=saved.import_report)
-
-
-def test_the_saved_project_is_current(saved, vessel):
-    assert hs.compare(saved.craft, vessel) == []
-    assert hs.compare(saved.solve, solve()) == []
-    assert saved.import_report is not None
-    assert hs.compare(saved.import_report, import_report(vessel)) == []
 
 
 def test_numbers_of_the_old_plant(vessel):
@@ -226,31 +213,6 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
             assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
 
 
-def test_the_craft_is_symmetric(made, saved):
-    def mirrored(points):
-        return points * np.array([1.0, -1.0, 1.0])
-
-    p = saved.craft
-    whole = made.of(p.part("front_foil", hs.Foil))
-    assert np.allclose(mirrored(whole.nodes[::-1]), whole.nodes, atol=1e-9, rtol=0.0)
-    for name in ("front_strut", "rudder"):  # listed top to foot on each side
-        port, stbd = made.of(p.part(f"{name}_port", hs.Strut)), made.of(p.part(f"{name}_stbd", hs.Strut))
-        for field in ("nodes", "ring_nodes", "collocation"):
-            assert np.allclose(mirrored(getattr(stbd, field)), getattr(port, field), atol=1e-9)
-        # The upper side of a strut is chord x m: listed top to foot on both sides, the port
-        # normal is the mirror of the starboard normal with its sign changed. The x part differs
-        # by up to 1.6e-6: StrutSec and RudderSec are symmetric to 5e-7 of the chord, not exactly.
-        # The camber line of StrutSec is -1.32e-7 of the chord at x/c = 1/3. The normal of a ring
-        # is the normal of the aft half of its panel (design 19.11, item 1b), so the first ring
-        # takes this camber over a sixth of the chord: n_x = 6 x 1.32e-7 = 7.9e-7 on each side,
-        # with the same sign.
-        assert np.allclose(mirrored(stbd.normals)[..., 1:], -port.normals[..., 1:], atol=1e-9)
-        assert np.allclose(mirrored(stbd.normals), -port.normals, atol=2e-6)
-    port, stbd = made.of(p.part("elevator_port", hs.Foil)), made.of(p.part("elevator_stbd", hs.Foil))  # port to starboard
-    for field in ("nodes", "ring_nodes", "collocation", "normals"):
-        assert np.allclose(mirrored(getattr(stbd, field)[::-1]), getattr(port, field), atol=1e-9)
-
-
 def test_the_import_report_lists_what_was_not_imported(saved):
     report = saved.import_report
     assert report is not None and report.kind == "gomboc"
@@ -291,36 +253,6 @@ def test_the_open_water_record_of_the_minipoc(vessel):
         kq_error = np.abs(np.polyval(record.kq[::-1], j) - kq).max() / np.abs(kq).max()
         print(f"{side}: K_T {kt_error:.4%}, K_Q {kq_error:.4%} of the largest value")
         assert kt_error < 0.0025 and kq_error < 0.010
-
-
-def test_mean_and_p95_of_a_deviation_are_over_the_on_surface_distances(saved, vessel):
-    """`PartDeviation.mean_m` and `p95_m` are over the on-surface distances only (the record
-    docstring): computed again here for the front foil, the same rule as the importer."""
-    part = vessel.part("front_foil", hs.Foil)
-    surface = _sources(_read_files()).front_foil
-    eta = part.shape.stations
-    s = loft_chord_parameter()
-    upper, lower = part.shape.surface(0.5 * (eta[:-1] + eta[1:]), s)
-    shape_upper, shape_lower = shape_at(surface.section.base_xy(), s)
-    values = np.array([section.le_m[1] for section in part.sections])
-    mid = surface.cut(0.5 * (values[:-1] + values[1:]))
-    on_surface = np.concatenate([
-        np.linalg.norm(upper - mid.points(shape_upper), axis=-1).ravel(),
-        np.linalg.norm(lower - mid.points(shape_lower), axis=-1).ravel(),
-    ])
-    stored = saved.import_report.of(saved.craft.part("front_foil", hs.Foil))
-    assert stored.on_surface_max_m == pytest.approx(on_surface.max(), abs=1e-12)
-    assert stored.mean_m == pytest.approx(on_surface.mean(), abs=1e-12)
-    assert stored.p95_m == pytest.approx(np.percentile(on_surface, 95.0), abs=1e-12)
-    for deviation in saved.import_report.deviations:
-        assert deviation.mean_m <= deviation.p95_m <= deviation.on_surface_max_m
-
-
-def test_the_saved_documents_hold_no_path_of_this_machine():
-    for path in sorted(PROJECT.glob("*.json")):
-        text = path.read_text()
-        assert str(ROOT) not in text and "/home/" not in text, path.name
-        assert "vessels/minipoc/define.py" in text, path.name
 
 
 def test_the_strut_feet_end_on_the_mean_surface_of_the_front_foil(vessel):
@@ -430,34 +362,19 @@ def test_a_point_moves_by_rake_and_yaw_as_in_the_old_plant(saved, old_plant):
     assert np.linalg.norm(ours - point) > 1e-2
 
 
-def test_no_part_bends_and_a_bend_swept_the_same_way_is_refused(vessel):
+def test_no_part_bends(vessel):
     """The parts are made from nominal sections; the station rule is exact for them only where
-    no bend has its two sides swept the same way. No MiniPOC part bends; `_check_bends` refuses
-    a swept wing that goes on into a swept winglet."""
-    from vessels.minipoc.define import _check_bends
-
+    no bend has its two sides swept the same way. No part of the typed MiniPOC bends."""
     for part in vessel.lifting_parts():
         lateral = typed_shape(part).frames.lateral
         assert np.all(np.sum(lateral[1:] * lateral[:-1], axis=1) > 1.0 - 1e-12), part.name
-        _check_bends(part)
-    airfoil = hs.Airfoil.naca4("0012")
-    swept = hs.Foil("swept", (hs.Section((0.0, 0.0, 0.0), 0.1, airfoil),
-                              hs.Section((-0.1, 0.4, 0.0), 0.1, airfoil),
-                              hs.Section((-0.15, 0.4, -0.1), 0.1, airfoil)))
-    with pytest.raises(hs.InvalidDefinition, match="swept the same way") as error:
-        _check_bends(swept)
-    assert error.value.data["part"] == "swept" and error.value.data["section"] == 1
-    mirrored = hs.Foil("v", (hs.Section((-0.1, -0.4, 0.1), 0.1, airfoil),
-                             hs.Section((0.0, 0.0, 0.0), 0.1, airfoil),
-                             hs.Section((-0.1, 0.4, 0.1), 0.1, airfoil)))
-    _check_bends(mirrored)  # a V foil with mirrored sweeps: the rule is exact
 
 
-def test_the_tables_of_the_craft_belong_to_it(saved):
+def test_the_tables_of_the_minipoc_belong_to_it(saved):
     """Each section of each lifting part has a table with its `section_id` and the hinge of the
     flap of its part (None with no flap); there is no other table. The Reynolds axis covers
     `U c / nu` for each chord of the section and each speed up to the top of the speed range (design 19.36)."""
-    found = {table.section: table for table in tables()}
+    found = {table.section: table for table in typed_tables("minipoc")}
     needed = {}
     for part in saved.craft.lifting_parts():
         hinges = {flap.hinge_x_over_c for flap in getattr(part, "flaps", ())}
@@ -473,4 +390,29 @@ def test_the_tables_of_the_craft_belong_to_it(saved):
     for key, chords in needed.items():
         re = found[key].re
         assert re[0] <= low * min(chords) / 1.189e-6 and re[-1] >= high * max(chords) / 1.189e-6
-    print(f"{len(found)} tables, {sum(p.stat().st_size for p in TABLES.glob('*.npz'))} bytes")
+    tables = typed_folder("minipoc") / "tables"
+    print(f"{len(found)} tables, {sum(p.stat().st_size for p in tables.glob('*.npz'))} bytes")
+
+
+def test_the_tables_of_the_kitefoil_belong_to_it():
+    """Each section of each lifting part of the typed kitefoil has a table with its `section_id`
+    and the hinge of the flap of its part (None with no flap); there is no other table. The
+    Reynolds axis covers `U c / nu` for each chord of the section and each speed up to 10 m/s (the
+    plan goes to 5 m/s) (design 19.36)."""
+    saved = typed_project("kitefoil")
+    found = {table.section: table for table in typed_tables("kitefoil")}
+    needed = {}
+    for part in saved.craft.lifting_parts():
+        hinges = {flap.hinge_x_over_c for flap in getattr(part, "flaps", ())}
+        hinge = hinges.pop() if hinges else None
+        for section in part.sections:
+            key = hs.section_id(section.airfoil)
+            assert key in found, (part.name, section.airfoil.name)
+            assert found[key].name == section.airfoil.name
+            assert found[key].hinge_x_over_c == hinge, (part.name, key)
+            needed.setdefault(key, []).append(section.chord_m)
+    assert set(found) == set(needed) and len(found) == 40
+    low, high = saved.solve.speed_range_ms[0], 10.0
+    for key, chords in needed.items():
+        re = found[key].re
+        assert re[0] <= low * min(chords) / 1.189e-6 and re[-1] >= high * max(chords) / 1.189e-6

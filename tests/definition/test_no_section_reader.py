@@ -1,9 +1,10 @@
 # tests/definition/test_no_section_reader.py
 """Each reader of the geometry of a lifting part asks its shape (stage 1 of the craft in Python,
-Task 4). Only the typed shape reads the sections. Only the CAD binding asks for the typed shape
-of a part, and only `definition/`, the CAD binding and the package `__init__.py` import the
-module of the typed shape (ruling S10: no module of `mesh/` imports it). The solid kind imports
-two names of it only (`TYPED_SHAPE_NAMES`)."""
+Task 4). Only the typed shape reads the sections. No module out of `definition/` asks for the
+typed shape of a part, and only `definition/` and the package `__init__.py` import the module of
+the typed shape (ruling S10: no module of `mesh/` imports it). The solid kind imports two names
+of it only (`TYPED_SHAPE_NAMES`). The CAD binding, which asked for the typed shape, was deleted
+in stage 3, Task 9."""
 
 import ast
 from pathlib import Path
@@ -18,15 +19,14 @@ each section again with its leading edge turned. `definition/reflection.py` (`hs
 10 of stage 3) makes each section of a typed part again with its leading edge mirrored. Both
 change the definition; they read no geometry."""
 
-TYPED_SHAPE_CALLERS = ("definition/", "cad/binding.py")
-"""The modules that can call `typed_shape(`. The CAD binding needs the full frame record for the
-inverse of the station rule (`u0`, `sigma`, `kappa`); `Shape` does not give it."""
+TYPED_SHAPE_CALLERS = ("definition/",)
+"""The modules that can call `typed_shape(`."""
 
 TYPED_SHAPE_MODULE = "hydrosandbox.definition.typed_shape"
 
-TYPED_SHAPE_IMPORTERS = ("definition/", "cad/binding.py", "__init__.py")
-"""The modules that can import `TYPED_SHAPE_MODULE`: `definition/`, the CAD binding and the
-package `__init__.py` (it exports `TypedShape` and `StationFrames`). `__init__.py` is the file of
+TYPED_SHAPE_IMPORTERS = ("definition/", "__init__.py")
+"""The modules that can import `TYPED_SHAPE_MODULE`: `definition/` and the package
+`__init__.py` (it exports `TypedShape` and `StationFrames`). `__init__.py` is the file of
 the package folder only, not the `__init__.py` of a subpackage."""
 
 
@@ -111,7 +111,11 @@ def test_the_walk_finds_a_section_read_and_a_typed_shape_call():
         ("sim/new.py", 3, "calls typed_shape("),
     ]
     assert _findings_in("definition/typed_shape.py", source) == []
-    assert _findings_in("cad/binding.py", source) == [("cad/binding.py", 1, "reads .sections")]
+    assert _findings_in("cad/solid_file.py", source) == [
+        ("cad/solid_file.py", 1, "reads .sections"),
+        ("cad/solid_file.py", 2, "calls typed_shape("),
+        ("cad/solid_file.py", 3, "calls typed_shape("),
+    ]
     # The gomboc importer makes typed parts but does not call `typed_shape(` (Task 4 M3).
     assert _findings_in("importers/gomboc.py", source) == [
         ("importers/gomboc.py", 1, "reads .sections"),
@@ -143,7 +147,7 @@ def test_the_walk_finds_an_import_of_the_typed_shape():
         ("mesh/new.py", 2, "imports the typed shape"),
         ("mesh/new.py", 3, "imports the typed shape"),
     ]
-    for name in ("definition/parts.py", "cad/binding.py", "__init__.py"):
+    for name in ("definition/parts.py", "__init__.py"):
         assert _findings_in(name, source) == []
     assert _findings_in("cad/__init__.py", source) == [
         ("cad/__init__.py", 1, "imports the typed shape"),

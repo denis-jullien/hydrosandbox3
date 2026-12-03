@@ -37,7 +37,7 @@ file whose `Name` is empty (`""`) takes the stem of its file name.
 
 The second part of the module cuts placed elements into sections (`GombocPiece`,
 `GombocSurface`, `GombocCut`) and measures the distance of a part to its source surface
-(`surface_deviation`, a row of the import report): it was the private code of
+(`surface_deviation`, a row of the import report): it was the private code of the deleted
 `vessels/minipoc/define.py`.
 """
 

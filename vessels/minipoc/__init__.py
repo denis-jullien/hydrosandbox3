@@ -1,1 +1,2 @@
-"""The MiniPOC, a 71 kg foiling catamaran, from its Gomboc `.foil` files (`define.py`)."""
+"""The MiniPOC, a 2 m foiling catamaran, from its Gomboc `.foil` files: the craft file
+`minipoc.py` (`hs.load`)."""

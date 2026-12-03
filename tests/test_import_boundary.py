@@ -182,7 +182,7 @@ LAYERS = {
     "definition": 1, "store": 1,
     "rhino": 1,                         # the one module that imports rhino3dm; imports layer 0 only
     "case": 2, "mesh": 2,               # one layer, and neither imports the other
-    "cad": 3,                           # the CAD session and binding; may import definition and mesh
+    "cad": 3,                           # the CAD session and the solid kind; may import definition and mesh
     "solver": 3,                        # the flow solver; may import definition and mesh, not case
     "sim": 4,                           # joins case and solver
     "export": 5, "project": 5,          # one layer, and none of them imports another; export may import rhino (export.rhino)
@@ -210,8 +210,6 @@ EXCEPTIONS = {
     # `Mesh.of` and `Mesh.loft_of` compare the shape entry of a part that is not the part of the
     # mesh.
     ("hydrosandbox.mesh.mesh", "hydrosandbox.project.document"),
-    # The deviation of a CAD binding records the identity of the part it measured.
-    ("hydrosandbox.cad.binding", "hydrosandbox.project.document"),
     # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the solve
     # and the case (the craft gives its layer ids, `Craft.ids`).
     ("hydrosandbox.sim.simulator", "hydrosandbox.project.document"),

@@ -21,6 +21,7 @@ import hydrosandbox as hs
 from hydrosandbox.cad import solid_file
 from hydrosandbox.cad.solid_file import SolidShape, SolidSource
 from hydrosandbox.definition.parts import flap_range
+from hydrosandbox.definition.shape import Station
 from hydrosandbox.store import Store
 from tests.built_crafts import typed_kitefoil
 
@@ -194,6 +195,126 @@ def test_the_same_motion_as_the_typed_kitefoil(loaded, plain, typed, store):
     assert float(np.linalg.norm(force - old_force)) / size <= 2.0 * 1.036e-3
     assert (float(np.linalg.norm(moment - old_moment)) / float(np.linalg.norm(old_moment))
             <= 2.0 * 2.9e-3)
+
+
+@pytest.fixture(scope="module")
+def made(loaded, plain, store) -> hs.Mesh:
+    return hs.mesh(loaded.craft, plain, store=store)
+
+
+# The tests below come from tests/vessels/test_kitefoil.py (the typed kitefoil of the deleted
+# define.py), on the craft file: the bounds of before, against the numbers measured on the blend
+# of the cuts that the solve chooses.
+
+
+@pytest.mark.cad_slow
+def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(loaded, plain,
+                                                                             made):
+    """3.0 to 5.0 m/s, about the tank speeds 3.5 and 4.0 m/s. At each end the step ratio of each
+    lifting part is inside the limits of the `step_ratio` gate by more than 1 % (measured: by
+    28 % at the low end, by 64 % at the high end at least)."""
+    from hydrosandbox.mesh.gates import step_ratios
+
+    assert plain.dt_s == 0.005 and plain.reference_speed_ms == 4.0
+    assert plain.speed_range_ms == (3.0, 5.0)
+    low, high = plain.step_ratio_limits
+    for part in loaded.craft.lifting_parts():
+        for ratio in step_ratios(made.of(part), plain):
+            assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
+
+
+@pytest.mark.cad_slow
+def test_the_normals_gate_judges_every_spanwise_pair_of_the_wing(loaded, made):
+    """The tips of the wing curve down. The wing has no hard point inside, so its 16 strips go
+    across the bends: the gate judges every spanwise pair of strips (15 of 15); no pair is left
+    out."""
+    lat = made.of(loaded.craft.part("front_wing", hs.Foil))
+    assert lat.eta.size - 2 == 15
+    (row,) = [r for r in made.report.results if r.name == "normals" and r.part == "front_wing"]
+    assert row.passed and "15 of 15 spanwise pair(s) of strips judged" in row.message
+    assert "left out" not in row.message
+
+
+def _stations(made: hs.Mesh, part: hs.Foil | hs.Strut) -> list[Station]:
+    """The station of each cut of the blend of `part`."""
+    blend = made.shape_of(part)
+    return [blend.station(float(eta)) for eta in blend.stations]
+
+
+@pytest.mark.cad_slow
+def test_the_numbers_of_the_cuts(loaded, made):
+    craft = loaded.craft
+    wing = _stations(made, craft.part("front_wing", hs.Foil))
+    stabiliser = _stations(made, craft.part("stabiliser", hs.Foil))
+    edges = np.array([s.le_m for s in wing])
+    # The end cuts are 0.005 of the span inside each tip; the CAD span is 0.63394 m (measured
+    # 0.62760 and 0.33884 m between the end cuts).
+    assert 0.620 <= edges[-1, 1] - edges[0, 1] <= 0.634
+    assert 0.335 <= stabiliser[-1].le_m[1] - stabiliser[0].le_m[1] <= 0.3423
+    chords = np.array([s.chord_m for s in wing])
+    # The largest chord of the CAD is 0.11986 m at y = +-0.038 m from the plane of symmetry
+    # (measured 0.119859 on the cuts).
+    assert chords.max() == pytest.approx(0.11985, abs=5e-4)
+    # A cut at the plane of symmetry. The boxes of the solids are centred 1.4e-6 m to starboard
+    # of y = 0.088 (the solid table); the cut is at 0.0880014 m (measured).
+    centre = int(np.argmin(np.abs(edges[:, 1] - PLANE_Y_M)))
+    assert edges[centre, 1] == pytest.approx(PLANE_Y_M, abs=2e-6)
+    assert chords[centre] == pytest.approx(0.1055, abs=5e-4)
+    # The twist of a cut normal to y: 1.968 to 2.246 degrees (measured), inside the 1.85 to 2.5
+    # degrees of the typed kitefoil; 1.9 to 2.5 degrees where the wing is flat.
+    for section in wing:
+        assert 1.85 * DEG <= section.twist_rad <= 2.5 * DEG, section.twist_rad / DEG
+        if abs(section.le_m[1] - PLANE_Y_M) < 0.21:
+            assert 1.9 * DEG <= section.twist_rad <= 2.5 * DEG, section.twist_rad / DEG
+    mast = _stations(made, craft.part("mast", hs.Strut))
+    assert mast[-1].chord_m == pytest.approx(0.105, abs=2e-3)  # measured 0.10508 m
+    assert mast[0].le_m[2] < mast[-1].le_m[2]  # top to foot: the top is at the most negative z
+
+
+@pytest.mark.cad_slow
+def test_the_craft_is_symmetric_about_its_plane(loaded, made):
+    """The four solids are centred on y = 0.088 m within 1.4e-6 m (the solid table, measured
+    2.75e-6 m for the sum of the two box ends); the cuts are exact, so the lattice of each foil
+    is its own mirror about that plane within 1e-5 m (measured 2.75e-6 m: the offset of the
+    boxes). The stations of the blend are not symmetric: the seam rule moves the middle cut of
+    the stabiliser by 1e-4 m (`hydrosandbox.cad.solid_file`)."""
+    for name in ("front_wing", "stabiliser"):
+        nodes = made.of(loaded.craft.part(name, hs.Foil)).nodes
+        mirrored = nodes[::-1] * np.array([1.0, -1.0, 1.0]) + np.array([0.0, 2.0 * PLANE_Y_M, 0.0])
+        assert np.abs(mirrored - nodes).max() < 1e-5, name
+
+
+@pytest.mark.cad_slow
+def test_the_stabiliser_has_negative_camber(loaded, made):
+    """The stabiliser is cambered toward +z (down). The rule of the cuts sets its upper side to
+    -z: its airfoils have a negative camber (measured -0.0149 to -0.0062), its normals point up
+    and its mean surface bulges down from the chord line. The front wing has a positive camber
+    (0.0075 to 0.0177)."""
+    x = np.linspace(0.1, 0.9, 9)
+    stabiliser = loaded.craft.part("stabiliser", hs.Foil)
+    blend = made.shape_of(stabiliser)
+    for eta in blend.stations:
+        assert np.all(blend.airfoil(float(eta)).camber(x) < 0.0), float(eta)
+    lattice = made.of(stabiliser)
+    assert np.all(lattice.normals[..., 2] < -0.5)  # up; the tips bend down
+    nodes = lattice.nodes
+    chord_line = nodes[:, :1] + lattice.x_over_c[None, :, None] * (nodes[:, -1:] - nodes[:, :1])
+    middle = (lattice.x_over_c > 0.0) & (lattice.x_over_c < 1.0)
+    assert np.all(nodes[:, middle, 2] > chord_line[:, middle, 2])
+    front = made.shape_of(loaded.craft.part("front_wing", hs.Foil))
+    assert all(np.all(front.airfoil(float(eta)).camber(x) > 0.0) for eta in front.stations)
+
+
+@pytest.mark.cad_slow
+def test_each_strip_airfoil_has_its_round_end_forward(loaded, made):
+    """Each strip airfoil of the three lifting parts is thicker at 0.05 of the chord than at 0.95
+    by more than two times (measured: 4.28 times at least): the forward axis of the placement is
+    not reversed (the guard of the CAD binding of stage 2)."""
+    for part in loaded.craft.lifting_parts():
+        blend = made.shape_of(part)
+        for eta in blend.stations:
+            fore, aft = blend.airfoil(float(eta)).thickness(np.array([0.05, 0.95]))
+            assert fore > 2.0 * aft, (part.name, float(eta), fore, aft)
 
 
 @pytest.mark.cad_slow

@@ -813,7 +813,8 @@ def main(argv: list[str] | None = None) -> int:
         remove = None if args.remove is None else (args.remove[0], args.remove[1:])
         prefixes = args.update if args.update or args.add else ([] if remove else None)
         return update.apply(JSON_PATH, record, prefixes=prefixes, dry_run=args.dry_run,
-                            skipped=skipped, remove=remove, ruling=args.ruling)
+                            skipped=skipped, remove=remove, ruling=args.ruling,
+                            known=tuple(crafts()))
     return 0
 
 

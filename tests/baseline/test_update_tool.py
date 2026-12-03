@@ -336,3 +336,40 @@ def test_remove_refuses_a_prefix_below_or_above_a_skipped_prefix(
     assert apply(path, found, prefixes=[], skipped=skipped, remove=remove, ruling=RULING) == 1
     assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
     assert "below or above a skipped prefix" in capsys.readouterr().out
+
+
+def test_remove_deletes_a_craft_that_the_list_no_longer_has(tmp_path, capsys):
+    # Stage 3, Task 9 (ruling W4): a craft whose source is deleted cannot be recorded; with the
+    # names of the list (`known`) its keys go with no compare, and with no key left it goes from
+    # the file. The other crafts of the run are compared as before.
+    path, found = _with_wing(tmp_path)
+    del found["wing"]
+    assert apply(path, found, prefixes=[], remove=("wing", ["*"]), ruling=RULING,
+                 known=("boat",), today="2026-12-03") == 0
+    assert json.loads(path.read_text()) == {"boat": OLD["boat"]}
+    assert "removed from wing: 6 keys" in capsys.readouterr().out
+    assert "- keys removed: 6\n" in (tmp_path / "rulings.md").read_text()
+    # a part of the keys: the craft stays with the others
+    path, found = _with_wing(tmp_path)
+    del found["wing"]
+    assert apply(path, found, prefixes=[], remove=("wing", ["sim"]), ruling=RULING,
+                 known=("boat",)) == 0
+    assert json.loads(path.read_text())["wing"] == {
+        key: value for key, value in WING.items() if not key.startswith("sim")}
+
+
+def test_remove_of_a_craft_that_is_not_recorded_is_refused_while_the_list_has_it(tmp_path,
+                                                                                capsys):
+    path, found = _with_wing(tmp_path)
+    before = path.read_text()
+    del found["wing"]
+    for known in (None, ("boat", "wing")):
+        assert apply(path, found, prefixes=[], remove=("wing", ["*"]), ruling=RULING,
+                     known=known) == 1
+        assert "the run did not record wing" in capsys.readouterr().out
+    assert path.read_text() == before
+    # another craft of the run that differs is still a fault
+    found["boat"] = {**OLD["boat"], "mesh/count": 4}
+    assert apply(path, found, prefixes=[], remove=("wing", ["*"]), ruling=RULING,
+                 known=("boat",)) == 1
+    assert path.read_text() == before

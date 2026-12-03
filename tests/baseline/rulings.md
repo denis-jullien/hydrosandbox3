@@ -19,3 +19,15 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - prefixes: `sim/actuator_limits`
 - keys removed: 8
 - ruling: F3 of stage 2: keyed again by neutral names
+
+## 2026-12-03: defined_minipoc
+
+- prefixes: `*`
+- keys removed: 1347
+- ruling: W4 (stage 3 plan, Task 9): vessels/minipoc/define.py is deleted (the craft file vessels/minipoc/minipoc.py is the craft; baseline craft file_minipoc); its craft defined_minipoc goes whole
+
+## 2026-12-03: defined_kitefoil
+
+- prefixes: `*`
+- keys removed: 580
+- ruling: W4 (stage 3 plan, Task 9): vessels/kitefoil/define.py and its CAD binding are deleted (the craft file vessels/kitefoil/kitefoil.py is the craft, a solid craft at the CAD origin; baseline craft file_kitefoil); its craft defined_kitefoil goes whole

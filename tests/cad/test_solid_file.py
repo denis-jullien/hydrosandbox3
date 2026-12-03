@@ -35,6 +35,7 @@ from tests.cad.conftest import (
     NOTCH_Y,
     SOLID_CODE,
     TAPERED,
+    V_HALF,
 )
 
 CUT_BOUND_M = 5e-6
@@ -463,6 +464,32 @@ def test_the_strip_airfoil_is_the_section_normal_to_the_local_span(solid_files):
     for eta in straight.stations:
         assert _largest_difference(straight.airfoil(float(eta)),
                                    tapered.airfoil(float(eta))) < 1e-6
+
+
+@pytest.mark.cad_slow  # about 40 s each
+@pytest.mark.parametrize("name", ["v_swept", "v_twisted"])
+def test_the_strip_airfoil_takes_the_slope_and_the_shear_out_on_a_v_foil(step_files, name):
+    # The successor of `test_the_binding_is_the_inverse_of_the_station_rule` of the deleted
+    # tests/cad/test_binding.py: `_inverse` (the code of the CAD binding of stage 2, copied in
+    # `solid_file`) on the made V foils of that test. Each half is the ruled loft of NACA 4412
+    # sections, 20 degrees of dihedral, twist 0.03 rad, swept by 0.1 m ("v_swept") or not
+    # ("v_twisted"): the plane of a strip section has a slope (`sigma`) and, on the swept foil, a
+    # shear (`kappa`) against the plane normal to y. Measured at the stations of the blend inside
+    # 0.9 of the half span (the stations of that test): the strip airfoil is NACA 4412 within
+    # 2.5e-5 to 3.1e-5 of the chord, the cut normal to y is 4.5e-3 to 6.2e-3 from it (the
+    # surfaces at 197 places, `_largest_difference`). The bound 1e-4 is about 3 times the
+    # largest measured, and 45 times below the cut: the test fails when the strip airfoil is
+    # the cut. Nearer the tips the planes reach the end of the ruled loft.
+    part = hs.SolidFile(step_files[name], AXES).foil(name, "shape_1")
+    exact = part.shape
+    blend = exact.sampled(SOLVE.sampling)
+    assert isinstance(exact, SolidShape) and isinstance(blend, SolidBlend)
+    inside = [float(eta) for eta in blend.stations
+              if abs(exact.coordinate_at(float(eta))) <= 0.9 * V_HALF]
+    assert len(inside) >= 9
+    for eta in inside:
+        assert _largest_difference(blend.airfoil(eta), NACA_4412) < 1e-4, eta
+        assert _largest_difference(exact.airfoil(eta), NACA_4412) > 4e-3, eta
 
 
 def test_the_blend_keeps_the_owner_site_elements_breaks_and_eta_of_the_exact_shape(solid_files):

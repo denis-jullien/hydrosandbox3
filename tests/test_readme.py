@@ -65,7 +65,7 @@ def test_interface_summary_is_one_stable_line_per_public_name():
         for line, name in zip(lines, module.__all__, strict=True):
             assert re.match(rf"- `(class |def )?{re.escape(name)}\b", line), (line, name)
     assert "- `def read_foil(path: str | Path) -> GombocFoil`" in text
-    assert "- `def apply(binding: Binding, session: CadSession) -> BoundParts`" in text
+    assert "- `def open_step(path: str | Path, placement: Placement, *, declared_at: str | None = None) -> CadSession`" in text
     assert re.search(r"0x[0-9a-fA-F]{4,}", text) is None  # no memory address
     assert str(ROOT) not in text and "/home/" not in text  # no absolute path
     assert "- `class Solve(dt_s: float, reference_speed_ms: float, " in text

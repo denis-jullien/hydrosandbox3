@@ -84,7 +84,7 @@ def test_load_of_an_old_folder_says_that_it_has_the_old_form(tmp_path):
     with pytest.raises(MissingKeys, match="solve.json is missing") as caught:
         hs.Project.load(tmp_path)
     text = caught.value.message
-    assert "form of before `hs.Solve` (mesh_plan.json)" in text and "define.py" in text
+    assert "form of before `hs.Solve` (mesh_plan.json)" in text and "craft file" in text
 
 
 def test_load_of_a_folder_of_before_the_craft_says_that_it_has_the_old_form(tmp_path):
@@ -94,7 +94,7 @@ def test_load_of_a_folder_of_before_the_craft_says_that_it_has_the_old_form(tmp_
     with pytest.raises(MissingKeys, match="craft.json is missing") as caught:
         hs.Project.load(tmp_path)
     text = caught.value.message
-    assert "the form of before `hs.Craft` (vessel.json)" in text and "define.py" in text
+    assert "the form of before `hs.Craft` (vessel.json)" in text and "craft file" in text
     assert caught.value.data["missing"] == ["craft.json"]
 
 
@@ -109,7 +109,7 @@ def test_load_of_a_craft_file_with_frames_says_that_it_has_the_old_form(tmp_path
                        ) as caught:
         hs.Project.load(tmp_path)
     text = caught.value.message
-    assert text.startswith(f"{path}:") and "define.py" in text
+    assert text.startswith(f"{path}:") and "craft file" in text
     assert caught.value.data["file"] == str(path)
 
 

@@ -1,6 +1,7 @@
 # tests/cad/test_kernel.py
 # The CAD session on files that the kernel wrote (tests/cad/conftest.py): exact known answers.
 import dataclasses
+import json
 import math
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from cad.conftest import (
     AXES,
     BODY_RADIUS,
     CHORD,
+    DIHEDRAL,
     HOLE_AXIS,
     HOLE_RADIUS,
     IDENTITY,
@@ -24,10 +26,13 @@ from cad.conftest import (
     STRUT_RADIUS,
     TORUS_CENTRE,
     TWISTED,
+    V_CHORD,
+    V_HALF,
     ocp,
     section_points,
 )
-from hydrosandbox.cad import open_step
+from hydrosandbox.cad import open_step, section_of
+from hydrosandbox.cli import main
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys
 
 UP = (0.0, 0.0, -1.0)  # body axes: the upper side of the test foils
@@ -556,3 +561,53 @@ def test_naca_fixture_is_the_naca_loop():
     assert points.shape == (201, 3)
     assert points[0] == pytest.approx(points[-1])
     assert NACA.thickness_ratio == pytest.approx(0.12, abs=1e-3)
+
+
+# Moved from tests/cad/test_binding.py (the binding was deleted in stage 3, Task 9).
+
+
+def test_section_of_a_loop_is_the_cut(step_files):
+    with open_step(step_files["twisted"], AXES) as session:
+        cut = session.cut(0, (0.0, 0.1, 0.0), (0.0, 1.0, 0.0), upper=(0.0, 0.0, -1.0))
+        loop = session.section_loop(0, (0.0, 0.1, 0.0), (0.0, 1.0, 0.0))
+        # a loop across the span has no chord line along x, but it is a loop
+        across = session.section_loop(0, (-0.05, 0.0, 0.0), (1.0, 0.0, 0.0))
+    again = section_of(loop, upper=(0.0, 0.0, -1.0))
+    assert np.array_equal(again.loop_m, cut.loop_m) and again.twist_rad == cut.twist_rad
+    assert len(loop.loop_m) > 10 * len(cut.loop_m) and not loop.loop_m.flags.writeable
+    assert set(loop.joints) <= set(range(len(loop.loop_m)))
+    assert np.ptp(across.loop_m[:, 1]) > 0.1
+
+
+def test_hs_cad_solids(step_files, capsys):
+    path = str(step_files["pair"])
+    code = main(["cad", "solids", path, "--unit", "mm", "--axes", "+x,-y,-z",
+                 "--at-m", "0,0.2,0", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["unit"] == "mm" and len(out["solids"]) == 2
+    front = out["solids"][0]
+    assert front["index"] == 0 and front["faces"] > 0 and front["volume_m3"] > 0.0
+    # the tips lean 20 degrees: their thickness reaches past y = +-0.3 by about 4 mm
+    assert front["extent_m"][:2] == pytest.approx((V_CHORD, 2 * V_HALF), abs=0.01)
+    assert front["extent_m"][2] > V_HALF * math.tan(DIHEDRAL)
+    assert front["bbox_min_m"][1] == pytest.approx(-V_HALF, abs=0.01)
+    # a value that starts with "-" after its option, as a separate argument
+    code = main(["cad", "solids", path, "--unit", "mm", "--axes", "-x,-y,+z", "--at-m",
+                 "-0.01,0.2,0", "--json"])
+    turned = json.loads(capsys.readouterr().out)
+    assert code == 0 and turned["axes"] == ["-x", "-y", "+z"]
+    assert turned["at_m"] == [-0.01, 0.2, 0.0]
+    # the default placement: CAD axes are body axes, at 0
+    code = main(["cad", "solids", path, "--unit", "mm"])
+    text = capsys.readouterr().out
+    assert code == 0 and "volume" in text and len(text.strip().splitlines()) == 3
+    # wrong unit, no file, a reflection, a bad axes text: exit 2, one line, no traceback
+    for args in (["--unit", "m"], ["--unit", "mm", "--axes", "+x,+y,-z"],
+                 ["--unit", "mm", "--axes", "x,y"], ["--unit", "mm", "--at-m", "0,1"],
+                 ["--unit", "cm"]):
+        assert main(["cad", "solids", path, *args]) == 2
+        captured = capsys.readouterr()
+        assert captured.out == "" and len(captured.err.strip().splitlines()) == 1
+        assert "Traceback" not in captured.err
+    assert main(["cad", "solids", path + ".none", "--unit", "mm"]) == 2
+    assert "no file" in capsys.readouterr().err

@@ -45,9 +45,9 @@ degrees; 4.9e-2 chord for a 90 degree corner with both sides swept 30 degrees. W
 side is a ruled surface, not a prism, and the same comparison gives 4e-3 chord for a taper of 2
 to 1 on a 30 degree V.
 
-A part cut by the CAD binding (`hydrosandbox.cad.binding`) has no such error at its stations:
-the binding stores each cut with the inverse of this rule (the height divided by `sigma`, the
-shear taken out), so the loft gives the cut back at every station, whatever the sweep. The error
+A part cut by the CAD binding of stage 2 (deleted in stage 3) had no such error at its stations:
+the binding stored each cut with the inverse of this rule (the height divided by `sigma`, the
+shear taken out), so the loft gave the cut back at every station, whatever the sweep. The error
 above is about a part made from nominal airfoils: a part that a person writes, or a part that a
 script makes from nominal sections (the MiniPOC from its `.foil` files, which has no bend).
 
@@ -603,7 +603,7 @@ def station_frames(
     the sections of that part: section k is the leading edge k.
 
     The reader that has leading edges and no typed part: the strip sections of the solid kind
-    (`hydrosandbox.cad.solid_file`; the CAD binding has a private copy of this, `_frames`)."""
+    (`hydrosandbox.cad.solid_file`; the CAD binding of stage 2 had a private copy of this)."""
     from hydrosandbox.definition.parts import Foil, Section, Strut  # parts imports this module
 
     if kind not in ("foil", "strut"):

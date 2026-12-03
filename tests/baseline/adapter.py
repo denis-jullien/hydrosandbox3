@@ -180,16 +180,6 @@ def saved_tables(folder: str) -> Tables:
     return typed_tables(folder)
 
 
-def project_craft(project: hs.Project) -> Made:
-    """The craft and the solve of `project` (a project made by a `define.py`)."""
-    return project.craft, project.solve
-
-
-def project_report(project: hs.Project) -> hs.ImportReport | None:
-    """The import report of `project`."""
-    return project.import_report
-
-
 # The mesh and the build.
 
 

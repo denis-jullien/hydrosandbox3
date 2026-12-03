@@ -7,13 +7,13 @@ dictionaries. `json.dumps` writes it with no custom encoder. Each record has the
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 - A part, a `Body`, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
-  `PartChange`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a CAD `Binding`, a
-  `LiftingBinding`, a `PodBinding`, a `SolidInfo`, a `Placement`, a case (`Captive`,
+  `PartChange`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a `Placement`, a case
+  (`Captive`,
   `Prescribed`), a `SineGust` and a law (`Hold`, `Sine`, `Step`, `Samples`) give one key per
   dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
   "name": ..., "unit": ...}`. The `motion` and `angles` of a case are lists of `[key, value]`
   pairs. The `parts` of a `Solve` are a list of `[part name, PartMesh or PartChange]` pairs.
-  A `Solve`, an `ImportReport`, a `Binding` and a case also give `"format"`; `from_document`
+  A `Solve`, an `ImportReport` and a case also give `"format"`; `from_document`
   requires it in a top-level document only.
 - A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
   or a mount hold the whole record (so the document of a part holds the chain of its frames). A
@@ -88,8 +88,6 @@ from types import MappingProxyType
 from typing import Any, cast, get_args
 
 from hydrosandbox.axes import Axes, axes_of, has_mark, marked
-from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
-from hydrosandbox.cad.session import SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
@@ -123,8 +121,8 @@ from hydrosandbox.mesh.solve import SAMPLING_FIELDS, PartChange, PartMesh, Solve
 from hydrosandbox.placement import Placement
 
 FORMAT_VERSION = 1
-"""The format of a craft document, a solve document, an import report document, a CAD binding
-document and a case document that this version writes and reads. A change of the default value
+"""The format of a craft document, a solve document, an import report document and a case
+document that this version writes and reads. A change of the default value
 of a record field needs a new format: a document without the field, and the identity of each
 document with the field at its default, then mean another value. A new field keeps the format
 when a document with no field means the behaviour of before the field (`_ABSENT`).
@@ -188,10 +186,6 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         ImportReport,
         PartDeviation,
         SourceFile,
-        Binding,
-        LiftingBinding,
-        PodBinding,
-        SolidInfo,
         Placement,
         Reference,
         Captive,
@@ -224,7 +218,6 @@ that says so. Read-only."""
 _FORMATTED: Mapping[type, str] = MappingProxyType({
     Solve: "solve",
     ImportReport: "import report",
-    Binding: "CAD binding",
     Captive: "case",
     Prescribed: "case",
 })
@@ -243,9 +236,9 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
     `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a `Solve`, a
-    `PartMesh`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a record of a CAD binding
-    (`Binding`, `LiftingBinding`, `PodBinding`, `SolidInfo`), a `Placement`, a `Reference`, a
-    case (`Captive`, `Prescribed`), a `SineGust` or a law (`Hold`, `Sine`, `Step`, `Samples`).
+    `PartMesh`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a `Placement`, a
+    `Reference`, a case (`Captive`, `Prescribed`), a `SineGust` or a law (`Hold`, `Sine`,
+    `Step`, `Samples`).
 
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
@@ -350,7 +343,7 @@ def from_document(doc: Mapping[str, Any]) -> Any:
     A craft comes back as a `Craft`; its parts are a tuple in the order of the document.
     Errors name the path in the document: `UnknownKeys` for an unknown type or field (with the
     nearest name), `MissingKeys` for a missing field, `InvalidDefinition` for a craft,
-    solve, import report, CAD binding or case format that is not
+    solve, import report or case format that is not
     `FORMAT_VERSION`, and for a document of the old form (`"type": "Vessel"`). A check of a
     record keeps its own error kind.
     """
@@ -459,7 +452,7 @@ def _craft(record: Mapping[str, Any], path: str) -> Craft:
         raise InvalidDefinition(
             f"{_where(path)}: a craft document with \"frames\" is of the old form, before the "
             "joints, the mounts and the actuators (actuators as parts); make the "
-            "document again from its define.py: hs.Project(craft, solve).save(folder)",
+            "document again from its craft file: hs.Project(craft, solve).save(folder)",
             data={"path": path, "type": "Craft"},
         )
     _keys(record, path, ["format", "name", "axes", "body", "parts"],
@@ -667,7 +660,7 @@ def _type_of(record: Mapping[str, Any], path: str) -> str:
     if isinstance(kind, str) and kind in _OLD_TYPES:
         raise InvalidDefinition(
             f"{_where(path)}: a {kind} document is of the old form, {_OLD_TYPES[kind]}; make the "
-            "document again from its define.py: hs.Project(craft, solve).save(folder)",
+            "document again from its craft file: hs.Project(craft, solve).save(folder)",
             data={"path": path, "type": kind},
         )
     if not isinstance(kind, str) or kind not in _TYPES:

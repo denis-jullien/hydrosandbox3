@@ -10,7 +10,7 @@ reader of references). The names are checked at the first ask of the shape, not 
 made: the open of a file takes seconds (2.1 s for the kitefoil file).
 
 The span axis. The cut planes are normal to one body axis, as the first pass of the CAD binding of
-today (`hydrosandbox.cad.binding`): a foil goes along body +y (from port to starboard; its upper
+stage 2 (deleted in stage 3, Task 9): a foil goes along body +y (from port to starboard; its upper
 side is -z), a strut along body +z (from its top down to its foot; its upper side is +y)
 (`RULE_UPPER`). A solid whose box is longer along the other lateral body axis is refused. The
 two end cuts are `inset_m` inside the two ends of the box of the solid along the span axis
@@ -130,10 +130,10 @@ The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
   of the blend (the direction that the blend itself uses between the neighbour stations), read
   by the inverse of the station rule of the CAD binding (the height divided by `sigma_k`, the
   shear `kappa_k` taken out), one pass, no repeat. The frames and the inverse are the code of
-  `_frames` and `_inverse` of `hydrosandbox.cad.binding`, copied in this module (`_frames`,
-  `_inverse`): a module does not import a private name of another, and Task 9 deletes the
-  binding. Only its unit-chord points are taken; the leading edge, the chord, the twist and the
-  loop of the surface stay those of the cut normal to the span axis. Each is a kept cut (key part
+  `_frames` and `_inverse` of the CAD binding of stage 2: `station_frames` of the typed shape,
+  and `_inverse` of this module (a copy; the binding is deleted in stage 3, Task 9). Only its
+  unit-chord points are taken; the leading edge, the chord, the twist and the loop of the
+  surface stay those of the cut normal to the span axis. Each is a kept cut (key part
   `"strip"`). The exact shape (`solid_cuts="lattice"`) has no strip sections: its `airfoils`
   are the cuts of the first set, normal to the span axis (a stated limit of `"lattice"`).
 - `solid_cuts="lattice"`: the exact shape itself (ruling X3), which cuts at each `eta` that a
@@ -254,8 +254,8 @@ the edge distance at the middle, the margin `RULE_SEEN`, the `eta` of the gate d
 
 END_INSET = 0.005
 """The default distance of each end cut inside its end of the box of the solid, as a fraction of
-the extent of the box along the span axis. The value of the CAD binding of the kitefoil
-(`vessels/kitefoil/define.py`, `END_STATION_INSET`, from `WING_STATION_INSET` of
+the extent of the box along the span axis. The value of the CAD binding of the kitefoil of
+stage 2 (`END_STATION_INSET` of its deleted `define.py`, from `WING_STATION_INSET` of
 hydrosandbox2): a plane through a rounded tip cuts nothing. A first setting, not physics."""
 
 FIRST_CUTS = SEED_STEPS + 1
@@ -285,7 +285,7 @@ its two halves). The cuts that a shape object holds
 axes adds its own keys."""
 
 SAMPLES = 200
-"""The points of a cut (`CadSession.cut`, its default; the CAD binding uses it too)."""
+"""The points of a cut (`CadSession.cut`, its default)."""
 
 _S_STEPS = 20
 """The chordwise steps of each side where the tolerance rule and the gate measure the blend:
@@ -343,7 +343,8 @@ LATERAL_AXES = MappingProxyType({"+y": (0.0, 1.0, 0.0), "+z": (0.0, 0.0, 1.0)})
 
 RULE_UPPER = MappingProxyType({"+y": (0.0, 0.0, -1.0), "+z": (0.0, 1.0, 0.0)})
 """The upper side `u0 = (-X) x m` of a section with no twist, for each span axis (the station
-rule, `hydrosandbox.definition.typed_shape`; the same as `RULE_UPPER` of the CAD binding)."""
+rule, `hydrosandbox.definition.typed_shape`; the same as `RULE_UPPER` of the CAD binding of
+stage 2)."""
 
 _AXIS_INDEX = MappingProxyType({"+y": 1, "+z": 2})
 
@@ -367,18 +368,17 @@ def _seam_kind(error: InvalidGeometry | InvalidDefinition) -> bool:
 
 
 # The strip sections (ruling X18 of the fix round of Task 8). The function below is the code of
-# `_inverse` of `hydrosandbox.cad.binding` (one pass): a module does not import a private name of
-# another (tests/test_import_boundary.py), and the binding does not change before Task 9, which
-# deletes it. The frames come from `station_frames` of the typed shape (ruling X22).
+# `_inverse` of the CAD binding of stage 2 (one pass; the binding is deleted in stage 3, Task 9).
+# The frames come from `station_frames` of the typed shape (ruling X22).
 
 _LE_PASSES = 4
 """The most passes of the leading-edge search of `_inverse`. Two are enough; more means a fault
-(`hydrosandbox.cad.binding`)."""
+(the rule of the CAD binding of stage 2)."""
 
 
 def _inverse(loop: SectionLoop, frames: StationFrames, k: int, name: str) -> Airfoil:
     """The airfoil of station k whose station curve is the loop: the inverse of the station rule
-    (`hydrosandbox.cad.binding`, module docstring). A point of the loop has `alpha` along -X and
+    (the CAD binding of stage 2, module docstring). A point of the loop has `alpha` along -X and
     `beta` along `u0_k` from a point `R` of the loop; `beta' = beta / sigma_k`, `alpha' = alpha -
     kappa_k beta'`; `section_of` of the changed loop gives the unit-chord points. `R` is the
     leading edge of the changed loop (found in two passes)."""

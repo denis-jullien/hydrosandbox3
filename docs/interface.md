@@ -180,7 +180,7 @@ Python.
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
-- `class Project(craft: Craft, solve: Solve, import_report: ImportReport | None = None, binding: Binding | None = None)`
+- `class Project(craft: Craft, solve: Solve, import_report: ImportReport | None = None)`
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
@@ -375,8 +375,6 @@ Python.
 
 ## `hydrosandbox.cad`
 
-- `class Binding(source: SourceFile, placement: Placement, parts: tuple[LiftingBinding | PodBinding, ...], declared_at: str = <factory>)`
-- `class BoundParts(parts: Mapping[str, Foil | Strut | Pod], cuts: Mapping[str, tuple[SectionCut, ...]])`
 - `class CadSession(source: SourceFile, placement: Placement, model: kernel.Model, site: str)`
   - `def close(self) -> None`
   - `def solids(self) -> tuple[SolidInfo, ...]`
@@ -385,17 +383,12 @@ Python.
   - `def surface_points(self, solid: int, spacing_m: float) -> NDArray[np.float64]`
   - `def section_loop(self, solid: int, point_m: Vec3, normal: Vec3, *, samples: int = 200) -> SectionLoop`
   - `def cut(self, solid: int, point_m: Vec3, normal: Vec3, *, upper: Vec3, samples: int = 200) -> SectionCut`
-- `class LiftingBinding(name: str, kind: str, solid: SolidInfo, stations_m: tuple[float, ...], lateral: str, upper: str, on: Joint | Mount | None = None, declared_at: str = <factory>)`
-- `class PodBinding(name: str, solid: SolidInfo, stations_m: tuple[float, ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class SectionCut(plane_point_m: Vec3, plane_normal: Vec3, loop_m: NDArray[np.float64], leading_edge_m: Vec3, trailing_edge_m: Vec3, chord_m: float, twist_rad: float, xy: NDArray[np.float64], te_gap: float)`
 - `class SectionLoop(plane_point_m: Vec3, plane_normal: Vec3, loop_m: NDArray[np.float64], joints: tuple[int, ...])`
 - `class SolidInfo(index: int, bbox_min_m: Vec3, bbox_max_m: Vec3, volume_m3: float, faces: int, declared_at: str = <factory>)`
   - `property extent_m: Vec3`
   - `def as_row(self) -> dict[str, object]`
   - `def matches(self, other: SolidInfo, rel: float = 0.001) -> bool`
-- `def apply(binding: Binding, session: CadSession) -> BoundParts`
-- `def deviation(part: LiftingPart, binding: Binding, session: CadSession, *, points: int = 1500) -> PartDeviation`
-- `def find_solid(session: CadSession, wanted: SolidInfo) -> int`
 - `def open_step(path: str | Path, placement: Placement, *, declared_at: str | None = None) -> CadSession`
 - `def section_of(loop: SectionLoop, *, upper: Vec3, samples: int = 200) -> SectionCut`
 

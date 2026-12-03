@@ -22,8 +22,9 @@ a solid. This module keeps no state: two sessions can be open at one time.
   parameters of the curves: with them the sections of the kitefoil are those of stage 1b within
   1e-15 m; without the curves on the surfaces they move by up to 2.1e-6 m, and the leading edge
   of one wing station does not settle (it moves by one step of the dense loop, 2e-4 of the
-  chord, in the repeat pass of `hydrosandbox.cad.binding`). Without the approximation the cut
-  points are up to 15 times farther from the faces (6.6e-6 m on the V test foil).
+  chord, in the repeat pass of the CAD binding of stage 2, deleted in stage 3). Without the
+  approximation the cut points are up to 15 times farther from the faces (6.6e-6 m on the V test
+  foil).
 - A distance to a face is the smallest of these candidates: the distance to each projection of
   the point on the surface of the face (`GeomAPI_ProjectPointOnSurf` in the parameter range of
   the face) that is in the trimmed face (`BRepClass_FaceClassifier`), and the distance to the

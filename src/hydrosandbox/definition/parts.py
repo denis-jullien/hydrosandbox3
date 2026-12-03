@@ -1447,7 +1447,7 @@ def frame_of(part: Part) -> Frame:
 
 
 def check_on(owner: str, on: object, site: str) -> None:
-    """Refuse an `on` that is not a joint, a mount or None (a part, and a CAD binding of a part,
+    """Refuse an `on` that is not a joint, a mount or None (a part,
     inside the package)."""
     if on is not None and not isinstance(on, Joint | Mount):
         raise refused(

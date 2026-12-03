@@ -82,7 +82,7 @@ def body() -> hs.Body:
         d = centres[k] - cg
         inertia += BULK_DENSITY_KGM3 * np.array(SECOND_MOMENTS_M5[name])
         inertia += masses[k] * (float(d @ d) * np.eye(3) - np.outer(d, d))
-    rows = tuple(tuple(float(v) for v in row) for row in inertia)
+    rows = [(float(row[0]), float(row[1]), float(row[2])) for row in inertia]
     return hs.Body(mass_kg=mass, cg_m=(float(cg[0]), float(cg[1]), float(cg[2])),
                    inertia_cg_kgm2=(rows[0], rows[1], rows[2]))
 

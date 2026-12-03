@@ -3,8 +3,7 @@ mesh plan before Task 3 of stage 2).
 
 Each craft is made by the helper of the existing tests where one is there. `crafts()` gives a
 function for each craft name; the function gives `(craft, solve)`. `import_report(name, craft)`
-gives the import report of a saved craft or of `defined_minipoc` (the mesh gives it to the gate
-`source_position`), and
+gives the import report of a saved craft (the mesh gives it to the gate `source_position`), and
 `tables(name)` gives the section tables of a craft that has them, else None.
 
 The inputs of the simulator keys (stage 2, Task 1), each by the neutral names of
@@ -19,13 +18,13 @@ with limits of their own) and `PROPELLED` (the propellers at a set speed).
 
 This module reaches the plan and the saved project through `adapter`.
 
-`defined_kitefoil` is the kitefoil of `vessels/kitefoil/define.py`: it opens the STEP file and
-cuts each part through the CAD binding (about 70 s). Its test has the mark `cad_slow`
-(`CAD_CRAFTS`), so the default tier does not run it.
+The crafts `defined_minipoc` and `defined_kitefoil` (the crafts of the two `define.py` of
+`vessels/`) were removed in stage 3, Task 9, with their source (ruling W4; `rulings.md`).
 
 `file_minipoc` and `file_kitefoil` are the craft files of `vessels/` (`hs.load`; stage 3, Task 9),
 with the solve of the file and no drag tables (ruling X25). `file_kitefoil` cuts the solids of
-its STEP file (about 100 s for its keys): it is in `CAD_CRAFTS`, and its mesh gets a store in a
+its STEP file (about 100 s for its keys): it is in `CAD_CRAFTS` (its test has the mark
+`cad_slow`, so the default tier does not run it), and its mesh gets a store in a
 new temporary folder (`store`).
 
 This module calls no function of the station rule (`hydrosandbox.definition.typed_shape`;
@@ -37,7 +36,6 @@ Body axes: +x forward, +y starboard, +z down.
 from __future__ import annotations
 
 import dataclasses
-import functools
 import math
 import tempfile
 from collections.abc import Callable, Mapping
@@ -56,15 +54,13 @@ from tests.built_crafts import twin_elevators, two_masses
 from tests.flight_craft import mass_on_joint
 from tests.helpers import BODY_PART, USER_PLAN, tee, tip_plates, user_boat
 from tests.table_fixture import make_table
-from vessels.kitefoil import define as kitefoil_define
-from vessels.minipoc import define as minipoc_define
 
 ROOT = Path(__file__).resolve().parents[2]
 TEST_TABLES = ROOT / "tests" / "data" / "tables"
 
 type Made = adapter.Made
 
-CAD_CRAFTS = ("defined_kitefoil", "file_kitefoil")
+CAD_CRAFTS = ("file_kitefoil",)
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
 
 FILE_CRAFTS = ("file_minipoc", "file_kitefoil")
@@ -124,23 +120,6 @@ def saved_minipoc() -> Made:
     return adapter.saved_craft("minipoc")
 
 
-def defined_minipoc() -> Made:
-    craft = minipoc_define.minipoc()
-    return craft, minipoc_define.solve()
-
-
-@functools.cache
-def _kitefoil_project() -> hs.Project:
-    """The project of `vessels/kitefoil/define.py` (`project()`: the craft, its solve, its
-    import report and its CAD binding), made one time in a process. It opens the STEP file:
-    about 2 s for the file and the binding, 29 s for the cuts, 36 s for the import report."""
-    return kitefoil_define.project()
-
-
-def defined_kitefoil() -> Made:
-    return adapter.project_craft(_kitefoil_project())
-
-
 def _loaded(path: str) -> Made:
     """The craft of the craft file `path` (from the root of the repository) and its solve with no
     drag tables (ruling X25 of the stage 3 plan: the kept tables need the `tables` environment,
@@ -178,7 +157,7 @@ def store(name: str) -> Store | None:
         return None
     if name not in _STORES:
         _STORES[name] = tempfile.TemporaryDirectory(prefix="hs_baseline_store_")
-    return Store(_STORES[name].name)
+    return Store(Path(_STORES[name].name))
 
 
 def rectangular_wing() -> Made:
@@ -283,8 +262,6 @@ def crafts() -> dict[str, Callable[[], Made]]:
         "twin_elevators": twin_elevators,
         "saved_minipoc": saved_minipoc,
         "saved_kitefoil": saved_kitefoil,
-        "defined_minipoc": defined_minipoc,
-        "defined_kitefoil": defined_kitefoil,
         "file_minipoc": file_minipoc,
         "file_kitefoil": file_kitefoil,
         "rectangular": rectangular_wing,
@@ -297,18 +274,8 @@ def crafts() -> dict[str, Callable[[], Made]]:
 
 def import_report(name: str, craft: adapter.Craft) -> hs.ImportReport | None:
     """The import report of the craft `name`, which the mesh gets; else None. A saved craft
-    gives the report of its project, as the tests give it to the mesh. `defined_minipoc` makes
-    its report from `craft` (`vessels.minipoc.define.import_report`: the deviation of each
-    lifting part from the Gomboc surfaces, about 3 s). `defined_kitefoil` gives the report of
-    its project, which `kitefoil_define.project()` made with `craft` (the deviation of each
-    lifting part from the CAD surface: `hydrosandbox.cad.binding.deviation`)."""
-    if name == "defined_minipoc":
-        return minipoc_define.import_report(craft)
-    if name == "defined_kitefoil":
-        project = _kitefoil_project()
-        if craft is not adapter.project_craft(project)[0]:
-            raise ValueError("crafts: the report of defined_kitefoil is for the craft of its project")
-        return adapter.project_report(project)
+    gives the report of its project, as the tests give it to the mesh."""
+    del craft  # the report of a saved craft is the report of its project
     folder = {"saved_minipoc": "minipoc", "saved_kitefoil": "kitefoil"}.get(name)
     return None if folder is None else adapter.saved_report(folder)
 
@@ -430,12 +397,9 @@ MOVED: dict[str, dict[str, float]] = {
                        "yaw_port": -0.03, "rake_stbd": 0.08, "rake_port": -0.06},
     "saved_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
                       "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
-    "defined_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
-                        "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
     "file_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
                      "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
     "saved_kitefoil": {"elevator": 0.1},
-    "defined_kitefoil": {"elevator": 0.1},
     "file_kitefoil": {"elevator": 0.1},
     "tilted_propeller": {"tilt": 0.3},
 }
@@ -466,9 +430,9 @@ STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
         "rest": ({}, 0.0, 0.0),
         "moved": (MOVED["reference_boat"], 0.02, 0.05),
     },
-    "defined_minipoc": {
+    "file_minipoc": {
         "rest": ({}, 0.0, 0.0),
-        "moved": (MOVED["defined_minipoc"], 0.02, 0.05),
+        "moved": (MOVED["file_minipoc"], 0.02, 0.05),
     },
     "twin_elevators": {
         "rest": ({}, 0.0, 0.0),
@@ -490,8 +454,9 @@ STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
     },
 }
 """For each craft, the cases of the static loads: the joint angles by neutral name (0 for
-another), the roll and the pitch in rad. The cases of `reference_boat`, `defined_minipoc`
-(the inertia from radii, ruling T8) and `twin_elevators` (the child rake joint 0.05 m below
+another), the roll and the pitch in rad. The cases of `reference_boat`, `file_minipoc`
+(the inertia from radii, ruling T8; `defined_minipoc` before stage 3, Task 9) and
+`twin_elevators` (the child rake joint 0.05 m below
 its yaw joint) take the angles of `MOVED`."""
 
 APPENDAGE_CASES: dict[str, tuple[str, ...]] = {
