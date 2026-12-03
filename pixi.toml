@@ -34,14 +34,18 @@ pterasoftware = "==5.1.0"   # the version that installs with Python 3.14 and num
 [feature.crosscheck.tasks]
 crosscheck-ptera = "python scripts/crosscheck_ptera.py"
 
-# Development only: NeuralFoil (MIT, brings aerosandbox) makes the section tables of design 19.36
-# with `scripts/make_section_tables.py`. No file of src/ or tests/ imports it
-# (tests/test_import_boundary.py); the tables are data files.
+# Development only: NeuralFoil (MIT, brings aerosandbox) makes the drag tables of design 6.5
+# with `scripts/make_tables.py`. No file of src/ or tests/ imports it
+# (tests/test_import_boundary.py); the tables are kept results in the store. A change of the pin
+# needs a new TABLE_MAKER_VERSION (hydrosandbox/definition/section_table.py).
 [feature.tables.pypi-dependencies]
 neuralfoil = "==0.3.3"   # the version that installs with Python 3.14
 
 [feature.tables.tasks]
-make-tables = "python scripts/make_section_tables.py"
+# pixi run -e tables make-tables <jobs file>: makes the jobs of the file and keeps the tables.
+make-tables = "python scripts/make_tables.py"
+# The test of the maker (mark `tables`; deselected in the default environment).
+test-tables = "pytest -q -m tables tests/solver/test_make_tables.py"
 
 # The studio: the page (studio/web), with Node.js for its build and its tests, and the server
 # (studio/server, the package hydrosandbox-studio). The npm packages of the page are pinned in

@@ -1,0 +1,85 @@
+"""The table maker `scripts/make_tables.py` (design 6.5) in the pixi environment `tables`.
+
+Mark `tables`: deselected by default; run with `pixi run -e tables pytest -m tables
+tests/solver/test_make_tables.py` (the task `pixi run -e tables test-tables`). This file does not
+import NeuralFoil: it starts the script with the Python of the environment.
+
+Measured before the test was written (stage 3, Task 6 report): two runs of the maker on one job
+give bit-equal tables, and the tables of the MiniPOC of today come again bit for bit from the
+inputs of the maker of today. So the band is 0: the made table has the digest of the file of
+today.
+"""
+
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from built_crafts import typed_minipoc
+
+import hydrosandbox as hs
+from hydrosandbox.solver.table_jobs import TableJob, kept_table, write_jobs
+from hydrosandbox.store import FOLDER_VARIABLE, Store
+
+pytestmark = pytest.mark.tables
+
+ROOT = Path(__file__).parents[2]
+TODAY = ROOT / "tests" / "data" / "crafts" / "minipoc_typed" / "tables"
+
+
+def _job_of_today(name: str) -> TableJob:
+    """The job of the MiniPOC airfoil `name` with the inputs of the maker of today
+    (`make_section_tables.py`, deleted in this task): the chords of the sections that have the
+    airfoil, the speed range of the solve and no rounding of the Reynolds range; the hinge and
+    the union of the travels of the flaps of the parts with the airfoil."""
+    craft, solve = typed_minipoc()
+    chords, hinge, travel, airfoil = [], None, None, None
+    for part in craft.lifting_parts():
+        mine = [s for s in part.sections if s.airfoil.name == name]
+        if not mine:
+            continue
+        airfoil = mine[0].airfoil
+        chords += [s.chord_m for s in mine]
+        for flap in getattr(part, "flaps", ()):
+            low, high = flap.limits_rad
+            hinge = flap.hinge_x_over_c
+            travel = (low, high) if travel is None else (min(low, travel[0]),
+                                                         max(high, travel[1]))
+    assert airfoil is not None
+    low_ms, high_ms = solve.speed_range_ms
+    nu = solve.viscosity_m2s
+    return TableJob(airfoil, hinge, travel,
+                    (0.8 * low_ms * min(chords) / nu, 1.25 * high_ms * max(chords) / nu))
+
+
+def _make(jobs_file: Path) -> None:
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "make_tables.py"), str(jobs_file)],
+                   check=True, cwd=ROOT)
+
+
+@pytest.mark.parametrize("name", ["StrutSec", "YAN_Minipoc_v6"])
+def test_the_maker_makes_the_minipoc_table_of_today(tmp_path, name):
+    job = _job_of_today(name)
+    _make(write_jobs([job], tmp_path))
+    made = kept_table(Store(tmp_path), job)
+    today = next(t for t in hs.read_section_tables(TODAY) if t.name == name)
+    assert made is not None
+    assert made.digest == today.digest  # all fields and arrays, bit for bit
+
+
+def test_the_command_of_a_refusal_makes_the_tables_and_the_build_then_takes_them(
+        tmp_path, monkeypatch):
+    monkeypatch.setenv(FOLDER_VARIABLE, str(tmp_path))
+    craft = hs.reference_boat()
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     engine="reference", tables="kept")
+    mesh = hs.mesh(craft, solve)
+    with pytest.raises(hs.MissingKeys) as error:
+        hs.build(craft, mesh, solve)
+    subprocess.run(shlex.split(str(error.value.data["command"])), check=True, cwd=tmp_path)
+    assert hs.tables_needed(craft, solve) == ()
+    sim = hs.build(craft, mesh, solve)
+    assert sim.solve.tables != "kept" and len(sim.solve.tables or ()) == 2
+    result = sim.captive(hs.Captive({hs.flight.surge: 6.0}))
+    assert result.total_wrench_body[0] < 0.0

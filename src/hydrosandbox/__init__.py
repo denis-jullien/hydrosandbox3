@@ -80,6 +80,7 @@ from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
 from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
+from hydrosandbox.solver.table_jobs import TableJob, tables_needed
 from hydrosandbox.wrench import Wrench
 
 __all__ = [
@@ -162,6 +163,7 @@ __all__ = [
     "StationFrames",
     "Step",
     "Strut",
+    "TableJob",
     "Thing",
     "Trim",
     "TrimFailed",
@@ -192,5 +194,6 @@ __all__ = [
     "rows",
     "section_id",
     "store",
+    "tables_needed",
     "to_document",
 ]

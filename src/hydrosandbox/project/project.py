@@ -166,8 +166,8 @@ def _read[T](path: Path, kind: type[T]) -> T:
 
 
 def _matched(craft: object, solve: object, where: str, data: dict[str, object]) -> None:
-    """Refuse a solve with section tables, and a solve whose `parts` names a part that is not a
-    lifting part of the craft."""
+    """Refuse a solve with section tables given by hand (`tables="kept"` is a setting, and is
+    kept), and a solve whose `parts` names a part that is not a lifting part of the craft."""
     if not isinstance(craft, Craft):
         raise InvalidDefinition(
             f"project: craft is {type(craft).__name__}, give a Craft, {where}",
@@ -178,7 +178,7 @@ def _matched(craft: object, solve: object, where: str, data: dict[str, object]) 
             f"project: solve is {type(solve).__name__}, give a Solve, {where}",
             data={"field": "solve", **data},
         )
-    if solve.tables is not None:
+    if isinstance(solve.tables, tuple):
         raise InvalidDefinition(
             "project: the solve has section tables; a project keeps no tables (the document of "
             "the solve holds their digests, and load could not read it): give a solve with no "

@@ -1167,9 +1167,20 @@ engine.
   of the two saved craft are in `vessels/minipoc/project/tables/` (4 tables, 0.19 MB) and
   `vessels/kitefoil/project/tables/` (40 tables, 3.0 MB, made up to 10 m/s);
   `vessels.minipoc.define.tables()` and `vessels.kitefoil.define.tables()` read them.
-  `scripts/make_section_tables.py` made them with NeuralFoil (`pixi run -e tables python
-  scripts/make_section_tables.py --craft table_craft:minipoc --out
-  vessels/minipoc/project/tables`); no file of `src/` or `tests/` imports NeuralFoil. With the
+  The script of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it
+  (below). No file of `src/` or `tests/` imports NeuralFoil.
+- **The kept tables** (design 6.5). `hs.Solve(..., tables="kept")` takes the table of each
+  airfoil of the craft from the store (`hs.store.default_folder()`: the variable
+  `HYDROSANDBOX_STORE`, else `~/.cache/hydrosandbox`). `hs.tables_needed(craft, solve)` lists
+  the `hs.TableJob` of each table that the store does not keep. A build with a missing table is
+  refused: the message lists each missing table (airfoil, hinge, flap range, Reynolds range,
+  parts) and one command, `pixi run -e tables make-tables <jobs file>`, that makes them all
+  (`scripts/make_tables.py`, NeuralFoil in the pixi environment `tables`). The key of a table
+  holds the airfoil points, the hinge, the flap travel, the Reynolds range (from the speed range
+  and the strip chords with the margins 0.8 and 1.25, rounded outward on the grid
+  `2 ** (k / 4)`), the two transition settings and the version of the maker. The built
+  simulator holds the solve with the tables in place of `"kept"`: its viscous id is that of the
+  same tables given by hand. With the
   record a step, a captive result and a trim have the section drag of each strip (read in the
   table at the lift coefficient of the lattice, the Reynolds number and the flap angle of the
   strip), the drag of each junction where the end of a strut is welded on a foil or on another

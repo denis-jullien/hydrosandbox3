@@ -7,13 +7,16 @@ largest lift of the incidence sweep. `read_drag` reads it. The two engines and t
 rule of `read_drag`; it has no other source (a call of the plan `2026-11-27-force-balance`).
 
 `strip_tables` matches the section tables of a `Solve` to the strips of a layout, and
-`read_strip_drag` reads them (host, fp64). The device engine copies the arrays of `StripTables`.
-`StripDrag` is the section drag that an engine gives (`reference.drag.section_drag`).
+`read_strip_drag` reads them (host, fp64). `strip_runs` gives the airfoil run of each strip: the
+kept step of the tables (`hydrosandbox.solver.table_jobs`) reads the same runs. The device
+engine copies the arrays of `StripTables`. `StripDrag` is the section drag that an engine gives
+(`reference.drag.section_drag`).
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Final, NamedTuple
 
@@ -30,9 +33,9 @@ from hydrosandbox.definition.section_table import (
     section_id,
     uniform_step,
 )
-from hydrosandbox.definition.shape import checked_runs
+from hydrosandbox.definition.shape import AirfoilRun, checked_runs
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
-from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.mesh.solve import KEPT, Solve
 from hydrosandbox.solver.layout import Layout
 
 CL_NODES: Final = 33
@@ -313,8 +316,9 @@ def _table_for(
     have (ruling F11 of the plan `2026-11-27-force-balance`): a part with no flap and a foil
     with a flap can have one section. The strip reads that table at flap angle 0
     (`read_strip_drag`; a flap angle 0 outside the flap axis of the table gives the flap line
-    of `sim.validity.DragCheck`). Two foils with one section and two hinge places are refused:
-    `scripts/make_section_tables.py` writes one table for each section (`<section>.npz`)."""
+    of `sim.validity.DragCheck`). A part with no flap whose section has two hinged tables and
+    no table with no hinge is refused. The kept step (`table_jobs.table_jobs`) lists the
+    tables so that this rule takes the table that the step made for the strip."""
     sid = section_id(airfoil)
     same = [i for i, table in enumerate(tables) if table.section == sid]
     part_hinge = flap_hinge(part, part.flaps[0]) if isinstance(part, Foil) and part.flaps else None
@@ -334,19 +338,17 @@ def _table_for(
     where = f"part {part.name!r}, section {airfoil.name!r} (id {sid})"
     if not same:
         raise MissingKeys(
-            f"viscous: {where} has no section table; make the table with "
-            "scripts/make_section_tables.py",
+            f"viscous: {where} has no section table; give its table, or use the kept tables "
+            '(tables="kept", made with scripts/make_tables.py)',
             data={"part": part.name, "section": sid, "name": airfoil.name, "missing": sid},
         )
     have_text = ", ".join(_hinge_text(h) for h in hinges) or "none"
     need = _hinge_text(hinge_of_flap if hinge_of_flap is not None else part_hinge)
     raise MissingKeys(
         f"viscous: {where} needs a section table with the hinge {need}, but the tables of the "
-        f"section have the hinges {have_text}. One section with two hinge places (two foils "
-        "with a flap, or a part with no flap and two hinged tables) is not supported: "
-        "scripts/make_section_tables.py writes one table for each section. Give the flaps of "
-        "the foils with this section one hinge place, or give one of the foils a section of "
-        "another shape, then make the tables again",
+        f"section have the hinges {have_text}. Give the table of that hinge, or use the kept "
+        'tables (tables="kept", made with scripts/make_tables.py): they have a table for '
+        "each hinge that the craft needs",
         data={
             "part": part.name, "section": sid, "name": airfoil.name, "hinge": need,
             "available": [tables[i].hinge_x_over_c for i in same],
@@ -358,6 +360,27 @@ def _cell_text(branch: DragBranch, cell: tuple[int, int]) -> str:
     flap = math.degrees(branch.flap0 + cell[0] * branch.dflap)
     reynolds = 10.0 ** (branch.log_re0 + cell[1] * branch.dlog_re)
     return f"flap {flap:.1f} deg, Re {reynolds:.3g}"
+
+
+def strip_runs(lay: Layout, part: int) -> Iterator[tuple[int, AirfoilRun, float]]:
+    """For each strip of the lifting part number `part` of `lay`, in the order of the strips:
+    the strip, the run of `Shape.airfoils` around its `strip_eta`, and `strip_mix` (the rule of
+    `strip_tables`; exactly 0.0 in a run with `step` True). The shape is the shape that the
+    mesh read (`Layout.shape_of`). The runs are checked first (`checked_runs`)."""
+    shape = lay.shape_of(part)
+    runs = checked_runs(shape.owner, shape.airfoils, shape.declared_at)
+    # The ends of the runs: the first `eta_from`, then each `eta_to`. For a typed part these
+    # are the `eta` of its sections.
+    stations = np.array([runs[0].eta_from, *(run.eta_to for run in runs)])
+    for s in np.flatnonzero(lay.strip_part == part):
+        eta = float(lay.strip_eta[s])
+        k = int(np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, len(stations) - 2))
+        run = runs[k]
+        if run.step:
+            yield int(s), run, 0.0
+        else:
+            mix = float(np.clip((eta - stations[k]) / (stations[k + 1] - stations[k]), 0.0, 1.0))
+            yield int(s), run, mix
 
 
 def strip_tables(
@@ -377,7 +400,9 @@ def strip_tables(
     flap of the strip (None for a strip with no flap; a table with a hinge also
     serves a strip with no flap of a part that has that hinge, at flap angle 0). Raise
     `MissingKeys` for a section with no table and for a table with another hinge; the message
-    names the part, the section and `scripts/make_section_tables.py`.
+    names the part, the section and `scripts/make_tables.py`. A solve with `tables="kept"` is
+    refused (`InvalidDefinition`): the build gives this function the kept tables
+    (`table_jobs.kept_solve`).
 
     The notes (the second value, one text for each part and table that a strip uses): a branch
     of the chosen setting with `confidence_min` below `CONFIDENCE_NOTE` (the note gives the
@@ -385,10 +410,11 @@ def strip_tables(
     (the sweep did not reach the stall on that side).
     """
     found = solve.tables
-    if found is None:
+    if found is None or found == KEPT:
         raise InvalidDefinition(
-            "viscous: the solve has no section tables (tables=None); give the tables of the "
-            "craft (`hs.read_section_tables`)",
+            f"viscous: the solve has no section tables (tables={found!r}); give the tables of "
+            "the craft (`hs.read_section_tables`), or build with tables=\"kept\" "
+            "(`hs.build` reads the kept tables)",
             data={"field": "tables"},
         )
     parts = craft.lifting_parts()
@@ -402,28 +428,17 @@ def strip_tables(
     strip_mix = np.zeros(count)
     used: dict[tuple[int, int], None] = {}
     for p, part in enumerate(parts):
-        shape = lay.shape_of(p)
-        runs = checked_runs(shape.owner, shape.airfoils, shape.declared_at)
-        # The ends of the runs: the first `eta_from`, then each `eta_to`. For a typed part these
-        # are the `eta` of its sections.
-        stations = np.array([runs[0].eta_from, *(run.eta_to for run in runs)])
-        for s in np.flatnonzero(lay.strip_part == p):
+        for s, run, mix in strip_runs(lay, p):
             flap = int(lay.strip_flap[s])
             hinge = hinges[flap] if flap >= 0 else None
-            eta = float(lay.strip_eta[s])
-            k = int(np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, len(stations) - 2))
-            run = runs[k]
             if run.step:
                 # One airfoil in the run: one table and no mix (ruling W14).
                 table = _table_for(part, run.airfoil_from, hinge, found)
                 strip_table[s] = [table, table]
-                strip_mix[s] = 0.0
             else:
-                mix = float(np.clip((eta - stations[k]) / (stations[k + 1] - stations[k]), 0.0,
-                                    1.0))
                 strip_table[s] = [_table_for(part, run.airfoil_from, hinge, found),
                                   _table_for(part, run.airfoil_to, hinge, found)]
-                strip_mix[s] = mix
+            strip_mix[s] = mix
             for index in strip_table[s]:
                 used[(p, int(index))] = None
     notes: list[str] = []

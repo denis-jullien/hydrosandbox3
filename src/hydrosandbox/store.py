@@ -1,9 +1,10 @@
 """Kept results: a small store under a key made from the inputs.
 
 A result that costs seconds to make (a CAD file turned into triangles, a distance of a part to its
-source) is kept here. The key comes from `key_of`. A result is some arrays and a record. It stays
-in memory. A kind in `on_disk` is also written to `<folder>/<kind>/<key>.npz` and `<key>.json`.
-This module does no physics.
+source, a drag table) is kept here. The key comes from `key_of`. A result is some arrays and a
+record. It stays in memory. A kind in `on_disk` is also written to `<folder>/<kind>/<key>.npz`
+and `<key>.json`. `default_folder` gives the folder of the kept results that a solve reads (the
+drag tables, design 6.5). This module does no physics.
 """
 
 import copy
@@ -23,8 +24,23 @@ from numpy.typing import NDArray
 
 from hydrosandbox.errors import HsError
 
-ON_DISK = ("reference",)
+ON_DISK = ("reference", "drag_table")
 """The kinds that a `Store` with a folder writes to disk when `on_disk` is not given."""
+
+FOLDER_VARIABLE = "HYDROSANDBOX_STORE"
+"""The environment variable that gives the folder of `default_folder`."""
+
+
+def default_folder() -> Path:
+    """The folder of the kept results that a solve reads (the drag tables, design 6.5): the
+    environment variable `HYDROSANDBOX_STORE` when it is set and not empty, else
+    `$XDG_CACHE_HOME/hydrosandbox` (`~/.cache/hydrosandbox` when `XDG_CACHE_HOME` is not set).
+    Read at each call, not at import."""
+    given = os.environ.get(FOLDER_VARIABLE)
+    if given:
+        return Path(given).expanduser()
+    cache = os.environ.get("XDG_CACHE_HOME")
+    return (Path(cache) if cache else Path.home() / ".cache") / "hydrosandbox"
 
 _BLOCK = 1 << 20
 _KIND = re.compile(r"[a-z_]+")

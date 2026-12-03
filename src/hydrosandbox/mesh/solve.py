@@ -17,7 +17,10 @@ and in the flow id):
   `wake_core`, `free_wake_m`, `density_kgm3` and `engine`. The engine reads them.
 - `viscous_id`: the digest of each table, `transition` and `viscosity_m2s`. With no tables
   nothing reads `transition` and `viscosity_m2s`, but a change of them still changes this id
-  (design 6.8 puts them in it).
+  (design 6.8 puts them in it). With `tables="kept"` it holds the text `"kept"` and the version
+  of the table maker (`TABLE_MAKER_VERSION`) in place of the digests. The simulator replaces
+  `"kept"` with the kept tables when it is built (`hydrosandbox.solver.table_jobs`): the id of
+  its solve then holds their digests, as for the same tables given by hand.
 
 The name of a device is in no id. The mesh id is an id of the settings, not of the counts that
 the rule gives: a given count equal to the value of the rule makes another mesh id. The given
@@ -54,7 +57,12 @@ from hydrosandbox._checks import (
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart
-from hydrosandbox.definition.section_table import SETTINGS, SectionTable, same_hinge
+from hydrosandbox.definition.section_table import (
+    SETTINGS,
+    TABLE_MAKER_VERSION,
+    SectionTable,
+    same_hinge,
+)
 from hydrosandbox.definition.shape import SOLID_CUTS, Sampling, Shape
 from hydrosandbox.errors import DuplicateName, UnknownKeys, nearest
 
@@ -123,6 +131,9 @@ each station."""
 SOLID_TOLERANCE = 0.01
 """The default `Solve.solid_tolerance`: a fraction of the mean chord of the part (ruling W5 of
 the stage 3 plan: what the 40 stations by hand of the kitefoil meet)."""
+
+KEPT: Final = "kept"
+"""The value of `Solve.tables` that asks for the kept drag tables (design 6.5)."""
 
 SAMPLING_FIELDS = ("loft_tolerance", "solid_cuts", "solid_tolerance")
 """The sampling settings of a `Solve` (design 6.8). The document of a solve leaves out each one
@@ -355,9 +366,13 @@ class Solve:
 
     The viscous drag (design 19.36):
 
-    - `tables`: the section tables (`SectionTable`), or None: no section drag, no junction drag
-      and no pod drag. Two tables may not have one `section` and one `hinge_x_over_c`. The
-      simulator takes, for each strip, the tables of the sections around it when it is built.
+    - `tables`: the section tables (`SectionTable`) given by hand, the text `"kept"`, or None:
+      no section drag, no junction drag and no pod drag. Two tables may not have one `section`
+      and one `hinge_x_over_c`. The simulator takes, for each strip, the tables of the sections
+      around it when it is built. With `"kept"` the tables are the kept results of the step of
+      design 6.5 (`hs.tables_needed`, `scripts/make_tables.py`): the build reads the table of
+      each airfoil of the craft from the store (`hydrosandbox.store.default_folder`) and
+      refuses with the list of the missing tables and the command that makes them.
     - `transition`: the setting that the simulator reads: `"tripped"` (the default; the
       transition is forced at `trip_x_over_c` on the two sides) or `"free"` (`n_crit` of the
       table).
@@ -417,7 +432,7 @@ class Solve:
     wake_core: float = WAKE_CORE
     free_wake_m: float | None = 0.0
     density_kgm3: float = 1025.0
-    tables: tuple[SectionTable, ...] | None = None
+    tables: tuple[SectionTable, ...] | Literal["kept"] | None = None
     transition: Literal["tripped", "free"] = "tripped"
     viscosity_m2s: float = 1.189e-6
     engine: Literal["warp", "reference"] = "warp"
@@ -471,7 +486,7 @@ class Solve:
         object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
         density = check_positive(owner, "density_kgm3", self.density_kgm3, site)
         object.__setattr__(self, "density_kgm3", density)
-        if self.tables is not None:
+        if self.tables is not None and self.tables != KEPT:
             object.__setattr__(self, "tables", _tables(owner, self.tables, site))
         if not isinstance(self.transition, str) or self.transition not in SETTINGS:
             raise refused(
@@ -554,7 +569,9 @@ class Solve:
             value = getattr(self, item.name)
             if value != item.default:
                 lines.append(f"  {item.name}: {_text(value)}")
-        if self.tables is not None:
+        if self.tables == KEPT:
+            lines.append("  tables: kept (the drag tables of the store)")
+        elif self.tables is not None:
             names = ", ".join(table.name for table in self.tables)
             lines.append(f"  tables: {len(self.tables)} ({names})")
         given = given_parts(self)
@@ -617,6 +634,8 @@ class Solve:
         # A sampling setting at its default is not in the document (and so not in the id). Each
         # other field must be in the document: a missing one is a fault of the code (KeyError).
         given = {name: doc[name] for name in names if name in doc or name not in SAMPLING_FIELDS}
+        if layer == "viscous" and self.tables == KEPT:
+            given["table_maker_version"] = TABLE_MAKER_VERSION
         return identity({"type": "Solve", "layer": layer, **given})
 
     def part(self, craft: Craft, name: str) -> PartMesh:
@@ -846,7 +865,8 @@ def _tables(owner: str, value: object, site: str) -> tuple[SectionTable, ...]:
     """`value` as a tuple of section tables, with no two of one section and one hinge."""
     items = tuple(cast(Sequence[object], value)) if isinstance(value, list | tuple) else None
     if items is None or not all(isinstance(item, SectionTable) for item in items):
-        raise refused(owner, "tables must be a tuple of SectionTable or None", site, field="tables")
+        raise refused(owner, 'tables must be a tuple of SectionTable, "kept" or None', site,
+                      field="tables")
     tables = cast(tuple[SectionTable, ...], items)
     for number, item in enumerate(tables):
         for earlier in tables[:number]:

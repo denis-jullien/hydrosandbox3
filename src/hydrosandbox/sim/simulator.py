@@ -118,6 +118,7 @@ from hydrosandbox.solver.reference.kernels import solve_steady
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
 from hydrosandbox.solver.reference.step import FlowSettings, onset_of_body, straight_step_wake
 from hydrosandbox.solver.reference.wake import StepWake
+from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
@@ -491,12 +492,16 @@ class Simulator:
                 mesh_id=solve.mesh_id,
                 mesh=mesh.solve.mesh_id,
             )
+        lay = layout(craft, mesh)
+        # The kept drag tables (design 6.5): `tables="kept"` becomes the tuple of the kept
+        # tables before the engine is made, or the build is refused with the missing tables and
+        # the command that makes them. The simulator keeps the solve with the tables.
+        solve = kept_solve(craft, lay, solve)
         self._craft = craft
         self._mesh = mesh
         self._solve = solve
         self._engine_name = engine
-        self._layout = layout(craft, mesh)
-        lay = self._layout
+        self._layout = lay
         self._elements = part_elements(lay, mesh)
         self._rows = tuple(np.flatnonzero(lay.strip_part == index)
                            for index in range(len(lay.part_names)))
@@ -576,7 +581,9 @@ class Simulator:
 
     @property
     def solve(self) -> Solve:
-        """The solve settings."""
+        """The solve settings. With `tables="kept"` given to the build, the solve with the kept
+        tables in place of `"kept"` (`table_jobs.kept_solve`): its viscous id holds their
+        digests."""
         return self._solve
 
     @property

@@ -2401,7 +2401,8 @@ def _confidence_of(craft: Any, viscous: hs.Solve) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for part in craft.lifting_parts():
         ids = {hs.section_id(section.airfoil) for section in part.sections}
-        tables = [table for table in viscous.tables or () if table.section in ids]
+        given = viscous.tables if isinstance(viscous.tables, tuple) else ()
+        tables = [table for table in given if table.section in ids]
         lowest, near_zero, flaps, low, high, cells = [], [], set(), 0, 0, 0
         for table in tables:
             branch = branch_of(table, viscous.transition)

@@ -16,11 +16,12 @@ flap has one flap value, 0.0.
 from __future__ import annotations
 
 import hashlib
+import math
 import struct
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -31,6 +32,50 @@ from hydrosandbox.errors import InvalidDefinition
 SETTINGS: Final = ("free", "tripped")
 """The two settings of the first axis of the arrays: free transition, and transition forced
 near the leading edge (design 19.36)."""
+
+# The rules of the table maker (`scripts/make_tables.py`, design 6.5). The maker reads them from
+# here, so that the package and the maker have one copy. Raise `TABLE_MAKER_VERSION` by hand
+# when one of them changes, or when the maker or its tool (NeuralFoil, its pin in `pixi.toml`)
+# changes: the version is in the key of each kept table.
+
+TABLE_MAKER_VERSION: Final = 1
+"""The version of the table maker, a number raised by hand (design 6.5, 6.6)."""
+
+TABLE_ALPHA_DEG: Final = np.arange(-16.0, 20.0 + 0.25, 0.5)
+"""The incidence axis of a made table: -16 to +20 deg in steps of 0.5 (a call of the plan
+`2026-11-27-force-balance`)."""
+
+TABLE_RE_RATIO: Final = 1.5
+"""The largest ratio between two neighbour nodes of the Reynolds axis (a call of the plan
+`2026-11-27-force-balance`)."""
+
+TABLE_FLAP_STEP_DEG: Final = 5.0
+"""The largest step of the flap axis, deg (a call of the plan `2026-11-27-force-balance`)."""
+
+TABLE_N_CRIT: Final = 9.0
+"""The amplification factor of the free setting of a made table (design 19.36)."""
+
+TABLE_TRIP: Final = 0.05
+"""The place of the forced transition of the tripped setting, on the two sides (design
+19.36)."""
+
+TABLE_MODEL: Final = "xlarge"
+"""The NeuralFoil model of the maker (design 19.36)."""
+
+
+def table_re_axis(low: float, high: float) -> NDArray[np.float64]:
+    """The Reynolds axis of a made table from `low` to `high`: uniform in `log10`, with a ratio
+    of `TABLE_RE_RATIO` at most between two nodes, 2 nodes or more."""
+    count = max(2, math.ceil(math.log(high / low) / math.log(TABLE_RE_RATIO) - 1e-9) + 1)
+    return np.logspace(math.log10(low), math.log10(high), count)
+
+
+def table_flap_axis(limits_rad: tuple[float, float]) -> NDArray[np.float64]:
+    """The flap axis of a made table over the travel `limits_rad`: uniform, with a step of
+    `TABLE_FLAP_STEP_DEG` at most, 2 nodes or more. The ends are the ends of the travel."""
+    span_deg = math.degrees(limits_rad[1] - limits_rad[0])
+    count = max(2, math.ceil(span_deg / TABLE_FLAP_STEP_DEG - 1e-9) + 1)
+    return np.linspace(limits_rad[0], limits_rad[1], count)
 
 _AXIS_TOL = 1e-6
 """A relative tolerance on the step of an axis that must be uniform."""
@@ -167,42 +212,53 @@ class SectionTable:
             sha.update(np.ascontiguousarray(array, dtype="<f8").tobytes())
         return sha.hexdigest()[:16]
 
+    def file_arrays(self) -> dict[str, Any]:
+        """The arrays of the file of the table, by name: `read` reads them. A text is a 0-d
+        array of text; a hinge of None is NaN."""
+        hinge = np.nan if self.hinge_x_over_c is None else self.hinge_x_over_c
+        return {
+            "section": np.asarray(self.section),
+            "name": np.asarray(self.name),
+            "hinge_x_over_c": np.asarray(hinge),
+            "tool": np.asarray(self.tool),
+            "n_crit": np.asarray(self.n_crit),
+            "trip_x_over_c": np.asarray(self.trip_x_over_c),
+            **{name: getattr(self, name) for name in _ARRAYS},
+        }
+
     def write(self, path: Path) -> None:
         """Write the table to the file `path` (`<section>.npz`)."""
-        hinge = np.nan if self.hinge_x_over_c is None else self.hinge_x_over_c
-        np.savez_compressed(
-            path,
-            section=self.section,
-            name=self.name,
-            hinge_x_over_c=hinge,
-            tool=self.tool,
-            n_crit=self.n_crit,
-            trip_x_over_c=self.trip_x_over_c,
-            **{name: getattr(self, name) for name in _ARRAYS},
+        np.savez_compressed(path, **self.file_arrays())
+
+    @classmethod
+    def from_arrays(cls, arrays: Mapping[str, Any], where: str) -> SectionTable:
+        """The table of the arrays of a table file (`file_arrays`). Raise `InvalidDefinition`
+        when the axis `re` is not uniform in `log10` or the axis `flap_rad` is not uniform (a
+        branch reads them by index); the message names `where`."""
+        hinge = float(arrays["hinge_x_over_c"])
+        table = cls(
+            section=str(arrays["section"]),
+            name=str(arrays["name"]),
+            hinge_x_over_c=None if np.isnan(hinge) else hinge,
+            tool=str(arrays["tool"]),
+            n_crit=float(arrays["n_crit"]),
+            trip_x_over_c=float(arrays["trip_x_over_c"]),
+            **{name: arrays[name] for name in _ARRAYS},
         )
+        for name, axis in (("re", np.log10(table.re)), ("flap_rad", table.flap_rad)):
+            if uniform_step(axis) is None:
+                raise InvalidDefinition(
+                    f"section table {where}: the axis {name} is not uniform and increasing",
+                    data={"axis": name, "path": where},
+                )
+        return table
 
     @classmethod
     def read(cls, path: Path) -> SectionTable:
         """Read a table from `path`. Raise `InvalidDefinition` when the axis `re` is not uniform
         in `log10` or the axis `flap_rad` is not uniform (a branch reads them by index)."""
         with np.load(path, allow_pickle=False) as file:
-            hinge = float(file["hinge_x_over_c"])
-            table = cls(
-                section=str(file["section"]),
-                name=str(file["name"]),
-                hinge_x_over_c=None if np.isnan(hinge) else hinge,
-                tool=str(file["tool"]),
-                n_crit=float(file["n_crit"]),
-                trip_x_over_c=float(file["trip_x_over_c"]),
-                **{name: file[name] for name in _ARRAYS},
-            )
-        for name, axis in (("re", np.log10(table.re)), ("flap_rad", table.flap_rad)):
-            if uniform_step(axis) is None:
-                raise InvalidDefinition(
-                    f"section table {path.name}: the axis {name} is not uniform and increasing",
-                    data={"axis": name, "path": str(path)},
-                )
-        return table
+            return cls.from_arrays({name: file[name] for name in file.files}, str(path))
 
 
 def read_section_tables(folder: Path) -> tuple[SectionTable, ...]:

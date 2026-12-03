@@ -338,7 +338,7 @@ def test_the_strips_of_a_spline_part_take_one_table_in_a_step_run():
     last = np.searchsorted(bounds, edges[1:], side="left") - 1
     np.testing.assert_array_equal(first, last)
     np.testing.assert_array_equal(first, run_of)
-    assert plan.tables is not None
+    assert isinstance(plan.tables, tuple)
     by_name = {table.name: index for index, table in enumerate(plan.tables)}
     expected = np.array([by_name[runs[k].airfoil_from.name] for k in run_of])
     np.testing.assert_array_equal(tables.strip_table[:, 0], expected)

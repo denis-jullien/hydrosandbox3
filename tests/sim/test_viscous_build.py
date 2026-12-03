@@ -38,8 +38,8 @@ def _solve(tables, **fields):
 
 
 def _tables(solve):
-    """The section tables of `solve` (it has some)."""
-    assert solve.tables is not None
+    """The section tables of `solve` (it has some, given by hand)."""
+    assert isinstance(solve.tables, tuple)
     return solve.tables
 
 
@@ -175,7 +175,7 @@ def test_the_build_refuses_a_part_with_no_table(boat):
     with pytest.raises(hs.MissingKeys) as error:
         _build(boat, only_foil)
     text = str(error.value)
-    assert "front_strut" in text and "NACA 0012" in text and "make_section_tables" in text
+    assert "front_strut" in text and "NACA 0012" in text and "make_tables" in text
     assert hs.section_id(NACA0012) in text
     assert error.value.data["part"] == "front_strut"
 
@@ -189,7 +189,7 @@ def test_the_build_refuses_a_table_of_another_hinge(boat):
     with pytest.raises(hs.MissingKeys) as error:
         _build(boat, _solve(tuple(tables)))
     text = str(error.value)
-    assert "front_foil" in text and "make_section_tables" in text and "0.75" in text
+    assert "front_foil" in text and "make_tables" in text and "0.75" in text
 
 
 def _elevator_on_4412():

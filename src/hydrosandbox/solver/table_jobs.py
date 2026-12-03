@@ -1,0 +1,437 @@
+"""The drag tables as a kept step (design 6.5; ruling W8 of the stage 3 plan).
+
+A solve with section drag needs the table of each airfoil of the runs of the shapes of the
+lifting parts (design 6.2, `Shape.airfoils` of the shape that the mesh read). `table_jobs` lists
+them for a craft, its layout and a solve: one `TableJob` for each table, with all that the
+maker needs. A made table is a kept result of the kind `KIND` in the store on disk
+(`hydrosandbox.store`, the folder `default_folder`): `<folder>/drag_table/<key>.npz` holds the
+arrays of the table file of today (`SectionTable.file_arrays`, so `hs.SectionTable.read` reads
+it), and `<key>.json` holds the job.
+
+The key of a table (`TableJob.key`) is the hash of: the kind, the version of the maker
+(`TABLE_MAKER_VERSION`, raised by hand; not the code id: design 6.6), `section_id` of the
+airfoil, the hinge (None: no flap), the flap range (the travel of the flaps; None: no flap), the
+Reynolds range and the two transition settings (`TABLE_N_CRIT`, `TABLE_TRIP`). The viscosity and
+the speed range enter through the Reynolds range only. `Solve.transition` is not in the key: a
+table holds the two settings.
+
+The Reynolds range of a table: from `0.8 U_low c_min / nu` to `1.25 U_high c_max / nu` (the
+margins of the maker of today), `U` the speed range of the solve, `c` the chords of the strips
+that read the table (`Layout.strip_chord_m`), `nu` the viscosity of the solve. Then each end is
+rounded outward on a fixed grid, `Re = 2 ** (k / 4)` for each integer `k` (a grid of factor
+`2 ** 0.25` anchored at `Re = 1`; ruling W8): the low end down to the grid, the high end up. So a
+small change of a speed or a chord that stays inside one cell of the grid makes no new table.
+
+Which table a strip reads (the rule of `drag_tables._table_for`, ruling F11 of the plan
+`2026-11-27-force-balance`): a strip with a flap reads the table of the hinge of its flap. The
+hinges of an airfoil are the hinges of the flaps of the parts that read it; the flap range of the
+table of one hinge is the union of the travels of those flaps with that hinge (the rule of the
+maker of today). A strip with no flap reads a table with no hinge when the airfoil has no hinge,
+or when it has two hinges or more and a part with no flap reads it. Else it reads the table of the
+hinge of the first flap of its part, or, on a part with no flap, the table of the one hinge of
+the airfoil (at flap angle 0). So `_table_for` takes, from the kept tables, the table whose
+Reynolds range holds the chords of the strip.
+
+`kept_solve` gives the solve with the kept tables in place of `"kept"`, or refuses with the jobs
+that are missing and the one command that makes them: `scripts/make_tables.py` in the pixi
+environment `tables` (NeuralFoil is not a dependency of the package). The jobs are written to a
+file in the store folder (`write_jobs`); the command names it.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import math
+import shlex
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final, cast
+
+from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.parts import Foil, flap_hinge, travel_of
+from hydrosandbox.definition.section_table import (
+    TABLE_MAKER_VERSION,
+    TABLE_N_CRIT,
+    TABLE_TRIP,
+    SectionTable,
+    same_hinge,
+    section_id,
+)
+from hydrosandbox.errors import InvalidDefinition, MissingKeys
+from hydrosandbox.mesh.mesh import mesh_unchecked
+from hydrosandbox.mesh.solve import KEPT, Solve
+from hydrosandbox.solver.drag_tables import strip_runs
+from hydrosandbox.solver.layout import Layout, layout
+from hydrosandbox.store import Store, default_folder, key_of
+
+KIND: Final = "drag_table"
+"""The kind of a kept drag table in the store."""
+
+RE_MARGINS: Final = (0.8, 1.25)
+"""The margins of the Reynolds range on the low and the high end (the maker of today)."""
+
+RE_GRID_STEPS: Final = 4
+"""The steps of the Reynolds grid in one factor 2: `Re = 2 ** (k / RE_GRID_STEPS)` (ruling W8:
+a grid of factor `2 ** 0.25`)."""
+
+JOBS_FOLDER: Final = "jobs"
+"""The folder of the job files in the store folder."""
+
+_MANIFEST = Path(__file__).resolve().parents[3] / "pixi.toml"
+"""The pixi manifest of the repository of an editable install, for the command."""
+
+
+def re_grid_range(low: float, high: float) -> tuple[float, float]:
+    """The Reynolds range from `low` to `high` rounded outward on the grid `2 ** (k / 4)`: the
+    low end down, the high end up. An end on a grid line stays."""
+    k_low = math.floor(RE_GRID_STEPS * math.log2(low))
+    k_high = math.ceil(RE_GRID_STEPS * math.log2(high))
+    return 2.0 ** (k_low / RE_GRID_STEPS), 2.0 ** (k_high / RE_GRID_STEPS)
+
+
+def _range(owner: str, name: str, value: object) -> tuple[float, float]:
+    items = tuple(cast(Sequence[object], value)) if isinstance(value, list | tuple) else ()
+    if len(items) != 2 or not all(isinstance(v, int | float) and math.isfinite(v)
+                                  for v in items):
+        raise InvalidDefinition(f"{owner}: {name} must be two finite numbers, low < high",
+                                data={"field": name, "value": repr(value)})
+    low, high = float(cast(float, items[0])), float(cast(float, items[1]))
+    if not low < high:
+        raise InvalidDefinition(f"{owner}: {name} must be low < high, got ({low:g}, {high:g})",
+                                data={"field": name, "value": [low, high]})
+    return low, high
+
+
+@dataclass(frozen=True)
+class TableJob:
+    """The job of one drag table: all that the maker needs (`scripts/make_tables.py`).
+
+    - `airfoil`: the airfoil of the table.
+    - `hinge_x_over_c`: the hinge of the flap, a fraction of the chord; None: no flap.
+    - `flap_range_rad`: the ends of the flap axis, rad (the travel of the flaps); None when the
+      hinge is None, and a range when it is not.
+    - `re_range`: the ends of the Reynolds axis.
+    - `parts`: the names of the parts that read the table (for a person; not in the key).
+    - `n_crit`, `trip_x_over_c`: the two transition settings of the maker.
+    - `maker_version`: the version of the maker.
+    - `key`: the key of the table in the store (module docstring), made from the other fields
+      but `parts`.
+
+    The axes of the table come from `table_re_axis` and `table_flap_axis`.
+    """
+
+    airfoil: Airfoil
+    hinge_x_over_c: float | None
+    flap_range_rad: tuple[float, float] | None
+    re_range: tuple[float, float]
+    parts: tuple[str, ...] = ()
+    n_crit: float = TABLE_N_CRIT
+    trip_x_over_c: float = TABLE_TRIP
+    maker_version: int = TABLE_MAKER_VERSION
+    key: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        owner = "table job"
+        if not isinstance(self.airfoil, Airfoil):
+            raise InvalidDefinition(f"{owner}: airfoil must be an Airfoil",
+                                    data={"field": "airfoil"})
+        if (self.hinge_x_over_c is None) != (self.flap_range_rad is None):
+            raise InvalidDefinition(
+                f"{owner}: give a hinge and a flap range, or neither (no flap)",
+                data={"hinge": self.hinge_x_over_c, "flap_range_rad": self.flap_range_rad},
+            )
+        if self.hinge_x_over_c is not None:
+            object.__setattr__(self, "hinge_x_over_c", float(self.hinge_x_over_c))
+        if self.flap_range_rad is not None:
+            object.__setattr__(self, "flap_range_rad",
+                               _range(owner, "flap_range_rad", self.flap_range_rad))
+        re_range = _range(owner, "re_range", self.re_range)
+        if re_range[0] <= 0.0:
+            raise InvalidDefinition(f"{owner}: re_range must be above 0",
+                                    data={"field": "re_range", "value": list(re_range)})
+        object.__setattr__(self, "re_range", re_range)
+        object.__setattr__(self, "parts", tuple(self.parts))
+        object.__setattr__(self, "n_crit", float(self.n_crit))
+        object.__setattr__(self, "trip_x_over_c", float(self.trip_x_over_c))
+        object.__setattr__(self, "key", key_of(
+            KIND, int(self.maker_version), self.section, self.hinge_x_over_c,
+            None if self.flap_range_rad is None else list(self.flap_range_rad),
+            list(self.re_range), self.n_crit, self.trip_x_over_c,
+        ))
+
+    @property
+    def section(self) -> str:
+        """`section_id` of the airfoil."""
+        return section_id(self.airfoil)
+
+    def __str__(self) -> str:
+        """The job as one line for a person."""
+        flap = "no flap" if self.flap_range_rad is None else (
+            f"hinge {self.hinge_x_over_c:g}, flap {math.degrees(self.flap_range_rad[0]):.4g} to "
+            f"{math.degrees(self.flap_range_rad[1]):.4g} deg"
+        )
+        return (
+            f"{self.airfoil.name} (section {self.section}, key {self.key}): {flap}, Re "
+            f"{self.re_range[0]:.4g} to {self.re_range[1]:.4g}, parts {', '.join(self.parts)}"
+        )
+
+
+def job_document(job: TableJob) -> dict[str, Any]:
+    """The job as JSON data (`job_from_document` reads it back)."""
+    return {
+        "key": job.key,
+        "section": job.section,
+        "name": job.airfoil.name,
+        "upper": [list(point) for point in job.airfoil.upper],
+        "lower": [list(point) for point in job.airfoil.lower],
+        "hinge_x_over_c": job.hinge_x_over_c,
+        "flap_range_rad": None if job.flap_range_rad is None else list(job.flap_range_rad),
+        "re_range": list(job.re_range),
+        "parts": list(job.parts),
+        "n_crit": job.n_crit,
+        "trip_x_over_c": job.trip_x_over_c,
+        "maker_version": job.maker_version,
+    }
+
+
+def job_from_document(doc: Mapping[str, Any], where: str) -> TableJob:
+    """The job of `job_document`. Refuse (`InvalidDefinition`, naming `where`) a document whose
+    `key` or `section` is not the key or the section made from its other fields."""
+    try:
+        flap = doc["flap_range_rad"]
+        job = TableJob(
+            airfoil=Airfoil(doc["name"], doc["upper"], doc["lower"]),
+            hinge_x_over_c=doc["hinge_x_over_c"],
+            flap_range_rad=None if flap is None else (flap[0], flap[1]),
+            re_range=(doc["re_range"][0], doc["re_range"][1]),
+            parts=tuple(doc["parts"]),
+            n_crit=doc["n_crit"],
+            trip_x_over_c=doc["trip_x_over_c"],
+            maker_version=doc["maker_version"],
+        )
+    except (KeyError, IndexError, TypeError) as error:
+        raise InvalidDefinition(f"table job {where}: a field is missing or wrong ({error!r})",
+                                data={"where": where}) from error
+    if (doc.get("key"), doc.get("section")) != (job.key, job.section):
+        raise InvalidDefinition(
+            f"table job {where}: the key {doc.get('key')} and section {doc.get('section')} are "
+            f"not those of its fields (key {job.key}, section {job.section})",
+            data={"where": where, "key": doc.get("key"), "made": job.key},
+        )
+    return job
+
+
+def table_jobs(craft: Craft, lay: Layout, solve: Solve) -> tuple[TableJob, ...]:
+    """The job of each drag table that a solve of `craft` with the layout `lay` and the settings
+    `solve` reads (kept or not), in the order of the section id and then of the hinge (None
+    first). The rule of the module docstring."""
+    parts = craft.lifting_parts()
+    flaps = [(part, flap) for part in parts if isinstance(part, Foil) for flap in part.flaps]
+    airfoils: dict[str, Airfoil] = {}
+    # The airfoils that each strip reads: (strip, part, section ids).
+    reads: list[tuple[int, int, tuple[str, ...]]] = []
+    users: dict[str, list[int]] = {}
+    for p in range(len(parts)):
+        for s, run, _ in strip_runs(lay, p):
+            read = (run.airfoil_from,) if run.step else (run.airfoil_from, run.airfoil_to)
+            sids = tuple(dict.fromkeys(section_id(airfoil) for airfoil in read))
+            for airfoil in read:
+                airfoils.setdefault(section_id(airfoil), airfoil)
+            for sid in sids:
+                if p not in users.setdefault(sid, []):
+                    users[sid].append(p)
+            reads.append((s, p, sids))
+    # The hinges of each airfoil (the flaps of the parts that read it) and their travels.
+    travels: dict[str, list[tuple[float, list[tuple[float, float]]]]] = {}
+    for sid, user_parts in users.items():
+        hinges = travels.setdefault(sid, [])
+        for p in user_parts:
+            part = parts[p]
+            for flap in part.flaps if isinstance(part, Foil) else ():
+                hinge = flap_hinge(part, flap)
+                for have, ranges in hinges:
+                    if same_hinge(have, hinge):
+                        ranges.append(travel_of(flap))
+                        break
+                else:
+                    hinges.append((hinge, [travel_of(flap)]))
+
+    def part_hinge(p: int) -> float | None:
+        part = parts[p]
+        return flap_hinge(part, part.flaps[0]) if isinstance(part, Foil) and part.flaps else None
+
+    # A table with no hinge for each airfoil with no hinge, or with two hinges or more that a
+    # part with no flap reads (module docstring).
+    unhinged = {
+        sid for sid in users
+        if not travels[sid] or (len(travels[sid]) > 1 and any(
+            part_hinge(p) is None and int(lay.strip_flap[s]) < 0
+            for s, p, sids in reads if sid in sids
+        ))
+    }
+    chords: dict[tuple[str, float | None], list[float]] = {}
+    readers: dict[tuple[str, float | None], list[int]] = {}
+    for s, p, sids in reads:
+        flap = int(lay.strip_flap[s])
+        for sid in sids:
+            if flap >= 0:
+                hinge: float | None = flap_hinge(*flaps[flap])
+            elif sid in unhinged:
+                hinge = None
+            else:
+                hinge = part_hinge(p)
+                hinge = travels[sid][0][0] if hinge is None else hinge
+            have = next((h for (i, h) in chords if i == sid and same_hinge(h, hinge)), hinge)
+            chords.setdefault((sid, have), []).append(float(lay.strip_chord_m[s]))
+            if p not in readers.setdefault((sid, have), []):
+                readers[(sid, have)].append(p)
+    low_speed, high_speed = solve.speed_range_ms
+    nu = solve.viscosity_m2s
+    jobs: list[TableJob] = []
+    for (sid, hinge), values in chords.items():
+        flap_range = None
+        if hinge is not None:
+            ranges = next(r for h, r in travels[sid] if same_hinge(h, hinge))
+            flap_range = (min(r[0] for r in ranges), max(r[1] for r in ranges))
+        re_range = re_grid_range(RE_MARGINS[0] * low_speed * min(values) / nu,
+                                 RE_MARGINS[1] * high_speed * max(values) / nu)
+        jobs.append(TableJob(
+            airfoil=airfoils[sid], hinge_x_over_c=hinge, flap_range_rad=flap_range,
+            re_range=re_range, parts=tuple(parts[p].name for p in sorted(readers[(sid, hinge)])),
+        ))
+    jobs.sort(key=lambda job: (job.section, job.hinge_x_over_c is not None,
+                               job.hinge_x_over_c or 0.0))
+    return tuple(jobs)
+
+
+def _mismatch(job: TableJob, table: SectionTable) -> str | None:
+    """What differs between `job` and `table`, or None. The Reynolds axis is not compared: a
+    table given by hand for the same airfoil can be kept under the key of a job (its axis is
+    then that of the table; the drag check of the simulator notes a strip outside it)."""
+    if table.section != job.section:
+        return f"the section is {table.section}, the key is of the section {job.section}"
+    if not same_hinge(table.hinge_x_over_c, job.hinge_x_over_c):
+        return f"the hinge is {table.hinge_x_over_c}, the key is of the hinge {job.hinge_x_over_c}"
+    if (table.n_crit, table.trip_x_over_c) != (job.n_crit, job.trip_x_over_c):
+        return (f"n_crit {table.n_crit:g} and trip {table.trip_x_over_c:g}, the key is of "
+                f"n_crit {job.n_crit:g} and trip {job.trip_x_over_c:g}")
+    if job.flap_range_rad is not None:
+        ends = (float(table.flap_rad[0]), float(table.flap_rad[-1]))
+        if ends != job.flap_range_rad:
+            return (f"the flap axis is {ends[0]!r} to {ends[1]!r} rad, the key is of "
+                    f"{job.flap_range_rad[0]!r} to {job.flap_range_rad[1]!r} rad")
+    return None
+
+
+def kept_table(store: Store, job: TableJob) -> SectionTable | None:
+    """The table of `job` that `store` keeps, or None when it keeps none (a missing or cut file
+    is not kept). Refuse (`InvalidDefinition`) a kept table whose content is not that of its
+    key: the job in its record does not give the key, or the table differs from the job (the
+    section, the hinge, the transition settings or the ends of the flap axis)."""
+    kept = store.get(KIND, job.key)
+    if kept is None:
+        return None
+    where = f"{KIND}/{job.key}"
+    fault: str | None
+    try:
+        recorded = job_from_document(kept.record, where)
+        table = SectionTable.from_arrays(kept.arrays, where)
+    except (InvalidDefinition, KeyError, ValueError, TypeError) as error:
+        recorded, table, fault = None, None, str(error)
+    else:
+        fault = (f"the record is of the key {recorded.key}" if recorded.key != job.key
+                 else _mismatch(job, table))
+    if fault is None and table is not None:
+        return table
+    raise InvalidDefinition(
+        f"drag table {where}.npz of the store: the file does not match its key ({fault}); "
+        "delete the two files of the key and make the table again",
+        data={"key": job.key, "kind": KIND, "fault": fault},
+    )
+
+
+def keep_table(store: Store, job: TableJob, table: SectionTable) -> None:
+    """Keep `table` in `store` under the key of `job`. Refuse (`InvalidDefinition`) a table
+    that differs from the job (`kept_table` reads the same check)."""
+    fault = _mismatch(job, table)
+    if fault is not None:
+        raise InvalidDefinition(f"drag table of {job.airfoil.name}: {fault}",
+                                data={"key": job.key, "fault": fault})
+    store.put(KIND, job.key, table.file_arrays(), job_document(job))
+
+
+def write_jobs(jobs: Iterable[TableJob], folder: Path) -> Path:
+    """Write `jobs` to a file in `<folder>/jobs/`, with the store folder `folder`, and give its
+    path. The name of the file comes from the keys of the jobs."""
+    items = list(jobs)
+    path = folder / JOBS_FOLDER / f"{KIND}-{key_of(*(job.key for job in items))}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = {"store": str(folder), "jobs": [job_document(job) for job in items]}
+    path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    return path
+
+
+def read_jobs(path: Path) -> tuple[Path, tuple[TableJob, ...]]:
+    """The store folder and the jobs of a file of `write_jobs`. Refuse a job whose key is not
+    made from its fields (`job_from_document`)."""
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    jobs = tuple(job_from_document(item, f"{path} job {number}")
+                 for number, item in enumerate(doc["jobs"]))
+    return Path(doc["store"]), jobs
+
+
+def make_command(path: Path) -> str:
+    """The one command that makes the jobs of the file `path`: the task `make-tables` of the
+    pixi environment `tables` (`scripts/make_tables.py`)."""
+    manifest = f"--manifest-path {shlex.quote(str(_MANIFEST))} " if _MANIFEST.is_file() else ""
+    return f"pixi run {manifest}-e tables make-tables {shlex.quote(str(path))}"
+
+
+def tables_needed(craft: Craft, solve: Solve) -> tuple[TableJob, ...]:
+    """The jobs of the drag tables that a solve of `craft` with the settings `solve` reads and
+    that the store (`hydrosandbox.store.default_folder`) does not keep, in the order of
+    `table_jobs`. The layout is the layout of the mesh of `craft` and `solve`
+    (`hs.mesh_unchecked`). It does not read `solve.tables`: it lists the tables that
+    `tables="kept"` reads. A kept file that does not match its key is refused (`kept_table`).
+    Write the jobs to a file with `write_jobs`; `scripts/make_tables.py` makes them."""
+    lay = layout(craft, mesh_unchecked(craft, solve))
+    store = Store(default_folder())
+    return tuple(job for job in table_jobs(craft, lay, solve) if kept_table(store, job) is None)
+
+
+def kept_solve(craft: Craft, lay: Layout, solve: Solve) -> Solve:
+    """`solve` with the kept drag tables in place of `tables="kept"` (the order of
+    `table_jobs`), with its declaration site. Refuse (`MissingKeys`) when a table is not kept:
+    the message lists each missing table (the airfoil, the hinge, the flap range, the Reynolds
+    range, the parts that read it) and the one command that makes them all; the jobs are
+    written to a file of the store folder (`write_jobs`). A solve with no `"kept"` is given
+    back as it is."""
+    if solve.tables != KEPT:
+        return solve
+    folder = default_folder()
+    store = Store(folder)
+    jobs = table_jobs(craft, lay, solve)
+    found = {job.key: kept_table(store, job) for job in jobs}
+    missing = [job for job in jobs if found[job.key] is None]
+    if missing:
+        path = write_jobs(missing, folder)
+        command = make_command(path)
+        head = (
+            f'viscous: the solve takes the kept drag tables (tables="kept"); {len(missing)} of '
+            f"the {len(jobs)} tables that the craft {craft.name!r} needs are not in the store "
+            f"{folder}:"
+        )
+        tail = ("Make them with this command (NeuralFoil, in the pixi environment `tables`; "
+                f"the jobs are in {path}), then build again:")
+        lines = [head, *(f"  - {job}" for job in missing), tail, f"  {command}"]
+        raise MissingKeys(
+            "\n".join(lines),
+            data={"missing": [job_document(job) | {"upper": None, "lower": None}
+                              for job in missing],
+                  "jobs_file": str(path), "command": command, "store": str(folder)},
+        )
+    tables = tuple(table for table in found.values() if table is not None)
+    return dataclasses.replace(solve, tables=tables, declared_at=solve.declared_at)

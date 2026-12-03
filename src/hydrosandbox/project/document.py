@@ -49,7 +49,8 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 `Solve.free_wake_m` is a number, `null` (None) or the text `"inf"` (`math.inf`; JSON has no
 infinity). The `tables` of a `Solve` hold the keys and the `digest` of each table and no array:
-`from_document` does not read a `Solve` document with tables.
+`from_document` does not read a `Solve` document with tables. A `Solve` with `tables="kept"` has
+the text `"kept"` there, and `from_document` reads it.
 
 `declared_at` is written. `from_document` gives it back to each record; a record with no
 `declared_at` gets the text `"document"`. `identity` and `compare` do not read it.
@@ -277,7 +278,7 @@ def to_document(obj: object) -> dict[str, Any]:
             given = given_parts(cast(Solve, obj))
             doc["parts"] = [[name, to_document(mesh)] for name, mesh in given.items()] or None
             continue
-        if kind is Solve and item.name == "tables" and value is not None:
+        if kind is Solve and item.name == "tables" and isinstance(value, tuple):
             tables = cast(tuple[SectionTable, ...], value)
             doc["tables"] = [_table_document(table) for table in tables]
             continue
@@ -626,7 +627,7 @@ def _type_of(record: Mapping[str, Any], path: str) -> str:
     if "type" not in record:
         raise _missing(path, ["type"])
     kind = record["type"]
-    if kind in _NOT_READ or (kind == "Solve" and record.get("tables") is not None):
+    if kind in _NOT_READ or (kind == "Solve" and isinstance(record.get("tables"), list)):
         raise InvalidDefinition(
             f"{_where(path)}: a {kind} document holds the digests of its section tables, not the "
             "tables. The tables are files: make the record again with "
