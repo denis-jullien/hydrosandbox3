@@ -279,7 +279,8 @@ def surface_eta(shape: Shape, tolerance: float) -> NDArray[np.float64]:
     def points(eta: NDArray[np.float64]) -> NDArray[np.float64]:
         return shape.mean_surface(eta, x)[0]
 
-    return tolerance_eta(shape, shape.stations, points, tolerance)
+    return tolerance_eta(shape, shape.stations, points, tolerance,
+                         surface="the mean surface that a junction end is measured against")
 
 
 def _shapes_of(

@@ -387,7 +387,7 @@ def loft_eta(shape: Shape, lat: LatticeMesh, tolerance: float) -> NDArray[np.flo
         kept.pop()
     kept.append(1.0)
     return tolerance_eta(shape, np.array(kept, dtype=np.float64), loop_points(shape, _AROUND),
-                         tolerance)
+                         tolerance, surface="the loft")
 
 
 def _named(craft: Craft, report: object) -> None:

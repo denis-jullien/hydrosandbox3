@@ -287,12 +287,13 @@ def loop_points(shape: Shape, around: int) -> Points:
 
 
 def tolerance_eta(
-    shape: Shape, eta: ArrayLike, points: Points, tolerance: float
+    shape: Shape, eta: ArrayLike, points: Points, tolerance: float, *, surface: str
 ) -> NDArray[np.float64]:
     """The stations of a surface of `shape` (the loft, or the mean surface that a junction end
     is measured against): the stations `eta` and the places that the rule below adds (design
     6.2). `points` gives the points of the surface at each `eta` that the rule measures;
     `tolerance` is a fraction of the mean chord of the shape (`hs.Solve.loft_tolerance`).
+    `surface` names the surface in a refusal, for example `"the loft"`.
 
     A ruled shape (`Shape.ruled`: the typed shape) adds no station: this gives `eta` itself
     (the rule of today, so the buoyancy of a typed part does not move). For another shape:
@@ -365,7 +366,8 @@ def tolerance_eta(
                     shape.owner,
                     f"the surface jumps at eta {value:.6g}, which is not a break, a corner or a "
                     f"step of the airfoil: in an interval narrower than {JUMP_ETA:g} the straight "
-                    f"blend is still {gap:.3g} m from the surface, more than loft_tolerance "
+                    f"blend of {surface} is still {gap:.3g} m from the shape, more than "
+                    "loft_tolerance "
                     f"{tolerance:g} x the mean chord ({limit_m:.3g} m)",
                     shape.declared_at,
                     field="loft_tolerance",
@@ -378,7 +380,7 @@ def tolerance_eta(
             worst = int(np.argmax(distance))
             raise refused(
                 shape.owner,
-                f"the loft needs more than {LOFT_MOST} stations to be within loft_tolerance "
+                f"{surface} needs more than {LOFT_MOST} stations to be within loft_tolerance "
                 f"{tolerance:g} x the mean chord ({limit_m:.3g} m): with {len(known)} stations "
                 f"the largest distance of the straight blend from the surface is "
                 f"{float(distance[worst]):.3g} m at eta {float(middle[worst]):.6g}; give a "

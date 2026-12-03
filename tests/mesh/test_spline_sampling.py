@@ -98,7 +98,7 @@ def test_a_typed_part_adds_no_loft_station_at_any_tolerance():
     for part in craft.lifting_parts():
         shape = one.shape_of(part)
         eta = np.array([0.0, 0.5, 1.0])
-        assert tolerance_eta(shape, eta, loop_points(shape, 40), 1e-6) is eta
+        assert tolerance_eta(shape, eta, loop_points(shape, 40), 1e-6, surface="s") is eta
         np.testing.assert_array_equal(one.loft_of(part).points, two.loft_of(part).points)
         np.testing.assert_array_equal(one.loft_of(part).loops, two.loft_of(part).loops)
 
@@ -137,17 +137,26 @@ def test_a_coarser_tolerance_gives_fewer_loft_stations_of_the_same_set(minipoc):
     assert coarse.solve.mesh_id != made.solve.mesh_id
 
 
-def test_a_loft_that_needs_too_many_stations_is_refused_with_the_numbers(minipoc):
-    craft, _ = minipoc
+def test_a_surface_that_needs_too_many_stations_is_refused_with_the_numbers(minipoc):
+    craft, made = minipoc
+    elevator = craft.part("elevator_stbd", hs.Foil)
+    shape = made.shape_of(elevator)
+    # The loft (1313 stations at 1e-6, measured).
     with pytest.raises(hs.InvalidDefinition) as caught:
-        hs.mesh_unchecked(craft, SOLVE.with_(loft_tolerance=1e-6))
+        loft_eta(shape, made.of(elevator), 1e-6)
     text = str(caught.value)
-    assert "elevator_stbd" in text and f"more than {LOFT_MOST} stations" in text
+    assert "elevator_stbd" in text and f"the loft needs more than {LOFT_MOST} stations" in text
     assert "loft_tolerance 1e-06" in text and "the largest distance" in text and "at eta" in text
     data = caught.value.data
     assert data["field"] == "loft_tolerance"
     assert isinstance(data["count"], int) and data["count"] > LOFT_MOST
-    assert data["distance_m"] > 1e-6 * craft.part("elevator_stbd", hs.Foil).shape.mean_chord_m
+    assert data["distance_m"] > 1e-6 * shape.mean_chord_m
+    # The mesh: the junction surface of the elevator is refused first (it is made before the
+    # loft).
+    with pytest.raises(hs.InvalidDefinition, match=(
+            "foil 'elevator_stbd': the mean surface that a junction end is measured against "
+            f"needs more than {LOFT_MOST} stations")):
+        hs.mesh_unchecked(craft, SOLVE.with_(loft_tolerance=1e-6))
 
 
 class _Jumped(SplineShape):
@@ -167,7 +176,8 @@ def test_a_jump_of_the_surface_at_another_place_is_refused_with_the_place():
     shape = _Jumped(exact.source, exact.owner, exact.declared_at)
     with pytest.raises(hs.InvalidDefinition,
                        match=r"the surface jumps at eta 0\.3, which is not a break"):
-        tolerance_eta(shape, np.array([0.0, 1.0]), loop_points(shape, 40), 1e-3)
+        tolerance_eta(shape, np.array([0.0, 1.0]), loop_points(shape, 40), 1e-3,
+                      surface="the loft")
 
 
 # Breaks and steps
@@ -223,6 +233,17 @@ def test_a_step_of_the_airfoil_is_a_band_of_the_loft_and_of_the_junction_surface
     for step in steps:
         assert step - JUMP_ETA in set(eta) and step in set(eta)
         assert step - JUMP_ETA in set(lines) and step in set(lines)
+        assert not np.any((eta > step - 2.0 * JUMP_ETA) & (eta < step - JUMP_ETA))
+    # Each band is above the limit; every other interval is within it (the rule ends on both
+    # sides of a band).
+    limit_m = SOLVE.loft_tolerance * shape.mean_chord_m
+    for found, points in ((eta, loop_points(shape, 40)),
+                          (lines, lambda e: shape.mean_surface(e, X)[0])):
+        gap, middle = _middle_distance(points, found)
+        band = np.zeros(middle.size, dtype=bool)
+        for step in steps:
+            band |= (middle > step - JUMP_ETA) & (middle < step)
+        assert band.sum() == 2 and np.all(gap[band] > limit_m) and np.all(gap[~band] <= limit_m)
 
 
 def test_the_strips_of_a_spline_part_take_one_table_in_a_step_run():
