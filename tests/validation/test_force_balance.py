@@ -225,7 +225,7 @@ def _craft() -> dict[str, tuple[Any, hs.Mesh, Callable[[Any], hs.Solve]]]:
         "boat": (vessel, hs.mesh(vessel, plan), boat_solve)}
     for name in ("minipoc", "kitefoil"):
         project = typed_project(name)
-        mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
+        mesh = hs.mesh(project.craft, project.solve)
         out[name] = (project.craft, mesh,
                      lambda t, name=name, solve=project.solve: dataclasses.replace(
                          solve, tables=typed_tables(name), transition=t))

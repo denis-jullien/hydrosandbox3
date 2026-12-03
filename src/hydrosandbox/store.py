@@ -6,6 +6,9 @@ record. It stays in memory. A kind in `on_disk` is also written to `<folder>/<ki
 and `<key>.json`. The caller gives the folder (`Store(folder)`); one store holds all the kinds (a
 read of a reference file, a drag table of design 6.5). A relative folder is made absolute when
 the store is made. This module does no physics.
+
+`SourceFile(path, sha256)` names a file that a reader read and the SHA-256 of its bytes (the CAD
+session, the reader of a `.foil` file); `file_hash` makes the SHA-256.
 """
 
 import copy
@@ -16,6 +19,7 @@ import re
 import tempfile
 import zipfile
 from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -23,6 +27,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._checks import refused
+from hydrosandbox._site import caller_site
 from hydrosandbox.errors import HsError
 
 ON_DISK = ("reference", "drag_table", "solid_read", "solid_cut", "solid_blend")
@@ -104,6 +110,29 @@ def file_hash(path: Path) -> str:
         while block := handle.read(_BLOCK):
             digest.update(block)
     return digest.hexdigest()
+
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass(frozen=True)
+class SourceFile:
+    """A file that a reader read: its path as the reader was given it, and the SHA-256 of its
+    bytes (64 lowercase hex digits). (In `hydrosandbox.mesh.import_report` before stage 3, Task 9,
+    which deleted the import report.)"""
+
+    path: str
+    sha256: str
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        owner, site = "source file", self.declared_at
+        if not isinstance(self.path, str) or not self.path:
+            raise refused(owner, f"path={self.path!r} must be a text that is not empty", site,
+                          field="path")
+        if not isinstance(self.sha256, str) or not _SHA256.fullmatch(self.sha256):
+            raise refused(owner, f"sha256={self.sha256!r} must be 64 lowercase hex digits", site,
+                          field="sha256")
 
 
 class Kept:

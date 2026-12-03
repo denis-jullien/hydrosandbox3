@@ -1095,7 +1095,7 @@ def _craft_case(
     multiplied by `factor`), captive at `speed_ms` with heave for an incidence of 2 degrees
     (density 1025, the default of `hs.Solve`; `wake_core` and `free_wake_m=FREE_WAKE_M`): the
     project, the simulator, the motion, the captive result and the mesh. The mesh of the saved
-    solve (`factor` 1) is `hs.mesh` with the import report (the gates must pass); a finer mesh is
+    solve (`factor` 1) is `hs.mesh` (the gates must pass); a finer mesh is
     `hs.mesh_unchecked` (its gate report has the failed gates)."""
     project = _test_module("built_crafts").typed_project(name)
     solve = project.solve
@@ -1104,7 +1104,7 @@ def _craft_case(
         solve = solve.with_part(part.name, max_ring_aspect=old.max_ring_aspect / factor,
                                 least_strips=old.least_strips * factor)
     make = hs.mesh if factor == 1 else hs.mesh_unchecked
-    mesh = make(project.craft, solve, import_report=project.import_report)
+    mesh = make(project.craft, solve)
     flow_solve = solve.with_(wake_core=wake_core, free_wake_m=FREE_WAKE_M,
                              engine="reference")
     sim = hs.build(project.craft, mesh, flow_solve)
@@ -1651,8 +1651,7 @@ def _engine_craft(name: str) -> tuple[hs.Craft, hs.Mesh]:
         return craft, hs.mesh(craft, solve)
     if name == "minipoc":
         project = _test_module("built_crafts").typed_project("minipoc")
-        return project.craft, hs.mesh(project.craft, project.solve,
-                                       import_report=project.import_report)
+        return project.craft, hs.mesh(project.craft, project.solve)
     foil_strips, strut_strips, chordwise = ENGINE_TEE_MESH
     return tee(0.0, foil_strips=foil_strips, strut_strips=strut_strips, chordwise=chordwise,
                **ENGINE_TEE_SHAPES[name])
@@ -2136,8 +2135,7 @@ def _free_sim(name: str, strips: int, free_wake_m: float | None) -> tuple[hs.Sim
         craft, mesh = _validation("free_wake_craft").boat(strips=strips)
     elif name == "kitefoil":
         project = _test_module("built_crafts").typed_project("kitefoil")
-        craft, mesh = project.craft, hs.mesh(project.craft, project.solve,
-                                               import_report=project.import_report)
+        craft, mesh = project.craft, hs.mesh(project.craft, project.solve)
     else:
         craft, mesh = _engine_craft(name)
     solve = mesh.solve.with_(free_wake_m=free_wake_m)
@@ -2602,7 +2600,7 @@ def kitefoil_drag(transition: Literal["tripped", "free"]) -> dict[str, Any]:
     viscous = solve.with_(
         density_kgm3=water["density_kgm3"], free_wake_m=FREE_WAKE_M, tables=tables,
         transition=transition, viscosity_m2s=water["viscosity_m2s"], engine="reference")
-    sim = hs.build(craft, hs.mesh(craft, solve, import_report=project.import_report), viscous)
+    sim = hs.build(craft, hs.mesh(craft, solve), viscous)
     tank_wet_m = tank["submergence_h_over_c"] * tank["mean_chord_m"]
     return {
         "tank": [_kitefoil_case(sim, craft, row["speed_ms"], row["alpha_deg"], water,
@@ -3128,8 +3126,8 @@ def _craft_section(record: dict[str, Any]) -> list[str]:
         "## 6. The saved craft",
         "",
         ("The frozen typed craft `tests/data/crafts/<craft>_typed` (a copy of "
-         "`vessels/<craft>/project` at 8f7404a; `built_crafts.typed_project`), `hs.mesh` with "
-        "its import report, `hs.Solve`, captive with surge `U cos(2 deg)` and heave "
+         "`vessels/<craft>/project` at 8f7404a; `built_crafts.typed_project`), `hs.mesh`, "
+        "`hs.Solve`, captive with surge `U cos(2 deg)` and heave "
         "`U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body "
         "origin). The step time is the mean wall time of one reference step in a 40-step "
         "`prescribed` run of the same motion, on the machine of the run (for the record only: "

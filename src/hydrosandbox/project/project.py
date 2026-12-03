@@ -1,9 +1,9 @@
-"""Project: a craft, its solve settings and its import report, kept as a folder of JSON
-documents.
+"""Project: a craft and its solve settings, kept as a folder of JSON documents.
 
-The folder holds `craft.json`, `solve.json` and, when the craft was imported,
-`import_report.json`. Each file is the document of its object (see
+The folder holds `craft.json` and `solve.json`. Each file is the document of its object (see
 `hydrosandbox.project.document`), written with indent 1, sorted keys and a newline at the end.
+A file of another name in the folder is not read (`import_report.json` and `cad_binding.json` of
+before stage 3: the import report and the CAD binding were deleted in stage 3, Task 9).
 """
 
 from __future__ import annotations
@@ -15,13 +15,11 @@ from pathlib import Path
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys
-from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.solve import Solve, given_parts
 from hydrosandbox.project.document import from_document, identity, to_document
 
 CRAFT_FILE = "craft.json"
 SOLVE_FILE = "solve.json"
-REPORT_FILE = "import_report.json"
 OLD_PLAN_FILE = "mesh_plan.json"
 """The file of the mesh settings of a project folder of before `hs.Solve`. `load` does not read
 it; it names it in the message of a folder with no `solve.json`."""
@@ -38,29 +36,18 @@ class Project:
     counts of the rule (`Solve.part`). A solve with section tables is refused: its document holds
     the digests of the tables, not the tables, so `load` could not read the saved folder. Keep
     the tables as files (`<folder>/tables`), read them with `hs.read_section_tables` and give
-    them to the solve after the load (`project.solve.with_(tables=...)`).
-    `hs check` and `hs mesh` give the import report to the mesh; the gate `source_position`
-    reads it."""
+    them to the solve after the load (`project.solve.with_(tables=...)`)."""
 
     craft: Craft
     solve: Solve
-    import_report: ImportReport | None = None
 
     def __post_init__(self) -> None:
         site = caller_site()
         _matched(self.craft, self.solve, f"declared at {site}", {"site": site})
-        report = self.import_report
-        if report is not None and not isinstance(report, ImportReport):
-            raise InvalidDefinition(
-                f"project: import_report is {type(report).__name__}, give an ImportReport or "
-                f"None, declared at {site}",
-                data={"field": "import_report", "site": site},
-            )
 
     @classmethod
     def load(cls, folder: str | Path) -> Project:
-        """Read `craft.json` and `solve.json` from `folder`, and `import_report.json` when the
-        file is there."""
+        """Read `craft.json` and `solve.json` from `folder`."""
         root = Path(folder)
         missing = [name for name in (CRAFT_FILE, SOLVE_FILE) if not (root / name).is_file()]
         if missing:
@@ -84,28 +71,18 @@ class Project:
         craft = _read(root / CRAFT_FILE, Craft)
         solve = _read(root / SOLVE_FILE, Solve)
         _matched(craft, solve, f"in the project folder {root}", {"folder": str(root)})
-        report_path = root / REPORT_FILE
-        report = _read(report_path, ImportReport) if report_path.is_file() else None
-        return cls(craft, solve, report)
+        return cls(craft, solve)
 
     def save(self, folder: str | Path) -> None:
-        """Write `craft.json` and `solve.json` in `folder`, and `import_report.json` when there
-        is a report. Make the folder if needed.
-
-        With no report, remove an `import_report.json` that an earlier save left in `folder`, so
-        that `load` gives this project again. No other file is removed."""
+        """Write `craft.json` and `solve.json` in `folder`. Make the folder if needed. No other
+        file of the folder is written or removed."""
         root = Path(folder)
         if root.exists() and not root.is_dir():
             raise InvalidDefinition(
                 f"project folder {root} is not a folder", data={"folder": str(root)}
             )
         root.mkdir(parents=True, exist_ok=True)
-        files: list[tuple[str, object]] = [(CRAFT_FILE, self.craft), (SOLVE_FILE, self.solve)]
-        if self.import_report is not None:
-            files.append((REPORT_FILE, self.import_report))
-        else:
-            (root / REPORT_FILE).unlink(missing_ok=True)
-        for name, obj in files:
+        for name, obj in ((CRAFT_FILE, self.craft), (SOLVE_FILE, self.solve)):
             text = json.dumps(to_document(obj), indent=1, sort_keys=True)
             (root / name).write_text(text + "\n")
 
@@ -113,8 +90,7 @@ class Project:
     def id(self) -> str:
         """The identity of the craft and of the solve: `identity({"craft": craft.id, "mesh":
         solve.mesh_id, "flow": solve.flow_id, "viscous": solve.viscous_id})`, with the id of the
-        whole craft (`Craft.id`, ruling T17). The import report is not part of
-        it."""
+        whole craft (`Craft.id`, ruling T17)."""
         solve = self.solve
         return identity({"craft": self.craft.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
                          "viscous": solve.viscous_id})

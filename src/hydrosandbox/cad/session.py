@@ -47,8 +47,8 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.cad import kernel
 from hydrosandbox.definition.parts import Vec3
 from hydrosandbox.errors import InvalidGeometry, UnknownKeys
-from hydrosandbox.mesh.import_report import SourceFile
 from hydrosandbox.placement import Placement
+from hydrosandbox.store import SourceFile
 
 DENSE_POINTS = 50
 """Points of the kernel along a cut for each point of the result. The chord, the twist and the

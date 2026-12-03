@@ -16,12 +16,12 @@ PROJECTS = (VESSELS / "minipoc" / "project", VESSELS / "kitefoil" / "project")
 
 
 def main() -> None:
-    """For each saved project: load it, print `hs.describe(...).text()`, make the mesh with the
-    import report (gate `source_position` included) and print the gate table."""
+    """For each saved project: load it, print `hs.describe(...).text()`, make the mesh and print
+    the gate table."""
     for folder in PROJECTS:
         project = hs.Project.load(folder)
-        print(hs.describe(project.craft, project.solve, project.import_report).text())
-        mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
+        print(hs.describe(project.craft, project.solve).text())
+        mesh = hs.mesh(project.craft, project.solve)
         print(mesh.report.table())
         print()
 

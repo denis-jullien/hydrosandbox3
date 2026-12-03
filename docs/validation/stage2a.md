@@ -143,7 +143,7 @@ At the step of the jump the flap rate (2 degrees in one step) is in the boundary
 
 ## 6. The saved craft
 
-The frozen typed craft `tests/data/crafts/<craft>_typed` (a copy of `vessels/<craft>/project` at 8f7404a; `built_crafts.typed_project`), `hs.mesh` with its import report, `hs.Solve`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
+The frozen typed craft `tests/data/crafts/<craft>_typed` (a copy of `vessels/<craft>/project` at 8f7404a; `built_crafts.typed_project`), `hs.mesh`, `hs.Solve`, captive with surge `U cos(2 deg)` and heave `U sin(2 deg)`. Wrench of each lifting part in body axes (N, N m about the body origin). The step time is the mean wall time of one reference step in a 40-step `prescribed` run of the same motion, on the machine of the run (for the record only: the reference is not the real-time engine).
 
 ### kitefoil: 4 m/s, dt 5 ms, 195 rings, step time 92.8 ms
 

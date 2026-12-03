@@ -129,7 +129,7 @@ def _saved_craft(name: str):
     `built_crafts.typed_project`) with its tables in the tripped setting, and the reference
     speed of the solve."""
     project = typed_project(name)
-    mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(project.craft, project.solve)
     tables = typed_tables(name)
     return (project.craft, layout(project.craft, mesh),
             dataclasses.replace(project.solve, tables=tables), project.solve.reference_speed_ms)
@@ -256,7 +256,7 @@ def test_the_short_test_of_the_drag_check_gives_the_same_events():
 def minipoc():
     project = typed_project("minipoc")
     vessel = project.craft
-    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(vessel, project.solve)
     config = dataclasses.replace(project.solve, tables=typed_tables("minipoc"), engine="reference")
     return vessel, hs.build(vessel, mesh, config)
 
@@ -320,7 +320,7 @@ def test_loads_of_a_propeller_is_refused(minipoc):
 def test_a_pod_with_no_viscous_record_has_zeros():
     project = typed_project("minipoc")
     vessel = project.craft
-    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(vessel, project.solve)
     sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     result = sim.captive({hs.flight.surge: 6.0})
     pod = next(part for part in map(vessel.part, vessel.part_names()) if isinstance(part, hs.Pod))

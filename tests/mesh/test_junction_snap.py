@@ -240,7 +240,7 @@ def test_reference_boat_records():
 
 def test_minipoc_front_struts_get_records():
     project = typed_project("minipoc")
-    mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(project.craft, project.solve)
     assert mesh.report.passed
     found = {(j.part, j.end, j.other) for j in mesh.junctions}
     assert found == {("front_strut_port", 1, "front_foil"), ("front_strut_stbd", 1, "front_foil"),

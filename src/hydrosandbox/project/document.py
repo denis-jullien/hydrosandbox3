@@ -7,13 +7,13 @@ dictionaries. `json.dumps` writes it with no custom encoder. Each record has the
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
 - A part, a `Body`, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
-  `PartChange`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a `Placement`, a case
+  `PartChange`, a `Placement`, a case
   (`Captive`,
   `Prescribed`), a `SineGust` and a law (`Hold`, `Sine`, `Step`, `Samples`) give one key per
   dataclass field. A handle is its kind and its fields: `{"type": "Signal", "part": ...,
   "name": ..., "unit": ...}`. The `motion` and `angles` of a case are lists of `[key, value]`
   pairs. The `parts` of a `Solve` are a list of `[part name, PartMesh or PartChange]` pairs.
-  A `Solve`, an `ImportReport` and a case also give `"format"`; `from_document`
+  A `Solve` and a case also give `"format"`; `from_document`
   requires it in a top-level document only.
 - A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
   or a mount hold the whole record (so the document of a part holds the chain of its frames). A
@@ -116,7 +116,6 @@ from hydrosandbox.definition.source import (
 )
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
-from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.solve import SAMPLING_FIELDS, PartChange, PartMesh, Solve, given_parts
 from hydrosandbox.placement import Placement
 
@@ -183,9 +182,6 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         Solve,
         PartMesh,
         PartChange,
-        ImportReport,
-        PartDeviation,
-        SourceFile,
         Placement,
         Reference,
         Captive,
@@ -217,7 +213,6 @@ that says so. Read-only."""
 
 _FORMATTED: Mapping[type, str] = MappingProxyType({
     Solve: "solve",
-    ImportReport: "import report",
     Captive: "case",
     Prescribed: "case",
 })
@@ -236,7 +231,7 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
     `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a `Solve`, a
-    `PartMesh`, an `ImportReport`, a `PartDeviation`, a `SourceFile`, a `Placement`, a
+    `PartMesh`, a `Placement`, a
     `Reference`, a case (`Captive`, `Prescribed`), a `SineGust` or a law (`Hold`, `Sine`,
     `Step`, `Samples`).
 
@@ -1038,11 +1033,9 @@ def part_shape_id(part: Part) -> str:
     hold the travel of a flap, or the place, the axis, the travel or the parent of the joint or
     mount: these are in the mechanism layer.
 
-    The `part_id` of an import report (`hs.PartDeviation`) is this identity. The report
-    measures the loft of the part at zero joint angles, and the mesh reads the shape layer only
-    (design 6.6). So an edit of another layer keeps the report current, and a mesh kept from
-    before and a new mesh give the same verdict of the gate `source_position` (rule K0, design
-    6.7). An edit of the shape of the part makes the report stale."""
+    A mesh reads the shape layer only (design 6.6): `Mesh.of` takes a part of another craft with
+    this identity (`hydrosandbox.mesh.mesh`). (It also keyed the import report, deleted in stage
+    3, Task 9.)"""
     doc = to_document(part)
     kind = doc["type"]
     table = _PART_LAYERS.get(kind)

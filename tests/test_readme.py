@@ -26,15 +26,19 @@ def test_readme_python_blocks_run(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(tempfile, "tempdir", str(temporary))  # the folder of TemporaryDirectory
     vessels = tmp_path / "vessels"
     vessels.symlink_to(ROOT / "vessels")  # a block loads "vessels/..." as from the repository root
+    tests = tmp_path / "tests"
+    tests.symlink_to(ROOT / "tests")  # a block loads the frozen typed MiniPOC of tests/data/crafts
     monkeypatch.chdir(tmp_path)
     for block in blocks:
         exec(compile(block, str(ROOT / "README.md"), "exec"), {"__name__": "__readme__"})  # noqa: S102
     out = capsys.readouterr().out
     assert out.startswith("gate ") and "step_ratio" in out  # the gate report table
     assert "files written" in out
-    assert out.count("source_position") == 7  # the saved MiniPOC: one row for each lifting part
+    # A step_ratio row for each lifting part of the gate tables: the saved MiniPOC (7) and the
+    # reference boat (4) (measured). The gate source_position went with the import report.
+    assert out.count("\nstep_ratio ") == 11 and "source_position" not in out
     # the code writes no file but a temporary one
-    assert sorted(tmp_path.iterdir()) == sorted([temporary, vessels])
+    assert sorted(tmp_path.iterdir()) == sorted([temporary, vessels, tests])
     assert list(temporary.iterdir()) == []  # and cleans up after itself
 
 
@@ -70,8 +74,7 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     assert str(ROOT) not in text and "/home/" not in text  # no absolute path
     assert "- `class Solve(dt_s: float, reference_speed_ms: float, " in text
     assert (
-        "- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None"
-        " = None, store: Store | None = None) -> Mesh`" in text
+        "- `def mesh(craft: Craft, solve: Solve, *, store: Store | None = None) -> Mesh`" in text
     )
     assert "- `class Joint(name: str, at_m: Vec3, axis: Vec3, *, limits_deg: " in text
     assert "`BODY`" not in text and "class FrameTree" not in text and "Servo" not in text

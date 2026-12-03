@@ -31,3 +31,15 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - prefixes: `*`
 - keys removed: 580
 - ruling: W4 (stage 3 plan, Task 9): vessels/kitefoil/define.py and its CAD binding are deleted (the craft file vessels/kitefoil/kitefoil.py is the craft, a solid craft at the CAD origin; baseline craft file_kitefoil); its craft defined_kitefoil goes whole
+
+## 2026-12-03: saved_minipoc
+
+- prefixes: `import`, `mesh/gate/source_position`, `describe/import_report`
+- keys removed: 140
+- ruling: W4 (stage 3 plan, Task 9): the import report (hs.ImportReport, PartDeviation, mesh/import_report.py) and the gate source_position (mesh/position.py) are deleted, and the import_report.json of the frozen fixture with them (design 6.1: the check of the distance of a part to its source and the import report go; the solid kind has its gate source_distance): the import/* keys, the source_position gate rows and the describe rows of the import report of saved_minipoc go
+
+## 2026-12-03: saved_kitefoil
+
+- prefixes: `import`, `mesh/gate/source_position`, `describe/import_report`
+- keys removed: 61
+- ruling: W4 (stage 3 plan, Task 9): the import report (hs.ImportReport, PartDeviation, mesh/import_report.py) and the gate source_position (mesh/position.py) are deleted, and the import_report.json of the frozen fixture with them (design 6.1: the check of the distance of a part to its source and the import report go; the solid kind has its gate source_distance): the import/* keys, the source_position gate rows and the describe rows of the import report of saved_kitefoil go

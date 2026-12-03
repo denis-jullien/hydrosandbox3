@@ -122,7 +122,7 @@ def minipoc_craft(
     craft, solve = project.craft, project.solve
     if not open_water:
         craft = without_open_water(craft)
-    mesh = hs.mesh(craft, solve, import_report=project.import_report)
+    mesh = hs.mesh(craft, solve)
     viscous = ({} if transition is None
                else {"tables": typed_tables("minipoc"), "transition": transition})
     sim = hs.build(craft, mesh, dataclasses.replace(solve, engine=engine, **viscous))

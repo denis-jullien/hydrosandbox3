@@ -36,9 +36,9 @@ The names of the file (foil, element, section) are data: the reader keeps them a
 file whose `Name` is empty (`""`) takes the stem of its file name.
 
 The second part of the module cuts placed elements into sections (`GombocPiece`,
-`GombocSurface`, `GombocCut`) and measures the distance of a part to its source surface
-(`surface_deviation`, a row of the import report): it was the private code of the deleted
-`vessels/minipoc/define.py`.
+`GombocSurface`, `GombocCut`): it was the private code of the `vessels/minipoc/define.py` of stage
+2 (deleted in stage 3, Task 9, with the distance of a part to its source surface, a row of the
+import report).
 """
 
 from __future__ import annotations
@@ -59,15 +59,11 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox._checks import check_angle, check_type, check_vec3, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.airfoil import Airfoil, Points
-from hydrosandbox.definition.parts import Foil, Strut, Vec3
+from hydrosandbox.definition.parts import Vec3
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys, nearest
-from hydrosandbox.mesh.import_report import PartDeviation, SourceFile
-from hydrosandbox.mesh.loft import loft
-from hydrosandbox.mesh.position import distance_to_triangles, loft_triangles
+from hydrosandbox.store import SourceFile
 
 __all__ = [
-    "LOFT_AROUND",
-    "STATION_FACTOR",
     "GombocCut",
     "GombocElement",
     "GombocFoil",
@@ -83,7 +79,6 @@ __all__ = [
     "piece_name",
     "read_foil",
     "shape_at",
-    "surface_deviation",
 ]
 
 VERSION = 3
@@ -1168,90 +1163,4 @@ def shape_at(xy: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[
     return (
         np.column_stack([x, np.interp(x, upper[:, 0], upper[:, 1])]),
         np.column_stack([x, np.interp(x, lower[:, 0], lower[:, 1])]),
-    )
-
-
-# The deviation of a part from its source surface (the import report)
-
-
-STATION_FACTOR = 5
-"""The source points of the coverage: this many span stations for each section of the part."""
-
-LOFT_AROUND = 40
-"""The points in a loop of `loft(part)` of the deviation: the default of `loft`."""
-
-_ROUND_OFF = 1e-12
-"""A span length below this is no length. Round-off only."""
-
-
-def surface_deviation(
-    part: Foil | Strut,
-    surface: GombocSurface,
-    *,
-    part_id: str,
-    reference: str,
-) -> PartDeviation:
-    """The distance between `loft(part, around=LOFT_AROUND)` (no eta) and the source surface,
-    in the two directions (`hydrosandbox.mesh.import_report`), and the uncovered distance.
-
-    - The span coordinate of a section on the source is the coordinate `surface.axis` of its
-      leading edge. The sections must run along the span coordinate, in one direction.
-    - Coverage: the source points at `STATION_FACTOR` x (number of sections) span coordinates,
-      evenly from the first to the last section, at the points of the base shape of
-      `surface.section`; their distance to the loft.
-    - On surface: the loft points at the middle station of each segment (the middle `eta`), to
-      the source points at the same span coordinate and chordwise parameter (an upper bound of
-      the true distance). `mean_m` and `p95_m` are over these distances.
-    - Uncovered: from the source points at span coordinates beyond the end sections of the
-      part, at the same station spacing, to the loft.
-
-    `part_id` is the shape id of the part that the report names, `part_shape_id(part)` (the
-    caller makes it: this layer does not see `hydrosandbox.project`). `reference` is the text of
-    the report row.
-    """
-    site = caller_site()
-    shape = part.shape
-    eta = shape.stations
-    span = np.array([shape.station(float(e)).le_m[surface.axis] for e in eta])
-    xy = surface.section.base_xy()
-    count = STATION_FACTOR * len(eta)
-    low, high = (span[0], span[-1]) if span[-1] >= span[0] else (span[-1], span[0])
-    sample = np.linspace(span[0], span[-1], count)
-    source = surface.cut(sample).points(xy).reshape(-1, 3)
-    triangles = loft_triangles(loft(part, around=LOFT_AROUND))
-    coverage = distance_to_triangles(source, triangles)
-    step = (high - low) / (count - 1)
-    first, last = surface.range_m()
-    beyond = [
-        np.linspace(start, end, max(2, math.ceil(abs(end - start) / step) + 1))
-        for start, end in ((first, low), (high, last))
-        if abs(end - start) > _ROUND_OFF
-    ]
-    uncovered = (
-        float(distance_to_triangles(
-            surface.cut(np.concatenate(beyond)).points(xy).reshape(-1, 3), triangles
-        ).max())
-        if beyond else 0.0
-    )
-
-    mid_eta = 0.5 * (eta[:-1] + eta[1:])
-    s = loft_chord_parameter(LOFT_AROUND)
-    loft_upper, loft_lower = shape.surface(mid_eta, s)
-    shape_upper, shape_lower = shape_at(xy, s)
-    mid = surface.cut(0.5 * (span[:-1] + span[1:]))
-    on_surface = np.concatenate([
-        np.linalg.norm(loft_upper - mid.points(shape_upper), axis=-1).ravel(),
-        np.linalg.norm(loft_lower - mid.points(shape_lower), axis=-1).ravel(),
-    ])
-    return PartDeviation(
-        part.name,
-        part_id,
-        on_surface_max_m=float(on_surface.max()),
-        coverage_max_m=float(coverage.max()),
-        mean_m=float(on_surface.mean()),
-        p95_m=float(np.percentile(on_surface, 95.0)),
-        points=int(on_surface.size + coverage.size),
-        reference=reference,
-        uncovered_max_m=uncovered,
-        declared_at=site,
     )

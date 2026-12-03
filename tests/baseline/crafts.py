@@ -2,9 +2,7 @@
 mesh plan before Task 3 of stage 2).
 
 Each craft is made by the helper of the existing tests where one is there. `crafts()` gives a
-function for each craft name; the function gives `(craft, solve)`. `import_report(name, craft)`
-gives the import report of a saved craft (the mesh gives it to the gate `source_position`), and
-`tables(name)` gives the section tables of a craft that has them, else None.
+function for each craft name; the function gives `(craft, solve)`. `tables(name)` gives the section tables of a craft that has them, else None.
 
 The inputs of the simulator keys (stage 2, Task 1), each by the neutral names of
 `tests/baseline/adapter.py` (the old servo or shaft name): `TRIMS` (the trim problems),
@@ -270,14 +268,6 @@ def crafts() -> dict[str, Callable[[], Made]]:
         "mass_on_joint": mass_on_joint_craft,
         "tilted_propeller": tilted_propeller,
     }
-
-
-def import_report(name: str, craft: adapter.Craft) -> hs.ImportReport | None:
-    """The import report of the craft `name`, which the mesh gets; else None. A saved craft
-    gives the report of its project, as the tests give it to the mesh."""
-    del craft  # the report of a saved craft is the report of its project
-    folder = {"saved_minipoc": "minipoc", "saved_kitefoil": "kitefoil"}.get(name)
-    return None if folder is None else adapter.saved_report(folder)
 
 
 def _formula_table(airfoil: hs.Airfoil) -> hs.SectionTable:

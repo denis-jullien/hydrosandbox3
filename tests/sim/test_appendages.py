@@ -42,7 +42,7 @@ def boat():
 def minipoc():
     project = typed_project("minipoc")
     vessel = project.craft
-    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(vessel, project.solve)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
 
 
@@ -50,7 +50,7 @@ def minipoc():
 def kitefoil():
     project = typed_project("kitefoil")
     vessel = project.craft
-    mesh = hs.mesh(vessel, project.solve, import_report=project.import_report)
+    mesh = hs.mesh(vessel, project.solve)
     return vessel, appendages(vessel, mesh, layout(vessel, mesh))
 
 

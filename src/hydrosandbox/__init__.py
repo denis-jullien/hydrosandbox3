@@ -63,7 +63,6 @@ from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
 from hydrosandbox.importers.foil_file import FoilFile
 from hydrosandbox.mesh.gates import GateReport, GateResult
-from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
 from hydrosandbox.mesh.junctions import Junction
 from hydrosandbox.mesh.lattice import LatticeMesh
 from hydrosandbox.mesh.loft import Loft
@@ -86,6 +85,7 @@ from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
 from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
 from hydrosandbox.solver.table_jobs import TableJob, tables_needed
+from hydrosandbox.store import SourceFile
 from hydrosandbox.wrench import Wrench
 
 __all__ = [
@@ -119,7 +119,6 @@ __all__ = [
     "Hold",
     "HsError",
     "IllPosedTrim",
-    "ImportReport",
     "InvalidDefinition",
     "InvalidGeometry",
     "Jacobian",
@@ -145,7 +144,6 @@ __all__ = [
     "Parameter",
     "Params",
     "Part",
-    "PartDeviation",
     "PartMesh",
     "Placement",
     "Pod",

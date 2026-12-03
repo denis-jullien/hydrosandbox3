@@ -138,8 +138,8 @@ A saved craft loads with `hs.Project.load`. Run this from the root of the reposi
 import hydrosandbox as hs
 
 project = hs.Project.load("vessels/minipoc/project")
-mesh = hs.mesh(project.craft, project.solve, import_report=project.import_report)
-print(mesh.report.table())  # with a source_position row for each lifting part
+mesh = hs.mesh(project.craft, project.solve)
+print(mesh.report.table())  # a row of each gate for each lifting part
 ```
 
 `pixi run python examples/saved_craft.py` prints the description and the gate table of the two
@@ -1175,11 +1175,10 @@ engine.
 - **The viscous record.** `hs.Solve(..., tables=tables, transition="tripped",
   viscosity_m2s=1.189e-6)`. `tables` holds one `hs.SectionTable` for each section shape of the
   lifting parts; `hs.read_section_tables(folder)` reads the `*.npz` files of a folder. The tables
-  of the two saved craft are in `vessels/minipoc/project/tables/` (4 tables, 0.19 MB) and
-  `vessels/kitefoil/project/tables/` (40 tables, 3.0 MB, made up to 10 m/s);
-  `vessels.minipoc.define.tables()` and `vessels.kitefoil.define.tables()` read them.
-  The script of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it
-  (below). No file of `src/` or `tests/` imports NeuralFoil.
+  of the two typed craft of stage 2 are in `tests/data/crafts/minipoc_typed/tables/` (4 tables,
+  0.19 MB) and `tests/data/crafts/kitefoil_typed/tables/` (40 tables, 3.0 MB, made up to 10 m/s),
+  frozen copies (the `project/tables/` folders of `vessels/` were deleted in stage 3). The script
+  of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it (below). No file of `src/` or `tests/` imports NeuralFoil.
 - **The kept tables** (design 6.5). `hs.Solve(..., tables="kept")` takes the table of each
   airfoil of the craft from the store of the kept results that the build gets:
   `hs.build(craft, mesh, solve, store=hs.store.Store(folder))` (the store of the other kept
@@ -1229,13 +1228,13 @@ engine.
   finds the speed. `trim.speeds` gives the propeller speeds, `sim.thrust_of(trim)` gives no force,
   and a state starts at the propeller speeds of the trim.
 
-A trim with three rows: the MiniPOC with its tables, at 6 m/s. Run this from the root of the
-repository:
+A trim with three rows: the typed MiniPOC of stage 2 with its tables, at 6 m/s (the frozen copy
+`tests/data/crafts/minipoc_typed`). Run this from the root of the repository:
 
 ```python
 import hydrosandbox as hs
 
-project = hs.Project.load("vessels/minipoc/project")
+project = hs.Project.load("tests/data/crafts/minipoc_typed")
 craft, solve = project.craft, project.solve
 flap_stbd = craft.thing("flap_stbd", hs.Flap)
 flap_port = craft.thing("flap_port", hs.Flap)
@@ -1245,8 +1244,8 @@ rake_stbd = craft.thing("rake_stbd", hs.Joint)
 rake_port = craft.thing("rake_port", hs.Joint)
 prop_stbd = craft.part("prop_stbd", hs.Propeller)
 prop_port = craft.part("prop_port", hs.Propeller)
-tables = hs.read_section_tables("vessels/minipoc/project/tables")
-mesh = hs.mesh(craft, solve, import_report=project.import_report)
+tables = hs.read_section_tables("tests/data/crafts/minipoc_typed/tables")
+mesh = hs.mesh(craft, solve)
 sim = hs.build(craft, mesh, solve.with_(tables=tables))  # "tripped"
 problem = sim.trim_problem(
     motion=hs.STRAIGHT,

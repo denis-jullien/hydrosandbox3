@@ -683,7 +683,7 @@ def test_the_craft_have_the_rings_of_design_19_17():
                               for lat in mesh.lattices.values())}
     for craft in ("minipoc", "kitefoil"):
         project = typed_project(craft)
-        made = hs.mesh(project.craft, project.solve, import_report=project.import_report)
+        made = hs.mesh(project.craft, project.solve)
         rings[craft] = sum(lat.collocation.shape[0] * lat.collocation.shape[1]
                            for lat in made.lattices.values())
     assert rings == {"reference": 160, "minipoc": 216, "kitefoil": 195}

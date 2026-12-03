@@ -133,7 +133,7 @@ def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
     elif name in ("minipoc", "kitefoil"):
         project = typed_project(name)
         made = project.craft
-        mesh = hs.mesh(made, project.solve, import_report=project.import_report)
+        mesh = hs.mesh(made, project.solve)
     elif name in TEE_SHAPES:
         made, mesh = tee(0.0, foil_strips=32, strut_strips=16, chordwise=4, **TEE_SHAPES[name])
     else:

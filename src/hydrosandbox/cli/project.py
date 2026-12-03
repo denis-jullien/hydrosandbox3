@@ -18,7 +18,6 @@ from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.project.project import (
     CRAFT_FILE,
     OLD_VESSEL_FILE,
-    REPORT_FILE,
     SOLVE_FILE,
     Project,
 )
@@ -44,7 +43,7 @@ def run_new_reference(args: argparse.Namespace) -> int:
     folder: Path = args.folder
     present = [
         name
-        for name in (CRAFT_FILE, SOLVE_FILE, REPORT_FILE, OLD_VESSEL_FILE)
+        for name in (CRAFT_FILE, SOLVE_FILE, OLD_VESSEL_FILE)
         if (folder / name).exists()
     ]
     if present:
@@ -90,7 +89,7 @@ def _sited[T](obj: T) -> T:
 
 def run_describe(args: argparse.Namespace) -> int:
     project = Project.load(args.folder)
-    description = describe(project.craft, project.solve, project.import_report)
+    description = describe(project.craft, project.solve)
     if args.json:
         emit(description.document())
     else:

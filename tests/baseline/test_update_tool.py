@@ -73,6 +73,7 @@ def test_update_with_a_star_writes_again_one_segment_only(tmp_path, capsys):
 @pytest.mark.parametrize("prefix", [
     *FROZEN, "sim/trim", "mesh/gate", "mesh/gate/*", "mesh/*/source_position",
     "*/gate/source_position", "*", "*/id", "plan/part", "tables/strip_table", "bends/wing",
+    "mesh/gate/source_position", "mesh/gate/source_position/front_foil/value",
 ])
 def test_update_refuses_a_prefix_of_a_frozen_family(tmp_path, capsys, prefix):
     path = _file(tmp_path)
@@ -84,11 +85,9 @@ def test_update_refuses_a_prefix_of_a_frozen_family(tmp_path, capsys, prefix):
 
 
 @pytest.mark.parametrize("prefix", [
-    "ids", "ids/plan", "describe", "describe/parts", "describe/*/id", "import/deviation",
-    "import/deviation/*/part_id", "mesh/gate/source_position",
-    "mesh/gate/source_position/front_foil/value",
+    "ids", "ids/plan", "describe", "describe/parts", "describe/*/id",
 ])
-def test_update_takes_a_prefix_of_a_free_family_and_the_source_position_gate(prefix):
+def test_update_takes_a_prefix_of_a_free_family(prefix):
     assert not frozen(prefix)
 
 

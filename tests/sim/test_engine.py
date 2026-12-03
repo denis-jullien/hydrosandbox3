@@ -193,7 +193,7 @@ def test_the_build_reports_the_fp32_difference(gpu):
     # Ruling P22: the test case has an incidence and a leeway of 2 degrees, so a craft with
     # symmetric sections (the flat T, exactly 0 straight ahead) has a circulation to compare.
     project = typed_project("minipoc")
-    minipoc = hs.mesh(project.craft, project.solve, import_report=project.import_report)
+    minipoc = hs.mesh(project.craft, project.solve)
     flat_tee, tee_mesh = tee(0.0)
     sims = {"boat": _device_boat(),
             "minipoc": hs.build(project.craft, minipoc, minipoc.solve),

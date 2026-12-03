@@ -1,13 +1,10 @@
-"""Description of a craft, of the mesh settings of its solve and of its import report, as a
-document and as text. No mesh is made.
+"""Description of a craft and of the mesh settings of its solve, as a document and as text. No
+mesh is made.
 
 `describe(craft, solve)` reads the craft, and with a solve it makes the vortex lattice of each
 lifting part to count the spanwise rings. It makes no loft and runs no gate. The step ratio is
 the value of the `step_ratio` gate: `U dt / mean trailing ring chord`, with the functions of
-`hydrosandbox.mesh.gates`. With an import report, it shows the report: its kind, its source
-files, its notes, one row per part that it names (the two largest distances in millimetres,
-the limit of the `source_position` gate and the uncovered distance) and the lifting parts that
-it does not name. It runs no gate: a stale report is not marked.
+`hydrosandbox.mesh.gates`. (The import report and its section went in stage 3, Task 9.)
 
 The document holds plain JSON values only. The text is made from the document.
 """
@@ -25,9 +22,7 @@ from numpy.typing import NDArray
 from hydrosandbox.definition.craft import Craft, command_map_of
 from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
-from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.mesh import lattices, sampled_shapes
-from hydrosandbox.mesh.position import position_limit_m
 from hydrosandbox.mesh.solve import Solve
 
 
@@ -42,9 +37,8 @@ class Description:
     each joint and mount in the order of the frames, with its place and axis in the axes of the
     craft), `controls` (each command of the command map: its unit, its limits, the things that
     it drives, their travels, its actuator and time constant), `signals`, `part_mesh` (the mesh
-    row of each lifting part, or None), `solve` (the mesh settings of the solve and its
-    `mesh_id`, or None) and `import_report` (`kind`, `sources`, `notes`, `parts` and
-    `not_named`, or None).
+    row of each lifting part, or None) and `solve` (the mesh settings of the solve and its
+    `mesh_id`, or None).
     """
 
     content: dict[str, Any]
@@ -89,15 +83,12 @@ class Description:
             *_table(("signal", "unit"), [(s["name"], s["unit"]) for s in doc["signals"]]),
             "",
             *_solve_text(doc["solve"], doc["part_mesh"]),
-            *_report_text(doc["import_report"]),
         ]
         return "\n".join(lines)
 
 
-def describe(
-    craft: Craft, solve: Solve | None = None, import_report: ImportReport | None = None
-) -> Description:
-    """The description of `craft` and, if given, of `solve` and of `import_report`.
+def describe(craft: Craft, solve: Solve | None = None) -> Description:
+    """The description of `craft` and, if given, of `solve`.
 
     With a solve, each lifting part gets a row: `part`, `chordwise`, `spanwise`, `upper` (the
     body axis nearest to the mean normal of the lattice, the upper side: `-z` is up, so a foil
@@ -108,12 +99,6 @@ def describe(
     each row is the lattice of the mesh (`hydrosandbox.mesh.mesh.lattices`, with the junction
     places on the part), made from the shapes that the mesh reads (`Shape.sampled`); `mean_chord_m`
     is of that shape. A part whose lattice cannot be made raises the error of the lattice.
-
-    With an import report, each part that it names gets a row: `part`, `on_surface_max_mm`,
-    `coverage_max_mm`, `limit_mm` (the limit of the `source_position` gate; None for a name
-    that is not a lifting part of the craft) and `uncovered_max_mm` (the distance of the source
-    points outside the end section planes; no gate judges it). `not_named` lists the lifting
-    parts of the craft that the report does not name: the gate does not see them.
     """
     frames: list[dict[str, Any]] = [
         {"frame": "body", "parent": None, "kind": "root", "text": "body"}
@@ -167,7 +152,6 @@ def describe(
         "signals": [{"name": str(s), "unit": s.unit} for s in craft.signals()],
         "part_mesh": None if solve is None else _part_mesh_rows(craft, solve),
         "solve": None if solve is None else _solve_settings(solve),
-        "import_report": None if import_report is None else _report(craft, import_report),
     }
     return Description(content)
 
@@ -230,30 +214,6 @@ def _part_mesh_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
             }
         )
     return rows
-
-
-def _report(craft: Craft, report: ImportReport) -> dict[str, Any]:
-    lifting = {part.name: part for part in craft.lifting_parts()}
-    rows: list[dict[str, Any]] = []
-    for deviation in report.deviations:
-        part = lifting.get(deviation.part)
-        rows.append(
-            {
-                "part": deviation.part,
-                "on_surface_max_mm": deviation.on_surface_max_m * 1e3,
-                "coverage_max_mm": deviation.coverage_max_m * 1e3,
-                "limit_mm": None if part is None else position_limit_m(part) * 1e3,
-                "uncovered_max_mm": deviation.uncovered_max_m * 1e3,
-            }
-        )
-    named = {deviation.part for deviation in report.deviations}
-    return {
-        "kind": report.kind,
-        "sources": [{"path": s.path, "sha256": s.sha256} for s in report.sources],
-        "notes": list(report.notes),
-        "parts": rows,
-        "not_named": [name for name in lifting if name not in named],
-    }
 
 
 def _axis_text(vector: NDArray[np.float64]) -> str:
@@ -343,33 +303,3 @@ def _solve_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | No
         ],
     )
     return [head + ":", *table]
-
-
-def _report_text(report: dict[str, Any] | None) -> list[str]:
-    """The report section, after a blank line; nothing when there is no report."""
-    if report is None:
-        return []
-    return [
-        "",
-        f"import report: {report['kind']}",
-        f"sources ({len(report['sources'])}):",
-        *_table(("path", "sha256"), [(s["path"], s["sha256"]) for s in report["sources"]]),
-        f"notes ({len(report['notes'])}):",
-        *(f"  {note}" for note in report["notes"]),
-        "distance to the source (uncovered: source points outside the end sections, not judged):",
-        *_table(
-            ("part", "on_surface_mm", "coverage_mm", "limit_mm", "uncovered_mm"),
-            [
-                (
-                    r["part"],
-                    f"{r['on_surface_max_mm']:.3g}",
-                    f"{r['coverage_max_mm']:.3g}",
-                    "-" if r["limit_mm"] is None else f"{r['limit_mm']:.3g}",
-                    f"{r['uncovered_max_mm']:.3g}",
-                )
-                for r in report["parts"]
-            ],
-        ),
-        "lifting parts that the report does not name (no source_position gate): "
-        + (", ".join(report["not_named"]) or "none"),
-    ]

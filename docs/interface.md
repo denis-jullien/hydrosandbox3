@@ -108,8 +108,6 @@ Python.
 - `class IllPosedTrim(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class ImportReport(kind: str, sources: tuple[SourceFile, ...], deviations: tuple[PartDeviation, ...], notes: tuple[str, ...] = (), declared_at: str = <factory>)`
-  - `def of(self, part: LiftingPart) -> PartDeviation | None`
 - `class InvalidDefinition(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -141,7 +139,7 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, import_report: ImportReport | None, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...], _parts: Mapping[str, Foil | Strut | Pod] = <factory>, _shapes: Mapping[str, Shape] = <factory>)`
+- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...], _parts: Mapping[str, Foil | Strut | Pod] = <factory>, _shapes: Mapping[str, Shape] = <factory>)`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`
@@ -169,7 +167,6 @@ Python.
   - `def number(self, name: str, value: float, *, low: float, high: float) -> float`
   - `property records: tuple[Parameter, ...]`
 - `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
-- `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
 - `class Placement(at_m: Vec3 = (0.0, 0.0, 0.0), axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), unit: str = 'm', *, declared_at: str = <factory>)`
   - `property unit_m: float`
@@ -180,7 +177,7 @@ Python.
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
-- `class Project(craft: Craft, solve: Solve, import_report: ImportReport | None = None)`
+- `class Project(craft: Craft, solve: Solve)`
   - `classmethod load(folder: str | Path) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
@@ -353,15 +350,15 @@ Python.
 - `cad`: module, `hydrosandbox.cad`
 - `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`
-- `def describe(craft: Craft, solve: Solve | None = None, import_report: ImportReport | None = None) -> Description`
+- `def describe(craft: Craft, solve: Solve | None = None) -> Description`
 - `export`: module, `hydrosandbox.export`
 - `flight`: FlightQuantities, `<FlightQuantities object>`
 - `def from_document(doc: Mapping[str, Any]) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
 - `importers`: module, `hydrosandbox.importers`
 - `def load(path: str | os.PathLike[str], params: Mapping[str, float] | None = None) -> Loaded`
-- `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None, store: Store | None = None) -> Mesh`
-- `def mesh_unchecked(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None, store: Store | None = None) -> Mesh`
+- `def mesh(craft: Craft, solve: Solve, *, store: Store | None = None) -> Mesh`
+- `def mesh_unchecked(craft: Craft, solve: Solve, *, store: Store | None = None) -> Mesh`
 - `def part_shape_id(part: Part) -> str`
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `reference`: module, `hydrosandbox.reference`
@@ -417,8 +414,6 @@ Python.
 
 ## `hydrosandbox.importers.gomboc`
 
-- `LOFT_AROUND`: int, `40`
-- `STATION_FACTOR`: int, `5`
 - `class GombocCut(le_m: NDArray[np.float64], chord_m: NDArray[np.float64], twist_rad: NDArray[np.float64], lateral: NDArray[np.float64])`
   - `def points(self, xy: ArrayLike) -> NDArray[np.float64]`
   - `def with_values(self, chord_m: ArrayLike, twist_rad: ArrayLike) -> GombocCut`
@@ -450,7 +445,6 @@ Python.
 - `def piece_name(piece: GombocPiece) -> str`
 - `def read_foil(path: str | Path) -> GombocFoil`
 - `def shape_at(xy: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
-- `def surface_deviation(part: Foil | Strut, surface: GombocSurface, *, part_id: str, reference: str) -> PartDeviation`
 
 ## `hydrosandbox.reference`
 

@@ -10,8 +10,8 @@ Only the crafts of the run are compared; a craft of the file that the run did no
 not change.
 
 The update mode refuses a prefix that can match a key of a frozen family (`FROZEN`): no task
-of the plan writes them again. The one exception is `mesh/gate/source_position` and the keys
-below it (`FROZEN_EXCEPTIONS`): a saved project that is not saved again changes it.
+of the plan writes them again. (The one exception of before, the gate `source_position`, went
+with the import report in stage 3, Task 9.)
 
 - Add mode (`prefixes` None): the new keys are written. An old key that differs or is gone is a
   fault.
@@ -51,11 +51,8 @@ type Record = Mapping[str, Mapping[str, object]]
 FROZEN = ("sim", "mesh", "captive", "shape", "layout", "loft_default", "points", "plan",
           "strip", "appendages", "tables", "bends")
 """The key families (the first segment of a key) that no `--update` writes again. The free
-families are `ids`, `describe` and `import`. No key starts with `strip` today."""
-
-FROZEN_EXCEPTIONS = ("mesh/gate/source_position",)
-"""Prefixes in a frozen family that `--update` can write again: the gate `source_position`
-changes when a task changes a part document and does not save a project again."""
+families are `ids` and `describe` (and `import` before stage 3, Task 9). No key starts with
+`strip` today."""
 
 
 def _segments(path: str) -> list[str]:
@@ -80,13 +77,8 @@ def _overlaps(a: list[str], b: list[str]) -> bool:
 
 
 def frozen(prefix: str) -> bool:
-    """True when `prefix` can match a key of a frozen family (`FROZEN`) and is not at or below
-    one of `FROZEN_EXCEPTIONS` with literal segments."""
+    """True when `prefix` can match a key of a frozen family (`FROZEN`)."""
     stem = _segments(prefix)
-    for allowed in FROZEN_EXCEPTIONS:
-        head = _segments(allowed)
-        if len(stem) >= len(head) and stem[:len(head)] == head:
-            return False
     return any(_overlaps(stem, [family]) for family in FROZEN)
 
 
@@ -201,8 +193,7 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     refused = [prefix for prefix in prefixes or () if frozen(prefix)]
     if refused:
         print(f"{path.name}: the prefixes {', '.join(refused)} can match a key of a frozen "
-              f"family ({', '.join(FROZEN)}; allowed: {', '.join(FROZEN_EXCEPTIONS)}); "
-              "nothing written")
+              f"family ({', '.join(FROZEN)}); nothing written")
         return 1
     if remove is not None and not (ruling and ruling.strip()):
         print(f"{path.name}: a remove needs the text of its ruling (--ruling); nothing written")

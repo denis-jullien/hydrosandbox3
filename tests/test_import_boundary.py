@@ -205,8 +205,6 @@ EXCEPTIONS = {
     ("hydrosandbox.mesh.solve", "hydrosandbox.project.document"),
     # `section_id` names an airfoil with the number rule of the identity of the document module.
     ("hydrosandbox.definition.section_table", "hydrosandbox.project.document"),
-    # The `source_position` gate compares the identity of the part with the import report.
-    ("hydrosandbox.mesh.position", "hydrosandbox.project.document"),
     # `Mesh.of` and `Mesh.loft_of` compare the shape entry of a part that is not the part of the
     # mesh.
     ("hydrosandbox.mesh.mesh", "hydrosandbox.project.document"),

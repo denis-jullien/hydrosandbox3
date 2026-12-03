@@ -2,8 +2,7 @@
 the report of the build gates.
 
 `mesh` raises `GateFailed` when a gate fails. `mesh_unchecked` builds the same mesh and does not
-raise. A gate never changes the mesh. With an import report, the gate `source_position` runs on
-each lifting part that the report names. The gate `source_distance` runs on each lifting part
+raise. A gate never changes the mesh. The gate `source_distance` runs on each lifting part
 whose sampled shape is not its source (the blend of a solid part, design 6.1).
 """
 
@@ -24,7 +23,7 @@ from hydrosandbox._version import code_id
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Strut
 from hydrosandbox.definition.shape import Shape
-from hydrosandbox.errors import GateFailed, InvalidDefinition, JunctionWarning, UnknownKeys, nearest
+from hydrosandbox.errors import GateFailed, JunctionWarning, UnknownKeys, nearest
 from hydrosandbox.mesh.gates import (
     GateReport,
     GateResult,
@@ -38,7 +37,6 @@ from hydrosandbox.mesh.gates import (
     source_distance,
     step_ratio,
 )
-from hydrosandbox.mesh.import_report import ImportReport
 from hydrosandbox.mesh.junctions import (
     Junction,
     Junctions,
@@ -47,7 +45,6 @@ from hydrosandbox.mesh.junctions import (
 )
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft, loop_points, tolerance_eta
-from hydrosandbox.mesh.position import source_position
 from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts, part_counts
 from hydrosandbox.store import Store
 
@@ -65,15 +62,12 @@ class Mesh:
 
     `shape_id` is the shape id of the craft that the mesh was made from (`Craft.ids.shape`,
     design 6.6): the mesh reads the shape layer only, so it is good for each craft with that
-    shape. This is also true with an import report: the gate `source_position` compares the
-    `part_id` of the report with `part_shape_id(part)`, the entry of the part in the shape layer.
-    The rows of that gate are of the import report that the mesh was made with. `code_id` is
-    the code id (`hs.code_id`) of the code that made it. `solve` is the solve that it was made
-    with, and `part_meshes` holds the counts of each lifting part by part name,
-    in the order of the craft (`Solve.part`: the given counts, else the rule). `import_report`
-    is the import report that the gates read, or None. `junctions` holds a record of each junction
-    that has the wake rule, and `junction_notes` tells each junction end that has no record and
-    why (design 19.23, rules E and F; `hydrosandbox.mesh.junctions.snap_joined_ends`).
+    shape. `code_id` is the code id (`hs.code_id`) of the code that made it. `solve` is the
+    solve that it was made with, and `part_meshes` holds the counts of each lifting part by part
+    name, in the order of the craft (`Solve.part`: the given counts, else the rule). `junctions`
+    holds a record of each junction that has the wake rule, and `junction_notes` tells each
+    junction end that has no record and why (design 19.23, rules E and F;
+    `hydrosandbox.mesh.junctions.snap_joined_ends`).
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
     onto the lattice of the other part, with a record or with a note only (ruling R16 of the
     plan: the health line of `wake_core` 0 reads it).
@@ -97,7 +91,6 @@ class Mesh:
     lattices: Mapping[str, LatticeMesh]
     lofts: Mapping[str, Loft]
     report: GateReport
-    import_report: ImportReport | None
     junctions: tuple[Junction, ...]
     junction_notes: tuple[str, ...]
     snapped_ends: tuple[tuple[str, int, str], ...]
@@ -147,7 +140,7 @@ class Mesh:
         if held is None or held is part or held == part:
             return name
         # The shape id of a part is in the document module, a higher layer: import it here, in
-        # the function, as the gate `source_position` does.
+        # the function.
         from hydrosandbox.project.document import part_shape_id
 
         kept: dict[str, str] = self._held_shape_ids  # pyright: ignore[reportAttributeAccessIssue]
@@ -186,8 +179,7 @@ def check_shape(caller: str, mesh: Mesh, craft: Craft, site: str) -> None:
 
 
 def mesh(
-    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None,
-    store: Store | None = None,
+    craft: Craft, solve: Solve, *, store: Store | None = None,
 ) -> Mesh:
     """Make the mesh of `craft` with the mesh settings of `solve`. Raise `GateFailed` when a
     gate fails.
@@ -197,11 +189,9 @@ def mesh(
     file and its cuts; `hydrosandbox.cad.solid_file`), so a second process with a store of the
     same folder does not make them again. With no store they are kept in memory only.
 
-    With `import_report`, the gate `source_position` runs on each lifting part that it names.
-    The error data is `report.document()` of the gate report. An import report that names a
-    part that is not a lifting part of the craft raises `InvalidDefinition`.
+    The error data is `report.document()` of the gate report.
     """
-    made = mesh_unchecked(craft, solve, import_report=import_report, store=store)
+    made = mesh_unchecked(craft, solve, store=store)
     failed = made.report.failed()
     if failed:
         head = (
@@ -215,8 +205,7 @@ def mesh(
 
 
 def mesh_unchecked(
-    craft: Craft, solve: Solve, *, import_report: ImportReport | None = None,
-    store: Store | None = None,
+    craft: Craft, solve: Solve, *, store: Store | None = None,
 ) -> Mesh:
     """Make the mesh of `craft` with the mesh settings of `solve` and run the gates. Do not
     raise when a gate fails.
@@ -230,13 +219,9 @@ def mesh_unchecked(
     that is near another part and is not declared gives a `JunctionWarning` (Python `warnings`):
     it is a free tip.
 
-    With `import_report`, the gate `source_position` runs on each lifting part that it names.
-    An import report that names a part that the craft does not have, or a part that is not a
-    lifting part, raises `InvalidDefinition`: a gate row for such a part would hide the fault.
     A `solve` whose `parts` names a part that is not a lifting part of the craft raises
     `UnknownKeys` (`hydrosandbox.mesh.solve.check_parts`). `store`: as for `mesh`.
     """
-    _named(craft, import_report)
     lifting = craft.lifting_parts()
     shapes = sampled_shapes(lifting, solve, store=store)
     counts = _part_meshes(craft, solve, shapes)
@@ -273,9 +258,6 @@ def mesh_unchecked(
         if clearance is not None:
             results.append(clearance)
         results += [normals(part, lat, shape=shape), step_ratio(lat, solve)]
-        deviation = None if import_report is None else import_report.of(part)
-        if deviation is not None:
-            results.append(source_position(part, deviation, shape=shape))
         distance = source_distance(part, shape, solve)
         if distance is not None:
             results.append(distance)
@@ -295,7 +277,6 @@ def mesh_unchecked(
             )
             + notes,
         ),
-        import_report=import_report,
         junctions=records,
         junction_notes=notes,
         snapped_ends=snapped_ends,
@@ -403,48 +384,6 @@ def loft_eta(shape: Shape, lat: LatticeMesh, tolerance: float) -> NDArray[np.flo
     kept.append(1.0)
     return tolerance_eta(shape, np.array(kept, dtype=np.float64), loop_points(shape, _AROUND),
                          tolerance, surface="the loft")
-
-
-def _named(craft: Craft, report: object) -> None:
-    """Refuse an import report that is not an `ImportReport`, or that names a part that is not a
-    lifting part of `craft`."""
-    if report is None:
-        return
-    if not isinstance(report, ImportReport):
-        raise InvalidDefinition(
-            f"mesh: import_report is {type(report).__name__}, give an ImportReport or None",
-            data={"field": "import_report", "type": type(report).__name__},
-        )
-    names = list(craft.part_names())
-    lifting = [part.name for part in craft.lifting_parts()]
-    named = [deviation.part for deviation in report.deviations]
-    unknown = [name for name in named if name not in names]
-    not_lifting = [name for name in named if name in names and name not in lifting]
-    if not unknown and not not_lifting:
-        return
-    faults: list[str] = []
-    if unknown:
-        hints = [nearest(name, names) for name in unknown]
-        faults.append(
-            "no part "
-            + ", ".join(
-                name if hint is None else f"{name} (did you mean {hint}?)"
-                for name, hint in zip(unknown, hints, strict=True)
-            )
-        )
-    if not_lifting:
-        faults.append(f"not a lifting part: {', '.join(not_lifting)}")
-    raise InvalidDefinition(
-        f"mesh: the import report ({report.kind}) does not match craft {craft.name!r}: "
-        f"{'; '.join(faults)}; the report is declared at {report.declared_at}",
-        data={
-            "craft": craft.name,
-            "unknown": unknown,
-            "not_lifting": not_lifting,
-            "lifting": lifting,
-            "site": report.declared_at,
-        },
-    )
 
 
 def _lookup[T](kind: str, items: Mapping[str, T], name: str) -> T:

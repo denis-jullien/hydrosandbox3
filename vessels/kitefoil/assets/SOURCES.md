@@ -2,8 +2,9 @@
 
 This file is a byte copy from the repository `hydrosandbox2`, at commit
 `5e6663eeb37f001aee982be38c63147dd810cf99` (the file was added there by commit `9d8ed44`). The
-owner of the two repositories approved the copy. Do not edit it: the binding of
-`vessels/kitefoil/define.py` and the saved project keep its SHA-256.
+owner of the two repositories approved the copy. Do not edit it: the craft file
+`vessels/kitefoil/kitefoil.py` (the shape ids of its parts, the kept cuts) and the saved project
+keep its SHA-256.
 
 | file | source path in hydrosandbox2 | sha256 | bytes |
 |---|---|---|---|

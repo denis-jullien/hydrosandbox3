@@ -39,8 +39,7 @@ def test_describe_document_has_plain_json_values_and_each_part():
     v = hs.reference_boat()
     doc = hs.describe(v, _plan(v)).document()
     assert json.loads(json.dumps(doc)) == doc            # plain JSON values only
-    assert set(doc) == {"craft", "parts", "frames", "controls", "signals", "part_mesh", "solve",
-                        "import_report"}
+    assert set(doc) == {"craft", "parts", "frames", "controls", "signals", "part_mesh", "solve"}
     assert doc["craft"] == {"name": "reference", "id": v.id, "declared_at": v.declared_at,
                             "body": {"mass_kg": 70.0, "cg_m": [0.0, 0.0, 0.0],
                                      "inertia_cg_kgm2": [[20.0, 0.0, 0.0], [0.0, 35.0, 0.0],

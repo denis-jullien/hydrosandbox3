@@ -2,10 +2,8 @@
 ruling W1 of stage 3): the crafts of the two `define.py` of `vessels/` at commit 8f7404a, which
 stage 3 deleted (Task 9). The baseline, the stored results and the report of stage 3 read them.
 These tests come from `tests/vessels/test_minipoc.py`: the numbers of the old plant
-(fcs-sandbox2), the frames, the gates, the import report and the drag tables of the typed
-MiniPOC; and the drag tables of the typed kitefoil (`tests/vessels/test_kitefoil.py`)."""
+(fcs-sandbox2), the frames, the gates and the drag tables of the typed MiniPOC; and the drag tables of the typed kitefoil (`tests/vessels/test_kitefoil.py`)."""
 
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -40,7 +38,7 @@ def vessel(saved):
 
 @pytest.fixture(scope="module")
 def made(saved):
-    return hs.mesh(saved.craft, saved.solve, import_report=saved.import_report)
+    return hs.mesh(saved.craft, saved.solve)
 
 
 def test_numbers_of_the_old_plant(vessel):
@@ -188,7 +186,7 @@ def _turn(axis, angle):
 
 def test_all_gates_pass(saved, made):
     assert made.report.passed, made.report.table()
-    rows = [r.part for r in made.report.results if r.name == "source_position"]
+    rows = [r.part for r in made.report.results if r.name == "step_ratio"]
     assert sorted(rows) == sorted(LIFTING)
 
     def count(part):
@@ -211,26 +209,6 @@ def test_the_speed_range_is_the_range_of_use_inside_the_limits_with_a_margin(sav
     for part in saved.craft.lifting_parts():
         for ratio in step_ratios(made.of(part), plan):   # the lattice of the mesh
             assert 1.01 * low < ratio < high / 1.01, (part.name, ratio)
-
-
-def test_the_import_report_lists_what_was_not_imported(saved):
-    report = saved.import_report
-    assert report is not None and report.kind == "gomboc"
-    names = sorted(Path(source.path).name for source in report.sources)
-    assert names == ["aft_251017_v5_5cm.foil", "articulation.json", "front_251017_v4.foil",
-                     "minipoc_propeller_cfd_curves.csv", "positions.json"]
-    for source in report.sources:
-        assert not Path(source.path).is_absolute()
-        assert hashlib.sha256((ROOT / source.path).read_bytes()).hexdigest() == source.sha256
-    notes = " ".join(report.notes).lower()
-    for item in ("hull", "inertial unit", "motor model", "ramp"):
-        assert item in notes, item
-    assert "thrust curve" not in notes and "wake fraction" not in notes
-    for part in ("front_strut_port", "front_strut_stbd"):
-        assert any(part in note and "trimmed" in note for note in report.notes), part
-    assert "rake" in notes and "right-hand" in notes
-    for deviation in report.deviations:
-        assert "5 x" in deviation.reference and "between the two end sections" in deviation.reference
 
 
 CURVES = ASSETS / "minipoc_propeller_cfd_curves.csv"

@@ -15,11 +15,9 @@ simulator keys and the update tool: stage 2, Task 1).
 - `loft_default/<part>/...`: `loft(part)` with no `eta` (the section stations);
 - `ids/vessel` and `ids/plan`: the vessel id and the plan id of the mesh;
 - `plan/...`: each setting of the plan and each part plan, with no site;
-- `import/deviation/<part>/...`: each deviation of the import report, with no site and no
-  reference text;
 - `mesh/...`: each array and number of each lattice, each loft and each junction record of the
   mesh, the snapped ends and the junction notes, and each field of each gate result;
-- `describe/...`: each value of the document of `hs.describe(vessel, plan, report)`, with no
+- `describe/...`: each value of the document of `hs.describe(vessel, plan)`, with no
   `declared_at`;
 - `points/...`: `hs.export.points`;
 - `layout/...`: each array of the solver layout, and its part names; `layout/joint_signals/<i>`
@@ -144,7 +142,6 @@ from tests.baseline.crafts import (
     WARP_TRIMS,
     WARP_VISCOUS,
     crafts,
-    import_report,
     store,
     tables,
     with_actuator_limits,
@@ -453,8 +450,7 @@ def arrays(name: str) -> dict[str, Value]:
     (module docstring)."""
     craft, plan = crafts()[name]()
     found: dict[str, Value] = {}
-    report = import_report(name, craft)
-    made = adapter.mesh(craft, plan, report, store(name))
+    made = adapter.mesh(craft, plan, store(name))
     hard = adapter.hard_points_of(craft)
     for part in adapter.lifting_parts(craft):
         for key, value in shape_arrays(part, made.shape_of(part)).items():
@@ -466,10 +462,8 @@ def arrays(name: str) -> dict[str, Value]:
         found[f"ids/{key}"] = value
     for key, value in adapter.plan_items(made):
         _walk(found, f"plan/{key}", value)
-    for part, deviation in adapter.deviations(report):
-        _walk(found, f"import/deviation/{part}", deviation)
     _mesh(found, made)
-    _document(found, "describe", adapter.describe_document(craft, plan, report))
+    _document(found, "describe", adapter.describe_document(craft, plan))
     for key, point in adapter.points(craft).items():
         found[f"points/{key}"] = point
     lay = adapter.solver_layout(craft, made)
@@ -620,7 +614,7 @@ def warp_arrays(name: str) -> dict[str, Value]:
     `crafts.WARP_LINEAR` `sim/warp/jacobian/...` and `sim/warp/linear/...`, and for a craft of
     `crafts.WARP_MARCHES` `sim/warp/advance/...` (after the linear model)."""
     craft, plan = crafts()[name]()
-    made = adapter.mesh(craft, plan, import_report(name, craft), store(name))
+    made = adapter.mesh(craft, plan, store(name))
     sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(plan)), adapter.WARP)
     names = adapter.neutral_names(craft)
     found: dict[str, Value] = {}
@@ -664,7 +658,7 @@ def viscous_arrays(name: str) -> dict[str, Value]:
     """The keys of `VISCOUS_PREFIXES` of the craft `name` of `crafts.VISCOUS_TRIMS`, on the
     reference engine: `sim/viscous/trim/...` and `sim/viscous/advance/...` (`_viscous_flight`)."""
     craft, plan = crafts()[name]()
-    made = adapter.mesh(craft, plan, import_report(name, craft), store(name))
+    made = adapter.mesh(craft, plan, store(name))
     found: dict[str, Value] = {}
     _viscous_flight(found, "sim/viscous", name, craft, made, VISCOUS_TRIMS[name], adapter.ENGINE)
     return found
@@ -712,7 +706,7 @@ def flight_arrays(name: str) -> dict[str, Value]:
     on the reference engine."""
     case = TRIMS[name]
     craft, plan = crafts()[name]()
-    made = adapter.mesh(craft, plan, import_report(name, craft), store(name))
+    made = adapter.mesh(craft, plan, store(name))
     sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(plan)))
     names = adapter.neutral_names(craft)
     found: dict[str, Value] = {}

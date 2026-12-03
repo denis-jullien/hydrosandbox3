@@ -16,17 +16,12 @@
   cos(`BEND_LIMIT_RAD`) of the station rule, about -0.707; no pair is left out |
 | `step_ratio` | U dt / mean trailing ring chord is inside `step_ratio_limits` at the two ends of
   `speed_range_ms` |
-| `source_position` | the larger distance between the loft and its source surface (the two
-  directions of the import report) is <= 0.01 x the mean chord, and the report is not stale
-  (`hydrosandbox.mesh.position`) |
 | `source_distance` | the distance from the shape that the mesh reads to its source
   (`Shape.source_distance_m`: one-sided, from points of the shape to the surface of the source,
   at the places of the measure) is <= `solid_tolerance` x the mean chord of the exact shape |
 
-`source_position` runs only when the mesh has an import report, one result per lifting part that
-the report names. A part that the report does not name gets no result. `source_distance` runs
-only on a part whose sampled shape is not its source: the blend of a solid part
-(`solid_cuts="tolerance"`, design 6.1). A typed or a spline part gets no result.
+`source_distance` runs only on a part whose sampled shape is not its source: the blend of a solid
+part (`solid_cuts="tolerance"`, design 6.1). A typed or a spline part gets no result.
 
 `ring_aspect` and `step_ratio` judge the mean of the part. Their messages also give the
 smallest and the largest local value (each ring, each strip), so that a tapered part shows its
@@ -100,7 +95,6 @@ GATES = (
     "junction_clearance",
     "normals",
     "step_ratio",
-    "source_position",
 )
 """The names of the gates, in report order."""
 

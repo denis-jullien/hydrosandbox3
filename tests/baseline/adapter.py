@@ -9,11 +9,11 @@ not the recorder. Each function hides one thing that changes:
 - the craft and its settings: `plan_for`, `plan_with`, `dt_of`, `settings`, `viscous`. The
   "plan" of a craft is its `hs.Solve`; the keys keep the names of the mesh plan of before
   (`plan/...`, `ids/plan`, `describe/mesh_plan/...`);
-- the saved project: `saved_project`, `saved_craft`, `saved_report`, `saved_tables`;
+- the saved project: `saved_project`, `saved_craft`, `saved_tables`;
 - the mesh and the build: `mesh`, `mesh_ids`, `plan_items`, `solver_layout`,
   `layout_signals`, `build`, `captive`, `strip_tables_of`, `appendage_items`,
   `appendage_loads_of`, `lifting_parts`, `hard_points_of`;
-- the documents: `describe_document`, `points`, `deviations`;
+- the documents: `describe_document`, `points`;
 - the moved things (a servo or a shaft of today) by a neutral name, the old servo or shaft
   name: `moved`, `jointed`, `angle_of`, `rate_of`, `speed_of`, `command_of`, `limits_of`,
   `time_constant_of`, `neutral_names`, `angles_by_name`, `speeds_by_name`;
@@ -105,7 +105,6 @@ OBJECT_FIELDS: dict[type, tuple[str, ...]] = {
 SITE_FIELDS: dict[type, tuple[str, ...]] = {
     hs.Solve: ("declared_at",),
     hs.PartMesh: ("declared_at",),
-    hs.PartDeviation: ("declared_at", "reference"),
 }
 """Fields that hold a site (a file and a line) or prose of a person, not a computed value: not
 recorded. A later task can move a line of a file with no change of the geometry."""
@@ -170,11 +169,6 @@ def saved_craft(folder: str) -> Made:
     return project.craft, project.solve
 
 
-def saved_report(folder: str) -> hs.ImportReport | None:
-    """The import report of the frozen typed project `folder`."""
-    return saved_project(folder).import_report
-
-
 def saved_tables(folder: str) -> Tables:
     """The section tables of the frozen typed project `folder`."""
     return typed_tables(folder)
@@ -206,11 +200,10 @@ _CRAFT_OF: weakref.WeakKeyDictionary[hs.Mesh, Craft] = weakref.WeakKeyDictionary
 records the shape id of its craft and not the id of the whole craft, which `mesh_ids` gives."""
 
 
-def mesh(craft: Craft, solve: Plan, report: hs.ImportReport | None,
-         store: hs.store.Store | None = None) -> hs.Mesh:
+def mesh(craft: Craft, solve: Plan, store: hs.store.Store | None = None) -> hs.Mesh:
     """The mesh of `craft` with no gate check (`hs.mesh_unchecked`): some crafts of the tests
     fail a gate. `store`: the store of the kept results of a solid part (`crafts.store`)."""
-    made = hs.mesh_unchecked(craft, solve, import_report=report, store=store)
+    made = hs.mesh_unchecked(craft, solve, store=store)
     _CRAFT_OF[made] = craft
     return made
 
@@ -246,20 +239,12 @@ def plan_items(made: hs.Mesh) -> list[tuple[str, object]]:
     return items
 
 
-def deviations(report: hs.ImportReport | None) -> list[tuple[str, object]]:
-    """Each deviation of the import report, by part name."""
-    if report is None:
-        return []
-    return [(deviation.part, deviation) for deviation in report.deviations]
-
-
-def describe_document(craft: Craft, solve: Plan, report: hs.ImportReport | None
-                      ) -> dict[str, Any]:
-    """The document of `hs.describe(craft, plan, report)`, with the mesh settings of the solve
+def describe_document(craft: Craft, solve: Plan) -> dict[str, Any]:
+    """The document of `hs.describe(craft, plan)`, with the mesh settings of the solve
     below `mesh_plan` and its mesh id as `id` (the key names of before Task 3), the craft (with
     its body) below `vessel` (the key name of before Task 4), and the mesh row of each lifting
     part (`part_mesh`) below `plan` (the key name of before the fix wave of stage 2)."""
-    doc = hs.describe(craft, solve, report).document()
+    doc = hs.describe(craft, solve).document()
 
     def renamed(settings: dict[str, Any] | None) -> dict[str, Any] | None:
         if settings is None:
