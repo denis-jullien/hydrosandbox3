@@ -43,3 +43,9 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - prefixes: `import`, `mesh/gate/source_position`, `describe/import_report`
 - keys removed: 61
 - ruling: W4 (stage 3 plan, Task 9): the import report (hs.ImportReport, PartDeviation, mesh/import_report.py) and the gate source_position (mesh/position.py) are deleted, and the import_report.json of the frozen fixture with them (design 6.1: the check of the distance of a part to its source and the import report go; the solid kind has its gate source_distance): the import/* keys, the source_position gate rows and the describe rows of the import report of saved_kitefoil go
+
+## 2026-12-03: elliptic, hard_part, mass_on_joint, rectangular, reference_boat, small_reference_boat, tee, tilted_propeller, tip_plates, twin_elevators, two_masses, user_boat
+
+- prefixes: `describe/import_report`
+- keys removed: 12 (one null row of each craft; in the net diff of Task 9b)
+- ruling: W4 (stage 3 plan, Task 9): the describe rows of the import report go with the import report. They went by `--update describe/import_report` of the free family `describe` (log `rec/update_describe.log` of Task 9b: gone 14, outside the prefix changed 0, new 0, gone 0), not by `--remove`; this record is written by hand in the fix round of Task 9b. The other 2 of the 14 were the null rows of file_minipoc and file_kitefoil, added and removed inside Task 9b (not in its net diff)

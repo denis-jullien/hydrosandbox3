@@ -163,7 +163,8 @@ def test_the_craft_meshes_with_all_gates_passed(loaded, plain, store):
 def test_a_captive_case_straight_ahead_has_drag_and_lift(loaded, plain, store):
     # 4 m/s straight ahead, every angle 0, reference engine, no drag tables, about the body
     # origin. Measured: force (-1.8211, -0.0599, -115.0579) N. The drag is the induced drag of
-    # the lattice (no tables), the lift is toward -z (+z is down).
+    # the lattice (no tables), the lift is toward -z (+z is down). The side force of a craft that
+    # is symmetric within 1.4e-6 m (-0.0599 N, 5.2e-4 of the lift): cause not shown.
     made = hs.mesh(loaded.craft, plain, store=store)
     result = hs.build(loaded.craft, made, plain).captive(hs.Captive({hs.flight.surge: 4.0}))
     force = np.asarray(result.wrench().force_n)
@@ -180,7 +181,9 @@ def test_the_same_motion_as_the_typed_kitefoil(loaded, plain, typed, store):
     # -0.060084, -180.195300) N, (-15.892584, 21.515025, -0.127169) N m: the force differs by
     # 1.036e-3 of its size (Task 8 with the placement of define.py: 1.037e-3) and the moment by
     # 2.9e-3. The cause is the shape: the cuts that the solve chooses against the 40 stations by
-    # hand of today (planes normal to the span axis, Task 8). The bounds are two times the
+    # hand of today (planes normal to the span axis, Task 8). Most of the force difference is the
+    # side force (F_y -0.2199 N typed, -0.0601 N here: 73 % of the squared difference); the cause
+    # of each side force is not shown. The bounds are two times the
     # measured differences. An origin taken at the wrong place moves the roll moment by
     # 0.088 m x 180 N = 15.9 N m, far outside them.
     case = hs.Captive({hs.flight.surge: 4.0, hs.flight.heave: 0.1})
@@ -274,16 +277,37 @@ def test_the_numbers_of_the_cuts(loaded, made):
 
 
 @pytest.mark.cad_slow
-def test_the_craft_is_symmetric_about_its_plane(loaded, made):
-    """The four solids are centred on y = 0.088 m within 1.4e-6 m (the solid table, measured
-    2.75e-6 m for the sum of the two box ends); the cuts are exact, so the lattice of each foil
-    is its own mirror about that plane within 1e-5 m (measured 2.75e-6 m: the offset of the
-    boxes). The stations of the blend are not symmetric: the seam rule moves the middle cut of
-    the stabiliser by 1e-4 m (`hydrosandbox.cad.solid_file`)."""
+def test_the_craft_is_symmetric_about_its_plane(loaded, made, store):
+    """The STEP file has 4 solids, and their boxes are centred on y = 0.088 m within 1e-4 m (the
+    bound of the typed kitefoil; measured 1.38e-6 m). The cuts are exact, so the lattice of each
+    foil is its own mirror about that plane within 1e-5 m (measured 2.75e-6 m: the offset of the
+    boxes). On the front wing, as on the typed kitefoil, each pair of port and starboard stations
+    mirrors within 1e-4 m (measured: leading edge 2.75e-6 m, chord 3.5e-8 m, twist x chord 8.6e-6
+    m), and each point of the loft has a mirror point on the loft within 1e-4 m (measured
+    9.1e-6 m). The stabiliser has no such check: the seam rule moves its middle cut by 1.03e-4 m
+    (`SEAM_STEP`; measured: station pair 2.08e-4 m, loft 1.06e-4 m)."""
+    mirror, shift = np.array([1.0, -1.0, 1.0]), np.array([0.0, 2.0 * PLANE_Y_M, 0.0])
     for name in ("front_wing", "stabiliser"):
         nodes = made.of(loaded.craft.part(name, hs.Foil)).nodes
-        mirrored = nodes[::-1] * np.array([1.0, -1.0, 1.0]) + np.array([0.0, 2.0 * PLANE_Y_M, 0.0])
-        assert np.abs(mirrored - nodes).max() < 1e-5, name
+        assert np.abs(nodes[::-1] * mirror + shift - nodes).max() < 1e-5, name
+    wing = loaded.craft.part("front_wing", hs.Foil)
+    shape = wing.shape
+    assert isinstance(shape, SolidShape)
+    record = shape._read(shape._cutter(store)).record  # the kept read: no open
+    assert len(record["names"]) == 4  # the 4 solids of the file (the fuselage is not cut)
+    for row in record["rows"]:  # box min (x, y, z), box max (x, y, z), volume, faces
+        assert 0.5 * (row[1] + row[4]) == pytest.approx(PLANE_Y_M, abs=1e-4)
+    stations = _stations(made, wing)
+    edges = np.array([s.le_m for s in stations])
+    chords = np.array([s.chord_m for s in stations])
+    turns = np.array([s.twist_rad for s in stations]) * chords
+    np.testing.assert_allclose(edges[::-1] * mirror + shift, edges, rtol=0.0, atol=1e-4)
+    np.testing.assert_allclose(chords[::-1], chords, rtol=0.0, atol=1e-4)
+    np.testing.assert_allclose(turns[::-1], turns, rtol=0.0, atol=1e-4)
+    lofted = made.loft_of(wing).points
+    mirrored = lofted * mirror + shift
+    gaps = np.min(np.linalg.norm(mirrored[:, None, :] - lofted[None, :, :], axis=2), axis=1)
+    assert gaps.max() < 1e-4, gaps.max()
 
 
 @pytest.mark.cad_slow

@@ -7,8 +7,10 @@ def test_project_folder_round_trip(tmp_path):
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     # At 6 the trailing ring behind the hinge is 0.015 m: step ratio 3.3 at 10 m/s, above the limit.
     project = hs.Project(v, plan.with_part("front_foil", chordwise=5))
+    (tmp_path / "notes.txt").write_text("kept")  # a file of another name stays
     project.save(tmp_path)
-    assert {p.name for p in tmp_path.iterdir()} == {"craft.json", "solve.json"}
+    assert {p.name for p in tmp_path.iterdir()} == {"craft.json", "solve.json", "notes.txt"}
+    assert (tmp_path / "notes.txt").read_text() == "kept"
     back = hs.Project.load(tmp_path)
     assert back.id == project.id and back.solve.part(back.craft, "front_foil").chordwise == 5
     m = hs.mesh(back.craft, back.solve)

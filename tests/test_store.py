@@ -5,7 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hydrosandbox.errors import HsError
+import hydrosandbox as hs
+from hydrosandbox.errors import HsError, InvalidDefinition
 from hydrosandbox.store import ON_DISK, Store, file_hash, key_of
 
 
@@ -234,3 +235,14 @@ def test_a_relative_folder_is_made_absolute_when_the_store_is_made(tmp_path, mon
     assert (root / "kept" / "reference" / "k.npz").is_file()
     assert not (root / "other" / "kept").exists()
     assert Store().folder is None
+
+
+def test_a_source_file_checks_its_path_and_its_sha256():
+    # The only test of these refusals went with the import report (stage 3, Task 9).
+    assert hs.SourceFile("wing.step", "0" * 64).sha256 == "0" * 64
+    with pytest.raises(InvalidDefinition, match="sha256"):
+        hs.SourceFile("wing.step", "abc")
+    with pytest.raises(InvalidDefinition, match="sha256"):
+        hs.SourceFile("wing.step", "A" * 64)  # upper case
+    with pytest.raises(InvalidDefinition, match="path"):
+        hs.SourceFile("", "0" * 64)

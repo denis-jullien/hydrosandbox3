@@ -94,6 +94,8 @@ def test_each_of_the_8_gates_passes_on_each_lifting_part_of_the_reference_boat()
         for name in gates.GATES:
             assert rows[(name, part)].passed, rows[(name, part)]
     assert len(M.report.results) == 32 and M.report.failed() == ()
+    # the rows of a part come in the order of GATES (the report order)
+    assert [r.name for r in M.report.results if r.part == "front_foil"] == list(gates.GATES)
 
 
 def test_chordwise_min_fails_on_a_part_with_one_chordwise_ring():

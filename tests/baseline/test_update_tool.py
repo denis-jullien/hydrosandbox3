@@ -372,3 +372,10 @@ def test_remove_of_a_craft_that_is_not_recorded_is_refused_while_the_list_has_it
     assert apply(path, found, prefixes=[], remove=("wing", ["*"]), ruling=RULING,
                  known=("boat",)) == 1
     assert path.read_text() == before
+    capsys.readouterr()
+    # a misspelt craft (not in the list, not in the file) is refused: its prefixes match no key
+    _, found = _with_wing(tmp_path)
+    assert apply(path, found, prefixes=[], remove=("wnig", ["*"]), ruling=RULING,
+                 known=("boat", "wing")) == 1
+    assert "match no key" in capsys.readouterr().out
+    assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
