@@ -765,8 +765,10 @@ is a name of the shape. A typed part has one element with the name of the part, 
 this is the record of `level.loads.of(front_foil)`. An element that covers a part of the span (a
 shape with breaks, `shape.breaks`, as the front foil of a `.foil` file with four elements) gives
 the force and the moment of its strips, and with section tables the section drag of its strips:
-both engines give the moment of each strip. It does not hold the junction drag of a strut end:
-the element loads of a part add up to the part load less that term.
+both engines give the moment of each strip. On a part with two elements or more an element
+does not hold the junction drag of a strut end: the element loads of the part add up to the part
+load less that term. The one element of a part with one element is the record of the part
+(`loads.of`), so it holds the junction drag of a strut end.
 
 The example stops at 0.1 s: the wake of the front foil reaches the elevator at 0.117 s (0.70 m at
 6 m/s). In a longer run the wake passes the elevator. With the wake core, from 0.5 s no
