@@ -9,11 +9,11 @@ Axes: body axes, +x forward, +y starboard, +z down. Point: each wrench and each 
 3. **Step 4 is the largest trim move.** The mass and the centre of gravity of `Parameters.bic` move the trim at 6 m/s (no tables) by pitch -0.959 deg, rake 1.11 deg, shaft -0.684 rev/s. The craft file trims at pitch -3.66 deg, rake 2.99 deg, shaft 39.9 rev/s.
 4. **The kitefoil as a solid craft** moves the loads by 0.000893 of F with no tables and 0.000886 of F with the tables, and the trimmed elevator by -0.12 deg. Its blend is within 0.0071 of the mean chord at the edges at 400 places (gate 0.0053; the tolerance is 0.01).
 5. **All 24 of 24 trims converged.**
-6. **The today column is the baseline** where the baseline can check it: 100 of 100 digests and trim values are equal. Repeat: this run and the run at `c2b8b55` (another store): 6383 of 6383 numbers of 105 common records are equal by bits.
+6. **The today column is the baseline** where the baseline can check it: 100 of 100 digests and trim values are equal. Repeat: this run and the run at `022d06f` (another store): 7561 of 7561 numbers of 122 common records are equal by bits.
 
 ## The run
 
-Measured at commit `022d06f` (code id `23c06f8e592ebf46`); text written at `022d06f`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 304 s.
+Measured at commit `206dce8` (code id `ea990fdc9c2b6d86`); text written at `206dce8`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 366 s.
 
 Cases: the captive cases of the baseline on the reference engine at `NU` = (6.0, 0.3, 0.2, 0.02, 0.03, 0.04) (u, v, w m/s; p, q, r rad/s): `plain`, `moved` (the angles of `crafts.MOVED`), `tables` (drag tables, tripped). The Warp trims of the baseline (MiniPOC 6 m/s: pitch, `rake_port`, `shaft_port` solved; kitefoil 4 m/s: pitch and `elevator`), with no tables and with the tables (tripped). The cases of a craft file are the same physical motion (ruling W3): `v + omega x dr` at its origin, the yaw angles and commands negated (the yaw axis of the MiniPOC craft file points up).
 
@@ -212,7 +212,7 @@ The cuts that the rule chose; the gate (the distance of the blend to the solid o
 | stabiliser | 25 | 0.0053 | 0.0071 (0.9474) | 0.0042 (0.0551) |
 | mast | 11 | 0.0031 | 0.0000 (0.9875) | 0.0032 (0.9875) |
 
-Build of the solid parts, a new process each: first build in an empty store 68.8 s (217 cuts); kept build 0.25 s (no kernel call).
+Build of the solid parts, a new process each: first build in an empty store 68.5 s (217 cuts); kept build 0.25 s (no kernel call).
 
 ## What is measured and what is not known
 
