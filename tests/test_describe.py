@@ -15,7 +15,7 @@ def test_describe_needs_no_mesh_and_reports_the_step_ratio():
     d = hs.describe(v, plan)
     text, doc = d.text(), d.document()
     assert v.id in text and "yaw: joint" in text and "flap_port_cmd" in text
-    row = next(r for r in doc["plan"] if r["part"] == "front_foil")
+    row = next(r for r in doc["part_mesh"] if r["part"] == "front_foil")
     assert row["chordwise"] == 4
     lo, hi = row["step_ratio"]
     # Mean trailing ring chord 0.0305 m on the cambered mean line: 0.6565 and 1.641. In planform
@@ -26,7 +26,7 @@ def test_describe_needs_no_mesh_and_reports_the_step_ratio():
     assert abs(lo - 4.0 * 0.005 / chord) < 1e-9 and abs(hi - 10.0 * 0.005 / chord) < 1e-9
     planform = (0.10 + 0.04 * 0.5 * (1.0 + 0.25 / 4.25)) / 4
     assert abs(lo - 4.0 * 0.005 / planform) < 0.01 and abs(hi - 10.0 * 0.005 / planform) < 0.02
-    assert hs.describe(v).document()["plan"] is None
+    assert hs.describe(v).document()["part_mesh"] is None
 
 
 # Tests added after the brief's test: the behaviours that the brief and the rulings mandate.
@@ -39,7 +39,7 @@ def test_describe_document_has_plain_json_values_and_each_part():
     v = hs.reference_boat()
     doc = hs.describe(v, _plan(v)).document()
     assert json.loads(json.dumps(doc)) == doc            # plain JSON values only
-    assert set(doc) == {"craft", "parts", "frames", "controls", "signals", "plan", "solve",
+    assert set(doc) == {"craft", "parts", "frames", "controls", "signals", "part_mesh", "solve",
                         "import_report"}
     assert doc["craft"] == {"name": "reference", "id": v.id, "declared_at": v.declared_at,
                             "body": {"mass_kg": 70.0, "cg_m": [0.0, 0.0, 0.0],
@@ -67,7 +67,7 @@ def test_describe_document_has_plain_json_values_and_each_part():
 def test_describe_plan_rows_are_the_lattice_counts_and_the_gate_values():
     v = hs.reference_boat()
     plan = _plan(v)
-    rows = hs.describe(v, plan).document()["plan"]
+    rows = hs.describe(v, plan).document()["part_mesh"]
     assert [r["part"] for r in rows] == [p.name for p in v.lifting_parts()]
     made = lattices(v, plan)
     for part, row in zip(v.lifting_parts(), rows):
@@ -88,7 +88,7 @@ def test_describe_runs_no_gate():
     v = hs.reference_boat()
     plan = _plan(v, dt_s=0.02)                            # the step_ratio gate fails with this plan
     assert not hs.mesh_unchecked(v, plan).report.passed
-    row = hs.describe(v, plan).document()["plan"][0]
+    row = hs.describe(v, plan).document()["part_mesh"][0]
     assert row["step_ratio"][1] > 2.0                     # reported, not refused
 
 
@@ -131,7 +131,7 @@ def test_describe_gives_the_error_of_the_lattice():
 
 def test_describe_shows_the_upper_direction_of_each_lifting_part():
     v = hs.reference_boat()
-    rows = hs.describe(v, _plan(v)).document()["plan"]
+    rows = hs.describe(v, _plan(v)).document()["part_mesh"]
     assert {r["part"]: r["upper"] for r in rows} == {
         "front_foil": "-z", "front_strut": "+y", "elevator": "-z", "rudder": "+y"}
     assert "  part         chordwise  spanwise  upper" in hs.describe(v, _plan(v)).text()
@@ -140,7 +140,7 @@ def test_describe_shows_the_upper_direction_of_each_lifting_part():
 
     inverted = hs.Foil("foil", sections=v.part("front_foil", hs.Foil).sections[::-1])
     w = hs.Craft("inverted", [inverted], body=BODY_PART)
-    assert hs.describe(w, _plan(w)).document()["plan"][0]["upper"] == "+z"
+    assert hs.describe(w, _plan(w)).document()["part_mesh"][0]["upper"] == "+z"
 
 
 # Fix round 1 of the review of task 2: describe shows the lattice that the mesh makes, with the
@@ -160,6 +160,6 @@ def test_describe_shows_the_lattice_of_the_mesh_with_its_junctions():
     plan = _plan(v)
     lat = hs.mesh_unchecked(v, plan).of(foil)
     assert lat.eta.size - 1 == 17                # the junction is a hard point: 9 + 8 strips
-    row = next(r for r in hs.describe(v, plan).document()["plan"] if r["part"] == "f")
+    row = next(r for r in hs.describe(v, plan).document()["part_mesh"] if r["part"] == "f")
     assert row["spanwise"] == 17
     assert row["step_ratio"] == pytest.approx(list(step_ratios(lat, plan)), rel=1e-12)

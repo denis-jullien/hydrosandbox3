@@ -108,7 +108,7 @@ def test_describe_text_and_json_after_the_command(tmp_path, capsys):
     code, out, _ = run_all(capsys, "describe", str(boat), "--json")
     doc = json.loads(out)
     assert code == 0 and doc["craft"]["name"] == "reference"
-    assert [r["part"] for r in doc["plan"]] == ["front_foil", "front_strut", "elevator", "rudder"]
+    assert [r["part"] for r in doc["part_mesh"]] == ["front_foil", "front_strut", "elevator", "rudder"]
 
 
 def test_missing_folder(tmp_path, capsys):

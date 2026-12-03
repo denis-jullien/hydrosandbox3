@@ -260,8 +260,9 @@ def deviations(report: hs.ImportReport | None) -> list[tuple[str, object]]:
 def describe_document(craft: Craft, solve: Plan, report: hs.ImportReport | None
                       ) -> dict[str, Any]:
     """The document of `hs.describe(craft, plan, report)`, with the mesh settings of the solve
-    below `mesh_plan` and its mesh id as `id` (the key names of before Task 3), and the craft
-    (with its body) below `vessel` (the key name of before Task 4)."""
+    below `mesh_plan` and its mesh id as `id` (the key names of before Task 3), the craft (with
+    its body) below `vessel` (the key name of before Task 4), and the mesh row of each lifting
+    part (`part_mesh`) below `plan` (the key name of before the fix wave of stage 2)."""
     doc = hs.describe(craft, solve, report).document()
 
     def renamed(settings: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -269,7 +270,7 @@ def describe_document(craft: Craft, solve: Plan, report: hs.ImportReport | None
             return None
         return {("id" if key == "mesh_id" else key): value for key, value in settings.items()}
 
-    names = {"solve": "mesh_plan", "craft": "vessel"}
+    names = {"solve": "mesh_plan", "craft": "vessel", "part_mesh": "plan"}
     return {names.get(key, key): (renamed(value) if key == "solve" else value)
             for key, value in doc.items()}
 

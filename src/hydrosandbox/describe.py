@@ -41,9 +41,10 @@ class Description:
     names of the other parts, or None), `frames` (the body, then
     each joint and mount in the order of the frames, with its place and axis in the axes of the
     craft), `controls` (each command of the command map: its unit, its limits, the things that
-    it drives, their travels, its actuator and time constant), `signals`, `plan` (one row per
-    lifting part, or None), `solve` (the mesh settings of the solve and its `mesh_id`, or None) and
-    `import_report` (`kind`, `sources`, `notes`, `parts` and `not_named`, or None).
+    it drives, their travels, its actuator and time constant), `signals`, `part_mesh` (the mesh
+    row of each lifting part, or None), `solve` (the mesh settings of the solve and its
+    `mesh_id`, or None) and `import_report` (`kind`, `sources`, `notes`, `parts` and
+    `not_named`, or None).
     """
 
     content: dict[str, Any]
@@ -53,7 +54,7 @@ class Description:
         return copy.deepcopy(self.content)
 
     def text(self) -> str:
-        """The document as text for a person: tables, the frame tree and the plan table."""
+        """The document as text for a person: tables, the frame tree and the mesh rows."""
         doc = self.content
         craft = doc["craft"]
         lines = [
@@ -87,7 +88,7 @@ class Description:
             f"signals ({len(doc['signals'])}):",
             *_table(("signal", "unit"), [(s["name"], s["unit"]) for s in doc["signals"]]),
             "",
-            *_plan_text(doc["solve"], doc["plan"]),
+            *_solve_text(doc["solve"], doc["part_mesh"]),
             *_report_text(doc["import_report"]),
         ]
         return "\n".join(lines)
@@ -163,8 +164,8 @@ def describe(
         "frames": frames,
         "controls": controls,
         "signals": [{"name": str(s), "unit": s.unit} for s in craft.signals()],
-        "plan": None if solve is None else _plan_rows(craft, solve),
-        "solve": None if solve is None else _plan_settings(solve),
+        "part_mesh": None if solve is None else _part_mesh_rows(craft, solve),
+        "solve": None if solve is None else _solve_settings(solve),
         "import_report": None if import_report is None else _report(craft, import_report),
     }
     return Description(content)
@@ -207,7 +208,7 @@ def _frame_row(item: Joint | Mount) -> dict[str, Any]:
     }
 
 
-def _plan_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
+def _part_mesh_rows(craft: Craft, solve: Solve) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     made = lattices(craft, solve)  # the lattices of the mesh, with their junction places
     for part in craft.lifting_parts():
@@ -257,7 +258,7 @@ def _axis_text(vector: NDArray[np.float64]) -> str:
     return f"{'+' if vector[k] >= 0.0 else '-'}{'xyz'[k]}"
 
 
-def _plan_settings(solve: Solve) -> dict[str, Any]:
+def _solve_settings(solve: Solve) -> dict[str, Any]:
     return {
         "mesh_id": solve.mesh_id,
         "dt_s": solve.dt_s,
@@ -302,7 +303,7 @@ def _tree(frames: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def _plan_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | None) -> list[str]:
+def _solve_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | None) -> list[str]:
     if settings is None or rows is None:
         return ["solve: none"]
     low, high = settings["speed_range_ms"]

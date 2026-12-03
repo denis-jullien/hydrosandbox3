@@ -397,7 +397,7 @@ def test_tapered_part_messages_give_the_local_ring_aspect_and_step_ratio():
     # edge goes aft by 0.015 m along the strip), its ring chord (0.04 + 0.055) / 2 / 3 m.
     assert aspect.passed and np.isclose(aspect.value, (1.0 / 16) / (0.1 / 3), rtol=0.0, atol=1e-9)
     assert aspect.message.endswith(" to 4.03")
-    row = hs.describe(v, plan).document()["plan"][0]
+    row = hs.describe(v, plan).document()["part_mesh"][0]
     assert row["step_ratio_local"] == pytest.approx([low, high])
     assert f"{low:.4g} to {high:.4g}" in hs.describe(v, plan).text()
 
