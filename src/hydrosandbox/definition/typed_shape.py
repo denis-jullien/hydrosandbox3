@@ -589,3 +589,29 @@ def _blend(
     """The ruled blend `(1 - t) P_k + t P_{k+1}` of the station curves, point to point."""
     weight = t[:, None, None]
     return (1.0 - weight) * curves[segment] + weight * curves[segment + 1]
+
+
+def station_frames(
+    edges_m: ArrayLike, *, kind: str, name: str, declared_at: str
+) -> StationFrames:
+    """The frames of the station rule (module docstring) at the leading edges `edges_m` (n, 3),
+    in the order of the stations: the rule uses only the leading edges, so the frames are those
+    of a typed part (a `Foil` for `kind` "foil", a `Strut` for "strut", named `name`, declared at
+    `declared_at`) with these leading edges and any chord and airfoil. The `chord_m` and
+    `twist_rad` of the record are those of that part (1 and 0) and mean nothing. A refusal of
+    the rule (a segment along x, a bend above `BEND_LIMIT_RAD`, two equal leading edges) names
+    the sections of that part: section k is the leading edge k.
+
+    The reader that has leading edges and no typed part: the strip sections of the solid kind
+    (`hydrosandbox.cad.solid_file`; the CAD binding has a private copy of this, `_frames`)."""
+    from hydrosandbox.definition.parts import Foil, Section, Strut  # parts imports this module
+
+    if kind not in ("foil", "strut"):
+        raise refused("station frames", f"kind={kind!r}: give \"foil\" or \"strut\"",
+                      declared_at, field="kind")
+    airfoil = Airfoil.naca4("0012", n=5)
+    points = np.asarray(edges_m, dtype=np.float64)
+    sections = tuple(Section((float(e[0]), float(e[1]), float(e[2])), 1.0, airfoil,
+                             declared_at=declared_at) for e in points)
+    part = (Foil if kind == "foil" else Strut)(name, sections, declared_at=declared_at)
+    return typed_shape(part).frames

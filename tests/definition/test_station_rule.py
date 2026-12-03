@@ -339,3 +339,20 @@ def test_the_limit_of_the_rule_at_a_swept_corner_is_the_stated_formula():
     departure = prism_departure(winglet)
     assert abs(departure / (formula * np.cos(np.radians(30.0))) - 1.0) < 0.05
     assert 4.5e-2 < departure < 5.3e-2
+
+
+def test_station_frames_at_leading_edges_are_the_frames_of_a_part_with_those_edges():
+    # Ruling X22 of the fix rounds of Task 8: the frames of the station rule depend on the
+    # leading edges only (`station_frames`, read by the strip sections of the solid kind).
+    from hydrosandbox.definition.typed_shape import station_frames
+
+    swept = hs.Foil("swept", (hs.Section((0.0, -0.3, 0.05), 0.12, N4412, 0.02),
+                              hs.Section((0.02, 0.0, 0.0), 0.15, N0012),
+                              hs.Section((-0.1, 0.3, 0.05), 0.09, N4412, -0.03)))
+    edges = np.array([section.le_m for section in swept.sections])
+    made = station_frames(edges, kind="foil", name="swept", declared_at="test")
+    frames = typed_shape(swept).frames
+    for name in ("m", "u0", "sigma", "kappa", "lateral"):
+        np.testing.assert_array_equal(getattr(made, name), getattr(frames, name), err_msg=name)
+    with pytest.raises(InvalidDefinition, match="kind="):
+        station_frames(edges, kind="pod", name="swept", declared_at="test")
