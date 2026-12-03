@@ -2,10 +2,12 @@
 from `vessels/kitefoil/assets/` with the placement of `vessels/kitefoil/define.py`, against the 40
 stations by hand of today (the frozen typed kitefoil, `tests/built_crafts.py`).
 
-The measure script of the task and its output are in the report of Task 8. The numbers here are
+The measure script and its output are in the report of Task 8 (fix round 1). The numbers here are
 the measured ones (one run, 2026-12-03): the counts of the cuts of the tolerance rule at the
-default `solid_tolerance` 0.01, and the distances of the blend and of today's parts to the solid
-(the exact distance of the kernel, at 100 places, 42 points each).
+default `solid_tolerance` 0.01. The dense measure of this test: the exact distance of the kernel
+from the blend (and from today's parts) to the solid at DENSE places, 42 points each. The gate of
+the mesh (`source_distance`) measures at 200 other places (`solid_file.GATE_PLACES`; the measure
+script gives the 200-place numbers).
 """
 
 import numpy as np
@@ -33,9 +35,11 @@ MAST_INSET = (-0.8995 - -0.9086245438745101, -0.0024990358833160632 - -0.0030)
 # inset that makes the two end cuts symmetric about it (the box is 2.75e-6 m longer to starboard).
 STABILISER_INSET = (0.00171128996437737, 0.0017140444897195684)
 FLAP_END_Y = 0.08471  # define.py
-COUNTS = {"front_wing": 37, "stabiliser": 25, "mast": 9}
+COUNTS = {"front_wing": 27, "stabiliser": 17, "mast": 10}
 """The cuts that the tolerance rule chose (measured; the kernel gives the same cuts on each
 run)."""
+DENSE = 400
+"""The places of the dense measure of this test: equal steps of `eta`, not the 200 of the gate."""
 
 
 def _craft(typed, store):
@@ -79,9 +83,12 @@ def test_the_default_first_set_of_the_stabiliser_hits_its_seam():
 def test_the_kitefoil_solid_parts_mesh_with_the_measured_cuts_and_are_kept(kitefoil):
     typed, solve, craft, made, folder = kitefoil
     assert not made.report.failed()
+    gates = {row.part: row for row in made.report.results if row.name == "source_distance"}
+    assert set(gates) == set(COUNTS)
     for name, count in COUNTS.items():
         blend = made.shape_of(craft.part(name))
         assert isinstance(blend, SolidBlend) and blend.stations.size == count, name
+        assert gates[name].passed and gates[name].value <= 0.01
     # kept in the process, and on disk (an empty memory, a new store object): nothing is made
     before = solid_file.kernel_counts()
     hs.mesh(_craft(typed, Store(folder)), solve, store=Store(folder))
@@ -93,7 +100,7 @@ def test_the_kitefoil_solid_parts_mesh_with_the_measured_cuts_and_are_kept(kitef
 
 def test_the_blend_and_the_stations_of_today_against_the_solid(kitefoil):
     typed, _, craft, made, _ = kitefoil
-    eta = np.linspace(0.0, 1.0, 100)
+    eta = np.linspace(0.0, 1.0, DENSE)
     s = 0.5 * (1.0 - np.cos(np.pi * np.arange(21) / 20))
     found = {}
     with open_step(STEP, PLACEMENT) as session:
@@ -106,14 +113,10 @@ def test_the_blend_and_the_stations_of_today_against_the_solid(kitefoil):
                 points = np.concatenate((upper, lower), axis=1).reshape(-1, 3)
                 found[name, label] = float(session.distance_m(names.index(solid),
                                                               points).max()) / mean
-    # The blend of the wing and of the stabiliser is within solid_tolerance 0.01 (measured at
-    # 200 places: 0.0040 and 0.0053 of the mean chord).
-    assert found["front_wing", "blend"] <= 0.01
-    assert found["stabiliser", "blend"] <= 0.01
-    # The mast is a miss (measured 0.0115 at 200 places): its chord law has two kinks between
-    # the cuts of the first set, and the rule measures the middle of an interval only (a stated
-    # limit: a solid shape has no corners). This pins the miss of the report.
-    assert found["mast", "blend"] > 0.01
+    # Each blend is within solid_tolerance 0.01 of the mean chord on the dense set (ruling X16;
+    # the gate at 200 places measured 0.0092, 0.0093 and 0.0073).
+    for name in SOLIDS:
+        assert found[name, "blend"] <= 0.01, (name, found[name, "blend"])
     # The 40 stations by hand of today meet 0.01 of the mean chord (ruling W5; measured at 200
     # places: 0.0077, 0.0087 and 0.00033).
     for name in SOLIDS:

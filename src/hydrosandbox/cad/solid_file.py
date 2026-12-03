@@ -41,17 +41,32 @@ The exact shape (`SolidShape`, `ruled` False):
 
 The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
 
-- `solid_cuts="tolerance"` (the default): the blend (`SolidBlend`, `ruled` True). The rule that
-  chooses the cuts starts from the first set. While an interval of two neighbour cuts is not
-  within the limit (`solid_tolerance` times the mean chord of the first set), its middle is cut
-  and added. The distance of an interval is the largest distance from a point of the cut at the
-  middle to the point at the same chordwise place `s` of the straight blend of the two
-  neighbours, on the upper and the lower side (`s` = 0 is the leading edge). More than
-  `CUTS_MOST` added cuts, or an interval narrower than `NARROWEST` still above the limit, is
-  refused with the place. The blend is the straight blend of the chosen cuts, point to point and
-  linear in `eta` (the typed rule with no mitre and no shear: every section plane is normal to
-  the span axis). So the surface that the rule measures is the surface of the blend, and at each
-  station the blend is the cut, bit for bit. It keeps the `eta` of the exact shape.
+- `solid_cuts="tolerance"` (the default): the blend (`SolidBlend`, `ruled` True). The blend is
+  the straight blend of the chosen cuts, point to point and linear in `eta` (the typed rule with
+  no mitre and no shear: every section plane is normal to the span axis). At each station the
+  blend is the cut, bit for bit. It keeps the `eta` of the exact shape.
+- The rule that chooses the cuts (ruling X16 of the fix round of Task 8) starts from the first
+  set. The limit is `solid_tolerance` times the mean chord of the first set. The distance of an
+  interval of two neighbour cuts is the largest exact distance (the kernel,
+  `CadSession.distance_m`) from the solid to a point of the blend at three places of the
+  interval (`RULE_PLACES`: the quarter, the middle and the three-quarter of its `eta`), 42
+  points a place (21 cosine-spaced `s` a side). An interval within the limit is accepted. An
+  interval above it is split at its middle, where a cut is made and kept; the two halves are
+  measured again (the blend of each half is new; the cuts are kept and not made again). More
+  than `CUTS_MOST` added cuts, or an interval narrower than `NARROWEST` still above the limit,
+  is refused with the place.
+- What the rule promises: at the three places of each interval of the chosen cuts, the blend is
+  within the limit. What it does not promise: the blend between those places. One kink of the
+  solid inside an interval, at a place that is not one of the three, is seen at 0.75 to 1 of
+  about its true size (the hat of the blend over the kink falls linearly to each end of the
+  interval), so a kink up to 1/0.75 times the limit can pass. The gate measures the blend at
+  other places.
+- The gate (design 6.1, the gate `source_distance` of the mesh): when the blend is made, the
+  largest exact distance of the blend to the solid at `GATE_PLACES` equal steps of `eta`, 42
+  points a place, is measured one time and kept in the record of the blend
+  (`SolidBlend.source_distance_m`). The mesh reports it against `solid_tolerance` times the mean
+  chord of the first set. A feature of the solid narrower than one step of the gate (1/199 of
+  the span) can still be missed.
 - A limit of both: a plane normal to the span axis cuts a part whose leading-edge line turns away
   from that axis (a tip that bends down) at a slant, so the airfoil of the cut there is longer
   and thicker than the section normal to the leading-edge line. No source gives the plane of a
@@ -71,8 +86,10 @@ holds `CUT_VERSION` (a version by hand) and the SHA-256 of the file.
 - a cut (kind `"solid_cut"`): key: the SHA-256, the solid name, the axes, the unit, the span axis,
   the span coordinate of the plane in the turned frame, the samples of a cut, `DENSE_POINTS`;
 - a blend (kind `"solid_blend"`): the chosen span coordinates and their `eta` (each cut is kept
-  apart); key: that of a cut with no coordinate, the two end cuts, `FIRST_CUTS` and
-  `solid_tolerance` (the resolved sampling), and `CUTS_MOST`, `NARROWEST`.
+  apart), the rule distance, the gate distance and the count of the added cuts; key: that of a
+  cut with no coordinate, `BLEND_VERSION`, the two end cuts, `FIRST_CUTS` and `solid_tolerance`
+  (the resolved sampling), and `CUTS_MOST`, `NARROWEST`, `_S_STEPS`, `RULE_PLACES`,
+  `GATE_PLACES`.
 
 They are kept in the memory of the process (`KEPT_FILES` files, each with all its results) and,
 when the caller gives a store (`hs.mesh(..., store=...)`, `Shape.sampled`), in the store
@@ -120,13 +137,17 @@ from hydrosandbox.mesh.loft import SEED_STEPS
 from hydrosandbox.placement import Placement
 from hydrosandbox.store import Kept, Store, file_hash, key_of
 
-__all__ = ["CUTS_MOST", "CUT_VERSION", "END_INSET", "FIRST_CUTS", "KEPT_FILES", "NARROWEST",
-           "SolidBlend", "SolidFile", "SolidShape", "SolidSource", "forget", "kernel_counts"]
+__all__ = ["BLEND_VERSION", "CUTS_MOST", "CUT_VERSION", "END_INSET", "FIRST_CUTS",
+           "GATE_PLACES", "KEPT_FILES", "NARROWEST", "RULE_PLACES", "SolidBlend", "SolidFile",
+           "SolidShape", "SolidSource", "forget", "kernel_counts"]
 
 CUT_VERSION = 1
-"""The version by hand of the maker of a cut, a first set and a blend (design 6.6): it is in the
-key of each kept result of this module. Raise it when a change of the code changes a kept
-result."""
+"""The version by hand of the maker of a cut and a first set (design 6.6): it is in the key of
+each kept result of this module. Raise it when a change of the code changes a kept cut."""
+
+BLEND_VERSION = 1
+"""The version by hand of the maker of a blend: the tolerance rule and the gate measure (design
+6.6). Only the key of a blend holds it, so a raise makes the blends again and keeps the cuts."""
 
 END_INSET = 0.005
 """The default distance of each end cut inside its end of the box of the solid, as a fraction of
@@ -154,8 +175,29 @@ SAMPLES = 200
 """The points of a cut (`CadSession.cut`, its default; the CAD binding uses it too)."""
 
 _S_STEPS = 20
-"""The chordwise steps of each side where the tolerance rule compares a cut with the blend:
-cosine-spaced `s` from 0 (the leading edge) to 1 (the trailing edge), 21 places a side."""
+"""The chordwise steps of each side where the tolerance rule and the gate measure the blend:
+cosine-spaced `s` from 0 (the leading edge) to 1 (the trailing edge), 21 places a side, 42
+points a place."""
+
+RULE_PLACES = (0.25, 0.5, 0.75)
+"""The places inside an interval of two neighbour cuts (fractions of its `eta`) where the
+tolerance rule measures the distance of the blend to the solid (ruling X16 of the fix round of
+Task 8)."""
+
+GATE_PLACES = 200
+"""The places of the gate measure: equal steps of `eta` from 0 to 1 (the set of the measure of the
+kitefoil of Task 8). They are not the places of the rule (`RULE_PLACES` of each interval); the two
+sets share the two ends, where the blend is the cut."""
+
+
+def _cosine_s() -> NDArray[np.float64]:
+    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(_S_STEPS + 1) / _S_STEPS))
+    s[-1] = 1.0
+    s.setflags(write=False)
+    return s
+
+
+_S = _cosine_s()
 
 _SAME_DISTANCE_M = 1e-9
 """Two ends of the leading-edge line at one distance from the plane y = 0 (ruling W10)."""
@@ -1036,57 +1078,62 @@ class SolidShape(Shape):
 
     def _blend_key(self, cutter: _Cutter, tolerance: float) -> str:
         start, end = self._ends(self._row(cutter))
-        return key_of(BLEND_KIND, *self._frame_key(), self.source.solid, self.span_axis,
-                      SAMPLES, DENSE_POINTS, start, end, FIRST_CUTS,
-                      {"solid_tolerance": tolerance}, CUTS_MOST, NARROWEST)
+        return key_of(BLEND_KIND, *self._frame_key(), BLEND_VERSION, self.source.solid,
+                      self.span_axis, SAMPLES, DENSE_POINTS, start, end, FIRST_CUTS,
+                      {"solid_tolerance": tolerance}, CUTS_MOST, NARROWEST, _S_STEPS,
+                      list(RULE_PLACES), GATE_PLACES)
 
     def _made_blend(self, cutter: _Cutter, first: _First, tolerance: float, key: str) -> Kept:
-        """Choose the cuts (`_chosen`) and keep their span coordinates and `eta` (each cut is
-        kept apart)."""
+        """Choose the cuts (`_chosen`), measure the gate distance of their blend (`_gate`) and
+        keep the span coordinates and the `eta` of the cuts, the rule distance, the gate distance
+        and the count of the added cuts (each cut is kept apart)."""
         etas, worst, added = self._chosen(cutter, first, tolerance)
+        c = self._c_of(etas)
+        cuts = self._at(etas, cutter)
+        distance = self._gate(cutter, self._assemble(cuts, etas, worst, 0.0, added))
         _MEMORY.counts["blend"] += 1
-        return cutter.keeper.put(BLEND_KIND, key,
-                                 {"c": self._c_of(etas), "eta": etas},
-                                 {"distance_m": worst, "added": added})
+        return cutter.keeper.put(BLEND_KIND, key, {"c": c, "eta": etas},
+                                 {"rule_distance_m": worst, "distance_m": distance,
+                                  "added": added})
+
+    def _turned_points(self, cuts: Sequence[_Cut]) -> NDArray[np.float64]:
+        """The upper and the lower surface of each cut at the `s` of `_S` (n, 42, 3), in the
+        turned frame of the file (the frame of the session: no `at_m`)."""
+        upper, lower = self._surfaces(cuts, _S)
+        return np.concatenate((upper, lower), axis=1) - self._at_m
 
     def _chosen(self, cutter: _Cutter, first: _First, tolerance: float) -> tuple[
         NDArray[np.float64], float, int
     ]:
         """The `eta` of the cuts of the tolerance rule (module docstring), the largest distance
-        of an interval that passed, and the count of the added cuts."""
+        at the places of an interval that passed, and the count of the added cuts."""
         limit_m = tolerance * first.mean_chord_m
-        steps = np.arange(_S_STEPS + 1) / _S_STEPS
-        s = 0.5 * (1.0 - np.cos(np.pi * steps))
-        s[-1] = 1.0
-
-        def points(etas: Sequence[float]) -> NDArray[np.float64]:
-            upper, lower = self._surfaces(self._at(np.array(etas), cutter), s)
-            return np.concatenate((upper, lower), axis=1)
-
+        index = self._row(cutter).index
         order = [float(value) for value in first.eta]
-        known = dict(zip(order, points(order), strict=True))
+        known = dict(zip(order, self._turned_points(first.cuts), strict=True))
+        places = np.array(RULE_PLACES)[None, :, None, None]
         pending = list(itertools.pairwise(order))
         added, worst = 0, 0.0
         while pending:
-            middle = [0.5 * (a + b) for a, b in pending]
-            at_middle = points(middle)
-            split: list[tuple[float, float]] = []
-            for (a, b), value, at in zip(pending, middle, at_middle, strict=True):
-                blend = 0.5 * (known[a] + known[b])
-                gap = float(np.max(np.linalg.norm(at - blend, axis=-1)))
+            ends = np.array([[known[a], known[b]] for a, b in pending])  # (n, 2, 42, 3)
+            blend = (1.0 - places) * ends[:, :1] + places * ends[:, 1:]  # (n, 3, 42, 3)
+            gaps = cutter.session().distance_m(index, blend.reshape(-1, 3))
+            gaps = gaps.reshape(len(pending), -1).max(axis=1)
+            failed: list[tuple[float, float, float]] = []
+            for (a, b), gap in zip(pending, gaps.tolist(), strict=True):
                 if gap <= limit_m:
                     worst = max(worst, gap)
                     continue
+                value = 0.5 * (a + b)
                 if b - a < NARROWEST:
                     raise refused(
                         self.owner,
                         f"the solid jumps at eta {value:.6g}: in an interval narrower than "
                         f"{NARROWEST:g} the straight blend of two cuts is still {gap:.3g} m from "
-                        f"the cut at the middle, more than solid_tolerance {tolerance:g} x the "
-                        f"mean chord ({limit_m:.3g} m); give inset_m to leave out the end of "
-                        "the solid, or a larger solid_tolerance",
+                        f"the solid, more than solid_tolerance {tolerance:g} x the mean chord "
+                        f"({limit_m:.3g} m); give inset_m to leave out the end of the solid, or "
+                        "a larger solid_tolerance",
                         self.declared_at, field="solid_tolerance", eta=value, distance_m=gap)
-                known[value] = at
                 added += 1
                 if added > CUTS_MOST:
                     raise refused(
@@ -1097,21 +1144,43 @@ class SolidShape(Shape):
                         "solid_tolerance",
                         self.declared_at, field="solid_tolerance", eta=value, distance_m=gap,
                         count=added)
+                failed.append((a, b, value))
+            if not failed:
+                break
+            middles = [value for _, _, value in failed]
+            cut_points = self._turned_points(self._at(np.array(middles), cutter))
+            split: list[tuple[float, float]] = []
+            for (a, b, value), at in zip(failed, cut_points, strict=True):
+                known[value] = at
                 split += [(a, value), (value, b)]
             pending = split
         return np.array(sorted(known), dtype=np.float64), worst, added
 
-    def _blend_of(self, cutter: _Cutter, kept: Kept, first: _First) -> SolidBlend:
-        """The blend of the kept chosen cuts. Each station airfoil is named `"<part> <k>"` (the
-        points of the cut): the name does not depend on which call made the cut."""
-        c, eta = kept.arrays["c"], kept.arrays["eta"]
-        cuts = [self._cut(cutter, float(value), f"{self.name} eta {eta[k]:.6f}")
-                for k, value in enumerate(c)]
+    def _gate(self, cutter: _Cutter, blend: SolidBlend) -> float:
+        """The largest distance (m) of the blend to the solid at `GATE_PLACES` equal steps of
+        `eta`, 42 points a place (the gate of design 6.1)."""
+        upper, lower = blend.surface(np.linspace(0.0, 1.0, GATE_PLACES), _S)
+        points = np.concatenate((upper, lower), axis=1).reshape(-1, 3) - self._at_m
+        return float(np.max(cutter.session().distance_m(self._row(cutter).index, points)))
+
+    def _assemble(self, cuts: Sequence[_Cut], eta: NDArray[np.float64], rule_distance_m: float,
+                  distance_m: float, added: int) -> SolidBlend:
+        """The blend of the cuts at their `eta`. Each station airfoil is named `"<part> <k>"`
+        (the points of the cut): the name does not depend on which call made the cut."""
         le, chord, twist = self._geometry(cuts)
         airfoils = tuple(Airfoil(f"{self.name} {k}", cut.airfoil.upper, cut.airfoil.lower)
                          for k, cut in enumerate(cuts))
-        return SolidBlend(self, _read_only(eta), le, chord, twist, airfoils,
-                          float(kept.record["distance_m"]), int(kept.record["added"]))
+        return SolidBlend(self, _read_only(eta), le, chord, twist, airfoils, rule_distance_m,
+                          distance_m, added)
+
+    def _blend_of(self, cutter: _Cutter, kept: Kept, first: _First) -> SolidBlend:
+        """The blend of the kept chosen cuts."""
+        c, eta = kept.arrays["c"], kept.arrays["eta"]
+        cuts = [self._cut(cutter, float(value), f"{self.name} eta {eta[k]:.6f}")
+                for k, value in enumerate(c)]
+        record = kept.record
+        return self._assemble(cuts, eta, float(record["rule_distance_m"]),
+                              float(record["distance_m"]), int(record["added"]))
 
 
 class SolidBlend(Shape):
@@ -1132,15 +1201,20 @@ class SolidBlend(Shape):
       leading edges turns (the two lateral directions are the span axis, the mitre 1).
     - `airfoils`: one run for each pair of neighbour stations (the linear mix of the drag
       tables). The airfoil of station `k` is named `"<part> <k>"`.
-    - `rule_distance_m`: the largest distance of an interval that the rule measured and passed;
-      `added`: the count of the cuts that the rule added to the first set.
+    - `rule_distance_m`: the largest distance to the solid at the places of an interval that the
+      rule measured and passed; `added`: the count of the cuts that the rule added to the first
+      set.
+    - `source_distance_m`: the gate measure (design 6.1): the largest distance of the blend to
+      the solid at `GATE_PLACES` equal steps of `eta`, measured one time when the blend was made
+      and kept with it.
     """
 
     ruled: ClassVar[bool] = True
 
     def __init__(self, exact: SolidShape, eta: NDArray[np.float64], le: NDArray[np.float64],
                  chord: NDArray[np.float64], twist: NDArray[np.float64],
-                 airfoils: tuple[Airfoil, ...], rule_distance_m: float, added: int) -> None:
+                 airfoils: tuple[Airfoil, ...], rule_distance_m: float, distance_m: float,
+                 added: int) -> None:
         super().__init__(exact.owner, exact.declared_at)
         self.name = exact.name
         self.span_axis = exact.span_axis
@@ -1153,10 +1227,17 @@ class SolidBlend(Shape):
         self._axis = _read_only(LATERAL_AXES[exact.span_axis])
         self._upper = _read_only(RULE_UPPER[exact.span_axis])
         self.rule_distance_m = rule_distance_m
+        self._distance_m = distance_m
         self.added = added
 
     def __repr__(self) -> str:
         return f"SolidBlend({self.owner}, {self._eta.size} cuts)"
+
+    @property
+    def source_distance_m(self) -> float:
+        """The gate measure: the largest distance of the blend to the solid at `GATE_PLACES`
+        equal steps of `eta` (class docstring)."""
+        return self._distance_m
 
     @property
     def length_m(self) -> float:

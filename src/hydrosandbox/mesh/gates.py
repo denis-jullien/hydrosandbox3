@@ -19,9 +19,13 @@
 | `source_position` | the larger distance between the loft and its source surface (the two
   directions of the import report) is <= 0.01 x the mean chord, and the report is not stale
   (`hydrosandbox.mesh.position`) |
+| `source_distance` | the distance of the shape that the mesh reads from its source
+  (`Shape.source_distance_m`) is <= `solid_tolerance` x the mean chord of the exact shape |
 
 `source_position` runs only when the mesh has an import report, one result per lifting part that
-the report names. A part that the report does not name gets no result.
+the report names. A part that the report does not name gets no result. `source_distance` runs
+only on a part whose sampled shape is not its source: the blend of a solid part
+(`solid_cuts="tolerance"`, design 6.1). A typed or a spline part gets no result.
 
 `ring_aspect` and `step_ratio` judge the mean of the part. Their messages also give the
 smallest and the largest local value (each ring, each strip), so that a tapered part shows its
@@ -523,6 +527,30 @@ def step_ratio(lat: LatticeMesh, solve: Solve) -> GateResult:
         f"{low:g} to {high:g} at U = {speeds[0]:g} and {speeds[1]:g} m/s",
         message,
     )
+
+
+def source_distance(part: LiftingPart, shape: Shape, solve: Solve) -> GateResult | None:
+    """The distance of the shape that the mesh reads (`shape`, `Shape.sampled`) from its source
+    (`Shape.source_distance_m`, design 6.1) is <= `solid_tolerance` of `solve` x the mean chord
+    of the exact shape of the part (`part.shape.mean_chord_m`: for a solid part, the chord of the
+    limit of the tolerance rule). None (no result) for a shape that is its source: a typed
+    shape, a spline shape, the exact shape of a solid. The value is the distance over that mean
+    chord."""
+    distance = shape.source_distance_m
+    if distance is None:
+        return None
+    chord = part.shape.mean_chord_m
+    tolerance = solve.sampling.solid_tolerance
+    limit = tolerance * chord
+    message = (
+        f"the shape of {part.name} is {distance * 1e3:.3g} mm from its source at most "
+        f"(measured when the shape was made, at places that it did not choose); limit "
+        f"{limit * 1e3:.3g} mm (solid_tolerance {tolerance:g} x mean chord {chord:.4g} m)"
+    )
+    if distance > limit:
+        message += "; give a smaller solid_tolerance, or solid_cuts=\"lattice\""
+    return GateResult("source_distance", part.name, distance <= limit, distance / chord,
+                      f"<= {tolerance:g} x mean chord ({limit * 1e3:.3g} mm)", message)
 
 
 # Helpers

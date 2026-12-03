@@ -338,6 +338,15 @@ class Shape(ABC):
         the read of its file and its cuts); this shape does not read it."""
         return self
 
+    @property
+    def source_distance_m(self) -> float | None:
+        """The largest distance (m) of this shape from its source, measured one time when the
+        shape was made, at places that the shape did not choose; None when the shape is its
+        source. A typed shape, a spline shape and the exact shape of a solid give None. The blend
+        of the cuts of a solid (`solid_cuts="tolerance"`) gives the distance of the blend to the
+        solid: the mesh reports it as the gate `source_distance` (design 6.1)."""
+        return None
+
     def _fractions(self, label: str, values: ArrayLike, site: str) -> NDArray[np.float64]:
         """`values` as a 1-D array of float64. Refuses an array that is not 1-D or that has a
         value outside [0, 1]."""

@@ -459,6 +459,15 @@ CURVED_SWEEP = 0.12
 # side is +y), from body z STRUT_Z[0] (top) to STRUT_Z[1] (foot), 0.3 m aft of the wings.
 STRUT_Z = (-0.3, 0.0)
 STRUT_SECTIONS = (((-0.3, 0.0, STRUT_Z[0]), 0.10), ((-0.32, 0.0, STRUT_Z[1]), 0.08))
+# "kinked": the ruled loft of three sections with a straight leading edge (x = 0, z = 0) and a
+# kink of the chord law at KINK_Y: 0.3 of interval 4 of the first set (the end cuts are 0.002 m
+# inside the box, so interval 4 is y 0 to 0.0495 m). The chord is shorter at the kink than the
+# straight blend of the two neighbour cuts, so the blend is outside the solid at the trailing
+# edge: 1.3 x the limit of solid_tolerance 0.01 at the kink (the chords below; the middle of the
+# interval sees 0.71 of it).
+KINK_Y = 0.3 * 0.0495
+KINKED = (((0.0, -SOLID_HALF, 0.0), 0.10), ((0.0, KINK_Y, 0.0), 0.0876),
+          ((0.0, SOLID_HALF, 0.0), 0.10))
 
 
 def solid_loop(code):
@@ -508,8 +517,8 @@ def _named(path, *names):
 @pytest.fixture(scope="session")
 def solid_files(tmp_path_factory):
     """The STEP files of the solid kind (paths): "tapered" (solid "tapered wing"), "curved"
-    (solid "curved wing"), "strut" (solid "strut"), "pair" (solids "tapered wing" and "strut"),
-    "twice" (two solids named "wing")."""
+    (solid "curved wing"), "kinked" (solid "kinked wing"), "strut" (solid "strut"), "pair"
+    (solids "tapered wing" and "strut"), "twice" (two solids named "wing")."""
     folder = tmp_path_factory.mktemp("solid")
     files = {}
 
@@ -519,8 +528,10 @@ def solid_files(tmp_path_factory):
     tapered = _ruled_loft([wire(*row) for row in TAPERED])
     curved = _smooth_loft([wire(*row) for row in curved_rows()])
     strut = _ruled_loft([wire(le, chord, "0012", "+z") for le, chord in STRUT_SECTIONS])
+    kinked = _ruled_loft([wire(*row) for row in KINKED])
     for name, solids, names in (("tapered", (tapered,), ("tapered wing",)),
                                 ("curved", (curved,), ("curved wing",)),
+                                ("kinked", (kinked,), ("kinked wing",)),
                                 ("strut", (strut,), ("strut",)),
                                 ("pair", (tapered, strut), ("tapered wing", "strut")),
                                 ("twice", (tapered, strut), ("wing", "wing"))):

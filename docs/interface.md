@@ -218,6 +218,7 @@ Python.
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
   - `def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape`
+  - `property source_distance_m: float | None`
 - `class ShapeSource()`
   - `def values(self) -> Mapping[str, Any]`
   - `classmethod from_document(path: str, sha256: str, values: Mapping[str, Any]) -> Self`
@@ -323,6 +324,7 @@ Python.
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
   - `def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape`
+  - `property source_distance_m: float | None`
   - `property frames: StationFrames`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`

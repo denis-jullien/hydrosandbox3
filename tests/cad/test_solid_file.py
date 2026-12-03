@@ -17,13 +17,13 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.axes import has_mark
-from hydrosandbox.cad import solid_file
+from hydrosandbox.cad import open_step, solid_file
 from hydrosandbox.cad.solid_file import SolidBlend, SolidShape, SolidSource
 from hydrosandbox.definition.parts import flap_range
 from hydrosandbox.definition.source import is_turned
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.store import Store
-from tests.cad.conftest import AXES, SOLID_CODE, TAPERED
+from tests.cad.conftest import AXES, KINK_Y, SOLID_CODE, TAPERED
 
 CUT_BOUND_M = 5e-6
 """The largest distance of a cut point from the made section (module docstring)."""
@@ -237,6 +237,64 @@ def test_with_tolerance_cuts_the_blend_is_within_the_tolerance_of_dense_exact_cu
     assert counts["straight", 0.01] == counts["straight", 0.003] == solid_file.FIRST_CUTS
     assert counts["curved", 0.01] > solid_file.FIRST_CUTS
     assert counts["curved", 0.003] > counts["curved", 0.01]
+
+
+def _kernel_distance(path, solid, shape, count):
+    """The largest exact distance of the kernel (m) from the surface of `shape` to the solid, at
+    `count` equal steps of `eta` and 21 cosine-spaced places a side (42 points a place)."""
+    eta = np.linspace(0.0, 1.0, count)
+    s = 0.5 * (1.0 - np.cos(np.pi * np.arange(21) / 20))
+    upper, lower = shape.surface(eta, s)
+    with open_step(path, AXES) as session:
+        index = session.solid_names().index(solid)
+        return float(session.distance_m(index, np.concatenate((upper, lower), 1).reshape(-1, 3))
+                     .max())
+
+
+def test_a_kink_off_the_middle_of_an_interval_is_within_the_tolerance(solid_files):
+    # The chord law of the "kinked" wing has one kink at 0.3 of interval 4 of the first set. The
+    # rule measures the distance of the blend to the solid at three places of each interval
+    # (the quarter, the middle, the three-quarter) and splits each interval that misses.
+    exact = hs.SolidFile(solid_files["kinked"], AXES).foil("wing", "kinked wing").shape
+    assert isinstance(exact, SolidShape)
+    c = [exact.coordinate_at(float(eta)) for eta in exact.stations]
+    assert (KINK_Y - c[4]) / (c[5] - c[4]) == pytest.approx(0.3, abs=1e-3)
+    blend = exact.sampled(SOLVE.sampling)
+    assert isinstance(blend, SolidBlend)
+    limit = 0.01 * exact.mean_chord_m
+    # the dense measure: 400 places (the gate measures at 200), the exact distance of the kernel
+    distance = _kernel_distance(solid_files["kinked"], "kinked wing", blend, 400)
+    assert distance <= limit, (distance, limit)
+    # the rule added cuts in interval 4 only: the other intervals are ruled, as the blend
+    added = [eta for eta in blend.stations if eta not in exact.stations]
+    assert added and all(exact.stations[4] < eta < exact.stations[5] for eta in added)
+    # the gate measure (200 places) is within the limit too
+    assert blend.source_distance_m <= limit
+
+
+def test_the_gate_source_distance_reports_the_blend_and_fails_against_a_tighter_tolerance(
+        solid_files):
+    from hydrosandbox.mesh.gates import source_distance
+
+    part = hs.SolidFile(solid_files["curved"], AXES).foil("wing", "curved wing")
+    made = hs.mesh(hs.Craft("c", [part], body=BODY), SOLVE)
+    blend = made.shape_of(part)
+    assert isinstance(blend, SolidBlend)
+    rows = [row for row in made.report.results if row.name == "source_distance"]
+    assert len(rows) == 1 and rows[0].part == "wing" and rows[0].passed
+    assert rows[0].value == blend.source_distance_m / part.shape.mean_chord_m <= 0.01
+    assert blend.source_distance_m > 0.0
+    # The gate of a blend made at 0.01, read against a solve with solid_tolerance 0.001: it
+    # fails. A direct call of the gate: a mesh makes the blend of its own solve, so it always
+    # reads the blend of the tolerance that it checks.
+    tight = source_distance(part, blend, SOLVE.with_(solid_tolerance=0.001))
+    assert tight is not None and not tight.passed and tight.value == rows[0].value
+    # a shape that is its source has no gate: the exact solid shape (lattice), a typed shape
+    assert part.shape.source_distance_m is None
+    assert source_distance(part, part.shape, SOLVE) is None
+    typed = hs.Foil("t", (hs.Section((0.0, -0.1, 0.0), 0.1, hs.Airfoil.naca4("0012")),
+                          hs.Section((0.0, 0.1, 0.0), 0.1, hs.Airfoil.naca4("0012"))))
+    assert source_distance(typed, typed.shape, SOLVE) is None
 
 
 def test_the_blend_keeps_the_owner_site_elements_breaks_and_eta_of_the_exact_shape(solid_files):

@@ -3,7 +3,8 @@ the report of the build gates.
 
 `mesh` raises `GateFailed` when a gate fails. `mesh_unchecked` builds the same mesh and does not
 raise. A gate never changes the mesh. With an import report, the gate `source_position` runs on
-each lifting part that the report names.
+each lifting part that the report names. The gate `source_distance` runs on each lifting part
+whose sampled shape is not its source (the blend of a solid part, design 6.1).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from hydrosandbox.mesh.gates import (
     normals,
     ring_aspect,
     ring_min_width,
+    source_distance,
     step_ratio,
 )
 from hydrosandbox.mesh.import_report import ImportReport
@@ -274,6 +276,9 @@ def mesh_unchecked(
         deviation = None if import_report is None else import_report.of(part)
         if deviation is not None:
             results.append(source_position(part, deviation, shape=shape))
+        distance = source_distance(part, shape, solve)
+        if distance is not None:
+            results.append(distance)
     return Mesh(
         shape_id=craft.ids.shape,
         code_id=code_id(),
