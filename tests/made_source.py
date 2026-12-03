@@ -9,7 +9,7 @@ sections; the flaps, the joints and the actuators are the same objects.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, NoReturn, Self
 
@@ -154,6 +154,41 @@ class SampledSource(MadeSource, kind="made_sampled_for_tests"):
         return ExactOnly(self.sections, owner, declared_at, name)
 
 
+RUN_EDITS: dict[str, Callable[[tuple[AirfoilRun, ...]], tuple[AirfoilRun, ...]]] = {
+    "step": lambda runs: tuple(dataclasses.replace(run, step=True) for run in runs),
+    "gap": lambda runs: (dataclasses.replace(runs[0], eta_to=runs[0].eta_to / 2), *runs[1:]),
+    "late": lambda runs: (dataclasses.replace(runs[0], eta_from=1e-9), *runs[1:]),
+    "short": lambda runs: (*runs[:-1], dataclasses.replace(runs[-1], eta_to=0.999)),
+    "none": lambda runs: (),
+}
+"""The edits of `RunsSource`: each run a step (ruling W14), or a fault of the runs (a gap after
+the first run, a first run that starts after 0, a last run that ends before 1, no run)."""
+
+
+class RunsShape(TypedShape):
+    """The typed shape of the sections with its airfoil runs changed by an edit of
+    `RUN_EDITS`."""
+
+    def __init__(self, sections: tuple[hs.Section, ...], owner: str, declared_at: str, *,
+                 name: str, edit: str) -> None:
+        super().__init__(sections, owner, declared_at, name=name)
+        self._edit = edit
+
+    @property
+    def airfoils(self) -> tuple[AirfoilRun, ...]:
+        return RUN_EDITS[self._edit](super().airfoils)
+
+
+@dataclass(frozen=True)
+class RunsSource(MadeSource, kind="made_runs_for_tests"):
+    """A `MadeSource` whose shape gives the airfoil runs changed by the edit `edit` (`RUN_EDITS`)."""
+
+    edit: str = "step"
+
+    def shape(self, owner: str, name: str, declared_at: str) -> Shape:
+        return RunsShape(self.sections, owner, declared_at, name=name, edit=self.edit)
+
+
 def made(part: hs.Foil | hs.Strut, source_class: type[MadeSource] = MadeSource,
          **fields: Any) -> hs.Foil | hs.Strut:
     """`part` with a `source_class` source of its sections in the place of its sections.
@@ -163,9 +198,10 @@ def made(part: hs.Foil | hs.Strut, source_class: type[MadeSource] = MadeSource,
 
 
 def source_craft(craft: hs.Craft | None = None, *,
-                 source_class: type[MadeSource] = MadeSource) -> hs.Craft:
+                 source_class: type[MadeSource] = MadeSource, **fields: Any) -> hs.Craft:
     """`craft` (the reference boat by default) with each lifting part made from a
-    `source_class` source; the parts that stand on a lifting part stand on its new part."""
+    `source_class` source (`fields` go to each source); the parts that stand on a lifting part
+    stand on its new part."""
     craft = hs.reference_boat() if craft is None else craft
     done: dict[str, Any] = {}
     parts = []
@@ -173,7 +209,7 @@ def source_craft(craft: hs.Craft | None = None, *,
         if isinstance(part, hs.Foil | hs.Strut):
             ends = None if part.ends_on is None else {
                 end: done[other.name] for end, other in part.ends_on.items()}
-            part = dataclasses.replace(made(part, source_class), ends_on=ends)
+            part = dataclasses.replace(made(part, source_class, **fields), ends_on=ends)
             done[part.name] = part
         parts.append(part)
     return hs.Craft(craft.name, parts, body=craft.body, axes=craft.axes,

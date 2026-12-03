@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal
@@ -154,18 +155,54 @@ class AirfoilRun:
     6.2; the drag tables read it).
 
     - `eta_from`, `eta_to`: the range, `eta_from < eta_to`.
-    - `airfoil_from`, `airfoil_to`: the airfoil at `eta_from` and at `eta_to`. Between them the
-      drag tables mix the two linearly in `eta`.
+    - `airfoil_from`, `airfoil_to`: the airfoil at `eta_from` and at `eta_to`.
+    - `step`: False (the default): between the two ends the drag tables mix the tables of the
+      two airfoils linearly in `eta` (a typed shape: from one section to the next, also when the
+      two sections have one airfoil). True: the run has one airfoil, `airfoil_from`; a strip in
+      it takes the table of `airfoil_from` only, with a mix of exactly 0 (ruling W14 of the stage
+      3 plan: a mix of a table with itself is not exactly the table). For example a step of the
+      section index of a spline shape.
 
-    A step (a range with one airfoil, for example a step of the section index of a spline shape)
-    has the two airfoils equal. The runs of a shape follow each other along the span: the first
-    starts at 0.0, the last ends at 1.0, and each next run starts where the one before it ends.
+    The runs of a shape follow each other along the span: the first starts at 0.0, the last ends
+    at 1.0, and each next run starts exactly where the one before it ends (`checked_runs`).
     """
 
     eta_from: float
     eta_to: float
     airfoil_from: Airfoil
     airfoil_to: Airfoil
+    step: bool = False
+
+
+def checked_runs(owner: str, runs: Sequence[AirfoilRun], site: str) -> tuple[AirfoilRun, ...]:
+    """`runs` (the `Shape.airfoils` of the part `owner`) as a tuple, checked: one run or more,
+    each an `AirfoilRun` with `eta_from < eta_to`, the first from exactly 0.0, the last to
+    exactly 1.0, and each run from exactly the `eta_to` of the run before it (no gap and no
+    overlap; ruling W14 of the stage 3 plan). The checks compare values only: no arithmetic.
+    A fault is refused (`InvalidDefinition`) with the part and the run."""
+    items = tuple(runs)
+    fault: str | None = None
+    if not items:
+        fault = "the shape gives no airfoil run"
+    elif not all(isinstance(run, AirfoilRun) for run in items):  # pyright: ignore[reportUnnecessaryIsInstance]
+        fault = "the shape gives an airfoil run that is not an AirfoilRun"
+    elif items[0].eta_from != 0.0:
+        fault = f"the first airfoil run starts at eta {items[0].eta_from!r}, not at 0.0"
+    elif items[-1].eta_to != 1.0:
+        fault = f"the last airfoil run ends at eta {items[-1].eta_to!r}, not at 1.0"
+    else:
+        for index, run in enumerate(items):
+            if not run.eta_from < run.eta_to:
+                fault = (f"the airfoil run {index} goes from eta {run.eta_from!r} to "
+                         f"{run.eta_to!r}; give eta_from < eta_to")
+                break
+            if index and run.eta_from != items[index - 1].eta_to:
+                fault = (f"the airfoil run {index} starts at eta {run.eta_from!r}, and the run "
+                         f"before it ends at {items[index - 1].eta_to!r}: a gap or an overlap")
+                break
+    if fault is not None:
+        raise refused(owner, f"{fault} (the drag tables read the runs)", site, field="airfoils")
+    return items
 
 
 class Shape(ABC):

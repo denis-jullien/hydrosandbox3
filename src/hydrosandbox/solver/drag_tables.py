@@ -30,6 +30,7 @@ from hydrosandbox.definition.section_table import (
     section_id,
     uniform_step,
 )
+from hydrosandbox.definition.shape import checked_runs
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.solver.layout import Layout
@@ -367,8 +368,11 @@ def strip_tables(
 
     Rule (design 19.36, design 6.2): a strip takes the tables of the two airfoils of the run of
     `Shape.airfoils` of its part around its `strip_eta`, with `strip_mix` linear in `eta` between
-    the two ends of the run. The shape is the shape that the mesh read (`Layout.shape_of`,
-    `Mesh.shape_of`). For a typed part a run goes from one section to the next. A table
+    the two ends of the run. A strip in a run with `step` True takes the table of `airfoil_from`
+    two times, with `strip_mix` exactly 0 (ruling W14). The shape is the shape that the mesh read
+    (`Layout.shape_of`, `Mesh.shape_of`). For a typed part a run goes from one section to the
+    next. The runs are checked first (`checked_runs`: from 0.0 to 1.0 with no gap; a fault is
+    refused with the part). A table
     matches a section when `section == section_id(airfoil)` and its hinge is the hinge of the
     flap of the strip (None for a strip with no flap; a table with a hinge also
     serves a strip with no flap of a part that has that hinge, at flap angle 0). Raise
@@ -398,7 +402,8 @@ def strip_tables(
     strip_mix = np.zeros(count)
     used: dict[tuple[int, int], None] = {}
     for p, part in enumerate(parts):
-        runs = lay.shape_of(p).airfoils
+        shape = lay.shape_of(p)
+        runs = checked_runs(shape.owner, shape.airfoils, shape.declared_at)
         # The ends of the runs: the first `eta_from`, then each `eta_to`. For a typed part these
         # are the `eta` of its sections.
         stations = np.array([runs[0].eta_from, *(run.eta_to for run in runs)])
@@ -407,10 +412,18 @@ def strip_tables(
             hinge = hinges[flap] if flap >= 0 else None
             eta = float(lay.strip_eta[s])
             k = int(np.clip(np.searchsorted(stations, eta, side="right") - 1, 0, len(stations) - 2))
-            mix = float(np.clip((eta - stations[k]) / (stations[k + 1] - stations[k]), 0.0, 1.0))
-            strip_table[s] = [_table_for(part, runs[k].airfoil_from, hinge, found),
-                              _table_for(part, runs[k].airfoil_to, hinge, found)]
-            strip_mix[s] = mix
+            run = runs[k]
+            if run.step:
+                # One airfoil in the run: one table and no mix (ruling W14).
+                table = _table_for(part, run.airfoil_from, hinge, found)
+                strip_table[s] = [table, table]
+                strip_mix[s] = 0.0
+            else:
+                mix = float(np.clip((eta - stations[k]) / (stations[k + 1] - stations[k]), 0.0,
+                                    1.0))
+                strip_table[s] = [_table_for(part, run.airfoil_from, hinge, found),
+                                  _table_for(part, run.airfoil_to, hinge, found)]
+                strip_mix[s] = mix
             for index in strip_table[s]:
                 used[(p, int(index))] = None
     notes: list[str] = []

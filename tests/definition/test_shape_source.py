@@ -20,6 +20,7 @@ from made_source import (
     SAMPLED,
     TURNS,
     MadeSource,
+    RunsSource,
     SampledSource,
     made,
     source_craft,
@@ -29,7 +30,7 @@ from made_source import (
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import flap_hinge, flap_range
 from hydrosandbox.definition.reflection import reflect
-from hydrosandbox.definition.shape import Sampling
+from hydrosandbox.definition.shape import AirfoilRun, Sampling, checked_runs
 from hydrosandbox.definition.source import source_document, source_kinds
 from hydrosandbox.export.scene import scene
 from hydrosandbox.mesh.lattice import lattice
@@ -213,6 +214,45 @@ def test_a_craft_with_source_parts_solves_one_captive_case_to_the_same_loads(two
         found.append(strip_tables(craft, lay, plan)[0])
     np.testing.assert_array_equal(found[0].strip_table, found[1].strip_table)
     np.testing.assert_array_equal(found[0].strip_mix, found[1].strip_mix)
+
+
+def test_a_strip_in_a_step_run_takes_one_table_with_a_mix_of_exactly_zero():
+    # Ruling W14. `RunsSource` gives the runs of the typed shape, each one a step.
+    typed = hs.reference_boat()
+    stepped = source_craft(typed, source_class=RunsSource)
+    plan = PLAN.with_(tables=hs.read_section_tables(ROOT / "tests/data/tables/boat"))
+    lay, typed_lay = layout(stepped, hs.mesh(stepped, plan)), layout(typed, hs.mesh(typed, plan))
+    assert all(run.step for k in range(len(lay.part_names)) for run in lay.shape_of(k).airfoils)
+    assert not any(run.step for part in typed.lifting_parts() for run in part.shape.airfoils)
+    one, two = strip_tables(stepped, lay, plan)[0], strip_tables(typed, typed_lay, plan)[0]
+    np.testing.assert_array_equal(one.strip_table[:, 0], two.strip_table[:, 0])  # airfoil_from
+    np.testing.assert_array_equal(one.strip_table[:, 1], one.strip_table[:, 0])
+    assert np.all(one.strip_mix == 0.0) and np.any(two.strip_mix > 0.0)
+
+
+@pytest.mark.parametrize(("edit", "text"), [
+    ("gap", r"the airfoil run 1 starts at eta .*, and the run before it ends at .*: a gap"),
+    ("late", r"the first airfoil run starts at eta 1e-09, not at 0.0"),
+    ("short", r"the last airfoil run ends at eta 0.999, not at 1.0"),
+    ("none", r"the shape gives no airfoil run"),
+])
+def test_the_drag_tables_refuse_runs_with_a_gap_or_that_do_not_cover_the_span(edit, text):
+    craft = source_craft(hs.reference_boat(), source_class=RunsSource, edit=edit)
+    plan = PLAN.with_(tables=hs.read_section_tables(ROOT / "tests/data/tables/boat"))
+    lay = layout(craft, hs.mesh(craft, plan))
+    with pytest.raises(hs.InvalidDefinition, match=rf"foil 'front_foil': {text}"):
+        strip_tables(craft, lay, plan)
+
+
+def test_checked_runs_refuses_a_run_that_does_not_go_forward():
+    run = AirfoilRun(0.0, 1.0, AF, AF)
+    assert checked_runs("foil 'wing'", [run], "here") == (run,)
+    for runs, text in (([AirfoilRun(0.0, 0.5, AF, AF), AirfoilRun(0.4, 1.0, AF, AF)],
+                        "run 1 starts at eta 0.4, and the run before it ends at 0.5"),
+                       ([AirfoilRun(0.0, 0.0, AF, AF), AirfoilRun(0.0, 1.0, AF, AF)],
+                        "run 0 goes from eta 0.0 to 0.0; give eta_from < eta_to")):
+        with pytest.raises(hs.InvalidDefinition, match=rf"foil 'wing': the airfoil {text}"):
+            checked_runs("foil 'wing'", runs, "here")
 
 
 # The documents and the ids

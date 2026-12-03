@@ -31,7 +31,7 @@ Python.
   - `def camber(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `def thickness(self, x_over_c: ArrayLike) -> NDArray[np.float64]`
   - `property thickness_ratio: float`
-- `class AirfoilRun(eta_from: float, eta_to: float, airfoil_from: Airfoil, airfoil_to: Airfoil)`
+- `class AirfoilRun(eta_from: float, eta_to: float, airfoil_from: Airfoil, airfoil_to: Airfoil, step: bool = False)`
 - `class Axes(forward: str, starboard: str, down: str)`
   - `property forward: str`
   - `property starboard: str`
