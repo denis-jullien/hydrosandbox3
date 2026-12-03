@@ -42,6 +42,8 @@ The inventory lists ten decisions "for the owner before planning". The design an
 - **W10. `span_m` of a flap is measured along the leading-edge line of the element** (the one span measure of design 6.1), from the end of the element that is nearer to the plane y = 0 of the craft axes; for an element with both ends at one distance, from its first end in the order of the part. The stops of the MiniPOC flaps are the numbers of `FrontFoil2Flap.bic` (the `.foil` files hold none).
 - **W11. A twist law that is not zero is refused** with a message that names the element: no file here says how Gomboc applies it (design section 12, item 2). The incidence of a foil is applied for each element about its quarter-chord line, as Gomboc's `SpanwiseElementRotation`; a strut has none.
 - **W12. The four steps of the report are variants built by the report script** from the craft file (the pivot, the hinge, the mass and the centre of gravity of today given by hand), not by parameters (stage 4).
+- **W13 (after the review of Task 2). A shape that depends on the solve settings is asked through `shape.sampled(sampling)`.** A part keeps one exact shape (`part.shape`); it gets no solve settings. The mesh asks `part.shape.sampled(solve.sampling)` one time for each part and keeps the result; each reader that has a mesh in hand reads the shape that the mesh keeps (`mesh.shape_of(part)`). A typed shape and a spline shape give themselves back (the added loft places of a spline part are made by the loft of the mesh, Task 4). A solid shape gives the blend of the cuts that the sampling chooses (Task 8). The choice of the cut rule is an INPUT, not a clock read at run time (a clock cannot be in the key of a kept result, rule K0): `hs.Solve(solid_cuts="tolerance" | "lattice", solid_tolerance=0.01, loft_tolerance=1e-3)`; the field `solid_cut_limit_s` goes. The 50 ms of design 6.1 is advice in the docstring and a measured number in the report. Cost if wrong: one setting.
+- **W14 (after the review of Task 2). `AirfoilRun` has a mark `step`** (default False: the linear mix of a typed part, as today). A run with `step=True` takes one table with a mix of exactly 0: a mix of a table with itself is not exactly the table. The runs of a shape start at 0.0, end at 1.0 and follow each other with no gap (checked).
 
 ## The names (binding; each task builds its part)
 
@@ -51,8 +53,10 @@ Foil(name, sections=(), *, source=None, flaps=(), on=None, ends_on=None)   # typ
 Strut(name, sections=(), *, source=None, on=None, ends_on=None)
 hs.Flap(name, hinge_x_over_c=None, *, limits_deg=None, limits_rad=None, eta=None, span_m=None)
         # hinge None: the hinge of the source; eta or span_m (a mapping element name -> (from_m, to_m)); neither: the whole span
-shape.airfoils -> tuple[AirfoilRun, ...]          # AirfoilRun(eta_from, eta_to, airfoil_from, airfoil_to); a step: both equal
-hs.Solve(..., loft_tolerance=..., solid_cut_limit_s=0.05, solid_tolerance=0.01)   # new sampling settings, in the mesh id only when not at the default
+shape.airfoils -> tuple[AirfoilRun, ...]          # AirfoilRun(eta_from, eta_to, airfoil_from, airfoil_to, step=False)
+shape.sampled(sampling) -> Shape                  # W13; typed and spline: self
+hs.Solve(..., loft_tolerance=1e-3, solid_cuts="tolerance", solid_tolerance=0.01)   # solve.sampling; in the mesh id only when not at the default
+mesh.shape_of(part) -> Shape                      # the shape that the mesh was made from (sampled)
 
 # Task 3
 hs.FoilFile(path, at_m)                           # the read is kept in memory by the SHA-256 of the bytes
