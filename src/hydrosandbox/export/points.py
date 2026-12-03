@@ -22,6 +22,11 @@ def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]:
     port tip. `le` is the leading edge, `te` the trailing edge and `qc` the point at a quarter
     of the chord, on the chord line of the built part (`Shape.chord_line` at `eta` 0 and 1):
     the points are on the loft.
+
+    The cost on a part cut from a solid (`hs.SolidFile`): there is no store here, so the first
+    call in a process opens the STEP file and cuts the first set of cuts of each solid part in
+    the memory of the process (about 3.6 s for the kitefoil, a measure of the review of Task 8
+    of stage 3). A later call in the same process reads that memory.
     """
     found: dict[str, NDArray[np.float64]] = {}
     for part in craft.lifting_parts():

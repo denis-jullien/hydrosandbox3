@@ -35,19 +35,23 @@ near the leading edge (design 19.36)."""
 
 # The rules of the table maker (`scripts/make_tables.py`, design 6.5). The maker reads them from
 # here, so that the package and the maker have one copy. Raise `TABLE_MAKER_VERSION` by hand
-# when one of them changes, or when the maker or its tool (`TABLE_TOOL`) changes: the version is
-# in the key of each kept table.
+# when a change can change a table that the maker makes (the rule is in its docstring): the
+# version is in the key of each kept table.
 
 TABLE_MAKER_VERSION: Final = 1
 """The version of the table maker, a number raised by hand (design 6.5, 6.6). It is in the key
 of each kept table (`hydrosandbox.solver.table_jobs`).
 
-Raise it by 1 when the maker or one of its rules changes: `scripts/make_tables.py`, a grid
-(`TABLE_ALPHA_DEG`, `TABLE_RE_RATIO`, `TABLE_FLAP_STEP_DEG`, `table_re_axis`,
-`table_flap_axis`), `TABLE_N_CRIT`, `TABLE_TRIP`, `TABLE_FREE_XTR`, `TABLE_MODEL`, the tool
-(`TABLE_TOOL`), or the Reynolds grid of the key (`RE_GRID_STEPS` of
-`hydrosandbox.solver.table_jobs`: the key holds the grid lines `k` and not the step, so a new
-step keeps the keys and changes their ranges; the read of an old table then refuses it).
+Raise it by 1 when a change can change a table that the maker makes: a change of the code of
+`scripts/make_tables.py` that gives other values or another order, a grid (`TABLE_ALPHA_DEG`,
+`TABLE_RE_RATIO`, `TABLE_FLAP_STEP_DEG`, `table_re_axis`, `table_flap_axis`), `TABLE_N_CRIT`,
+`TABLE_TRIP`, `TABLE_FREE_XTR`, `TABLE_MODEL`, the tool (`TABLE_TOOL`), or the Reynolds grid of
+the key (`RE_GRID_STEPS` of `hydrosandbox.solver.table_jobs`: the key holds the grid lines `k`
+and not the step, so a new step keeps the keys and changes their ranges; the read of an old
+table then refuses it). Do not raise it for an edit of the maker that gives the same values in the same order: the test
+`tests/solver/test_make_tables.py::test_the_maker_makes_the_minipoc_table_of_today` (in the
+environment `tables`) compares a made table with the table of today bit for bit. A raise for no
+change drops each kept table.
 
 When you update NeuralFoil or aerosandbox: change the pin of NeuralFoil in `pixi.toml`, make the
 lock again (`pixi.lock`; aerosandbox comes with NeuralFoil), write the two versions of the lock

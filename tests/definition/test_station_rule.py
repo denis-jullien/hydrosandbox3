@@ -278,27 +278,62 @@ def test_a_swept_winglet_corner_is_off_a_prism_by_the_stated_limit():
     assert 1.0e-2 < prism_departure(winglet) < 1.5e-2
 
 
+# The module-level objects that change, each with its reason. Any other one fails the test below.
+STATED_HOLDERS = {
+    # The two memory holders of design 6.7 ("the holder in memory"):
+    "hydrosandbox.cad.solid_file._MEMORY": "the kept reads and cuts of the solid kind, for at "
+    "most KEPT_FILES STEP files, and its one open kernel session",
+    "hydrosandbox.importers.foil_file._parsed": "the read of a .foil file, kept by the SHA-256 "
+    "of its bytes, for at most KEPT_FILES files (functools.lru_cache)",
+    # Two caches of a function that reads no craft:
+    "hydrosandbox.axes.turn_of": "the index and the sign of each body axis of three axis words "
+    "(functools.cache; 24 rotations at most: a refusal is not kept)",
+    "hydrosandbox.solver.device.runtime._warp": "the Warp module, started one time "
+    "(functools.cache)",
+}
+
+
 def test_no_module_of_the_package_holds_a_writable_array_or_container():
     # No global state: no module-level object that can change. Widened in the fix wave of 1b
     # from arrays to dict, list, set and bytearray objects, and in the studio plan (task 4, fix
     # 1) to each mutable mapping, sequence and set of `collections.abc` and the weak containers
     # of `weakref`. The names of Python (`__all__`, `__builtins__`) are not state of the package.
+    # Widened in the final wave of stage 3 (design review m5): an instance of a class of the
+    # package whose fields hold a container, and a function with a cache (`cache_info`), are
+    # state too; only the four of `STATED_HOLDERS` are allowed.
     import importlib
     import pkgutil
+    import types
     import weakref
     from collections.abc import MutableMapping, MutableSequence, MutableSet
 
     import hydrosandbox
     containers = (dict, list, set, bytearray, MutableMapping, MutableSequence, MutableSet,
                   weakref.WeakValueDictionary, weakref.WeakKeyDictionary, weakref.WeakSet)
+
+    def fields(value: object) -> list[object]:
+        held = list(getattr(value, "__dict__", {}).values())
+        return held + [getattr(value, slot) for slot in getattr(type(value), "__slots__", ())
+                       if isinstance(slot, str) and hasattr(value, slot)]
+
     writable = []
+    holders = []
     for info in pkgutil.walk_packages(hydrosandbox.__path__, "hydrosandbox."):
         module = importlib.import_module(info.name)
         writable += [f"{info.name}.{name}" for name, value in vars(module).items()
                      if isinstance(value, np.ndarray) and value.flags.writeable]
         writable += [f"{info.name}.{name}" for name, value in vars(module).items()
                      if not name.startswith("__") and isinstance(value, containers)]
+        for name, value in vars(module).items():
+            cached = (hasattr(value, "cache_info")
+                      and getattr(value, "__module__", None) == info.name)
+            instance = (not isinstance(value, type | types.ModuleType | types.FunctionType)
+                        and type(value).__module__.startswith("hydrosandbox")
+                        and any(isinstance(item, containers) for item in fields(value)))
+            if not name.startswith("__") and (cached or instance):
+                holders.append(f"{info.name}.{name}")
     assert writable == []
+    assert sorted(holders) == sorted(STATED_HOLDERS)
 
 
 

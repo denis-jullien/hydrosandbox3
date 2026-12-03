@@ -294,7 +294,7 @@ deleted in stage 3.
 | propulsion | each propeller and its curve | trim, advance, scene |
 | sensors | each radar | scene |
 | actuation | each actuator | advance, linear model |
-| references (stage 3, Task 7) | each reference: the SHA-256 of its file, its placement against the body axes, `measure`, `match`, the deflection; not the path (the whole id holds it) | nothing yet (the keys of a kept read and of a distance are made apart: the read key holds the SHA-256, the placement, the deflection, the budget and the kernel settings, and `match` only as its group names, not `measure`; the distance key holds the points of the part, the read keys with their groups and the cap) |
+| references (stage 3, Task 7; AMENDMENT written by an implementer, not approved: for Denis) | each reference: the SHA-256 of its file, its placement against the body axes, `measure`, `match`, the deflection; not the path (the whole id holds it) | nothing yet (the keys of a kept read and of a distance are made apart: the read key holds the SHA-256, the placement, the deflection, the budget and the kernel settings, and `match` only as its group names, not `measure`; the distance key holds the points of the part, the read keys with their groups and the cap) |
 | solve | mesh settings, flow settings, viscous settings (three ids) | mesh, engine |
 | code | the bytes of the source files of the package | the mesh, each trim, linear model and case result |
 
@@ -382,9 +382,10 @@ with no `solve`) and the parameters.
   body origin is the origin of the file.
 - `hs.Placement(at_m, axes, unit)` is the one way to place an outside file: `at_m` is where
   the origin of the file is, in the axes of the craft file. The reading "the body origin in
-  the file" of the STEP sources of today is deleted. Ruling X11 of stage 3: `axes` are the
-  axes of the file against the axes of the craft file (the default: the same axes); the craft
-  composes them with its own axes by index and sign when it is made.
+  the file" of the STEP sources of today is deleted. (AMENDMENT written by an implementer in
+  stage 3, not approved: for Denis.) Ruling X11 of stage 3: `axes` are the axes of the file
+  against the axes of the craft file (the default: the same axes); the craft composes them with
+  its own axes by index and sign when it is made.
 - `hs.Body(mass_kg, cg_m, gyradius_m)` or `inertia_cg_kgm2`.
 
 ### 7.2 Parts, mechanism, actuation
