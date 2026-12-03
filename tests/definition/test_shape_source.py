@@ -10,7 +10,12 @@ and the values, not the path. The turn of a craft in other axes turns the source
 
 from __future__ import annotations
 
+import copy
 import dataclasses
+import gc
+import json
+import pickle
+import re
 from pathlib import Path
 
 import numpy as np
@@ -31,9 +36,17 @@ import hydrosandbox as hs
 from hydrosandbox.definition.parts import flap_hinge, flap_range
 from hydrosandbox.definition.reflection import reflect
 from hydrosandbox.definition.shape import AirfoilRun, Sampling, checked_runs
-from hydrosandbox.definition.source import source_document, source_kinds
+from hydrosandbox.definition.source import (
+    DOCUMENT_KEYS,
+    ShapeSource,
+    is_turned,
+    source_document,
+    source_kinds,
+)
 from hydrosandbox.export.scene import scene
+from hydrosandbox.mesh import solve as solve_module
 from hydrosandbox.mesh.lattice import lattice
+from hydrosandbox.project import document as document_module
 from hydrosandbox.project.document import from_document, layer_ids, to_document
 from hydrosandbox.sim.appendages import appendages
 from hydrosandbox.solver.drag_tables import strip_tables
@@ -457,3 +470,203 @@ def test_a_craft_with_a_flap_given_by_span_m_meshes_and_comes_back_from_its_docu
     back = from_document(to_document(craft))
     assert back.ids == craft.ids and back.part("wing") == wing
     assert flap_range(back.part("wing", hs.Foil), back.part("wing", hs.Foil).flaps[0]) == (0.0, 0.25)
+
+
+# Fix round 1 of Task 2: the source as a value, its kinds, its documents and its turn
+
+
+def test_a_source_is_a_frozen_value_of_plain_values():
+    one, two = MadeSource(SECTIONS), MadeSource(SECTIONS)
+    assert one == two and hash(one) == hash(two) and one is not two
+    assert MadeSource(SECTIONS, hinge=0.5) != one
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        one.hinge = 0.5  # pyright: ignore[reportAttributeAccessIssue]
+    assert pickle.loads(pickle.dumps(one)) == one and copy.deepcopy(one) == one
+    assert json.loads(json.dumps(source_document(one))) == source_document(one)
+
+
+def test_a_kind_class_with_no_kind_name_of_its_own_or_two_classes_of_one_kind_are_refused_at_read():
+    # The walk of the subclasses covers the whole test session: each class made here is deleted
+    # and freed at the end, and the kinds read well again.
+    doc = to_document(hs.Foil("wing", source=MadeSource(SECTIONS)))
+
+    def faults() -> list[str]:
+        class Child(MadeSource):  # no kind name of its own: it takes "made_for_tests"
+            pass
+
+        found: list[str] = []
+        try:
+            from_document(doc)
+        except hs.InvalidDefinition as error:
+            found.append(error.message)
+        try:
+            source_document(Child(SECTIONS))
+        except hs.InvalidDefinition as error:
+            found.append(error.message)
+        del Child
+        gc.collect()
+
+        class Twin(MadeSource, kind="made_twin_for_tests"):
+            pass
+
+        Twin.kind = "made_for_tests"
+        try:
+            from_document(doc)
+        except hs.InvalidDefinition as error:
+            found.append(error.message)
+        del Twin
+        return found
+
+    found = faults()
+    gc.collect()
+    assert len(found) == 3, found
+    assert re.search(r"class \S+Child has no kind name of its own and takes the kind name "
+                     r"'made_for_tests' of the class made_source\.MadeSource", found[0])
+    assert re.search(r"class \S+Child has no kind name of its own; give it one", found[1])
+    assert re.search(r"classes made_source\.MadeSource and \S+Twin have one kind name "
+                     r"'made_for_tests'", found[2])
+    assert source_kinds()["made_for_tests"] is MadeSource
+    assert from_document(doc) == from_document(doc)
+
+
+def test_a_source_document_may_not_hold_a_key_of_the_document_layer(monkeypatch):
+    assert set(DOCUMENT_KEYS) == set(vars(document_module)["_NOT_A_FIELD"])
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS))
+    for key in DOCUMENT_KEYS:
+        doc = to_document(foil)
+        doc["source"][key] = "Foil"
+        with pytest.raises(hs.InvalidDefinition, match=rf"source: the shape source has the key\(s\) {key}"):
+            from_document(doc)
+    monkeypatch.setattr(MadeSource, "values", lambda self: {"type": "Foil"})
+    with pytest.raises(hs.InvalidDefinition, match="gives the value.s. type; .* are for the document"):
+        to_document(foil)
+
+
+def test_an_error_of_a_kind_while_it_reads_its_document_is_an_hs_error_with_the_path():
+    doc = to_document(source_craft())
+    del doc["parts"][0]["source"]["sections"]  # MadeSource.from_document: KeyError
+    with pytest.raises(hs.InvalidDefinition, match=r"parts\[front_foil\]\.source: the shape source "
+                       r"kind 'made_for_tests' cannot read its document: KeyError") as info:
+        from_document(doc)
+    assert info.value.data["path"] == "parts[front_foil].source"
+    doc = to_document(source_craft())
+    doc["parts"][0]["source"]["sections"][0]["chord_m"] = -1.0  # a check of a Section
+    with pytest.raises(hs.InvalidDefinition, match=r"^parts\[front_foil\]\.source: .*chord_m"):
+        from_document(doc)
+
+
+def test_a_flap_document_with_eta_null_and_no_span_m_is_refused():
+    doc = to_document(_flap(hinge=0.7))
+    assert doc["eta"] == [0.0, 1.0]  # the one spelling of the whole span
+    doc["eta"] = None
+    with pytest.raises(hs.InvalidDefinition, match="eta: eta is null and the flap has no span_m"):
+        from_document(doc)
+    spans = to_document(_flap(span_m={"wing": (0.0, 0.2)}))
+    assert spans["eta"] is None and from_document(spans) == _flap(span_m={"wing": (0.0, 0.2)})
+
+
+def test_the_flap_rule_of_a_source_foil_whose_flaps_give_all_values_is_checked_when_it_is_made():
+    source = MadeSource(SECTIONS)
+    with pytest.raises(hs.InvalidDefinition, match="the flaps have hinge_x_over_c 0.6, 0.7"):
+        hs.Foil("wing", source=source, flaps=(_flap("a", 0.6, eta=(0.0, 0.5)),
+                                              _flap("b", 0.7, eta=(0.5, 1.0))))
+    with pytest.raises(hs.InvalidDefinition, match=r"the flaps at eta \(0, 0.6\) and \(0.5, 1\) overlap"):
+        hs.Foil("wing", source=source, flaps=(_flap("a", 0.6, eta=(0.0, 0.6)),
+                                              _flap("b", 0.6, eta=(0.5, 1.0))))
+    # A flap that asks the source: the rule waits for the first ask (the shape of the source).
+    late = hs.Foil("wing", source=source, flaps=(_flap("a", 0.6, eta=(0.0, 0.5)),
+                                                 _flap("b", eta=(0.5, 1.0))))
+    with pytest.raises(hs.InvalidDefinition, match="the flaps have hinge_x_over_c 0.6, 0.75"):
+        flap_hinge(late, late.flaps[0])
+
+
+def test_an_error_of_the_source_for_a_flap_names_the_foil_and_the_flap(monkeypatch):
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS, hinge="x"),  # pyright: ignore[reportArgumentType]
+                   flaps=(_flap("a", eta=(0.0, 0.5)),))
+    with pytest.raises(hs.InvalidDefinition, match=r"^foil 'wing', the flap 'a': hinge_x_over_c"):
+        flap_hinge(foil, foil.flaps[0])
+
+    def unknown(self, shape, span_m):
+        raise hs.InvalidDefinition("the file has no element 'tip'", data={"element": "tip"})
+
+    monkeypatch.setattr(MadeSource, "flap_range", unknown)
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS), flaps=(_flap("b", span_m={"tip": (0.0, 0.1)}),))
+    with pytest.raises(hs.InvalidDefinition, match=r"^foil 'wing', the flap 'b': the file has no element 'tip'") as info:
+        flap_range(foil, foil.flaps[0])
+    assert info.value.data == {"element": "tip", "flap": "b"}
+
+
+# The turn: one time only (M9), and the parts of a craft in other axes
+
+
+def _file_craft(axes: hs.Axes, source: ShapeSource, name: str = "c") -> hs.Craft:
+    body = hs.Body(70.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
+    return hs.Craft(name, [hs.Foil("wing", source=source)], body=body, axes=axes)
+
+
+def test_a_turned_source_is_marked_and_is_not_turned_a_second_time():
+    axes = hs.Axes("+x", "-y", "-z")
+    file_source = MadeSource(tuple(dataclasses.replace(s, le_m=(s.le_m[0], -s.le_m[1], -s.le_m[2]))
+                                   for s in SECTIONS))
+    craft = _file_craft(axes, file_source)
+    turned = craft.part("wing", hs.Foil).source
+    assert isinstance(turned, MadeSource) and is_turned(turned) and not is_turned(file_source)
+    assert turned == MadeSource(SECTIONS)  # the mark is not in the value, nor in the ids
+    assert hs.part_shape_id(craft.part("wing")) == hs.part_shape_id(hs.Foil("wing", source=MadeSource(SECTIONS)))
+    with pytest.raises(hs.InvalidDefinition, match="is in body axes already"):
+        turned.turned(axes)
+    # A new part with the turned source, in a craft in other axes: refused as a turned part is.
+    with pytest.raises(hs.InvalidDefinition, match=r"the shape source 'made_for_tests' \(made/wing.made\) "
+                       r"of the foil 'wing' .*: already in body axes"):
+        _file_craft(axes, turned, "again")
+    assert _file_craft(hs.Axes.BODY, turned, "body").part("wing", hs.Foil).source is turned
+    # A copy keeps the mark; `dataclasses.replace` makes a new source with no mark.
+    assert is_turned(pickle.loads(pickle.dumps(turned))) and is_turned(copy.deepcopy(turned))
+    assert not is_turned(dataclasses.replace(turned))
+    # The reader of a craft document in other axes marks each source: it is in body axes.
+    back = from_document(to_document(craft))
+    loaded = back.part("wing", hs.Foil).source
+    assert back.ids == craft.ids and loaded is not None and is_turned(loaded)
+    with pytest.raises(hs.InvalidDefinition, match="already in body axes"):
+        _file_craft(axes, loaded, "loaded")
+
+
+def test_craft_own_takes_the_part_with_a_source_as_the_file_writes_it():
+    axes = hs.Axes("+x", "-y", "-z")
+    file_source = MadeSource(tuple(dataclasses.replace(s, le_m=(s.le_m[0], -s.le_m[1], -s.le_m[2]))
+                                   for s in SECTIONS))
+    wing = hs.Foil("wing", source=file_source)
+    body = hs.Body(70.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
+    craft = hs.Craft("c", [wing], body=body, axes=axes)
+    assert craft.own(wing) is craft.part("wing")
+    assert craft.own(craft.part("wing")) is craft.part("wing")
+    other = hs.Foil("wing", source=dataclasses.replace(file_source, hinge=0.5))
+    with pytest.raises(hs.UnknownKeys, match="same name, other definition"):
+        craft.own(other)
+
+
+def test_a_part_with_a_source_goes_through_pickle_and_deepcopy():
+    # The kept shape of a part goes with it: a TypedShape keeps its sections only
+    # (`TypedShape.__getstate__`), and the copy computes each value again.
+    for craft in (source_craft(), spanned_craft()):
+        for part in craft.lifting_parts():
+            _ = part.shape.stations  # the kept shape and its kept stations
+            for copied in (pickle.loads(pickle.dumps(part)), copy.deepcopy(part)):
+                assert copied == part and hash(copied) == hash(part)
+                assert hs.part_shape_id(copied) == hs.part_shape_id(part)
+                np.testing.assert_array_equal(copied.shape.stations, part.shape.stations)
+        copied_craft = copy.deepcopy(craft)
+        assert copied_craft.ids == craft.ids
+        one, two = hs.mesh(craft, PLAN), hs.mesh(copied_craft, PLAN)
+        for part, other in zip(craft.lifting_parts(), copied_craft.lifting_parts(), strict=True):
+            np.testing.assert_array_equal(one.of(part).nodes, two.of(other).nodes)
+    wing = spanned_craft().part("wing", hs.Foil)
+    assert flap_range(pickle.loads(pickle.dumps(wing)), wing.flaps[0]) == (0.0, 0.25)
+
+
+def test_a_missing_field_of_a_solve_id_is_an_error_but_a_sampling_setting_at_its_default(monkeypatch):
+    base = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    assert base.mesh_id  # the three sampling settings are at their default: not in the document
+    monkeypatch.setattr(solve_module, "_MESH_FIELDS", (*vars(solve_module)["_MESH_FIELDS"], "no_such"))
+    with pytest.raises(KeyError, match="no_such"):
+        _ = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)).mesh_id

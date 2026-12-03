@@ -200,6 +200,7 @@ Python.
   - `classmethod from_document(path: str, sha256: str, values: Mapping[str, Any]) -> Self`
   - `def shape(self, owner: str, name: str, declared_at: str) -> Shape`
   - `def turned(self, axes: Axes) -> ShapeSource`
+  - `def to_body_axes(self, axes: Axes) -> ShapeSource`
   - `def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float`
   - `def flap_range(self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[float, float]`
 - `class Signal(part: str, name: str, unit: str | None = None)`

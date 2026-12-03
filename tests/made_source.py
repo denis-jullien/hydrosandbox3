@@ -34,7 +34,7 @@ from hydrosandbox.project.document import from_document, to_document
 
 FAKE_SHA = "0" * 64
 TURNS: list[Axes] = []
-"""The axes of each call of `MadeSource.turned`, in order."""
+"""The axes of each call of `MadeSource.to_body_axes`, in order."""
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class MadeSource(ShapeSource, kind="made_for_tests"):
     def shape(self, owner: str, name: str, declared_at: str) -> Shape:
         return TypedShape(self.sections, owner, declared_at, name=name)
 
-    def turned(self, axes: Axes) -> MadeSource:
+    def to_body_axes(self, axes: Axes) -> MadeSource:
         TURNS.append(axes)
         turn = turn_of(tuple(axes))
         sections = tuple(dataclasses.replace(section, le_m=turn_vector(turn, section.le_m))

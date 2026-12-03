@@ -21,7 +21,9 @@ What is turned:
 - a place: `Section.le_m`, `Pod.nose_m`, `Propeller.position_m`, `PointMass.position_m`,
   `HeightRadar.position_m`, `Joint.at_m`, `Mount.at_m`, `Body.cg_m`;
 - the shape source of a part that is not typed: the source turns itself
-  (`ShapeSource.turned(axes)`, for example the place `at_m` of a `.foil` file);
+  (`ShapeSource.turned(axes)`, for example the place `at_m` of a `.foil` file). The turned
+  source has the mark of the turn (`hydrosandbox.definition.source.is_turned`), not in its
+  value; `turned` and `marked_objects` read it;
 - a direction: `Joint.axis`, a given `Propeller.axis`, a given `HeightRadar.boresight`;
 - a rotation: `Mount.rotation` (`R Q R^T`);
 - an inertia: `Body.inertia_cg_kgm2` (`R I R^T`). The inertia of a body made from radii of
@@ -78,6 +80,7 @@ from hydrosandbox.definition.parts import (
     Thing,
     Vec3,
 )
+from hydrosandbox.definition.source import is_turned
 
 type Turn = tuple[tuple[int, bool], ...]
 
@@ -106,7 +109,8 @@ def has_mark(site: object) -> bool:
 def marked_objects(parts: Sequence[object], body: object, actuators: object) -> list[str]:
     """A text for each given object whose site carries `TURNED_MARK` (an object in body axes
     already): the parts, their sections, the joints and the mounts of their `on` chains, the
-    parts of their `ends_on`, the body and the things of the actuators. A section is named only
+    parts of their `ends_on`, the body and the things of the actuators. A section, and a shape
+    source with the mark of the turn (`hydrosandbox.definition.source.is_turned`), is named only
     when its part has no mark. Each object one time, in the order of the parts."""
     found: list[str] = []
     seen: set[int] = set()
@@ -133,6 +137,12 @@ def marked_objects(parts: Sequence[object], body: object, actuators: object) -> 
         kind = type(item).__name__.lower()
         if has_mark(item.declared_at):
             found.append(f"the {kind} {item.name!r} (declared at {item.declared_at})")
+        elif isinstance(item, Foil | Strut) and item.source is not None:
+            if is_turned(item.source):
+                found.append(
+                    f"the shape source {item.source.kind!r} ({item.source.path}) of the {kind} "
+                    f"{item.name!r} (declared at {item.declared_at})"
+                )
         elif isinstance(item, Foil | Strut):
             for index, section in enumerate(item.sections):
                 if has_mark(section.declared_at):

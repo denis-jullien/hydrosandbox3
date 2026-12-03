@@ -603,8 +603,9 @@ class Solve:
         from hydrosandbox.project.document import identity, to_document
 
         doc = to_document(self)
-        # A sampling setting at its default is not in the document (and so not in the id).
-        given = {name: doc[name] for name in names if name in doc}
+        # A sampling setting at its default is not in the document (and so not in the id). Each
+        # other field must be in the document: a missing one is a fault of the code (KeyError).
+        given = {name: doc[name] for name in names if name in doc or name not in SAMPLING_FIELDS}
         return identity({"type": "Solve", "layer": layer, **given})
 
     def part(self, craft: Craft, name: str) -> PartMesh:

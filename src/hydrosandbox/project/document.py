@@ -87,7 +87,7 @@ from hydrosandbox.cad.session import AxesMap, SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.axes import TURNED_TYPES, marked
+from hydrosandbox.definition.axes import TURNED_TYPES, has_mark, marked
 from hydrosandbox.definition.craft import Craft, CraftIds, craft_of_document, walk
 from hydrosandbox.definition.parts import (
     Body,
@@ -103,7 +103,12 @@ from hydrosandbox.definition.parts import (
     Strut,
 )
 from hydrosandbox.definition.section_table import SectionTable
-from hydrosandbox.definition.source import ShapeSource, source_document, source_of_document
+from hydrosandbox.definition.source import (
+    ShapeSource,
+    marked_source,
+    source_document,
+    source_of_document,
+)
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.import_report import ImportReport, PartDeviation, SourceFile
@@ -366,6 +371,13 @@ def _decode(doc: object, path: str) -> Any:
             _format(record, path, _FORMATTED[cls])
         optional.append("format")
     _keys(record, path, required, optional)
+    if cls is Flap and "eta" in record and record["eta"] is None and record.get("span_m") is None:
+        # One spelling of the whole span: `"eta": [0.0, 1.0]` (`to_document` writes it so).
+        raise InvalidDefinition(
+            f"{_child(path, 'eta')}: eta is null and the flap has no span_m; give eta (the whole "
+            "span is [0.0, 1.0]) or span_m",
+            data={"path": _child(path, "eta")},
+        )
     given = [item.name for item in fields if item.name in record]
     values: dict[str, Any] = {
         name: (source_of_document(record[name], _child(path, name))
@@ -390,6 +402,9 @@ def _decode(doc: object, path: str) -> Any:
         values["_changes"] = {n: r for n, r in pairs if isinstance(r, PartChange)} or None
     if _SITE in names:
         values[_SITE] = _site(record, path)
+    if cls in (Foil, Strut) and values.get("source") is not None and has_mark(values[_SITE]):
+        # A part of a craft document in other axes is in body axes, and so is its source.
+        values["source"] = marked_source(cast(ShapeSource, values["source"]))
     return _built(path, lambda: cls(**values))
 
 

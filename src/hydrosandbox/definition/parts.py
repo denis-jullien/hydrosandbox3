@@ -51,7 +51,7 @@ sign.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from functools import cached_property
 from itertools import pairwise
@@ -78,6 +78,7 @@ from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.definition.source import ShapeSource
 from hydrosandbox.definition.typed_shape import TypedShape
+from hydrosandbox.errors import HsError
 from hydrosandbox.handles import BODY, Control, Frame, Signal
 
 Vec3 = tuple[float, float, float]
@@ -756,6 +757,20 @@ def _typed_places(owner: str, flaps: tuple[Flap, ...], site: str) -> tuple[FlapP
     return tuple(places)
 
 
+def _asked[**P, T](owner: str, flap: Flap, call: Callable[P, T], *args: P.args,
+                   **kwargs: P.kwargs) -> T:
+    """`call(*args, **kwargs)`, a call of the shape source for `flap` of the foil `owner`. An
+    error of the package that the source raises gets the foil and the flap before its message
+    and the flap name in its data."""
+    try:
+        return call(*args, **kwargs)
+    except HsError as error:
+        raise type(error)(
+            f"{owner}, the flap {flap.name!r}: {error.message}",
+            data={**error.data, "flap": flap.name},
+        ) from error
+
+
 def _source_places(part: Foil, source: ShapeSource, owner: str) -> tuple[FlapPlace, ...]:
     """The hinge and the `eta` range of each flap of the foil `part` with the source `source`:
     the values of the flap, else the values of the source. Each value of the source is checked,
@@ -768,10 +783,12 @@ def _source_places(part: Foil, source: ShapeSource, owner: str) -> tuple[FlapPla
         eta = flap.eta
         if eta is None:
             spans = cast(tuple[tuple[str, tuple[float, float]], ...], flap.span_m)
-            eta = check_eta(f"{owner}, {what} (span_m)", source.flap_range(shape, spans), site)
+            given = _asked(owner, flap, source.flap_range, shape, spans)
+            eta = check_eta(f"{owner}, {what} (span_m)", given, site)
         hinge = flap.hinge_x_over_c
         if hinge is None:
-            hinge = check_real(owner, "hinge_x_over_c", source.flap_hinge(shape, eta), site)
+            asked = _asked(owner, flap, source.flap_hinge, shape, eta)
+            hinge = check_real(f"{owner}, {what}", "hinge_x_over_c", asked, site)
             if not 0.0 < hinge < 1.0:
                 raise refused(
                     owner,
@@ -891,7 +908,8 @@ class Foil:
     is not typed, ruling W6 of the stage 3 plan; `sections` is then empty). A flap of a typed
     foil gives its hinge and its `eta`. A flap of a foil with a source can take its hinge and its
     `eta` range from the source (`Flap`); the flap rule below is then checked at the first ask of
-    `flap_hinge` or `flap_range`.
+    `flap_hinge` or `flap_range`. When each flap gives its hinge and its `eta`, the flap rule is
+    checked when the foil is made, as for a typed foil.
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
@@ -937,6 +955,11 @@ class Foil:
         flaps = tuple(flap for flap in items if isinstance(flap, Flap))
         if self.source is None:
             _flap_rule(owner, flaps, _typed_places(owner, flaps, site), site)
+        elif all(flap.hinge_x_over_c is not None and flap.eta is not None for flap in flaps):
+            # Each flap gives its hinge and its eta: nothing to ask the source, so the flap rule
+            # is checked now, as for a typed foil.
+            places = tuple(cast(FlapPlace, (flap.hinge_x_over_c, flap.eta)) for flap in flaps)
+            _flap_rule(owner, flaps, places, site)
         _set(self, "flaps", flaps)
         check_on(owner, self.on, site)
         _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
