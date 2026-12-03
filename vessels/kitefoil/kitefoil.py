@@ -13,8 +13,8 @@ origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut 
 The front wing, the stabiliser and the mast are cut from the solids of the STEP file
 (`hs.SolidFile`): the solve chooses the cuts (`hs.Solve(solid_tolerance=...)`). A first mesh
 opens the file one time and cuts the solids 217 times (75.6 s, measured in stage 3, Task 9);
-give a store to `hs.mesh` to keep the cuts. Loading this file opens no STEP file. The fuselage
-is a pod by numbers.
+give a store to `hs.mesh` to keep the cuts. Loading this file does no CAD work (it reads the
+bytes of the STEP file one time for their SHA-256). The fuselage is a pod by numbers.
 
 The source of each number is in a comment:
 - `contributors.py:N`, `eom.py:N`, `servo.py:N`: line N of `src/hydrosandbox/dynamics/<file>` of
@@ -131,8 +131,9 @@ def craft(p: hs.Params) -> hs.Craft:
     stabiliser = file.foil("stabiliser", "Skin mit Leitprofilen[2]", flaps=(elevator,))
     # The mast ends in a board plate (z above 0.9000 m) and its foot is a flat face inside the
     # fuselage (z 0.0025 m). Its end cuts are 0.5 mm inside these faces (z 0.8995 and 0.0030 m,
-    # as the typed kitefoil): the distances from the ends of its box (the solid table: z 0.0024990
-    # to 0.9086245 m), the top first.
+    # as the typed kitefoil): the distances from the ends of its box (file z 0.0024990 to
+    # 0.9086245 m, in the axes of this file; the solid table, in body axes, gives z -0.9086245
+    # to -0.0024990 m), the top first.
     mast = file.strut("mast", "Sweep-Körper[1]", inset_m=(0.9086245 - 0.8995, 0.0030 - 0.0024990))
     fuselage = hs.Pod("fuselage", nose_m=FUSELAGE_NOSE_M, stations=FUSELAGE_STATIONS_M)
     return hs.Craft(

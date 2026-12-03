@@ -36,7 +36,9 @@ command, not the line of the launcher script of one machine."""
 TARGET = "a project folder (it holds craft.json and solve.json)"
 """The help text of the folder argument of `hs describe`, `check` and `mesh`."""
 KEPT = ("the folder of the kept results: the cuts of a part from a STEP file (default: none, the "
-        "memory of the command only)")
+        "memory of the command only). Without it a solid craft cuts again on each call (the "
+        "kitefoil: about 70 s); for example the folder that hs studio uses, "
+        "build/<stem>/kept/ beside the top file")
 """The help text of `--kept` of `hs describe`, `check` and `mesh`."""
 
 
@@ -120,7 +122,7 @@ def run_cad_solids(args: argparse.Namespace) -> int:
         at = ()
     if len(at) != 3:
         raise InvalidDefinition(
-            f"--at-m {args.at_m!r}: give three numbers separated by commas, as \"0,-0.088,0\"",
+            f"--at-m {args.at_m!r}: give three numbers separated by commas, as \"0,0,0\"",
             data={"at_m": args.at_m},
         )
     try:

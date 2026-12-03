@@ -385,7 +385,6 @@ Python.
 - `class SolidInfo(index: int, bbox_min_m: Vec3, bbox_max_m: Vec3, volume_m3: float, faces: int, declared_at: str = <factory>)`
   - `property extent_m: Vec3`
   - `def as_row(self) -> dict[str, object]`
-  - `def matches(self, other: SolidInfo, rel: float = 0.001) -> bool`
 - `def open_step(path: str | Path, placement: Placement, *, declared_at: str | None = None) -> CadSession`
 - `def section_of(loop: SectionLoop, *, upper: Vec3, samples: int = 200) -> SectionCut`
 

@@ -78,9 +78,6 @@ def test_solid_table(step_files):
     assert solid.bbox_min_m == pytest.approx((-0.1, -0.2, -0.006), abs=1e-4)
     assert solid.volume_m3 == pytest.approx(0.685 * 0.12 * 0.1**2 * 0.4, rel=0.01)
     assert solid.faces == 4  # upper, lower, two end caps
-    assert solid.matches(solid)
-    assert not solid.matches(hs.cad.SolidInfo(0, (-0.101, -0.202, -0.00606),
-                                              (0.0, 0.202, 0.00606), solid.volume_m3 * 1.03, 4))
 
 
 def test_a_cut_gives_the_section(step_files):

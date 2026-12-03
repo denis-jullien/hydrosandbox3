@@ -34,13 +34,14 @@ pixi is the only package manager. Python is 3.14.
 pixi install
 pixi run test       # pytest; about 1 min 40 s on an RTX 5060 Ti (about 3 min 40 s after a
                     # change of the reference solver, see below); needs a CUDA device
-pixi run test-cad   # the tests that open the real STEP file; about 120 s
+pixi run test-cad   # the CAD tier: the tests that open the real STEP file
 pixi run typecheck  # basedpyright
 pixi run lint       # ruff
 ```
 
 `pixi run test` does not run the slow CAD tests (marker `cad_slow`); `pixi run test-cad` runs
-them, with the other tests of `tests/cad/` and `tests/vessels/test_kitefoil.py`.
+them, with the other tests of `tests/cad/`, `tests/vessels/`, `tests/test_cli.py` and the slow
+baseline check of `tests/baseline/`.
 
 444 of the 1,433 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
 they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
@@ -1178,7 +1179,8 @@ engine.
   of the two typed craft of stage 2 are in `tests/data/crafts/minipoc_typed/tables/` (4 tables,
   0.19 MB) and `tests/data/crafts/kitefoil_typed/tables/` (40 tables, 3.0 MB, made up to 10 m/s),
   frozen copies (the `project/tables/` folders of `vessels/` were deleted in stage 3). The script
-  of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it (below). No file of `src/` or `tests/` imports NeuralFoil.
+  of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it (below). No file
+  of `src/` or `tests/` imports NeuralFoil.
 - **The kept tables** (design 6.5). `hs.Solve(..., tables="kept")` takes the table of each
   airfoil of the craft from the store of the kept results that the build gets:
   `hs.build(craft, mesh, solve, store=hs.store.Store(folder))` (the store of the other kept
@@ -1817,22 +1819,26 @@ lies on its laws.
 
 ## The `hs` command
 
-A project is a folder with `craft.json` and `solve.json`. The paths of the outside files of a
-project (`.foil`, STEP and reference files) are read from the parent of the folder
-(`hs.Project.load(folder, files_from=...)`). Add `--json` to a command to get one JSON document. The exit code is 0
-on success, 1 when a gate fails, and 2 on another error (a definition error, a usage error, or a
-file or folder that cannot be read or written). `hs studio` does not work on this branch (see
-"The studio").
+A project is a folder with `craft.json` and `solve.json`. The relative paths of the outside files
+of a project (`.foil`, STEP and reference files) are read from the parent of the folder
+(`hs.Project.load(folder, files_from=...)`); `hs.Project.save` refuses a folder where they would
+not be found. Add `--json` to a command to get one JSON document. The exit code is 0 on success,
+1 when a gate fails, and 2 on another error (a definition error, a usage error, or a file or
+folder that cannot be read or written). `hs studio` does not work on this branch (see "The
+studio").
 
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
 - `hs describe <folder>`: print the parts, the frames, the controls, the signals and the solve.
 - `hs check <folder>`: make the mesh and print one line for each gate and part.
 - `--kept <folder>` of `describe`, `check` and `mesh`: the folder of the kept results; a part
-  cut from a STEP file keeps its cuts there, so a second run cuts nothing.
+  cut from a STEP file keeps its cuts there, so a second run cuts nothing. With no `--kept` the
+  cuts are kept in the memory of the command only (no file is written): a solid craft cuts again
+  on each call (the kitefoil: about 70 s). For example, give the folder of `hs studio`,
+  `build/<stem>/kept/` (`build/` is in `.gitignore`).
 - `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
   When a gate fails, it prints the gate report and writes no file.
 - `hs mesh <folder> --out <out> --pictures`: also write four PNG pictures (needs `pvpython`).
-- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,-0.088,0"]`: print the
+- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the
   solid table of a STEP file in body axes and metres: index, box, extent, volume and face count.
   The options make the placement of the file (`hs.Placement`): `--unit` is the unit of the file
   (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
@@ -1858,12 +1864,12 @@ A craft file reads its outside files with `hs.FoilFile` (a Gomboc `.foil` file) 
   `hs.Placement` (below) and gives a session: the solid table, the exact cut of
   a solid by a plane, and the distance of a point to the faces, in body axes and metres.
   `hs.SolidFile` cuts the parts of a craft from it (the CAD binding of stage 2 was deleted in
-  stage 3). `hydrosandbox.cad` needs the CAD kernel: OpenCascade through the Python package `OCP`, from
-  the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade is LGPL-2.1
-  with its exception). The wheel carries other libraries under their own licences (FreeImage,
-  LibRaw, OpenEXR, libgomp and others, in `cadquery_ocp_novtk.libs`); they were not checked one
-  by one. The kernel is optional: `pixi install` installs it, and with pip it is the extra
-  `cad`. Only the module `hydrosandbox.cad.kernel` imports it, inside its functions, so
+  stage 3). `hydrosandbox.cad` needs the CAD kernel: OpenCascade through the Python package
+  `OCP`, from the pip wheel `cadquery-ocp-novtk` (its metadata says Apache-2.0; OpenCascade is
+  LGPL-2.1 with its exception). The wheel carries other libraries under their own licences
+  (FreeImage, LibRaw, OpenEXR, libgomp and others, in `cadquery_ocp_novtk.libs`); they were not
+  checked one by one. The kernel is optional: `pixi install` installs it, and with pip it is the
+  extra `cad`. Only the module `hydrosandbox.cad.kernel` imports it, inside its functions, so
   `import hydrosandbox` works without it.
 
 ## Outside files: placement and references
@@ -1908,8 +1914,9 @@ export turns it one time.
 The folder `vessels/` holds real craft. It is not part of the `hydrosandbox` wheel. A craft
 folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft file
 `<craft>.py`, which `hs.load` reads; and `project/`, the saved project that
-`vessels/projects.py` writes from the craft file. The typed crafts of stage 2 (their `define.py`
-and their section tables) are frozen in `tests/data/crafts/`.
+`vessels/projects.py` writes from the craft file. The projects of the typed crafts of stage 2
+(that their deleted `define.py` wrote), with their section tables, are frozen in
+`tests/data/crafts/`.
 
 - `vessels/minipoc/`: the MiniPOC, a 2 m foiling catamaran with 7 lifting parts, from its two
   Gomboc `.foil` files, its propeller CFD curve and the numbers of the Gomboc project
@@ -1947,8 +1954,8 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
   from nominal airfoils (written by hand, or made by a script from nominal sections as the
   MiniPOC, which has no bend): each side is not the prism of its own section. For a 10 degree
   kink of a wing swept 30 degrees, the error is 4.3e-3 of the chord. A part cut from a solid has
-  no such error at its stations: each station is a cut of the solid. The docstring of `hydrosandbox.definition.typed_shape` gives the rule and more
-  numbers.
+  no such error at its stations: each station is a cut of the solid. The docstring of
+  `hydrosandbox.definition.typed_shape` gives the rule and more numbers.
 
 ## Conventions
 

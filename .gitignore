@@ -8,3 +8,4 @@ node_modules/
 studio/web/build/
 studio/web/.svelte-kit/
 studio/web/test-results/
+build/

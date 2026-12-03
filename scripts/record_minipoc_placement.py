@@ -20,7 +20,8 @@ It writes `tests/vessels/data/minipoc_fs2_placement.json`:
   the chain of the old plant (`fcs_sim.ll_core.core`: for each mount, innermost first,
   `p <- R (p - hinge) + hinge`, with `R = rot_about_axis(axis, angle)`).
 
-The test `tests/vessels/test_minipoc.py` compares the saved MiniPOC with these values. The file
+The tests of `tests/vessels/test_frozen_typed.py` compare the frozen typed MiniPOC
+(`tests/data/crafts/minipoc_typed`) with these values. The file
 holds no absolute path.
 """
 

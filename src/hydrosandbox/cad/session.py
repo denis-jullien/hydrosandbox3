@@ -132,24 +132,6 @@ class SolidInfo:
                 "bbox_max_m": list(self.bbox_max_m), "extent_m": list(self.extent_m),
                 "volume_m3": self.volume_m3, "faces": self.faces}
 
-    def matches(self, other: SolidInfo, rel: float = 1e-3) -> bool:
-        """True when `other` is the same solid: each corner of the box within `rel` times the
-        largest extent, and the volume within `rel` of the larger volume. The index and the
-        face count are not compared.
-
-        `rel` = 1e-3 is a first setting of a guard, not physics: far above the round-off of the
-        box and the volume of the kernel (the kernel box can be a little larger than the solid),
-        and below a change of size that a user makes on purpose (a copy scaled by 1.01 does not
-        match)."""
-        if not isinstance(other, SolidInfo):
-            return False
-        size = max(*self.extent_m, *other.extent_m)
-        corners = np.array([self.bbox_min_m, self.bbox_max_m]) - np.array(
-            [other.bbox_min_m, other.bbox_max_m])
-        volume = abs(self.volume_m3 - other.volume_m3)
-        return bool(np.all(np.abs(corners) <= rel * size)) and volume <= rel * max(
-            self.volume_m3, other.volume_m3)
-
 
 def _read_only(values: ArrayLike) -> NDArray[np.float64]:
     array = np.array(values, dtype=float)

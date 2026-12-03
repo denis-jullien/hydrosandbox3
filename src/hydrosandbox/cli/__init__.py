@@ -12,7 +12,7 @@ Commands:
 - `hs mesh <folder> --out <dir> [--pictures] [--kept FOLDER]`: make the mesh; when all gates
   pass, write the ParaView files (and with `--pictures` the PNG files) and print the list of
   files. When a gate fails, print the report and write no file.
-- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,-0.088,0"]`: print the solid
+- `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count. The
   options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
   body x, y and z; `--at-m` is the place of the origin of the file in body axes, in metres. The
@@ -191,7 +191,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     solids.add_argument(
         "--at-m", default="0,0,0",
-        help='the origin of the file in body axes, metres, as "0,-0.088,0"'
+        help='the origin of the file in body axes, metres, as "0,0,0"'
     )
     solids.set_defaults(run=run_cad_solids)
     return parser
