@@ -410,8 +410,8 @@ work when it is made: the mesh opens the file and cuts the solid. A flap must gi
   its kink near a cut can pass with an edge miss up to 1.5 x the limit.
   `solid_cuts="lattice"` cuts at each lattice line: only for a solid that cuts in less than
   about 50 ms.
-- **The gate.** `source_distance` measures the blend against the solid at 199 steps of the span,
-  against the whole limit. It is one-sided: it does not see a part of the solid outside the
+- **The gate.** `source_distance` measures the blend against the solid at 200 places of `eta`
+  (`GATE_PLACES`, 1/199 of the span apart), against the whole limit. It is one-sided: it does not see a part of the solid outside the
   blend at the trailing edge.
 - **The store.** The cuts are kept in the memory of the process, and in a store when you give
   one: `hs.mesh(craft, solve, store=hs.store.Store(folder))`, or `--kept <folder>` of `hs
