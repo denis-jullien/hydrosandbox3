@@ -86,7 +86,8 @@ The craft checks its values at construction:
 - the joints, the mounts, the flaps and the propellers have one name space: two different
   ones with one name, a flap on two foils and a joint or a mount named `"body"` are refused
   (`DuplicateName`; `walk`);
-- each item of `actuators` is an `hs.FirstOrder`; a thing that it drives must be in the walk
+- each item of `actuators` is an `hs.FirstOrder` with a name of its own (`DuplicateName`); a
+  thing that it drives must be in the walk
   (`UnknownKeys`), and no thing has two actuators (`InvalidDefinition`); no two commands have
   one name (`DuplicateName`).
 
@@ -770,8 +771,8 @@ def walk(
 def _actuators(
     owner: str, actuators: object, things: dict[str, Thing], site: str
 ) -> tuple[FirstOrder, ...]:
-    """The actuators. Each thing that one drives must be a thing of the walk of the parts, and
-    no thing has two actuators. All the faults come in one error: `InvalidDefinition` when a
+    """The actuators. No two actuators have one name (`DuplicateName`). Each thing that one
+    drives must be a thing of the walk of the parts, and no thing has two actuators. All the faults come in one error: `InvalidDefinition` when a
     driven thing is not the thing of the craft with its name or has two actuators (with the
     missing things in the same text), else `UnknownKeys` for the missing things."""
     if not isinstance(actuators, list | tuple):
@@ -792,6 +793,15 @@ def _actuators(
                 index=index,
             )
     acts = cast(tuple[FirstOrder, ...], tuple(items))
+    names = [act.name for act in acts]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        sites = [act.declared_at for act in acts if act.name == twice[0]]
+        raise DuplicateName(
+            f"{owner}: two actuators have the name {twice[0]!r} (declared at "
+            f"{' and '.join(sites)}); give each actuator its own name, declared at {site}",
+            data={"owner": owner, "names": twice, "sites": sites, "site": site},
+        )
     known = tuple(things)
     missing: list[str] = []
     faults: list[str] = []

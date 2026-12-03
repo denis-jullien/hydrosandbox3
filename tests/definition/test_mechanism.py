@@ -400,6 +400,19 @@ def test_an_actuator_on_another_thing_and_a_missing_drive_come_in_one_error():
     assert caught.value.data["nearest"] == [None]
 
 
+def test_two_actuators_with_one_name_are_refused():
+    # Review M6 of the final review: each other name space of the craft is unique. Each actuator
+    # drives one other thing, so the commands (<thing>_cmd) do not clash.
+    yaw = hs.Joint("yaw", (-0.8, 0.0, 0.0), (0.0, 0.0, 1.0), limits_rad=(-0.2, 0.2))
+    rake = hs.Joint("rake", (-0.8, 0.0, 0.1), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2), parent=yaw)
+    first, second = hs.FirstOrder("drive", yaw, 0.05), hs.FirstOrder("drive", rake, 0.05)
+    with pytest.raises(hs.DuplicateName, match="two actuators have the name 'drive'") as caught:
+        hs.Craft("c", [_strut("rudder", -0.8, 0.0, on=rake)], body=BODY_PART,
+                 actuators=[first, second])
+    assert caught.value.data["names"] == ["drive"]
+    assert caught.value.data["sites"] == [first.declared_at, second.declared_at]
+
+
 def test_a_joint_named_body_on_the_chains_of_two_parts_gives_one_line():
     # Leftover of the review of Task 5 (craft.py): one line, not one line for each part.
     joint = hs.Joint("body", (-0.8, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
