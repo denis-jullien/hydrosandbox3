@@ -24,7 +24,10 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   (the rondure), in the direction of the span, in body axes: the tangent of the leading-edge
   line of the file with its x removed, as the typed rule defines the lateral direction of a
   segment (`hydrosandbox.definition.typed_shape`). It comes from the exact derivative of the
-  law. `u0 = (-X) x m` is the upper side of a section with no twist.
+  law. `u0 = (-X) x m` is the upper side of a section with no twist. So the upper side of a
+  foil follows the order of its elements: list a foil from port to starboard to have its upper
+  side up, as a typed foil (`hydrosandbox.definition.parts`). The lateral direction does not
+  change with the incidence (ruling X5, `SplineShape`).
 - The twist law of each element must be zero (ruling W11): no file here says how Gomboc
   applies it. A foil has an incidence `a` (`incidence_deg`), applied to each section of each
   element about its quarter-chord point, as the twist of the typed rule: the chord direction is
@@ -43,8 +46,21 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   the exact speed `|dE/dt|`; the inverse (`t` of an arc length) is a Newton iteration on that
   sum, inside the knot piece.
 - An element runs against the span (its `t` decreases along the span) when its end at `t = 1`
-  meets the element before it, or the element after it meets its end at `t = 0`. Two
-  neighbour elements whose leading edges do not meet within `JOINT_M` are refused.
+  meets the element before it, or the element after it meets its end at `t = 0`. A part of one
+  element always runs from its `t = 0` end to its `t = 1` end: only the order of the elements
+  of a part can show that an element is reversed. Two neighbour elements whose leading edges do
+  not meet within `JOINT_M` are refused.
+- Ruling X4: at the joint of two elements the shape must be continuous. A joint where the two
+  lateral directions differ (a component difference above `SAME_LATERAL`: a kink of the
+  dihedral), where the two chords differ by more than `JOINT_M`, or where the leading edges or
+  the trailing edges of the part are more than `JOINT_M` apart, is refused. The chord direction
+  and the upper side of a section follow from the lateral direction and the one incidence of
+  the part (the twist law is zero, W11), so they are continuous when the lateral direction is.
+  No source gives a rule to join two sections in different planes (the source of the Gomboc
+  engine is not here; a mitre as the typed kind has needs a blend rule that no source gives),
+  so the file must be cut into two parts or changed. The slope of the sweep or the chord law
+  can change at a joint: the leading-edge line then turns in the plane of x and the lateral
+  direction, and the surface stays continuous.
 - The airfoil at a place is the section of the file at the rounded section index (`SectionID`),
   as the file gives it: it changes in steps, with no mix (`AirfoilRun(..., step=True)`, ruling
   W14). The airfoil of a section is its shape whose flap angle is nearest 0
@@ -81,7 +97,6 @@ from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.axes import turn_vector
 from hydrosandbox.definition.parts import Flap, Foil, Joint, Mount, Strut, Vec3
 from hydrosandbox.definition.shape import (
-    BEND_LIMIT_RAD,
     AirfoilRun,
     Break,
     Corner,
@@ -100,11 +115,20 @@ from hydrosandbox.importers.gomboc import (
     read_foil,
 )
 
-__all__ = ["JOINT_M", "KEPT_FILES", "FoilFile", "FoilSource", "SplineShape", "parse_count"]
+__all__ = ["JOINT_M", "KEPT_FILES", "SAME_LATERAL", "FoilFile", "FoilSource", "SplineShape",
+           "parse_count"]
 
 JOINT_M = 1e-9
 """Two neighbour elements meet when the leading edges of their ends are nearer than this (m)
-(design 6.1). Round-off only."""
+(design 6.1). Also the largest difference of their chords and of their trailing edges at the
+joint (ruling X4). Round-off only."""
+
+SAME_LATERAL = 1e-12
+"""Two neighbour elements have one lateral direction at their joint when each component of the
+two unit lateral directions differs by this value or less (ruling X4). It is the value of
+`_STRAIGHT` of `hydrosandbox.mesh.loft` (the loft has no bend where the two lateral directions
+differ by this value or less); a test keeps the two values equal. Round-off only. Do not use a
+cosine for this test: a cosine within 1e-12 of 1 lets a turn of 1.4e-6 rad through."""
 
 KEPT_FILES = 16
 """The reads of `.foil` files that the memory keeps, by the SHA-256 of their bytes (design 6.7)."""
@@ -405,7 +429,13 @@ class FoilFile:
         `incidence_deg` (module docstring) and its flaps. A flap with no hinge takes the hinge
         of the section of the file; a flap with `span_m` gives a range in metres along the
         leading-edge line of each element, from its end that is nearer to the plane y = 0 of
-        the craft axes (ruling W10)."""
+        the craft axes (ruling W10).
+
+        List the elements from port to starboard. The upper side of the airfoil follows the
+        order of the span, so the other order puts the upper side down (as a typed foil,
+        `hydrosandbox.definition.parts`). A foil of one element always runs from the `t = 0`
+        end of the element to its `t = 1` end: only the order of two elements or more can show
+        that an element is reversed."""
         site = caller_site()
         source = self._source(owner_text("foil", str(name)), elements, incidence_deg, site)
         return Foil(name, source=source, flaps=tuple(flaps), on=on, ends_on=ends_on,
@@ -419,7 +449,9 @@ class FoilFile:
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
     ) -> Strut:
-        """A strut made from `elements` (the order of the span). A strut has no incidence."""
+        """A strut made from `elements` (the order of the span). A strut has no incidence. A
+        strut of one element always runs from the `t = 0` end of the element to its `t = 1`
+        end: only the order of two elements or more can show that an element is reversed."""
         site = caller_site()
         source = self._source(owner_text("strut", str(name)), elements, 0.0, site)
         return Strut(name, source=source, on=on, ends_on=ends_on, declared_at=site)
@@ -766,12 +798,23 @@ class SplineShape(Shape):
     """The shape of a part made from the elements of a `.foil` file (module docstring).
 
     Each value is computed at its first ask and kept; a geometry error (two elements that do not
-    meet, a bend above `BEND_LIMIT_RAD` at a joint, a curve with no lateral direction) is raised
-    by the first call that needs it. `sampled` gives the shape itself: it is exact at each
-    `eta` (ruling W13).
+    meet, a joint where the shape is not continuous (ruling X4), a curve with no lateral
+    direction) is raised by the first call that needs it. `sampled` gives the shape itself: it
+    is exact at each `eta` (ruling W13).
 
-    At the `eta` of a break the calls give the value of the element after the break (the two
-    elements meet there within `JOINT_M`).
+    At the `eta` of a break the calls give the value of the element after the break. The two
+    elements have one section there: the leading edges, the trailing edges and the chords agree
+    within `JOINT_M` and the lateral directions within `SAME_LATERAL` (ruling X4).
+
+    The lateral direction `m` of a station (ruling X5) is the unit tangent of the quarter-chord
+    line of the file in the (y, z) plane, as the reader of today has it
+    (`hydrosandbox.importers.gomboc.GombocSurface`). It does not change with the incidence: the
+    incidence turns each section rigidly about `m`. With an incidence `a` on an element whose
+    chord changes, `m` is not the (y, z) tangent of the leading-edge line `E` of the part: the
+    two differ by `atan(0.25 |dc/ds| sin(a))`, with `s` the arc length of the quarter-chord line
+    in the (y, z) plane (8.7e-4 rad on the made tapered wing of the tests at 2 degrees; 0 for a
+    constant chord). A typed part made from the stations of this shape takes its lateral
+    direction from its turned leading edges, so it differs by that angle.
     """
 
     def __init__(self, source: FoilSource, owner: str, declared_at: str) -> None:
@@ -840,15 +883,62 @@ class SplineShape(Shape):
                 distance_m=gap_m,
             )
 
+    def _continuous(self, before: _Piece, after: _Piece) -> None:
+        """Refuse a joint where the shape is not continuous (ruling X4, module docstring): the
+        lateral directions, then the chords, then the leading edges and the trailing edges of
+        the part (after the incidence), then the upper sides."""
+        one = before.frame(np.array([before.t0 if before.reversed else before.t1]))
+        two = after.frame(np.array([after.t1 if after.reversed else after.t0]))
+        (edge_1,), (chord_1,), (lateral_1,), (u0_1,) = one
+        (edge_2,), (chord_2,), (lateral_2,), (u0_2,) = two
+        names = (before.name, after.name)
+        difference = float(np.abs(lateral_1 - lateral_2).max())
+        if difference > SAME_LATERAL:
+            angle = math.atan2(float(np.linalg.norm(np.cross(lateral_1, lateral_2))),
+                               float(lateral_1 @ lateral_2))
+            raise self._not_continuous(
+                names, f"the lateral direction (the (y, z) tangent of the quarter-chord line) "
+                f"turns by {math.degrees(angle):.6g} degrees ({angle:.3g} rad; largest component "
+                f"difference {difference:.3g}, more than {SAME_LATERAL:g}): the elements meet at "
+                "an angle", "lateral", angle_rad=angle)
+        if abs(chord_1 - chord_2) > JOINT_M:
+            raise self._not_continuous(
+                names, f"the chord jumps from {chord_1:.9g} m to {chord_2:.9g} m (by "
+                f"{abs(chord_1 - chord_2):.3g} m, more than {JOINT_M:g} m)", "chord",
+                chord_m=[float(chord_1), float(chord_2)])
+        # With an incidence the leading edges move: they must still meet.
+        self._joint(before, after, float(np.linalg.norm(edge_1 - edge_2)))
+        a = before.incidence
+        trailing_1 = edge_1 + chord_1 * (-_X * math.cos(a) - u0_1 * math.sin(a))
+        trailing_2 = edge_2 + chord_2 * (-_X * math.cos(a) - u0_2 * math.sin(a))
+        gap = float(np.linalg.norm(trailing_1 - trailing_2))
+        if gap > JOINT_M:
+            raise self._not_continuous(
+                names, f"the trailing edges are {gap:.3g} m apart (more than {JOINT_M:g} m)",
+                "trailing edge", distance_m=gap)
+        upper = float(np.abs(math.cos(a) * (u0_1 - u0_2)).max())
+        if upper > SAME_LATERAL:
+            raise self._not_continuous(
+                names, f"the upper side of the section turns (largest component difference "
+                f"{upper:.3g}, more than {SAME_LATERAL:g})", "upper side")
+
+    def _not_continuous(self, names: tuple[str, str], what: str, jump: str,
+                        **data: object) -> InvalidDefinition:
+        return refused(
+            self.owner,
+            f"the shape is not continuous at the joint of the elements {names[0]!r} and "
+            f"{names[1]!r}: {what}. No rule joins two elements that meet at an angle or with a "
+            "jump of the section (ruling X4; no file of Gomboc says how two such sections "
+            "join), so the spline kind refuses it: cut the file into two parts (each a part of "
+            "the craft, with a declared junction), or change the file",
+            self.declared_at, field="source", elements=list(names), jump=jump, **data,
+        )
+
     @cached_property
     def _arcs(self) -> tuple[_Arc, ...]:
-        arcs = tuple(_Arc(piece) for piece in self._pieces)
         for before, after in zip(self._pieces[:-1], self._pieces[1:], strict=True):
-            # With an incidence the leading edges move: they must still meet.
-            one = before.frame(np.array([before.t0 if before.reversed else before.t1]))[0]
-            two = after.frame(np.array([after.t1 if after.reversed else after.t0]))[0]
-            self._joint(before, after, float(np.linalg.norm(one - two)))
-        return arcs
+            self._continuous(before, after)
+        return tuple(_Arc(piece) for piece in self._pieces)
 
     @cached_property
     def _bounds(self) -> NDArray[np.float64]:
@@ -935,19 +1025,27 @@ class SplineShape(Shape):
     @property
     def corners(self) -> tuple[Corner, ...]:
         """One corner at each break where the tangent of the leading-edge line jumps (`turn_rad`
-        is not 0) or where the two lateral directions differ in one bit or more. `turn_rad` is
-        the angle of the two unit tangents of the 3-D leading-edge line (`atan2` of the cross
-        and the dot product); `lateral` the lateral directions of the two elements at the
-        joint; `mitre` 1.0 (a spline has no mitre); `lateral_cos` the dot product of the two
-        lateral directions, clipped to [-1, 1]. A lateral jump above `BEND_LIMIT_RAD` is
-        refused."""
+        is not 0) or where the two lateral directions differ in one bit or more (the convention
+        of the typed kind: a corner can be of round-off size). `turn_rad` is the angle of the
+        two unit tangents of the 3-D leading-edge line (`atan2` of the cross and the dot
+        product); `lateral` the lateral directions of the two elements at the joint; `mitre`
+        1.0 (a spline has no mitre); `lateral_cos` the dot product of the two lateral
+        directions, clipped to [-1, 1].
+
+        A corner of two section planes cannot exist: ruling X4 refuses a joint whose two lateral
+        directions differ by more than `SAME_LATERAL`, so the lateral directions of a corner
+        differ by round-off only (the MiniPOC files: 2.7e-15 or less). `turn_rad` can be more
+        than round-off: where the slope of the sweep or the chord law changes at a joint, the
+        leading-edge line turns in the plane of x and the lateral direction, and the surface
+        stays continuous (`aft_250915.foil` of the tests: 0.0104 rad at the elevator root).
+        Each reader applies its own limits to the corners."""
         return self._corners
 
     @cached_property
     def _corners(self) -> tuple[Corner, ...]:
         found: list[Corner] = []
         pieces = self._pieces
-        _ = self._arcs  # the joints are checked
+        _ = self._arcs  # the joints are checked (ruling X4)
         for k, item in enumerate(self.breaks):
             before, after = pieces[k], pieces[k + 1]
             t_end = np.array([before.t0 if before.reversed else before.t1])
@@ -958,14 +1056,6 @@ class SplineShape(Shape):
             lateral = np.concatenate((before.lateral(t_end), after.lateral(t_start)))
             lateral.setflags(write=False)
             cos = float(np.clip(np.dot(lateral[0], lateral[1]), -1.0, 1.0))
-            if cos < math.cos(BEND_LIMIT_RAD):
-                raise refused(
-                    self.owner,
-                    f"the part bends by {math.degrees(math.acos(cos)):.4g} degrees at the break "
-                    f"of {item.before!r} and {item.after!r}, more than the bend limit of "
-                    f"{math.degrees(BEND_LIMIT_RAD):.4g} degrees",
-                    self.declared_at, field="source", bend_rad=math.acos(cos),
-                )
             if turn != 0.0 or lateral[0].tobytes() != lateral[1].tobytes():
                 where = f"the break of {item.before!r} and {item.after!r}"
                 found.append(Corner(item.eta, where, turn, lateral, 1.0, cos))

@@ -2,9 +2,10 @@
 `.foil` file (`hs.FoilFile`, `hydrosandbox.importers.foil_file`).
 
 The two gate tests of design section 11 are the first two tests. The made files of
-`tests/data/foil/` (`straight_tapered.foil`, `curved.foil`) are small JSON files that the reader
-of today reads; `aft_250915.foil` is a copy of the file of the Gomboc project whose elevator has
-a section index that changes along the element.
+`tests/data/foil/` (`straight_tapered.foil`, `curved.foil`, and `kinked.foil`, `chord_jump.foil`
+that ruling X4 refuses) are small JSON files that the reader of today reads; `aft_250915.foil`
+is a copy of the file of the Gomboc project whose elevator has a section index that changes
+along the element.
 """
 
 from __future__ import annotations
@@ -22,14 +23,23 @@ import hydrosandbox as hs
 from hydrosandbox.definition.parts import flap_hinge, flap_range
 from hydrosandbox.definition.shape import checked_runs
 from hydrosandbox.definition.source import is_turned, source_document
-from hydrosandbox.importers.foil_file import FoilSource, SplineShape, parse_count
-from hydrosandbox.importers.gomboc import GombocPiece, GombocSurface, read_foil
+from hydrosandbox.importers.foil_file import (
+    JOINT_M,
+    SAME_LATERAL,
+    FoilSource,
+    SplineShape,
+    parse_count,
+)
+from hydrosandbox.importers.gomboc import GombocCut, GombocPiece, GombocSurface, read_foil
+from hydrosandbox.mesh import loft as loft_module
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.project.document import from_document, to_document
 
 STRAIGHT = DATA / "straight_tapered.foil"
 CURVED = DATA / "curved.foil"
+KINKED = DATA / "kinked.foil"
+CHORD_JUMP = DATA / "chord_jump.foil"
 STEPS = DATA / "aft_250915.foil"
 AT_M = (0.3, -0.1, 0.25)
 
@@ -140,39 +150,103 @@ def test_the_chord_and_the_quarter_chord_point_of_each_lattice_line_are_those_of
 # The span measure
 
 
-def _polyline_eta(foil, names, at_m=AT_M, samples=4097):
-    """The fraction of the arc length along the leading edges of the reader (a sum of 4097
-    samples of each element), in the order of the span (`reversed` names run t 1 -> 0)."""
-    lengths, lines = [], []
-    for name, backward in names:
-        t = np.linspace(0.0, 1.0, samples)
-        stations = foil.element(name).station(t)
-        x = stations.sweep_m + 0.25 * stations.chord_m
-        points = np.column_stack((x, -stations.quarter_chord_yz[:, 0],
-                                  -stations.quarter_chord_yz[:, 1])) + np.asarray(at_m)
-        steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
-        arc = np.concatenate(([0.0], np.cumsum(steps)))
-        lines.append((t, arc, backward))
-        lengths.append(arc[-1])
-    return lines, lengths
+def _exact_lateral(element, t):
+    """The unit lateral direction of the reader laws at each `t`, in body axes, toward a larger
+    body y (as `GombocSurface` for a foil): the (y, z) derivative of the cubic through four
+    reader points of the rondure in the knot piece that holds `t`. Inside one knot piece the
+    rondure is a cubic, so this derivative is exact to round-off, at the ends too. (The central
+    difference of `GombocSurface` has an error of up to 3.5e-10 inside an element and 4e-7 at
+    an end of `curved.foil`, where it is one-sided: measured.)"""
+    t = np.atleast_1d(np.asarray(t, dtype=np.float64))
+    breaks = element.rondure.breaks
+    piece = np.clip(np.searchsorted(breaks, t, side="right") - 1, 0, breaks.size - 2)
+    tangent = np.empty((t.size, 2))
+    u = np.linspace(0.0, 1.0, 4)
+    for k in np.unique(piece):
+        a, b = float(breaks[k]), float(breaks[k + 1])
+        yz = element.station(a + (b - a) * u).quarter_chord_yz
+        derivative = np.polynomial.polynomial.polyder(np.polynomial.polynomial.polyfit(u, yz, 3))
+        here = piece == k
+        tangent[here] = np.polynomial.polynomial.polyval((t[here] - a) / (b - a), derivative).T
+    lateral = np.column_stack((np.zeros(t.size), -tangent))  # file (y, z) -> body (-y, -z)
+    lateral /= np.linalg.norm(lateral, axis=1, keepdims=True)
+    return lateral * np.sign(lateral[:, 1])[:, None]
 
 
-def test_eta_is_the_fraction_of_the_arc_length_of_the_leading_edge_line():
-    wing = hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer"))
-    shape = wing.shape
-    assert isinstance(shape, SplineShape)
-    lines, lengths = _polyline_eta(read_foil(CURVED), [("Inner", False), ("Outer", True)])
+def _reader_section(foil, name, t, incidence_rad, at_m=AT_M):
+    """The sections of the reader at each `t` of the element `name`: the leading edge and the
+    chord of the laws (`GombocSurface.cut_at_t` with no incidence: no lateral direction in
+    them), the exact lateral direction (`_exact_lateral`), turned by the incidence by the rule of
+    the reader (`GombocCut.with_values`: about the quarter-chord point, right-hand about the
+    lateral direction)."""
+    element = foil.element(name)
+    flat = GombocSurface(name, (GombocPiece(element, at_m, False),), 1, foil.sections_of[name][0])
+    cut = flat.cut_at_t(0, t)
+    size = cut.chord_m.size
+    exact = GombocCut(cut.le_m, cut.chord_m, np.zeros(size), _exact_lateral(element, t))
+    return exact.with_values(cut.chord_m, np.full(size, incidence_rad))
+
+
+def _breaks(element):
+    """The union of the breaks of the rondure, the chord and the sweep laws of an element: the
+    leading-edge line is smooth between two of them."""
+    return np.unique(np.concatenate((element.rondure.breaks, element.chord.breaks,
+                                     element.sweep.breaks)))
+
+
+_ROMBERG_STEPS = (128, 256, 512)
+
+
+def _romberg_length(edge, breaks, t_to):
+    """The length of the curve `edge(t)` from `t = 0` to each `t_to`, independent of the arc
+    length of the spline kind: on each smooth piece (between two breaks), the polyline sums with
+    128, 256 and 512 equal steps of `t`, extrapolated two times by Richardson (Romberg). On a
+    smooth piece the polyline sum with step h has the error c2 h^2 + c4 h^4 + ..., so the
+    extrapolation has an error of order h^6: round-off here (2e-16 m or less on `curved.foil`,
+    measured)."""
+    lengths = []
+    for end in np.atleast_1d(t_to):
+        cuts = np.unique(np.concatenate(([0.0, end], breaks[(breaks > 0.0) & (breaks < end)])))
+        total = 0.0
+        for a, b in itertools.pairwise(cuts):
+            sums = [float(np.linalg.norm(np.diff(edge(np.linspace(a, b, n + 1)), axis=0),
+                                         axis=1).sum()) for n in _ROMBERG_STEPS]
+            first = [(4.0 * fine - coarse) / 3.0 for coarse, fine in itertools.pairwise(sums)]
+            total += (16.0 * first[1] - first[0]) / 15.0
+        lengths.append(total)
+    return np.array(lengths)
+
+
+@pytest.mark.parametrize("incidence_deg", [0.0, 2.0])
+def test_eta_is_the_fraction_of_the_arc_length_of_the_leading_edge_line(incidence_deg):
+    # The arc length of the leading-edge line of the part against an independent integration of
+    # the leading edges of the reader (`_romberg_length`), with no incidence and with 2 degrees
+    # (on a curved element the incidence adds the term (c / 4) sin(a) du0/dt to dE/dt).
+    names = ("Inner", "Outer")
+    shape = spline(hs.FoilFile(CURVED, at_m=AT_M).foil("wing", names,
+                                                       incidence_deg=incidence_deg))
+    foil = read_foil(CURVED)
+    a = np.radians(incidence_deg)
+
+    def edge_of(name):
+        return lambda t: _reader_section(foil, name, t, a).le_m
+
+    sample = np.linspace(0.0, 1.0, 33)
+    arcs = [_romberg_length(edge_of(name), _breaks(foil.element(name)), sample)
+            for name in names]
+    lengths = [float(arc[-1]) for arc in arcs]
     total = sum(lengths)
-    assert shape.length_m == pytest.approx(total, rel=1e-7)
+    assert abs(shape.length_m - total) <= 1e-13
+    for element, length in zip(shape.elements, lengths, strict=True):
+        assert abs((element.eta_to - element.eta_from) * shape.length_m - length) <= 1e-13
     worst = 0.0
     start = 0.0
-    for index, ((t, arc, backward), length) in enumerate(zip(lines, lengths, strict=True)):
-        sample = np.linspace(0.0, 1.0, 33)
-        expected = start + (length - np.interp(sample, t, arc) if backward
-                            else np.interp(sample, t, arc)) / total
+    for index, (arc, length, backward) in enumerate(zip(arcs, lengths, (False, True),
+                                                        strict=True)):
+        expected = start + (length - arc if backward else arc) / total
         worst = max(worst, float(np.abs(shape.eta_of(index, sample) - expected).max()))
         start += length / total
-    assert worst <= 1e-7, worst  # the error of the sum of 4097 samples
+    assert worst * total <= 1e-13, worst  # metres along the leading-edge line
     # The inverse gives the same place back.
     eta = np.linspace(0.0, 1.0, 101)
     index, t = shape.place(eta)
@@ -210,6 +284,64 @@ def test_two_elements_that_do_not_meet_are_refused_with_the_distance():
     assert float(error.value.data["distance_m"]) > 1.0  # pyright: ignore[reportArgumentType]
 
 
+@pytest.mark.parametrize(("gap_m", "refused"), [(1.01 * JOINT_M, True), (0.99 * JOINT_M, False)])
+def test_a_gap_just_above_joint_m_is_refused_and_a_gap_just_below_is_accepted(
+    tmp_path, gap_m, refused
+):
+    # "Outer" moves forward by `gap_m` (each control of its sweep law): its lateral directions
+    # and its chords do not change, and its leading edges and trailing edges move by `gap_m`.
+    data = json.loads(CURVED.read_text())
+    outer = next(item for item in data["Elements"] if item["Name"] == "Outer")
+    outer["Sweep"]["B"] = [value + gap_m for value in outer["Sweep"]["B"]]
+    path = tmp_path / "moved.foil"
+    path.write_text(json.dumps(data))
+    wing = hs.FoilFile(path, at_m=AT_M).foil("wing", ("Inner", "Outer"))
+    if refused:
+        with pytest.raises(hs.InvalidDefinition, match=r"'Inner' and 'Outer' do not meet: the "
+                           r"nearest ends of their leading edges are 1\.01e-09 m apart") as error:
+            _ = wing.shape.length_m
+        assert error.value.data["distance_m"] == pytest.approx(gap_m, abs=1e-15)
+        return
+    shape = wing.shape
+    (item,) = shape.breaks
+    before = shape.chord_line([np.nextafter(item.eta, 0.0)], 0.0)[0]
+    assert np.linalg.norm(before - shape.station(item.eta).le_m) == pytest.approx(gap_m,
+                                                                                abs=1e-15)
+
+
+@pytest.mark.parametrize("incidence_deg", [0.0, 2.0])
+@pytest.mark.parametrize(("path", "text", "jump"), [
+    (KINKED, (r"the lateral direction \(the \(y, z\) tangent of the quarter-chord line\) turns "
+              r"by 8\.84181 degrees \(0\.154 rad; largest component difference 0\.126, more "
+              r"than 1e-12\): the elements meet at an angle"), "lateral"),
+    (CHORD_JUMP, r"the chord jumps from 0\.1 m to 0\.12 m \(by 0\.02 m, more than 1e-09 m\)",
+     "chord"),
+])
+def test_a_joint_where_the_shape_is_not_continuous_is_refused(path, text, jump, incidence_deg):
+    # Ruling X4. "kinked.foil": the (y, z) tangent turns by 8.84 degrees at the break (a kink of
+    # the dihedral); its leading edges meet with no incidence. "chord_jump.foil": the chord
+    # jumps from 0.1 m to 0.12 m; the leading edges of the file meet (the sweep is -0.065 m on
+    # "Outer"). Before ruling X4 the spline kind accepted both with no incidence.
+    wing = hs.FoilFile(path, at_m=AT_M).foil("wing", ("Inner", "Outer"),
+                                             incidence_deg=incidence_deg)
+    with pytest.raises(hs.InvalidDefinition, match=(
+        r"foil 'wing': the shape is not continuous at the joint of the elements 'Inner' and "
+        r"'Outer': " + text + r"\. No rule joins two elements that meet at an angle or with a "
+        r"jump of the section \(ruling X4; .*cut the file into two parts \(each a part of the "
+        r"craft, with a declared junction\), or change the file")) as error:
+        _ = wing.shape.length_m
+    assert error.value.data["jump"] == jump
+    assert error.value.data["elements"] == ["Inner", "Outer"]
+    with pytest.raises(hs.InvalidDefinition, match="the shape is not continuous"):
+        _ = wing.shape.corners
+
+
+def test_same_lateral_is_the_value_of_the_straight_test_of_the_loft():
+    # The loft has no bend where two lateral directions differ by `_STRAIGHT` or less; ruling X4
+    # refuses a joint above the same value.
+    assert SAME_LATERAL == loft_module._STRAIGHT  # pyright: ignore[reportPrivateUsage]
+
+
 # Lateral directions and corners
 
 
@@ -229,7 +361,10 @@ def test_a_straight_element_gives_one_lateral_direction_and_the_elevator_root_no
     loft(elevator, eta=np.linspace(0.0, 1.0, 9))  # no bend for the loft
 
 
-def test_a_corner_is_where_two_elements_meet_with_a_jump_of_the_tangent():
+def test_a_corner_is_where_the_leading_edge_line_turns_at_a_break_with_one_lateral_direction():
+    # In `curved.foil` the slopes of the sweep and the chord laws change at the break: the
+    # leading-edge line turns by 0.0353 rad there, in the plane of x and the lateral direction.
+    # The two lateral directions are equal (ruling X4), so the surface is continuous.
     shape = hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer")).shape
     (corner,) = shape.corners
     (item,) = shape.breaks
@@ -243,10 +378,74 @@ def test_a_corner_is_where_two_elements_meet_with_a_jump_of_the_tangent():
     cos = before @ after / np.linalg.norm(before) / np.linalg.norm(after)
     assert corner.turn_rad == pytest.approx(np.arccos(cos), abs=1e-6)
     lateral = corner.lateral
+    assert np.abs(lateral[0] - lateral[1]).max() <= SAME_LATERAL
     assert corner.lateral_cos == pytest.approx(float(lateral[0] @ lateral[1]), abs=1e-16)
-    assert corner.mitre == 1.0 and corner.turn_rad > 0.1
+    assert corner.mitre == 1.0 and corner.turn_rad > 0.03
     # The straight wing of one element has no corner.
     assert hs.FoilFile(STRAIGHT, at_m=AT_M).foil("w", "Wing").shape.corners == ()
+
+
+def test_the_frame_on_a_curved_element_at_an_incidence_is_the_frame_of_the_reader():
+    # The lateral direction, the leading edge, the trailing edge and the upper side of each
+    # element of `curved.foil` (curved quarter-chord line with dihedral, curved chord, sweep;
+    # "Outer" runs against the span) at 2 degrees of incidence, at its two ends and inside it.
+    names = ("Inner", "Outer")
+    a = np.radians(2.0)
+    shape = spline(hs.FoilFile(CURVED, at_m=AT_M).foil("wing", names, incidence_deg=2.0))
+    foil = read_foil(CURVED)
+    pieces = tuple(GombocPiece(foil.element(name), AT_M, False) for name in names)
+    surface = GombocSurface("wing", pieces, 1, foil.sections_of["Inner"][0], a)
+    (item,) = shape.breaks
+    eta = np.concatenate((np.linspace(0.0, item.eta, 8), [np.nextafter(item.eta, 0.0)],
+                          np.linspace(item.eta, 1.0, 8)))
+    index, t = shape.place(eta)
+    # The two ends of each element are in the places.
+    for k, ends in ((0, (0.0, 1.0)), (1, (1.0, 0.0))):
+        on = t[index == k]
+        assert on[0] == ends[0] and on[-1] == pytest.approx(ends[1], abs=1e-15)
+    xy = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+    for k, name in enumerate(names):
+        here = index == k
+        lateral = np.array([shape.station(float(value)).lateral for value in eta[here]])
+        edge, trailing = shape.chord_line(eta[here], 0.0), shape.chord_line(eta[here], 1.0)
+        upper = shape.mean_surface(eta[here], [0.0])[1]
+        # Each place, the ends too: the laws of the reader with the exact lateral direction,
+        # turned by the rule of the reader.
+        exact = _reader_section(foil, name, t[here], a)
+        points = exact.points(xy)
+        reader_upper = (points[:, 2] - points[:, 0]) / exact.chord_m[:, None]
+        assert np.abs(lateral - exact.lateral).max() <= 1e-12
+        assert np.abs(edge - points[:, 0]).max() <= 1e-12
+        assert np.abs(trailing - points[:, 1]).max() <= 1e-12
+        assert np.abs(upper - reader_upper).max() <= 1e-12
+        # Inside the element: the cut of today (`GombocSurface.cut_at_t`, lateral direction by a
+        # central difference of step 1e-6 in t). The leading and the trailing edges agree to
+        # 6.3e-13 m (measured); the lateral direction to the round-off of the central
+        # difference (3.5e-10, measured).
+        inside = (t[here] > 1e-5) & (t[here] < 1.0 - 1e-5)
+        cut = surface.cut_at_t(k, t[here][inside])
+        today = cut.points(xy[:2])
+        assert np.abs(edge[inside] - today[:, 0]).max() <= 1e-12
+        assert np.abs(trailing[inside] - today[:, 1]).max() <= 1e-12
+        assert np.abs(lateral[inside] - cut.lateral).max() <= 1e-9
+
+
+def test_the_lateral_direction_does_not_change_with_the_incidence():
+    # Ruling X5: the lateral direction is the (y, z) tangent of the quarter-chord line of the
+    # file, as the reader of today. The made tapered wing: chord 0.2 -> 0.125 m over 0.75 m in y.
+    turned = spline(hs.FoilFile(STRAIGHT, at_m=AT_M).foil("wing", "Wing", incidence_deg=2.0))
+    flat = spline(hs.FoilFile(STRAIGHT, at_m=AT_M).foil("wing", "Wing"))
+    for value in np.linspace(0.0, 1.0, 11):
+        lateral = turned.station(float(value)).lateral
+        np.testing.assert_array_equal(lateral, flat.station(float(value)).lateral)
+        np.testing.assert_array_equal(lateral, [0.0, 1.0, 0.0])
+    # The (y, z) tangent of the turned leading-edge line is another direction: the two differ by
+    # atan(0.25 |dc/ds| sin(a)) = 8.7e-4 rad (dc/ds = 0.1).
+    edge = turned.chord_line([0.25, 0.75], 0.0)
+    step = edge[1] - edge[0]
+    angle = float(np.arctan2(abs(step[2]), step[1]))
+    assert angle == pytest.approx(np.arctan(0.25 * 0.1 * np.sin(np.radians(2.0))), rel=1e-9)
+    assert angle > 8.7e-4
 
 
 def test_the_elements_the_breaks_and_the_own_stations_of_the_minipoc_front_foil():
