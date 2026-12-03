@@ -471,11 +471,10 @@ TABLES = PROJECT / "tables"
 
 def tables() -> tuple[hs.SectionTable, ...]:
     """The section tables of the craft (design 19.36), one for each section shape of its lifting
-    parts, from `project/tables/`. `scripts/make_section_tables.py` made them (`pixi run -e
-    tables python scripts/make_section_tables.py --craft table_craft:kitefoil --out
-    vessels/kitefoil/project/tables --speed-max 10`): the speed range of the solve is 3 to 5 m/s,
-    the tables go to 10 m/s for the record at 10 m/s (design 19.36, test 10). Use them with
-    `hs.Solve(..., tables=tables())`."""
+    parts, from `project/tables/`. A script of stage 2 (`make_section_tables.py`, now deleted;
+    `scripts/make_tables.py` replaces it) made them with NeuralFoil up to 10 m/s: the speed range
+    of the solve is 3 to 5 m/s, the tables go to 10 m/s for the record at 10 m/s (design 19.36,
+    test 10). Use them with `hs.Solve(..., tables=tables())`."""
     return hs.read_section_tables(TABLES)
 
 
