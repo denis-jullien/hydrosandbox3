@@ -164,6 +164,80 @@ def test_a_kept_cut_is_not_made_again_in_one_process_and_from_a_store(solid_file
         assert list((tmp_path / kind).glob("*.npz")), kind
 
 
+_CRAFT_FILE = '''import hydrosandbox as hs
+
+
+def craft(p):
+    del p
+    # the file axes: x forward, y to port, z up; the craft file uses them
+    file = hs.SolidFile("assets/wing.step", hs.Placement((0.0, -0.2, 0.0), unit="mm"))
+    body = hs.Body(10.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
+    return hs.Craft("w", [file.foil("wing", "tapered wing")], body=body,
+                    axes=hs.Axes(forward="+x", starboard="-y", down="-z"))
+
+
+def solve(p):
+    del p
+    return hs.Solve(dt_s=0.005, reference_speed_ms=4.0, speed_range_ms=(3.0, 5.0))
+'''
+
+
+def test_a_saved_solid_project_meshes_from_a_full_store_with_no_step_file(solid_files, tmp_path):
+    # Case (a) of ruling X27: the read, the cuts, the strip sections and the blend are kept by
+    # the SHA-256 of the file (in the saved craft), so a full store needs no STEP file. With no
+    # store the first cut needs the file: the refusal names the folder that it tried.
+    folder = tmp_path / "craft"
+    (folder / "assets").mkdir(parents=True)
+    shutil.copy(solid_files["tapered"], folder / "assets" / "wing.step")
+    (folder / "wing.py").write_text(_CRAFT_FILE)
+    loaded = hs.load(folder / "wing.py")
+    assert loaded.solve is not None
+    hs.Project(loaded.craft, loaded.solve).save(folder / "project")
+    store = Store(tmp_path / "kept")
+    project = hs.Project.load(folder / "project")
+    first = hs.mesh(project.craft, project.solve, store=store)
+    (folder / "assets" / "wing.step").unlink()
+    solid_file.forget()
+    before = solid_file.kernel_counts()
+    again = hs.Project.load(folder / "project")
+    assert again.craft.id == loaded.craft.id
+    made = hs.mesh(again.craft, again.solve, store=store)
+    assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
+    assert made.report.passed
+    np.testing.assert_array_equal(made.of(again.craft.part("wing", hs.Foil)).nodes,
+                                  first.of(project.craft.part("wing", hs.Foil)).nodes)
+    solid_file.forget()
+    with pytest.raises(hs.InvalidDefinition, match="there is no file") as caught:
+        hs.mesh(again.craft, again.solve)
+    text = caught.value.message
+    assert f"'assets/wing.step' of the craft was read from {folder}." in text
+    assert "files_from=" in text
+
+
+def test_lattice_cuts_with_a_span_m_flap_and_a_store_cut_nothing_the_second_time(solid_files,
+                                                                                  tmp_path):
+    # Case (b) of ruling X27: the flap range of `span_m` reads the first set of the exact shape;
+    # in the "lattice" mode with a store, a second mesh after `forget` does no kernel work.
+    flap = hs.Flap("f", 0.7, span_m={"wing": (0.0, 0.1)}, limits_deg=(-10.0, 10.0))
+    solve = SOLVE.with_(solid_cuts="lattice")
+
+    def craft():
+        file = hs.SolidFile(solid_files["tapered"], AXES)
+        return hs.Craft("c", [file.foil("wing", "tapered wing", flaps=(flap,))], body=BODY)
+
+    solid_file.forget()
+    first = hs.mesh(craft(), solve, store=Store(tmp_path))
+    assert first.report.passed
+    solid_file.forget()
+    before = solid_file.kernel_counts()
+    second = craft()
+    made = hs.mesh(second, solve, store=Store(tmp_path))
+    assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
+    assert type(made.shape_of(second.part("wing", hs.Foil))) is SolidShape
+    np.testing.assert_array_equal(made.of(second.part("wing", hs.Foil)).nodes,
+                                  first.of(second.part("wing", hs.Foil)).nodes)
+
+
 def test_a_changed_byte_of_the_file_makes_new_cuts(solid_files, tmp_path):
     copy = tmp_path / "tapered.step"
     shutil.copy(solid_files["tapered"], copy)

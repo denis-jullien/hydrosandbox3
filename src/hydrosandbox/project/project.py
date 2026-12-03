@@ -6,9 +6,13 @@ A file of another name in the folder is not read (`import_report.json` and `cad_
 before stage 3: the import report and the CAD binding were deleted in stage 3, Task 9).
 
 The craft document holds the path of each outside file (the `.foil` or STEP file of a part, a
-reference) as the craft file wrote it: from the folder of the craft file. `Project.load` reads
-those paths from the parent of the project folder, or from the folder that it is given
-(`files_from`); `vessels/projects.py` writes `vessels/<craft>/project` beside its craft file.
+reference) as the craft file wrote it: from the folder of the craft file. No folder is recorded
+in the document. `Project.load` reads a relative path from the parent of the project folder
+(`files_base`), or from the folder that it is given (`files_from`). `Project.save` refuses a
+craft with a relative path that a load would not find from the parent of the folder that it
+saves into: a saved project stands beside its craft file (`vessels/projects.py` writes
+`vessels/<craft>/project` beside `vessels/<craft>/<craft>.py`). An open-water record keeps no
+path (`hs.OpenWater.read`), so it has no file to find.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from hydrosandbox._site import caller_site
+from hydrosandbox._site import absolute_path, caller_site
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys
 from hydrosandbox.mesh.solve import Solve, given_parts
@@ -35,10 +39,9 @@ names it in the message of a folder with no `craft.json`."""
 
 @dataclass(frozen=True)
 class Project:
-    """A craft, its solve settings (`Solve`) and its import report (None for a craft that was not
-    imported). Each name of
-    `solve.parts` is a lifting part of the craft; a lifting part that it does not name gets the
-    counts of the rule (`Solve.part`). A solve with section tables is refused: its document holds
+    """A craft and its solve settings (`Solve`). Each name of `solve.parts` is a lifting part
+    of the craft; a lifting part that it does not name gets the counts of the rule
+    (`Solve.part`). A solve with section tables is refused: its document holds
     the digests of the tables, not the tables, so `load` could not read the saved folder. Keep
     the tables as files (`<folder>/tables`), read them with `hs.read_section_tables` and give
     them to the solve after the load (`project.solve.with_(tables=...)`)."""
@@ -80,7 +83,7 @@ class Project:
                 f"project folder {root}: {', '.join(missing)} is missing{hint}",
                 data={"folder": str(root), "missing": missing},
             )
-        base = root.resolve().parent if files_from is None else Path(files_from).resolve()
+        base = files_base(root) if files_from is None else Path(files_from).resolve()
         craft = _read(root / CRAFT_FILE, Craft, str(base))
         solve = _read(root / SOLVE_FILE, Solve)
         _matched(craft, solve, f"in the project folder {root}", {"folder": str(root)})
@@ -88,12 +91,18 @@ class Project:
 
     def save(self, folder: str | Path) -> None:
         """Write `craft.json` and `solve.json` in `folder`. Make the folder if needed. No other
-        file of the folder is written or removed."""
+        file of the folder is written or removed.
+
+        Refuses, and writes nothing, when a relative path of an outside file of the craft (the
+        shape source of a part, a reference) has no file in the parent of `folder` (`files_base`,
+        where `load` reads it): save the project beside its craft file. An absolute path is not
+        checked."""
         root = Path(folder)
         if root.exists() and not root.is_dir():
             raise InvalidDefinition(
                 f"project folder {root} is not a folder", data={"folder": str(root)}
             )
+        _found_from(self.craft, root)
         root.mkdir(parents=True, exist_ok=True)
         for name, obj in ((CRAFT_FILE, self.craft), (SOLVE_FILE, self.solve)):
             text = json.dumps(to_document(obj), indent=1, sort_keys=True)
@@ -107,6 +116,47 @@ class Project:
         solve = self.solve
         return identity({"craft": self.craft.id, "mesh": solve.mesh_id, "flow": solve.flow_id,
                          "viscous": solve.viscous_id})
+
+
+def files_base(folder: str | Path) -> Path:
+    """The folder that `Project.load` reads a relative path of an outside file from when it is
+    given no `files_from`: the parent of the project folder (an absolute path)."""
+    return Path(folder).resolve().parent
+
+
+def _outside_files(craft: Craft) -> list[tuple[str, str]]:
+    """The owner and the path of each outside file of the craft: the shape source of a part
+    (a `.foil` or STEP file) and each reference."""
+    found: list[tuple[str, str]] = []
+    for part in craft.parts:
+        path = getattr(getattr(part, "source", None), "path", None)
+        if isinstance(path, str):
+            found.append((f"part {part.name!r}", path))
+    for reference in craft.references:
+        found.append((f"reference {reference.name!r}", reference.path))
+    return found
+
+
+def _found_from(craft: Craft, root: Path) -> None:
+    """Refuse a relative path of an outside file of `craft` that has no file in
+    `files_base(root)` (`Project.save`)."""
+    base = files_base(root)
+    for owner, path in _outside_files(craft):
+        if Path(path).expanduser().is_absolute():
+            continue
+        tried = absolute_path(path, str(base))
+        if Path(tried).is_file():
+            continue
+        raise InvalidDefinition(
+            f"project folder {root}: a load would not find the file {path!r} of the {owner}: "
+            f"hs.Project.load reads a relative path of the craft from the parent of the project "
+            f"folder, {base}, and there is no file at {tried}. Save the project in a folder "
+            "beside the craft file (its parent is the folder of the craft file), or give an "
+            "absolute path in the craft file. A project folder copied to another place loads "
+            "with hs.Project.load(folder, files_from=<the folder of the craft file>)",
+            data={"folder": str(root), "file": path, "owner": owner, "files_from": str(base),
+                  "tried": tried},
+        )
 
 
 def _read[T](path: Path, kind: type[T], files_from: str | None = None) -> T:

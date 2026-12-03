@@ -93,7 +93,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, check_vec3, owner_text, refused
-from hydrosandbox._site import absolute_path, caller_folder, caller_site
+from hydrosandbox._site import absolute_path, caller_folder, caller_site, files_from_hint
 from hydrosandbox.axes import Axes, turn_of
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.axes import turn_vector
@@ -337,8 +337,16 @@ class FoilSource(ShapeSource, kind="foil_file"):
 
     def read(self) -> GombocFoil:
         """The read of the file, from the memory (`located`, else `path` from the current
-        folder)."""
-        return _parsed(_Ticket(self.sha256, self.located or absolute_path(self.path, None)))
+        folder). A read that is not kept and finds no file is refused with the folder that the
+        path was read from (`files_from_hint`)."""
+        file = self.located or absolute_path(self.path, None)
+        try:
+            return _parsed(_Ticket(self.sha256, file))
+        except InvalidDefinition as error:
+            if Path(file).is_file():
+                raise
+            raise InvalidDefinition(f"{error.message}{files_from_hint(self.path, file)}",
+                                    data={**error.data, "located": file}) from None
 
 
 def _spline(shape: Shape) -> SplineShape:

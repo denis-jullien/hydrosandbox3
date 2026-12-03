@@ -10,7 +10,9 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.cad.solid_file import SolidSource
+from hydrosandbox.importers import foil_file
 from hydrosandbox.importers.foil_file import FoilSource
+from hydrosandbox.reference.reader import read as read_reference
 from vessels import projects
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,6 +82,74 @@ def test_a_saved_project_elsewhere_reads_its_files_from_the_folder_it_is_given(t
     made = hs.mesh(*_plain(project))
     assert made.report.passed
     assert project.craft.id == hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py").craft.id
+
+
+def _beside(tmp_path: Path, name: str) -> Path:
+    """A copy of the craft file `vessels/<name>/<name>.py` in `tmp_path/<name>`, with its assets
+    linked beside it. The path of the copy."""
+    folder = tmp_path / name
+    folder.mkdir()
+    shutil.copy(ROOT / "vessels" / name / f"{name}.py", folder)
+    (folder / "assets").symlink_to(ROOT / "vessels" / name / "assets")
+    return folder / f"{name}.py"
+
+
+def test_a_save_into_a_folder_elsewhere_is_refused(tmp_path):
+    # Ruling X27: the parent of the project folder is the one default of the relative paths of
+    # a saved project, and the save checks it. Here the parent is tmp_path, which has no assets.
+    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py")
+    assert loaded.solve is not None
+    with pytest.raises(hs.InvalidDefinition, match="a load would not find the file") as caught:
+        hs.Project(loaded.craft, loaded.solve).save(tmp_path / "project")
+    text = caught.value.message
+    assert "'assets/front_251017_v4.foil' of the part 'front_foil'" in text
+    assert f"from the parent of the project folder, {tmp_path}," in text
+    assert "files_from=" in text
+    assert caught.value.data["files_from"] == str(tmp_path)
+    assert not (tmp_path / "project").exists()  # a refused save writes nothing
+
+
+def test_a_save_beside_the_craft_file_loads_from_another_working_folder(tmp_path, monkeypatch):
+    craft_file = _beside(tmp_path, "minipoc")
+    loaded = hs.load(craft_file)
+    assert loaded.solve is not None
+    hs.Project(loaded.craft, loaded.solve).save(craft_file.parent / "project")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    saved = hs.Project.load(craft_file.parent / "project")
+    assert saved.craft.id == loaded.craft.id
+    for part in saved.craft.lifting_parts():
+        assert isinstance(part.source, FoilSource)
+        # the link of the assets is resolved, as each path of an outside file
+        assert Path(part.source.located).parent == (craft_file.parent / "assets").resolve()
+    assert saved.craft.references
+    assert all(reference.file.is_file() for reference in saved.craft.references)
+
+
+def test_a_load_with_no_files_from_names_the_folder_that_it_tried(tmp_path):
+    # A project folder copied to another place: with no `files_from` the late refusal of a read
+    # names the folder that it tried and `files_from=`. The memory of the `.foil` reads is
+    # emptied first: a read kept by its SHA-256 needs no file (`hs.FoilFile`).
+    copy = tmp_path / "copy"
+    shutil.copytree(ROOT / "vessels" / "minipoc" / "project", copy)
+    craft = hs.Project.load(copy).craft
+    source = craft.part("front_foil", hs.Foil).source
+    assert isinstance(source, FoilSource)
+    foil_file._parsed.cache_clear()  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(hs.InvalidDefinition, match="there is no file") as caught:
+        source.read()
+    text = caught.value.message
+    assert f"'assets/front_251017_v4.foil' of the craft was read from {tmp_path}." in text
+    assert "hs.Project.load(folder, files_from=...)" in text
+    (stl,) = [ref for ref in craft.references if ref.path.endswith(".stl")]
+    with pytest.raises(hs.InvalidDefinition, match="there is no file") as caught:
+        read_reference(stl)
+    assert f"read from {tmp_path}." in caught.value.message
+    # With files_from, the same read finds the file.
+    found = hs.Project.load(copy, files_from=ROOT / "vessels" / "minipoc").craft
+    front = found.part("front_foil", hs.Foil).source
+    assert isinstance(front, FoilSource) and front.read().elements
 
 
 def _plain(project: hs.Project) -> tuple[hs.Craft, hs.Solve]:

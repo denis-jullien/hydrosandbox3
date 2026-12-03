@@ -192,7 +192,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, owner_text, refused
-from hydrosandbox._site import absolute_path, caller_folder, caller_site
+from hydrosandbox._site import absolute_path, caller_folder, caller_site, files_from_hint
 from hydrosandbox.axes import Axes, axes_of, has_mark
 from hydrosandbox.cad.session import (
     DENSE_POINTS,
@@ -815,7 +815,12 @@ class _Cutter:
         if session is None:
             frame = Placement((0.0, 0.0, 0.0), source.axes, source.unit,
                               declared_at=shape.declared_at)
-            session = open_step(source.file(), frame, declared_at=shape.declared_at)
+            file = source.file()
+            if not Path(file).is_file():
+                raise refused(shape.owner, f"the STEP file {source.path}: there is no file at "
+                              f"{file}{files_from_hint(source.path, file)}", shape.declared_at,
+                              field="source", path=source.path, located=file)
+            session = open_step(file, frame, declared_at=shape.declared_at)
             _MEMORY.counts["open"] += 1
             if session.source.sha256 != source.sha256:
                 session.close()

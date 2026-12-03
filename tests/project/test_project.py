@@ -272,6 +272,11 @@ _SAVED = ("tests/data/crafts/minipoc_typed", "tests/data/crafts/kitefoil_typed",
 @pytest.mark.parametrize("folder", _SAVED)
 def test_a_saved_craft_of_today_is_byte_equal_after_a_load_and_a_save(folder, tmp_path):
     saved = Path(__file__).resolve().parents[2] / folder
-    hs.Project.load(saved).save(tmp_path)
+    # A save stands beside the outside files of its craft (`Project.save`): the assets of a
+    # craft file are linked beside the new project folder.
+    assets = saved.parent / "assets"
+    if assets.is_dir():
+        (tmp_path / "assets").symlink_to(assets)
+    hs.Project.load(saved).save(tmp_path / "project")
     for name in ("craft.json", "solve.json"):
-        assert (tmp_path / name).read_bytes() == (saved / name).read_bytes(), name
+        assert (tmp_path / "project" / name).read_bytes() == (saved / name).read_bytes(), name

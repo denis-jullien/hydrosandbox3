@@ -58,6 +58,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._site import files_from_hint
 from hydrosandbox.cad import kernel
 from hydrosandbox.definition import reference_file
 from hydrosandbox.errors import InvalidDefinition
@@ -196,7 +197,8 @@ def read(spec: reference_file.Reference, *, budget: int = BUDGET,
     if kept is None:
         # The file is needed only for a read: a kept read needs no file (review M6).
         if not file.is_file():
-            raise InvalidDefinition(f"reference {spec.name!r}: there is no file at {file}",
+            raise InvalidDefinition(f"reference {spec.name!r}: there is no file at {file}"
+                                    f"{files_from_hint(spec.path, str(file))}",
                                     data={"file": str(file)})
         largest_mb = (kernel.LARGEST_STEP_FILE_MB if suffix in STEP_SUFFIXES else
                       LARGEST_RHINO_FILE_MB if suffix in RHINO_SUFFIXES else None)

@@ -57,3 +57,19 @@ def absolute_path(path: str, folder: str | None) -> str:
     if not given.is_absolute() and folder is not None:
         given = Path(folder) / given
     return str(given.resolve())
+
+
+def files_from_hint(path: str, located: str) -> str:
+    """The end of the refusal of an outside file of a craft that has no file at `located` (the
+    path `path` of the craft, read from a folder). For a relative path: the folder that it was
+    read from, and the rule of `hs.Project.load` (`files_from`). For an absolute path: empty."""
+    given = Path(path).expanduser()
+    if given.is_absolute():
+        return ""
+    parts, found = given.parts, Path(located).parts
+    folder = (str(Path(*found[:-len(parts)])) if parts and found[-len(parts):] == parts
+              else "a folder")
+    return (f"; the relative path {path!r} of the craft was read from {folder}. A saved project "
+            "reads the relative paths of its craft from the parent of the project folder (the "
+            "default of hs.Project.load); give the folder of the craft file: "
+            "hs.Project.load(folder, files_from=...)")
