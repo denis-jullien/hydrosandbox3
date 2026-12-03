@@ -759,8 +759,9 @@ run = sim.prescribed(case)  # 21 steps of 5 ms
 print(len(run.total_wrench_body), run.health, run.made_by["engine"])
 ```
 
-`level.loads.element("front_foil", "front_foil")` gives the loads of an element of a part (design
-6.4): the strips of its `eta` range. A typed part has one element with the name of the part, so
+`level.loads.element(front_foil, "front_foil")` gives the loads of an element of a part (design
+6.4): the strips of its `eta` range. The part is the part object, as for `loads.of`; the element
+is a name of the shape. A typed part has one element with the name of the part, so
 this is the record of `level.loads.of(front_foil)`. An element that covers a part of the span (a
 shape with breaks, `shape.breaks`) is refused: the engines give the force of each strip but not
 its moment.

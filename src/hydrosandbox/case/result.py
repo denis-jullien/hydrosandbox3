@@ -167,6 +167,12 @@ class LoadsView:
         `OpenWater` record, a part with an unknown name, or a part with the name of a known part
         and another definition. The error gives the nearest name, the names of the lifting
         parts, of the pods and of the propellers, and the site of the call."""
+        return self._found(part, "loads.of")
+
+    def _found(
+        self, part: LiftingPart | Pod | Propeller, call: str
+    ) -> PartLoads | PodLoads | PropellerLoad:
+        """The lookup of `of` and of `element` (`call` names the method in an error)."""
         props = self._propellers
         if props is not None and isinstance(part, Propeller):
             held = props.get(part.name)
@@ -210,7 +216,7 @@ class LoadsView:
         if props:
             listed += f"; the propellers with an open-water record are {', '.join(props)}"
         raise UnknownKeys(
-            f"result: loads.of: {reason}. The lifting parts of the craft of the simulator are "
+            f"result: {call}: {reason}. The lifting parts of the craft of the simulator are "
             f"{listed}; called at {site}",
             data={"keys": [key], "nearest": [hint], "known": known, "site": site},
         )
@@ -226,28 +232,29 @@ class LoadsView:
             return False
         return own is held or own == held
 
-    def element(self, part_name: str, element_name: str) -> PartLoads:
+    def element(self, part: LiftingPart, element_name: str) -> PartLoads:
         """The loads of the element `element_name` (`Shape.elements`) of the lifting part
-        `part_name` (design 6.4): the strips of the element, the strips whose `eta` range is
-        inside the `eta` range of the element.
+        `part` (design 6.4): the strips of the element, the strips whose `eta` range is inside
+        the `eta` range of the element. `part` is a part object, found as `of` finds it (the
+        object of the craft, an equal object, or the object as the craft file writes it); the
+        element name is a text (the names of the shape).
 
         An element from `eta` 0 to 1 (the one element of a typed part, with the name of the
         part) has all the strips of the part: it gives the loads of the part, the same record as
         `of(part)`. An element that covers a part of the span is refused (`InvalidDefinition`):
         the engines give the force of each strip but not its moment, so the wrench of a part of
-        the strips is not known (a shape with breaks comes in stage 3). A part name or an
-        element name that is not known raises `UnknownKeys` with the nearest name."""
+        the strips is not known (a shape with breaks comes in stage 3). A part that `of`
+        refuses gives the error of `of`; a pod (no elements) and an element name that is not
+        known raise `UnknownKeys`, the second with the nearest name."""
         site = caller_site()
-        loads = self._parts.get(part_name)
-        if loads is None:
-            hint = nearest(part_name, list(self._parts))
-            shown = f"; did you mean {hint}?" if hint is not None else ""
+        loads = self._found(part, "loads.element")
+        if not isinstance(loads, PartLoads):
             raise UnknownKeys(
-                f"result: loads.element: no loads of the lifting part {part_name!r}{shown}. The "
-                f"lifting parts are {', '.join(self._parts)}; called at {site}",
-                data={"keys": [part_name], "nearest": [hint], "known": list(self._parts),
-                      "site": site},
+                f"result: loads.element: {part.name!r} is a {type(part).__name__}, which has no "
+                f"elements; give a lifting part; called at {site}",
+                data={"keys": [part.name], "known": list(self._parts), "site": site},
             )
+        part_name = loads.part.name
         elements = loads.part.shape.elements
         names = [item.name for item in elements]
         found = next((item for item in elements if item.name == element_name), None)

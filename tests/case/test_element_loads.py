@@ -1,10 +1,11 @@
 # tests/case/test_element_loads.py
-"""`result.loads.element(part_name, element_name)` (design 6.4, Task 6 of stage 2): the loads of
+"""`result.loads.element(part, element_name)` (design 6.4, Task 6 of stage 2): the loads of
 the strips of an element. The one element of a typed part gives the loads of the part, the same
 record. On the reference engine."""
 
 import dataclasses
 from functools import cache
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -54,7 +55,7 @@ def test_the_one_element_of_a_typed_part_gives_the_loads_of_the_part_bit_for_bit
     wing, out = _result()
     (element,) = wing.shape.elements
     assert element == hs.Element("wing", 0.0, 1.0)
-    loads = out.loads.element("wing", "wing")
+    loads = out.loads.element(wing, "wing")
     part = out.loads.of(wing)
     assert loads is part                                          # the same record
     for name in ("wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n"):
@@ -62,11 +63,18 @@ def test_the_one_element_of_a_typed_part_gives_the_loads_of_the_part_bit_for_bit
 
 
 def test_an_unknown_part_or_element_is_refused_with_the_nearest_name():
-    _, out = _result()
-    with pytest.raises(UnknownKeys, match="no loads of the lifting part 'wings'; did you mean wing?"):
-        out.loads.element("wings", "wing")
+    wing, out = _result()
+    with pytest.raises(UnknownKeys, match="loads.element: no loads of the part 'wings'; did you mean wing?"):
+        out.loads.element(dataclasses.replace(wing, name="wings"), "wing")
     with pytest.raises(UnknownKeys, match="the part 'wing' has no element 'wig'; did you mean wing?"):
-        out.loads.element("wing", "wig")
+        out.loads.element(wing, "wig")
+    # The part is an object, as for `loads.of` (review M7 of the final review): a text is refused.
+    with pytest.raises(UnknownKeys, match=r"loads.element: give the part object \(craft.part\('wing'\)\)"):
+        out.loads.element(cast(Any, "wing"), "wing")
+    other = dataclasses.replace(wing, sections=tuple(
+        dataclasses.replace(s, chord_m=s.chord_m + 0.01) for s in wing.sections))
+    with pytest.raises(UnknownKeys, match="same name, other definition"):
+        out.loads.element(other, "wing")
 
 
 def test_an_element_that_covers_a_part_of_the_span_is_refused():
@@ -76,5 +84,5 @@ def test_an_element_that_covers_a_part_of_the_span_is_refused():
     assert [item.name for item in wing.shape.elements] == ["inboard", "outboard"]
     with pytest.raises(InvalidDefinition, match="the element 'inboard' of the part 'wing' covers eta 0 to 0.3, "
                                                 "a part of the span"):
-        out.loads.element("wing", "inboard")
+        out.loads.element(wing, "inboard")
     assert dataclasses.is_dataclass(out.loads.of(wing))
