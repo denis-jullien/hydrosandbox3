@@ -556,9 +556,9 @@ def source_distance(part: LiftingPart, shape: Shape, solve: Solve) -> GateResult
         message += (
             f"; the cuts that the tolerance rule chose do not follow a feature of the solid "
             f"there (two kinks in one interval, a feature between the places of the rule, or a "
-            f"seam). Look at the solid{at}. solid_cuts=\"lattice\" reads the exact cuts (no "
-            "gate; slow on a costly file); inset_m leaves out an end of the solid; another "
-            "solid_tolerance moves the cuts but does not always clear the failure"
+            f"seam). Look at the solid{at}. A smaller solid_tolerance moves the cuts (it does not "
+            "always clear the failure); solid_cuts=\"lattice\" reads the exact cuts (no gate; "
+            "slow on a costly file)"
         )
     return GateResult("source_distance", part.name, distance <= limit, distance / chord,
                       f"<= {tolerance:g} x mean chord ({limit * 1e3:.3g} mm)", message)

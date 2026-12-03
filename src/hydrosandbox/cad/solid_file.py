@@ -1016,13 +1016,14 @@ class SolidShape(Shape):
         if chosen:
             hint = ("the seam rule tried the places that SEAM_STEP gives too. A plane within a "
                     "few micrometres of a seam of the solid (a face edge across the span, for "
-                    "example where two halves meet) can give such a loop; give inset_m so that "
-                    "no cut is near it")
+                    "example where two halves meet) can give such a loop. Look at the solid at "
+                    "this place; a smaller solid_tolerance or solid_cuts=\"lattice\" cuts at "
+                    "other places")
         else:
             hint = ("a place that a reader asks (a lattice line of solid_cuts=\"lattice\", "
                     "station(eta)) is not moved: the line is at its eta. A plane within a few "
-                    "micrometres of a seam of the solid can give such a loop; give "
-                    "solid_cuts=\"tolerance\" (its cuts move off a seam), or inset_m")
+                    "micrometres of a seam of the solid can give such a loop. Look at the solid "
+                    "at this place; solid_cuts=\"tolerance\" moves its cuts off a seam")
         return InvalidGeometry(
             f"{self.owner}: the cut of the solid {self.source.solid!r} at body "
             f"{self.span_axis[1]} = {where:.9g} m is not an airfoil ({why}). {hint}",
@@ -1474,8 +1475,10 @@ class SolidShape(Shape):
                         f"{NARROWEST:g} the straight blend of two cuts is still {miss:.3g} m from "
                         f"the solid (surface {gap:.3g} m, edges {edge:.3g} m), more than "
                         f"{RULE_SEEN:g} x solid_tolerance {tolerance:g} x the mean chord "
-                        f"({accept_m:.3g} m); give inset_m to leave out the end of the solid, or a "
-                        "larger solid_tolerance",
+                        f"({accept_m:.3g} m). Look at the solid there: when the jump is not a "
+                        "part of the lifting part (a plate, a fairing), give inset_m so that the "
+                        "part ends before it (inset_m says where the part ends on the solid); "
+                        "else a larger solid_tolerance",
                         self.declared_at, field="solid_tolerance", eta=value, distance_m=miss)
                 added += 1
                 if added > CUTS_MOST:
