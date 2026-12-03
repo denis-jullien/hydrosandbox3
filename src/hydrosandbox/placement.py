@@ -1,29 +1,48 @@
-"""Placement: where an outside file is on a craft (design 7.1).
+"""Placement: where an outside file is on a craft (design 7.1; ruling X11 of stage 3).
 
-`hs.Placement(at_m, axes=hs.Axes.BODY, unit="m")` is the one way to place an outside file: a
-reference (`hs.Reference`), a STEP file that the CAD session opens, a Rhino export.
+`hs.Placement(at_m=(0.0, 0.0, 0.0), axes=hs.Axes.BODY, unit="m")` is the one way to place an
+outside file: a reference (`hs.Reference`), a STEP file that the CAD session opens, a Rhino
+export. The axes and the place of a placement are against the axes of the CRAFT FILE:
 
 - `unit`: the length unit of the file (`"mm"`, `"m"` or `"inch"`, `UNITS`).
-- `axes`: the axes of the file, as `hs.Axes` says them for a craft file: word `i` names the axis
-  of the file that is body axis `i` (forward, starboard, down). A placement whose axes are not a
-  rotation is refused by `hs.Axes` (the one rotation check of the package).
-- `at_m`: where the origin of the file is, in metres, in the axes of the craft file. A craft in
-  other axes turns `at_m` to body axes, as it turns each place (`Placement.turned`). Before that
-  turn (a placement that is not on a craft in other axes), `at_m` is read as body axes.
+- `axes`: word `i` names the axis of the file that is axis `i` (x, y, z) of the craft file, with
+  its sign. The default `hs.Axes.BODY` (`("+x", "+y", "+z")`) is the identity: the file has the
+  axes of the craft file. The names `forward`, `starboard` and `down` of `hs.Axes` tell the
+  body direction of each word only for a craft file in body axes. Axes that are not a rotation
+  are refused by `hs.Axes` (the one rotation check of the package).
+- `at_m`: where the origin of the file is, in metres, in the axes of the craft file. The default
+  is the origin of the craft file.
 
-A point `p` of the file (unit of the file, axes of the file) is at the body point
+A point `p` of the file (unit of the file, axes of the file) is at the point
 
-    body = turn(axes, unit_m * p) + at_m
+    craft_file = turn(axes, unit_m * p) + at_m
 
-with `at_m` in body axes. The turn is by index and sign (`hydrosandbox.axes.turn_of`), never by a
-matrix product: body component `i` is the file component `j` that `axes` names for body axis
-`i`, with the sign of that word (`0.0 - v` for a minus sign: a zero is +0.0). The unit factor
-multiplies the point before the turn. `to_body` and `to_file` take points in metres: the CAD
-kernel gives metres, and a mesh reader multiplies the points of the file by `unit_m` first.
+of the craft file, and at the body point `body = turn(craft.axes, craft_file)`.
 
-The axes of a placement are the axes of the file against the body axes, as the axes of a
-`.foil` file are fixed against the body axes (`hs.FoilFile`): a craft in other axes turns
-`at_m` only.
+The turn to body axes. A craft in axes other than the body axes turns each placement when it is
+made (`Placement.turned(craft.axes)`). It composes the two turns (file to craft file, craft file
+to body) into one turn, by index and sign, and it turns `at_m` by the craft axes. The result is a
+placement against the body axes: its `axes` are the axes of the file against the body axes, and
+its `at_m` is in body axes. Its site has the mark of the turn (`hydrosandbox.axes.TURNED_MARK`),
+and `turned` refuses a placement with the mark: a second turn would read body numbers as numbers
+of the craft file. A craft in body axes turns nothing.
+
+Out of a craft (the CAD session, `hs cad solids`, a list of references given to
+`hs.reference.distances`) there is no craft file, so the axes of the craft file are the body
+axes: `axes` is against the body axes and `at_m` is in body axes. For a file of a craft in other
+axes, give the placement that the craft turned (`craft.references`, or
+`placement.turned(craft.axes)`).
+
+`to_body`, `to_file` and `direction_to_file` read the placement against the body axes (a turned
+placement, or a placement out of a craft). The turn is by index and sign
+(`hydrosandbox.axes.turn_of`), never by a matrix product: component `i` of the result is the
+component `j` of the file that word `i` names, with the sign of that word (`0.0 - v` for a minus
+sign: a zero is +0.0). The unit factor multiplies the point before the turn. `to_body` and
+`to_file` take points in metres: the CAD kernel gives metres, and a mesh reader multiplies the
+points of the file by `unit_m` first.
+
+A `.foil` file (`hs.FoilFile`) has another rule: the format fixes its axes against the boat (x
+forward, y to port, z up), not against the craft file, so a craft turns its `at_m` only.
 """
 
 from __future__ import annotations
@@ -36,7 +55,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_vec3, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.axes import Axes, axes_of, turn_of
+from hydrosandbox.axes import Axes, axes_of, has_mark, marked, turn_of
 
 __all__ = ["UNITS", "Placement"]
 
@@ -51,12 +70,14 @@ class Placement:
     """Where an outside file is on a craft (module docstring).
 
     - `at_m`: the origin of the file, metres, in the axes of the craft file.
-    - `axes`: the axes of the file (`hs.Axes`, or three axis words that make one).
+    - `axes`: the axes of the file against the axes of the craft file (`hs.Axes`, or three axis
+      words that make one). The default is the identity: the axes of the craft file.
     - `unit`: the length unit of the file, one of `UNITS`.
-    - `declared_at`: the declaration site. Not in equality or in an id.
+    - `declared_at`: the declaration site. Not in equality or in an id. A placement that a
+      craft turned has the mark of the turn after its site.
     """
 
-    at_m: Vec3
+    at_m: Vec3 = (0.0, 0.0, 0.0)
     axes: Axes = Axes.BODY
     unit: str = "m"
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False,
@@ -81,7 +102,8 @@ class Placement:
 
     def to_body(self, points_m: ArrayLike) -> NDArray[np.float64]:
         """Points of the file in metres (axes of the file), shape (3,) or (n, 3), as body points:
-        `turn(axes, p) + at_m`, by index and sign."""
+        `turn(axes, p) + at_m`, by index and sign. The placement is read against the body axes
+        (module docstring)."""
         file = np.asarray(points_m, dtype=np.float64)
         body = np.empty(file.shape, dtype=np.float64)
         for i, (j, minus) in enumerate(turn_of(tuple(self.axes))):
@@ -107,13 +129,29 @@ class Placement:
             file[j] = 0.0 - body[i] if minus else body[i]
         return file
 
-    def turned(self, axes: Axes, *, declared_at: str | None = None) -> Placement:
-        """This placement written in a craft file in the axes `axes`, with `at_m` in body axes
-        (by index and sign). The axes of the file do not change (module docstring).
-        `declared_at` is the site of the result (None: the site of this placement)."""
-        (j0, n0), (j1, n1), (j2, n2) = turn_of(tuple(axes))
+    def turned(self, axes: Axes) -> Placement:
+        """This placement, written in a craft file in the axes `axes`, as a placement against
+        the body axes (module docstring). For each body axis `i`: `(j, s)` is the craft-file
+        axis of word `i` of `axes`, and `(k, t)` the file axis of word `j` of this placement;
+        the new word `i` is file axis `k` with the sign `s t`. `at_m` is turned by `axes`. All by
+        index and sign. The result has the mark of the turn after its site. A placement with the
+        mark is refused (`InvalidDefinition`, field `axes`): it is against the body axes
+        already."""
+        site = self.declared_at
+        if has_mark(site):
+            raise refused(
+                "placement", f"it is against the body axes already (it came from "
+                f"craft.references, a turned placement or a loaded project), and "
+                f"axes={tuple(axes)} would turn it a second time; give the placement as the "
+                "craft file writes it", site, field="axes", axes=list(axes))
+        craft = turn_of(tuple(axes))
+        file = turn_of(tuple(self.axes))
+        words: list[str] = []
+        for j, minus in craft:
+            k, file_minus = file[j]
+            words.append(("-" if minus != file_minus else "+") + "xyz"[k])
         at = self.at_m
+        (j0, n0), (j1, n1), (j2, n2) = craft
         turned_at = (0.0 - at[j0] if n0 else at[j0], 0.0 - at[j1] if n1 else at[j1],
                      0.0 - at[j2] if n2 else at[j2])
-        site = self.declared_at if declared_at is None else declared_at
-        return replace(self, at_m=turned_at, declared_at=site)
+        return replace(self, at_m=turned_at, axes=axes_of(words), declared_at=marked(site))

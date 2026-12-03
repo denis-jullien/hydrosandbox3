@@ -247,6 +247,23 @@ def test_a_changed_file_is_read_again(tmp_path):
         read(spec)
 
 
+def test_a_kept_read_needs_no_file(tmp_path):
+    # Review M6: the key holds the SHA-256 of the reference, not the file. A reference whose file
+    # is gone (a saved project on another machine) gets its kept read; with no kept read (no
+    # store, or another store) the missing file is refused.
+    path = _text_stl(tmp_path / "t.stl", TWO)
+    spec = _spec(path)
+    store = Store(tmp_path / "kept")
+    first = read(spec, store=store)
+    path.unlink()
+    again = read(spec, store=Store(tmp_path / "kept"))  # from the disk, with no file
+    np.testing.assert_array_equal(again.points, first.points)
+    assert again.key == first.key
+    for other in (None, Store(tmp_path / "other")):
+        with pytest.raises(hs.InvalidDefinition, match="there is no file"):
+            read(spec, store=other)
+
+
 def test_a_missing_file_a_3dm_and_another_kind_are_errors(tmp_path):
     # Task 7: the reference reads the bytes of its file when it is made: a missing file is
     # refused there.

@@ -3,6 +3,14 @@
 `write(craft, mesh, path, placement=...)` writes the craft at zero joint angles in the axes and
 the unit of a CAD model placed by `placement` (`hs.Placement`), so that it lies on that model
 when both are open in Rhino.
+
+The placement, one rule. A placement with the mark of the turn (`hydrosandbox.axes.TURNED_MARK`:
+a placement of `craft.references`, or a placement that `Placement.turned` made) is against the
+body axes: the export uses it as it is. A placement with no mark is written against the axes of
+the craft file (`hydrosandbox.placement`, ruling X11 of stage 3): for a craft in axes other than
+the body axes the export turns it one time (`placement.turned(craft.axes)`); for a craft in body
+axes it is against the body axes already. So `placement=craft.references[0].placement` and the
+placement that the craft file writes for that reference give the same file.
 The numbers that a person reads in Rhino are then in the axes of the CAD; the definition of the
 craft keeps body axes (+x forward, +y starboard, +z down) and metres.
 
@@ -41,6 +49,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._version import code_id
+from hydrosandbox.axes import Axes, has_mark
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export.scene import scene
@@ -79,9 +88,10 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, placement: Placement | 
 
     `mesh` is a mesh of `craft` (`hs.mesh`, or `mesh_unchecked` when a gate fails). Each
     position goes from body axes to the axes of the file (`Placement.to_file`, by index and
-    sign), then to the unit of the placement (`mm`, `m` or `inch`; the unit of the file). The
-    `at_m` of `placement` is in the axes of the craft file, as on a craft: the export turns it by
-    `craft.axes`. With no `placement`, the file is in body axes and metres. `points`: named
+    sign), then to the unit of the placement (`mm`, `m` or `inch`; the unit of the file). A
+    `placement` with no mark of the turn is against the axes of the craft file: the export turns
+    it by `craft.axes` one time; a placement with the mark is used as it is (module docstring).
+    With no `placement`, the file is in body axes and metres. `points`: named
     points in body axes and metres, as
     `hs.export.points(craft)` gives them; `<part>.first.le` goes on the layer of `<part>`. With
     none, no named point is written. `text`: texts of the document to add or replace. A `path`
@@ -95,7 +105,8 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, placement: Placement | 
         raise InvalidDefinition(f"Rhino file {path}: placement is {type(placement).__name__}, "
                                 "give hs.Placement or None",
                                 data={"argument": "placement", "file": str(path)})
-    placed_file = None if placement is None else placement.turned(craft.axes)
+    placed_file = (placement if placement is None or has_mark(placement.declared_at)
+                   or craft.axes == Axes.BODY else placement.turned(craft.axes))
     unit = "m" if placed_file is None else placed_file.unit
     out = new_file(unit)
     picture = scene(craft, mesh)
@@ -161,7 +172,8 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, placement: Placement | 
 def axes_text(placement: Placement | None) -> str:
     """The axes of a file in words, as the text `axes` of the document gives them: the body
     direction of each file axis, and the origin of the file as a body point in metres (the
-    `at_m` of `placement`, read as body axes), with `AT_DECIMALS`."""
+    `at_m` of `placement`), with `AT_DECIMALS`. `placement` is read against the body axes (a
+    placement that a craft turned, or a placement of a craft in body axes)."""
     if placement is None:
         return "body axes: x forward, y starboard, z down"
     words = tuple(placement.axes)

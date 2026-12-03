@@ -12,15 +12,20 @@
   drives.
 - `references` is a list of references (`hs.Reference`, design 7.3): outside files to measure
   the built parts against. Each has its own name (the stem of its path). No part is made from a
-  reference.
+  reference. The placement of a reference (`hs.Placement`) is written against the axes of this
+  craft file (ruling X11 of stage 3): its `axes` are the axes of the file against the axes of
+  the craft file (the default: the same axes), and its `at_m` is in the axes of the craft file.
 
 The axes of the file (design 7.1). For axes that are not the body axes the craft turns each
 place, direction, axis and inertia of the parts, the body, the joints and the mounts to body
 axes (`hydrosandbox.definition.axes`), and it holds the turned objects: `craft.part(name)`,
 `craft.parts`, `craft.body`, `craft.thing(name)`, `craft.mechanism` and the things of
 `craft.actuators` are in body axes, as each reader of the package expects. The placement of
-each reference is turned too: `at_m` of `craft.references` is in body axes
-(`hs.Reference.turned`; the axes of the file do not change). The origin does not move.
+each reference is turned too (`hs.Placement.turned`): the craft composes the axes of the file
+(against the craft file) with the axes of the craft file (against the body), by index and sign,
+and turns `at_m`. So the placement of each item of `craft.references` is against the body axes:
+its axes are the axes of the file against the body axes, and its `at_m` is in body axes. The
+origin does not move.
 `craft.axes` keeps the axes of the file. With the body axes the craft holds the objects that it
 got, with no copy. What a person must know:
 
@@ -41,7 +46,7 @@ got, with no copy. What a person must know:
   craft with its shape and does not know the axes of a file. Give them `craft.part(name)`.
 - A second turn. `craft.part(name)`, `craft.parts`, `craft.thing(name)` and `craft.body` are in
   body axes. The turn writes a mark after the declaration site of each object that it makes (a
-  part, a section, a joint, a mount, the body: `hydrosandbox.definition.axes.TURNED_MARK`), and
+  part, a section, a joint, a mount, the body: `hydrosandbox.axes.TURNED_MARK`), and
   the reader of a craft document in other axes writes it too. A craft with axes that are not the
   body axes refuses a given object with the mark (`InvalidDefinition`, field `axes`, with each
   object and its site). These routes keep the mark, so they are refused:
@@ -113,8 +118,8 @@ from typing import NamedTuple, cast, get_args, overload
 
 from hydrosandbox._checks import check_name, check_type, owner_text, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.axes import Axes, turn_of
-from hydrosandbox.definition.axes import has_mark, marked, marked_objects, turned, turned_item
+from hydrosandbox.axes import Axes, has_mark, marked, turn_of
+from hydrosandbox.definition.axes import marked_objects, turned, turned_item
 from hydrosandbox.definition.frames import FrameTree, frame_tree
 from hydrosandbox.definition.parts import (
     BODY_NAME,
@@ -167,9 +172,10 @@ class CraftIds(NamedTuple):
     - `propulsion`: the propellers and their open-water records.
     - `sensors`: the height radars.
     - `actuation`: the law of each actuator (its time constant and its limits).
-    - `references`: the references (`hs.Reference`): the SHA-256 of each file, its placement in
-      body axes, `measure`, `match` and `deflection_m` (not the path: a file that moves to
-      another folder with the same bytes keeps the id). The distances and the scene read it.
+    - `references`: the references (`hs.Reference`): the SHA-256 of each file, its placement
+      against the body axes, `measure`, `match` and `deflection_m` (not the path: a file that
+      moves to another folder with the same bytes keeps the id). Nothing reads it yet (the key
+      of a kept read or distance holds the same values).
     - `whole`: the whole craft document (`Craft.id`; the craft id that the id of a saved project
       holds: `Project.id` is made from `craft.id` and the three ids of the solve), with the axes
       of the craft file.
@@ -311,8 +317,8 @@ class Craft:
 
     @property
     def references(self) -> tuple[Reference, ...]:
-        """The references, in the order of the list given at construction, with `at_m` of each
-        placement in body axes (module docstring)."""
+        """The references, in the order of the list given at construction, each placement
+        against the body axes (module docstring)."""
         return self._references
 
     @property
@@ -690,11 +696,16 @@ def _refuse_marked(
 ) -> None:
     """Refuse (`InvalidDefinition`) a craft in the axes `axes` (not the body axes) with a given
     object that is in body axes already: its site carries the mark of the turn
-    (`hydrosandbox.definition.axes.TURNED_MARK`). A second turn would give the numbers of the
-    file as body numbers. A reference of `craft.references` has the mark too."""
+    (`hydrosandbox.axes.TURNED_MARK`). A second turn would give the numbers of the
+    file as body numbers. A reference of `craft.references` and its placement have the mark
+    too."""
     found = marked_objects(items, body, actuators)
-    found += [f"the reference {ref.name!r} (declared at {ref.declared_at})"
-              for ref in references if has_mark(ref.declared_at)]
+    for ref in references:
+        if has_mark(ref.declared_at):
+            found.append(f"the reference {ref.name!r} (declared at {ref.declared_at})")
+        elif has_mark(ref.placement.declared_at):
+            found.append(f"the placement of the reference {ref.name!r} (declared at "
+                         f"{ref.placement.declared_at})")
     if not found:
         return
     raise refused(

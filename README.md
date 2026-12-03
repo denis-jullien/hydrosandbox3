@@ -1872,29 +1872,40 @@ and notes on what was not imported.
 
 ## Outside files: placement and references
 
-`hs.Placement(at_m, axes=hs.Axes.BODY, unit="m")` is the one way to place an outside file (a
-reference, a STEP file of the CAD session, a Rhino export). `unit` is the unit of the file
-(`mm`, `m` or `inch`). `axes` names the axis of the file that is body x, y and z, as `hs.Axes`
-of a craft file; axes that are not a rotation are refused. `at_m` is where the origin of the
-file is, in metres, in the axes of the craft file. A point `p` of the file is at the body point
-`turn(axes, unit_m * p) + at_m`, turned by index and sign; a craft in other axes turns `at_m`.
+`hs.Placement(at_m=(0.0, 0.0, 0.0), axes=hs.Axes.BODY, unit="m")` is the one way to place an
+outside file (a reference, a STEP file of the CAD session, a Rhino export). Its axes and its place
+are against the axes of the craft file. `unit` is the unit of the file (`mm`, `m` or `inch`).
+`axes` names the axis of the file that is the x, y and z axis of the craft file; the default is
+the identity, a file in the axes of the craft file. Axes that are not a rotation are refused.
+`at_m` is where the origin of the file is, in metres, in the axes of the craft file. A point `p`
+of the file is at the point `turn(axes, unit_m * p) + at_m` of the craft file, turned by index
+and sign. A craft in other axes turns each placement to body axes when it is made: it composes
+the two turns (file to craft file, craft file to body) by index and sign and turns `at_m`; the
+turned placement has the mark of the turn, and a second turn of it is refused. Out of a craft (the
+CAD session, `hs cad solids`, a list of references) the axes of the craft file are the body axes.
+A `.foil` file (`hs.FoilFile`) has its own rule: its axes are fixed by the format against the
+boat, so a craft turns its `at_m` only.
 
-`hs.Reference(path, placement, *, measure=True, match=None, deflection_m=None)` is a reference
-of a craft: a STEP, STL or Rhino file to measure the built parts against. Its name is the stem
-of its path. A relative path is from the folder of the Python file that makes it. It reads the
-SHA-256 of the file when it is made; the reader refuses a file that changed after that.
+`hs.Reference(path, placement=hs.Placement(), *, measure=True, match=None, deflection_m=None)` is
+a reference of a craft: a STEP, STL or Rhino file to measure the built parts against. With no
+placement the file is in metres, in the axes and at the origin of the craft file. Its name is the
+stem of its path. A relative path is from the folder of the Python file that makes it. It reads
+the SHA-256 of the file when it is made; the reader refuses a file that changed after that.
 `match` gives, for a part, the groups of the file that it is measured against (`#2` for a second
 group of one name; an empty list: not measured). `hs.Craft(..., references=[...])` holds them,
-each with its own name; their document and the references layer of `craft.ids` hold them (the
-path is in the whole id only). A craft with no reference has no `"references"` key in its
-document.
+each with its own name and with its placement turned against the body axes; their document and
+the references layer of `craft.ids` hold them (the path is in the whole id only). A craft with no
+reference has no `"references"` key in its document. `hs.reference.read(reference)` gives a
+`hs.reference.ReferenceMesh`: the triangles of the file in body axes and metres.
 
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not
 name is measured against each group whose name is the name of an element of the part, when the
 file has one; else against all groups. A list of references in the place of the craft has no
 parts: `match` only. `hs.export.rhino.write(craft, mesh, path, placement=...)` writes the
-built craft in the axes and the unit of a placed file.
+built craft in the axes and the unit of a placed file. A placement of `craft.references` is used
+as it is; a placement with no mark of the turn is against the axes of the craft file, and the
+export turns it one time.
 
 ## Vessels
 

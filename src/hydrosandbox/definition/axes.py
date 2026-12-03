@@ -42,10 +42,10 @@ things of each actuator are turned too: the turned parts stand on turned parts, 
 actuator drives the turned things. An object is turned one time (by its identity), so two parts
 on one joint stay on one joint.
 
-A second turn. The turn writes a fixed mark, `TURNED_MARK`, after the declaration site of each
-object that it makes: a part, a section, a joint, a mount and the body (`"file.py:12, turned to
-body axes"`). The reader of a craft document in other axes writes the same mark
-(`hydrosandbox.project.document`). `declared_at` is in no identity and in no equality, and
+A second turn. The turn writes a fixed mark, `TURNED_MARK` (`hydrosandbox.axes`), after the
+declaration site of each object that it makes: a part, a section, a joint, a mount and the body
+(`"file.py:12, turned to body axes"`). The reader of a craft document in other axes writes the
+same mark (`hydrosandbox.project.document`). `declared_at` is in no identity and in no equality, and
 `dataclasses.replace`, the reflection, `pickle` and `copy` keep it. So an object of
 `craft.part`, `craft.parts`, `craft.thing`, `craft.body` or of a loaded project carries the
 mark, and `hs.Craft` with axes other than the body axes refuses it (`marked_objects`): a second
@@ -60,7 +60,7 @@ import dataclasses
 from collections.abc import Sequence
 from typing import Final, cast
 
-from hydrosandbox.axes import Axes, turn_of
+from hydrosandbox.axes import Axes, has_mark, marked, turn_of
 from hydrosandbox.definition.parts import (
     Body,
     BodyDirection,
@@ -84,27 +84,14 @@ from hydrosandbox.definition.source import is_turned
 
 type Turn = tuple[tuple[int, bool], ...]
 
-TURNED_MARK: Final = ", turned to body axes"
-"""The text that the turn writes after the declaration site of each object that it makes
-(module docstring). It reads well in an error that gives the site."""
-
 TURNED_TYPES: Final = frozenset(
     {"Foil", "Strut", "Pod", "Propeller", "PointMass", "HeightRadar", "Section", "Joint", "Mount",
-     "Body", "Reference"}
+     "Body", "Reference", "Placement"}
 )
 """The record types that the turn makes again, so that their site carries `TURNED_MARK`. A flap,
-an airfoil, an open-water record and an actuator are not turned. The craft turns the placement
-of a reference itself (`hs.Reference.turned`); the reader of a craft document marks it too."""
-
-
-def marked(site: str) -> str:
-    """`site` with `TURNED_MARK` after it, one time: a site that has the mark stays."""
-    return site if TURNED_MARK in site else site + TURNED_MARK
-
-
-def has_mark(site: object) -> bool:
-    """True when the declaration site `site` carries `TURNED_MARK`."""
-    return isinstance(site, str) and TURNED_MARK in site
+an airfoil, an open-water record and an actuator are not turned. The craft turns a reference
+and its placement itself (`hs.Reference.turned`, `hs.Placement.turned`); the reader of a craft
+document in other axes marks both (only a reference holds a placement in a craft document)."""
 
 
 def marked_objects(parts: Sequence[object], body: object, actuators: object) -> list[str]:

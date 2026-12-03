@@ -3,9 +3,11 @@ measure, no physics).
 
 `distances(specs, mesh, tolerance_m=..., cap_m=None, store=None, budget=..., references=None)`
 measures each foil, strut and pod of the mesh against the references of `specs` (each an
-`hs.Reference`) with `measure` true. `specs` is a craft (`hs.Craft`: its references, with `at_m`
-in body axes) or a list of references (each `at_m` read as body axes). It knows no craft file:
-it takes built objects only.
+`hs.Reference`) with `measure` true. `specs` is a craft (`hs.Craft`: its references, each
+placement turned by the craft to a placement against the body axes) or a list of references
+(each placement read against the body axes: `at_m` in body axes, `axes` the axes of the file
+against the body axes; for a reference of a craft file in other axes, give the reference that the
+craft turned, `craft.references`). It knows no craft file: it takes built objects only.
 
 - Each spec of `specs` has its own name: two specs of one name raise `DuplicateName`, before
   the triangles of a file are read. The name is the key of a reference in `references` and in
@@ -21,7 +23,9 @@ it takes built objects only.
   craft (design 7.3): a foil or a strut that `match` does not name is measured against each group
   whose name is the name of an element of its shape (the shape of the mesh, `Mesh.shape_of`; the one
   element of a typed part has the name of the part), when the reference has such a group; else
-  against all groups. A list of references has no parts, so this rule needs a craft. A group name
+  against all groups (with the cap). A stated limit: "all groups" also holds the groups that the
+  element rule gave to another part; design 7.3 says nothing here, and this is the rule of
+  before. A list of references has no parts, so this rule needs a craft. A group name
   that the reference does not have raises `UnknownKeys`, with the nearest group name or else the
   groups of the file (ruling R4). Named groups that have no triangle (each of their faces gave none)
   do not stop the measure: the part is not measured against that reference, and a note says so.

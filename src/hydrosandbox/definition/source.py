@@ -20,7 +20,7 @@ The turn. A source written in a craft file in other axes is turned to body axes 
 (the turn of a craft calls it). A source has a declaration site, `declared_at` (the line of the
 craft file that made it; not in equality, in the hash, in a document or in an id). `turned`
 writes the mark of the turn after the site of the source that it gives, the same text as for a
-turned part (`hydrosandbox.definition.axes.TURNED_MARK`; `is_turned` reads it). So `pickle`,
+turned part (`hydrosandbox.axes.TURNED_MARK`; `is_turned` reads it). So `pickle`,
 `copy` and `dataclasses.replace` keep the mark, as for a part. `turned` refuses a source that
 has the mark, and `hs.Craft` in other axes refuses a part that holds one (`marked_objects`): a
 second turn would put the numbers of the file in the place of body numbers. The reader of a
@@ -47,7 +47,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, ClassVar, Self
 
-from hydrosandbox.axes import Axes
+from hydrosandbox.axes import Axes, has_mark, marked
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import HsError, InvalidDefinition, UnknownKeys, nearest
 
@@ -186,8 +186,6 @@ class ShapeSource(ABC):
 def is_turned(source: ShapeSource) -> bool:
     """True when the site of `source` has the mark of the turn: it is in body axes already
     (module docstring)."""
-    from hydrosandbox.definition.axes import has_mark  # axes imports this module
-
     return has_mark(getattr(source, "declared_at", None))
 
 
@@ -196,8 +194,6 @@ def marked_source(source: ShapeSource) -> ShapeSource:
     it has the mark, else a copy of it with the mark (the source of the person stays as it is).
     The reader of a craft document in other axes calls it: the sources of such a document are in
     body axes already."""
-    from hydrosandbox.definition.axes import marked  # axes imports this module
-
     if is_turned(source):
         return source
     made = copy.copy(source)

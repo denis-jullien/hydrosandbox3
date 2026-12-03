@@ -1,11 +1,13 @@
 """The declaration site of an object: the line of user code that made it.
 
-Error messages use the site to point at the declaration.
+Error messages use the site to point at the declaration. The folder of the calling file is
+the folder against which a relative path of an outside file is read (`absolute_path`).
 """
 
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 _PACKAGE = __name__.partition(".")[0]
 
@@ -37,3 +39,21 @@ def caller_file() -> str | None:
             return None if name.startswith("<") else name
         frame = frame.f_back
     return None
+
+
+def caller_folder() -> str | None:
+    """The folder of the Python file of `caller_file` (an absolute path), or None when there is
+    no such file."""
+    file = caller_file()
+    return None if file is None else str(Path(file).resolve().parent)
+
+
+def absolute_path(path: str, folder: str | None) -> str:
+    """`path` as an absolute path. A relative path is from `folder`, else (None) from the
+    current folder. This is the one rule of the package for the path of an outside file that a
+    craft file gives (`hs.FoilFile`, `hs.Reference`): the folder is `caller_folder()`, the
+    folder of the craft file."""
+    given = Path(path).expanduser()
+    if not given.is_absolute() and folder is not None:
+        given = Path(folder) / given
+    return str(given.resolve())

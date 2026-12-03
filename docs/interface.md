@@ -165,12 +165,12 @@ Python.
 - `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
 - `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
-- `class Placement(at_m: Vec3, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), unit: str = 'm', *, declared_at: str = <factory>)`
+- `class Placement(at_m: Vec3 = (0.0, 0.0, 0.0), axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), unit: str = 'm', *, declared_at: str = <factory>)`
   - `property unit_m: float`
   - `def to_body(self, points_m: ArrayLike) -> NDArray[np.float64]`
   - `def to_file(self, points_m: ArrayLike) -> NDArray[np.float64]`
   - `def direction_to_file(self, direction: ArrayLike) -> NDArray[np.float64]`
-  - `def turned(self, axes: Axes, *, declared_at: str | None = None) -> Placement`
+  - `def turned(self, axes: Axes) -> Placement`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
@@ -185,7 +185,7 @@ Python.
 - `class RankDeficient(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Reference(path: str | os.PathLike[str], placement: Placement, *, measure: bool = True, match: Mapping[str, Sequence[str]] | Sequence[tuple[str, Sequence[str]]] | None = None, deflection_m: float | None = None, sha256: str = '', declared_at: str | None = None, _located: str = '')`
+- `class Reference(path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, measure: bool = True, match: Mapping[str, Sequence[str]] | Sequence[tuple[str, Sequence[str]]] | None = None, deflection_m: float | None = None, sha256: str = '', located: str = '', declared_at: str | None = None)`
   - `property name: str`
   - `property file: Path`
   - `property unit: str`

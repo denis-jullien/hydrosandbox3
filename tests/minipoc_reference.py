@@ -4,7 +4,8 @@ of stage 0; stage 0 deletes that file), written as placements (stage 3, Task 7).
 forward, +y starboard, +z down; the body origin of the typed MiniPOC (Gomboc x 0.85 m from the
 transom).
 
-A placement gives the body point `turn(axes, unit_m * p) + at_m`. The axes map of before gave
+The typed MiniPOC is a craft in body axes, so the axes of its craft file are the body axes, and
+a placement gives the body point `turn(axes, unit_m * p) + at_m`. The axes map of before gave
 `R (unit_m * p - unit_m * o)` with `o` the body origin in the file; so `at_m = -turn(axes,
 unit_m * o)` (a zero is written +0.0).
 """

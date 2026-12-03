@@ -6,11 +6,11 @@ Each test reads the written file back with `hydrosandbox.rhino.open_file`."""
 import numpy as np
 import pytest
 from built_crafts import typed_minipoc
-from minipoc_reference import MINIPOC_CAD, lifting_surfaces
+from minipoc_reference import MINIPOC_CAD, lifting_surfaces, with_references
 
 import hydrosandbox as hs
 from hydrosandbox import rhino
-from hydrosandbox.axes import turn_of
+from hydrosandbox.axes import has_mark, turn_of
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export import rhino as built
 from hydrosandbox.export.scene import scene
@@ -278,20 +278,48 @@ def test_file_to_body_of_body_to_file_is_the_identity(placement):
     np.testing.assert_allclose(file_m[1], expected, rtol=0, atol=1e-15)
 
 
-def test_the_export_turns_at_m_of_a_craft_in_other_axes(boat, tmp_path):
-    # `at_m` of a placement is in the axes of the craft file: the export turns it by
-    # `craft.axes`. The reference boat written in the axes of the MiniPOC file (x forward, y to
-    # port, z up) with the MiniPOC placement written in those axes, at_m (-0.85, -0.0, -0.0),
-    # gives the file of the craft in body axes with at_m (-0.85, 0, 0).
+def _contents(path):
+    """Each object of a written file (its kind, its layer and the bits of its points or of its
+    stored mesh) and the texts: two files with equal contents show the same thing."""
+    opened, objects = _objects(path)
+    found = {}
+    for name, item in objects.items():
+        stored = item.stored_mesh()
+        points = item.points() if stored is None else stored[0]
+        assert points is not None, name
+        found[name] = (item.kind, item.layer, np.asarray(points).view(np.uint64).tobytes(),
+                       None if stored is None else stored[1].tobytes())
+    return found, dict(opened.texts), opened.layers, opened.unit
+
+
+def test_the_export_of_a_craft_in_other_axes_turns_a_placement_one_time(boat, tmp_path):
+    # The one rule (review I1, ruling X11): a placement with the mark of the turn (a placement
+    # of craft.references) is against the body axes and is used as it is; a placement with no
+    # mark is against the axes of the craft file and is turned one time by craft.axes. The
+    # reference boat with the MiniPOC references, written in the axes of the MiniPOC file (x
+    # forward, y to port, z up), gives by both routes the file of the craft in body axes.
     vessel, mesh = boat
     axes = hs.Axes("+x", "-y", "-z")
     in_body = built.write(vessel, mesh, tmp_path / "body.3dm", placement=MINIPOC_CAD)
     # The same craft in body axes, with the axes of its file set to `axes` (a document of a
-    # craft holds the parts in body axes and the axes of the file apart).
-    turned = hs.from_document({**hs.to_document(vessel), "axes": list(axes)})
+    # craft holds the parts and the references against the body axes, and the axes of the file
+    # apart; the reader marks what the craft turned).
+    turned = hs.from_document({**hs.to_document(with_references(vessel)), "axes": list(axes)})
     assert turned.axes == axes and turned.ids.shape == vessel.ids.shape
-    other = built.write(turned, mesh, tmp_path / "other.3dm",
-                        placement=hs.Placement((-0.85, -0.0, -0.0), axes, "mm"))
-    _, first = _objects(in_body)
-    _, second = _objects(other)
-    np.testing.assert_array_equal(_points(first["yaw pivot"]), _points(second["yaw pivot"]))
+    held = turned.references[0].placement
+    assert held == MINIPOC_CAD and has_mark(held.declared_at)
+    # The placement as the craft file writes it: the STEP file in the axes of the craft file
+    # (the default axes), its origin at (-0.85, 0, 0) of the craft file. The craft turns it to
+    # the placement that it holds.
+    written = hs.Placement((-0.85, 0.0, 0.0), unit="mm")
+    assert written.turned(axes) == held and not has_mark(written.declared_at)
+    by_reference = built.write(turned, mesh, tmp_path / "reference.3dm", placement=held)
+    by_hand = built.write(turned, mesh, tmp_path / "hand.3dm", placement=written)
+    expected = _contents(in_body)
+    assert _contents(by_reference) == expected
+    assert _contents(by_hand) == expected
+    assert expected[1]["axes"] == ("file x forward, y port, z up; file origin at body "
+                                   "(-0.85, 0, 0) m")
+    # a turn of the marked placement two times would put the file at the wrong place: refused
+    with pytest.raises(InvalidDefinition, match="would turn it a second time"):
+        held.turned(axes)

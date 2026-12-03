@@ -14,19 +14,39 @@ A turn by a set of axes is done by index and sign, never by a matrix product (a 
 
 This is the one rotation check of the package: the axes of a craft file (`hs.Craft`) and the
 axes of an outside file (`hs.Placement`, `hydrosandbox.placement`) are both `hs.Axes`.
+
+The mark of a turn. A turn to body axes writes the fixed text `TURNED_MARK` after the
+declaration site of each object that it makes (`marked`; `has_mark` reads it). An object with
+the mark is in body axes already: a second turn of it is refused. The turn of a craft
+(`hydrosandbox.definition.axes`) and the turn of a placement (`hs.Placement.turned`) use the
+same mark.
 """
 
 from __future__ import annotations
 
 import functools
 from collections.abc import Iterable
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Final, Self, cast
 
 from hydrosandbox._site import caller_site
 from hydrosandbox.errors import InvalidDefinition
 
 AXIS_WORDS = ("+x", "-x", "+y", "-y", "+z", "-z")
 """The signed axis words of a set of axes."""
+
+TURNED_MARK: Final = ", turned to body axes"
+"""The text that a turn to body axes writes after the declaration site of each object that it
+makes (module docstring). It reads well in an error that gives the site."""
+
+
+def marked(site: str) -> str:
+    """`site` with `TURNED_MARK` after it, one time: a site that has the mark stays."""
+    return site if TURNED_MARK in site else site + TURNED_MARK
+
+
+def has_mark(site: object) -> bool:
+    """True when the declaration site `site` carries `TURNED_MARK`."""
+    return isinstance(site, str) and TURNED_MARK in site
 
 
 class Axes(tuple[str, str, str]):

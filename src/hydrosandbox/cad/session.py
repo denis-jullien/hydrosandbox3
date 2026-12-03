@@ -7,11 +7,14 @@ go. Each session has its own model: two sessions can be open at one time.
 
 Units and axes. The caller gives the placement of the file (`hs.Placement`: its unit, `"mm"`,
 `"m"` or `"inch"`, its axes and the place `at_m` of its origin; `hydrosandbox.placement`). The
-session reads the unit from the text of the file and refuses a file with a different unit. The
-session reads `at_m` as body axes. Everything that the session gives is in metres and in body
-axes: the solid table, the cuts, the distances, the surface points. A plane and a point that the
-caller gives are in body axes and metres. The turns between the axes of the file and the body
-axes are by index and sign (`Placement.to_body`, `Placement.to_file`).
+session reads the unit from the text of the file and refuses a file with a different unit. A
+session is not on a craft, so it reads the placement against the body axes: `at_m` in body axes,
+`axes` the axes of the file against the body axes. For a file of a craft file in other axes, give
+the placement that the craft turned (`placement.turned(craft.axes)`). Everything that the session
+gives is in metres and in body axes: the solid table, the cuts, the distances, the surface
+points. A plane and a point that the caller gives are in body axes and metres. The turns
+between the axes of the file and the body axes are by index and sign (`Placement.to_body`,
+`Placement.to_file`).
 
 A loop (`CadSession.section_loop`) is the one closed loop of the section of a solid by a plane,
 as the kernel gives it. A cut (`CadSession.cut`, or `section_of` of a loop) is that loop read as

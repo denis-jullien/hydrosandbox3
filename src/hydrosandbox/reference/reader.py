@@ -25,9 +25,10 @@ that changed after the reference was made is refused (`InvalidDefinition`).
   its unit: they are made metres with the unit of the placement.
 - Names: a name that the file gives two times gets `#2`, `#3` in the order of the shapes.
 - Axes: `Placement.to_body` of the placement of the spec (`hs.Placement`): the points in metres
-  turned by index and sign, then moved by `at_m`. A craft gives its references with `at_m` in
-  body axes (`hs.Craft.references`); a reference that is on no craft has `at_m` read as body
-  axes.
+  turned by index and sign, then moved by `at_m`. The reader reads the placement against the
+  body axes (`at_m` in body axes, `axes` the axes of the file against the body axes). A craft
+  gives its references so (`hs.Craft.references`: the craft turned them). For a reference of a
+  craft file in other axes that is not on the craft, give the reference that the craft turned.
 - The size: a STEP file over `kernel.LARGEST_STEP_FILE_MB` and a Rhino file over
   `LARGEST_RHINO_FILE_MB` are refused before a reader opens them (`OverBudget`).
 - The budget: no reader makes more triangles than `budget` (`OverBudget`; for a STEP file the
@@ -35,7 +36,9 @@ that changed after the reference was made is refused (`InvalidDefinition`).
   arrays, and the grid of each evaluated face before its points, with `kernel.FACE_BUDGET` for
   one face).
 - Kept: with a store, the result is kept under the kind `"reference"` (on the disk when the
-  store has a folder); `kept(name, key, store)` gives it back with no read of the file. The
+  store has a folder); `kept(name, key, store)` gives it back with no read of the file. `read`
+  looks in the store first: a kept read needs no file (a saved project on another machine), and
+  the checks of the file (it is there, its size, its SHA-256) apply only to a read. The
   key is made from `VERSION`, the SHA-256 of the reference, the placement (unit, axes, `at_m`),
   the deflection of the spec, the budget, and the rules of the kernel (`DEFLECTION_OF_SIZE`,
   `ANGULAR_DEFLECTION_RAD`): a changed file is read again; the path and the name of the
@@ -188,17 +191,18 @@ def read(spec: reference_file.Reference, *, budget: int = BUDGET,
         kinds = ", ".join(STL_SUFFIXES + STEP_SUFFIXES + RHINO_SUFFIXES)
         raise InvalidDefinition(f"reference {spec.name!r}: {file}: a {suffix or 'file'} file "
                                 f"is not a reference file ({kinds})", data={"file": str(file)})
-    if not file.is_file():
-        raise InvalidDefinition(f"reference {spec.name!r}: there is no file at {file}",
-                                data={"file": str(file)})
-    largest_mb = (kernel.LARGEST_STEP_FILE_MB if suffix in STEP_SUFFIXES else
-                  LARGEST_RHINO_FILE_MB if suffix in RHINO_SUFFIXES else None)
-    if largest_mb is not None:
-        kernel.size_guard(file, largest_mb, "a STEP file" if suffix in STEP_SUFFIXES else
-                          "a Rhino file", "export only the parts to compare")
     found = key(spec, budget)
     kept = None if store is None else store.get(KIND, found)
     if kept is None:
+        # The file is needed only for a read: a kept read needs no file (review M6).
+        if not file.is_file():
+            raise InvalidDefinition(f"reference {spec.name!r}: there is no file at {file}",
+                                    data={"file": str(file)})
+        largest_mb = (kernel.LARGEST_STEP_FILE_MB if suffix in STEP_SUFFIXES else
+                      LARGEST_RHINO_FILE_MB if suffix in RHINO_SUFFIXES else None)
+        if largest_mb is not None:
+            kernel.size_guard(file, largest_mb, "a STEP file" if suffix in STEP_SUFFIXES else
+                              "a Rhino file", "export only the parts to compare")
         now = file_hash(file)
         if now != spec.sha256:
             raise InvalidDefinition(

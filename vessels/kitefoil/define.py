@@ -92,7 +92,8 @@ STEP_PATH = f"vessels/kitefoil/assets/{STEP_NAME}"
 # + at_m. The plane of symmetry y = 88 mm of the file is body y = 0: at_m = (0, -0.088, 0). This
 # is the axes map of before ("-x", "+y", "-z", body origin at file (0, 88, 0) mm): it gave
 # body = R (1e-3 p - 1e-3 (0, 88, 0)), and at_m = -turn(axes, 1e-3 (0, 88, 0)) = (-0.0, -0.088,
-# -0.0), written with +0.0. 88 * 1e-3 == 0.088 in float64, so the numbers are the same.
+# -0.0), written with +0.0. 88 * 1e-3 == 0.088 in float64, so the numbers are the same. The
+# craft is in body axes and the CAD session reads a placement against the body axes.
 PLACEMENT = hs.Placement((0.0, -0.088, 0.0), hs.Axes("-x", "+y", "-z"), "mm", declared_at=SITE)
 DEG = math.pi / 180.0
 

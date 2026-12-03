@@ -38,12 +38,14 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   `"references"` (a list, in the order of the craft; left out when the craft has no reference, so
   that no saved file and no id of a craft of before moves) and `"declared_at"`. A `Reference` gives
   its path as written, its placement, `measure`, `match` (a list of `[part, [group, ...]]` pairs),
-  `deflection_m`, `sha256` and `declared_at`: not where the file was read (no path of one machine).
-  The frame tree is not written: the craft makes it from the parts. The body and the parts are in
-  body axes, as the craft holds them (a craft file in other axes is turned when the craft is made;
-  `hydrosandbox.definition.axes`): `from_document` turns nothing again (`craft_of_document`), and
-  `"axes"` gives `craft.axes` back. So a craft and its document give one craft with the same ids,
-  and one boat written in two axes has one document but for `"axes"`. A document of an old form is
+  `deflection_m`, `sha256` and `declared_at`: not where the file was read (`located`, a path of
+  one machine). The placement of a reference of a craft is against the body axes (the craft
+  turned it, `hs.Placement.turned`). The frame tree is not written: the craft makes it from the
+  parts. The body and the parts are in body axes, as the craft holds them (a craft file in other
+  axes is turned when the craft is made; `hydrosandbox.definition.axes`): `from_document` turns
+  nothing again (`craft_of_document`), and `"axes"` gives `craft.axes` back. So a craft and its
+  document give one craft with the same ids, and one boat written in two axes has one document
+  but for `"axes"`. A document of an old form is
   refused with a message that says so: `"type": "Vessel"` (a NamedTuple of parts with the body in
   it) and a craft with `"frames"` (actuators as parts, a frame tree; the form before the joints, the
   mounts and the actuators of the craft-in-Python design).
@@ -85,13 +87,13 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, cast, get_args
 
-from hydrosandbox.axes import Axes, axes_of
+from hydrosandbox.axes import Axes, axes_of, has_mark, marked
 from hydrosandbox.cad.binding import Binding, LiftingBinding, PodBinding
 from hydrosandbox.cad.session import SolidInfo
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
-from hydrosandbox.definition.axes import TURNED_TYPES, has_mark, marked
+from hydrosandbox.definition.axes import TURNED_TYPES
 from hydrosandbox.definition.craft import Craft, CraftIds, craft_of_document, walk
 from hydrosandbox.definition.parts import (
     Body,
@@ -161,6 +163,9 @@ _INF = "inf"
 
 _SITE = "declared_at"
 _NO_SITE = "document"
+_LOCATED = "located"
+"""The field of `hs.Reference` that holds where its file was read on this machine. It is not in a
+document (so it is in no id), and a document that gives it is refused (an unknown key)."""
 """The declaration site of a record whose document has no `declared_at`."""
 
 _RECORDS: Mapping[str, type] = MappingProxyType({
@@ -280,7 +285,7 @@ def to_document(obj: object) -> dict[str, Any]:
     if kind in _FORMATTED:
         doc["format"] = FORMAT_VERSION
     for item in dataclasses.fields(cast(Any, obj)):
-        if item.name.startswith("_"):
+        if item.name.startswith("_") or item.name == _LOCATED:
             continue  # a private field is not in a document (`Solve._changes`: in "parts")
         value = getattr(obj, item.name)
         if kind is Solve and item.name == "parts":
@@ -370,7 +375,7 @@ def _decode(doc: object, path: str) -> Any:
             data={"path": _child(path, "ends_on"), "type": kind},
         )
     fields = [item for item in dataclasses.fields(cls)
-              if item.name != _SITE and not item.name.startswith("_")]
+              if item.name not in (_SITE, _LOCATED) and not item.name.startswith("_")]
     names = [item.name for item in dataclasses.fields(cls)]
     required = [item.name for item in fields if not _has_default(item)]
     optional = [item.name for item in fields if _has_default(item)]

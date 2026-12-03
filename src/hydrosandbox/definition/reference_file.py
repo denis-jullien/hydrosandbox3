@@ -1,14 +1,16 @@
 """A reference of a craft: an outside file (STEP, STL or Rhino) to measure the built parts
 against (design 7.3).
 
-`hs.Reference(path, placement, *, measure=True, match=None, deflection_m=None)`:
+`hs.Reference(path, placement=hs.Placement(), *, measure=True, match=None, deflection_m=None)`:
 
 - `path`: the path of the file. A relative path is from the folder of the Python file that makes
   the reference (so a craft file can write `"assets/model.stp"`), as for `hs.FoilFile`; a call
-  with no file (an interactive line) takes the current folder. The document holds the path as it
-  is written.
-- `placement`: where the file is (`hs.Placement`): its axes, its unit and the place of its
-  origin in the axes of the craft file.
+  with no file (an interactive line) takes the current folder (`hydrosandbox._site`,
+  `absolute_path`). The document holds the path as it is written.
+- `placement`: where the file is (`hs.Placement`): its unit, its axes against the axes of the
+  craft file, and the place `at_m` of its origin in the axes of the craft file (ruling X11 of
+  stage 3). The default is a file in metres, in the axes of the craft file, with its origin at
+  the origin of the craft file.
 - `measure`: the built parts are measured against this reference.
 - `match`: for a part (its name), the names of the groups of the file that it is measured
   against (`#2`, `#3` for a second and a third group of one name,
@@ -23,14 +25,19 @@ against (design 7.3).
 The name of a reference is the stem of its path (`model.stp` gives `model`). Two references of
 one craft cannot have one name.
 
-The reference reads the bytes of the file one time, when it is made: `sha256` is their SHA-256
-(64 hex digits). A reference of a document gets `sha256` from the document and does not read the
-file. The reader of the triangles (`hs.reference.read`) refuses a file whose bytes have another
-SHA-256: the file changed after the reference was made.
+The reference reads the file one time, when it is made: `sha256` is the SHA-256 of its bytes
+(64 hex digits), read in blocks. `located` is where the bytes were read (an absolute path), as
+`located` of a `.foil` source. A reference of a document gets `sha256` from the document and
+reads no file: its `located` is empty and its `file` is `path` from the current folder. The
+reader of the triangles (`hs.reference.read`) refuses a file whose bytes have another SHA-256:
+the file changed after the reference was made. The size limits of a STEP and a Rhino file are
+in their readers (`hs.reference.read`), not here: a reference reads the bytes for the hash only.
 
-A craft in other axes turns the placement of each reference (`turned`): the reference of the
-craft has `at_m` in body axes and the mark of the turn after its site
-(`hydrosandbox.definition.axes.TURNED_MARK`).
+A craft in axes other than the body axes turns the placement of each reference to a placement
+against the body axes (`turned`, `hs.Placement.turned`). The reference of the craft and its
+placement have the mark of the turn after their sites (`hydrosandbox.axes.TURNED_MARK`). Out of
+a craft (a list of references given to `hs.reference.distances`, or to `hs.reference.read`) the
+placement is read against the body axes (`hydrosandbox.placement`).
 """
 
 from __future__ import annotations
@@ -43,7 +50,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from hydrosandbox._checks import check_positive, check_type, refused
-from hydrosandbox._site import caller_file, caller_site
+from hydrosandbox._site import absolute_path, caller_folder, caller_site
 from hydrosandbox.axes import Axes
 from hydrosandbox.placement import Placement
 
@@ -53,15 +60,19 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 type Match = tuple[tuple[str, tuple[str, ...]], ...]
 
+_AT_ORIGIN = Placement(declared_at="hs.Reference")
+"""The default placement of `hs.Reference`: a file in metres, in the axes of the craft file, at
+its origin. A reference that takes it gets an equal placement with the site of the reference."""
+
 
 @dataclass(frozen=True, init=False)
 class Reference:
     """A reference file of a craft (module docstring).
 
     `sha256` is empty when a person makes the reference: the reference reads the file. A
-    document gives it. `_located` is where the bytes were read (an absolute path); empty for a
-    reference of a document (the path from the current folder). Not in equality, in a document
-    or in an id.
+    document gives it. `located` is where the bytes were read (an absolute path); empty for a
+    reference of a document (the path from the current folder). `located` and `declared_at`
+    are not in equality, in a document or in an id.
     """
 
     path: str
@@ -70,20 +81,20 @@ class Reference:
     match: Match
     deflection_m: float | None
     sha256: str
-    _located: str = field(compare=False, repr=False)
+    located: str = field(compare=False, repr=False)
     declared_at: str = field(compare=False, repr=False)
 
     def __init__(
         self,
         path: str | os.PathLike[str],
-        placement: Placement,
+        placement: Placement = _AT_ORIGIN,
         *,
         measure: bool = True,
         match: Mapping[str, Sequence[str]] | Sequence[tuple[str, Sequence[str]]] | None = None,
         deflection_m: float | None = None,
         sha256: str = "",
+        located: str = "",
         declared_at: str | None = None,
-        _located: str = "",
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
         owner = "hs.Reference"
@@ -96,6 +107,8 @@ class Reference:
             raise refused(owner, f"the stem of the path {written!r} is the name of the "
                           "reference: it must not be empty and must not contain '.'", site,
                           field="path")
+        if placement is _AT_ORIGIN:
+            placement = Placement(declared_at=site)
         check_type(owner, "placement", placement, Placement, site)
         if not isinstance(measure, bool):
             raise refused(owner, f"measure={measure!r} must be True or False", site,
@@ -103,19 +116,21 @@ class Reference:
         pairs = _match(owner, match, site)
         deflection = (None if deflection_m is None
                       else check_positive(owner, "deflection_m", deflection_m, site))
-        located = _located
+        if not isinstance(located, str):
+            raise refused(owner, f"located={located!r} is not a path", site, field="located")
         if sha256 == "":
-            located = located or _resolved(written, _folder_of(caller_file()))
+            located = located or absolute_path(written, caller_folder())
             if not Path(located).is_file():
                 raise refused(owner, f"there is no file at {written!r} ({located})", site,
                               field="path", path=written, located=located)
-            sha256 = hashlib.sha256(Path(located).read_bytes()).hexdigest()
+            with open(located, "rb") as handle:
+                sha256 = hashlib.file_digest(handle, "sha256").hexdigest()
         elif not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
             raise refused(owner, f"sha256={sha256!r} is not 64 hex digits", site,
                           field="sha256")
         for name, value in (("path", written), ("placement", placement), ("measure", measure),
                             ("match", pairs), ("deflection_m", deflection), ("sha256", sha256),
-                            ("_located", located), ("declared_at", site)):
+                            ("located", located), ("declared_at", site)):
             object.__setattr__(self, name, value)
 
     @property
@@ -126,7 +141,7 @@ class Reference:
     @property
     def file(self) -> Path:
         """The file to read: where the bytes were read, else `path` from the current folder."""
-        return Path(self._located or self.path)
+        return Path(self.located or self.path)
 
     @property
     def unit(self) -> str:
@@ -141,10 +156,10 @@ class Reference:
         return None
 
     def turned(self, axes: Axes, site: str) -> Reference:
-        """This reference written in a craft file in the axes `axes`: its placement turned to
-        body axes (`Placement.turned`), with the site `site` (the caller marks it)."""
-        return replace(self, placement=self.placement.turned(axes, declared_at=site),
-                       declared_at=site)
+        """This reference written in a craft file in the axes `axes`: its placement against the
+        body axes (`Placement.turned`, which composes the axes and refuses a second turn), with
+        the site `site` (the caller marks it)."""
+        return replace(self, placement=self.placement.turned(axes), declared_at=site)
 
 
 def _match(owner: str, given: object, site: str) -> Match:
@@ -173,15 +188,3 @@ def _match(owner: str, given: object, site: str) -> Match:
         out.append((part, tuple(groups)))
     return tuple(out)
 
-
-def _resolved(path: str, folder: str | None) -> str:
-    """`path` as an absolute path: a relative path is from `folder` (else from the current
-    folder)."""
-    given = Path(path).expanduser()
-    if not given.is_absolute() and folder is not None:
-        given = Path(folder) / given
-    return str(given.resolve())
-
-
-def _folder_of(file: str | None) -> str | None:
-    return None if file is None else str(Path(file).resolve().parent)

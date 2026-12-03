@@ -14,7 +14,9 @@ the file. `at_m` is where the origin of the file is, in the axes of the craft fi
 craft file is in other axes, the turn of the craft turns `at_m` to body axes
 (`FoilSource.to_body_axes`); the laws of the file need no turn, because their axes are fixed.
 Before that turn (a part that is not in a craft in other axes), the shape reads `at_m` as body
-axes.
+axes. This rule is not the rule of an `hs.Placement` (`hydrosandbox.placement`, ruling X11 of
+stage 3): the axes of a placement are against the axes of the craft file, so a craft turns them;
+the axes of a `.foil` file are fixed by the format against the boat, so a craft does not.
 
 The shape of a part (`SplineShape`), for the elements in the order of the span:
 
@@ -91,7 +93,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, check_vec3, owner_text, refused
-from hydrosandbox._site import caller_file, caller_site
+from hydrosandbox._site import absolute_path, caller_folder, caller_site
 from hydrosandbox.axes import Axes, turn_of
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.axes import turn_vector
@@ -206,15 +208,6 @@ def parse_count() -> int:
     return _parsed.cache_info().misses
 
 
-def _resolved(path: str, folder: str | None) -> str:
-    """`path` as an absolute path: a relative path is from `folder` (else from the current
-    folder)."""
-    given = Path(path).expanduser()
-    if not given.is_absolute() and folder is not None:
-        given = Path(folder) / given
-    return str(given.resolve())
-
-
 # The source
 
 
@@ -256,7 +249,8 @@ class FoilSource(ShapeSource, kind="foil_file"):
     - `incidence_deg`: the incidence of a foil (module docstring); 0 for a strut.
     - `located`: where the bytes were read (an absolute path), for a read that the memory does
       not keep. Not in equality, the hash, the document or an id. Empty: `path` from the current
-      folder (a source from a document; `hs.load` gives the folder, Task 9).
+      folder (a source from a document; `hs.load` gives the folder, Task 9). `hs.Reference` has
+      the same field (`hydrosandbox._site.absolute_path` makes both).
     - `declared_at`: the declaration site (`ShapeSource`).
 
     The document holds `path`, `sha256` and the values `elements`, `at_m`, `incidence_deg`;
@@ -342,7 +336,7 @@ class FoilSource(ShapeSource, kind="foil_file"):
     def read(self) -> GombocFoil:
         """The read of the file, from the memory (`located`, else `path` from the current
         folder)."""
-        return _parsed(_Ticket(self.sha256, self.located or _resolved(self.path, None)))
+        return _parsed(_Ticket(self.sha256, self.located or absolute_path(self.path, None)))
 
 
 def _spline(shape: Shape) -> SplineShape:
@@ -379,7 +373,7 @@ class FoilFile:
         written = os.fspath(path)
         self._path = written
         self._at_m = check_vec3(owner, "at_m", at_m, site)
-        self._located = _resolved(written, _folder_of(caller_file()))
+        self._located = absolute_path(written, caller_folder())
         if not Path(self._located).is_file():
             raise refused(owner, f"there is no file at {written!r} ({self._located})", site,
                           path=written, located=self._located)
@@ -475,10 +469,6 @@ class FoilFile:
         incidence = check_real(owner, "incidence_deg", incidence_deg, site)
         return FoilSource(self._path, self._sha256, names, self._at_m, incidence,
                           located=self._located, declared_at=site)
-
-
-def _folder_of(file: str | None) -> str | None:
-    return None if file is None else str(Path(file).resolve().parent)
 
 
 def _check_twist(owner: str, name: str, element: GombocElement, site: str) -> None:
