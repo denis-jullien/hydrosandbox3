@@ -1,6 +1,6 @@
 # Stage 3: the craft files against the typed crafts of stage 2
 
-Made by `pixi run python -m scripts.report_stage3 STORE_FOLDER` at commit `c2b8b55` (code id `ead18d5777b30a1f`). GPU of the Warp trims: NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. All numbers: `stage3.json`. One run each. Time: a first run in an empty store lists the 112 drag tables and stops (69 s; it cuts the kitefoil), the maker makes them (`pixi run -e tables make-tables <jobs file>`, about 9 s, measured one time), then this run made the record (292 s).
+Made by `pixi run python -m scripts.report_stage3 STORE_FOLDER` at commit `c287fd2` (code id `ead18d5777b30a1f`). GPU of the Warp trims: NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. All numbers: `stage3.json`. One run each. Time: a first run in an empty store lists the 112 drag tables and stops (69 s; it cuts the kitefoil), the maker makes them (`pixi run -e tables make-tables <jobs file>`, about 9 s, measured one time), then this run made the record (292 s).
 
 **Axes and point.** Body axes: +x forward, +y starboard, +z down. Each wrench is about one fixed physical point: the body origin of the typed craft of stage 2 (MiniPOC: the CAD point (0.85, 0, 0.135) m; kitefoil: the CAD point (0, 0.088, 0) m). The craft files have their body origin at the CAD origin. A case of a craft file is the same physical motion as the case of the typed craft (ruling W3): the velocity of its origin is `v + omega x dr`, and its yaw angles and yaw commands have the other sign (the yaw axis of the MiniPOC craft file points up).
 
@@ -73,7 +73,7 @@ Against today:
 
 Each part against today, |dF| (N) / |dM| (N m); |F| of the part in the plain case of today for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | elevator_port | 27.5 | 0.794 / 0.676 | 0.786 / 0.672 | 0.794 / 0.676 |
 | elevator_stbd | 29.7 | 4.01 / 3.71 | 2.88 / 2.68 | 4.01 / 3.71 |
@@ -107,7 +107,7 @@ Against today:
 
 Each part against 0, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 0 for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | elevator_port | 26.7 | 5.15 / 4.23 | 7.32 / 5.93 | 5.15 / 4.23 |
 | elevator_stbd | 25.8 | 2.75 / 2.23 | 1.84 / 1.51 | 2.75 / 2.23 |
@@ -161,7 +161,7 @@ Against today:
 
 Each part against 1a, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 1a for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | elevator_port | 31.9 | 0.283 / 0.234 | 0.327 / 0.267 | 0.283 / 0.234 |
 | elevator_stbd | 28.5 | 0.0105 / 0.00879 | 0.0164 / 0.0139 | 0.0105 / 0.00879 |
@@ -204,7 +204,7 @@ Against today:
 
 Each part against 1a, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 1a for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | elevator_port | 31.9 | 0 / 0 | 0.03 / 0.041 | 0 / 0 |
 | elevator_stbd | 28.5 | 0 / 0 | 0.0635 / 0.0755 | 0 / 0 |
@@ -238,7 +238,7 @@ Against today:
 
 Each part against 2, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 2 for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | elevator_port | 31.9 | 0.0658 / 0.0541 | 1.03 / 0.853 | 0.0658 / 0.0541 |
 | elevator_stbd | 28.5 | 0.0348 / 0.0286 | 0.449 / 0.378 | 0.0348 / 0.0286 |
@@ -272,7 +272,7 @@ Against today:
 
 Each part against 3, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 3 for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | elevator_port | 31.8 | 0 / 0 | 0 / 0 | 0 / 0 |
 | elevator_stbd | 28.5 | 0 / 0 | 0 / 0 | 0 / 0 |
@@ -302,7 +302,7 @@ Against today:
 
 Each part against 4, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 4 for its size:
 
-| Part | |F| (N) | tables |
+| Part | F of the part (N) | tables |
 |---|---|---|
 | elevator_port | 31.8 | 0.00134 / 0.000754 |
 | elevator_stbd | 28.5 | 0.00125 / 0.00075 |
@@ -370,7 +370,7 @@ Against today:
 
 Each part against today, |dF| (N) / |dM| (N m); |F| of the part in the plain case of today for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | front_wing | 530 | 0.0019 / 0.000286 | 0.00196 / 0.000289 | 0.0019 / 0.000286 |
 | fuselage | 0 | 0 / 0 | 0 / 0 | 0 / 1.74e-17 |
@@ -397,7 +397,7 @@ Against today:
 
 Each part against 0, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 0 for its size:
 
-| Part | |F| (N) | plain | moved | tables |
+| Part | F of the part (N) | plain | moved | tables |
 |---|---|---|---|---|
 | front_wing | 530 | 0.374 / 0.153 | 0.373 / 0.153 | 0.371 / 0.156 |
 | fuselage | 0 | 0 / 0 | 0 / 0 | 3.42e-06 / 1.04e-07 |
@@ -420,7 +420,7 @@ Against today:
 
 Each part against 1, |dF| (N) / |dM| (N m); |F| of the part in the plain case of 1 for its size:
 
-| Part | |F| (N) | tables |
+| Part | F of the part (N) | tables |
 |---|---|---|
 | front_wing | 530 | 0.00572 / 0.000117 |
 | fuselage | 0 | 0 / 0 |
