@@ -22,8 +22,8 @@ What is turned:
   `HeightRadar.position_m`, `Joint.at_m`, `Mount.at_m`, `Body.cg_m`;
 - the shape source of a part that is not typed: the source turns itself
   (`ShapeSource.turned(axes)`, for example the place `at_m` of a `.foil` file). The turned
-  source has the mark of the turn (`hydrosandbox.definition.source.is_turned`), not in its
-  value; `turned` and `marked_objects` read it;
+  source has `TURNED_MARK` after its declaration site (`hydrosandbox.definition.source.is_turned`),
+  as a part; `turned` and `marked_objects` read it;
 - a direction: `Joint.axis`, a given `Propeller.axis`, a given `HeightRadar.boresight`;
 - a rotation: `Mount.rotation` (`R Q R^T`);
 - an inertia: `Body.inertia_cg_kgm2` (`R I R^T`). The inertia of a body made from radii of

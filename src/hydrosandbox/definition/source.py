@@ -17,13 +17,14 @@ compares parts with `==`, and a part hashes its source. Keep the read of a file 
 fields (design 6.7).
 
 The turn. A source written in a craft file in other axes is turned to body axes by `turned`
-(the turn of a craft calls it). `turned` marks the source that it gives as "in body axes"
-(`is_turned`); the mark is not a value: it is in no equality, no hash, no document and no id, as
-the mark of the site of a turned part (`hydrosandbox.definition.axes.TURNED_MARK`). `pickle` and
-`copy` keep it, `dataclasses.replace` does not. `turned` refuses a source that has the mark, and
-`hs.Craft` in other axes refuses a part that holds one (`marked_objects`): a second turn would
-put the numbers of the file in the place of body numbers. The reader of a craft document in
-other axes marks each source of the document (`marked_source`).
+(the turn of a craft calls it). A source has a declaration site, `declared_at` (the line of the
+craft file that made it; not in equality, in the hash, in a document or in an id). `turned`
+writes the mark of the turn after the site of the source that it gives, the same text as for a
+turned part (`hydrosandbox.definition.axes.TURNED_MARK`; `is_turned` reads it). So `pickle`,
+`copy` and `dataclasses.replace` keep the mark, as for a part. `turned` refuses a source that
+has the mark, and `hs.Craft` in other axes refuses a part that holds one (`marked_objects`): a
+second turn would put the numbers of the file in the place of body numbers. The reader of a
+craft document in other axes marks each source of the document (`marked_source`).
 
 The document of a source (`source_document`) is a mapping of plain data:
 
@@ -59,9 +60,6 @@ DOCUMENT_KEYS = ("type", "format", "declared_at")
 of a source document may not be one of them: `"type"` would make the source document a record,
 and the identity of a document drops `"declared_at"`."""
 
-_TURNED = "_turned_to_body_axes"
-"""The name of the attribute that marks a source that `ShapeSource.turned` made (module
-docstring). It is not a field."""
 
 class ShapeSource(ABC):
     """What a lifting part that is not typed holds: the place where its shape comes from.
@@ -70,6 +68,8 @@ class ShapeSource(ABC):
 
     - `path`, `sha256`: the path of the file as the craft file wrote it, and the SHA-256 of its
       bytes (64 hex digits).
+    - `declared_at`: the declaration site of the source (module docstring, "The turn"). Not in
+      equality, in the hash, in the document or in an id.
     - `values()`: the values that the craft file gave, as plain data (texts, numbers, lists and
       mappings of them), with no key of `SOURCE_KEYS`. The document of the source and the shape
       id hold them.
@@ -94,8 +94,10 @@ class ShapeSource(ABC):
     The part checks each value that these calls give (a range in [0, 1], a hinge in (0, 1), the
     flap rule of a foil).
 
-    A source is a frozen value of plain values (module docstring): use a frozen dataclass, with
-    no `__slots__` (the mark of the turn is an attribute of the object).
+    A source is a frozen value of plain values (module docstring): use a frozen dataclass with no
+    `__slots__`, and declare `declared_at` as a field with `compare=False` and the site of the
+    call as its default (`hydrosandbox._site.caller_site`), as the parts do. Make `values()` from
+    the fields, never from `__dict__`.
     """
 
     kind: ClassVar[str]
@@ -125,6 +127,10 @@ class ShapeSource(ABC):
     sha256: str
     """The SHA-256 of the bytes of the file: 64 hex digits. A subclass sets it."""
 
+    declared_at: str
+    """The declaration site of the source. A subclass sets it (a field with `compare=False`).
+    `turned` writes the mark of the turn after it."""
+
     @abstractmethod
     def values(self) -> Mapping[str, Any]:
         """The values that the craft file gave, as plain data."""
@@ -140,10 +146,10 @@ class ShapeSource(ABC):
 
     def turned(self, axes: Axes) -> ShapeSource:
         """This source, written in a craft file in the axes `axes`, turned to body axes: the
-        source that `to_body_axes` gives, marked as in body axes (`is_turned`; a copy when the
-        kind gives itself, so the source of the person stays as it is). A source that has the
-        mark is refused (`InvalidDefinition`): it is in body axes already. A kind does not
-        change this call."""
+        source that `to_body_axes` gives, with the mark of the turn after its site (`is_turned`;
+        a copy, so the source of the person stays as it is). A source that has the mark is
+        refused (`InvalidDefinition`): it is in body axes already. A kind does not change this
+        call."""
         if is_turned(self):
             raise InvalidDefinition(
                 f"the shape source {self.kind!r} ({self.path}) is in body axes already (it came "
@@ -178,20 +184,24 @@ class ShapeSource(ABC):
 
 
 def is_turned(source: ShapeSource) -> bool:
-    """True when `source` has the mark of the turn: it is in body axes already (module
-    docstring)."""
-    return getattr(source, _TURNED, False) is True
+    """True when the site of `source` has the mark of the turn: it is in body axes already
+    (module docstring)."""
+    from hydrosandbox.definition.axes import has_mark  # axes imports this module
+
+    return has_mark(getattr(source, "declared_at", None))
 
 
 def marked_source(source: ShapeSource) -> ShapeSource:
-    """`source` with the mark of the turn (module docstring): `source` itself when it has the
-    mark, else a copy of it with the mark (the source of the person stays as it is). The reader
-    of a craft document in other axes calls it: the sources of such a document are in body axes
-    already."""
+    """`source` with the mark of the turn after its site (module docstring): `source` itself when
+    it has the mark, else a copy of it with the mark (the source of the person stays as it is).
+    The reader of a craft document in other axes calls it: the sources of such a document are in
+    body axes already."""
+    from hydrosandbox.definition.axes import marked  # axes imports this module
+
     if is_turned(source):
         return source
     made = copy.copy(source)
-    object.__setattr__(made, _TURNED, True)
+    object.__setattr__(made, "declared_at", marked(str(getattr(source, "declared_at", ""))))
     return made
 
 

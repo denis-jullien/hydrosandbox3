@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, NoReturn, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 import hydrosandbox as hs
+from hydrosandbox._site import caller_site
 from hydrosandbox.axes import Axes, turn_of
 from hydrosandbox.definition.axes import turn_vector
 from hydrosandbox.definition.shape import (
@@ -47,6 +48,8 @@ class MadeSource(ShapeSource, kind="made_for_tests"):
     hinge: float = 0.75
     path: str = "made/wing.made"
     sha256: str = FAKE_SHA
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False,
+                             kw_only=True)
 
     def values(self) -> Mapping[str, Any]:
         return {"sections": [to_document(section) for section in self.sections],

@@ -620,9 +620,13 @@ def test_a_turned_source_is_marked_and_is_not_turned_a_second_time():
                        r"of the foil 'wing' .*: already in body axes"):
         _file_craft(axes, turned, "again")
     assert _file_craft(hs.Axes.BODY, turned, "body").part("wing", hs.Foil).source is turned
-    # A copy keeps the mark; `dataclasses.replace` makes a new source with no mark.
+    # A copy and `dataclasses.replace` keep the mark (it is in the site, as for a part, ruling
+    # X2); a craft in other axes refuses a replaced turned source.
     assert is_turned(pickle.loads(pickle.dumps(turned))) and is_turned(copy.deepcopy(turned))
-    assert not is_turned(dataclasses.replace(turned))
+    replaced = dataclasses.replace(turned, hinge=0.5)
+    assert is_turned(replaced) and turned.declared_at.endswith(", turned to body axes")
+    with pytest.raises(hs.InvalidDefinition, match="already in body axes"):
+        _file_craft(axes, replaced, "replaced")
     # The reader of a craft document in other axes marks each source: it is in body axes.
     back = from_document(to_document(craft))
     loaded = back.part("wing", hs.Foil).source
