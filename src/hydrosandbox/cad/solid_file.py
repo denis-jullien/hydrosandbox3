@@ -38,6 +38,17 @@ The exact shape (`SolidShape`, `ruled` False):
   most the first set.
 - `corners` is empty: no source gives a rule to find a corner of the planform from cuts (the
   turns of the polyline of the first set are not corners of the solid). A limit.
+- The seam rule (ruling X17 of the fix round of Task 8). A plane within a few micrometres of a
+  seam of the solid (a face edge across the span, for example where two halves meet) can give a
+  loop that is not an airfoil. A cut at a place that the code chose (the first set, a middle of
+  the tolerance rule) that is not an airfoil is made again at `c + d`, then at `c - d`
+  (`SEAM_STEP`); when both fail too, it is refused with the place. The key of the kept cut holds
+  the asked place; its record holds the place that was cut, and the shape and the blend use that
+  place (its `eta`; in the first set, the span coordinate of the plane). A refusal of the session
+  (no loop, two loops, a loop that is not closed) at the asked place is not tried again. A cut at
+  a place that a reader asks (a lattice line of `solid_cuts="lattice"`, `station(eta)`) is not
+  moved: a cut there that is not an airfoil is refused with the place and the reason. The
+  airfoil check runs before a cut is kept: a cut that is not an airfoil is never kept.
 
 The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
 
@@ -57,9 +68,9 @@ The sampled shape (`SolidShape.sampled`, ruling W13 of the stage 3 plan):
   is refused with the place.
 - What the rule promises: at the three places of each interval of the chosen cuts, the blend is
   within the limit. What it does not promise: the blend between those places. One kink of the
-  solid inside an interval, at a place that is not one of the three, is seen at 0.75 to 1 of
-  about its true size (the hat of the blend over the kink falls linearly to each end of the
-  interval), so a kink up to 1/0.75 times the limit can pass. The gate measures the blend at
+  solid inside an interval, at a place that is not one of the three, is seen at about 0.75 to 1
+  of its true size (the hat of the blend over the kink falls linearly to each end of the
+  interval), so a kink up to about 1/0.75 times the limit can pass. The gate measures the blend at
   other places.
 - The gate (design 6.1, the gate `source_distance` of the mesh): when the blend is made, the
   largest exact distance of the blend to the solid at `GATE_PLACES` equal steps of `eta`, 42
@@ -83,8 +94,10 @@ holds `CUT_VERSION` (a version by hand) and the SHA-256 of the file.
 
 - the read (kind `"solid_read"`): the names and the solid table (box, volume, faces); key: the
   SHA-256, the axes, the unit;
-- a cut (kind `"solid_cut"`): key: the SHA-256, the solid name, the axes, the unit, the span axis,
-  the span coordinate of the plane in the turned frame, the samples of a cut, `DENSE_POINTS`;
+- a cut (kind `"solid_cut"`): the points, the leading and the trailing edge, the chord, the
+  twist and the place that was cut (`"cut_m"`); key: the SHA-256, the solid name, the axes, the
+  unit, the span axis, the asked span coordinate of the plane in the turned frame, the samples of
+  a cut, `DENSE_POINTS`, `SEAM_STEP`;
 - a blend (kind `"solid_blend"`): the chosen span coordinates and their `eta` (each cut is kept
   apart), the rule distance, the gate distance and the count of the added cuts; key: that of a
   cut with no coordinate, `BLEND_VERSION`, the two end cuts, `FIRST_CUTS` and `solid_tolerance`
@@ -138,12 +151,27 @@ from hydrosandbox.placement import Placement
 from hydrosandbox.store import Kept, Store, file_hash, key_of
 
 __all__ = ["BLEND_VERSION", "CUTS_MOST", "CUT_VERSION", "END_INSET", "FIRST_CUTS",
-           "GATE_PLACES", "KEPT_FILES", "NARROWEST", "RULE_PLACES", "SolidBlend", "SolidFile",
-           "SolidShape", "SolidSource", "forget", "kernel_counts"]
+           "GATE_PLACES", "KEPT_FILES", "NARROWEST", "RULE_PLACES", "SEAM_STEP", "SolidBlend",
+           "SolidFile", "SolidShape", "SolidSource", "forget", "kernel_counts"]
 
-CUT_VERSION = 1
+CUT_VERSION = 2
 """The version by hand of the maker of a cut and a first set (design 6.6): it is in the key of
-each kept result of this module. Raise it when a change of the code changes a kept cut."""
+each kept result of this module. Raise it when a change of the code changes a kept cut, also a
+change of the rules of `CadSession.cut` and `hydrosandbox.cad.session.section_of` (another module:
+no key holds their code). The version of the kernel (OCP) is in no key, as for the reference
+reads. 2: the airfoil check before the keep, the seam rule (`SEAM_STEP`), `cut_m` in the
+record."""
+
+SEAM_STEP = 3e-4
+"""The seam rule (ruling X17 of the fix round of Task 8), as a fraction of the extent of the box of
+the solid along the span axis: a cut at a place that the code chose (the first set, a middle of
+the tolerance rule) that is not an airfoil is made again at `c + d`, then at `c - d`, with
+`d = SEAM_STEP x extent`. Measured on the kitefoil stabiliser (extent 0.342 m; its two halves
+meet at a seam on the plane of symmetry): a cut 1.4e-6 m from the seam is not an airfoil; in a
+session that made other cuts, cuts from 4e-6 m on one side to 5e-6 m on the other fail; 1e-5 m
+from the default middle cut passes in each state seen. `d` is 1.03e-4 m there: 10 times the
+smallest offset that passes. A first setting of a robustness rule of the kernel use, not
+physics."""
 
 BLEND_VERSION = 1
 """The version by hand of the maker of a blend: the tolerance rule and the gate measure (design
@@ -558,9 +586,10 @@ class SolidFile:
 
 @dataclass(frozen=True, eq=False)
 class _Cut:
-    """A cut in the turned frame (module docstring): the span coordinate `c`, the leading edge
-    and the trailing edge (3,), the chord, the twist, the airfoil, and the arrays and the record
-    of the kept result (to keep it again)."""
+    """A cut in the turned frame (module docstring): the span coordinate `c` of the plane that
+    was cut (the place asked, or the place of the seam rule: `SEAM_STEP`), the leading edge and
+    the trailing edge (3,), the chord, the twist, the airfoil, and the arrays and the record of
+    the kept result (to keep it again)."""
 
     c: float
     le: NDArray[np.float64]
@@ -574,10 +603,13 @@ class _Cut:
 
 @dataclass(frozen=True, eq=False)
 class _First:
-    """The first set: the span coordinates, their `eta`, their cuts, the length of the line
-    through the leading edges and the mean chord."""
+    """The first set: the span coordinates of the planes that were cut, the span coordinates that
+    the first set asked (the keys of the kept cuts; they differ where the seam rule moved a cut),
+    their `eta`, their cuts, the length of the line through the leading edges and the mean
+    chord."""
 
     c: NDArray[np.float64]
+    asked: NDArray[np.float64]
     eta: NDArray[np.float64]
     cuts: tuple[_Cut, ...]
     length_m: float
@@ -745,54 +777,100 @@ class SolidShape(Shape):
 
     def _cut_key(self, c: float) -> str:
         return key_of(CUT_KIND, *self._frame_key(), self.source.solid, self.span_axis, float(c),
-                      SAMPLES, DENSE_POINTS)
+                      SAMPLES, DENSE_POINTS, SEAM_STEP)
 
-    def _cut(self, cutter: _Cutter, c: float, name: str) -> _Cut:
-        """The kept cut at the span coordinate `c` (turned frame), else a new one."""
+    def _cut(self, cutter: _Cutter, c: float, name: str, *, chosen: bool = False) -> _Cut:
+        """The kept cut asked at the span coordinate `c` (turned frame), else a new one.
+
+        `chosen`: the code chose the place (the first set, a middle of the tolerance rule). A cut
+        there that is not an airfoil is made again at `c + d`, then at `c - d` (`SEAM_STEP`);
+        the key holds the asked place, the record the place that was cut (`"cut_m"`). A place
+        that a reader asked (`chosen` False: a lattice line, `station(eta)`) is not moved: a cut
+        that is not an airfoil there is refused with the place and the reason, and so is a kept
+        cut whose plane the seam rule moved."""
         known = self._cuts.get(c)
         key = self._cut_key(c)
         kept = cutter.keeper.get(CUT_KIND, key)
         if known is not None:
             if kept is None:  # the memory let it go: keep it again
                 cutter.keeper.put(CUT_KIND, key, known.arrays, known.record)
-            return known
-        if kept is None:
-            row = self._row(cutter)
-            session = cutter.session()
-            axis = self._axis
-            point = (float(c * axis[0]), float(c * axis[1]), float(c * axis[2]))
+        else:
+            if kept is None:
+                kept = self._made_cut(cutter, c, name, chosen, key)
+            cut_m = float(kept.record["cut_m"])
+            airfoil = Airfoil.from_points(name, kept.arrays["xy"])  # checked before the keep
+            known = _Cut(cut_m, _read_only(kept.arrays["le"]), _read_only(kept.arrays["te"]),
+                         float(kept.record["chord_m"]), float(kept.record["twist_rad"]), airfoil,
+                         dict(kept.arrays), dict(kept.record))
+            self._cuts[c] = known
+        if known.c != c and not chosen:
+            raise self._not_airfoil(c, f"the seam rule cut it at {self._body(known.c):.9g} m",
+                                    chosen=False)
+        return known
+
+    def _body(self, c: float) -> float:
+        """The body coordinate along the span axis of the plane at `c` (turned frame)."""
+        return float(c) + self.source.at_m[_AXIS_INDEX[self.span_axis]]
+
+    def _not_airfoil(self, c: float, why: str, *, chosen: bool,
+                     data: Mapping[str, Any] | None = None) -> InvalidGeometry:
+        """The refusal of a cut that is not an airfoil (`_cut`)."""
+        where = self._body(c)
+        if chosen:
+            hint = ("the seam rule tried the places that SEAM_STEP gives too. A plane within a "
+                    "few micrometres of a seam of the solid (a face edge across the span, for "
+                    "example where two halves meet) can give such a loop; give inset_m so that "
+                    "no cut is near it")
+        else:
+            hint = ("a place that a reader asks (a lattice line of solid_cuts=\"lattice\", "
+                    "station(eta)) is not moved: the line is at its eta. A plane within a few "
+                    "micrometres of a seam of the solid can give such a loop; give "
+                    "solid_cuts=\"tolerance\" (its cuts move off a seam), or inset_m")
+        return InvalidGeometry(
+            f"{self.owner}: the cut of the solid {self.source.solid!r} at body "
+            f"{self.span_axis[1]} = {where:.9g} m is not an airfoil ({why}). {hint}",
+            data={**(data or {}), "part": self.name, "coordinate_m": where})
+
+    def _made_cut(self, cutter: _Cutter, c: float, name: str, chosen: bool, key: str) -> Kept:
+        """Cut the solid at `c`, and for a chosen place at `c + d`, then `c - d` when the cut is
+        not an airfoil (`_cut`); keep the first cut that is an airfoil. A refusal of the session
+        at the asked place (no loop, two loops) is not tried again."""
+        row = self._row(cutter)
+        session = cutter.session()
+        axis = self._axis
+        step = SEAM_STEP * row.extent_m[_AXIS_INDEX[self.span_axis]]
+        places = (c, c + step, c - step) if chosen else (c,)
+        reasons: list[str] = []
+        data: dict[str, Any] = {}
+        for place in places:
+            point = (float(place * axis[0]), float(place * axis[1]), float(place * axis[2]))
             try:
                 made = session.cut(row.index, point, tuple(axis), upper=tuple(self._upper),
                                    samples=SAMPLES)
             except (InvalidGeometry, InvalidDefinition) as error:
-                raise type(error)(
-                    f"{self.owner}: the cut of the solid {self.source.solid!r} at "
-                    f"{self.span_axis} {c:.9g} m (turned frame of the file): {error.message}",
-                    data={**error.data, "part": self.name, "coordinate_m": float(c)},
-                ) from None
+                _MEMORY.counts["cut"] += 1
+                if place == c:
+                    raise type(error)(
+                        f"{self.owner}: the cut of the solid {self.source.solid!r} at "
+                        f"{self.span_axis} {c:.9g} m (turned frame of the file): {error.message}",
+                        data={**error.data, "part": self.name, "coordinate_m": float(c)},
+                    ) from None
+                reasons.append(f"at {self._body(place):.9g} m: {error.message}")
+                continue
             _MEMORY.counts["cut"] += 1
-            kept = cutter.keeper.put(
+            try:
+                Airfoil.from_points(name, made.xy)
+            except InvalidGeometry as error:
+                reasons.append(f"at {self._body(place):.9g} m: {error.message}")
+                data = dict(error.data)
+                continue
+            return cutter.keeper.put(
                 CUT_KIND, key,
                 {"xy": made.xy, "le": np.array(made.leading_edge_m),
                  "te": np.array(made.trailing_edge_m)},
-                {"chord_m": made.chord_m, "twist_rad": made.twist_rad, "te_gap": made.te_gap})
-        try:
-            airfoil = Airfoil.from_points(name, kept.arrays["xy"])
-        except InvalidGeometry as error:
-            where = float(c) + self.source.at_m[_AXIS_INDEX[self.span_axis]]
-            raise InvalidGeometry(
-                f"{self.owner}: the cut of the solid {self.source.solid!r} at body "
-                f"{self.span_axis[1]} = {where:.9g} m is not an airfoil ({error.message}). A plane "
-                "that is within a few micrometres of a seam of the solid (a face edge across the "
-                "span, for example where two halves meet) can give such a loop; give inset_m so "
-                "that no cut is near it",
-                data={**error.data, "part": self.name, "coordinate_m": where},
-            ) from None
-        known = _Cut(float(c), _read_only(kept.arrays["le"]), _read_only(kept.arrays["te"]),
-                     float(kept.record["chord_m"]), float(kept.record["twist_rad"]), airfoil,
-                     dict(kept.arrays), dict(kept.record))
-        self._cuts[c] = known
-        return known
+                {"chord_m": made.chord_m, "twist_rad": made.twist_rad, "te_gap": made.te_gap,
+                 "cut_m": float(place)})
+        raise self._not_airfoil(c, "; ".join(reasons), chosen=chosen, data=data)
 
     # The first set
 
@@ -804,27 +882,29 @@ class SolidShape(Shape):
     def _first_set(self, cutter: _Cutter) -> _First:
         if "_first" in self.__dict__:
             if cutter.keeper.store is not None:  # the store keeps them too
-                for c in self.__dict__["_first"].c:
+                for c in self.__dict__["_first"].asked:
                     cutter.keeper.get(CUT_KIND, self._cut_key(float(c)))
                 cutter.keeper.get(READ_KIND, key_of(READ_KIND, *self._frame_key()))
             return self.__dict__["_first"]
         start, end = self._ends(self._row(cutter))
         steps = np.arange(FIRST_CUTS) / (FIRST_CUTS - 1)
-        c = start + steps * (end - start)
-        c[0], c[-1] = start, end
-        cuts = tuple(self._cut(cutter, float(value), f"{self.name} first {k}")
-                     for k, value in enumerate(c))
+        asked = start + steps * (end - start)
+        asked[0], asked[-1] = start, end
+        cuts = tuple(self._cut(cutter, float(value), f"{self.name} first {k}", chosen=True)
+                     for k, value in enumerate(asked))
+        c = np.array([cut.c for cut in cuts])
         edges = np.array([cut.le for cut in cuts])
         lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
         total = float(np.sum(lengths))
         eta = np.concatenate(([0.0], np.cumsum(lengths) / total))
         eta[-1] = 1.0
-        if not np.all(np.diff(eta) > 0.0):
-            raise refused(self.owner, "two cuts of the first set have one leading edge",
-                          self.declared_at, field="source")
+        if not (np.all(np.diff(eta) > 0.0) and np.all(np.diff(c) > 0.0)):
+            raise refused(self.owner, "two cuts of the first set have one leading edge, or the "
+                          "seam rule moved a cut past its neighbour", self.declared_at,
+                          field="source")
         chords = np.array([cut.chord_m for cut in cuts])
         mean = float(np.sum(np.diff(eta) * 0.5 * (chords[:-1] + chords[1:])))
-        first = _First(_read_only(c), _read_only(eta), cuts, total, mean)
+        first = _First(_read_only(c), _read_only(asked), _read_only(eta), cuts, total, mean)
         vars(self)["_first"] = first
         return first
 
@@ -1087,12 +1167,13 @@ class SolidShape(Shape):
         """Choose the cuts (`_chosen`), measure the gate distance of their blend (`_gate`) and
         keep the span coordinates and the `eta` of the cuts, the rule distance, the gate distance
         and the count of the added cuts (each cut is kept apart)."""
-        etas, worst, added = self._chosen(cutter, first, tolerance)
-        c = self._c_of(etas)
-        cuts = self._at(etas, cutter)
+        chosen, worst, added = self._chosen(cutter, first, tolerance)
+        etas = np.array([eta for eta, _, _ in chosen], dtype=np.float64)
+        asked = np.array([c for _, c, _ in chosen], dtype=np.float64)
+        cuts = [cut for _, _, cut in chosen]
         distance = self._gate(cutter, self._assemble(cuts, etas, worst, 0.0, added))
         _MEMORY.counts["blend"] += 1
-        return cutter.keeper.put(BLEND_KIND, key, {"c": c, "eta": etas},
+        return cutter.keeper.put(BLEND_KIND, key, {"c": asked, "eta": etas},
                                  {"rule_distance_m": worst, "distance_m": distance,
                                   "added": added})
 
@@ -1103,14 +1184,18 @@ class SolidShape(Shape):
         return np.concatenate((upper, lower), axis=1) - self._at_m
 
     def _chosen(self, cutter: _Cutter, first: _First, tolerance: float) -> tuple[
-        NDArray[np.float64], float, int
+        list[tuple[float, float, _Cut]], float, int
     ]:
-        """The `eta` of the cuts of the tolerance rule (module docstring), the largest distance
-        at the places of an interval that passed, and the count of the added cuts."""
+        """The cuts of the tolerance rule (module docstring) as `(eta, asked coordinate, cut)` in
+        the order of `eta`, the largest distance at the places of an interval that passed, and
+        the count of the added cuts. A middle that the seam rule moved (`SEAM_STEP`) is a
+        station at the `eta` of the plane that was cut, not at the middle."""
         limit_m = tolerance * first.mean_chord_m
         index = self._row(cutter).index
         order = [float(value) for value in first.eta]
         known = dict(zip(order, self._turned_points(first.cuts), strict=True))
+        stations = {eta: (float(c), cut) for eta, c, cut in zip(
+            order, first.asked.tolist(), first.cuts, strict=True)}
         places = np.array(RULE_PLACES)[None, :, None, None]
         pending = list(itertools.pairwise(order))
         added, worst = 0, 0.0
@@ -1147,14 +1232,21 @@ class SolidShape(Shape):
                 failed.append((a, b, value))
             if not failed:
                 break
-            middles = [value for _, _, value in failed]
-            cut_points = self._turned_points(self._at(np.array(middles), cutter))
+            middles = self._c_of(np.array([value for _, _, value in failed]))
             split: list[tuple[float, float]] = []
-            for (a, b, value), at in zip(failed, cut_points, strict=True):
-                known[value] = at
+            for (a, b, value), c in zip(failed, middles.tolist(), strict=True):
+                cut = self._cut(cutter, c, f"{self.name} eta {value:.6f}", chosen=True)
+                if cut.c != c:  # moved by the seam rule: the station is where the plane is
+                    value = float(np.interp(cut.c, first.c, first.eta))
+                    if not a < value < b:
+                        raise self._not_airfoil(
+                            c, f"the seam rule cut it at {self._body(cut.c):.9g} m, out of its "
+                            f"interval (eta {a:.9g} to {b:.9g})", chosen=True)
+                known[value] = self._turned_points([cut])[0]
+                stations[value] = (c, cut)
                 split += [(a, value), (value, b)]
             pending = split
-        return np.array(sorted(known), dtype=np.float64), worst, added
+        return [(eta, *stations[eta]) for eta in sorted(stations)], worst, added
 
     def _gate(self, cutter: _Cutter, blend: SolidBlend) -> float:
         """The largest distance (m) of the blend to the solid at `GATE_PLACES` equal steps of
@@ -1174,9 +1266,10 @@ class SolidShape(Shape):
                           distance_m, added)
 
     def _blend_of(self, cutter: _Cutter, kept: Kept, first: _First) -> SolidBlend:
-        """The blend of the kept chosen cuts."""
+        """The blend of the kept chosen cuts (the record holds the asked coordinates: the keys of
+        the cuts, and the `eta` of the planes that were cut)."""
         c, eta = kept.arrays["c"], kept.arrays["eta"]
-        cuts = [self._cut(cutter, float(value), f"{self.name} eta {eta[k]:.6f}")
+        cuts = [self._cut(cutter, float(value), f"{self.name} eta {eta[k]:.6f}", chosen=True)
                 for k, value in enumerate(c)]
         record = kept.record
         return self._assemble(cuts, eta, float(record["rule_distance_m"]),

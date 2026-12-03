@@ -9,6 +9,7 @@ The bounds come from measured numbers (the report of Task 8 gives them):
   the measured value.
 """
 
+import dataclasses
 import pickle
 import shutil
 
@@ -18,6 +19,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.axes import has_mark
 from hydrosandbox.cad import open_step, solid_file
+from hydrosandbox.cad.session import CadSession
 from hydrosandbox.cad.solid_file import SolidBlend, SolidShape, SolidSource
 from hydrosandbox.definition.parts import flap_range
 from hydrosandbox.definition.source import is_turned
@@ -465,3 +467,94 @@ def test_the_inset_moves_the_end_cuts_and_is_in_the_document(solid_files):
     assert from_document(to_document(_wing(solid_files))).source.inset_m is None
     with pytest.raises(hs.InvalidDefinition, match="inset_m"):
         file.foil("wing", "tapered wing", inset_m=(0.01,))  # pyright: ignore[reportArgumentType]
+
+
+# The seam rule (ruling X17 of the fix round of Task 8)
+
+
+def _copy(path, to, tag):
+    """A copy of the STEP file `path` with one changed byte of its header: a new SHA-256, so no
+    kept cut of the memory is found."""
+    text = path.read_text()
+    assert "FILE_DESCRIPTION(('Open CASCADE Model'" in text
+    to.write_text(text.replace("Open CASCADE Model", f"Open CASCADE Model {tag}", 1))
+    return to
+
+
+def _seam_at(monkeypatch, body_y):
+    """A fake seam: the cut of the session is made, and its points are not an airfoil (two
+    points of the upper side change place) when its plane is within 5e-5 m of a body y of
+    `body_y`. The made solids show no seam failure: two ruled halves of the "tapered" wing fused
+    at y = 0 give an airfoil at each place from 0 to 1e-5 m off the seam, in a new and in a used
+    session (probe of the fix round, in the report). The planes are in the turned frame of the
+    file: c = body y - 0.2 for AXES."""
+    original = CadSession.cut
+    places = [y - AXES.at_m[1] for y in body_y]
+
+    def cut(self, solid, point_m, normal, *, upper, samples=200):
+        made = original(self, solid, point_m, normal, upper=upper, samples=samples)
+        if any(abs(point_m[1] - c) < 5e-5 for c in places):
+            xy = np.array(made.xy)
+            xy[[10, 11]] = xy[[11, 10]]
+            return dataclasses.replace(made, xy=xy)
+        return made
+
+    monkeypatch.setattr(CadSession, "cut", cut)
+
+
+def test_the_seam_rule_moves_a_cut_of_the_first_set_and_refuses_a_place_that_a_reader_asks(
+        solid_files, tmp_path, monkeypatch):
+    path = _copy(solid_files["tapered"], tmp_path / "tapered.step", "seam")
+    _seam_at(monkeypatch, [0.0])  # the middle cut of the first set
+    store = Store(tmp_path / "store")
+    before = solid_file.kernel_counts()
+    shape = hs.SolidFile(path, AXES).foil("wing", "tapered wing").shape
+    assert isinstance(shape, SolidShape)
+    # the first set: 9 cuts and one more for the middle (c + d passes)
+    middle = shape.coordinate_at(float(shape.stations[4]), store=store)
+    assert _delta(before)["cut"] == solid_file.FIRST_CUTS + 1
+    step = solid_file.SEAM_STEP * 0.4  # the extent of the box along y: 0.4 m (+ its gap)
+    assert middle == pytest.approx(step, rel=1e-3)
+    # The key holds the asked place, the record the place that was cut; the eta of the station
+    # is the arc length to the leading edge of the plane that was cut.
+    first = shape._first
+    asked, cut = float(first.asked[4]), float(first.c[4])
+    assert cut - asked == pytest.approx(step, rel=1e-6) and abs(asked - (0.0 - 0.2)) < 1e-6
+    kept = store.get("solid_cut", shape._cut_key(asked))
+    assert kept is not None and kept.record["cut_m"] == cut
+    edges = np.array([shape.station(float(eta)).le_m for eta in shape.stations])
+    lengths = np.linalg.norm(np.diff(edges, axis=0), axis=1)
+    np.testing.assert_allclose(shape.stations[1:], np.cumsum(lengths) / np.sum(lengths),
+                               rtol=0, atol=1e-15)
+    assert edges[4][1] == middle
+    # a place that a reader asks is not moved: refused with the place; nothing is kept for it
+    eta = shape.eta_at(1e-6)
+    with pytest.raises(hs.InvalidGeometry, match=r"at body y = 1e-06 m is not an airfoil .*is "
+                       r"not moved: the line is at its eta"):
+        shape.station(eta)
+    assert store.get("solid_cut", shape._cut_key(float(shape._c_of(np.array([eta]))[0]))) is None
+    # the blend (the first set is enough on this ruled wing) has the moved station
+    blend = shape.sampled(SOLVE.sampling, store=store)
+    np.testing.assert_array_equal(blend.stations, shape.stations)
+    assert blend.station(float(shape.stations[4])).le_m[1] == middle
+
+
+def test_the_seam_rule_moves_a_middle_of_the_tolerance_rule(solid_files, tmp_path, monkeypatch):
+    path = _copy(solid_files["kinked"], tmp_path / "kinked.step", "seam")
+    exact = hs.SolidFile(path, AXES).foil("wing", "kinked wing").shape
+    assert isinstance(exact, SolidShape)
+    middle_y = 0.5 * (exact.coordinate_at(float(exact.stations[4]))
+                      + exact.coordinate_at(float(exact.stations[5])))
+    _seam_at(monkeypatch, [middle_y])  # the first middle that the rule cuts (interval 4)
+    blend = exact.sampled(SOLVE.sampling)
+    assert isinstance(blend, SolidBlend)
+    step = solid_file.SEAM_STEP * 0.4
+    inside = [float(eta) for eta in blend.stations if exact.stations[4] < eta < exact.stations[5]]
+    places = [exact.coordinate_at(eta) for eta in inside]
+    # no station at the middle; one at the plane that was cut, its eta from that plane
+    assert all(abs(y - middle_y) > 0.5 * step for y in places)
+    moved = [y for y in places if abs(y - (middle_y + step)) < 1e-9]
+    assert len(moved) == 1
+    # the blend is within the tolerance on the dense set, as with no seam
+    distance = _kernel_distance(path, "kinked wing", blend, 400)
+    assert distance <= 0.01 * exact.mean_chord_m

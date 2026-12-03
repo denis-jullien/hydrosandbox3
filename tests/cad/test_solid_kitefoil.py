@@ -29,11 +29,12 @@ SOLIDS = {"front_wing": "Skin mit Leitprofilen[1]", "stabiliser": "Skin mit Leit
 # -0.0024990358833160632 (the flat foot face). The end cuts of define.py: 0.5 mm below the plate
 # face (z -0.8995) and 0.5 mm above the foot face (z -0.0030).
 MAST_INSET = (-0.8995 - -0.9086245438745101, -0.0024990358833160632 - -0.0030)
-# The stabiliser: with the default inset its middle cut of the first set is 1.4e-6 m from the
-# seam of its two halves (the plane of symmetry, file y 88 mm), and that cut is not an airfoil.
-# This inset puts the middle cut on the plane: the default inset at port, and at starboard the
-# inset that makes the two end cuts symmetric about it (the box is 2.75e-6 m longer to starboard).
-STABILISER_INSET = (0.00171128996437737, 0.0017140444897195684)
+# The stabiliser: with the default inset its middle cut of the first set is asked 1.37726e-6 m
+# from the seam of its two halves (the plane of symmetry, file y 88 mm, body y 0), and that cut is
+# not an airfoil. The seam rule (solid_file.SEAM_STEP) cuts it at c + d: d = SEAM_STEP x the extent
+# of its box along y (0.342258 m).
+SEAM_ASKED_Y = 1.37726267e-06
+STABILISER_EXTENT_M = 0.342258
 FLAP_END_Y = 0.08471  # define.py
 COUNTS = {"front_wing": 27, "stabiliser": 17, "mast": 10}
 """The cuts that the tolerance rule chose (measured; the kernel gives the same cuts on each
@@ -45,14 +46,13 @@ DENSE = 400
 def _craft(typed, store):
     file = hs.SolidFile(STEP, PLACEMENT)
     wing = file.foil("front_wing", SOLIDS["front_wing"])
-    bare = file.foil("stabiliser", SOLIDS["stabiliser"], inset_m=STABILISER_INSET).shape
+    bare = file.foil("stabiliser", SOLIDS["stabiliser"]).shape
     assert isinstance(bare, SolidShape)
     old = typed.part("stabiliser", hs.Foil).flaps[0]
     flap = hs.Flap("elevator", old.hinge_x_over_c, limits_rad=old.limits_rad,
                    eta=(bare.eta_at(-FLAP_END_Y, store=store),
                         bare.eta_at(FLAP_END_Y, store=store)))
-    stabiliser = file.foil("stabiliser", SOLIDS["stabiliser"], flaps=(flap,),
-                           inset_m=STABILISER_INSET)
+    stabiliser = file.foil("stabiliser", SOLIDS["stabiliser"], flaps=(flap,))
     mast = file.strut("mast", SOLIDS["mast"], inset_m=MAST_INSET)
     return hs.Craft("kitefoil_solid", [wing, stabiliser, mast, typed.part("fuselage")],
                     body=typed.body,
@@ -70,14 +70,17 @@ def kitefoil(tmp_path_factory):
     return typed, solve.with_(engine="reference"), craft, made, folder
 
 
-def test_the_default_first_set_of_the_stabiliser_hits_its_seam():
-    part = hs.SolidFile(STEP, PLACEMENT).foil("stabiliser", SOLIDS["stabiliser"])
-    with pytest.raises(hs.InvalidGeometry, match=r"at body y = 1\.37726267e-06 m is not an airfoil"):
-        _ = part.shape.length_m
-    shape = hs.SolidFile(STEP, PLACEMENT).foil("stabiliser", SOLIDS["stabiliser"],
-                                               inset_m=STABILISER_INSET).shape
-    assert isinstance(shape, SolidShape)
-    assert shape.coordinate_at(float(shape.stations[4])) == 0.0
+def test_the_stabiliser_builds_with_the_default_inset_and_its_seam_cut_moves(kitefoil):
+    _, _, craft, made, _ = kitefoil
+    shape = craft.part("stabiliser").shape
+    assert isinstance(shape, SolidShape) and shape.source.inset_m is None
+    step = solid_file.SEAM_STEP * STABILISER_EXTENT_M
+    assert shape.coordinate_at(float(shape.stations[4])) == pytest.approx(SEAM_ASKED_Y + step,
+                                                                          rel=1e-5)
+    assert float(shape._first.asked[4]) + PLACEMENT.at_m[1] == pytest.approx(SEAM_ASKED_Y,
+                                                                             rel=1e-8)
+    blend = made.shape_of(craft.part("stabiliser"))
+    assert float(shape.stations[4]) in blend.stations.tolist()
 
 
 def test_the_kitefoil_solid_parts_mesh_with_the_measured_cuts_and_are_kept(kitefoil):
