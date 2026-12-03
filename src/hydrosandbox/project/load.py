@@ -176,7 +176,7 @@ def _loaded(file: Path, module: types.ModuleType, code: types.CodeType) -> Loade
     if not axes_given(craft):
         raise _refused(file, f"the craft {craft.name!r} (declared at {craft.declared_at}) has "
                        "the default axes; a craft file must say in which axes it is written: "
-                       "give `axes=` to hs.Craft (hs.Axes.BODY for the body axes; ruling W9)",
+                       "give `axes=` to hs.Craft (hs.Axes.BODY for the body axes)",
                        field="axes")
     solve: Solve | None = None
     if solve_function is not None:
@@ -192,13 +192,14 @@ def _check_params(params: object, file: Path, site: str) -> None:
     if params is not None:
         if isinstance(params, Mapping) and not params:
             return  # an empty mapping: the values written in the file (design 7.4)
-        raise refused("hs.load", f"params={params!r}: values of the parameters from outside the "
-                      "craft file are stage 4; give None or {} (the values written in the file)",
+        raise refused("hs.load", f"params={params!r}: this version does not read values of the "
+                      "parameters from outside the craft file; give None or {} (the values "
+                      "written in the file)",
                       site, field="params", file=str(file))
     sets = file.with_name(f"{file.stem}.params.json")
     if sets.exists():
-        raise refused("hs.load", f"the file {sets} gives values of the parameters; reading it is "
-                      "stage 4 (design 7.4): move it away to use the values written in the "
+        raise refused("hs.load", f"the file {sets} gives values of the parameters; this "
+                      "version does not read it: move it away to use the values written in the "
                       "craft file", site, field="params", file=str(file), params_file=str(sets))
 
 

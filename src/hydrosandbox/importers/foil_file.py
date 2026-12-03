@@ -489,7 +489,9 @@ def _check_twist(owner: str, name: str, element: GombocElement, site: str) -> No
             owner,
             f"the element {name!r} has a twist law that is not zero (largest control value "
             f"{float(np.max(np.abs(element.twist.control))):.3g} rad); no file of Gomboc says "
-            "how the twist law is applied (ruling W11), so the spline kind refuses it",
+            "how the twist law is applied, so the spline kind refuses it: set the twist law "
+            "of the element to zero in the file, or make the part typed (hs.Foil or hs.Strut "
+            "with hs.Section items)",
             site, field="elements", element=name,
         )
 
@@ -933,8 +935,8 @@ class SplineShape(Shape):
             self.owner,
             f"the shape is not continuous at the joint of the elements {names[0]!r} and "
             f"{names[1]!r}: {what}. No rule joins two elements that meet at an angle or with a "
-            "jump of the section (ruling X4; no file of Gomboc says how two such sections "
-            "join), so the spline kind refuses it: cut the file into two parts (each a part of "
+            "jump of the section (no file of Gomboc says how two such sections join), so the "
+            "spline kind refuses it: cut the file into two parts (each a part of "
             "the craft, with a declared junction), or change the file",
             self.declared_at, field="source", elements=list(names), jump=jump, **data,
         )

@@ -205,10 +205,11 @@ def test_load_refuses_values_of_the_parameters_from_outside_the_file(tmp_path):
     path = write(tmp_path, HEAD + CRAFT)
     assert hs.load(path, params={}).params == hs.load(path).params  # empty: the written values
     for given in ({"span_m": 0.5}, "ballast"):
-        with pytest.raises(hs.InvalidDefinition, match="stage 4"):
+        with pytest.raises(hs.InvalidDefinition, match="this version does not read values"):
             hs.load(path, params=given)  # type: ignore[arg-type]
     (tmp_path / "small.params.json").write_text("{}")
-    with pytest.raises(hs.InvalidDefinition, match=r"small.params.json gives values .* stage 4"):
+    with pytest.raises(hs.InvalidDefinition,
+                       match=r"small.params.json gives values .* this version does not read it"):
         hs.load(path)
     # Design 7.4: an empty mapping gives the values written in the file; it does not read the
     # params file, so it does not refuse it.

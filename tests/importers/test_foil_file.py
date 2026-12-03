@@ -357,8 +357,8 @@ def test_a_joint_where_the_shape_is_not_continuous_is_refused(path, text, jump, 
     with pytest.raises(hs.InvalidDefinition, match=(
         r"foil 'wing': the shape is not continuous at the joint of the elements 'Inner' and "
         r"'Outer': " + text + r"\. No rule joins two elements that meet at an angle or with a "
-        r"jump of the section \(ruling X4; .*cut the file into two parts \(each a part of the "
-        r"craft, with a declared junction\), or change the file")) as error:
+        r"jump of the section \(no file of Gomboc .*cut the file into two parts \(each a part of "
+        r"the craft, with a declared junction\), or change the file")) as error:
         _ = wing.shape.length_m
     assert error.value.data["jump"] == jump
     assert error.value.data["elements"] == ["Inner", "Outer"]
@@ -625,7 +625,8 @@ def test_a_twist_law_that_is_not_zero_is_refused(tmp_path):
     path = tmp_path / "twisted.foil"
     path.write_text(json.dumps(data))
     with pytest.raises(hs.InvalidDefinition, match=r"foil 'wing': the element 'Wing' has a twist "
-                       r"law that is not zero .*ruling W11"):
+                       r"law that is not zero .*set the twist law of the element to zero in "
+                       r"the file, or make the part typed"):
         hs.FoilFile(path, at_m=AT_M).foil("wing", "Wing")
 
 
