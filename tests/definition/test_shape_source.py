@@ -1,0 +1,348 @@
+"""A lifting part with a shape source (stage 3, Task 2; ruling W6 of the stage 3 plan): the holder.
+
+A `Foil` or a `Strut` takes its shape from its sections (a typed part) or from a `ShapeSource`.
+`tests/made_source.MadeSource` gives the typed shape of the sections that it holds, so a part
+with it must mesh and solve as the typed part, bit for bit. The flap of a foil with a source can
+take its hinge and its `eta` range from the source; the readers ask `flap_hinge` and
+`flap_range`. The document holds the source document (no sections); the shape id holds the hash
+and the values, not the path. The turn of a craft in other axes turns the source.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+
+import numpy as np
+import pytest
+from made_source import FAKE_SHA, TURNS, MadeSource, made, source_craft, spanned_craft
+
+import hydrosandbox as hs
+from hydrosandbox.definition.parts import flap_hinge, flap_range
+from hydrosandbox.definition.reflection import reflect
+from hydrosandbox.definition.source import source_document, source_kinds
+from hydrosandbox.export.scene import scene
+from hydrosandbox.mesh.lattice import lattice
+from hydrosandbox.project.document import from_document, layer_ids, to_document
+from hydrosandbox.solver.drag_tables import strip_tables
+from hydrosandbox.solver.layout import layout
+
+ROOT = Path(__file__).resolve().parents[2]
+AF = hs.Airfoil.naca4("0012")
+SECTIONS = (hs.Section((0.0, -0.4, 0.5), 0.1, AF), hs.Section((0.0, 0.4, 0.5), 0.1, AF))
+PLAN = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                engine="reference")
+
+
+def _flap(name="flap", hinge=None, **place):
+    return hs.Flap(name, hinge, limits_rad=(-0.3, 0.3), **place)
+
+
+# Sections or a source
+
+
+def test_a_part_takes_sections_or_a_source_not_both_and_not_neither():
+    source = MadeSource(SECTIONS)
+    for kind in (hs.Foil, hs.Strut):
+        with pytest.raises(hs.InvalidDefinition, match="no sections and no source"):
+            kind("wing")
+        with pytest.raises(hs.InvalidDefinition, match="no sections and no source"):
+            kind("wing", sections=())
+        with pytest.raises(hs.InvalidDefinition, match="2 section.s. and a source are given"):
+            kind("wing", SECTIONS, source=source)
+        with pytest.raises(hs.InvalidDefinition, match="source"):
+            kind("wing", source=SECTIONS)  # pyright: ignore[reportArgumentType]
+        part = kind("wing", source=source)
+        assert part.sections == () and part.source is source
+        assert kind("wing", SECTIONS).source is None  # the second positional parameter
+    # The checks and the texts of a typed part stay.
+    with pytest.raises(hs.InvalidDefinition, match=r"1 section\(s\), give 2 or more"):
+        hs.Foil("wing", SECTIONS[:1])
+    # The source, the flaps, `on` and `ends_on` are keywords only (design names of Task 2).
+    with pytest.raises(TypeError):
+        hs.Foil("wing", SECTIONS, ())  # pyright: ignore[reportCallIssue]
+
+
+def test_the_shape_of_a_part_with_a_source_is_made_by_the_source_at_the_first_ask():
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS))
+    typed = hs.Foil("wing", SECTIONS)
+    assert foil.shape is foil.shape
+    assert foil.shape.owner == "foil 'wing'" and foil.shape.declared_at == foil.declared_at
+    assert [e.name for e in foil.shape.elements] == ["wing"]
+    np.testing.assert_array_equal(foil.shape.stations, typed.shape.stations)
+    assert foil.shape.airfoils == typed.shape.airfoils
+
+
+def test_a_source_kind_has_one_class():
+    assert source_kinds()["made_for_tests"] is MadeSource
+    with pytest.raises(hs.InvalidDefinition, match="'made_for_tests' is the class"):
+        class Other(MadeSource, kind="made_for_tests"):  # pyright: ignore[reportUnusedClass]
+            pass
+
+
+# The flaps
+
+
+def test_a_flap_gives_eta_or_span_m_or_neither():
+    with pytest.raises(hs.InvalidDefinition, match="eta and span_m are both given"):
+        _flap(hinge=0.7, eta=(0.0, 0.5), span_m={"wing": (0.0, 0.2)})
+    assert _flap(hinge=0.7).eta == (0.0, 1.0) and _flap(hinge=0.7).span_m is None
+    spans = _flap(span_m={"b": (0.0, 0.2), "a": (0.1, 0.3)})
+    assert spans.eta is None and spans.span_m == (("a", (0.1, 0.3)), ("b", (0.0, 0.2)))
+    assert spans == _flap(span_m=(("b", (0.0, 0.2)), ("a", (0.1, 0.3))))
+    for bad, text in (({}, "no element"), ({"a": (0.2, 0.1)}, r"give 0 <= from_m < to_m"),
+                      ({"a": (-0.1, 0.1)}, r"give 0 <= from_m < to_m"),
+                      ((("a", (0.0, 0.1)), ("a", (0.1, 0.2))), "comes two times")):
+        with pytest.raises(hs.InvalidDefinition, match=text):
+            _flap(span_m=bad)
+    assert _flap().hinge_x_over_c is None
+
+
+def test_a_typed_foil_refuses_a_flap_with_no_hinge_or_with_span_m():
+    with pytest.raises(hs.InvalidDefinition, match="has no hinge_x_over_c; a foil with sections"):
+        hs.Foil("wing", SECTIONS, flaps=(_flap(),))
+    with pytest.raises(hs.InvalidDefinition, match="is given by span_m; a foil with sections"):
+        hs.Foil("wing", SECTIONS, flaps=(_flap(hinge=0.7, span_m={"wing": (0.0, 0.2)}),))
+
+
+def test_the_resolver_of_a_typed_foil_gives_the_values_of_the_flap():
+    flap = _flap(hinge=0.7, eta=(0.25, 0.5))
+    foil = hs.Foil("wing", SECTIONS, flaps=(flap,))
+    assert flap_range(foil, flap) is flap.eta  # the same objects: no operation
+    assert flap_hinge(foil, flap) is flap.hinge_x_over_c
+    # An equal flap made again finds its place; a flap of another foil is refused.
+    assert flap_range(foil, _flap(hinge=0.7, eta=(0.25, 0.5))) == (0.25, 0.5)
+    with pytest.raises(hs.InvalidDefinition, match="is not a flap of this foil"):
+        flap_range(foil, _flap("other", hinge=0.7))
+    with pytest.raises(hs.InvalidDefinition, match="a strut has no flap"):
+        flap_hinge(hs.Strut("mast", SECTIONS), flap)
+
+
+def test_a_flap_of_a_foil_with_a_source_takes_the_hinge_and_the_range_of_the_source():
+    given = _flap("given", 0.6, eta=(0.0, 0.25))
+    hinge = _flap("hinge", eta=(0.25, 0.5))
+    spans = _flap("spans", span_m={"wing": (0.4, 0.6)})
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS, hinge=0.6), flaps=(given, hinge, spans))
+    assert foil.flaps == (given, hinge, spans)  # the objects of the person, not copies
+    assert [flap_hinge(foil, f) for f in foil.flaps] == [0.6, 0.6, 0.6]
+    assert flap_range(foil, given) is given.eta
+    assert flap_range(foil, hinge) is hinge.eta
+    assert flap_range(foil, spans) == pytest.approx((0.5, 0.75), rel=0.0, abs=1e-15)  # 0.8 m
+
+
+def test_the_flap_rule_of_a_foil_with_a_source_is_checked_at_the_first_ask():
+    # One hinge for the flaps of a foil: the hinge of the source and a given one differ.
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS, hinge=0.75),
+                   flaps=(_flap("a", 0.6, eta=(0.0, 0.5)), _flap("b", eta=(0.5, 1.0))))
+    with pytest.raises(hs.InvalidDefinition, match="the flaps have hinge_x_over_c 0.6, 0.75"):
+        flap_hinge(foil, foil.flaps[0])
+    # No overlap in eta: a range of the source overlaps a given range.
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS),
+                   flaps=(_flap("a", eta=(0.0, 0.5)), _flap("b", span_m={"wing": (0.2, 0.6)})))
+    with pytest.raises(hs.InvalidDefinition, match=r"the flaps at eta \(0, 0.5\) and \(0.25, 0.75\) overlap"):
+        flap_range(foil, foil.flaps[1])
+    # A range of the source outside [0, 1] names the flap.
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS), flaps=(_flap("a", span_m={"wing": (0.2, 0.9)}),))
+    with pytest.raises(hs.InvalidDefinition, match=r"the flap 'a' \(span_m\).*give 0 <= from < to <= 1"):
+        flap_range(foil, foil.flaps[0])
+
+
+def test_a_flap_with_no_hinge_meshes_as_the_typed_flap_with_the_hinge_of_the_source():
+    plan_mesh = hs.PartMesh(chordwise=6)
+    # The source gives (0.2 / 0.8, 0.6 / 0.8): the length of the leading-edge line is 0.8 m.
+    typed = hs.Foil("wing", SECTIONS, flaps=(_flap(hinge=0.75, eta=(0.2 / 0.8, 0.6 / 0.8)),))
+    source = hs.Foil("wing", source=MadeSource(SECTIONS, hinge=0.75),
+                     flaps=(_flap(span_m={"wing": (0.2, 0.6)}),))
+    one, two = lattice(typed, plan_mesh), lattice(source, plan_mesh)
+    for name in ("nodes", "ring_nodes", "collocation", "normals", "flap", "eta", "x_over_c"):
+        np.testing.assert_array_equal(getattr(one, name), getattr(two, name), err_msg=name)
+    assert one.hinge_index == two.hinge_index
+
+
+# The mesh and the solve: bit for bit with the typed parts
+
+
+@pytest.fixture(scope="module")
+def two_crafts():
+    typed = hs.reference_boat()
+    return typed, source_craft(typed)
+
+
+def test_a_craft_with_source_parts_meshes_as_the_typed_craft(two_crafts):
+    typed, source = two_crafts
+    one, two = hs.mesh(typed, PLAN), hs.mesh(source, PLAN)
+    for part in typed.lifting_parts():
+        other = source.part(part.name)
+        assert isinstance(other, hs.Foil | hs.Strut) and other.source is not None
+        for name in ("nodes", "ring_nodes", "collocation", "normals", "flap", "eta"):
+            np.testing.assert_array_equal(getattr(one.of(part), name), getattr(two.of(other), name),
+                                          err_msg=f"{part.name} {name}")
+        for name in ("points", "quads", "tris", "loops"):
+            np.testing.assert_array_equal(getattr(one.loft_of(part), name),
+                                          getattr(two.loft_of(other), name),
+                                          err_msg=f"{part.name} {name}")
+
+
+def test_a_craft_with_source_parts_solves_one_captive_case_to_the_same_loads(two_crafts):
+    typed, source = two_crafts
+    tables = hs.read_section_tables(ROOT / "tests/data/tables/boat")
+    plan = PLAN.with_(tables=tables)
+    case = hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.2},
+                      {typed.thing("flap_port", hs.Flap).angle: 0.05})
+    results = [hs.build(craft, hs.mesh(craft, plan), plan).captive(case) for craft in (typed, source)]
+    np.testing.assert_array_equal(results[0].total_wrench_body, results[1].total_wrench_body)
+    for part in typed.lifting_parts():
+        one, two = results[0].loads.of(part), results[1].loads.of(source.part(part.name))
+        for name in ("wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n"):
+            np.testing.assert_array_equal(getattr(one, name), getattr(two, name), err_msg=name)
+    # The drag tables of each strip: the same tables and the same mix.
+    found = []
+    for craft in (typed, source):
+        lay = layout(craft, hs.mesh(craft, plan))
+        found.append(strip_tables(craft, lay, plan)[0])
+    np.testing.assert_array_equal(found[0].strip_table, found[1].strip_table)
+    np.testing.assert_array_equal(found[0].strip_mix, found[1].strip_mix)
+
+
+# The documents and the ids
+
+
+def test_the_document_of_a_part_with_a_source_holds_the_source_and_no_sections():
+    flap = _flap(span_m={"wing": (0.0, 0.2)})
+    foil = hs.Foil("wing", source=MadeSource(SECTIONS), flaps=(flap,))
+    doc = to_document(foil)
+    assert "sections" not in doc
+    assert doc["source"] == source_document(foil.source)  # pyright: ignore[reportArgumentType]
+    assert doc["source"]["kind"] == "made_for_tests"
+    assert doc["source"]["path"] == "made/wing.made" and doc["source"]["sha256"] == FAKE_SHA
+    assert doc["flaps"][0]["eta"] is None and doc["flaps"][0]["hinge_x_over_c"] is None
+    assert doc["flaps"][0]["span_m"] == [["wing", [0.0, 0.2]]]
+    back = from_document(doc)
+    assert back == foil and back.source == foil.source and back.flaps == foil.flaps
+    strut = hs.Strut("mast", source=MadeSource(SECTIONS))
+    assert from_document(to_document(strut)) == strut
+
+
+def test_the_document_of_a_typed_part_and_of_its_flaps_has_no_new_field():
+    craft = hs.reference_boat()
+    for part in craft.lifting_parts():
+        doc = to_document(part)
+        assert "source" not in doc and doc["sections"]
+        for flap in doc.get("flaps", []):
+            assert set(flap) == {"type", "name", "hinge_x_over_c", "limits_rad", "eta", "declared_at"}
+    whole = to_document(_flap(hinge=0.7))
+    assert whole["eta"] == [0.0, 1.0] and "span_m" not in whole
+
+
+def test_a_source_document_with_an_unknown_kind_is_refused():
+    doc = to_document(hs.Foil("wing", source=MadeSource(SECTIONS)))
+    doc["source"]["kind"] = "made_for_test"
+    with pytest.raises(hs.UnknownKeys, match="source.kind: unknown shape source kind 'made_for_test'; did you mean made_for_tests"):
+        from_document(doc)
+    del doc["source"]["sha256"]
+    with pytest.raises(hs.InvalidDefinition, match="the shape source has no sha256"):
+        from_document(doc)
+
+
+def test_a_craft_with_source_parts_comes_back_from_its_document(two_crafts):
+    _, source = two_crafts
+    back = from_document(to_document(source))
+    assert back.ids == source.ids
+    assert all(back.part(part.name) == part for part in source.parts)
+
+
+def test_the_hash_of_a_source_is_in_the_shape_id_and_its_path_in_the_whole_id_only(two_crafts):
+    _, source = two_crafts
+    doc = to_document(source)
+    before, whole = layer_ids(doc)
+    foil = source.part("front_foil", hs.Foil)
+    for key, value, layers in (("sha256", "1" * 64, {"shape"}), ("path", "moved/wing.made", set())):
+        edited = to_document(source)
+        edited["parts"][0]["source"][key] = value
+        after, changed = layer_ids(edited)
+        assert changed != whole, key
+        assert {name for name in before if after[name] != before[name]} == layers, key
+    # The shape id of one part: the hash moves it, the path does not.
+    moved = dataclasses.replace(foil, source=dataclasses.replace(foil.source, path="moved/w"))
+    rehashed = dataclasses.replace(foil, source=dataclasses.replace(foil.source, sha256="1" * 64))
+    assert hs.part_shape_id(moved) == hs.part_shape_id(foil)
+    assert hs.part_shape_id(rehashed) != hs.part_shape_id(foil)
+
+
+def test_a_mesh_takes_a_source_part_with_the_same_shape_entry(two_crafts):
+    # `Mesh._name_of` compares the shape entry (`part_shape_id`) of a part that is not the part
+    # of the mesh: a source part with another path and the same hash is the same shape.
+    _, source = two_crafts
+    made_mesh = hs.mesh(source, PLAN)
+    foil = source.part("front_foil", hs.Foil)
+    moved = dataclasses.replace(foil, source=dataclasses.replace(foil.source, path="moved/w"))
+    assert made_mesh.of(moved) is made_mesh.of(foil)
+    rehashed = dataclasses.replace(foil, source=dataclasses.replace(foil.source, sha256="1" * 64))
+    with pytest.raises(hs.UnknownKeys, match="same name, other shape"):
+        made_mesh.of(rehashed)
+
+
+# The turn of a craft in other axes, and the reflection
+
+
+def test_the_turn_of_a_craft_in_other_axes_turns_the_source():
+    axes = hs.Axes("+x", "-y", "-z")
+    file_sections = tuple(dataclasses.replace(s, le_m=(s.le_m[0], -s.le_m[1], -s.le_m[2]))
+                          for s in SECTIONS)
+    body = hs.Body(70.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
+    TURNS.clear()
+    source = hs.Craft("c", [hs.Foil("wing", source=MadeSource(file_sections))], body=body, axes=axes)
+    typed = hs.Craft("c", [hs.Foil("wing", file_sections)], body=body, axes=axes)
+    assert TURNS == [axes]
+    turned = source.part("wing", hs.Foil)
+    assert isinstance(turned.source, MadeSource)
+    assert turned.source.sections == typed.part("wing", hs.Foil).sections == SECTIONS
+    assert "turned to body axes" in turned.declared_at
+    assert source.ids.shape != typed.ids.shape  # a source and sections are two documents
+
+
+def test_the_reflection_refuses_a_part_with_a_source():
+    part = made(hs.Foil("wing", SECTIONS))
+    with pytest.raises(hs.InvalidDefinition, match="a part with a shape source has no sections"):
+        reflect(part.sections)
+
+
+# The sampling settings of the solve (design 6.8)
+
+
+def test_the_sampling_settings_are_in_the_mesh_id_only_when_not_at_their_default():
+    base = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    assert (base.loft_tolerance, base.solid_cut_limit_s, base.solid_tolerance) == (1e-3, 0.05, 0.01)
+    doc = to_document(base)
+    assert not {"loft_tolerance", "solid_cut_limit_s", "solid_tolerance"} & set(doc)
+    assert "loft_tolerance" not in str(base)
+    for name, value in (("loft_tolerance", 2e-3), ("solid_cut_limit_s", 0.0), ("solid_tolerance", 0.02)):
+        other = base.with_(**{name: value})
+        assert other.mesh_id != base.mesh_id, name
+        assert (other.flow_id, other.viscous_id) == (base.flow_id, base.viscous_id), name
+        assert to_document(other)[name] == value
+        assert from_document(to_document(other)).mesh_id == other.mesh_id
+        assert f"  {name}: {value:g}" in str(other)
+        assert base.with_(**{name: getattr(base, name)}).mesh_id == base.mesh_id
+    for name, value, text in (("loft_tolerance", 0.0, "loft_tolerance"),
+                              ("solid_tolerance", -1.0, "solid_tolerance"),
+                              ("solid_cut_limit_s", -0.01, "solid_cut_limit_s=-0.01 is below 0")):
+        with pytest.raises(hs.InvalidDefinition, match=text):
+            base.with_(**{name: value})
+
+
+def test_a_craft_with_a_flap_given_by_span_m_meshes_and_comes_back_from_its_document():
+    craft = spanned_craft()
+    wing = craft.part("wing", hs.Foil)
+    made_mesh = hs.mesh(craft, PLAN)
+    lat = made_mesh.of(wing)
+    # The flap of span_m: eta 0 to 0.25 (0.2 m of 0.8 m), the hinge of the source (0.75).
+    assert flap_range(wing, wing.flaps[0]) == (0.0, 0.25)
+    assert lat.x_over_c[lat.hinge_index] == 0.75
+    middle = 0.5 * (lat.eta[:-1] + lat.eta[1:])
+    np.testing.assert_array_equal((lat.flap[:, -1] == 0), (middle > 0.0) & (middle < 0.25))
+    picture = scene(craft, made_mesh)
+    assert [flap.eta for flap in picture.parts[0].flaps] == [(0.0, 0.25), (0.5, 1.0)]
+    back = from_document(to_document(craft))
+    assert back.ids == craft.ids and back.part("wing") == wing
+    assert flap_range(back.part("wing", hs.Foil), back.part("wing", hs.Foil).flaps[0]) == (0.0, 0.25)

@@ -18,6 +18,7 @@ def test_project_folder_round_trip(tmp_path):
 # Tests added after the brief: each ruling of task 11.
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -258,3 +259,19 @@ def test_a_wrong_value_in_any_field_gives_an_hs_error_and_no_other_exception(tmp
         except HsError:
             refused += 1
     assert len(paths) > 100 and refused > 0.9 * len(paths)
+
+
+# Stage 3, Task 2: the new fields (the shape source of a part, `span_m` of a flap, the sampling
+# settings of a solve) are left out of a document at their default value. So each saved craft of
+# today is byte-equal after a load and a save (ruling W6 of the stage 3 plan).
+
+_SAVED = ("tests/data/crafts/minipoc_typed", "tests/data/crafts/kitefoil_typed",
+          "vessels/minipoc/project", "vessels/kitefoil/project")
+
+
+@pytest.mark.parametrize("folder", _SAVED)
+def test_a_saved_craft_of_today_is_byte_equal_after_a_load_and_a_save(folder, tmp_path):
+    saved = Path(__file__).resolve().parents[2] / folder
+    hs.Project.load(saved).save(tmp_path)
+    for name in ("craft.json", "solve.json"):
+        assert (tmp_path / name).read_bytes() == (saved / name).read_bytes(), name

@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from built_crafts import typed_kitefoil, typed_minipoc
 from helpers import BODY_PART, user_boat
+from made_source import source_craft, spanned_craft
 
 import hydrosandbox as hs
 from hydrosandbox.project import document
@@ -256,9 +257,17 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "Foil.sections.*": frozenset({"shape"}),
     "Foil.flaps.eta": frozenset({"shape"}),
     "Foil.flaps.hinge_x_over_c": frozenset({"shape"}),
+    "Foil.flaps.span_m": frozenset({"shape"}),
     "Foil.ends_on.*": frozenset({"shape"}),
     "Strut.name": frozenset({"shape", _ON_FRAME}),
     "Strut.sections.*": frozenset({"shape"}),
+    # A part with a shape source (stage 3, ruling W6): the shape id is made from the hash of the
+    # file and the values of the craft file; the path is in the whole id only, as the name of
+    # the craft.
+    "Foil.source.path": frozenset(),
+    "Foil.source.*": frozenset({"shape"}),
+    "Strut.source.path": frozenset(),
+    "Strut.source.*": frozenset({"shape"}),
     "Strut.ends_on.*": frozenset({"shape"}),
     "Pod.name": frozenset({"shape", _ON_FRAME}),
     "Pod.nose_m": frozenset({"shape"}),
@@ -333,7 +342,9 @@ def _expected_layers(key, record):
     lambda: typed_minipoc()[0],
     user_boat,
     full,
-], ids=["reference_boat", "minipoc", "user_boat", "full"])
+    source_craft,
+    spanned_craft,
+], ids=["reference_boat", "minipoc", "user_boat", "full", "source_craft", "spanned_craft"])
 def test_each_field_of_a_craft_document_is_in_its_layers(make):
     # For each field of each record of the document (each part, flap, joint, mount, section,
     # airfoil, open-water record, body, actuator), a change of its value changes the whole id and
@@ -375,7 +386,8 @@ def test_each_field_of_a_craft_document_is_in_its_layers(make):
     lambda: typed_minipoc()[0],
     lambda: typed_kitefoil()[0],
     full,
-], ids=["reference_boat", "minipoc", "kitefoil", "full"])
+    spanned_craft,
+], ids=["reference_boat", "minipoc", "kitefoil", "full", "spanned_craft"])
 def test_the_shape_id_of_a_part_is_its_entry_in_the_shape_layer_of_the_craft(make):
     craft = make()
     entries = {entry["name"]: entry
