@@ -10,6 +10,9 @@ number that must not move reads them through `typed_project`, `typed_tables`, `t
 and `typed_kitefoil`. The folders under `vessels/` are written again from the craft files in
 stage 3; these copies do not change.
 
+This file is a key path of the stamp of the stored test results (`tests/oracle.py`
+`KEY_PATHS`): each edit of it makes all the stored results again on the next run.
+
 The port copy of a mirrored part is the mirror image of the starboard copy in the plane y = 0
 (`hydrosandbox.definition.reflection.reflect`): each leading edge gets y -> -y and the sections
 go in the opposite order, so the upper side stays up. The eta range of a flap names the mirrored

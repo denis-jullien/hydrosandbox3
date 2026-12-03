@@ -23,7 +23,8 @@ simulator keys and the update tool: stage 2, Task 1).
 - `layout/...`: each array of the solver layout, and its part names; `layout/joint_signals/<i>`
   and `layout/flap_signals/<i>`: the key text (`angle/<name>`) of each signal, in its order;
   `layout/group_frames/<i>`: the name of the frame of each rigid group, in its order (`body`, or
-  the name of the joint or the mount: the name of a joint is its neutral name; stage 3, Task 1);
+  the name of the joint or the mount as the craft gives it, not mapped to a neutral name;
+  stage 3, Task 1);
 - `appendages/...`: each number, text and array of `appendages`;
 - `tables/...`: `strip_table`, `strip_mix` and the notes of `strip_tables`, for a craft with
   tables;
@@ -400,7 +401,11 @@ def _moved_things(found: dict[str, Value], craft: adapter.Craft) -> None:
 
 def _layout_signals(found: dict[str, Value], craft: adapter.Craft, lay: Any) -> None:
     """The key text of each joint signal and of each flap signal of the layout, in its order;
-    the name of the frame of each rigid group of the layout, in its order."""
+    the name of the frame of each rigid group of the layout, in its order
+    (`layout/group_frames/<i>`). These values are the frame names as the craft gives them (the
+    names of its joints and mounts, or `body`), not neutral names: the adapter does not map
+    them. Today each joint name is equal to its neutral name; a craft that renames a joint or a
+    mount moves these keys."""
     for field, texts in adapter.layout_signals(craft, lay).items():
         for index, text in enumerate(texts):
             found[f"layout/{field}/{index}"] = text

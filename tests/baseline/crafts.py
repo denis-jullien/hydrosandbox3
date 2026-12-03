@@ -392,11 +392,16 @@ the angle 0.1 rad here)."""
 RESULT_CASES: dict[str, tuple[dict[str, float], int]] = {
     "reference_boat": (MOVED["reference_boat"], 5),
     "saved_minipoc": (MOVED["saved_minipoc"], 5),
+    "two_masses": (MOVED["two_masses"], 5),
+    "twin_elevators": (MOVED["twin_elevators"], 5),
 }
 """The cases through the simulator (`sim/result/...`; stage 3, Task 1), on the reference engine
-with the section tables of the craft: the joint and flap angles by neutral name (those of
-`MOVED`) and the count of steps of the prescribed case, at the held body velocity
-`record.NU`."""
+with the section tables of the craft (`tables`; none for `two_masses` and `twin_elevators`):
+the joint and flap angles by neutral name (those of `MOVED`) and the count of steps of the
+prescribed case, at the held body velocity `record.NU`. `two_masses` (point masses on joints:
+`cg_m`) and `twin_elevators` (a part flap on a foil on nested joints: the wrench about the
+centre of gravity) have no trim, so this is their only path through `Result` (fix round 1 of
+Task 1, ruling X1)."""
 
 STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
     "reference_boat": {
