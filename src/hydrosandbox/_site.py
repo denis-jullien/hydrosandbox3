@@ -62,13 +62,22 @@ def absolute_path(path: str, folder: str | None) -> str:
 def files_from_hint(path: str, located: str) -> str:
     """The end of the refusal of an outside file of a craft that has no file at `located` (the
     path `path` of the craft, read from a folder). For a relative path: the folder that it was
-    read from, and the rule of `hs.Project.load` (`files_from`). For an absolute path: empty."""
+    read from, and the rule of `hs.Project.load` (`files_from`). For an absolute path: empty.
+
+    A path that starts with `..` (`"../shared/wing.step"`) names the folder that the `..` reach
+    and the count of levels: `located` is resolved, so the names of the folders below it are not
+    known."""
     given = Path(path).expanduser()
     if given.is_absolute():
         return ""
     parts, found = given.parts, Path(located).parts
-    folder = (str(Path(*found[:-len(parts)])) if parts and found[-len(parts):] == parts
-              else "a folder")
+    up = next((k for k, part in enumerate(parts) if part != ".."), len(parts))
+    rest = parts[up:]
+    if rest and ".." not in rest and len(found) > len(rest) and found[-len(rest):] == rest:
+        base = str(Path(*found[:-len(rest)]))
+        folder = base if up == 0 else f"a folder {up} level(s) below {base}"
+    else:
+        folder = "a folder"
     return (f"; the relative path {path!r} of the craft was read from {folder}. A saved project "
             "reads the relative paths of its craft from the parent of the project folder (the "
             "default of hs.Project.load); give the folder of the craft file: "

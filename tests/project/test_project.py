@@ -282,3 +282,17 @@ def test_a_saved_craft_of_today_is_byte_equal_after_a_load_and_a_save(folder, tm
     hs.Project.load(saved).save(tmp_path / "project")
     for name in ("craft.json", "solve.json"):
         assert (tmp_path / "project" / name).read_bytes() == (saved / name).read_bytes(), name
+
+
+def test_the_hint_of_a_missing_file_names_the_folder_also_for_a_path_with_dot_dot():
+    # Review N5 of the Task 9b re-review: "../shared/wing.step" gave "read from a folder".
+    from hydrosandbox._site import files_from_hint
+
+    assert "was read from /a/b. A saved project" in files_from_hint(
+        "assets/wing.step", "/a/b/assets/wing.step")
+    assert "was read from a folder 1 level(s) below /a. A saved" in files_from_hint(
+        "../shared/wing.step", "/a/shared/wing.step")
+    assert "was read from a folder 2 level(s) below /a. A saved" in files_from_hint(
+        "../../x.step", "/a/x.step")
+    assert "was read from a folder. A saved" in files_from_hint("a/../b.step", "/q/b.step")
+    assert files_from_hint("/abs/x.step", "/abs/x.step") == ""
