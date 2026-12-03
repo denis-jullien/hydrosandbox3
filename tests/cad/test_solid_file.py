@@ -188,6 +188,62 @@ def test_a_moved_placement_makes_no_new_cut_and_moves_the_shape(solid_files):
     assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
 
 
+def test_a_blend_made_with_no_store_reaches_a_store_given_later_in_the_process(solid_files,
+                                                                               tmp_path):
+    # M1: hs.mesh with no store, then with a store, in one process: the store gets the read, the
+    # cuts, the strip sections and the blend, so a new process (an empty memory) opens nothing.
+    path = _copy(solid_files["curved"], tmp_path / "curved.step", "m1")
+    craft = hs.Craft("c", [hs.SolidFile(path, AXES).foil("wing", "curved wing")], body=BODY)
+    hs.mesh(craft, SOLVE)
+    hs.mesh(craft, SOLVE, store=Store(tmp_path / "store"))
+    solid_file.forget()
+    before = solid_file.kernel_counts()
+    again = hs.Craft("c", [hs.SolidFile(path, AXES).foil("wing", "curved wing")], body=BODY)
+    hs.mesh(again, SOLVE, store=Store(tmp_path / "store"))
+    assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
+
+
+def test_the_parts_of_one_file_share_one_open_of_the_file(solid_files, tmp_path):
+    # M6: a first build of a craft with two parts of one file opens the file one time.
+    path = _copy(solid_files["pair"], tmp_path / "pair.step", "m6")
+    file = hs.SolidFile(path, AXES)
+    craft = hs.Craft("c", [file.foil("wing", "tapered wing"), file.strut("strut", "strut")],
+                     body=BODY)
+    before = solid_file.kernel_counts()
+    hs.mesh(craft, SOLVE)
+    made = _delta(before)
+    assert made["open"] == 1 and made["read"] == 1 and made["blend"] == 2
+
+
+def test_a_turned_placement_makes_new_cuts_and_turns_the_shape(solid_files):
+    # M8: the files are in CAD axes (x forward, y to port, z up); AXES reads them in body axes.
+    # This placement reads the file as if it were in body axes (a turn of pi about x from AXES)
+    # at (0, -0.2, 0): a body point is M p, M = diag(1, -1, -1), of the point p of AXES. The
+    # key of a cut holds the axes, so the cuts are new; the shape is the mirror: its eta runs
+    # from the other end, and it is upside down.
+    one = _wing(solid_files).shape
+    one.sampled(SOLVE.sampling)
+    turned = hs.Placement((0.0, -0.2, 0.0), hs.Axes.BODY, "mm")
+    before = solid_file.kernel_counts()
+    two = _wing(solid_files, placement=turned).shape
+    assert isinstance(one, SolidShape) and isinstance(two, SolidShape)
+    mirror = np.array([1.0, -1.0, -1.0])
+    edges_one = np.array([one.station(float(eta)).le_m for eta in one.stations])
+    edges_two = np.array([two.station(float(eta)).le_m for eta in two.stations])
+    made = _delta(before)
+    assert made["open"] == 1 and made["read"] == 1 and made["cut"] == solid_file.FIRST_CUTS
+    # The leading edge is the point of the kernel farthest from the trailing edge: on the turned
+    # cut it is found within 1e-6 m (the kernel point spacing, as the eta test).
+    np.testing.assert_allclose(edges_two, (mirror * edges_one)[::-1], rtol=0, atol=1e-6)
+    np.testing.assert_allclose(two.stations, 1.0 - one.stations[::-1], rtol=0, atol=1e-6)
+    chords = [one.station(float(eta)).chord_m for eta in one.stations]
+    np.testing.assert_allclose([two.station(float(eta)).chord_m for eta in two.stations],
+                               chords[::-1], rtol=0, atol=1e-6)
+    # upside down: the cambered NACA 2412 has its camber toward the lower side now
+    assert one.airfoil(0.5).camber(np.array([0.4]))[0] > 0.0
+    assert two.airfoil(0.5).camber(np.array([0.4]))[0] < 0.0
+
+
 # The rule of W5
 
 
@@ -406,18 +462,14 @@ def test_a_craft_with_solid_parts_meshes_builds_and_solves_a_captive_case(solid_
 
 
 def test_the_tables_needed_list_each_cut_airfoil_that_a_strip_reads(solid_craft, tmp_path):
-    from hydrosandbox.solver.layout import layout
-
     solve = SOLVE.with_(tables="kept")
     store = Store(tmp_path)
     jobs = hs.tables_needed(solid_craft, solve, store)
     made = hs.mesh(solid_craft, solve, store=store)
-    lay = layout(solid_craft, made)  # the layout of the tables (as `tables_needed`)
     wing = solid_craft.part("wing", hs.Foil)
     blend = made.shape_of(wing)
     runs = blend.airfoils
     bounds = np.array([run.eta_from for run in runs] + [1.0])
-    del lay
     strips = made.of(wing).eta
     middle = 0.5 * (strips[:-1] + strips[1:])
     run_of = np.clip(np.searchsorted(bounds, middle, side="right") - 1, 0, len(runs) - 1)
@@ -518,6 +570,17 @@ def test_the_inset_moves_the_end_cuts_and_is_in_the_document(solid_files):
     assert from_document(to_document(_wing(solid_files))).source.inset_m is None
     with pytest.raises(hs.InvalidDefinition, match="inset_m"):
         file.foil("wing", "tapered wing", inset_m=(0.01,))  # pyright: ignore[reportArgumentType]
+    # M9: the order is the order of eta (the port end first), also in a craft file whose axes put
+    # starboard toward its -y: there the first end of the file is its +y end, and inset_m[0] is
+    # still at the port end of the body
+    craft_axes = hs.Axes(forward="+x", starboard="-y", down="-z")
+    in_file = hs.Placement((0.0, -0.2, 0.0), hs.Axes.BODY, "mm")
+    other = hs.Craft("c", [hs.SolidFile(solid_files["tapered"], in_file).foil(
+        "wing", "tapered wing", inset_m=(0.01, 0.02))], body=BODY, axes=craft_axes)
+    turned = other.part("wing", hs.Foil).shape
+    assert isinstance(turned, SolidShape)
+    assert turned.coordinate_at(0.0) == pytest.approx(-0.2 + 0.01, abs=1e-6)
+    assert turned.coordinate_at(1.0) == pytest.approx(0.2 - 0.02, abs=1e-6)
 
 
 # The seam rule (ruling X17 of the fix round of Task 8)

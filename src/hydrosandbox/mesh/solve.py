@@ -392,13 +392,18 @@ class Solve:
       the solid at each place that a reader asks: the lattice lines, and also the places of the
       junction search (about 656 on a shape that is not ruled) and of the loft (ruling X3).
       `"tolerance"` (the default): a set of cuts chosen so that the straight blend between two
-      cuts is within `solid_tolerance` of the solid (a fraction of the mean chord). Use
-      `"lattice"` only for a solid that cuts in less than about 50 ms (design 6.1): a cut of the
-      kitefoil file takes 57 to 133 ms and an open of it 2.1 s (stage 3 inventory C.2), so
-      `"lattice"` there costs minutes for each mesh with no kept cuts; `"tolerance"` made its
-      three parts in 24 s with no kept cuts and in 0.2 s with them (Task 8 report). The choice
-      is a setting and not a measure of time, because a clock read cannot be an input of a kept
-      result (rule K0). Another text is refused.
+      cuts is within `solid_tolerance` of the solid (a fraction of the mean chord), measured by
+      the kernel at three places of each interval; the mesh reports the distance at other places
+      as the gate `source_distance`. Use `"lattice"` only for a solid that cuts in less than
+      about 50 ms (design 6.1): a cut of the kitefoil file takes 57 to 133 ms and an open of it
+      2.1 s (stage 3 inventory C.2), so `"lattice"` there costs minutes for each mesh with no
+      kept cuts; `"tolerance"` made its three parts in 48 s with no kept cuts (the rule, the
+      gate and the strip sections) and in 0.2 s with them (Task 8 report, fix round 1). A
+      stated limit of `"lattice"`: the drag tables read the airfoils of the first set of cuts
+      (`Shape.airfoils` of the exact shape: 9 cuts normal to the span axis, slanted at a tip
+      that bends), not the cuts at the lattice lines and not the strip sections of the blend.
+      The choice is a setting and not a measure of time, because a clock read cannot be an input
+      of a kept result (rule K0). Another text is refused.
     - `solid_tolerance`: the largest distance of the straight blend between two cuts of a solid
       from the solid, a fraction of the mean chord of the part (ruling W5; `SOLID_TOLERANCE`,
       0.01). Above 0.

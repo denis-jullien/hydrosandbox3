@@ -130,8 +130,12 @@ They are kept in the memory of the process (`KEPT_FILES` files, each with all it
 when the caller gives a store (`hs.mesh(..., store=...)`, `Shape.sampled`), in the store
 (`hydrosandbox.store.ON_DISK` holds the three kinds). A second mesh in one process cuts nothing;
 a second process with a store of the same folder does not open the file. The kernel session is
-opened at the first result that is not kept, inside one call, and closed at the end of that
-call; no shape holds it.
+opened at the first result that is not kept; the memory of the process keeps it open (one file
+at a time: the file opened last), so the parts of one file share one open (M6 of the fix round
+of Task 8); no shape holds it, and `forget` closes it. A cut near a seam of a solid can depend on
+the cuts made before it in one session (measured on the kitefoil stabiliser within 5e-6 m of its
+seam; cause not shown); a cut farther from a seam was the same, bit for bit, in a new and in a
+used session.
 """
 
 from __future__ import annotations
@@ -145,7 +149,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from types import MappingProxyType, TracebackType
+from types import MappingProxyType
 from typing import Any, ClassVar, Self
 
 import numpy as np
@@ -227,8 +231,15 @@ NARROWEST = 1e-6
 the tolerance rule refuses it with the place (as `hydrosandbox.mesh.loft.JUMP_ETA`)."""
 
 KEPT_FILES = 16
-"""The files whose results the memory of the process keeps (design 6.7: at most 16 keys for
-each kind); each file keeps all its results."""
+"""The files whose results the memory of the process keeps; each file keeps all its results. A
+stated deviation from design 6.7 ("at most 16 keys for each kind"): one part needs more keys of
+one kind than that (the kitefoil front wing has 27 cuts and 27 strip sections), so 16 keys for
+each kind would drop the cuts of a part while the part is made, and a second mesh of a new craft
+object in one process would cut again. A kept cut or strip section is about 3.3 kB (200 points);
+the kitefoil file keeps 108 of them and 3 blends (about 0.4 MB), and one file can keep at most
+about 2 x (`FIRST_CUTS` + `CUTS_MOST`) cuts for each part. The cuts that a shape object holds
+(`SolidShape._cuts`) are not bounded by this: in `"lattice"` they grow with each place that a
+reader asks."""
 
 SAMPLES = 200
 """The points of a cut (`CadSession.cut`, its default; the CAD binding uses it too)."""
@@ -352,13 +363,32 @@ def _inverse(loop: SectionLoop, frames: StationFrames, k: int, name: str) -> Air
 
 class _Memory:
     """The kept results of the process, by file (the SHA-256) and by kind and key, for at most
-    `KEPT_FILES` files (the file asked last is kept), and the counts of the kernel work
-    (`kernel_counts`). The one object of the module that changes: the memory of design 6.7, as
-    the read of a `.foil` file is kept in the cache of `hydrosandbox.importers.foil_file`."""
+    `KEPT_FILES` files (the file asked last is kept), the open kernel session of one file (the
+    file opened last: the parts of one file share one open, M6 of the fix round of Task 8), and
+    the counts of the kernel work (`kernel_counts`). The one object of the module that changes:
+    the memory of design 6.7, as the read of a `.foil` file is kept in the cache of
+    `hydrosandbox.importers.foil_file`."""
 
     def __init__(self) -> None:
         self.files: OrderedDict[str, dict[tuple[str, str], Kept]] = OrderedDict()
         self.counts = {"open": 0, "read": 0, "cut": 0, "blend": 0}
+        self.session: tuple[tuple[str, tuple[str, ...], str], CadSession] | None = None
+
+    def open_session(self, key: tuple[str, tuple[str, ...], str]) -> CadSession | None:
+        """The open session of the file and frame `key` (SHA-256, axes, unit), or None."""
+        if self.session is not None and self.session[0] == key:
+            return self.session[1]
+        return None
+
+    def keep_session(self, key: tuple[str, tuple[str, ...], str], session: CadSession) -> None:
+        """Keep `session` open for the next call; close the session that it replaces."""
+        self.close_session()
+        self.session = (key, session)
+
+    def close_session(self) -> None:
+        if self.session is not None:
+            self.session[1].close()
+            self.session = None
 
     def get(self, sha256: str, kind: str, key: str) -> Kept | None:
         group = self.files.get(sha256)
@@ -388,8 +418,10 @@ def kernel_counts() -> dict[str, int]:
 
 
 def forget() -> None:
-    """Forget the kept results of the memory of the process (a store keeps its own)."""
+    """Forget the kept results of the memory of the process (a store keeps its own) and close
+    its open kernel session."""
     _MEMORY.files.clear()
+    _MEMORY.close_session()
 
 
 class _Keeper:
@@ -428,8 +460,8 @@ def _inset(owner: str, value: object, site: str) -> tuple[float, float] | None:
     if value is None:
         return None
     if isinstance(value, str) or not isinstance(value, Sequence) or len(value) != 2:
-        raise refused(owner, f"inset_m={value!r}: give two distances in metres (the first end, "
-                      "the last end) or None", site, field="inset_m")
+        raise refused(owner, f"inset_m={value!r}: give two distances in metres (the end at eta "
+                      "0, the end at eta 1) or None", site, field="inset_m")
     items = tuple(check_real(owner, "inset_m", item, site) for item in value)
     if any(item < 0.0 for item in items):
         raise refused(owner, f"inset_m={items}: a distance below 0", site, field="inset_m")
@@ -444,7 +476,9 @@ class SolidSource(ShapeSource, kind="solid_file"):
     - `solid`: the name of the solid in the file (module docstring).
     - `at_m`, `axes`, `unit`: the placement of the file (`placement`).
     - `inset_m`: the distances of the two end cuts inside the ends of the box of the solid along
-      the span axis (m), or None (`END_INSET` of the extent at each end).
+      the span axis (m), in the order of `eta`: the end at `eta` 0 first (the low end of the body
+      span axis: port for a foil, the top for a strut), then the end at `eta` 1, whatever the
+      axes of the craft file. None: `END_INSET` of the extent at each end.
     - `located`: where the bytes were read (an absolute path). Not in equality, the hash, the
       document or an id. Empty: `path` from the current folder (a source from a document).
     - `declared_at`: the declaration site (`ShapeSource`).
@@ -629,8 +663,10 @@ class SolidFile:
         inset_m: tuple[float, float] | None = None,
     ) -> Foil:
         """A foil cut from the solid `solid`, along body +y (from port to starboard). A flap must
-        give its hinge (`hinge_x_over_c`): a solid has no hinge. `inset_m`: the two end cuts
-        (module docstring)."""
+        give its hinge (`hinge_x_over_c`): a solid has no hinge. `inset_m`: the distances (m) of
+        the two end cuts inside the ends of the box of the solid, in the order of `eta`: the
+        port end (body y low) first, then the starboard end, also in a craft file whose axes
+        put starboard the other way (module docstring)."""
         site = caller_site()
         owner = owner_text("foil", str(name))
         for flap in flaps:
@@ -651,7 +687,9 @@ class SolidFile:
         ends_on: Mapping[str, Foil | Strut] | None = None,
         inset_m: tuple[float, float] | None = None,
     ) -> Strut:
-        """A strut cut from the solid `solid`, along body +z (from its top down to its foot)."""
+        """A strut cut from the solid `solid`, along body +z (from its top down to its foot).
+        `inset_m`: the distances (m) of the two end cuts inside the ends of the box of the
+        solid, in the order of `eta`: the top end (body z low) first, then the foot end."""
         site = caller_site()
         source = self._source(owner_text("strut", str(name)), solid, inset_m, site)
         return Strut(name, source=source, on=on, ends_on=ends_on, declared_at=site)
@@ -702,27 +740,21 @@ class _First:
 
 
 class _Cutter:
-    """The kernel session of one call: opened at the first result that is not kept, closed at
-    the end of the call (a context manager)."""
+    """The keeper of the kept results (the memory and the store of the caller) and the kernel
+    session of a shape: the session of the file in the turned frame is opened at the first
+    result that is not kept, and the memory keeps it open for the next call (one file at a time;
+    `forget` closes it)."""
 
     def __init__(self, shape: SolidShape, store: Store | None) -> None:
         self.shape = shape
         self.keeper = _Keeper(shape.source.sha256, store)
-        self._session: CadSession | None = None
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, kind: type[BaseException] | None, error: BaseException | None,
-                 trace: TracebackType | None) -> None:
-        if self._session is not None:
-            self._session.close()
-            self._session = None
 
     def session(self) -> CadSession:
-        if self._session is None:
-            shape = self.shape
-            source = shape.source
+        shape = self.shape
+        source = shape.source
+        key = (source.sha256, tuple(source.axes), source.unit)
+        session = _MEMORY.open_session(key)
+        if session is None:
             frame = Placement((0.0, 0.0, 0.0), source.axes, source.unit,
                               declared_at=shape.declared_at)
             session = open_step(source.file(), frame, declared_at=shape.declared_at)
@@ -732,8 +764,8 @@ class _Cutter:
                 raise refused(shape.owner, f"the STEP file {source.path} changed: the SHA-256 "
                               f"of its bytes is {session.source.sha256}, not {source.sha256}",
                               shape.declared_at, field="source")
-            self._session = session
-        return self._session
+            _MEMORY.keep_session(key, session)
+        return session
 
 
 class SolidShape(Shape):
@@ -961,8 +993,7 @@ class SolidShape(Shape):
 
     @cached_property
     def _first(self) -> _First:
-        with self._cutter() as cutter:
-            return self._first_set(cutter)
+        return self._first_set(self._cutter())
 
     def _first_set(self, cutter: _Cutter) -> _First:
         if "_first" in self.__dict__:
@@ -1001,8 +1032,7 @@ class SolidShape(Shape):
         """The cut at each `eta` (kept or new): the cuts of the first set at its stations. With
         no `cutter`, one cutter for the first set and the cuts."""
         if cutter is None:
-            with self._cutter() as own:
-                return self._at(eta, own)
+            cutter = self._cutter()
         first = self._first_set(cutter)
         c = self._c_of(eta)
         index = np.searchsorted(first.eta, eta)
@@ -1143,8 +1173,7 @@ class SolidShape(Shape):
         """The first set, kept in `store` too when it is given."""
         if store is None:
             return self._first
-        with self._cutter(store) as cutter:
-            return self._first_set(cutter)
+        return self._first_set(self._cutter(store))
 
     def coordinate_at(self, eta: float, *, store: Store | None = None) -> float:
         """The body coordinate along the span axis of the cut plane at `eta`. `store`: the store
@@ -1222,22 +1251,23 @@ class SolidShape(Shape):
             twin._cuts = self._cuts
             if "_first" in self.__dict__:
                 vars(twin)["_first"] = self.__dict__["_first"]
-            with twin._cutter() as cutter:
-                twin._first_set(cutter)  # the read and the first set go in the store
+            twin._first_set(twin._cutter())  # the read and the first set go in the store
             return twin
         tolerance = float(sampling.solid_tolerance)
-        with self._cutter(store) as cutter:
-            first = self._first_set(cutter)
-            key = self._blend_key(cutter, tolerance)
-            kept = cutter.keeper.get(BLEND_KIND, key)
-            known = self._blends.get(tolerance)
-            if known is not None:
-                if kept is None:  # the memory let it go: keep it again
-                    cutter.keeper.put(BLEND_KIND, key, known[1].arrays, known[1].record)
-                return known[0]
-            if kept is None:
-                kept = self._made_blend(cutter, first, tolerance, key)
-            blend = self._blend_of(cutter, kept, first)
+        cutter = self._cutter(store)
+        first = self._first_set(cutter)
+        key = self._blend_key(cutter, tolerance)
+        kept = cutter.keeper.get(BLEND_KIND, key)
+        known = self._blends.get(tolerance)
+        if known is not None:
+            if kept is None:  # the memory let it go: keep it again
+                cutter.keeper.put(BLEND_KIND, key, known[1].arrays, known[1].record)
+            if cutter.keeper.store is not None:  # the store keeps its cuts too (M1)
+                self._blend_of(cutter, known[1], first, known[0])
+            return known[0]
+        if kept is None:
+            kept = self._made_blend(cutter, first, tolerance, key)
+        blend = self._blend_of(cutter, kept, first)
         self._blends[tolerance] = (blend, kept)
         return blend
 
@@ -1353,7 +1383,8 @@ class SolidShape(Shape):
                           airfoils if strips is None else strips, rule_distance_m, distance_m,
                           added)
 
-    def _strips(self, cutter: _Cutter, cuts: Sequence[_Cut]) -> tuple[Airfoil, ...]:
+    def _strips(self, cutter: _Cutter, cuts: Sequence[_Cut],
+                known: tuple[Airfoil, ...] | None = None) -> tuple[Airfoil, ...]:
         """The airfoil of the strip model at each station of the blend (ruling X18 of the fix
         round of Task 8; module docstring): the loop of the plane through the leading edge of the
         cut normal to the lateral direction `m_k` of the station rule of the stations (`_frames`),
@@ -1371,6 +1402,9 @@ class SolidShape(Shape):
                          list(normal), list(up), float(frames.sigma[k]), float(frames.kappa[k]),
                          SAMPLES, DENSE_POINTS, _LE_PASSES)
             kept = cutter.keeper.get(CUT_KIND, key)
+            if kept is None and known is not None:  # made before: keep it again (M1)
+                kept = cutter.keeper.put(CUT_KIND, key, {"upper": np.array(known[k].upper),
+                                                         "lower": np.array(known[k].lower)}, {})
             if kept is None:
                 session = cutter.session()
                 try:
@@ -1393,16 +1427,20 @@ class SolidShape(Shape):
             found.append(Airfoil(f"{self.name} {k}", upper, lower))
         return tuple(found)
 
-    def _blend_of(self, cutter: _Cutter, kept: Kept, first: _First) -> SolidBlend:
+    def _blend_of(self, cutter: _Cutter, kept: Kept, first: _First,
+                  known: SolidBlend | None = None) -> SolidBlend:
         """The blend of the kept chosen cuts (the record holds the asked coordinates: the keys of
-        the cuts, and the `eta` of the planes that were cut)."""
+        the cuts, and the `eta` of the planes that were cut). Each cut and strip section that the
+        memory or the store lacks is kept again; with `known` (the blend made before, on this
+        shape) a strip section that is not kept is kept from it, not made again."""
         c, eta = kept.arrays["c"], kept.arrays["eta"]
         cuts = [self._cut(cutter, float(value), f"{self.name} eta {eta[k]:.6f}", chosen=True)
                 for k, value in enumerate(c)]
         record = kept.record
         return self._assemble(cuts, eta, float(record["rule_distance_m"]),
                               float(record["distance_m"]), int(record["added"]),
-                              self._strips(cutter, cuts))
+                              self._strips(cutter, cuts, None if known is None else
+                                           known.strip_airfoils))
 
 
 class SolidBlend(Shape):
@@ -1461,6 +1499,11 @@ class SolidBlend(Shape):
 
     def __repr__(self) -> str:
         return f"SolidBlend({self.owner}, {self._eta.size} cuts)"
+
+    @property
+    def strip_airfoils(self) -> tuple[Airfoil, ...]:
+        """The strip airfoil of each station (class docstring)."""
+        return self._strips
 
     @property
     def source_distance_m(self) -> float:
