@@ -54,7 +54,6 @@ Python.
   - `property id: str`
   - `property ids: CraftIds`
   - `def part_names(self) -> tuple[str, ...]`
-  - `def command_map(self) -> tuple[CommandEntry, ...]`
   - `def controls(self) -> tuple[Control, ...]`
   - `def things(self) -> tuple[Thing, ...]`
   - `def signals(self) -> tuple[Signal, ...]`
@@ -157,11 +156,6 @@ Python.
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
-- `class Pose(rotation: NDArray[np.float64], position_m: NDArray[np.float64])`
-  - `classmethod identity() -> Self`
-  - `def compose(self, other: Pose) -> Pose`
-  - `def apply(self, points: ArrayLike) -> NDArray[np.float64]`
-  - `def inverse(self) -> Pose`
 - `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
 - `class Project(craft: Craft, solve: Solve, import_report: ImportReport | None = None, binding: Binding | None = None)`
   - `classmethod load(folder: str | Path) -> Project`
@@ -221,7 +215,7 @@ Python.
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SineGust(amplitude_ms: Vec3, wavelength_m: float, along: Vec3 = (1.0, 0.0, 0.0), phase_rad: float = 0.0, declared_at: str = <factory>)`
   - `def velocity_ms(self, points_m: ArrayLike) -> NDArray[np.float64]`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', declared_at: str = <factory>)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', declared_at: str = <factory>, _changes: Mapping[str, PartChange] | None = None)`
   - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`
   - `property flow_id: str`
@@ -263,8 +257,8 @@ Python.
   - `property tolerance: NDArray[np.float64]`
   - `property weight_n: float`
   - `property wired: frozenset[Signal]`
-  - `property shaft_commands: tuple[Control, ...]`
-  - `property shaft_unknowns: tuple[Control, ...]`
+  - `property speed_commands: tuple[Control, ...]`
+  - `property speed_unknowns: tuple[Control, ...]`
   - `property candidates: tuple[Handle, ...]`
   - `def point(self, values: Mapping[Handle, float]) -> tuple[NDArray[np.float64], dict[Signal, float], dict[Signal, float]]`
   - `def captive_solve(self, values: Mapping[Handle, float]) -> tuple[NDArray[np.float64], tuple[str, ...]]`
