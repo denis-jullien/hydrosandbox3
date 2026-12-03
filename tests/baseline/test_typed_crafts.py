@@ -16,9 +16,17 @@ The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the mark `cad_slow
 the flight keys (`record.FLIGHT_PREFIXES`: a trim and a time march on the reference engine) has
 the mark `reference_slow`. The default tier leaves these two out; `pixi run test-cad` runs
 them. The test of the Warp keys (`record.WARP_PREFIXES`: trims, linear models and a time march
-on the GPU) has the mark `gpu` only: it is in the default tier and fails with no device."""
+on the GPU) has the mark `gpu` only: it is in the default tier and fails with no device.
+
+The digests of the Warp keys (`sim/warp/*`) depend on the GPU, the driver and the Warp version
+of the record (`WARP_RECORD`: NVIDIA GeForce RTX 5060 Ti, driver 595.99.02, Warp 1.19.0), not
+only on the code. When only `sim/warp/*` keys differ, check these three first: the failure text
+gives those of the record and those of the run. The tool refuses to record `sim/warp` again
+(`sim` is a frozen family); how to record these keys on a new GPU, driver or Warp version is a
+decision of the owner."""
 
 import json
+import subprocess
 
 import pytest
 
@@ -40,8 +48,27 @@ BASELINE: dict[str, dict[str, object]] = json.loads(JSON_PATH.read_text())
 SHOWN = 10
 """The most keys that a failure text gives."""
 
+WARP_RECORD = "NVIDIA GeForce RTX 5060 Ti, driver 595.99.02, Warp 1.19.0"
+"""The GPU, the driver and the Warp version of the record of the `sim/warp/*` keys
+(`adapter.WARP`)."""
 
-def _compare(name: str, found: dict[str, object], want: dict[str, object]) -> None:
+
+def _warp_run() -> str:
+    """The GPU, the driver and the Warp version of this run, as `WARP_RECORD` gives them."""
+    import warp as wp
+
+    try:
+        found = subprocess.run(
+            ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader", "--id=0"],
+            capture_output=True, text=True, check=True, timeout=10)
+        driver = found.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        driver = "unknown"
+    return f"{wp.get_device('cuda:0').name}, driver {driver}, Warp {wp.__version__}"
+
+
+def _compare(name: str, found: dict[str, object], want: dict[str, object],
+             hint: str = "") -> None:
     more = sorted(set(found) - set(want))
     less = sorted(set(want) - set(found))
     # The type is part of the value: in Python `True == 1`, so an int in the place of a bool
@@ -51,7 +78,8 @@ def _compare(name: str, found: dict[str, object], want: dict[str, object]) -> No
     faults = ([f"key more: {key}" for key in more] + [f"key less: {key}" for key in less]
               + [f"value changed: {key}" for key in changed])
     assert not faults, (f"{name}: {len(more)} keys more, {len(less)} keys less, "
-                        f"{len(changed)} values changed:\n  " + "\n  ".join(faults[:SHOWN]))
+                        f"{len(changed)} values changed:\n  " + "\n  ".join(faults[:SHOWN])
+                        + hint)
 
 
 def test_the_baseline_has_each_craft():
@@ -84,7 +112,10 @@ def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
 def test_the_warp_flight_of_the_craft_gives_the_values_of_the_baseline(gpu, name):
     found = {key: stored(value) for key, value in warp_arrays(name).items()}
     want = {key: value for key, value in BASELINE[name].items() if under(key, WARP_PREFIXES)}
-    _compare(name, found, want)
+    hint = (f"\nThe sim/warp digests depend on the GPU, the driver and the Warp version. Record: "
+            f"{WARP_RECORD}. This run: {_warp_run()}. When only sim/warp keys differ, check these "
+            "first; the tool refuses to record sim/warp again (a decision of the owner).")
+    _compare(name, found, want, hint)
 
 
 def test_only_a_craft_with_a_trim_has_flight_keys():
