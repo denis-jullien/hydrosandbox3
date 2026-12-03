@@ -77,6 +77,7 @@ from hydrosandbox.project.document import (
     part_shape_id,
     to_document,
 )
+from hydrosandbox.project.load import Loaded, Params, load
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
@@ -129,6 +130,7 @@ __all__ = [
     "LatticeMesh",
     "LiftingPart",
     "LinearModel",
+    "Loaded",
     "Loft",
     "LooksLikeDegrees",
     "Mat3",
@@ -140,6 +142,7 @@ __all__ = [
     "OpenWater",
     "Outputs",
     "OverBudget",
+    "Params",
     "Part",
     "PartDeviation",
     "PartMesh",
@@ -192,6 +195,7 @@ __all__ = [
     "from_document",
     "identity",
     "importers",
+    "load",
     "mesh",
     "mesh_unchecked",
     "part_shape_id",

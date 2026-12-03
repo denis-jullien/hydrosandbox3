@@ -1,13 +1,15 @@
 """Craft: the parts of a craft, its body, its mechanism and its actuators (design 7.1, 7.2).
 
-`hs.Craft(name, parts, *, body, axes=hs.Axes.BODY, actuators=(), references=())`:
+`hs.Craft(name, parts, *, body, axes=None, actuators=(), references=())`:
 
 - `parts` is a list or a tuple of parts, in the order of the craft file. The craft keeps this
   order: the order of `part_names()` and `lifting_parts()` is the order of the list.
 - `body` is the rigid body (`hs.Body`). It is not a part.
-- `axes` says in which axes the file is written (`hs.Axes`; the default is the body axes,
-  +x forward, +y starboard, +z down). The parts, the body, the joints and the mounts are given
-  in these axes.
+- `axes` says in which axes the file is written (`hs.Axes`; None, the default, is the body
+  axes, +x forward, +y starboard, +z down). The parts, the body, the joints and the mounts are
+  given in these axes. A craft file must give `axes` (ruling W9 of stage 3): `hs.load` refuses a
+  craft made with the default. The craft records whether `axes` was given (`axes_given`); this
+  record is not in an id, a document or the equality of an object.
 - `actuators` is a list of actuators (`hs.FirstOrder`), each of which names the things that it
   drives.
 - `references` is a list of references (`hs.Reference`, design 7.3): outside files to measure
@@ -210,6 +212,7 @@ class Craft:
     __slots__ = (
         "_actuators",
         "_axes",
+        "_axes_given",
         "_body",
         "_controls",
         "_declared_at",
@@ -232,7 +235,7 @@ class Craft:
         parts: Sequence[Part],
         *,
         body: Body,
-        axes: Axes = Axes.BODY,
+        axes: Axes | None = None,
         actuators: Sequence[FirstOrder] = (),
         references: Sequence[Reference] = (),
         declared_at: str | None = None,
@@ -247,7 +250,7 @@ class Craft:
         items = _parts(owner, parts, site)
         _unique(owner, items, site)
         check_type(owner, "body", body, Body, site)
-        given_axes = _file_axes(owner, axes, site)
+        given_axes = _file_axes(owner, Axes.BODY if axes is None else axes, site)
         refs = _references(owner, references, site)
         if given_axes != Axes.BODY:
             _refuse_marked(owner, given_axes, items, body, actuators, refs, site)
@@ -263,6 +266,7 @@ class Craft:
         self._parts: tuple[Part, ...] = items
         self._body: Body = body
         self._axes: Axes = given_axes
+        self._axes_given: bool = axes is not None
         self._actuators: tuple[FirstOrder, ...] = acts
         self._references: tuple[Reference, ...] = refs
         self._map: tuple[CommandEntry, ...] = entries
@@ -741,7 +745,15 @@ def craft_of_document(
     craft = Craft(name, parts, body=body, actuators=actuators, references=references,
                   declared_at=declared_at)
     craft._axes = _file_axes(owner_text("craft", name), axes, declared_at)
+    craft._axes_given = True  # a document holds the axes of its file
     return craft
+
+
+def axes_given(craft: Craft) -> bool:
+    """True when the person gave `axes` to `hs.Craft` (also `axes=hs.Axes.BODY`), or when the
+    craft comes from a document; False for a craft made with the default (`hs.load` refuses it,
+    ruling W9 of stage 3)."""
+    return craft._axes_given
 
 
 def walk(

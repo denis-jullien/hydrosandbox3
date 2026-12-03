@@ -44,7 +44,7 @@ Python.
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'axes of the craft file at zero joint angles (body axes by default; the craft turns them to body axes); the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
-- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), actuators: Sequence[FirstOrder] = (), references: Sequence[Reference] = (), declared_at: str | None = None)`
+- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes | None = None, actuators: Sequence[FirstOrder] = (), references: Sequence[Reference] = (), declared_at: str | None = None)`
   - `property name: str`
   - `property parts: tuple[Part, ...]`
   - `property body: Body`
@@ -131,6 +131,7 @@ Python.
 - `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal | tuple[Signal, ...], ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health: tuple[str, ...])`
   - `def a_of(self, state_row: Handle, state_column: Handle) -> float`
   - `def b_of(self, state_row: Handle, input_column: Signal | tuple[Signal, ...]) -> float`
+- `class Loaded(craft: Craft, solve: Solve | None, params: tuple[Parameter, ...])`
 - `class Loft(part: str, points: NDArray[np.float64], quads: NDArray[np.int64], tris: NDArray[np.int64], pairs: NDArray[np.int64], loops: NDArray[np.int64])`
   - `def places(self) -> tuple[NDArray[np.int64], NDArray[np.float64]]`
   - `def volume_m3(self) -> float`
@@ -163,6 +164,9 @@ Python.
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class Params()`
+  - `def number(self, name: str, value: float, *, low: float, high: float) -> float`
+  - `property records: tuple[Parameter, ...]`
 - `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
 - `class PartDeviation(part: str, part_id: str, on_surface_max_m: float, coverage_max_m: float, mean_m: float, p95_m: float, points: int, reference: str, uncovered_max_m: float = 0.0, declared_at: str = <factory>)`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
@@ -352,6 +356,7 @@ Python.
 - `def from_document(doc: Mapping[str, Any]) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
 - `importers`: module, `hydrosandbox.importers`
+- `def load(path: str | os.PathLike[str], params: Mapping[str, float] | None = None) -> Loaded`
 - `def mesh(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None, store: Store | None = None) -> Mesh`
 - `def mesh_unchecked(craft: Craft, solve: Solve, *, import_report: ImportReport | None = None, store: Store | None = None) -> Mesh`
 - `def part_shape_id(part: Part) -> str`
