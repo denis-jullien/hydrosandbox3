@@ -414,26 +414,33 @@ speeds before the step, by neutral name. The commands of `flap_port`, `rake_port
 ACTUATOR_LIMITS: dict[str, tuple[dict[str, tuple[float, float]], dict[str, float],
                                   dict[str, float], dict[str, float]]] = {
     "tilted_propeller": (
-        {"tilt": (-0.2, 0.3), "prop": (10.0, 60.0)},
+        {"tilt": (-0.2, 0.3), "motor": (10.0, 60.0)},
         {"tilt": 0.45, "motor": 90.0},
         {"tilt": 0.1},
         {"motor": 30.0},
     ),
 }
 """For each craft, one step of the actuators with limits of their own (ruling T6: the command
-is clipped to the limits of the actuator when it has them): the limits by actuator name (inside
-the travel: `tilt` -0.5 to 0.5 rad, the propeller 0 to 100 rev/s), then the commands, the angles
-before the step and the speeds before the step by neutral name. Each command is above the
+is clipped to the limits of the actuator when it has them): the limits of the actuator of each
+moved thing (inside the travel: `tilt` -0.5 to 0.5 rad, the propeller 0 to 100 rev/s), then the
+commands, the angles before the step and the speeds before the step, all by neutral name (ruling
+F3 of stage 2: the limits were by actuator name, `prop` for the actuator of `motor`, before
+stage 3). Each command is above the
 limit of its actuator and inside the travel, so the clip to the actuator limit and the clip to
 the travel give different values. The craft is `with_actuator_limits(craft, limits)`."""
 
 
 def with_actuator_limits(craft: hs.Craft, limits: dict[str, tuple[float, float]]) -> hs.Craft:
-    """`craft` with each actuator made again with the limits of `limits` (by actuator name; an
-    actuator that is not named keeps no limits). The parts and the body are those of `craft`
-    (body axes)."""
+    """`craft` with each actuator made again with the limits of `limits` (by the neutral name of
+    the moved thing of the actuator, `adapter.actuator_names`; an actuator whose thing is not
+    named keeps no limits; a name that is not a moved thing is refused). The parts and the body
+    are those of `craft` (body axes)."""
+    names = adapter.actuator_names(craft)
+    unknown = sorted(set(limits) - set(names.values()))
+    if unknown:
+        raise KeyError(f"crafts: {', '.join(unknown)} of {craft.name} are not moved things")
     actuators = [hs.FirstOrder(act.name, list(act.drives), act.time_constant_s,
-                               limits=limits.get(act.name))
+                               limits=limits.get(names[act.name]))
                  for act in craft.actuators]
     return hs.Craft(craft.name, list(craft.parts), body=craft.body, actuators=actuators)
 

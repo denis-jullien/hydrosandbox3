@@ -27,6 +27,7 @@ decision of the owner."""
 
 import json
 import subprocess
+from collections.abc import Callable
 
 import pytest
 
@@ -67,8 +68,18 @@ def _warp_run() -> str:
     return f"{wp.get_device('cuda:0').name}, driver {driver}, Warp {wp.__version__}"
 
 
+def _warp_hint() -> str:
+    """The text that a failure of the Warp keys adds: the GPU, the driver and the Warp version
+    of the record and of this run."""
+    return (f"\nThe sim/warp digests depend on the GPU, the driver and the Warp version. Record: "
+            f"{WARP_RECORD}. This run: {_warp_run()}. When only sim/warp keys differ, check these "
+            "first; the tool refuses to record sim/warp again (a decision of the owner).")
+
+
 def _compare(name: str, found: dict[str, object], want: dict[str, object],
-             hint: str = "") -> None:
+             hint: Callable[[], str] | None = None) -> None:
+    """Fail with the keys that are more, less or changed. `hint` gives more text for a failure:
+    it is called only when there is a fault (the Warp hint runs `nvidia-smi`)."""
     more = sorted(set(found) - set(want))
     less = sorted(set(want) - set(found))
     # The type is part of the value: in Python `True == 1`, so an int in the place of a bool
@@ -77,9 +88,10 @@ def _compare(name: str, found: dict[str, object], want: dict[str, object],
                      if (type(found[key]), found[key]) != (type(want[key]), want[key]))
     faults = ([f"key more: {key}" for key in more] + [f"key less: {key}" for key in less]
               + [f"value changed: {key}" for key in changed])
+    # The message (and `hint`) is made only when the assertion fails.
     assert not faults, (f"{name}: {len(more)} keys more, {len(less)} keys less, "
                         f"{len(changed)} values changed:\n  " + "\n  ".join(faults[:SHOWN])
-                        + hint)
+                        + ("" if hint is None else hint()))
 
 
 def test_the_baseline_has_each_craft():
@@ -112,10 +124,7 @@ def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
 def test_the_warp_flight_of_the_craft_gives_the_values_of_the_baseline(gpu, name):
     found = {key: stored(value) for key, value in warp_arrays(name).items()}
     want = {key: value for key, value in BASELINE[name].items() if under(key, WARP_PREFIXES)}
-    hint = (f"\nThe sim/warp digests depend on the GPU, the driver and the Warp version. Record: "
-            f"{WARP_RECORD}. This run: {_warp_run()}. When only sim/warp keys differ, check these "
-            "first; the tool refuses to record sim/warp again (a decision of the owner).")
-    _compare(name, found, want, hint)
+    _compare(name, found, want, _warp_hint)
 
 
 def test_only_a_craft_with_a_trim_has_flight_keys():

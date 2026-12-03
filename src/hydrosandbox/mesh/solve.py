@@ -343,6 +343,9 @@ class Solve:
     other fields with `with_`. Each of the two gives a copy with the line of its call as the
     declaration site, so that an error of a changed setting names that line. `with_(parts=...)`
     gives the counts of all the parts again: the counts of an earlier `with_part` go.
+    `dataclasses.replace(solve, parts=...)` is not the same: it keeps the counts of an earlier
+    `with_part` for each part name that the new `parts` does not give (a name in both raises
+    `DuplicateName`). Use `with_` to change `parts`.
 
     The document of a solve and its mesh id hold the given counts of `parts` and of `with_part`
     in one list of `(name, record)` pairs, in the order of the part names (a `PartMesh` or the

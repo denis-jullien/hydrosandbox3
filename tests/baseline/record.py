@@ -5,9 +5,11 @@ simulator keys and the update tool: stage 2, Task 1).
 `crafts()` give, by a key such as `mesh/lattice/front_foil/nodes`:
 
 - `shape/<part>/...`: the span measure and the station rule of each lifting part
-  (`shape_arrays`), and `shape/<part>/hard_points` with the junction stations of the parts;
-- `bends/<part>`: for a part with 3 sections or more, `loft` with the two ends only: "refused"
-  with the `eta` of each missing bent station, or "not refused";
+  (`shape_arrays`, through the `Shape` interface; `frames/...` for a typed shape only), and
+  `shape/<part>/hard_points` with the junction stations of the parts;
+- `bends/<part>`: for a part with 3 own stations or more (`Shape.stations`; for a typed part, 3
+  sections or more), `loft` with the two ends only: "refused" with the `eta` of each missing
+  bent station, or "not refused";
 - `loft_default/<part>/...`: `loft(part)` with no `eta` (the section stations);
 - `ids/vessel` and `ids/plan`: the vessel id and the plan id of the mesh;
 - `plan/...`: each setting of the plan and each part plan, with no site;
@@ -35,9 +37,10 @@ simulator keys and the update tool: stage 2, Task 1).
   the rigid mass matrix at set joint angles (`crafts.STATICS`);
 - `sim/actuators/...`: one step of the actuators with a command outside the limits
   (`crafts.ACTUATED`);
-- `sim/actuator_limits/...`: the limits of each actuator of a craft made again with limits of
-  its own inside the travel, and one step of its actuators with each command between the limit
-  of its actuator and the travel (`crafts.ACTUATOR_LIMITS`, `crafts.with_actuator_limits`);
+- `sim/actuator_limits/...`: the limits of the actuator of each moved thing (by neutral name) of
+  a craft made again with limits of its own inside the travel, and one step of its actuators
+  with each command between the limit of its actuator and the travel
+  (`crafts.ACTUATOR_LIMITS`, `crafts.with_actuator_limits`);
 - `sim/propulsion/...`: the loads of the propellers at a set speed (`crafts.PROPELLED`);
 - `sim/appendage_loads/<case>/...`: the junction and pod wrenches at `NU`
   (`crafts.APPENDAGE_CASES`).
@@ -104,7 +107,7 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import LiftingPart
-from hydrosandbox.definition.typed_shape import typed_shape
+from hydrosandbox.definition.typed_shape import TypedShape
 from hydrosandbox.mesh.loft import loft
 from hydrosandbox.sim.trim import ROW_ORDER
 from tests.baseline import adapter, update
@@ -163,8 +166,10 @@ VELOCITIES = FLIGHT[:6]
 
 def shape_arrays(part: LiftingPart) -> dict[str, Value]:
     """The span measure and the station rule of `part`, by a key below `shape/<part>/`. This is
-    the one block of the recorder that asks the shape of the part (`part.shape`, and the frames
-    of its typed shape). The keys keep the names of the functions of stage 0."""
+    the one block of the recorder that asks the shape of the part. It reads the calls of the
+    `Shape` interface (`part.shape`); only for a typed shape (`TypedShape`) it also reads the
+    frames, which no other kind has (`shape/<part>/frames/...`). The keys keep the names of the
+    functions of stage 0."""
     shape = part.shape
     stations = shape.stations
     found: dict[str, Value] = {
@@ -172,11 +177,12 @@ def shape_arrays(part: LiftingPart) -> dict[str, Value]:
         "mean_chord_m": shape.mean_chord_m,
         "length_m": shape.length_m,
     }
-    frames = typed_shape(part).frames
-    for name in FRAME_ARRAYS:
-        found[f"frames/{name}"] = getattr(frames, name)
-    found["frames/c"] = frames.c()
-    found["frames/u"] = frames.u()
+    if isinstance(shape, TypedShape):
+        frames = shape.frames
+        for name in FRAME_ARRAYS:
+            found[f"frames/{name}"] = getattr(frames, name)
+        found["frames/c"] = frames.c()
+        found["frames/u"] = frames.u()
     eta = np.union1d(np.linspace(0, 1, 17), stations)
     x = np.linspace(0, 1, 9)
     s = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 21)))
@@ -255,8 +261,10 @@ def _document(found: dict[str, Value], key: str, value: object) -> None:
 
 def _bends(found: dict[str, Value], part: LiftingPart) -> None:
     """`loft` with the two ends only: the eta of each bent station that it refuses as
-    missing, or "not refused". Only for a part with 3 sections or more."""
-    if len(part.sections) < 3:
+    missing, or "not refused". Only for a part with 3 own stations or more (`Shape.stations`:
+    a station between the two ends; a typed shape has one station at each section, so this is
+    the part with 3 sections or more of before)."""
+    if len(part.shape.stations) < 3:
         return
     try:
         loft(part, around=8, eta=[0.0, 1.0])
@@ -337,8 +345,9 @@ def _actuator_limits(found: dict[str, Value], name: str, craft: adapter.Craft) -
         return
     limits, commands, angles, speeds = ACTUATOR_LIMITS[name]
     limited = with_actuator_limits(craft, limits)
-    for actuator in limited.actuators:
-        _walk(found, f"sim/actuator_limits/limits/{actuator.name}", actuator.limits)
+    for thing in adapter.moved(limited):
+        _walk(found, f"sim/actuator_limits/limits/{thing}",
+              adapter.actuator_limits_of(limited, thing))
     step = adapter.actuators(limited, commands, angles, speeds, adapter.DT_S)
     for thing, value in step.angles.items():
         found[f"sim/actuator_limits/angle/{thing}"] = value

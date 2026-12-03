@@ -1071,8 +1071,8 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
 - **The unknowns.** The pitch, the surge and each command of an angle (a joint or a flap) that
   is not tied, in the order of `craft.controls()`; with three rows then each command of the
   speed of a propeller with an open-water record, in the same order. So the commands of angles
-  come first, also when an actuator of a speed is before them in the list of the actuators. The things that one actuator drives are one
-  unknown (their one command). Pin the speed
+  come first, also when an actuator of a speed is before them in the list of the actuators.
+  The things that one actuator drives are one unknown (their one command). Pin the speed
   (`hs.flight.speed`) or the surge, not both. The count of free unknowns must be the count of
   rows that are solved (2 or 3): else `hs.IllPosedTrim` names the unknowns and the rows.
   A free surge needs a guess. A guess on a pinned handle is refused. An angle that looks like

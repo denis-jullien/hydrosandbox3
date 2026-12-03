@@ -459,6 +459,24 @@ def time_constant_of(craft: Craft, name: str) -> float:
     return next(a for a in craft.actuators if a.command == command).time_constant_s
 
 
+def actuator_limits_of(craft: Craft, name: str) -> tuple[float, float] | None:
+    """The limits of the actuator of the moved thing `name` (rad or rev/s), or None: the
+    limits of the actuator itself, not the travel of the thing (`limits_of`)."""
+    command = command_of(craft, name)
+    return next(a for a in craft.actuators if a.command == command).limits
+
+
+def actuator_names(craft: Craft) -> dict[str, str]:
+    """The neutral name of the moved thing of each actuator of `craft`, by actuator name (the
+    actuator `prop` of `tilted_propeller` gives `motor`)."""
+    found: dict[str, str] = {}
+    for name in moved(craft):
+        command = command_of(craft, name)
+        actuator = next(a for a in craft.actuators if a.command == command)
+        found[actuator.name] = name
+    return found
+
+
 def neutral_names(craft: Craft) -> dict[Handle, str]:
     """A key text for each handle of a moved thing: `command/<name>`, `angle/<name>`,
     `rate/<name>` or `speed/<name>`, with the neutral name."""

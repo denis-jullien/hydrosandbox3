@@ -2,8 +2,8 @@
  "tilted_propeller": {
   "sim/actuator_limits/limits/tilt/0": "-0.2",
   "sim/actuator_limits/limits/tilt/1": "0.3",
-  "sim/actuator_limits/limits/prop/0": "10.0",
-  "sim/actuator_limits/limits/prop/1": "60.0",
+  "sim/actuator_limits/limits/motor/0": "10.0",
+  "sim/actuator_limits/limits/motor/1": "60.0",
   "sim/actuator_limits/angle/tilt": "0.11903251639280807",
   "sim/actuator_limits/rate/tilt": "3.8065032785616126",
   "sim/actuator_limits/speed/motor": "31.463117264978578",

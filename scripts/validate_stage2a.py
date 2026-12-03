@@ -906,14 +906,13 @@ def stand_in(
     """The 2-D stand-in, `chordwise` x 1, with a flap of 0.25 chord if `flap`, with no free tip
     width (the lift for each metre of span is the force over the full span). The part mesh of
     `wings.rectangular` has `least_strips` 1, so the mesher keeps the one strip (design 19.13,
-    item 6). Its solve has `dt = step_ratio * c / (N U)`: a new `hs.Solve` with the same part
-    mesh."""
+    item 6). Its solve has `dt = step_ratio * c / (N U)`: `solve.with_(dt_s=...)`, with the
+    same part mesh and the other fields of the solve."""
     craft, solve = wings.rectangular(
         aspect_ratio=STAND_IN_ASPECT_RATIO, chord_m=CHORD_M, chordwise=chordwise, spanwise=1,
         speed_ms=SPEED_MS, flap_chord_ratio=FLAP_CHORD_RATIO if flap else None, tip_inset=0.0)
     if step_ratio != 1.0:
-        solve = hs.Solve(dt_s=solve.dt_s * step_ratio, reference_speed_ms=solve.reference_speed_ms,
-                        speed_range_ms=solve.speed_range_ms, parts=solve.parts)
+        solve = solve.with_(dt_s=solve.dt_s * step_ratio)
     return craft, solve
 
 
