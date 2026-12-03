@@ -285,6 +285,25 @@ def test_parts_holds_part_meshes_only_and_the_counts_of_with_part_stay_in_each_c
         hs.mesh(V, _solve().with_part("rudderr", chordwise=3))
 
 
+def test_the_text_of_a_solve_gives_the_step_the_speeds_the_changed_settings_and_the_parts():
+    # Review M5 of the final review of the gate: the text of the mesh settings of before
+    # (`MeshPlan.__str__`) has a successor.
+    assert str(SOLVE).splitlines() == [
+        "solve: dt_s 0.005 s, reference speed 6 m/s, speed range 4 to 10 m/s, engine warp",
+        "  part counts: the rule of Solve.part for each lifting part"]
+    solve = _solve(parts={"elevator": hs.PartMesh(chordwise=5)}, wake_core=0.5,
+                   free_wake_m=math.inf, engine="reference", transition="free",
+                   tables=(make_table(),)).with_part("rudder", tip_inset=0.0)
+    assert str(solve).splitlines() == [
+        "solve: dt_s 0.005 s, reference speed 6 m/s, speed range 4 to 10 m/s, engine reference",
+        "  wake_core: 0.5",
+        "  free_wake_m: inf",
+        "  transition: free",
+        f"  tables: 1 ({make_table().name})",
+        "  part elevator: chordwise 5, max_ring_aspect 4, tip_inset 0.25, least_strips 16",
+        "  part rudder: tip_inset 0 (the others from the rule)"]
+
+
 def test_a_copy_made_after_the_ids_were_read_holds_no_id():
     # The solve keeps its three ids after their first ask. A pickle and a copy do not hold them:
     # the code that loads a pickle makes the ids again with its own rules.

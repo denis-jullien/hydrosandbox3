@@ -462,6 +462,40 @@ class Solve:
             if value is not None:
                 object.__setattr__(self, name, MappingProxyType(dict(value)))
 
+    def __str__(self) -> str:
+        """The solve as text for a person: the time step, the speeds and the engine on the first
+        line; then one line for each other setting that is not at its default, and one line for
+        each part with given counts (the counts of `with_part` with the words "the others from
+        the rule"). The text of `repr` is the full record."""
+        low, high = self.speed_range_ms
+        head = (
+            f"solve: dt_s {self.dt_s:g} s, reference speed {self.reference_speed_ms:g} m/s, "
+            f"speed range {low:g} to {high:g} m/s, engine {self.engine}"
+        )
+        lines = [head]
+        shown = ("dt_s", "reference_speed_ms", "speed_range_ms", "engine", "parts", "tables")
+        for item in dataclasses.fields(self):
+            if item.name in shown or item.name.startswith("_") or not item.compare:
+                continue
+            value = getattr(self, item.name)
+            if value != item.default:
+                lines.append(f"  {item.name}: {_text(value)}")
+        if self.tables is not None:
+            names = ", ".join(table.name for table in self.tables)
+            lines.append(f"  tables: {len(self.tables)} ({names})")
+        given = given_parts(self)
+        if not given:
+            lines.append("  part counts: the rule of Solve.part for each lifting part")
+        for name, counts in given.items():
+            values = [
+                f"{label} {_text(getattr(counts, label))}"
+                for label in ("chordwise", "max_ring_aspect", "tip_inset", "least_strips")
+                if getattr(counts, label) is not None
+            ]
+            rest = "" if isinstance(counts, PartMesh) else " (the others from the rule)"
+            lines.append(f"  part {name}: {', '.join(values)}{rest}")
+        return "\n".join(lines)
+
     def with_(self, **fields: Any) -> Solve:
         """A copy of this solve with the given fields changed (keywords: the names of the
         fields of `Solve`). The copy has the line of this call as its declaration site, so an
@@ -607,6 +641,16 @@ def given_parts(solve: Solve) -> dict[str, PartMesh | PartChange]:
     found: dict[str, PartMesh | PartChange] = dict(solve.parts or {})
     found.update(solve._changes or {})
     return dict(sorted(found.items()))
+
+
+def _text(value: object) -> str:
+    """A setting as text: a number with `:g`, a pair as "a to b", another value as `str`."""
+    if isinstance(value, tuple):
+        pair = cast(tuple[object, ...], value)
+        return " to ".join(_text(item) for item in pair)
+    if isinstance(value, float | int) and not isinstance(value, bool):
+        return f"{value:g}"
+    return str(value)
 
 
 def _unknown(solve: Solve, name: str, known: tuple[str, ...]) -> UnknownKeys:
