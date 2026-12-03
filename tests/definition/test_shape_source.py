@@ -539,6 +539,48 @@ def test_a_kind_class_with_no_kind_name_of_its_own_or_two_classes_of_one_kind_ar
     assert from_document(doc) == from_document(doc)
 
 
+def test_a_kind_class_that_does_not_compare_and_hash_by_value_is_refused():
+    # The craft compares parts with == and a part hashes its source: a kind class with the
+    # __eq__ of object, or with no hash, is refused at the read and at the write of a document.
+    # Each class made here is deleted and freed at the end (the walk covers the whole session).
+    def faults() -> list[str]:
+        found: list[str] = []
+
+        class Plain(ShapeSource, kind="made_plain_for_tests"):  # pyright: ignore[reportUnusedClass]
+            pass
+
+        try:
+            source_kinds()
+        except hs.InvalidDefinition as error:
+            found.append(error.message)
+        del Plain
+        gc.collect()
+
+        class Unhashable(MadeSource, kind="made_unhashable_for_tests"):
+            __hash__ = None  # pyright: ignore[reportAssignmentType]
+
+        try:
+            source_document(Unhashable(SECTIONS))
+        except hs.InvalidDefinition as error:
+            found.append(error.message)
+        try:
+            source_kinds()
+        except hs.InvalidDefinition as error:
+            found.append(error.message)
+        del Unhashable
+        return found
+
+    found = faults()
+    gc.collect()
+    assert len(found) == 3, found
+    assert re.search(r"class \S+Plain does not compare and hash by value; make it a frozen "
+                     r"dataclass", found[0])
+    for message in found[1:]:
+        assert re.search(r"class \S+Unhashable does not compare and hash by value", message)
+    assert set(source_kinds()) >= {"made_for_tests", "foil_file"}
+    assert "made_plain_for_tests" not in source_kinds()
+
+
 def test_a_source_document_may_not_hold_a_key_of_the_document_layer(monkeypatch):
     assert set(DOCUMENT_KEYS) == set(vars(document_module)["_NOT_A_FIELD"])
     foil = hs.Foil("wing", source=MadeSource(SECTIONS))
@@ -588,6 +630,22 @@ def test_the_flap_rule_of_a_source_foil_whose_flaps_give_all_values_is_checked_w
                                                  _flap("b", eta=(0.5, 1.0))))
     with pytest.raises(hs.InvalidDefinition, match="the flaps have hinge_x_over_c 0.6, 0.75"):
         flap_hinge(late, late.flaps[0])
+
+
+def test_the_flaps_of_a_source_foil_that_give_all_values_are_checked_when_it_is_made_beside_a_flap_that_asks():
+    # The rule is checked at once on the flaps that give their hinge and their eta, also when
+    # another flap asks the source (it waits for the first ask of that flap).
+    source = MadeSource(SECTIONS)
+    asks = _flap("c", eta=(0.8, 1.0))
+    with pytest.raises(hs.InvalidDefinition, match="the flaps have hinge_x_over_c 0.6, 0.7"):
+        hs.Foil("wing", source=source, flaps=(_flap("a", 0.6, eta=(0.0, 0.5)),
+                                              _flap("b", 0.7, eta=(0.5, 0.8)), asks))
+    with pytest.raises(hs.InvalidDefinition, match=r"the flaps at eta \(0, 0.6\) and \(0.5, 0.8\) overlap"):
+        hs.Foil("wing", source=source, flaps=(_flap("a", 0.6, eta=(0.0, 0.6)),
+                                              _flap("b", 0.6, eta=(0.5, 0.8)), asks))
+    made = hs.Foil("wing", source=source, flaps=(_flap("a", 0.75, eta=(0.0, 0.5)),
+                                                 _flap("b", 0.75, eta=(0.5, 0.8)), asks))
+    assert [flap_hinge(made, f) for f in made.flaps] == [0.75, 0.75, 0.75]
 
 
 def test_an_error_of_the_source_for_a_flap_names_the_foil_and_the_flap(monkeypatch):

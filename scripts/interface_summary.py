@@ -55,8 +55,13 @@ Python.
 
 
 def _signature(item: Callable[..., object]) -> str:
-    """The signature of a class or a function, with the annotations as written in the source."""
+    """The signature of a class or a function, with the annotations as written in the source.
+    A parameter whose name starts with `_` and that has a default is internal (for example
+    `_changes` of `Solve`): it is not shown. One with no default is shown: a call must give it."""
     found = inspect.signature(item, annotation_format=Format.STRING)
+    found = found.replace(parameters=[
+        p for p in found.parameters.values()
+        if not (p.name.startswith("_") and p.default is not inspect.Parameter.empty)])
     if inspect.isclass(item):
         found = found.replace(return_annotation=inspect.Signature.empty)
     return found.format(quote_annotation_strings=False)

@@ -957,11 +957,13 @@ class Foil:
         flaps = tuple(flap for flap in items if isinstance(flap, Flap))
         if self.source is None:
             _flap_rule(owner, flaps, _typed_places(owner, flaps, site), site)
-        elif all(flap.hinge_x_over_c is not None and flap.eta is not None for flap in flaps):
-            # Each flap gives its hinge and its eta: nothing to ask the source, so the flap rule
-            # is checked now, as for a typed foil.
-            places = tuple(cast(FlapPlace, (flap.hinge_x_over_c, flap.eta)) for flap in flaps)
-            _flap_rule(owner, flaps, places, site)
+        else:
+            # The flaps that give their hinge and their eta need nothing of the source: the flap
+            # rule is checked now on them, as for a typed foil. The rule on all the flaps waits
+            # for the first ask of a flap that asks the source.
+            given = tuple(f for f in flaps if f.hinge_x_over_c is not None and f.eta is not None)
+            places = tuple(cast(FlapPlace, (flap.hinge_x_over_c, flap.eta)) for flap in given)
+            _flap_rule(owner, given, places, site)
         _set(self, "flaps", flaps)
         check_on(owner, self.on, site)
         _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))

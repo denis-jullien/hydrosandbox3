@@ -139,7 +139,7 @@ Python.
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...], _parts: Mapping[str, Foil | Strut | Pod] = <factory>, _shapes: Mapping[str, Shape] = <factory>)`
+- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...])`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`
@@ -194,7 +194,7 @@ Python.
   - `property unit: str`
   - `def groups_of(self, part: str) -> tuple[str, ...] | None`
   - `def turned(self, axes: Axes, site: str) -> Reference`
-- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, _pod_loads: Mapping[str, PodLoads] = <factory>, _viscous: bool = False, _cg_m: NDArray[np.float64] | None = None, _cg_resolve: Callable[[], NDArray[np.float64]] | None = None, _craft: Craft | None = None)`
+- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields)`
   - `property loads: LoadsView`
   - `property cg_m: NDArray[np.float64]`
   - `def wrench(self, part: LiftingPart | Pod | None = None, *, about: Literal['origin', 'cg'] = 'origin') -> Wrench`
@@ -260,7 +260,7 @@ Python.
   - `property sha256: str`
   - `def foil(self, name: str, solid: str, *, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Foil`
   - `def strut(self, name: str, solid: str, *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Strut`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, declared_at: str = <factory>, _changes: Mapping[str, PartChange] | None = None)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, declared_at: str = <factory>)`
   - `property sampling: Sampling`
   - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`

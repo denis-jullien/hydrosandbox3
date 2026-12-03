@@ -235,11 +235,26 @@ def _name(cls: type) -> str:
     return f"{cls.__module__}.{cls.__qualname__}"
 
 
+def _not_a_value(cls: type) -> InvalidDefinition | None:
+    """The refusal of a kind class that does not compare and hash by value (no `__eq__` of its
+    own or of a parent kind class, or no hash: a dataclass with `eq=False`, a dataclass that is
+    not frozen, a plain class), or None. The craft compares parts with `==` and a part hashes its
+    source, so such a class breaks the round trip of a document with no error."""
+    if cls.__eq__ is not object.__eq__ and cls.__hash__ is not None:
+        return None
+    return InvalidDefinition(
+        f"the shape source class {_name(cls)} does not compare and hash by value; make it a "
+        f"frozen dataclass (@dataclass(frozen=True) class {cls.__qualname__}(...))",
+        data={"class": _name(cls)},
+    )
+
+
 def _kinds() -> dict[str, type[ShapeSource]]:
     """Each subclass of `ShapeSource` with a kind name, by kind name, at all depths. Refuses
-    (`InvalidDefinition`, with the two classes) two classes with one kind name, and a subclass
-    with no kind name of its own that takes the kind name of a parent class: a document of it
-    would read back as the parent class."""
+    (`InvalidDefinition`, with the two classes) two classes with one kind name, a subclass
+    with no kind name of its own that takes the kind name of a parent class (a document of it
+    would read back as the parent class), and a kind class that does not compare and hash by
+    value (`_not_a_value`)."""
     found: dict[str, type[ShapeSource]] = {}
     seen: set[type[ShapeSource]] = set()
     waiting = list(ShapeSource.__subclasses__())
@@ -258,6 +273,9 @@ def _kinds() -> dict[str, type[ShapeSource]]:
                     f"name {own!r}; give each class its own kind name",
                     data={"kind": own, "classes": [_name(known), _name(cls)]},
                 )
+            fault = _not_a_value(cls)
+            if fault is not None:
+                raise fault
             found[own] = cls
             continue
         inherited = getattr(cls, "kind", None)
@@ -283,7 +301,8 @@ def source_kinds() -> Mapping[str, type[ShapeSource]]:
 def source_document(source: ShapeSource) -> dict[str, Any]:
     """The document of `source` (module docstring): the kind, the path, the hash and the values
     of the source. Refuses a source whose class has no kind name of its own (it would read back
-    as its parent class), and a value with a key of `SOURCE_KEYS` or `DOCUMENT_KEYS`."""
+    as its parent class) or does not compare and hash by value (`_not_a_value`), and a value with
+    a key of `SOURCE_KEYS` or `DOCUMENT_KEYS`."""
     cls = type(source)
     if not isinstance(cls.__dict__.get("kind"), str):
         raise InvalidDefinition(
@@ -291,6 +310,9 @@ def source_document(source: ShapeSource) -> dict[str, Any]:
             f"(class {cls.__qualname__}(..., kind=\"...\"))",
             data={"class": _name(cls)},
         )
+    fault = _not_a_value(cls)
+    if fault is not None:
+        raise fault
     values = dict(source.values())
     clash = [key for key in (*SOURCE_KEYS, *DOCUMENT_KEYS) if key in values]
     if clash:
