@@ -9,7 +9,9 @@ gives the import report of a saved craft or of `defined_minipoc` (the mesh gives
 
 The inputs of the simulator keys (stage 2, Task 1), each by the neutral names of
 `tests/baseline/adapter.py` (the old servo or shaft name): `TRIMS` (the trim problems),
-`WARP_TRIMS`, `WARP_LINEAR` and `WARP_MARCHES` (the keys on the Warp engine), `MOVED` (the
+`VISCOUS_TRIMS` (the trims with section tables; stage 3), `WARP_TRIMS`, `WARP_LINEAR`,
+`WARP_MARCHES` and `WARP_VISCOUS` (the keys on the Warp engine), `RESULT_CASES` (the cases
+through the simulator; stage 3), `MOVED` (the
 joint and flap angles of the captive solve `captive/moved` and of the cases `moved`),
 `STATICS` (the joint angles of the static loads), `APPENDAGE_CASES` (the junction and pod
 loads), `ACTUATED` (one step of the actuators), `ACTUATOR_LIMITS` (one step of the actuators
@@ -294,18 +296,46 @@ pinned at 0; the pitch and the joint `pitch` solved). The command step of the ti
 MiniPOC trim are on Warp (`WARP_TRIMS`): on the reference engine one `linearize` of the
 reference boat took 2351 s and one MiniPOC trim more than 200 s."""
 
+VISCOUS_TRIMS: dict[str, TrimCase] = {
+    "reference_boat": TRIMS["reference_boat"],
+}
+"""The trim problem and the command step of each craft with reference-engine viscous flight keys
+(`sim/viscous/trim`, `sim/viscous/advance`; stage 3, Task 1): the trim with the section tables of
+the craft (`tables`, the setting "tripped"), then 5 steps. The reference boat has the problem of
+`TRIMS` and the tables of `tests/data/tables/boat`. The frozen MiniPOC is not here: its trim
+with tables did not end in 300 s on the reference engine (measured 2026-12-03); its viscous
+flight is on Warp (`WARP_VISCOUS`)."""
+
+MINIPOC_TRIM = TrimCase(6.0, {"flap_port": 0.0, "yaw_port": 0.0},
+                        {"flap_stbd": "flap_port", "yaw_stbd": "yaw_port",
+                         "rake_stbd": "rake_port", "shaft_stbd": "shaft_port"})
+"""The trim problem of `tests/trim_craft.minipoc_craft` for `saved_minipoc` (6 m/s, the
+reference speed of its plan; the port flap and yaw pinned at 0; the starboard commands tied to
+the port commands, the shafts too; the pitch, `rake_port` and `shaft_port` solved)."""
+
 WARP_TRIMS: dict[str, TrimCase] = {
     "reference_boat": TRIMS["reference_boat"],
-    "saved_minipoc": TrimCase(6.0, {"flap_port": 0.0, "yaw_port": 0.0},
-                              {"flap_stbd": "flap_port", "yaw_stbd": "yaw_port",
-                               "rake_stbd": "rake_port", "shaft_stbd": "shaft_port"}),
+    "saved_minipoc": MINIPOC_TRIM,
     "user_boat": TRIMS["user_boat"],
+    "saved_kitefoil": TrimCase(4.0, {}, {}),
 }
-"""The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): the problem
-of `tests/trim_craft.minipoc_craft` for `saved_minipoc` (6 m/s, the reference speed of its plan;
-the port flap and yaw pinned at 0; the starboard commands tied to the port commands, the shafts
-too; the pitch, `rake_port` and `shaft_port` solved), the problems of `TRIMS` for the reference
-boat and the user boat, with no viscous record."""
+"""The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): `MINIPOC_TRIM`
+for `saved_minipoc`, the problems of `TRIMS` for the reference boat and the user boat, with no
+viscous record. `saved_kitefoil` (stage 3, Task 1): 4 m/s, the reference speed of its plan; the
+pitch and the command of its one flap `elevator` solved; no viscous record. The crafts
+`two_masses` and `twin_elevators` have no straight trim: `two_masses` lifts on two vertical
+struts only (rank 1 for 2 unknowns, `RankDeficient`), and `twin_elevators` has its two lifting
+foils at x = -0.8 m with the centre of gravity at x = 0, so the lift cannot balance the weight
+and the pitch moment at one time (`TrimFailed`, the pitch went to 24 rad; measured 2026-12-03,
+the yaw joints pinned at 0, the port commands tied to the starboard commands)."""
+
+WARP_VISCOUS: dict[str, TrimCase] = {
+    "saved_minipoc": MINIPOC_TRIM._replace(step=("rake_port", 0.02)),
+}
+"""The trim problem and the command step of each craft with Warp viscous flight keys
+(`sim/warp/viscous/trim`, `sim/warp/viscous/advance`; stage 3, Task 1): the frozen MiniPOC with
+its section tables in the setting "tripped" (`MINIPOC_TRIPPED` of `tests/sim/test_trim_force_x.py`
+is this trim), then 5 steps with 0.02 rad added to the command of `rake_port`."""
 
 WARP_LINEAR = ("reference_boat", "saved_minipoc", "user_boat")
 """The crafts of `WARP_TRIMS` with the Jacobian and the linear model of the Warp trim. The
@@ -326,11 +356,14 @@ class March(NamedTuple):
 WARP_MARCHES: dict[str, March] = {
     "saved_minipoc": March(3, (1, 3), {"flap_port": 0.5, "rake_port": -0.2,
                                        "shaft_port": 150.0}),
+    "saved_kitefoil": March(5, (1, 5), {"elevator": 0.3}),
 }
 """The time march of each craft below `sim/warp/advance`: the MiniPOC with the command of
 `flap_port` above its travel (0.5 rad, upper limit 15 deg), of `rake_port` below its travel
 (-0.2 rad, lower limit -4 deg) and of `shaft_port` above its limit (150 rev/s, limit 120):
-the clip of ruling T6, the propellers in the state, the joint loads of the four joints."""
+the clip of ruling T6, the propellers in the state, the joint loads of the four joints. The
+kitefoil (stage 3, Task 1): 5 steps with the command of `elevator` set to 0.3 rad (the trim
+gives about 0.296 rad; the travel is 0 to 0.349 rad); it has no joint, so no joint load."""
 
 MOVED: dict[str, dict[str, float]] = {
     "reference_boat": {"flap_port": 0.1, "flap_stbd": -0.07, "rake": 0.04, "yaw": 0.03},
@@ -355,6 +388,15 @@ solve `captive/moved`, the appendage loads `sim/appendage_loads/moved` and the n
 that has the angle 0. The validation wings `rectangular` and `elliptic` have no flap, so no
 turned thing and no entry here (ruling T19: before Task 5 a servo `flap` that drove nothing had
 the angle 0.1 rad here)."""
+
+RESULT_CASES: dict[str, tuple[dict[str, float], int]] = {
+    "reference_boat": (MOVED["reference_boat"], 5),
+    "saved_minipoc": (MOVED["saved_minipoc"], 5),
+}
+"""The cases through the simulator (`sim/result/...`; stage 3, Task 1), on the reference engine
+with the section tables of the craft: the joint and flap angles by neutral name (those of
+`MOVED`) and the count of steps of the prescribed case, at the held body velocity
+`record.NU`."""
 
 STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
     "reference_boat": {

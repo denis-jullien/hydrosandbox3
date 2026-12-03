@@ -22,6 +22,8 @@ simulator keys and the update tool: stage 2, Task 1).
 - `points/...`: `hs.export.points`;
 - `layout/...`: each array of the solver layout, and its part names; `layout/joint_signals/<i>`
   and `layout/flap_signals/<i>`: the key text (`angle/<name>`) of each signal, in its order;
+  `layout/group_frames/<i>`: the name of the frame of each rigid group, in its order (`body`, or
+  the name of the joint or the mount: the name of a joint is its neutral name; stage 3, Task 1);
 - `appendages/...`: each number, text and array of `appendages`;
 - `tables/...`: `strip_table`, `strip_mix` and the notes of `strip_tables`, for a craft with
   tables;
@@ -43,7 +45,11 @@ simulator keys and the update tool: stage 2, Task 1).
   (`crafts.ACTUATOR_LIMITS`, `crafts.with_actuator_limits`);
 - `sim/propulsion/...`: the loads of the propellers at a set speed (`crafts.PROPELLED`);
 - `sim/appendage_loads/<case>/...`: the junction and pod wrenches at `NU`
-  (`crafts.APPENDAGE_CASES`).
+  (`crafts.APPENDAGE_CASES`);
+- `sim/result/captive/...` and `sim/result/prescribed/...`: a captive case and a prescribed case
+  through `Simulator` (reference engine, the section tables of the craft) and each value of its
+  `Result`: the loads of each part, `cg_m`, `wrench(part, about=...)` about the origin and the
+  centre of gravity (`crafts.RESULT_CASES`; stage 3, Task 1).
 
 `flight_arrays(name)` gives the keys of a craft of `crafts.TRIMS`, all on the reference engine
 (`adapter.ENGINE`): `sim/trim/...` (the trim, its count of steps and corrections, the rows
@@ -53,12 +59,19 @@ the state, each output and the count of health lines after each step, and the jo
 each jointed thing after steps 1 and 5). These keys are slow (a trim of 2.5 minutes on the
 reference engine): `FLIGHT_PREFIXES`.
 
+`viscous_arrays(name)` gives the keys of a craft of `crafts.VISCOUS_TRIMS` on the reference
+engine: `sim/viscous/trim/...` and `sim/viscous/advance/...`, the keys of `sim/trim` and
+`sim/advance` for the trim with the section tables of the craft (stage 3, Task 1):
+`VISCOUS_PREFIXES`.
+
 `warp_arrays(name)` gives the keys of a craft of `crafts.WARP_TRIMS` on the Warp engine
 (`adapter.WARP`, the GPU, fp32 flow): `sim/warp/trim/...` (the keys of `sim/trim/...`), for
 a craft of `crafts.WARP_LINEAR` `sim/warp/jacobian/...` and `sim/warp/linear/...` (the
 matrices by position, in the order of the servos and shafts of today), and for a craft of
-`crafts.WARP_MARCHES` `sim/warp/advance/...` (the keys of `sim/advance/...`). On the reference
-engine these take 3 to 40 minutes. The digests hold on the GPU, the driver and the Warp version
+`crafts.WARP_MARCHES` `sim/warp/advance/...` (the keys of `sim/advance/...`), and for a craft of
+`crafts.WARP_VISCOUS` `sim/warp/viscous/trim/...` and `sim/warp/viscous/advance/...` (the trim
+with the section tables and 5 steps; stage 3, Task 1). On the reference engine these take 3 to
+40 minutes. The digests hold on the GPU, the driver and the Warp version
 of the record (`adapter.WARP`): `WARP_PREFIXES`.
 
 The keys of a moved thing (a servo or a shaft of today) hold its neutral name, the name of the
@@ -118,11 +131,14 @@ from tests.baseline.crafts import (
     APPENDAGE_CASES,
     MOVED,
     PROPELLED,
+    RESULT_CASES,
     STATICS,
     TRIMS,
+    VISCOUS_TRIMS,
     WARP_LINEAR,
     WARP_MARCHES,
     WARP_TRIMS,
+    WARP_VISCOUS,
     crafts,
     import_report,
     tables,
@@ -143,12 +159,16 @@ FRAME_ARRAYS = ("edge", "chord_m", "twist_rad", "m", "u0", "sigma", "kappa", "la
 FLIGHT_PREFIXES = ("sim/trim", "sim/advance")
 """The key prefixes of `flight_arrays`: a trim and a time march on the reference engine."""
 
+VISCOUS_PREFIXES = ("sim/viscous",)
+"""The key prefix of `viscous_arrays`: a trim and a time march with section tables on the
+reference engine (stage 3, Task 1)."""
+
 WARP_PREFIXES = ("sim/warp",)
 """The key prefix of `warp_arrays`: a trim and a linear model on the Warp engine."""
 
-SLOW_PREFIXES = FLIGHT_PREFIXES + WARP_PREFIXES
-"""The keys that `arrays` does not make (their own tests: the reference flights with the mark
-`reference_slow`, the Warp keys with the mark `gpu`)."""
+SLOW_PREFIXES = FLIGHT_PREFIXES + VISCOUS_PREFIXES + WARP_PREFIXES
+"""The keys that `arrays` does not make (their own tests: the reference flights and the viscous
+flights with the mark `reference_slow`, the Warp keys with the mark `gpu`)."""
 
 STEPS = 5
 """The steps of the time march from the trim."""
@@ -379,10 +399,13 @@ def _moved_things(found: dict[str, Value], craft: adapter.Craft) -> None:
 
 
 def _layout_signals(found: dict[str, Value], craft: adapter.Craft, lay: Any) -> None:
-    """The key text of each joint signal and of each flap signal of the layout, in its order."""
+    """The key text of each joint signal and of each flap signal of the layout, in its order;
+    the name of the frame of each rigid group of the layout, in its order."""
     for field, texts in adapter.layout_signals(craft, lay).items():
         for index, text in enumerate(texts):
             found[f"layout/{field}/{index}"] = text
+    for index, frame in enumerate(adapter.layout_frames(lay)):
+        found[f"layout/group_frames/{index}"] = frame
 
 
 def _captive_moved(found: dict[str, Value], name: str, craft: adapter.Craft, lay: Any) -> None:
@@ -455,6 +478,7 @@ def arrays(name: str) -> dict[str, Value]:
     _layout_signals(found, craft, lay)
     _captive_moved(found, name, craft, lay)
     _appendage_loads(found, name, craft, made, lay, section_tables)
+    _results(found, name, craft, made, section_tables)
     return found
 
 
@@ -596,7 +620,78 @@ def warp_arrays(name: str) -> dict[str, Value]:
         _march(found, "sim/warp/advance", names, sim, craft, solved,
                lambda base: adapter.set_command(craft, base, march.commands), march.steps,
                march.joint_load_steps)
+    if name in WARP_VISCOUS:
+        _viscous_flight(found, "sim/warp/viscous", name, craft, made, WARP_VISCOUS[name],
+                        adapter.WARP)
     return found
+
+
+def _viscous_flight(found: dict[str, Value], key: str, name: str, craft: adapter.Craft,
+                    made: hs.Mesh, case: adapter.TrimCase, engine: str) -> None:
+    """The trim of `case` with the section tables of the craft `name` (`crafts.tables`, the
+    setting "tripped" of `hs.Solve`) on `engine`, then the time march of `STEPS` steps with the
+    command step of `case`: the keys of `_trim` below `<key>/trim` and of `_march` below
+    `<key>/advance`."""
+    section_tables = tables(name)
+    if section_tables is None:
+        raise ValueError(f"recorder: {name} has a viscous flight and no section tables")
+    step = case.step
+    if step is None:
+        raise ValueError(f"recorder: the viscous trim case of {name} has no command step")
+    sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(made.solve), section_tables),
+                        engine)
+    names = adapter.neutral_names(craft)
+    solved = adapter.trim(sim, craft, case)
+    _trim(found, f"{key}/trim", names, craft, solved)
+    _march(found, f"{key}/advance", names, sim, craft, solved,
+           lambda base: adapter.stepped_command(craft, base, *step), STEPS, JOINT_LOAD_STEPS)
+
+
+def viscous_arrays(name: str) -> dict[str, Value]:
+    """The keys of `VISCOUS_PREFIXES` of the craft `name` of `crafts.VISCOUS_TRIMS`, on the
+    reference engine: `sim/viscous/trim/...` and `sim/viscous/advance/...` (`_viscous_flight`)."""
+    craft, plan = crafts()[name]()
+    made = adapter.mesh(craft, plan, import_report(name, craft))
+    found: dict[str, Value] = {}
+    _viscous_flight(found, "sim/viscous", name, craft, made, VISCOUS_TRIMS[name], adapter.ENGINE)
+    return found
+
+
+def _result(found: dict[str, Value], key: str, craft: adapter.Craft, result: hs.Result) -> None:
+    """The values of `result` below `key`: `time_s` (None for a settled result), the total
+    wrench, the loads of each part (`adapter.result_loads`), the centre of gravity, the wrench of
+    the craft (`wrench_total`) and of each part about the body origin and about the centre of
+    gravity (`Result.wrench`), and the count of health lines. A `Result` has no joint load: the
+    joint loads are those of a step of `advance` (`sim/advance`, `sim/warp/advance`)."""
+    found[f"{key}/time_s"] = result.time_s
+    found[f"{key}/total_wrench_body"] = result.total_wrench_body
+    for part, fields in adapter.result_loads(result, craft).items():
+        for field, value in fields.items():
+            found[f"{key}/loads/{part}/{field}"] = value
+    found[f"{key}/cg_m"] = adapter.result_cg(result)
+    for about in adapter.ABOUT:
+        for field, value in adapter.result_wrench(result, None, about).items():
+            found[f"{key}/wrench_total/{about}/{field}"] = value
+        for part in adapter.result_parts(craft):
+            for field, value in adapter.result_wrench(result, part, about).items():
+                found[f"{key}/wrench/{part.name}/{about}/{field}"] = value
+    found[f"{key}/lines"] = adapter.result_lines(result)
+
+
+def _results(found: dict[str, Value], name: str, craft: adapter.Craft, made: hs.Mesh,
+             section_tables: adapter.Tables | None) -> None:
+    """The cases through the simulator of `crafts.RESULT_CASES[name]`, on the reference engine
+    with the section tables of the craft: `sim/result/captive/...` (one captive case at the body
+    velocity `NU` and the angles of the case) and `sim/result/prescribed/...` (a prescribed case
+    of the steps of the case at the same held velocity and angles), the keys of `_result`. About
+    1 s for each craft (measured 2026-12-03)."""
+    if name not in RESULT_CASES:
+        return
+    angles, steps = RESULT_CASES[name]
+    sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(made.solve), section_tables))
+    _result(found, "sim/result/captive", craft, adapter.captive_result(sim, craft, NU, angles))
+    _result(found, "sim/result/prescribed", craft,
+            adapter.prescribed_result(sim, craft, NU, angles, steps))
 
 
 def flight_arrays(name: str) -> dict[str, Value]:
@@ -620,12 +715,17 @@ def flight_arrays(name: str) -> dict[str, Value]:
 
 def record_of(name: str, flight: bool = True) -> dict[str, Value]:
     """Each key of the craft `name`: `arrays(name)`, then (with `flight`) `flight_arrays(name)`
-    for a craft of `crafts.TRIMS` and `warp_arrays(name)` for a craft of `crafts.WARP_TRIMS`."""
+    for a craft of `crafts.TRIMS`, `viscous_arrays(name)` for a craft of `crafts.VISCOUS_TRIMS`
+    and `warp_arrays(name)` for a craft of `crafts.WARP_TRIMS`."""
     found = arrays(name)
     if flight and name in TRIMS:
         start = time.perf_counter()
         found.update(flight_arrays(name))
         print(f"{name}: flight keys {time.perf_counter() - start:.1f} s", flush=True)
+    if flight and name in VISCOUS_TRIMS:
+        start = time.perf_counter()
+        found.update(viscous_arrays(name))
+        print(f"{name}: viscous keys {time.perf_counter() - start:.1f} s", flush=True)
     if flight and name in WARP_TRIMS:
         start = time.perf_counter()
         found.update(warp_arrays(name))

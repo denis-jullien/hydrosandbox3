@@ -42,6 +42,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
+from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.definition.craft import command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import (
     Foil,
@@ -624,6 +625,81 @@ def part_loads(out: Outputs, craft: Craft) -> dict[str, dict[str, Any]]:
 def joint_load(out: Outputs, craft: Craft, name: str) -> JointLoad:
     """The joint load of one step of the joint `name` (`Outputs.joint_load_of(joint)`)."""
     return out.joint_load_of(craft.thing(name, hs.Joint))
+
+
+# The cases through the simulator and their result.
+
+
+def captive_result(sim: hs.Simulator, craft: Craft, nu: Sequence[float],
+                   angles: Mapping[str, float]) -> hs.Result:
+    """`Simulator.captive` of the body velocity `nu` (u, v, w in m/s, p, q, r in rad/s) with the
+    joint and flap angles `angles` (by neutral name, 0 for another; `angles_by_name`)."""
+    motion = dict(zip(BODY_VELOCITIES, (float(value) for value in nu), strict=True))
+    return sim.captive(hs.Captive(motion, angles_by_name(craft, angles)))
+
+
+def prescribed_result(sim: hs.Simulator, craft: Craft, nu: Sequence[float],
+                      angles: Mapping[str, float], steps: int) -> hs.Result:
+    """`Simulator.prescribed` of `steps` steps at the held body velocity `nu` and the held
+    angles `angles` (by neutral name): the duration is `steps - 1` time steps of the solve."""
+    motion = dict(zip(BODY_VELOCITIES, (float(value) for value in nu), strict=True))
+    case = hs.Prescribed(motion, angles_by_name(craft, angles),
+                         duration_s=(steps - 1) * sim.solve.dt_s)
+    return sim.prescribed(case)
+
+
+def result_parts(craft: Craft) -> tuple[Foil | Strut | Pod, ...]:
+    """The lifting parts, then the pods of `craft`, in the order of the parts: the parts that a
+    `Result` has loads and a wrench for."""
+    return (*craft.lifting_parts(), *(part for part in craft.parts if isinstance(part, Pod)))
+
+
+def result_loads(result: hs.Result, craft: Craft) -> dict[str, dict[str, Any]]:
+    """The arrays of `result.loads.of(part)` of each part of `result_parts`, by part name and
+    field name."""
+    found: dict[str, dict[str, Any]] = {}
+    for part in result_parts(craft):
+        if isinstance(part, Pod):
+            found[part.name] = {"wrench_body": result.loads.of(part).wrench_body}
+        else:
+            loads = result.loads.of(part)
+            found[part.name] = {
+                "wrench_body": loads.wrench_body,
+                "strip_force_n": loads.strip_force_n,
+                "viscous_wrench_body": loads.viscous_wrench_body,
+                "strip_drag_n": loads.strip_drag_n,
+            }
+    return found
+
+
+ABOUT = ("origin", "cg")
+"""The points of `Result.wrench`: the body origin and the centre of gravity."""
+
+
+def result_wrench(result: hs.Result, part: Foil | Strut | Pod | None, about: str
+                  ) -> dict[str, NDArray[np.float64]]:
+    """`result.wrench(part, about=about)` (part None: the total) as its three arrays."""
+    if about not in ABOUT:
+        raise KeyError(f"adapter: about={about!r}; give one of {', '.join(ABOUT)}")
+    wrench = result.wrench(part, about="origin" if about == "origin" else "cg")
+    return {"force_n": wrench.force_n, "moment_nm": wrench.moment_nm, "about_m": wrench.about_m}
+
+
+def result_cg(result: hs.Result) -> NDArray[np.float64]:
+    """`result.cg_m`: the centre of gravity of all the masses at the angles of the case."""
+    return result.cg_m
+
+
+def result_lines(result: hs.Result) -> int:
+    """The count of the health lines of `result`."""
+    return len(result.health)
+
+
+def layout_frames(lay: Layout) -> tuple[str, ...]:
+    """The name of the frame of each rigid group of the solver layout (`Layout.group_frames`),
+    in the order of the groups: `body`, or the name of the joint or the mount that carries the
+    parts of the group."""
+    return tuple(frame.name for frame in lay.group_frames)
 
 
 # The static loads, the actuators and the propellers.

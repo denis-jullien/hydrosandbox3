@@ -12,9 +12,10 @@ keys of `defined_kitefoil` were added later by the same recorder on the code of 
 89da688). The `sim/...` keys were added by the code of commit 9c4d034, before stage 2 changed an
 object.
 
-The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the mark `cad_slow`. The test of
-the flight keys (`record.FLIGHT_PREFIXES`: a trim and a time march on the reference engine) has
-the mark `reference_slow`. The default tier leaves these two out; `pixi run test-cad` runs
+The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the mark `cad_slow`. The tests of
+the flight keys (`record.FLIGHT_PREFIXES`: a trim and a time march on the reference engine) and
+of the viscous flight keys (`record.VISCOUS_PREFIXES`: the same with section tables) have the
+mark `reference_slow`. The default tier leaves these two out; `pixi run test-cad` runs
 them. The test of the Warp keys (`record.WARP_PREFIXES`: trims, linear models and a time march
 on the GPU) has the mark `gpu` only: it is in the default tier and fails with no device.
 
@@ -31,15 +32,17 @@ from collections.abc import Callable
 
 import pytest
 
-from tests.baseline.crafts import CAD_CRAFTS, TRIMS, WARP_TRIMS, crafts
+from tests.baseline.crafts import CAD_CRAFTS, TRIMS, VISCOUS_TRIMS, WARP_TRIMS, crafts
 from tests.baseline.record import (
     FLIGHT_PREFIXES,
     JSON_PATH,
     SLOW_PREFIXES,
+    VISCOUS_PREFIXES,
     WARP_PREFIXES,
     arrays,
     flight_arrays,
     stored,
+    viscous_arrays,
     warp_arrays,
 )
 from tests.baseline.update import under
@@ -119,6 +122,14 @@ def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
     _compare(name, found, want)
 
 
+@pytest.mark.reference_slow
+@pytest.mark.parametrize("name", list(VISCOUS_TRIMS))
+def test_the_viscous_flight_of_the_craft_gives_the_values_of_the_baseline(name):
+    found = {key: stored(value) for key, value in viscous_arrays(name).items()}
+    want = {key: value for key, value in BASELINE[name].items() if under(key, VISCOUS_PREFIXES)}
+    _compare(name, found, want)
+
+
 @pytest.mark.gpu
 @pytest.mark.parametrize("name", list(WARP_TRIMS))
 def test_the_warp_flight_of_the_craft_gives_the_values_of_the_baseline(gpu, name):
@@ -131,6 +142,9 @@ def test_only_a_craft_with_a_trim_has_flight_keys():
     with_flight = sorted(name for name, values in BASELINE.items()
                          if any(under(key, FLIGHT_PREFIXES) for key in values))
     assert with_flight == sorted(TRIMS)
+    with_viscous = sorted(name for name, values in BASELINE.items()
+                          if any(under(key, VISCOUS_PREFIXES) for key in values))
+    assert with_viscous == sorted(VISCOUS_TRIMS)
     with_warp = sorted(name for name, values in BASELINE.items()
                        if any(under(key, WARP_PREFIXES) for key in values))
     assert with_warp == sorted(WARP_TRIMS)
