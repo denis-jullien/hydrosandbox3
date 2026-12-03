@@ -8,7 +8,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
-from hydrosandbox.definition.frames import FrameJoint, FrameTree, frame_tree
+from hydrosandbox.definition.frames import FrameJoint, FrameTree, Pose, frame_tree
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, UnknownKeys
 from hydrosandbox.handles import BODY, Frame
@@ -43,7 +43,7 @@ def test_chained_joints_and_order():
     assert tree.parent(yaw) == rake and tree.joint_signals() == (rake_joint.angle, yaw_joint.angle)
     both = tree.pose(yaw, {rake_joint.angle: 0.1, yaw_joint.angle: 0.2})
     by_hand = tree.pose(rake, {rake_joint.angle: 0.1}).compose(
-        hs.Pose(np.array([[np.cos(0.2), -np.sin(0.2), 0], [np.sin(0.2), np.cos(0.2), 0], [0, 0, 1]]), np.zeros(3)))
+        Pose(np.array([[np.cos(0.2), -np.sin(0.2), 0], [np.sin(0.2), np.cos(0.2), 0], [0, 0, 1]]), np.zeros(3)))
     assert np.allclose(both.rotation, by_hand.rotation) and np.allclose(both.position_m, by_hand.position_m)
     with pytest.raises(MissingKeys, match="yaw.angle"):
         tree.pose(yaw, {rake_joint.angle: 0.1})
@@ -85,13 +85,13 @@ def test_revolute_axis_is_normalised():
 
 def test_pose_refuses_a_matrix_that_is_not_a_rotation():
     with pytest.raises(InvalidDefinition, match="reflection"):
-        hs.Pose(np.diag([1.0, 1.0, -1.0]), np.zeros(3))
+        Pose(np.diag([1.0, 1.0, -1.0]), np.zeros(3))
     with pytest.raises(InvalidDefinition, match="orthonormal"):
-        hs.Pose(np.diag([2.0, 1.0, 1.0]), np.zeros(3))
+        Pose(np.diag([2.0, 1.0, 1.0]), np.zeros(3))
     with pytest.raises(InvalidDefinition, match="shape"):
-        hs.Pose(np.eye(2), np.zeros(3))
+        Pose(np.eye(2), np.zeros(3))
     with pytest.raises(InvalidDefinition, match="shape"):
-        hs.Pose(np.eye(3), np.zeros(2))
+        Pose(np.eye(3), np.zeros(2))
 
 
 def test_pose_inverse_and_apply_to_many_points():

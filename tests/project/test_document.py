@@ -55,6 +55,7 @@ import json
 import numpy as np
 
 from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.definition.frames import Pose
 from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees
 from hydrosandbox.handles import Frame
@@ -184,7 +185,7 @@ def test_documents_hold_plain_python_values_only():
 
 def test_to_document_refuses_an_object_with_no_document_form():
     with pytest.raises(InvalidDefinition, match="Pose has no document form") as caught:
-        to_document(hs.Pose.identity())
+        to_document(Pose.identity())
     assert caught.value.data["type"] == "Pose" and "Craft" in str(caught.value.data["known"])
 
 

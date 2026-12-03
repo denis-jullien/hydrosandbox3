@@ -9,7 +9,6 @@ from hydrosandbox.case.result import Result
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft, CraftIds
-from hydrosandbox.definition.frames import Pose
 from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
@@ -137,7 +136,6 @@ __all__ = [
     "PartMesh",
     "Pod",
     "PointMass",
-    "Pose",
     "Prescribed",
     "Project",
     "Propeller",
