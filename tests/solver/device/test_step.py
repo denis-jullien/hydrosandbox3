@@ -4,7 +4,7 @@
 
 The comparison with the reference march in this file is the short form (ruling P16): two runs of
 `runs.RUNS`, 40 steps each. The twelve runs of 200 steps are in
-`tests/validation/test_device_runs.py` (marker `validation_slow`, `pixi run test-validation`).
+`tests/validation/test_device_runs.py` (marker `validation_slow`, `pixi run test-all`).
 
 The free wake (design 19.31, test 8; task 6 of plan 2026-11-25-free-ring-wake): the six runs of
 `runs.FREE_RUNS` at their own step counts, the move of the wake, the joined rings, and the bit

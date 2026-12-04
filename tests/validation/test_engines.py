@@ -24,7 +24,9 @@ march and one live captive case on the two engines through `hs.build`.
 - The step times are a measurement of the machine with no pass value: the test asserts only that
   they are in the record.
 
-The tests that read the record need no GPU; the live test has the marker `gpu`.
+The tests that read the record need no GPU; the live test has the marker `gpu`. Its march case
+also has the marker `reference_slow` (a march of 200 steps on the reference, 41 s on one
+process): it is in the reference tier, `pixi run test-reference`.
 """
 
 import functools
@@ -196,8 +198,9 @@ def test_item_14_has_the_step_times_with_no_pass_value():
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("group, name", [("march", "boat rake held"),
-                                         ("captive", "boat sway flap")])
+@pytest.mark.parametrize("group, name", [
+    pytest.param("march", "boat rake held", marks=pytest.mark.reference_slow),
+    ("captive", "boat sway flap")])
 def test_a_live_case_on_the_two_engines_gives_the_recorded_differences(gpu, group, name):
     # The worst march of task 7 and a captive case inside the servo limits, again through
     # `hs.build`, `Simulator.prescribed` and `Simulator.captive` with each engine (the functions

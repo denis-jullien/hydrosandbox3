@@ -28,9 +28,9 @@ addopts = '-m "not cad_slow and not validation_slow and not reference_slow and n
 # warning reads it with pytest.warns.
 filterwarnings = ["error::hydrosandbox.errors.JunctionWarning"]
 markers = [
-    "cad_slow: needs more than a few seconds of CAD kernel time; run by `pixi run test-cad`",
-    "validation_slow: a band of the flow solver; run by `pixi run test-validation`",
-    "reference_slow: marches the fp64 reference solver for more than about 1 s; run by `pixi run test-validation` (tests/validation, tests/solver, tests/sim) and `pixi run test-cad` (tests/baseline)",
+    "cad_slow: needs more than a few seconds of CAD kernel time; run by `pixi run test-all` (the full pass)",
+    "validation_slow: a band of the flow solver; run by `pixi run test-all` (the full pass); with `reference_slow` too, by `pixi run test-reference`",
+    "reference_slow: marches the fp64 reference solver for more than about 1 s; the reference tier: run by `pixi run test-reference`, by hand, at the end of a stage and before a merge; `pixi run test-all` leaves it out",
     "gpu: needs a CUDA device (the Warp engine); part of `pixi run test`, fails with no device",
     "record_blas_threads: runs at 24 OpenBLAS threads, the count at which its stored bits were recorded (tests/conftest.py); the other tests run at 1",
     "tables: runs the table maker (NeuralFoil); only in the pixi environment `tables`: `pixi run -e tables pytest -m tables tests/solver/test_make_tables.py` (`pixi run -e tables test-tables`); its MiniPOC end-to-end test also needs a CUDA device",

@@ -3,7 +3,7 @@ tests that take it fail with `hs.NoDevice`; they do not skip (design 19.27, deci
 
 The store of the reference results (`tests/oracle.py`, design 19.30). `--oracle stored` (the
 default) keeps the marches of the fp64 reference in the cache directory of pytest;
-`--oracle live` (`pixi run test-validation`) computes each of them in the session and reads no
+`--oracle live` (`pixi run test-reference`) computes each of them in the session and reads no
 file; `--oracle check` (`pixi run test-oracle`) computes each of them and compares it with its
 file. `oracle` is the first import: its stamp is made before the package is loaded.
 
@@ -75,9 +75,19 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
         oracle.set_blas_threads(TEST_BLAS_THREADS)
 
 
-FIRST_MARKS = (("reference_slow",), ("validation_slow", "cad_slow"))
+FIRST_MARKS = (("validation_slow", "cad_slow"),)
 """The order of the tests on parallel workers: the marks of the longest tests first. Then the
-groups, then the other tests (`_rank`)."""
+groups, then the other tests (`_rank`). The order holds for the two tiers of the pixi tasks:
+- `test` and `test-all` have no test with `reference_slow`: first the tests with
+  `validation_slow` or `cad_slow`, then the groups, then the short tests.
+- `test-reference` has only tests with `reference_slow`. The groups of the 24-thread trims
+  (`_record_trim`, 352 and 370 s) and the long marches, which also have `validation_slow` or
+  `cad_slow` (the rake sweep 742 s, trim-engines 406 s, the flights 252 and 222 s, the junction
+  march ends, the harsh runs), go first. The tests with only `reference_slow` (8 s or less each,
+  `tests/solver` and `tests/sim`) are last: they are the short tests that `_short_after_first`
+  moves. A simulation of the dispatch at 4 workers (the times of one process, the measured gain
+  of the reference engine) gives about 1360 s with the trims first, 1450 s with the trims after
+  the marches (step 3 of the test diet, 2026-12-04)."""
 
 SHARED_SESSION_HOMES = ("tests/sim",)
 """The folders of conftest files with costly session fixtures: `tests/sim/conftest.py` builds,
@@ -102,12 +112,20 @@ RECORD_THREAD_GROUPS = 2
 """The tests with the marks `record_blas_threads` and `reference_slow` (the four reference trims
 of the baseline, each about 180 s at 24 OpenBLAS threads) go in this count of groups: at most
 this count of processes run at 24 threads at one time (step 1, `-n 12`: four at one time took
-445 to 453 s each against 168 to 186 s alone)."""
+445 to 453 s each against 168 to 186 s alone). Only `pixi run test-reference` runs them."""
 
 _GROUP = pytest.StashKey[str]()
 
 
+def _record_trim(item: pytest.Item) -> bool:
+    """A reference trim at 24 OpenBLAS threads (`RECORD_THREAD_GROUPS`)."""
+    return bool(item.get_closest_marker("record_blas_threads")
+                and item.get_closest_marker("reference_slow"))
+
+
 def _rank(item: pytest.Item) -> int:
+    if _record_trim(item):
+        return 0
     for rank, names in enumerate(FIRST_MARKS):
         if any(item.get_closest_marker(name) for name in names):
             return rank
@@ -162,8 +180,7 @@ def _set_groups(items: list[pytest.Item]) -> None:
     threads = 0
     for item in items:
         own = sorted(_marked_groups(item)) + sorted(_shared_setup(item))
-        if item.get_closest_marker("record_blas_threads") and item.get_closest_marker(
-                "reference_slow"):
+        if _record_trim(item):
             own.append(f"blas-{RECORD_BLAS_THREADS}-{threads % RECORD_THREAD_GROUPS + 1}")
             threads += 1
         links.append(own)
@@ -192,8 +209,9 @@ def _short_after_first(items: list[pytest.Item], workers: int) -> None:
     first round is a short one, and the next long units go to the first free workers (a
     simulation of the dispatch with the times of one process, x2.5: 1855 s against 2306 s for
     the rank order alone, with 1854 s for the longest test; step 2 of the test diet). Measured
-    (test-all, 12 workers, 2026-12-04): 2153 s, bounded by the longest test (2148 s), which
-    started in the first round with one short test behind it."""
+    (the whole suite in one pool, 12 workers, 2026-12-04): 2153 s, bounded by the longest test
+    (2148 s), which started in the first round with one short test behind it. In
+    `pixi run test-reference` the short tests are those with only `reference_slow`."""
     units: dict[str, list[pytest.Item]] = {}
     for item in items:
         units.setdefault(item.stash[_GROUP] or item.nodeid, []).append(item)

@@ -33,16 +33,26 @@ pixi is the only package manager. Python is 3.14.
 
 ```bash
 pixi install
-pixi run test       # pytest; about 1 min 40 s on an RTX 5060 Ti (about 3 min 40 s after a
-                    # change of the reference solver, see below); needs a CUDA device
-pixi run test-cad   # the CAD tier: the tests that open the real STEP file
-pixi run typecheck  # basedpyright
-pixi run lint       # ruff
+pixi run test            # pytest; about 1 min 40 s on an RTX 5060 Ti (about 3 min 40 s after
+                         # a change of the reference solver, see below); needs a CUDA device
+pixi run test-all        # the full pass: all tests but the reference tier
+pixi run test-reference  # the reference tier: by hand, at the end of a stage and before a merge
+pixi run typecheck       # basedpyright
+pixi run lint            # ruff
 ```
 
-`pixi run test` does not run the slow CAD tests (marker `cad_slow`); `pixi run test-cad` runs
-them, with the other tests of `tests/cad/`, `tests/vessels/`, `tests/reference/test_read.py`,
-`tests/test_cli.py` and the slow baseline check of `tests/baseline/`.
+The tests are in three tiers:
+
+- `pixi run test`, the default tier: it does not run the slow CAD tests (marker `cad_slow`), the
+  slow bands (marker `validation_slow`) and the long marches of the reference (marker
+  `reference_slow`).
+- `pixi run test-all`, the full pass: the default tier and the markers `cad_slow` and
+  `validation_slow` in one pool of workers. It has each GPU test, each CAD test and the device
+  runs against the stored reference results. It does not run `reference_slow`.
+- `pixi run test-reference`, the reference tier: the tests with the marker `reference_slow` (also
+  those that have `cad_slow` or `validation_slow`) on 4 workers. They march the fp64 reference
+  solver for a long time (the longest, the rake sweep of C1, takes about 12 min on one
+  process). Run it by hand one time at the end of a stage and before a merge.
 
 444 of the 1,433 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
 they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
@@ -63,9 +73,10 @@ results it read and computed. `pixi run test-oracle` (the default suite with
 `--oracle check`, about 3 min 40 s) computes each result and compares it with its file bit by
 bit: run it before a merge of a change of the reference solver. `pytest --oracle live` reads
 and writes no file, and `pytest --cache-clear` removes the files.
-The seven tests that march the reference for more than about 1 s have the marker
-`reference_slow` and run with `pixi run test-validation` (they need no GPU:
-`pixi run pytest -m reference_slow`).
+The tests that march the reference for more than about 1 s have the marker `reference_slow`
+and run with `pixi run test-reference`. Some of them also run the GPU engine (the comparisons of
+the two engines); on a machine with no GPU, run the others:
+`pixi run pytest -m "reference_slow and not gpu"`.
 
 The tests that read back the files and write the PNG pictures need `pvpython` (ParaView) on the
 path. If it is not there, these tests are skipped.
@@ -708,7 +719,8 @@ the segment. These two radii at a wake node have no source (the size rule of `wa
 put on a bound ring; on the MiniPOC elevators the bound core changes the load from -21.8 N to
 -18.3 N in the prototype of design 19.31). `wake_core=0` gives no core here too.
 
-What the tests of design 19.31 measure (the default tests and `pixi run test-validation`):
+What the tests of design 19.31 measure (the default tests, `pixi run test-all` and
+`pixi run test-reference`):
 
 - A lone flat rectangular wing, aspect ratio 6, 4 x 24 rings, 10 degrees, each node free, against
   NACA Report 651 (`silverstein1939`, measured): the largest downwash angle in the plane of symmetry
@@ -1750,7 +1762,8 @@ and the MiniPOC with its open-water record and no viscous record):
   such step has the line of the speed.
 - **The two engines.** Each engine makes its own trim and its own state. After the heave kick,
   100 steps: the six body velocities of the reference engine differ from those of the GPU
-  engine by at most 2.7e-7 (band 6e-4). This test is in the validation tier.
+  engine by at most 2.7e-7 (band 6e-4). This test is in the reference tier
+  (`pixi run test-reference`).
 
 Step time (recorded, not judged): the p50 of 300 steps on an RTX 5060 Ti, a whole `advance` in
 a release at the trim, three values in one quiet session (machine load 1.5 to 2.1). Measured
@@ -2124,19 +2137,24 @@ checked. At most `1 + 4 len(to)` simulators, one at a time.
 
 ## Validation
 
-`pixi run test-validation` (about 40 to 45 min: 150 passed and 2 xfailed
+`pixi run test-all` (the full pass) runs the bands of stage 2a (marker `validation_slow`; design
+section 19.7, approved by Denis on 2026-11-21, as amended by sections 19.11 and 19.13 on
+2026-11-22) and the three bands of record item 13 (design 19.23; they read the record, which
+takes an hour to make, so a change of the code that changes item 13 needs the item made again).
+It reads the stored reference results of the device runs (`--oracle stored`). The tests that
+march the reference for a long time have the marker `reference_slow` and run in
+`pixi run test-reference` (the reference tier), which computes each reference result in the
+session (`--oracle live`; it does not read the store). They are the marches of the reference
+in `tests/solver` and `tests/sim`, the rake sweep of C1 (994 s at the head of amendment 2), the
+march ends of the junction (design 19.23), the wake core of record item 9, the harsh runs of the
+device solve, the live march of record item 14, the two-engine flights and trims, and the
+reference trims of the baseline. Before 2026-12-04 the bands and these marches ran in one task,
+`test-validation` (about 40 to 45 min: 150 passed and 2 xfailed
 in 39 min 17 s at the head of the exact wake cut, design 19.33 (the tests added after that run
 and run alone are the three of fix round 2 (one strict expected failure and two passing tests)
 and the far end test with its guard twin (one strict expected failure and one passing test);
 the count is not made again); 45 min 19 s with 3 xfailed
-at the head of amendment 2 of design 19.31) computes each reference result in the
-session (`--oracle live`; it does not read the store of the default suite). It runs the eight
-slow marches of the reference (marker `reference_slow`; the eighth is the rake sweep of C1,
-994 s at the head of amendment 2) and the bands of stage 2a (marker
-`validation_slow`; design section
-19.7, approved by Denis on 2026-11-21, as amended by sections 19.11 and 19.13 on 2026-11-22), and
-the three bands of record item 13 (design 19.23; they read the record, which takes an hour to
-make, so a change of the code that changes item 13 needs the item made again). A
+at the head of amendment 2 of design 19.31). A
 band is never tuned. When a band fails and the failure is known and accepted by Denis, its test
 gets a strict expected-failure mark with the reason and the measured value, so the validation
 suite is green and a new failure is visible; a marked band that starts to pass fails the suite
@@ -2145,8 +2163,9 @@ until the mark is removed. The no-core state at a welded strut foot (rulings P6 
 Denis ruled on 2026-11-27 that this state is not supported: the marks are deleted, and the
 guard tests on the size of the known differences stay.
 
-The tier also runs tests 1 to 3 of the free wake on the reference (design 19.31: the lone wing
-against NACA Report 651, `tests/validation/test_free_wake_wing.py`, about 8 minutes) and tests
+`pixi run test-all` also runs tests 1 to 3 of the free wake on the reference (design 19.31: the
+lone wing against NACA Report 651, `tests/validation/test_free_wake_wing.py`, about 50 s on one
+process, measured 2026-12-04) and tests
 5 and 6 on the GPU engine (the reference boat, `tests/validation/test_free_wake_craft.py`, about
 30 s); the values are in the free wake paragraphs of "Run a case" and in record item 15. The
 plan of the free wake added four strict expected-failure marks. Amendment 1 (design 19.31)

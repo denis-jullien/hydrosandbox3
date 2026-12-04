@@ -5,7 +5,10 @@ with a gap of 2 mm against no gap (rule C), and a wing between two tip plates ag
 end-plate value of `hoerner1965` (rule C in the narrow form, design 19.19). Record item 12 gives
 the same cases with more values. The wakes at a junction (design 19.23, rules D, E and F): the
 march against the captive solve and the far field on the T with unequal trailing edges, and the
-three bands of record item 13 on the values of the record."""
+three bands of record item 13 on the values of the record.
+
+The three tests of the march end march the reference (marker `reference_slow`, about 82 s each on
+one process): they are in the reference tier, `pixi run test-reference`."""
 
 import dataclasses
 import functools
@@ -77,6 +80,7 @@ def _sway_dfz(foil_strips, strut_strips, shape=None):
     return march[1] - march[0], captive[1] - captive[0]
 
 
+@pytest.mark.reference_slow
 def test_march_end_agrees_with_captive_equal_chords():
     """Design 19.23, rule D (the aft corners of the march on their node lines), band 2 of record
     item 13: the flat T with equal chords, surge 6 m/s and heave 0.2 m/s, at 16/8 x 4 and 32/16
@@ -149,6 +153,7 @@ def test_strut_behind_strut_loads_are_steady():
     assert max(fy) - min(fy) <= 0.01 * abs(np.mean(fy)), fy
 
 
+@pytest.mark.reference_slow
 @pytest.mark.parametrize("shape", list(UNEQUAL))
 def test_march_end_agrees_with_captive_unequal_chords(shape):
     """Design 19.23, rule E in the march, band 2 of record item 13: the T with unequal trailing

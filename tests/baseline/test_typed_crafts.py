@@ -15,9 +15,10 @@ object.
 The test of a craft of `CAD_CRAFTS` opens a STEP file: it has the mark `cad_slow`. The tests of
 the flight keys (`record.FLIGHT_PREFIXES`: a trim and a time march on the reference engine) and
 of the viscous flight keys (`record.VISCOUS_PREFIXES`: the same with section tables) have the
-mark `reference_slow`. The default tier leaves these two out; `pixi run test-cad` runs
-them. The test of the Warp keys (`record.WARP_PREFIXES`: trims, linear models and a time march
-on the GPU) has the mark `gpu` only: it is in the default tier and fails with no device.
+mark `reference_slow`. The default tier and `pixi run test-all` leave these two out;
+`pixi run test-reference` runs them. The test of the Warp keys (`record.WARP_PREFIXES`: trims,
+linear models and a time march on the GPU) has the mark `gpu` only: it is in the default tier
+and fails with no device.
 
 The digests of the Warp keys (`sim/warp/*`) depend on the GPU, the driver and the Warp version
 of the record (`WARP_RECORD`: NVIDIA GeForce RTX 5060 Ti, driver 595.99.02, Warp 1.19.0), not

@@ -1,7 +1,9 @@
 # tests/validation/test_device_runs.py
 """The device engine against the fp64 reference over long runs (plan
 2026-11-24-stage2b-warp-engine, tasks 5 and 7; design 19.27, the bands; ruling P16: the long
-comparisons are validation tests, run by `pixi run test-validation`; they need the GPU).
+comparisons are validation tests, run by `pixi run test-all`; they need the GPU). The two harsh
+runs march the reference in the test (marker `reference_slow`, 44 and 90 s on one process): they
+are in the reference tier, `pixi run test-reference`.
 
 - The twelve marches of the proof probe of design 19.25 (`solver.device.runs.PROBE_RUNS`), 200
   steps each: the run band (`RUN_BAND`) of the part forces and moments, the residual band at each step,
@@ -79,6 +81,7 @@ def test_a_long_free_march_on_the_device_is_in_the_run_band_of_the_reference(gpu
     check_run_band("boat free", FREE_LONG_STEPS)
 
 
+@pytest.mark.reference_slow
 @pytest.mark.parametrize("name", ["boat", "minipoc"])
 def test_the_solve_holds_the_band_over_the_harsh_run(gpu, name):
     # Each step starts from the circulation of the step before on the device (`solver.x`: the

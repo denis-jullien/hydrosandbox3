@@ -1,10 +1,11 @@
-"""The march check of the wake core (design 19.15): the case of record item 9."""
+"""The march check of the wake core (design 19.15): the case of record item 9. A march of the
+reference (78 s on one process): marker `reference_slow`, `pixi run test-reference`."""
 
 import pytest
 
 from scripts import validate_stage2a as script
 
-pytestmark = pytest.mark.validation_slow
+pytestmark = [pytest.mark.validation_slow, pytest.mark.reference_slow]
 
 
 def test_from_half_a_second_no_one_step_difference_of_the_elevator_load_is_above_2_percent():
