@@ -65,8 +65,10 @@ got, with no copy. What a person must know:
   identity and in no equality: it changes no id.
 - A wrench of a result is in body axes; `wrench.in_axes(craft.axes)` gives it in the axes of the
   file (`result.wrench(part, about=...).in_axes(craft.axes)`).
-- `hydrosandbox.definition.reflection` mirrors in the plane `y = 0` of the numbers that it gets:
-  the centre plane only when the file has starboard along +y or -y. `hs.reflected` writes a
+- `hydrosandbox.definition.reflection` mirrors in a plane y = constant of the numbers that it
+  gets (`hs.reflected(..., plane_y_m=0.0)`): that plane must be the plane of symmetry of the
+  craft (the kitefoil file: y = 0.088 m), and it can be one only when the file has starboard
+  along +y or -y. `hs.reflected` writes a
   mark after the site of the part, the joints and the mounts that it makes
   (`hydrosandbox.axes.REFLECTED_MARK`), and a craft whose `axes` have starboard along x or z
   refuses an object with this mark (`InvalidDefinition`, field `axes`): write the part of the

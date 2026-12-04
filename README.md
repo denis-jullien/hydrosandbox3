@@ -215,13 +215,16 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
 - **Junctions.** `ends_on={"first": part}` or `{"last": part}` on a foil or a strut declares on
   which part its end stands; the mesh joins the two lattices there ("Strip layout" under
   "Validation" gives the rule).
-- **The other side.** `hs.reflected(part, name="elevator_port")` gives the reflection of a
-  typed foil or strut about the plane y = 0 of the craft file (the centre plane when the file
-  has starboard along +y or -y): the sections in the reverse order with y negated, each flap
-  `eta` `(a, b)` as `(1 - b, 1 - a)`, each joint of the `on` chain with its place mirrored and
-  its axis by `reflected_axis(axis, False)` (equal commands give mirror-image motions), each
-  mount of the chain with its place mirrored (a mount with a rotation is refused), and the
-  ends of `ends_on` swapped on the same parts. Give the name: the name of each flap, joint and
+- **The other side.** `hs.reflected(part, name="elevator_port", plane_y_m=0.0)` gives the
+  reflection of a typed foil or strut about the plane y = `plane_y_m` of the craft file. The
+  plane must be the plane of symmetry of the craft (it can be one only when the file has
+  starboard along +y or -y): 0 when the origin of the file is on the centre plane; for the
+  kitefoil file, whose y = 0 is 0.088 m off its centre plane, `plane_y_m=0.088`. The
+  reflection gives the sections in the reverse order with each y mirrored (`2 plane_y_m - y`),
+  each flap `eta` `(a, b)` as `(1 - b, 1 - a)`, each joint of the `on` chain with its place
+  mirrored and its axis by `reflected_axis(axis, False)` (equal commands give mirror-image
+  motions), each mount of the chain with its place mirrored (a mount with a rotation is
+  refused), and the ends of `ends_on` swapped on the same parts. Give the name: the name of each flap, joint and
   mount must be the part name or start with the part name and `_`, and the new part name takes
   its place (`elevator_stbd_flap` becomes `elevator_port_flap`). The axis rule gives
   mirror-image motions: two rudders toe in on equal commands. For two rudders that steer the

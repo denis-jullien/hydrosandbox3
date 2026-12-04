@@ -1,10 +1,13 @@
 """The reflection rules: the sections of a mirrored part, the axis of a mirrored joint, and the
 reflection of a typed part (`hs.reflected`, design 7.2).
 
-A reflection is about the plane y = 0 of the numbers that it gets: the axes of the craft file.
-That plane is the centre plane of the boat only when the file has starboard along +y or -y (the
-body axes; a CAD model with y to port). For a file with starboard along x or z, the plane y = 0 is
-not the centre plane, and `reflected` gives no mirror of the boat: write the other side.
+A reflection is about a plane y = constant of the numbers that it gets: the axes of the craft
+file. The plane must be the plane of symmetry of the craft. `hs.reflected(part, *, name,
+plane_y_m=0.0)` takes the y of the plane in the file: 0 when the file has its origin on the centre
+plane; else the y of that plane (the kitefoil file: 0.088 m). A plane y = constant is a plane of
+symmetry only when the file has starboard along +y or -y (the body axes; a CAD model with y to
+port). For a file with starboard along x or z, `reflected` gives no mirror of the boat: write the
+other side.
 `reflected` writes `REFLECTED_MARK` (`hydrosandbox.axes`) after the site of the part, the joints
 and the mounts that it makes, and `hs.Craft` refuses them when its axes have starboard along x or
 z.
@@ -13,7 +16,7 @@ z.
 from collections.abc import Sequence
 from typing import overload
 
-from hydrosandbox._checks import check_name, owner_text, refused
+from hydrosandbox._checks import check_name, check_real, owner_text, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.axes import REFLECTED_MARK, has_mark, marked
 from hydrosandbox.definition.parts import (
@@ -29,16 +32,22 @@ from hydrosandbox.definition.parts import (
 )
 from hydrosandbox.errors import InvalidDefinition
 
-__all__ = ["reflect", "reflected", "reflected_axis"]
+__all__ = ["mirrored_y", "reflect", "reflected", "reflected_axis"]
 
 
-def reflect(sections: Sequence[Section]) -> tuple[Section, ...]:
-    """The mirror image of the stations of a lifting part in the plane `y = 0`.
+def mirrored_y(y: float, plane_y_m: float) -> float:
+    """The mirror of `y` in the plane y = `plane_y_m`: `2 plane_y_m - y`; for the plane 0, `-y`
+    (so a 0 gets its sign changed, as before the keyword came)."""
+    return -y if plane_y_m == 0.0 else 2.0 * plane_y_m - y
 
-    Each leading edge gets `y -> -y`; the chord, the twist, the airfoil and `declared_at` do not
-    change. The order is reversed: the upper side `c x m` of the image is the mirror image of
-    the upper side, and a positive twist or flap moves the trailing edge toward the lower side,
-    as on the part (`hydrosandbox.definition.parts`).
+
+def reflect(sections: Sequence[Section], plane_y_m: float = 0.0) -> tuple[Section, ...]:
+    """The mirror image of the stations of a lifting part in the plane `y = plane_y_m`.
+
+    Each leading edge gets `y -> 2 plane_y_m - y` (`mirrored_y`); the chord, the twist, the
+    airfoil and `declared_at` do not change. The order is reversed: the upper side `c x m` of
+    the image is the mirror image of the upper side, and a positive twist or flap moves the
+    trailing edge toward the lower side, as on the part (`hydrosandbox.definition.parts`).
 
     No sections is refused: a part with a shape source (ruling W6) has no sections, and the
     reflection is for a typed part only (design 7.2).
@@ -49,8 +58,9 @@ def reflect(sections: Sequence[Section]) -> tuple[Section, ...]:
             "reflection is for a typed part only (a part with 2 or more sections)",
             data={"count": 0},
         )
-    return tuple(Section((s.le_m[0], -s.le_m[1], s.le_m[2]), s.chord_m, s.airfoil, s.twist_rad,
-                         declared_at=s.declared_at) for s in reversed(sections))
+    return tuple(Section((s.le_m[0], mirrored_y(s.le_m[1], plane_y_m), s.le_m[2]), s.chord_m,
+                         s.airfoil, s.twist_rad, declared_at=s.declared_at)
+                 for s in reversed(sections))
 
 
 def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
@@ -72,23 +82,27 @@ def reflected_axis(axis: Vec3, antisymmetric: bool) -> Vec3:
 
 
 @overload
-def reflected(part: Foil, *, name: str) -> Foil: ...
+def reflected(part: Foil, *, name: str, plane_y_m: float = 0.0) -> Foil: ...
 @overload
-def reflected(part: Strut, *, name: str) -> Strut: ...
-def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
-    """The reflection of the typed part `part` about the plane y = 0 of the axes of the craft
-    file, with the name `name` (design 7.2).
+def reflected(part: Strut, *, name: str, plane_y_m: float = 0.0) -> Strut: ...
+def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil | Strut:
+    """The reflection of the typed part `part` about the plane y = `plane_y_m` of the axes of
+    the craft file, with the name `name` (design 7.2).
 
-    The numbers of a part are in the axes of the craft file, so the reflection negates the y of
-    the file. For a file with starboard along +y or -y (the body axes; `hs.Axes("+x", "-y",
-    "-z")`) this plane is the centre plane of the boat, and a reflection in the file followed by
-    the turn of the craft is the turn followed by a reflection about body y = 0 (the sign of a
-    zero can differ). For a file with starboard along x or z it is NOT the centre plane: a craft
-    with such axes refuses the reflected part, joints and mounts (the mark below).
+    The plane must be the plane of symmetry of the craft: `plane_y_m` is its y in the file (0
+    when the origin of the file is on the centre plane; the kitefoil file: 0.088 m). The numbers
+    of a part are in the axes of the craft file, so the reflection takes each y of the file to
+    `2 plane_y_m - y` (`mirrored_y`; with the plane 0, `-y`). For a file with starboard along +y
+    or -y (the body axes; `hs.Axes("+x", "-y", "-z")`) a plane y = constant is normal to the
+    starboard axis, and with the plane 0 a reflection in the file followed by the turn of the
+    craft is the turn followed by a reflection about body y = 0 (the sign of a zero can differ).
+    For a file with starboard along x or z it is NOT a plane of symmetry: a craft with such axes
+    refuses the reflected part, joints and mounts (the mark below).
 
     The reflected part holds:
 
-    - `sections`: `reflect(part.sections)`: the reverse order, y negated, the chord, the twist
+    - `sections`: `reflect(part.sections, plane_y_m)`: the reverse order, y mirrored, the chord,
+      the twist
       and the airfoil kept. So the first end of the reflection is the mirror of the last end of
       the part.
     - `flaps`: each flap in the same order, with a new name, its hinge and its travel kept, and
@@ -97,7 +111,7 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
       for some other values (0.0, 0.25, 0.4), not for each value (0.1 gives
       0.09999999999999998).
     - `on`: each joint and each mount of the chain of `on` (the frame of the part and its
-      parents) reflected, with a new name: the place `at_m` with y negated; the axis of a joint
+      parents) reflected, with a new name: the place `at_m` with y mirrored; the axis of a joint
       by `reflected_axis(axis, False)` (equal commands give mirror-image motions: two rake
       joints both lift the nose, two yaw joints turn in opposite directions); the travel kept.
       A mount with a rotation is refused: there is no reflection rule for it. For two rudders
@@ -162,6 +176,7 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
             field="source",
         )
     check_name(kind, name, site)
+    plane = check_real(owner, "plane_y_m", plane_y_m, site)
     if name == part.name:
         raise refused(owner, f"name={name!r} is the name of the part; give a new name", site,
                       field="name")
@@ -192,7 +207,7 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
         x, y, z = item.at_m
         if isinstance(item, Joint):
             return Joint(
-                renamed("joint", item.name, "on=None"), (x, -y, z),
+                renamed("joint", item.name, "on=None"), (x, mirrored_y(y, plane), z),
                 reflected_axis(item.axis, False), limits_rad=item.limits_rad, parent=parent,
                 declared_at=new_site(item.declared_at),
             )
@@ -206,7 +221,8 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
                 field="on",
                 mount=item.name,
             )
-        return Mount(renamed("mount", item.name, "on=None"), (x, -y, z), parent=parent,
+        return Mount(renamed("mount", item.name, "on=None"), (x, mirrored_y(y, plane), z),
+                     parent=parent,
                      declared_at=new_site(item.declared_at))
 
     on = None if part.on is None else frame(part.on)
@@ -216,7 +232,7 @@ def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut:
         ends_on = {end: given[other]
                    for end, other in zip(END_NAMES, reversed(END_NAMES), strict=True)
                    if other in given}
-    sections = reflect(part.sections)
+    sections = reflect(part.sections, plane)
     declared_at = new_site(part.declared_at)
     if isinstance(part, Strut):
         return Strut(new, sections, on=on, ends_on=ends_on, declared_at=declared_at)

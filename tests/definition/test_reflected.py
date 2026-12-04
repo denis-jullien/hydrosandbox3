@@ -17,6 +17,7 @@ from made_source import made
 
 import hydrosandbox as hs
 from hydrosandbox.axes import REFLECTED_MARK, has_mark
+from hydrosandbox.definition.reflection import reflected_axis
 from hydrosandbox.project.document import from_document, to_document
 
 AF0012 = hs.Airfoil.naca4("0012")
@@ -227,6 +228,78 @@ def test_the_lattice_of_the_reflected_part_is_the_mirror_of_the_lattice_of_the_p
         assert np.array_equal(b.x_over_c, a.x_over_c) and b.hinge_index == a.hinge_index
     print(f"mirror lattice: points {points:.3g} m, normals {normals:.3g}")
     assert points <= 1e-15
+
+
+# A plane of symmetry that is not y = 0 of the file (`plane_y_m`)
+
+PLANE_Y_M = 0.088
+"""The y of the centre plane of the kitefoil file: its y = 0 is 0.088 m off that plane."""
+
+
+def test_a_reflection_about_another_plane_mirrors_each_section_and_each_joint_place():
+    part = stbd_elevator()
+    port = hs.reflected(part, name="elevator_port", plane_y_m=PLANE_Y_M)
+    assert [s.le_m for s in port.sections] == [
+        (s.le_m[0], 2.0 * PLANE_Y_M - s.le_m[1], s.le_m[2]) for s in reversed(part.sections)]
+    for one, two in ((port.on, part.on), (port.on.parent, part.on.parent)):  # type: ignore[union-attr]
+        assert isinstance(one, hs.Joint) and isinstance(two, hs.Joint)
+        x, y, z = two.at_m
+        assert one.at_m == (x, 2.0 * PLANE_Y_M - y, z)
+        assert one.axis == reflected_axis(two.axis, False)   # an axis is a direction
+    assert port.flaps[0].eta == (0.6, 1.0)
+    mount = hs.Mount("w_mount", (-0.8, 0.3, 0.0))
+    wing = hs.Foil("w", (hs.Section((-0.8, 0.1, 0.45), 0.08, AF0012),
+                         hs.Section((-0.8, 0.3, 0.45), 0.08, AF0012)), on=mount)
+    assert hs.reflected(wing, name="w2", plane_y_m=PLANE_Y_M).on.at_m == (  # type: ignore[union-attr]
+        -0.8, 2.0 * PLANE_Y_M - 0.3, 0.0)
+    # The guard on the starboard axis stays: a craft with starboard along z refuses it.
+    with pytest.raises(hs.InvalidDefinition, match="made by hs.reflected"):
+        hs.Craft("c", [part, port], body=BODY, axes=hs.Axes(forward="+x", starboard="+z",
+                                                            down="-y"))
+    for bad in (math.nan, "0.088", True):
+        with pytest.raises(hs.InvalidDefinition, match="plane_y_m="):
+            hs.reflected(part, name="elevator_port", plane_y_m=bad)  # type: ignore[arg-type]
+
+
+def test_the_plane_0_gives_the_bits_of_a_reflection_with_no_plane():
+    # A section and a joint at y 0.0 get -0.0, as before the keyword came.
+    rake = hs.Joint("w_rake", (-0.8, 0.0, 0.05), (0.0, 1.0, 0.0), limits_rad=(-0.1, 0.2))
+    part = hs.Foil("w", (hs.Section((-0.8, 0.0, 0.45), 0.08, AF0012),
+                         hs.Section((-0.8, 0.3, 0.45), 0.08, AF0012)), on=rake)
+    default = hs.reflected(part, name="w2")
+    zero = hs.reflected(part, name="w2", plane_y_m=0.0)
+    assert [bits(s.le_m) for s in zero.sections] == [bits(s.le_m) for s in default.sections]
+    assert bits(zero.sections[1].le_m) == bits((-0.8, -0.0, 0.45))
+    assert bits(zero.on.at_m) == bits(default.on.at_m) == bits((-0.8, -0.0, 0.05))  # type: ignore[union-attr]
+    assert zero == default
+
+
+def test_the_lattice_about_another_plane_is_the_mirror_about_that_plane():
+    # The mirror of the lattice of the starboard pair about y = PLANE_Y_M, to 1e-15 m (the rule
+    # of the lattice test above, with the plane moved).
+    wing = stbd_elevator(axis=(0.0, 1.0, 0.0))
+    strut = hs.Strut("strut_stbd", (hs.Section((-0.79, 0.3, 0.05), 0.06, AF0012),
+                                    hs.Section((-0.79, 0.3, 0.44), 0.06, AF0012)),
+                     ends_on={"last": wing})
+    wing_port = hs.reflected(wing, name="elevator_port", plane_y_m=PLANE_Y_M)
+    strut_port = dataclasses.replace(
+        hs.reflected(strut, name="strut_port", plane_y_m=PLANE_Y_M), ends_on={"first": wing_port})
+    one = hs.Craft("stbd", [wing, strut], body=BODY)
+    two = hs.Craft("port", [wing_port, strut_port], body=BODY)
+    mesh_one, mesh_two = hs.mesh(one, PLAN), hs.mesh(two, PLAN)
+    worst = 0.0
+    for name, image_name, kind in (("elevator_stbd", "elevator_port", hs.Foil),
+                                   ("strut_stbd", "strut_port", hs.Strut)):
+        a = mesh_one.of(one.part(name, kind))
+        b = mesh_two.of(two.part(image_name, kind))
+        assert a.nodes.shape == b.nodes.shape
+        for field in ("nodes", "ring_nodes", "collocation"):
+            want = getattr(a, field) * np.array([1.0, -1.0, 1.0]) + np.array(
+                [0.0, 2.0 * PLANE_Y_M, 0.0])
+            worst = max(worst, float(np.max(np.abs(getattr(b, field) - want[::-1]))))
+        assert np.array_equal(b.flap, a.flap[::-1])
+    print(f"mirror lattice about y = {PLANE_Y_M} m: points {worst:.3g} m")
+    assert worst <= 1e-15
 
 
 # A symmetric pair in a captive case
