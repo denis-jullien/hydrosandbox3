@@ -3,13 +3,12 @@ recorder (`tests/baseline/record.py`, with a stub record), on a small made-up fi
 
 import difflib
 import json
-import re
 from pathlib import Path
 
 import pytest
 
 from tests.baseline import record
-from tests.baseline.update import FROZEN, apply, frozen, merge, under
+from tests.baseline.update import FROZEN, apply, frozen, merge, ruled_sections, under
 
 OLD = {
     "boat": {
@@ -397,23 +396,19 @@ ruling: F3 of stage 2 removed 8 keys and put 8 back, 6 with the same names (the 
 the gate, stage 3)."""
 
 
-def _ruled_removes() -> list[tuple[str, str, str]]:
-    """(craft, prefix, ruling) for each craft and prefix of each section of `rulings.md`."""
-    found = []
-    text = (HERE / "rulings.md").read_text()
-    for section in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
-        head, *lines = section.splitlines()
-        crafts = [name.strip() for name in head.split(": ", 1)[1].split(",")]
-        prefixes = re.findall(r"`([^`]+)`", next(x for x in lines if x.startswith("- prefixes:")))
-        ruling = next(x for x in lines if x.startswith("- ruling: "))
-        found += [(craft, prefix, ruling) for craft in crafts for prefix in prefixes]
-    return found
-
-
 def test_each_ruled_remove_matches_no_key_of_the_baseline_of_today():
     baseline = json.loads((HERE / "typed_crafts.json").read_text())
-    removes = _ruled_removes()
-    assert len(removes) == 29  # 8 sections: 4 + 4 + 1 + 1 + 1 + 3 + 3 + 12 crafts x 1
+    text = (HERE / "rulings.md").read_text()
+    sections = ruled_sections(text)
+    # A parse check in place of a count: one section for each heading, and each section gives a
+    # craft, a prefix and its ruling line.
+    headings = [line[3:] for line in text.splitlines() if line.startswith("## ")]
+    assert [section.heading for section in sections] == headings and headings
+    for section in sections:
+        assert section.crafts and section.prefixes, section
+        assert len(section.ruling) > len("- ruling: "), section
+    removes = [(craft, prefix, section.ruling) for section in sections
+               for craft in section.crafts for prefix in section.prefixes]
     for craft, prefix, ruling in removes:
         if prefix == "*":
             assert craft not in baseline, (craft, ruling)  # a whole craft went

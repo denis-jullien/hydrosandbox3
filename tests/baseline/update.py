@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -244,6 +245,31 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     if remove is not None and ruling is not None:
         _ruling_record(path.parent / "rulings.md", remove, count, ruling, today)
     return 0
+
+
+@dataclass(frozen=True)
+class Ruled:
+    """One section of `rulings.md` (`_ruling_record`): its heading `<day>: <crafts>`, the
+    crafts, the prefixes and the line `- ruling: ...`."""
+
+    heading: str
+    crafts: tuple[str, ...]
+    prefixes: tuple[str, ...]
+    ruling: str
+
+
+def ruled_sections(text: str) -> list[Ruled]:
+    """The sections of the text of `rulings.md`, in order. A section that gives no craft, no
+    prefix or no `- ruling: ` line gives empty fields: the caller checks them."""
+    found: list[Ruled] = []
+    for section in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
+        heading, *lines = section.splitlines()
+        crafts = tuple(name.strip() for name in heading.partition(": ")[2].split(",")
+                       if name.strip())
+        listed = next((x for x in lines if x.startswith("- prefixes:")), "")
+        ruling = next((x for x in lines if x.startswith("- ruling: ")), "")
+        found.append(Ruled(heading, crafts, tuple(re.findall(r"`([^`]+)`", listed)), ruling))
+    return found
 
 
 def _ruling_record(path: Path, remove: tuple[str, Sequence[str]], count: int, ruling: str,
