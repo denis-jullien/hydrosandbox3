@@ -32,6 +32,11 @@ The checks (`InvalidDefinition`; each message names the source: the file, `hs.Pa
 
 The whole file is checked when it is read, also the sets that are not in use. Which names a craft
 file asks is known only when it runs: `hs.load` checks the set that it uses against the asks.
+
+The path of the craft file is resolved first (`params_path`): for a link to a craft file, the
+params file is beside the real craft file, not beside the link. A params file belongs to a craft
+file (`.py`) only: a folder (a saved project) has none. The writer keeps the mode of the file of
+before; a new file gets the mode of a new file of the process (`0o666` less the umask).
 """
 
 from __future__ import annotations
@@ -39,7 +44,8 @@ from __future__ import annotations
 import json
 import math
 import os
-import tempfile
+import secrets
+import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -135,11 +141,15 @@ def checked_sets(sets: object, use: object, where: str
 
 def params_path(craft_path: str | os.PathLike[str]) -> Path:
     """The params file of the craft file `craft_path`: `<stem>.params.json` in its folder, with
-    the path resolved as `hs.load` resolves it. Refuse the path of a params file."""
+    the path resolved as `hs.load` resolves it (a link: beside the real file). Refuse the path of
+    a params file, a folder and a path that does not end with `.py`."""
     file = Path(os.fspath(craft_path)).expanduser().resolve()
     if file.name.endswith(SUFFIX):
         raise InvalidDefinition(f"{file} is a params file; give the path of its craft file",
                                 data={"file": str(file)})
+    if file.is_dir() or file.suffix != ".py":
+        raise InvalidDefinition(f"{file} is not a craft file (.py); a params file belongs to a "
+                                "craft file", data={"file": str(file)})
     return file.with_name(f"{file.stem}{SUFFIX}")
 
 
@@ -155,7 +165,9 @@ def read_params(craft_path: str | os.PathLike[str]) -> ParamSets | None:
     except _TwiceError as error:
         raise _refused(where, f"the key {error.key!r} is given two times in one object",
                        key=error.key) from None
-    except (OSError, UnicodeDecodeError, ValueError) as error:
+    except OSError as error:
+        raise _refused(where, f"it cannot be read: {error}") from error
+    except (UnicodeDecodeError, ValueError) as error:
         raise _refused(where, f"it is not JSON: {error}") from error
     if not isinstance(found, dict):
         raise _refused(where, f"it is a JSON {type(found).__name__}, give an object with the "
@@ -175,20 +187,30 @@ def write_params(craft_path: str | os.PathLike[str], sets: ParamSets) -> Path:
     its path. The text: `{"use": ..., "sets": ...}` with the sets and the names in text order,
     an indent of 2 and a final newline. It goes to a temporary file in the same folder, then a
     rename replaces the file in one step: a reader opens the old file or the new file, never a
-    part of one."""
+    part of one. The file keeps its mode; a new file gets `0o666` less the umask. The craft file
+    must exist."""
     if not isinstance(sets, ParamSets):
         raise InvalidDefinition(f"write_params: sets is a {type(sets).__name__}, give an "
                                 "hs.ParamSets", data={"owner": "write_params"})
     path = params_path(craft_path)
+    craft_file = path.with_name(Path(os.fspath(craft_path)).expanduser().resolve().name)
+    if not craft_file.is_file():
+        raise InvalidDefinition(f"there is no craft file {craft_file}; write the params file of "
+                                "a craft file that exists", data={"file": str(craft_file)})
     checked_sets(sets.sets, sets.use, f"params file {path}")  # the writer checks what it writes
     text = json.dumps(sets.document(), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
-    handle, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    # A new name opened with O_EXCL and the mode 0o666 less the umask (the mode of a new file);
+    # a file of before gives its mode to the new file.
+    name = path.with_name(f"{path.name}.{secrets.token_hex(6)}.tmp")
+    handle = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(text)
+        if path.exists():
+            os.chmod(name, stat.S_IMODE(path.stat().st_mode))
         os.replace(name, path)
     except BaseException:
-        Path(name).unlink(missing_ok=True)
+        name.unlink(missing_ok=True)
         raise
     return path
 

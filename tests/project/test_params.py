@@ -243,8 +243,54 @@ def test_a_file_that_is_not_json_or_not_of_the_form_is_refused(tmp_path, text, w
 @pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e999", "1" + "0" * 400])
 def test_a_value_that_is_not_finite_is_refused(tmp_path, number):
     path = craft_file(tmp_path, '{"use": "a", "sets": {"a": {"mass_kg": ' + number + "}}}")
-    with pytest.raises(hs.InvalidDefinition, match="set 'a': mass_kg=.* is not a finite number"):
+    with pytest.raises(hs.InvalidDefinition,
+                       match="set 'a': mass_kg=.* is not a finite number") as caught:
         hs.load(path)
+    assert caught.value.message.startswith(f"params file {tmp_path / 'small.params.json'}: ")
+
+
+def test_a_value_below_low_is_refused_from_a_set_and_from_a_mapping(tmp_path):
+    path = craft_file(tmp_path, {"use": "a", "sets": {"a": {"mass_kg": 44.0}}})
+    for params, source in ((None, f"the set 'a' of the params file {tmp_path / 'small.params.json'}"),
+                           ({"mass_kg": 44.0}, "params= of hs.load")):
+        with pytest.raises(hs.InvalidDefinition, match="is outside its range") as caught:
+            hs.load(path, params=params)
+        assert (f"value 44 from {source} is outside its range 45 to 75 (the craft file writes 55)"
+                in caught.value.message)
+
+
+def test_an_error_of_the_craft_file_with_values_from_outside_names_their_source(tmp_path):
+    # Review of Task 6, M2: an error that craft(p) raises (not a range refusal) names the set.
+    path = tmp_path / "small.py"
+    path.write_text(CRAFT.replace('    twist_rad = math.radians(incidence_deg)\n',
+                                  '    twist_rad = math.radians(incidence_deg)\n'
+                                  '    assert mass_kg < 70.0, "too heavy for this wing"\n'))
+    (tmp_path / f"small{SUFFIX}").write_text(json.dumps({"use": "heavy",
+                                                         "sets": {"heavy": {"mass_kg": 72.0}}}))
+    source = f"the set 'heavy' of the params file {tmp_path / 'small.params.json'}"
+    with pytest.raises(hs.InvalidDefinition, match="too heavy for this wing") as caught:
+        hs.load(path)
+    assert f"(with the values of {source}): AssertionError" in caught.value.message
+    assert caught.value.data["source"] == source
+    with pytest.raises(hs.InvalidDefinition, match="too heavy") as caught:
+        hs.load(path, params={"mass_kg": 72.0})
+    assert "(with the values of params= of hs.load)" in caught.value.message
+    path.write_text(CRAFT.replace('    twist_rad = math.radians(incidence_deg)\n',
+                                  '    twist_rad = math.radians(incidence_deg)\n'
+                                  '    assert mass_kg < 50.0, "too heavy for this wing"\n'))
+    with pytest.raises(hs.InvalidDefinition, match="too heavy") as caught:
+        hs.load(path, params={})                              # the written values: no source
+    assert "with the values of" not in caught.value.message
+    assert "source" not in caught.value.data
+
+
+def test_a_value_from_outside_gives_the_ids_of_a_craft_file_that_writes_it(tmp_path):
+    # The identity of a craft does not depend on where a value comes from.
+    loaded = hs.load(craft_file(tmp_path), params={"mass_kg": 70})
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "small.py").write_text(CRAFT.replace("55.0", "70.0"))
+    assert hs.load(other / "small.py").craft.ids == loaded.craft.ids
 
 
 @pytest.mark.parametrize("value", [math.nan, math.inf, True, "60"])
@@ -283,9 +329,49 @@ def test_write_then_read_gives_equal_sets_in_a_file_good_to_read(tmp_path):
         """)
     assert values(hs.load(path)) == {**WRITTEN, "mass_kg": 70.0}
     # Written again: the same bytes. No temporary file stays.
+    before = written.read_bytes()
     hs.write_params(path, hs.read_params(path) or sets)
-    assert written.read_text().endswith("}\n")
+    assert written.read_bytes() == before and before.endswith(b"}\n")
     assert sorted(item.name for item in tmp_path.iterdir()) == ["small.params.json", "small.py"]
+    # A float that is not exact in binary comes back with the same bits.
+    exact = hs.ParamSets({"a": {"mass_kg": 55.54, "x": 0.1, "y": 1 / 3}})
+    hs.write_params(path, exact)
+    back = hs.read_params(path)
+    assert back == exact and back is not None
+    assert [v.hex() for v in back.sets["a"].values()] == [55.54.hex(), 0.1.hex(), (1 / 3).hex()]
+
+
+def test_the_writer_keeps_the_mode_of_the_file(tmp_path):
+    # Review of Task 6, M3: the temporary file must not give its mode 0o600 to the params file.
+    path = craft_file(tmp_path)
+    umask = os.umask(0o022)
+    try:
+        written = hs.write_params(path, hs.ParamSets({"a": {"mass_kg": 60}}))
+        assert written.stat().st_mode & 0o777 == 0o644          # a new file: 0o666 less the umask
+        written.chmod(0o640)
+        hs.write_params(path, hs.ParamSets({"a": {"mass_kg": 61}}))
+        assert written.stat().st_mode & 0o777 == 0o640          # the mode of before
+    finally:
+        os.umask(umask)
+
+
+def test_a_params_file_belongs_to_a_craft_file_that_exists(tmp_path):
+    # Review of Task 6, M5 and M6.
+    path = craft_file(tmp_path)
+    (tmp_path / "small.params.json").mkdir()                  # a folder with the name of the file
+    with pytest.raises(hs.InvalidDefinition, match="it cannot be read: "):
+        hs.read_params(path)
+    (tmp_path / "small.params.json").rmdir()
+    project = tmp_path / "project"
+    project.mkdir()
+    for wrong in (project, tmp_path / "small.txt"):
+        with pytest.raises(hs.InvalidDefinition, match=r"is not a craft file \(.py\); a params "):
+            hs.read_params(wrong)
+        with pytest.raises(hs.InvalidDefinition, match=r"is not a craft file \(.py\)"):
+            hs.write_params(wrong, hs.ParamSets({}))
+    with pytest.raises(hs.InvalidDefinition, match="there is no craft file .*missing.py"):
+        hs.write_params(tmp_path / "missing.py", hs.ParamSets({}))
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["project", "small.py"]
 
 
 def test_the_writer_uses_a_temporary_file_and_a_rename(tmp_path, monkeypatch):
@@ -295,6 +381,7 @@ def test_the_writer_uses_a_temporary_file_and_a_rename(tmp_path, monkeypatch):
     renames: list[tuple[str, str]] = []
 
     def failed_rename(source: str, target: os.PathLike[str]) -> None:
+        assert Path(source).parent == Path(target).parent == tmp_path.resolve()  # one folder
         renames.append((Path(source).name, Path(target).name))
         raise OSError("disk full")
 

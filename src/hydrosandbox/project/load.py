@@ -150,6 +150,10 @@ class Params:
         """Where the values from outside come from (a text for the messages)."""
         return self._source
 
+    def from_outside(self) -> bool:
+        """True when there are values from outside the file."""
+        return bool(self._values)
+
     def unasked(self) -> tuple[str, ...]:
         """The names of the values from outside that no `number` asked for, in text order."""
         asked = {each.name for each in self._records}
@@ -301,11 +305,12 @@ def _compiled(file: Path) -> tuple[types.ModuleType, types.CodeType]:
 
 
 def _call(file: Path, function: Callable[[Params], object], p: Params) -> object:
-    """`function(p)`; an error with the line of the craft file."""
+    """`function(p)`; an error with the line of the craft file and, when `p` has values from
+    outside the file, where they come from (`Params.source`)."""
     try:
         return function(p)
     except Exception as error:
-        raise _located(error, file) from error
+        raise _located(error, file, p.source if p.from_outside() else None) from error
 
 
 @contextmanager
@@ -335,12 +340,20 @@ def _line_of(error: BaseException, file: Path) -> int | None:
     return line
 
 
-def _located(error: Exception, file: Path) -> HsError:
-    """`error` with the path and the line of the craft file in its message and its data."""
+def _located(error: Exception, file: Path, source: str | None = None) -> HsError:
+    """`error` with the path and the line of the craft file in its message and its data; with
+    `source`, also where the values from outside come from (not for an error that names its
+    source already: a value outside its range)."""
+    if isinstance(error, HsError) and "source" in error.data:
+        source = None
     line = _line_of(error, file)
     where = f"craft file {file}" + ("" if line is None else f", line {line}")
+    extra: dict[str, object] = {}
+    if source is not None:
+        where += f" (with the values of {source})"
+        extra["source"] = source
     if isinstance(error, HsError):
-        data = {**error.data, "file": str(file), "line": line}
+        data = {**error.data, "file": str(file), "line": line, **extra}
         try:
             return type(error)(f"{where}: {error.message}", data=data)
         except TypeError:  # a class with another constructor: the error as it is, in one class
@@ -349,7 +362,7 @@ def _located(error: Exception, file: Path) -> HsError:
     text = error.msg if isinstance(error, SyntaxError) else str(error)
     return InvalidDefinition(f"{where}: {type(error).__name__}: {text}",
                              data={"file": str(file), "line": line,
-                                   "error": type(error).__name__})
+                                   "error": type(error).__name__, **extra})
 
 
 def _refused(file: Path, problem: str, **data: object) -> InvalidDefinition:
