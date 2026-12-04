@@ -415,6 +415,7 @@ ONLY_THE_FILE = ["describe/vessel/id", "ids/vessel"]
 `ids/` and in the description). Each other key is the same, bit for bit."""
 
 
+@pytest.mark.record_blas_threads  # it compares bits with the stored baseline
 def test_hard_part_written_in_z_up_gives_the_baseline_of_hard_part(monkeypatch):
     # The recorder of the baseline makes each key of `hard_part` (the shape, the station rule,
     # the lofts, the lattices, the junction, the named points, the layout, the captive solves
