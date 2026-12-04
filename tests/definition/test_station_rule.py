@@ -291,7 +291,8 @@ STATED_HOLDERS = {
     "hydrosandbox.solver.device.runtime._warp": "the Warp module, started one time "
     "(functools.cache)",
     "hydrosandbox.solver.device.runtime._driver": "the release of the NVIDIA driver, read one "
-    "time in a process (functools.cache; no argument: one value)",
+    "time in a process (functools.cache; no argument: one value; it enters the platform text "
+    "of a key, not a result)",
 }
 
 
