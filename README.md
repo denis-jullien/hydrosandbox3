@@ -2580,7 +2580,9 @@ of the values stay):
   GPU engine still has the test (`tests/validation/test_free_wake_craft.py`).
 - Rules D and E of design 19.23 by a live march of the reference against the captive solve, and
   record item 9 (the elevator load behind the front foil) by a live march. The bands of record
-  item 13 still read the record (`tests/validation/test_junction.py`).
+  item 13 still read the record (`tests/validation/test_junction.py`), but the record is made
+  with no free wake (`free_wake_m=None`): rules D and E in a march with the default free wake of
+  design 19.31 are not checked.
 - The reference-engine flight keys of the baseline for `user_boat` and `mass_on_joint`, and the
   reference-engine viscous flight of `reference_boat`. The reference flight of `reference_boat`
   stays. The two crafts keep a flight on the GPU: the trim, the Jacobian, the linear model and

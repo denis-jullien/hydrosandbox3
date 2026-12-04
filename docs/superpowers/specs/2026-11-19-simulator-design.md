@@ -3002,7 +3002,7 @@ Record item 13 (new) and its bands, first settings of mine with no source, hard:
   than 1.5 N (prototype 0.3 to 0.6 N; 7ca881a, equal chords: 3.0 N);
 - kept with no band: strut Fy and Fz, the sum of cause 1.
 
-2026-12-04: the tests `test_march_end_agrees_with_captive_equal_chords` and `test_march_end_agrees_with_captive_unequal_chords` (`tests/validation/test_junction.py`) are deleted (the owner's decision, the test diet). What still holds this: the three bands of item 13 on the record (`test_item_13_band_*` in the same file). What is no longer checked by a test: rules D and E by a live march of the reference against the captive solve.
+2026-12-04: the tests `test_march_end_agrees_with_captive_equal_chords` and `test_march_end_agrees_with_captive_unequal_chords` (`tests/validation/test_junction.py`) are deleted (the owner's decision, the test diet). What still holds this: the three bands of item 13 on the record (`test_item_13_band_*` in the same file). What is no longer checked by a test: rules D and E by a live march of the reference against the captive solve, also with the default free wake (design 19.31): the deleted tests marched with the default `free_wake_m` of `hs.Solve`, and record item 13 is made with `free_wake_m=None`.
 
 Tried and not chosen.
 
