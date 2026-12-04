@@ -1731,6 +1731,8 @@ case with the core (the default, `wake_core` 1) and with `wake_core` 0. A new va
 `tests/validation/test_wake_core.py`, is the march check of item 9. The corrections of the plan
 found in the run are listed below.
 
+2026-12-04: the test `tests/validation/test_wake_core.py` is deleted (the owner's decision, the test diet). What still holds this: record item 9 of `docs/validation/stage2a.md` (made by `pixi run validate-2a --record --items wake_crossing`). What is no longer checked by a test: the march check of item 9 (no one-step difference of the elevator Fz above 2 % from 0.5 s) by a live march.
+
 **The project code against the prototype of 19.15.** Item 11b, the reference boat captive at 6
 m/s with no heave, M strips on the front foil and on the elevator:
 
@@ -2999,6 +3001,8 @@ Record item 13 (new) and its bands, first settings of mine with no source, hard:
 - band 3: for each shape, largest minus smallest march-end dFz over the four meshes is not more
   than 1.5 N (prototype 0.3 to 0.6 N; 7ca881a, equal chords: 3.0 N);
 - kept with no band: strut Fy and Fz, the sum of cause 1.
+
+2026-12-04: the tests `test_march_end_agrees_with_captive_equal_chords` and `test_march_end_agrees_with_captive_unequal_chords` (`tests/validation/test_junction.py`) are deleted (the owner's decision, the test diet). What still holds this: the three bands of item 13 on the record (`test_item_13_band_*` in the same file). What is no longer checked by a test: rules D and E by a live march of the reference against the captive solve.
 
 Tried and not chosen.
 
@@ -5509,6 +5513,7 @@ with each setting, and the cause is not the free limit. See the results of amend
 
 - C1. The boat on each engine, the rake sweep above: the vertical force and the pitch moment
   are within 0.002 N and 0.002 N m of a parabola (the switch gives 0.0175 and 0.0133).
+  2026-12-04: the test `test_the_settled_load_is_smooth_in_the_rake` (`tests/solver/test_free_wake.py`, the reference) is deleted (the owner's decision, the test diet). What still holds this: `test_c1_the_settled_load_is_smooth_in_the_rake` on the GPU engine (`tests/validation/test_free_wake_craft.py`). What is no longer checked by a test: C1 on the reference wake code (`solver/reference/free_wake.py`).
 - C2. The boat on the GPU engine, the surge from 6.00 to 6.25 m/s in steps of 0.01 m/s (a node
   at the aft foil moves by one row length over this range): within 0.002 N and 0.002 N m of a
   polynomial of degree 3. The value of the switch is measured first and reported.
@@ -6559,6 +6564,7 @@ of its own simulator.
     test 6, 100 steps: each body velocity of the reference within 1e-4 of the speed (0.0006
     m/s) of that of the GPU engine. Not measured: the plan measures it first, and a failure
     is reported in the strict form. Validation tier.
+    2026-12-04: the test `test_the_two_engines_fly_the_same` (`tests/validation/test_flight_engines.py`) is deleted (the owner's decision, the test diet). What still holds this: `tests/sim/test_advance_force_balance.py::test_the_two_engines_fly_the_same_with_the_terms` (the propelled viscous boat, band 1e-5 m/s). What is no longer checked by a test: the two-engine flight of the inviscid boat and the outside push on the two engines.
 12. The wake start: for a joint rate, the aft corner against the rule written by hand
     (1e-12 on the reference, the kernel band on the device); with no joint rate each stored
     result keeps its bits.
@@ -7082,6 +7088,8 @@ on a band of the steady or the unsteady tier.
 | 9.9: the tandem data of `walree1999` §3.3; the propeller-wing cases of `alvarez2024a` | none in stage 2 | none | not in stage 2 (below) |
 | Flow-step time of the MiniPOC | no pass value (19.27) | record items 14, 15; 19.34 | recorded: a whole `advance` is 4.16 to 4.26 ms at 6 m/s |
 | Free flight with a simple controller | 19.34 test 10 | `tests/sim/test_flight_control.py` | passes |
+
+2026-12-04: the test `tests/validation/test_wake_core.py` of row 9.9 above is deleted (the owner's decision, the test diet). What still holds this: record item 9. What is no longer checked by a test: the smooth elevator load behind the front foil by a live march.
 
 What the early sections named and a later section replaced: the particle wake, the change of
 rings into particles and the study of the particle spacing (9.3, 9.4, 19.6) were not built;

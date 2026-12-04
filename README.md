@@ -51,8 +51,9 @@ The tests are in three tiers:
   runs against the stored reference results. It does not run `reference_slow`.
 - `pixi run test-reference`, the reference tier: the tests with the marker `reference_slow` (also
   those that have `cad_slow` or `validation_slow`) on 4 workers. They march the fp64 reference
-  solver for a long time (the longest, the rake sweep of C1, takes about 12 min on one
-  process). Run it by hand one time at the end of a stage and before a merge.
+  solver for a long time (the longest unit, the two tests of `tests/validation/test_trim_engines.py`,
+  takes about 7 min on one process). Run it by hand one time at the end of a stage and before a
+  merge.
 
 444 of the 1,433 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
 they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
@@ -886,7 +887,7 @@ also take `free_wake_m=None` (design 19.31, "Results of the run"): the stored ca
 `tests/sim/test_engine.py` through `_boat()`, with its tests of a march past 90 degrees and of
 a march that stops on a fault), `tests/solver/test_march_junction.py::
 test_prescribed_fields_list_the_patch_after_the_wake`, and the tests that read record items 1
-to 14 (`tests/validation/test_wake_core.py`, `test_engines.py`).
+to 14 (`tests/validation/test_engines.py`).
 
 The junction core (design 19.17, rule C, in the narrow form of design 19.19). The lattice has the
 foot of a strut and the junction line of its foil as two lines. When there is a gap between them,
@@ -1762,8 +1763,10 @@ and the MiniPOC with its open-water record and no viscous record):
   such step has the line of the speed.
 - **The two engines.** Each engine makes its own trim and its own state. After the heave kick,
   100 steps: the six body velocities of the reference engine differ from those of the GPU
-  engine by at most 2.7e-7 (band 6e-4). This test is in the reference tier
-  (`pixi run test-reference`).
+  engine by at most 2.7e-7 (band 6e-4), measured. The test of this flight was deleted on
+  2026-12-04 (the owner's decision, the test diet). The two engines still fly the propelled
+  viscous boat within 1e-5 m/s in `tests/sim/test_advance_force_balance.py` (the reference
+  tier).
 
 Step time (recorded, not judged): the p50 of 300 steps on an RTX 5060 Ti, a whole `advance` in
 a release at the trim, three values in one quiet session (machine load 1.5 to 2.1). Measured
@@ -2145,10 +2148,9 @@ It reads the stored reference results of the device runs (`--oracle stored`). Th
 march the reference for a long time have the marker `reference_slow` and run in
 `pixi run test-reference` (the reference tier), which computes each reference result in the
 session (`--oracle live`; it does not read the store). They are the marches of the reference
-in `tests/solver` and `tests/sim`, the rake sweep of C1 (994 s at the head of amendment 2), the
-march ends of the junction (design 19.23), the wake core of record item 9, the harsh runs of the
-device solve, the live march of record item 14, the two-engine flights and trims, and the
-reference trims of the baseline. Before 2026-12-04 the bands and these marches ran in one task,
+in `tests/solver` and `tests/sim`, the harsh runs of the device solve, the live march of record
+item 14, the two-engine flight of the propelled viscous boat, the two-engine trims, and the
+reference trim of the reference boat in the baseline. Before 2026-12-04 the bands and these marches ran in one task,
 `test-validation` (about 40 to 45 min: 150 passed and 2 xfailed
 in 39 min 17 s at the head of the exact wake cut, design 19.33 (the tests added after that run
 and run alone are the three of fix round 2 (one strict expected failure and two passing tests)
@@ -2175,8 +2177,8 @@ the run band of the boat in a stop (rule 9), and the free limit of test 5 (0.4 a
 Amendment 2 of design 19.31 (the weight in place of the switch) added two sweeps of the boat
 at its trim (`tests/validation/test_free_wake_craft.py`; design 19.32 gives the trim). C1: the
 settled vertical force and pitch moment in a sweep of the rake from -0.74 to -0.64 deg are within
-0.002 N and 0.002 N m of a parabola. The reference gives 0.00003 N and 0.00002 N m (the switch
-gave 0.0175 N and 0.0133 N m) and the GPU engine 0.00016 N and 0.00007 N m (0.00020 N and 0.00006 N m before the exact
+0.002 N and 0.002 N m of a parabola. The reference gave 0.00003 N and 0.00002 N m (the switch
+gave 0.0175 N and 0.0133 N m; since 2026-12-04 no test runs the sweep on the reference) and the GPU engine 0.00016 N and 0.00007 N m (0.00020 N and 0.00006 N m before the exact
 wake cut). C2: the same loads in a sweep of the speed from 6.00 to 6.25 m/s are to be within
 0.002 N and 0.002 N m of a cubic.
 They were 0.02833 N and 0.01269 N m on the GPU engine, a step of about 0.055 N at each change of
@@ -2536,6 +2538,23 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 ```
 
 ## Known limits
+
+No longer checked by a test since 2026-12-04 (the owner's decision, the test diet; the records
+of the values stay):
+
+- The two-engine flight of the inviscid boat, and the outside push (`outside=`) on the two
+  engines. The two engines still fly the propelled viscous boat the same
+  (`tests/sim/test_advance_force_balance.py`).
+- C1 of design 19.31 (the settled load is smooth in the rake) on the reference wake code. The
+  GPU engine still has the test (`tests/validation/test_free_wake_craft.py`).
+- Rules D and E of design 19.23 by a live march of the reference against the captive solve, and
+  record item 9 (the elevator load behind the front foil) by a live march. The bands of record
+  item 13 still read the record (`tests/validation/test_junction.py`).
+- The reference flights of the baseline for `user_boat` and `mass_on_joint`, and the reference
+  viscous flight of `reference_boat`. The reference flight of `reference_boat` and the Warp
+  flights stay (`tests/baseline/rulings.md`).
+
+Other limits:
 
 - A captive case with a rotation rate depends on where the body origin is: its straight wake
   runs along the velocity of the body origin (both engines, by a reading of the code; measured
