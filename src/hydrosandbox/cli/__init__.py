@@ -22,11 +22,31 @@ Commands:
   (exit 0). A mesh is kept in the memory of one process only: the command lists no mesh. It
   writes no file (but the cuts of a solid part when its solve takes the kept tables).
 
-The `<path>` of `describe`, `check`, `mesh` and `status` is a craft file (`.py`, `hs.load`) or a
-saved project folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set
-in use of its params file `<stem>.params.json`, when there is one. `check`, `mesh` and `status`
-refuse a craft file with no `solve(p)`. In the output of `describe`, the sites of a craft file
-name it by the path that the command was given.
+- `hs references <path> [--kept FOLDER] [--json]`: read each reference file of the craft
+  (`hs.Craft(references=...)`, `hs.reference.read`) and print its path as the craft gives it,
+  its unit, its axes (against the body axes), whether it is measured, the deflection used, its
+  triangle count, its box in body axes, its groups with their counts (a group with faces that
+  gave no triangles is marked) and the notes.
+- `hs distance <path> [--tolerance-mm X] [--cap-mm Y] [--kept FOLDER] [--json]`: measure each
+  foil, strut and pod of the craft against the references with `measure=True`
+  (`hs.reference.distances`): the vertices of each loft, at zero joint angles, to the nearest
+  triangle. One row for each part: the part, the points in the numbers, the mean, the 95th
+  percentile and the largest distance (mm), the share within the tolerance (default 1 mm), the
+  count with no counterpart and what it was measured against (the groups that `match` names,
+  or the groups that hold the nearest triangles with their share); a part that is not measured
+  says why. The cap applies only to a part that `match` does not limit: a point of it farther
+  than the cap (default 5 % of the longest side of the box of the lofts) has no counterpart.
+  Under the table: the notes, and the tolerance of the triangles of each reference. A craft
+  with no reference with `measure=True` gives one line. A craft that fails a gate is measured
+  all the same (the output names each failed gate); the exit code is 0: a distance is a
+  measure, not a gate.
+
+The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
+folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
+params file `<stem>.params.json`, when there is one. `check`, `mesh` and `status` refuse a craft
+file with no `solve(p)`; `distance` meshes it with the display solve
+(`hs.export.display_solve`) and prints one line that says so. In the output of `describe`, the
+sites of a craft file name it by the path that the command was given.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count. The
   options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
@@ -42,12 +62,13 @@ name it by the path that the command was given.
   for a wrong option or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal
   number after SIGTERM or SIGHUP.
 
-`--kept FOLDER` of `describe`, `check` and `mesh` is the folder of the kept results
-(`hs.store.Store`, as `--kept` of `hs studio`): a part cut from a STEP file keeps its cuts there,
-so a second run cuts nothing. With no `--kept` the cuts are kept in the memory of the command only
-(a first build of the kitefoil cuts for about 70 s: `docs/validation/stage3.md`). The relative
-paths of the outside files of a project folder are read from the parent of the folder
-(`hs.Project.load`); those of a craft file from the folder of the craft file (`hs.load`).
+`--kept FOLDER` of `describe`, `check`, `mesh`, `references` and `distance` is the folder of
+the kept results (`hs.store.Store`, as `--kept` of `hs studio`): a part cut from a STEP file
+keeps its cuts there, and a reference its triangles and the distances of the parts, so a
+second run cuts and reads nothing. With no `--kept` the cuts are kept in the memory of the
+command only (a first build of the kitefoil cuts for about 70 s: `docs/validation/stage3.md`).
+The relative paths of the outside files of a project folder are read from the parent of the
+folder (`hs.Project.load`); those of a craft file from the folder of the craft file (`hs.load`).
 
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
@@ -78,6 +99,14 @@ from hydrosandbox.cli.project import (
     run_describe,
     run_new_reference,
 )
+from hydrosandbox.cli.reference import (
+    DEFAULT_TOLERANCE_MM,
+    DISTANCE_HELP,
+    REFERENCES_HELP,
+    run_distance,
+    run_references,
+)
+from hydrosandbox.cli.reference import KEPT as REFERENCE_KEPT
 from hydrosandbox.cli.status import HELP as STATUS_HELP
 from hydrosandbox.cli.status import KEPT as STATUS_KEPT
 from hydrosandbox.cli.status import run_status
@@ -187,6 +216,30 @@ def _parser() -> argparse.ArgumentParser:
     state.add_argument("path", type=Path, help=TARGET)
     state.add_argument("--kept", type=Path, default=None, help=STATUS_KEPT)
     state.set_defaults(run=run_status)
+
+    references = commands.add_parser("references", parents=[common],
+                                     help="read the reference files of the craft",
+                                     description=REFERENCES_HELP)
+    references.add_argument("path", type=Path, help=TARGET)
+    references.add_argument("--kept", type=Path, default=None, help=REFERENCE_KEPT)
+    references.set_defaults(run=run_references)
+
+    measured = commands.add_parser("distance", parents=[common],
+                                   help="measure the built parts against the references",
+                                   description=DISTANCE_HELP)
+    measured.add_argument("path", type=Path, help=TARGET)
+    measured.add_argument(
+        "--tolerance-mm", type=float, default=None,
+        help=f"the share of the points within this distance is printed (default "
+             f"{DEFAULT_TOLERANCE_MM:g} mm)")
+    measured.add_argument(
+        "--cap-mm", type=float, default=None,
+        help="for a part that match does not limit: a point farther than this from each "
+             "triangle has no counterpart (the reference has no surface there) and is not in "
+             "the numbers (default: 5 %% of the longest side of the box of the lofts). A part "
+             "with named groups has each point in the numbers")
+    measured.add_argument("--kept", type=Path, default=None, help=REFERENCE_KEPT)
+    measured.set_defaults(run=run_distance)
 
     studio = commands.add_parser(
         "studio", help="show a top file in the studio page",

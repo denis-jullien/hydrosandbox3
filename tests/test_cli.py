@@ -345,12 +345,14 @@ def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine
 
 # The commands on a craft file or a project folder: the help names the two
 
-@pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"], ["status"]])
+@pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"], ["status"],
+                                     ["references"], ["distance"]])
 def test_the_help_names_a_craft_file_or_a_project_folder(command, capsys):
     from hydrosandbox.cli.target import TARGET
     assert main([*command, "--help"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith(f"usage: hs {command[0]} ") and " path" in out.splitlines()[0]
+    usage = out.split("\n\n")[0]  # a long usage line is cut in two
+    assert out.startswith(f"usage: hs {' '.join(command)} ") and " path" in usage
     assert TARGET in " ".join(out.split())
     assert "a craft file (.py) or a project folder (it holds craft.json and solve.json)" in TARGET
 
@@ -581,6 +583,325 @@ def test_hs_status_with_no_kept_folder_says_that_there_is_no_store(tmp_path, cap
     assert code == 0 and out.splitlines() == [
         f"{boat} (project)",
         "kept results of the craft 'reference' in the store kept: none"]
+
+
+# hs references and hs distance on a craft file or a project folder. The craft file `boat.py`
+# in tmp_path has the parts of the reference boat and one reference: the text STL `plate.stl`,
+# a plate in millimetres on the plane of the front foil. No command writes into the tree with
+# no --kept.
+
+BOAT = """\
+import hydrosandbox as hs
+
+PLATE = hs.Placement((0.0, 0.0, 0.0), hs.Axes("+x", "-y", "-z"), "mm")
+
+
+def craft(p):
+    boat = hs.reference_boat()
+    things = {thing.name: thing for thing in boat.things()}
+    flaps = hs.FirstOrder("flaps", [things["flap_port"], things["flap_stbd"]], 0.05)
+    others = [act for act in boat.actuators if act.name not in ("flap_port", "flap_stbd")]
+    plate = hs.Reference("plate.stl", PLATE, match={"front_foil": ["plate"]})
+    return hs.Craft("boat", list(boat.parts), body=boat.body, actuators=[flaps, *others],
+                    references=[plate], axes=hs.Axes.BODY)
+"""
+"""A craft file with no `solve(p)`: the parts of the reference boat, one actuator `flaps` that
+drives the two flaps (its command is `flaps_cmd`), and the reference `plate`."""
+
+BOAT_SOLVE = """
+
+def solve(p):
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    engine="reference")
+"""
+"""The `solve(p)` of `boat.py`: the values of the display solve, on the reference engine."""
+
+PLATE_STL = """solid plate
+  facet normal 0 0 1
+    outer loop
+      vertex 0 -450 -450
+      vertex -200 -450 -450
+      vertex 0 450 -450
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex -200 -450 -450
+      vertex -200 450 -450
+      vertex 0 450 -450
+    endloop
+  endfacet
+endsolid plate
+"""
+"""A plate 200 by 900 mm, in the axes x forward, y to port, z up: z = -450 mm is the plane of the
+front foil (body z 0.45 m)."""
+
+
+def _boat(tmp_path, monkeypatch, text=BOAT + BOAT_SOLVE):
+    """`boat.py` and `plate.stl` in tmp_path, the current folder. Give the relative path."""
+    monkeypatch.chdir(tmp_path)
+    Path("boat.py").write_text(text)
+    Path("plate.stl").write_text(PLATE_STL)
+    return "boat.py"
+
+
+def _files(folder):
+    return sorted(path.name for path in Path(folder).iterdir())
+
+
+def test_references_prints_each_reference_and_keeps_its_triangles_in_kept(tmp_path, capsys,
+                                                                           monkeypatch):
+    from hydrosandbox.reference import stl
+    path = _boat(tmp_path, monkeypatch)
+    Path("small.py").write_text(SMALL)
+    note = "the craft has no reference (hs.Craft(references=...) is empty)\n"
+    assert run_all(capsys, "references", "small.py") == (0, note, "")
+    expected = [
+        "reference plate", "  file: plate.stl", "  unit: mm",
+        "  axes: file x forward, y port, z up; file origin at body (0, 0, 0) m",
+        "  measure: yes", "  deflection: none (a mesh file)", "  triangles: 2",
+        "  box min (m): (-0.2000, -0.4500, 0.4500)", "  box max (m): (0.0000, 0.4500, 0.4500)",
+        "  groups: 1", "    plate  2"]
+    code, out, err = run_all(capsys, "references", path)
+    assert (code, err, out.splitlines()) == (0, "", expected)
+    assert _files(tmp_path) == ["boat.py", "plate.stl", "small.py"]  # no folder made
+    code, out, _ = run_all(capsys, "references", path, "--kept", "kept")
+    assert code == 0 and out.splitlines() == expected
+    assert len(list(Path("kept", "reference").glob("*.npz"))) == 1
+
+    def no_read(*args, **kwargs):
+        raise AssertionError("the file was read again")
+
+    monkeypatch.setattr(stl, "read", no_read)
+    code, out, _ = run_all(capsys, "--json", "references", path, "--kept", "kept")
+    document = json.loads(out)
+    found = document["references"]
+    assert code == 0 and [(r["name"], r["triangles"], r["points"]) for r in found] == [
+        ("plate", 2, 4)]
+    assert found[0]["groups"] == [{"name": "plate", "first": 0, "count": 2, "faces": 0,
+                                   "faces_with_no_triangles": 0, "faces_evaluated": 0}]
+    assert found[0]["box_min_m"] == pytest.approx([-0.2, -0.45, 0.45])
+    assert (found[0]["file"], found[0]["unit"], found[0]["measure"]) == ("plate.stl", "mm", True)
+    assert document["craft"] == {"name": "boat", "id": hs.load(path).craft.id}
+    assert str(tmp_path) not in out
+
+
+def test_references_of_a_wrong_file_is_an_error(tmp_path, capsys, monkeypatch):
+    path = _boat(tmp_path, monkeypatch)
+    Path("plate.stl").write_text(PLATE_STL.replace("endsolid plate\n", ""))
+    code, out, err = run_all(capsys, "references", path)
+    assert code == 2 and out == "" and err.count("\n") == 1
+    assert err.startswith("InvalidDefinition: reference 'plate': STL file ")
+    assert "plate.stl: the file is cut short" in err
+    code, out, _ = run_all(capsys, "--json", "references", path)
+    data = json.loads(out)["error"]["data"]
+    assert code == 2 and data["reference"] == "plate" and data["line"] == 15
+    assert data["file"] == str(tmp_path / "plate.stl")
+    code, _, err = run_all(capsys, "references", str(tmp_path))
+    assert code == 2 and err.startswith("MissingKeys: project folder ")
+
+
+def _mm(value_m):
+    return f"{value_m * 1000.0:.3f}"
+
+
+def test_distance_prints_a_row_for_each_part(tmp_path, capsys, monkeypatch):
+    from hydrosandbox.reference import reader
+    path = _boat(tmp_path, monkeypatch)
+    loaded = hs.load(path)
+    craft = loaded.craft
+    assert loaded.solve is not None
+    found = hs.reference.distances(craft, hs.mesh(craft, loaded.solve), tolerance_m=1e-3)
+    hashed = []
+    original = reader.file_hash
+
+    def counted(path):
+        hashed.append(path)
+        return original(path)
+
+    monkeypatch.setattr(reader, "file_hash", counted)
+    code, out, err = run_all(capsys, "distance", path)
+    assert len(hashed) == 1                                    # one hash of the reference
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    assert lines[0] == f"craft boat ({craft.id})"
+    assert "tolerance 1 mm (the default; --tolerance-mm)" in lines
+    rows = {line.split()[0]: line.split() for line in lines
+            if line.split() and line.split()[0] in found}
+    assert set(rows) == set(found) == {"front_foil", "front_strut", "elevator", "rudder"}
+    _, s = found["front_foil"]
+    assert s.measured and s.p95_m is not None and s.max_m is not None and s.within is not None
+    assert rows["front_foil"][1:6] == [str(s.points), _mm(s.mean_m), _mm(s.p95_m),
+                                       _mm(s.max_m), f"{s.within * 100.0:.1f}"]
+    assert "  plate: a mesh file (STL): its triangles are the surface" in lines
+    assert "references (a difference under this value can come from the triangles):" in lines
+    code, out, _ = run_all(capsys, "--json", "distance", path, "--tolerance-mm", "0.5")
+    document = json.loads(out)
+    assert code == 0 and document["tolerance_m"] == 0.5e-3
+    strut = found["front_strut"][0]
+    assert strut is not None and document["cap_m"] == pytest.approx(strut.cap_m)
+    assert document["solve"] == {"display": False, "dt_s": 0.005, "reference_speed_ms": 6.0,
+                                 "speed_range_ms": [4.0, 10.0]}
+    assert document["craft"] == {"name": "boat", "id": craft.id}
+    assert document["gates"] == {"passed": True, "failed": []}
+    parts = {row["part"]: row for row in document["parts"]}
+    assert set(parts) == set(found)
+    assert parts["front_foil"]["against"] == ["plate: plate"]
+    assert parts["front_foil"]["nearest"] == [{"group": "plate", "share": 1.0}]
+    # Ruling W26: the cap does not apply to a part whose groups match names.
+    code, out, _ = run_all(capsys, "--json", "distance", path, "--tolerance-mm", "0.5",
+                           "--cap-mm", "1")
+    capped = {row["part"]: row for row in json.loads(out)["parts"]}
+    assert code == 0 and capped["front_foil"] == parts["front_foil"]
+    assert capped["front_foil"]["no_counterpart"] == 0
+    assert capped["front_strut"]["no_counterpart"] == 400  # each point is over 1 mm
+    assert document["references"] == [{"name": "plate", "file": "plate.stl",
+                                       "deflection_m": None}]
+    assert _files(tmp_path) == ["boat.py", "plate.stl"]  # no folder made
+
+
+def test_distance_of_a_part_that_is_not_measured_and_of_no_measured_reference(tmp_path, capsys,
+                                                                             monkeypatch):
+    text = BOAT + BOAT_SOLVE
+    assert 'match={"front_foil": ["plate"]}' in text
+    path = _boat(tmp_path, monkeypatch, text.replace('match={"front_foil": ["plate"]}',
+                                                     'match={"front_foil": []}'))
+    code, out, err = run_all(capsys, "distance", path)
+    assert code == 0 and err == ""
+    (row,) = [line for line in out.splitlines() if line.startswith("front_foil ")]
+    assert row.split()[1:] == ["not", "measured:", "an", "empty", "match", "list", "in",
+                               "references.plate"]
+    code, out, _ = run_all(capsys, "--json", "distance", path)
+    (part,) = [row for row in json.loads(out)["parts"] if row["part"] == "front_foil"]
+    assert part["measured"] is False and part["p95_m"] is None
+    assert part["notes"] == ["an empty match list in references.plate"]
+    _boat(tmp_path, monkeypatch, text.replace('match={"front_foil": ["plate"]}',
+                                              "measure=False"))
+    note = "the craft has no reference with measure=True: nothing is measured\n"
+    assert run_all(capsys, "distance", path) == (0, note, "")
+    code, out, _ = run_all(capsys, "--json", "distance", path)
+    assert code == 0 and json.loads(out) == {
+        "craft": {"name": "boat", "id": hs.load(path).craft.id}, "parts": [],
+        "note": note.strip()}
+    code, _, err = run_all(capsys, "distance", str(tmp_path))
+    assert code == 2 and err.startswith("MissingKeys: project folder ")
+    code, _, err = run_all(capsys, "distance", path, "--tolerance-mm", "0")
+    assert code == 2 and err.startswith("InvalidDefinition: --tolerance-mm 0: ")
+    code, _, err = run_all(capsys, "distance", path, "--cap-mm", "-1")
+    assert code == 2 and err.startswith("InvalidDefinition: --cap-mm -1: ")
+
+
+def test_distance_of_a_part_that_match_does_not_limit_names_its_nearest_groups(tmp_path, capsys,
+                                                                              monkeypatch):
+    # Ruling W25: the strut is not a key of match, so it is measured against all groups of the
+    # plate; its row names the group that holds its nearest triangles, and the cap applies to
+    # it: only its foot is near the plate.
+    path = _boat(tmp_path, monkeypatch)
+    code, out, err = run_all(capsys, "distance", path)
+    assert code == 0 and err == ""
+    (row,) = [line for line in out.splitlines() if line.startswith("front_strut ")]
+    assert row.endswith("  plate: plate 100 %")
+    assert row.split()[1] == "40" and row.split()[6] == "360"  # the foot only: 360 over the cap
+    assert ("no counterpart (a part that match does not limit): farther than 46.5 mm (5 % of the "
+            "longest side of the box of the lofts; --cap-mm); not in the numbers") in out
+
+
+def test_distance_of_a_craft_that_fails_a_gate(tmp_path, capsys, monkeypatch):
+    text = BOAT + BOAT_SOLVE
+    assert "dt_s=0.005" in text
+    path = _boat(tmp_path, monkeypatch, text.replace("dt_s=0.005", "dt_s=0.02"))
+    code, out, err = run_all(capsys, "distance", path)
+    assert code == 0 and err == ""
+    assert any(line.startswith("gate failed: ") for line in out.splitlines())
+    assert any(line.startswith("front_foil ") and "plate" in line for line in out.splitlines())
+    code, out, _ = run_all(capsys, "--json", "distance", path)
+    document = json.loads(out)
+    assert code == 0 and document["gates"]["passed"] is False and document["gates"]["failed"]
+
+
+def test_the_help_of_distance_says_it_is_a_measure(capsys):
+    assert main(["distance", "--help"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "exit code is 0" in out and "a measure, not a gate" in out
+
+
+def test_distance_of_a_craft_file_with_no_solve_uses_the_display_solve(tmp_path, capsys,
+                                                                       monkeypatch):
+    path = _boat(tmp_path, monkeypatch)
+    _, solved, _ = run_all(capsys, "--json", "distance", path)
+    _boat(tmp_path, monkeypatch, BOAT)
+    code, out, err = run_all(capsys, "distance", path)
+    assert code == 0 and err == "" and out.splitlines()[1] == (
+        "solve: display solve: the craft file has no solve(p) (step 5 ms, reference speed 6 m/s, "
+        "range 4 to 10 m/s)")
+    code, out, _ = run_all(capsys, "--json", "distance", path)
+    document = json.loads(out)
+    assert code == 0 and document["solve"] == {
+        "display": True, "dt_s": 0.005, "reference_speed_ms": 6.0, "speed_range_ms": [4.0, 10.0]}
+    assert document["parts"] == json.loads(solved)["parts"]  # the same mesh settings
+
+
+def test_references_and_distance_of_a_project_folder(tmp_path, capsys, monkeypatch):
+    path = _boat(tmp_path, monkeypatch)
+    loaded = hs.load(path)
+    assert loaded.solve is not None
+    hs.Project(loaded.craft, loaded.solve).save(tmp_path / "boat")  # beside plate.stl
+    for command in ("references", "distance"):
+        _, from_file, _ = run_all(capsys, "--json", command, path)
+        code, from_folder, err = run_all(capsys, "--json", command, "boat")
+        assert code == 0 and err == ""
+        assert json.loads(from_folder) == json.loads(from_file), command
+
+
+def test_distance_and_references_of_the_minipoc_craft_file(tmp_path, capsys, monkeypatch):
+    # The STEP reference is read one time (about 5 s): `distance` keeps the triangles and the
+    # distances in --kept, and the library and `references` read them back from it.
+    import dataclasses
+    path = _minipoc_here(tmp_path, monkeypatch)
+    code, out, err = run_all(capsys, "--json", "distance", path, "--kept", "kept")
+    assert code == 0 and err == "" and "/home/" not in out and str(tmp_path) not in out
+    document = json.loads(out)
+    assert document["gates"] == {"passed": True, "failed": []} and document["cap_m"] is None
+    loaded = hs.load(path)
+    assert loaded.solve is not None
+    store = hs.Store(Path("kept"))
+    found = hs.reference.distances(loaded.craft, hs.mesh_unchecked(loaded.craft, loaded.solve),
+                                   tolerance_m=1e-3, store=store)
+    rows = {row["part"]: row for row in document["parts"]}
+    assert list(rows) == list(found)
+    for name, (_, summary) in found.items():
+        expected = dataclasses.asdict(summary)
+        expected["nearest"] = [{"group": g, "share": s} for g, s in summary.nearest]
+        assert rows[name] == json.loads(json.dumps(expected)), name
+    assert rows["front_strut_port"]["against"] == ["minipoc_surfaces_and_points: StrutPort"]
+    assert rows["pod_port"]["measured"] is False
+    code, out, _ = run_all(capsys, "--json", "references", path, "--kept", "kept")
+    references = json.loads(out)["references"]
+    assert code == 0 and [(r["name"], r["file"], r["measure"]) for r in references] == [
+        ("minipoc_surfaces_and_points", "assets/minipoc_surfaces_and_points.stp", True),
+        ("MINIPOC_2m_cut", "assets/MINIPOC_2m_cut.stl", False)]
+    assert references[0]["triangles"] == len(
+        hs.reference.read(loaded.craft.references[0], store=store).triangles)
+
+
+# An option after the path (ruling W27): a person types `hs distance boat.py --cap-mm 1`.
+
+AFTER_THE_FILE = {
+    "references": (["references"], ["--json"]),
+    "distance": (["distance"], ["--tolerance-mm", "0.5", "--cap-mm", "1", "--json"]),
+    "check": (["check"], ["--json"]),
+}
+
+
+@pytest.mark.parametrize("command", AFTER_THE_FILE)
+def test_each_option_after_the_path_does_what_it_does_before_it(command, tmp_path, capsys,
+                                                                monkeypatch):
+    path = _boat(tmp_path, monkeypatch)
+    words, options = AFTER_THE_FILE[command]
+    before = run_all(capsys, *words, *options, path)
+    after = run_all(capsys, *words, path, *options)
+    assert before[0] == 0 and before[2] == "" and json.loads(before[1])
+    assert after == before
 
 
 # hs studio passes the path to its server as text: it reads no file

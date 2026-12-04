@@ -14,7 +14,10 @@ An error of the craft file comes back from `hs.load` with the path and the line 
 file. The commands show it as each error: one line, exit code 2.
 
 `solve_of(target, command)` gives the solve settings of the target. A craft file with no
-`solve(p)` has none: a command that needs them (`check`, `mesh`) refuses it.
+`solve(p)` has none: a command that needs them (`check`, `mesh`, `status`) refuses it.
+`shown_solve(target)` gives the solve settings of a command that shows the craft
+(`distance`): for a craft file with no `solve(p)`, the display solve
+(`hs.export.display_solve`), and the command says so with the line `DISPLAY_SOLVE`.
 
 `as_given(document, target)` puts the path of the craft file as the person gave it in each site
 of a document that a command prints: `hs.load` gives sites with the resolved path of this
@@ -29,13 +32,25 @@ from typing import Any, Literal, cast
 
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
+from hydrosandbox.export.scene import (
+    DISPLAY_DT_S,
+    DISPLAY_REFERENCE_SPEED_MS,
+    DISPLAY_SPEED_RANGE_MS,
+    display_solve,
+)
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.load import Parameter, load
 from hydrosandbox.project.project import Project
 
 TARGET = ("a craft file (.py) or a project folder (it holds craft.json and solve.json). A craft "
           "file takes the set in use of its params file <stem>.params.json, when there is one")
-"""The help text of the path argument of `hs describe`, `check` and `mesh`."""
+"""The help text of the path argument of each command on a craft."""
+
+DISPLAY_SOLVE = (
+    f"display solve: the craft file has no solve(p) (step {DISPLAY_DT_S * 1000.0:g} ms, "
+    f"reference speed {DISPLAY_REFERENCE_SPEED_MS:g} m/s, range {DISPLAY_SPEED_RANGE_MS[0]:g} to "
+    f"{DISPLAY_SPEED_RANGE_MS[1]:g} m/s)")
+"""The solve line of a command that shows a craft file with no `solve(p)` (`shown_solve`)."""
 
 _GIVE = "give a craft file (.py) or a project folder (it holds craft.json and solve.json)"
 
@@ -84,6 +99,29 @@ def solve_of(target: Target, command: str) -> Solve:
             data={"path": str(target.path), "command": command},
         )
     return target.solve
+
+
+def shown_solve(target: Target) -> tuple[Solve, bool]:
+    """The solve settings that show `target`, and True when they are the display solve
+    (`hs.export.display_solve`: a craft file with no `solve(p)`)."""
+    if target.solve is None:
+        return display_solve(), True
+    return target.solve, False
+
+
+def solve_line(target: Target, display: bool) -> str:
+    """The line of a command that says which solve settings show `target`."""
+    if display:
+        return f"solve: {DISPLAY_SOLVE}"
+    return ("solve: the solve(p) of the craft file" if target.kind == "craft file"
+            else "solve: solve.json of the project")
+
+
+def solve_document(solve: Solve, display: bool) -> dict[str, Any]:
+    """The solve settings that show a craft, as plain JSON data: `display` (True: the display
+    solve), the step, the reference speed and the speed range."""
+    return {"display": display, "dt_s": solve.dt_s, "reference_speed_ms": solve.reference_speed_ms,
+            "speed_range_ms": list(solve.speed_range_ms)}
 
 
 def as_given(document: dict[str, Any], target: Target) -> dict[str, Any]:
