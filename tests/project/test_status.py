@@ -356,6 +356,36 @@ def test_with_each_drag_table_kept_the_viscous_id_is_that_of_the_build(tmp_path,
     assert by_hand.viscous_id != subject.solve.viscous_id
 
 
+def test_a_store_that_cannot_hold_the_tables_is_refused_as_the_build_refuses_it(tmp_path, clock):
+    # Review of Task 8, M5: a store with no folder (or that keeps the tables in memory only)
+    # and a kept result that reads the viscous settings: status refuses, as hs.build does.
+    subject = _boat_kept()
+    for store, words in ((Store(), "the build has no store with a folder"),
+                         (Store(tmp_path / "kept", on_disk=()),
+                          "keeps the kind 'drag_table' in memory only")):
+        keep_all(store, ids_now(subject), subject.craft.name)
+        with pytest.raises(hs.InvalidDefinition, match=words):
+            hs.status(*subject, store=store)
+    assert not (tmp_path / "kept").exists()
+
+
+def test_a_real_build_with_the_kept_tables_makes_a_current_result(tmp_path):
+    # Review of Task 8, M7: the viscous id of status with tables="kept" is that of a real build
+    # (the fake kept tables, the reference engine, a prescribed case of 2 steps).
+    subject = _boat_kept()
+    craft, solve = subject
+    store = Store(tmp_path / "kept")
+    for job in hs.tables_needed(craft, solve, store=store):
+        keep_table(store, job, _fake_table(job))
+    sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
+    result = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=2 * solve.dt_s))
+    state = hs.status(craft, solve, store=Store(tmp_path / "kept"))
+    lines = by_kind(state)
+    assert lines[CASE_KIND].state == "current" and state.tables_missing == ()
+    assert lines[CASE_KIND].key == next(e.key for e in Store(tmp_path / "kept").records(CASE_KIND))
+    assert result.made_by["viscous"] == sim.solve.viscous_id != solve.viscous_id
+
+
 def test_with_no_kept_viscous_id_status_makes_no_mesh_and_lists_no_table(tmp_path, clock,
                                                                        monkeypatch):
     subject = _boat_kept()

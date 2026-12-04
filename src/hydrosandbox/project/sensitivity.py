@@ -33,11 +33,17 @@ noise of the trims (it gets larger when the step gets smaller) or a kink (a limi
 branch). `table()` gives the difference relative to the derivative with the small step. The
 function does not choose a step and does not smooth or fit.
 
+The unit of a parameter. `Parameter` has no unit: `table()` takes it from the end of the name
+after its last `_`, by the names of the project (`mass_kg`: kg, `speed_ms`: m/s, `twist_deg`:
+deg; the list `_UNITS`). A name with no such end shows no unit, and a name whose end is a unit
+by chance (`count_n`) shows that unit (N). The numbers do not depend on it.
+
 The health lines. A trim can succeed with health lines (a command outside its travel, a row
 that the motion cannot trim, a line of the section tables). `Sensitivity.health` holds the lines
 of the base trim (label `"base"`) and of each side trim (label `"<parameter> +<fraction>"` or
 `"<parameter> -<fraction>"`, for example `"mass_kg +0.01"`). `table()` shows the lines of the
-base trim, then for each side trim the lines that the base trim does not have.
+base trim, then for each side trim the lines that differ from those of the base trim by more
+than their numbers, and each line of the base trim that the side trim does not have.
 
 The kept results. Each trim goes through the store: a trim with the same ids and case is read
 back with no march (`hydrosandbox.sim.kept`), and a mesh with the same shape and mesh settings
@@ -61,9 +67,9 @@ The refusals. These come before the first mesh and the first build (`InvalidDefi
   `TRIM_LAYERS` of the craft and the mesh, flow and viscous ids of the solve. Each side of each
   step is compared with the base. When a side moves no such id, the craft file is loaded at
   `low` and at `high` of the parameter (a load only) to find the cause, and the message gives
-  it: a parameter that moves no such id over its whole range (only the actuators, the sensors
-  or the references read it, or nothing reads it) has a derivative of 0 by definition: remove it
-  from `to`; else the step is below the 9th significant digit of the value (an id holds 9
+  it: a parameter that moves no such id at the two ends of its range (only the actuators, the
+  sensors or the references read it, or nothing reads it) has a derivative of 0: remove it from
+  `to`; else the step is below the 9th significant digit of the value (an id holds 9
   significant digits, so a kept trim of the base would be read for this side and the derivative
   would be 0 with no message): give a larger fraction.
 
@@ -93,6 +99,7 @@ from __future__ import annotations
 import gc
 import math
 import os
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -100,9 +107,11 @@ from typing import Any, Final, cast
 
 from hydrosandbox._checks import check_type, is_real, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.craft import CraftIds
+from hydrosandbox.definition.craft import Craft, CraftIds, command_map_of
+from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import HsError, UnknownKeys, nearest
-from hydrosandbox.handles import Handle, Quantity
+from hydrosandbox.flight import FlightQuantities
+from hydrosandbox.handles import Control, Handle, Quantity
 from hydrosandbox.mesh.mesh import Mesh, mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.load import Loaded, Parameter, load
@@ -111,6 +120,7 @@ from hydrosandbox.sim.trim import (
     ROLE_NO_EFFECT,
     ROLE_PINNED,
     ROW_ORDER,
+    Role,
     Trim,
     TrimCase,
     TrimProblem,
@@ -129,6 +139,9 @@ TRIM_KEY_IDS: Final = (*TRIM_LAYERS, "mesh", "flow", "viscous")
 """The ids of a load that the key of a kept trim holds and that a step must move: the layers of
 the craft that a trim reads and the three ids of the solve (the settings as the file gives them;
 `tables="kept"` stays a setting)."""
+
+_FLIGHT: Final = tuple(q for q in vars(FlightQuantities).values() if isinstance(q, Quantity))
+"""The flight quantities of `hs.flight`."""
 
 _ROWS: Final[Mapping[str, Quantity]] = MappingProxyType({row.name: row for row in ROW_ORDER})
 
@@ -215,8 +228,11 @@ class Sensitivity:
         parameter, the base value of the output, the two derivatives, their difference, the
         difference over the derivative with the small step (a dash when that derivative is 0)
         and the unit of a derivative); then the health lines of the base trim and, for each
-        side trim, the lines that the base trim does not have (no such block when there is no
-        line)."""
+        side trim, the lines that differ from those of the base trim (no such block when there
+        is no line). Two lines are compared by their shape: each number replaced by `#`, so a
+        line of a side trim that differs from a line of the base trim only by its numbers is
+        not shown again. A line of the base trim whose shape the side trim does not have shows
+        as `without: <line>`. `health` and `document()` hold each line as it is."""
         small, large = self.fractions
         out = [(f"derivatives of the trim by central differences, steps {small:g} and "
                 f"{large:g} of the range of each parameter")]
@@ -250,12 +266,16 @@ class Sensitivity:
         if base:
             out.append("health lines of the base trim:")
             out += [f"  {line}" for line in base]
+        base_shapes = {_shape(line) for line in base}
         sides: list[str] = []
         for name in self.parameters:
             for index, fraction in enumerate(self.fractions):
                 for sign in (+1, -1):
                     label = side_label(name, fraction, sign)
-                    new = [line for line in self.health.get(label, ()) if line not in base]
+                    lines = self.health.get(label, ())
+                    shapes = {_shape(line) for line in lines}
+                    new = [line for line in lines if _shape(line) not in base_shapes]
+                    new += [f"without: {line}" for line in base if _shape(line) not in shapes]
                     if not new:
                         continue
                     at = ""
@@ -265,7 +285,8 @@ class Sensitivity:
                     sides.append(f"  {label}{at}:")
                     sides += [f"    {line}" for line in new]
         if sides:
-            out.append("health lines of the side trims that the base trim does not have:")
+            out.append("health lines of the side trims that differ from those of the base "
+                       "trim:")
             out += sides
         return out
 
@@ -295,8 +316,17 @@ BASE: Final = "base"
 
 def side_label(parameter: str, fraction: float, sign: int) -> str:
     """The label of a side trim in `Sensitivity.health`: `"mass_kg +0.01"` for the plus side
-    (`sign` +1) of the fraction 0.01 of `mass_kg`, `"mass_kg -0.01"` for the minus side."""
-    return f"{parameter} {'+' if sign > 0 else '-'}{fraction:g}"
+    (`sign` +1) of the fraction 0.01 of `mass_kg`, `"mass_kg -0.01"` for the minus side. The
+    fraction is written with all its digits (`repr`), so two fractions give two labels."""
+    return f"{parameter} {'+' if sign > 0 else '-'}{fraction!r}"
+
+
+_NUMBER: Final = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def _shape(line: str) -> str:
+    """`line` with each number replaced by `#`: the shape of a health line."""
+    return _NUMBER.sub("#", line)
 
 
 def _ratio(output: str, parameter: str) -> str:
@@ -328,6 +358,7 @@ def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[st
     _solve_of(base, site)
     asked = {each.name: each for each in base.params}
     _check_asked(names, asked, base, site)
+    _check_names(outputs, base.craft, trim, site)
     values = {name: each.value for name, each in asked.items()}
     steps = {name: (pair[0] * (asked[name].high - asked[name].low),
                     pair[1] * (asked[name].high - asked[name].low)) for name in names}
@@ -454,8 +485,9 @@ def _no_id_moved(path: str | os.PathLike[str], values: Mapping[str, float],
                  value: float, side: str, site: str) -> HsError:
     """The refusal of a step that moves no id that a trim reads, with its cause (module
     docstring): the craft file is loaded at `low` and at `high` of the parameter (no mesh, no
-    build). When the ids that a trim reads do not move over the whole range, the parameter
-    moves nothing that a trim reads; else the step is below the 9th digit of an id."""
+    build). When the ids that a trim reads are those of the base at the two ends of the range,
+    the parameter moves nothing that a trim reads (a parameter that moves an id only inside its
+    range is not found); else the step is below the 9th digit of an id."""
     name = parameter.name
     ends = [load(path, params={**values, name: end}) for end in (parameter.low, parameter.high)]
     trim_ids = ", ".join(TRIM_LAYERS)
@@ -468,10 +500,11 @@ def _no_id_moved(path: str | os.PathLike[str], values: Mapping[str, float],
                 if moved else "it moves no id of the craft and of the solve")
         return refused(
             OWNER,
-            f"the parameter {name!r} moves nothing that a trim reads: from {parameter.low:g} to "
-            f"{parameter.high:g} (its whole range) the layer ids ({trim_ids}) and the solve ids "
-            f"(mesh, flow, viscous) do not change; {what}. Its derivative is 0 by definition for "
-            "each output of a trim, and no fraction can change that; remove it from `to`",
+            f"the parameter {name!r} moves nothing that a trim reads: at the two ends of its "
+            f"range ({parameter.low:g} and {parameter.high:g}) the layer ids ({trim_ids}) and "
+            f"the solve ids (mesh, flow, viscous) are those of the base value; {what}. A trim "
+            "then reads nothing that the parameter moves, and its derivative is 0 for each "
+            "output; remove it from `to`",
             site, field="to", parameter=name, moved=moved)
     return refused(
         OWNER,
@@ -499,21 +532,18 @@ def _outputs(side: _Side, outputs: Sequence[str], case: TrimCase, store: Store,
     problem: TrimProblem | None = None
     solved: Trim | None = None
     try:
-        made = mesh(craft, solve, store=store)
-        sim = build(craft, made, solve, device=device, store=store)
-        problem = sim.trim_problem(motion=case.motion, ties=case.ties)
         try:
+            made = mesh(craft, solve, store=store)
+            sim = build(craft, made, solve, device=device, store=store)
+            problem = sim.trim_problem(motion=case.motion, ties=case.ties)
             solved = problem.solve(case.pins, guess=case.guess)
         except HsError as error:
-            error.add_note(f"{OWNER}: the trim of the craft file {loaded.path} at {label}")
+            error.add_note(f"{OWNER}: the mesh, the build or the trim of the craft file "
+                           f"{loaded.path} at {label}")
             raise
         by_name: dict[str, Handle] = {handle.name: handle for handle in solved.values}
         if check:
-            pinned = {handle.name: "pins" for handle, role in solved.roles.items()
-                      if role in (ROLE_PINNED, ROLE_NO_EFFECT)}
-            pinned |= {a.name: f"ties to the pinned command {b.name!r}"
-                       for a, b in case.ties.items() if b.name in pinned}
-            _check_outputs(outputs, by_name, pinned,
+            _check_outputs(outputs, by_name, _pinned(solved.roles, case.ties),
                            {row.name for row in problem.solved_rows}, case, site)
         values = {name: (solved.row_left(_ROWS[name]) if name in _ROWS
                          else solved[by_name[name]]) for name in outputs}
@@ -524,6 +554,48 @@ def _outputs(side: _Side, outputs: Sequence[str], case: TrimCase, store: Store,
         del solved, problem, sim, made
         gc.collect()
     return values, units, lines
+
+
+def _pinned(roles: Mapping[Handle, Role], ties: Mapping[Control, Control]) -> dict[str, str]:
+    """The name of each value of a trim that its case pins, with how the case pins it: a pin
+    (also a pin with no effect), or a tie to a pinned command. A command tied to a solved
+    command is not pinned: it has the value and the derivative of its master."""
+    pinned = {handle.name: "pins" for handle, role in roles.items()
+              if role in (ROLE_PINNED, ROLE_NO_EFFECT)}
+    pinned |= {a.name: f"ties to the pinned command {b.name!r}" for a, b in ties.items()
+               if b.name in pinned}
+    return pinned
+
+
+def _known_outputs(craft: Craft, case: TrimCase) -> list[str]:
+    """Each name that an output of a trim of `craft` for `case` can have: the flight
+    quantities, the commands of the craft and the signals of their things, the handles of the
+    case and the rows of `hs.rows`. The trim gives fewer (`_check_outputs`)."""
+    names: dict[str, None] = {}
+    for entry in command_map_of(craft):
+        names[entry.command.name] = None
+        for thing in entry.things:
+            names[(thing.speed if isinstance(thing, Propeller) else thing.angle).name] = None
+    handles = (*case.pins, *case.guess, *case.ties, *case.ties.values())
+    names |= {handle.name: None for handle in (*_FLIGHT, *handles)}
+    return [*names, *_ROWS]
+
+
+def _check_names(outputs: Sequence[str], craft: Craft, case: TrimCase, site: str) -> None:
+    """Refuse a name of `of` that no trim of `craft` can give (`_known_outputs`), before any
+    mesh or build."""
+    known = _known_outputs(craft, case)
+    unknown = [name for name in outputs if name not in known]
+    if unknown:
+        near = [nearest(name, known) for name in unknown]
+        shown = ", ".join(f"{name!r}" + ("" if hint is None else f" (did you mean {hint!r}?)")
+                          for name, hint in zip(unknown, near, strict=True))
+        raise UnknownKeys(
+            f"{OWNER}: of names {shown}, which no trim of the craft {craft.name!r} gives; an "
+            "output is a flight quantity, a command, a joint or flap angle or a propeller "
+            f"speed of the craft, or a row ({', '.join(_ROWS)}), declared at {site}",
+            data={"owner": OWNER, "field": "of", "unknown": unknown, "nearest": near,
+                  "known": known, "site": site})
 
 
 def _check_outputs(outputs: Sequence[str], by_name: Mapping[str, Handle],

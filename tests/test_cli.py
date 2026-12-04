@@ -572,7 +572,18 @@ def test_hs_status_with_no_kept_folder_says_that_there_is_no_store(tmp_path, cap
         ("there is no store: give --kept FOLDER, the folder of the kept results; with no store, "
         "no result is kept from one command to the next")]
     code, out, _ = run_all(capsys, "--json", "status", "small.py")
-    assert code == 0 and json.loads(out)["store"] is None
+    doc = json.loads(out)
+    assert code == 0 and doc["store"] is None
+    # The JSON form has the keys of a status with no line (review of Task 8, M8).
+    assert (doc["lines"], doc["tables_missing"], doc["code"]) == ([], [], hs.code_id())
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["small.py"]
+    # A --kept folder that does not exist: said, exit 0, no folder made (review of Task 8, M11).
+    code, out, err = run_all(capsys, "status", "small.py", "--kept", "missing")
+    assert code == 0 and err == "" and out.splitlines()[-1] == (
+        "the folder missing does not exist: no result is kept there")
+    code, out, _ = run_all(capsys, "--json", "status", "small.py", "--kept", "missing")
+    doc = json.loads(out)
+    assert (doc["store"], doc["lines"], doc["code"]) == ("missing", [], hs.code_id())
     assert sorted(path.name for path in tmp_path.iterdir()) == ["small.py"]
     # A craft file with no solve(p) is refused; a project folder works the same.
     Path("bare.py").write_text(SMALL)
@@ -580,6 +591,7 @@ def test_hs_status_with_no_kept_folder_says_that_there_is_no_store(tmp_path, cap
     assert code == 2 and out == "" and err.startswith(
         "InvalidDefinition: hs status: the craft file has no solve(p)")
     boat = _new(tmp_path, capsys)
+    Path("kept").mkdir()
     code, out, _ = run_all(capsys, "status", str(boat), "--kept", "kept")
     assert code == 0 and out.splitlines() == [
         f"{boat} (project)",

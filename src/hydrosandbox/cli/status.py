@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+from pathlib import Path
 from typing import Any
 
+from hydrosandbox._version import code_id
 from hydrosandbox.cli.output import SUCCESS, emit
 from hydrosandbox.cli.target import Target, load_target, solve_of
 from hydrosandbox.project.status import status
@@ -16,7 +18,9 @@ HELP = ("list the kept results of the craft in the store of --kept, each current
         "with the ids that changed. A mesh is kept in the memory of one process only: this "
         "command lists no mesh. When the solve takes the kept drag tables and a kept result "
         "reads them, the command makes the mesh: a solid part with no kept cuts is cut from its "
-        "STEP file (this can take a minute), and the cuts are kept in --kept")
+        "STEP file (this can take a minute), and the cuts are kept in --kept. The platform of "
+        "the engine warp is that of the GPU cuda:0: a result made on another GPU model shows "
+        "out of date (platform)")
 """The help text of `hs status`."""
 
 KEPT = "the folder of the kept results (with no --kept there is no store, and nothing to list)"
@@ -25,6 +29,9 @@ KEPT = "the folder of the kept results (with no --kept there is no store, and no
 NO_STORE = ("there is no store: give --kept FOLDER, the folder of the kept results; with no "
             "store, no result is kept from one command to the next")
 """The text of `hs status` with no `--kept`."""
+
+NO_FOLDER = "the folder {folder} does not exist: no result is kept there"
+"""The text of `hs status` with a `--kept` folder that does not exist (it makes no folder)."""
 
 
 def _values(target: Target) -> str | None:
@@ -44,11 +51,16 @@ def run_status(args: argparse.Namespace) -> int:
     head: dict[str, Any] = {"path": str(target.path), "target": target.kind,
                             "set": target.set_name}
     first = f"{target.path} ({target.kind}" + ("" if values is None else f", {values}") + ")"
-    if args.kept is None:
+    if args.kept is None or not Path(args.kept).is_dir():
+        # No store, or a folder that does not exist: nothing to list, and no folder is made. The
+        # JSON form has the keys of a status with no line.
+        message = NO_STORE if args.kept is None else NO_FOLDER.format(folder=args.kept)
         if args.json:
-            emit({**head, "craft": target.craft.name, "store": None, "message": NO_STORE})
+            emit({**head, "craft": target.craft.name,
+                  "store": None if args.kept is None else str(args.kept), "lines": [],
+                  "tables_missing": [], "code": code_id(), "message": message})
         else:
-            print(f"{first}\n{NO_STORE}")
+            print(f"{first}\n{message}")
         return SUCCESS
     made = status(target.craft, solve, store=Store(args.kept))
     made = dataclasses.replace(made, store=str(args.kept))  # the folder as the person gave it

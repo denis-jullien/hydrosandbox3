@@ -101,6 +101,7 @@ from hydrosandbox.sim.simulator import RESULT_IDS, RESULT_LAYERS, TRIM_IDS, TRIM
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.table_jobs import (
     TableJob,
+    check_kept_store,
     jobs_path,
     kept_solve,
     make_command,
@@ -301,6 +302,7 @@ def _viscous_now(craft: Craft, solve: Solve, store: Store) -> tuple[tuple[TableJ
     runs only when the store keeps each table."""
     if solve.tables != KEPT:
         return (), solve.viscous_id
+    check_kept_store(store)  # the refusals of `hs.build` for a store that cannot hold tables
     missing = tables_needed(craft, solve, store=store)
     if missing:
         return missing, None
@@ -321,8 +323,9 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
     mesh and `tables_missing` is empty.
 
     Refused (`InvalidDefinition`): a `craft`, a `solve` or a `store` of another type; a `device`
-    with the engine `"reference"` (`platform_of`). With `tables="kept"`, the refusals of
-    `hs.build` for a store that cannot hold the tables (no folder)."""
+    with the engine `"reference"` (`platform_of`). With `tables="kept"` and a kept result of the
+    craft that holds a viscous id, the refusals of `hs.build` for a store that cannot hold the
+    tables (no folder, or `drag_table` not in `on_disk`; `check_kept_store`)."""
     site = caller_site()
     check_type("status", "craft", craft, Craft, site)
     check_type("status", "solve", solve, Solve, site)

@@ -14,12 +14,12 @@ Commands:
 - `hs mesh <path> --out <dir> [--pictures] [--kept FOLDER]`: make the mesh; when all gates
   pass, write the ParaView files (and with `--pictures` the PNG files) and print the list of
   files. When a gate fails, print the report and write no file.
-- `hs status <path> [--kept FOLDER]`: list the kept results of the craft in the store of
+- `hs status <path> [--kept FOLDER] [--json]`: list the kept results of the craft in the store of
   `--kept` (`hs.status` with the solve of the path): one line for each kind and label, current
   or out of date with the ids that changed, and the drag tables that the store does not keep.
   The first line names the path and, for a craft file, the values of its parameters (a set of
-  the params file or the written values). With no `--kept` it says that there is no store
-  (exit 0). A mesh is kept in the memory of one process only: the command lists no mesh. It
+  the params file or the written values). With no `--kept`, or a `--kept` folder that does not
+  exist, it says so (exit 0; no folder is made). A mesh is kept in the memory of one process only: the command lists no mesh. It
   writes no file (but the cuts of a solid part when its solve takes the kept tables).
 
 - `hs references <path> [--kept FOLDER] [--json]`: read each reference file of the craft

@@ -86,8 +86,11 @@ def solve(p):
                     tables=hs.read_section_tables(TABLES), transition="tripped", engine="warp")
 """
 
-OUTPUTS = ("pitch", "rake_cmd", "heave", "force_x")
-"""Two solved values, a derived value and a row that the trim does not solve."""
+OUTPUTS = ("pitch", "rake_cmd", "heave", "force_x", "force_y", "moment_x", "moment_z")
+"""Two solved values, a derived value and the four rows that the trim does not solve."""
+
+UNITS = ("rad", "rad", "m/s", "N", "N", "N m", "N m")
+"""The unit of each output of `OUTPUTS`."""
 
 MASS_RANGE_KG = (60.0, 80.0)
 
@@ -122,7 +125,7 @@ class Made(NamedTuple):
 
 @pytest.fixture(scope="module")
 def made(tmp_path_factory: pytest.TempPathFactory) -> Made:
-    """The sensitivity of the four outputs to `mass_kg`, made one time on a counting store, and
+    """The sensitivity of the outputs to `mass_kg`, made one time on a counting store, and
     the counts of the store after the call."""
     folder = tmp_path_factory.mktemp("sensitivity")
     path = write(folder)
@@ -142,7 +145,7 @@ def no_build(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def outputs_by_hand(path: Path, params: dict[str, float], store: Store) -> dict[str, float]:
-    """The four outputs of the trim of the craft file at `params`, with the public calls and
+    """The outputs of the trim of the craft file at `params`, with the public calls and
     the handles of the craft of this load."""
     loaded = hs.load(path, params=params)
     craft, solve = loaded.craft, loaded.solve
@@ -151,7 +154,9 @@ def outputs_by_hand(path: Path, params: dict[str, float], store: Store) -> dict[
     case = case_of(craft)
     trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
     out = {"pitch": trim[hs.flight.pitch], "rake_cmd": trim[craft.thing("rake", hs.Joint).command],
-           "heave": trim[hs.flight.heave], "force_x": trim.row_left(hs.rows.force_x)}
+           "heave": trim[hs.flight.heave], "force_x": trim.row_left(hs.rows.force_x),
+           "force_y": trim.row_left(hs.rows.force_y), "moment_x": trim.row_left(hs.rows.moment_x),
+           "moment_z": trim.row_left(hs.rows.moment_z)}
     del trim, sim
     gc.collect()
     return out
@@ -168,8 +173,7 @@ def test_the_first_call_makes_one_trim_for_the_base_and_four_for_a_parameter(mad
     assert made.result.fractions == (0.01, 0.02)
     low, high = MASS_RANGE_KG
     assert made.result.steps == {"mass_kg": (0.01 * (high - low), 0.02 * (high - low))}
-    assert made.result.units == {"pitch": "rad", "rake_cmd": "rad", "heave": "m/s",
-                                 "force_x": "N"}
+    assert made.result.units == dict(zip(OUTPUTS, UNITS, strict=True))
     assert made.result.values == {"mass_kg": 70.0}
     # The health lines of each trim, by label. Each trim of S has the 7 lines of its section
     # tables (the setting, a low confidence, the open sweeps), and no other line.
@@ -213,7 +217,7 @@ def test_a_second_call_with_the_same_store_makes_no_trim_and_no_mesh(made):
 
 
 @pytest.mark.gpu
-def test_a_pinned_value_a_solved_row_and_an_unknown_output_are_refused(made):
+def test_a_pinned_value_and_a_solved_row_are_refused(made):
     before = dict(made.store.counts)
     for name, text in (("speed", "'speed', which the trim case pins"),
                        ("flap_stbd_cmd", "'flap_stbd_cmd', which the trim case pins"),
@@ -224,10 +228,6 @@ def test_a_pinned_value_a_solved_row_and_an_unknown_output_are_refused(made):
                            store=made.store)
         assert text in error.value.message
         assert NAMES in error.value.message
-    with pytest.raises(hs.UnknownKeys) as unknown:
-        hs.sensitivity(made.path, ("pich",), ("mass_kg",), trim=made.case, store=made.store)
-    assert "(did you mean 'pitch'?)" in unknown.value.message
-    assert NAMES in unknown.value.message
     assert made.store.counts == before  # the base trim was read back: no trim
 
 
@@ -244,12 +244,12 @@ def test_the_difference_the_table_and_the_document(made):
     assert lines[2].split() == ["output", "parameter", "base", "d", "(step", "0.01)", "d",
                                 "(step", "0.02)", "difference", "difference", "/", "d", "unit"]
     rows = lines[3:3 + len(OUTPUTS)]  # one row for each output and parameter
-    for line, name, unit in zip(rows, OUTPUTS, ("rad/kg", "rad/kg", "m/s/kg", "N/kg"),
-                                strict=True):
+    for line, name, unit in zip(rows, OUTPUTS, UNITS, strict=True):
         small, large = result.derivative(name, "mass_kg")
-        assert line.split()[:2] == [name, "mass_kg"] and line.endswith(unit), line
+        assert line.split()[:2] == [name, "mass_kg"] and line.endswith(f"{unit}/kg"), line
         # The difference relative to the derivative with the small step.
-        assert f"  {(small - large) / small:.2g}  " in line, line
+        ratio = "-" if small == 0.0 else f"{(small - large) / small:.2g}"
+        assert f"  {ratio}  " in line, line
     # Then the health lines of the base trim; no side trim has another line.
     assert lines[3 + len(OUTPUTS):] == ["health lines of the base trim:",
                                         *(f"  {line}" for line in result.health["base"])]
@@ -287,7 +287,7 @@ def test_a_health_line_of_a_side_trim_shows_in_health_table_and_document(made, m
     assert all(lines == result.health["base"] for label, lines in result.health.items()
                if label != "mass_kg +0.01")
     assert result.table().splitlines()[-3:] == [
-        "health lines of the side trims that the base trim does not have:",
+        "health lines of the side trims that differ from those of the base trim:",
         "  mass_kg +0.01 (mass_kg=70.2):", "    a line of the test"]
     assert result.document()["health"]["mass_kg +0.01"][-1] == "a line of the test"
 
@@ -375,8 +375,9 @@ def test_the_base_is_the_set_in_use_or_the_set_named_of_the_params_file(tmp_path
        "moves no id that a trim reads"), "below the 9th significant digit of the value",
       "give a larger fraction")),
     ({"to": ("lag_s",)}, hs.InvalidDefinition,
-     (("the parameter 'lag_s' moves nothing that a trim reads: from 0.02 to 0.1 (its whole "
-       "range)"), "it moves the actuation id only", "no fraction can change that",
+     (("the parameter 'lag_s' moves nothing that a trim reads: at the two ends of its range "
+       "(0.02 and 0.1) the layer ids"), "are those of the base value",
+      "it moves the actuation id only", "its derivative is 0 for each output",
       "remove it from `to`")),
     ({"fractions": (0.4, 0.6)}, hs.InvalidDefinition,
      ("the step 12 of the parameter 'mass_kg'", "goes outside the range", "82.0 is above 80")),
@@ -385,6 +386,9 @@ def test_the_base_is_the_set_in_use_or_the_set_named_of_the_params_file(tmp_path
     ({"to": ("mass",)}, hs.UnknownKeys,
      ("'mass' (did you mean 'mass_kg'?)", "its parameters are 'mass_kg', 'twist_deg', 'lag_s'")),
     ({"of": "pitch"}, hs.InvalidDefinition, ("of='pitch' is a str",)),
+    ({"of": ("pitch", "pich")}, hs.UnknownKeys,
+     ("of names 'pich' (did you mean 'pitch'?), which no trim of the craft 'small' gives",
+      "force_x, force_y, force_z, moment_x, moment_y, moment_z")),
     ({"to": ()}, hs.InvalidDefinition, ("to is empty",)),
     ({"of": ("pitch", "pitch")}, hs.InvalidDefinition, ("of gives 'pitch' two times",)),
     ({"trim": {}}, hs.InvalidDefinition, ("trim is dict, give TrimCase",)),
@@ -406,3 +410,91 @@ def test_a_craft_file_with_no_solve_is_refused_before_any_build(tmp_path, no_bui
     path = write(tmp_path, solve=False)
     with pytest.raises(hs.InvalidDefinition, match=r"has no solve\(p\); a trim needs the solve"):
         hs.sensitivity(path, ("pitch",), ("mass_kg",), trim=case_of(hs.load(path).craft))
+
+
+def test_a_command_tied_to_a_pinned_command_is_pinned_and_one_tied_to_a_solved_is_not():
+    # Review of Task 9, M2: the rule of the pinned outputs, with no trim.
+    from hydrosandbox.sim.trim import ROLE_DERIVED, ROLE_NO_EFFECT, ROLE_PINNED, ROLE_SOLVED, Role
+
+    boat = hs.reference_boat()
+    command = {name: boat.thing(name, kind).command for name, kind in (
+        ("flap_port", hs.Flap), ("flap_stbd", hs.Flap), ("rake", hs.Joint), ("yaw", hs.Joint),
+        ("prop", hs.Propeller))}
+    roles: dict[Any, Role] = {
+        hs.flight.speed: ROLE_PINNED, command["flap_port"]: ROLE_PINNED,
+        command["prop"]: ROLE_NO_EFFECT, command["rake"]: ROLE_SOLVED,
+        command["flap_stbd"]: ROLE_DERIVED, command["yaw"]: ROLE_DERIVED}
+    ties = {command["flap_stbd"]: command["flap_port"], command["yaw"]: command["rake"]}
+    pinned = sensitivity_module._pinned(roles, ties)  # pyright: ignore[reportPrivateUsage]
+    assert pinned == {"speed": "pins", "flap_port_cmd": "pins", "prop_cmd": "pins",
+                      "flap_stbd_cmd": "ties to the pinned command 'flap_port_cmd'"}
+    by_name = {handle.name: handle for handle in roles}
+    case = hs.TrimCase({hs.flight.speed: 6.0}, ties=ties)
+    check = sensitivity_module._check_outputs  # pyright: ignore[reportPrivateUsage]
+    check(("yaw_cmd", "rake_cmd", "force_x"), by_name, pinned, {"force_z"}, case, "here")
+    with pytest.raises(hs.InvalidDefinition, match=(
+            r"of names 'flap_stbd_cmd', which the trim case ties to the pinned command "
+            r"'flap_port_cmd' \(")):
+        check(("flap_stbd_cmd",), by_name, pinned, {"force_z"}, case, "here")
+
+
+def test_an_error_of_a_mesh_or_a_build_names_the_values_of_the_load(tmp_path, monkeypatch):
+    # Review of Task 9, M7: the note that names the load is on an error of the mesh and of the
+    # build too, not only on an error of the trim.
+    path = write(tmp_path)
+
+    def bad_mesh(*args: object, **kwargs: object) -> Any:
+        raise hs.InvalidDefinition("a mesh that the test refuses")
+
+    monkeypatch.setattr(sensitivity_module, "mesh", bad_mesh)
+    with pytest.raises(hs.InvalidDefinition, match="a mesh that the test refuses") as raised:
+        hs.sensitivity(path, ("pitch",), ("mass_kg",), trim=case_of(hs.load(path).craft))
+    note = (f"hs.sensitivity: the mesh, the build or the trim of the craft file {path} at the "
+            "base values")
+    assert raised.value.__notes__ == [note]
+
+
+def _record(health: dict[str, tuple[str, ...]]) -> hs.Sensitivity:
+    """A made sensitivity of one output and one parameter with the health lines `health`."""
+    return hs.Sensitivity(("pitch",), ("mass_kg",), (0.01, 0.02), {"mass_kg": (0.2, 0.4)},
+                          {"pitch": 0.01}, {"pitch": {"mass_kg": (1e-3, 1e-3)}},
+                          {"pitch": "rad"}, {"mass_kg": 70.0}, health)
+
+
+def _health_block(result: hs.Sensitivity) -> list[str]:
+    lines = result.table().splitlines()
+    return lines[lines.index("health lines of the base trim:"):]
+
+
+def test_a_side_line_that_differs_from_a_base_line_only_by_its_numbers_is_not_shown_again():
+    # Re-review of Task 9: the lines are compared by their shape (each number as #).
+    base = ("viscous: Re 1.2e+06 at strip 3", "rake_cmd is 0.25 rad, near its travel 0.26 rad")
+    side = ("viscous: Re 1.21e+06 at strip 3", "rake_cmd is 0.2501 rad, near its travel 0.26 rad",
+            "a new line 7")
+    result = _record({"base": base, "mass_kg +0.01": side, "mass_kg -0.01": base,
+                      "mass_kg +0.02": base, "mass_kg -0.02": base})
+    assert _health_block(result) == [
+        "health lines of the base trim:", *(f"  {line}" for line in base),
+        "health lines of the side trims that differ from those of the base trim:",
+        "  mass_kg +0.01 (mass_kg=70.2):", "    a new line 7"]
+    assert result.health["mass_kg +0.01"] == side                # each line as it is
+    assert result.document()["health"]["mass_kg +0.01"] == list(side)
+
+
+def test_a_base_line_that_a_side_trim_lost_is_shown_as_without():
+    base = ("rake_cmd is 0.25 rad, near its travel 0.26 rad", "viscous: Re 1.2e+06")
+    result = _record({"base": base, "mass_kg +0.01": base, "mass_kg -0.01": base,
+                      "mass_kg +0.02": base, "mass_kg -0.02": ("viscous: Re 1.3e+06",)})
+    assert _health_block(result)[-2:] == [
+        "  mass_kg -0.02 (mass_kg=69.6):",
+        "    without: rake_cmd is 0.25 rad, near its travel 0.26 rad"]
+    # With no line on any trim there is no block.
+    assert "health" not in _record({"base": ()}).table()
+
+
+def test_two_fractions_give_two_side_labels():
+    # Re-review of Task 9, m1: the label holds each digit of the fraction.
+    label = sensitivity_module.side_label
+    assert label("mass_kg", 0.01, +1) == "mass_kg +0.01"
+    assert label("mass_kg", 0.02, -1) == "mass_kg -0.02"
+    assert label("mass_kg", 0.0100001, +1) != label("mass_kg", 0.01, +1)

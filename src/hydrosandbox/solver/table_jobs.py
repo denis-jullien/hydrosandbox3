@@ -477,22 +477,10 @@ def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob
     return tuple(job for job in table_jobs(craft, lay, solve) if kept_table(store, job) is None)
 
 
-def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> Solve:
-    """`solve` with the kept drag tables of `store` in place of `tables="kept"` (the order of
-    `table_jobs`), with its declaration site. Each kept table takes the name of the airfoil of
-    its job in this craft: the name is not in the key, so the table does not keep the name of
-    the craft that made it first, and the viscous id is a function of this craft and the key.
-
-    Refuse (`InvalidDefinition`) a kept solve with no store, with a store that has no folder
-    (the jobs file goes in the folder), or with a store that does not keep the kind `KIND` on
-    disk (`Store.on_disk`: the maker writes the tables to the folder, and such a store would not
-    read them). Refuse (`MissingKeys`) when a table is not kept: the
-    message lists each missing table (the airfoil, the hinge, the flap range, the Reynolds
-    range, the parts that read it) and the one command that makes them all; the jobs are
-    written to a file of the folder of the store (`write_jobs`). A solve with no `"kept"` is
-    given back as it is."""
-    if solve.tables != KEPT:
-        return solve
+def check_kept_store(store: Store | None) -> tuple[Store, Path]:
+    """`store` and its folder, for a solve that takes the kept drag tables. Refuse
+    (`InvalidDefinition`) no store, a store with no folder and a store that does not keep the
+    kind `KIND` on disk (`kept_solve`)."""
     folder = None if store is None else store.folder
     if store is None or folder is None:
         raise InvalidDefinition(
@@ -509,6 +497,26 @@ def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> 
             f"that keeps {KIND!r} on disk, hs.store.Store(folder)",
             data={"field": "store", "on_disk": sorted(store.on_disk)},
         )
+    return store, folder
+
+
+def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> Solve:
+    """`solve` with the kept drag tables of `store` in place of `tables="kept"` (the order of
+    `table_jobs`), with its declaration site. Each kept table takes the name of the airfoil of
+    its job in this craft: the name is not in the key, so the table does not keep the name of
+    the craft that made it first, and the viscous id is a function of this craft and the key.
+
+    Refuse (`InvalidDefinition`) a kept solve with no store, with a store that has no folder
+    (the jobs file goes in the folder), or with a store that does not keep the kind `KIND` on
+    disk (`Store.on_disk`: the maker writes the tables to the folder, and such a store would not
+    read them). Refuse (`MissingKeys`) when a table is not kept: the
+    message lists each missing table (the airfoil, the hinge, the flap range, the Reynolds
+    range, the parts that read it) and the one command that makes them all; the jobs are
+    written to a file of the folder of the store (`write_jobs`). A solve with no `"kept"` is
+    given back as it is."""
+    if solve.tables != KEPT:
+        return solve
+    store, folder = check_kept_store(store)
     jobs = table_jobs(craft, lay, solve)
     found = {job.key: kept_table(store, job) for job in jobs}
     missing = [job for job in jobs if found[job.key] is None]
