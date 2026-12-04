@@ -40,12 +40,34 @@ Commands:
   with no reference with `measure=True` gives one line. A craft that fails a gate is measured
   all the same (the output names each failed gate); the exit code is 0: a distance is a
   measure, not a gate.
+- `hs pose <path> [--set NAME=VALUE ...] [--kept FOLDER] [--json]`: move the joints and the
+  flaps and print, in body axes, the position and the three axes of each frame, the points
+  `first.le`, `first.te`, `last.le`, `last.te` of each foil and strut (`hs.export.points`) moved
+  by the frame of their part, and for each flap that is not at 0 how far the middle of its
+  trailing edge moved (`hs.export.pose`). `NAME` is a command (`rake_cmd`; the command of an
+  actuator gives the value to each thing that it drives) or a joint or a flap by its name
+  (`rake`) or its angle signal (`rake.angle`); `VALUE` is `<number>deg` or `<number>rad`. A
+  propeller is refused. A later `--set` of a thing replaces an earlier one; a thing that no
+  `--set` names is at 0. A value outside the travel is shown all the same, and named. A craft
+  that fails a gate is shown all the same: the output names each failed gate, and the exit code
+  is 0 (a pose is a picture; `hs check` is the gate).
+- `hs export rhino <path> --out FILE.3dm [--reference NAME | --body] [--unit mm|m|inch]
+  [--kept FOLDER] [--json]`: write the built craft at zero joint angles as a Rhino file
+  (`hs.export.rhino.write`), in the axes and the unit of a CAD model, so that it lies on that
+  model in Rhino. `--reference NAME` takes the placement of that reference of the craft (its
+  axes, its origin and its unit); the default is the first reference; with no reference, or
+  with `--body`, the body axes and metres (with no reference a note says how to lay the file on
+  a CAD model). `--unit` wins. `--out` is required and must end with `.3dm`; a file that the
+  craft reads (a reference, the source of a part) is not replaced. It prints the file, the axes
+  in words and the unit with where each comes from, and the count of layers and objects. A
+  craft that fails a gate is written all the same (exit code 0). The file is an output: nothing
+  reads it back as a craft.
 
 The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
 folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
 params file `<stem>.params.json`, when there is one. `check`, `mesh` and `status` refuse a craft
-file with no `solve(p)`; `distance` meshes it with the display solve
-(`hs.export.display_solve`) and prints one line that says so. In the output of `describe`, the
+file with no `solve(p)`; `distance`, `pose` and `export rhino` mesh it with the display solve
+(`hs.export.display_solve`) and print one line that says so. In the output of `describe`, the
 sites of a craft file name it by the path that the command was given.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count. The
@@ -62,13 +84,14 @@ sites of a craft file name it by the path that the command was given.
   for a wrong option or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal
   number after SIGTERM or SIGHUP.
 
-`--kept FOLDER` of `describe`, `check`, `mesh`, `references` and `distance` is the folder of
-the kept results (`hs.store.Store`, as `--kept` of `hs studio`): a part cut from a STEP file
-keeps its cuts there, and a reference its triangles and the distances of the parts, so a
-second run cuts and reads nothing. With no `--kept` the cuts are kept in the memory of the
-command only (a first build of the kitefoil cuts for about 70 s: `docs/validation/stage3.md`).
-The relative paths of the outside files of a project folder are read from the parent of the
-folder (`hs.Project.load`); those of a craft file from the folder of the craft file (`hs.load`).
+`--kept FOLDER` of `describe`, `check`, `mesh`, `references`, `distance`, `pose` and
+`export rhino` is the folder of the kept results (`hs.store.Store`, as `--kept` of `hs studio`):
+a part cut from a STEP file keeps its cuts there, and a reference its triangles and the
+distances of the parts, so a second run cuts and reads nothing. With no `--kept` the cuts are
+kept in the memory of the command only (a first build of the kitefoil cuts for about 70 s:
+`docs/validation/stage3.md`). The relative paths of the outside files of a project folder are
+read from the parent of the folder (`hs.Project.load`); those of a craft file from the folder of
+the craft file (`hs.load`).
 
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
@@ -92,6 +115,8 @@ from pathlib import Path
 from typing import NoReturn
 
 from hydrosandbox.cli.craft import run_check, run_mesh
+from hydrosandbox.cli.export import EXPORT_RHINO_HELP, run_export_rhino
+from hydrosandbox.cli.motion import POSE_HELP, SET_HELP, run_pose
 from hydrosandbox.cli.output import ERROR, GATE_FAILED, emit, fail
 from hydrosandbox.cli.project import (
     KEPT,
@@ -113,6 +138,7 @@ from hydrosandbox.cli.status import run_status
 from hydrosandbox.cli.studio import run_studio
 from hydrosandbox.cli.target import TARGET
 from hydrosandbox.errors import GateFailed, HsError
+from hydrosandbox.placement import UNITS
 
 _VALUE_OPTIONS = ("--axes", "--at-m")
 """Options whose value can start with "-" ("-x,+y,-z"): `main` joins them to their value
@@ -240,6 +266,36 @@ def _parser() -> argparse.ArgumentParser:
              "with named groups has each point in the numbers")
     measured.add_argument("--kept", type=Path, default=None, help=REFERENCE_KEPT)
     measured.set_defaults(run=run_distance)
+
+    moved = commands.add_parser("pose", parents=[common],
+                                help="move the joints and the flaps and print the frames",
+                                description=POSE_HELP)
+    moved.add_argument("path", type=Path, help=TARGET)
+    moved.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help=SET_HELP)
+    moved.add_argument("--kept", type=Path, default=None, help=KEPT)
+    moved.set_defaults(run=run_pose)
+
+    export = commands.add_parser("export", parents=[common],
+                                 help="write the built craft for another tool")
+    export_tools = export.add_subparsers(dest="tool", required=True, metavar="tool")
+    to_rhino = export_tools.add_parser("rhino", parents=[common],
+                                       help="write the built craft as a Rhino file",
+                                       description=EXPORT_RHINO_HELP)
+    to_rhino.add_argument("path", type=Path, help=TARGET)
+    to_rhino.add_argument("--out", type=Path, required=True,
+                          help="the file to write, ending with .3dm (required: no command "
+                               "writes into the tree by default)")
+    axes = to_rhino.add_mutually_exclusive_group()
+    axes.add_argument("--reference", default=None, metavar="NAME",
+                      help="the name of a reference of the craft: its placement gives the axes, "
+                           "the origin and the unit of the file (default: the first reference)")
+    axes.add_argument("--body", action="store_true",
+                      help="the body axes (x forward, y starboard, z down) and metres")
+    to_rhino.add_argument("--unit", choices=tuple(UNITS), default=None,
+                          help="the unit of the file (default: the unit of the placement of the "
+                               "reference; m for the body axes)")
+    to_rhino.add_argument("--kept", type=Path, default=None, help=KEPT)
+    to_rhino.set_defaults(run=run_export_rhino)
 
     studio = commands.add_parser(
         "studio", help="show a top file in the studio page",

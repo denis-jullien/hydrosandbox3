@@ -346,7 +346,8 @@ def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine
 # The commands on a craft file or a project folder: the help names the two
 
 @pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"], ["status"],
-                                     ["references"], ["distance"]])
+                                     ["references"], ["distance"], ["pose"],
+                                     ["export", "rhino"]])
 def test_the_help_names_a_craft_file_or_a_project_folder(command, capsys):
     from hydrosandbox.cli.target import TARGET
     assert main([*command, "--help"]) == 0
@@ -884,11 +885,431 @@ def test_distance_and_references_of_the_minipoc_craft_file(tmp_path, capsys, mon
         hs.reference.read(loaded.craft.references[0], store=store).triangles)
 
 
+# hs pose: the motion of the joints and the flaps as text (design 7.5), on `boat.py`. Its
+# actuator `flaps` drives the two flaps of the front foil: its command is `flaps_cmd`, and
+# `flap_port_cmd` does not exist.
+
+def _pose(capsys, path, *sets):
+    args = ["--json", "pose", path]
+    for item in sets:
+        args += ["--set", item]
+    code, out, err = run_all(capsys, *args)
+    return code, json.loads(out), err
+
+
+def _axis(doc, frame, name):
+    return doc["frames"][frame]["axes"][name]
+
+
+def _signals(craft):
+    return {thing.name: thing.angle for thing in craft.things()
+            if isinstance(thing, hs.Joint | hs.Flap)}
+
+
+def test_pose_moves_one_joint_and_the_things_of_its_frames(tmp_path, capsys, monkeypatch):
+    import math
+
+    from hydrosandbox.definition.craft import frame_tree_of
+    from hydrosandbox.handles import Frame
+    path = _boat(tmp_path, monkeypatch)
+    code, doc, err = _pose(capsys, path, "yaw=5deg")
+    assert code == 0 and err == ""
+    assert doc["angles"] == {"flap_port.angle": 0.0, "flap_stbd.angle": 0.0, "rake.angle": 0.0,
+                             "yaw.angle": round(math.radians(5.0), 6)}
+    assert doc["outside"] == [] and doc["gates"] == {"passed": True, "failed": []}
+    craft = hs.load(path).craft
+    assert doc["solve"]["display"] is False and doc["craft"]["id"] == craft.id
+    signals = _signals(craft)
+    angles = {signals["rake"]: 0.0, signals["yaw"]: math.radians(5.0)}
+    tree = frame_tree_of(craft)
+    placed = tree.pose(Frame("yaw"), angles)
+    assert doc["frames"]["yaw"]["position_m"] == pytest.approx(placed.position_m, abs=1e-12)
+    for k, name in enumerate("xyz"):
+        assert _axis(doc, "yaw", name) == pytest.approx(placed.rotation[:, k], abs=5e-5)
+    assert _axis(doc, "rake", "x") == [1.0, 0.0, 0.0]
+    te = tree.motion(Frame("yaw"), angles).apply(hs.export.points(craft)["rudder.last.te"])
+    assert doc["points"]["rudder.last.te"] == pytest.approx(te, abs=5e-5)
+    assert doc["points"]["rudder.last.te"][1] < -0.006                             # it moved
+    assert sorted(doc["points"]) == sorted(
+        f"{p}.{w}.{e}" for p in ("front_foil", "front_strut", "elevator", "rudder")
+        for w in ("first", "last") for e in ("le", "te"))
+    code, out, err = run_all(capsys, "pose", path, "--set", "yaw=0.08726646rad")
+    lines = out.splitlines()
+    assert code == 0 and err == ""
+    assert lines[:3] == [f"craft boat ({craft.id})", "solve: the solve(p) of the craft file",
+                         "gates: all passed"]
+    assert "  yaw.angle         0.087266 rad    5.000 deg" in lines
+    row = next(line for line in lines if line.startswith("  yaw "))
+    x = _axis(doc, "yaw", "x")
+    assert row.split()[1:4] == ["(-0.8300,", "0.0000,", "0.0000)"]
+    assert f"({x[0]:.4f}, {x[1]:.4f}, {x[2]:.4f})" in row
+    assert _files(tmp_path) == ["boat.py", "plate.stl"]  # no folder made
+
+
+def test_pose_with_no_set_is_the_pose_at_zero(tmp_path, capsys, monkeypatch):
+    path = _boat(tmp_path, monkeypatch)
+    code, doc, _ = _pose(capsys, path)
+    assert code == 0 and set(doc["angles"].values()) == {0.0}
+    assert all(doc["frames"][f]["axes"] == {"x": [1.0, 0.0, 0.0], "y": [0.0, 1.0, 0.0],
+                                            "z": [0.0, 0.0, 1.0]} for f in doc["frames"])
+    assert doc["points"]["rudder.first.le"] == [-0.85, 0.0, 0.0]
+    assert doc["flaps"] == {}
+
+
+def test_pose_of_a_command_sets_each_thing_that_it_drives_and_a_later_set_wins(tmp_path, capsys,
+                                                                             monkeypatch):
+    import math
+    path = _boat(tmp_path, monkeypatch)
+    code, doc, err = _pose(capsys, path, "flaps_cmd=3deg")
+    assert code == 0 and err == ""
+    rad = round(math.radians(3.0), 6)
+    assert doc["angles"]["flap_port.angle"] == doc["angles"]["flap_stbd.angle"] == rad
+    assert {k for k, v in doc["angles"].items() if v != 0.0} == {"flap_port.angle",
+                                                                 "flap_stbd.angle"}
+    code, doc, _ = _pose(capsys, path, "flaps_cmd=3deg", "flap_port=-1deg")  # a later --set wins
+    assert doc["angles"]["flap_port.angle"] == round(math.radians(-1.0), 6)
+    assert doc["angles"]["flap_stbd.angle"] == rad
+    code, doc, _ = _pose(capsys, path, "flap_port=-1deg", "flaps_cmd=3deg")
+    assert doc["angles"]["flap_port.angle"] == doc["angles"]["flap_stbd.angle"] == rad
+    code, doc, _ = _pose(capsys, path, "rake_cmd=2deg", "rake=1deg", "rake.angle=-1deg")
+    assert doc["angles"]["rake.angle"] == round(math.radians(-1.0), 6)
+
+
+def test_pose_of_a_craft_file_with_no_solve_uses_the_display_solve(tmp_path, capsys,
+                                                                   monkeypatch):
+    path = _boat(tmp_path, monkeypatch, BOAT)
+    code, doc, _ = _pose(capsys, path, "rake=20deg")
+    assert code == 0
+    assert doc["solve"] == {"display": True, "dt_s": 0.005, "reference_speed_ms": 6.0,
+                            "speed_range_ms": [4.0, 10.0]}
+    assert doc["outside"] == ["rake.angle"]   # travel -15 to 15 deg
+    code, out, _ = run_all(capsys, "pose", path, "--set", "rake=20deg")
+    assert code == 0
+    assert out.splitlines()[1] == (
+        "solve: display solve: the craft file has no solve(p) (step 5 ms, reference speed 6 m/s, "
+        "range 4 to 10 m/s)")
+    assert "outside the travel (shown all the same): rake.angle" in out.splitlines()
+
+
+def test_pose_of_a_craft_that_fails_a_gate_shows_it_and_names_the_gate(tmp_path, capsys,
+                                                                     monkeypatch):
+    path = _boat(tmp_path, monkeypatch, (BOAT + BOAT_SOLVE).replace("dt_s=0.005", "dt_s=0.02"))
+    loaded = hs.load(path)
+    assert loaded.solve is not None
+    failed = [f"{r.name} on {r.part}"
+              for r in hs.mesh_unchecked(loaded.craft, loaded.solve).report.failed()]
+    assert failed
+    code, doc, _ = _pose(capsys, path, "yaw=5deg")
+    assert code == 0 and doc["gates"] == {"passed": False, "failed": failed}
+    assert doc["frames"]["yaw"]["axes"]["x"][1] > 0.08
+    code, out, _ = run_all(capsys, "pose", path)
+    assert code == 0 and all(f"gate failed: {item}" in out.splitlines() for item in failed)
+
+
+def test_pose_errors(tmp_path, capsys, monkeypatch):
+    path = _boat(tmp_path, monkeypatch)
+    code, out, err = run_all(capsys, "pose", path, "--set", "rake=5")
+    assert code == 2 and out == "" and err == (
+        "InvalidDefinition: --set rake=5: the number has no unit; give rake=5deg or rake=5rad\n")
+    for bad in ("rake", "rake=fivedeg", "=5deg", "rake=5grad"):
+        code, _, err = run_all(capsys, "pose", path, "--set", bad)
+        assert code == 2 and err.startswith(f"InvalidDefinition: --set {bad}: give "
+                                            "NAME=<number>deg or NAME=<number>rad"), bad
+    code, doc, _ = _pose(capsys, path, "rak=5deg")
+    assert code == 2 and doc["error"]["kind"] == "UnknownKeys"
+    assert "did you mean rake?" in doc["error"]["message"]
+    assert doc["error"]["data"]["known"] == ["flaps_cmd", "rake_cmd", "yaw_cmd", "flap_port",
+                                             "flap_stbd", "rake", "yaw"]
+    for name in ("rudder", "flap_port_cmd"):  # a part, not a thing; no actuator of one flap
+        code, _, err = run_all(capsys, "pose", path, "--set", f"{name}=5deg")
+        assert code == 2 and err.startswith(f"UnknownKeys: --set {name}=5deg: {name} is not a "
+                                            "command, a joint or a flap of the craft 'boat'")
+    code, _, err = run_all(capsys, "pose", path, "--set", "prop_cmd=5deg")
+    assert code == 2 and err == (
+        "InvalidDefinition: --set prop_cmd=5deg: prop_cmd is the command of a propeller (a speed "
+        "in rev/s); a pose moves the joints and the flaps only\n")
+    code, _, err = run_all(capsys, "pose", path, "--set", "prop=5deg")
+    assert code == 2 and err.startswith("InvalidDefinition: --set prop=5deg: prop is a propeller")
+    code, _, err = run_all(capsys, "pose", str(tmp_path))
+    assert code == 2 and err.startswith("MissingKeys: project folder ")
+
+
+def test_pose_prints_the_points_of_hs_export_points(tmp_path, capsys, monkeypatch):
+    path = _boat(tmp_path, monkeypatch)
+    code, doc, _ = _pose(capsys, path)
+    assert code == 0
+    named = hs.export.points(hs.load(path).craft)
+    for key, value in doc["points"].items():
+        assert value == pytest.approx(named[key], abs=5e-5), key
+    assert doc["points"]["front_foil.first.le"] == [-0.05, -0.4, 0.45]  # section 0: the port tip
+    code, out, _ = run_all(capsys, "pose", path)
+    row = next(line for line in out.splitlines() if line.startswith("  front_foil.first.le "))
+    assert row.endswith("(-0.0500, -0.4000, 0.4500)")
+    assert "frames after the motion (body axes; position in m, the axes are unit vectors):" in out
+    header = next(line for line in out.splitlines() if line.startswith("  frame "))
+    assert header.startswith("  frame  position (m)                x axis")  # the names align
+
+
+def test_pose_of_a_flap_moves_its_trailing_edge_down(tmp_path, capsys, monkeypatch):
+    import math
+
+    import numpy as np
+    path = _boat(tmp_path, monkeypatch)
+    code, doc, _ = _pose(capsys, path, "flaps_cmd=10deg")
+    assert code == 0
+    assert sorted(doc["flaps"]) == ["front_foil.flaps[0]", "front_foil.flaps[1]"]
+    port, stbd = (doc["flaps"][f"front_foil.flaps[{k}]"] for k in (0, 1))
+    assert (port["signal"], stbd["signal"]) == ("flap_port.angle", "flap_stbd.angle")
+    moved = stbd["trailing_edge_moved_m"]
+    assert moved[2] > 0.0025 and port["trailing_edge_moved_m"] == moved          # down (+z)
+    # The move of the mean of the trailing-edge nodes of the flap, turned about the hinge line
+    # by hand.
+    loaded = hs.load(path)
+    assert loaded.solve is not None
+    picture = hs.export.scene(loaded.craft, hs.mesh_unchecked(loaded.craft, loaded.solve))
+    flap = next(p for p in picture.parts if p.name == "front_foil").flaps[1]
+    axis = (flap.hinge_b - flap.hinge_a) / np.linalg.norm(flap.hinge_b - flap.hinge_a)
+    k = np.array([[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]])
+    turn = (np.eye(3) + math.sin(math.radians(10)) * k
+            + (1.0 - math.cos(math.radians(10))) * (k @ k))
+    expected = ((flap.trailing_edge - flap.hinge_a) @ turn.T + flap.hinge_a
+                - flap.trailing_edge).mean(axis=0)
+    assert moved == pytest.approx(expected, abs=5e-5)                     # 4 decimals of a metre
+    code, doc, _ = _pose(capsys, path, "flap_port.angle=-10deg")          # the angle signal
+    assert list(doc["flaps"]) == ["front_foil.flaps[0]"]
+    assert doc["flaps"]["front_foil.flaps[0]"]["trailing_edge_moved_m"][2] < -0.0025
+    code, out, _ = run_all(capsys, "pose", path, "--set", "flap_stbd=10deg")
+    line = next(line for line in out.splitlines() if line.startswith("flap "))
+    assert line.startswith("flap front_foil.flaps[1] (flap_stbd.angle 10.000 deg): the mean of "
+                           "its trailing-edge nodes moved (")
+    assert len([line for line in out.splitlines() if line.startswith("flap ")]) == 1
+
+
+def test_pose_help_says_that_a_failed_gate_gives_0(capsys):
+    assert main(["pose", "--help"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "exit code is 0" in out and "hs check` is the gate" in out
+    assert "flap_stbd.angle" in out and "<number>deg or <number>rad" in out
+
+
+# hs export rhino: the built craft as a Rhino file (design 7.9). --out is required (Y8).
+
+PLATE_AXES = "file x forward, y port, z up; file origin at body (0, 0, 0) m"
+BODY_AXES = "body axes: x forward, y starboard, z down"
+
+
+def _rhino_file(path):
+    from hydrosandbox import rhino
+    opened = rhino.open_file(path, "test")
+    return opened, list(opened.objects())
+
+
+def _point(objects, name):
+    found = next(item for item in objects if item.name == name).points()
+    assert found is not None, name
+    return found[0]
+
+
+def test_export_rhino_writes_the_built_craft_in_the_placement_of_the_first_reference(
+        tmp_path, capsys, monkeypatch):
+    import numpy as np
+    path = _boat(tmp_path, monkeypatch)
+    craft = hs.load(path).craft
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", "boat.3dm")
+    assert code == 0 and err == ""
+    opened, objects = _rhino_file(tmp_path / "boat.3dm")
+    assert out.splitlines() == [
+        f"craft boat ({craft.id})",
+        "file boat.3dm",
+        f"axes: {PLATE_AXES} (reference plate)",
+        "unit: mm (reference plate)",
+        f"layers {len(opened.layers)}, objects {len(objects)}",
+    ]
+    assert opened.unit == "mm" and len(opened.layers) == 1 + 4 + 1 + 1  # built, parts, prop, frames
+    assert opened.texts["craft_file"] == "boat.py" and opened.texts["shape_id"] == craft.ids.shape
+    # body (-0.05, -0.4, 0.45) m in the axes of the plate (x, -y, -z), in mm
+    np.testing.assert_allclose(_point(objects, "front_foil.first.le"), [-50.0, 400.0, -450.0],
+                               atol=1e-9)
+    code, out, _ = run_all(capsys, "--json", "export", "rhino", path, "--out", "boat.3dm")
+    document = json.loads(out)
+    assert code == 0 and document["file"] == "boat.3dm"
+    assert document["unit"] == "mm" and document["axes"] == PLATE_AXES
+    assert (document["layers"], document["objects"]) == (len(opened.layers), len(objects))
+    assert document["gates"] == {"passed": True, "failed": []}
+    assert document["craft"] == {"name": "boat", "id": craft.id}
+    assert document["solve"]["display"] is False
+    assert _files(tmp_path) == ["boat.3dm", "boat.py", "plate.stl"]
+
+
+def test_export_rhino_out_reference_and_unit(tmp_path, capsys, monkeypatch):
+    import numpy as np
+    path = _boat(tmp_path, monkeypatch)
+    out_file = Path("new", "boat_in_m.3dm")
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", str(out_file),
+                             "--reference", "plate", "--unit", "m")
+    assert code == 0 and err == ""
+    assert f"file {out_file}" in out.splitlines()
+    assert f"axes: {PLATE_AXES} (--reference plate)" in out.splitlines()
+    assert "unit: m (--unit)" in out.splitlines()
+    opened, objects = _rhino_file(out_file)
+    assert opened.unit == "m"
+    np.testing.assert_allclose(_point(objects, "front_foil.first.le"), [-0.05, 0.4, -0.45],
+                               atol=1e-12)
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", "a.3dm",
+                             "--reference", "plat")
+    assert code == 2 and out == "" and not Path("a.3dm").exists()
+    assert err.startswith("UnknownKeys: --reference plat: the craft 'boat' has no reference plat "
+                          "(its references: plate)") and "did you mean plate?" in err
+    code, out, _ = run_all(capsys, "--json", "export", "rhino", path, "--out", "a.3dm",
+                           "--reference", "plat")
+    data = json.loads(out)["error"]["data"]
+    assert code == 2 and (data["field"], data["nearest"], data["known"]) == (
+        "--reference", "plate", ["plate"])
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", "a.txt")
+    assert code == 2 and out == "" and not Path("a.txt").exists()
+    assert err.startswith("InvalidDefinition: --out a.txt: a Rhino file ends with .3dm")
+    code, _, err = run_all(capsys, "export", "rhino", path, "--out", "a.3dm", "--unit", "cm")
+    assert code == 2 and "invalid choice: 'cm'" in err
+    code, _, err = run_all(capsys, "export", "rhino", path)  # no file is written by default
+    assert code == 2 and "--out" in err and "required" in err
+    code, _, err = run_all(capsys, "export", "rhino", path, "--out", "a.3dm", "--body",
+                           "--reference", "plate")
+    assert code == 2 and "not allowed with argument" in err
+    code, _, err = run_all(capsys, "export", "rhino", str(tmp_path), "--out", "a.3dm")
+    assert code == 2 and err.startswith("MissingKeys: project folder ")
+    code, _, err = run_all(capsys, "export")
+    assert code == 2 and "tool" in err
+    assert _files(tmp_path) == ["boat.py", "new", "plate.stl"]
+
+
+def test_export_rhino_does_not_replace_a_file_that_the_craft_reads(tmp_path, capsys,
+                                                                    monkeypatch):
+    # A Rhino reference beside the craft file: --out on it (by another spelling of the path) is
+    # refused before any write, and the error names the reference that reads the file.
+    import hashlib
+    path = _boat(tmp_path, monkeypatch)
+    code, _, _ = run_all(capsys, "export", "rhino", path, "--out", "model.3dm", "--body")
+    assert code == 0
+    text = (BOAT + BOAT_SOLVE).replace(
+        "references=[plate]", 'references=[plate, hs.Reference("model.3dm", measure=False)]')
+    _boat(tmp_path, monkeypatch, text)
+    before = hashlib.sha256(Path("model.3dm").read_bytes()).hexdigest()
+    other = Path("new", "..", "model.3dm")
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", str(other))
+    assert code == 2 and out == ""
+    assert err == (f"InvalidDefinition: --out {other}: the craft reads this file (reference "
+                   "'model'); give another file\n")
+    assert hashlib.sha256(Path("model.3dm").read_bytes()).hexdigest() == before
+    code, out, _ = run_all(capsys, "--json", "export", "rhino", path, "--out", "model.3dm")
+    data = json.loads(out)["error"]["data"]
+    assert code == 2 and (data["field"], data["read_by"]) == ("--out", "reference 'model'")
+    assert hashlib.sha256(Path("model.3dm").read_bytes()).hexdigest() == before
+
+
+def test_export_rhino_of_a_craft_with_no_reference_is_in_body_axes_and_metres(tmp_path, capsys,
+                                                                             monkeypatch):
+    import numpy as np
+    text = BOAT.replace("references=[plate], ", "")
+    assert text != BOAT
+    path = _boat(tmp_path, monkeypatch, text)
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", "boat.3dm")
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    assert lines[1] == ("solve: display solve: the craft file has no solve(p) (step 5 ms, "
+                        "reference speed 6 m/s, range 4 to 10 m/s)")
+    assert lines[-4:-1] == [
+        f"axes: {BODY_AXES} (the craft has no reference)",
+        "unit: m (the craft has no reference)",
+        ("note: to lay the file on a CAD model, give the craft a reference with its placement "
+         "(hs.Craft(references=[hs.Reference(path, hs.Placement(...))])), then the file takes "
+         "its axes and its unit")]
+    opened, objects = _rhino_file("boat.3dm")
+    assert opened.unit == "m" and opened.texts["axes"] == BODY_AXES
+    named = hs.export.points(hs.load(path).craft)
+    np.testing.assert_array_equal(_point(objects, "rudder.first.le"), named["rudder.first.le"])
+    code, out, _ = run_all(capsys, "export", "rhino", path, "--out", "boat.3dm", "--unit", "mm")
+    assert code == 0 and "unit: mm (--unit)" in out.splitlines()
+    opened, objects = _rhino_file("boat.3dm")
+    assert opened.unit == "mm"
+    np.testing.assert_allclose(_point(objects, "rudder.first.le"),
+                               named["rudder.first.le"] * 1000.0, rtol=1e-15)
+
+
+def test_export_rhino_of_a_craft_that_fails_a_gate_names_the_gate(tmp_path, capsys,
+                                                                   monkeypatch):
+    path = _boat(tmp_path, monkeypatch, (BOAT + BOAT_SOLVE).replace("dt_s=0.005", "dt_s=0.02"))
+    loaded = hs.load(path)
+    assert loaded.solve is not None
+    failed = [f"{r.name} on {r.part}"
+              for r in hs.mesh_unchecked(loaded.craft, loaded.solve).report.failed()]
+    assert failed
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", "boat.3dm")
+    assert code == 0 and err == ""
+    assert out.splitlines()[1:1 + len(failed)] == [f"gate failed: {item}" for item in failed]
+    assert Path("boat.3dm").is_file()
+
+
+HULL_STL = PLATE_STL.replace("solid plate", "solid hull")
+"""A second STL reference, in metres, with its own placement."""
+
+
+def test_export_rhino_reference_takes_the_placement_and_the_unit_of_that_reference(
+        tmp_path, capsys, monkeypatch):
+    text = (BOAT + BOAT_SOLVE).replace(
+        "references=[plate]",
+        "references=[plate, hs.Reference(\"hull.stl\", hs.Placement((0.85, 0.0, -0.135), "
+        "hs.Axes(\"+x\", \"-y\", \"-z\"), \"m\"), measure=False)]")
+    path = _boat(tmp_path, monkeypatch, text)
+    Path("hull.stl").write_text(HULL_STL)
+    cases = [
+        ((), "mm", f"axes: {PLATE_AXES} (reference plate)", "unit: mm (reference plate)"),
+        (("--reference", "hull"), "m",
+         ("axes: file x forward, y port, z up; file origin at body (0.85, 0, -0.135) m "
+          "(--reference hull)"), "unit: m (--reference hull)"),
+        (("--body",), "m", f"axes: {BODY_AXES} (--body)", "unit: m (--body)"),
+        (("--reference", "hull", "--unit", "mm"), "mm",
+         ("axes: file x forward, y port, z up; file origin at body (0.85, 0, -0.135) m "
+          "(--reference hull)"), "unit: mm (--unit)"),
+    ]
+    for options, unit, axes_line, unit_line in cases:
+        code, out, err = run_all(capsys, "export", "rhino", path, "--out", "boat.3dm", *options)
+        assert (code, err) == (0, ""), options
+        assert out.splitlines()[-3:-1] == [axes_line, unit_line], options
+        assert _rhino_file("boat.3dm")[0].unit == unit
+
+
+def test_export_rhino_of_a_craft_file_in_other_axes(tmp_path, capsys, monkeypatch):
+    # The body axes of --body are the body axes, not the axes of the craft file; the placement
+    # of a reference of the craft is against the body axes (the craft turned it).
+    import numpy as np
+    text = (BOAT + BOAT_SOLVE).replace("axes=hs.Axes.BODY", 'axes=hs.Axes("+x", "-y", "-z")')
+    assert text != BOAT + BOAT_SOLVE
+    path = _boat(tmp_path, monkeypatch, text)
+    craft = hs.load(path).craft
+    named = hs.export.points(craft)["front_foil.first.le"]
+    code, _, err = run_all(capsys, "export", "rhino", path, "--out", "body.3dm", "--body",
+                           "--unit", "mm")
+    assert code == 0 and err == ""
+    opened, objects = _rhino_file("body.3dm")
+    assert opened.unit == "mm" and opened.texts["axes"] == (
+        "file x forward, y starboard, z down; file origin at body (0, 0, 0) m")
+    np.testing.assert_allclose(_point(objects, "front_foil.first.le"), named * 1000.0,
+                               rtol=1e-15)
+    code, _, _ = run_all(capsys, "export", "rhino", path, "--out", "plate.3dm")
+    assert code == 0
+    placement = craft.references[0].placement
+    np.testing.assert_allclose(_point(_rhino_file("plate.3dm")[1], "front_foil.first.le"),
+                               placement.to_file(named) / placement.unit_m, atol=1e-9)
+
+
 # An option after the path (ruling W27): a person types `hs distance boat.py --cap-mm 1`.
 
 AFTER_THE_FILE = {
     "references": (["references"], ["--json"]),
     "distance": (["distance"], ["--tolerance-mm", "0.5", "--cap-mm", "1", "--json"]),
+    "pose": (["pose"], ["--set", "rake=-2deg", "--set", "flaps_cmd=5deg", "--json"]),
+    "export rhino": (["export", "rhino"], ["--out", "boat_mm.3dm", "--reference", "plate",
+                                           "--unit", "mm", "--json"]),
     "check": (["check"], ["--json"]),
 }
 

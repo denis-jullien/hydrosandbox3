@@ -16,7 +16,7 @@ file. The commands show it as each error: one line, exit code 2.
 `solve_of(target, command)` gives the solve settings of the target. A craft file with no
 `solve(p)` has none: a command that needs them (`check`, `mesh`, `status`) refuses it.
 `shown_solve(target)` gives the solve settings of a command that shows the craft
-(`distance`): for a craft file with no `solve(p)`, the display solve
+(`distance`, `pose`, `export rhino`): for a craft file with no `solve(p)`, the display solve
 (`hs.export.display_solve`), and the command says so with the line `DISPLAY_SOLVE`.
 
 `as_given(document, target)` puts the path of the craft file as the person gave it in each site
