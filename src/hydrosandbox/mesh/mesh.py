@@ -59,6 +59,10 @@ KIND = "mesh"
 """The kind of a kept mesh in a `Store` (`hydrosandbox.store.NEW_KINDS`): in memory only
 (ruling Y13 of the stage 4 plan)."""
 
+MESH_IDS = ("shape", "mesh", "code")
+"""The names of the ids in the `made_by` of a mesh (`Mesh.made_by`), in this order: the shape
+id of the craft, the mesh id of the solve and the code id. `hs.status` compares these ids."""
+
 _PACKAGE = str(Path(__file__).resolve().parents[1])
 """The folder of the package: a `JunctionWarning` names the first line of code outside it."""
 
@@ -147,7 +151,9 @@ class Mesh:
         """What made the mesh: the shape id of the craft (`Craft.ids.shape`), the mesh id of the
         solve that it was made with (`made_with`, `Solve.mesh_id`) and the code id
         (`hs.code_id`) (design 6.6, 6.7)."""
-        return {"shape": self.shape_id, "mesh": self.made_with.mesh_id, "code": self.code_id}
+        made_by = {"shape": self.shape_id, "mesh": self.made_with.mesh_id, "code": self.code_id}
+        assert tuple(made_by) == MESH_IDS, "the ids of a mesh follow MESH_IDS"
+        return made_by
 
     def of(self, part: LiftingPart) -> LatticeMesh:
         """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none,

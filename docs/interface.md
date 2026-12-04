@@ -297,7 +297,7 @@ Python.
 - `class StationFrames(edge: NDArray[np.float64], chord_m: NDArray[np.float64], twist_rad: NDArray[np.float64], m: NDArray[np.float64], u0: NDArray[np.float64], sigma: NDArray[np.float64], kappa: NDArray[np.float64], lateral: NDArray[np.float64])`
   - `def c(self) -> NDArray[np.float64]`
   - `def u(self) -> NDArray[np.float64]`
-- `class Status(craft: str, store: str | None, lines: tuple[StatusLine, ...], tables_missing: tuple[TableJob, ...], code: str)`
+- `class Status(craft: str, store: str | None, lines: tuple[StatusLine, ...], tables_missing: tuple[TableJob, ...], code: str, no_device: str | None)`
   - `def text(self) -> str`
   - `def document(self) -> dict[str, Any]`
 - `class StatusLine(kind: str, label: str, key: str, state: Literal['current', 'out of date'], changed: tuple[str, ...], older: int, made_at: str)`

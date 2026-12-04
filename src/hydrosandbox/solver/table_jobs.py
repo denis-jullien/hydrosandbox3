@@ -428,13 +428,19 @@ def write_jobs(jobs: Iterable[TableJob], folder: Path) -> Path:
     path. The name of the file comes from the keys of the jobs. A relative `folder` is made
     absolute (from the working folder, as `Store` does): the maker runs in the folder of the pixi
     manifest, so the file names the folder in full."""
-    folder = Path(folder).expanduser().absolute()
     items = list(jobs)
-    path = folder / JOBS_FOLDER / f"{KIND}-{key_of(*(job.key for job in items))}.json"
+    path = jobs_path(items, folder)
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = {"store": str(folder), "jobs": [job_document(job) for job in items]}
+    doc = {"store": str(path.parents[1]), "jobs": [job_document(job) for job in items]}
     path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     return path
+
+
+def jobs_path(jobs: Iterable[TableJob], folder: Path) -> Path:
+    """The path of the file that `write_jobs` writes for `jobs` and the store folder `folder`
+    (made absolute from the working folder). It writes nothing."""
+    keys = (job.key for job in jobs)
+    return Path(folder).expanduser().absolute() / JOBS_FOLDER / f"{KIND}-{key_of(*keys)}.json"
 
 
 def read_jobs(path: Path) -> tuple[Path, tuple[TableJob, ...]]:

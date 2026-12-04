@@ -27,13 +27,15 @@ from hydrosandbox.definition.section_table import (
     table_flap_axis,
     table_re_axis,
 )
+from hydrosandbox.errors import NoDevice
+from hydrosandbox.mesh.mesh import MESH_IDS
 from hydrosandbox.mesh.solve import ENGINES
 from hydrosandbox.project import status as status_module
 from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine, platform_of
 from hydrosandbox.sim.kept import CASE_KIND, LINEAR_KIND, TRIM_KIND, trim_key
 from hydrosandbox.sim.simulator import RESULT_IDS, TRIM_IDS, Simulator
 from hydrosandbox.solver import table_jobs
-from hydrosandbox.solver.table_jobs import keep_table
+from hydrosandbox.solver.table_jobs import jobs_path, keep_table, make_command
 from hydrosandbox.store import Store, key_of
 from tests.baseline import adapter, record
 
@@ -193,6 +195,39 @@ def test_an_id_that_is_missing_or_extra_is_a_change(base, tmp_path, clock):
     assert lines["one"].changed == ("platform",) and lines["two"].changed == ("actuation",)
 
 
+def test_the_names_of_status_are_the_ids_of_the_makers():
+    # A new id of a maker must fail here, not raise a KeyError in a status.
+    assert set(status_module._NAMES) == {*MESH_IDS, *TRIM_IDS, *RESULT_IDS} - {"case"}
+    assert status_module._IDS == {"mesh": MESH_IDS, TRIM_KIND: TRIM_IDS, LINEAR_KIND: TRIM_IDS,
+                                  CASE_KIND: tuple(n for n in RESULT_IDS if n != "case")}
+
+
+def test_with_no_cuda_device_the_results_with_a_platform_are_out_of_date(base, tmp_path, clock,
+                                                                         monkeypatch):
+    warp = Subject(base.craft, base.solve.with_(engine="warp"))
+    store = Store(tmp_path / "kept")
+    keep_all(store, {**ids_now(base), "mesh": warp.solve.mesh_id, "flow": warp.solve.flow_id,
+                     "viscous": warp.solve.viscous_id, "engine": ENGINES["warp"],
+                     "platform": "NVIDIA a GPU, driver 1, Warp 1.0"})
+    message = 'the GPU engine needs a CUDA device and "cuda:0" is not one (CUDA devices: none)'
+
+    def no_device(engine: str, device: str | None = None) -> str:
+        raise NoDevice(message)
+
+    monkeypatch.setattr(status_module, "platform_of", no_device)
+    state = hs.status(*warp, store=store)
+    lines = by_kind(state)
+    assert lines["mesh"].state == "current"
+    for kind in (TRIM_KIND, LINEAR_KIND, CASE_KIND):
+        assert (lines[kind].state, lines[kind].changed) == ("out of date", ("platform",)), kind
+    assert state.no_device == message and state.document()["no_device"] == message
+    assert state.text().splitlines()[-1] == (
+        "this machine has no device for the engine warp: each result that holds a platform is "
+        f"out of date (platform). {message}")
+    monkeypatch.undo()
+    assert hs.status(*base, store=store).no_device is None
+
+
 # The entry that a line shows.
 
 
@@ -294,7 +329,16 @@ def test_a_missing_drag_table_is_listed_and_puts_the_viscous_results_out_of_date
     assert text[-5] == ("2 drag tables are not in the store; each result that reads the viscous "
                         "settings is out of date (solve viscous):")
     assert text[-4:-2] == [f"  - {job}" for job in jobs]
-    assert text[-1] == "  pixi run -e tables make-tables <jobs file>"
+    path = jobs_path(jobs, tmp_path / "kept")
+    assert text[-2] == ("to make them: in Python, hs.build(craft, hs.mesh(craft, solve, "
+                        "store=store), solve, store=store) with this store refuses and writes the "
+                        f"jobs file {path}; then run:")
+    assert text[-1] == f"  {make_command(path)}"
+    # A build writes this jobs file, and its refusal gives the same command.
+    with pytest.raises(hs.MissingKeys) as refused:
+        hs.build(subject.craft, hs.mesh(*subject, store=store), subject.solve,
+                 store=store)
+    assert path.is_file() and make_command(path) in refused.value.message
     assert [item["key"] for item in state.document()["tables_missing"]] == [j.key for j in jobs]
 
 
@@ -310,6 +354,25 @@ def test_with_each_drag_table_kept_the_viscous_id_is_that_of_the_build(tmp_path,
     assert state.tables_missing == ()
     assert [line.state for line in state.lines] == ["current"] * 3  # no mesh in a new store
     assert by_hand.viscous_id != subject.solve.viscous_id
+
+
+def test_with_no_kept_viscous_id_status_makes_no_mesh_and_lists_no_table(tmp_path, clock,
+                                                                       monkeypatch):
+    subject = _boat_kept()
+    store = Store(tmp_path / "kept")
+    keep(store, "mesh", ids_now(subject), craft=subject.craft.name)
+    calls: list[str] = []
+    for module in (status_module, table_jobs):
+        made = module.mesh_unchecked
+
+        def counted(*args: object, made=made, **kwargs: object) -> object:
+            calls.append("mesh")
+            return made(*args, **kwargs)
+
+        monkeypatch.setattr(module, "mesh_unchecked", counted)
+    state = hs.status(*subject, store=store)
+    assert calls == [] and state.tables_missing == ()
+    assert [(line.kind, line.state) for line in state.lines] == [("mesh", "current")]
 
 
 # What a status does not do.
@@ -365,11 +428,19 @@ def test_the_text_and_the_document(base, tmp_path, clock):
     assert json.loads(json.dumps(document)) == document
     assert document == {
         "craft": "small", "store": str(tmp_path / "kept"), "code": hs.code_id(),
-        "lines": [line.document() for line in state.lines], "tables_missing": []}
+        "no_device": None, "lines": [line.document() for line in state.lines],
+        "tables_missing": []}
     assert document["lines"][3] == {
         "kind": CASE_KIND, "label": CASE_LABEL, "key": state.lines[3].key,
         "state": "out of date", "changed": ["mass"], "older": 0,
         "made_at": "2026-12-04T10:00:03Z"}
+    long = "straight: speed=6, " + ", ".join(f"pin_{k}=0" for k in range(12))
+    keep(store, TRIM_KIND, ids_now(base), label=long)
+    state = hs.status(*base, store=store)
+    row = next(row for row in state.text().splitlines() if "pin_0=0" in row)
+    assert row.endswith(f"  {long[:57]}...") and len(long) > 60
+    assert long in [line.label for line in state.lines]
+    assert long in [line["label"] for line in state.document()["lines"]]
     empty = hs.status(*base, store=Store())
     assert empty.store is None and empty.text() == (
         "kept results of the craft 'small' in a store in memory: none")

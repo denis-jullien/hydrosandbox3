@@ -25,7 +25,12 @@ viscous id of the solve with the kept tables (`kept_solve`): status makes the me
 `solve` with `store` (`hs.mesh_unchecked`; a kept mesh costs 0), lists the tables that the store
 does not keep (`hs.tables_needed`) and, when it keeps all, reads them. When a table is missing,
 `Status.tables_missing` lists the jobs, the viscous id of now is not known, and each result that
-holds a viscous id is out of date with `"solve viscous"`.
+holds a viscous id is out of date with `"solve viscous"`. Status makes the viscous id of now
+(and with it the mesh) only when a kept result of the craft holds a viscous id: the missing
+tables are listed when a kept result reads them.
+
+With no CUDA device, the platform of the engine `"warp"` is not known: each result that holds a
+platform is out of date with `"platform"`, and `Status.no_device` says why.
 
 The names of `StatusLine.changed`, in this order (`CHANGED`): `"shape"`, `"mechanism"`, `"mass"`,
 `"propulsion"`, `"solve mesh"`, `"solve flow"`, `"solve viscous"`, `"engine"`, `"platform"`,
@@ -81,35 +86,47 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Final, Literal
 
 from hydrosandbox._checks import check_type
 from hydrosandbox._site import caller_site
 from hydrosandbox._version import NO_SOURCE, code_id
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.mesh.mesh import mesh_unchecked
+from hydrosandbox.errors import NoDevice
+from hydrosandbox.mesh.mesh import MESH_IDS, mesh_unchecked
 from hydrosandbox.mesh.solve import ENGINES, KEPT, Solve
 from hydrosandbox.sim.engines import platform_of
-from hydrosandbox.sim.simulator import RESULT_IDS, TRIM_IDS
+from hydrosandbox.sim.simulator import RESULT_IDS, RESULT_LAYERS, TRIM_IDS, TRIM_LAYERS
 from hydrosandbox.solver.layout import layout
-from hydrosandbox.solver.table_jobs import TableJob, kept_solve, tables_needed
+from hydrosandbox.solver.table_jobs import (
+    TableJob,
+    jobs_path,
+    kept_solve,
+    make_command,
+    tables_needed,
+)
 from hydrosandbox.store import NEW_KINDS, Entry, Store
 
-__all__ = ["CHANGED", "CURRENT", "MESH_IDS", "OUT_OF_DATE", "Status", "StatusLine", "changed_of",
-           "lines_of", "status"]
+__all__ = ["CHANGED", "CURRENT", "LABEL_CHARS", "OUT_OF_DATE", "Status", "StatusLine",
+           "changed_of", "lines_of", "status"]
 
 CURRENT: Final = "current"
 OUT_OF_DATE: Final = "out of date"
 
-MESH_IDS: Final = ("shape", "mesh", "code")
-"""The names of the ids in the `made_by` of a mesh (`Mesh.made_by`)."""
+LABEL_CHARS: Final = 60
+"""The most characters of a label in `Status.text()`: a longer label is cut, with `"..."` at its
+end (the start holds the motion and the first pins). `Status.document()` keeps the whole
+label."""
 
 _NAMES: Final = {"shape": "shape", "mechanism": "mechanism", "mass": "mass",
                  "propulsion": "propulsion", "mesh": "solve mesh", "flow": "solve flow",
                  "viscous": "solve viscous", "engine": "engine", "platform": "platform",
                  "code": "code"}
 """The name in `StatusLine.changed` of each id of a `made_by`. The id `"mesh"` is the mesh id of
-the solve settings (not the kind of a kept mesh)."""
+the solve settings (not the kind of a kept mesh). The keys are the ids of the makers: `MESH_IDS`
+(`Mesh.made_by`), `TRIM_IDS` and `RESULT_IDS` but `"case"` (`hydrosandbox.sim.simulator`). An id
+that is not a key here has its own name in `StatusLine.changed`."""
 
 CHANGED: Final = tuple(_NAMES.values())
 """The names of `StatusLine.changed`, in their order."""
@@ -162,13 +179,17 @@ class Status:
     - `lines`: one `StatusLine` for each kind and label (module docstring).
     - `tables_missing`: the jobs of the drag tables that a solve with `tables="kept"` reads and
       that the store does not keep (`hs.tables_needed`); empty with no missing table.
-    - `code`: the code id that runs (`hs.code_id()`). With `"no-source"` nothing can be kept."""
+    - `code`: the code id that runs (`hs.code_id()`). With `"no-source"` nothing can be kept.
+    - `no_device`: None, or the message of `NoDevice` when the platform of the engine `"warp"`
+      cannot be read on this machine (no CUDA device). Then the platform of now is not known,
+      and each result that holds a platform is out of date with `"platform"`."""
 
     craft: str
     store: str | None
     lines: tuple[StatusLine, ...]
     tables_missing: tuple[TableJob, ...]
     code: str
+    no_device: str | None
 
     def text(self) -> str:
         """The status for a person: a first line with the craft, the store and the counts, then
@@ -187,25 +208,40 @@ class Status:
             out.append(f"kept results of the craft {self.craft!r} in {where}: {count} "
                        f"(current {current}, out of date {count - current})")
             out += _rows(self.lines)
+        if self.no_device is not None:
+            out.append("this machine has no device for the engine warp: each result that holds a "
+                       f"platform is out of date (platform). {self.no_device}")
         if self.tables_missing:
-            count = len(self.tables_missing)
-            out += [(f"{count} drag table{'s are' if count > 1 else ' is'} not in the store; each "
-                    "result that reads the viscous settings is out of date (solve viscous):"),
-                    *(f"  - {job}" for job in self.tables_missing),
-                    ("a build with this solve and store (hs.build) writes the jobs file to the "
-                    "store folder and gives the one command that makes them all:"),
-                    "  pixi run -e tables make-tables <jobs file>"]
+            out += self._tables_text()
         return "\n".join(out)
+
+    def _tables_text(self) -> list[str]:
+        """The missing drag tables and how to make them: a build with this store refuses and
+        writes the jobs file (`write_jobs`), then the command of `make_command` makes them."""
+        count = len(self.tables_missing)
+        out = [(f"{count} drag table{'s are' if count > 1 else ' is'} not in the store; each "
+                "result that reads the viscous settings is out of date (solve viscous):"),
+               *(f"  - {job}" for job in self.tables_missing)]
+        if self.store is None:
+            return [*out, ("a store in memory cannot keep drag tables: give a store with a "
+                           "folder, hs.store.Store(folder)")]
+        path = jobs_path(self.tables_missing, Path(self.store))
+        return [*out,
+                ("to make them: in Python, hs.build(craft, hs.mesh(craft, solve, store=store), "
+                 "solve, store=store) with this store refuses and writes the jobs file "
+                 f"{path}; then run:"),
+                f"  {make_command(path)}"]
 
     def document(self) -> dict[str, Any]:
         """The status as plain JSON data: the craft name, the store folder as a text (or None),
         the code id, the lines (`StatusLine.document`) and the missing drag tables (for each:
         the key, the airfoil name, the section id, the parts that read it and the job as one
-        line of text)."""
+        line of text), and `no_device`."""
         return {
             "craft": self.craft,
             "store": self.store,
             "code": self.code,
+            "no_device": self.no_device,
             "lines": [line.document() for line in self.lines],
             "tables_missing": [{"key": job.key, "airfoil": job.airfoil.name,
                                 "section": job.section, "parts": list(job.parts),
@@ -215,11 +251,13 @@ class Status:
 
 def _rows(lines: Sequence[StatusLine]) -> list[str]:
     """The table of the lines: the state (with the names that changed), the kind, the time
-    and the label (with the count of older results)."""
+    and the label (cut at `LABEL_CHARS`, with the count of older results)."""
     table = [("state", "kind", "made (UTC)", "label")]
     for line in lines:
         state = line.state if not line.changed else f"{line.state}: {', '.join(line.changed)}"
-        label = line.label if not line.older else f"{line.label} ({line.older} older)"
+        label = (line.label if len(line.label) <= LABEL_CHARS
+                 else line.label[:LABEL_CHARS - 3] + "...")
+        label = label if not line.older else f"{label} ({line.older} older)"
         table.append((state, line.kind.replace("_", " "),
                       line.made_at.replace("T", " ").removesuffix("Z"), label))
     widths = [max(len(row[k]) for row in table) for k in range(3)]
@@ -233,10 +271,11 @@ def changed_of(entry: Entry, now: Mapping[str, str | None]) -> tuple[str, ...]:
     `made_by` (module docstring)."""
     names = _IDS[entry.kind]
     problem = _PROBLEM.get(entry.kind, ())
-    differ = {_NAMES[name] for name in names
+    differ = {_NAMES.get(name, name) for name in names
               if now.get(name) is None or entry.made_by.get(name) != now.get(name)}
     extra = [name for name in entry.made_by if name not in names and name not in problem]
-    return tuple(name for name in CHANGED if name in differ) + tuple(extra)
+    return (tuple(name for name in CHANGED if name in differ)
+            + tuple(sorted(differ - set(CHANGED))) + tuple(extra))
 
 
 def lines_of(entries: Sequence[Entry], now: Mapping[str, str | None]) -> tuple[StatusLine, ...]:
@@ -273,12 +312,17 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
     """The kept results of `craft` in `store`, each current or out of date with the ids that
     changed, for the solve settings `solve` (module docstring). `device`: the CUDA device of the
     platform text of the engine `"warp"` (None: `"cuda:0"`), as `hs.build` takes it; read only
-    when a kept result of the craft holds a platform.
+    when a kept result of the craft holds a platform. With no CUDA device, the platform of now
+    is not known: status does not stop, each result that holds a platform is out of date with
+    `"platform"`, and `Status.no_device` holds the message of `NoDevice`.
+
+    The viscous id of now (and with `tables="kept"` the mesh, the tables and `tables_missing`)
+    is made only when a kept result of the craft holds a viscous id: with none, status makes no
+    mesh and `tables_missing` is empty.
 
     Refused (`InvalidDefinition`): a `craft`, a `solve` or a `store` of another type; a `device`
-    with the engine `"reference"` (`platform_of`). With the engine `"warp"` and no CUDA device,
-    when the platform is read: `NoDevice`. With `tables="kept"`, the refusals of `hs.build` for
-    a store that cannot hold the tables (no folder)."""
+    with the engine `"reference"` (`platform_of`). With `tables="kept"`, the refusals of
+    `hs.build` for a store that cannot hold the tables (no folder)."""
     site = caller_site()
     check_type("status", "craft", craft, Craft, site)
     check_type("status", "solve", solve, Solve, site)
@@ -288,12 +332,18 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
                if entry.craft == craft.name]
     ids = craft.ids
     now: dict[str, str | None] = {
-        "shape": ids.shape, "mechanism": ids.mechanism, "mass": ids.mass,
-        "propulsion": ids.propulsion, "mesh": solve.mesh_id, "flow": solve.flow_id,
-        "engine": ENGINES[solve.engine], "code": code_id(),
+        **{name: getattr(ids, name) for name in (*TRIM_LAYERS, *RESULT_LAYERS)},
+        "mesh": solve.mesh_id, "flow": solve.flow_id, "engine": ENGINES[solve.engine],
+        "code": code_id(),
     }
-    missing, now["viscous"] = _viscous_now(craft, solve, store)
+    missing: tuple[TableJob, ...] = ()
+    if any("viscous" in entry.made_by for entry in entries):
+        missing, now["viscous"] = _viscous_now(craft, solve, store)
+    no_device: str | None = None
     if solve.engine == "reference" or any("platform" in entry.made_by for entry in entries):
-        now["platform"] = platform_of(solve.engine, device)
+        try:
+            now["platform"] = platform_of(solve.engine, device)
+        except NoDevice as error:
+            no_device = error.message
     return Status(craft.name, None if store.folder is None else str(store.folder),
-                  lines_of(entries, now), missing, code_id())
+                  lines_of(entries, now), missing, code_id(), no_device)

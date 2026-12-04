@@ -14,7 +14,9 @@ from hydrosandbox.store import Store
 
 HELP = ("list the kept results of the craft in the store of --kept, each current or out of date "
         "with the ids that changed. A mesh is kept in the memory of one process only: this "
-        "command lists no mesh")
+        "command lists no mesh. When the solve takes the kept drag tables and a kept result "
+        "reads them, the command makes the mesh: a solid part with no kept cuts is cut from its "
+        "STEP file (this can take a minute), and the cuts are kept in --kept")
 """The help text of `hs status`."""
 
 KEPT = "the folder of the kept results (with no --kept there is no store, and nothing to list)"
