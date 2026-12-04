@@ -108,17 +108,13 @@ SHARED_MODULES = (
 """The test modules with costly module fixtures: each fixture took 5 s or more to make on each
 worker that ran a test of the module (step 1, `-n 12`)."""
 
-RECORD_THREAD_GROUPS = 2
-"""The tests with the marks `record_blas_threads` and `reference_slow` (the four reference trims
-of the baseline, each about 180 s at 24 OpenBLAS threads) go in this count of groups: at most
-this count of processes run at 24 threads at one time (step 1, `-n 12`: four at one time took
-445 to 453 s each against 168 to 186 s alone). Only `pixi run test-reference` runs them."""
-
 _GROUP = pytest.StashKey[str]()
 
 
 def _record_trim(item: pytest.Item) -> bool:
-    """A reference trim at 24 OpenBLAS threads (`RECORD_THREAD_GROUPS`)."""
+    """A reference trim at 24 OpenBLAS threads: the flight of the reference boat in the baseline
+    (`tests/baseline/test_typed_crafts.py`, 168 s on one process). It has only `reference_slow`,
+    but it is long: `_rank` puts it first, not with the short tests."""
     return bool(item.get_closest_marker("record_blas_threads")
                 and item.get_closest_marker("reference_slow"))
 
@@ -166,8 +162,8 @@ def _shared_setup(item: pytest.Item) -> set[str]:
 
 def _set_groups(items: list[pytest.Item]) -> None:
     """The worker group of each item (`item.stash[_GROUP]`, empty for none): one name for the
-    tests that share a mark `xdist_group`, a costly fixture (`_shared_setup`) or one of the groups
-    of `RECORD_THREAD_GROUPS`, joined over all the links. So each costly fixture is made on one
+    tests that share a mark `xdist_group` or a costly fixture (`_shared_setup`), joined over all
+    the links. So each costly fixture is made on one
     worker. A rule of fixtures, not of test names: a new test that uses the fixture joins."""
     parent: dict[str, str] = {}
 
@@ -177,12 +173,8 @@ def _set_groups(items: list[pytest.Item]) -> None:
         return name
 
     links: list[list[str]] = []
-    threads = 0
     for item in items:
         own = sorted(_marked_groups(item)) + sorted(_shared_setup(item))
-        if _record_trim(item):
-            own.append(f"blas-{RECORD_BLAS_THREADS}-{threads % RECORD_THREAD_GROUPS + 1}")
-            threads += 1
         links.append(own)
         for name in own[1:]:
             parent[root(name)] = root(own[0])

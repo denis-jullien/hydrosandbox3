@@ -49,3 +49,21 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - prefixes: `describe/import_report`
 - keys removed: 12 (one null row of each craft; in the net diff of Task 9b)
 - ruling: W4 (stage 3 plan, Task 9): the describe rows of the import report go with the import report. They went by `--update describe/import_report` of the free family `describe` (log `rec/update_describe.log` of Task 9b: gone 14, outside the prefix changed 0, new 0, gone 0), not by `--remove`; this record is written by hand in the fix round of Task 9b. The other 2 of the 14 were the null rows of file_minipoc and file_kitefoil, added and removed inside Task 9b (not in its net diff)
+
+## 2026-12-04: mass_on_joint
+
+- prefixes: `sim/trim`, `sim/advance`
+- keys removed: 378
+- ruling: the owner's decision of 2026-12-04, the test diet: the reference-engine flight keys of this craft are removed; its Warp keys and all its other keys stay; the reference engine keeps the flight of the reference boat (reference_boat sim/trim, sim/advance)
+
+## 2026-12-04: user_boat
+
+- prefixes: `sim/trim`, `sim/advance`
+- keys removed: 348
+- ruling: the owner's decision of 2026-12-04, the test diet: the reference-engine flight keys of this craft are removed; its Warp keys and all its other keys stay; the reference engine keeps the flight of the reference boat (reference_boat sim/trim, sim/advance)
+
+## 2026-12-04: reference_boat
+
+- prefixes: `sim/viscous`
+- keys removed: 378
+- ruling: the owner's decision of 2026-12-04, the test diet: the reference-engine viscous flight keys of this craft (sim/viscous) are removed; its Warp keys, its reference flight keys (sim/trim, sim/advance) and all its other keys stay; the reference engine keeps the flight of the reference boat

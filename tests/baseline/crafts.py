@@ -5,8 +5,8 @@ Each craft is made by the helper of the existing tests where one is there. `craf
 function for each craft name; the function gives `(craft, solve)`. `tables(name)` gives the section tables of a craft that has them, else None.
 
 The inputs of the simulator keys (stage 2, Task 1), each by the neutral names of
-`tests/baseline/adapter.py` (the old servo or shaft name): `TRIMS` (the trim problems),
-`VISCOUS_TRIMS` (the trims with section tables; stage 3), `WARP_TRIMS`, `WARP_LINEAR`,
+`tests/baseline/adapter.py` (the old servo or shaft name): `TRIMS` (the trim problems on the
+reference engine), `WARP_TRIMS`, `WARP_LINEAR`,
 `WARP_MARCHES` and `WARP_VISCOUS` (the keys on the Warp engine), `RESULT_CASES` (the cases
 through the simulator; stage 3), `MOVED` (the
 joint and flap angles of the captive solve `captive/moved` and of the cases `moved`),
@@ -294,29 +294,23 @@ def tables(name: str) -> tuple[hs.SectionTable, ...] | None:
 TRIMS: dict[str, TrimCase] = {
     "reference_boat": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
                                ("rake", 0.02)),
-    "user_boat": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02)),
-    "mass_on_joint": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
-                              ("rake", 0.02)),
 }
 """The trim problem and the command step of each craft with reference-engine flight keys
-(`sim/trim`, `sim/advance`), by neutral names: `reference_boat` and `mass_on_joint` have the
-problem of `tests/trim_craft.boat_craft` (6 m/s; the flaps and the yaw pinned at 0; the pitch
-and the rake solved). No test trims `user_boat`: its problem is the same form (6 m/s; the flaps
-pinned at 0; the pitch and the joint `pitch` solved). The command step of the time march adds
-0.02 rad to the rake or to the joint `pitch`. Measured reference-engine trims: `reference_boat`
-150 s, `user_boat` 156 s, peak memory below 90 MB. The Jacobian, the linear model and the
-MiniPOC trim are on Warp (`WARP_TRIMS`): on the reference engine one `linearize` of the
-reference boat took 2351 s and one MiniPOC trim more than 200 s."""
+(`sim/trim`, `sim/advance`), by neutral names: `reference_boat` has the problem of
+`tests/trim_craft.boat_craft` (6 m/s; the flaps and the yaw pinned at 0; the pitch and the rake
+solved). The command step of the time march adds 0.02 rad to the rake. Measured reference-engine
+trim: 150 s, peak memory below 90 MB. The Jacobian, the linear model and the MiniPOC trim are on
+Warp (`WARP_TRIMS`): on the reference engine one `linearize` of the reference boat took 2351 s
+and one MiniPOC trim more than 200 s.
 
-VISCOUS_TRIMS: dict[str, TrimCase] = {
-    "reference_boat": TRIMS["reference_boat"],
-}
-"""The trim problem and the command step of each craft with reference-engine viscous flight keys
-(`sim/viscous/trim`, `sim/viscous/advance`; stage 3, Task 1): the trim with the section tables of
-the craft (`tables`, the setting "tripped"), then 5 steps. The reference boat has the problem of
-`TRIMS` and the tables of `tests/data/tables/boat`. The frozen MiniPOC is not here: its trim
-with tables did not end in 300 s on the reference engine (measured 2026-12-03); its viscous
-flight is on Warp (`WARP_VISCOUS`)."""
+The reference-engine flight keys of `user_boat` and `mass_on_joint` and the reference-engine
+viscous flight keys of `reference_boat` (`sim/viscous`) were removed on 2026-12-04 (the owner's
+decision, the test diet; `rulings.md`): the reference engine keeps the flight of the reference
+boat. The viscous flight is on Warp (`WARP_VISCOUS`)."""
+
+USER_BOAT_TRIM = TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02))
+"""The trim problem of `user_boat` on Warp (no other test trims it): 6 m/s; the flaps pinned at
+0; the pitch and the joint `pitch` solved."""
 
 MINIPOC_TRIM = TrimCase(6.0, {"flap_port": 0.0, "yaw_port": 0.0},
                         {"flap_stbd": "flap_port", "yaw_stbd": "yaw_port",
@@ -328,13 +322,13 @@ the port commands, the shafts too; the pitch, `rake_port` and `shaft_port` solve
 WARP_TRIMS: dict[str, TrimCase] = {
     "reference_boat": TRIMS["reference_boat"],
     "saved_minipoc": MINIPOC_TRIM,
-    "user_boat": TRIMS["user_boat"],
+    "user_boat": USER_BOAT_TRIM,
     "saved_kitefoil": TrimCase(4.0, {}, {}),
     "file_minipoc": MINIPOC_TRIM,
 }
 """The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): `MINIPOC_TRIM`
-for `saved_minipoc`, the problems of `TRIMS` for the reference boat and the user boat, with no
-viscous record. `saved_kitefoil` (stage 3, Task 1): 4 m/s, the reference speed of its plan; the
+for `saved_minipoc`, the problem of `TRIMS` for the reference boat and `USER_BOAT_TRIM` for the
+user boat, with no viscous record. `saved_kitefoil` (stage 3, Task 1): 4 m/s, the reference speed of its plan; the
 pitch and the command of its one flap `elevator` solved; no viscous record. The crafts
 `two_masses` and `twin_elevators` have no straight trim: `two_masses` lifts on two vertical
 struts only (rank 1 for 2 unknowns, `RankDeficient`), and `twin_elevators` has its two lifting

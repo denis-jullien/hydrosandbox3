@@ -60,11 +60,6 @@ the state, each output and the count of health lines after each step, and the jo
 each jointed thing after steps 1 and 5). These keys are slow (a trim of 2.5 minutes on the
 reference engine): `FLIGHT_PREFIXES`.
 
-`viscous_arrays(name)` gives the keys of a craft of `crafts.VISCOUS_TRIMS` on the reference
-engine: `sim/viscous/trim/...` and `sim/viscous/advance/...`, the keys of `sim/trim` and
-`sim/advance` for the trim with the section tables of the craft (stage 3, Task 1):
-`VISCOUS_PREFIXES`.
-
 `warp_arrays(name)` gives the keys of a craft of `crafts.WARP_TRIMS` on the Warp engine
 (`adapter.WARP`, the GPU, fp32 flow): `sim/warp/trim/...` (the keys of `sim/trim/...`), for
 a craft of `crafts.WARP_LINEAR` `sim/warp/jacobian/...` and `sim/warp/linear/...` (the
@@ -136,7 +131,6 @@ from tests.baseline.crafts import (
     RESULT_CASES,
     STATICS,
     TRIMS,
-    VISCOUS_TRIMS,
     WARP_LINEAR,
     WARP_MARCHES,
     WARP_TRIMS,
@@ -161,16 +155,13 @@ FRAME_ARRAYS = ("edge", "chord_m", "twist_rad", "m", "u0", "sigma", "kappa", "la
 FLIGHT_PREFIXES = ("sim/trim", "sim/advance")
 """The key prefixes of `flight_arrays`: a trim and a time march on the reference engine."""
 
-VISCOUS_PREFIXES = ("sim/viscous",)
-"""The key prefix of `viscous_arrays`: a trim and a time march with section tables on the
-reference engine (stage 3, Task 1)."""
 
 WARP_PREFIXES = ("sim/warp",)
 """The key prefix of `warp_arrays`: a trim and a linear model on the Warp engine."""
 
-SLOW_PREFIXES = FLIGHT_PREFIXES + VISCOUS_PREFIXES + WARP_PREFIXES
-"""The keys that `arrays` does not make (their own tests: the reference flights and the viscous
-flights with the mark `reference_slow`, the Warp keys with the mark `gpu`)."""
+SLOW_PREFIXES = FLIGHT_PREFIXES + WARP_PREFIXES
+"""The keys that `arrays` does not make (their own tests: the reference flight with the mark
+`reference_slow`, the Warp keys with the mark `gpu`)."""
 
 STEPS = 5
 """The steps of the time march from the trim."""
@@ -654,16 +645,6 @@ def _viscous_flight(found: dict[str, Value], key: str, name: str, craft: adapter
            lambda base: adapter.stepped_command(craft, base, *step), STEPS, JOINT_LOAD_STEPS)
 
 
-def viscous_arrays(name: str) -> dict[str, Value]:
-    """The keys of `VISCOUS_PREFIXES` of the craft `name` of `crafts.VISCOUS_TRIMS`, on the
-    reference engine: `sim/viscous/trim/...` and `sim/viscous/advance/...` (`_viscous_flight`)."""
-    craft, plan = crafts()[name]()
-    made = adapter.mesh(craft, plan, store(name))
-    found: dict[str, Value] = {}
-    _viscous_flight(found, "sim/viscous", name, craft, made, VISCOUS_TRIMS[name], adapter.ENGINE)
-    return found
-
-
 def _result(found: dict[str, Value], key: str, craft: adapter.Craft, result: hs.Result) -> None:
     """The values of `result` below `key`: `time_s` (None for a settled result), the total
     wrench, the loads of each part (`adapter.result_loads`), the centre of gravity, the wrench of
@@ -722,17 +703,12 @@ def flight_arrays(name: str) -> dict[str, Value]:
 
 def record_of(name: str, flight: bool = True) -> dict[str, Value]:
     """Each key of the craft `name`: `arrays(name)`, then (with `flight`) `flight_arrays(name)`
-    for a craft of `crafts.TRIMS`, `viscous_arrays(name)` for a craft of `crafts.VISCOUS_TRIMS`
-    and `warp_arrays(name)` for a craft of `crafts.WARP_TRIMS`."""
+    for a craft of `crafts.TRIMS` and `warp_arrays(name)` for a craft of `crafts.WARP_TRIMS`."""
     found = arrays(name)
     if flight and name in TRIMS:
         start = time.perf_counter()
         found.update(flight_arrays(name))
         print(f"{name}: flight keys {time.perf_counter() - start:.1f} s", flush=True)
-    if flight and name in VISCOUS_TRIMS:
-        start = time.perf_counter()
-        found.update(viscous_arrays(name))
-        print(f"{name}: viscous keys {time.perf_counter() - start:.1f} s", flush=True)
     if flight and name in WARP_TRIMS:
         start = time.perf_counter()
         found.update(warp_arrays(name))
