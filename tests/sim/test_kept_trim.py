@@ -159,6 +159,29 @@ def test_a_simulator_with_no_store_solves_each_time(boat: TrimSetup) -> None:
 
 
 @pytest.mark.gpu
+def test_a_simulator_under_the_code_id_no_source_keeps_no_trim(
+    boat: TrimSetup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ruling Y16: under the code id "no-source" the store keeps nothing, so a second solve of
+    # the same case marches again (review of Task 4, m4).
+    from hydrosandbox import store as store_module
+    from hydrosandbox._version import NO_SOURCE
+    from hydrosandbox.sim import simulator
+
+    monkeypatch.setattr(simulator, "code_id", lambda: NO_SOURCE)
+    monkeypatch.setattr(store_module, "code_id", lambda: NO_SOURCE)
+    store = CountingStore(tmp_path)
+    sim = with_store(boat, store)
+    for count in (1, 2):
+        problem, counting = counted(sim)
+        trim = problem.solve(boat.pins)
+        assert trim.made_by["code"] == NO_SOURCE
+        assert counting.steps > 0 and store.counts[TRIM_KIND] == count
+    assert not (tmp_path / TRIM_KIND).exists() or not any((tmp_path / TRIM_KIND).iterdir())
+    assert store.records(TRIM_KIND) == ()
+
+
+@pytest.mark.gpu
 def test_a_second_store_on_the_folder_reads_the_trim_from_disk(
     boat: TrimSetup, boat_solved: Solved, tmp_path: Path
 ) -> None:
@@ -238,6 +261,71 @@ def test_the_host_form_of_a_state_holds_every_part(engine: str) -> None:
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
     assert one.strip_force_n is not None and two.strip_force_n is not None
     assert one.strip_force_n.tobytes() == two.strip_force_n.tobytes()
+
+
+NOT_STATE = {
+    "reference": {},
+    "warp": {
+        "engine": "the engine that asks: a state read back is a state of its engine",
+        "arrays": "the holder of the device arrays: each array of it is an item here",
+        "wake": "the holder of the wake buffer: each array of it is an item here",
+        "wake_part": "a constant of the layout (`wake_buffer`)",
+        "wake_flags": "work data: each launch writes it before it reads it",
+        "wake_capacity": "an int of the build (the solve ids)",
+        "wake_strips": "an int of the layout",
+    },
+}
+"""The items of a flow state of each engine that `host_state` does not hold, each with the
+reason: not state. A new item of a state class fails the test below until it is kept or named
+here (review of Task 4, m1)."""
+
+
+@pytest.mark.parametrize("engine", ["reference", pytest.param("warp", marks=pytest.mark.gpu)])
+def test_the_host_form_holds_each_item_of_the_state_classes(engine: str) -> None:
+    """Each item of the state classes of the engine is in the host form of a state after 3
+    steps, or is in `NOT_STATE`. Reference: the fields of `FlowState` (`moved_<field>` for each
+    field of `Geometry`; `inverse_joints`, `inverse_offset` and `inverse_core` are the inverse
+    key). Warp: the attributes that `DeviceState.__init__` sets, the fields of `_StateArrays`
+    and of `WakeBuffer` (`wake_<field>`); `pose_rotation` and `pose_position` are `last_poses`."""
+    from hydrosandbox.solver.device.step import _StateArrays  # pyright: ignore[reportPrivateUsage]
+    from hydrosandbox.solver.device.wake import WakeBuffer
+    from hydrosandbox.solver.layout import Geometry
+    from hydrosandbox.solver.reference.step import FlowState
+
+    vessel, plan = hs.reference_boat(), hs.Solve(dt_s=0.005, reference_speed_ms=6.0,
+                                                 speed_range_ms=(4.0, 10.0))
+    if engine == "reference":
+        from hydrosandbox.validation.wings import rectangular
+
+        vessel, plan = rectangular(aspect_ratio=6.0, chord_m=0.1, chordwise=4, spanwise=8,
+                                   speed_ms=6.0, flap_chord_ratio=0.3)
+        plan = plan.with_(engine="reference")
+        angles = {vessel.thing("flap", hs.Flap).angle: 0.01}
+    else:
+        angles = {vessel.thing("rake", hs.Joint).angle: 0.01,
+                  vessel.thing("flap_port", hs.Flap).angle: 0.02}
+    run = hs.build(vessel, hs.mesh(vessel, plan), plan)._engine  # pyright: ignore[reportPrivateUsage]
+    state = run.new_state()
+    for _ in range(3):
+        run.step(state, np.array([6.0, 0.0, 0.1, 0.0, 0.0, 0.0]), angles)
+    arrays, kept = run.host_state(state)
+    named: dict[str, str] = {
+        **{f"moved_{item.name}": "moved" for item in dataclasses.fields(Geometry)},
+        "inverse_joints": "inverse_key", "inverse_offset": "inverse_key",
+        "inverse_core": "inverse_key", "pose_rotation": "last_poses",
+        "pose_position": "last_poses"}
+    held = {named.get(name, name) for name in (*arrays, *kept)}
+    if engine == "reference":
+        items = {item.name for item in dataclasses.fields(FlowState)}
+        assert {f"moved_{item.name}" for item in dataclasses.fields(Geometry)} <= set(arrays)
+    else:
+        items = {name.removeprefix("_") for name in vars(state)}
+        items |= {item.name for item in dataclasses.fields(_StateArrays)}
+        items |= {f"wake_{item.name}" for item in dataclasses.fields(WakeBuffer)}
+    not_state = set(NOT_STATE[engine])
+    assert held.isdisjoint(not_state), held & not_state
+    assert items == held | not_state, (sorted(items - held - not_state),
+                                       sorted(held | not_state - items))
 
 
 # 2. The key.

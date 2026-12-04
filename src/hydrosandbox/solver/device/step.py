@@ -235,13 +235,19 @@ class _StateArrays:
 
     def copy_into(self, other: _StateArrays) -> None:
         """Copy each array into the same array of `other` (on the stream of the device)."""
-        for source, target in zip(self._arrays(), other._arrays(), strict=True):
+        for (_, source), (_, target) in zip(self.named(), other.named(), strict=True):
             wp.copy(target, source)
 
-    def _arrays(self) -> tuple[wp.array, ...]:
+    def named(self) -> tuple[tuple[str, wp.array], ...]:
+        """Each device array of the state with its name (the names of
+        `DeviceEngine.state_values` and `host_state`). This is the one list of the arrays of a
+        state: a copy, the host form and the restore read it. `wake.part` (a constant of the
+        layout), `wake.flags` (written by each launch) and the two ints of the buffer are not
+        state."""
         wake = self.wake
-        return (wake.corners, wake.gamma, wake.core, wake.live, self.gamma, self.lead,
-                self.corners, self.patch)
+        return (("wake_corners", wake.corners), ("wake_gamma", wake.gamma),
+                ("wake_core", wake.core), ("wake_live", wake.live), ("gamma", self.gamma),
+                ("lead", self.lead), ("corners", self.corners), ("patch", self.patch))
 
 
 class DeviceState:
@@ -512,19 +518,7 @@ class DeviceEngine:
         """Host copies of the device arrays of `state` (for a check): the wake buffer (corners,
         circulation, radii, live rows), the circulation, the start corners, the ring corners and
         the patch triangles."""
-        arrays = self._current(state)
-        wake = arrays.wake
-        return {"wake_corners": wake.corners.numpy(), "wake_gamma": wake.gamma.numpy(),
-                "wake_core": wake.core.numpy(), "wake_live": wake.live.numpy(),
-                "gamma": arrays.gamma.numpy(), "lead": arrays.lead.numpy(),
-                "corners": arrays.corners.numpy(), "patch": arrays.patch.numpy()}
-
-    def _named(self, arrays: _StateArrays) -> tuple[tuple[str, wp.array], ...]:
-        """The device arrays of a state by the names of `state_values`."""
-        wake = arrays.wake
-        return (("wake_corners", wake.corners), ("wake_gamma", wake.gamma),
-                ("wake_core", wake.core), ("wake_live", wake.live), ("gamma", arrays.gamma),
-                ("lead", arrays.lead), ("corners", arrays.corners), ("patch", arrays.patch))
+        return {name: array.numpy() for name, array in self._current(state).named()}
 
     def host_state(self, state: DeviceState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         """`state` as host arrays and a plain record (a kept trim, stage 4 Task 4): the device
@@ -550,7 +544,7 @@ class DeviceEngine:
         same bits: new device arrays get the host values (`wp.array.assign`). Each name of an
         angle is a joint or flap signal of the layout. The poses are read-only fp64 copies."""
         new = self._new_arrays()
-        for name, target in self._named(new):
+        for name, target in new.named():
             target.assign(np.asarray(arrays[name]))
         lay = self._layout
         by_name = {str(s): s for s in (*lay.joint_signals, *lay.flap_signals)}

@@ -19,7 +19,9 @@ What is kept (ruling Y3): the solution, the loads and the settled state of the f
   unknown, the count of steps and corrections, the fall back, the health texts, the names of the
   parts with a buoyancy, a flag for a buoyancy point of None, and the record of the flow state.
   It has no float and no field that changes from run to run (no time, no step time, no device
-  name): two processes that keep one key write equal files (`store._write`).
+  name): two processes that keep one key write equal arrays and an equal record. The files are
+  not equal byte for byte: the store adds the entry with its time (`made_at`) to the `.json`,
+  and the `.npz` holds the time of each zip member.
 
 A trim read back (`trim_from`) is a trim of the problem that asks:
 
