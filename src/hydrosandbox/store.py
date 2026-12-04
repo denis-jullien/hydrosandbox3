@@ -21,7 +21,8 @@ three more rules (ruling Y1 of the stage 4 plan):
 - `Store.hold(kind, key, value, ...)` keeps an object that is not arrays (a mesh) in memory only;
   `Store.held(kind, key)` gives it back.
 - On disk, the arrays of such a kind are written compressed (`np.savez_compressed`): a kept
-  MiniPOC trim is 166 kB in place of 764 kB, and its read takes about 3 ms in place of 2 ms.
+  MiniPOC trim is 162 kB in place of about 760 kB, and its read takes about 3 ms in place of
+  2 ms.
   The arrays of a kind of before are written as before (`np.savez`), so no file of before
   changes. `get` reads the two forms.
 
