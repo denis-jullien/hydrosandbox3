@@ -32,22 +32,23 @@ from hydrosandbox.definition.parts import (
 )
 from hydrosandbox.errors import InvalidDefinition
 
-__all__ = ["mirrored_y", "reflect", "reflected", "reflected_axis"]
+__all__ = ["reflect", "reflected", "reflected_axis"]
 
 
-def mirrored_y(y: float, plane_y_m: float) -> float:
+def _mirrored_y(y: float, plane_y_m: float) -> float:
     """The mirror of `y` in the plane y = `plane_y_m`: `2 plane_y_m - y`; for the plane 0, `-y`
-    (so a 0 gets its sign changed, as before the keyword came)."""
+    (so a 0 gives -0.0, and a mirror in the plane 0 has the bits of a change of sign)."""
     return -y if plane_y_m == 0.0 else 2.0 * plane_y_m - y
 
 
 def reflect(sections: Sequence[Section], plane_y_m: float = 0.0) -> tuple[Section, ...]:
     """The mirror image of the stations of a lifting part in the plane `y = plane_y_m`.
 
-    Each leading edge gets `y -> 2 plane_y_m - y` (`mirrored_y`); the chord, the twist, the
-    airfoil and `declared_at` do not change. The order is reversed: the upper side `c x m` of
-    the image is the mirror image of the upper side, and a positive twist or flap moves the
-    trailing edge toward the lower side, as on the part (`hydrosandbox.definition.parts`).
+    Each leading edge gets `y -> 2 plane_y_m - y` (with the plane 0, `-y`); the chord, the
+    twist, the airfoil and `declared_at` do not change. The order is reversed: the upper side
+    `c x m` of the image is the mirror image of the upper side, and a positive twist or flap
+    moves the trailing edge toward the lower side, as on the part
+    (`hydrosandbox.definition.parts`).
 
     No sections is refused: a part with a shape source (ruling W6) has no sections, and the
     reflection is for a typed part only (design 7.2).
@@ -58,7 +59,7 @@ def reflect(sections: Sequence[Section], plane_y_m: float = 0.0) -> tuple[Sectio
             "reflection is for a typed part only (a part with 2 or more sections)",
             data={"count": 0},
         )
-    return tuple(Section((s.le_m[0], mirrored_y(s.le_m[1], plane_y_m), s.le_m[2]), s.chord_m,
+    return tuple(Section((s.le_m[0], _mirrored_y(s.le_m[1], plane_y_m), s.le_m[2]), s.chord_m,
                          s.airfoil, s.twist_rad, declared_at=s.declared_at)
                  for s in reversed(sections))
 
@@ -92,7 +93,7 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
     The plane must be the plane of symmetry of the craft: `plane_y_m` is its y in the file (0
     when the origin of the file is on the centre plane; the kitefoil file: 0.088 m). The numbers
     of a part are in the axes of the craft file, so the reflection takes each y of the file to
-    `2 plane_y_m - y` (`mirrored_y`; with the plane 0, `-y`). For a file with starboard along +y
+    `2 plane_y_m - y` (with the plane 0, `-y`). For a file with starboard along +y
     or -y (the body axes; `hs.Axes("+x", "-y", "-z")`) a plane y = constant is normal to the
     starboard axis, and with the plane 0 a reflection in the file followed by the turn of the
     craft is the turn followed by a reflection about body y = 0 (the sign of a zero can differ).
@@ -207,7 +208,7 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
         x, y, z = item.at_m
         if isinstance(item, Joint):
             return Joint(
-                renamed("joint", item.name, "on=None"), (x, mirrored_y(y, plane), z),
+                renamed("joint", item.name, "on=None"), (x, _mirrored_y(y, plane), z),
                 reflected_axis(item.axis, False), limits_rad=item.limits_rad, parent=parent,
                 declared_at=new_site(item.declared_at),
             )
@@ -221,7 +222,7 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
                 field="on",
                 mount=item.name,
             )
-        return Mount(renamed("mount", item.name, "on=None"), (x, mirrored_y(y, plane), z),
+        return Mount(renamed("mount", item.name, "on=None"), (x, _mirrored_y(y, plane), z),
                      parent=parent,
                      declared_at=new_site(item.declared_at))
 

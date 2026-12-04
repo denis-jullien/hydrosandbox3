@@ -80,7 +80,7 @@ class LinearModel:
     - `eigenvalues` (8,): of `a`, complex, read-only.
     - `made_by`: the ids of its trim (`Trim.made_by`, `simulator.TRIM_IDS`). The model reads
       the trim and no law of an actuator, so the actuation id is not in it (design 6.7 names
-      it; ruling Y10 of stage 4 keys a kept model by its trim).
+      it; a kept model has the key of its trim).
     - `health`: the health lines of the `Jacobian` that the model was made from
       (`Jacobian.health`).
 

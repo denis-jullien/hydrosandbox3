@@ -302,7 +302,7 @@ class FlowState:
         )
 
     def host_form(self) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
-        """The state as host arrays and a plain record (a kept trim, stage 4 Task 4): each array
+        """The state as host arrays and a plain record (a kept trim): each array
         of the state (`moved` as `moved_<field>` of `Geometry`; the inverse key as
         `inverse_joints`, `inverse_offset` and `inverse_core`, its `wake_core`), and the record
         `steps_done`, `no_wake_said` and a flag for each part that can be None (`lead`,

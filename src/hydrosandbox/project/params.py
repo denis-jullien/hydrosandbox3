@@ -1,5 +1,4 @@
-"""The params file of a craft file: named sets of parameter values (design 7.4; stage 4, Task 6;
-ruling Y12 of the stage 4 plan).
+"""The params file of a craft file: named sets of parameter values (design 7.4).
 
 The file is `<stem>.params.json` beside the craft file `<stem>.py` (`SUFFIX`). Its form:
 

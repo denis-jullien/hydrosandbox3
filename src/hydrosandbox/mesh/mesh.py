@@ -5,11 +5,10 @@ the report of the build gates.
 raise. A gate never changes the mesh. The gate `source_distance` runs on each lifting part
 whose sampled shape is not its source (the blend of a solid part, design 6.1).
 
-With a store, a mesh is kept in the memory of the store, of the kind `KIND` (design 6.7; ruling
-Y13 of the stage 4 plan: memory only, no disk form). Its key is the shape id of the craft
-(`Craft.ids.shape`), the mesh id of the solve (`Solve.mesh_id`) and the code id
-(`hs.code_id`). The ids hold 9 significant digits (ruling Y4): two crafts that differ below the
-9th digit of a value of the shape layer get one kept mesh.
+With a store, a mesh is kept in the memory of the store, of the kind `KIND` (design 6.7;
+memory only, no disk form). Its key is the shape id of the craft (`Craft.ids.shape`), the mesh id
+of the solve (`Solve.mesh_id`) and the code id (`hs.code_id`). The ids hold 9 significant digits:
+two crafts that differ below the 9th digit of a value of the shape layer get one kept mesh.
 """
 
 from __future__ import annotations
@@ -57,7 +56,7 @@ from hydrosandbox.store import Store, key_of
 
 KIND = "mesh"
 """The kind of a kept mesh in a `Store` (`hydrosandbox.store.NEW_KINDS`): in memory only
-(ruling Y13 of the stage 4 plan)."""
+(no disk form)."""
 
 MESH_IDS = ("shape", "mesh", "code")
 """The names of the ids in the `made_by` of a mesh (`Mesh.made_by`), in this order: the shape
@@ -79,9 +78,9 @@ class Mesh:
     design 6.6): the mesh reads the shape layer only, so it is good for each craft with that
     shape. `code_id` is the code id (`hs.code_id`) of the code that made it. `solve` is the
     solve of the call that gave the mesh (`mesh`, `mesh_unchecked`): it has the mesh id of the
-    mesh. `made_with` is the solve that the mesh was made with (the private field `_made_with`,
-    ruling Y22 of the stage 4 plan): it has the mesh settings of the build. `part_meshes` holds
-    the counts of each lifting part by part name, in the order of the craft (`Solve.part`: the
+    mesh. `made_with` is the solve that the mesh was made with (the private field
+    `_made_with`): it has the mesh settings of the build. `part_meshes` holds the counts of
+    each lifting part by part name, in the order of the craft (`Solve.part`: the
     given counts, else the rule). `junctions` holds a record of each junction that has the wake
     rule, and
     `junction_notes` tells each junction end that has no record and why (design 19.23, rules E
@@ -108,10 +107,10 @@ class Mesh:
     A kept mesh (`mesh_unchecked` with a store) given to a second caller holds the solve and the
     parts of that caller (`solve`, `_parts`), and shares all else with the kept mesh: the
     lattices, the lofts, the shapes, the counts, the junctions, the gate report and the warning
-    texts (the same objects; ruling Y21 of the stage 4 plan). So `solve` is always the solve of
+    texts (the same objects: a kept mesh is not copied). So `solve` is always the solve of
     the call that gave the mesh: it has the mesh id of the key, but a mesh setting of it can
     differ from that of the build below the 9th significant digit. `_made_with` stays the solve
-    of the build (ruling Y22): it has the settings of the build, and `made_by` and the check of
+    of the build: it has the settings of the build, and `made_by` and the check of
     the mesh settings of `hs.build` read it.
     """
 
@@ -146,7 +145,7 @@ class Mesh:
     def made_with(self) -> Solve:
         """The solve that the mesh was made with (`_made_with`; `solve` for a mesh made with no
         `_made_with`). For a kept mesh given to another call it is the solve of the first call,
-        not `solve` (ruling Y22 of the stage 4 plan): read only its mesh settings."""
+        not `solve`: read only its mesh settings."""
         return self.solve if self._made_with is None else self._made_with
 
     @property
@@ -236,7 +235,7 @@ def mesh(
     `GateFailed` again if a gate of the kept mesh failed. Its mesh holds the solve and the parts
     of this call and shares the arrays and the report of the kept mesh (`Mesh` docstring); with
     the same solve and part objects it is the kept mesh itself. Two solves whose mesh settings
-    differ below the 9th significant digit share one kept mesh (one mesh id, ruling Y4);
+    differ below the 9th significant digit share one kept mesh (one mesh id);
     `hs.build` refuses the one whose mesh id, `dt_s`, reference speed or speed range differ
     exactly from those of the solve that made it (`Mesh.made_with`); other settings are taken
     from the first solve. To get a mesh of the second solve, make it with no store.
@@ -279,9 +278,9 @@ def mesh_unchecked(
     `solve` and the code id. A mesh with a failed gate is kept too (the gate report is a part of
     the mesh). A call whose key is kept makes nothing. It gives a mesh that holds `solve` and
     the parts of `craft` and shares the lattices, the lofts, the shapes, the junctions, the gate
-    report and the warning texts of the kept mesh (no array is copied; ruling Y21 of the stage
-    4 plan); when `solve` and the parts of `craft` are the objects of the kept mesh, it gives
-    the kept mesh itself. So `Mesh.solve` is `solve`, also for its flow and viscous settings.
+    report and the warning texts of the kept mesh (no array is copied); when `solve` and the
+    parts of `craft` are the objects of the kept mesh, it gives the kept mesh itself. So
+    `Mesh.solve` is `solve`, also for its flow and viscous settings.
     It gives the `JunctionWarning` of each free end again, with the texts of the build and the
     site of the part of `craft` (`declared_at`), not the site of the first craft.
     With the code id `"no-source"` the store keeps nothing (`hydrosandbox.store`): each call
@@ -385,8 +384,8 @@ def _meshed_parts(craft: Craft) -> dict[str, Foil | Strut | Pod]:
 
 
 def _for_caller(kept: Mesh, craft: Craft, solve: Solve) -> Mesh:
-    """The kept mesh `kept` for the caller with `craft` and `solve` (ruling Y21 of the stage 4
-    plan): `kept` itself when `solve` and the parts of `craft` are the objects that it holds;
+    """The kept mesh `kept` for the caller with `craft` and `solve` (`Mesh`
+    docstring): `kept` itself when `solve` and the parts of `craft` are the objects that it holds;
     else a new `Mesh` that holds `solve` and the parts of `craft` and shares all else of `kept`
     (the same lattice, loft, shape, junction and report objects, the same warning texts and the
     same `_made_with`; no array is copied). The key of `kept` holds the mesh id of `solve` and

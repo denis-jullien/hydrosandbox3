@@ -1,4 +1,4 @@
-"""The loader of a craft file (design 7.1, 7.4; stage 3, Task 9; stage 4, Task 6).
+"""The loader of a craft file (design 7.1, 7.4).
 
 A craft file is a Python file with a function `craft(p: hs.Params) -> hs.Craft`. It can have a
 second function `solve(p: hs.Params) -> hs.Solve`: the solve settings that the boat is used with
@@ -13,14 +13,14 @@ by default. Nothing happens at import: the file defines functions, and `hs.load`
   the craft file, not from the current folder (`hydrosandbox._site.caller_folder`). The module is
   in `sys.modules` only while the file runs (a dataclass of the file needs it); `hs.load` puts
   `sys.modules` back as it was. It does not change `sys.path` or the current folder: a craft file
-  that imports another file of its folder is not supported in this stage.
+  that imports another file of its folder is not supported.
 - It calls `craft(p)` and then `solve(p)` (if the file has it) with one `hs.Params` object `p`.
 - It gives `hs.Loaded`: the craft, the solve settings (None when the file has no `solve`), the
   parameters that the two functions asked for (`Parameter` records, in the order of the asks),
   the resolved path of the craft file and the name of the set of values that it used (None with
   no set).
 
-The values of the parameters (design 7.4; ruling Y12 of the stage 4 plan). `params`:
+The values of the parameters (design 7.4). `params`:
 
 - None: the set in use of the params file `<stem>.params.json` beside the craft file
   (`hydrosandbox.project.params`), when the file exists and its `use` is not null; else the
@@ -60,7 +60,7 @@ outside the file when `hs.load` has one for `name`, else the written `value`. It
 value or a value from outside that is outside `low` to `high`, and a second number with a name
 that was given before (in `craft` or in `solve`). It records the name, the value that it gave, the
 range, the written value and the line of the craft file. `low` and `high` are keyword-only (design
-7.4 writes them positional: a stated deviation of stage 3).
+7.4 writes them positional: a stated deviation from the design).
 """
 
 from __future__ import annotations

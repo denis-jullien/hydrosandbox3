@@ -49,7 +49,7 @@ The result is a `Trim`: the values by handle with their roles, the six rows left
 the buoyancy, the health, the case of the call (`Trim.case`) and the settled flow state (private).
 Its arrays are read-only copies.
 
-`hs.TrimCase` is the trim problem as a plain, frozen record (ruling Y6 of stage 4): the motion,
+`hs.TrimCase` is the trim problem as a plain, frozen record: the motion,
 the ties, the pins and the guess, as handles. `TrimProblem.solve` makes the case of its call and
 gives it to the `Trim`. `TrimCase.document()` is the case as JSON data, with each float at full
 precision: a key of a kept trim holds it.
@@ -253,7 +253,7 @@ def _values_of(
 
 @dataclass(frozen=True, init=False)
 class TrimCase:
-    """A trim problem as a plain, frozen record (ruling Y6 of stage 4).
+    """A trim problem as a plain, frozen record (a key of a kept trim holds its document).
 
     `hs.TrimCase(pins, *, motion=hs.STRAIGHT, ties=None, guess=None)` holds what
     `sim.trim_problem(motion=, ties=)` and `TrimProblem.solve(pins, guess=)` take:
@@ -491,8 +491,8 @@ class TrimContext:
 
     - `craft`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `dt_s`,
       `wake_length_m` (the length of the wake of a march).
-    - `made_by`: the ids of a trim of the simulator (`simulator.TRIM_IDS`, ruling Y2 of stage
-      4): the layers of the craft that a trim reads (all but `actuation` and `sensors`, design
+    - `made_by`: the ids of a trim of the simulator (`simulator.TRIM_IDS`): the
+      layers of the craft that a trim reads (all but `actuation` and `sensors`, design
       6.7), the three ids of the solve, the engine, the platform and the code id.
     - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
     - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
@@ -510,10 +510,10 @@ class TrimContext:
       `propellers`: the items of the propellers with an `OpenWater` record
       (`propulsion.propeller_items`), made one time at build. `frames`: the frame tree of the
       lattice (`Layout.frames`).
-    - `store`: the store of the build (`hs.build(..., store=)`, ruling Y18 of stage 4): a trim
-      is kept there and read from there (`sim.kept`); None: nothing is kept.
+    - `store`: the store of the build (`hs.build(..., store=)`): a trim is kept
+      there and read from there (`sim.kept`); None: nothing is kept.
     - `owner`: the simulator that made the context. A simulator adopts a trim whose context has
-      another owner (ruling Y19). A copy of a context with another engine (a test seam) keeps
+      another owner (`kept.adopted`). A copy of a context with another engine (a test seam) keeps
       its owner.
     """
 
@@ -833,15 +833,15 @@ class TrimProblem:
         The numbers have no source (design 19.32). `pins` and `guess` are those of `stage_1`.
 
         A key of `pins` or `guess` that is not a flight quantity or a control (a signal, a text)
-        gives `UnknownKeys` with the known unknowns (`unknowns`), as before stage 4. Then the
-        call makes its `TrimCase` (the motion and the ties of this problem, `pins` and `guess`):
-        a value that is not a real number (also a bool) is refused there (`InvalidDefinition`).
+        gives `UnknownKeys` with the known unknowns (`unknowns`). Then the call makes its
+        `TrimCase` (the motion and the ties of this problem, `pins` and `guess`): a value that
+        is not a real number (also a bool) is refused there (`InvalidDefinition`).
         `Trim.case` gives it.
 
-        The kept trim (`sim.kept`, ruling Y3 of stage 4): with the store of the simulator, a trim
-        of the same ids and case that the store keeps is read back before stage 1 (no solve and
-        no step), as a trim of this problem with the case of this call; a trim that is made is
-        kept there. With no store nothing is read and nothing is kept (ruling Y18)."""
+        The kept trim (`sim.kept`): with the store of the simulator, a trim of the same ids and
+        case that the store keeps is read back before `stage_1` (no solve and no step), as a trim
+        of this problem with the case of this call; a trim that is made is kept there. With no
+        store nothing is read and nothing is kept."""
         given = {} if guess is None else guess
         if isinstance(pins, Mapping) and isinstance(given, Mapping) and any(
             not isinstance(h, Quantity | Control) for h in (*pins, *given)
@@ -1458,8 +1458,8 @@ class Trim:
       thing, not the limit of an actuator (design 7.2): a command that the limit of an actuator
       clips gets no line here, and it moves the state at the first step of a march (the march
       clips it, with a line).
-    - `made_by`: the ids of what the trim reads (`simulator.TRIM_IDS`, ruling Y2 of stage 4: the
-      layers of the craft that a trim reads, the three solve ids, the engine, the platform and
+    - `made_by`: the ids of what the trim reads (`simulator.TRIM_IDS`: the layers
+      of the craft that a trim reads, the three solve ids, the engine, the platform and
       the code id; no id of the simulator, so a simulator with another time constant takes the
       trim). `nu` (6,) and `angles` (joint or flap angle signal to rad): the point.
       `speeds` (propeller speed signal to rev/s): the propeller speeds of the point
@@ -1472,7 +1472,7 @@ class Trim:
     each part, the settled flow state of the engine and the problem that made the trim
     (`flow_state_of`, `problem_of`: for `linearize`; `private_fields_of`: for `sim.kept`).
 
-    A trim that a simulator with a store reads back (`sim.kept`, ruling Y3 of stage 4) has the
+    A trim that a simulator with a store reads back (`sim.kept`) has the
     same fields with the same bits, a new flow state of its engine with the bits of the state
     that was kept, the problem and the case of the call that asks, and its values in the order
     of that call.

@@ -586,7 +586,7 @@ class Result:
         return document
 
 
-# The kept form of a result (stage 4, Task 5; ruling Y14): arrays and a plain record, not a pickle.
+# The kept form of a result: arrays and a plain record, not a pickle (the store reads no pickle).
 
 
 def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:

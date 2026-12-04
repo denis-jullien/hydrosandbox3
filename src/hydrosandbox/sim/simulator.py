@@ -229,7 +229,7 @@ propellers on a joint frame (the build lines). A case has no actuator."""
 
 TRIM_IDS = (*TRIM_LAYERS, "mesh", "flow", "viscous", "engine", "platform", "code")
 """The names of the ids in the `made_by` of a trim, of its Jacobian and of its linear model, in
-this order (ruling Y2 of stage 4): the layers of the craft that a trim reads (`TRIM_LAYERS`),
+this order: the layers of the craft that a trim reads (`TRIM_LAYERS`),
 the three ids of the solve (the viscous id after the kept tables are read), the engine
 (`ENGINES`), the platform (`engines.platform_of`) and the code id. No id of the simulator: an
 edit of a time constant keeps a trim (design 6.7)."""
@@ -252,7 +252,7 @@ def _not_own(caller: str, what: str, made_by: Mapping[str, str],
              own: Mapping[str, str]) -> InvalidDefinition:
     """The refusal of `Simulator._check_own`: each id of `own` that `made_by` does not hold or
     holds with another value, with the two values, and each name of `made_by` that is not an id
-    of this simulator (for example `simulator`, an id of the code of before stage 4)."""
+    of this simulator (for example `simulator`, a name that older code wrote in a `made_by`)."""
     differ = [name for name in own if made_by.get(name) != own[name]]
     extra = [name for name in made_by if name not in own]
     found = dict(made_by)
@@ -461,7 +461,7 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
     `store`: the store of the kept results (`hs.store.Store(folder)`). A solve with
     `tables="kept"` reads the drag tables from it (design 6.5); with no store, or a store with no
     folder, that solve is refused. A solve with no `"kept"` does not read it. The simulator keeps
-    the store (ruling Y18 of stage 4): each trim that it makes is kept there and read back for
+    the store: each trim that it makes is kept there and read back for
     the same ids and case (`hydrosandbox.sim.kept`). With no store it keeps nothing.
     """
     return Simulator(craft, mesh, solve, device=device, store=store)
@@ -531,7 +531,7 @@ class Simulator:
         # it is good for each craft with its shape id and each solve with its mesh id. The two
         # are compared together: two crafts with no given part counts share a mesh id.
         check_shape("build", mesh, craft, site)
-        # The solve that the mesh was made with (ruling Y22 of the stage 4 plan): a kept mesh
+        # The solve that the mesh was made with (`Mesh.made_with`): a kept mesh
         # given to another call holds the solve of that call in `mesh.solve`.
         made = mesh.made_with
         if solve.mesh_id != made.mesh_id or (
@@ -743,9 +743,9 @@ class Simulator:
         `hydrosandbox.sim.trim`. The trim does not clip a command at the travel of its thing, so
         its captive solve has no limit check; it has the health lines of `captive` otherwise.
 
-        With the store of the build (`hs.build(..., store=)`, ruling Y18 of stage 4) the problem
+        With the store of the build (`hs.build(..., store=)`) the problem
         keeps each trim that it makes in the store and reads a kept trim of the same ids and case
-        back with no solve (`hydrosandbox.sim.kept`, ruling Y3). With no store it keeps nothing."""
+        back with no solve (`hydrosandbox.sim.kept`). With no store it keeps nothing."""
         from hydrosandbox.sim.trim import TrimContext, TrimProblem
 
         context = TrimContext(
@@ -776,8 +776,8 @@ class Simulator:
         `OpenWater` record (design 19.36), with the spread of two steps
         (`hydrosandbox.sim.linearize`; design 19.32). A trim whose ids (`TRIM_IDS`) are not
         those of this simulator is refused (`InvalidDefinition`, naming each id that differs).
-        A trim of another simulator with the same ids is adopted (ruling Y19 of stage 4,
-        `_own_trim`): the marches run on this engine. A march that does not settle, or a
+        A trim of another simulator with the same ids is adopted (`_own_trim`): the marches run
+        on this engine. A march that does not settle, or a
         step with a fault, gives `TrimFailed`. `Jacobian.health` gets the build lines last
         (`junction_without_core`, the notes of the propellers on a joint frame, `viscous_line`
         and the viscous notes)."""
@@ -793,11 +793,11 @@ class Simulator:
         time and measures the added mass of the trim. It has no memory of the wake and no
         actuator dynamics. A trim whose ids (`TRIM_IDS`) are not those of this simulator is
         refused (`InvalidDefinition`); a trim of another simulator with the same ids is adopted
-        one time (ruling Y19 of stage 4, `_own_trim`) for the Jacobian and the added mass; a
+        one time (`_own_trim`) for the Jacobian and the added mass; a
         march that does not settle gives `TrimFailed`.
 
-        With the store of the build (ruling Y18 of stage 4) the model is kept under the key of
-        its trim (`kept.LINEAR_KIND`, ruling Y10: the model reads no law of an actuator), and a
+        With the store of the build the model is kept under the key of its trim
+        (`kept.LINEAR_KIND`: the model reads no law of an actuator), and a
         model of the same trim key is read back with no march: also for a simulator with
         another time constant of an actuator."""
         from hydrosandbox.sim import kept
@@ -843,7 +843,7 @@ class Simulator:
         two times is taken one time); any other handle gives `UnknownKeys`. A trim whose ids
         (`TRIM_IDS`) are not those of this simulator is refused (`InvalidDefinition`, naming each
         id that differs). A trim of another simulator with the same ids (for example another time
-        constant of an actuator) is adopted (ruling Y19 of stage 4, `_own_trim`). The state is a
+        constant of an actuator) is adopted (`_own_trim`). The state is a
         state of this simulator: its ids are those of the trim and the actuation id of this
         craft (`STATE_IDS`), its flow state is of this engine, and `advance` uses the actuators
         of this craft."""
@@ -913,7 +913,7 @@ class Simulator:
     def _own_trim(self, caller: str, trim: Trim) -> Trim:
         """`trim` when its ids (`TRIM_IDS`) are those of this simulator (else `InvalidDefinition`,
         `_check_own`), as a trim of this simulator: a trim of a problem of another simulator
-        with the same ids is adopted (ruling Y19 of stage 4, `kept.adopted`): it is made again
+        with the same ids is adopted (`kept.adopted`): it is made again
         on a trim problem of this simulator, with a new flow state of this engine with the same
         bits. So its state, its Jacobian and its linear model are of this simulator (its engine,
         its device, its craft and its actuators)."""
@@ -929,7 +929,7 @@ class Simulator:
     def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
         """Refuse a `what` ("trim", "state" or "command") whose `made_by` is not the ids of this
         simulator: `TRIM_IDS` for a trim, `STATE_IDS` (also the actuation id) for a state and a
-        command (ruling Y2 of stage 4). `advance` calls it two times at each step: one
+        command. `advance` calls it two times at each step: one
         comparison of two maps; the text of the error is made only when they differ."""
         own = self._trim_ids if what == "trim" else self._state_ids
         if made_by == own:
@@ -986,11 +986,10 @@ class Simulator:
         also for a craft with an open-water record. The build lines come last (as
         `captive`).
 
-        With the store of the build (ruling Y18 of stage 4) the result is kept
-        (`kept.CASE_KIND`, ruling Y14) under the ids of the result and the document of the case
-        at full precision (`kept.case_key`), and a result of the same key is read back with no
-        march: the parts of its loads are the parts of this craft, and its `step_time_s` is the
-        wall time of the run that made it."""
+        With the store of the build the result is kept (`kept.CASE_KIND`) under the ids of the
+        result and the document of the case at full precision (`kept.case_key`), and a result of
+        the same key is read back with no march: the parts of its loads are the parts of this
+        craft, and its `step_time_s` is the wall time of the run that made it."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         if self._store is not None:
             from hydrosandbox.sim import kept

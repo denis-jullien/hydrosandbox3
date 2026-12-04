@@ -521,7 +521,7 @@ class DeviceEngine:
         return {name: array.numpy() for name, array in self._current(state).named()}
 
     def host_state(self, state: DeviceState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
-        """`state` as host arrays and a plain record (a kept trim, stage 4 Task 4): the device
+        """`state` as host arrays and a plain record (a kept trim): the device
         arrays (`state_values`), the angles of the last valid step (`last_angles`, fp64, in the
         order of the record) and their poses (`pose_rotation`, `pose_position`); the record
         `steps_done`, `no_wake_said`, the names of the angles and a flag for poses of None. It
