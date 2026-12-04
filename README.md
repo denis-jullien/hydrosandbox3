@@ -33,51 +33,83 @@ pixi is the only package manager. Python is 3.14.
 
 ```bash
 pixi install
-pixi run test            # pytest; about 1 min 40 s on an RTX 5060 Ti (about 3 min 40 s after
-                         # a change of the reference solver, see below); needs a CUDA device
-pixi run test-all        # the full pass: all tests but the reference tier
-pixi run test-reference  # the reference tier: by hand, at the end of a stage and before a merge
-pixi run typecheck       # basedpyright
-pixi run lint            # ruff
+pixi run test              # the daily run; needs a CUDA device
+pixi run test-all          # the full pass: all tests but the reference tier
+pixi run test-reference    # the reference tier: by hand, at the end of a stage and before a merge
+pixi run test-oracle-runs  # the check of the stored references of the device runs: with test-reference
+pixi run typecheck         # basedpyright
+pixi run lint              # ruff
 ```
 
-The tests are in three tiers:
+The test runs (the counts by collection, 2026-12-04; the times measured on one machine with 24
+logical CPUs and one RTX 5060 Ti):
 
-- `pixi run test`, the default tier: it does not run the slow CAD tests (marker `cad_slow`), the
-  slow bands (marker `validation_slow`) and the long marches of the reference (marker
-  `reference_slow`).
-- `pixi run test-all`, the full pass: the default tier and the markers `cad_slow` and
-  `validation_slow` in one pool of workers. It has each GPU test, each CAD test and the device
-  runs against the stored reference results. It does not run `reference_slow`.
-- `pixi run test-reference`, the reference tier: the tests with the marker `reference_slow` (also
-  those that have `cad_slow` or `validation_slow`) on 4 workers. They march the fp64 reference
-  solver for a long time (the longest unit, the two tests of `tests/validation/test_trim_engines.py`,
-  takes about 7 min on one process). Run it by hand one time at the end of a stage and before a
-  merge.
+- `pixi run test`, the default tier: 2877 tests. It leaves out the markers `cad_slow`,
+  `validation_slow`, `reference_slow` and `tables` (`addopts` in `pyproject.toml`). Run it each
+  day.
+- `pixi run test-all`, the full pass: 3048 tests, all but `reference_slow` and `tables`. It has
+  each GPU test, each CAD test and the device runs against the stored reference results.
+  Measured on an earlier tree of the same day: 3040 passed in 592 s on 12 workers with a warm
+  store; a run with a cold store is not measured. Run it one time at the end of a piece of work.
+- `pixi run test-reference`, the reference tier: the 16 tests with the marker `reference_slow`
+  on 4 workers. The marker puts a long march of the fp64 reference solver out of the full pass;
+  the full pass also marches the reference (for example `tests/validation/test_free_wake_wing.py`,
+  about 50 s, and `tests/validation/test_unsteady_bands.py`, about 87 s) and computes the stored
+  reference results. Measured on an earlier tree of the same day: 16 passed in 619 s. Run it by
+  hand one time at the end of a stage and before a merge.
+- `pixi run test-oracle-runs`: the 25 tests of `tests/validation/test_device_runs.py` without
+  `reference_slow`, on 4 workers, with `--oracle check`. They compute the 13 reference results
+  of the device runs again and compare each with its stored file, bit for bit. Run it by hand
+  with `test-reference`, after a `test-all` on the same tree (a result with no file is written,
+  not compared: read the count "checked" on the last line). A difference means that the key of
+  the store did not see a change. Its time is not measured.
+- `pixi run -e tables test-tables`: the 5 tests of the table maker (marker `tables`), in the
+  environment `tables` (NeuralFoil).
 
-444 of the 1,433 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
-they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
-tests (989 tests: 988 pass and 1 is skipped, measured with the device hidden by
-`CUDA_VISIBLE_DEVICES=""`):
+Before the changes of 2026-12-04 (the test diet), the whole suite took 112 min on one process.
+
+Each test task runs in one systemd scope with a memory cap of 16 GB for all its workers
+(`systemd-run --user --scope`). `HS_TEST_WORKERS` sets the worker count of `test` and `test-all`
+(12 when it is not set): `HS_TEST_WORKERS=8 pixi run test`. A count after the task name replaces
+it: `pixi run test -n 0` runs in one process. On a machine with no systemd user session, the tasks
+stop before a test runs. There, run the commands below with a memory limit of your own:
 
 ```bash
-pixi run pytest -m "not gpu and not cad_slow and not validation_slow and not reference_slow"
+pixi run pytest -q -n 12 --dist loadgroup                                   # test
+pixi run pytest -q -n 12 --dist loadgroup --no-loadscope-reorder --oracle stored \
+    -m "not tables and not reference_slow" tests                            # test-all
+pixi run pytest -q -n 4 --dist loadgroup --no-loadscope-reorder --oracle live \
+    -m "reference_slow and not tables" tests                                # test-reference
+pixi run pytest -q -n 4 --dist loadgroup --no-loadscope-reorder --oracle check \
+    -m "validation_slow and not reference_slow" tests/validation/test_device_runs.py  # test-oracle-runs
+```
+
+Each test process runs OpenBLAS (the BLAS of NumPy) at 1 thread, so a run on one process and a
+run on parallel workers give the same bits. The tests with the marker `record_blas_threads` run
+at 24 threads: they compare bits with values recorded at 24 threads (the baseline
+`tests/baseline/typed_crafts.json` and one pinned digest), and the last bits of the reference
+change with the thread count (`tests/conftest.py`).
+
+698 of the 2877 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
+they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
+2179 tests:
+
+```bash
+pixi run pytest -m "not gpu and not cad_slow and not validation_slow and not reference_slow and not tables"
 ```
 
 The fp64 reference solver is the oracle of the GPU tests, and a march of it costs seconds. The
-default suite keeps the results of these marches in the cache directory of pytest
-(`.pytest_cache/d/hs-oracle`, 44 MB, not in git; `tests/oracle.py`, design 19.30). A result is
-read only when no file that it can depend on changed: the package without the GPU engine, the
-saved craft and the helpers of the tests, `pixi.lock`. After such a change the next run computes
-the results again, with no command to give, and the last line of the run says how many
-results it read and computed. `pixi run test-oracle` (the default suite with
-`--oracle check`, about 3 min 40 s) computes each result and compares it with its file bit by
-bit: run it before a merge of a change of the reference solver. `pytest --oracle live` reads
-and writes no file, and `pytest --cache-clear` removes the files.
-The tests that march the reference for more than about 1 s have the marker `reference_slow`
-and run with `pixi run test-reference`. Some of them also run the GPU engine (the comparisons of
-the two engines); on a machine with no GPU, run the others:
-`pixi run pytest -m "reference_slow and not gpu"`.
+test runs keep the results of these marches in the cache directory of pytest
+(`.pytest_cache/d/hs-oracle`, not in git; `tests/oracle.py`, design 19.30). A result is read
+only when no file that it can depend on changed: the package without the GPU engine, the saved
+craft and the helpers of the tests, `tests/oracle.py`, `pixi.lock`. After such a change the next
+run computes the results again, with no command to give, and the last line of the run says how
+many results it read and computed. `pixi run test-oracle` (the default tier with
+`--oracle check`) computes each result of the default tier and compares it with its file bit
+by bit: run it before a merge of a change of the reference solver. `pytest --oracle live` reads
+and writes no file, and `pytest --cache-clear` removes the files. Some tests of the reference
+tier also run the GPU engine (the comparisons of the two engines); on a machine with no GPU, run
+the 10 others: `pixi run pytest -m "reference_slow and not tables and not gpu"`.
 
 The tests that read back the files and write the PNG pictures need `pvpython` (ParaView) on the
 path. If it is not there, these tests are skipped.

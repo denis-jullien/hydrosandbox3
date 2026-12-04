@@ -25,52 +25,71 @@ libigl = ">=2.6"   # exact point to triangle distance (libigl, MPL-2.0; it bring
 HS_TEST_WORKERS = "${HS_TEST_WORKERS:-12}"
 
 [tasks]
-# Three test tiers. Each test task runs inside ONE systemd scope with a memory cap of 16 GB for
-# all workers (the rule of this machine): the task starts the scope itself
-# (`systemd-run --user --scope`). A count after the task name replaces the worker count (the
-# last -n wins): `pixi run test -n 8`; `pixi run test -n 0` runs in one process.
+# The test runs (README, "Install and test"). Each test task runs inside ONE systemd scope with a
+# memory cap of 16 GB for all workers (the rule of this machine): the task starts the scope
+# itself (`systemd-run --user --scope`). With no systemd user session the task stops before a
+# test runs: run its command from `pytest` on with `pixi run`, and with a memory limit of your
+# own. A count after the task name replaces the worker count (the last -n wins):
+# `pixi run test -n 8`; `pixi run test -n 0` runs in one process.
 # `--dist loadgroup`: the tests of one worker group run on one worker (the groups and the order:
 # `pytest_collection_modifyitems` in tests/conftest.py). More workers give little: the reference
 # engine is memory-bound (x1.9 to x2.4 from workers, flat above about 4 processes) and the Warp
 # tests share one GPU (x1.85); measured 2026-12-04, 24 logical CPUs, one GPU.
 # - `test`: the default tier, the daily run (the marks of `addopts` in pyproject.toml are left out).
-# - `test-all`: the full pass: all tests but the marks `reference_slow` and `tables` (the default
-#   tier, `cad_slow`, `validation_slow`). It has each GPU test, each CAD test and the device runs
-#   against the stored reference results.
-# - `test-reference`: the reference tier: the tests with `reference_slow` (also those with
-#   `validation_slow` or `cad_slow`). They march the fp64 reference solver for a long time. Run it
-#   by hand one time at the end of a stage and before a merge.
+# - `test-all`: the full pass: all tests but the marks `reference_slow` and `tables`. Run it one
+#   time at the end of a piece of work.
+# - `test-reference`: the reference tier (the mark `reference_slow`). Run it by hand one time at
+#   the end of a stage and before a merge.
+# - `test-oracle-runs`: the check of the stored references of the device runs. Run it by hand
+#   with `test-reference`.
+# - `test-oracle`: the check of the stored reference results of the default tier.
+# `test` has no `--no-loadscope-reorder`: in that tier the order of tests/conftest.py puts the 11
+# worker groups first, and pytest-xdist also puts them first (it sorts the units by their count
+# of tests). The flag changes only the order of the 11 groups, and at 12 workers each group
+# starts in the first round (an order dump of the collection, 2026-12-04).
 test = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup"
 typecheck = "basedpyright"
 lint = "ruff check ."
-# The full pass in ONE pool. Measured 2026-12-04, 12 workers, store warm: 3040 passed, 1 skipped,
-# 2 xfailed in 592 s; peak memory of the scope 7.5 GB; the GPU at 100 % from 20 s to 480 s; the
-# wall is bounded by the longest test, K0 each edit (tests/sim/test_k0.py, 376 s on one process,
-# 588 s in the pool), which starts in the first round.
-# The store of the reference results in its default mode
-# (`--oracle stored`): a reference result that the key of tests/oracle.py holds is computed one
-# time for all workers and read after that (`live` computes it again in each worker that asks).
-# When a file of the key changes (src/ outside solver/device, the test crafts and helpers,
-# pixi.lock), the next run computes the stored results again: the 13 device-run references
-# (about 600 s of reference work on one process) and the values of the default tier (about
-# 150 s). `pixi run test-oracle` checks the values of the default tier only: the 13 device-run
-# references need `pytest --oracle check -m validation_slow tests/validation/test_device_runs.py`.
+# The full pass in ONE pool. Measured 2026-12-04 on 717e848, 12 workers, store warm: 3040 passed,
+# 1 skipped, 2 xfailed in 592 s; peak memory of the scope 7.5 GB; the GPU at 100 % from 20 s to
+# 480 s; the wall is bounded by the longest test, K0 each edit (tests/sim/test_k0.py, 376 s on
+# one process, 588 s in the pool), which starts in the first round. A cold store is not measured.
+# The store of the reference results in its default mode (`--oracle stored`): a reference result
+# that the key of tests/oracle.py holds is computed one time for all workers and read after that
+# (`live` computes it again in each worker that asks). When a file of the key changes (src/
+# outside solver/device, the test crafts and helpers, tests/oracle.py, pixi.lock), the next run
+# computes the stored results again: the 13 device-run references (about 600 s of reference work
+# on one process) and the values of the default tier (about 150 s). `test-all` does not compare
+# a stored value with a live one: `test-oracle-runs` (the 13 device-run references) and
+# `test-oracle` (the default tier) do.
 # `--no-loadscope-reorder`: the work units go out in the order of tests/conftest.py (long tests
 # first, short tests behind the first round); the default of pytest-xdist puts the units with
-# more tests first. With no systemd user session, run the same command with no scope and with a
-# memory limit of its own: `pixi run pytest -q -n 12 --dist loadgroup --no-loadscope-reorder
-# --oracle stored -m "not tables and not reference_slow" tests`.
+# more tests first.
 test-all = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup --no-loadscope-reorder --oracle stored -m \"not tables and not reference_slow\" tests"
 # The reference tier on 4 workers (not HS_TEST_WORKERS): the reference engine gains x2.2 from 4
 # processes and little more from 8 (x2.4). After the cuts of 2026-12-04 (the owner's decision,
 # the test diet: README, "Known limits") the tier has 16 tests, 1001 s on one process; the
 # longest unit is the two tests of tests/validation/test_trim_engines.py (406 s, one group). A
 # simulation of the dispatch gives about 625 s at 4 workers, 690 s at 3, 700 s at 2. Measured
-# 2026-12-04 at 4 workers: 16 passed in 619 s, scope peak 1.4 GB; the wall is bounded by the group
-# trim-engines (setup 126 s and 341 s in the pool), which starts after the first round. `--oracle live`: the tier reads and
-# writes no stored result. At most two processes at 24 OpenBLAS threads at one time
-# (`RECORD_THREAD_GROUPS` in tests/conftest.py).
+# 2026-12-04 at 4 workers: 16 passed in 619 s, scope peak 1.4 GB; the wall is bounded by the
+# group trim-engines (setup 126 s and 341 s in the pool), which starts after the first round.
+# `--oracle live`: the tier reads and writes no stored result.
 test-reference = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n 4 --dist loadgroup --no-loadscope-reorder --oracle live -m \"reference_slow and not tables\" tests"
+# The check of the 13 stored reference results of the device runs
+# (tests/validation/test_device_runs.py, 25 tests): `test-all` reads them from the store, and the
+# marks of `test-oracle` leave them out. Run it by hand with `test-reference`, at the end of a
+# stage and before a merge. Each worker computes the reference results of its tests again and
+# compares each with its file, bit for bit. The tests of one run are in one worker group, so each
+# result is computed one time. A difference means that the key of the store (tests/oracle.py) did
+# not see a change. A result with no file is computed and written, not compared: run this task
+# after a `test-all` on the same tree, and read the count "checked" on the last line. Cost: not
+# measured; about 600 s of reference work on one process, about 250 s on 4 workers by the gain of
+# the reference engine (an estimate), and the device runs. The two harsh runs of the file
+# (`reference_slow`) are in `test-reference`, not here.
+test-oracle-runs = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n 4 --dist loadgroup --no-loadscope-reorder --oracle check -m \"validation_slow and not reference_slow\" tests/validation/test_device_runs.py"
+# The check of the stored reference results of the default tier on one process (`addopts`
+# marks). Do not give it the marks of the full pass: in the mode "check" each stored value is
+# computed again, and on one process that takes far more than one hour.
 test-oracle = "pytest -q --oracle check"
 validate-2a = "python scripts/validate_stage2a.py"
 

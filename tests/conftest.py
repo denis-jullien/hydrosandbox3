@@ -77,9 +77,13 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
 FIRST_MARKS = (("validation_slow", "cad_slow"),)
 """The order of the tests on parallel workers: the marks of the longest tests first. Then the
-groups, then the other tests (`_rank`). The order holds for the two tiers of the pixi tasks:
-- `test` and `test-all` have no test with `reference_slow`: first the tests with
-  `validation_slow` or `cad_slow`, then the groups, then the short tests.
+groups, then the other tests (`_rank`). pytest-xdist sends the work units in this order only
+with `--no-loadscope-reorder` (`test-all`, `test-reference`):
+- `test` has no test with a mark of `FIRST_MARKS` and no `--no-loadscope-reorder`: the groups
+  go first, then the short tests. pytest-xdist sorts the units by their count of tests, so the
+  groups also go first, in another order; the short tests keep this order.
+- `test-all` has no test with `reference_slow`: first the tests with `validation_slow` or
+  `cad_slow`, then the groups, then the short tests.
 - `test-reference` has only tests with `reference_slow`. The 24-thread trim of the baseline
   (`_record_trim`, 168 s) and the long marches, which also have `validation_slow` or `cad_slow`
   (the terms flight 222 s, the harsh runs, the live march of item 14, the group trim-engines
