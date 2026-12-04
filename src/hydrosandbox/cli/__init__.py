@@ -30,8 +30,9 @@ Commands:
 `--kept FOLDER` of `describe`, `check` and `mesh` is the folder of the kept results
 (`hs.store.Store`, as `--kept` of `hs studio`): a part cut from a STEP file keeps its cuts there,
 so a second run cuts nothing. With no `--kept` the cuts are kept in the memory of the command only
-(a first build of the kitefoil cuts for about 75 s). The relative paths of the outside files of a
-project folder are read from the parent of the folder (`hs.Project.load`).
+(a first build of the kitefoil cuts for about 70 s: `docs/validation/stage3.md`). The relative
+paths of the outside files of a project folder are read from the parent of the folder
+(`hs.Project.load`).
 
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.

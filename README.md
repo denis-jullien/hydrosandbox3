@@ -411,8 +411,8 @@ work when it is made: the mesh opens the file and cuts the solid. A flap must gi
   `solid_cuts="lattice"` cuts at each lattice line: only for a solid that cuts in less than
   about 50 ms.
 - **The gate.** `source_distance` measures the blend against the solid at 200 places of `eta`
-  (`GATE_PLACES`, 1/199 of the span apart), against the whole limit. It is one-sided: it does not see a part of the solid outside the
-  blend at the trailing edge.
+  (`GATE_PLACES`, 1/199 of the span apart), against the whole limit. It is one-sided: it does
+  not see a part of the solid outside the blend at the trailing edge.
 - **The store.** The cuts are kept in the memory of the process, and in a store when you give
   one: `hs.mesh(craft, solve, store=hs.store.Store(folder))`, or `--kept <folder>` of `hs
   describe`, `check` and `mesh`. A first build of the kitefoil cuts its file 217 times: 67.1 s
@@ -2101,9 +2101,24 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 
 ## Known limits
 
+- A captive case with a rotation rate depends on where the body origin is: its straight wake
+  runs along the velocity of the body origin (both engines, by a reading of the code; measured
+  on the reference engine only). A move of the origin of the MiniPOC by 0.86 m moves the loads
+  at the rates of the baseline by up to 0.00336 of the force (`docs/validation/stage3.md`,
+  result 1). A trim has no rate.
 - A part cut from a solid: a section that is truly thicker aft than at its nose (a wedge, a
   blunt base, a plate with a long bevel at the nose and a square tail) is refused by the
   round-nose check of the cuts, with no way out.
+- A part cut from a solid: the gate `source_distance` is one-sided. It measures the blend
+  against the solid, and does not see a part of the solid outside the blend at the trailing
+  edge: an edge miss up to 1.5 x the limit can pass.
+- A saved project of a craft with a `.foil` part holds the path and the SHA-256 of the file,
+  not its laws: it needs its `.foil` files (read from the parent of the project folder, or from
+  `files_from=` of `hs.Project.load`).
+- The default strip rule (`least_strips` 16) is not converged on the front foil of the MiniPOC:
+  the vertical force of the typed craft moves by 14.5 N (1.28 %) from the rule to 64 strips
+  straight ahead, and still by 3.9 N from 48 to 64 strips (`docs/validation/stage3.md`, result
+  2).
 - The kept drag tables: an airfoil with two hinge places is refused (see "The drag tables
   step").
 - The fuselage of the kitefoil is a body of revolution with the area of the CAD section at each

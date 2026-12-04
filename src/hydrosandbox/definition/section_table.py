@@ -48,7 +48,8 @@ Raise it by 1 when a change can change a table that the maker makes: a change of
 `TABLE_TRIP`, `TABLE_FREE_XTR`, `TABLE_MODEL`, the tool (`TABLE_TOOL`), or the Reynolds grid of
 the key (`RE_GRID_STEPS` of `hydrosandbox.solver.table_jobs`: the key holds the grid lines `k`
 and not the step, so a new step keeps the keys and changes their ranges; the read of an old
-table then refuses it). Do not raise it for an edit of the maker that gives the same values in the same order: the test
+table then refuses it). Do not raise it for an edit of the maker that gives the same values in
+the same order: the test
 `tests/solver/test_make_tables.py::test_the_maker_makes_the_minipoc_table_of_today` (in the
 environment `tables`) compares a made table with the table of today bit for bit. A raise for no
 change drops each kept table.

@@ -12,9 +12,10 @@ origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut 
 
 The front wing, the stabiliser and the mast are cut from the solids of the STEP file
 (`hs.SolidFile`): the solve chooses the cuts (`hs.Solve(solid_tolerance=...)`). A first mesh
-opens the file one time and cuts the solids 217 times (75.6 s, measured in stage 3, Task 9);
-give a store to `hs.mesh` to keep the cuts. Loading this file does no CAD work (it reads the
-bytes of the STEP file one time for their SHA-256). The fuselage is a pod by numbers.
+opens the file one time and cuts the solids 217 times (about 70 s: the first build of the
+record `docs/validation/stage3.md`); give a store to `hs.mesh` to keep the cuts. Loading this
+file does no CAD work (it reads the bytes of the STEP file one time for their SHA-256). The
+fuselage is a pod by numbers.
 
 The source of each number is in a comment:
 - `contributors.py:N`, `eom.py:N`, `servo.py:N`: line N of `src/hydrosandbox/dynamics/<file>` of
@@ -26,6 +27,13 @@ The source of each number is in a comment:
   -x,+y,-z` (body axes, metres; body z is -z of this file).
 - "the typed kitefoil": `tests/data/crafts/kitefoil_typed/craft.json`, the kitefoil of
   `vessels/kitefoil/define.py` at commit 8f7404a (deleted in stage 3).
+
+After a change of the STEP file, measure the numbers that come from it again (the solids, the
+`span_m` of the elevator, the `inset_m` of the mast): `pixi run python
+scripts/measure_kitefoil.py [STORE_FOLDER]` prints each with the number of this file
+(`tests/vessels/test_measure_kitefoil.py` checks that they agree). The numbers of the body and
+the stations of the fuselage are data of earlier projects (hydrosandbox2, the CAD binding of
+stage 2): no tool of the package makes them again.
 
 The saved project `vessels/kitefoil/project/` is written from this file, never by hand:
 `pixi run python -m vessels.projects kitefoil` (`vessels/projects.py`).
@@ -40,6 +48,8 @@ STEP = "assets/V05_final_view_003_clean2.STEP"
 
 # The body: the four solids at one bulk density (eom.py:1984-2013, `kitefoil_rigid_bodies`).
 # The volumes, the centres and the second moments are those of this file, in its axes, metres.
+# They are data of hydrosandbox2: no tool of this package measures them again (`hs cad solids`
+# and scripts/measure_kitefoil.py give the volumes only).
 BULK_DENSITY_KGM3 = 1500.0  # contributors.py:1562, assumed ("ESTIMATED", contributors.py:1558)
 VOLUMES_M3 = {  # contributors.py:1532-1537, measured
     "front_wing": 3.9339445345166167e-04,
@@ -94,8 +104,9 @@ def body() -> hs.Body:
 # The fuselage (`Skin mit Leitprofilen[3]` of the STEP file) is not a body of revolution: its aft
 # part is a keyhole with a keel down to the stabiliser. It is a pod with the radius of the circle
 # of equal area of the cut at each station, the numbers of the typed kitefoil (its CAD binding cut
-# the solid normal to x), rounded to 0.1 micrometre. Its nose: the typed nose (0.0568324,
-# 1.4e-6, 0.0076285) m, here (-x, y + 0.088, -z). x from the nose (aft), radius:
+# the solid normal to x), rounded to 0.1 micrometre. That binding is deleted: no tool of this
+# package makes these stations again. Its nose: the typed nose (0.0568324, 1.4e-6, 0.0076285)
+# m, here (-x, y + 0.088, -z). x from the nose (aft), radius:
 FUSELAGE_NOSE_M = (-0.0568324, 0.0880014, -0.0076285)
 FUSELAGE_STATIONS_M = (
     (0.0, 0.0), (0.001, 0.0040555), (0.003, 0.0044615), (0.006, 0.0050563),
@@ -122,7 +133,10 @@ def craft(p: hs.Params) -> hs.Craft:
     # leading-edge line of the stabiliser from its end nearer to the plane y = 0, the port end.
     # Measured one time on the shape, with no CAD work at each load: `eta_at(y) * length_m` at
     # y = 0.088 - 0.08471 and 0.088 + 0.08471 (the leading-edge line is 0.36844 m long; the
-    # port end is at y -0.0814 m, the starboard end at 0.2574 m), rounded to 1e-10 m.
+    # port end is at y -0.0814 m, the starboard end at 0.2574 m), rounded to 1e-10 m
+    # (scripts/measure_kitefoil.py). The `eta` and the length come from the first set of cuts
+    # of the solid (`FIRST_CUTS`, `END_INSET` of hydrosandbox.cad.solid_file): a change of
+    # these rules moves the elevator; measure again.
     # The travel: 0 to 20 degrees, the interval of the added-mass schedule of hydrosandbox2
     # (servo.py:350-354, 373-376), not a measured stop. A positive angle moves the trailing edge
     # down in both projects.
@@ -133,7 +147,7 @@ def craft(p: hs.Params) -> hs.Craft:
     # fuselage (z 0.0025 m). Its end cuts are 0.5 mm inside these faces (z 0.8995 and 0.0030 m,
     # as the typed kitefoil): the distances from the ends of its box (file z 0.0024990 to
     # 0.9086245 m, in the axes of this file; the solid table, in body axes, gives z -0.9086245
-    # to -0.0024990 m), the top first.
+    # to -0.0024990 m), the top first (scripts/measure_kitefoil.py).
     mast = file.strut("mast", "Sweep-Körper[1]", inset_m=(0.9086245 - 0.8995, 0.0030 - 0.0024990))
     fuselage = hs.Pod("fuselage", nose_m=FUSELAGE_NOSE_M, stations=FUSELAGE_STATIONS_M)
     return hs.Craft(
