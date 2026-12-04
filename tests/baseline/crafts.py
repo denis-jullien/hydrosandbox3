@@ -306,11 +306,18 @@ and one MiniPOC trim more than 200 s.
 The reference-engine flight keys of `user_boat` and `mass_on_joint` and the reference-engine
 viscous flight keys of `reference_boat` (`sim/viscous`) were removed on 2026-12-04 (the owner's
 decision, the test diet; `rulings.md`): the reference engine keeps the flight of the reference
-boat. The viscous flight is on Warp (`WARP_VISCOUS`)."""
+boat. The two crafts keep a Warp flight (`WARP_TRIMS`, `WARP_LINEAR`). The viscous flight is on
+Warp (`WARP_VISCOUS`)."""
 
 USER_BOAT_TRIM = TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02))
 """The trim problem of `user_boat` on Warp (no other test trims it): 6 m/s; the flaps pinned at
 0; the pitch and the joint `pitch` solved."""
+
+MASS_ON_JOINT_TRIM = TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
+                              ("rake", 0.02))
+"""The trim problem of `mass_on_joint` on Warp: the problem of its reference-engine trim before
+2026-12-04 (the problem of `tests/trim_craft.boat_craft`: 6 m/s; the flaps and the yaw pinned
+at 0; the pitch and the rake solved)."""
 
 MINIPOC_TRIM = TrimCase(6.0, {"flap_port": 0.0, "yaw_port": 0.0},
                         {"flap_stbd": "flap_port", "yaw_stbd": "yaw_port",
@@ -323,12 +330,14 @@ WARP_TRIMS: dict[str, TrimCase] = {
     "reference_boat": TRIMS["reference_boat"],
     "saved_minipoc": MINIPOC_TRIM,
     "user_boat": USER_BOAT_TRIM,
+    "mass_on_joint": MASS_ON_JOINT_TRIM,
     "saved_kitefoil": TrimCase(4.0, {}, {}),
     "file_minipoc": MINIPOC_TRIM,
 }
 """The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): `MINIPOC_TRIM`
 for `saved_minipoc`, the problem of `TRIMS` for the reference boat and `USER_BOAT_TRIM` for the
-user boat, with no viscous record. `saved_kitefoil` (stage 3, Task 1): 4 m/s, the reference speed of its plan; the
+user boat, with no viscous record. `mass_on_joint` (added 2026-12-04, when its reference-engine
+flight keys were removed): `MASS_ON_JOINT_TRIM`, no viscous record. `saved_kitefoil` (stage 3, Task 1): 4 m/s, the reference speed of its plan; the
 pitch and the command of its one flap `elevator` solved; no viscous record. The crafts
 `two_masses` and `twin_elevators` have no straight trim: `two_masses` lifts on two vertical
 struts only (rank 1 for 2 unknowns, `RankDeficient`), and `twin_elevators` has its two lifting
@@ -344,7 +353,7 @@ WARP_VISCOUS: dict[str, TrimCase] = {
 its section tables in the setting "tripped" (`MINIPOC_TRIPPED` of `tests/sim/test_trim_force_x.py`
 is this trim), then 5 steps with 0.02 rad added to the command of `rake_port`."""
 
-WARP_LINEAR = ("reference_boat", "saved_minipoc", "user_boat")
+WARP_LINEAR = ("reference_boat", "saved_minipoc", "user_boat", "mass_on_joint")
 """The crafts of `WARP_TRIMS` with the Jacobian and the linear model of the Warp trim. The
 MiniPOC has shafts that drive propellers with an open-water record: a shaft column and the
 propeller speed as a linear input."""

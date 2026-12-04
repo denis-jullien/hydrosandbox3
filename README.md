@@ -2549,9 +2549,10 @@ of the values stay):
 - Rules D and E of design 19.23 by a live march of the reference against the captive solve, and
   record item 9 (the elevator load behind the front foil) by a live march. The bands of record
   item 13 still read the record (`tests/validation/test_junction.py`).
-- The reference flights of the baseline for `user_boat` and `mass_on_joint`, and the reference
-  viscous flight of `reference_boat`. The reference flight of `reference_boat` and the Warp
-  flights stay (`tests/baseline/rulings.md`).
+- The reference-engine flight keys of the baseline for `user_boat` and `mass_on_joint`, and the
+  reference-engine viscous flight of `reference_boat`. The reference flight of `reference_boat`
+  stays, and the two crafts keep a Warp flight (the trim, the Jacobian and the linear model on
+  the GPU; for `mass_on_joint` added on 2026-12-04) (`tests/baseline/rulings.md`).
 
 Other limits:
 
