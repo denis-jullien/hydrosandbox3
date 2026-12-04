@@ -94,7 +94,7 @@ from hydrosandbox._checks import check_type
 from hydrosandbox._site import caller_site
 from hydrosandbox._version import NO_SOURCE, code_id
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.errors import NoDevice
+from hydrosandbox.errors import InvalidDefinition, NoDevice
 from hydrosandbox.mesh.mesh import MESH_IDS, mesh_unchecked
 from hydrosandbox.mesh.solve import ENGINES, KEPT, Solve
 from hydrosandbox.sim.engines import platform_of
@@ -224,9 +224,9 @@ class Status:
         out = [(f"{count} drag table{'s are' if count > 1 else ' is'} not in the store; each "
                 "result that reads the viscous settings is out of date (solve viscous):"),
                *(f"  - {job}" for job in self.tables_missing)]
-        if self.store is None:
-            return [*out, ("a store in memory cannot keep drag tables: give a store with a "
-                           "folder, hs.store.Store(folder)")]
+        # `status` lists missing tables only for a store with a folder (`_viscous_now` refuses
+        # a store with no folder first).
+        assert self.store is not None, "missing drag tables of a store with no folder"
         path = jobs_path(self.tables_missing, Path(self.store))
         return [*out,
                 ("to make them: in Python, hs.build(craft, hs.mesh(craft, solve, store=store), "
@@ -303,7 +303,13 @@ def _viscous_now(craft: Craft, solve: Solve, store: Store) -> tuple[tuple[TableJ
     runs only when the store keeps each table."""
     if solve.tables != KEPT:
         return (), solve.viscous_id
-    check_kept_store(store)  # the refusals of `hs.build` for a store that cannot hold tables
+    if store.folder is None:
+        raise InvalidDefinition(
+            'hs.status: the solve takes the kept drag tables (tables="kept") and a kept result '
+            f"of the craft {craft.name!r} reads them, but the store has no folder: the drag "
+            "tables are kept on disk only. Give a store with a folder: hs.status(craft, solve, "
+            "store=hs.store.Store(folder))", data={"field": "store"})
+    check_kept_store(store)  # a store that keeps the tables in memory only: as `hs.build`
     missing = tables_needed(craft, solve, store=store)
     if missing:
         return missing, None
@@ -325,8 +331,9 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
 
     Refused (`InvalidDefinition`): a `craft`, a `solve` or a `store` of another type; a `device`
     with the engine `"reference"` (`platform_of`). With `tables="kept"` and a kept result of the
-    craft that holds a viscous id, the refusals of `hs.build` for a store that cannot hold the
-    tables (no folder, or `drag_table` not in `on_disk`; `check_kept_store`)."""
+    craft that holds a viscous id, a store that cannot hold the tables: a store with no folder
+    (the message names `hs.status`), or a store with `drag_table` not in `on_disk` (the refusal
+    of `hs.build`, `check_kept_store`)."""
     site = caller_site()
     check_type("status", "craft", craft, Craft, site)
     check_type("status", "solve", solve, Solve, site)

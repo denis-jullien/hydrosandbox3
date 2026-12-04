@@ -358,9 +358,12 @@ def test_with_each_drag_table_kept_the_viscous_id_is_that_of_the_build(tmp_path,
 
 def test_a_store_that_cannot_hold_the_tables_is_refused_as_the_build_refuses_it(tmp_path, clock):
     # Review of Task 8, M5: a store with no folder (or that keeps the tables in memory only)
-    # and a kept result that reads the viscous settings: status refuses, as hs.build does.
+    # and a kept result that reads the viscous settings: status refuses, as hs.build does. The
+    # message of a store with no folder names hs.status and what to give.
     subject = _boat_kept()
-    for store, words in ((Store(), "the build has no store with a folder"),
+    no_folder = (r"hs\.status: .* but the store has no folder: .* Give a store with a folder: "
+                 r"hs\.status\(craft, solve, store=hs\.store\.Store\(folder\)\)")
+    for store, words in ((Store(), no_folder),
                          (Store(tmp_path / "kept", on_disk=()),
                           "keeps the kind 'drag_table' in memory only")):
         keep_all(store, ids_now(subject), subject.craft.name)
