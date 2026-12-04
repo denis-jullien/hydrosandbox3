@@ -76,54 +76,182 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
 
 FIRST_MARKS = (("reference_slow",), ("validation_slow", "cad_slow"))
-"""The order of the tests on parallel workers: the marks of the longest tests first."""
+"""The order of the tests on parallel workers: the marks of the longest tests first. Then the
+groups, then the other tests (`_rank`)."""
+
+SHARED_SESSION_HOMES = ("tests/sim",)
+"""The folders of conftest files with costly session fixtures: `tests/sim/conftest.py` builds,
+trims and linearizes a craft on Warp (87 to 337 s on each of 12 workers, step 1 of the test diet,
+2026-12-04). The fixtures of one craft are one chain: the name before the first "_" (`boat`,
+`boat_solved`, `boat_linear`, `boat_model`)."""
+
+SHARED_MODULES = (
+    "tests/project/test_sensitivity.py",
+    "tests/sim/test_actuators.py",
+    "tests/sim/test_advance.py",
+    "tests/sim/test_advance_force_balance.py",
+    "tests/sim/test_shared_actuator.py",
+    "tests/sim/test_state.py",
+    "tests/sim/test_trim.py",
+    "tests/sim/test_trim_force_x.py",
+)
+"""The test modules with costly module fixtures: each fixture took 5 s or more to make on each
+worker that ran a test of the module (step 1, `-n 12`)."""
+
+RECORD_THREAD_GROUPS = 2
+"""The tests with the marks `record_blas_threads` and `reference_slow` (the four reference trims
+of the baseline, each about 180 s at 24 OpenBLAS threads) go in this count of groups: at most
+this count of processes run at 24 threads at one time (step 1, `-n 12`: four at one time took
+445 to 453 s each against 168 to 186 s alone)."""
+
+_GROUP = pytest.StashKey[str]()
 
 
 def _rank(item: pytest.Item) -> int:
     for rank, names in enumerate(FIRST_MARKS):
         if any(item.get_closest_marker(name) for name in names):
             return rank
-    return len(FIRST_MARKS)
+    return len(FIRST_MARKS) + 1
 
 
-def _groups(item: pytest.Item) -> str:
-    """The name of the group of `item` (mark `xdist_group`); empty when it has none."""
-    return "_".join(sorted({str(mark.args[0] if mark.args else mark.kwargs.get("name", "default"))
-                            for mark in item.iter_markers("xdist_group")}))
+def _marked_groups(item: pytest.Item) -> set[str]:
+    """The names of the marks `xdist_group` of `item`."""
+    return {str(mark.args[0] if mark.args else mark.kwargs.get("name", "default"))
+            for mark in item.iter_markers("xdist_group")}
+
+
+def _shared_setup(item: pytest.Item) -> set[str]:
+    """The costly fixtures that `item` uses (`SHARED_SESSION_HOMES`, `SHARED_MODULES`): the chain
+    of a session fixture, the module of a module fixture. A fixture is found by its definition,
+    not by its name (a module can have its own `boat`). A parameter value that is the name of a
+    fixture counts too: some tests get a fixture by `request.getfixturevalue(name)`."""
+    if not isinstance(item, pytest.Function):
+        return set()
+    info = item._fixtureinfo
+    names = set(info.name2fixturedefs)
+    callspec = getattr(item, "callspec", None)
+    if callspec is not None:
+        names |= {value for value in callspec.params.values() if isinstance(value, str)}
+    manager = item.session._fixturemanager  # pyright: ignore[reportPrivateUsage]
+    found: set[str] = set()
+    for name in names:
+        definitions = info.name2fixturedefs.get(name) or manager.getfixturedefs(name, item)
+        if not definitions:
+            continue
+        definition = definitions[-1]
+        if definition.scope == "session" and definition.baseid in SHARED_SESSION_HOMES:
+            found.add(f"{definition.baseid}:{name.split('_')[0]}")
+        elif definition.scope == "module" and definition.baseid in SHARED_MODULES:
+            found.add(definition.baseid)
+    return found
+
+
+def _set_groups(items: list[pytest.Item]) -> None:
+    """The worker group of each item (`item.stash[_GROUP]`, empty for none): one name for the
+    tests that share a mark `xdist_group`, a costly fixture (`_shared_setup`) or one of the groups
+    of `RECORD_THREAD_GROUPS`, joined over all the links. So each costly fixture is made on one
+    worker. A rule of fixtures, not of test names: a new test that uses the fixture joins."""
+    parent: dict[str, str] = {}
+
+    def root(name: str) -> str:
+        while parent.setdefault(name, name) != name:
+            name = parent[name]
+        return name
+
+    links: list[list[str]] = []
+    threads = 0
+    for item in items:
+        own = sorted(_marked_groups(item)) + sorted(_shared_setup(item))
+        if item.get_closest_marker("record_blas_threads") and item.get_closest_marker(
+                "reference_slow"):
+            own.append(f"blas-{RECORD_BLAS_THREADS}-{threads % RECORD_THREAD_GROUPS + 1}")
+            threads += 1
+        links.append(own)
+        for name in own[1:]:
+            parent[root(name)] = root(own[0])
+        for name in own:
+            root(name)
+    members: dict[str, set[str]] = {}
+    for name in parent:
+        members.setdefault(root(name), set()).add(name)
+    names = {top: "+".join(sorted(name.removeprefix("tests/").removesuffix(".py")
+                                  .replace("/", ".").replace(":", ".")
+                                  for name in group))
+             for top, group in members.items()}
+    for item, own in zip(items, links, strict=True):
+        item.stash[_GROUP] = names[root(own[0])] if own else ""
+
+
+def _short_after_first(items: list[pytest.Item], workers: int) -> None:
+    """Move the last `workers` tests with no group and no slow mark (short tests) to the place
+    after the first `workers` work units.
+
+    pytest-xdist (loadscope) gives each worker one unit, then a second one, and later one more
+    each time the worker has 2 or fewer tests left: the unit after the running test is already
+    on that worker, and it waits for the running test. So the unit after a long test of the
+    first round is a short one, and the next long units go to the first free workers (a
+    simulation of the dispatch with the times of one process, x2.5: 1855 s against 2306 s for
+    the rank order alone, with 1854 s for the longest test; step 2 of the test diet)."""
+    units: dict[str, list[pytest.Item]] = {}
+    for item in items:
+        units.setdefault(item.stash[_GROUP] or item.nodeid, []).append(item)
+    short = [unit for unit in units.values() if len(unit) == 1 and not unit[0].stash[_GROUP]
+             and _rank(unit[0]) > len(FIRST_MARKS)][-workers:] if workers else []
+    moved = {id(unit[0]) for unit in short}
+    rest = [unit for unit in units.values() if id(unit[0]) not in moved]
+    items[:] = [item for unit in (*rest[:workers], *short, *rest[workers:]) for item in unit]
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """On a worker of pytest-xdist: the long tests first (`FIRST_MARKS`), then the groups.
+    """On a worker of pytest-xdist: the groups (`_set_groups`), the long tests first
+    (`FIRST_MARKS`), and the group in the node id.
 
-    The groups of pytest-xdist (mark `xdist_group`, `--dist loadgroup`) on pytest 9.
     pytest-xdist 3.8.0 (the last release) gives a worker test the node id `<id>@<group>` by
     `item._nodeid`, but pytest 9 reads the node id from `item._id`: with no change no test is in
     a group (measured: two tests of one group ran on two workers). This sets `item._id` to the
-    node id that pytest-xdist means. Only on a worker with `--dist loadgroup`."""
-    if hasattr(config, "workerinput"):
-        # A worker takes new tests when it has 2 or fewer left (pytest-xdist, loadscope), so two
-        # long tests next to each other in the collection can wait on one worker (measured: the
-        # CAD tier on 8 workers took 696 s for 2157 s of tests and a longest test of 225 s).
-        # Long tests first: a stable sort by `FIRST_MARKS`; the order of the rest is kept. The
-        # tests of one group keep their order: all take the rank of the group.
-        ranks: dict[str, int] = {}
-        for item in items:
-            group = _groups(item)
-            if group:
-                ranks[group] = min(ranks.get(group, len(FIRST_MARKS)), _rank(item))
-        items.sort(key=lambda item: ranks[group] if (group := _groups(item)) else _rank(item))
-    if not getattr(config.option, "loadgroup", False):
+    node id that pytest-xdist means, from `_set_groups`, and stops the run when the node id does
+    not end with `@<group>` (a new pytest or pytest-xdist): the groups must not fail with no
+    sign. Only on a worker with `--dist loadgroup`."""
+    if not hasattr(config, "workerinput"):
+        return
+    _set_groups(items)
+    # A worker takes new tests when it has 2 or fewer left (pytest-xdist, loadscope), so two
+    # long tests next to each other in the collection can wait on one worker (measured: the CAD
+    # tier on 8 workers took 696 s for 2157 s of tests and a longest test of 225 s). Long tests
+    # first: a stable sort by `FIRST_MARKS`, then the groups, then the rest in their order. The
+    # tests of one group all take the lowest rank of the group. The order of the work units is
+    # this order only with `--no-loadscope-reorder` (else pytest-xdist puts the units with more
+    # tests first).
+    ranks: dict[str, int] = {}
+    for item in items:
+        if group := item.stash[_GROUP]:
+            ranks[group] = min(ranks.get(group, len(FIRST_MARKS)), _rank(item))
+    items.sort(key=lambda item: ranks[group] if (group := item.stash[_GROUP]) else _rank(item))
+    _short_after_first(items, int(config.workerinput.get("workercount", 0)))  # pyright: ignore[reportAttributeAccessIssue]
+    # A RuntimeError, not a pytest.UsageError: the main process of pytest-xdist shows the text of
+    # an error of a worker only for an internal error (measured with a break made on purpose: a
+    # UsageError gave "no tests ran" and exit code 3 with no text).
+    loadgroup = getattr(config.option, "loadgroup", None)  # set by pytest-xdist on a worker
+    if loadgroup is None:
+        raise RuntimeError("tests/conftest.py: pytest-xdist gave no option `loadgroup` to the "
+                                "worker: the worker groups cannot be set (a new pytest-xdist?)")
+    if not loadgroup:
         return
     for item in items:
-        group = _groups(item)
-        if group and not item.nodeid.endswith("@" + group):
-            # The parameters go into the last name: the id ends with "@<group>" after the "]".
-            # (The main process parses the text again; its junit name of a test with parameters
-            # gets one more "]" at the end.)
-            old = item._id
-            last = old.names[-1] if old.params is None else f"{old.names[-1]}[{old.params}]"
-            item._id = NodeId(path=old.path, names=(*old.names[:-1], f"{last}@{group}"))
+        group = item.stash[_GROUP]
+        if not group:
+            continue
+        # The parameters go into the last name: the id ends with "@<group>" after the "]". (The
+        # main process parses the text again; its junit name of a test with parameters gets one
+        # more "]" at the end.)
+        old = item._id
+        last = old.names[-1] if old.params is None else f"{old.names[-1]}[{old.params}]"
+        item._id = NodeId(path=old.path, names=(*old.names[:-1], f"{last}@{group}"))
+        if not item.nodeid.endswith("@" + group):
+            raise RuntimeError(
+                f"tests/conftest.py: the node id {item.nodeid!r} does not end with '@{group}': "
+                f"the worker groups of pytest-xdist have no effect (a new pytest or pytest-xdist?)")
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
