@@ -19,9 +19,9 @@ Commands:
   or out of date with the ids that changed, and the drag tables that the store does not keep.
   The first line names the path and, for a craft file, the values of its parameters (a set of
   the params file or the written values). With no `--kept`, or a `--kept` folder that does not
-  exist, it says so (exit 0; no folder is made). A mesh is kept in the memory of one process only: the command lists no mesh. It
-  writes no file (but the cuts of a solid part when its solve takes the kept tables).
-
+  exist, it says so (exit 0; no folder is made). A mesh is kept in the memory of one process
+  only: the command lists no mesh. It writes no file (but the cuts of a solid part when its
+  solve takes the kept tables).
 - `hs references <path> [--kept FOLDER] [--json]`: read each reference file of the craft
   (`hs.Craft(references=...)`, `hs.reference.read`) and print its path as the craft gives it,
   its unit, its axes (against the body axes), whether it is measured, the deflection used, its
@@ -62,13 +62,6 @@ Commands:
   in words and the unit with where each comes from, and the count of layers and objects. A
   craft that fails a gate is written all the same (exit code 0). The file is an output: nothing
   reads it back as a craft.
-
-The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
-folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
-params file `<stem>.params.json`, when there is one. `check`, `mesh` and `status` refuse a craft
-file with no `solve(p)`; `distance`, `pose` and `export rhino` mesh it with the display solve
-(`hs.export.display_solve`) and print one line that says so. In the output of `describe`, the
-sites of a craft file name it by the path that the command was given.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count. The
   options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
@@ -84,11 +77,18 @@ sites of a craft file name it by the path that the command was given.
   for a wrong option or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal
   number after SIGTERM or SIGHUP.
 
+The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
+folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
+params file `<stem>.params.json`, when there is one. `check`, `mesh` and `status` refuse a craft
+file with no `solve(p)`; `distance`, `pose` and `export rhino` mesh it with the display solve
+(`hs.export.display_solve`) and print one line that says so. In the output of `describe`, the
+sites of a craft file name it by the path that the command was given.
+
 `--kept FOLDER` of `describe`, `check`, `mesh`, `references`, `distance`, `pose` and
 `export rhino` is the folder of the kept results (`hs.store.Store`, as `--kept` of `hs studio`):
 a part cut from a STEP file keeps its cuts there, and a reference its triangles and the
 distances of the parts, so a second run cuts and reads nothing. With no `--kept` the cuts are
-kept in the memory of the command only (a first build of the kitefoil cuts for about 70 s:
+kept in the memory of the command only (a first build of the kitefoil cuts for 68.7 s:
 `docs/validation/stage3.md`). The relative paths of the outside files of a project folder are
 read from the parent of the folder (`hs.Project.load`); those of a craft file from the folder of
 the craft file (`hs.load`).

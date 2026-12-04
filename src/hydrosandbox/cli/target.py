@@ -44,7 +44,8 @@ from hydrosandbox.project.project import Project
 
 TARGET = ("a craft file (.py) or a project folder (it holds craft.json and solve.json). A craft "
           "file takes the set in use of its params file <stem>.params.json, when there is one")
-"""The help text of the path argument of each command on a craft."""
+"""The help text of the path argument of each command on a craft. It must hold no `%`:
+argparse formats a help text with `%`."""
 
 DISPLAY_SOLVE = (
     f"display solve: the craft file has no solve(p) (step {DISPLAY_DT_S * 1000.0:g} ms, "

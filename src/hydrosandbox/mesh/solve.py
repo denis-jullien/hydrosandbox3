@@ -400,9 +400,9 @@ class Solve:
       distance at other places as the gate `source_distance`. Use `"lattice"` only for a solid
       that cuts in less than about 50 ms (design 6.1): a cut of the kitefoil file takes 57 to
       133 ms and an open of it 2.1 s (stage 3 inventory C.2), so `"lattice"` there costs minutes
-      for each mesh with no kept cuts; `"tolerance"` made its three parts in 67 s with no kept
-      cuts (the rule, the gate and the strip sections) and in 0.2 s with them (Task 8 report,
-      fix round 2). A
+      for each mesh with no kept cuts; `"tolerance"` makes its three parts in 68.7 s with no
+      kept cuts (217 cuts: the rule, the gate and the strip sections; the first build of
+      `docs/validation/stage3.md`) and in 0.27 s with them. A
       stated limit of `"lattice"`: the drag tables read the airfoils of the first set of cuts
       (`Shape.airfoils` of the exact shape: 9 cuts normal to the span axis, slanted at a tip
       that bends), not the cuts at the lattice lines and not the strip sections of the blend.

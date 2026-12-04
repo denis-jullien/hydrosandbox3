@@ -37,7 +37,7 @@ command, not the line of the launcher script of one machine."""
 
 KEPT = ("the folder of the kept results: the cuts of a part from a STEP file (default: none, the "
         "memory of the command only). Without it a solid craft cuts again on each call (the "
-        "kitefoil: about 70 s, the first build of docs/validation/stage3.md); for example the "
+        "kitefoil: 68.7 s, the first build of docs/validation/stage3.md); for example the "
         "folder that hs studio uses, "
         "build/<stem>/kept/ beside the top file")
 """The help text of `--kept` of `hs describe`, `check` and `mesh`."""
@@ -102,20 +102,19 @@ def _sited[T](obj: T) -> T:
 
 def run_describe(args: argparse.Namespace) -> int:
     target = load_target(args.path)
-    made = describe(target.craft, target.solve, store=store_of(args))
-    description = Description(as_given(made.document(), target))
+    description = describe(target.craft, target.solve, store=store_of(args))
     if target.kind != "craft file":
-        if args.json:
-            emit(description.document())
-        else:
-            print(description.text())
-        return SUCCESS
-    params = _params_document(target)
+        params = None
+    else:  # the sites of a craft file by the path as given, and its parameters
+        description = Description(as_given(description.document(), target))
+        params = _params_document(target)
     if args.json:
-        emit({**description.document(), "params": params})
+        emit(description.document() if params is None
+             else {**description.document(), "params": params})
     else:
         print(description.text())
-        print("\n".join(["", *_params_text(params)]))
+        if params is not None:
+            print("\n".join(["", *_params_text(params)]))
     return SUCCESS
 
 
@@ -133,15 +132,16 @@ def _params_document(target: Target) -> dict[str, Any]:
 
 
 def _params_text(params: dict[str, Any]) -> list[str]:
-    """The parameters as text: one line for the set, then one row for each parameter."""
+    """The parameters as text: one line for the set, then one row for each parameter (10
+    significant digits; the JSON form holds each float in full)."""
     rows: list[dict[str, Any]] = params["parameters"]
     used = ("the values written in the craft file" if params["set"] is None
             else f"the set {params['set']!r} of the params file")
     if not rows:
         return ["parameters: none"]
     table = [("parameter", "value", "range", "written"),
-             *((row["name"], f"{row['value']:g}", f"{row['low']:g} to {row['high']:g}",
-                f"{row['written']:g}") for row in rows)]
+             *((row["name"], f"{row['value']:.10g}", f"{row['low']:.10g} to {row['high']:.10g}",
+                f"{row['written']:.10g}") for row in rows)]
     widths = [max(len(row[k]) for row in table) for k in range(4)]
     return [f"parameters ({len(rows)}), from {used}:",
             *("  " + "  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip()

@@ -12,7 +12,7 @@ origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut 
 
 The front wing, the stabiliser and the mast are cut from the solids of the STEP file
 (`hs.SolidFile`): the solve chooses the cuts (`hs.Solve(solid_tolerance=...)`). A first mesh
-opens the file one time and cuts the solids 217 times (about 70 s: the first build of the
+opens the file one time and cuts the solids 217 times (68.7 s: the first build of the
 record `docs/validation/stage3.md`); give a store to `hs.mesh` to keep the cuts. Loading this
 file does no CAD work (it reads the bytes of the STEP file one time for their SHA-256). The
 fuselage is a pod by numbers.
