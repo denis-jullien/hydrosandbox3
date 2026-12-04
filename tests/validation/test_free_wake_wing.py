@@ -8,16 +8,15 @@ The values for another lift coefficient are in proportion: `value * C_L / cl of 
 band is hard: a band that fails is reported and not tuned (design 19.31, "Tests and bands").
 The records have no band: each prints one line (design 19.31, record item 15).
 
-One march with 4 rings along the chord (140 steps) is kept for the session; the march with 8
-rings (280 steps) is only in `test_record_half_the_time_step`.
+One march with 4 rings along the chord (140 steps) is kept for the session. The record with 8
+rings (half the time step, 280 steps) is in `docs/validation/stage2a.md` (item 15c); no
+test makes it again (the owner, 2026-12-04: it took 402 s and asserted only a finite number).
 """
 
 import numpy as np
 import pytest
 from validation.free_wake_wing import (
-    CHORDS_IN_A_SEMISPAN,
     DATA,
-    WingRun,
     interval_ratio,
     lift_part,
     sinking,
@@ -111,17 +110,3 @@ def test_record_the_lift_coefficient():
     print(f"record: lift coefficient {run.cl:.5f} (prototype 0.7489); march {run.seconds:.0f} s")
     assert np.isfinite(run.cl)
 
-
-def test_record_half_the_time_step():
-    coarse, fine = wing_run(), wing_run(chordwise=8)
-
-    def at_3_chords(run: WingRun) -> float:
-        """h / (c C_L) at 3 chords behind the quarter-chord point (x = 1 semispan)."""
-        return float(np.interp(1.0, run.sheet[:, 0], run.sheet[:, 1])) \
-            * CHORDS_IN_A_SEMISPAN / run.cl
-
-    a, b = at_3_chords(coarse), at_3_chords(fine)
-    print(f"record: h / (c C_L) at 3 chords: {a:.4f} (4 rings, dt c/(4U)), {b:.4f} (8 rings, "
-          f"dt c/(8U)), change {100.0 * (b / a - 1.0):+.2f} %; C_L {fine.cl:.5f}; march with 8 "
-          f"rings {fine.seconds:.0f} s")
-    assert np.isfinite(b)
