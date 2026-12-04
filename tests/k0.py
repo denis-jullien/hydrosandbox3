@@ -29,7 +29,11 @@ Decisions (stage 4, Task 2):
   angles 0), then the trim and the linear model of the plan, then a march of `MARCH_STEPS`
   steps from the trim with its command held (`record._march`). A cold run has no store. The warm
   runs of one list share one `CountingStore`, with a temporary folder: it counts each `put`
-  and each `hold` by kind. A count of a kind is what the warm run makes again.
+  and each `hold` by kind, and logs each ask (`get`, `held`) with its outcome. A count of a
+  kind is what the warm run makes again. The log shows where a kind came from: a count of 0
+  must come with a hit of that kind in that run (the result was read from the store, not made
+  again with no `put`), and a count of 1 with a miss before the keep. Each run asks the store
+  for each kind of its plan (`Plan.kinds`), so the log of a warm run has each of these kinds.
 - The digests (`digests`): each array by `record.digest`, each float by `repr`, each text as
   it is. The mesh: the keys of `record._mesh`, its `made_by`, the counts of each part, the
   junction texts of the gate report, the texts of its junction warnings, and whether
@@ -90,7 +94,7 @@ import hydrosandbox as hs
 from hydrosandbox.definition.craft import walk
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.sim.trim import ROW_ORDER
-from hydrosandbox.store import Store
+from hydrosandbox.store import Kept, Store
 from tests.baseline import adapter, record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,7 +142,7 @@ class Plan(NamedTuple):
 
     @property
     def kinds(self) -> tuple[str, ...]:
-        """The kinds that a run of this plan makes."""
+        """The kinds that a run of this plan makes, and asks the store for."""
         made = ["mesh", "case_result"]
         if self.trim is not None:
             made.append("trim")
@@ -190,21 +194,36 @@ MINIPOC = Plan(minipoc_trim)
 
 
 class CountingStore(Store):
-    """A store that counts each `put` and each `hold` by kind (`counts`)."""
+    """A store that counts each `put` and each `hold` by kind (`counts`), and logs each ask and
+    each keep (`log`): `(kind, "hit")` for a `get` or `held` that gives a value, `(kind,
+    "miss")` for one that gives None, `(kind, "kept")` for a `put` or `hold`."""
 
     def __init__(self, folder: Path) -> None:
         super().__init__(folder)
         self.counts: Counter[str] = Counter()
+        self.log: list[tuple[str, str]] = []
+
+    def get(self, kind: str, key: str) -> Kept | None:
+        found = super().get(kind, key)
+        self.log.append((kind, "miss" if found is None else "hit"))
+        return found
+
+    def held(self, kind: str, key: str) -> object | None:
+        found = super().held(kind, key)
+        self.log.append((kind, "miss" if found is None else "hit"))
+        return found
 
     def put(self, kind: str, key: str, arrays: Mapping[str, NDArray[Any]],
             record: Mapping[str, Any], *, craft: str | None = None, label: str | None = None,
             made_by: Mapping[str, str] | None = None) -> Any:
         self.counts[kind] += 1
+        self.log.append((kind, "kept"))
         return super().put(kind, key, arrays, record, craft=craft, label=label, made_by=made_by)
 
     def hold(self, kind: str, key: str, value: object, *, craft: str, label: str,
              made_by: Mapping[str, str]) -> None:
         self.counts[kind] += 1
+        self.log.append((kind, "kept"))
         super().hold(kind, key, value, craft=craft, label=label, made_by=made_by)
 
 
@@ -611,13 +630,39 @@ def run(subject: Subject, plan: Plan, store: Store | None) -> dict[str, object]:
     return digests(found)
 
 
-def counted(subject: Subject, plan: Plan, store: CountingStore
-            ) -> tuple[dict[str, int], dict[str, object]]:
-    """A warm run of `subject` with `store`: what it made, by kind of `plan.kinds`, and its
-    digests."""
-    before = Counter(store.counts)
+class Warm(NamedTuple):
+    """A warm run: what it made, by kind of the plan (`made`), the asks and keeps of the store
+    in the run (`log`, the form of `CountingStore.log`), and its digests (`found`)."""
+
+    made: dict[str, int]
+    log: list[tuple[str, str]]
+    found: dict[str, object]
+
+
+def counted(subject: Subject, plan: Plan, store: CountingStore) -> Warm:
+    """A warm run of `subject` with `store`."""
+    before, start = Counter(store.counts), len(store.log)
     found = run(subject, plan, store)
-    return {kind: store.counts[kind] - before[kind] for kind in plan.kinds}, found
+    return Warm({kind: store.counts[kind] - before[kind] for kind in plan.kinds},
+                store.log[start:], found)
+
+
+def read_faults(name: str, log: list[tuple[str, str]], expected: Mapping[str, int]) -> list[str]:
+    """Each kind of `expected` whose asks in `log` do not agree with its count: a kind that the
+    run did not ask for, a count of 0 with no hit (made again with no keep, or not read), a
+    count of 1 with no miss before its keep."""
+    faults: list[str] = []
+    for kind, count in expected.items():
+        events = [event for each, event in log if each == kind]
+        if not events:
+            faults.append(f"{name}: the run did not ask the store for {kind}")
+        elif count == 0 and "hit" not in events:
+            faults.append(f"{name}: {kind} not made again and not read from the store "
+                          f"(asks {events})")
+        elif count == 1 and "miss" not in events[:events.index("kept") if "kept" in events
+                                                 else len(events)]:
+            faults.append(f"{name}: {kind} made again with no miss before (asks {events})")
+    return faults
 
 
 def differences(name: str, warm: Mapping[str, object], cold: Mapping[str, object],
@@ -640,34 +685,37 @@ def checked(made: Mapping[str, int], expected: tuple[int, int, int, int]) -> dic
     return {kind: wanted[kind] for kind in made if kind in KEPT_KINDS}
 
 
+def _count_faults(name: str, warm: Warm, expected: dict[str, int]) -> list[str]:
+    """A count of `warm` that is not that of the table (`expected`), then `read_faults`."""
+    faults: list[str] = []
+    if {kind: warm.made[kind] for kind in expected} != expected:
+        faults.append(f"{name}: made {warm.made}, the table gives {expected}")
+    return faults + read_faults(name, warm.log, expected)
+
+
 def check_list(base: Subject, edits: tuple[Edit, ...], plan: Plan, store: CountingStore,
                log: list[str] | None = None) -> list[str]:
     """Run the list `edits` on `base` (module docstring): the warm base, then for each edit the
     warm and the cold run of the edit and the warm run of its undo. Give each fault: a warm
-    result that is not its cold result, a count that is not that of the table. With `log`,
+    result that is not its cold result, a count that is not that of the table, an ask of the
+    store that does not agree with the count (`read_faults`). With `log`,
     put in it the GPU memory of this process after the first two runs and at the end
     (`gpu_memory_mib`). These two readings are a report only: no test asserts them."""
     faults: list[str] = []
     cold_base = run(base, plan, None)
-    made, warm = counted(base, plan, store)
+    warm = counted(base, plan, store)
     if log is not None:
         log.append(f"GPU memory of this process after the base runs: {gpu_memory_mib()} MiB")
-    faults += differences("base", warm, cold_base)
-    first = {kind: 1 for kind in made if kind in KEPT_KINDS}
-    if {kind: made[kind] for kind in first} != first:
-        faults.append(f"base: made {made}, the table gives {first}")
+    faults += differences("base", warm.found, cold_base)
+    faults += _count_faults("base", warm, {kind: 1 for kind in warm.made if kind in KEPT_KINDS})
     for edit in edits:
         edited = edit.edited(base)
-        made, warm = counted(edited, plan, store)
-        faults += differences(edit.name, warm, run(edited, plan, None))
-        expected = checked(made, edit.made)
-        if {kind: made[kind] for kind in expected} != expected:
-            faults.append(f"{edit.name}: made {made}, the table gives {expected}")
-        made, warm = counted(edit.undone(edited), plan, store)
-        faults += differences(f"undo of {edit.name}", warm, cold_base)
-        expected = checked(made, NOTHING)
-        if {kind: made[kind] for kind in expected} != expected:
-            faults.append(f"undo of {edit.name}: made {made}, the table gives {expected}")
+        warm = counted(edited, plan, store)
+        faults += differences(edit.name, warm.found, run(edited, plan, None))
+        faults += _count_faults(edit.name, warm, checked(warm.made, edit.made))
+        warm = counted(edit.undone(edited), plan, store)
+        faults += differences(f"undo of {edit.name}", warm.found, cold_base)
+        faults += _count_faults(f"undo of {edit.name}", warm, checked(warm.made, NOTHING))
     if log is not None:
         log.append(f"GPU memory of this process after {2 + 3 * len(edits)} runs: "
                    f"{gpu_memory_mib()} MiB")

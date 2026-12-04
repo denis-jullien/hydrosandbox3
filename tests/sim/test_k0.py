@@ -2,8 +2,9 @@
 
 For each edit of a list, a run with warm kept results gives the same result as a run with no
 store, with a difference of exactly 0, and the warm run makes again only what the table of
-`tests/k0.py` says (the kinds of `KEPT_KINDS`). The harness, the craft, the edits and the
-decisions are in `tests/k0.py`.
+`tests/k0.py` says (the kinds of `KEPT_KINDS`) and reads each other kept kind from the store (a
+hit of that kind in that run). The harness, the craft, the edits and the decisions are in
+`tests/k0.py`.
 
 The default tier: S on the reference engine with each edit (the mesh and the two cases; a trim
 of S takes 162 s there), and S on Warp with the edits of `SMALL_WARP` (with the trim). The mark
@@ -276,3 +277,15 @@ def test_k0_finds_a_stale_case_result(craft_s, tmp_path, monkeypatch):
     assert any(line.startswith(f"{name}: prescribed/cg_m") for line in faults), faults
     assert any(line.startswith(f"{name}: prescribed/made_by/mass") for line in faults), faults
     assert any("the table gives {'mesh': 0, 'case_result': 1}" in line for line in faults), faults
+
+
+def test_an_ask_of_the_store_must_agree_with_the_count():
+    from k0 import read_faults
+
+    read = [("mesh", "hit"), ("trim", "miss"), ("trim", "kept"), ("trim", "hit")]
+    assert read_faults("edit", read, {"mesh": 0, "trim": 1}) == []
+    assert read_faults("edit", [("trim", "miss")], {"mesh": 0, "trim": 0}) == [
+        "edit: the run did not ask the store for mesh",
+        "edit: trim not made again and not read from the store (asks ['miss'])"]
+    assert read_faults("edit", [("trim", "kept"), ("trim", "miss")], {"trim": 1}) == [
+        "edit: trim made again with no miss before (asks ['kept', 'miss'])"]
