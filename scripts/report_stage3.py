@@ -16,6 +16,13 @@ and stops with the one command that makes the tables (NeuralFoil, the pixi envir
 bit (+0.0 and -0.0 differ), and writes the result into the record, with the number paths that
 only one of the two runs has.
 
+The kept trims (stage 4). Each simulator of the script is built with the store, so it also keeps
+each trim that it makes in the store folder (`hs.build(..., store=)`), and a later run on the same
+folder reads these trims and makes no step: the numbers are the same, but `time_s` of a trim is
+then the time of a read. `--fresh` empties the cache of the records only, not the kept trims. To
+measure the trims, run on a new store folder with a copy of the `drag_table` folder of an old
+store.
+
 The tooling of the comparison (one physical motion on two crafts, rulings W3 and W12) is in
 `scripts/report_tools.py`.
 
@@ -1311,7 +1318,8 @@ def _repeat_words(record: Mapping[str, Any]) -> str:
                    "table was made")
     cuts = (record.get("kernel") or {}).get("cut")
     if cuts is not None:
-        how.append(f"{cuts} cuts of the kitefoil made in this run" if cuts else
+        how.append(f"the cuts of the kitefoil were made in this run: {cuts} kernel cuts in the "
+                   "whole process, the measures of the geometry section included" if cuts else
                    "the cuts of the kitefoil read from the store")
     found = []
     for r in record.get("against", []):
@@ -1352,8 +1360,13 @@ def _results(record: Mapping[str, Any]) -> list[str]:
                        for c in CAPTIVE_CASES)
     later = [today_of(s)[c]["force_rel"] for s in ("2", "3", "4", "4k") for c in CAPTIVE_CASES
              if c in today_of(s)]
-    made = {s: max(today_of(s)[c]["force_rel"] for c in CAPTIVE_CASES if c in today_of(s))
-            for s in MADE_FRONT_FILE}
+    made_case = {s: max((c for c in CAPTIVE_CASES if c in today_of(s)),
+                        key=lambda c, s=s: today_of(s)[c]["force_rel"])
+                 for s in MADE_FRONT_FILE}
+    made = {s: today_of(s)[made_case[s]]["force_rel"] for s in MADE_FRONT_FILE}
+    made_words = (f"1b and 1c ({made_case['1b']}, the largest case)"
+                  if made_case["1b"] == made_case["1c"] else
+                  f"1b ({made_case['1b']}) and 1c ({made_case['1c']}), the largest case of each")
     s = _strip_numbers(mini)
     d = s["diff"]
     plain = ", ".join(f"{_g(d[f'{n}/NU']['force_n'])}" for n in STRIP_COUNTS[1:])
@@ -1413,7 +1426,7 @@ def _results(record: Mapping[str, Any]) -> list[str]:
          f"{_g(wake_k)}: round-off. So each number \"against the step before\" is free of it. "
          "Each MiniPOC number \"against today\" of a case with rates holds it. Against today, "
          f"step 0 alone and step 1a: {shares} (of F). Steps 2 to 4k: {_g(min(later))} to "
-         f"{_g(max(later))}; 1b and 1c: {_g(made['1b'])} and {_g(made['1c'])}. The Warp "
+         f"{_g(max(later))}; {made_words}: {_g(made['1b'])} and {_g(made['1c'])}. The Warp "
          "engine has the same wake rule (`solver/device/captive.py`, by a reading of the code); "
          "its effect there is not measured. The trims have no rate."),
         (f"2. **Step 1a is mostly the lattice.** At the strip rule 1a differs from step 0 by "
@@ -1426,8 +1439,9 @@ def _results(record: Mapping[str, Any]) -> list[str]:
          f"typed craft moves by {_g(s['lattice_n'])} N ({_g(100 * s['lattice_rel'])} %) from "
          f"the rule to {s['top']} strips straight ahead ({_g(s['lattice_nu_n'])} N at `NU`). It "
          f"still moves by {_g(s['last_step_n'], 2)} N from {s['before']} to {s['top']} strips: "
-         "the converged value is not known. This is more than each other step of this report, "
-         "except 1a. It is a fact of the lattice of today, not a change of this stage."),
+         f"the converged value is not known. The {_g(s['lattice_n'])} N is more than each other "
+         "step of this report, except 1a. It is a fact of the lattice of today, not a change of "
+         "this stage."),
         (f"3. **Step 4 is the largest trim move.** The mass and the centre of gravity of "
          f"`Parameters.bic` move the trim at 6 m/s (no tables) by pitch "
          f"{_deg(four['flight/pitch'])} deg, rake {_deg(four['command/rake_port'])} deg, shaft "

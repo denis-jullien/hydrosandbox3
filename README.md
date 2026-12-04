@@ -224,14 +224,14 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
   each flap `eta` `(a, b)` as `(1 - b, 1 - a)`, each joint of the `on` chain with its place
   mirrored and its axis by `reflected_axis(axis, False)` (equal commands give mirror-image
   motions), each mount of the chain with its place mirrored (a mount with a rotation is
-  refused), and the ends of `ends_on` swapped on the same parts. Give the name: the name of each flap, joint and
-  mount must be the part name or start with the part name and `_`, and the new part name takes
-  its place (`elevator_stbd_flap` becomes `elevator_port_flap`). The axis rule gives
-  mirror-image motions: two rudders toe in on equal commands. For two rudders that steer the
-  same way, give the yaw joint of the reflection yourself with `reflected_axis(axis, True)`
-  (`vessels/minipoc/minipoc.py` gives its two yaw joints one axis with no y part: that is this
-  form). A part
-  with a shape source and a pod are refused: place their other side from the file, or write it.
+  refused), and the ends of `ends_on` swapped on the same parts. Give the name: the name of
+  each flap, joint and mount must be the part name or start with the part name and `_`, and the
+  new part name takes its place (`elevator_stbd_flap` becomes `elevator_port_flap`). The axis
+  rule gives mirror-image motions: two rudders toe in on equal commands. For two rudders that
+  steer the same way, give the yaw joint of the reflection yourself with `reflected_axis(axis,
+  True)` (`vessels/minipoc/minipoc.py` gives its two yaw joints one axis with no y part: that
+  is this form). A part with a shape source and a pod are refused: place their other side from
+  the file, or write it.
 - **Lookups.** `craft.part("front_foil", hs.Foil)` gives a part and checks its kind;
   `craft.thing("rake", hs.Joint)` gives a joint, a flap or a propeller. `craft.controls()` gives
   the commands in order: the actuators first, then each thing with no actuator.
@@ -312,17 +312,19 @@ print(lift.in_axes(craft.axes).force_n)  # up is +z in the file: [0, -0, 500] (i
 
 ### A craft file
 
-A craft file is a Python file that makes a craft (design 5, 7.1). Read
+A craft file is a Python file that makes a craft (design 5, 7.1); its name ends with `.py`
+(`hs.load` refuses another path). Read
 `vessels/minipoc/minipoc.py` as the example. The file has a function `craft(p: hs.Params) ->
 hs.Craft`, and it can have a function `solve(p: hs.Params) -> hs.Solve` (the solve settings of
 the boat). Nothing happens at import. `hs.load(path)` runs the file, calls the two functions and
-gives `hs.Loaded(craft, solve, params)`.
+gives `hs.Loaded(craft, solve, params, path, set_name)`.
 
 - **Axes.** The file must give `axes=` to `hs.Craft` (`axes=hs.Axes.BODY` for body axes).
   `hs.load` refuses a craft with the default axes.
-- **Parameters.** `p.number(name, value, low=..., high=...)` gives the written value. It refuses
-  a value outside its range and records the parameter (`loaded.params`). In this stage the value
-  is always the written value: values from outside the file are stage 4.
+- **Parameters.** `p.number(name, value, low=..., high=...)` gives the value of a parameter and
+  records it (`loaded.params`: each `hs.Parameter` with its value, range and written value).
+  With no other source the value is the written value. Values from outside the file come from
+  the params file or from `params=` of `hs.load` (see "Parameters and the params file").
 - **Paths.** A relative path of an outside file (`hs.FoilFile`, `hs.SolidFile`, `hs.Reference`,
   `hs.OpenWater.read`) is read from the folder of the craft file, not from the current folder.
 - **Errors.** An error of the file comes back with the path and the line of the craft file.
@@ -357,6 +359,75 @@ file). The documents keep the relative paths as the craft file writes them.
 `hs.Project.load(folder)` reads these paths from the parent of the project folder, or from
 `files_from=`. `hs.Project.save(folder)` refuses, and writes nothing, when a relative path has no
 file in the parent of `folder`: save a project beside its craft file.
+
+### Parameters and the params file
+
+The params file keeps named sets of parameter values for one craft file (design 7.4). A set is a
+load case: a study or the studio changes the values in this file, and the craft file stays as it
+is written.
+
+```python
+import tempfile
+from pathlib import Path
+
+import hydrosandbox as hs
+
+CRAFT = """import hydrosandbox as hs
+
+
+def craft(p):
+    boat = hs.reference_boat()
+    body = boat.body
+    mass_kg = p.number("mass_kg", 70.0, low=60.0, high=90.0)
+    return hs.Craft("boat", boat.parts, actuators=boat.actuators, axes=hs.Axes.BODY,
+                    body=hs.Body(mass_kg, body.cg_m, inertia_cg_kgm2=body.inertia_cg_kgm2))
+
+
+def solve(p):
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+"""
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "boat.py"
+    path.write_text(CRAFT)
+    assert hs.read_params(path) is None  # no params file: the written values
+    hs.write_params(path, hs.ParamSets({"heavy": {"mass_kg": 80.0}, "light": {"mass_kg": 65.0}},
+                                       use="heavy"))
+    print(path.with_name("boat.params.json").read_text())  # {"use": "heavy", "sets": {...}}
+    loaded = hs.load(path)  # the set in use
+    assert (loaded.set_name, loaded.craft.body.mass_kg) == ("heavy", 80.0)
+    assert hs.load(path, params="light").craft.body.mass_kg == 65.0  # a set by its name
+    assert hs.load(path, params={"mass_kg": 75.0}).craft.body.mass_kg == 75.0  # values
+    assert hs.load(path, params={}).craft.body.mass_kg == 70.0  # the written values
+    try:
+        hs.load(path, params={"mass_kg": 95.0})
+    except hs.InvalidDefinition as error:
+        print(error.message)  # the parameter, the value 95 and the range 60 to 90
+```
+
+- **The file.** `<stem>.params.json` beside the craft file `<stem>.py` (for a link to a craft
+  file: beside the real file). Its form: `{"use": "<set name>" or null, "sets": {"<set name>":
+  {"<parameter>": <number>, ...}, ...}}` (ruling Y12 of stage 4).
+- **The load.** `hs.load(path)` takes the set in use when the file exists (`"use": null`: the
+  written values). `params="light"` takes a set by its name. A mapping gives the values. An
+  empty mapping gives the written values and reads no file. A parameter that a set or a
+  mapping does not name takes its written value. `loaded.path` is the resolved path of the
+  craft file and `loaded.set_name` the name of the set (None with no set).
+- **The checks** (`hs.InvalidDefinition`). The whole file is checked when it is read: JSON with
+  the two keys `use` and `sets` only, each value a finite number, `use` null or the name of a
+  set. A value outside `low..high` is refused with the parameter, the value and the range. A set
+  or a mapping that names a parameter that the craft file does not ask is refused with the
+  names that exist.
+- **The reader and the writer.** `hs.read_params(path)` gives an `hs.ParamSets` (None when there
+  is no file). `hs.write_params(path, sets)` writes the file through a temporary file and a
+  rename (the sets and the names in text order, an indent of 2) and gives its path.
+- **Ids.** No id holds the name of a set: a set is a name for values. Two loads with the same
+  values give the same ids, and so the same kept results.
+- **The commands** take the set in use of the params file of a craft file; no option chooses
+  another set. A saved project folder has no params file.
+
+Limits: a set holds values only, not a motion or a point (ruling Y5: the point that the captive
+wake follows stays open). A parameter has no unit: `hs.sensitivity` reads it from the end of the
+name (`mass_kg`: kg).
 
 ### A part from a `.foil` file
 
@@ -422,8 +493,8 @@ work when it is made: the mesh opens the file and cuts the solid. A flap must gi
   (`GATE_PLACES`, 1/199 of the span apart), against the whole limit. It is one-sided: it does
   not see a part of the solid outside the blend at the trailing edge.
 - **The store.** The cuts are kept in the memory of the process, and in a store when you give
-  one: `hs.mesh(craft, solve, store=hs.store.Store(folder))`, or `--kept <folder>` of `hs
-  describe`, `check` and `mesh`. A first build of the kitefoil cuts its file 217 times: 68.7 s
+  one: `hs.mesh(craft, solve, store=hs.Store(folder))`, or `--kept FOLDER` of each `hs`
+  command on a craft. A first build of the kitefoil cuts its file 217 times: 68.7 s
   in the record of stage 3 (`docs/validation/stage3.md`). A build from the store takes 0.27 s
   there.
 - **Guards.** A cut that is thinner at 0.05 of the chord than at 0.95 (its round end is aft) is
@@ -442,7 +513,7 @@ assert loaded.solve is not None and loaded.solve.solid_cuts == "tolerance"
 ### The drag tables step
 
 `hs.Solve(tables="kept")` takes the drag table of each airfoil of the craft from the store that
-`hs.build` gets: `hs.build(craft, mesh, solve, store=hs.store.Store(folder))`.
+`hs.build` gets: `hs.build(craft, mesh, solve, store=hs.Store(folder))`.
 `hs.tables_needed(craft, solve, store=store)` lists the tables that the store does not keep
 (`hs.TableJob`). A build with a missing table is refused (`hs.MissingKeys`). The build writes the
 jobs to a file in the folder of the store, and the message lists each missing table and gives
@@ -469,7 +540,7 @@ craft = hs.reference_boat()
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                  engine="reference", tables="kept")
 with tempfile.TemporaryDirectory() as folder:
-    store = hs.store.Store(folder)
+    store = hs.Store(folder)
     jobs = hs.tables_needed(craft, solve, store=store)
     assert [job.airfoil.name for job in jobs] == ["NACA 0012", "NACA 4412"]
     try:
@@ -1261,18 +1332,15 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   `case.document()` is JSON data with each value at full precision, and `case.label` is a short
   text for a person.
 - **The kept trim** (design 6.7). A simulator built with a store (`hs.build(craft, mesh, solve,
-  store=hs.store.Store(folder))`) keeps each trim that it makes in the store, on disk, under a
-  key of the ids of what the trim reads (`trim.made_by`: the layers of the craft but the
-  actuation and the sensors, the three ids of the solve, the engine, the platform, the code id)
-  and of `trim.case.document()`. The solution, the loads and the settled state of the flow are
-  kept as arrays (a trim of the MiniPOC on Warp: about 0.76 MB). A second solve of the same case,
-  also in another process, reads the trim and makes no step; the trim that it gives is a trim
-  of this simulator, with the same bits, and in the order of its own call. A simulator with no
-  store keeps nothing. Limits of the key: the ids hold 9 significant digits; the platform of the
-  reference engine is the numpy version only (not the BLAS build or the CPU); with no
-  `nvidia-smi` the driver of a Warp platform is "unknown". `sim.state`, `sim.linearize` and
+  store=hs.Store(folder))`) keeps each trim that it makes, on disk, under a key of the ids of
+  what the trim reads (`trim.made_by`: the layers shape, mechanism, mass and propulsion, the
+  three ids of the solve, the engine, the platform, the code id) and of `trim.case.document()`.
+  A second solve of the same case, also in another process, reads the trim and makes no step;
+  the trim that it gives is a trim of this simulator, with the same bits, and in the order of
+  its own call. A simulator with no store keeps nothing. `sim.state`, `sim.linearize` and
   `sim.linear_model` take a trim of another simulator with the same ids (for example another
-  time constant of an actuator) and make it again on their own simulator.
+  time constant of an actuator) and make it again on their own simulator. The rules and the
+  limits are in "Kept results and the store".
 - **The rows.** The six rows are the wrench of the flow, the weight and the buoyancy about the
   body origin, in body axes: `hs.rows.force_x` to `hs.rows.moment_z`. `fossen2011` gives the
   equation (Eq. 3.1 with Eq. 4.3 to 4.6 and section 2.2.1). The vertical force and the pitch
@@ -1768,6 +1836,283 @@ What the run found:
   tested). The reading of the final review: `M` is positive definite and the measured `K` is
   positive, so the sum does not come near a singular matrix in use.
 
+## Kept results and the store
+
+A store keeps the results that cost seconds to make, under a key that holds all their inputs
+(rule K0 of design 6.7). A second run with the same inputs reads the result and makes nothing;
+an edit of an input gives a new key, so a result of old inputs is never read as new.
+
+```python
+import tempfile
+from pathlib import Path
+
+import hydrosandbox as hs
+
+CRAFT = """import hydrosandbox as hs
+
+
+def craft(p):
+    boat = hs.reference_boat()
+    body = boat.body
+    mass_kg = p.number("mass_kg", 70.0, low=60.0, high=90.0)
+    return hs.Craft("boat", boat.parts, actuators=boat.actuators, axes=hs.Axes.BODY,
+                    body=hs.Body(mass_kg, body.cg_m, inertia_cg_kgm2=body.inertia_cg_kgm2))
+
+
+def solve(p):
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+"""
+
+
+def trim_of(loaded, store):
+    """The trim of the boat at 6 m/s, with the kept results of `store`."""
+    craft, solve = loaded.craft, loaded.solve
+    sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
+    case = hs.TrimCase({hs.flight.speed: 6.0, **{craft.thing(name).command: 0.0
+                                                 for name in ("flap_port", "flap_stbd", "yaw")}})
+    return sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "boat.py"
+    path.write_text(CRAFT)
+    kept = Path(folder) / "kept"
+    store = hs.Store(kept)
+    written = hs.load(path)
+    trim = trim_of(written, store)  # made, and kept on disk
+    again = trim_of(written, store)  # read back: no step
+    assert again[hs.flight.pitch] == trim[hs.flight.pitch]  # the same bits
+    print(sorted(item.name for item in kept.iterdir()))  # ['trim']: a mesh is not on disk
+    status = hs.status(written.craft, written.solve, store=hs.Store(kept))  # as a new process
+    print(status.text())
+    assert [(line.kind, line.state) for line in status.lines] == [("trim", "current")]
+    heavy = hs.load(path, params={"mass_kg": 80.0})
+    line, = hs.status(heavy.craft, heavy.solve, store=hs.Store(kept)).lines
+    assert (line.state, line.changed) == ("out of date", ("mass",))
+```
+
+- **The store.** `hs.Store(folder)` keeps on disk in `folder` (a relative folder is made
+  absolute) and in memory; `hs.Store()` keeps in memory only. One store holds all the kinds. A
+  store folder is not a folder of the repository: `build/` is in `.gitignore`.
+- **Who keeps.** `hs.mesh(craft, solve, store=store)` keeps the mesh in the memory of the
+  store only (a new process has no kept mesh). `hs.build(craft, mesh, solve, store=store)`
+  gives the store to the simulator (ruling Y18 of stage 4): it keeps each trim, each linear
+  model and each result of a prescribed case that it makes. No method of the simulator has its
+  own `store=`. With no store nothing is kept.
+- **The kinds** (`hs.store.ON_DISK`, `hs.store.NEW_KINDS`):
+
+  | Kind | Made by | Key | Where |
+  |---|---|---|---|
+  | `mesh` | `hs.mesh` | the shape id, the mesh id of the solve, the code id | memory only |
+  | `trim` | `TrimProblem.solve` | the layers shape, mechanism, mass and propulsion, the three solve ids, `trim.case.document()`, the engine, the platform, the code id | disk |
+  | `linear_model` | `sim.linear_model` | the key of its trim | disk |
+  | `case_result` | `sim.prescribed` | the same layers, the three solve ids, the document of the case at full precision, the engine, the platform, the code id | disk |
+  | `drag_table` | `make-tables` (`hs.build` with `tables="kept"` reads it) | "The drag tables step" | disk |
+  | `solid_read`, `solid_cut`, `solid_blend` | the mesh of a part cut from a solid | the file, the place, the version of the maker | disk |
+  | `reference`, `reference_distance` | `hs.reference.read`, `hs.reference.distances` | the file, the settings, the version of the maker | disk |
+
+  Not kept: a captive result (it takes about 3 ms), the Jacobian of `sim.linearize`, a state and
+  a step of `sim.advance`.
+- **The memory.** The memory of a store holds at most 16 keys of each kind of `NEW_KINDS`
+  (`hs.store.MEMORY_KEYS`); the key used least recently goes out first. A result on disk stays
+  on disk. The other kinds keep all their keys in memory.
+- **The disk.** `<folder>/<kind>/<key>.npz` (the arrays) and `<key>.json` (a plain record and
+  the entry). The arrays of `NEW_KINDS` are compressed (ruling Y23). Measured on the MiniPOC
+  craft file on Warp (stage 4, Task 13): a kept trim is 162 kB + 2.3 kB (the solution, the
+  loads and the settled state of the flow), a linear model 1.5 kB + 1.0 kB, the result of a
+  prescribed case of 21 steps 108 kB + 1.9 kB. The store reads no pickle. A write goes through
+  a temporary file and a rename: two processes can use one folder at one time.
+- **The entry.** Each kept result of `NEW_KINDS` has an entry (`hs.store.Entry`): the name of
+  the craft, a short label of its problem, its `made_by` and the time it was made, UTC.
+  `store.records(kind)` lists them, newest first. `hs.status` reads them.
+- **The gain.** The MiniPOC craft file on Warp with `tables=None`, a first run on a new store
+  and a second run in a new process on the same folder (stage 4, Task 13; one run each, the GPU
+  shared with other programs, so the times are noisy):
+
+  | Part | First run | Second run |
+  |---|---|---|
+  | `hs.mesh` | 0.23 s | 0.23 s (a mesh is in memory only: made again) |
+  | `hs.build` | 1.07 s | 1.11 s |
+  | the trim of the baseline (6 m/s) | 2.46 s | 6.1 ms (read from disk) |
+  | its linear model | 42.2 s | 0.6 ms |
+  | a prescribed case of 21 steps | 0.137 s | 6.2 ms |
+
+- **`--kept FOLDER`** of each `hs` command on a craft is the store folder. With no `--kept` the
+  store is in memory only (ruling Y8): no command writes into the tree by default.
+
+The limits of the keys (each is also under "Known limits"):
+
+- **9 digits.** A layer id and a solve id hold each number to 9 significant digits (ruling Y4).
+  Two crafts or two solves that differ below the 9th digit have one key: the second reads the
+  kept mesh, trim or case result of the first. `hs.sensitivity` refuses a step that moves no id.
+- **The code id.** Each key of a kept mesh, trim, linear model and case result holds the code
+  id: the hash of the source files of the package (`hs.code_id()`). So each change of the
+  package source makes each of these kept results out of date, and the next run makes them
+  again. The cuts of a solid, the reference reads, the distances and the drag tables hold a
+  version of their maker by hand: they stay. A package with no readable source (code id
+  `"no-source"`) keeps nothing and reads nothing (ruling Y16).
+- **The platform** is in each key of a trim, a linear model and a case result (ruling Y17): on
+  Warp the GPU name, the driver release (`nvidia-smi`; "unknown" with no `nvidia-smi`) and the
+  Warp version; on the reference engine the numpy version only (not the BLAS build or the
+  CPU). Two GPUs of one model with one driver give one platform: a result made on one is read
+  on the other.
+- **A mesh is kept in memory only** (ruling Y13; it takes about 0.23 s to make). A new process
+  makes it again. A kept mesh given to another call holds the solve and the parts of that call
+  and shares the arrays of the kept mesh. `Mesh.made_with` (a public property) is the solve
+  that made it (rulings Y21, Y22). Two solves whose mesh settings differ below the 9th digit
+  share one kept mesh, and `hs.build` refuses it for the second solve when its mesh id, `dt_s`,
+  reference speed or speed range differ exactly from those of `made_with`. The way out: make
+  the mesh of the second solve with no store, `hs.mesh(craft, solve)`.
+- **A captive result is not kept** (ruling Y14).
+- **A linear model has the key of its trim** (ruling Y10): it reads no law of an actuator, so a
+  change of a time constant keeps it.
+- A kept file of the right form that does not give a whole result counts as not kept: the
+  result is made again.
+
+## `hs.status`
+
+`hs.status(craft, solve, *, store, device=None)` lists each kept result of a craft in a store:
+current, or out of date with the names of the ids that changed (design 6.7). Use it after an
+edit to see which kept results a run reads and which it makes again.
+
+```python
+import hydrosandbox as hs
+
+craft = hs.reference_boat()
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+store = hs.Store()  # in memory: a mesh is kept in the memory of the store only
+hs.mesh(craft, solve, store=store)
+print(hs.status(craft, solve, store=store).text())  # one line: current  mesh  ...
+line, = hs.status(craft, solve, store=store).lines
+assert (line.kind, line.state, line.changed) == ("mesh", "current", ())
+finer = solve.with_part("front_foil", chordwise=6)  # another mesh id
+line, = hs.status(craft, finer, store=store).lines
+assert (line.state, line.changed) == ("out of date", ("solve mesh",))
+```
+
+- **The entries.** Status reads the entries of the kinds `NEW_KINDS` (`store.records`) whose
+  craft name is `craft.name`. An entry is current when its `made_by` is equal, name for name, to
+  the ids that a maker of today gives to `craft` and `solve`. `StatusLine.changed` names the
+  ids that differ, in this order: `shape`, `mechanism`, `mass`, `propulsion`, `solve mesh`,
+  `solve flow`, `solve viscous`, `engine`, `platform`, `code`.
+- **One line for each kind and label.** When an entry of the group is current, the line shows
+  the newest current entry (an older entry can be current again after an undo); else the newest
+  entry, out of date. `older` counts the other entries of the group. The lines come in the order
+  of `NEW_KINDS`, then newest first.
+- **The kept drag tables.** With `tables="kept"`, status makes the mesh and reads the tables
+  only when a kept result of the craft holds a viscous id. A missing table is in
+  `Status.tables_missing`, and each result that reads the viscous settings is out of date
+  (`solve viscous`); the text names the call `hs.build(...)` that writes the jobs file and the
+  command that makes the tables.
+- **No CUDA device.** The platform of Warp is not known: each result that holds a platform is
+  out of date (`platform`), and `Status.no_device` says why.
+- **No change.** Status keeps no result and writes no file, but the cuts of a solid part when it
+  makes the mesh for the kept tables. It builds no simulator and makes no step.
+- **The forms.** `Status.text()` for a person; `Status.document()` is plain JSON (the viewer of
+  stage 5 reads it).
+- **The command.** `hs status <path> --kept FOLDER [--json]` gives the status of the craft of
+  `path` with the solve of `path`, in the store of `FOLDER`. A craft file takes the set in use
+  of its params file. With no `--kept`, or a `--kept` folder that does not exist, it says that
+  there is no store (exit 0) and makes no folder. `--json` adds `path`, `target` and `set`.
+
+The MiniPOC craft file after the measure of `hs.sensitivity` below, as the command prints it
+(1.29 s of wall time, with the start of pixi and Python; the folder shortened):
+
+```text
+vessels/minipoc/minipoc.py (craft file, the values written in the craft file)
+kept results of the craft 'minipoc' in the store <FOLDER>: 1 (current 1, out of date 0)
+  state    kind  made (UTC)           label
+  current  trim  2026-12-04 11:49:56  straight: speed=6, flap_port_cmd=0, yaw_port_cmd=0; ties ... (8 older)
+```
+
+The same command on a store of the results of the MiniPOC made with `tables=None` gives each
+line "out of date: solve viscous": the solve of the craft file takes the kept drag tables.
+
+Limits:
+
+- A mesh is kept in memory only: a status in another process (the command) lists no mesh.
+- A kept mesh has the entry of its first maker only: a craft of another name that gets the
+  same mesh has no mesh line.
+- Two cases that differ below the 9th significant digit have one label: they are one group.
+- The code id `"no-source"`: the store keeps nothing and status lists nothing; the text says so.
+- `hs status` has no `--device`: the platform of Warp is that of `cuda:0`. A result made on
+  another GPU model shows "out of date: platform".
+
+## `hs.sensitivity`
+
+`hs.sensitivity(path, of, to, *, trim, store=None, device=None, params=None, fractions=(0.01,
+0.02))` gives the derivative of each output of a trim to each parameter of a craft file, by
+central differences, with two step sizes (design 7.4). The two step sizes show if the number is
+smooth: for a smooth output their difference is small against the derivative.
+
+This block is not run by `tests/test_readme.py` (it takes about 33 s on the GPU and needs the
+kept drag tables of the MiniPOC):
+
+```py
+import hydrosandbox as hs
+
+path = "vessels/minipoc/minipoc.py"
+craft = hs.load(path, params={}).craft  # the handles of one load are good for each load
+case = hs.TrimCase({hs.flight.speed: 6.0, craft.thing("flap_port").command: 0.0,
+                    craft.thing("yaw_port").command: 0.0},
+                   ties={craft.thing(f"{name}_stbd").command: craft.thing(f"{name}_port").command
+                         for name in ("flap", "yaw", "rake", "prop")})  # the baseline trim
+result = hs.sensitivity(path, ("pitch", "rake_port_cmd", "prop_port_cmd"),
+                        ("mass_kg", "incidence_deg"), trim=case,
+                        store=hs.Store(FOLDER), params={})  # FOLDER holds the drag tables
+print(result.table())
+```
+
+The table of that call (stage 4, Task 13; the health lines cut):
+
+```text
+derivatives of the trim by central differences, steps 0.01 and 0.02 of the range of each parameter
+  mass_kg = 55.54 kg: steps 0.3 and 0.6 kg
+  incidence_deg = 2 deg: steps 0.1 and 0.2 deg
+  output         parameter      base            d (step 0.01)  d (step 0.02)  difference  difference / d  unit
+  pitch          mass_kg        -0.0642579 rad  0.000794946    0.000794916    3e-08       3.8e-05         rad/kg
+  pitch          incidence_deg  -0.0642579 rad  -0.0159479     -0.0159467     -1.2e-06    7.6e-05         rad/deg
+  rake_port_cmd  mass_kg        0.0561958 rad   0.000121639    0.000121502    1.4e-07     0.0011          rad/kg
+  rake_port_cmd  incidence_deg  0.0561958 rad   0.0129927      0.0130168      -2.4e-05    -0.0018         rad/deg
+  prop_port_cmd  mass_kg        55.7204 rev/s   0.0239481      0.0239518      -3.7e-06    -0.00016        rev/s/kg
+  prop_port_cmd  incidence_deg  55.7204 rev/s   0.0567813      0.0569106      -0.00013    -0.0023         rev/s/deg
+```
+
+- **The algorithm.** The base value `v` of a parameter is its value in the load with `params`
+  (None: the set in use of the params file). For each fraction `f` the step is `f * (high -
+  low)`. The craft file is loaded at `v + step` and at `v - step` (the other parameters at their
+  base values); each side is meshed, built and trimmed with the case `trim`; the derivative is
+  `(out_plus - out_minus) / (2 step)`. The trim at the base values is made too
+  (`Sensitivity.base`).
+- **The two fractions.** With the default `(0.01, 0.02)` the large step is two times the small
+  one. For a smooth output the two derivatives differ by three quarters of the truncation error
+  of the large step. `difference(output, parameter)` is the small step less the large step, and
+  the table gives it relative to the derivative. A large relative difference shows noise of the
+  trims or a kink (a limit, another branch). The function does not choose a step, smooth or fit.
+- **The outputs.** A value of the trim by the text of its handle (`"pitch"`, `"rake_port_cmd"`)
+  or a row that the trim does not solve (`"force_y"`, `"moment_x"`, `"moment_z"`, and
+  `"force_x"` with two rows).
+- **The record.** `hs.Sensitivity` holds `derivatives` (the two step sizes of each pair),
+  `steps`, `base`, the `units` of the outputs, the base `values` of the parameters and the
+  `health` lines of the base trim and of each side trim. `table()` shows the health lines of
+  the base trim and each side line that differs from them; `document()` holds all.
+- **The kept results.** Each trim goes through the store (with no store: one store in memory for
+  the call). A second call with the same store makes no trim; a parameter that does not move
+  the shape makes no new mesh. The measure above: the first call 32.6 s (5 meshes, 9 trims),
+  the second call with the same store object 7.8 s (0 meshes, 0 trims) and equal.
+- **The refusals.** Before the first build: a parameter that the craft file does not ask; a
+  step outside the range (near a limit, give a smaller fraction); a step that moves no id that
+  a trim reads. For the last the craft file is loaded at `low` and `high` and the message gives
+  the cause: a parameter that only the actuators, the sensors or the references read (or
+  nothing) has a derivative of 0: remove it from `to`; else the step is below the 9th
+  significant digit: give a larger fraction. After the base trim: an output that the case pins
+  or ties to a pin, a row that the trim solves, a name that is not an output.
+
+Limits: the `of` check needs one build and the base trim; the unit of a parameter comes from the
+end of its name; a kept trim of a craft that differs below the 9th digit is read as the trim of
+this craft; a trim that goes to another branch on one side is reported (a large difference), not
+checked. At most `1 + 4 len(to)` simulators, one at a time.
+
 ## Validation
 
 `pixi run test-validation` (about 40 to 45 min: 150 passed and 2 xfailed
@@ -2009,32 +2354,69 @@ its laws: it has no such gate.
 
 ## The `hs` command
 
-A project is a folder with `craft.json` and `solve.json`. The relative paths of the outside files
-of a project (`.foil`, STEP and reference files) are read from the parent of the folder
-(`hs.Project.load(folder, files_from=...)`); `hs.Project.save` refuses a folder where they would
-not be found. Add `--json` to a command to get one JSON document. The exit code is 0 on success,
-1 when a gate fails, and 2 on another error (a definition error, a usage error, or a file or
-folder that cannot be read or written). `hs studio` does not work on this branch (see "The
-studio").
+Each command on a craft takes a path (design 7.5; ruling Y7 of stage 4): a craft file (a path
+that ends with `.py`, read by `hs.load`) or a saved project folder (it holds `craft.json` and
+`solve.json`, read by `hs.Project.load`). A craft file takes the set in use of its params file
+`<stem>.params.json`, when there is one. The relative paths of the outside files of a craft file
+are read from its folder; those of a project folder from the parent of the folder. A path that
+does not exist, or a file that is not `.py`, is refused. The full text of each command is in the
+module docstring of `hydrosandbox.cli` and in `pixi run hs <command> --help`.
 
+- `hs describe <path> [--kept FOLDER] [--json]`: print the parts, the frames, the controls, the
+  signals and the solve. For a craft file also each parameter (the value, the range and the
+  written value) and the set in use. A craft file with no `solve(p)` is described with no solve.
+- `hs check <path> [--kept FOLDER]`: make the mesh and print one line for each gate and part.
+- `hs mesh <path> --out <out> [--pictures] [--kept FOLDER]`: when each gate passes, write the
+  ParaView files (`.vtp`) and `index.json` into `<out>` (with `--pictures` also four PNG
+  pictures; needs `pvpython`). When a gate fails, it prints the gate report and writes no file.
+- `hs status <path> [--kept FOLDER] [--json]`: the state of each kept result of the craft in the
+  store of `--kept` (see "`hs.status`").
+- `hs references <path> [--kept FOLDER] [--json]`: read each reference file of the craft and print
+  its path as the craft gives it, its unit, its axes, whether it is measured, its triangle count,
+  its box in body axes and its groups.
+- `hs distance <path> [--tolerance-mm X] [--cap-mm Y] [--kept FOLDER] [--json]`: measure each
+  foil, strut and pod against the references with `measure=True`: one row for each part (the
+  mean, the 95th percentile and the largest distance in mm, the share within the tolerance,
+  default 1 mm).
+- `hs pose <path> [--set NAME=VALUE ...] [--kept FOLDER] [--json]`: move the joints and the flaps
+  and print, in body axes, each frame and the end points of each foil and strut. `NAME` is a
+  command (`rake_cmd`), a joint or a flap (`rake`) or its angle signal (`rake.angle`); `VALUE` is
+  `<number>deg` or `<number>rad`. A thing that no `--set` names is at 0.
+- `hs export rhino <path> --out FILE.3dm [--reference NAME | --body] [--unit mm|m|inch]
+  [--kept FOLDER] [--json]`: write the built craft at zero joint angles as a Rhino file, in the
+  axes and the unit of a reference of the craft (default: the first reference), or in body axes
+  and metres. `--out` is required: a command writes no file in the tree by default.
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
-- `hs describe <folder>`: print the parts, the frames, the controls, the signals and the solve.
-- `hs check <folder>`: make the mesh and print one line for each gate and part.
-- `--kept <folder>` of `describe`, `check` and `mesh`: the folder of the kept results; a part
-  cut from a STEP file keeps its cuts there, so a second run cuts nothing. With no `--kept` the
-  cuts are kept in the memory of the command only (no file is written): a solid craft cuts again
-  on each call (the kitefoil: 68.7 s in `docs/validation/stage3.md`). For example, give the folder of `hs studio`,
-  `build/<stem>/kept/` (`build/` is in `.gitignore`).
-- `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
-  When a gate fails, it prints the gate report and writes no file.
-- `hs mesh <folder> --out <out> --pictures`: also write four PNG pictures (needs `pvpython`).
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the
   solid table of a STEP file in body axes and metres: index, box, extent, volume and face count.
   The options make the placement of the file (`hs.Placement`): `--unit` is the unit of the file
   (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
   the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
 
-Run them with `pixi run`, for example `pixi run hs check boat`.
+The rules of each command on a craft:
+
+- **`--kept FOLDER`** is the folder of the kept results (an `hs.Store`, see "Kept results and
+  the store"): a part cut from a STEP file keeps its cuts there, a reference its triangles and
+  the distances of the parts. A second run reads them. With no `--kept` the store is in the
+  memory of the command only and nothing is written (ruling Y8): a solid craft cuts again on
+  each call (the kitefoil: 68.7 s in `docs/validation/stage3.md`). For example give
+  `build/<stem>/kept/` (`build/` is in `.gitignore`).
+- **The solve.** `check`, `mesh` and `status` refuse a craft file with no `solve(p)`.
+  `distance`, `pose` and `export rhino` mesh it with the display solve
+  (`hs.export.display_solve`) and print one line that says so.
+- **`--json`** (before or after the command, not for `hs studio`): stdout holds one JSON document
+  and nothing else; an error is `{"error": ...}`. Without `--json` an error goes to stderr as one
+  line. The keys changed in stage 4: the craft is under `craft` (before: `vessel`) in the
+  documents of `references`, `distance`, `pose`, `export rhino` and `mesh`; the solve is under
+  `solve` in `distance`, `pose` and `export rhino`, and `mesh` gives the mesh id under `mesh`
+  (before: `plan`).
+- **The exit code.** 0 on success; 1 when a gate fails; 2 on a definition error, a usage error,
+  or a file or folder that cannot be read or written. `hs pose`, `hs distance` and `hs export
+  rhino` give 0 when a gate fails: they name the failed gate (a pose, a measure and a file are
+  not gates). `hs status` with no store gives 0. `hs studio` does not work on this branch (see
+  "The studio").
+
+Run them with `pixi run`, for example `pixi run hs check vessels/minipoc/minipoc.py`.
 
 ## The studio
 
@@ -2117,8 +2499,8 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
 
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files
-pixi run hs check vessels/minipoc/project      # each gate
-pixi run hs check vessels/kitefoil/project --kept build/kitefoil   # cuts the STEP file: 68.7 s
+pixi run hs check vessels/minipoc/minipoc.py  # each gate (or the folder vessels/minipoc/project)
+pixi run hs check vessels/kitefoil/kitefoil.py --kept build/kitefoil   # cuts the STEP file: 68.7 s
 pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
     --unit mm --axes "-x,+y,-z"
 ```
@@ -2142,9 +2524,11 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 - A saved project of a craft with a `.foil` part holds the path and the SHA-256 of the file,
   not its laws: it needs its `.foil` files (read from the parent of the project folder, or from
   `files_from=` of `hs.Project.load`).
-- The default strip rule (`least_strips` 16) is not converged on the front foil of the MiniPOC,
-  at its two front-strut junctions: the vertical force of the typed craft moves by 14.5 N
-  (1.28 %) from the rule to 64 strips straight ahead, and still by 3.9 N from 48 to 64 strips
+- The default strip rule (`least_strips` 16) is not converged on the front foil of the MiniPOC:
+  the vertical force of the typed craft moves by 14.5 N (1.28 %) from the rule to 64 strips
+  straight ahead, and still by 3.9 N from 48 to 64 strips. The difference of the spline front
+  foil to the typed one falls from 18.5 N at the rule to 1.96 N at 64 strips (the moved case).
+  The side loads of the two front struts follow the front foil, not the struts
   (`docs/validation/stage3.md`, result 2).
 - The kept drag tables: an airfoil with two hinge places is refused (see "The drag tables
   step").
@@ -2169,6 +2553,34 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
   kink of a wing swept 30 degrees, the error is 4.3e-3 of the chord. A part cut from a solid has
   no such error at its stations: each station is a cut of the solid. The docstring of
   `hydrosandbox.definition.typed_shape` gives the rule and more numbers.
+- The reference engine is slow: a trim of the reference boat with a radar and the drag tables
+  (the small craft of the test of K0) takes 162 s on it, and 1.0 s on Warp.
+
+The limits of the kept results (see "Kept results and the store"; rulings of stage 4):
+
+- An id holds 9 significant digits (Y4): two crafts or solves that differ below the 9th digit
+  have one key and share each kept result.
+- A kept mesh, trim, linear model and case result holds the code id in its key: each change of
+  the package source makes each of them out of date, and the next run makes them again.
+- A package with no readable source (code id `"no-source"`) keeps no result and reads none (Y16).
+- The platform is in each key of a trim, a linear model and a case result (Y17): two GPUs of
+  one model with one driver and one Warp version give one key; the platform of the reference
+  engine is the numpy version only (not the BLAS build or the CPU).
+- A mesh is kept in memory only (Y13): each new process makes it again.
+- The result of a captive case is not kept (Y14).
+- `--kept` of each command is memory only by default (Y8): no result is kept from one command to
+  the next with no `--kept`.
+- The memory of a store holds 16 keys of each kind of `hs.store.NEW_KINDS` (Y9): a larger
+  study reads the others from disk (a mesh: makes it again).
+- A linear model has the key of its trim, with no actuation id (Y10): an open point of design
+  6.7 for the owner.
+- A trim of another simulator with the same ids is taken and made again on the simulator that
+  asks (Y19): `sim.state`, `sim.linearize` and `sim.linear_model` of a craft with another time
+  constant accept it.
+- Two solves whose mesh settings differ below the 9th digit share a kept mesh, and `hs.build`
+  refuses that mesh for the second solve: make its mesh with no store.
+- `hs.sensitivity` refuses a parameter that no trim reads (only the actuators, the sensors or
+  the references read it): its derivative is 0 by definition.
 
 ## Conventions
 

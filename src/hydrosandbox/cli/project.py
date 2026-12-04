@@ -36,11 +36,10 @@ CAD_SOLIDS_SITE = "hs cad solids"
 command, not the line of the launcher script of one machine."""
 
 KEPT = ("the folder of the kept results: the cuts of a part from a STEP file (default: none, the "
-        "memory of the command only). Without it a solid craft cuts again on each call (the "
-        "kitefoil: 68.7 s, the first build of docs/validation/stage3.md); for example the "
-        "folder that hs studio uses, "
-        "build/<stem>/kept/ beside the top file")
-"""The help text of `--kept` of `hs describe`, `check` and `mesh`."""
+        "memory of the command only: nothing is written). Without it a solid craft cuts again on "
+        "each call (the kitefoil: about 70 s, the first build of docs/validation/stage3.md); for "
+        "example build/<stem>/kept/ (build/ is in .gitignore)")
+"""The help text of `--kept` of `hs describe`, `check`, `mesh`, `pose` and `export rhino`."""
 
 
 def store_of(args: argparse.Namespace) -> Store | None:
