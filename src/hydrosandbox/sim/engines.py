@@ -7,6 +7,9 @@ shift)`, and gives the same record, `EngineRun`: the host arrays from which `Sim
 Each engine also has the three methods of the engine seam (design 19.32): `new_state()`,
 `step(state, nu, angles)` and `copy_state(state)`. A step gives `EngineStep`. The state is an
 object of the engine (a `FlowState` or a `DeviceState`); the caller does not look inside it.
+`host_state(state)` gives a state as host arrays and a plain record, and
+`state_from_host(arrays, record)` makes a new state with the same bits (a kept trim, stage 4 Task
+4, `sim.kept`). They run only when a trim is kept, read or adopted: a step does not call them.
 
 - `ReferenceEngine` (`"reference"`): the fp64 NumPy reference on the host, the test oracle:
   `simulator.captive_solve` and `reference.march.march`.
@@ -253,6 +256,17 @@ class ReferenceEngine:
         (`FlowState.copy`)."""
         return state.copy()
 
+    def host_state(self, state: FlowState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
+        """`state` as host arrays and a plain record (`FlowState.host_form`; a kept trim, stage
+        4 Task 4): every part of the state, also the stored inverse and its key."""
+        return state.host_form()
+
+    def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
+                        ) -> FlowState:
+        """A new state from the arrays and the record of `host_state`, with the same bits
+        (`FlowState.from_host_form`)."""
+        return FlowState.from_host_form(arrays, record)
+
 
 class WarpEngine:
     """The GPU engine on the CUDA device `device` (None: `"cuda:0"`): one `DeviceEngine` of
@@ -358,6 +372,17 @@ class WarpEngine:
         """A copy of `state`. A later step of one state does not change the other
         (`DeviceEngine.copy_state`)."""
         return self._engine.copy_state(state)
+
+    def host_state(self, state: Any) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
+        """`state` as host arrays and a plain record (`DeviceEngine.host_state`; a kept trim,
+        stage 4 Task 4): the device arrays and the host part of the state."""
+        return self._engine.host_state(state)
+
+    def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
+                        ) -> Any:
+        """A new state on the device from the arrays and the record of `host_state`, with the
+        same bits (`DeviceEngine.state_from_host`)."""
+        return self._engine.state_from_host(arrays, record)
 
 
 def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,

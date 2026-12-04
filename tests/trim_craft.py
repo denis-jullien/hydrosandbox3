@@ -160,7 +160,8 @@ def values(trim: hs.Trim) -> dict[hs.Handle, float]:
 
 
 class Fault:
-    """The seam of an engine, with a fault (no wrench) at its step number `at`."""
+    """The seam of an engine, with a fault (no wrench) at its step number `at`. The host form of
+    a state (`host_state`, `state_from_host`: a kept trim) is that of the engine."""
 
     def __init__(self, engine: Any, at: int) -> None:
         self._engine, self._at, self._count = engine, at, 0
@@ -171,6 +172,12 @@ class Fault:
     def copy_state(self, state: Any) -> Any:
         return self._engine.copy_state(state)
 
+    def host_state(self, state: Any) -> Any:
+        return self._engine.host_state(state)
+
+    def state_from_host(self, arrays: Any, record: Any) -> Any:
+        return self._engine.state_from_host(arrays, record)
+
     def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
         self._count += 1
         if self._count == self._at:
@@ -179,7 +186,8 @@ class Fault:
 
 
 class Counting:
-    """The seam of an engine that counts the steps that the engine makes."""
+    """The seam of an engine that counts the steps that the engine makes. The host form of a
+    state (`host_state`, `state_from_host`: a kept trim) is that of the engine."""
 
     def __init__(self, engine: Any) -> None:
         self._engine, self.steps = engine, 0
@@ -189,6 +197,12 @@ class Counting:
 
     def copy_state(self, state: Any) -> Any:
         return self._engine.copy_state(state)
+
+    def host_state(self, state: Any) -> Any:
+        return self._engine.host_state(state)
+
+    def state_from_host(self, arrays: Any, record: Any) -> Any:
+        return self._engine.state_from_host(arrays, record)
 
     def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
         self.steps += 1

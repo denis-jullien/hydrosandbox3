@@ -266,8 +266,11 @@ def _not_own(caller: str, what: str, made_by: Mapping[str, str],
     else:
         head = f"this {what} was made by another simulator: the ids that differ are " + (
             "; ".join(parts))
+    again = (f"make the {what} again with this simulator: sim.{what}(trim) takes the trim of a "
+             "simulator with the same trim ids" if what in ("state", "command")
+             else "make it again with this simulator")
     return InvalidDefinition(
-        f"{caller}: {head}; make it again with this simulator",
+        f"{caller}: {head}; {again}",
         data={what: found, "simulator": dict(own), "differ": differ, "extra": extra},
     )
 
@@ -451,7 +454,9 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
 
     `store`: the store of the kept results (`hs.store.Store(folder)`). A solve with
     `tables="kept"` reads the drag tables from it (design 6.5); with no store, or a store with no
-    folder, that solve is refused. A solve with no `"kept"` does not read it.
+    folder, that solve is refused. A solve with no `"kept"` does not read it. The simulator keeps
+    the store (ruling Y18 of stage 4): each trim that it makes is kept there and read back for
+    the same ids and case (`hydrosandbox.sim.kept`). With no store it keeps nothing.
     """
     return Simulator(craft, mesh, solve, device=device, store=store)
 
@@ -543,6 +548,7 @@ class Simulator:
         # tables before the engine is made, or the build is refused with the missing tables and
         # the command that makes them. The simulator keeps the solve with the tables.
         solve = kept_solve(craft, lay, solve, store)
+        self._store = store
         self._craft = craft
         self._mesh = mesh
         self._solve = solve
@@ -726,7 +732,11 @@ class Simulator:
         `{a: b}` of commands of angles, or of the commands of speeds that drive a propeller with an
         open-water record: `a` takes the value of `b`; None: no tie). Design 19.32 and 19.36;
         `hydrosandbox.sim.trim`. The trim does not clip a command at the travel of its thing, so
-        its captive solve has no limit check; it has the health lines of `captive` otherwise."""
+        its captive solve has no limit check; it has the health lines of `captive` otherwise.
+
+        With the store of the build (`hs.build(..., store=)`, ruling Y18 of stage 4) the problem
+        keeps each trim that it makes in the store and reads a kept trim of the same ids and case
+        back with no solve (`hydrosandbox.sim.kept`, ruling Y3). With no store it keeps nothing."""
         from hydrosandbox.sim.trim import TrimContext, TrimProblem
 
         context = TrimContext(
@@ -746,6 +756,8 @@ class Simulator:
             appendages=self._appendages,
             propellers=self._propellers,
             frames=self._layout.frames,
+            store=self._store,
+            owner=self,
         )
         return TrimProblem(context, motion, ties)
 
@@ -755,14 +767,14 @@ class Simulator:
         `OpenWater` record (design 19.36), with the spread of two steps
         (`hydrosandbox.sim.linearize`; design 19.32). A trim whose ids (`TRIM_IDS`) are not
         those of this simulator is refused (`InvalidDefinition`, naming each id that differs).
-        A march that does not settle, or a
+        A trim of another simulator with the same ids is adopted (ruling Y19 of stage 4,
+        `_own_trim`): the marches run on this engine. A march that does not settle, or a
         step with a fault, gives `TrimFailed`. `Jacobian.health` gets the build lines last
         (`junction_without_core`, the notes of the propellers on a joint frame, `viscous_line`
         and the viscous notes)."""
         from hydrosandbox.sim.linearize import linearize
 
-        self._check_own("linearize", "trim", trim.made_by)
-        return linearize(trim, self._build_health)
+        return linearize(self._own_trim("linearize", trim), self._build_health)
 
     def linear_model(self, trim: Trim) -> LinearModel:
         """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear
@@ -771,11 +783,14 @@ class Simulator:
         column in the Jacobian as inputs, and the eigenvalues of `a`. It calls `linearize` one
         time and measures the added mass of the trim. It has no memory of the wake and no
         actuator dynamics. A trim whose ids (`TRIM_IDS`) are not those of this simulator is
-        refused (`InvalidDefinition`); a march that does not settle gives `TrimFailed`."""
+        refused (`InvalidDefinition`); a trim of another simulator with the same ids is adopted
+        one time (ruling Y19 of stage 4, `_own_trim`) for the Jacobian and the added mass; a
+        march that does not settle gives `TrimFailed`."""
         from hydrosandbox.sim.linear import linear_model
+        from hydrosandbox.sim.linearize import linearize
 
-        self._check_own("linear_model", "trim", trim.made_by)
-        return linear_model(trim, self.linearize(trim))
+        own = self._own_trim("linear_model", trim)
+        return linear_model(own, linearize(own, self._build_health))
 
     def command(self, trim: Trim) -> Command:
         """The complete `Command` of `trim` (design 19.34): each command of an angle has the
@@ -785,7 +800,10 @@ class Simulator:
         simulator is refused (`InvalidDefinition`, as `linearize`). The command holds the ids of
         this simulator with the actuation id (`STATE_IDS`). The trim reads the travel of each thing,
         not the limit of an actuator (design 7.2): a command that the limit of an actuator clips
-        moves the state at the first step of a march (`advance` clips it, with a health line)."""
+        moves the state at the first step of a march (`advance` clips it, with a health line).
+        A trim of another simulator with the same ids is taken as it is (no adoption): the
+        command reads only the angles and the speeds of the trim, and the command map of this
+        simulator."""
         self._check_own("command", "trim", trim.made_by)
         values: dict[Control, float] = {}
         for entry in command_map_of(self._craft):
@@ -804,12 +822,14 @@ class Simulator:
         hold (`flight.surge` ... `flight.yaw_rate`; the order does not matter and a quantity given
         two times is taken one time); any other handle gives `UnknownKeys`. A trim whose ids
         (`TRIM_IDS`) are not those of this simulator is refused (`InvalidDefinition`, naming each
-        id that differs). The state holds the ids of the trim and the actuation id of the craft of
-        the trim (`STATE_IDS`)."""
+        id that differs). A trim of another simulator with the same ids (for example another time
+        constant of an actuator) is adopted (ruling Y19 of stage 4, `_own_trim`). The state is a
+        state of this simulator: its ids are those of the trim and the actuation id of this
+        craft (`STATE_IDS`), its flow state is of this engine, and `advance` uses the actuators
+        of this craft."""
         from hydrosandbox.sim.advance import make_state
 
-        self._check_own("state", "trim", trim.made_by)
-        return make_state(trim, held)
+        return make_state(self._own_trim("state", trim), held)
 
     def measure_inertia(self, state: State) -> None:
         """`K` and `Ma` again, from the present `nu`, joint and flap angles and flow state of
@@ -860,13 +880,31 @@ class Simulator:
         `{hs.rows.force_x: trim.thrust_needed_n}` (design 19.34, "The force from outside"). For
         a trim that solves the row `force_x` (a craft with an open-water record) an empty
         `dict`: the propellers give the thrust (design 19.36). A trim whose ids are not those of
-        this simulator is refused (`InvalidDefinition`)."""
+        this simulator is refused (`InvalidDefinition`). A trim of another simulator with the
+        same ids is taken as it is (no adoption): the solved rows of its problem are those of
+        this simulator (the same mechanism and propulsion ids)."""
         from hydrosandbox.sim.trim import problem_of, rows
 
         self._check_own("thrust_of", "trim", trim.made_by)
         if rows.force_x in problem_of(trim).solved_rows:
             return {}
         return {rows.force_x: trim.thrust_needed_n}
+
+    def _own_trim(self, caller: str, trim: Trim) -> Trim:
+        """`trim` when its ids (`TRIM_IDS`) are those of this simulator (else `InvalidDefinition`,
+        `_check_own`), as a trim of this simulator: a trim of a problem of another simulator
+        with the same ids is adopted (ruling Y19 of stage 4, `kept.adopted`): it is made again
+        on a trim problem of this simulator, with a new flow state of this engine with the same
+        bits. So its state, its Jacobian and its linear model are of this simulator (its engine,
+        its device, its craft and its actuators)."""
+        from hydrosandbox.sim.kept import adopted
+        from hydrosandbox.sim.trim import context_of, problem_of
+
+        self._check_own(caller, "trim", trim.made_by)
+        problem = problem_of(trim)
+        if context_of(problem).owner is self:
+            return trim
+        return adopted(trim, self.trim_problem(motion=problem.motion, ties=problem.ties))
 
     def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
         """Refuse a `what` ("trim", "state" or "command") whose `made_by` is not the ids of this

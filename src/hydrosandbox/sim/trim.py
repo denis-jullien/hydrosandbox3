@@ -111,6 +111,7 @@ if TYPE_CHECKING:
     from hydrosandbox.sim.appendages import Appendages
     from hydrosandbox.solver.drag_tables import StripDrag
     from hydrosandbox.solver.layout import Layout
+    from hydrosandbox.store import Store
 
 STEP_DEG = 0.1
 """The step of a difference for an angle, in degrees (design 19.32; no source)."""
@@ -444,6 +445,15 @@ def problem_of(trim: Trim) -> TrimProblem:
     return trim._problem
 
 
+def private_fields_of(
+    trim: Trim,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], Mapping[str, float]]:
+    """The rows left (6,), the tolerances (6,) and the buoyancy of each part of `trim` (the
+    private fields that `Trim.row_left`, `tolerance_of` and `buoyancy_of` read). Internal: for
+    the kept trim (`sim.kept`)."""
+    return trim._rows_left, trim._tolerance, trim._buoyancy_of
+
+
 def _text(handles: Any) -> str:
     return ", ".join(str(handle) for handle in handles)
 
@@ -500,6 +510,11 @@ class TrimContext:
       `propellers`: the items of the propellers with an `OpenWater` record
       (`propulsion.propeller_items`), made one time at build. `frames`: the frame tree of the
       lattice (`Layout.frames`).
+    - `store`: the store of the build (`hs.build(..., store=)`, ruling Y18 of stage 4): a trim
+      is kept there and read from there (`sim.kept`); None: nothing is kept.
+    - `owner`: the simulator that made the context. A simulator adopts a trim whose context has
+      another owner (ruling Y19). A copy of a context with another engine (a test seam) keeps
+      its owner.
     """
 
     craft: Craft
@@ -521,6 +536,8 @@ class TrimContext:
     appendages: Appendages | None
     propellers: tuple[PropellerItem, ...]
     frames: FrameTree
+    store: Store | None = field(default=None, repr=False, compare=False)
+    owner: object = field(default=None, repr=False, compare=False)
 
 
 class TrimProblem:
@@ -819,13 +836,23 @@ class TrimProblem:
         gives `UnknownKeys` with the known unknowns (`unknowns`), as before stage 4. Then the
         call makes its `TrimCase` (the motion and the ties of this problem, `pins` and `guess`):
         a value that is not a real number (also a bool) is refused there (`InvalidDefinition`).
-        `Trim.case` gives it."""
+        `Trim.case` gives it.
+
+        The kept trim (`sim.kept`, ruling Y3 of stage 4): with the store of the simulator, a trim
+        of the same ids and case that the store keeps is read back before stage 1 (no solve and
+        no step), as a trim of this problem with the case of this call; a trim that is made is
+        kept there. With no store nothing is read and nothing is kept (ruling Y18)."""
         given = {} if guess is None else guess
         if isinstance(pins, Mapping) and isinstance(given, Mapping) and any(
             not isinstance(h, Quantity | Control) for h in (*pins, *given)
         ):
             self.unknowns(pins, given)  # `UnknownKeys`: no such key is a known unknown
         case = TrimCase(pins, motion=self._motion, ties=self._ties, guess=guess)
+        from hydrosandbox.sim.kept import keep_trim, kept_trim
+
+        found = kept_trim(self, case)
+        if found is not None:
+            return found
         one = stage_1(self, case.pins, dict(case.guess))
         solved = [ROW_ORDER.index(row) for row in self._solved]
         tolerance = self._tolerance
@@ -890,9 +917,11 @@ class TrimProblem:
             if not all(math.isfinite(values[h]) for h in one.free):
                 raise _failed("a value is not finite", self, values, rows_now, history)
             corrections += 1
-        return self._result(
+        trim = self._result(
             one, case, values, rows_now, state, (steps, corrections, fall_back), [*lines, *table]
         )
+        keep_trim(trim)
+        return trim
 
     def _result(
         self,
@@ -1441,7 +1470,12 @@ class Trim:
     Each array that a `Trim` holds or gives is a read-only copy made at the construction. The
     fields with a leading underscore are private: the rows left, the tolerances, the buoyancy of
     each part, the settled flow state of the engine and the problem that made the trim
-    (`flow_state_of`, `problem_of`: for `linearize`).
+    (`flow_state_of`, `problem_of`: for `linearize`; `private_fields_of`: for `sim.kept`).
+
+    A trim that a simulator with a store reads back (`sim.kept`, ruling Y3 of stage 4) has the
+    same fields with the same bits, a new flow state of its engine with the bits of the state
+    that was kept, the problem and the case of the call that asks, and its values in the order
+    of that call.
     """
 
     values: Mapping[Handle, float]

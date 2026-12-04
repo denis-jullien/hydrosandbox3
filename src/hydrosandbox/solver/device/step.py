@@ -519,6 +519,51 @@ class DeviceEngine:
                 "gamma": arrays.gamma.numpy(), "lead": arrays.lead.numpy(),
                 "corners": arrays.corners.numpy(), "patch": arrays.patch.numpy()}
 
+    def _named(self, arrays: _StateArrays) -> tuple[tuple[str, wp.array], ...]:
+        """The device arrays of a state by the names of `state_values`."""
+        wake = arrays.wake
+        return (("wake_corners", wake.corners), ("wake_gamma", wake.gamma),
+                ("wake_core", wake.core), ("wake_live", wake.live), ("gamma", arrays.gamma),
+                ("lead", arrays.lead), ("corners", arrays.corners), ("patch", arrays.patch))
+
+    def host_state(self, state: DeviceState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
+        """`state` as host arrays and a plain record (a kept trim, stage 4 Task 4): the device
+        arrays (`state_values`), the angles of the last valid step (`last_angles`, fp64, in the
+        order of the record) and their poses (`pose_rotation`, `pose_position`); the record
+        `steps_done`, `no_wake_said`, the names of the angles and a flag for poses of None. It
+        reads the device; it does not change `state` and adds no operation to a step."""
+        arrays = self.state_values(state)
+        signals = list(state.last_angles)
+        arrays["last_angles"] = np.array([float(state.last_angles[s]) for s in signals],
+                                         dtype=np.float64)
+        if state.last_poses is not None:
+            arrays["pose_rotation"] = np.array(state.last_poses[0], dtype=np.float64)
+            arrays["pose_position"] = np.array(state.last_poses[1], dtype=np.float64)
+        record = {"steps_done": int(state.steps_done), "no_wake_said": bool(state.no_wake_said),
+                  "last_angles": [str(s) for s in signals],
+                  "last_poses": state.last_poses is not None}
+        return arrays, record
+
+    def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
+                        ) -> DeviceState:
+        """A new state of this engine from the arrays and the record of `host_state`, with the
+        same bits: new device arrays get the host values (`wp.array.assign`). Each name of an
+        angle is a joint or flap signal of the layout. The poses are read-only fp64 copies."""
+        new = self._new_arrays()
+        for name, target in self._named(new):
+            target.assign(np.asarray(arrays[name]))
+        lay = self._layout
+        by_name = {str(s): s for s in (*lay.joint_signals, *lay.flap_signals)}
+        angles = {by_name[str(name)]: float(value)
+                  for name, value in zip(record["last_angles"], arrays["last_angles"],
+                                         strict=True)}
+        poses: Poses | None = None
+        if record["last_poses"]:
+            poses = (read_only(arrays["pose_rotation"], np.float64),
+                     read_only(arrays["pose_position"], np.float64))
+        return DeviceState(self, new, int(record["steps_done"]), bool(record["no_wake_said"]),
+                           angles, poses)
+
     # The step.
 
     def _launch(self) -> None:

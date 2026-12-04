@@ -177,3 +177,22 @@ def test_the_build_refuses_a_stale_mesh(craft_s, monkeypatch):
     assert hs.mesh(edited.craft, edited.solve, store=store).shape_id == stale.shape_id
     with pytest.raises(hs.InvalidDefinition, match="the shape layer differs"):
         hs.build(edited.craft, hs.mesh(edited.craft, edited.solve, store=store), edited.solve)
+
+
+@pytest.mark.gpu
+def test_k0_finds_a_stale_trim(craft_s, tmp_path, monkeypatch):
+    # The gate can fail for a trim too: with a trim key that misses the mass id (a planted
+    # fault), the warm run of the mass edit reads the trim of the base: the march from it differs
+    # from the cold run, and the count of the trim is 0, not 1.
+    from hydrosandbox.sim import kept
+
+    real = kept.trim_key
+    monkeypatch.setattr(kept, "trim_key", lambda made_by, case: real(
+        {name: value for name, value in made_by.items() if name != "mass"}, case))
+    base = Subject(craft_s, small_solve("warp"))
+    mass = tuple(edit for edit in small_edits(base) if edit.name == "body mass +1 kg")
+    faults = check_list(base, mass, TRIM, CountingStore(tmp_path))
+    name = mass[0].name
+    # (the first 20 keys in text order are those of the march, then the count of the keys)
+    assert any(line.startswith(f"{name}: march/") for line in faults), faults
+    assert any("the table gives {'mesh': 0, 'trim': 1}" in line for line in faults), faults

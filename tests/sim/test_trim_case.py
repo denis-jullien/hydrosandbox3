@@ -17,7 +17,7 @@ import json
 import pickle
 import subprocess
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -27,7 +27,7 @@ from trim_craft import Solved, TrimSetup, boat_solve
 import hydrosandbox as hs
 from hydrosandbox.sim.engines import platform_of
 from hydrosandbox.sim.simulator import RESULT_IDS, STATE_IDS, TRIM_IDS
-from hydrosandbox.sim.trim import context_of
+from hydrosandbox.sim.trim import context_of, problem_of
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.store import key_of
 from tests.baseline import adapter
@@ -290,12 +290,16 @@ def test_another_time_constant_takes_the_trim_and_refuses_the_state_and_the_comm
     assert craft_b.ids.actuation != boat.craft.ids.actuation
     sim_b = hs.build(craft_b, sim_a.mesh, sim_a.solve)
     assert sim_b.id != sim_a.id and _ids_of(sim_b) == dict(trim_a.made_by)
-    # `linear_model` takes the trim: the check passes (the 9 s of `linearize` are not run).
+    # `linear_model` takes the trim: the check passes (the 9 s of `linearize` are not run), and
+    # the trim is adopted one time (ruling Y19): the Jacobian and the model get one trim of B.
+    # The bits of the real model: `test_kept_trim.py`.
     from hydrosandbox.sim import linear, linearize
 
     monkeypatch.setattr(linearize, "linearize", lambda trim, lines: ("jacobian", trim))
     monkeypatch.setattr(linear, "linear_model", lambda trim, jac: ("model", trim, jac))
-    assert sim_b.linear_model(trim_a) == ("model", trim_a, ("jacobian", trim_a))
+    model = cast(tuple[Any, ...], sim_b.linear_model(trim_a))
+    assert model[0] == "model" and model[2] == ("jacobian", model[1])
+    assert model[1] is not trim_a and context_of(problem_of(model[1])).owner is sim_b
     monkeypatch.undo()
     command_b = sim_b.command(trim_a)
     assert command_b.made_by == {**trim_a.made_by, "actuation": craft_b.ids.actuation}
@@ -304,13 +308,16 @@ def test_another_time_constant_takes_the_trim_and_refuses_the_state_and_the_comm
     with pytest.raises(hs.InvalidDefinition, match="this state .*simulator.*actuation") as error:
         sim_b.advance(state_a, command_b)
     assert error.value.data["differ"] == ["actuation"]
-    # A state of B needs a trim of B here (`sim_b.state(trim_a)` reads the actuators of A: the
-    # adoption of ruling Y19 is Task 4).
-    trim_b = sim_b.trim_problem(motion=hs.STRAIGHT, ties=boat.ties).solve(boat.pins)
-    assert dict(trim_b.made_by) == dict(trim_a.made_by)
+    assert "sim.state(trim) takes the trim of a simulator with the same trim ids" in str(
+        error.value)
+    # Ruling Y19: `sim_b.state(trim_a)` adopts the trim, so it is a state of B (review m3 of
+    # Task 3); a command of A is refused.
+    state_b = sim_b.state(trim_a)
+    assert state_b.made_by["actuation"] == craft_b.ids.actuation
     with pytest.raises(hs.InvalidDefinition, match="this command .*simulator.*actuation") as error:
-        sim_b.advance(sim_b.state(trim_b), command_a)
+        sim_b.advance(state_b, command_a)
     assert error.value.data["differ"] == ["actuation"]
+    assert sim_b.advance(state_b, command_b, outside=sim_b.thrust_of(trim_a)).stepped
 
 
 @pytest.mark.gpu

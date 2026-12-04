@@ -1257,6 +1257,19 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   a plain record, `hs.TrimCase(pins, motion=hs.STRAIGHT, ties=None, guess=None)`:
   `case.document()` is JSON data with each value at full precision, and `case.label` is a short
   text for a person.
+- **The kept trim** (design 6.7). A simulator built with a store (`hs.build(craft, mesh, solve,
+  store=hs.store.Store(folder))`) keeps each trim that it makes in the store, on disk, under a
+  key of the ids of what the trim reads (`trim.made_by`: the layers of the craft but the
+  actuation and the sensors, the three ids of the solve, the engine, the platform, the code id)
+  and of `trim.case.document()`. The solution, the loads and the settled state of the flow are
+  kept as arrays (a trim of the MiniPOC on Warp: about 0.76 MB). A second solve of the same case,
+  also in another process, reads the trim and makes no step; the trim that it gives is a trim
+  of this simulator, with the same bits, and in the order of its own call. A simulator with no
+  store keeps nothing. Limits of the key: the ids hold 9 significant digits; the platform of the
+  reference engine is the numpy version only (not the BLAS build or the CPU); with no
+  `nvidia-smi` the driver of a Warp platform is "unknown". `sim.state`, `sim.linearize` and
+  `sim.linear_model` take a trim of another simulator with the same ids (for example another
+  time constant of an actuator) and make it again on their own simulator.
 - **The rows.** The six rows are the wrench of the flow, the weight and the buoyancy about the
   body origin, in body axes: `hs.rows.force_x` to `hs.rows.moment_z`. `fossen2011` gives the
   equation (Eq. 3.1 with Eq. 4.3 to 4.6 and section 2.2.1). The vertical force and the pitch

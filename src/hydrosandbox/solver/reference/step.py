@@ -98,9 +98,9 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from functools import partial
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -299,6 +299,59 @@ class FlowState:
                       self.inverse_key[2])
             ),
             no_wake_said=self.no_wake_said,
+        )
+
+    def host_form(self) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
+        """The state as host arrays and a plain record (a kept trim, stage 4 Task 4): each array
+        of the state (`moved` as `moved_<field>` of `Geometry`; the inverse key as
+        `inverse_joints`, `inverse_offset` and `inverse_core`, its `wake_core`), and the record
+        `steps_done`, `no_wake_said` and a flag for each part that can be None (`lead`,
+        `moved`, `inverse`). No copy is made: the arrays of a state are read-only."""
+        arrays: dict[str, NDArray[Any]] = {
+            "wake_rows": self.wake_rows, "wake_row_gamma": self.wake_row_gamma,
+            "gamma": self.gamma, "flap": self.flap,
+        }
+        if self.lead is not None:
+            arrays["lead"] = self.lead
+        if self.moved is not None:
+            for item in fields(Geometry):
+                arrays[f"moved_{item.name}"] = getattr(self.moved, item.name)
+        if self.inverse is not None and self.inverse_key is not None:
+            arrays["inverse"] = self.inverse
+            arrays["inverse_joints"], arrays["inverse_offset"] = self.inverse_key[:2]
+            arrays["inverse_core"] = np.array(self.inverse_key[2], dtype=np.float64)
+        record = {"steps_done": int(self.steps_done), "no_wake_said": bool(self.no_wake_said),
+                  "lead": self.lead is not None, "moved": self.moved is not None,
+                  "inverse": self.inverse is not None and self.inverse_key is not None}
+        return arrays, record
+
+    @classmethod
+    def from_host_form(cls, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
+                       ) -> FlowState:
+        """A new state from the arrays and the record of `host_form`, with the same bits: a
+        read-only copy of each array. A step of it gives the bits of a step of the state that
+        was kept (also the stored inverse, so the matrix is not made again)."""
+        moved = None
+        if record["moved"]:
+            moved = Geometry(**{item.name: _copied(np.asarray(arrays[f"moved_{item.name}"]))
+                                for item in fields(Geometry)})
+        inverse, key = None, None
+        if record["inverse"]:
+            inverse = _copied(np.asarray(arrays["inverse"]))
+            key = (_copied(np.asarray(arrays["inverse_joints"])),
+                   _copied(np.asarray(arrays["inverse_offset"])),
+                   float(arrays["inverse_core"]))
+        return cls(
+            steps_done=int(record["steps_done"]),
+            wake_rows=_copied(np.asarray(arrays["wake_rows"])),
+            wake_row_gamma=_copied(np.asarray(arrays["wake_row_gamma"])),
+            gamma=_copied(np.asarray(arrays["gamma"])),
+            lead=_copied(np.asarray(arrays["lead"])) if record["lead"] else None,
+            moved=moved,
+            flap=_copied(np.asarray(arrays["flap"])),
+            inverse=inverse,
+            inverse_key=key,
+            no_wake_said=bool(record["no_wake_said"]),
         )
 
 
