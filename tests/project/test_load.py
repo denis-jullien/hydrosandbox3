@@ -65,8 +65,8 @@ def test_load_gives_the_craft_the_solve_and_the_parameters(tmp_path):
     assert loaded.craft.name == "small" and loaded.craft.part_names() == ("wing",)
     assert loaded.craft.part("wing", hs.Foil).sections[1].le_m == (0.0, 0.4, 0.45)
     assert isinstance(loaded.solve, hs.Solve) and loaded.solve.reference_speed_ms == 6.0
-    assert loaded.params == (hs.Parameter("span_m", 0.4, 0.2, 0.6),
-                             hs.Parameter("speed_ms", 6.0, 4.0, 8.0))
+    assert loaded.params == (hs.Parameter("span_m", 0.4, 0.2, 0.6, 0.4),
+                             hs.Parameter("speed_ms", 6.0, 4.0, 8.0, 6.0))
     # The line of the craft file that asked for each parameter, and that made the craft.
     assert loaded.params[0].declared_at == f"{path}:{(HEAD + CRAFT).count(chr(10)) - 1}"
     assert loaded.craft.declared_at == f"{path}:{(HEAD + CRAFT).count(chr(10))}"
@@ -216,7 +216,7 @@ def test_load_takes_values_of_the_parameters_from_outside_the_file(tmp_path):
     assert hs.load(path, params="ballast").set_name == "ballast"
     # Design 7.4: an empty mapping gives the values written in the file; it does not read the
     # params file.
-    assert hs.load(path, params={}).params == (hs.Parameter("span_m", 0.4, 0.2, 0.6),)
+    assert hs.load(path, params={}).params == (hs.Parameter("span_m", 0.4, 0.2, 0.6, 0.4),)
 
 
 def test_a_missing_reference_file_refuses_the_whole_craft_with_the_line(tmp_path):
@@ -294,8 +294,8 @@ def test_a_number_is_the_written_value_checked_and_recorded():
     p = hs.Params()
     assert p.number("mass_kg", 55, low=45, high=75) == 55.0
     assert type(p.number("incidence_deg", 2, low=-5, high=5)) is float
-    assert p.records == (hs.Parameter("mass_kg", 55.0, 45.0, 75.0),
-                         hs.Parameter("incidence_deg", 2.0, -5.0, 5.0))
+    assert p.records == (hs.Parameter("mass_kg", 55.0, 45.0, 75.0, 55.0),
+                         hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0))
     assert p.number("edge", 45.0, low=45.0, high=75.0) == 45.0  # the ends are inside
     assert repr(p) == "Params(mass_kg, incidence_deg, edge)"
 

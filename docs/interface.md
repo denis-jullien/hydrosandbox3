@@ -166,7 +166,7 @@ Python.
   - `def document(self) -> dict[str, object]`
 - `class ParamSets(sets: Mapping[str, Mapping[str, float]], use: str | None = None)`
   - `def document(self) -> dict[str, Any]`
-- `class Parameter(name: str, value: float, low: float, high: float, written: float = nan, declared_at: str = '')`
+- `class Parameter(name: str, value: float, low: float, high: float, written: float, declared_at: str = '')`
 - `class Params(values: Mapping[str, float] | None = None, *, source: str = 'the values of hs.Params')`
   - `def number(self, name: str, value: float, *, low: float, high: float) -> float`
   - `property source: str`

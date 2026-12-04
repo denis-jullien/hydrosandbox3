@@ -76,7 +76,7 @@ def test_the_set_in_use_gives_its_values_and_the_rest_are_written(tmp_path):
     # Each parameter keeps the value that the craft got and the written value.
     mass = loaded.params[0]
     assert (mass.value, mass.written) == (70.0, 55.0)
-    assert loaded.params[1] == hs.Parameter("incidence_deg", 2.0, -5.0, 5.0)
+    assert loaded.params[1] == hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0)
 
 
 def test_use_null_and_no_file_give_the_written_values(tmp_path):
@@ -348,13 +348,12 @@ def test_param_sets_are_frozen_checked_and_equal_by_value():
 
 
 def test_a_parameter_records_the_written_value_beside_the_value():
-    assert hs.Parameter("mass_kg", 55.54, 45.0, 75.0).written == 55.54  # the default
     p = hs.Params({"mass_kg": 60}, source="a test")
     assert p.number("mass_kg", 55.54, low=45, high=75) == 60.0
     assert p.number("incidence_deg", 2, low=-5, high=5) == 2.0
     assert p.records == (hs.Parameter("mass_kg", 60.0, 45.0, 75.0, 55.54),
-                         hs.Parameter("incidence_deg", 2.0, -5.0, 5.0))
-    assert p.records[0] != hs.Parameter("mass_kg", 60.0, 45.0, 75.0)  # another written value
+                         hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0))
+    assert p.records[0] != hs.Parameter("mass_kg", 60.0, 45.0, 75.0, 60.0)  # another written value
     assert p.unasked() == () and hs.Params({"x": 1}).unasked() == ("x",)
     with pytest.raises(hs.InvalidDefinition, match=r"value 80 from a test is outside its range"):
         hs.Params({"mass_kg": 80}, source="a test").number("mass_kg", 55, low=45, high=75)

@@ -65,7 +65,6 @@ range, the written value and the line of the craft file. `low` and `high` are ke
 
 from __future__ import annotations
 
-import math
 import os
 import sys
 import types
@@ -92,19 +91,15 @@ MODULE_PREFIX = "hs_craft_file"
 @dataclass(frozen=True)
 class Parameter:
     """A parameter that a craft file asked for (`Params.number`): its name, the value that the
-    craft got, its range `low` to `high`, the value written in the craft file (`written`; by
-    default `value`) and the line of the craft file that asked for it."""
+    craft got, its range `low` to `high`, the value written in the craft file (`written`) and
+    the line of the craft file that asked for it."""
 
     name: str
     value: float
     low: float
     high: float
-    written: float = math.nan
+    written: float
     declared_at: str = field(default="", compare=False, repr=False)
-
-    def __post_init__(self) -> None:
-        if math.isnan(self.written):  # the default: the value is the written value
-            object.__setattr__(self, "written", self.value)
 
 
 class Params:

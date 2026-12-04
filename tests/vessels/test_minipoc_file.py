@@ -76,8 +76,8 @@ def test_the_parts_the_mechanism_and_the_actuators(loaded):
     assert [str(control) for control in craft.controls()] == [
         "flap_port_cmd", "flap_stbd_cmd", "yaw_stbd_cmd", "rake_stbd_cmd", "yaw_port_cmd",
         "rake_port_cmd", "prop_stbd_cmd", "prop_port_cmd"]
-    assert loaded.params == (hs.Parameter("mass_kg", 55.54, 45.0, 75.0),
-                             hs.Parameter("incidence_deg", 2.0, -5.0, 5.0))
+    assert loaded.params == (hs.Parameter("mass_kg", 55.54, 45.0, 75.0, 55.54),
+                             hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0))
 
 
 def test_the_numbers_in_body_axes(loaded):
