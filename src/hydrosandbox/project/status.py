@@ -87,6 +87,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Final, Literal
 
 from hydrosandbox._checks import check_type
@@ -120,10 +121,10 @@ LABEL_CHARS: Final = 60
 end (the start holds the motion and the first pins). `Status.document()` keeps the whole
 label."""
 
-_NAMES: Final = {"shape": "shape", "mechanism": "mechanism", "mass": "mass",
-                 "propulsion": "propulsion", "mesh": "solve mesh", "flow": "solve flow",
-                 "viscous": "solve viscous", "engine": "engine", "platform": "platform",
-                 "code": "code"}
+_NAMES: Final[Mapping[str, str]] = MappingProxyType({
+    "shape": "shape", "mechanism": "mechanism", "mass": "mass", "propulsion": "propulsion",
+    "mesh": "solve mesh", "flow": "solve flow", "viscous": "solve viscous", "engine": "engine",
+    "platform": "platform", "code": "code"})
 """The name in `StatusLine.changed` of each id of a `made_by`. The id `"mesh"` is the mesh id of
 the solve settings (not the kind of a kept mesh). The keys are the ids of the makers: `MESH_IDS`
 (`Mesh.made_by`), `TRIM_IDS` and `RESULT_IDS` but `"case"` (`hydrosandbox.sim.simulator`). An id
@@ -132,15 +133,15 @@ that is not a key here has its own name in `StatusLine.changed`."""
 CHANGED: Final = tuple(_NAMES.values())
 """The names of `StatusLine.changed`, in their order."""
 
-_IDS: Final[Mapping[str, tuple[str, ...]]] = {
+_IDS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
     "mesh": MESH_IDS,
     "trim": TRIM_IDS,
     "linear_model": TRIM_IDS,
     "case_result": tuple(name for name in RESULT_IDS if name != "case"),
-}
+})
 """The ids that a kept result of each kind holds and that `status` compares."""
 
-_PROBLEM: Final[Mapping[str, tuple[str, ...]]] = {"case_result": ("case",)}
+_PROBLEM: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({"case_result": ("case",)})
 """The ids of a `made_by` that name the problem, as the label does: not compared."""
 
 @dataclass(frozen=True)
