@@ -4,11 +4,10 @@ boat with sway against the strip count of the struts (rule B), the sum of the "u
 with a gap of 2 mm against no gap (rule C), and a wing between two tip plates against the
 end-plate value of `hoerner1965` (rule C in the narrow form, design 19.19). Record item 12 gives
 the same cases with more values. The wakes at a junction (design 19.23, rules D, E and F): the
-march against the captive solve and the far field on the T with unequal trailing edges, and the
-three bands of record item 13 on the values of the record.
-
-The three tests of the march end march the reference (marker `reference_slow`, about 82 s each on
-one process): they are in the reference tier, `pixi run test-reference`."""
+far field on the T with unequal trailing edges, and the three bands of record item 13 on the
+values of the record. The three live tests of the march end against the captive solve (rules D
+and E, about 82 s each on the reference) were deleted on 2026-12-04 (the owner's decision, the
+test diet): band 2 of record item 13 reads the march ends of the record."""
 
 import dataclasses
 import functools
@@ -25,7 +24,7 @@ from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver.reference.loads import free_stream_force
 
 # One worker of pytest-xdist (`--dist loadgroup`) for the module: its tests share the captive
-# solves and marches of `_unequal` and `_item_13`, which a process keeps in memory.
+# solves of `_unequal` and the record of `_item_13`, which a process keeps in memory.
 pytestmark = [pytest.mark.validation_slow, pytest.mark.xdist_group("junction")]
 
 TEE_STILL = {hs.flight.surge: 6.0, hs.flight.heave: 0.2}
@@ -54,44 +53,6 @@ def test_a_gap_of_2_mm_at_the_strut_foot_gives_the_loads_of_no_gap():
     assert abs(strut_gap) < 1.0, strut_gap
     change, change_gap = sway - still, sway_gap - still_gap
     assert abs(change_gap - change) < 0.5, (change_gap, change)
-
-
-def _sway_dfz(foil_strips, strut_strips, shape=None):
-    """The flat T at `foil_strips` / `strut_strips` x 4, with equal chords (`shape` None,
-    `tee(0.0)` and `hs.mesh`) or the shape of `UNEQUAL` (`hs.mesh_unchecked`): the change of
-    the total Fz with a sway of 0.5 m/s (N), `(march end, captive)`, both from the loads.
-    The solve with a wake of 3 m, `dt_s` 0.005, a march of 0.7 s from rest (design 19.23)."""
-    if shape is None:
-        vessel, _ = tee(0.0)
-        plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-        plan = (plan.with_part("foil", chordwise=4, least_strips=foil_strips)
-                .with_part("strut", chordwise=4, least_strips=strut_strips))
-        mesh = hs.mesh(vessel, plan)
-    else:
-        foil_chord_m, strut_chord_m, strut_x_m = UNEQUAL[shape]
-        vessel, mesh = tee(0.0, foil_chord_m=foil_chord_m, strut_chord_m=strut_chord_m,
-                           strut_x_m=strut_x_m, foil_strips=foil_strips,
-                           strut_strips=strut_strips)
-    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, wake_length_m=3.0, engine="reference"))
-    march, captive = [], []
-    for motion in (TEE_STILL, TEE_SWAY):
-        march.append(sim.prescribed(hs.Prescribed(motion, duration_s=0.7)).total_wrench_body[-1, 2])
-        captive.append(sim.captive(hs.Captive(motion)).total_wrench_body[2])
-    return march[1] - march[0], captive[1] - captive[0]
-
-
-@pytest.mark.reference_slow
-def test_march_end_agrees_with_captive_equal_chords():
-    """Design 19.23, rule D (the aft corners of the march on their node lines), band 2 of record
-    item 13: the flat T with equal chords, surge 6 m/s and heave 0.2 m/s, at 16/8 x 4 and 32/16
-    x 4. The change of the total Fz with a sway of 0.5 m/s at the end of a march of 0.7 s is
-    within 1.5 N of that of the captive solve. Main at 7ca881a: 0.5 N and 1.5 N (the aft corners
-    along the path of the trailing edge); the prototype of rule D: 0.1 N and 0.2 N; this code:
-    -6.587 against -6.574 N and -6.841 against -6.810 N (0.013 N and 0.031 N). The limit of
-    1.5 N has no source (design 19.23)."""
-    for foil_strips, strut_strips in ((16, 8), (32, 16)):
-        march, captive = _sway_dfz(foil_strips, strut_strips)
-        assert abs(march - captive) <= 1.5, (foil_strips, strut_strips, march, captive)
 
 
 # Design 19.23, rule E: the T with unequal trailing edges, flat foil, captive, surge 6 m/s and
@@ -151,26 +112,6 @@ def test_strut_behind_strut_loads_are_steady():
     limit of 1 % has no source."""
     fy = [_unequal("strut behind", *mesh)[2] for mesh in UNEQUAL_MESHES]
     assert max(fy) - min(fy) <= 0.01 * abs(np.mean(fy)), fy
-
-
-@pytest.mark.reference_slow
-@pytest.mark.parametrize("shape", list(UNEQUAL))
-def test_march_end_agrees_with_captive_unequal_chords(shape):
-    """Design 19.23, rule E in the march, band 2 of record item 13: the T with unequal trailing
-    edges, flat foil, at 16/8 x 4 and 32/16 x 4. The change of the total Fz with a sway of
-    0.5 m/s at the end of a march of 0.7 s is within 1.5 N of that of the captive solve, both
-    from the loads. Prototype (`te_fraction` 0.25): strut ahead -5.80 against -5.59 N and -5.73
-    against -5.52 N; strut behind -7.92 against -8.04 N and -8.06 against -8.24 N. The limit of
-    1.5 N has no source (design 19.23).
-
-    This test marches the default free wake (`hs.Solve.free_wake_m`, design 19.31; 32 and 64
-    nodes are free), but record item 13 is made with `free_wake_m=None`: the march values of
-    this test are not those of the record (task 7 of plan 2026-11-25-free-ring-wake: march
-    minus captive 0.1876 / 0.2016 N strut ahead, 0.1404 / 0.2631 N strut behind, against
-    0.2263 / 0.2490 N and 0.0997 / 0.0529 N with None)."""
-    for foil_strips, strut_strips in ((16, 8), (32, 16)):
-        march, captive = _sway_dfz(foil_strips, strut_strips, shape)
-        assert abs(march - captive) <= 1.5, (shape, foil_strips, strut_strips, march, captive)
 
 
 # Record item 13 (design 19.23): the three hard bands on the values of the record
