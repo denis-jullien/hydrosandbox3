@@ -47,6 +47,9 @@ from tests.baseline.record import (
 )
 from tests.baseline.update import under
 
+# The digests were recorded at 24 OpenBLAS threads (tests/conftest.py, RECORD_BLAS_THREADS).
+pytestmark = pytest.mark.record_blas_threads
+
 BASELINE: dict[str, dict[str, object]] = json.loads(JSON_PATH.read_text())
 
 SHOWN = 10

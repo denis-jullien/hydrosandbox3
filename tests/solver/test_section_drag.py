@@ -26,6 +26,11 @@ PINNED_MARCH = "ea187ee72230306921c019761144f3389c1bc9afabaf9c1da7d330fa6c029fae
 """The SHA-256 of the bytes of `part_wrench` of `_boat_march` with no tables, made at commit
 51e3b58 (before the section drag): the lattice loads of the reference must not change."""
 
+# `PINNED_MARCH` was made at 24 OpenBLAS threads (tests/conftest.py, RECORD_BLAS_THREADS). The
+# whole module runs at that count: its module fixture `boat` is made in the setup of its first
+# test.
+pytestmark = pytest.mark.record_blas_threads
+
 
 def _plate():
     """A flat rectangular foil (NACA 0012) of span 1 m and chord 0.1 m, 4 x 10 rings, no tip

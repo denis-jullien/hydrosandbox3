@@ -28,11 +28,23 @@ in another file must be added to `KEY_PATHS`.
 The files are in the cache directory of pytest (`.pytest_cache/d/hs-oracle`, not in git;
 `pytest --cache-clear` removes them). They are written by this module only and read with
 `pickle`: do not put a file from another source there.
+
+Parallel workers (pytest-xdist): each worker is a process with its own memory. A worker that
+does not find a value takes the lock of its key (a file in `<store>-locks`, `fcntl.flock`),
+reads the file again, and computes the value only if it is still not there. So two workers do
+not compute one value two times, and a worker never reads a file that another one writes (the
+write is `os.replace` of a whole file).
+
+The bits of the reference can change with the thread count of OpenBLAS, the BLAS of NumPy
+(`blas_threads`, `set_blas_threads`). The key holds that count.
 """
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import dataclasses
+import fcntl
 import functools
 import hashlib
 import inspect
@@ -62,6 +74,24 @@ NOT_KEY = ("src/hydrosandbox/solver/device",)
 """Directories that no reference result depends on: the GPU engine."""
 
 Mode = Literal["stored", "live", "check"]
+
+_OPENBLAS = ctypes.CDLL("libopenblas.so.0")
+"""The OpenBLAS of NumPy (conda-forge `libopenblas`, pthreads build), loaded by the import of
+NumPy above: `CDLL` gives the library that is already in the process."""
+
+
+def blas_threads() -> int:
+    """The thread count of OpenBLAS in this process."""
+    return int(_OPENBLAS.openblas_get_num_threads())
+
+
+def set_blas_threads(count: int) -> None:
+    """Sets the thread count of OpenBLAS in this process. A count that OpenBLAS does not take
+    is an error: the bits of the tests must not change with no message."""
+    _OPENBLAS.openblas_set_num_threads(count)
+    if blas_threads() != count:
+        raise RuntimeError(f"OpenBLAS did not take {count} threads: it has {blas_threads()}")
+
 
 _directory: Path | None = None
 """The directory of the store; None: no store (each session computes)."""
@@ -243,6 +273,18 @@ def _write(path: Path, key: str, value: object) -> None:
         raise
 
 
+@contextlib.contextmanager
+def _lock(path: Path) -> Iterator[None]:
+    """The lock of the file `path` of the store for the processes of this machine: a file of
+    the same name in the folder `<store>-locks` beside the store (not in the store: the store
+    holds only values). `flock` is released when the file is closed, also on an error."""
+    folder = path.parent.with_name(f"{path.parent.name}-locks")
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / f"{path.stem}.lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 def stored[**P, T](function: Callable[P, T]) -> Callable[P, T]:
     """`function` with its value kept in the store (module docstring). Positional arguments
     only, each a text, a number or None."""
@@ -258,26 +300,35 @@ def stored[**P, T](function: Callable[P, T]) -> Callable[P, T]:
             counts["computed"] += 1
             return function(*args)  # pyright: ignore[reportCallIssue]
         said = _plain(args)
-        key = hashlib.sha256(f"{stamp()} {source_hash} {name}{said}".encode()).hexdigest()
+        key = hashlib.sha256(f"{stamp()} {source_hash} {name}{said} "
+                             f"blas {blas_threads()}".encode()).hexdigest()
         path = folder / f"{name}-{hashlib.sha256(said.encode()).hexdigest()[:12]}.pkl"
         found, kept = _read(path, key)
         if found and not _check:
             counts["read"] += 1
             return kept  # pyright: ignore[reportReturnType]
-        value = function(*args)  # pyright: ignore[reportCallIssue]
-        counts["computed"] += 1
-        if found:
-            counts["checked"] += 1
-            place = difference(kept, value, f"{name}{said}")
-            if place is not None:
-                raise Mismatch(f"the stored reference result is not the computed one at {place} "
-                               f"(file {path.name}): a file outside the key of tests/oracle.py "
-                               f"changed; add it to KEY_PATHS and run `pytest --cache-clear`")
-            return value
-        if stamp_now() != stamp() or _file_hash(source) != source_hash:
-            counts["not written"] += 1  # the value is from code that is no longer on the disk
-            return value
-        _write(path, key, value)
+        with _lock(path):
+            if not _check:
+                # Another worker can have written the value while this one waited for the lock.
+                found, kept = _read(path, key)
+                if found:
+                    counts["read"] += 1
+                    return kept  # pyright: ignore[reportReturnType]
+            value = function(*args)  # pyright: ignore[reportCallIssue]
+            counts["computed"] += 1
+            if found:
+                counts["checked"] += 1
+                place = difference(kept, value, f"{name}{said}")
+                if place is not None:
+                    raise Mismatch(f"the stored reference result is not the computed one at "
+                                   f"{place} (file {path.name}): a file outside the key of "
+                                   f"tests/oracle.py changed; add it to KEY_PATHS and run "
+                                   f"`pytest --cache-clear`")
+                return value
+            if stamp_now() != stamp() or _file_hash(source) != source_hash:
+                counts["not written"] += 1  # the value is from code no longer on the disk
+                return value
+            _write(path, key, value)
         return value
 
     return functools.wraps(function)(value_of)  # pyright: ignore[reportReturnType]

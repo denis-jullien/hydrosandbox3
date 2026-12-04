@@ -5,7 +5,24 @@ The store of the reference results (`tests/oracle.py`, design 19.30). `--oracle 
 default) keeps the marches of the fp64 reference in the cache directory of pytest;
 `--oracle live` (`pixi run test-validation`) computes each of them in the session and reads no
 file; `--oracle check` (`pixi run test-oracle`) computes each of them and compares it with its
-file. `oracle` is the first import: its stamp is made before the package is loaded."""
+file. `oracle` is the first import: its stamp is made before the package is loaded.
+
+The thread count of OpenBLAS (the BLAS of NumPy) changes the last bits of the fp64 reference.
+Each test process, and each process that a test starts, uses `TEST_BLAS_THREADS` (1): a run on
+one process and a run on parallel workers (pytest-xdist) give the same bits. The tests with the
+mark `record_blas_threads` compare bits with values recorded at the default count of OpenBLAS
+on the machine of the record (`RECORD_BLAS_THREADS`, 24); they run at that count. Measured
+(2026-12-04): the fast baseline fails at 1, 2 and 4 threads (8 of 90 tests) and passes at 24; a
+reference trim takes 170 to 181 s at 1, 2, 4 and 24 threads."""
+
+import os  # isort: skip
+
+TEST_BLAS_THREADS = 1
+"""The OpenBLAS thread count of the tests."""
+
+# Before NumPy is loaded: OpenBLAS reads this when it starts. The processes that the tests start
+# get it too.
+os.environ["OPENBLAS_NUM_THREADS"] = str(TEST_BLAS_THREADS)
 
 import oracle  # isort: skip
 
@@ -14,6 +31,13 @@ from typing import Any, cast
 import pytest
 
 from hydrosandbox.solver.device import runtime
+
+RECORD_BLAS_THREADS = 24
+"""The OpenBLAS thread count of the stored bits: the baseline (`tests/baseline/typed_crafts.json`)
+and `PINNED_MARCH` (`tests/solver/test_section_drag.py`) were made at the default count of
+OpenBLAS (one thread for each of the 24 logical CPUs of the machine of the record)."""
+
+oracle.set_blas_threads(TEST_BLAS_THREADS)  # also when NumPy was loaded before this file
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -35,6 +59,33 @@ def pytest_report_header(config: pytest.Config) -> str:
     if directory is None:
         return "reference results: computed in this session, no store"
     return f"reference results: {mode}, {directory}"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> Any:
+    """A test with the mark `record_blas_threads` runs at `RECORD_BLAS_THREADS`: its setup (also
+    of a module or session fixture that it makes), its call and its teardown."""
+    if item.get_closest_marker("record_blas_threads") is None:
+        return (yield)
+    oracle.set_blas_threads(RECORD_BLAS_THREADS)
+    try:
+        return (yield)
+    finally:
+        oracle.set_blas_threads(TEST_BLAS_THREADS)
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """A worker of pytest-xdist sends its counts of the store to the main process."""
+    output = getattr(session.config, "workeroutput", None)
+    if output is not None:
+        output["oracle_counts"] = dict(oracle.counts)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    """The main process of pytest-xdist adds the counts of the store of a worker that stops."""
+    for name, count in getattr(node, "workeroutput", {}).get("oracle_counts", {}).items():
+        oracle.counts[name] += count
 
 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
