@@ -415,9 +415,9 @@ work when it is made: the mesh opens the file and cuts the solid. A flap must gi
   not see a part of the solid outside the blend at the trailing edge.
 - **The store.** The cuts are kept in the memory of the process, and in a store when you give
   one: `hs.mesh(craft, solve, store=hs.store.Store(folder))`, or `--kept <folder>` of `hs
-  describe`, `check` and `mesh`. A first build of the kitefoil cuts its file 217 times: 67.1 s
-  and 75.6 s in two measures of stage 3 (Task 8, Task 9). A build from the store takes about
-  0.2 s.
+  describe`, `check` and `mesh`. A first build of the kitefoil cuts its file 217 times: 68.7 s
+  in the record of stage 3 (`docs/validation/stage3.md`). A build from the store takes 0.27 s
+  there.
 - **Guards.** A cut that is thinner at 0.05 of the chord than at 0.95 (its round end is aft) is
   refused: check the forward axis of the placement. A cut near a seam of the solid that is not
   an airfoil is made again 3e-4 of the extent to each side, at a place that the code chose.
@@ -1999,7 +1999,7 @@ studio").
 - `--kept <folder>` of `describe`, `check` and `mesh`: the folder of the kept results; a part
   cut from a STEP file keeps its cuts there, so a second run cuts nothing. With no `--kept` the
   cuts are kept in the memory of the command only (no file is written): a solid craft cuts again
-  on each call (the kitefoil: about 75 s). For example, give the folder of `hs studio`,
+  on each call (the kitefoil: 68.7 s in `docs/validation/stage3.md`). For example, give the folder of `hs studio`,
   `build/<stem>/kept/` (`build/` is in `.gitignore`).
 - `hs mesh <folder> --out <out>`: write the ParaView files (`.vtp`) and `index.json` into `<out>`.
   When a gate fails, it prints the gate report and writes no file.
@@ -2094,7 +2094,7 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files
 pixi run hs check vessels/minipoc/project      # each gate
-pixi run hs check vessels/kitefoil/project --kept build/kitefoil   # cuts the STEP file: ~75 s
+pixi run hs check vessels/kitefoil/project --kept build/kitefoil   # cuts the STEP file: 68.7 s
 pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
     --unit mm --axes "-x,+y,-z"
 ```
@@ -2109,6 +2109,9 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 - A part cut from a solid: a section that is truly thicker aft than at its nose (a wedge, a
   blunt base, a plate with a long bevel at the nose and a square tail) is refused by the
   round-nose check of the cuts, with no way out.
+- A shape asked before the craft is made (for example `eta_at` in a craft file): a `.foil` part
+  reads its `at_m` as body axes, a part cut from a solid reads the axes of the craft file. In a
+  craft file in other axes, ask the shape on the part of the craft (`craft.part(name)`).
 - A part cut from a solid: the gate `source_distance` is one-sided. It measures the blend
   against the solid, and does not see a part of the solid outside the blend at the trailing
   edge: an edge miss up to 1.5 x the limit can pass.
