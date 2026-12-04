@@ -2,8 +2,9 @@
 central differences, with two step sizes (design 7.4; stage 4 of the craft in Python, Task 9).
 
 The craft file of these tests is the craft S of `tests/k0.py` (the reference boat with the drag
-tables of `tests/data/tables/boat` in the setting "tripped") on Warp, with two parameters:
-`mass_kg` on the body mass and `twist_deg` on the middle section of the front foil. Its trim is
+tables of `tests/data/tables/boat` in the setting "tripped") on Warp, with three parameters:
+`mass_kg` on the body mass, `twist_deg` on the middle section of the front foil and `lag_s` on
+the time constant of the actuator `rake` (no trim reads it). Its trim is
 that of `k0.boat_trim` at 8 m/s (the speed and three commands pinned; the pitch and `rake_cmd`
 solved): at 8 m/s a trim of S settles in 251 steps (1.1 s), at 6 m/s in 324 (1.4 s).
 
@@ -17,6 +18,7 @@ and the steps run no mesh and no build; a refusal of an output makes one build a
 kept base trim (no march).
 """
 
+import dataclasses
 import gc
 import json
 from pathlib import Path
@@ -27,6 +29,7 @@ from k0 import CountingStore, boat_trim
 
 import hydrosandbox as hs
 from hydrosandbox.project import sensitivity as sensitivity_module
+from hydrosandbox.sim.trim import TrimProblem, context_of
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +46,7 @@ TABLES = {tables!r}
 def craft(p):
     mass_kg = p.number("mass_kg", 70.0, low=60.0, high=80.0)
     twist_deg = p.number("twist_deg", 0.0, low=-2.0, high=2.0)
+    lag_s = p.number("lag_s", 0.05, low=0.02, high=0.1)
     naca4412 = hs.Airfoil.naca4("4412")
     naca0012 = hs.Airfoil.naca4("0012")
     body = hs.Body(mass_kg, (0.0, 0.0, 0.0),
@@ -69,7 +73,7 @@ def craft(p):
     prop = hs.Propeller("prop", (0.0, 0.0, 0.0), 0.1, limits_revps=(0.0, 100.0))
     actuators = [hs.FirstOrder("flap_port", flap_port, 0.05),
                  hs.FirstOrder("flap_stbd", flap_stbd, 0.05),
-                 hs.FirstOrder("rake", rake, 0.05), hs.FirstOrder("yaw", yaw, 0.05),
+                 hs.FirstOrder("rake", rake, lag_s), hs.FirstOrder("yaw", yaw, 0.05),
                  hs.FirstOrder("prop", prop, 0.1)]
     return hs.Craft("small", [front_foil, front_strut, elevator, rudder, prop], body=body,
                     actuators=actuators, axes=hs.Axes.BODY)
@@ -86,6 +90,10 @@ OUTPUTS = ("pitch", "rake_cmd", "heave", "force_x")
 """Two solved values, a derived value and a row that the trim does not solve."""
 
 MASS_RANGE_KG = (60.0, 80.0)
+
+NAMES = ("the outputs of this trim are the values pitch, rake_cmd, surge, heave and the rows "
+         "force_x, force_y, moment_x, moment_z")
+"""The text of the outputs of the trim of S in a refusal of `of`."""
 
 SPEED_MS = 8.0
 
@@ -162,6 +170,15 @@ def test_the_first_call_makes_one_trim_for_the_base_and_four_for_a_parameter(mad
     assert made.result.steps == {"mass_kg": (0.01 * (high - low), 0.02 * (high - low))}
     assert made.result.units == {"pitch": "rad", "rake_cmd": "rad", "heave": "m/s",
                                  "force_x": "N"}
+    assert made.result.values == {"mass_kg": 70.0}
+    # The health lines of each trim, by label. Each trim of S has the 7 lines of its section
+    # tables (the setting, a low confidence, the open sweeps), and no other line.
+    health = made.result.health
+    assert list(health) == ["base", "mass_kg +0.01", "mass_kg -0.01", "mass_kg +0.02",
+                            "mass_kg -0.02"]
+    assert len(health["base"]) == 7 and all(line.startswith("viscous: ")
+                                            for line in health["base"])
+    assert all(lines == health["base"] for lines in health.values())
 
 
 @pytest.mark.gpu
@@ -170,7 +187,7 @@ def test_the_derivatives_are_the_central_differences_of_trims_made_by_hand(made)
     before = dict(store.counts)
     base = hs.load(made.path)
     values = {each.name: each.value for each in base.params}
-    assert values == {"mass_kg": 70.0, "twist_deg": 0.0}
+    assert values == {"mass_kg": 70.0, "twist_deg": 0.0, "lag_s": 0.05}
     assert dict(made.result.base) == outputs_by_hand(made.path, values, store)
     low, high = MASS_RANGE_KG
     for index, fraction in enumerate((0.01, 0.02)):
@@ -206,11 +223,11 @@ def test_a_pinned_value_a_solved_row_and_an_unknown_output_are_refused(made):
             hs.sensitivity(made.path, ("pitch", name), ("mass_kg",), trim=made.case,
                            store=made.store)
         assert text in error.value.message
+        assert NAMES in error.value.message
     with pytest.raises(hs.UnknownKeys) as unknown:
         hs.sensitivity(made.path, ("pich",), ("mass_kg",), trim=made.case, store=made.store)
     assert "(did you mean 'pitch'?)" in unknown.value.message
-    assert ("the outputs of this trim are the values pitch, rake_cmd, surge, heave and the "
-            "rows force_x, force_y, moment_x, moment_z") in unknown.value.message
+    assert NAMES in unknown.value.message
     assert made.store.counts == before  # the base trim was read back: no trim
 
 
@@ -223,20 +240,56 @@ def test_the_difference_the_table_and_the_document(made):
     lines = result.table().splitlines()
     assert lines[0] == ("derivatives of the trim by central differences, steps 0.01 and 0.02 of "
                         "the range of each parameter")
-    assert lines[1] == "  mass_kg: steps 0.2 and 0.4 kg"
+    assert lines[1] == "  mass_kg = 70 kg: steps 0.2 and 0.4 kg"
     assert lines[2].split() == ["output", "parameter", "base", "d", "(step", "0.01)", "d",
-                                "(step", "0.02)", "difference", "unit"]
-    assert len(lines) == 3 + len(OUTPUTS)  # one row for each output and parameter
-    for line, name, unit in zip(lines[3:], OUTPUTS, ("rad/kg", "rad/kg", "m/s/kg", "N/kg"),
+                                "(step", "0.02)", "difference", "difference", "/", "d", "unit"]
+    rows = lines[3:3 + len(OUTPUTS)]  # one row for each output and parameter
+    for line, name, unit in zip(rows, OUTPUTS, ("rad/kg", "rad/kg", "m/s/kg", "N/kg"),
                                 strict=True):
+        small, large = result.derivative(name, "mass_kg")
         assert line.split()[:2] == [name, "mass_kg"] and line.endswith(unit), line
+        # The difference relative to the derivative with the small step.
+        assert f"  {(small - large) / small:.2g}  " in line, line
+    # Then the health lines of the base trim; no side trim has another line.
+    assert lines[3 + len(OUTPUTS):] == ["health lines of the base trim:",
+                                        *(f"  {line}" for line in result.health["base"])]
     document = result.document()
     assert json.loads(json.dumps(document, allow_nan=False)) == document
     assert document["derivatives"]["pitch"]["mass_kg"] == list(result.derivative("pitch",
                                                                                    "mass_kg"))
     assert document["base"] == dict(result.base) and document["steps"] == {"mass_kg": [0.2, 0.4]}
+    assert document["values"] == {"mass_kg": 70.0}
+    assert document["health"] == {label: list(lines) for label, lines in result.health.items()}
     with pytest.raises(hs.UnknownKeys, match="did you mean 'mass_kg'"):
         result.derivative("pitch", "mass")
+
+
+@pytest.mark.gpu
+def test_a_health_line_of_a_side_trim_shows_in_health_table_and_document(made, monkeypatch):
+    # One side trim gets a line that the base trim does not have: the solve of the trim problem
+    # adds it to the trim of the plus side of the fraction 0.01 (mass 70.2 kg). The trims are
+    # read from the store of the fixture (no march).
+    solve = TrimProblem.solve
+    heavy = 70.0 + 0.01 * (MASS_RANGE_KG[1] - MASS_RANGE_KG[0])
+
+    def with_line(self, pins, guess=None):
+        trim = solve(self, pins, guess)
+        if context_of(self).craft.body.mass_kg == heavy:
+            return dataclasses.replace(trim, health=(*trim.health, "a line of the test"))
+        return trim
+
+    monkeypatch.setattr(TrimProblem, "solve", with_line)
+    before = dict(made.store.counts)
+    result = hs.sensitivity(made.path, OUTPUTS, ("mass_kg",), trim=made.case, store=made.store)
+    assert made.store.counts == before
+    assert result.derivatives == made.result.derivatives
+    assert result.health["mass_kg +0.01"] == (*made.result.health["base"], "a line of the test")
+    assert all(lines == result.health["base"] for label, lines in result.health.items()
+               if label != "mass_kg +0.01")
+    assert result.table().splitlines()[-3:] == [
+        "health lines of the side trims that the base trim does not have:",
+        "  mass_kg +0.01 (mass_kg=70.2):", "    a line of the test"]
+    assert result.document()["health"]["mass_kg +0.01"][-1] == "a line of the test"
 
 
 # With no GPU
@@ -261,7 +314,7 @@ def test_with_no_store_one_store_in_memory_serves_the_whole_call(tmp_path, monke
         loaded, _ = side
         values = {each.name: each.value for each in loaded.params}
         calls.append((store, values))
-        return {name: values["mass_kg"] + 10.0 * values["twist_deg"] for name in names}, {}
+        return {name: values["mass_kg"] + 10.0 * values["twist_deg"] for name in names}, {}, ()
 
     monkeypatch.setattr(sensitivity_module, "_outputs", outputs)
     result = hs.sensitivity(path, ("pitch",), ("mass_kg", "twist_deg"), trim=case_of(
@@ -271,15 +324,15 @@ def test_with_no_store_one_store_in_memory_serves_the_whole_call(tmp_path, monke
     stores = {id(store) for store, _ in calls}
     assert len(stores) == 1 and calls[0][0].folder is None
     assert [values for _, values in calls] == [
-        {"mass_kg": 65.0, "twist_deg": 0.0},
-        {"mass_kg": 65.0 + mass[0], "twist_deg": 0.0},
-        {"mass_kg": 65.0 - mass[0], "twist_deg": 0.0},
-        {"mass_kg": 65.0 + mass[1], "twist_deg": 0.0},
-        {"mass_kg": 65.0 - mass[1], "twist_deg": 0.0},
-        {"mass_kg": 65.0, "twist_deg": 0.0 + twist[0]},
-        {"mass_kg": 65.0, "twist_deg": 0.0 - twist[0]},
-        {"mass_kg": 65.0, "twist_deg": 0.0 + twist[1]},
-        {"mass_kg": 65.0, "twist_deg": 0.0 - twist[1]}]
+        {"mass_kg": 65.0, "twist_deg": 0.0, "lag_s": 0.05},
+        {"mass_kg": 65.0 + mass[0], "twist_deg": 0.0, "lag_s": 0.05},
+        {"mass_kg": 65.0 - mass[0], "twist_deg": 0.0, "lag_s": 0.05},
+        {"mass_kg": 65.0 + mass[1], "twist_deg": 0.0, "lag_s": 0.05},
+        {"mass_kg": 65.0 - mass[1], "twist_deg": 0.0, "lag_s": 0.05},
+        {"mass_kg": 65.0, "twist_deg": 0.0 + twist[0], "lag_s": 0.05},
+        {"mass_kg": 65.0, "twist_deg": 0.0 - twist[0], "lag_s": 0.05},
+        {"mass_kg": 65.0, "twist_deg": 0.0 + twist[1], "lag_s": 0.05},
+        {"mass_kg": 65.0, "twist_deg": 0.0 - twist[1], "lag_s": 0.05}]
     assert result.steps == {"mass_kg": mass, "twist_deg": twist}
     assert result.base == {"pitch": 65.0}
     assert len(result.table().splitlines()) == 1 + 2 + 1 + 1 * 2  # one row by output, parameter
@@ -299,29 +352,38 @@ def test_the_base_is_the_set_in_use_or_the_set_named_of_the_params_file(tmp_path
     def outputs(side, names, case, store, device, site, *, check):
         loaded, _ = side
         calls.append({each.name: each.value for each in loaded.params})
-        return {name: 0.0 for name in names}, {}
+        return {name: 0.0 for name in names}, {}, ()
 
     monkeypatch.setattr(sensitivity_module, "_outputs", outputs)
-    hs.sensitivity(path, ("pitch",), ("mass_kg",), trim=case_of(hs.load(path).craft),
-                   params=params)
+    result = hs.sensitivity(path, ("pitch",), ("mass_kg",), trim=case_of(hs.load(path).craft),
+                            params=params)
+    assert result.values == {"mass_kg": 75.0}
+    # A derivative of 0: a dash in the column of the relative difference (the stand-in gives
+    # no unit for the output).
+    assert result.table().splitlines()[-1].split()[-2:] == ["-", "1/kg"]
     step = (0.01 * 20.0, 0.02 * 20.0)
-    assert calls == [{"mass_kg": 75.0, "twist_deg": 0.0},
-                     {"mass_kg": 75.0 + step[0], "twist_deg": 0.0},
-                     {"mass_kg": 75.0 - step[0], "twist_deg": 0.0},
-                     {"mass_kg": 75.0 + step[1], "twist_deg": 0.0},
-                     {"mass_kg": 75.0 - step[1], "twist_deg": 0.0}]
+    assert calls == [{"mass_kg": 75.0, "twist_deg": 0.0, "lag_s": 0.05},
+                     {"mass_kg": 75.0 + step[0], "twist_deg": 0.0, "lag_s": 0.05},
+                     {"mass_kg": 75.0 - step[0], "twist_deg": 0.0, "lag_s": 0.05},
+                     {"mass_kg": 75.0 + step[1], "twist_deg": 0.0, "lag_s": 0.05},
+                     {"mass_kg": 75.0 - step[1], "twist_deg": 0.0, "lag_s": 0.05}]
 
 
 @pytest.mark.parametrize(("change", "error", "texts"), [
     ({"fractions": (1e-12, 2e-12)}, hs.InvalidDefinition,
      (("the step 2e-11 of the parameter 'mass_kg' (fraction 1e-12 of its range 60 to 80) "
-       "moves no id that a trim reads"), "An id holds 9 significant digits")),
+       "moves no id that a trim reads"), "below the 9th significant digit of the value",
+      "give a larger fraction")),
+    ({"to": ("lag_s",)}, hs.InvalidDefinition,
+     (("the parameter 'lag_s' moves nothing that a trim reads: from 0.02 to 0.1 (its whole "
+       "range)"), "it moves the actuation id only", "no fraction can change that",
+      "remove it from `to`")),
     ({"fractions": (0.4, 0.6)}, hs.InvalidDefinition,
      ("the step 12 of the parameter 'mass_kg'", "goes outside the range", "82.0 is above 80")),
     ({"to": ("twist_deg",), "params": {"twist_deg": -1.5}, "fractions": (0.1, 0.2)},
      hs.InvalidDefinition, ("the step 0.8 of the parameter 'twist_deg'", "is below -2")),
     ({"to": ("mass",)}, hs.UnknownKeys,
-     ("'mass' (did you mean 'mass_kg'?)", "its parameters are 'mass_kg', 'twist_deg'")),
+     ("'mass' (did you mean 'mass_kg'?)", "its parameters are 'mass_kg', 'twist_deg', 'lag_s'")),
     ({"of": "pitch"}, hs.InvalidDefinition, ("of='pitch' is a str",)),
     ({"to": ()}, hs.InvalidDefinition, ("to is empty",)),
     ({"of": ("pitch", "pitch")}, hs.InvalidDefinition, ("of gives 'pitch' two times",)),

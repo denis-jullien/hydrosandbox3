@@ -26,9 +26,18 @@ step}`, where `base` holds the base value of each parameter of the file; for eac
 guess=)`). The trim at the base values is made too: `Sensitivity.base` holds its outputs.
 
 With the default fractions the large step is two times the small one. For a smooth output, the
-two central differences then differ by three quarters of the truncation error of the large step.
-A difference near the noise of the trim (its tolerance is 1e-5 of the weight) shows that the
-step is too small. The function does not choose a step and does not smooth or fit.
+two central differences then differ by three quarters of the truncation error of the large step,
+and the difference gets about 4 times smaller when the steps get 2 times smaller. A difference
+that is not small against the derivative shows that the output is not smooth at this step: the
+noise of the trims (it gets larger when the step gets smaller) or a kink (a limit, a change of
+branch). `table()` gives the difference relative to the derivative with the small step. The
+function does not choose a step and does not smooth or fit.
+
+The health lines. A trim can succeed with health lines (a command outside its travel, a row
+that the motion cannot trim, a line of the section tables). `Sensitivity.health` holds the lines
+of the base trim (label `"base"`) and of each side trim (label `"<parameter> +<fraction>"` or
+`"<parameter> -<fraction>"`, for example `"mass_kg +0.01"`). `table()` shows the lines of the
+base trim, then for each side trim the lines that the base trim does not have.
 
 The kept results. Each trim goes through the store: a trim with the same ids and case is read
 back with no march (`hydrosandbox.sim.kept`), and a mesh with the same shape and mesh settings
@@ -49,11 +58,14 @@ The refusals. These come before the first mesh and the first build (`InvalidDefi
 - a name of `to` that the craft file does not ask (the message gives the parameters);
 - a step that goes outside the range: `v + step` above `high` or `v - step` below `low`;
 - a step that moves no id that a trim reads. The key of a kept trim holds the layer ids
-  `TRIM_LAYERS` of the craft and the mesh, flow and viscous ids of the solve. An id holds 9
-  significant digits: a step below the 9th digit of a value moves no id, so a kept trim of the
-  base would be read for the two sides, and the derivative would be 0 with no message. A
-  parameter that only the actuators or the sensors read moves no such id either: its
-  derivative is 0 by definition. Each side of each step is compared with the base.
+  `TRIM_LAYERS` of the craft and the mesh, flow and viscous ids of the solve. Each side of each
+  step is compared with the base. When a side moves no such id, the craft file is loaded at
+  `low` and at `high` of the parameter (a load only) to find the cause, and the message gives
+  it: a parameter that moves no such id over its whole range (only the actuators, the sensors
+  or the references read it, or nothing reads it) has a derivative of 0 by definition: remove it
+  from `to`; else the step is below the 9th significant digit of the value (an id holds 9
+  significant digits, so a kept trim of the base would be read for this side and the derivative
+  would be 0 with no message): give a larger fraction.
 
 These come after the base trim, before the other builds (the names of a trim are known only
 from the trim problem of the craft):
@@ -88,6 +100,7 @@ from typing import Any, Final, cast
 
 from hydrosandbox._checks import check_type, is_real, refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.definition.craft import CraftIds
 from hydrosandbox.errors import HsError, UnknownKeys, nearest
 from hydrosandbox.handles import Handle, Quantity
 from hydrosandbox.mesh.mesh import Mesh, mesh
@@ -104,7 +117,7 @@ from hydrosandbox.sim.trim import (
 )
 from hydrosandbox.store import Store
 
-__all__ = ["FRACTIONS", "TRIM_KEY_IDS", "Sensitivity", "sensitivity"]
+__all__ = ["BASE", "FRACTIONS", "TRIM_KEY_IDS", "Sensitivity", "sensitivity", "side_label"]
 
 OWNER: Final = "hs.sensitivity"
 
@@ -146,6 +159,10 @@ class Sensitivity:
     - `derivatives`: for each output, for each parameter, the two central differences, one for
       each step, in the order of `fractions`.
     - `units`: for each output, the unit of its handle or row (an empty text: no unit).
+    - `values`: for each parameter, its base value (in the unit of the parameter).
+    - `health`: the health lines of each trim, by the label of the trim: `"base"`, then for each
+      parameter and fraction `"<parameter> +<fraction>"` and `"<parameter> -<fraction>"` (for
+      example `"mass_kg +0.01"`; `side_label`). An empty tuple: a trim with no line.
 
     `derivative(output, parameter)` gives the two values; `difference(output, parameter)` gives
     the derivative with the small step minus the derivative with the large step. `table()` is a
@@ -158,11 +175,16 @@ class Sensitivity:
     base: Mapping[str, float]
     derivatives: Mapping[str, Mapping[str, tuple[float, float]]]
     units: Mapping[str, str] = field(default_factory=dict[str, str])
+    values: Mapping[str, float] = field(default_factory=dict[str, float])
+    health: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", MappingProxyType(dict(self.steps)))
         object.__setattr__(self, "base", MappingProxyType(dict(self.base)))
         object.__setattr__(self, "units", MappingProxyType(dict(self.units)))
+        object.__setattr__(self, "values", MappingProxyType(dict(self.values)))
+        object.__setattr__(self, "health", MappingProxyType(
+            {label: tuple(lines) for label, lines in self.health.items()}))
         object.__setattr__(self, "derivatives", MappingProxyType(
             {name: MappingProxyType(dict(by)) for name, by in self.derivatives.items()}))
 
@@ -188,19 +210,25 @@ class Sensitivity:
         return small - large
 
     def table(self) -> str:
-        """A text for a person: a line with the fractions, a line with the steps of each
-        parameter, then one row for each output and parameter: the output, the parameter, the
-        base value of the output, the two derivatives, their difference and the unit of a
-        derivative."""
+        """A text for a person: a line with the fractions; for each parameter a line with its
+        base value and its two steps; one row for each output and parameter (the output, the
+        parameter, the base value of the output, the two derivatives, their difference, the
+        difference over the derivative with the small step (a dash when that derivative is 0)
+        and the unit of a derivative); then the health lines of the base trim and, for each
+        side trim, the lines that the base trim does not have (no such block when there is no
+        line)."""
         small, large = self.fractions
         out = [(f"derivatives of the trim by central differences, steps {small:g} and "
                 f"{large:g} of the range of each parameter")]
         for name in self.parameters:
             unit = parameter_unit(name)
             first, second = self.steps[name]
-            out.append(f"  {name}: steps {first:.6g} and {second:.6g}{' ' + unit if unit else ''}")
+            at = f" = {self.values[name]:.9g}{' ' + unit if unit else ''}" \
+                if name in self.values else ""
+            out.append(f"  {name}{at}: steps {first:.6g} and {second:.6g}"
+                       f"{' ' + unit if unit else ''}")
         rows = [("output", "parameter", "base", f"d (step {small:g})", f"d (step {large:g})",
-                 "difference", "unit")]
+                 "difference", "difference / d", "unit")]
         for output in self.outputs:
             unit = self.units.get(output, "")
             for name in self.parameters:
@@ -208,16 +236,43 @@ class Sensitivity:
                 rows.append((output, name,
                              f"{self.base[output]:.6g}{' ' + unit if unit else ''}",
                              f"{one:.6g}", f"{two:.6g}", f"{one - two:.2g}",
+                             "-" if one == 0.0 else f"{(one - two) / one:.2g}",
                              _ratio(unit, parameter_unit(name))))
         widths = [max(len(row[k]) for row in rows) for k in range(len(rows[0]))]
         out += ["  " + "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True))
                 .rstrip() for row in rows]
-        return "\n".join(out)
+        return "\n".join(out + self._health_lines())
+
+    def _health_lines(self) -> list[str]:
+        """The health block of `table()` (its docstring)."""
+        base = self.health.get(BASE, ())
+        out: list[str] = []
+        if base:
+            out.append("health lines of the base trim:")
+            out += [f"  {line}" for line in base]
+        sides: list[str] = []
+        for name in self.parameters:
+            for index, fraction in enumerate(self.fractions):
+                for sign in (+1, -1):
+                    label = side_label(name, fraction, sign)
+                    new = [line for line in self.health.get(label, ()) if line not in base]
+                    if not new:
+                        continue
+                    at = ""
+                    if name in self.values:
+                        value = self.values[name] + sign * self.steps[name][index]
+                        at = f" ({name}={value:.9g})"
+                    sides.append(f"  {label}{at}:")
+                    sides += [f"    {line}" for line in new]
+        if sides:
+            out.append("health lines of the side trims that the base trim does not have:")
+            out += sides
+        return out
 
     def document(self) -> dict[str, Any]:
-        """The sensitivity as plain JSON data: the names, the fractions, the steps by parameter,
-        the base value and the unit of each output, and the two derivatives by output and
-        parameter."""
+        """The sensitivity as plain JSON data: the names, the fractions, the steps and the base
+        value by parameter, the base value and the unit of each output, the two derivatives by
+        output and parameter, and the health lines by trim label."""
         return {
             "type": "Sensitivity",
             "outputs": list(self.outputs),
@@ -226,9 +281,22 @@ class Sensitivity:
             "steps": {name: list(self.steps[name]) for name in self.parameters},
             "base": {name: self.base[name] for name in self.outputs},
             "units": {name: self.units.get(name, "") for name in self.outputs},
+            "values": {name: self.values[name] for name in self.parameters
+                       if name in self.values},
+            "health": {label: list(lines) for label, lines in self.health.items()},
             "derivatives": {output: {name: list(self.derivatives[output][name])
                                      for name in self.parameters} for output in self.outputs},
         }
+
+
+BASE: Final = "base"
+"""The label of the base trim in `Sensitivity.health`."""
+
+
+def side_label(parameter: str, fraction: float, sign: int) -> str:
+    """The label of a side trim in `Sensitivity.health`: `"mass_kg +0.01"` for the plus side
+    (`sign` +1) of the fraction 0.01 of `mass_kg`, `"mass_kg -0.01"` for the minus side."""
+    return f"{parameter} {'+' if sign > 0 else '-'}{fraction:g}"
 
 
 def _ratio(output: str, parameter: str) -> str:
@@ -276,22 +344,27 @@ def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[st
             for value, word in ((v + step, "plus"), (v - step, "minus")):
                 loaded = load(path, params={**values, name: value})
                 if _trim_ids(loaded, site) == base_ids:
-                    raise _no_id_moved(asked[name], fraction, step, value, word, site)
+                    raise _no_id_moved(path, values, base_ids, asked[name], fraction, step, value,
+                                       word, site)
                 both.append((loaded, f"{name}={value!r}"))
             sides[name].append((both[0], both[1]))
     kept = Store() if store is None else store
-    base_values, units = _outputs((base, "the base values"), outputs, trim, kept, device, site,
-                                  check=True)
+    base_values, units, lines = _outputs((base, "the base values"), outputs, trim, kept, device,
+                                         site, check=True)
+    health: dict[str, tuple[str, ...]] = {BASE: lines}
     derivatives: dict[str, dict[str, tuple[float, float]]] = {out: {} for out in outputs}
     for name in names:
         found: list[dict[str, float]] = []
-        for (plus, minus), step in zip(sides[name], steps[name], strict=True):
-            up, _ = _outputs(plus, outputs, trim, kept, device, site, check=False)
-            down, _ = _outputs(minus, outputs, trim, kept, device, site, check=False)
+        for (plus, minus), fraction, step in zip(sides[name], pair, steps[name], strict=True):
+            up, _, health[side_label(name, fraction, +1)] = _outputs(
+                plus, outputs, trim, kept, device, site, check=False)
+            down, _, health[side_label(name, fraction, -1)] = _outputs(
+                minus, outputs, trim, kept, device, site, check=False)
             found.append({out: (up[out] - down[out]) / (2.0 * step) for out in outputs})
         for out in outputs:
             derivatives[out][name] = (found[0][out], found[1][out])
-    return Sensitivity(outputs, names, pair, steps, base_values, derivatives, units)
+    return Sensitivity(outputs, names, pair, steps, base_values, derivatives, units,
+                       {name: values[name] for name in names}, health)
 
 
 def _names(label: str, given: object, site: str) -> tuple[str, ...]:
@@ -376,27 +449,47 @@ def _trim_ids(loaded: Loaded, site: str) -> tuple[str, ...]:
             solve.viscous_id)
 
 
-def _no_id_moved(parameter: Parameter, fraction: float, step: float, value: float, side: str,
-                 site: str) -> HsError:
-    """The refusal of a step that moves no id that a trim reads (module docstring)."""
+def _no_id_moved(path: str | os.PathLike[str], values: Mapping[str, float],
+                 base_ids: tuple[str, ...], parameter: Parameter, fraction: float, step: float,
+                 value: float, side: str, site: str) -> HsError:
+    """The refusal of a step that moves no id that a trim reads, with its cause (module
+    docstring): the craft file is loaded at `low` and at `high` of the parameter (no mesh, no
+    build). When the ids that a trim reads do not move over the whole range, the parameter
+    moves nothing that a trim reads; else the step is below the 9th digit of an id."""
+    name = parameter.name
+    ends = [load(path, params={**values, name: end}) for end in (parameter.low, parameter.high)]
+    trim_ids = ", ".join(TRIM_LAYERS)
+    if all(_trim_ids(end, site) == base_ids for end in ends):
+        low_ids, high_ids = (end.craft.ids for end in ends)
+        moved = [layer for layer in CraftIds._fields
+                 if layer not in (*TRIM_LAYERS, "whole")
+                 and getattr(low_ids, layer) != getattr(high_ids, layer)]
+        what = (f"it moves the {', '.join(moved)} id{'s' if len(moved) > 1 else ''} only"
+                if moved else "it moves no id of the craft and of the solve")
+        return refused(
+            OWNER,
+            f"the parameter {name!r} moves nothing that a trim reads: from {parameter.low:g} to "
+            f"{parameter.high:g} (its whole range) the layer ids ({trim_ids}) and the solve ids "
+            f"(mesh, flow, viscous) do not change; {what}. Its derivative is 0 by definition for "
+            "each output of a trim, and no fraction can change that; remove it from `to`",
+            site, field="to", parameter=name, moved=moved)
     return refused(
         OWNER,
-        f"the step {step:g} of the parameter {parameter.name!r} (fraction {fraction:g} of its "
-        f"range {parameter.low:g} to {parameter.high:g}) moves no id that a trim reads: at "
-        f"{parameter.name}={value!r} (the {side} side) the layer ids "
-        f"({', '.join(TRIM_LAYERS)}) and the solve ids (mesh, flow, viscous) are those of the "
-        f"base value {parameter.value!r}. An id holds 9 significant digits, so the kept trim of "
-        "the base would be read for this side and the derivative would be 0 with no message. "
-        "Give a larger fraction. A parameter that only the actuators or the sensors read has a "
-        "derivative of 0 by definition",
-        site, field="fractions", parameter=parameter.name, step=step, value=value)
+        f"the step {step:g} of the parameter {name!r} (fraction {fraction:g} of its range "
+        f"{parameter.low:g} to {parameter.high:g}) moves no id that a trim reads: at "
+        f"{name}={value!r} (the {side} side) the layer ids ({trim_ids}) and the solve ids "
+        f"(mesh, flow, viscous) are those of the base value {parameter.value!r}. The step is "
+        "below the 9th significant digit of the value: an id holds 9 significant digits, so the "
+        "kept trim of the base would be read for this side and the derivative would be 0 with no "
+        "message; give a larger fraction",
+        site, field="fractions", parameter=name, step=step, value=value)
 
 
 def _outputs(side: _Side, outputs: Sequence[str], case: TrimCase, store: Store,
              device: str | None, site: str, *, check: bool
-             ) -> tuple[dict[str, float], dict[str, str]]:
-    """The outputs (and their units) of the trim of `case` for one load of the craft file: the
-    mesh and the simulator with `store`, the trim, the values as floats. The simulator, the
+             ) -> tuple[dict[str, float], dict[str, str], tuple[str, ...]]:
+    """The outputs, their units and the health lines of the trim of `case` for one load of the
+    craft file: the mesh and the simulator with `store`, the trim, the values as floats. The
     trim and the mesh are dropped before the return, also on an error (the GPU is shared).
     `check`: refuse an output that is not a free output of this trim (module docstring)."""
     loaded, label = side
@@ -426,10 +519,11 @@ def _outputs(side: _Side, outputs: Sequence[str], case: TrimCase, store: Store,
                          else solved[by_name[name]]) for name in outputs}
         units = {name: (_ROWS[name].unit if name in _ROWS else by_name[name].unit) or ""
                  for name in outputs}
+        lines = tuple(solved.health)
     finally:
         del solved, problem, sim, made
         gc.collect()
-    return values, units
+    return values, units, lines
 
 
 def _check_outputs(outputs: Sequence[str], by_name: Mapping[str, Handle],
