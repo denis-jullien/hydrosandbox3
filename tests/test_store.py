@@ -567,6 +567,9 @@ def _two_processes(tmp_path, keys):
 def test_two_processes_that_put_at_one_time_leave_whole_results(tmp_path, keys):
     folder, reads = _two_processes(tmp_path, keys)
     print(f"whole reads during the writes: {reads}")
+    # Each child writes its key three times after its first put: the reader finds a file
+    # before the children end, so it checks at least one read (review of Task 12, m-4).
+    assert reads > 0
     s = Store(folder)
     for key in set(keys):
         kept = s.get("trim", key)

@@ -33,6 +33,9 @@ NO_STORE = ("there is no store: give --kept FOLDER, the folder of the kept resul
 NO_FOLDER = "the folder {folder} does not exist: no result is kept there"
 """The text of `hs status` with a `--kept` folder that does not exist (it makes no folder)."""
 
+NOT_FOLDER = "{folder} is not a folder: no result is kept there"
+"""The text of `hs status` with a `--kept` path that exists and is not a folder (a file)."""
+
 
 def _values(target: Target) -> str | None:
     """The values of the parameters of a craft file, as a text: the set of the params file or
@@ -52,9 +55,11 @@ def run_status(args: argparse.Namespace) -> int:
                             "set": target.set_name}
     first = f"{target.path} ({target.kind}" + ("" if values is None else f", {values}") + ")"
     if args.kept is None or not Path(args.kept).is_dir():
-        # No store, or a folder that does not exist: nothing to list, and no folder is made. The
-        # JSON form has the keys of a status with no line.
-        message = NO_STORE if args.kept is None else NO_FOLDER.format(folder=args.kept)
+        # No store, a folder that does not exist or a path that is not a folder: nothing to
+        # list, and no folder is made. The JSON form has the keys of a status with no line.
+        message = (NO_STORE if args.kept is None else
+                   NOT_FOLDER.format(folder=args.kept) if Path(args.kept).exists() else
+                   NO_FOLDER.format(folder=args.kept))
         if args.json:
             emit({**head, "craft": target.craft.name,
                   "store": None if args.kept is None else str(args.kept), "lines": [],

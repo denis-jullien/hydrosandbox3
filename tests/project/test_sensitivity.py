@@ -153,6 +153,11 @@ def outputs_by_hand(path: Path, params: dict[str, float], store: Store) -> dict[
     sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
     case = case_of(craft)
     trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
+    # The names that hs.sensitivity accepts before a build hold each name of a real trim
+    # (review of Task 12, m2): its values and the rows.
+    known = set(sensitivity_module._known_outputs(craft, case))  # pyright: ignore[reportPrivateUsage]
+    rows = set(sensitivity_module._ROWS)  # pyright: ignore[reportPrivateUsage]
+    assert {handle.name for handle in trim.values} | rows <= known
     out = {"pitch": trim[hs.flight.pitch], "rake_cmd": trim[craft.thing("rake", hs.Joint).command],
            "heave": trim[hs.flight.heave], "force_x": trim.row_left(hs.rows.force_x),
            "force_y": trim.row_left(hs.rows.force_y), "moment_x": trim.row_left(hs.rows.moment_x),
@@ -228,6 +233,15 @@ def test_a_pinned_value_and_a_solved_row_are_refused(made):
                            store=made.store)
         assert text in error.value.message
         assert NAMES in error.value.message
+    # A name that the craft knows (it passes the check before the build: a flight quantity)
+    # but that this trim does not give: refused after the base trim (review of Task 12, I-1).
+    # `rake.angle` cannot be the case: the check before the build knows a signal by its bare
+    # name (`angle`), so it refuses `rake.angle` before the build.
+    with pytest.raises(hs.UnknownKeys, match="'roll_rate', which is not an output of the trim"
+                       ) as unknown:
+        hs.sensitivity(made.path, ("pitch", "roll_rate"), ("mass_kg",), trim=made.case,
+                       store=made.store)
+    assert NAMES in unknown.value.message
     assert made.store.counts == before  # the base trim was read back: no trim
 
 
@@ -492,9 +506,25 @@ def test_a_base_line_that_a_side_trim_lost_is_shown_as_without():
     assert "health" not in _record({"base": ()}).table()
 
 
+def test_a_digit_in_a_name_is_not_a_number_of_the_shape_of_a_line():
+    # Review of Task 12, m1: flap_1 and flap_2 are two things, so two shapes; a line that
+    # differs from a base line only by its value is one shape.
+    base = ("the command flap_1_cmd is 0.3 rad, outside its travel",)
+    other = ("the command flap_2_cmd is 0.3 rad, outside its travel",)
+    value = ("the command flap_1_cmd is 0.31 rad, outside its travel",)
+    result = _record({"base": base, "mass_kg +0.01": other, "mass_kg -0.01": value,
+                      "mass_kg +0.02": base, "mass_kg -0.02": base})
+    assert _health_block(result)[-4:] == [
+        "health lines of the side trims that differ from those of the base trim:",
+        "  mass_kg +0.01 (mass_kg=70.2):", f"    {other[0]}", f"    without: {base[0]}"]
+
+
 def test_two_fractions_give_two_side_labels():
-    # Re-review of Task 9, m1: the label holds each digit of the fraction.
+    # Re-review of Task 9, m1: the label holds each digit of the fraction. Review of Task 12,
+    # I-2: two fractions that differ after the 6th significant digit (`:g` keeps 6).
     label = sensitivity_module.side_label
     assert label("mass_kg", 0.01, +1) == "mass_kg +0.01"
     assert label("mass_kg", 0.02, -1) == "mass_kg -0.02"
-    assert label("mass_kg", 0.0100001, +1) != label("mass_kg", 0.01, +1)
+    assert label("mass_kg", 0.01000001, +1) == "mass_kg +0.01000001"
+    assert label("mass_kg", 0.01000001, -1) == "mass_kg -0.01000001"
+    assert format(0.01000001, "g") == format(0.01, "g")  # the old form gave one label

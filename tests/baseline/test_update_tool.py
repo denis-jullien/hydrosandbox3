@@ -273,6 +273,12 @@ def test_remove_deletes_the_keys_of_one_craft_and_writes_the_ruling(tmp_path, ca
     assert (tmp_path / "rulings.md").read_text().endswith(
         "\n## 2026-12-02: wing\n\n- prefixes: `sim/order`, `sim/limits/flap`, `captive/moved`\n"
         "- keys removed: 4\n- ruling: T19: a validation wing with no flap has no command\n")
+    # The section that the tool writes parses back to its craft, prefixes and ruling (review of
+    # Task 12, m-5): the writer and the reader of rulings.md hold together.
+    section, = ruled_sections((tmp_path / "rulings.md").read_text())
+    assert (section.crafts, section.prefixes, section.ruling) == (
+        ("wing",), ("sim/order", "sim/limits/flap", "captive/moved"),
+        "- ruling: T19: a validation wing with no flap has no command")
 
 
 @pytest.mark.parametrize("changes", [

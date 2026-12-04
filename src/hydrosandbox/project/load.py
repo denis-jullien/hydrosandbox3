@@ -33,7 +33,7 @@ A parameter that the set or the mapping does not name takes its written value.
 
 The refusals (`InvalidDefinition`, the message names the file and the reason):
 
-- a path that is not a file;
+- a path that is not a file, or a file whose name does not end with `.py`;
 - a file with no function `craft`; a `craft` that is not a function; a file whose module holds
   an `hs.Craft` value after the module code runs (a craft made at import): a craft is made only
   by `craft(p)`. Other values at the top of the file (axes, a body, a part) are accepted.
@@ -183,7 +183,9 @@ def load(path: str | os.PathLike[str],
     """Run the craft file `path` and give its craft, its solve settings and its parameters
     (module docstring). `params`: None takes the set in use of the params file beside the craft
     file (when there is one); a text takes the set of that name; a mapping gives the values and
-    reads no file; an empty mapping gives the values written in the craft file."""
+    reads no file; an empty mapping gives the values written in the craft file. A craft file is
+    a Python file: a path whose name (resolved) does not end with `.py` is refused for each form
+    of `params`."""
     site, owner = caller_site(), "hs.load"
     if not isinstance(path, str | os.PathLike) or not os.fspath(path):
         raise refused(owner, f"path={path!r} is not a path", site, field="path")
@@ -191,6 +193,10 @@ def load(path: str | os.PathLike[str],
     if not file.is_file():
         raise refused(owner, f"there is no file at {os.fspath(path)!r} ({file})", site,
                       field="path", path=os.fspath(path), file=str(file))
+    if file.suffix != ".py":
+        raise refused(owner, f"{os.fspath(path)!r} ({file}) is not a craft file: a craft file is "
+                      "a Python file: its name ends with .py", site, field="path",
+                      path=os.fspath(path), file=str(file))
     values, set_name, source = _values(params, file, site)
     module, code = _compiled(file)
     with _module_while_running(module):

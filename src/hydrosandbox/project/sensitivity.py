@@ -321,11 +321,12 @@ def side_label(parameter: str, fraction: float, sign: int) -> str:
     return f"{parameter} {'+' if sign > 0 else '-'}{fraction!r}"
 
 
-_NUMBER: Final = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+_NUMBER: Final = re.compile(r"(?<![A-Za-z0-9_])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
 def _shape(line: str) -> str:
-    """`line` with each number replaced by `#`: the shape of a health line."""
+    """`line` with each number replaced by `#`: the shape of a health line. A digit that is part
+    of a name (`flap_1`) stays, so two lines about two things are two shapes."""
     return _NUMBER.sub("#", line)
 
 

@@ -585,6 +585,10 @@ def test_hs_status_with_no_kept_folder_says_that_there_is_no_store(tmp_path, cap
     doc = json.loads(out)
     assert (doc["store"], doc["lines"], doc["code"]) == ("missing", [], hs.code_id())
     assert sorted(path.name for path in tmp_path.iterdir()) == ["small.py"]
+    # A --kept path that is a file: said so, not "does not exist" (review of Task 12, m4).
+    code, out, err = run_all(capsys, "status", "small.py", "--kept", "small.py")
+    assert code == 0 and err == "" and out.splitlines()[-1] == (
+        "small.py is not a folder: no result is kept there")
     # A craft file with no solve(p) is refused; a project folder works the same.
     Path("bare.py").write_text(SMALL)
     code, out, err = run_all(capsys, "status", "bare.py", "--kept", "kept")
@@ -888,9 +892,13 @@ def test_a_reference_beside_a_craft_file_in_another_folder_is_found_as_written(
     (folder / "assets" / "plate.stl").write_text(PLATE_STL)
     code, out, err = run_all(capsys, "references", "boat/boat.py")
     assert (code, err) == (0, "") and "  file: assets/plate.stl" in out.splitlines()
+    assert str(tmp_path) not in out and "/home/" not in out  # no path of this machine (m-3)
+    code, out, _ = run_all(capsys, "distance", "boat/boat.py")
+    assert code == 0 and str(tmp_path) not in out and "/home/" not in out
     code, out, _ = run_all(capsys, "--json", "distance", "boat/boat.py")
     assert code == 0 and json.loads(out)["references"] == [
         {"name": "plate", "file": "assets/plate.stl", "deflection_m": None}]
+    assert str(tmp_path) not in out and "/home/" not in out
 
 
 def test_a_second_distance_with_kept_reads_the_kept_triangles_and_distances(tmp_path, capsys,
@@ -1171,7 +1179,7 @@ def test_pose_of_a_mirrored_pair_moves_both_sides_one_way(tmp_path, capsys, monk
     stbd, port = _axis(doc, "rudder_stbd_yaw", "x"), _axis(doc, "rudder_port_yaw", "x")
     assert stbd == port and stbd[1] > 0.08                        # both bows to starboard
     code, doc, _ = _pose(capsys, "pair.py", "rudder_stbd_yaw=5deg")
-    assert _axis(doc, "rudder_stbd_yaw", "x")[1] > 0.08
+    assert _axis(doc, "rudder_stbd_yaw", "x") == stbd             # as much as the command
     assert _axis(doc, "rudder_port_yaw", "x") == [1.0, 0.0, 0.0]  # only its frame moves
     code, doc, _ = _pose(capsys, "pair.py", "rake_cmd=5deg")
     rake = _axis(doc, "elevator_stbd_rake", "x")
@@ -1185,7 +1193,7 @@ def test_pose_of_a_mirrored_pair_moves_both_sides_one_way(tmp_path, capsys, monk
     stbd = doc["flaps"]["elevator_stbd.flaps[0]"]["trailing_edge_moved_m"]
     port = doc["flaps"]["elevator_port.flaps[0]"]["trailing_edge_moved_m"]
     assert port[1] == -stbd[1] and stbd[1] != 0.0                 # a mirror image
-    assert port[0] == stbd[0] and port[2] == stbd[2] > 0.0        # both down
+    assert port[0] == stbd[0] and port[2] == stbd[2] > 0.0025     # both down, more than 2.5 mm
 
 
 # hs export rhino: the built craft as a Rhino file (design 7.9). --out is required (Y8).

@@ -241,6 +241,19 @@ def test_load_refuses_a_path_that_is_not_a_file(tmp_path):
         hs.load(tmp_path)
 
 
+def test_load_refuses_a_file_whose_name_does_not_end_with_py_for_each_form_of_params(tmp_path):
+    # Ruling Y29: one rule of hs.load itself, the same for each form of params (no word about a
+    # params file that the caller did not ask for).
+    path = write(tmp_path, HEAD + CRAFT + SOLVE, name="boat.txt")
+    for params in ({}, None, "x"):
+        with pytest.raises(hs.InvalidDefinition) as caught:
+            hs.load(path, params=params)
+        message = caught.value.message
+        assert "a craft file is a Python file: its name ends with .py" in message, params
+        assert "boat.txt" in message and "params file" not in message, params
+        assert caught.value.data["field"] == "path"
+
+
 # Errors of the file, with its line
 
 
