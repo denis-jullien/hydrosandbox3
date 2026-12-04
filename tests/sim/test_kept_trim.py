@@ -519,3 +519,15 @@ def test_a_second_process_reads_the_trim_of_s_on_warp(tmp_path: Path) -> None:
     assert second["steps"] == 0 and second["puts"].get(TRIM_KIND, 0) == 0
     assert second["model_steps"] > 0                   # a model made from the trim read back
     assert second["digests"] == first
+
+
+def test_handles_that_are_not_the_kept_count_make_a_miss_not_an_error() -> None:
+    # A kept file whose handles do not give the count that it keeps does not give a whole trim:
+    # `_ordered` raises ValueError, and `_read_back` makes it a miss (None), as the module says.
+    from hydrosandbox.sim.kept import _ordered, _read_back
+
+    pitch, heave = hs.flight.pitch, hs.flight.heave
+    assert _ordered([pitch], [heave, pitch], 2) == [pitch, heave]
+    with pytest.raises(ValueError, match="are not the 3 handles kept"):
+        _ordered([pitch], [heave, pitch], 3)
+    assert _read_back(lambda: _ordered([pitch], [heave], 3)) is None

@@ -4,9 +4,9 @@
 time in a process, with no banner and no compile messages (`warp.config.log_level` at warnings).
 The engine needs a CUDA device: there is no Warp CPU device in the product.
 
-`platform(device)` gives the text of the platform of the GPU engine (ruling Y17 of stage 4): the
-name of the GPU, the release of the NVIDIA driver and the Warp version. The bits of the GPU engine
-depend on these three.
+`platform(device)` gives the text of the platform of the GPU engine (a part of the key of a kept
+result): the name of the GPU, the release of the NVIDIA driver and the Warp version. The bits of
+the GPU engine depend on these three.
 """
 
 from __future__ import annotations

@@ -8,8 +8,8 @@ Each engine also has the three methods of the engine seam (design 19.32): `new_s
 `step(state, nu, angles)` and `copy_state(state)`. A step gives `EngineStep`. The state is an
 object of the engine (a `FlowState` or a `DeviceState`); the caller does not look inside it.
 `host_state(state)` gives a state as host arrays and a plain record, and
-`state_from_host(arrays, record)` makes a new state with the same bits (a kept trim, stage 4 Task
-4, `sim.kept`). They run only when a trim is kept, read or adopted: a step does not call them.
+`state_from_host(arrays, record)` makes a new state with the same bits (a kept trim,
+`sim.kept`). They run only when a trim is kept, read or adopted: a step does not call them.
 
 - `ReferenceEngine` (`"reference"`): the fp64 NumPy reference on the host, the test oracle:
   `simulator.captive_solve` and `reference.march.march`.
@@ -21,8 +21,8 @@ object of the engine (a `FlowState` or a `DeviceState`); the caller does not loo
 `simulator` imports this module inside `Simulator.__init__`: this module uses the reference
 solve of a captive case of `simulator`.
 
-Each engine has the text `platform` (`platform_of`, ruling Y17 of stage 4): what its bits
-depend on beside the code. The engine makes it one time. A trim, a linear model, a state, a
+Each engine has the text `platform` (`platform_of`): what its bits depend on beside the code,
+as far as the text holds it. The engine makes it one time. A trim, a linear model, a state, a
 command and a result hold it in `made_by["platform"]`; it is not in an id (design 6.6).
 """
 
@@ -63,9 +63,15 @@ from hydrosandbox.solver.reference.step import (
 
 
 def platform_of(engine: str, device: str | None = None) -> str:
-    """The platform of the engine `engine` (ruling Y17 of stage 4).
+    """The platform of the engine `engine`: a text in the key of each kept trim, linear model
+    and case result.
 
-    - `"reference"`: `"numpy <version>"`. It does not import Warp. A `device` is refused.
+    - `"reference"`: `"numpy <version>"`. It does not import Warp. A `device` is refused. The
+      text does not hold the count of OpenBLAS threads, and the last bits of a reference solve
+      change with that count (measured: 153 to 158 flight values of one craft differ between 1
+      and 24 threads). So a kept reference result that is read at another thread count has
+      other last bits than a cold run, and `hs.status` says "current". It does not hold the
+      build of BLAS and LAPACK or the CPU either.
     - `"warp"`: `"<GPU name>, driver <release>, Warp <version>"` for the CUDA device `device`
       (None: `"cuda:0"`; `solver.device.runtime.platform`). The driver is read one time in a
       process with `nvidia-smi`; with no `nvidia-smi` the text says `"driver unknown"`.
@@ -257,8 +263,8 @@ class ReferenceEngine:
         return state.copy()
 
     def host_state(self, state: FlowState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
-        """`state` as host arrays and a plain record (`FlowState.host_form`; a kept trim, stage
-        4 Task 4): every part of the state, also the stored inverse and its key."""
+        """`state` as host arrays and a plain record (`FlowState.host_form`; a kept trim):
+        every part of the state, also the stored inverse and its key."""
         return state.host_form()
 
     def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
@@ -374,8 +380,8 @@ class WarpEngine:
         return self._engine.copy_state(state)
 
     def host_state(self, state: Any) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
-        """`state` as host arrays and a plain record (`DeviceEngine.host_state`; a kept trim,
-        stage 4 Task 4): the device arrays and the host part of the state."""
+        """`state` as host arrays and a plain record (`DeviceEngine.host_state`; a kept trim):
+        the device arrays and the host part of the state."""
         return self._engine.host_state(state)
 
     def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]

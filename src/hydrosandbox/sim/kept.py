@@ -1,14 +1,13 @@
-"""The kept trim, the kept linear model and the kept result of a prescribed case (design 6.7;
-rulings Y3, Y10, Y14, Y16, Y17, Y18 and Y19 of stage 4).
+"""The kept trim, the kept linear model and the kept result of a prescribed case (design 6.7).
 
-A simulator that has a store (`hs.build(..., store=)`, ruling Y18) keeps each trim that it makes
+A simulator that has a store (`hs.build(..., store=)`) keeps each trim that it makes
 in the store, kind `TRIM_KIND`, under the key `trim_key(made_by, case)`: the ids of what the trim
 reads (`Trim.made_by`: the layers of the craft that a trim reads, the three ids of the solve,
 the engine, the platform and the code id) and the document of its case (`TrimCase.document()`).
 A solve of the same case reads it back and makes no step (`TrimProblem.solve`). A simulator with
 no store keeps nothing and reads nothing.
 
-What is kept (ruling Y3): the solution, the loads and the settled state of the flow.
+What is kept: the solution, the loads and the settled state of the flow.
 
 - The arrays hold each float of the trim at full precision: the values, the straight-wake
   values, the joint and flap angles, the propeller speeds, the buoyancy of each part, the
@@ -38,18 +37,18 @@ A trim read back (`trim_from`) is a trim of the problem that asks:
 - the flow state is a new state of the engine of the problem (`state_from_host`) with the
   bits of the state that was kept.
 
-A trim of another simulator with the same ids (`made_by`) is adopted (ruling Y19, `adopted`):
+A trim of another simulator with the same ids (`made_by`) is adopted (`adopted`):
 the simulator makes it again on its own problem, with the flow state moved through
 `host_state` and `state_from_host`.
 
 The linear model of a trim (`sim.linear_model`) is kept, kind `LINEAR_KIND`, under the key of
-its trim (ruling Y10): the arrays `a`, `b` and `eigenvalues`, and a record of the texts of the
+its trim: the arrays `a`, `b` and `eigenvalues`, and a record of the texts of the
 states, of the inputs and of the health lines. A model read back (`linear_from`) has the
 handles of the craft that asks and the `made_by` of its trim.
 
 The result of a prescribed case (`sim.prescribed`) is kept, kind `CASE_KIND`, under
 `case_key(made_by, document)`: the ids of the result and the document of the case at full
-precision (ruling Y14). The arrays and the record are those of `case.result.result_arrays`; a
+precision. The arrays and the record are those of `case.result.result_arrays`; a
 result read back (`result_from`) has the parts of the craft that asks. A captive result is not
 kept.
 
@@ -106,16 +105,19 @@ def trim_key(made_by: Mapping[str, str], case: TrimCase) -> str:
 
     `made_by` holds each id that a trim reads (`simulator.TRIM_IDS`): the layers of the craft
     but the actuation and the sensors (design 6.7), the mesh, flow and viscous ids of the solve,
-    the engine, the platform (ruling Y17) and the code id. The case document holds the motion,
-    the pins, the ties and the guess at full precision.
+    the engine, the platform and the code id. The case document holds the motion, the pins,
+    the ties and the guess at full precision.
 
     Stated limits of the key:
 
-    - The layer and solve ids hold 9 significant digits (ruling Y4): an edit below the 9th digit
-      gives the key of before.
-    - The platform of the reference engine is `"numpy <version>"`. It does not hold the build of
-      BLAS and LAPACK or the SIMD path of the CPU: two machines with one numpy version can give
-      other last bits, and one key.
+    - The layer and solve ids hold 9 significant digits: an edit below the 9th digit gives the
+      key of before.
+    - The platform of the reference engine is `"numpy <version>"`. It does not hold the count of
+      OpenBLAS threads, the build of BLAS and LAPACK or the SIMD path of the CPU. The last bits
+      of a reference trim change with the thread count (measured: 153 to 158 flight values of
+      one craft differ between 1 and 24 threads). So a kept reference trim, linear model or
+      case result that is read at another thread count, or on another machine with one numpy
+      version, has other last bits than a cold run, and `hs.status` says "current".
     - The platform of Warp is the GPU name, the driver and the Warp version. With no
       `nvidia-smi` the driver is `"unknown"`: two drivers then give one key. The device name
       (`"cuda:0"`) is not in it: two GPUs of one model give one key.
@@ -205,9 +207,12 @@ def _signal(handle: Handle) -> Signal:
 
 
 def _ordered(first: list[Handle], rest: list[Handle], whole: int) -> list[Handle]:
+    """The handles of `first`, then those of `rest`, each one time. A count that is not `whole`
+    raises `ValueError`: the kept file does not give a whole trim (`_read_back` makes it a
+    miss)."""
     out = list(dict.fromkeys((*first, *rest)))
     if len(out) != whole:
-        raise AssertionError(f"a kept trim: the handles {out} are not the {whole} handles kept")
+        raise ValueError(f"a kept trim: the handles {out} are not the {whole} handles kept")
     return out
 
 
@@ -276,7 +281,7 @@ def _read_back[T](read: Callable[[], T]) -> T | None:
 
 def kept_trim(problem: TrimProblem, case: TrimCase) -> Trim | None:
     """The kept trim of `problem` for `case` in the store of its simulator, read back
-    (`trim_from`), or None: no store (ruling Y18), no kept trim of this key, or a kept file that
+    (`trim_from`), or None: no store, no kept trim of this key, or a kept file that
     does not give a whole trim (module docstring)."""
     context = context_of(problem)
     if context.store is None:
@@ -290,7 +295,7 @@ def kept_trim(problem: TrimProblem, case: TrimCase) -> Trim | None:
 def keep_trim(trim: Trim) -> None:
     """Keep `trim` in the store of the simulator of its problem (nothing with no store), with
     its entry: the craft name, the label of its case and its `made_by`. The store keeps nothing
-    for the code id `"no-source"` (ruling Y16)."""
+    for the code id `"no-source"`."""
     context = context_of(problem_of(trim))
     if context.store is None:
         return
@@ -301,8 +306,8 @@ def keep_trim(trim: Trim) -> None:
 
 
 def adopted(trim: Trim, problem: TrimProblem) -> Trim:
-    """`trim` made again on `problem`, a problem of another simulator with the same ids (ruling
-    Y19; the caller checked the ids): the same fields, and a new flow state of the engine of
+    """`trim` made again on `problem`, a problem of another simulator with the same ids (the
+    caller checked the ids): the same fields, and a new flow state of the engine of
     `problem` with the bits of the state of `trim` (`host_state` of the engine of `trim`, then
     `state_from_host`). The trim of before does not change.
 
@@ -316,16 +321,16 @@ def adopted(trim: Trim, problem: TrimProblem) -> Trim:
     return dataclasses.replace(trim, _problem=problem, _flow_state=state)
 
 
-# The kept linear model (ruling Y10) and the kept result of a prescribed case (ruling Y14).
+# The kept linear model and the kept result of a prescribed case.
 
 
 LINEAR_KIND: Final = "linear_model"
-"""The kind of a kept linear model in a store. Its key is the key of its trim (`trim_key`,
-ruling Y10): a linear model reads the trim and no law of an actuator, so a simulator with
+"""The kind of a kept linear model in a store. Its key is the key of its trim (`trim_key`):
+a linear model reads the trim and no law of an actuator, so a simulator with
 another time constant of an actuator gets the kept model (one model for each trim)."""
 
 CASE_KIND: Final = "case_result"
-"""The kind of a kept result of a prescribed case in a store (`sim.prescribed`; ruling Y14).
+"""The kind of a kept result of a prescribed case in a store (`sim.prescribed`).
 The result of a captive case is not kept (it takes a few ms)."""
 
 
@@ -381,8 +386,8 @@ def linear_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
 
 
 def kept_linear(store: Store | None, trim: Trim) -> LinearModel | None:
-    """The kept linear model of `trim` in `store`, read back (`linear_from`), or None: no store
-    (ruling Y18), no kept model of the key of `trim`, or a kept file that does not give a
+    """The kept linear model of `trim` in `store`, read back (`linear_from`), or None: no store,
+    no kept model of the key of `trim`, or a kept file that does not give a
     whole model (module docstring)."""
     if store is None:
         return None
@@ -396,7 +401,7 @@ def keep_linear(store: Store | None, trim: Trim, model: LinearModel) -> None:
     """Keep `model`, the linear model of `trim`, in `store` (nothing with no store) under the
     key of `trim`, with its entry: the craft name, the label `"linear model of <label of the
     case of the trim>"` and the `made_by` of the trim. Nothing is kept for the code id
-    `"no-source"` (the store, ruling Y16)."""
+    `"no-source"` (the store)."""
     if store is None:
         return
     arrays, record = linear_arrays(model)
@@ -421,7 +426,7 @@ def case_key(made_by: Mapping[str, str], document: Mapping[str, Any]) -> str:
 
     `made_by` holds the ids of the result (`simulator.RESULT_IDS`): the layers of the craft that
     a case reads, the three ids of the solve, the identity of the case, the engine, the platform
-    (ruling Y17) and the code id. `document` is the document of the case (`to_document`; the
+    and the code id. `document` is the document of the case (`to_document`; the
     simulator gives it), taken with no `declared_at` at any depth: each float at full
     precision. So two cases that differ below the 9th digit (one `made_by["case"]`) have two
     keys, and one case declared at two lines has one key.
@@ -431,17 +436,17 @@ def case_key(made_by: Mapping[str, str], document: Mapping[str, Any]) -> str:
     object.
     `trim_key` takes the `TrimCase` itself.
 
-    Stated limits: the limits of `trim_key` (the 9 digits of the layer and solve ids, ruling Y4;
-    the platform texts). The constructors of a case make each number a float, so 6 and 6.0
-    give one key."""
+    Stated limits: the limits of `trim_key` (the 9 digits of the layer and solve ids; the
+    platform texts, with no count of OpenBLAS threads). The constructors of a case make each
+    number a float, so 6 and 6.0 give one key."""
     return key_of(CASE_KIND, dict(made_by), _without_site(document))
 
 
 def kept_case(store: Store | None, made_by: Mapping[str, str], document: Mapping[str, Any],
               craft: Craft) -> Result | None:
     """The kept result of the case of `document` with the ids `made_by` in `store`, read back
-    for `craft` (the craft of the simulator that asks: `result_from`), or None: no store (ruling
-    Y18), no kept result of this key, or a kept file that does not give a whole result (module
+    for `craft` (the craft of the simulator that asks: `result_from`), or None: no store, no kept
+    result of this key, or a kept file that does not give a whole result (module
     docstring)."""
     if store is None:
         return None
@@ -457,7 +462,7 @@ def keep_case(store: Store | None, result: Result, document: Mapping[str, Any],
     with its entry: the craft name, the label `"prescribed <duration_s> s, case <first 8 hex
     digits of the identity of the case>"` (a case has no name) and `result.made_by`. The centre
     of gravity is made here if it was not read (`result_arrays`). Nothing is kept for the code
-    id `"no-source"` (the store, ruling Y16)."""
+    id `"no-source"` (the store)."""
     if store is None:
         return
     arrays, record = result_arrays(result)
