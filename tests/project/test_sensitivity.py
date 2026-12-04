@@ -12,7 +12,9 @@ module fixture makes the real sensitivity one time, with one parameter (`mass_kg
 counting store. The hand computation and the second call use that store (they read the kept
 trims: no march). A real run with `twist_deg` (4 more trims and meshes) is not in this file; the
 path of two parameters is tested with no GPU (the count and the one store of a call), and the
-MiniPOC measure of the task has two parameters. The refusals run no build.
+MiniPOC measure of the task has two parameters. The refusals of the arguments, the parameters
+and the steps run no mesh and no build; a refusal of an output makes one build and reads the
+kept base trim (no march).
 """
 
 import gc
@@ -280,9 +282,34 @@ def test_with_no_store_one_store_in_memory_serves_the_whole_call(tmp_path, monke
         {"mass_kg": 65.0, "twist_deg": 0.0 - twist[1]}]
     assert result.steps == {"mass_kg": mass, "twist_deg": twist}
     assert result.base == {"pitch": 65.0}
+    assert len(result.table().splitlines()) == 1 + 2 + 1 + 1 * 2  # one row by output, parameter
     step = twist[0]
     assert result.derivative("pitch", "twist_deg")[0] == (
         (65.0 + 10.0 * (0.0 + step)) - (65.0 + 10.0 * (0.0 - step))) / (2.0 * step)
+
+
+@pytest.mark.parametrize("params", [None, "heavy"])
+def test_the_base_is_the_set_in_use_or_the_set_named_of_the_params_file(tmp_path, monkeypatch,
+                                                                         params):
+    path = write(tmp_path)
+    hs.write_params(path, hs.ParamSets({"heavy": {"mass_kg": 75.0}},
+                                       use="heavy" if params is None else None))
+    calls: list[dict[str, float]] = []
+
+    def outputs(side, names, case, store, device, site, *, check):
+        loaded, _ = side
+        calls.append({each.name: each.value for each in loaded.params})
+        return {name: 0.0 for name in names}, {}
+
+    monkeypatch.setattr(sensitivity_module, "_outputs", outputs)
+    hs.sensitivity(path, ("pitch",), ("mass_kg",), trim=case_of(hs.load(path).craft),
+                   params=params)
+    step = (0.01 * 20.0, 0.02 * 20.0)
+    assert calls == [{"mass_kg": 75.0, "twist_deg": 0.0},
+                     {"mass_kg": 75.0 + step[0], "twist_deg": 0.0},
+                     {"mass_kg": 75.0 - step[0], "twist_deg": 0.0},
+                     {"mass_kg": 75.0 + step[1], "twist_deg": 0.0},
+                     {"mass_kg": 75.0 - step[1], "twist_deg": 0.0}]
 
 
 @pytest.mark.parametrize(("change", "error", "texts"), [
