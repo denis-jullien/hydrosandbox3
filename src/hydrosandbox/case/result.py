@@ -425,7 +425,9 @@ class Result:
     - `made_by`: the identities of the layers of the craft that the result reads (`shape`,
       `mechanism`, `mass`, `propulsion`: `Craft.ids`, design 6.6), of the solve (`mesh`,
       `flow`, `viscous`: the three ids of `hs.Solve`) and of the case, the engine
-      (`"warp-fp32"` or `"reference-numpy"`) and the code id (`hs.code_id`).
+      (`"warp-fp32"` or `"reference-numpy"`), the platform of the engine (the numpy version,
+      or the GPU, the driver and the Warp version: `sim.engines.platform_of`) and the code id
+      (`hs.code_id`): `sim.simulator.RESULT_IDS`.
     - `fields`: the lattice and the wake of the last step.
     - `_cg_m` (3,) or (K, 3): the centre of gravity of all the masses at the joint angles of the
       case (one row for each step in time), or None. Private: read it with `cg_m`.

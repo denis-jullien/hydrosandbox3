@@ -508,13 +508,21 @@ class TrimCase(NamedTuple):
     step: tuple[str, float] | None = None
 
 
-def trim(sim: hs.Simulator, craft: Craft, case: TrimCase) -> hs.Trim:
-    """The straight trim of `case` (`hs.STRAIGHT`)."""
+def trim_case(craft: Craft, case: TrimCase) -> hs.TrimCase:
+    """The public record (`hs.TrimCase`) of `case` (an `adapter.TrimCase` of neutral names) for
+    `craft`: the straight motion, the speed pinned first, then each pinned command; the ties;
+    no guess. The tests and the recorder build a trim one way (`trim`)."""
     ties = {command_of(craft, a): command_of(craft, b) for a, b in case.ties.items()}
     pins: dict[Handle, float] = {hs.flight.speed: case.speed_ms}
     pins.update({command_of(craft, name): value for name, value in case.pins.items()})
-    problem = sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
-    return problem.solve(pins)
+    return hs.TrimCase(pins, motion=hs.STRAIGHT, ties=ties)
+
+
+def trim(sim: hs.Simulator, craft: Craft, case: TrimCase) -> hs.Trim:
+    """The straight trim of `case` (`hs.STRAIGHT`), through its public record (`trim_case`)."""
+    record = trim_case(craft, case)
+    problem = sim.trim_problem(motion=record.motion, ties=record.ties)
+    return problem.solve(record.pins, guess=record.guess)
 
 
 def buoyancy_of(solved: hs.Trim, craft: Craft) -> dict[str, float]:

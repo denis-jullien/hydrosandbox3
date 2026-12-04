@@ -10,8 +10,9 @@ are two engines (design 19.27,
 decision 1; `hydrosandbox.sim.engines`): `"warp"`, the default, the GPU engine in fp32 on a CUDA
 device (`hydrosandbox.solver.device`), and `"reference"`, the fp64 NumPy reference on the host
 (`hydrosandbox.solver.reference`), the test oracle. Each result gives its engine in
-`made_by["engine"]` (`ENGINES`). The text below is the model of the two engines; the GPU engine
-is its fp32 twin, within the bands of design 19.27.
+`made_by["engine"]` (`ENGINES`) and its platform in `made_by["platform"]` (`engines.platform_of`:
+the numpy version, or the GPU, the driver and the Warp version). The text below is the model of
+the two engines; the GPU engine is its fp32 twin, within the bands of design 19.27.
 
 - `captive`: one steady solve (`katz1991` §12.3) with a straight wake along the onset flow at
   the body origin, of 100 times the largest span of the lattice of a lifting part
@@ -226,11 +227,49 @@ RESULT_LAYERS = ("shape", "mechanism", "mass", "propulsion")
 centre of gravity (`Result.cg_m`: the body and the point masses) and the notes of the
 propellers on a joint frame (the build lines). A case has no actuator."""
 
+TRIM_IDS = (*TRIM_LAYERS, "mesh", "flow", "viscous", "engine", "platform", "code")
+"""The names of the ids in the `made_by` of a trim, of its Jacobian and of its linear model, in
+this order (ruling Y2 of stage 4): the layers of the craft that a trim reads (`TRIM_LAYERS`),
+the three ids of the solve (the viscous id after the kept tables are read), the engine
+(`ENGINES`), the platform (`engines.platform_of`) and the code id. No id of the simulator: an
+edit of a time constant keeps a trim (design 6.7)."""
+
+STATE_IDS = (*TRIM_IDS, "actuation")
+"""The names of the ids in the `made_by` of a `State` and of a `Command`: those of the trim and
+the actuation id of the craft. The time march reads the laws of the actuators."""
+
+RESULT_IDS = (*RESULT_LAYERS, "mesh", "flow", "viscous", "case", "engine", "platform", "code")
+"""The names of the ids in the `made_by` of the `Result` of a captive or a prescribed case."""
+
 
 def _layers(craft: Craft, names: tuple[str, ...]) -> dict[str, str]:
     """The ids of the layers `names` of `craft`, by layer name (`Craft.ids`)."""
     ids = craft.ids
     return {name: getattr(ids, name) for name in names}
+
+
+def _not_own(caller: str, what: str, made_by: Mapping[str, str],
+             own: Mapping[str, str]) -> InvalidDefinition:
+    """The refusal of `Simulator._check_own`: each id of `own` that `made_by` does not hold or
+    holds with another value, with the two values, and each name of `made_by` that is not an id
+    of this simulator (for example `simulator`, an id of the code of before stage 4)."""
+    differ = [name for name in own if made_by.get(name) != own[name]]
+    extra = [name for name in made_by if name not in own]
+    found = dict(made_by)
+    parts = [
+        f"{name} {found[name]} (this simulator: {own[name]})" if name in found
+        else f"no {name} (this simulator: {own[name]})"
+        for name in differ
+    ] + [f"{name} {found[name]} (not an id of this simulator)" for name in extra]
+    if not any(name in found for name in own):
+        head = f"this {what} was made by no simulator of this code (its made_by is {found!r})"
+    else:
+        head = f"this {what} was made by another simulator: the ids that differ are " + (
+            "; ".join(parts))
+    return InvalidDefinition(
+        f"{caller}: {head}; make it again with this simulator",
+        data={what: found, "simulator": dict(own), "differ": differ, "extra": extra},
+    )
 
 
 def largest_span_m(layout: Layout) -> float:
@@ -570,6 +609,18 @@ class Simulator:
         # build).
         self._step_lines = self._build_health + self._engine.health
         self._id = _identity(self.document())
+        # The ids of a trim and of a state or a command of this simulator (`TRIM_IDS`,
+        # `STATE_IDS`): made one time, so that the check of `advance` is one comparison.
+        self._trim_ids: dict[str, str] = {
+            **_layers(craft, TRIM_LAYERS),
+            "mesh": solve.mesh_id,
+            "flow": solve.flow_id,
+            "viscous": solve.viscous_id,
+            "engine": ENGINES[engine],
+            "platform": self._engine.platform,
+            "code": code_id(),
+        }
+        self._state_ids: dict[str, str] = {**self._trim_ids, "actuation": craft.ids.actuation}
 
     @property
     def id(self) -> str:
@@ -602,6 +653,12 @@ class Simulator:
     def engine(self) -> str:
         """The engine of the cases: `"warp"` (the GPU) or `"reference"` (`ENGINES`)."""
         return self._engine_name
+
+    @property
+    def platform(self) -> str:
+        """The platform of the engine (`engines.platform_of`): the numpy version, or the GPU,
+        the driver and the Warp version. Not in `document()` and not in `id` (design 6.6)."""
+        return self._engine.platform
 
     @property
     def fp32_difference(self) -> float | None:
@@ -679,7 +736,7 @@ class Simulator:
             span_m=largest_span_m(self._layout),
             dt_s=self._solve.dt_s,
             wake_length_m=self._wake_length_m,
-            made_by=self._trim_made_by(),
+            made_by=dict(self._trim_ids),
             engine=self._engine,
             captive=self._trim_captive,
             check_angles=self._trim_check_angles,
@@ -695,8 +752,9 @@ class Simulator:
         """The derivative of the six rows at `trim` over the body velocities, the roll, the
         pitch, each command of an angle and each command of a speed that drives a propeller with an
         `OpenWater` record (design 19.36), with the spread of two steps
-        (`hydrosandbox.sim.linearize`; design 19.32). A trim of another simulator is refused
-        (`InvalidDefinition`, naming the two identities). A march that does not settle, or a
+        (`hydrosandbox.sim.linearize`; design 19.32). A trim whose ids (`TRIM_IDS`) are not
+        those of this simulator is refused (`InvalidDefinition`, naming each id that differs).
+        A march that does not settle, or a
         step with a fault, gives `TrimFailed`. `Jacobian.health` gets the build lines last
         (`junction_without_core`, the notes of the propellers on a joint frame, `viscous_line`
         and the viscous notes)."""
@@ -711,8 +769,8 @@ class Simulator:
         the roll and the pitch, with the joint and flap angles and the propeller speeds with a
         column in the Jacobian as inputs, and the eigenvalues of `a`. It calls `linearize` one
         time and measures the added mass of the trim. It has no memory of the wake and no
-        actuator dynamics. A trim of another simulator is refused
-        (`InvalidDefinition`); a march that does not settle gives `TrimFailed`."""
+        actuator dynamics. A trim whose ids (`TRIM_IDS`) are not those of this simulator is
+        refused (`InvalidDefinition`); a march that does not settle gives `TrimFailed`."""
         from hydrosandbox.sim.linear import linear_model
 
         self._check_own("linear_model", "trim", trim.made_by)
@@ -722,8 +780,9 @@ class Simulator:
         """The complete `Command` of `trim` (design 19.34): each command of an angle has the
         value that the trim gives to its things (a tied command has the value of its target),
         and each command of a speed has the propeller speed of the trim (`Trim.speeds`: the
-        solved, tied or pinned value, or 0; design 19.36). A trim of another simulator is
-        refused (`InvalidDefinition`, as `linearize`). The trim reads the travel of each thing,
+        solved, tied or pinned value, or 0; design 19.36). A trim whose ids are not those of this
+        simulator is refused (`InvalidDefinition`, as `linearize`). The command holds the ids of
+        this simulator with the actuation id (`STATE_IDS`). The trim reads the travel of each thing,
         not the limit of an actuator (design 7.2): a command that the limit of an actuator clips
         moves the state at the first step of a march (`advance` clips it, with a health line)."""
         self._check_own("command", "trim", trim.made_by)
@@ -734,9 +793,7 @@ class Simulator:
                 values[entry.command] = trim.speeds[first.speed]
             else:
                 values[entry.command] = trim.angles[first.angle]
-        return Command(
-            {c: values[c] for c in self._craft.controls()}, self._trim_made_by()
-        )
+        return Command({c: values[c] for c in self._craft.controls()}, self._state_ids)
 
     def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State:
         """The `State` of a flight that starts at `trim` (design 19.34): the body at the origin of
@@ -744,8 +801,10 @@ class Simulator:
         the propeller speeds of the trim (`Trim.speeds`, design 19.36); a copy of the settled flow
         state of the trim; `K` and `Ma` measured (24 flow steps). `held` gives body velocities to
         hold (`flight.surge` ... `flight.yaw_rate`; the order does not matter and a quantity given
-        two times is taken one time); any other handle gives `UnknownKeys`. A trim of another
-        simulator is refused (`InvalidDefinition`, naming the two identities)."""
+        two times is taken one time); any other handle gives `UnknownKeys`. A trim whose ids
+        (`TRIM_IDS`) are not those of this simulator is refused (`InvalidDefinition`, naming each
+        id that differs). The state holds the ids of the trim and the actuation id of the craft of
+        the trim (`STATE_IDS`)."""
         from hydrosandbox.sim.advance import make_state
 
         self._check_own("state", "trim", trim.made_by)
@@ -754,8 +813,8 @@ class Simulator:
     def measure_inertia(self, state: State) -> None:
         """`K` and `Ma` again, from the present `nu`, joint and flap angles and flow state of
         `state` (design 19.34, "The inertia of one step"). The state changes only in the two
-        matrices. A state of another simulator, or a faulted state, is refused
-        (`InvalidDefinition`)."""
+        matrices. A state whose ids (`STATE_IDS`) are not those of this simulator, or a faulted
+        state, is refused (`InvalidDefinition`)."""
         from hydrosandbox.sim.advance import measure_inertia
 
         self._check_own("measure_inertia", "state", state.made_by)
@@ -772,8 +831,9 @@ class Simulator:
         has the thrust of the propellers at the propeller speeds of the step (design 19.36, "Where
         the terms enter"); `Outputs.loads` and `Outputs.health` give them.
 
-        Refused before anything is written: a `state` or a `command` of another type or of
-        another simulator, or with no simulator identity (`InvalidDefinition`); a command with
+        Refused before anything is written: a `state` or a `command` of another type, or whose
+        ids (`STATE_IDS`: also the actuation id) are not those of this simulator
+        (`InvalidDefinition`, naming each id that differs); a command with
         no value for a control (`MissingKeys`) or with a control that is not of the craft, a
         key of `outside` that is not a row (`UnknownKeys`); a value of `outside` that is not a
         real number (`InvalidDefinition`). A command value is never refused for its size: a
@@ -798,8 +858,8 @@ class Simulator:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
         `{hs.rows.force_x: trim.thrust_needed_n}` (design 19.34, "The force from outside"). For
         a trim that solves the row `force_x` (a craft with an open-water record) an empty
-        `dict`: the propellers give the thrust (design 19.36). A trim of another simulator is
-        refused (`InvalidDefinition`)."""
+        `dict`: the propellers give the thrust (design 19.36). A trim whose ids are not those of
+        this simulator is refused (`InvalidDefinition`)."""
         from hydrosandbox.sim.trim import problem_of, rows
 
         self._check_own("thrust_of", "trim", trim.made_by)
@@ -808,19 +868,14 @@ class Simulator:
         return {rows.force_x: trim.thrust_needed_n}
 
     def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
-        """Refuse a `what` ("trim", "state" or "command") of another simulator, or one with no
-        simulator identity in its `made_by` (the error names what it found)."""
-        found = made_by.get("simulator")
-        if found != self._id:
-            made = (
-                f"was made by simulator {found}" if found is not None
-                else f"was made by no simulator (its made_by is {dict(made_by)!r})"
-            )
-            raise InvalidDefinition(
-                f"{caller}: this {what} {made}, not by simulator {self._id}; make it again with "
-                "this simulator",
-                data={what: found, "simulator": self._id},
-            )
+        """Refuse a `what` ("trim", "state" or "command") whose `made_by` is not the ids of this
+        simulator: `TRIM_IDS` for a trim, `STATE_IDS` (also the actuation id) for a state and a
+        command (ruling Y2 of stage 4). `advance` calls it two times at each step: one
+        comparison of two maps; the text of the error is made only when they differ."""
+        own = self._trim_ids if what == "trim" else self._state_ids
+        if made_by == own:
+            return
+        raise _not_own(caller, what, made_by, own)
 
     def _captive_lines(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
@@ -828,19 +883,6 @@ class Simulator:
         """The health lines of a captive case: the rotation rate and the chord check."""
         lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
         return lines + captive_line(self._chord_check.parts(nu, angles))
-
-    def _trim_made_by(self) -> dict[str, str]:
-        """The identities of a trim (design 6.7): the layers of the craft that it reads
-        (`TRIM_LAYERS`), the three ids of the solve, the simulator, the engine and the code."""
-        return {
-            **_layers(self._craft, TRIM_LAYERS),
-            "mesh": self._solve.mesh_id,
-            "flow": self._solve.flow_id,
-            "viscous": self._solve.viscous_id,
-            "simulator": self._id,
-            "engine": ENGINES[self._engine_name],
-            "code": code_id(),
-        }
 
     def _trim_captive(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
@@ -1105,8 +1147,9 @@ class Simulator:
         return found
 
     def _made_by(self, case: Captive | Prescribed) -> dict[str, str]:
-        """The identities of the result of `case`: the layers of the craft that it reads
-        (`RESULT_LAYERS`), the three ids of the solve, the case, the engine and the code."""
+        """The identities of the result of `case` (`RESULT_IDS`): the layers of the craft that it
+        reads (`RESULT_LAYERS`), the three ids of the solve, the case, the engine, the platform
+        and the code."""
         return {
             **_layers(self._craft, RESULT_LAYERS),
             "mesh": self._solve.mesh_id,
@@ -1114,6 +1157,7 @@ class Simulator:
             "viscous": self._solve.viscous_id,
             "case": _identity(_document_of(case)),
             "engine": ENGINES[self._engine_name],
+            "platform": self._engine.platform,
             "code": code_id(),
         }
 

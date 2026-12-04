@@ -126,8 +126,8 @@ class Jacobian:
       tables and no line of the propellers (`propeller_loads`): those of the trim point are in
       `Trim.health`, and the differences are at points one step from it (`Settled.table_health`
       and the lines of `with_terms` are not read).
-    - `steps`: the count of steps of all the marches. `made_by`: the identities of the
-      simulator (the form of `Trim.made_by`).
+    - `steps`: the count of steps of all the marches. `made_by`: the ids of its trim
+      (`Trim.made_by`, `simulator.TRIM_IDS`).
 
     `of(row, column)` and `spread_of(row, column)` take two handles; a handle that is not in
     the Jacobian gives `UnknownKeys`.

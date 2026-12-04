@@ -46,7 +46,13 @@ of design 19.36 for the trim, `linearize` and `advance`. A command outside the l
 thing is not clipped and not refused (design 19.32); it is a health line.
 
 The result is a `Trim`: the values by handle with their roles, the six rows left, the weight and
-the buoyancy, the health, and the settled flow state (private). Its arrays are read-only copies.
+the buoyancy, the health, the case of the call (`Trim.case`) and the settled flow state (private).
+Its arrays are read-only copies.
+
+`hs.TrimCase` is the trim problem as a plain, frozen record (ruling Y6 of stage 4): the motion,
+the ties, the pins and the guess, as handles. `TrimProblem.solve` makes the case of its call and
+gives it to the `Trim`. `TrimCase.document()` is the case as JSON data, with each float at full
+precision: a key of a kept trim holds it.
 
 The numbers are those of design 19.32 (no source): the tolerance (1e-5 of the weight for a force,
 1e-5 of the weight times the largest span for a moment), and the steps of the differences (0.1
@@ -73,6 +79,8 @@ from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._checks import is_real, refused
+from hydrosandbox._site import caller_site
 from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.definition.craft import command_map_of
 from hydrosandbox.definition.parts import Propeller
@@ -201,6 +209,139 @@ SOLVED_ROWS: Final = MappingProxyType({STRAIGHT: (rows.force_z, rows.moment_y)})
 row `rows.force_x` comes first (design 19.36, "The trim")."""
 
 
+def _handle_text(handle: Handle) -> str:
+    """The text of a handle of a trim case with its kind: `"quantity:speed"`,
+    `"control:flap_port_cmd"`. The unit is not in it (two handles of one name are equal)."""
+    kind = "quantity" if isinstance(handle, Quantity) else "control"
+    return f"{kind}:{handle.name}"
+
+
+def _in_order(handles: Any) -> list[Any]:
+    """`handles` in the order of the document and of the label: the quantities, then the
+    controls, each by name. So two equal cases give one document and one label."""
+    return sorted(handles, key=lambda h: (not isinstance(h, Quantity), h.name))
+
+
+def _values_of(
+    what: str, given: object, site: str
+) -> MappingProxyType[Handle, float]:
+    """The pins or the guess of a trim case: each key a `Quantity` or a `Control`, each value a
+    real number (not a bool) as a `float`, in the order given. None is an empty mapping."""
+    if given is None:
+        return MappingProxyType({})
+    if not isinstance(given, Mapping):
+        raise refused("trim case", f"{what}={given!r} must be a mapping of handles to numbers",
+                      site, field=what)
+    out: dict[Handle, float] = {}
+    for handle, value in given.items():  # pyright: ignore[reportUnknownVariableType]
+        if not isinstance(handle, Quantity | Control):
+            raise refused(
+                "trim case",
+                f"the key {handle!r} of {what} is not a flight quantity or a control; give a "
+                "handle such as hs.flight.speed or thing.command",
+                site, field=what, key=repr(handle))
+        if not is_real(value):
+            raise refused(
+                "trim case",
+                f"the value {value!r} of {what} on {handle} is a {type(value).__name__}; give a "
+                "real number (int or float)",
+                site, field=what, key=str(handle))
+        out[handle] = float(value)  # pyright: ignore[reportArgumentType]
+    return MappingProxyType(out)
+
+
+@dataclass(frozen=True, init=False)
+class TrimCase:
+    """A trim problem as a plain, frozen record (ruling Y6 of stage 4).
+
+    `hs.TrimCase(pins, *, motion=hs.STRAIGHT, ties=None, guess=None)` holds what
+    `sim.trim_problem(motion=, ties=)` and `TrimProblem.solve(pins, guess=)` take:
+
+    - `pins`: the pinned handles (a flight quantity or a control) to their values, in the order
+      given; each value a `float`.
+    - `motion`: the motion (`hs.STRAIGHT`).
+    - `ties`: `{a: b}` of controls: the command `a` takes the value of `b`. None: no tie.
+    - `guess`: the start values of free unknowns, as `pins`. None: no guess.
+
+    Refused (`InvalidDefinition`, with the site of the call): a motion that is not a `Motion`;
+    a key of `pins` or `guess` that is not a `Quantity` or a `Control`; a value that is not a
+    real number (a bool, a text, None); a tie that is not a `Control` to a `Control`. The
+    record checks the types only: the trim problem checks the rest when it solves (an unknown
+    handle, a value that is not finite or a speed at or below 0, a value in degrees).
+
+    `document()`: the case as JSON data, each handle with its kind and each float at full
+    precision. `label`: a short text for a person. Two cases are equal when their four fields
+    are equal (the order of a mapping does not count). A case is not hashable (it holds
+    mappings)."""
+
+    pins: Mapping[Handle, float]
+    motion: Motion
+    ties: Mapping[Control, Control]
+    guess: Mapping[Handle, float]
+    declared_at: str = field(compare=False, repr=False)
+
+    def __init__(
+        self,
+        pins: Mapping[Handle, float],
+        *,
+        motion: Motion = STRAIGHT,
+        ties: Mapping[Control, Control] | None = None,
+        guess: Mapping[Handle, float] | None = None,
+    ) -> None:
+        site = caller_site()
+        if not isinstance(motion, Motion):
+            raise refused("trim case", f"motion={motion!r} is not a motion; give hs.STRAIGHT",
+                          site, field="motion")
+        given_ties: object = {} if ties is None else ties
+        if not isinstance(given_ties, Mapping):
+            raise refused("trim case", f"ties={ties!r} must be a mapping of controls to "
+                          "controls", site, field="ties")
+        tied: dict[Control, Control] = {}
+        for a, b in given_ties.items():  # pyright: ignore[reportUnknownVariableType]
+            if not isinstance(a, Control) or not isinstance(b, Control):
+                raise refused(
+                    "trim case",
+                    f"the tie {a!r}: {b!r} is not a control to a control; give "
+                    "{thing.command: other.command}",
+                    site, field="ties", key=repr(a))
+            tied[a] = b
+        object.__setattr__(self, "pins", _values_of("pins", pins, site))
+        object.__setattr__(self, "motion", motion)
+        object.__setattr__(self, "ties", MappingProxyType(tied))
+        object.__setattr__(self, "guess", _values_of("guess", guess, site))
+        object.__setattr__(self, "declared_at", site)
+
+    def document(self) -> dict[str, Any]:
+        """The case as JSON data: `type`, `motion` (its name), `pins` and `guess` (the text of
+        each handle with its kind, `"quantity:speed"` or `"control:flap_port_cmd"`, to its float)
+        and `ties` (text to text). The quantities first, then the controls, each by name. A float
+        is the float itself: JSON writes it at full precision, so two cases that differ in one
+        value give two documents and two keys (`hs.store.key_of`)."""
+        return {
+            "type": "TrimCase",
+            "motion": self.motion.name,
+            "pins": {_handle_text(h): self.pins[h] for h in _in_order(self.pins)},
+            "ties": {_handle_text(a): _handle_text(self.ties[a]) for a in _in_order(self.ties)},
+            "guess": {_handle_text(h): self.guess[h] for h in _in_order(self.guess)},
+        }
+
+    @property
+    def label(self) -> str:
+        """A short text for a person: the motion, each pin with its value at 9 significant
+        digits, each tie and, when there is one, the guess. For example `"straight: speed=6,
+        flap_port_cmd=0; ties flap_stbd_cmd=flap_port_cmd"`. The order is that of `document()`."""
+        def values(mapping: Mapping[Handle, float]) -> str:
+            return ", ".join(f"{h.name}={mapping[h]:.9g}" for h in _in_order(mapping))
+
+        text = f"{self.motion.name}: " + (values(self.pins) if self.pins else "no pins")
+        if self.ties:
+            text += "; ties " + ", ".join(
+                f"{a.name}={self.ties[a].name}" for a in _in_order(self.ties))
+        if self.guess:
+            text += "; guess " + values(self.guess)
+        return text
+
+
 def context_of(problem: TrimProblem) -> TrimContext:
     """What the trim needs of the simulator. Internal: for `settle` and `linearize`."""
     return problem._context
@@ -325,10 +466,9 @@ class TrimContext:
 
     - `craft`, `mesh`, `density_kgm3`, `layout`, `span_m` (`largest_span_m`), `dt_s`,
       `wake_length_m` (the length of the wake of a march).
-    - `made_by`: the identities of the simulator (the form of `Result.made_by`, with the key
-      `simulator` in place of `case`): the layers of the craft that a trim reads (all but
-      `actuation` and `sensors`, design 6.7), the three ids of the solve, the engine and the
-      code id.
+    - `made_by`: the ids of a trim of the simulator (`simulator.TRIM_IDS`, ruling Y2 of stage
+      4): the layers of the craft that a trim reads (all but `actuation` and `sensors`, design
+      6.7), the three ids of the solve, the engine, the platform and the code id.
     - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
     - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
       the keys). It has no travel check. `TrimProblem.point` calls it, so a captive solve
@@ -658,8 +798,13 @@ class TrimProblem:
         the history. A march that does not settle, or a step with a fault: `TrimFailed` (see
         `settle`). A command outside its travel is not clipped: it is a health line. The
         lines of the section tables are those of the final march only (`Settled.table_health`).
-        The numbers have no source (design 19.32). `pins` and `guess` are those of `stage_1`."""
-        one = stage_1(self, pins, dict(guess or {}))
+        The numbers have no source (design 19.32). `pins` and `guess` are those of `stage_1`.
+
+        The call first makes its `TrimCase` (the motion and the ties of this problem, `pins` and
+        `guess`): a key that is not a flight quantity or a control, or a value that is not a
+        real number, is refused there (`InvalidDefinition`). `Trim.case` gives it."""
+        case = TrimCase(pins, motion=self._motion, ties=self._ties, guess=guess)
+        one = stage_1(self, case.pins, dict(case.guess))
         solved = [ROW_ORDER.index(row) for row in self._solved]
         tolerance = self._tolerance
         engine = self._context.engine
@@ -724,13 +869,13 @@ class TrimProblem:
                 raise _failed("a value is not finite", self, values, rows_now, history)
             corrections += 1
         return self._result(
-            one, pins, values, rows_now, state, (steps, corrections, fall_back), [*lines, *table]
+            one, case, values, rows_now, state, (steps, corrections, fall_back), [*lines, *table]
         )
 
     def _result(
         self,
         one: Stage1,
-        pins: Mapping[Handle, float],
+        case: TrimCase,
         values: dict[Handle, float],
         rows_now: NDArray[np.float64],
         state: Any,
@@ -783,7 +928,7 @@ class TrimProblem:
                     f"{row} is {value:g}, above its tolerance {tol:g}: the craft or its commands "
                     "are not symmetric; this motion cannot trim it"
                 )
-        if flight.height in pins:
+        if flight.height in case.pins:
             health.append(f"{flight.height} is pinned: no effect in unbounded water")
         return Trim(
             values=out,
@@ -804,6 +949,7 @@ class TrimProblem:
             nu=nu,
             angles=angles,
             speeds=speeds,
+            case=case,
             _rows_left=rows_now,
             _tolerance=self._tolerance,
             _buoyancy_of={load.name: self._density * G_MS2 * load.value for load in wet},
@@ -1261,11 +1407,14 @@ class Trim:
       thing, not the limit of an actuator (design 7.2): a command that the limit of an actuator
       clips gets no line here, and it moves the state at the first step of a march (the march
       clips it, with a line).
-    - `made_by`: the identities of the simulator (`TrimContext.made_by`: the layers of the
-      craft that a trim reads, the solve ids, `simulator`, the engine and the code id). `nu`
-      (6,) and `angles` (joint or flap angle signal to rad): the point.
+    - `made_by`: the ids of what the trim reads (`simulator.TRIM_IDS`, ruling Y2 of stage 4: the
+      layers of the craft that a trim reads, the three solve ids, the engine, the platform and
+      the code id; no id of the simulator, so a simulator with another time constant takes the
+      trim). `nu` (6,) and `angles` (joint or flap angle signal to rad): the point.
       `speeds` (propeller speed signal to rev/s): the propeller speeds of the point
       (`TrimProblem.point`).
+    - `case`: the `TrimCase` of the call of `TrimProblem.solve` (the motion, the ties, the pins
+      and the guess).
 
     Each array that a `Trim` holds or gives is a read-only copy made at the construction. The
     fields with a leading underscore are private: the rows left, the tolerances, the buoyancy of
@@ -1291,6 +1440,7 @@ class Trim:
     nu: NDArray[np.float64]
     angles: Mapping[Signal, float]
     speeds: Mapping[Signal, float]
+    case: TrimCase
     _rows_left: NDArray[np.float64] = field(repr=False)
     _tolerance: NDArray[np.float64] = field(repr=False)
     _buoyancy_of: Mapping[str, float] = field(repr=False)

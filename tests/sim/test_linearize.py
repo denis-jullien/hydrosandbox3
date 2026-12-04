@@ -9,6 +9,7 @@ columns: the weight and the buoyancy in closed form. A shaft column: the propell
 
 import dataclasses
 import math
+from typing import cast
 
 import numpy as np
 import pytest
@@ -139,7 +140,9 @@ def test_the_matrix_has_the_handles(boat: TrimSetup, boat_linear: Linear) -> Non
     )
     with pytest.raises(hs.UnknownKeys):
         jac.of(hs.rows.force_z, hs.Control("nothing_cmd", "rad"))
-    assert jac.made_by["simulator"] == boat.sim.id
+    # Ruling Y2 of stage 4: the ids of the trim, no simulator id.
+    assert dict(jac.made_by) == dict(boat_linear.solved.trim.made_by)
+    assert "simulator" not in jac.made_by
     assert jac.steps > 0
 
 
@@ -203,12 +206,17 @@ def test_a_command_column_holds_the_flow_and_the_statics_part(
 
 
 def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: Solved) -> None:
-    """Review Focus 4: the error names the two identities. No march is made."""
+    """Review Focus 4: the error names the two identities. No march is made. Ruling Y2 of stage
+    4: a trim holds no simulator id; the error names each id that differs with its two values."""
     other = boat_craft(_narrow_boat()).sim
     assert other.id != boat.sim.id
-    with pytest.raises(hs.InvalidDefinition) as error:
+    with pytest.raises(hs.InvalidDefinition, match="simulator") as error:
         other.linearize(boat_solved.trim)
-    assert boat.sim.id in str(error.value) and other.id in str(error.value)
+    differ = cast(list[str], error.value.data["differ"])
+    own = cast(dict[str, str], error.value.data["simulator"])
+    assert differ == ["mechanism"] and own["mechanism"] == other.craft.ids.mechanism
+    assert boat_solved.trim.made_by["mechanism"] in str(error.value)
+    assert other.craft.ids.mechanism in str(error.value)
 
 
 def test_a_fault_in_a_march_of_linearize(boat: TrimSetup, boat_solved: Solved) -> None:

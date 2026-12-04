@@ -108,7 +108,12 @@ craft makes the whole id and the ids of the layers each at its first ask, and ke
 alone does not make the ids of the layers. A mesh records the shape id (`mesh.shape_id`), the mesh
 id of its solve and the code id (`mesh.made_by`): it is good for each craft with that shape.
 `hs.build` and the scene refuse a mesh of another shape and name the shape layer. A trim and the
-result of a case record in `made_by` the ids of the layers that they read.
+result of a case record in `made_by` the ids of the layers that they read, the three ids of the
+solve, the engine, the platform (`sim.platform`: the numpy version, or the GPU, the driver and the
+Warp version; it is in no id) and the code id. A trim holds no id of the simulator: a simulator of
+the craft with another time constant takes it. A state and a command also hold the actuation id,
+so `advance` refuses them after an edit of a time constant. A refusal names each id that
+differs.
 
 ```python
 import hydrosandbox as hs
@@ -1248,7 +1253,10 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   `hs.STRAIGHT` is the one motion: level flight with roll 0, sway 0 and no turn rate. `ties`
   maps a command to another command that it must equal (for example the starboard flap to the
   port flap). `problem.solve(pins, guess=None)` solves it. A key is always a handle
-  (`hs.flight.pitch`, `rake.command`), never a string.
+  (`hs.flight.pitch`, `rake.command`), never a string. `trim.case` is the problem of the call as
+  a plain record, `hs.TrimCase(pins, motion=hs.STRAIGHT, ties=None, guess=None)`:
+  `case.document()` is JSON data with each value at full precision, and `case.label` is a short
+  text for a person.
 - **The rows.** The six rows are the wrench of the flow, the weight and the buoyancy about the
   body origin, in body axes: `hs.rows.force_x` to `hs.rows.moment_z`. `fossen2011` gives the
   equation (Eq. 3.1 with Eq. 4.3 to 4.6 and section 2.2.1). The vertical force and the pitch

@@ -17,6 +17,10 @@ object of the engine (a `FlowState` or a `DeviceState`); the caller does not loo
 
 `simulator` imports this module inside `Simulator.__init__`: this module uses the reference
 solve of a captive case of `simulator`.
+
+Each engine has the text `platform` (`platform_of`, ruling Y17 of stage 4): what its bits
+depend on beside the code. The engine makes it one time. A trim, a linear model, a state, a
+command and a result hold it in `made_by["platform"]`; it is not in an id (design 6.6).
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.case.cases import SineGust
+from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Signal
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.simulator import (
@@ -52,6 +57,30 @@ from hydrosandbox.solver.reference.step import (
     StepInput,
     step,
 )
+
+
+def platform_of(engine: str, device: str | None = None) -> str:
+    """The platform of the engine `engine` (ruling Y17 of stage 4).
+
+    - `"reference"`: `"numpy <version>"`. It does not import Warp. A `device` is refused.
+    - `"warp"`: `"<GPU name>, driver <release>, Warp <version>"` for the CUDA device `device`
+      (None: `"cuda:0"`; `solver.device.runtime.platform`). The driver is read one time in a
+      process with `nvidia-smi`; with no `nvidia-smi` the text says `"driver unknown"`.
+
+    Another engine name gives `UnknownKeys`."""
+    if engine == "reference":
+        if device is not None:
+            raise InvalidDefinition(
+                f'platform_of: the engine "reference" has no device; got device={device!r}',
+                data={"engine": engine, "device": device})
+        return f"numpy {np.__version__}"
+    if engine == "warp":
+        from hydrosandbox.solver.device import runtime
+
+        return runtime.platform(device)
+    raise UnknownKeys(f'platform_of: the engine {engine!r} is not known; the engines are '
+                      '"warp" and "reference"', data={"keys": [repr(engine)]})
+
 
 TEST_ANGLE_RAD = math.radians(2.0)
 """The incidence and the leeway of the test solve of a GPU build (`fp32_test`, ruling P22): the
@@ -138,6 +167,8 @@ class ReferenceEngine:
         self._solve = solve
         self._settings = settings
         self._span_m = span_m
+        self.platform: str = platform_of("reference")
+        """The platform (`platform_of`): the numpy version."""
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
@@ -241,6 +272,8 @@ class WarpEngine:
         from hydrosandbox.solver.device.step import DeviceEngine
 
         cuda = runtime.start(device)
+        self.platform: str = platform_of("warp", device)
+        """The platform (`platform_of`): the GPU, the driver and the Warp version."""
         self._engine = DeviceEngine(
             lay, settings, solve.speed_range_ms[0], solve.reference_speed_ms, cuda,
             straight_wake_m=STRAIGHT_WAKE_SPANS * span_m,

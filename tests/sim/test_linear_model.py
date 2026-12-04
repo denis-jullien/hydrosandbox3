@@ -271,9 +271,13 @@ def test_the_public_call_gives_the_same_model(
 def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: Solved) -> None:
     other = boat_craft(_narrow_boat()).sim
     assert other.id != boat.sim.id
-    with pytest.raises(hs.InvalidDefinition) as error:
+    with pytest.raises(hs.InvalidDefinition, match="simulator") as error:
         other.linear_model(boat_solved.trim)
-    assert boat.sim.id in str(error.value) and other.id in str(error.value)
+    # Ruling Y2 of stage 4: a trim holds no simulator id; the error names each id that differs
+    # with its two values.
+    assert error.value.data["differ"] == ["mechanism"]
+    assert boat_solved.trim.made_by["mechanism"] in str(error.value)
+    assert other.craft.ids.mechanism in str(error.value)
 
 
 # The shaft input (design 19.36, "`linearize` and the linear model")

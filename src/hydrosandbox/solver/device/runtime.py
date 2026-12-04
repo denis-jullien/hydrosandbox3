@@ -3,11 +3,16 @@
 `warp` is imported inside `start`, so `import hydrosandbox` does not import it. Warp starts one
 time in a process, with no banner and no compile messages (`warp.config.log_level` at warnings).
 The engine needs a CUDA device: there is no Warp CPU device in the product.
+
+`platform(device)` gives the text of the platform of the GPU engine (ruling Y17 of stage 4): the
+name of the GPU, the release of the NVIDIA driver and the Warp version. The bits of the GPU engine
+depend on these three.
 """
 
 from __future__ import annotations
 
 import functools
+import subprocess
 import warnings
 from types import ModuleType
 from typing import Any
@@ -54,3 +59,27 @@ def start(device: str | None = None) -> Any:
             data={"device": name, "cuda_devices": found},
         )
     return chosen
+
+
+@functools.cache
+def _driver() -> str:
+    """The release of the NVIDIA driver as `nvidia-smi --query-gpu=driver_version` gives it (the
+    first GPU: one driver serves all the GPUs of a machine), or `"unknown"` when `nvidia-smi`
+    is missing or fails. Read one time in a process (about 30 ms)."""
+    try:
+        found = subprocess.run(
+            ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
+            capture_output=True, text=True, check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    lines = [line.strip() for line in found.stdout.splitlines() if line.strip()]
+    return lines[0] if lines else "unknown"
+
+
+def platform(device: str | None = None) -> str:
+    """The platform of the GPU engine on the CUDA device `device` (None: `"cuda:0"`): `"<GPU
+    name>, driver <release>, Warp <version>"` (the form of `WARP_RECORD` of the baseline). With
+    no `nvidia-smi`: `"driver unknown"` (a stated limit: two drivers then give one text).
+    `device` as `start`: a name that is not a CUDA device gives `NoDevice`."""
+    cuda = start(device)
+    return f"{cuda.name}, driver {_driver()}, Warp {_warp().__version__}"

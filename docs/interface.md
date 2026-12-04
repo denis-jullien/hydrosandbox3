@@ -241,6 +241,7 @@ Python.
   - `property solve: Solve`
   - `property layout: Layout`
   - `property engine: str`
+  - `property platform: str`
   - `property fp32_difference: float | None`
   - `def document(self) -> dict[str, Any]`
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
@@ -300,11 +301,14 @@ Python.
 - `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1)`
   - `property section: str`
 - `Thing`: Union, `Joint | Flap | Propeller`
-- `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
+- `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], case: TrimCase, _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
   - `def role(self, handle: Handle) -> Role`
   - `def row_left(self, row: Quantity) -> float`
   - `def tolerance_of(self, row: Quantity) -> float`
   - `def buoyancy_of(self, part: Part) -> float`
+- `class TrimCase(pins: Mapping[Handle, float], *, motion: Motion = Motion(name='straight'), ties: Mapping[Control, Control] | None = None, guess: Mapping[Handle, float] | None = None)`
+  - `def document(self) -> dict[str, Any]`
+  - `property label: str`
 - `class TrimFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

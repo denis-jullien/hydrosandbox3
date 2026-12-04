@@ -91,7 +91,7 @@ from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
-from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
+from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimCase, TrimProblem, rows
 from hydrosandbox.solver.table_jobs import TableJob, tables_needed
 from hydrosandbox.store import SourceFile, Store
 from hydrosandbox.wrench import Wrench
@@ -185,6 +185,7 @@ __all__ = [
     "TableJob",
     "Thing",
     "Trim",
+    "TrimCase",
     "TrimFailed",
     "TrimProblem",
     "TypedShape",

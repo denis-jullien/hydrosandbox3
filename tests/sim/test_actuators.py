@@ -15,6 +15,7 @@ from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.sim.actuators import ActuatorStep, actuator_step, first_order
+from hydrosandbox.sim.simulator import STATE_IDS
 
 DT_S = 0.005
 BAND = 1e-12
@@ -35,8 +36,13 @@ def _tau(vessel: hs.Craft, name: str) -> float:
     return next(a.time_constant_s for a in vessel.actuators if a.name == name)
 
 
+MADE_BY: dict[str, str] = dict.fromkeys(STATE_IDS, "test")
+"""The ids of a command with no simulator (ruling Y2 of stage 4: `STATE_IDS`, no simulator
+id). `actuator_step` does not read them."""
+
+
 def _command(vessel: hs.Craft, **values: float) -> hs.Command:
-    base = hs.Command({c: 0.0 for c in vessel.controls()}, made_by={"simulator": "test"})
+    base = hs.Command({c: 0.0 for c in vessel.controls()}, made_by=MADE_BY)
     by_name = {str(control): control for control in vessel.controls()}
     for name, value in values.items():
         base = base.with_(by_name[name], value)
@@ -166,7 +172,7 @@ def test_a_value_that_is_not_a_number_is_refused(vessel: hs.Craft, bad: object) 
         _command(vessel).with_(vessel.thing("rake", hs.Joint).command, bad)  # type: ignore[arg-type]
     with pytest.raises(hs.InvalidDefinition, match="rake_cmd"):
         values: dict[hs.Control, Any] = {vessel.thing("rake", hs.Joint).command: bad}
-        hs.Command(values, made_by={"simulator": "test"})
+        hs.Command(values, made_by=MADE_BY)
 
 
 def test_with_returns_a_new_record_and_leaves_the_old_one(vessel: hs.Craft) -> None:
@@ -255,7 +261,9 @@ def test_the_boat_command_is_complete(boat: TrimSetup, boat_solved: Solved) -> N
     print({str(c): command[c] for c in boat.craft.controls()})
     assert command[boat.craft.part("prop", hs.Propeller).command] == 0.0
     assert command[boat.rake] == boat_solved.trim[boat.rake]
-    assert command.made_by == boat_solved.trim.made_by
+    # Ruling Y2 of stage 4: the ids of the trim and the actuation id.
+    assert command.made_by == {**boat_solved.trim.made_by,
+                               "actuation": boat.craft.ids.actuation}
 
 
 @pytest.mark.gpu

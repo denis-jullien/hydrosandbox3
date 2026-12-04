@@ -26,6 +26,7 @@ from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.sim import trim as trim_module
+from hydrosandbox.sim.simulator import TRIM_IDS
 from hydrosandbox.sim.trim import ROW_ORDER, TrimProblem, context_of, settle
 
 pytestmark = pytest.mark.gpu
@@ -326,7 +327,9 @@ def test_the_result_names_each_role_and_prints(boat: TrimSetup, boat_solved: Sol
     assert re.search(r"^row force_z: \S+ N \(tolerance \S+ N\)$", text, re.MULTILINE)
     assert re.search(r"^row moment_y: \S+ N m \(tolerance \S+ N m\)$", text, re.MULTILINE)
     assert "conditioning" in text and "weakest unknown" in text
-    assert result.made_by["simulator"] == boat.sim.id
+    # Ruling Y2 of stage 4: the ids of TRIM_IDS in order, no simulator id, the platform.
+    assert tuple(result.made_by) == TRIM_IDS and "simulator" not in result.made_by
+    assert result.made_by["platform"] == boat.sim.platform
     assert result.made_by["engine"] == "warp-fp32"
     # Task 7 (design 6.7): the layers of the craft that a trim reads: all but actuation, sensors.
     ids = boat.craft.ids

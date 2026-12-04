@@ -5,7 +5,7 @@ All tests run on the GPU. The trims and the states are shared by the module.
 """
 
 import dataclasses
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -24,6 +24,7 @@ import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.sim import advance, body, statics
 from hydrosandbox.sim.actuators import actuator_step
+from hydrosandbox.sim.simulator import STATE_IDS
 from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
 
 pytestmark = pytest.mark.gpu
@@ -562,11 +563,14 @@ def test_wrong_inputs_make_no_step(
         assert (state.steps, state.time_s, _nu(state).tobytes(),
                 _flow_bytes(boat, state, trim)) == before
 
-    # A state or a command of another simulator.
-    with pytest.raises(hs.InvalidDefinition, match="simulator"):
+    # A state or a command of another simulator: the refusal names the ids that differ (ruling
+    # Y2 of stage 4).
+    with pytest.raises(hs.InvalidDefinition, match="simulator") as error:
         minipoc.sim.advance(state, command)
-    with pytest.raises(hs.InvalidDefinition, match="simulator"):
+    assert {"shape", "mass", "actuation"} <= set(cast(list[str], error.value.data["differ"]))
+    with pytest.raises(hs.InvalidDefinition, match="simulator") as error:
         sim.advance(state, minipoc.sim.command(minipoc_solved.trim))
+    assert "command" in str(error.value) and "shape" in cast(list[str], error.value.data["differ"])
     # A command that is not complete names the missing control.
     partial = hs.Command(
         {c: v for c, v in command.values.items() if c != boat.craft.thing("yaw", hs.Joint).command}, command.made_by
@@ -584,6 +588,7 @@ def test_wrong_inputs_make_no_step(
     with pytest.raises(hs.InvalidDefinition, match="simulator") as error:
         sim.advance(state, hs.Command(command.values, {}))
     assert "no simulator" in str(error.value)
+    assert error.value.data["differ"] == list(STATE_IDS)  # ruling Y2 of stage 4
     # A key of `outside` that is not a row; a value that is not a number.
     with pytest.raises(hs.UnknownKeys, match="heave"):
         sim.advance(state, command, outside={hs.flight.heave: 1.0})

@@ -355,7 +355,7 @@ class State:
     - `step_inertia`, `mass_added`: the `WrenchMatrix` of `K` and `Ma`.
     - `faulted`: True after a fault of a step (design 19.34, "A fault"); `advance` then makes no
       step.
-    - `made_by`: the identities of the simulator that made the state: those of its trim
+    - `made_by`: the ids of what the state reads (`simulator.STATE_IDS`): those of its trim
       (`Trim.made_by`) and the id of the actuation layer of the craft (`Craft.ids.actuation`,
       design 6.6): the time march reads the law of each actuator.
     - `copy()`: a copy with its own flow state. The two fly alone.
@@ -412,7 +412,7 @@ class State:
 
     @property
     def made_by(self) -> Mapping[str, str]:
-        """The identities of the simulator that made the state: a read-only mapping, those of
+        """The ids of what the state reads (`simulator.STATE_IDS`): a read-only mapping, those of
         its trim (`Trim.made_by`) and the actuation id of the craft."""
         return self._made_by
 
@@ -762,7 +762,7 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     speeds of the trim (`Trim.speeds`; 0 for a propeller that the trim does not have; design
     19.36: a start at 0 would give a jump of the whole thrust); a copy of the settled flow
     state; `p = M nu`; `K` and `Ma` measured. Its `made_by` is that of the trim with the
-    actuation id of the craft. The caller checked that the trim is its own."""
+    actuation id of the craft of the trim. The caller checked the ids of the trim."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)

@@ -32,8 +32,9 @@ Decisions (stage 4, Task 2):
   the mesh and not its part objects: a kept mesh holds those of the craft and the solve that
   made it first (`hs.mesh_unchecked`), and they are not values of the mesh. Each result: the
   keys of `record._result`, its health texts, its `made_by` and the arrays of its `fields`; not
-  `step_time_s` (a wall time). The trim: each public field, `row_left` and `tolerance_of` of
-  each row and `buoyancy_of` of each foil, strut and pod. The linear model: `a`, `b`,
+  `step_time_s` (a wall time). The trim: each public field (`Trim.case` by its
+  `TrimCase.document()`, stage 4 Task 3), `row_left` and `tolerance_of` of each row and
+  `buoyancy_of` of each foil, strut and pod. The linear model: `a`, `b`,
   `eigenvalues`, `states`, `inputs`, `health` and `made_by`. "Exactly 0": the two dicts are
   equal (`==` on texts); a fault names each key that differs with its two values.
 - The edits (`Edit`): each one sets one value of the base (`Edit.to`) with a function of the

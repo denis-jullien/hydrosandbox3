@@ -82,9 +82,9 @@ class Command:
       a value outside the limits (of any size) and a value that is not finite (nan, inf) are
       not errors of the record (see below).
     - `values`: the read-only mapping of the controls to the values.
-    - `made_by`: the identities of the simulator that made the record (`Simulator.command`): a
-      read-only mapping of the form of `Trim.made_by`, with the key `simulator`. The step of the
-      flight uses it to refuse a command of another simulator.
+    - `made_by`: the ids of what the command is for (`Simulator.command`): a read-only mapping,
+      the ids of a trim and the actuation id (`simulator.STATE_IDS`). The step of the flight
+      uses it to refuse a command of a simulator with other ids (also another time constant).
 
     A command is complete: `Simulator.command(trim)` gives a record with all controls. A command
     outside the limits of its actuator is valid; the step limits it and writes a health line

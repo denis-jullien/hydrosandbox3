@@ -4,7 +4,7 @@ All tests run a trim on the GPU, shared by the module. A trim takes about 1 s on
 1.6 s on the MiniPOC.
 """
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -200,9 +200,11 @@ def test_wrong_trims_and_wrong_held_keys_are_refused(
     sim, trim = boat.sim, boat_solved.trim
     with pytest.raises(hs.InvalidDefinition, match="simulator") as other:
         sim.state(minipoc_solved.trim)
-    assert sim.id in str(other.value) and minipoc_solved.trim.made_by["simulator"] in str(
-        other.value
-    )
+    # Ruling Y2 of stage 4: the refusal names each id that differs, with the two values.
+    for name in ("shape", "mass", "mesh"):
+        assert name in cast(list[str], other.value.data["differ"])
+        assert minipoc_solved.trim.made_by[name] in str(other.value)
+        assert trim.made_by[name] in str(other.value)
     rake = boat.craft.thing("rake", hs.Joint)
     for wrong in (hs.flight.roll, hs.flight.speed, rake.angle, hs.rows.force_x):
         with pytest.raises(hs.UnknownKeys, match=str(wrong)):
@@ -263,9 +265,9 @@ def test_measure_inertia_refuses_a_state_at_rest(boat: TrimSetup, boat_solved: S
 def test_made_by_of_a_state_is_read_only(boat: TrimSetup, boat_solved: Solved) -> None:
     state = boat.sim.state(boat_solved.trim)
     with pytest.raises(AttributeError):
-        state.made_by = {"simulator": "another"}  # type: ignore[misc]
+        state.made_by = {"actuation": "another"}  # type: ignore[misc]
     with pytest.raises(TypeError):
-        state.made_by["simulator"] = "another"  # type: ignore[index]
+        state.made_by["actuation"] = "another"  # type: ignore[index]
     assert state.made_by == {**boat_solved.trim.made_by,
                              "actuation": boat.craft.ids.actuation}
 
