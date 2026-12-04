@@ -24,7 +24,7 @@ def test_the_saved_project_is_the_craft_file(name):
     # The successor of `test_the_saved_project_is_current` of the deleted tests of the two
     # define.py: the saved project is the project that `vessels/projects.py` writes now.
     saved = hs.Project.load(ROOT / "vessels" / name / "project")
-    loaded = hs.load(ROOT / "vessels" / name / f"{name}.py")
+    loaded = hs.load(ROOT / "vessels" / name / f"{name}.py", params={})
     assert loaded.solve is not None
     assert hs.compare(saved.craft, loaded.craft) == []
     assert hs.compare(saved.solve, loaded.solve) == []
@@ -81,7 +81,8 @@ def test_a_saved_project_elsewhere_reads_its_files_from_the_folder_it_is_given(t
         assert Path(part.source.located).parent == ROOT / "vessels" / "minipoc" / "assets"
     made = hs.mesh(*_plain(project))
     assert made.report.passed
-    assert project.craft.id == hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py").craft.id
+    assert project.craft.id == hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py",
+                                       params={}).craft.id
 
 
 def _beside(tmp_path: Path, name: str) -> Path:
@@ -97,7 +98,7 @@ def _beside(tmp_path: Path, name: str) -> Path:
 def test_a_save_into_a_folder_elsewhere_is_refused(tmp_path):
     # Ruling X27: the parent of the project folder is the one default of the relative paths of
     # a saved project, and the save checks it. Here the parent is tmp_path, which has no assets.
-    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py")
+    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py", params={})
     assert loaded.solve is not None
     with pytest.raises(hs.InvalidDefinition, match="a load would not find the file") as caught:
         hs.Project(loaded.craft, loaded.solve).save(tmp_path / "project")

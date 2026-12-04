@@ -29,7 +29,7 @@ LIFTING = ("front_foil", "front_strut_port", "front_strut_stbd", "elevator_stbd"
 
 @pytest.fixture(scope="module")
 def loaded() -> hs.Loaded:
-    return hs.load(CRAFT_FILE)
+    return hs.load(CRAFT_FILE, params={})
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +42,7 @@ def plain(loaded: hs.Loaded) -> hs.Solve:
 def test_the_craft_file_loads_from_another_folder(loaded, monkeypatch):
     with tempfile.TemporaryDirectory() as folder:
         monkeypatch.chdir(folder)
-        other = hs.load(CRAFT_FILE)
+        other = hs.load(CRAFT_FILE, params={})
     assert other.craft.id == loaded.craft.id
     for part in loaded.craft.lifting_parts():
         assert isinstance(part.source, FoilSource)

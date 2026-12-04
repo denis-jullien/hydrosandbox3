@@ -118,7 +118,7 @@ def test_the_minipoc_craft_file_with_its_own_solve_end_to_end(tmp_path):
     # The shipped default solve of the craft file (tables="kept", the GPU engine) built end to
     # end, from an empty store (final review of stage 3, design review m9): the load, the jobs,
     # the maker, the mesh and the build with the store, one captive case.
-    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py")
+    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py", params={})
     craft, solve = loaded.craft, loaded.solve
     assert solve is not None and solve.tables == "kept" and solve.engine == "warp"
     jobs = hs.tables_needed(craft, solve, store=Store(tmp_path))
