@@ -8,7 +8,7 @@ read of a reference file, a drag table of design 6.5). A relative folder is made
 the store is made. This module does no physics.
 
 The kinds of the solver (`NEW_KINDS`: a mesh, a trim, a linear model, the result of a case) have
-three more rules (ruling Y1 of the stage 4 plan):
+three more rules:
 
 - Each kept result of such a kind has an `Entry`: the name of the craft, a short label of its
   problem, the ids of its inputs (`made_by`, with the code id under `"code"`) and the time
@@ -16,8 +16,8 @@ three more rules (ruling Y1 of the stage 4 plan):
   reserved name `"entry"`; `Kept.record` does not hold it, `Kept.entry` gives it.
   `Store.records(kind)` lists the entries of a kind, from memory and from disk.
 - The memory holds at most `MEMORY_KEYS` (16) keys of each such kind: the key used least
-  recently goes out first (ruling Y9). A result on disk stays on disk. The kinds of before keep
-  all their keys in memory.
+  recently goes out first. The bound is a count of keys, not of bytes. A result on disk stays
+  on disk. The kinds of before keep all their keys in memory.
 - `Store.hold(kind, key, value, ...)` keeps an object that is not arrays (a mesh) in memory only;
   `Store.held(kind, key)` gives it back.
 - On disk, the arrays of such a kind are written compressed (`np.savez_compressed`): a kept
@@ -27,7 +27,8 @@ three more rules (ruling Y1 of the stage 4 plan):
   changes. `get` reads the two forms.
 
 A result made by code with no readable source (code id `NO_SOURCE` of
-`hydrosandbox._version`) is never kept and never read (ruling Y16).
+`hydrosandbox._version`) is never kept and never read: its code id does not name the code that
+made it.
 
 `SourceFile(path, sha256)` names a file that a reader read and the SHA-256 of its bytes (the CAD
 session, the reader of a `.foil` file); `file_hash` makes the SHA-256.
@@ -41,6 +42,7 @@ import re
 import tempfile
 import time
 import zipfile
+import zlib
 from collections import OrderedDict
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
@@ -62,15 +64,15 @@ ON_DISK = ("reference", "reference_distance", "drag_table", "solid_read", "solid
 reference file, a distance of a part to its references (`hydrosandbox.reference.measure`), a
 drag table (design 6.5), the read of a STEP file of a solid part, a cut of a solid and the chosen
 cuts of a solid blend (`hydrosandbox.cad.solid_file`, design 6.7), a trim, a linear model and the
-result of a prescribed case (design 6.7). A mesh is not in it: it stays in memory (ruling
-Y13)."""
+result of a prescribed case (design 6.7). A mesh is not in it: it stays in memory (it takes a
+fraction of a second to make)."""
 
 NEW_KINDS = ("mesh", "trim", "linear_model", "case_result")
 """The kinds that keep an `Entry` and that have a bound of `MEMORY_KEYS` keys in memory."""
 
 MEMORY_KEYS = 16
 """The largest count of keys of one kind of `NEW_KINDS` in the memory of a `Store`. The key used
-least recently goes out first (ruling Y9 of the stage 4 plan)."""
+least recently goes out first. The bound is a count of keys, not of bytes."""
 
 _BLOCK = 1 << 20
 _KIND = re.compile(r"[a-z_]+")
@@ -181,7 +183,7 @@ class SourceFile:
 
 @dataclass(frozen=True)
 class Entry:
-    """Who made a kept result of a kind of `NEW_KINDS` (ruling Y1 of the stage 4 plan).
+    """Who made a kept result of a kind of `NEW_KINDS` (`hs.status` reads it).
 
     - `kind`, `key`: where the result is in the store.
     - `craft`: the name of the craft.
@@ -272,7 +274,7 @@ def _entry_from(kind: str, key: str, document: object) -> Entry | None:
 
 
 def _may_keep(entry: Entry) -> bool:
-    """False when the result or the code that runs has the code id `NO_SOURCE` (ruling Y16):
+    """False when the result or the code that runs has the code id `NO_SOURCE`:
     such a result is never kept and never read."""
     return code_id() != NO_SOURCE and entry.made_by["code"] != NO_SOURCE
 
@@ -314,9 +316,11 @@ def _write(path: Path, write: Any) -> None:
     """Write through a temporary file in the same folder, then rename it.
 
     The rename replaces the file in one step: a reader opens the old file or the new file, never
-    a part of one. When two processes write one file at one time, the last rename wins. Two
-    writers of one key write equal arrays (a key names its inputs), but the `.npz` of one and
-    the `.json` of the other can stay; the entry of the other then gives its `made_at`."""
+    a part of one. When two processes write one file at one time, the last rename wins, and the
+    `.npz` of one and the `.json` of the other can stay. A key names the inputs of a result, so
+    the two writers made the same result: equal arrays for a mesh, a trim, a linear model and a
+    kind of before. The result of a case holds a measured time (`step_time_s`): its two `.npz`
+    files differ in that array. The entry in the `.json` gives the `made_at` of its writer."""
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as out:
@@ -383,7 +387,7 @@ class Store:
         A kind of `NEW_KINDS`: `Kept.entry` gives its entry, and `Kept.record` does not hold it.
         A `get` makes the key the most recent of its kind in memory. A file with no entry, or an
         entry made by code with no readable source, gives `None`; so does each key when the code
-        that runs has no readable source (ruling Y16). A key kept with `hold` gives `None`."""
+        that runs has no readable source. A key kept with `hold` gives `None`."""
         _check_name(kind, key)
         new = kind in NEW_KINDS
         if new:
@@ -404,8 +408,9 @@ class Store:
             with np.load(paths[0], allow_pickle=False) as data:
                 arrays = _frozen({name: data[name] for name in data.files})
             record = json.loads(paths[1].read_text(encoding="utf-8"))
-        except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
-            # a cut, missing or wrong file counts as not kept
+        except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error):
+            # a cut, missing or wrong file counts as not kept (zlib.error: damaged compressed
+            # data of a kind of NEW_KINDS)
             return None
         if not isinstance(record, dict):
             return None
@@ -428,13 +433,15 @@ class Store:
 
         A record is JSON data: a tuple comes back as a list and a key of a map as text. A record
         that is not JSON, or an array of dtype object, raises `HsError` and nothing is written.
+        A folder that the store cannot write (a full disk, no right to write) raises `HsError`
+        with the folder: the result is not kept, and the caller does not get it.
 
         A kind of `NEW_KINDS` needs its entry: `craft` (the name of the craft), `label` (a short
         name of the problem) and `made_by` (the ids of the inputs, text to text, with the code id
         under `"code"`); the store adds the time (`Entry.made_at`). Its record must not hold the
         name `"entry"`. A put of a key that is kept already replaces the result and its entry. A
         result whose `made_by["code"]` is `NO_SOURCE`, or a put by code with no readable
-        source, is not kept (ruling Y16): the call gives the result and keeps nothing. A kind of
+        source, is not kept: the call gives the result and keeps nothing. A kind of
         before takes no entry: its files are as before."""
         _check_name(kind, key)
         _check_arrays(kind, key, arrays)
@@ -457,11 +464,20 @@ class Store:
         paths = self._paths(kind, key)
         if paths is not None:
             written = plain if entry is None else {**plain, _ENTRY: entry.document()}
-            paths[0].parent.mkdir(parents=True, exist_ok=True)
             save = np.savez if entry is None else np.savez_compressed
-            _write(paths[0], lambda out: save(out, **dict[str, Any](kept.arrays)))
-            _write(paths[1], lambda out: out.write(
-                json.dumps(written, sort_keys=True).encode("utf-8")))
+            try:
+                paths[0].parent.mkdir(parents=True, exist_ok=True)
+                _write(paths[0], lambda out: save(out, **dict[str, Any](kept.arrays)))
+                _write(paths[1], lambda out: out.write(
+                    json.dumps(written, sort_keys=True).encode("utf-8")))
+            except OSError as error:
+                raise HsError(
+                    f"the store cannot write to the folder {paths[0].parent}: {error}. The "
+                    f"result of the kind {kind!r} was made, but it is NOT kept, and the call "
+                    "stops. Make space on the disk, give this process the right to write to "
+                    "the folder, or give a store with another folder (hs.Store(folder)); then "
+                    "run again", data={"kind": kind, "key": key,
+                                       "folder": str(paths[0].parent)}) from error
         if entry is None:
             self._memory[(kind, key)] = kept
         else:
@@ -475,7 +491,7 @@ class Store:
         `on_disk`: `"mesh"` only): a `get` of a kind on disk reads the file and replaces the held
         object. The memory of the kind holds the last `MEMORY_KEYS` keys of `put` and `hold`
         together. The store does not copy `value`: the caller must not change it. A value made by
-        code with no readable source is not kept (ruling Y16)."""
+        code with no readable source is not kept."""
         _check_name(kind, key)
         _check_new(kind, "hold")
         if kind in self._on_disk:

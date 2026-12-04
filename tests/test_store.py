@@ -1,6 +1,7 @@
 """The store of kept results: a key from the inputs, memory, and files for some kinds."""
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -371,6 +372,40 @@ def test_a_new_kind_is_written_compressed_and_read_back_with_the_same_bits(tmp_p
         for name, array in arrays.items():
             assert kept.arrays[name].dtype == array.dtype
             assert kept.arrays[name].tobytes() == array.tobytes()
+
+
+def test_damaged_compressed_data_counts_as_not_kept(tmp_path):
+    # 64 bytes of 0xff at 0.4 of the deflate data of the member: zlib stops on a bad block
+    # (zlib.error), before the zip check of the CRC.
+    import zipfile
+
+    Store(tmp_path).put("trim", "k", {"v": np.arange(100_000) * 0.1}, {"n": 1}, **_ENTRY)
+    path = tmp_path / "trim" / "k.npz"
+    with zipfile.ZipFile(path) as packed:
+        member = packed.infolist()[0]
+    start = member.header_offset + 30 + len(member.filename.encode()) + len(member.extra)
+    middle = start + int(0.4 * member.compress_size)
+    data = bytearray(path.read_bytes())
+    data[middle:middle + 64] = b"\xff" * 64
+    path.write_bytes(bytes(data))
+    assert Store(tmp_path).get("trim", "k") is None
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0,
+                    reason="root writes to a folder with no write right")
+def test_a_folder_that_the_store_cannot_write_gives_an_hs_error_that_says_so(tmp_path):
+    folder = tmp_path / "kept"
+    (folder / "trim").mkdir(parents=True)
+    (folder / "trim").chmod(0o500)
+    try:
+        with pytest.raises(HsError, match="NOT kept") as refused:
+            Store(folder).put("trim", "k", _arrays(), {"n": 1}, **_ENTRY)
+    finally:
+        (folder / "trim").chmod(0o700)
+    assert str(folder / "trim") in refused.value.message
+    assert isinstance(refused.value.__cause__, OSError)
+    assert refused.value.data["folder"] == str(folder / "trim")
+    assert list((folder / "trim").iterdir()) == []  # no part of a file stays
 
 
 def test_records_lists_memory_and_disk_newest_first_and_skips_what_is_not_a_result(
