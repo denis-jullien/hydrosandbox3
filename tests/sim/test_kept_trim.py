@@ -445,6 +445,12 @@ def test_a_trim_of_another_time_constant_is_adopted(
     model_b = sim_b.linear_model(trim_a)
     for name in ("a", "b", "eigenvalues", "states", "inputs", "health", "made_by"):
         assert _bits(getattr(model_b, name)) == _bits(getattr(boat_model, name)), name
+    # Ruling Y10: the linear model of the own trim of B (made cold, no store) has the bits of
+    # the model of A too. So the key of a kept model is the key of its trim, with no actuation
+    # id.
+    own_b = sim_b.linear_model(trim_b)
+    for name in ("a", "b", "eigenvalues", "states", "inputs", "health", "made_by"):
+        assert _bits(getattr(own_b, name)) == _bits(getattr(boat_model, name)), name
     # The trim of A is not changed: its state is still of A.
     assert context_of(problem_of(trim_a)).engine is sim_a._engine  # pyright: ignore[reportPrivateUsage]
 

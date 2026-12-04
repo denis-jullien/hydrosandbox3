@@ -76,22 +76,6 @@ def test_each_field_of_a_linear_model_is_kept_or_named() -> None:
     assert {item.name for item in dataclasses.fields(LinearModel)} == KEPT | set(NOT_KEPT)
 
 
-def test_a_linear_model_of_another_time_constant_has_the_same_bits(
-    boat: TrimSetup, boat_model: hs.LinearModel
-) -> None:
-    # Ruling Y10: a craft B that differs from A by one time constant and the limit of the
-    # command of an actuator, made cold (no store): its trim and its linear model have the bits
-    # of those of A. So the key of a kept model is the key of its trim, with no actuation id.
-    actuator = boat.craft.actuators[0]
-    assert actuator.limits is None and actuator.drives[0].name == "flap_port"   # travel 0.35
-    craft_b = with_actuator(boat.craft, actuator.name,
-                            time_constant_s=actuator.time_constant_s * 2.0, limits=(-0.3, 0.3))
-    assert craft_b.ids.actuation != boat.craft.ids.actuation
-    sim_b = hs.build(craft_b, hs.mesh(craft_b, boat.sim.solve), boat.sim.solve)
-    trim_b = sim_b.trim_problem(motion=hs.STRAIGHT, ties=boat.ties).solve(boat.pins)
-    assert_same_model(sim_b.linear_model(trim_b), boat_model)
-
-
 def _no_model(*args: object, **kwargs: object) -> None:
     raise AssertionError("a kept linear model makes no Jacobian and no model")
 
@@ -115,8 +99,8 @@ def test_a_linear_model_is_made_one_time_and_read_back_with_the_same_bits(
     first = sim.linear_model(trim)
     new_s = time.perf_counter() - start
     assert store.counts[LINEAR_KIND] == 1
-    # The model of a simulator with no store has the same bits.
-    assert_same_model(first, hs.build(craft, made, solve).linear_model(trim))
+    # A model of a simulator with no store has the same bits as a kept one: the validation
+    # tests of K0 (`test_k0.py`, each edit with the linear model) and of the MiniPOC below.
     # Ruling Y10: B with another time constant reads the trim and the model of A.
     actuator = craft.actuators[0]
     craft_b = with_actuator(craft, actuator.name, time_constant_s=actuator.time_constant_s * 2.0)
@@ -143,11 +127,14 @@ def test_a_linear_model_is_made_one_time_and_read_back_with_the_same_bits(
     signals = [thing.speed if isinstance(thing, hs.Propeller) else thing.angle
                for entry in command_map_of(craft_b) for thing in entry.things]
     assert all(item in signals for item in model_b.inputs)
-    # Another mass: another trim and another model.
+    # Another mass: another trim, another key, and no kept model for it (`linear_model` reads
+    # the store by `kept_linear` and makes a model only when it finds none).
     mass = remade(craft, body=dataclasses.replace(craft.body, mass_kg=craft.body.mass_kg + 1.0))
     sim_m = hs.build(mass, made, solve, store=store)
-    _ = sim_m.linear_model(_solve(sim_m, mass))
-    assert store.counts[LINEAR_KIND] == 2 and store.counts[TRIM_KIND] == 2
+    trim_m = _solve(sim_m, mass)
+    assert trim_key(trim_m.made_by, trim_m.case) != trim_key(trim.made_by, trim.case)
+    assert kept_linear(store, trim_m) is None
+    assert store.counts[LINEAR_KIND] == 1 and store.counts[TRIM_KIND] == 2
 
 
 def test_the_entry_names_the_craft_and_the_trim_and_the_record_has_no_float(
