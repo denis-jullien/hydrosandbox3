@@ -1,0 +1,197 @@
+"""A mesh kept in the memory of a store (design 6.7; ruling Y13 of the stage 4 plan, Task 2).
+
+The key of a kept mesh is the shape id of the craft, the mesh id of the solve and the code id. A
+call with the same key gives the same object and makes nothing; another key makes a new mesh. The
+counts here are the calls of `sampled_shapes`: one call for each mesh that is made.
+"""
+
+import dataclasses
+import warnings
+
+import pytest
+from helpers import BODY_PART
+from k0 import CASES, Subject, result_values, run, with_flaps, with_section
+from trim_craft import boat_solve
+
+import hydrosandbox as hs
+import hydrosandbox._version
+from hydrosandbox.errors import GateFailed
+from hydrosandbox.mesh import mesh as mesh_module
+from hydrosandbox.solver.layout import layout
+from hydrosandbox.store import Store
+from tests.baseline import adapter, record
+
+AF = hs.Airfoil.naca4("0012")
+SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+
+
+@pytest.fixture
+def builds(monkeypatch):
+    """The count of the meshes that are made (the calls of `sampled_shapes`)."""
+    calls = []
+    real = mesh_module.sampled_shapes
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(mesh_module, "sampled_shapes", counted)
+    return calls
+
+
+def heavier(craft: hs.Craft) -> hs.Craft:
+    """`craft` with 1 kg more on the body: another mass id, the same shape id."""
+    body = dataclasses.replace(craft.body, mass_kg=craft.body.mass_kg + 1.0)
+    return hs.Craft(craft.name, craft.parts, body=body, actuators=craft.actuators)
+
+
+def test_a_store_gives_the_kept_mesh_and_no_store_makes_a_new_mesh(builds):
+    boat, store = hs.reference_boat(), Store()
+    first = hs.mesh(boat, SOLVE, store=store)
+    assert hs.mesh(boat, SOLVE, store=store) is first
+    assert hs.mesh_unchecked(boat, SOLVE, store=store) is first
+    assert len(builds) == 1
+    assert mesh_module.KIND == "mesh"
+    one, two = hs.mesh(boat, SOLVE), hs.mesh(boat, SOLVE)
+    assert one is not two and one is not first
+    assert len(builds) == 3
+
+
+def test_a_craft_with_another_mass_and_the_same_shape_gets_the_kept_mesh(builds):
+    boat, store = hs.reference_boat(), Store()
+    first = hs.mesh(boat, SOLVE, store=store)
+    other = heavier(boat)
+    assert other.ids.mass != boat.ids.mass and other.ids.shape == boat.ids.shape
+    assert hs.mesh(other, SOLVE, store=store) is first
+    assert len(builds) == 1
+
+
+def test_another_mesh_id_shape_id_or_code_id_makes_a_new_mesh(builds, monkeypatch):
+    boat, store = hs.reference_boat(), Store()
+    first = hs.mesh(boat, SOLVE, store=store)
+    # another mesh id: the time step
+    finer = SOLVE.with_(dt_s=0.004)
+    assert finer.mesh_id != SOLVE.mesh_id
+    by_mesh = hs.mesh(boat, finer, store=store)
+    # another shape id: the chord of one section
+    wider = with_section(boat, "front_foil", 0, chord_m=0.11)
+    assert wider.ids.shape != boat.ids.shape
+    by_shape = hs.mesh(wider, SOLVE, store=store)
+    # another code id (not "no-source": ruling Y16 is the test below)
+    monkeypatch.setattr(mesh_module, "code_id", lambda: "0123456789abcdef")
+    by_code = hs.mesh(boat, SOLVE, store=store)
+    assert by_code.made_by["code"] == "0123456789abcdef"
+    made = [first, by_mesh, by_shape, by_code]
+    assert len({id(item) for item in made}) == 4 and len(builds) == 4
+    # each key is kept: no new build
+    assert hs.mesh(boat, SOLVE, store=store) is by_code
+    monkeypatch.undo()
+    assert hs.mesh(boat, SOLVE, store=store) is first
+    assert hs.mesh(boat, finer, store=store) is by_mesh
+    assert hs.mesh(wider, SOLVE, store=store) is by_shape
+    assert len(builds) == 4
+
+
+def test_code_with_no_source_keeps_no_mesh(builds, monkeypatch):
+    # Ruling Y16: with the code id "no-source" the store keeps nothing and gives nothing.
+    monkeypatch.setattr(hydrosandbox._version, "_CODE_ID", "no-source")
+    boat, store = hs.reference_boat(), Store()
+    assert hs.code_id() == "no-source"
+    assert hs.mesh(boat, SOLVE, store=store) is not hs.mesh(boat, SOLVE, store=store)
+    assert len(builds) == 2 and store.records("mesh") == ()
+
+
+def _tee() -> tuple[hs.Craft, hs.Solve]:
+    """The craft of `tests/mesh/test_gates.py` with a rudder foot on the elevator and no
+    `ends_on`: a `JunctionWarning` (a free tip) and a failed gate `junction_clearance`."""
+    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, AF),
+                                             hs.Section((-0.85, 0.25, 0.45), 0.08, AF)))
+    rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, AF),
+                                          hs.Section((-0.85, 0.0, 0.45), 0.08, AF)))
+    craft = hs.Craft("tee", [elevator, rudder], body=BODY_PART)
+    solve = SOLVE.with_part("elevator", least_strips=1).with_part("rudder", tip_inset=0.0)
+    return craft, solve
+
+
+def test_a_kept_mesh_gives_its_junction_warnings_and_its_gate_failure_at_each_call(builds):
+    craft, solve = _tee()
+    store = Store()
+    texts = []
+    for _ in range(3):
+        with (pytest.warns(hs.JunctionWarning) as caught,
+              pytest.raises(GateFailed, match="junction_clearance on elevator")):
+            hs.mesh(craft, solve, store=store)
+        texts.append([str(item.message) for item in caught])
+        # the warning names the line of the caller, not a line of the package
+        assert all(item.filename == __file__ for item in caught)
+    assert texts[0] and texts[0] == texts[1] == texts[2]
+    assert any("strut 'rudder': the last end is 0 m" in text for text in texts[0])
+    assert len(builds) == 1
+    with pytest.warns(hs.JunctionWarning) as caught:
+        kept = hs.mesh_unchecked(craft, solve, store=store)
+    assert [str(item.message) for item in caught] == texts[0]
+    assert not kept.report.passed and len(builds) == 1
+
+
+def test_a_kept_mesh_with_no_free_end_gives_no_warning():
+    boat, store = hs.reference_boat(), Store()
+    hs.mesh(boat, SOLVE, store=store)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        hs.mesh(boat, SOLVE, store=store)
+
+
+def test_the_record_of_a_kept_mesh():
+    boat, store = hs.reference_boat(), Store()
+    made = hs.mesh(boat, SOLVE, store=store)
+    hs.mesh(heavier(boat), SOLVE, store=store)
+    (entry,) = store.records("mesh")
+    assert entry.kind == "mesh" and entry.craft == "reference" and entry.label == "mesh"
+    assert dict(entry.made_by) == made.made_by == {
+        "shape": boat.ids.shape, "mesh": SOLVE.mesh_id, "code": hs.code_id()}
+    assert store.folder is None  # memory only: nothing on disk (ruling Y13)
+
+
+def test_a_store_with_a_folder_writes_no_mesh(tmp_path):
+    store = Store(tmp_path)
+    hs.mesh(hs.reference_boat(), SOLVE, store=store)
+    assert "mesh" not in hs.store.ON_DISK and list(tmp_path.iterdir()) == []
+    assert len(store.records("mesh")) == 1
+
+
+def _layout_values(craft: hs.Craft, made: hs.Mesh) -> dict[str, object]:
+    found: dict[str, record.Value] = {}
+    record._layout(found, layout(craft, made))  # pyright: ignore[reportPrivateUsage]
+    return {key: record.stored(value) for key, value in found.items()}
+
+
+def _captive_values(craft: hs.Craft, made: hs.Mesh, solve: hs.Solve) -> dict[str, object]:
+    found: dict[str, record.Value] = {}
+    result = adapter.captive_result(hs.build(craft, made, solve), craft, record.NU, {})
+    result_values(found, "captive", craft, result)
+    return {key: record.stored(value) for key, value in found.items()}
+
+
+def test_a_kept_mesh_serves_another_flow_setting_and_another_flap_travel():
+    # The kept mesh holds the solve and the parts of the craft that made it first. Today only
+    # the mesh fields of `Mesh.solve` are read, and the parts of the mesh for the name check
+    # only: the layout and a captive result of a solve of the same mesh id with another density,
+    # and of a craft with another flap travel, are those of a cold mesh, bit for bit.
+    boat = hs.reference_boat()
+    solve = boat_solve("tripped", engine="reference")
+    store = Store()
+    kept = hs.mesh(boat, solve, store=store)
+    denser = solve.with_(density_kgm3=1000.0)
+    assert denser.mesh_id == solve.mesh_id and denser.flow_id != solve.flow_id
+    travel = with_flaps(boat, ("flap_port",), limits_rad=(-0.30, 0.30))
+    assert travel.ids.shape == boat.ids.shape and travel.ids.mechanism != boat.ids.mechanism
+    for craft, given in ((boat, denser), (travel, solve)):
+        warm = hs.mesh(craft, given, store=store)
+        assert warm is kept and warm.solve is solve
+        cold = hs.mesh(craft, given)
+        assert _layout_values(craft, warm) == _layout_values(craft, cold)
+        assert _captive_values(craft, warm, given) == _captive_values(craft, cold, given)
+    assert kept.solve.density_kgm3 == solve.density_kgm3 == 1025.0
+    # the whole run of the harness of K0 (mesh, captive and prescribed case) agrees too
+    subject = Subject(travel, denser)
+    assert run(subject, CASES, store) == run(subject, CASES, None)

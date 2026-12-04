@@ -201,7 +201,10 @@ def test_a_saved_solid_project_meshes_from_a_full_store_with_no_step_file(solid_
     before = solid_file.kernel_counts()
     again = hs.Project.load(folder / "project")
     assert again.craft.id == loaded.craft.id
-    made = hs.mesh(again.craft, again.solve, store=store)
+    # A new store object on the same folder (a second process): the store of the first mesh
+    # holds that mesh in its memory (stage 4, Task 2) and gives it back with no read of a cut.
+    made = hs.mesh(again.craft, again.solve, store=Store(tmp_path / "kept"))
+    assert made is not first
     assert _delta(before) == {"open": 0, "read": 0, "cut": 0, "blend": 0}
     assert made.report.passed
     np.testing.assert_array_equal(made.of(again.craft.part("wing", hs.Foil)).nodes,

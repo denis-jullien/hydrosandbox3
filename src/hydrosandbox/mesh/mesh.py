@@ -4,6 +4,12 @@ the report of the build gates.
 `mesh` raises `GateFailed` when a gate fails. `mesh_unchecked` builds the same mesh and does not
 raise. A gate never changes the mesh. The gate `source_distance` runs on each lifting part
 whose sampled shape is not its source (the blend of a solid part, design 6.1).
+
+With a store, a mesh is kept in the memory of the store, of the kind `KIND` (design 6.7; ruling
+Y13 of the stage 4 plan: memory only, no disk form). Its key is the shape id of the craft
+(`Craft.ids.shape`), the mesh id of the solve (`Solve.mesh_id`) and the code id
+(`hs.code_id`). The ids hold 9 significant digits (ruling Y4): two crafts that differ below the
+9th digit of a value of the shape layer get one kept mesh.
 """
 
 from __future__ import annotations
@@ -46,7 +52,11 @@ from hydrosandbox.mesh.junctions import (
 from hydrosandbox.mesh.lattice import SAME_ETA, LatticeMesh, lattice
 from hydrosandbox.mesh.loft import Loft, loft, loop_points, tolerance_eta
 from hydrosandbox.mesh.solve import PartMesh, Solve, check_parts, part_counts
-from hydrosandbox.store import Store
+from hydrosandbox.store import Store, key_of
+
+KIND = "mesh"
+"""The kind of a kept mesh in a `Store` (`hydrosandbox.store.NEW_KINDS`): in memory only
+(ruling Y13 of the stage 4 plan)."""
 
 _PACKAGE = str(Path(__file__).resolve().parents[1])
 """The folder of the package: a `JunctionWarning` names the first line of code outside it."""
@@ -81,7 +91,10 @@ class Mesh:
     of a craft in other axes as the craft holds it (`craft.part(name)`, in body axes). `_parts`
     holds the parts that the mesh was made from, by name (empty: the name only), and `_shapes`
     the shape of each lifting part that the mesh was made from (not in `made_by` and in no
-    document). A mesh is a computed value: it compares and hashes by identity.
+    document). `_free_ends` holds the text of each `JunctionWarning` of the build (an end near
+    another part with no `ends_on`): a kept mesh gives these warnings again at each call of
+    `mesh` (not in `made_by` and in no document). A mesh is a computed value: it compares and
+    hashes by identity.
     """
 
     shape_id: str
@@ -97,6 +110,7 @@ class Mesh:
     _parts: Mapping[str, Foil | Strut | Pod] = field(default_factory=dict[str, Foil | Strut | Pod],
                                                      repr=False)
     _shapes: Mapping[str, Shape] = field(default_factory=dict[str, Shape], repr=False)
+    _free_ends: tuple[str, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "part_meshes", MappingProxyType(dict(self.part_meshes)))
@@ -187,7 +201,10 @@ def mesh(
     `store`: the store of the kept results (`hs.store.Store(folder)`), or None. A shape that is
     costly to ask keeps its samples in it (`Shape.sampled`: a solid part keeps the read of its
     file and its cuts; `hydrosandbox.cad.solid_file`), so a second process with a store of the
-    same folder does not make them again. With no store they are kept in memory only.
+    same folder does not make them again. With no store they are kept in memory only. With a
+    store the mesh itself is kept in the memory of the store (`mesh_unchecked`): a second call
+    with a craft of the same shape id and a solve of the same mesh id gives the same object, and
+    raises `GateFailed` again if a gate of the kept mesh failed.
 
     The error data is `report.document()` of the gate report.
     """
@@ -220,8 +237,27 @@ def mesh_unchecked(
     it is a free tip.
 
     A `solve` whose `parts` names a part that is not a lifting part of the craft raises
-    `UnknownKeys` (`hydrosandbox.mesh.solve.check_parts`). `store`: as for `mesh`.
+    `UnknownKeys` (`hydrosandbox.mesh.solve.check_parts`).
+
+    `store`: as for `mesh`. With a store the mesh is kept in its memory, of the kind `KIND`
+    (`Store.hold`; module docstring): the key is the shape id of `craft`, the mesh id of
+    `solve` and the code id. A mesh with a failed gate is kept too (the gate report is a part of
+    the mesh). A call whose key is kept gives the kept mesh (the same object) and makes nothing.
+    It gives the `JunctionWarning` of each free end again, with the texts of the build. The
+    kept mesh holds the solve and the part objects of the craft that made it first: `Mesh.solve`
+    is that solve (its mesh settings are those of `solve`, the flow and the viscous settings can
+    differ), and a part of `craft` is a key of `of`, `loft_of` and `shape_of` by its entry in
+    the shape layer (`Mesh` docstring). A warning text names the part as that craft declared it.
+    With the code id `"no-source"` the store keeps nothing (`hydrosandbox.store`): each call
+    makes the mesh.
     """
+    key = key_of(KIND, craft.ids.shape, solve.mesh_id, code_id()) if store is not None else ""
+    if store is not None:
+        kept = store.held(KIND, key)
+        if isinstance(kept, Mesh):
+            for text in kept._free_ends:
+                warnings.warn(text, JunctionWarning, skip_file_prefixes=(_PACKAGE,))
+            return kept
     lifting = craft.lifting_parts()
     shapes = sampled_shapes(lifting, solve, store=store)
     counts = _part_meshes(craft, solve, shapes)
@@ -261,7 +297,7 @@ def mesh_unchecked(
         distance = source_distance(part, shape, solve)
         if distance is not None:
             results.append(distance)
-    return Mesh(
+    made_mesh = Mesh(
         shape_id=craft.ids.shape,
         code_id=code_id(),
         solve=solve,
@@ -282,7 +318,12 @@ def mesh_unchecked(
         snapped_ends=snapped_ends,
         _parts={part.name: part for part in craft.parts if isinstance(part, Foil | Strut | Pod)},
         _shapes=shapes,
+        _free_ends=junctions.free,
     )
+    if store is not None:
+        store.hold(KIND, key, made_mesh, craft=craft.name, label=KIND,
+                   made_by=made_mesh.made_by)
+    return made_mesh
 
 
 def lattices(
