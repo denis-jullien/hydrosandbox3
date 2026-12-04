@@ -55,12 +55,14 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - prefixes: `sim/trim`, `sim/advance`
 - keys removed: 378
 - ruling: the owner's decision of 2026-12-04, the test diet: the reference-engine flight keys of this craft are removed; its Warp keys and all its other keys stay; the reference engine keeps the flight of the reference boat (reference_boat sim/trim, sim/advance)
+- note (2026-12-04, written after the remove): on the day of the remove this craft had no Warp keys. Its Warp trim, Jacobian and linear keys were added in 3cb8b52, and its Warp march (sim/warp/advance, 315 keys: the removed march on Warp) in bc937d9
 
 ## 2026-12-04: user_boat
 
 - prefixes: `sim/trim`, `sim/advance`
 - keys removed: 348
 - ruling: the owner's decision of 2026-12-04, the test diet: the reference-engine flight keys of this craft are removed; its Warp keys and all its other keys stay; the reference engine keeps the flight of the reference boat (reference_boat sim/trim, sim/advance)
+- note (2026-12-04, written after the remove): its Warp march (sim/warp/advance, 290 keys: the removed march on Warp) was added in bc937d9
 
 ## 2026-12-04: reference_boat
 

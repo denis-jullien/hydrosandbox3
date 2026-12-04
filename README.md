@@ -2551,8 +2551,10 @@ of the values stay):
   item 13 still read the record (`tests/validation/test_junction.py`).
 - The reference-engine flight keys of the baseline for `user_boat` and `mass_on_joint`, and the
   reference-engine viscous flight of `reference_boat`. The reference flight of `reference_boat`
-  stays, and the two crafts keep a Warp flight (the trim, the Jacobian and the linear model on
-  the GPU; for `mass_on_joint` added on 2026-12-04) (`tests/baseline/rulings.md`).
+  stays. The two crafts keep a flight on the GPU: the trim, the Jacobian, the linear model and
+  the march of the removed keys (5 steps with 0.02 rad added to a command of the trim, the joint
+  loads after steps 1 and 5). The two marches and the Warp keys of `mass_on_joint` were added
+  on 2026-12-04 (`tests/baseline/rulings.md`).
 
 Other limits:
 
