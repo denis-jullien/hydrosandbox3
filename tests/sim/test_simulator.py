@@ -96,7 +96,9 @@ def test_a_solve_with_other_mesh_settings_than_the_mesh_is_refused():
     with pytest.raises(hs.InvalidDefinition,
                        match="give your solve with the mesh settings of the mesh") as error:
         hs.build(vessel, mesh, mesh.solve.with_(dt_s=0.004))  # the with_ of this test
-    assert "(`solve.with_(...)`), or make the mesh again with this solve" in str(error.value)
+    assert ("(`solve.with_(...)`), or make the mesh again with this solve and no store "
+            "(`hs.mesh(craft, solve)`): a store gives back the kept mesh of the first solve"
+            ) in str(error.value)
     assert error.value.data["site"] == f"{__file__}:{_line_of('# the with_ of this test')}"
     # The id holds 9 significant digits; the three values of the engine must be equal too.
     near = mesh.solve.with_(dt_s=0.005 * (1.0 + 1e-12), engine="reference")

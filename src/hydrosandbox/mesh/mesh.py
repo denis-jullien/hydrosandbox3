@@ -78,11 +78,12 @@ class Mesh:
     `shape_id` is the shape id of the craft that the mesh was made from (`Craft.ids.shape`,
     design 6.6): the mesh reads the shape layer only, so it is good for each craft with that
     shape. `code_id` is the code id (`hs.code_id`) of the code that made it. `solve` is the
-    solve of the call that gave the mesh (`mesh`, `mesh_unchecked`); `made_with` is the solve
-    that the mesh was made with (the private field `_made_with`; its mesh settings are those of
-    `solve`, ruling Y22 of the stage 4 plan). `part_meshes` holds the counts of each lifting
-    part by part name, in the order of the craft (`Solve.part`: the given counts, else the
-    rule). `junctions` holds a record of each junction that has the wake rule, and
+    solve of the call that gave the mesh (`mesh`, `mesh_unchecked`): it has the mesh id of the
+    mesh. `made_with` is the solve that the mesh was made with (the private field `_made_with`,
+    ruling Y22 of the stage 4 plan): it has the mesh settings of the build. `part_meshes` holds
+    the counts of each lifting part by part name, in the order of the craft (`Solve.part`: the
+    given counts, else the rule). `junctions` holds a record of each junction that has the wake
+    rule, and
     `junction_notes` tells each junction end that has no record and why (design 19.23, rules E
     and F; `hydrosandbox.mesh.junctions.snap_joined_ends`).
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
@@ -100,16 +101,18 @@ class Mesh:
     only), and `_shapes` the shape of each lifting part that the mesh was made from (not in
     `made_by` and in no document). `_free_ends` holds the text of each `JunctionWarning` of the
     build (an end near another part with no `ends_on`): a kept mesh gives these warnings again
-    at each call of `mesh` (not in `made_by` and in no document). A mesh is a computed value:
+    at each call of `mesh`, with the site of the part of the caller (not in `made_by` and in no
+    document). A mesh is a computed value:
     it compares and hashes by identity.
 
     A kept mesh (`mesh_unchecked` with a store) given to a second caller holds the solve and the
     parts of that caller (`solve`, `_parts`), and shares all else with the kept mesh: the
     lattices, the lofts, the shapes, the counts, the junctions, the gate report and the warning
     texts (the same objects; ruling Y21 of the stage 4 plan). So `solve` is always the solve of
-    the call that gave the mesh; its mesh settings are those of the mesh. `_made_with` stays the
-    solve of the build (ruling Y22): `made_by` and the check of the mesh settings of `hs.build`
-    read it.
+    the call that gave the mesh: it has the mesh id of the key, but a mesh setting of it can
+    differ from that of the build below the 9th significant digit. `_made_with` stays the solve
+    of the build (ruling Y22): it has the settings of the build, and `made_by` and the check of
+    the mesh settings of `hs.build` read it.
     """
 
     shape_id: str
@@ -233,8 +236,10 @@ def mesh(
     `GateFailed` again if a gate of the kept mesh failed. Its mesh holds the solve and the parts
     of this call and shares the arrays and the report of the kept mesh (`Mesh` docstring); with
     the same solve and part objects it is the kept mesh itself. Two solves whose mesh settings
-    differ below the 9th significant digit have one mesh id (ruling Y4), so they get one kept
-    mesh, and `hs.build` refuses the solve that did not make it (`Mesh.made_with`).
+    differ below the 9th significant digit share one kept mesh (one mesh id, ruling Y4);
+    `hs.build` refuses the one whose mesh id, `dt_s`, reference speed or speed range differ
+    exactly from those of the solve that made it (`Mesh.made_with`); other settings are taken
+    from the first solve. To get a mesh of the second solve, make it with no store.
 
     The error data is `report.document()` of the gate report.
     """
@@ -277,8 +282,8 @@ def mesh_unchecked(
     report and the warning texts of the kept mesh (no array is copied; ruling Y21 of the stage
     4 plan); when `solve` and the parts of `craft` are the objects of the kept mesh, it gives
     the kept mesh itself. So `Mesh.solve` is `solve`, also for its flow and viscous settings.
-    It gives the `JunctionWarning` of each free end again, with the texts of the build: a text
-    names the part as the craft of the first build declared it.
+    It gives the `JunctionWarning` of each free end again, with the texts of the build and the
+    site of the part of `craft` (`declared_at`), not the site of the first craft.
     With the code id `"no-source"` the store keeps nothing (`hydrosandbox.store`): each call
     makes the mesh.
     """
@@ -286,7 +291,7 @@ def mesh_unchecked(
     if store is not None:
         kept = store.held(KIND, key)
         if isinstance(kept, Mesh):
-            for text in kept._free_ends:
+            for text in _sited(kept, craft):
                 warnings.warn(text, JunctionWarning, skip_file_prefixes=(_PACKAGE,))
             return _for_caller(kept, craft, solve)
     lifting = craft.lifting_parts()
@@ -356,6 +361,22 @@ def mesh_unchecked(
         store.hold(KIND, key, made_mesh, craft=craft.name, label=KIND,
                    made_by=made_mesh.made_by)
     return made_mesh
+
+
+def _sited(kept: Mesh, craft: Craft) -> tuple[str, ...]:
+    """The warning texts of `kept` (`_free_ends`), each with the site of the part of `craft` in
+    place of the site of the part of the first craft (a text ends with `; declared at <site>`,
+    `hydrosandbox.mesh.junctions`). A text whose end names no held part stays as it is."""
+    parts = _meshed_parts(craft)
+    texts: list[str] = []
+    for text in kept._free_ends:
+        for name, part in kept._parts.items():
+            tail = f"; declared at {part.declared_at}"
+            if name in parts and text.endswith(tail):
+                text = f"{text.removesuffix(tail)}; declared at {parts[name].declared_at}"
+                break
+        texts.append(text)
+    return tuple(texts)
 
 
 def _meshed_parts(craft: Craft) -> dict[str, Foil | Strut | Pod]:

@@ -646,7 +646,7 @@ def check_list(base: Subject, edits: tuple[Edit, ...], plan: Plan, store: Counti
     warm and the cold run of the edit and the warm run of its undo. Give each fault: a warm
     result that is not its cold result, a count that is not that of the table. With `log`,
     put in it the GPU memory of this process after the first two runs and at the end
-    (`gpu_memory_mib`)."""
+    (`gpu_memory_mib`). These two readings are a report only: no test asserts them."""
     faults: list[str] = []
     cold_base = run(base, plan, None)
     made, warm = counted(base, plan, store)

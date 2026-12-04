@@ -164,6 +164,31 @@ def test_a_kept_mesh_gives_its_junction_warnings_and_its_gate_failure_at_each_ca
     assert not kept.report.passed and len(builds) == 1
 
 
+def test_the_warning_of_a_kept_mesh_names_the_site_of_the_caller(builds):
+    # Review of Task 2, M2: a craft of the same shape declared at other lines gets the kept mesh;
+    # its warning names its own part, not the part of the first craft.
+    craft, solve = _tee()
+    store = Store()
+    with pytest.warns(hs.JunctionWarning) as first, pytest.raises(GateFailed):
+        hs.mesh(craft, solve, store=store)
+    elevator = hs.Foil("elevator", sections=(hs.Section((-0.85, -0.25, 0.45), 0.08, AF),
+                                             hs.Section((-0.85, 0.25, 0.45), 0.08, AF)))
+    rudder = hs.Strut("rudder", sections=(hs.Section((-0.85, 0.0, 0.0), 0.08, AF),
+                                          hs.Section((-0.85, 0.0, 0.45), 0.08, AF)))
+    other = hs.Craft("tee", [elevator, rudder], body=BODY_PART)
+    assert other.ids.shape == craft.ids.shape
+    assert rudder.declared_at != craft.part("rudder").declared_at
+    with pytest.warns(hs.JunctionWarning) as second, pytest.raises(GateFailed):
+        hs.mesh(other, solve, store=store)
+    assert len(builds) == 1
+    before = [str(item.message) for item in first]
+    after = [str(item.message) for item in second]
+    assert any(text.endswith(f"declared at {rudder.declared_at}") for text in after)
+    assert not any(craft.part("rudder").declared_at in text for text in after)
+    assert [text.rsplit("; declared at ", 1)[0] for text in after] == [
+        text.rsplit("; declared at ", 1)[0] for text in before]
+
+
 def test_a_kept_mesh_with_no_free_end_gives_no_warning():
     boat, store = hs.reference_boat(), Store()
     hs.mesh(boat, SOLVE, store=store)

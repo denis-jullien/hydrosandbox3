@@ -538,7 +538,8 @@ class Simulator:
                 f"s) are not those of the mesh (mesh id {made.mesh_id}: dt_s={made.dt_s!r} s): "
                 "the mesh layer of the solve differs; give your solve with the mesh settings "
                 "of the mesh and other flow or viscous settings if needed (`solve.with_(...)`), "
-                "or make the mesh again with this solve",
+                "or make the mesh again with this solve and no store (`hs.mesh(craft, solve)`): "
+                "a store gives back the kept mesh of the first solve",
                 solve.declared_at,
                 field="solve",
                 layer="mesh",
