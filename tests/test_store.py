@@ -328,7 +328,7 @@ def test_a_new_kind_needs_its_whole_entry_and_an_old_kind_takes_none(tmp_path):
     assert kept.entry is None and dict(kept.record) == {"a": 1}
 
 
-def test_the_disk_form_of_a_kind_of_before_does_not_change(tmp_path):
+def test_the_disk_form_of_a_kind_of_before_does_not_change(tmp_path, monkeypatch):
     # The bytes of the store of before (2b4132d): `np.savez` of the arrays and
     # `json.dumps(record, sort_keys=True)`. A field named "entry" is plain data in such a kind.
     record = {"b": 1, "a": [1.5], "entry": "x"}
@@ -340,11 +340,37 @@ def test_the_disk_form_of_a_kind_of_before_does_not_change(tmp_path):
     kept = Store(tmp_path).get("solid_cut", "k")
     assert kept is not None and kept.entry is None and dict(kept.record) == record
     np.testing.assert_array_equal(kept.arrays["v"], np.arange(3.0))
+    # The time of a zip member comes from time.time(): one fixed time gives equal bytes.
+    import io
+    import time
+
+    monkeypatch.setattr(time, "time", lambda: 1.8e9)
     Store(tmp_path).put("drag_table", "k", {"v": np.arange(3.0)}, record)
     written = tmp_path / "drag_table" / "k.json"
     assert written.read_bytes() == json.dumps(record, sort_keys=True).encode("utf-8")
-    with np.load(tmp_path / "drag_table" / "k.npz") as data:
-        assert data.files == ["v"]
+    before = io.BytesIO()
+    np.savez(before, v=np.arange(3.0))
+    assert (tmp_path / "drag_table" / "k.npz").read_bytes() == before.getvalue()
+
+
+def test_a_new_kind_is_written_compressed_and_read_back_with_the_same_bits(tmp_path):
+    import zipfile
+
+    arrays = {"zeros": np.zeros(100_000), "v": np.array([0.1, -0.0, np.nan, 1e-300]),
+              "i": np.array([1, 2, 3], dtype=np.int32)}
+    Store(tmp_path).put("trim", "k", arrays, {"n": 1}, **_ENTRY)
+    Store(tmp_path).put("solid_cut", "k", arrays, {"n": 1})
+    new, old = tmp_path / "trim" / "k.npz", tmp_path / "solid_cut" / "k.npz"
+    with zipfile.ZipFile(new) as packed, zipfile.ZipFile(old) as plain:
+        assert {i.compress_type for i in packed.infolist()} == {zipfile.ZIP_DEFLATED}
+        assert {i.compress_type for i in plain.infolist()} == {zipfile.ZIP_STORED}
+    assert new.stat().st_size < old.stat().st_size / 10
+    for kind in ("trim", "solid_cut"):
+        kept = Store(tmp_path).get(kind, "k")                  # a new store: read from disk
+        assert kept is not None and dict(kept.record) == {"n": 1}
+        for name, array in arrays.items():
+            assert kept.arrays[name].dtype == array.dtype
+            assert kept.arrays[name].tobytes() == array.tobytes()
 
 
 def test_records_lists_memory_and_disk_newest_first_and_skips_what_is_not_a_result(
@@ -431,7 +457,7 @@ def test_hold_keeps_an_object_in_memory_only(tmp_path):
     assert all(e.kind == "mesh" and e.craft == "kite" for e in entries)
     # A kind on disk is refused (review of Task 1, M1): a get of it reads the file and replaces
     # the held object. With the default on_disk, "mesh" is the only kind to hold.
-    with pytest.raises(HsError, match=r"'trim' is on disk .* can hold: \('mesh',\)") as info:
+    with pytest.raises(HsError, match=r"'trim' is a kind of its on_disk .* can hold: \('mesh',\)") as info:
         s.hold("trim", "h", meshes[0], **_ENTRY)
     assert info.value.data["may_hold"] == ["mesh"]
     assert s.held("trim", "h") is None
@@ -500,7 +526,8 @@ for _ in range(3):
 
 
 def _two_processes(tmp_path, keys):
-    """Start two processes that wait for one file, then each puts its key three times."""
+    """Start two processes that wait for one file, then each puts its key three times; read the
+    keys while they write. Give the folder and the count of whole reads."""
     import subprocess
     import sys
     import time
@@ -520,14 +547,26 @@ def _two_processes(tmp_path, keys):
                 [job.result() for job in jobs if job.done()]
             time.sleep(0.01)
         (tmp_path / "go").touch()                               # both start at one time
+        # A reader during the writes (review of Task 1, M7): each read gives nothing or the whole
+        # result, never a part of one. A new store at each read, so that each read opens files.
+        whole = np.arange(1_000_000, dtype=np.float64)
+        reads = 0
+        while not all(job.done() for job in jobs):
+            for key in set(keys):
+                kept = Store(folder).get("trim", key)
+                if kept is not None:
+                    reads += 1
+                    assert kept.arrays["a"].tobytes() == whole.tobytes()
+                    assert dict(kept.record) == {"n": 1}
         for job in jobs:
             job.result()
-    return folder
+    return folder, reads
 
 
 @pytest.mark.parametrize("keys", [("same", "same"), ("one", "two")])
 def test_two_processes_that_put_at_one_time_leave_whole_results(tmp_path, keys):
-    folder = _two_processes(tmp_path, keys)
+    folder, reads = _two_processes(tmp_path, keys)
+    print(f"whole reads during the writes: {reads}")
     s = Store(folder)
     for key in set(keys):
         kept = s.get("trim", key)

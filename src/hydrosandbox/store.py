@@ -20,6 +20,10 @@ three more rules (ruling Y1 of the stage 4 plan):
   all their keys in memory.
 - `Store.hold(kind, key, value, ...)` keeps an object that is not arrays (a mesh) in memory only;
   `Store.held(kind, key)` gives it back.
+- On disk, the arrays of such a kind are written compressed (`np.savez_compressed`): a kept
+  MiniPOC trim is 166 kB in place of 764 kB, and its read takes about 3 ms in place of 2 ms.
+  The arrays of a kind of before are written as before (`np.savez`), so no file of before
+  changes. `get` reads the two forms.
 
 A result made by code with no readable source (code id `NO_SOURCE` of
 `hydrosandbox._version`) is never kept and never read (ruling Y16).
@@ -418,7 +422,8 @@ class Store:
     def put(self, kind: str, key: str, arrays: Mapping[str, NDArray[Any]],
             record: Mapping[str, Any], *, craft: str | None = None, label: str | None = None,
             made_by: Mapping[str, str] | None = None) -> Kept:
-        """Keep a copy of the arrays and the record; write them if the kind is on disk.
+        """Keep a copy of the arrays and the record; write them if the kind is on disk. The
+        arrays of a kind of `NEW_KINDS` are written compressed; those of a kind of before are not.
 
         A record is JSON data: a tuple comes back as a list and a key of a map as text. A record
         that is not JSON, or an array of dtype object, raises `HsError` and nothing is written.
@@ -452,7 +457,8 @@ class Store:
         if paths is not None:
             written = plain if entry is None else {**plain, _ENTRY: entry.document()}
             paths[0].parent.mkdir(parents=True, exist_ok=True)
-            _write(paths[0], lambda out: np.savez(out, **dict[str, Any](kept.arrays)))
+            save = np.savez if entry is None else np.savez_compressed
+            _write(paths[0], lambda out: save(out, **dict[str, Any](kept.arrays)))
             _write(paths[1], lambda out: out.write(
                 json.dumps(written, sort_keys=True).encode("utf-8")))
         if entry is None:
@@ -474,8 +480,8 @@ class Store:
         if kind in self._on_disk:
             may = tuple(k for k in NEW_KINDS if k not in self._on_disk)
             raise HsError(f"Store.hold takes a kind that the store does not keep on disk; "
-                          f"{kind!r} is on disk (a get of it reads the file and replaces the held "
-                          f"object); the kinds that this store can hold: {may}",
+                          f"{kind!r} is a kind of its on_disk (a get of it reads the file and "
+                          f"replaces the held object); the kinds that this store can hold: {may}",
                           data={"kind": kind, "key": key, "may_hold": list(may)})
         entry = _new_entry(kind, key, craft, label, made_by)
         if entry is not None and _may_keep(entry):
@@ -499,13 +505,17 @@ class Store:
         """The entries of the results of a kind of `NEW_KINDS`: those in memory (of `put` and
         `hold`) and, for a kind on disk, those of the files `<folder>/<kind>/<key>.json`. Each
         key is there one time; for a key in memory, the entry in memory. Newest first by
-        `made_at`; two entries with one `made_at` in the order of their keys (text order). So two
-        stores on one folder give the same list.
+        `made_at`; two entries with one `made_at` in the order of their keys (text order). Two
+        stores on one folder with no key of the kind in memory give the same list. When a key is
+        in memory, its entry of memory wins: after two stores put one key, each gives its own
+        `made_at` for it.
 
         This call reads only the JSON records. It skips a `.json` with no `.npz` beside it, a file
         whose name is not a key (a temporary `*.tmp` file of a write does not end in `.json`), a
         broken JSON, a JSON with no entry and an entry made by code with no readable source. It
-        does not change the memory. With code that has no readable source it gives `()`."""
+        gives no count of the files that it skips. It does not open the `.npz`: an entry whose
+        `.npz` is broken is listed, and `get` gives None for it (the result is then made again).
+        It does not change the memory. With code that has no readable source it gives `()`."""
         if not isinstance(kind, str) or _KIND.fullmatch(kind) is None:
             raise HsError(f"a kind may hold only the letters a to z and _; got {kind!r}",
                           data={"kind": kind})
