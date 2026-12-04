@@ -62,6 +62,10 @@ The refusals. These come before the first mesh and the first build (`InvalidDefi
   not two finite numbers above 0 with the first below the second;
 - a craft file with no `solve(p)`;
 - a name of `to` that the craft file does not ask (the message gives the parameters);
+- a name of `of` that no trim of the craft can give: not a flight quantity, a command of the
+  craft or a row of `hs.rows` (`UnknownKeys` with the nearest name). A trim holds no signal: the
+  angle of a joint or a flap and the speed of a propeller are their commands, so for a name
+  such as `"rake.angle"` the message gives the command (`"rake_cmd"`);
 - a step that goes outside the range: `v + step` above `high` or `v - step` below `low`;
 - a step that moves no id that a trim reads. The key of a kept trim holds the layer ids
   `TRIM_LAYERS` of the craft and the mesh, flow and viscous ids of the solve. Each side of each
@@ -570,31 +574,37 @@ def _pinned(roles: Mapping[Handle, Role], ties: Mapping[Control, Control]) -> di
 
 def _known_outputs(craft: Craft, case: TrimCase) -> list[str]:
     """Each name that an output of a trim of `craft` for `case` can have: the flight
-    quantities, the commands of the craft and the signals of their things, the handles of the
-    case and the rows of `hs.rows`. The trim gives fewer (`_check_outputs`)."""
-    names: dict[str, None] = {}
-    for entry in command_map_of(craft):
-        names[entry.command.name] = None
-        for thing in entry.things:
-            names[(thing.speed if isinstance(thing, Propeller) else thing.angle).name] = None
+    quantities, the commands of the craft, the handles of the case and the rows of `hs.rows`.
+    A trim holds no signal: the angle of a joint or a flap and the speed of a propeller are
+    their commands. The trim gives fewer (`_check_outputs`)."""
+    names = {entry.command.name: None for entry in command_map_of(craft)}
     handles = (*case.pins, *case.guess, *case.ties, *case.ties.values())
     names |= {handle.name: None for handle in (*_FLIGHT, *handles)}
     return [*names, *_ROWS]
 
 
+def _commands_of_signals(craft: Craft) -> dict[str, str]:
+    """The text of the signal of each thing of `craft` that a command drives (`"rake.angle"`,
+    `"prop.speed"`) to the name of that command, which a trim gives in its place."""
+    return {str(thing.speed if isinstance(thing, Propeller) else thing.angle): entry.command.name
+            for entry in command_map_of(craft) for thing in entry.things}
+
+
 def _check_names(outputs: Sequence[str], craft: Craft, case: TrimCase, site: str) -> None:
     """Refuse a name of `of` that no trim of `craft` can give (`_known_outputs`), before any
-    mesh or build."""
+    mesh or build. For the signal of a thing the hint is the command of the thing."""
     known = _known_outputs(craft, case)
     unknown = [name for name in outputs if name not in known]
     if unknown:
-        near = [nearest(name, known) for name in unknown]
+        commands = _commands_of_signals(craft)
+        near = [commands.get(name) or nearest(name, known) for name in unknown]
         shown = ", ".join(f"{name!r}" + ("" if hint is None else f" (did you mean {hint!r}?)")
                           for name, hint in zip(unknown, near, strict=True))
         raise UnknownKeys(
             f"{OWNER}: of names {shown}, which no trim of the craft {craft.name!r} gives; an "
-            "output is a flight quantity, a command, a joint or flap angle or a propeller "
-            f"speed of the craft, or a row ({', '.join(_ROWS)}), declared at {site}",
+            "output is a flight quantity or a command of the craft (the angle of a joint or a "
+            "flap and the speed of a propeller are their commands), or a row "
+            f"({', '.join(_ROWS)}), declared at {site}",
             data={"owner": OWNER, "field": "of", "unknown": unknown, "nearest": near,
                   "known": known, "site": site})
 

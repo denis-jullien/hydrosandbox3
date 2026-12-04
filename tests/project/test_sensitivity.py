@@ -235,8 +235,8 @@ def test_a_pinned_value_and_a_solved_row_are_refused(made):
         assert NAMES in error.value.message
     # A name that the craft knows (it passes the check before the build: a flight quantity)
     # but that this trim does not give: refused after the base trim (review of Task 12, I-1).
-    # `rake.angle` cannot be the case: the check before the build knows a signal by its bare
-    # name (`angle`), so it refuses `rake.angle` before the build.
+    # `rake.angle` is not such a name: a trim holds no signal, so the check before the build
+    # refuses it and names the command `rake_cmd`.
     with pytest.raises(hs.UnknownKeys, match="'roll_rate', which is not an output of the trim"
                        ) as unknown:
         hs.sensitivity(made.path, ("pitch", "roll_rate"), ("mass_kg",), trim=made.case,
@@ -403,6 +403,13 @@ def test_the_base_is_the_set_in_use_or_the_set_named_of_the_params_file(tmp_path
     ({"of": ("pitch", "pich")}, hs.UnknownKeys,
      ("of names 'pich' (did you mean 'pitch'?), which no trim of the craft 'small' gives",
       "force_x, force_y, force_z, moment_x, moment_y, moment_z")),
+    ({"of": ("pitch", "rake.angle")}, hs.UnknownKeys,
+     (("of names 'rake.angle' (did you mean 'rake_cmd'?), which no trim of the craft 'small' "
+       "gives"), "the angle of a joint or a flap and the speed of a propeller are their commands")),
+    ({"of": ("pitch", "prop.speed")}, hs.UnknownKeys,
+     ("of names 'prop.speed' (did you mean 'prop_cmd'?)",)),
+    ({"of": ("angle",)}, hs.UnknownKeys,
+     ("of names 'angle'", "which no trim of the craft 'small' gives")),
     ({"to": ()}, hs.InvalidDefinition, ("to is empty",)),
     ({"of": ("pitch", "pitch")}, hs.InvalidDefinition, ("of gives 'pitch' two times",)),
     ({"trim": {}}, hs.InvalidDefinition, ("trim is dict, give TrimCase",)),
@@ -513,6 +520,18 @@ def test_a_digit_in_a_name_is_not_a_number_of_the_shape_of_a_line():
     other = ("the command flap_2_cmd is 0.3 rad, outside its travel",)
     value = ("the command flap_1_cmd is 0.31 rad, outside its travel",)
     result = _record({"base": base, "mass_kg +0.01": other, "mass_kg -0.01": value,
+                      "mass_kg +0.02": base, "mass_kg -0.02": base})
+    assert _health_block(result)[-4:] == [
+        "health lines of the side trims that differ from those of the base trim:",
+        "  mass_kg +0.01 (mass_kg=70.2):", f"    {other[0]}", f"    without: {base[0]}"]
+
+
+def test_two_names_that_differ_only_after_their_first_digit_are_two_shapes():
+    # Review of Task 13, m1: flap_12 and flap_13 give one shape when a digit after a digit of a
+    # name is read as a number (`flap_1#`); the class of the shape holds 0-9 for this case.
+    base = ("the command flap_12_cmd is 0.3 rad, outside its travel",)
+    other = ("the command flap_13_cmd is 0.3 rad, outside its travel",)
+    result = _record({"base": base, "mass_kg +0.01": other, "mass_kg -0.01": base,
                       "mass_kg +0.02": base, "mass_kg -0.02": base})
     assert _health_block(result)[-4:] == [
         "health lines of the side trims that differ from those of the base trim:",
