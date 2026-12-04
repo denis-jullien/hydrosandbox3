@@ -620,6 +620,7 @@ class Simulator:
             "platform": self._engine.platform,
             "code": code_id(),
         }
+        assert tuple(self._trim_ids) == TRIM_IDS, "the ids of a trim follow TRIM_IDS"
         self._state_ids: dict[str, str] = {**self._trim_ids, "actuation": craft.ids.actuation}
 
     @property

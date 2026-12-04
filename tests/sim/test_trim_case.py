@@ -11,8 +11,10 @@
 The tests with a simulator use the GPU (Warp); the reference boat of `tests/trim_craft.py`.
 """
 
+import copy as copy_module
 import dataclasses
 import json
+import pickle
 import subprocess
 from collections.abc import Iterator
 from typing import Any
@@ -71,6 +73,22 @@ def test_a_case_holds_floats_in_the_given_order_and_compares_as_maps() -> None:
         case.pins = {}  # type: ignore[misc]
     with pytest.raises(TypeError):
         case.pins[SPEED] = 7.0  # type: ignore[index]
+
+
+def test_a_case_goes_through_replace_deepcopy_and_pickle() -> None:
+    """Review m1 of Task 3: the three copies give an equal case with read-only maps."""
+    case = hs.TrimCase({SPEED: 6.0, PORT: 0.0}, ties={STBD: PORT}, guess={PITCH: 0.01})
+    moved = dataclasses.replace(case, guess={PITCH: 0.02})
+    assert moved != case and moved.guess[PITCH] == 0.02 and moved.pins == case.pins
+    assert dataclasses.replace(case) == case
+    for copy in (copy_module.deepcopy(case), pickle.loads(pickle.dumps(case))):
+        assert copy == case and copy is not case
+        assert copy.document() == case.document() and copy.declared_at == case.declared_at
+        assert list(copy.pins) == list(case.pins)
+        with pytest.raises(TypeError):
+            copy.pins[SPEED] = 7.0  # type: ignore[index]
+        with pytest.raises(TypeError):
+            copy.ties[STBD] = STBD  # type: ignore[index]
 
 
 def test_the_document_is_json_with_kinds_and_full_precision() -> None:
@@ -201,6 +219,10 @@ def test_the_platform_of_warp_is_the_gpu_the_driver_and_warp(
 def test_with_no_nvidia_smi_the_driver_is_unknown(
     fresh_driver: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
+    # Warp starts with the PATH of the process (it runs `uname` at its start); then the driver
+    # is read again with no nvidia-smi on the path.
+    runtime.start(None)
+    runtime._driver.cache_clear()  # pyright: ignore[reportPrivateUsage]
     monkeypatch.setenv("PATH", str(tmp_path))                   # no nvidia-smi on the path
     assert ", driver unknown, Warp " in platform_of("warp")
 
@@ -220,8 +242,17 @@ def test_the_case_of_a_solve_is_the_case_of_its_call(boat: TrimSetup) -> None:
     trim = problem.solve(boat.pins, guess=guess)
     assert trim.case == hs.TrimCase(boat.pins, motion=hs.STRAIGHT, ties=boat.ties, guess=guess)
     assert list(trim.case.pins) == list(boat.pins)
-    with pytest.raises(hs.InvalidDefinition, match="trim case"):
-        problem.solve({**boat.pins, boat.craft.thing("rake", hs.Joint).angle: 0.0})
+    # Review m2 of Task 3: a key of the wrong kind in `solve` (a signal, a text) gives
+    # `UnknownKeys` with the known unknowns, as before stage 4; a bool value is refused by the
+    # case (`InvalidDefinition`).
+    angle = boat.craft.thing("rake", hs.Joint).angle
+    wrong: list[tuple[Any, Any]] = [({**boat.pins, angle: 0.0}, None),
+                                    ({**boat.pins, "rake_cmd": 0.0}, None), (boat.pins, {angle: 0.0})]
+    for pins, given in wrong:
+        with pytest.raises(hs.UnknownKeys, match="Known unknowns: pitch, surge"):
+            problem.solve(pins, guess=given)
+    with pytest.raises(hs.InvalidDefinition, match="real number"):
+        problem.solve({**boat.pins, boat.rake: True})
 
 
 @pytest.mark.gpu

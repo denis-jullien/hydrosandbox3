@@ -74,7 +74,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -272,13 +272,13 @@ class TrimCase:
     `document()`: the case as JSON data, each handle with its kind and each float at full
     precision. `label`: a short text for a person. Two cases are equal when their four fields
     are equal (the order of a mapping does not count). A case is not hashable (it holds
-    mappings)."""
+    mappings). `dataclasses.replace`, `copy.deepcopy` and `pickle` give an equal case."""
 
     pins: Mapping[Handle, float]
     motion: Motion
     ties: Mapping[Control, Control]
     guess: Mapping[Handle, float]
-    declared_at: str = field(compare=False, repr=False)
+    declared_at: str = field(init=False, compare=False, repr=False)
 
     def __init__(
         self,
@@ -310,6 +310,21 @@ class TrimCase:
         object.__setattr__(self, "ties", MappingProxyType(tied))
         object.__setattr__(self, "guess", _values_of("guess", guess, site))
         object.__setattr__(self, "declared_at", site)
+
+    def __getstate__(self) -> dict[str, object]:
+        # `pickle` and `copy` cannot copy a read-only mapping: the state holds plain dicts (the
+        # form of `Solve.__getstate__`).
+        state = dict(self.__dict__)
+        for name in ("pins", "ties", "guess"):
+            state[name] = dict(cast(Mapping[Any, Any], state[name]))
+        return state
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        for name, value in state.items():
+            object.__setattr__(self, name, value)
+        for name in ("pins", "ties", "guess"):
+            object.__setattr__(self, name,
+                               MappingProxyType(dict(cast(Mapping[Any, Any], state[name]))))
 
     def document(self) -> dict[str, Any]:
         """The case as JSON data: `type`, `motion` (its name), `pins` and `guess` (the text of
@@ -800,9 +815,16 @@ class TrimProblem:
         lines of the section tables are those of the final march only (`Settled.table_health`).
         The numbers have no source (design 19.32). `pins` and `guess` are those of `stage_1`.
 
-        The call first makes its `TrimCase` (the motion and the ties of this problem, `pins` and
-        `guess`): a key that is not a flight quantity or a control, or a value that is not a
-        real number, is refused there (`InvalidDefinition`). `Trim.case` gives it."""
+        A key of `pins` or `guess` that is not a flight quantity or a control (a signal, a text)
+        gives `UnknownKeys` with the known unknowns (`unknowns`), as before stage 4. Then the
+        call makes its `TrimCase` (the motion and the ties of this problem, `pins` and `guess`):
+        a value that is not a real number (also a bool) is refused there (`InvalidDefinition`).
+        `Trim.case` gives it."""
+        given = {} if guess is None else guess
+        if isinstance(pins, Mapping) and isinstance(given, Mapping) and any(
+            not isinstance(h, Quantity | Control) for h in (*pins, *given)
+        ):
+            self.unknowns(pins, given)  # `UnknownKeys`: no such key is a known unknown
         case = TrimCase(pins, motion=self._motion, ties=self._ties, guess=guess)
         one = stage_1(self, case.pins, dict(case.guess))
         solved = [ROW_ORDER.index(row) for row in self._solved]
