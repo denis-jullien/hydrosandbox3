@@ -330,7 +330,7 @@ from pathlib import Path
 
 import hydrosandbox as hs
 
-loaded = hs.load("vessels/minipoc/minipoc.py")  # runs craft(p), then solve(p)
+loaded = hs.load("vessels/minipoc/minipoc.py", params={})  # the written values; no params file
 assert loaded.craft.name == "minipoc" and loaded.solve is not None
 assert [(each.name, each.value) for each in loaded.params] == [("mass_kg", 55.54),
                                                                 ("incidence_deg", 2.0)]
