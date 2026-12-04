@@ -145,6 +145,10 @@ def pose_angles(craft: Craft, items: Sequence[str]) -> dict[str, float]:
             raise InvalidDefinition(f"--set {item}: give NAME=<number>deg or NAME=<number>rad, "
                                     "as rake=2deg", data={"field": "--set", "value": item})
         name, number, unit = found["name"], float(found["number"]), found["unit"]
+        if not math.isfinite(number):
+            raise InvalidDefinition(f"--set {item}: the number is not finite; give "
+                                    "NAME=<number>deg or NAME=<number>rad with a finite number, "
+                                    "as rake=2deg", data={"field": "--set", "value": item})
         if unit is None:
             raise InvalidDefinition(f"--set {item}: the number has no unit; give "
                                     f"{name}={found['number']}deg or {name}={found['number']}rad",

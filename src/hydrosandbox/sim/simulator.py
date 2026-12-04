@@ -1227,7 +1227,7 @@ class Simulator:
         """The identities of the result of `case` (`RESULT_IDS`): the layers of the craft that it
         reads (`RESULT_LAYERS`), the three ids of the solve, the case, the engine, the platform
         and the code."""
-        return {
+        made_by = {
             **_layers(self._craft, RESULT_LAYERS),
             "mesh": self._solve.mesh_id,
             "flow": self._solve.flow_id,
@@ -1237,6 +1237,8 @@ class Simulator:
             "platform": self._engine.platform,
             "code": code_id(),
         }
+        assert tuple(made_by) == RESULT_IDS, "the ids of a result follow RESULT_IDS"
+        return made_by
 
     def _fields(self, run: EngineRun) -> Fields:
         """The fields of a result: the rings, then the wake rings and the patch triangles of the

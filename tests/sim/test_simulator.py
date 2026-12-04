@@ -45,6 +45,7 @@ def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
     front = out.loads.of(vessel.part("front_foil", hs.Foil))
     assert front.wrench_body[2] < 0.0
     assert out.made_by["engine"] == "reference-numpy" and "vessel" not in out.made_by
+    assert tuple(out.made_by) == simulator.RESULT_IDS  # the ids of hs.status for a result
     # Task 7: the layers of the craft that a result reads (no actuation, no sensors).
     ids = vessel.ids
     assert {key: out.made_by[key] for key in ("shape", "mechanism", "mass", "propulsion")} == {

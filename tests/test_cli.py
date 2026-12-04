@@ -802,6 +802,16 @@ def test_distance_of_a_part_that_is_not_measured_and_of_no_measured_reference(tm
     assert code == 2 and err.startswith("InvalidDefinition: --tolerance-mm 0: ")
     code, _, err = run_all(capsys, "distance", path, "--cap-mm", "-1")
     assert code == 2 and err.startswith("InvalidDefinition: --cap-mm -1: ")
+    # match names the groups of each part: no cap applies, and the text says so.
+    each = ", ".join(f'"{name}": ["plate"]'
+                     for name in ("front_foil", "front_strut", "elevator", "rudder"))
+    _boat(tmp_path, monkeypatch, text.replace('match={"front_foil": ["plate"]}',
+                                              f"match={{{each}}}"))
+    code, out, _ = run_all(capsys, "distance", path)
+    assert code == 0 and ("no cap: match names the groups of each part measured, so each point "
+                          "is in the numbers") in out
+    code, out, _ = run_all(capsys, "--json", "distance", path)
+    assert code == 0 and json.loads(out)["cap_m"] is None
 
 
 def test_distance_of_a_part_that_match_does_not_limit_names_its_nearest_groups(tmp_path, capsys,
@@ -866,35 +876,40 @@ def test_references_and_distance_of_a_project_folder(tmp_path, capsys, monkeypat
         assert json.loads(from_folder) == json.loads(from_file), command
 
 
-def test_distance_and_references_of_the_minipoc_craft_file(tmp_path, capsys, monkeypatch):
-    # The STEP reference is read one time (about 5 s): `distance` keeps the triangles and the
-    # distances in --kept, and the library and `references` read them back from it.
-    import dataclasses
-    path = _minipoc_here(tmp_path, monkeypatch)
-    code, out, err = run_all(capsys, "--json", "distance", path, "--kept", "kept")
-    assert code == 0 and err == "" and "/home/" not in out and str(tmp_path) not in out
-    document = json.loads(out)
-    assert document["gates"] == {"passed": True, "failed": []} and document["cap_m"] is None
-    loaded = hs.load(path)
-    assert loaded.solve is not None
-    store = hs.Store(Path("kept"))
-    found = hs.reference.distances(loaded.craft, hs.mesh_unchecked(loaded.craft, loaded.solve),
-                                   tolerance_m=1e-3, store=store)
-    rows = {row["part"]: row for row in document["parts"]}
-    assert list(rows) == list(found)
-    for name, (_, summary) in found.items():
-        expected = dataclasses.asdict(summary)
-        expected["nearest"] = [{"group": g, "share": s} for g, s in summary.nearest]
-        assert rows[name] == json.loads(json.dumps(expected)), name
-    assert rows["front_strut_port"]["against"] == ["minipoc_surfaces_and_points: StrutPort"]
-    assert rows["pod_port"]["measured"] is False
-    code, out, _ = run_all(capsys, "--json", "references", path, "--kept", "kept")
-    references = json.loads(out)["references"]
-    assert code == 0 and [(r["name"], r["file"], r["measure"]) for r in references] == [
-        ("minipoc_surfaces_and_points", "assets/minipoc_surfaces_and_points.stp", True),
-        ("MINIPOC_2m_cut", "assets/MINIPOC_2m_cut.stl", False)]
-    assert references[0]["triangles"] == len(
-        hs.reference.read(loaded.craft.references[0], store=store).triangles)
+def test_a_reference_beside_a_craft_file_in_another_folder_is_found_as_written(
+        tmp_path, capsys, monkeypatch):
+    # The path of a reference is relative to the craft file, also when the current folder is
+    # not its folder; the command prints it as the craft writes it.
+    monkeypatch.chdir(tmp_path)
+    folder = Path("boat")
+    (folder / "assets").mkdir(parents=True)
+    (folder / "boat.py").write_text((BOAT + BOAT_SOLVE).replace('"plate.stl"',
+                                                                '"assets/plate.stl"'))
+    (folder / "assets" / "plate.stl").write_text(PLATE_STL)
+    code, out, err = run_all(capsys, "references", "boat/boat.py")
+    assert (code, err) == (0, "") and "  file: assets/plate.stl" in out.splitlines()
+    code, out, _ = run_all(capsys, "--json", "distance", "boat/boat.py")
+    assert code == 0 and json.loads(out)["references"] == [
+        {"name": "plate", "file": "assets/plate.stl", "deflection_m": None}]
+
+
+def test_a_second_distance_with_kept_reads_the_kept_triangles_and_distances(tmp_path, capsys,
+                                                                           monkeypatch):
+    import sys
+
+    from hydrosandbox.reference import stl
+    distances = sys.modules["hydrosandbox.reference.distances"]  # the name of hs is a function
+    path = _boat(tmp_path, monkeypatch)
+    code, first, _ = run_all(capsys, "--json", "distance", path, "--kept", "kept")
+    assert code == 0 and _files("kept") == ["reference", "reference_distance"]
+
+    def no_work(*args, **kwargs):
+        raise AssertionError("the second run read or measured again")
+
+    monkeypatch.setattr(stl, "read", no_work)
+    monkeypatch.setattr(distances, "point_distance", no_work)
+    code, second, err = run_all(capsys, "--json", "distance", path, "--kept", "kept")
+    assert (code, err) == (0, "") and json.loads(second) == json.loads(first)
 
 
 # hs pose: the motion of the joints and the flaps as text (design 7.5), on `boat.py`. Its
@@ -1023,6 +1038,10 @@ def test_pose_errors(tmp_path, capsys, monkeypatch):
     code, out, err = run_all(capsys, "pose", path, "--set", "rake=5")
     assert code == 2 and out == "" and err == (
         "InvalidDefinition: --set rake=5: the number has no unit; give rake=5deg or rake=5rad\n")
+    code, _, err = run_all(capsys, "pose", path, "--set", "rake=1e400deg")
+    assert code == 2 and err == (
+        "InvalidDefinition: --set rake=1e400deg: the number is not finite; give "
+        "NAME=<number>deg or NAME=<number>rad with a finite number, as rake=2deg\n")
     for bad in ("rake", "rake=fivedeg", "=5deg", "rake=5grad"):
         code, _, err = run_all(capsys, "pose", path, "--set", bad)
         assert code == 2 and err.startswith(f"InvalidDefinition: --set {bad}: give "
@@ -1102,6 +1121,71 @@ def test_pose_help_says_that_a_failed_gate_gives_0(capsys):
     out = " ".join(capsys.readouterr().out.split())
     assert "exit code is 0" in out and "hs check` is the gate" in out
     assert "flap_stbd.angle" in out and "<number>deg or <number>rad" in out
+
+
+PAIR = """\
+import hydrosandbox as hs
+from hydrosandbox.definition.reflection import reflected_axis
+
+AF = hs.Airfoil.naca4("0012")
+
+
+def craft(p):
+    yaw = hs.Joint("rudder_stbd_yaw", (-0.8, 0.3, 0.0), (0.0, 0.0, 1.0), limits_deg=(-20, 20))
+    rudder = hs.Strut("rudder_stbd", (hs.Section((-0.8, 0.3, 0.05), 0.08, AF),
+                                      hs.Section((-0.8, 0.3, 0.35), 0.06, AF)), on=yaw)
+    image = hs.reflected(rudder, name="rudder_port")
+    # The README recipe: two rudders that steer one way on one command.
+    yaw_port = hs.Joint("rudder_port_yaw", image.on.at_m, reflected_axis(yaw.axis, True),
+                        limits_deg=(-20, 20))
+    rudder_port = hs.Strut("rudder_port", image.sections, on=yaw_port)
+    rake = hs.Joint("elevator_stbd_rake", (-0.4, 0.25, 0.0), (0.0, 1.0, 0.0),
+                    limits_deg=(-10, 10))
+    flap = hs.Flap("elevator_stbd_flap", 0.75, limits_deg=(-15, 15), eta=(0.2, 0.8))
+    elevator = hs.Foil("elevator_stbd", (hs.Section((-0.4, 0.05, 0.45), 0.10, AF),
+                                         hs.Section((-0.38, 0.45, 0.40), 0.08, AF)),
+                       flaps=(flap,), on=rake)
+    elevator_port = hs.reflected(elevator, name="elevator_port")
+    actuators = [hs.FirstOrder("yaw", [yaw, yaw_port], 0.05),
+                 hs.FirstOrder("rake", [rake, elevator_port.on], 0.05),
+                 hs.FirstOrder("flaps", [flap, elevator_port.flaps[0]], 0.05)]
+    body = hs.reference_boat().body
+    return hs.Craft("pair", [rudder, rudder_port, elevator, elevator_port], body=body,
+                    actuators=actuators, axes=hs.Axes.BODY)
+"""
+"""A craft file with no `solve(p)`: a starboard rudder on its yaw joint and its reflection with
+the yaw joint of the README recipe (`reflected_axis(axis, True)`), one actuator `yaw` for both;
+a starboard elevator with a flap on a rake joint and its reflection (`hs.reflected`), one
+actuator `rake` for both rake joints and one `flaps` for both flaps."""
+
+
+def test_pose_of_a_mirrored_pair_moves_both_sides_one_way(tmp_path, capsys, monkeypatch):
+    # The checks of the mirrored pairs of the command of before: a pair of rudders on one
+    # command turns both bows to starboard; one joint by its name moves only its frame; a rake
+    # pair pitches one way; first.le of a reflected copy names its first section (the mirror of
+    # the last section of the part); a flap pair moves its trailing edges as mirror images.
+    monkeypatch.chdir(tmp_path)
+    Path("pair.py").write_text(PAIR)
+    code, doc, err = _pose(capsys, "pair.py", "yaw_cmd=5deg")
+    assert code == 0 and err == ""
+    stbd, port = _axis(doc, "rudder_stbd_yaw", "x"), _axis(doc, "rudder_port_yaw", "x")
+    assert stbd == port and stbd[1] > 0.08                        # both bows to starboard
+    code, doc, _ = _pose(capsys, "pair.py", "rudder_stbd_yaw=5deg")
+    assert _axis(doc, "rudder_stbd_yaw", "x")[1] > 0.08
+    assert _axis(doc, "rudder_port_yaw", "x") == [1.0, 0.0, 0.0]  # only its frame moves
+    code, doc, _ = _pose(capsys, "pair.py", "rake_cmd=5deg")
+    rake = _axis(doc, "elevator_stbd_rake", "x")
+    assert rake == _axis(doc, "elevator_port_rake", "x") != [1.0, 0.0, 0.0]  # one pitch
+    code, doc, _ = _pose(capsys, "pair.py")
+    named = hs.export.points(hs.load("pair.py").craft)
+    assert doc["points"]["rudder_port.first.le"] == [-0.8, -0.3, 0.35]
+    assert doc["points"]["rudder_port.first.le"] == pytest.approx(named["rudder_port.first.le"])
+    assert doc["points"]["rudder_stbd.last.le"] == [-0.8, 0.3, 0.35]
+    code, doc, _ = _pose(capsys, "pair.py", "flaps_cmd=10deg")
+    stbd = doc["flaps"]["elevator_stbd.flaps[0]"]["trailing_edge_moved_m"]
+    port = doc["flaps"]["elevator_port.flaps[0]"]["trailing_edge_moved_m"]
+    assert port[1] == -stbd[1] and stbd[1] != 0.0                 # a mirror image
+    assert port[0] == stbd[0] and port[2] == stbd[2] > 0.0        # both down
 
 
 # hs export rhino: the built craft as a Rhino file (design 7.9). --out is required (Y8).
@@ -1290,28 +1374,44 @@ def test_export_rhino_reference_takes_the_placement_and_the_unit_of_that_referen
         assert _rhino_file("boat.3dm")[0].unit == unit
 
 
-def test_export_rhino_of_a_craft_file_in_other_axes(tmp_path, capsys, monkeypatch):
-    # The body axes of --body are the body axes, not the axes of the craft file; the placement
-    # of a reference of the craft is against the body axes (the craft turned it).
+def test_export_rhino_and_pose_of_a_craft_file_in_other_axes(tmp_path, capsys, monkeypatch):
+    # The craft file writes the parts of the reference boat in the axes x forward, y to port,
+    # z up (`hs.Axes("+x", "-y", "-z")`): a file point (a, b, c) is the body point (a, -b, -c).
+    # The plate is in the same axes, at (0.1, 0.2, 0.3) m of the file: (0.1, -0.2, -0.3) m in
+    # body axes. The composed turn of the plate is the identity: a written point is the body
+    # point less the origin, in mm. The numbers here are worked by hand.
     import numpy as np
     text = (BOAT + BOAT_SOLVE).replace("axes=hs.Axes.BODY", 'axes=hs.Axes("+x", "-y", "-z")')
-    assert text != BOAT + BOAT_SOLVE
+    text = text.replace("hs.Placement((0.0, 0.0, 0.0),", "hs.Placement((0.1, 0.2, 0.3),")
+    assert text.count("(0.1, 0.2, 0.3)") == 1 and "-y\", \"-z\")" in text
     path = _boat(tmp_path, monkeypatch, text)
-    craft = hs.load(path).craft
-    named = hs.export.points(craft)["front_foil.first.le"]
-    code, _, err = run_all(capsys, "export", "rhino", path, "--out", "body.3dm", "--body",
-                           "--unit", "mm")
+    le = np.array([-0.05, 0.4, -0.45])   # front_foil.first.le: file (-0.05, -0.4, 0.45) m
+    code, out, err = run_all(capsys, "export", "rhino", path, "--out", "body.3dm", "--body",
+                             "--unit", "mm")
     assert code == 0 and err == ""
     opened, objects = _rhino_file("body.3dm")
-    assert opened.unit == "mm" and opened.texts["axes"] == (
-        "file x forward, y starboard, z down; file origin at body (0, 0, 0) m")
-    np.testing.assert_allclose(_point(objects, "front_foil.first.le"), named * 1000.0,
-                               rtol=1e-15)
-    code, _, _ = run_all(capsys, "export", "rhino", path, "--out", "plate.3dm")
+    body_mm = "file x forward, y starboard, z down; file origin at body (0, 0, 0) m"
+    assert opened.unit == "mm" and opened.texts["axes"] == body_mm
+    assert f"axes: {body_mm} (--body)" in out.splitlines()  # the words of the file
+    np.testing.assert_allclose(_point(objects, "front_foil.first.le"), le * 1000.0, rtol=1e-15)
+    code, out, _ = run_all(capsys, "export", "rhino", path, "--out", "plate.3dm")
     assert code == 0
-    placement = craft.references[0].placement
+    assert ("axes: file x forward, y starboard, z down; file origin at body (0.1, -0.2, -0.3) m "
+            "(reference plate)") in out.splitlines()
     np.testing.assert_allclose(_point(_rhino_file("plate.3dm")[1], "front_foil.first.le"),
-                               placement.to_file(named) / placement.unit_m, atol=1e-9)
+                               [-150.0, 600.0, -150.0], atol=1e-9)
+    # A flap of the turned craft moves as the flap of the body-axes craft turned by hand: the
+    # turn (x, y, z) -> (x, -y, -z).
+    code, turned, _ = _pose(capsys, path, "flaps_cmd=10deg")
+    assert code == 0
+    _boat(tmp_path, monkeypatch)
+    code, body, _ = _pose(capsys, "boat.py", "flaps_cmd=10deg")
+    assert code == 0
+    for name in ("front_foil.flaps[0]", "front_foil.flaps[1]"):
+        x, y, z = body["flaps"][name]["trailing_edge_moved_m"]
+        assert body["flaps"][name]["trailing_edge_moved_m"][2] > 0.0025
+        assert turned["flaps"][name]["trailing_edge_moved_m"] == pytest.approx(
+            [x, -y, -z], abs=1e-12), name
 
 
 # An option after the path (ruling W27): a person types `hs distance boat.py --cap-mm 1`.

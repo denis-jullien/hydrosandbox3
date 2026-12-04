@@ -101,9 +101,10 @@ holds one JSON document and nothing else; an error is `{"error": HsError.documen
 `--json`, an error goes to stderr as one line: the kind and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
-that cannot be read or written. One exception: `hs studio` gives the exit code of its server,
-or 128 + a signal number (see above). A fault that is not one of these is a bug: it is not
-caught.
+that cannot be read or written. Four exceptions: `hs pose`, `hs distance` and `hs export rhino`
+give 0 when a gate fails (they name the gate; a pose, a measure and a file are not gates), and
+`hs studio` gives the exit code of its server, or 128 + a signal number (see above). A fault
+that is not one of these is a bug: it is not caught.
 """
 
 from __future__ import annotations

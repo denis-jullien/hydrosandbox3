@@ -76,8 +76,7 @@ def run_export_rhino(args: argparse.Namespace) -> int:
     layers, objects = len(opened.layers), sum(1 for _ in opened.objects())
     failed = [f"{result.name} on {result.part}" for result in made.report.failed()]
     unit = "m" if placement is None else placement.unit
-    in_body = args.body or not craft.references  # the body axes, in m or in --unit
-    words = rhino_export.axes_text(None if in_body else placement)
+    words = rhino_export.axes_text(placement)  # the words of the text `axes` of the file
     if args.json:
         emit({"craft": {"name": craft.name, "id": craft.id},
               "solve": solve_document(solve, display),
