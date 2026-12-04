@@ -18,12 +18,24 @@ warp-lang = ">=1.19"           # the GPU engine (NVIDIA Warp, CUDA), imported by
 rhino3dm = ">=8.35"   # Rhino files (.3dm, openNURBS) (MIT), imported by hydrosandbox/rhino.py only
 libigl = ">=2.6"   # exact point to triangle distance (libigl, MPL-2.0; it brings scipy, BSD-3), imported by hydrosandbox/reference/measure.py only
 
+# The worker count of the three test tiers (pytest-xdist). Measured 2026-12-04 (24 logical
+# CPUs, one GPU), whole tiers: core 562 s, CAD 520 s, validation 1811 s at 12 workers; peak memory
+# of all workers 5.5 GB. More workers give little: the reference engine is memory-bound and the
+# Warp tests share one GPU.
+[activation.env]
+HS_TEST_WORKERS = "12"
+
 [tasks]
-test = "pytest -q"
+# The three tiers run on HS_TEST_WORKERS workers inside ONE systemd scope with a memory cap of
+# 16 GB for all workers (the rule of this machine): the task starts the scope itself
+# (`systemd-run --user --scope`). A count after the task name replaces it (the last -n wins):
+# `pixi run test -n 8`; `pixi run test -n 0` runs in one process. `--dist loadgroup`: the tests
+# with one `xdist_group` mark run on one worker.
+test = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup"
 typecheck = "basedpyright"
 lint = "ruff check ."
-test-cad = "pytest -q -m \"cad_slow or not cad_slow\" tests/cad tests/vessels tests/reference/test_read.py tests/test_cli.py tests/baseline"
-test-validation = "pytest -q --oracle live -m \"validation_slow or reference_slow\" tests/validation tests/solver tests/sim"
+test-cad = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup -m \"cad_slow or not cad_slow\" tests/cad tests/vessels tests/reference/test_read.py tests/test_cli.py tests/baseline"
+test-validation = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup --oracle live -m \"validation_slow or reference_slow\" tests/validation tests/solver tests/sim"
 test-oracle = "pytest -q --oracle check"
 validate-2a = "python scripts/validate_stage2a.py"
 
