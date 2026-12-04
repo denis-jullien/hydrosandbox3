@@ -83,7 +83,8 @@ groups, then the other tests (`_rank`). The order holds for the two tiers of the
 - `test-reference` has only tests with `reference_slow`. The 24-thread trim of the baseline
   (`_record_trim`, 168 s) and the long marches, which also have `validation_slow` or `cad_slow`
   (the terms flight 222 s, the harsh runs, the live march of item 14, the group trim-engines
-  406 s), go first. The tests with only `reference_slow` (8 s or less each, `tests/solver` and
+  406 s), have the first rank; they go out in the order of the collection, so trim-engines, the
+  last of them, starts after the first round and bounds the wall. The tests with only `reference_slow` (8 s or less each, `tests/solver` and
   `tests/sim`) are last: they are the short tests that `_short_after_first` moves. A simulation
   of the dispatch at 4 workers (the times of one process, the measured gain of the reference
   engine) gives about 625 s (step 4 of the test diet, 2026-12-04)."""

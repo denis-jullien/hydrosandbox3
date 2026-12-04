@@ -720,8 +720,7 @@ the segment. These two radii at a wake node have no source (the size rule of `wa
 put on a bound ring; on the MiniPOC elevators the bound core changes the load from -21.8 N to
 -18.3 N in the prototype of design 19.31). `wake_core=0` gives no core here too.
 
-What the tests of design 19.31 measure (the default tests, `pixi run test-all` and
-`pixi run test-reference`):
+What the tests of design 19.31 measure (the default tests and `pixi run test-all`):
 
 - A lone flat rectangular wing, aspect ratio 6, 4 x 24 rings, 10 degrees, each node free, against
   NACA Report 651 (`silverstein1939`, measured): the largest downwash angle in the plane of symmetry
