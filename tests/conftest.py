@@ -191,7 +191,9 @@ def _short_after_first(items: list[pytest.Item], workers: int) -> None:
     on that worker, and it waits for the running test. So the unit after a long test of the
     first round is a short one, and the next long units go to the first free workers (a
     simulation of the dispatch with the times of one process, x2.5: 1855 s against 2306 s for
-    the rank order alone, with 1854 s for the longest test; step 2 of the test diet)."""
+    the rank order alone, with 1854 s for the longest test; step 2 of the test diet). Measured
+    (test-all, 12 workers, 2026-12-04): 2153 s, bounded by the longest test (2148 s), which
+    started in the first round with one short test behind it."""
     units: dict[str, list[pytest.Item]] = {}
     for item in items:
         units.setdefault(item.stash[_GROUP] or item.nodeid, []).append(item)

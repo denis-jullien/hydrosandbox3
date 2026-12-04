@@ -42,7 +42,9 @@ test-validation = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapM
 # reference_slow; not `tables`, which needs the environment `tables`): each test runs one time.
 # The store of the reference results in its default mode (`--oracle stored`): a reference result
 # that the key of tests/oracle.py holds is computed one time for all workers (`live` computes it
-# again in each worker that asks). `pixi run test-oracle` checks the store. `--no-loadscope-reorder`:
+# again in each worker that asks). `pixi run test-oracle` checks the values of the default tier
+# only: the 13 device-run references (validation_slow, about 600 s to make) need
+# `pytest --oracle check -m validation_slow tests/validation/test_device_runs.py`. `--no-loadscope-reorder`:
 # the work units go out in the order of tests/conftest.py (long tests first, short tests behind
 # the first round); the default of pytest-xdist puts the units with more tests first. With no
 # systemd user session, run the same command with no scope and with a memory limit of its own:
