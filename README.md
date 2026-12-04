@@ -545,8 +545,8 @@ work when it is made: the mesh opens the file and cuts the solid. A flap must gi
   not see a part of the solid outside the blend at the trailing edge.
 - **The store.** The cuts are kept in the memory of the process, and in a store when you give
   one: `hs.mesh(craft, solve, store=hs.Store(folder))`, or `--kept FOLDER` of each `hs`
-  command on a craft. A first build of the kitefoil cuts its file 217 times: 68.6 s in the
-  record `docs/validation/stage3.md`. A build from the store takes 0.26 s there.
+  command on a craft. A first build of the kitefoil cuts its file 217 times: 64.8 s in the
+  record `docs/validation/stage3.md`. A build from the store takes 0.24 s there.
 - **Guards.** A cut that is thinner at 0.05 of the chord than at 0.95 (its round end is aft) is
   refused: check the forward axis of the placement. A cut near a seam of the solid that is not
   an airfoil is made again 3e-4 of the extent to each side, at a place that the code chose.
@@ -2491,7 +2491,7 @@ The rules of each command on a craft:
   the store"): a part cut from a STEP file keeps its cuts there, a reference its triangles and
   the distances of the parts. A second run reads them. With no `--kept` the store is in the
   memory of the command only and nothing is written: a solid craft cuts again on
-  each call (the kitefoil: 68.6 s in `docs/validation/stage3.md`). For example give
+  each call (the kitefoil: 64.8 s in `docs/validation/stage3.md`). For example give
   `build/<stem>/kept/` (`build/` is in `.gitignore`).
 - **The first line.** The text of `check`, `mesh`, `status`, `references`, `distance`, `pose`
   and `export rhino` starts with the path and the values of the parameters, as
@@ -2602,7 +2602,7 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files
 pixi run hs check vessels/minipoc/minipoc.py  # each gate (or the folder vessels/minipoc/project)
-pixi run hs check vessels/kitefoil/kitefoil.py --kept build/kitefoil   # cuts the STEP file: 68.6 s
+pixi run hs check vessels/kitefoil/kitefoil.py --kept build/kitefoil   # cuts the STEP file: 64.8 s
 pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
     --unit mm --axes "-x,+y,-z"
 ```
