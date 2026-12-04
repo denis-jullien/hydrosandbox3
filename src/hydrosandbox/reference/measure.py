@@ -15,8 +15,8 @@ check, no physics (design 7.4 of the studio workbench).
   holds their nearest triangles. A point with no counterpart is not in the numbers. The 95th
   percentile is that of the distances of the points, by linear interpolation between the two
   ordered values next to it (`numpy.percentile`, its default method).
-- `key(...)` is the key of a kept distance (kind `KIND`, kept in memory only: it is not in
-  `hydrosandbox.store.ON_DISK`).
+- `key(...)` is the key of a kept distance (kind `KIND`). A store with a folder writes it to
+  disk (`KIND` is in `hydrosandbox.store.ON_DISK`).
 
 The triangles of a CAD reference can be up to `ReferenceMesh.deflection_m` from the CAD surface,
 so a difference under that value can come from the triangles: a `Distance` holds the value,
@@ -42,7 +42,8 @@ __all__ = ["IGL_PIXI_LINE", "KIND", "VERSION", "Distance", "PartSummary", "dista
            "smallest", "summary"]
 
 KIND = "reference_distance"
-"""The kind of a kept distance in a `Store` (in memory only)."""
+"""The kind of a kept distance in a `Store`: in memory, and on disk for a store with a folder
+(`hydrosandbox.store.ON_DISK`)."""
 
 VERSION = 1
 """The version of the code of this module; it is part of the key of a kept distance."""

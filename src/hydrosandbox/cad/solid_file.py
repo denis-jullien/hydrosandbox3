@@ -1352,7 +1352,7 @@ class SolidShape(Shape):
 
     # The sampled shape
 
-    def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape:
+    def sampled(self, sampling: Sampling, *, store: Store | None = None) -> Shape:
         """The shape that the mesh reads (module docstring): the blend for `solid_cuts=
         "tolerance"`, this shape for `"lattice"`. `store` (a `hydrosandbox.store.Store` or None)
         keeps the read, the cuts and the blend; for `"lattice"` with a store the result is a
@@ -1817,6 +1817,6 @@ class SolidBlend(Shape):
                       "blend of points, not one airfoil; read the airfoils of the cuts "
                       "(`airfoils`)", site, field="eta")
 
-    def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape:
+    def sampled(self, sampling: Sampling, *, store: Store | None = None) -> Shape:
         """This blend."""
         return self

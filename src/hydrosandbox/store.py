@@ -7,6 +7,23 @@ and `<key>.json`. The caller gives the folder (`Store(folder)`); one store holds
 read of a reference file, a drag table of design 6.5). A relative folder is made absolute when
 the store is made. This module does no physics.
 
+The kinds of the solver (`NEW_KINDS`: a mesh, a trim, a linear model, the result of a case) have
+three more rules (ruling Y1 of the stage 4 plan):
+
+- Each kept result of such a kind has an `Entry`: the name of the craft, a short label of its
+  problem, the ids of its inputs (`made_by`, with the code id under `"code"`) and the time
+  it was made. The time is in no key. On disk, the entry is in the JSON record under the
+  reserved name `"entry"`; `Kept.record` does not hold it, `Kept.entry` gives it.
+  `Store.records(kind)` lists the entries of a kind, from memory and from disk.
+- The memory holds at most `MEMORY_KEYS` (16) keys of each such kind: the key used least
+  recently goes out first (ruling Y9). A result on disk stays on disk. The kinds of before keep
+  all their keys in memory.
+- `Store.hold(kind, key, value, ...)` keeps an object that is not arrays (a mesh) in memory only;
+  `Store.held(kind, key)` gives it back.
+
+A result made by code with no readable source (code id `NO_SOURCE` of
+`hydrosandbox._version`) is never kept and never read (ruling Y16).
+
 `SourceFile(path, sha256)` names a file that a reader read and the SHA-256 of its bytes (the CAD
 session, the reader of a `.foil` file); `file_hash` makes the SHA-256.
 """
@@ -17,7 +34,9 @@ import json
 import os
 import re
 import tempfile
+import time
 import zipfile
+from collections import OrderedDict
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,16 +48,36 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
+from hydrosandbox._version import NO_SOURCE, code_id
 from hydrosandbox.errors import HsError
 
-ON_DISK = ("reference", "drag_table", "solid_read", "solid_cut", "solid_blend")
+ON_DISK = ("reference", "reference_distance", "drag_table", "solid_read", "solid_cut",
+           "solid_blend", "trim", "linear_model", "case_result")
 """The kinds that a `Store` with a folder writes to disk when `on_disk` is not given: a read of a
-reference file, a drag table (design 6.5), and the read of a STEP file of a solid part, a cut of a
-solid and the chosen cuts of a solid blend (`hydrosandbox.cad.solid_file`, design 6.7)."""
+reference file, a distance of a part to its references (`hydrosandbox.reference.measure`), a
+drag table (design 6.5), the read of a STEP file of a solid part, a cut of a solid and the chosen
+cuts of a solid blend (`hydrosandbox.cad.solid_file`, design 6.7), a trim, a linear model and the
+result of a prescribed case (design 6.7). A mesh is not in it: it stays in memory (ruling
+Y13)."""
+
+NEW_KINDS = ("mesh", "trim", "linear_model", "case_result")
+"""The kinds that keep an `Entry` and that have a bound of `MEMORY_KEYS` keys in memory."""
+
+MEMORY_KEYS = 16
+"""The largest count of keys of one kind of `NEW_KINDS` in the memory of a `Store`. The key used
+least recently goes out first (ruling Y9 of the stage 4 plan)."""
 
 _BLOCK = 1 << 20
 _KIND = re.compile(r"[a-z_]+")
 _KEY = re.compile(r"[0-9a-zA-Z_-]+")
+_ENTRY = "entry"
+"""The reserved name of the entry in the JSON record of a kind of `NEW_KINDS`."""
+_MADE_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+
+
+def _now() -> str:
+    """The time now, UTC, to the second: `YYYY-MM-DDTHH:MM:SSZ`. The tests replace it."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 def _check_name(kind: str, key: str) -> None:
@@ -135,12 +174,125 @@ class SourceFile:
                           field="sha256")
 
 
-class Kept:
-    """A kept result: read-only arrays and a record."""
+@dataclass(frozen=True)
+class Entry:
+    """Who made a kept result of a kind of `NEW_KINDS` (ruling Y1 of the stage 4 plan).
 
-    def __init__(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]) -> None:
+    - `kind`, `key`: where the result is in the store.
+    - `craft`: the name of the craft.
+    - `label`: a short text that names the problem (a trim case, a solve).
+    - `made_by`: the ids of the inputs, name to text. It holds the code id under `"code"`.
+      A read-only mapping.
+    - `made_at`: the time when the store kept the result, UTC, to the second:
+      `"YYYY-MM-DDTHH:MM:SSZ"`. It is in no key.
+
+    The store makes an entry at each `Store.put` and `Store.hold` of such a kind."""
+
+    kind: str
+    key: str
+    craft: str
+    label: str
+    made_by: Mapping[str, str]
+    made_at: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
+
+    def document(self) -> dict[str, Any]:
+        """The entry as it is in the JSON record (`"entry"`): craft, label, made_by and made_at.
+        The kind and the key are the folder and the name of the file."""
+        return {"craft": self.craft, "label": self.label, "made_by": dict(self.made_by),
+                "made_at": self.made_at}
+
+
+def _text_map(value: object) -> dict[str, str] | None:
+    """`value` as a dict of text to text, or None when it is not one."""
+    if not isinstance(value, Mapping):
+        return None
+    out: dict[str, str] = {}
+    for name, text in value.items():
+        if not isinstance(name, str) or not isinstance(text, str):
+            return None
+        out[name] = text
+    return out
+
+
+def _new_entry(kind: str, key: str, craft: str | None, label: str | None,
+               made_by: Mapping[str, str] | None) -> Entry | None:
+    """The entry of a `put` or a `hold` with the time now. None for a kind that is not in
+    `NEW_KINDS`. Refuses an entry that is missing, given in part or not well formed, and an
+    entry for a kind of before."""
+    given = {"craft": craft, "label": label, "made_by": made_by}
+    missing = [name for name, value in given.items() if value is None]
+    data: dict[str, object] = {"kind": kind, "key": key}
+    if kind not in NEW_KINDS:
+        if len(missing) < 3:
+            raise HsError(f"the kind {kind!r} keeps no entry: it is not in NEW_KINDS "
+                          f"{NEW_KINDS}; give no craft, label or made_by", data=data)
+        return None
+    if missing:
+        what = ("no entry" if len(missing) == 3
+                else f"an entry with no {' and no '.join(missing)}")
+        raise HsError(f"the kind {kind!r} keeps an entry, and got {what}; give craft "
+                      "(the name of the craft), label (a short name of the problem) and made_by "
+                      "(the ids of the inputs, with the code id under 'code')",
+                      data={**data, "missing": missing})
+    if not isinstance(craft, str) or not craft:
+        raise HsError(f"the craft of an entry must be a text that is not empty; got {craft!r}",
+                      data={**data, "field": "craft"})
+    if not isinstance(label, str) or not label:
+        raise HsError(f"the label of an entry must be a text that is not empty; got {label!r}",
+                      data={**data, "field": "label"})
+    plain = _text_map(made_by)
+    if plain is None or "code" not in plain:
+        raise HsError(f"the made_by of an entry must be a map of text to text with the code id "
+                      f"under 'code' (hs.code_id()); got {made_by!r}",
+                      data={**data, "field": "made_by"})
+    return Entry(kind, key, craft, label, plain, _now())
+
+
+def _entry_from(kind: str, key: str, document: object) -> Entry | None:
+    """The entry of a JSON record read from disk, or None: no entry, an entry that is not well
+    formed, or an entry made by code with no readable source."""
+    if not isinstance(document, dict):
+        return None
+    craft, label, made_at = (document.get(name) for name in ("craft", "label", "made_at"))
+    made_by = _text_map(document.get("made_by"))
+    if (not isinstance(craft, str) or not craft or not isinstance(label, str) or not label
+            or not isinstance(made_at, str) or _MADE_AT.fullmatch(made_at) is None
+            or made_by is None or made_by.get("code") in (None, NO_SOURCE)):
+        return None
+    return Entry(kind, key, craft, label, made_by, made_at)
+
+
+def _may_keep(entry: Entry) -> bool:
+    """False when the result or the code that runs has the code id `NO_SOURCE` (ruling Y16):
+    such a result is never kept and never read."""
+    return code_id() != NO_SOURCE and entry.made_by["code"] != NO_SOURCE
+
+
+class Kept:
+    """A kept result: read-only arrays, a record and, for a kind of `NEW_KINDS`, its entry
+    (`entry`; None for a kind of before)."""
+
+    def __init__(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
+                 entry: Entry | None = None) -> None:
         self.arrays: Mapping[str, NDArray[Any]] = MappingProxyType(dict(arrays))
         self.record: Mapping[str, Any] = record
+        self.entry: Entry | None = entry
+
+
+def _copy_of(kept: Kept) -> Kept:
+    """A new `Kept` with the same arrays (read-only), a deep copy of the record and the entry."""
+    return Kept(kept.arrays, copy.deepcopy(kept.record), kept.entry)
+
+
+@dataclass(frozen=True)
+class _Held:
+    """An object in the memory of a store (`Store.hold`) and its entry."""
+
+    value: object
+    entry: Entry
 
 
 def _frozen(arrays: Mapping[str, NDArray[Any]]) -> dict[str, NDArray[Any]]:
@@ -153,7 +305,12 @@ def _frozen(arrays: Mapping[str, NDArray[Any]]) -> dict[str, NDArray[Any]]:
 
 
 def _write(path: Path, write: Any) -> None:
-    """Write through a temporary file in the same folder, then rename it."""
+    """Write through a temporary file in the same folder, then rename it.
+
+    The rename replaces the file in one step: a reader opens the old file or the new file, never
+    a part of one. When two processes write one file at one time, the last rename wins. Two
+    writers of one key write equal arrays (a key names its inputs), but the `.npz` of one and
+    the `.json` of the other can stay; the entry of the other then gives its `made_at`."""
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as out:
@@ -164,8 +321,16 @@ def _write(path: Path, write: Any) -> None:
         raise
 
 
+def _check_new(kind: str, call: str) -> None:
+    """Refuse a kind that is not in `NEW_KINDS` for a call that only those kinds have."""
+    if kind not in NEW_KINDS:
+        raise HsError(f"Store.{call} takes a kind of NEW_KINDS {NEW_KINDS}; got {kind!r}",
+                      data={"kind": kind})
+
+
 class Store:
-    """Kept results by kind and key. With no folder, all stay in memory."""
+    """Kept results by kind and key. With no folder, all stay in memory (a kind of `NEW_KINDS`:
+    the last `MEMORY_KEYS` keys)."""
 
     def __init__(self, folder: Path | None = None, on_disk: Collection[str] | None = None) -> None:
         # Absolute here: a path that the store gives out (a jobs file, a command) names the same
@@ -173,6 +338,9 @@ class Store:
         self._folder = None if folder is None else Path(folder).expanduser().absolute()
         self._on_disk = frozenset(ON_DISK if on_disk is None else on_disk)
         self._memory: dict[tuple[str, str], Kept] = {}  # the record in it is plain JSON data
+        # One ordered map for each kind of NEW_KINDS: the key used most recently is last.
+        self._recent: dict[str, OrderedDict[str, Kept | _Held]] = {
+            kind: OrderedDict() for kind in NEW_KINDS}
 
     @property
     def folder(self) -> Path | None:
@@ -192,14 +360,37 @@ class Store:
         base = self._folder / kind
         return base / f"{key}.npz", base / f"{key}.json"
 
+    def _remember(self, kind: str, key: str, item: Kept | _Held) -> None:
+        """Put `item` last in the memory of a kind of `NEW_KINDS`; the first key goes out when
+        there are more than `MEMORY_KEYS`."""
+        recent = self._recent[kind]
+        recent[key] = item
+        recent.move_to_end(key)
+        while len(recent) > MEMORY_KEYS:
+            recent.popitem(last=False)
+
     def get(self, kind: str, key: str) -> Kept | None:
         """The kept result, or `None`. A broken or missing file on disk gives `None`. A result read
         from disk stays in memory, so the files are read one time. The record is a new copy at each
-        call: a change of it does not change the kept result."""
+        call: a change of it does not change the kept result.
+
+        A kind of `NEW_KINDS`: `Kept.entry` gives its entry, and `Kept.record` does not hold it.
+        A `get` makes the key the most recent of its kind in memory. A file with no entry, or an
+        entry made by code with no readable source, gives `None`; so does each key when the code
+        that runs has no readable source (ruling Y16). A key kept with `hold` gives `None`."""
         _check_name(kind, key)
-        kept = self._memory.get((kind, key))
-        if kept is not None:
-            return Kept(kept.arrays, copy.deepcopy(kept.record))
+        new = kind in NEW_KINDS
+        if new:
+            if code_id() == NO_SOURCE:
+                return None
+            item = self._recent[kind].get(key)
+            if isinstance(item, Kept):
+                self._recent[kind].move_to_end(key)
+                return _copy_of(item)
+        else:
+            kept = self._memory.get((kind, key))
+            if kept is not None:
+                return _copy_of(kept)
         paths = self._paths(kind, key)
         if paths is None:
             return None
@@ -212,30 +403,121 @@ class Store:
             return None
         if not isinstance(record, dict):
             return None
-        kept = Kept(arrays, record)
-        self._memory[(kind, key)] = kept
-        return Kept(kept.arrays, copy.deepcopy(kept.record))
+        if not new:
+            kept = Kept(arrays, record)
+            self._memory[(kind, key)] = kept
+            return _copy_of(kept)
+        entry = _entry_from(kind, key, record.pop(_ENTRY, None))
+        if entry is None:
+            return None
+        kept = Kept(arrays, record, entry)
+        self._remember(kind, key, kept)
+        return _copy_of(kept)
 
     def put(self, kind: str, key: str, arrays: Mapping[str, NDArray[Any]],
-            record: Mapping[str, Any]) -> Kept:
+            record: Mapping[str, Any], *, craft: str | None = None, label: str | None = None,
+            made_by: Mapping[str, str] | None = None) -> Kept:
         """Keep a copy of the arrays and the record; write them if the kind is on disk.
 
         A record is JSON data: a tuple comes back as a list and a key of a map as text. A record
         that is not JSON, or an array of dtype object, raises `HsError` and nothing is written.
-        """
+
+        A kind of `NEW_KINDS` needs its entry: `craft` (the name of the craft), `label` (a short
+        name of the problem) and `made_by` (the ids of the inputs, text to text, with the code id
+        under `"code"`); the store adds the time (`Entry.made_at`). Its record must not hold the
+        name `"entry"`. A put of a key that is kept already replaces the result and its entry. A
+        result whose `made_by["code"]` is `NO_SOURCE`, or a put by code with no readable
+        source, is not kept (ruling Y16): the call gives the result and keeps nothing. A kind of
+        before takes no entry: its files are as before."""
         _check_name(kind, key)
         _check_arrays(kind, key, arrays)
+        entry = _new_entry(kind, key, craft, label, made_by)
         try:
             plain = json.loads(json.dumps(record))
         except (TypeError, ValueError) as error:
             raise HsError(f"the record is not JSON data: {error}",
                           data={"kind": kind, "key": key}) from error
-        kept = Kept(_frozen(arrays), plain)
+        if entry is not None and _ENTRY in plain:
+            raise HsError(f"the record of a kind of NEW_KINDS must not hold the name "
+                          f"{_ENTRY!r}: the store keeps the entry there; give the entry as craft, "
+                          "label and made_by", data={"kind": kind, "key": key})
+        kept = Kept(_frozen(arrays), plain, entry)
+        if entry is not None and not _may_keep(entry):
+            return _copy_of(kept)
         paths = self._paths(kind, key)
         if paths is not None:
+            written = plain if entry is None else {**plain, _ENTRY: entry.document()}
             paths[0].parent.mkdir(parents=True, exist_ok=True)
             _write(paths[0], lambda out: np.savez(out, **dict[str, Any](kept.arrays)))
             _write(paths[1], lambda out: out.write(
-                json.dumps(kept.record, sort_keys=True).encode("utf-8")))
-        self._memory[(kind, key)] = kept
-        return Kept(kept.arrays, copy.deepcopy(kept.record))
+                json.dumps(written, sort_keys=True).encode("utf-8")))
+        if entry is None:
+            self._memory[(kind, key)] = kept
+        else:
+            self._remember(kind, key, kept)
+        return _copy_of(kept)
+
+    def hold(self, kind: str, key: str, value: object, *, craft: str, label: str,
+             made_by: Mapping[str, str]) -> None:
+        """Keep `value`, an object that is not arrays (a mesh), in memory only, with its entry
+        (as `put`). The kind must be in `NEW_KINDS`. The memory of the kind holds the last
+        `MEMORY_KEYS` keys of `put` and `hold` together. The store does not copy `value`: the
+        caller must not change it. A value made by code with no readable source is not kept
+        (ruling Y16)."""
+        _check_name(kind, key)
+        _check_new(kind, "hold")
+        entry = _new_entry(kind, key, craft, label, made_by)
+        if entry is not None and _may_keep(entry):
+            self._remember(kind, key, _Held(value, entry))
+
+    def held(self, kind: str, key: str) -> object | None:
+        """The object of `hold` (the same object), or None. A `held` makes the key the most
+        recent of its kind. A key kept with `put` gives None. With code that has no readable
+        source, None."""
+        _check_name(kind, key)
+        _check_new(kind, "held")
+        if code_id() == NO_SOURCE:
+            return None
+        item = self._recent[kind].get(key)
+        if not isinstance(item, _Held):
+            return None
+        self._recent[kind].move_to_end(key)
+        return item.value
+
+    def records(self, kind: str) -> tuple[Entry, ...]:
+        """The entries of the results of a kind of `NEW_KINDS`: those in memory (of `put` and
+        `hold`) and, for a kind on disk, those of the files `<folder>/<kind>/<key>.json`. Each
+        key is there one time; for a key in memory, the entry in memory. Newest first by
+        `made_at`; two entries with one `made_at` in the order of their keys (text order). So two
+        stores on one folder give the same list.
+
+        This call reads only the JSON records. It skips a `.json` with no `.npz` beside it, a file
+        whose name is not a key (a temporary `*.tmp` file of a write does not end in `.json`), a
+        broken JSON, a JSON with no entry and an entry made by code with no readable source. It
+        does not change the memory. With code that has no readable source it gives `()`."""
+        if not isinstance(kind, str) or _KIND.fullmatch(kind) is None:
+            raise HsError(f"a kind may hold only the letters a to z and _; got {kind!r}",
+                          data={"kind": kind})
+        _check_new(kind, "records")
+        if code_id() == NO_SOURCE:
+            return ()
+        found = {key: item.entry for key, item in self._recent[kind].items()
+                 if item.entry is not None}
+        if self._folder is not None and kind in self._on_disk:
+            for path in sorted((self._folder / kind).glob("*.json")):
+                key = path.name.removesuffix(".json")
+                if key in found or _KEY.fullmatch(key) is None:
+                    continue
+                if not path.with_name(f"{key}.npz").is_file():
+                    continue
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(record, dict):
+                    entry = _entry_from(kind, key, record.get(_ENTRY))
+                    if entry is not None:
+                        found[key] = entry
+        ordered = sorted(found.values(), key=lambda entry: entry.key)
+        ordered.sort(key=lambda entry: entry.made_at, reverse=True)
+        return tuple(ordered)

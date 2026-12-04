@@ -47,10 +47,10 @@ craft turned, `craft.references`). It knows no craft file: it takes built object
   faces that gave no triangles (`lacking_notes`).
 - `reference_meshes`: the references read already, by name; the others are read here
   (`hs.reference.read`). Each reference is read one time (its key is `ReferenceMesh.key`).
-- With `store`, the distance of each part is kept (`hs.reference.measure.KIND`, in memory) under
-  the key of its points, of each reference and its groups (sorted), and of the cap: a second
-  call with the same inputs does not measure again. A reference made by hand (no key) is not
-  kept.
+- With `store`, the distance of each part is kept (`hs.reference.measure.KIND`; in memory, and
+  on disk for a store with a folder) under the key of its points, of each reference and its
+  groups (sorted), and of the cap: a second call with the same inputs does not measure again. A
+  reference made by hand (no key) is not kept.
 """
 
 from __future__ import annotations

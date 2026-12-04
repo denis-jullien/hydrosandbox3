@@ -21,6 +21,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, refused
 from hydrosandbox.definition.airfoil import Airfoil
+from hydrosandbox.store import Store
 
 BEND_LIMIT_RAD = 0.75 * math.pi
 """The largest angle between the lateral directions of two successive segments: 135 degrees.
@@ -321,7 +322,7 @@ class Shape(ABC):
     def airfoil(self, eta: float) -> Airfoil:
         """The airfoil at `eta`."""
 
-    def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape:
+    def sampled(self, sampling: Sampling, *, store: Store | None = None) -> Shape:
         """The shape that the mesh reads, for these sampling settings (`hs.Solve.sampling`,
         ruling W13 of the stage 3 plan).
 

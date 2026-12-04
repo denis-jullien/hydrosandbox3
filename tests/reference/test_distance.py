@@ -543,7 +543,7 @@ def test_a_kept_distance_with_another_cap_is_computed_again(tmp_path, boat_mesh,
         assert s == s_again and d is not None and kept is not None
         assert np.array_equal(d.distance_m, kept.distance_m)
     assert measure.KIND == "reference_distance"
-    assert measure.KIND not in hs.store.ON_DISK
+    assert measure.KIND in hs.store.ON_DISK                    # I.32: on disk with a folder
 
 
 # Ruling W3: the points of a part are all vertices of its loft

@@ -38,7 +38,15 @@ from hydrosandbox.definition.section_table import (
     read_section_tables,
     section_id,
 )
-from hydrosandbox.definition.shape import AirfoilRun, Break, Corner, Element, Shape, Station
+from hydrosandbox.definition.shape import (
+    AirfoilRun,
+    Break,
+    Corner,
+    Element,
+    Sampling,
+    Shape,
+    Station,
+)
 from hydrosandbox.definition.source import ShapeSource
 from hydrosandbox.definition.typed_shape import StationFrames, TypedShape
 from hydrosandbox.describe import Description, describe
@@ -85,7 +93,7 @@ from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
 from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimProblem, rows
 from hydrosandbox.solver.table_jobs import TableJob, tables_needed
-from hydrosandbox.store import SourceFile
+from hydrosandbox.store import SourceFile, Store
 from hydrosandbox.wrench import Wrench
 
 __all__ = [
@@ -156,6 +164,7 @@ __all__ = [
     "Reference",
     "Result",
     "Samples",
+    "Sampling",
     "Section",
     "SectionTable",
     "Shape",
@@ -171,6 +180,7 @@ __all__ = [
     "Station",
     "StationFrames",
     "Step",
+    "Store",
     "Strut",
     "TableJob",
     "Thing",

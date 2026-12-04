@@ -201,6 +201,7 @@ Python.
   - `def wrench(self, part: LiftingPart | Pod | None = None, *, about: Literal['origin', 'cg'] = 'origin') -> Wrench`
   - `def document(self) -> dict[str, Any]`
 - `class Samples(time_s: tuple[float, ...], values: tuple[float, ...], declared_at: str = <factory>)`
+- `class Sampling(loft_tolerance: float, solid_cuts: Literal['tolerance', 'lattice'], solid_tolerance: float)`
 - `class Section(le_m: Vec3, chord_m: float, airfoil: Airfoil, twist_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SectionTable(section: str, name: str, hinge_x_over_c: float | None, tool: str, n_crit: float, trip_x_over_c: float, alpha_deg: NDArray[np.float64], re: NDArray[np.float64], flap_rad: NDArray[np.float64], cl: NDArray[np.float64], cd: NDArray[np.float64], cm: NDArray[np.float64], confidence: NDArray[np.float64])`
   - `property digest: str`
@@ -221,7 +222,7 @@ Python.
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
-  - `def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape`
+  - `def sampled(self, sampling: Sampling, *, store: Store | None = None) -> Shape`
   - `property source_distance_m: float | None`
   - `property source_distance_eta: float | None`
 - `class ShapeSource()`
@@ -286,6 +287,14 @@ Python.
   - `def c(self) -> NDArray[np.float64]`
   - `def u(self) -> NDArray[np.float64]`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
+- `class Store(folder: Path | None = None, on_disk: Collection[str] | None = None)`
+  - `property folder: Path | None`
+  - `property on_disk: frozenset[str]`
+  - `def get(self, kind: str, key: str) -> Kept | None`
+  - `def put(self, kind: str, key: str, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any], *, craft: str | None = None, label: str | None = None, made_by: Mapping[str, str] | None = None) -> Kept`
+  - `def hold(self, kind: str, key: str, value: object, *, craft: str, label: str, made_by: Mapping[str, str]) -> None`
+  - `def held(self, kind: str, key: str) -> object | None`
+  - `def records(self, kind: str) -> tuple[Entry, ...]`
 - `class Strut(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1)`
@@ -328,7 +337,7 @@ Python.
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
-  - `def sampled(self, sampling: Sampling, *, store: object | None = None) -> Shape`
+  - `def sampled(self, sampling: Sampling, *, store: Store | None = None) -> Shape`
   - `property source_distance_m: float | None`
   - `property source_distance_eta: float | None`
   - `property frames: StationFrames`

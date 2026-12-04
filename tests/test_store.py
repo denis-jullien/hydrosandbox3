@@ -1,5 +1,6 @@
 """The store of kept results: a key from the inputs, memory, and files for some kinds."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -7,11 +8,15 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError, InvalidDefinition
-from hydrosandbox.store import ON_DISK, Store, file_hash, key_of
+from hydrosandbox.store import MEMORY_KEYS, NEW_KINDS, ON_DISK, Store, file_hash, key_of
 
 
 def _arrays():
     return {"v": np.arange(6.0).reshape(2, 3), "i": np.array([1, 2, 3], dtype=np.int32)}
+
+
+_ENTRY = {"craft": "kite", "label": "trim at 6 m/s", "made_by": {"code": "c0de", "mesh": "m1"}}
+"""An entry of a kind of NEW_KINDS (stage 4, Task 1)."""
 
 
 def test_put_then_get_gives_equal_arrays_and_record():
@@ -56,11 +61,12 @@ def test_a_second_store_gets_an_on_disk_kind_and_not_another_kind(tmp_path):
 
 def test_default_on_disk_is_the_module_constant(tmp_path):
     # the drag tables of design 6.5 (Task 6); the read, the cuts and the blends of a solid part
-    # (Task 8)
-    assert ON_DISK == ("reference", "drag_table", "solid_read", "solid_cut", "solid_blend")
+    # (Task 8); stage 4, Task 1: a distance (I.32), a trim, a linear model, a case result
+    assert ON_DISK == ("reference", "reference_distance", "drag_table", "solid_read", "solid_cut",
+                       "solid_blend", "trim", "linear_model", "case_result")
     s = Store(tmp_path)
     for kind in ON_DISK:
-        s.put(kind, "k", _arrays(), {})
+        s.put(kind, "k", _arrays(), {}, **(_ENTRY if kind in NEW_KINDS else {}))
         assert (tmp_path / kind / "k.npz").is_file()
     s.put("scene", "k", _arrays(), {})
     assert not (tmp_path / "scene").exists()
@@ -246,3 +252,296 @@ def test_a_source_file_checks_its_path_and_its_sha256():
         hs.SourceFile("wing.step", "A" * 64)  # upper case
     with pytest.raises(InvalidDefinition, match="path"):
         hs.SourceFile("", "0" * 64)
+
+
+# Stage 4, Task 1: the store for the kinds of the solver (rulings Y1, Y9 and Y16).
+
+
+def _clock(monkeypatch, *times):
+    """Replace the clock of the store: each call gives the next time of `times`."""
+    from hydrosandbox import store
+
+    given = iter(times)
+    monkeypatch.setattr(store, "_now", lambda: next(given))
+
+
+def test_a_new_kind_keeps_its_entry_and_the_time_is_in_no_key(tmp_path, monkeypatch):
+    import re
+
+    s = Store(tmp_path)
+    out = s.put("trim", "k", _arrays(), {"n": 3}, **_ENTRY)
+    kept = s.get("trim", "k")
+    assert kept is not None and out.entry == kept.entry and kept.entry is not None
+    entry = kept.entry
+    assert (entry.kind, entry.key, entry.craft, entry.label) == ("trim", "k", "kite",
+                                                                 "trim at 6 m/s")
+    assert dict(entry.made_by) == {"code": "c0de", "mesh": "m1"}
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", entry.made_at), entry.made_at
+    assert dict(kept.record) == {"n": 3}                       # the entry is not in the record
+    on_disk = json.loads((tmp_path / "trim" / "k.json").read_text())
+    assert on_disk == {"n": 3, "entry": entry.document()}
+    # Two puts of one key one second apart: one key, the second entry.
+    _clock(monkeypatch, "2026-12-04T10:00:00Z", "2026-12-04T10:00:01Z")
+    s.put("trim", "j", _arrays(), {}, **_ENTRY)
+    s.put("trim", "j", _arrays(), {}, **_ENTRY)
+    got = s.get("trim", "j")
+    assert got is not None and got.entry is not None
+    assert got.entry.made_at == "2026-12-04T10:00:01Z"
+    assert sorted(p.name for p in (tmp_path / "trim").iterdir()) == [
+        "j.json", "j.npz", "k.json", "k.npz"]
+    again = Store(tmp_path).get("trim", "j")
+    assert again is not None and again.entry == got.entry
+    assert [e.key for e in Store(tmp_path).records("trim")].count("j") == 1
+    # A kind of before has no entry.
+    old = s.put("reference", "k", _arrays(), {})
+    assert old.entry is None
+    read = s.get("reference", "k")
+    assert read is not None and read.entry is None
+
+
+def test_a_new_kind_needs_its_whole_entry_and_an_old_kind_takes_none(tmp_path):
+    s = Store(tmp_path)
+    with pytest.raises(HsError, match="'trim' keeps an entry, and got no entry") as info:
+        s.put("trim", "k", _arrays(), {})
+    assert info.value.data["missing"] == ["craft", "label", "made_by"]
+    with pytest.raises(HsError, match="an entry with no label and no made_by") as info:
+        s.put("trim", "k", _arrays(), {}, craft="kite")
+    assert info.value.data["missing"] == ["label", "made_by"]
+    with pytest.raises(HsError, match="no craft"):
+        s.put("case_result", "k", _arrays(), {}, label="a", made_by={"code": "c"})
+    bad = [{"craft": ""}, {"label": 3}, {"made_by": {"mesh": "m1"}},        # no code
+           {"made_by": {"code": 1}}, {"made_by": "c0de"}]
+    for change in bad:
+        with pytest.raises(HsError, match="must be"):
+            s.put("linear_model", "k", _arrays(), {}, **{**_ENTRY, **change})
+    with pytest.raises(HsError, match="must not hold the name 'entry'"):
+        s.put("trim", "k", _arrays(), {"entry": 1}, **_ENTRY)
+    with pytest.raises(HsError, match="'solid_cut' keeps no entry"):
+        s.put("solid_cut", "k", _arrays(), {}, craft="kite")
+    assert list(tmp_path.rglob("*")) == []                     # nothing written
+    assert s.get("trim", "k") is None
+    kept = s.put("solid_cut", "k", _arrays(), {"a": 1})        # as before
+    assert kept.entry is None and dict(kept.record) == {"a": 1}
+
+
+def test_the_disk_form_of_a_kind_of_before_does_not_change(tmp_path):
+    # The bytes of the store of before (2b4132d): `np.savez` of the arrays and
+    # `json.dumps(record, sort_keys=True)`. A field named "entry" is plain data in such a kind.
+    record = {"b": 1, "a": [1.5], "entry": "x"}
+    folder = tmp_path / "solid_cut"
+    folder.mkdir()
+    with open(folder / "k.npz", "wb") as out:
+        np.savez(out, v=np.arange(3.0))
+    (folder / "k.json").write_bytes(json.dumps(record, sort_keys=True).encode("utf-8"))
+    kept = Store(tmp_path).get("solid_cut", "k")
+    assert kept is not None and kept.entry is None and dict(kept.record) == record
+    np.testing.assert_array_equal(kept.arrays["v"], np.arange(3.0))
+    Store(tmp_path).put("drag_table", "k", {"v": np.arange(3.0)}, record)
+    written = tmp_path / "drag_table" / "k.json"
+    assert written.read_bytes() == json.dumps(record, sort_keys=True).encode("utf-8")
+    with np.load(tmp_path / "drag_table" / "k.npz") as data:
+        assert data.files == ["v"]
+
+
+def test_records_lists_memory_and_disk_newest_first_and_skips_what_is_not_a_result(
+        tmp_path, monkeypatch):
+    _clock(monkeypatch, "2026-12-04T10:00:00Z", "2026-12-04T10:00:05Z", "2026-12-04T10:00:05Z",
+           "2026-12-04T10:00:09Z")
+    first = Store(tmp_path)
+    first.put("trim", "kb", _arrays(), {}, **_ENTRY)
+    first.put("trim", "kc", _arrays(), {}, **_ENTRY)
+    first.put("trim", "ka", _arrays(), {}, **{**_ENTRY, "label": "trim at 8 m/s"})
+    # Newest first; one made_at: the order of the keys.
+    assert [(e.key, e.made_at) for e in first.records("trim")] == [
+        ("ka", "2026-12-04T10:00:05Z"), ("kc", "2026-12-04T10:00:05Z"),
+        ("kb", "2026-12-04T10:00:00Z")]
+    second = Store(tmp_path)
+    assert second.records("trim") == first.records("trim")
+    assert second.records("trim")[0].label == "trim at 8 m/s"
+    # What is not a kept result is skipped.
+    folder = tmp_path / "trim"
+    entry = {**_ENTRY, "made_at": "2026-12-04T11:00:00Z"}
+    (folder / "orphan.json").write_text(json.dumps({"entry": entry}))       # no .npz
+    (folder / "kb.json.x1y2.tmp").write_text("{")                          # a write that stopped
+    (folder / "kb.npz.x1y2.tmp").write_bytes(b"")
+    for name, text in (("none", json.dumps({"n": 1})), ("broken", "{"),
+                       ("bad_time", json.dumps({"entry": {**entry, "made_at": "today"}}))):
+        (folder / f"{name}.json").write_text(text)
+        (folder / f"{name}.npz").write_bytes((folder / "kb.npz").read_bytes())
+    assert second.records("trim") == first.records("trim")
+    assert second.get("trim", "none") is None and second.get("trim", "bad_time") is None
+    # A key in memory and on disk is there one time; a new key of the second store is first.
+    assert second.get("trim", "kb") is not None
+    second.put("trim", "kd", _arrays(), {}, **_ENTRY)
+    keys = [e.key for e in second.records("trim")]
+    assert keys == ["kd", "ka", "kc", "kb"]
+    assert [e.key for e in Store(tmp_path).records("trim")] == keys
+    assert Store(tmp_path).records("linear_model") == ()       # no folder of the kind
+    assert Store().records("case_result") == ()
+
+
+def test_the_memory_of_a_new_kind_holds_16_keys_the_least_recent_out(tmp_path, monkeypatch):
+    assert MEMORY_KEYS == 16 and NEW_KINDS == ("mesh", "trim", "linear_model", "case_result")
+    s = Store(tmp_path)
+    for n in range(17):
+        s.put("trim", f"k{n}", _arrays(), {"n": n}, **_ENTRY)
+    calls = []
+    real = np.load
+    monkeypatch.setattr(np, "load", lambda *a, **k: calls.append(a[0]) or real(*a, **k))
+    assert s.get("trim", "k16") is not None and calls == []
+    kept = s.get("trim", "k0")                                 # out of memory: read from disk
+    assert kept is not None and kept.record["n"] == 0 and len(calls) == 1
+    assert kept.entry is not None and kept.entry.craft == "kite"
+    assert s.get("trim", "k0") is not None and len(calls) == 1
+    # A get makes a key the most recent: with no folder, the next put drops k1, not k0.
+    memory = Store()
+    for n in range(16):
+        memory.put("trim", f"k{n}", _arrays(), {}, **_ENTRY)
+    assert memory.get("trim", "k0") is not None
+    memory.put("trim", "k16", _arrays(), {}, **_ENTRY)
+    assert memory.get("trim", "k1") is None
+    assert memory.get("trim", "k0") is not None and memory.get("trim", "k2") is not None
+    assert len(memory.records("trim")) == 16
+    # With no folder the 17th put drops the first.
+    plain = Store()
+    for n in range(17):
+        plain.put("case_result", f"k{n}", _arrays(), {}, **_ENTRY)
+    assert plain.get("case_result", "k0") is None
+    assert plain.get("case_result", "k16") is not None
+    # A kind of before keeps all its keys.
+    for n in range(17):
+        plain.put("solid_cut", f"k{n}", _arrays(), {})
+    assert all(plain.get("solid_cut", f"k{n}") is not None for n in range(17))
+
+
+def test_hold_keeps_an_object_in_memory_only(tmp_path):
+    s = Store(tmp_path)
+    meshes = [object() for _ in range(17)]
+    for n, mesh in enumerate(meshes):
+        s.hold("mesh", f"k{n}", mesh, **_ENTRY)
+    assert s.held("mesh", "k16") is meshes[16]
+    assert s.held("mesh", "k0") is None                        # 17 holds keep 16
+    assert s.get("mesh", "k16") is None                        # held: no arrays
+    entries = s.records("mesh")
+    assert len(entries) == 16 and {e.key for e in entries} == {f"k{n}" for n in range(1, 17)}
+    assert all(e.kind == "mesh" and e.craft == "kite" for e in entries)
+    s.hold("trim", "h", meshes[0], **_ENTRY)                    # a kind on disk: memory only
+    assert s.held("trim", "h") is meshes[0]
+    assert list(tmp_path.rglob("*")) == []
+    with pytest.raises(HsError, match=r"Store.hold takes a kind of NEW_KINDS"):
+        s.hold("solid_cut", "k", meshes[0], **_ENTRY)
+    with pytest.raises(HsError, match=r"Store.held takes a kind of NEW_KINDS"):
+        s.held("reference", "k")
+    with pytest.raises(HsError, match=r"Store.records takes a kind of NEW_KINDS"):
+        s.records("trims")
+    with pytest.raises(HsError, match="keeps an entry"):
+        s.hold("mesh", "k", meshes[0], craft="kite", label="x", made_by=None)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_result_of_code_with_no_source_is_never_kept_and_never_read(tmp_path, monkeypatch):
+    # Ruling Y16: the code id "no-source" names no code.
+    import hydrosandbox._version as version
+
+    Store(tmp_path).put("trim", "good", _arrays(), {}, **_ENTRY)
+    folder = tmp_path / "trim"
+    entry = {"craft": "kite", "label": "x", "made_by": {"code": "no-source"},
+             "made_at": "2026-12-04T10:00:00Z"}
+    (folder / "hand.json").write_text(json.dumps({"entry": entry}))       # written by hand
+    (folder / "hand.npz").write_bytes((folder / "good.npz").read_bytes())
+    s = Store(tmp_path)
+    assert s.get("trim", "hand") is None
+    assert [e.key for e in s.records("trim")] == ["good"]
+    no_source = {**_ENTRY, "made_by": {"code": "no-source"}}
+    s.put("trim", "made", _arrays(), {}, **no_source)
+    assert s.get("trim", "made") is None and not (folder / "made.json").exists()
+
+    monkeypatch.setattr(version, "_CODE_ID", "no-source")
+    assert hs.code_id() == "no-source"
+    s = Store(tmp_path)
+    out = s.put("trim", "k", _arrays(), {"n": 1}, **no_source)
+    assert dict(out.record) == {"n": 1}                        # the call gives the result
+    s.hold("mesh", "k", object(), **no_source)
+    assert s.get("trim", "k") is None and s.held("mesh", "k") is None
+    assert s.records("trim") == () and s.records("mesh") == ()
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "good.json", "good.npz", "hand.json", "hand.npz"]
+    assert s.get("trim", "good") is None                       # read as current: never
+
+
+_TWO_PROCESSES = """
+import sys, time
+from pathlib import Path
+import numpy as np
+from hydrosandbox.store import Store
+folder, key, name = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+store = Store(folder)
+arrays = {"a": np.arange(1_000_000, dtype=np.float64)}    # 8 MB
+(folder.parent / f"ready-{name}").touch()
+end = time.monotonic() + 60.0
+while not (folder.parent / "go").exists():
+    if time.monotonic() > end:
+        sys.exit("no go file in 60 s")
+    time.sleep(0.001)
+for _ in range(3):
+    store.put("trim", key, arrays, {"n": 1}, craft="kite", label="two",
+              made_by={"code": "c0de"})
+"""
+
+
+def _two_processes(tmp_path, keys):
+    """Start two processes that wait for one file, then each puts its key three times."""
+    import subprocess
+    import sys
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    folder = tmp_path / "store"
+
+    def run(key, name):
+        return subprocess.run([sys.executable, "-c", _TWO_PROCESSES, str(folder), key, name],
+                              check=True, timeout=180, capture_output=True, text=True)
+
+    with ThreadPoolExecutor(2) as pool:
+        jobs = [pool.submit(run, key, name) for key, name in zip(keys, "ab", strict=True)]
+        end = time.monotonic() + 120.0
+        while not all((tmp_path / f"ready-{name}").exists() for name in "ab"):
+            assert time.monotonic() < end and not any(job.done() for job in jobs), \
+                [job.result() for job in jobs if job.done()]
+            time.sleep(0.01)
+        (tmp_path / "go").touch()                               # both start at one time
+        for job in jobs:
+            job.result()
+    return folder
+
+
+@pytest.mark.parametrize("keys", [("same", "same"), ("one", "two")])
+def test_two_processes_that_put_at_one_time_leave_whole_results(tmp_path, keys):
+    folder = _two_processes(tmp_path, keys)
+    s = Store(folder)
+    for key in set(keys):
+        kept = s.get("trim", key)
+        assert kept is not None and kept.entry is not None
+        np.testing.assert_array_equal(kept.arrays["a"], np.arange(1_000_000, dtype=np.float64))
+        assert dict(kept.record) == {"n": 1}
+    assert sorted(e.key for e in s.records("trim")) == sorted(set(keys))
+    assert list(folder.rglob("*.tmp")) == []
+
+
+def test_a_distance_is_kept_on_disk(tmp_path):
+    # I.32: the row of design 6.7 says "disk, memory" for a distance.
+    from hydrosandbox.reference import measure
+
+    assert measure.KIND in ON_DISK
+    arrays = {"distance_m": np.array([1e-4, 2e-4]), "group": np.array([0, 1])}
+    Store(tmp_path).put(measure.KIND, "k", arrays, {"groups": ["a", "b"], "deflection_m": 1e-5})
+    kept = Store(tmp_path).get(measure.KIND, "k")
+    assert kept is not None and kept.entry is None
+    np.testing.assert_array_equal(kept.arrays["distance_m"], arrays["distance_m"])
+    assert dict(kept.record) == {"groups": ["a", "b"], "deflection_m": 1e-5}
+
+
+def test_store_and_sampling_are_names_of_hs():
+    from hydrosandbox.definition import shape
+
+    assert hs.Store is hs.store.Store and hs.Sampling is shape.Sampling
+    assert {"Store", "Sampling"} <= set(hs.__all__)
