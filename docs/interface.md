@@ -141,6 +141,7 @@ Python.
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
 - `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...])`
+  - `property made_with: Solve`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`

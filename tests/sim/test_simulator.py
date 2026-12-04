@@ -92,8 +92,11 @@ def test_a_solve_with_other_mesh_settings_than_the_mesh_is_refused():
     flow = dataclasses.replace(plan, wake_core=0.5, density_kgm3=1000.0, engine="reference")
     assert hs.build(vessel, mesh, flow).solve is flow
     # A solve of `with_` has the site of that call: the refusal names its line.
-    with pytest.raises(hs.InvalidDefinition, match=r"mesh\.solve\.with_") as error:
+    # The refusal tells a person to give a solve with the mesh settings of the mesh, by `with_`.
+    with pytest.raises(hs.InvalidDefinition,
+                       match="give your solve with the mesh settings of the mesh") as error:
         hs.build(vessel, mesh, mesh.solve.with_(dt_s=0.004))  # the with_ of this test
+    assert "(`solve.with_(...)`), or make the mesh again with this solve" in str(error.value)
     assert error.value.data["site"] == f"{__file__}:{_line_of('# the with_ of this test')}"
     # The id holds 9 significant digits; the three values of the engine must be equal too.
     near = mesh.solve.with_(dt_s=0.005 * (1.0 + 1e-12), engine="reference")

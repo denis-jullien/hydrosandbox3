@@ -434,9 +434,11 @@ def small_edits(base: Subject) -> tuple[Edit, ...]:
 
 
 SMALL_WARP = ("body mass +1 kg", "time constant of rake 0.05 to 0.08 s",
-              "travel of flap_port to (-0.30, 0.30) rad", "density_kgm3 to 1000")
+              "travel of flap_port to (-0.30, 0.30) rad", "density_kgm3 to 1000",
+              "step_ratio_limits (0.5, 2.0) to (0.45, 2.0)")
 """The edits of S on Warp in the default tier (mass, actuation, travel of `flap_port`, solve
-flow)."""
+flow, and the edit that moves the mesh id alone: a trim key that misses the mesh id fails
+it)."""
 
 
 def minipoc_edits(base: Subject) -> tuple[Edit, ...]:

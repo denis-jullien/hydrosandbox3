@@ -179,6 +179,52 @@ def test_the_build_refuses_a_stale_mesh(craft_s, monkeypatch):
         hs.build(edited.craft, hs.mesh(edited.craft, edited.solve, store=store), edited.solve)
 
 
+def _drop_the_mesh_id(monkeypatch) -> None:
+    """The key of a kept mesh without the mesh id of the solve: a planted fault."""
+    real = mesh_module.key_of
+    monkeypatch.setattr(mesh_module, "key_of",
+                        lambda kind, shape, mesh, code: real(kind, shape, code))
+
+
+def test_the_build_refuses_a_mesh_of_other_mesh_settings(craft_s, monkeypatch):
+    # Ruling Y22: with a mesh key that misses the mesh id, a solve with other mesh settings (the
+    # edit of `step_ratio_limits`) gets the kept mesh, which holds that solve in `solve` and the
+    # solve of its build in `made_with`; the build compares the solve with `made_with` and
+    # refuses, with the text of today.
+    _drop_the_mesh_id(monkeypatch)
+    base = Subject(craft_s, small_solve("reference"))
+    (edit,) = (item for item in small_edits(base) if item.layers == {"mesh"})
+    edited = edit.edited(base)
+    store = Store()
+    first = hs.mesh(base.craft, base.solve, store=store)
+    stale = hs.mesh(edited.craft, edited.solve, store=store)
+    assert stale.solve is edited.solve and stale.made_with is base.solve is first.made_with
+    assert stale.made_by == first.made_by and stale.made_by["mesh"] == base.solve.mesh_id
+    with pytest.raises(hs.InvalidDefinition, match="the mesh layer of the solve differs"):
+        hs.build(edited.craft, stale, edited.solve)
+
+
+def test_k0_finds_a_mesh_of_other_mesh_settings(craft_s, tmp_path, monkeypatch):
+    # The gate can fail for the mesh id too: with a mesh key that misses the mesh id and the
+    # check of the build turned off (`made_with` gives the solve of the call, as before ruling
+    # Y22), the stale mesh of the base reaches the warm runs of the two edits of the mesh
+    # settings. `step_ratio_limits` changes the limits of a gate only: the mesh digests differ.
+    # `dt_s` changes the lattice: the result digests differ. The mesh count is 0, not 1.
+    _drop_the_mesh_id(monkeypatch)
+    monkeypatch.setattr(mesh_module.Mesh, "made_with", property(lambda self: self.solve))
+    base = Subject(craft_s, small_solve("reference"))
+    edits = tuple(edit for edit in small_edits(base) if "mesh" in edit.layers)
+    assert [sorted(edit.layers) for edit in edits] == [["flow", "mesh"], ["mesh"]]
+    faults = check_list(base, edits, CASES, CountingStore(tmp_path))
+    step, ratio = edits[0].name, edits[1].name
+    assert any(line.startswith((f"{step}: captive/", f"{step}: prescribed/"))
+               for line in faults), faults
+    assert any(line.startswith(f"{ratio}: mesh/gate/step_ratio/") for line in faults), faults
+    for name in (step, ratio):
+        assert any(line.startswith(f"{name}: made") and "the table gives {'mesh': 1}" in line
+                   for line in faults), (name, faults)
+
+
 @pytest.mark.gpu
 def test_k0_finds_a_stale_trim(craft_s, tmp_path, monkeypatch):
     # The gate can fail for a trim too: with a trim key that misses the mass id (a planted

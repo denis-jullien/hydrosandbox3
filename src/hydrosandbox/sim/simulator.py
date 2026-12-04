@@ -525,7 +525,9 @@ class Simulator:
         # it is good for each craft with its shape id and each solve with its mesh id. The two
         # are compared together: two crafts with no given part counts share a mesh id.
         check_shape("build", mesh, craft, site)
-        made = mesh.solve
+        # The solve that the mesh was made with (ruling Y22 of the stage 4 plan): a kept mesh
+        # given to another call holds the solve of that call in `mesh.solve`.
+        made = mesh.made_with
         if solve.mesh_id != made.mesh_id or (
             solve.dt_s, solve.reference_speed_ms, solve.speed_range_ms
         ) != (made.dt_s, made.reference_speed_ms, made.speed_range_ms):
@@ -541,7 +543,7 @@ class Simulator:
                 field="solve",
                 layer="mesh",
                 mesh_id=solve.mesh_id,
-                mesh=mesh.solve.mesh_id,
+                mesh=made.mesh_id,
             )
         lay = layout(craft, mesh)
         # The kept drag tables (design 6.5): `tables="kept"` becomes the tuple of the kept

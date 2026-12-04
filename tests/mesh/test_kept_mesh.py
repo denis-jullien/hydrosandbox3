@@ -70,7 +70,8 @@ def _shares_the_kept_values(made: hs.Mesh, kept: hs.Mesh) -> bool:
             and made._shapes == kept._shapes  # pyright: ignore[reportPrivateUsage]
             and made.report is kept.report and made.junctions is kept.junctions
             and made.snapped_ends is kept.snapped_ends
-            and made._free_ends is kept._free_ends)  # pyright: ignore[reportPrivateUsage]
+            and made._free_ends is kept._free_ends  # pyright: ignore[reportPrivateUsage]
+            and made.made_with is kept.made_with)
 
 
 def test_a_craft_with_another_mass_and_the_same_shape_gets_the_kept_mesh(builds):
@@ -85,6 +86,7 @@ def test_a_craft_with_another_mass_and_the_same_shape_gets_the_kept_mesh(builds)
     other, denser = heavier(hs.reference_boat()), SOLVE.with_(density_kgm3=1000.0)
     made = hs.mesh(other, denser, store=store)
     assert made is not first and made.solve is denser and first.solve is SOLVE
+    assert made.made_with is SOLVE  # ruling Y22: the solve of the build
     assert all(made._parts[part.name] is part  # pyright: ignore[reportPrivateUsage]
                for part in other.parts if isinstance(part, hs.Foil | hs.Strut | hs.Pod))
     assert _shares_the_kept_values(made, first)

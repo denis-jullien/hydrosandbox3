@@ -74,11 +74,13 @@ class Mesh:
     `shape_id` is the shape id of the craft that the mesh was made from (`Craft.ids.shape`,
     design 6.6): the mesh reads the shape layer only, so it is good for each craft with that
     shape. `code_id` is the code id (`hs.code_id`) of the code that made it. `solve` is the
-    solve that it was made with, and `part_meshes` holds the counts of each lifting part by part
-    name, in the order of the craft (`Solve.part`: the given counts, else the rule). `junctions`
-    holds a record of each junction that has the wake rule, and `junction_notes` tells each
-    junction end that has no record and why (design 19.23, rules E and F;
-    `hydrosandbox.mesh.junctions.snap_joined_ends`).
+    solve of the call that gave the mesh (`mesh`, `mesh_unchecked`); `made_with` is the solve
+    that the mesh was made with (the private field `_made_with`; its mesh settings are those of
+    `solve`, ruling Y22 of the stage 4 plan). `part_meshes` holds the counts of each lifting
+    part by part name, in the order of the craft (`Solve.part`: the given counts, else the
+    rule). `junctions` holds a record of each junction that has the wake rule, and
+    `junction_notes` tells each junction end that has no record and why (design 19.23, rules E
+    and F; `hydrosandbox.mesh.junctions.snap_joined_ends`).
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
     onto the lattice of the other part, with a record or with a note only (ruling R16 of the
     plan: the health line of `wake_core` 0 reads it).
@@ -90,18 +92,20 @@ class Mesh:
     reads that shape, not `part.shape`. They refuse a part with that name
     and another shape (`UnknownKeys`). A mesh does not know the axes of a craft file: give a part
     of a craft in other axes as the craft holds it (`craft.part(name)`, in body axes). `_parts`
-    holds the parts that the mesh was made from, by name (empty: the name only), and `_shapes`
-    the shape of each lifting part that the mesh was made from (not in `made_by` and in no
-    document). `_free_ends` holds the text of each `JunctionWarning` of the build (an end near
-    another part with no `ends_on`): a kept mesh gives these warnings again at each call of
-    `mesh` (not in `made_by` and in no document). A mesh is a computed value: it compares and
-    hashes by identity.
+    holds the parts of the craft of the call that gave the mesh, by name (empty: the name
+    only), and `_shapes` the shape of each lifting part that the mesh was made from (not in
+    `made_by` and in no document). `_free_ends` holds the text of each `JunctionWarning` of the
+    build (an end near another part with no `ends_on`): a kept mesh gives these warnings again
+    at each call of `mesh` (not in `made_by` and in no document). A mesh is a computed value:
+    it compares and hashes by identity.
 
     A kept mesh (`mesh_unchecked` with a store) given to a second caller holds the solve and the
     parts of that caller (`solve`, `_parts`), and shares all else with the kept mesh: the
     lattices, the lofts, the shapes, the counts, the junctions, the gate report and the warning
     texts (the same objects; ruling Y21 of the stage 4 plan). So `solve` is always the solve of
-    the call that gave the mesh; its mesh settings are those of the mesh.
+    the call that gave the mesh; its mesh settings are those of the mesh. `_made_with` stays the
+    solve of the build (ruling Y22): `made_by` and the check of the mesh settings of `hs.build`
+    read it.
     """
 
     shape_id: str
@@ -118,6 +122,7 @@ class Mesh:
                                                      repr=False)
     _shapes: Mapping[str, Shape] = field(default_factory=dict[str, Shape], repr=False)
     _free_ends: tuple[str, ...] = field(default=(), repr=False)
+    _made_with: Solve | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "part_meshes", MappingProxyType(dict(self.part_meshes)))
@@ -131,10 +136,18 @@ class Mesh:
         object.__setattr__(self, "_held_shape_ids", {})
 
     @property
+    def made_with(self) -> Solve:
+        """The solve that the mesh was made with (`_made_with`; `solve` for a mesh made with no
+        `_made_with`). For a kept mesh given to another call it is the solve of the first call,
+        not `solve` (ruling Y22 of the stage 4 plan): read only its mesh settings."""
+        return self.solve if self._made_with is None else self._made_with
+
+    @property
     def made_by(self) -> dict[str, str]:
         """What made the mesh: the shape id of the craft (`Craft.ids.shape`), the mesh id of the
-        solve (`Solve.mesh_id`) and the code id (`hs.code_id`) (design 6.6, 6.7)."""
-        return {"shape": self.shape_id, "mesh": self.solve.mesh_id, "code": self.code_id}
+        solve that it was made with (`made_with`, `Solve.mesh_id`) and the code id
+        (`hs.code_id`) (design 6.6, 6.7)."""
+        return {"shape": self.shape_id, "mesh": self.made_with.mesh_id, "code": self.code_id}
 
     def of(self, part: LiftingPart) -> LatticeMesh:
         """The lattice of `part`. Raise `UnknownKeys` with the nearest name if there is none,
@@ -213,7 +226,9 @@ def mesh(
     with a craft of the same shape id and a solve of the same mesh id makes nothing, and raises
     `GateFailed` again if a gate of the kept mesh failed. Its mesh holds the solve and the parts
     of this call and shares the arrays and the report of the kept mesh (`Mesh` docstring); with
-    the same solve and part objects it is the kept mesh itself.
+    the same solve and part objects it is the kept mesh itself. Two solves whose mesh settings
+    differ below the 9th significant digit have one mesh id (ruling Y4), so they get one kept
+    mesh, and `hs.build` refuses the solve that did not make it (`Mesh.made_with`).
 
     The error data is `report.document()` of the gate report.
     """
@@ -329,6 +344,7 @@ def mesh_unchecked(
         _parts=_meshed_parts(craft),
         _shapes=shapes,
         _free_ends=junctions.free,
+        _made_with=solve,
     )
     if store is not None:
         store.hold(KIND, key, made_mesh, craft=craft.name, label=KIND,
@@ -345,10 +361,10 @@ def _for_caller(kept: Mesh, craft: Craft, solve: Solve) -> Mesh:
     """The kept mesh `kept` for the caller with `craft` and `solve` (ruling Y21 of the stage 4
     plan): `kept` itself when `solve` and the parts of `craft` are the objects that it holds;
     else a new `Mesh` that holds `solve` and the parts of `craft` and shares all else of `kept`
-    (the same lattice, loft, shape, junction and report objects and the same warning texts; no
-    array is copied). The key of `kept` holds the mesh id of `solve` and the shape id of
-    `craft`: so the mesh settings of `solve` are those of `kept.solve`, and each part of
-    `craft` has the shape entry of the part of `kept` with its name."""
+    (the same lattice, loft, shape, junction and report objects, the same warning texts and the
+    same `_made_with`; no array is copied). The key of `kept` holds the mesh id of `solve` and
+    the shape id of `craft`: so the mesh settings of `solve` are those of `kept.made_with`, and
+    each part of `craft` has the shape entry of the part of `kept` with its name."""
     parts = _meshed_parts(craft)
     held = kept._parts
     if solve is kept.solve and parts.keys() == held.keys() and all(
