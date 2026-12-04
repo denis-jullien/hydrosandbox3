@@ -1,4 +1,5 @@
-"""The commands on a project folder: `hs new-reference` and `describe`; and `hs cad solids`."""
+"""The commands `hs new-reference` (it writes a project folder), `hs describe` (a craft file or a
+project folder, `hydrosandbox.cli.target`) and `hs cad solids`."""
 
 from __future__ import annotations
 
@@ -9,8 +10,9 @@ from typing import Any, cast
 from hydrosandbox.axes import axes_of
 from hydrosandbox.cad.session import open_step
 from hydrosandbox.cli.output import SUCCESS, emit, vec
+from hydrosandbox.cli.target import Target, as_given, load_target
 from hydrosandbox.definition.reference import reference_boat
-from hydrosandbox.describe import describe
+from hydrosandbox.describe import Description, describe
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.placement import Placement
@@ -33,8 +35,6 @@ CAD_SOLIDS_SITE = "hs cad solids"
 """The declaration site of the placement and the CAD session that `hs cad solids` makes: the
 command, not the line of the launcher script of one machine."""
 
-TARGET = "a project folder (it holds craft.json and solve.json)"
-"""The help text of the folder argument of `hs describe`, `check` and `mesh`."""
 KEPT = ("the folder of the kept results: the cuts of a part from a STEP file (default: none, the "
         "memory of the command only). Without it a solid craft cuts again on each call (the "
         "kitefoil: about 70 s, the first build of docs/validation/stage3.md); for example the "
@@ -101,13 +101,51 @@ def _sited[T](obj: T) -> T:
 
 
 def run_describe(args: argparse.Namespace) -> int:
-    project = Project.load(args.folder)
-    description = describe(project.craft, project.solve, store=store_of(args))
+    target = load_target(args.path)
+    made = describe(target.craft, target.solve, store=store_of(args))
+    description = Description(as_given(made.document(), target))
+    if target.kind != "craft file":
+        if args.json:
+            emit(description.document())
+        else:
+            print(description.text())
+        return SUCCESS
+    params = _params_document(target)
     if args.json:
-        emit(description.document())
+        emit({**description.document(), "params": params})
     else:
         print(description.text())
+        print("\n".join(["", *_params_text(params)]))
     return SUCCESS
+
+
+def _params_document(target: Target) -> dict[str, Any]:
+    """The parameters of a craft file: the name of the set in use (None: the written values) and
+    each parameter with its value, its range and its written value."""
+    return {
+        "set": target.set_name,
+        "parameters": [
+            {"name": each.name, "value": each.value, "low": each.low, "high": each.high,
+             "written": each.written}
+            for each in target.params
+        ],
+    }
+
+
+def _params_text(params: dict[str, Any]) -> list[str]:
+    """The parameters as text: one line for the set, then one row for each parameter."""
+    rows: list[dict[str, Any]] = params["parameters"]
+    used = ("the values written in the craft file" if params["set"] is None
+            else f"the set {params['set']!r} of the params file")
+    if not rows:
+        return ["parameters: none"]
+    table = [("parameter", "value", "range", "written"),
+             *((row["name"], f"{row['value']:g}", f"{row['low']:g} to {row['high']:g}",
+                f"{row['written']:g}") for row in rows)]
+    widths = [max(len(row[k]) for row in table) for k in range(4)]
+    return [f"parameters ({len(rows)}), from {used}:",
+            *("  " + "  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip()
+              for row in table)]
 
 
 def run_cad_solids(args: argparse.Namespace) -> int:

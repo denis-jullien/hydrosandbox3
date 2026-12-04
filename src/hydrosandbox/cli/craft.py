@@ -1,4 +1,4 @@
-"""The commands on the mesh of a project: `hs check` and `hs mesh`."""
+"""The commands on the mesh of a craft file or a project folder: `hs check` and `hs mesh`."""
 
 from __future__ import annotations
 
@@ -7,16 +7,17 @@ import sys
 
 from hydrosandbox.cli.output import GATE_FAILED, SUCCESS, emit, line
 from hydrosandbox.cli.project import store_of
+from hydrosandbox.cli.target import load_target, solve_of
 from hydrosandbox.errors import GateFailed
 from hydrosandbox.export.paraview import paraview
 from hydrosandbox.export.pictures import pictures
 from hydrosandbox.mesh.mesh import mesh_unchecked
-from hydrosandbox.project.project import Project
 
 
 def run_check(args: argparse.Namespace) -> int:
-    project = Project.load(args.folder)
-    report = mesh_unchecked(project.craft, project.solve, store=store_of(args)).report
+    target = load_target(args.path)
+    solve = solve_of(target, "check")
+    report = mesh_unchecked(target.craft, solve, store=store_of(args)).report
     if args.json:
         emit(report.document())
     else:
@@ -27,8 +28,9 @@ def run_check(args: argparse.Namespace) -> int:
 
 
 def run_mesh(args: argparse.Namespace) -> int:
-    project = Project.load(args.folder)
-    made = mesh_unchecked(project.craft, project.solve, store=store_of(args))
+    target = load_target(args.path)
+    solve = solve_of(target, "mesh")
+    made = mesh_unchecked(target.craft, solve, store=store_of(args))
     report = made.report
     if not report.passed:
         error = GateFailed(

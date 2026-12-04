@@ -1,6 +1,7 @@
 # tests/test_cli.py
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -205,7 +206,7 @@ def test_usage_errors(tmp_path, capsys):
     code, out, err = run_all(capsys, "--json", "describe")
     error = json.loads(out)["error"]
     assert code == 2 and err == "" and error["kind"] == "UsageError"
-    assert "folder" in error["message"] and error["data"]["usage"].startswith("usage: hs describe")
+    assert "path" in error["message"] and error["data"]["usage"].startswith("usage: hs describe")
 
 
 def test_help_exits_with_zero(capsys):
@@ -342,14 +343,166 @@ def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine
     assert code == 2 and error["data"]["site"] == "hs cad solids" and "/home/" not in out
 
 
-# The commands on a project folder: the help names the folder
+# The commands on a craft file or a project folder: the help names the two
 
 @pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"]])
-def test_the_help_names_a_project_folder(command, capsys):
+def test_the_help_names_a_craft_file_or_a_project_folder(command, capsys):
+    from hydrosandbox.cli.target import TARGET
     assert main([*command, "--help"]) == 0
     out = capsys.readouterr().out
-    assert "folder" in out and "folder_or_top" not in out
-    assert "a project folder (it holds craft.json and solve.json)" in " ".join(out.split())
+    assert out.startswith(f"usage: hs {command[0]} ") and " path" in out.splitlines()[0]
+    assert TARGET in " ".join(out.split())
+    assert "a craft file (.py) or a project folder (it holds craft.json and solve.json)" in TARGET
+
+
+# The commands on a craft file (`hydrosandbox.cli.target`). The MiniPOC craft file is copied
+# beside its assets in tmp_path, so that a params file of `vessels/minipoc` plays no part, and
+# it is given by a relative path. Each command gives what it gives on the saved project of the
+# same file (`vessels/minipoc/project`, the written values) but for the sites.
+
+SMALL = """\
+import hydrosandbox as hs
+
+AF = hs.Airfoil.naca4("0012")
+
+
+def craft(p):
+    mass_kg = p.number("mass_kg", 55.0, low=45, high=75)
+    wing = hs.Foil("wing", sections=(hs.Section((0.0, -0.4, 0.45), 0.10, AF),
+                                     hs.Section((0.0, 0.4, 0.45), 0.10, AF)))
+    body = hs.Body(mass_kg=mass_kg, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.6, 0.7))
+    return hs.Craft("small", [wing], body=body, axes=hs.Axes.BODY)
+"""
+"""A craft file with one parameter and no `solve(p)`."""
+
+MINIPOC_PROJECT = ROOT / "vessels" / "minipoc" / "project"
+
+
+def _minipoc_here(tmp_path, monkeypatch):
+    """`minipoc/minipoc.py` in tmp_path, the current folder, with its assets linked beside it."""
+    folder = tmp_path / "minipoc"
+    folder.mkdir()
+    (folder / "minipoc.py").write_text((ROOT / "vessels" / "minipoc" / "minipoc.py").read_text())
+    (folder / "assets").symlink_to(ROOT / "vessels" / "minipoc" / "assets")
+    monkeypatch.chdir(tmp_path)
+    return "minipoc/minipoc.py"
+
+
+def _no_sites(value):
+    """`value` with no `declared_at` and no `params`, at each depth."""
+    if isinstance(value, dict):
+        return {key: _no_sites(item) for key, item in value.items()
+                if key not in ("declared_at", "params")}
+    if isinstance(value, list):
+        return [_no_sites(item) for item in value]
+    return value
+
+
+def test_describe_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, capsys, monkeypatch):
+    path = _minipoc_here(tmp_path, monkeypatch)
+    code, out, err = run_all(capsys, "--json", "describe", path)
+    _, saved, _ = run_all(capsys, "--json", "describe", str(MINIPOC_PROJECT))
+    doc, project = json.loads(out), json.loads(saved)
+    assert code == 0 and err == ""
+    assert _no_sites(doc) == _no_sites(project) and "params" not in project
+    assert doc["craft"]["id"] == project["craft"]["id"]  # the id of the craft holds no site
+    assert doc["craft"]["declared_at"].startswith("minipoc/minipoc.py:")
+    assert {part["declared_at"].split(":")[0] for part in doc["parts"]} == {"minipoc/minipoc.py"}
+    assert "/home/" not in out and str(ROOT) not in out and str(tmp_path) not in out
+    assert doc["params"] == {"set": None, "parameters": [
+        {"name": "mass_kg", "value": 55.54, "low": 45.0, "high": 75.0, "written": 55.54},
+        {"name": "incidence_deg", "value": 2.0, "low": -5.0, "high": 5.0, "written": 2.0}]}
+    code, text, _ = run_all(capsys, "describe", path)
+    _, saved_text, _ = run_all(capsys, "describe", str(MINIPOC_PROJECT))
+    body, params = text.split("\n\nparameters (2), ")
+    # The sites are in the last column of their table: no other column moves.
+    assert code == 0 and re.sub(r"minipoc/minipoc\.py:\d+", "SITE", body) + "\n" == (
+        saved_text.replace("vessels/minipoc/minipoc.py", "SITE"))
+    assert params.splitlines() == [
+        "from the values written in the craft file:",
+        "  parameter      value  range     written",
+        "  mass_kg        55.54  45 to 75  55.54",
+        "  incidence_deg  2      -5 to 5   2"]
+
+
+def test_check_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, capsys, monkeypatch):
+    path = _minipoc_here(tmp_path, monkeypatch)
+    code, out, err = run_all(capsys, "check", path)
+    assert code == 0 and err == "" and out.endswith("all gates passed\n")
+    assert run_all(capsys, "check", str(MINIPOC_PROJECT)) == (code, out, err)
+
+
+def test_mesh_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, capsys, monkeypatch):
+    path = _minipoc_here(tmp_path, monkeypatch)
+    code, out, _ = run_all(capsys, "--json", "mesh", path, "--out", "file")
+    _, saved, _ = run_all(capsys, "--json", "mesh", str(MINIPOC_PROJECT), "--out", "project")
+    doc, project = json.loads(out), json.loads(saved)
+    assert code == 0 and doc["made_by"] == project["made_by"]
+    names = [Path(name).name for name in doc["files"]]
+    assert names == [Path(name).name for name in project["files"]] and "index.json" in names
+    for name in names:
+        assert (tmp_path / "file" / name).read_bytes() == (tmp_path / "project" / name).read_bytes()
+
+
+def test_a_path_that_is_not_a_craft_file_or_a_project_folder_is_refused(tmp_path, capsys,
+                                                                        monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("foo.yaml").write_text("craft: old\n")
+    words = "a craft file (.py) or a project folder"
+    for command in (["describe"], ["check"], ["mesh", "--out", "out"]):
+        code, out, err = run_all(capsys, command[0], "foo.yaml", *command[1:])
+        assert code == 2 and out == "" and err.count("\n") == 1
+        assert err.startswith("InvalidDefinition: foo.yaml is not a craft file") and words in err
+    code, out, _ = run_all(capsys, "--json", "check", "foo.yaml")
+    assert code == 2 and json.loads(out)["error"]["data"] == {"path": "foo.yaml"}
+    for missing in ("bar.yaml", "bar.py"):
+        code, out, err = run_all(capsys, "describe", missing)
+        assert code == 2 and out == "" and err.startswith("MissingKeys: there is no craft file")
+        assert f"at {missing};" in err and words in err
+    assert not Path("out").exists()
+
+
+def test_a_craft_file_with_no_solve_is_described_and_not_meshed(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("small.py").write_text(SMALL)
+    code, out, err = run_all(capsys, "--json", "describe", "small.py")
+    doc = json.loads(out)
+    assert code == 0 and err == "" and doc["solve"] is None and doc["part_mesh"] is None
+    assert doc["params"] == {"set": None, "parameters": [
+        {"name": "mass_kg", "value": 55.0, "low": 45.0, "high": 75.0, "written": 55.0}]}
+    code, out, _ = run_all(capsys, "describe", "small.py")
+    assert code == 0 and "\nsolve: none\n" in out and "declared at: small.py:11" in out
+    for command in (["check"], ["mesh", "--out", "out"]):
+        code, out, err = run_all(capsys, command[0], "small.py", *command[1:])
+        assert code == 2 and out == "" and err.count("\n") == 1
+        assert err.startswith(f"InvalidDefinition: hs {command[0]}: the craft file has no "
+                              "solve(p)") and "small.py" in err
+    assert not Path("out").exists()
+
+
+def test_a_craft_file_takes_the_set_in_use_of_its_params_file(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("small.py").write_text(SMALL)
+    hs.write_params("small.py", hs.ParamSets({"light": {"mass_kg": 50.0},
+                                              "ballast": {"mass_kg": 70.0}}, use="ballast"))
+    code, out, _ = run_all(capsys, "--json", "describe", "small.py")
+    doc = json.loads(out)
+    assert code == 0 and doc["craft"]["body"]["mass_kg"] == 70.0
+    assert doc["params"] == {"set": "ballast", "parameters": [
+        {"name": "mass_kg", "value": 70.0, "low": 45.0, "high": 75.0, "written": 55.0}]}
+    code, out, _ = run_all(capsys, "describe", "small.py")
+    assert code == 0 and out.endswith(
+        "parameters (1), from the set 'ballast' of the params file:\n"
+        "  parameter  value  range     written\n"
+        "  mass_kg    70     45 to 75  55\n")
+
+
+def test_an_error_of_a_craft_file_names_its_line(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("broken.py").write_text(SMALL.replace('"0012"', '"00x2"'))
+    code, out, err = run_all(capsys, "check", "broken.py")
+    assert code == 2 and out == "" and err.count("\n") == 1
+    assert err.startswith("InvalidDefinition: craft file ") and "broken.py, line 3:" in err
 
 
 # hs studio passes the path to its server as text: it reads no file

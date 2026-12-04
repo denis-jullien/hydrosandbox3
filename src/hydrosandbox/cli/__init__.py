@@ -6,12 +6,20 @@ Commands:
   speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
   `hs new-reference`. Refuse a folder that holds a project file already (`craft.json` or
   `solve.json`).
-- `hs describe <folder> [--kept FOLDER]`: the description of the craft and the mesh settings of
-  its solve.
-- `hs check <folder> [--kept FOLDER]`: make the mesh and print the gate report.
-- `hs mesh <folder> --out <dir> [--pictures] [--kept FOLDER]`: make the mesh; when all gates
+- `hs describe <path> [--kept FOLDER]`: the description of the craft and the mesh settings of
+  its solve. For a craft file, also its parameters: the value, the range and the written value
+  of each, and the set in use of its params file. A craft file with no `solve(p)` is described
+  with no solve.
+- `hs check <path> [--kept FOLDER]`: make the mesh and print the gate report.
+- `hs mesh <path> --out <dir> [--pictures] [--kept FOLDER]`: make the mesh; when all gates
   pass, write the ParaView files (and with `--pictures` the PNG files) and print the list of
   files. When a gate fails, print the report and write no file.
+
+The `<path>` of `describe`, `check` and `mesh` is a craft file (`.py`, `hs.load`) or a saved
+project folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use
+of its params file `<stem>.params.json`, when there is one. `check` and `mesh` refuse a craft
+file with no `solve(p)`. In the output of `describe`, the sites of a craft file name it by the
+path that the command was given.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the solid
   table of a STEP file in body axes and metres: index, box, extent, volume and face count. The
   options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
@@ -32,7 +40,7 @@ Commands:
 so a second run cuts nothing. With no `--kept` the cuts are kept in the memory of the command only
 (a first build of the kitefoil cuts for about 70 s: `docs/validation/stage3.md`). The relative
 paths of the outside files of a project folder are read from the parent of the folder
-(`hs.Project.load`).
+(`hs.Project.load`); those of a craft file from the folder of the craft file (`hs.load`).
 
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
@@ -59,12 +67,12 @@ from hydrosandbox.cli.craft import run_check, run_mesh
 from hydrosandbox.cli.output import ERROR, GATE_FAILED, emit, fail
 from hydrosandbox.cli.project import (
     KEPT,
-    TARGET,
     run_cad_solids,
     run_describe,
     run_new_reference,
 )
 from hydrosandbox.cli.studio import run_studio
+from hydrosandbox.cli.target import TARGET
 from hydrosandbox.errors import GateFailed, HsError
 
 _VALUE_OPTIONS = ("--axes", "--at-m")
@@ -147,18 +155,18 @@ def _parser() -> argparse.ArgumentParser:
     new.add_argument("folder", type=Path)
     new.set_defaults(run=run_new_reference)
 
-    show = commands.add_parser("describe", parents=[common], help="describe the project")
-    show.add_argument("folder", type=Path, help=TARGET)
+    show = commands.add_parser("describe", parents=[common], help="describe the craft")
+    show.add_argument("path", type=Path, help=TARGET)
     show.add_argument("--kept", type=Path, default=None, help=KEPT)
     show.set_defaults(run=run_describe)
 
     check = commands.add_parser("check", parents=[common], help="run the mesh gates")
-    check.add_argument("folder", type=Path, help=TARGET)
+    check.add_argument("path", type=Path, help=TARGET)
     check.add_argument("--kept", type=Path, default=None, help=KEPT)
     check.set_defaults(run=run_check)
 
     make = commands.add_parser("mesh", parents=[common], help="write the mesh files")
-    make.add_argument("folder", type=Path, help=TARGET)
+    make.add_argument("path", type=Path, help=TARGET)
     make.add_argument("--out", type=Path, required=True, help="folder for the files")
     make.add_argument("--pictures", action="store_true", help="also write the PNG files")
     make.add_argument("--kept", type=Path, default=None, help=KEPT)
