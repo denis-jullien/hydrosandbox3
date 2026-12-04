@@ -18,24 +18,36 @@ warp-lang = ">=1.19"           # the GPU engine (NVIDIA Warp, CUDA), imported by
 rhino3dm = ">=8.35"   # Rhino files (.3dm, openNURBS) (MIT), imported by hydrosandbox/rhino.py only
 libigl = ">=2.6"   # exact point to triangle distance (libigl, MPL-2.0; it brings scipy, BSD-3), imported by hydrosandbox/reference/measure.py only
 
-# The worker count of the three test tiers (pytest-xdist). Measured 2026-12-04 (24 logical
-# CPUs, one GPU), whole tiers: core 562 s, CAD 520 s, validation 1811 s at 12 workers; peak memory
-# of all workers 5.5 GB. More workers give little: the reference engine is memory-bound and the
-# Warp tests share one GPU.
+# The worker count of the test tasks (pytest-xdist): the value of the shell when it has one
+# (`HS_TEST_WORKERS=8 pixi run test`), else 12. The activation script of pixi expands the default;
+# the shell of the tasks does not know `${...:-...}` (tried 2026-12-04).
 [activation.env]
-HS_TEST_WORKERS = "12"
+HS_TEST_WORKERS = "${HS_TEST_WORKERS:-12}"
 
 [tasks]
-# The three tiers run on HS_TEST_WORKERS workers inside ONE systemd scope with a memory cap of
-# 16 GB for all workers (the rule of this machine): the task starts the scope itself
+# The test tasks run on HS_TEST_WORKERS workers inside ONE systemd scope with a memory cap of 16 GB
+# for all workers (the rule of this machine): the task starts the scope itself
 # (`systemd-run --user --scope`). A count after the task name replaces it (the last -n wins):
 # `pixi run test -n 8`; `pixi run test -n 0` runs in one process. `--dist loadgroup`: the tests
-# with one `xdist_group` mark run on one worker.
+# of one worker group run on one worker (the groups: `pytest_collection_modifyitems` in
+# tests/conftest.py). Measured 2026-12-04 (24 logical CPUs, one GPU), whole tiers at 12 workers:
+# core 562 s, CAD 520 s, validation 1811 s; peak memory of all workers 5.5 GB. More workers give
+# little: the reference engine is memory-bound and the Warp tests share one GPU.
 test = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup"
 typecheck = "basedpyright"
 lint = "ruff check ."
 test-cad = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup -m \"cad_slow or not cad_slow\" tests/cad tests/vessels tests/reference/test_read.py tests/test_cli.py tests/baseline"
 test-validation = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup --oracle live -m \"validation_slow or reference_slow\" tests/validation tests/solver tests/sim"
+# The whole suite in ONE pool (the default tier and the marks cad_slow, validation_slow and
+# reference_slow; not `tables`, which needs the environment `tables`): each test runs one time.
+# The store of the reference results in its default mode (`--oracle stored`): a reference result
+# that the key of tests/oracle.py holds is computed one time for all workers (`live` computes it
+# again in each worker that asks). `pixi run test-oracle` checks the store. `--no-loadscope-reorder`:
+# the work units go out in the order of tests/conftest.py (long tests first, short tests behind
+# the first round); the default of pytest-xdist puts the units with more tests first. With no
+# systemd user session, run the same command with no scope and with a memory limit of its own:
+# `pixi run pytest -q -n 12 --dist loadgroup --no-loadscope-reorder --oracle stored -m "not tables" tests`.
+test-all = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup --no-loadscope-reorder --oracle stored -m \"not tables\" tests"
 test-oracle = "pytest -q --oracle check"
 validate-2a = "python scripts/validate_stage2a.py"
 
