@@ -1,5 +1,5 @@
-"""Each frozen key of the baseline at the end of stage 3 is in the baseline of today, with its
-value, or under a prefix that `rulings.md` ruled out.
+"""Each frozen key of the baseline at the end of stage 3 is in the baseline of today with its
+value, or is gone under a prefix that `rulings.md` ruled out.
 
 The baseline at commit `FROZEN_AT` (`git show FROZEN_AT:tests/baseline/typed_crafts.json`) is the
 record that the gate of stage 3 met. A frozen key (a key of a family of `FROZEN`) must not change
@@ -24,19 +24,23 @@ FROZEN_AT = "c6dc007"
 
 def lost_keys(old: Mapping[str, Mapping[str, object]], new: Mapping[str, Mapping[str, object]],
               sections: list[Ruled]) -> list[str]:
-    """Each frozen key of `old` that `new` does not hold with the same value and that no section
-    of the rulings removed (a prefix `*` removes the whole craft): `"<craft>: <key>"`."""
+    """Each frozen key of `old` that `new` does not hold with the same value: `"<craft>: <key>"`.
+
+    A section of the rulings excuses only a key that is gone (a prefix `*` removes the whole
+    craft). A ruling is a licence to remove a key, not to change it: a key that `new` still holds
+    must have its old value, also below a ruled prefix."""
     lost: list[str] = []
     for craft, keys in old.items():
         ruled = [prefix for section in sections if craft in section.crafts
                  for prefix in section.prefixes]
-        if "*" in ruled:
-            continue
         now = new.get(craft, {})
         for key, value in keys.items():
-            if not frozen(key) or under(key, ruled):
+            if not frozen(key):
                 continue
-            if key not in now or (type(now[key]), now[key]) != (type(value), value):
+            if key not in now:
+                if "*" not in ruled and not under(key, ruled):
+                    lost.append(f"{craft}: {key}")
+            elif (type(now[key]), now[key]) != (type(value), value):
                 lost.append(f"{craft}: {key}")
     return lost
 
@@ -74,3 +78,7 @@ def test_the_check_finds_a_frozen_key_that_went_with_no_ruling():
     assert lost_keys(old, removed, []) == ["boat: sim/b/c", "gone: mesh/n"]
     assert lost_keys(old, {"boat": {"sim/b/c": "2"}}, rulings) == ["boat: sim/a"]
     assert lost_keys(old, {"boat": {"sim/a": 1, "sim/b/c": "2"}}, rulings) == ["boat: sim/a"]
+    changed = {"boat": {"sim/a": "1", "sim/b/c": "9"}}
+    assert lost_keys(old, changed, rulings) == ["boat: sim/b/c"]   # a ruled key that stays
+    assert lost_keys(old, {**changed, "gone": {"mesh/n": "4"}}, rulings) == [
+        "boat: sim/b/c", "gone: mesh/n"]                    # also below `*`
