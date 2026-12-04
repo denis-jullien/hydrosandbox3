@@ -1177,3 +1177,395 @@ design or a public name:
   on the open CAD session and a caller of its close; a store for a studio "save as".
 - Notes: two messages of `case/cases.py` name a stage; 79 docstring lines name a stage as
   history; the README gives 68.7 s and the CLI help "about 70 s".
+
+## Results of stage 4 (2026-12-04)
+
+Built on `craft-python`, commits `2b4132d` to `c51749a` (89 commits after `c6dc007`), by the
+plan `docs/superpowers/plans/2026-12-04-craft-python-stage4.md` (13 tasks, rulings Y1 to Y20).
+The stage gives kept results down to a trim (four new kinds in the store), `hs.TrimCase`, the
+params file, `hs.status`, `hs.sensitivity` and the commands of `hs` on a craft file. On the
+same day a test diet, asked by Denis, changed the test tiers. Each task had a review and its fix
+rounds; the stage had a final review by two reviewers, one fix wave and one re-review (approved,
+8 Minor left for stage 5).
+
+- The gate K0: each warm result equals its cold result, difference exactly 0, and each count of
+  what is made again is that of the table, in each list.
+- The final runs on `c51749a`: `test-all` 3049 passed, 1 skipped, 2 xfailed in 606 s (store
+  cold); `test-reference` 16 passed in 619 s; `test-oracle-runs` 25 passed in 255 s;
+  `test-tables` 5 passed in 8.4 s. Before the diet: 112 min on one process.
+- Denis ruled on: the deletion of the second-process reference trim test; pytest-xdist and a
+  test diet with a 15 minute target; the deletion of the 8-ring wing record; 16 GB (up to 32 GB)
+  for a parallel run; option "c" and the four cuts of the diet. The controller ruled on the rest
+  (Y1 to Y32, D1, D2).
+
+### For Denis first: ten decisions
+
+1. **The test tiers after the diet (D2 is the controller's; the four cuts are yours).**
+   `test`: the daily tier. `test-all`: the full pass, all but the marks `reference_slow` and
+   `tables` (3052 tests, 606 s). By hand at the end of a stage and before a merge:
+   `test-reference` (16 tests, 619 s on 4 workers) and `test-oracle-runs` (it computes the 13
+   stored device-run references again and compares them by bits, 255 s). The controller made
+   the split (option B) at about 20:00, when your answer to A, B or C did not come; your "c"
+   came at about 21:30. Cost if wrong: the full pass no longer runs the terms flight (222 s
+   alone), the GPU trim columns (406 s), the reference flight of `reference_boat` (168 s), the
+   two harsh runs (134 s) and the live march of record item 14 (41 s), and it reads the 13
+   device-run references with no live compare. A fault there shows only in a run by hand. Other
+   choices: these tests back in the full pass (longer; not measured), or decision 5.
+2. **A kept result of the reference engine holds no OpenBLAS thread count (Y30: stated, not
+   built).** Its platform text is `numpy <version>`. On the baseline flight of `reference_boat`,
+   153, 155 and 158 values differ at 1, 2 and 4 threads against 24. So a kept reference trim or
+   case result read at another count differs from a cold run in the last bits, and `hs.status`
+   says "current". The other choice: read the count of libopenblas by ctypes in `src/` (Linux
+   and conda specific) into the platform text; each kept reference result is made again once.
+3. **The baseline digests hold only at 24 OpenBLAS threads (the core count of this machine).**
+   At 1, 2 and 4 threads, 8 of 90 tests of the fast baseline fail (431, 426, 422 values). The
+   tests that compare bits with the baseline run at 24 threads (mark `record_blas_threads`), all
+   other tests at 1. The ledger: the baseline would fail on a machine with another core count
+   unless the count is set. The other choice: record the baseline again at 1 thread (a ruling
+   that changes frozen keys of 8 crafts). A reference trim takes 170 to 181 s at 1 and at 24.
+4. **The Warp keys of `user_boat` and `mass_on_joint` (Y31).** Your cut 3 removed their
+   reference flight keys on the controller's statement "their GPU keys stay". That was false:
+   `mass_on_joint` had no `sim/warp` key, and neither craft had a Warp march. The controller
+   added 93 keys (the Warp trim, Jacobian and linear model of `mass_on_joint`, 3cb8b52), then by
+   Y31 605 keys (a Warp march of 5 steps, +0.02 rad on a trim command: `user_boat` 290,
+   `mass_on_joint` 315). All by `--add`; 0 old keys changed. Cost: two GPU tests of the full
+   pass (51 s and 37 s in the final pool). The other choice: remove them with a ruling.
+5. **Reference results kept between test runs with a narrower key (option A; not built).** The
+   key of the test store holds all of `src/` but `solver/device` (109 files): most source
+   commits make the next `test-all` cold (the final run computed 49 results). A trace ran 33 of
+   the 109 files; a key of these files would stay warm over about 43 % of the source commits
+   since 2026-11-20. The risk: a trace sees only the code that ran; a module constant, another
+   branch or a data file can change a result with no change of the key, and the store is stale
+   with no sign until `test-oracle`. Safer: key on all modules imported and files opened.
+6. **A craft with a solid part is not in the gate K0 (Y20; final review I2).** A cut near a
+   seam can depend on the cuts made before it in one process, so a warm and a cold run of the
+   kitefoil can differ for a reason that is not a key. "Warm equals cold" is not known for such
+   a craft; the README limits say so. The other choice: a K0 list for the kitefoil (a first
+   build is 64.8 s).
+7. **A store that cannot write stops with an error (Y32).** `HsError` names the folder and says
+   that the result was made and not kept; the caller loses the made result. The other choice:
+   give the result and keep nothing, with a warning (a silent path).
+8. **The params set in the JSON of the commands.** `describe` gives it under `params.set`; the
+   seven other commands (`check`, `mesh`, `status`, `references`, `distance`, `pose`,
+   `export rhino`) at the top level, `set`. The README says so. The other choice: one place.
+9. **The MiniPOC kept-linear-model test of the full pass makes the 40 s model two times** (the
+   letter of Y3): 80 s alone (`48d9325`), 262 s in the pool (`717e848`), 99 s in the final run.
+   One make is possible: the test then checks the trim read back, not the model made from it.
+10. **Two time limits of tests now measure CPU time**, with the same bounds
+    (`tests/reference/test_read.py` < 5.0 s, `tests/mesh/test_lattice.py` < 0.5 s): a wall
+    time fails at random with 12 workers. A fault that waits (a lock, I/O) now passes.
+
+The five decisions of stage 3 still wait. For decision 5 the controller built a form (Y15,
+`plane_y_m`); you did not confirm it.
+
+### What exists
+
+**The store** (`hs.Store`, `hydrosandbox.store`):
+
+- Four new kinds, `NEW_KINDS = ("mesh", "trim", "linear_model", "case_result")`, each with an
+  `Entry(kind, key, craft, label, made_by, made_at)`; `Store.records(kind)` lists them, newest
+  first (Y1). `Store.hold` and `Store.held` keep an object in memory. In memory at most
+  `MEMORY_KEYS = 16` keys of each new kind (Y9: a count, not bytes).
+- On disk: a `.npz` file (compressed for the new kinds, Y23) and a `.json` record, read with no
+  pickle; a damaged file is a miss. The code id `"no-source"` keeps and reads nothing (Y16).
+
+| Kept | Where | Key |
+|---|---|---|
+| mesh | memory (Y13) | the shape id, the mesh id of the solve, the code id |
+| trim | disk | the ids of `TRIM_LAYERS` (shape, mechanism, mass, propulsion); the mesh, flow and viscous ids (the viscous id after the kept tables are read); the engine; the platform; the code id; `TrimCase.document()` at full precision |
+| linear model | disk | the key of its trim; no actuation id (Y10) |
+| case result | disk, prescribed cases only (Y14) | the ids of `RESULT_LAYERS` (the same four layers); the mesh, flow and viscous ids; the case id; the engine; the platform; the code id; the case document at full precision |
+
+- The platform (Y17): for Warp the Warp version, the GPU name and the driver; for the
+  reference engine `numpy <version>` (decision 2).
+- A kept trim holds its solution, its loads and the settled flow state as host arrays, on both
+  engines (Y3); a trim of another simulator with the same ids is adopted (Y19). A mesh of a hit
+  holds the caller's solve and parts and the kept arrays (Y21); `Mesh.made_with` is the solve
+  that made it, and `hs.build` refuses a mesh of other mesh settings (Y22).
+- The simulator keeps its results in the store of its build (`hs.build(..., store=)`, Y18), also
+  a store given only for the drag tables.
+
+**The other names:**
+
+- `hs.TrimCase(pins, *, motion=hs.STRAIGHT, ties=None, guess=None)` (Y6): a frozen record of a
+  trim problem (`document()`, `label`, `Trim.case`). The `made_by` of a trim holds `TRIM_IDS`, no
+  simulator id (Y2); a state and a command add the actuation id.
+- The params file (Y12) `<stem>.params.json` beside the craft file: `{"use": <set or null>,
+  "sets": {<name>: {<parameter>: <number>}}}`. `hs.load(path, params=None)`: None takes the set
+  in use, a text a set by name, a mapping the values (no file read), `{}` the written values. A
+  value outside `low..high` or an unknown name is refused. `hs.Loaded(craft, solve, params, path,
+  set_name)`, `hs.Parameter(name, value, low, high, written)` (Y24), `hs.Params`,
+  `hs.ParamSets`, `hs.read_params`, `hs.write_params`. A path not ending with `.py` is refused
+  (Y29).
+- `hs.status(craft, solve, *, store, device=None)` gives `hs.Status(craft, store, lines,
+  tables_missing, code, no_device)` with one `hs.StatusLine(kind, label, key, state, changed,
+  older, made_at)` for each kind and label: "current", or "out of date" with the ids that differ.
+- `hs.sensitivity(path, of, to, *, trim, store=None, device=None, params=None, fractions=(0.01,
+  0.02))` gives `hs.Sensitivity`: central differences with two step sizes (fractions of the
+  range); `derivative(output, parameter)` gives the two; `difference`, `table()`, `document()`.
+  Fields beyond the plan: `units`, `values`, `health` (Y26), `path`, `trim`, `set_name`. A
+  parameter that moves no id of the trim key is refused, with its cause, before a mesh (Y4).
+- The commands (Y7, Y8) take `<path>`, a craft file (`.py`) or a saved project folder:
+  `hs describe`, `check`, `mesh`, `status` (new), `references`, `distance`, `pose`, `export
+  rhino` (always `--out`). `--kept FOLDER` gives the store; with none, no command writes into
+  the tree. The text starts with one line that names the path and the params set.
+- `hs.reflected(part, *, name, plane_y_m=0.0)` (Y15): about y = 0.088 m the kitefoil lattice is
+  the mirror to 2.22e-16 m; `plane_y_m=0.0` keeps the bits of before.
+
+**Not built of the design:** 6.7 row 2, the arc-length table and the samples of a shape keyed by
+the shape id (the samples stay on the shape object, W13 of stage 3; no ruling of this stage); a
+mesh on disk (Y13); a kept captive result (Y14); the actuation id in the key of a linear model
+(Y10); `hs status` of the craft only (Y1: also the solve and the store); `hs project types` and a
+command that writes a saved project (Y7); `hs studio` on a craft file (stage 5); the point that
+the captive wake follows (Y5: a load case is a named set of values only).
+
+**The carry-over of stage 3.** Done: keys of the layer ids, never `craft.id`; a trim keyed on the
+viscous id after the kept tables are read; `hs.reflected` with a plane; the shared strip rows
+read-only; `hs.Store` at the top level; the count of `rulings.md` a parse check; a new guard
+`tests/baseline/test_frozen_keys.py`. Not done: `hs.export.points` with a store; a `Mesh`
+pickle (Y13). With no `--kept` the CLI cuts the kitefoil again on each call (Y8, X28).
+
+### The gate K0
+
+The test of 6.7 (`tests/sim/test_k0.py`, harness `tests/k0.py`) on two subjects: the small
+typed craft S (the reference boat with a radar, an STL reference and the boat drag tables), 13
+edits; the MiniPOC craft file, 6 edits (two by a parameter). Each layer and each id of the
+solve has an edit; each edit has an undo. The compare: digests of the mesh, the captive and
+prescribed results with the loads of each element, each field of the trim, a 3-step march from
+the trim (it reads the kept flow state), each field of the linear model, and `made_by`.
+
+| Edit | Mesh | Trim | Linear model | Case result |
+|---|---|---|---|---|
+| shape (a twist, a flap place; MiniPOC `incidence_deg`), `dt_s`, `step_ratio_limits` | 1 | 1 | 1 | 1 |
+| mechanism (two travels), mass (body; MiniPOC `mass_kg`), propulsion, density, `wake_core`, viscosity | 0 | 1 | 1 | 1 |
+| sensors, actuation (a time constant), references; each undo | 0 | 0 | 0 | 0 |
+
+- Every warm result equals its cold result and every count matches, in each run of the stage
+  and in the final `test-all`. Four planted faults show that the gate can fail (a mesh key with
+  no shape id, a mesh key with no mesh id, a trim key and a case key with no mass id).
+- The fix wave added the read asserts: a count of 0 needs a hit of that kind (a read from the
+  store), a count of 1 a miss before the keep. A planted fault fails 22 steps.
+- The daily tier: S on the reference engine (13 edits, the mesh and the cases; a trim of S takes
+  162 s there), S on Warp with 5 edits and the trim, the faults (12 tests, 27 s). The full pass:
+  S on Warp, each edit with the trim and the linear model (376 s alone, 602 s in the final pool:
+  it bounds the wall), and the MiniPOC list (37 s alone).
+- Not covered: a solid part (decision 6); a flap hinge (the flaps of a foil share one hinge and S
+  has tables at hinge 0.75 only: the flap place replaces it); a joint pivot or axis, a mount
+  place, a part added or removed, a chord or a `.foil` file, the bytes of a table file, the solve
+  `tables`, the engine, the trim case, the inertia of a point mass, a params file on disk. A hit
+  proves that the store answered, not that the caller used the answer (re-review).
+
+### The baseline
+
+`tests/baseline/typed_crafts.json`, 16 crafts. Counted with `jq` on the two commits, and
+recounted by the final reviewer of the gate, the re-reviewer and the controller.
+
+| | Keys |
+|---|---|
+| End of stage 3 (`c6dc007`) | 13095 |
+| Removed by the three rulings of Denis's cut 3 | 1104: `mass_on_joint` `sim/trim` 63 + `sim/advance` 315; `user_boat` 58 + 290; `reference_boat` `sim/viscous` 378 |
+| Added: the Warp trim, Jacobian and linear model of `mass_on_joint` (3cb8b52) | 93 |
+| Added: the Warp marches of `user_boat` and `mass_on_joint` (Y31, bc937d9) | 605 |
+| End of stage 4 (`c51749a`) | 12689 |
+| Changed values on the keys present at both ends | 0 |
+
+- The new frozen-key guard did not see a changed value below a ruled prefix when the key was
+  still in the file (8 keys `tilted_propeller/sim/actuator_limits/*`). Fixed in 98d136a: a
+  ruling excuses only a key that is gone.
+- The reference engine keeps one flight in the baseline: `reference_boat` (`sim/trim`,
+  `sim/advance`), in `test-reference`. Y28: no Warp trim key of the kitefoil craft file.
+
+### Tests after the diet
+
+| Task | Tree | Tests | Result | Workers |
+|---|---|---|---|---|
+| core + CAD + validation, before the diet | `48d9325` | 2869 + 335 + 165 (some CAD tests in two tiers) | 1207 + 1634 + 3877 s = 6718 s (112 min); 1 failed (a guard test, fixed in 7f0d481) | 1 |
+| `test-all` | `c51749a` | 3052 | 3049 passed, 1 skipped, 2 xfailed, 606 s; store cold ("53 read, 49 computed") | 12 |
+| `test-all` | `717e848` | 3043 | 3040 passed, 1 skipped, 2 xfailed, 592 s; store warm; scope peak 7.5 GB | 12 |
+| `test-reference` | `c51749a` | 16 | 16 passed, 619 s | 4 |
+| `test-oracle-runs` | `c51749a` | 25 | 25 passed, 255 s; "13 computed, 13 checked": equal by bits | 4 |
+| `test-tables` | `c51749a` | 5 | 5 passed, 8.4 s (at 1 OpenBLAS thread) | 1 |
+| `test` (daily) | `c51749a` | 2881 | not timed alone on the final tree | 12 |
+
+At the end of stage 3 the three tiers took 1010 + 1594 + 3249 s (98 min). Each task runs in one
+`systemd-run --user --scope` with 16 GB for all workers.
+
+What the diet did (records in `~/claude-scratch/2026-12-04/test-diet/`), in steps:
+(1) pytest-xdist 3.8.0 (and execnet 2.1.2), `HS_TEST_WORKERS` default 12; (2) the thread
+policy: each test process runs OpenBLAS at 1 thread, the tests that compare bits with the
+baseline and the pinned march hash at 24; the test store has a lock for each key and the thread
+count in its key; (3) worker groups by fixtures, so that each costly fixture chain is made one
+time (step 1 at 12 workers: 63 setup lines of 2 s or more, 2338 s; one pool: 17 lines, 652 s);
+pytest-xdist 3.8.0 writes a group in `item._nodeid` and pytest 9.2 reads `item._id`, so no group
+worked: the fix uses pytest internals, with a guard that stops the run; long tests first;
+(4) one pool (`test-all`); `test-cad` and `test-validation` deleted; (5) the reference tier (D2)
+and your four cuts; (6) `test-oracle-runs`.
+
+Measured limits (no other load): the reference engine is memory-bound: 8 copies of one test took
+202 to 214 s each against 70 s alone (x2.6 in throughput, about x2.2 at 4; about x1.9 in a full
+pool). The GPU: 8 copies of one Warp test 50 to 53 s each against 12.2 s alone (x1.85).
+
+The budget at `48d9325` (serial s): reference engine 3080, and 747 that the test store keeps;
+GPU 1224; CAD kernel 817; other 117. Floors (serial / gain): reference 1283 s warm, 1595 s cold;
+GPU 662 s. So workers alone could not reach 15 minutes; the cuts of reference work did. Now the
+K0 test with each edit and the linear model bounds `test-all` (376 s alone, 602 s in the pool);
+the next cut, if needed: split it by edit.
+
+### No longer checked by a test
+
+Decided by Denis:
+
+- The second-process kept trim on the reference engine (546 s): no test makes, keeps and reads
+  back a whole trim on that engine. The Warp twin, the host form of the reference flow state and
+  its drift guard stay.
+- The 8-ring free-wake wing record (402 s): it asserted only finite numbers; its numbers stay in
+  `docs/validation/stage2a.md`.
+- The plain two-engine flight (252 s): the inviscid boat and the outside push on two engines.
+  The terms flight (propelled viscous boat, 1e-5 m/s) stays in `test-reference`.
+- The reference rake sweep (742 s): C1 of 19.31 am. 2 on the reference wake code. The Warp twin
+  stays.
+- 1104 baseline keys: the reference flights of `user_boat` and `mass_on_joint` and the reference
+  viscous flight of `reference_boat`. Warp keys of the two crafts now exist (decision 4).
+- The three junction march-ends (247 s): rules D and E of 19.23 by a live march. The bands of
+  record item 13 read the record, made with no free wake: D and E with the default free wake
+  are not checked.
+- The live wake core (78 s): record item 9 by a live march.
+
+Decided by the review of Task 5: the test of a linear model of another time constant (a
+duplicate; its check moved into the adoption test of `tests/sim/test_kept_trim.py`: no loss); the
+cold compare of the made-one-time linear-model test (lost by the daily tier; the full pass keeps
+it in the K0 linear list and the MiniPOC test). Out of the full pass by D2: decision 1.
+
+### Measures (one run each)
+
+The MiniPOC craft file on Warp, `tables=None`, at `33af497`; the GPU was 51 to 93 % used by
+other programs (noisy). Warm is a new process on the store of the cold run.
+
+| | Cold | Warm | On disk (`.npz` + `.json`) |
+|---|---|---|---|
+| trim (325 steps) | 2.46 s | 6.1 ms | 162 309 + 2 279 B |
+| linear model | 42.2 s | 0.6 ms | 1 466 + 1 010 B |
+| prescribed case, 21 steps | 0.137 s | 6.2 ms | 108 135 + 1 944 B |
+| `hs.mesh` | 0.23 s | 0.23 s (memory only) | none |
+| `hs.build` | 1.07 s | 1.11 s | |
+
+- Y23 on a real kept MiniPOC trim (200 reads, the same bits): `np.savez` 764 418 B, 1.71 ms a
+  read; `np.savez_compressed` 166 195 B, 3.03 ms. A kept case result: about 15.6 kB a step in
+  memory, 7.0 kB on disk.
+- The probe of Y3: a trim read back gives the same linear model and 5-step march by bits, on
+  Warp (497 digest keys, also in a second process) and on the reference engine (a coarse S, 337
+  keys). Y10: the linear model of a craft with the time constant x 2 has the same bits.
+- `hs status` on the MiniPOC: 1.23 s as a command; in one process 0.43 s, then 0.24 s.
+- `hs.sensitivity` of the MiniPOC (three outputs to `mass_kg` and `incidence_deg`, kept drag
+  tables): first call 32.6 s (5 meshes, 9 trims), second 7.8 s (0, 0), equal. The two step
+  sizes agree within 3.8e-5 to 2.3e-3 of the derivative.
+- The id check in the step loop: 0.153 us to 0.294 us; the MiniPOC step 6766 us to 6816 us, not
+  clean (the GPU was shared); the march end values are the same bits.
+- The record of stage 3 made again three times (`--fresh --against` the run before), each time
+  7561 of 7561 numbers equal by bits: at `f0f88e7` (code id `405a3311ecd938f2`, 367 s), at
+  `bd2d346` (`eb4e291f571f9923`, 363 s), at `24a79f7` (`7a763052372dc077`, 325 s). The first
+  build of the kitefoil: 68.2 s, 68.6 s, 64.8 s; a kept build 0.26 s, then 0.24 s.
+
+### Rulings of the run (Denis ruled on none)
+
+Y1 to Y20 are in the plan; Y21 to Y32, D1 and D2 were made in the run. The ledger is
+`.superpowers/sdd/2026-12-04-craft-python-stage4/progress.md` in the worktree (not in git).
+Each: what, then the cost if wrong (the plan gives the reason of Y1 to Y20).
+
+- Y1: `hs.status` reads the entries of the records (no index file); one listing function.
+  Y2: no simulator id in the `made_by` of a trim; one id. Y3: a kept trim holds the flow
+  state; a march at each read (2.3 s). Y5: the point of the captive wake waits; none now.
+- Y4: keys of the 9-digit layer ids; a second hash later. A solve that differs below the 9th
+  digit gets the kept mesh, and `hs.build` refuses it (the way out: no store).
+- Y6: `hs.TrimCase`; one class. Y7: each command takes a path; no `hs project types`, no
+  command that writes a project; one parser. Y8: `--kept` in memory by default; one text.
+- Y9: 16 keys of each kind (a count); one constant. Y10: the key of a linear model is the key
+  of its trim (an amendment of 6.7); one id. Y11: the linear-model input names stay (T20).
+- Y12: the params file form. Y13: a mesh in memory only. Y14: no kept captive result. Y15:
+  `plane_y_m`. Y16: `"no-source"` keeps nothing. Each: one form, one kind or one keyword.
+- Y17: the platform in each key; one text. **The final review found the cost understated**:
+  the reference platform holds no thread count. Done: Y30, a stated limit (decision 2).
+- Y18: the simulator keeps in the store of its build; a keyword on three methods. Y19: a trim
+  of another simulator with the same ids is adopted; one method.
+- Y20: K0 leaves out the kitefoil. **The final review found the cost understated**: K0 is not
+  known to hold for a solid part, and the limits were silent. Done: a limit line in each README
+  list (decision 6).
+- Y21: a mesh of a hit holds the solve and parts of the caller (the anti-goal "an old result
+  shown as new"); "the same object" becomes "the same arrays". Y22: `Mesh.made_with`, read by
+  `made_by` and `hs.build`; one field.
+- Y23: the new kinds compressed on disk (a trim 764 kB to 166 kB, a read 1.7 to 3.0 ms).
+  Y24: `hs.Parameter.written` required. Y25: `hs.status` makes the viscous id only when an
+  entry needs it; no CUDA device gives platform None. Y26: `units`, `values`, `health` in
+  `hs.Sensitivity`. Each: the fields of one record.
+- Y27: the fixes of the review of Tasks 10 and 11 to the writer of Task 12; the five
+  mirrored-pair checks of `hs pose` came back. Y28: no Warp trim key of the kitefoil craft file
+  (a slow build). Y29: `hs.load` refuses a path that does not end with `.py`; one check.
+- Y30, Y31, Y32: decisions 2, 4 and 7.
+- D1: the full pass is bounded by the work of each resource, not by the worker count; one
+  pool; the long K0 test is not split (a split adds GPU work).
+- D2: option B, the reference tier by hand (decision 1); it deletes nothing. Cost: one mark and
+  one task line to move back.
+
+Edits of approved text by the run: dated lines in the simulator design (19.16, 19.23, 19.31
+am. 2, 19.34, 19.35) for the deleted tests; none in this design.
+
+### Denis's decisions of the day (2026-12-04)
+
+- About 09:20 he asked "status ? remaining work ? progress seam slow, test suite ?", then "yes
+  remove the 9 min reference": the second-process reference trim test (546 s) was deleted, and
+  the slow baseline and the slow K0 part ran only at the end of the stage.
+- "i hate that we have such a long test suite already", then "yes of course pytest-xdist, yes
+  test diet necessary, objective would be 15 min".
+- The diet questions: delete the 8-ring wing record; for a parallel run "16 GB is ok, up to
+  32 GB". On the reference rake sweep he asked what it tests, if it is relevant and if it can be
+  shorter.
+- About 21:30: "c" (option C), then all four cuts in one question: delete
+  `tests/validation/test_flight_engines.py`; delete the reference rake sweep; the baseline keeps
+  one reference trim (`reference_boat`); delete the three junction march-ends and the live wake
+  core.
+
+### Open for Denis
+
+- The ten decisions at the top, and the five of stage 3.
+- The rulings of the plan that the preflight named for him: Y1, Y4, Y5, Y7, Y10 (the row of
+  6.7), Y13, Y14, Y17.
+- T20 (Y11): an input of the linear model is keyed by the signal; a key by the command moves the
+  frozen keys `sim/warp/linear/inputs/*`.
+- No K0 edit moves a flap hinge (a drag table at hinge 0.70, or a reference-engine list with
+  `tables=None`, which changes the gate); the other edits with no case are in "The gate K0".
+- Design 6.7 row 2 is not built (the samples stay on the shape object).
+- `runtime._driver`, a cache of the GPU driver text that enters a key, is a fifth stated holder
+  of module state.
+- `hs status` of a craft whose solve takes the kept tables makes and holds a mesh, and can cut a
+  solid part and keep the cuts on disk.
+- The open points of stage 3 that this stage did not close.
+
+### Carry-over
+
+- The first task of stage 5, the eight Minor of the re-review: N1 the README test counts are of
+  `f8e128e` (at `c51749a`: `test` 2881, `test-all` 3052, all 3073); N2 `store.py:319-323` says
+  that two writers write equal arrays for a mesh (a mesh is never written); N3 a failed `.json`
+  write after a good `.npz` leaves a `.npz` alone (a miss; not stated); N4 `read_faults` of
+  `tests/k0.py` checks by kind, not by ask; N5 the check-mode text of `tests/oracle.py:21-24`,
+  `:100`; N6 the README way out `hs.Store(folder, on_disk=("drag_table",))` also keeps the
+  solid cuts and reference reads in memory only; N7 an error document holds no `set`; N8
+  `project/status.py:229` asserts on a public type.
+- Left by the final review: `drag_tables.py:373` names the site of the first craft; `_sited`
+  matches by site; `_blend_of` cuts the middles again without the advice; `_read_back` turns a
+  fault of a reader (KeyError, TypeError, ValueError, IndexError) into a silent miss; R11b of
+  stage 3 (the cache key of the record leaves out four test helper files).
+- `tests/baseline/crafts.py:138` says that a first build is 68.7 s (the record: 64.8 s); it is
+  an input of the record. `hs studio <top>` still names the top file.
+- `FROZEN_AT = "c6dc007"` of `tests/baseline/test_frozen_keys.py` moves to the head of stage 4
+  at the merge (until then the 698 new keys are not frozen by it). The test skips with no git
+  history (also in a shallow clone).
+- Make the record of stage 3 again (`--fresh --against`) after each change of `src/`,
+  `scripts/`, `vessels/` or `tests/baseline`.
+- The test store of reference values goes cold at each change of `src/` outside `solver/device`
+  (and of the test crafts and helpers, `tests/oracle.py`, `pixi.lock`): the next `test-all`
+  computes 49 results again.
+- The group rule of the test tooling uses pytest internals (`item._id`); after an upgrade of
+  pytest or pytest-xdist the guard stops the run. `pixi.toml` says that the cost of
+  `test-oracle-runs` is not measured: 255 s on `c51749a`.
+- From stage 3, still for stage 5: the studio reads deleted things; a lock on the open CAD
+  session; a store for a studio "save as".
