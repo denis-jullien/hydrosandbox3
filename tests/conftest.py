@@ -29,6 +29,7 @@ import oracle  # isort: skip
 from typing import Any, cast
 
 import pytest
+from _pytest.nodeid import NodeId
 
 from hydrosandbox.solver.device import runtime
 
@@ -72,6 +73,52 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
         return (yield)
     finally:
         oracle.set_blas_threads(TEST_BLAS_THREADS)
+
+
+FIRST_MARKS = (("reference_slow",), ("validation_slow", "cad_slow"))
+"""The order of the tests on parallel workers: the marks of the longest tests first."""
+
+
+def _rank(item: pytest.Item) -> int:
+    for rank, names in enumerate(FIRST_MARKS):
+        if any(item.get_closest_marker(name) for name in names):
+            return rank
+    return len(FIRST_MARKS)
+
+
+def _groups(item: pytest.Item) -> str:
+    """The name of the group of `item` (mark `xdist_group`); empty when it has none."""
+    return "_".join(sorted({str(mark.args[0] if mark.args else mark.kwargs.get("name", "default"))
+                            for mark in item.iter_markers("xdist_group")}))
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """On a worker of pytest-xdist: the long tests first (`FIRST_MARKS`), then the groups.
+
+    The groups of pytest-xdist (mark `xdist_group`, `--dist loadgroup`) on pytest 9.
+    pytest-xdist 3.8.0 (the last release) gives a worker test the node id `<id>@<group>` by
+    `item._nodeid`, but pytest 9 reads the node id from `item._id`: with no change no test is in
+    a group (measured: two tests of one group ran on two workers). This sets `item._id` to the
+    node id that pytest-xdist means. Only on a worker with `--dist loadgroup`."""
+    if hasattr(config, "workerinput"):
+        # A worker takes new tests when it has 2 or fewer left (pytest-xdist, loadscope), so two
+        # long tests next to each other in the collection can wait on one worker (measured: the
+        # CAD tier on 8 workers took 696 s for 2157 s of tests and a longest test of 225 s).
+        # Long tests first: a stable sort by `FIRST_MARKS`; the order of the rest is kept. The
+        # tests of one group keep their order: all take the rank of the group.
+        ranks: dict[str, int] = {}
+        for item in items:
+            group = _groups(item)
+            if group:
+                ranks[group] = min(ranks.get(group, len(FIRST_MARKS)), _rank(item))
+        items.sort(key=lambda item: ranks[group] if (group := _groups(item)) else _rank(item))
+    if not getattr(config.option, "loadgroup", False):
+        return
+    for item in items:
+        group = _groups(item)
+        if group and not item.nodeid.endswith("@" + group):
+            item._id = NodeId.parse(f"{item.nodeid}@{group}")
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:

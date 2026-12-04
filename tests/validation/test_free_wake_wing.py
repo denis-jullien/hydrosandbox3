@@ -25,7 +25,9 @@ from validation.free_wake_wing import (
     wing_run,
 )
 
-pytestmark = pytest.mark.validation_slow
+# One worker of pytest-xdist (`--dist loadgroup`) for the module: each test reads the march of
+# `wing_run()` (about 50 s), which a process keeps in memory.
+pytestmark = [pytest.mark.validation_slow, pytest.mark.xdist_group("free-wake-wing")]
 
 
 def test_1_the_largest_downwash_is_within_half_a_degree_of_naca_651_fig_18():

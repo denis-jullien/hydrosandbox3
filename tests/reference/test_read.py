@@ -552,14 +552,14 @@ kernel._ocp("test")  # the libraries of the kernel are loaded before the measure
 spec = hs.Reference(Path(sys.argv[1]), hs.Placement((0, 0, 0), hs.Axes.BODY, "mm"),
                     deflection_m=1e-6)
 before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-start = time.perf_counter()
+start = time.process_time()  # CPU time: a loaded machine (parallel tests) does not move it
 data = {}
 try:
     read(spec)
 except OverBudget as error:
     data = error.data
 grown = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024
-print(time.perf_counter() - start, grown, data["estimated"], data["count"], data["face_budget"],
+print(time.process_time() - start, grown, data["estimated"], data["count"], data["face_budget"],
       data["group"], data["finest_deflection_m"])
 """
 

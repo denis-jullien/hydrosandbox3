@@ -34,6 +34,10 @@ PLANE_Y_M = 0.088
 FLAP_END_Y_M = 0.08471
 """The ends of the elevator from the plane of symmetry (hydrosandbox2 kitefoil.py:109-112)."""
 
+# One worker of pytest-xdist (`--dist loadgroup`) for the module: its tests share the cuts of the
+# module fixtures `store` and `made` (one first build, about 65 s).
+pytestmark = pytest.mark.xdist_group("kitefoil-file")
+
 
 @pytest.fixture(scope="module")
 def loaded() -> hs.Loaded:

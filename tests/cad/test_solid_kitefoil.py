@@ -19,7 +19,9 @@ from hydrosandbox.cad.solid_file import SolidBlend, SolidShape
 from hydrosandbox.store import Store
 from tests.built_crafts import ROOT, typed_kitefoil
 
-pytestmark = pytest.mark.cad_slow
+# One worker of pytest-xdist (`--dist loadgroup`) for the module: its tests share the cuts of the
+# module fixture `kitefoil` (one first build, about 70 s).
+pytestmark = [pytest.mark.cad_slow, pytest.mark.xdist_group("kitefoil-solid")]
 
 STEP = ROOT / "vessels/kitefoil/assets/V05_final_view_003_clean2.STEP"
 PLACEMENT = hs.Placement((0.0, -0.088, 0.0), hs.Axes("-x", "+y", "-z"), "mm")  # define.py

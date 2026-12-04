@@ -27,7 +27,10 @@ import hydrosandbox as hs
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import TrimProblem, context_of, settle
 
-pytestmark = [pytest.mark.validation_slow, pytest.mark.reference_slow, pytest.mark.gpu]
+# One worker of pytest-xdist (`--dist loadgroup`) for the module: the two tests share the module
+# fixtures (the GPU trim and the settled march of the reference, about 76 s).
+pytestmark = [pytest.mark.validation_slow, pytest.mark.reference_slow, pytest.mark.gpu,
+              pytest.mark.xdist_group("trim-engines")]
 
 BAND = 1e-3  # 0.1 % of the largest entry of the row (design 19.32)
 STEP_DEG = 0.001

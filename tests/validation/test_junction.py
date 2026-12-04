@@ -21,7 +21,9 @@ from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver.reference.loads import free_stream_force
 
-pytestmark = pytest.mark.validation_slow
+# One worker of pytest-xdist (`--dist loadgroup`) for the module: its tests share the captive
+# solves and marches of `_unequal` and `_item_13`, which a process keeps in memory.
+pytestmark = [pytest.mark.validation_slow, pytest.mark.xdist_group("junction")]
 
 TEE_STILL = {hs.flight.surge: 6.0, hs.flight.heave: 0.2}
 TEE_SWAY = {**TEE_STILL, hs.flight.sway: 0.5}

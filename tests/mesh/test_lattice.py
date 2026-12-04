@@ -186,10 +186,11 @@ def test_sections_out_of_order_along_the_span_are_refused():
 def test_a_span_in_the_wrong_unit_gives_an_error_at_once(half_span_m):
     import time
     foil = flat(y=(-half_span_m, half_span_m))
-    begin = time.perf_counter()
+    # CPU time of the process, not wall time: a loaded machine (parallel tests) does not move it.
+    begin = time.process_time()
     with pytest.raises(InvalidDefinition, match="check the units") as caught:
         lattice(foil, hs.PartMesh(chordwise=4))
-    assert time.perf_counter() - begin < 0.5
+    assert time.process_time() - begin < 0.5
     assert f"span {2 * half_span_m:.4g} m, mean chord 0.1 m" in caught.value.message
     assert caught.value.data["limit"] == 2000
 

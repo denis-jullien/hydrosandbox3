@@ -42,11 +42,23 @@ FREE_LONG_STEPS = 200
 """The steps of the long form of the run `"boat free"`."""
 
 
-@pytest.mark.parametrize("name", [name for name in PROBE_RUNS if name != NO_CORE_RUN])
+def _group(name: str) -> pytest.MarkDecorator:
+    """The worker group of the run `name` (pytest-xdist, `--dist loadgroup`): the tests of one
+    run read the marches of `reference_run` and `device_run`, which a process keeps in memory.
+    On one worker each run is marched one time."""
+    return pytest.mark.xdist_group(f"device-run-{name}")
+
+
+def _by_run(names: list[str]) -> list[object]:
+    return [pytest.param(name, marks=_group(name)) for name in names]
+
+
+@pytest.mark.parametrize("name", _by_run([name for name in PROBE_RUNS if name != NO_CORE_RUN]))
 def test_a_march_on_the_device_is_in_the_run_band_of_the_reference(gpu, name):
     check_run_band(name)
 
 
+@_group(NO_CORE_RUN)
 def test_the_no_core_march_is_finite_and_near_its_known_error(gpu):
     # Ruling P28 and the ruling of Denis (2026-11-27): "boat short wake" (`wake_core` 0 on the
     # boat) is not a supported state and has no run band. Its part wrenches are finite, and its
@@ -58,7 +70,7 @@ def test_the_no_core_march_is_finite_and_near_its_known_error(gpu):
     assert moment <= NO_CORE_GUARD * NO_CORE_ERRORS[1], moment
 
 
-@pytest.mark.parametrize("name", PROBE_RUNS)
+@pytest.mark.parametrize("name", _by_run(list(PROBE_RUNS)))
 def test_a_march_on_the_device_has_the_steps_and_the_health_of_the_reference(gpu, name):
     check_steps_and_health(name)
 

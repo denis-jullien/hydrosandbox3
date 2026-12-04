@@ -241,6 +241,10 @@ def test_lattice_cuts_with_a_span_m_flap_and_a_store_cut_nothing_the_second_time
                                   first.of(second.part("wing", hs.Foil)).nodes)
 
 
+# One worker of pytest-xdist (`--dist loadgroup`) for the next two tests, in this order: the moved
+# placement test reads the cut at eta 0.37 of the "tapered" wing that the test before it keeps
+# in the memory of the process. Alone it makes that cut (1 cut, not 0).
+@pytest.mark.xdist_group("solid-file-tapered-cut")
 def test_a_changed_byte_of_the_file_makes_new_cuts(solid_files, tmp_path):
     copy = tmp_path / "tapered.step"
     shutil.copy(solid_files["tapered"], copy)
@@ -256,6 +260,7 @@ def test_a_changed_byte_of_the_file_makes_new_cuts(solid_files, tmp_path):
     assert _delta(before) == {"open": 1, "read": 1, "cut": solid_file.FIRST_CUTS + 1, "blend": 0}
 
 
+@pytest.mark.xdist_group("solid-file-tapered-cut")
 def test_a_moved_placement_makes_no_new_cut_and_moves_the_shape(solid_files):
     one = _wing(solid_files)
     blend_one = one.shape.sampled(SOLVE.sampling)
