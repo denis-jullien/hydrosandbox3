@@ -65,8 +65,9 @@ test-all = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 py
 # processes and little more from 8 (x2.4). After the cuts of 2026-12-04 (the owner's decision,
 # the test diet: README, "Known limits") the tier has 16 tests, 1001 s on one process; the
 # longest unit is the two tests of tests/validation/test_trim_engines.py (406 s, one group). A
-# simulation of the dispatch gives about 625 s at 4 workers, 690 s at 3, 700 s at 2 (not
-# measured). `--oracle live`: the tier reads and
+# simulation of the dispatch gives about 625 s at 4 workers, 690 s at 3, 700 s at 2. Measured
+# 2026-12-04 at 4 workers: 16 passed in 619 s, scope peak 1.4 GB; the wall is bounded by the group
+# trim-engines (setup 126 s and 341 s in the pool), which starts after the first round. `--oracle live`: the tier reads and
 # writes no stored result. At most two processes at 24 OpenBLAS threads at one time
 # (`RECORD_THREAD_GROUPS` in tests/conftest.py).
 test-reference = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n 4 --dist loadgroup --no-loadscope-reorder --oracle live -m \"reference_slow and not tables\" tests"
