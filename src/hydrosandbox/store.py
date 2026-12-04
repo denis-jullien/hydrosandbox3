@@ -186,13 +186,14 @@ class Entry:
     - `made_at`: the time when the store kept the result, UTC, to the second:
       `"YYYY-MM-DDTHH:MM:SSZ"`. It is in no key.
 
-    The store makes an entry at each `Store.put` and `Store.hold` of such a kind."""
+    The store makes an entry at each `Store.put` and `Store.hold` of such a kind. An entry can be
+    hashed: the hash uses all fields but `made_by` (equal entries have one hash)."""
 
     kind: str
     key: str
     craft: str
     label: str
-    made_by: Mapping[str, str]
+    made_by: Mapping[str, str] = field(hash=False)
     made_at: str
 
     def __post_init__(self) -> None:
@@ -437,6 +438,9 @@ class Store:
         except (TypeError, ValueError) as error:
             raise HsError(f"the record is not JSON data: {error}",
                           data={"kind": kind, "key": key}) from error
+        if entry is not None and not isinstance(plain, dict):
+            raise HsError(f"the record of a kind of NEW_KINDS must be a map of text to JSON data; "
+                          f"got {type(record).__name__}", data={"kind": kind, "key": key})
         if entry is not None and _ENTRY in plain:
             raise HsError(f"the record of a kind of NEW_KINDS must not hold the name "
                           f"{_ENTRY!r}: the store keeps the entry there; give the entry as craft, "
@@ -460,12 +464,19 @@ class Store:
     def hold(self, kind: str, key: str, value: object, *, craft: str, label: str,
              made_by: Mapping[str, str]) -> None:
         """Keep `value`, an object that is not arrays (a mesh), in memory only, with its entry
-        (as `put`). The kind must be in `NEW_KINDS`. The memory of the kind holds the last
-        `MEMORY_KEYS` keys of `put` and `hold` together. The store does not copy `value`: the
-        caller must not change it. A value made by code with no readable source is not kept
-        (ruling Y16)."""
+        (as `put`). The kind must be in `NEW_KINDS` and not in `on_disk` (with the default
+        `on_disk`: `"mesh"` only): a `get` of a kind on disk reads the file and replaces the held
+        object. The memory of the kind holds the last `MEMORY_KEYS` keys of `put` and `hold`
+        together. The store does not copy `value`: the caller must not change it. A value made by
+        code with no readable source is not kept (ruling Y16)."""
         _check_name(kind, key)
         _check_new(kind, "hold")
+        if kind in self._on_disk:
+            may = tuple(k for k in NEW_KINDS if k not in self._on_disk)
+            raise HsError(f"Store.hold takes a kind that the store does not keep on disk; "
+                          f"{kind!r} is on disk (a get of it reads the file and replaces the held "
+                          f"object); the kinds that this store can hold: {may}",
+                          data={"kind": kind, "key": key, "may_hold": list(may)})
         entry = _new_entry(kind, key, craft, label, made_by)
         if entry is not None and _may_keep(entry):
             self._remember(kind, key, _Held(value, entry))

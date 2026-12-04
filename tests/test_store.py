@@ -8,7 +8,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError, InvalidDefinition
-from hydrosandbox.store import MEMORY_KEYS, NEW_KINDS, ON_DISK, Store, file_hash, key_of
+from hydrosandbox.store import MEMORY_KEYS, NEW_KINDS, ON_DISK, Entry, Store, file_hash, key_of
 
 
 def _arrays():
@@ -316,6 +316,10 @@ def test_a_new_kind_needs_its_whole_entry_and_an_old_kind_takes_none(tmp_path):
             s.put("linear_model", "k", _arrays(), {}, **{**_ENTRY, **change})
     with pytest.raises(HsError, match="must not hold the name 'entry'"):
         s.put("trim", "k", _arrays(), {"entry": 1}, **_ENTRY)
+    for not_a_map in ([1, 2], "text", 3):                     # review of Task 1, M5
+        with pytest.raises(HsError, match="must be a map of text to JSON data") as info:
+            s.put("trim", "k", _arrays(), not_a_map, **_ENTRY)  # pyright: ignore[reportArgumentType]
+        assert info.value.data == {"kind": "trim", "key": "k"}
     with pytest.raises(HsError, match="'solid_cut' keeps no entry"):
         s.put("solid_cut", "k", _arrays(), {}, craft="kite")
     assert list(tmp_path.rglob("*")) == []                     # nothing written
@@ -425,9 +429,16 @@ def test_hold_keeps_an_object_in_memory_only(tmp_path):
     entries = s.records("mesh")
     assert len(entries) == 16 and {e.key for e in entries} == {f"k{n}" for n in range(1, 17)}
     assert all(e.kind == "mesh" and e.craft == "kite" for e in entries)
-    s.hold("trim", "h", meshes[0], **_ENTRY)                    # a kind on disk: memory only
-    assert s.held("trim", "h") is meshes[0]
+    # A kind on disk is refused (review of Task 1, M1): a get of it reads the file and replaces
+    # the held object. With the default on_disk, "mesh" is the only kind to hold.
+    with pytest.raises(HsError, match=r"'trim' is on disk .* can hold: \('mesh',\)") as info:
+        s.hold("trim", "h", meshes[0], **_ENTRY)
+    assert info.value.data["may_hold"] == ["mesh"]
+    assert s.held("trim", "h") is None
     assert list(tmp_path.rglob("*")) == []
+    memory_trim = Store(on_disk=())                             # no kind on disk: trim can be held
+    memory_trim.hold("trim", "h", meshes[0], **_ENTRY)
+    assert memory_trim.held("trim", "h") is meshes[0]
     with pytest.raises(HsError, match=r"Store.hold takes a kind of NEW_KINDS"):
         s.hold("solid_cut", "k", meshes[0], **_ENTRY)
     with pytest.raises(HsError, match=r"Store.held takes a kind of NEW_KINDS"):
@@ -545,3 +556,17 @@ def test_store_and_sampling_are_names_of_hs():
 
     assert hs.Store is hs.store.Store and hs.Sampling is shape.Sampling
     assert {"Store", "Sampling"} <= set(hs.__all__)
+
+
+def test_an_entry_can_be_hashed():
+    # Review of Task 1, M2: the hash uses all fields but made_by; equal entries have one hash.
+    a = Entry("trim", "k", "kite", "a trim", {"code": "c", "mesh": "m"},
+              "2026-12-04T10:00:00Z")
+    b = Entry("trim", "k", "kite", "a trim", {"code": "c", "mesh": "m"},
+              "2026-12-04T10:00:00Z")
+    c = Entry("trim", "k", "kite", "a trim", {"code": "c", "mesh": "other"},
+              "2026-12-04T10:00:00Z")
+    assert a == b and hash(a) == hash(b)
+    assert a != c                                              # equality still reads made_by
+    assert {a, b, c} == {a, c} and len({a, b, c}) == 2
+    assert {a: 1}[b] == 1
