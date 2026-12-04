@@ -62,13 +62,16 @@ class Solid:
 
 @dataclass(frozen=True)
 class Measured:
-    """The numbers that the craft file holds, measured again from the STEP file."""
+    """The numbers that the craft file holds, measured again from the STEP file, and the
+    numbers of the loaded craft (`craft_span_m`, `craft_inset_m`) to compare."""
 
     solids: tuple[Solid, ...]
     elevator_span_m: tuple[float, float]
     elevator_eta: tuple[float, float]
     stabiliser_length_m: float
     mast_inset_m: tuple[float, float]
+    craft_span_m: tuple[tuple[str, tuple[float, float]], ...]
+    craft_inset_m: tuple[float, float]
 
 
 def solids(step: Path = STEP) -> tuple[Solid, ...]:
@@ -97,7 +100,12 @@ def measure(store: Store | None = None, step: Path = STEP) -> Measured:
     (mast,) = [solid for solid in table if solid.name == MAST_SOLID]
     top, foot = MAST_CUTS_Z_M
     inset = (mast.box_max_m[2] - top, foot - mast.box_min_m[2])
-    return Measured(table, (spans[0], spans[1]), (etas[0], etas[1]), length, inset)
+    mast_shape = craft.part("mast", hs.Strut).shape
+    assert isinstance(mast_shape, SolidShape) and mast_shape.source.inset_m is not None
+    span_m = craft.thing("elevator", hs.Flap).span_m
+    assert span_m is not None
+    return Measured(table, (spans[0], spans[1]), (etas[0], etas[1]), length, inset, span_m,
+                    mast_shape.source.inset_m)
 
 
 def main() -> int:
@@ -113,11 +121,11 @@ def main() -> int:
     print(f"elevator span_m: ({found.elevator_span_m[0]:.10f}, {found.elevator_span_m[1]:.10f}) "
           f"m at y {PLANE_Y_M:g} -+ {FLAP_FROM_PLANE_M:g} m (eta {found.elevator_eta[0]:.10f}, "
           f"{found.elevator_eta[1]:.10f}; leading-edge line {found.stabiliser_length_m:.5f} m)")
-    print("  the craft file: span_m={\"stabiliser\": (0.0987778646, 0.2696556083)}")
+    print(f"  the craft file: span_m={dict(found.craft_span_m)}")
     print(f"mast inset_m: ({found.mast_inset_m[0]:.7f}, {found.mast_inset_m[1]:.7f}) m for the "
           f"end cuts at z {MAST_CUTS_Z_M[0]:g} and {MAST_CUTS_Z_M[1]:g} m")
-    print("  the craft file: inset_m=(0.9086245 - 0.8995, 0.0030 - 0.0024990) = "
-          f"({0.9086245 - 0.8995:.7f}, {0.0030 - 0.0024990:.7f})")
+    print(f"  the craft file: inset_m=({found.craft_inset_m[0]:.7f}, "
+          f"{found.craft_inset_m[1]:.7f})")
     return 0
 
 

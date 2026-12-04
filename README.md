@@ -2139,10 +2139,10 @@ pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
 - A saved project of a craft with a `.foil` part holds the path and the SHA-256 of the file,
   not its laws: it needs its `.foil` files (read from the parent of the project folder, or from
   `files_from=` of `hs.Project.load`).
-- The default strip rule (`least_strips` 16) is not converged on the front foil of the MiniPOC:
-  the vertical force of the typed craft moves by 14.5 N (1.28 %) from the rule to 64 strips
-  straight ahead, and still by 3.9 N from 48 to 64 strips (`docs/validation/stage3.md`, result
-  2).
+- The default strip rule (`least_strips` 16) is not converged on the front foil of the MiniPOC,
+  at its two front-strut junctions: the vertical force of the typed craft moves by 14.5 N
+  (1.28 %) from the rule to 64 strips straight ahead, and still by 3.9 N from 48 to 64 strips
+  (`docs/validation/stage3.md`, result 2).
 - The kept drag tables: an airfoil with two hinge places is refused (see "The drag tables
   step").
 - The fuselage of the kitefoil is a body of revolution with the area of the CAD section at each

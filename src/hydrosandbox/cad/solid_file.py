@@ -975,11 +975,14 @@ class SolidShape(Shape):
         return key_of(CUT_KIND, *self._frame_key(), self.source.solid, self.span_axis, float(c),
                       SAMPLES, DENSE_POINTS, SEAM_STEP)
 
-    def _cut(self, cutter: _Cutter, c: float, name: str, *, chosen: bool = False) -> _Cut:
+    def _cut(self, cutter: _Cutter, c: float, name: str, *, chosen: bool = False,
+             middle: bool = False) -> _Cut:
         """The kept cut asked at the span coordinate `c` (turned frame), else a new one.
 
         `chosen`: the code chose the place (the first set, a middle of the tolerance rule). A cut
         there that is not an airfoil is made again at `c + d`, then at `c - d` (`SEAM_STEP`);
+        `middle`: a middle of the tolerance rule (its refusal gives the advice of a smaller
+        `solid_tolerance`, which moves the middles and not the first set);
         the key holds the asked place, the record the place that was cut (`"cut_m"`). A place
         that a reader asked (`chosen` False: a lattice line, `station(eta)`) is not moved: a cut
         that is not an airfoil there is refused with the place and the reason, and so is a kept
@@ -992,7 +995,7 @@ class SolidShape(Shape):
                 cutter.keeper.put(CUT_KIND, key, known.arrays, known.record)
         else:
             if kept is None:
-                kept = self._made_cut(cutter, c, name, chosen, key)
+                kept = self._made_cut(cutter, c, name, chosen, key, middle=middle)
             cut_m = float(kept.record["cut_m"])
             airfoil = Airfoil.from_points(name, kept.arrays["xy"])  # checked before the keep
             self._round_nose(airfoil, cut_m)  # also a cut of a store of before the check
@@ -1009,16 +1012,18 @@ class SolidShape(Shape):
         """The body coordinate along the span axis of the plane at `c` (turned frame)."""
         return float(c) + self.source.at_m[_AXIS_INDEX[self.span_axis]]
 
-    def _not_airfoil(self, c: float, why: str, *, chosen: bool,
+    def _not_airfoil(self, c: float, why: str, *, chosen: bool, middle: bool = False,
                      data: Mapping[str, Any] | None = None) -> InvalidGeometry:
-        """The refusal of a cut that is not an airfoil (`_cut`)."""
+        """The refusal of a cut that is not an airfoil (`_cut`). Only a middle of the tolerance
+        rule (`middle`) gets the advice of other settings: they move the middles, not the cuts of
+        the first set."""
         where = self._body(c)
         if chosen:
             hint = ("the seam rule tried the places that SEAM_STEP gives too. A plane within a "
                     "few micrometres of a seam of the solid (a face edge across the span, for "
                     "example where two halves meet) can give such a loop. Look at the solid at "
-                    "this place; a smaller solid_tolerance or solid_cuts=\"lattice\" cuts at "
-                    "other places")
+                    "this place" + ("; a smaller solid_tolerance or solid_cuts=\"lattice\" cuts "
+                                    "at other places" if middle else ""))
         else:
             hint = ("a place that a reader asks (a lattice line of solid_cuts=\"lattice\", "
                     "station(eta)) is not moved: the line is at its eta. A plane within a few "
@@ -1056,7 +1061,8 @@ class SolidShape(Shape):
                            "down": axes.down, "at_m": list(source.at_m)},
                   "site": self.declared_at})
 
-    def _made_cut(self, cutter: _Cutter, c: float, name: str, chosen: bool, key: str) -> Kept:
+    def _made_cut(self, cutter: _Cutter, c: float, name: str, chosen: bool, key: str, *,
+                  middle: bool = False) -> Kept:
         """Cut the solid at `c`, and for a chosen place at `c + d`, then `c - d` when the cut is
         not an airfoil or the session refuses it as "a loop that is not closed" (`_seam_kind`;
         `_cut`); keep the first cut that is an airfoil. Each other refusal of the session at the
@@ -1098,7 +1104,8 @@ class SolidShape(Shape):
                  "te": np.array(made.trailing_edge_m)},
                 {"chord_m": made.chord_m, "twist_rad": made.twist_rad, "te_gap": made.te_gap,
                  "cut_m": float(place)})
-        raise self._not_airfoil(c, "; ".join(reasons), chosen=chosen, data=data)
+        raise self._not_airfoil(c, "; ".join(reasons), chosen=chosen, middle=middle,
+                                data=data)
 
     # The first set
 
@@ -1446,13 +1453,14 @@ class SolidShape(Shape):
             asked = self._c_of(np.array([0.5 * (a + b) for a, b in pending]))
             for (a, b), c in zip(pending, asked.tolist(), strict=True):
                 value = 0.5 * (a + b)
-                cut = self._cut(cutter, c, f"{self.name} eta {value:.6f}", chosen=True)
+                cut = self._cut(cutter, c, f"{self.name} eta {value:.6f}", chosen=True,
+                                middle=True)
                 if cut.c != c:  # moved by the seam rule: the place is where the plane is
                     value = float(np.interp(cut.c, first.c, first.eta))
                     if not a < value < b:
                         raise self._not_airfoil(
                             c, f"the seam rule cut it at {self._body(cut.c):.9g} m, out of its "
-                            f"interval (eta {a:.9g} to {b:.9g})", chosen=True)
+                            f"interval (eta {a:.9g} to {b:.9g})", chosen=True, middle=True)
                 middles.append((value, c, cut))
             ends = np.array([[known[a], known[b]] for a, b in pending])  # (n, 2, 42, 3)
             blend = (1.0 - places) * ends[:, :1] + places * ends[:, 1:]  # (n, 3, 42, 3)

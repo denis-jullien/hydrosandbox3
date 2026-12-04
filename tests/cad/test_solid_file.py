@@ -804,9 +804,9 @@ def _copy(path, to, tag):
     return to
 
 
-def _seam_at(monkeypatch, body_y):
+def _seam_at(monkeypatch, body_y, width_m=5e-5):
     """A fake seam: the cut of the session is made, and its points are not an airfoil (two
-    points of the upper side change place) when its plane is within 5e-5 m of a body y of
+    points of the upper side change place) when its plane is within `width_m` of a body y of
     `body_y`. The made solids show no seam failure: two ruled halves of the "tapered" wing fused
     at y = 0 give an airfoil at each place from 0 to 1e-5 m off the seam, in a new and in a used
     session (probe of the fix round, in the report). The planes are in the turned frame of the
@@ -816,7 +816,7 @@ def _seam_at(monkeypatch, body_y):
 
     def cut(self, solid, point_m, normal, *, upper, samples=200):
         made = original(self, solid, point_m, normal, upper=upper, samples=samples)
-        if any(abs(point_m[1] - c) < 5e-5 for c in places):
+        if any(abs(point_m[1] - c) < width_m for c in places):
             xy = np.array(made.xy)
             xy[[10, 11]] = xy[[11, 10]]
             return dataclasses.replace(made, xy=xy)
@@ -881,6 +881,31 @@ def test_the_seam_rule_moves_a_middle_of_the_tolerance_rule(solid_files, tmp_pat
     # the blend is within the tolerance on the dense set, as with no seam
     distance = _kernel_distance(path, "kinked wing", blend, 400)
     assert distance <= 0.01 * exact.mean_chord_m
+
+
+def test_only_a_middle_of_the_tolerance_rule_gets_the_advice_of_a_smaller_tolerance(
+        solid_files, tmp_path, monkeypatch):
+    # A seam wider than the steps of the seam rule: the three places of a chosen cut are not an
+    # airfoil. A smaller solid_tolerance moves the middles of the tolerance rule, not the cuts
+    # of the first set: only the refusal of a middle gives that advice.
+    step = solid_file.SEAM_STEP * 0.4
+    path = _copy(solid_files["tapered"], tmp_path / "tapered.step", "wide")
+    _seam_at(monkeypatch, [0.0], width_m=2.0 * step)            # the middle of the first set
+    with pytest.raises(hs.InvalidGeometry, match="is not an airfoil") as first:
+        _ = hs.SolidFile(path, AXES).foil("wing", "tapered wing").shape.length_m
+    assert first.value.message.endswith("Look at the solid at this place")
+    assert "solid_tolerance" not in first.value.message
+    path = _copy(solid_files["kinked"], tmp_path / "kinked.step", "wide")
+    monkeypatch.undo()
+    exact = hs.SolidFile(path, AXES).foil("wing", "kinked wing").shape
+    assert isinstance(exact, SolidShape)
+    middle_y = 0.5 * (exact.coordinate_at(float(exact.stations[4]))
+                      + exact.coordinate_at(float(exact.stations[5])))
+    _seam_at(monkeypatch, [middle_y], width_m=2.0 * step)      # a middle of the rule
+    with pytest.raises(hs.InvalidGeometry, match="is not an airfoil") as middle:
+        exact.sampled(SOLVE.sampling)
+    assert middle.value.message.endswith(
+        'a smaller solid_tolerance or solid_cuts="lattice" cuts at other places')
 
 
 def _refused_at(monkeypatch, body_y, data, text):
