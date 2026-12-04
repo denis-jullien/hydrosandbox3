@@ -53,13 +53,18 @@ precision (ruling Y14). The arrays and the record are those of `case.result.resu
 result read back (`result_from`) has the parts of the craft that asks. A captive result is not
 kept.
 
+A kept file of the right form that does not give a whole result (a field or an array that is
+missing, a text that names no handle) counts as not kept, as a broken file does in the store
+(`_read_back`): the result is made again and kept in its place. Only a fault of this code can
+make such a file, because the code id is in each key.
+
 This module does no physics: a kept result is the result of the code of today, read back.
 """
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, Final, cast
 
 import numpy as np
@@ -259,16 +264,27 @@ def trim_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
     )
 
 
+def _read_back[T](read: Callable[[], T]) -> T | None:
+    """`read()`, or None when the kept arrays and record do not give a whole result (module
+    docstring): a missing name (`KeyError`), a value of a wrong type or form (`TypeError`,
+    `ValueError`, `IndexError`)."""
+    try:
+        return read()
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+
+
 def kept_trim(problem: TrimProblem, case: TrimCase) -> Trim | None:
     """The kept trim of `problem` for `case` in the store of its simulator, read back
-    (`trim_from`), or None: no store (ruling Y18) or no kept trim of this key."""
+    (`trim_from`), or None: no store (ruling Y18), no kept trim of this key, or a kept file that
+    does not give a whole trim (module docstring)."""
     context = context_of(problem)
     if context.store is None:
         return None
     kept = context.store.get(TRIM_KIND, trim_key(context.made_by, case))
     if kept is None:
         return None
-    return trim_from(kept.arrays, kept.record, problem, case)
+    return _read_back(lambda: trim_from(kept.arrays, kept.record, problem, case))
 
 
 def keep_trim(trim: Trim) -> None:
@@ -288,7 +304,13 @@ def adopted(trim: Trim, problem: TrimProblem) -> Trim:
     """`trim` made again on `problem`, a problem of another simulator with the same ids (ruling
     Y19; the caller checked the ids): the same fields, and a new flow state of the engine of
     `problem` with the bits of the state of `trim` (`host_state` of the engine of `trim`, then
-    `state_from_host`). The trim of before does not change."""
+    `state_from_host`). The trim of before does not change.
+
+    The new trim keeps the handle objects of `trim` (its values, roles, angles, speeds, weakest
+    unknown and case): they are equal to those of `problem`, because the ids are equal. A trim
+    read back from a store has the handles of the call that asks. Each call makes a new trim and
+    moves a copy of the flow state through the host (about 1 ms on the MiniPOC); nothing is
+    cached."""
     other = context_of(problem_of(trim)).engine
     state = context_of(problem).engine.state_from_host(*other.host_state(flow_state_of(trim)))
     return dataclasses.replace(trim, _problem=problem, _flow_state=state)
@@ -360,13 +382,14 @@ def linear_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
 
 def kept_linear(store: Store | None, trim: Trim) -> LinearModel | None:
     """The kept linear model of `trim` in `store`, read back (`linear_from`), or None: no store
-    (ruling Y18) or no kept model of the key of `trim`."""
+    (ruling Y18), no kept model of the key of `trim`, or a kept file that does not give a
+    whole model (module docstring)."""
     if store is None:
         return None
     kept = store.get(LINEAR_KIND, trim_key(trim.made_by, trim.case))
     if kept is None:
         return None
-    return linear_from(kept.arrays, kept.record, trim)
+    return _read_back(lambda: linear_from(kept.arrays, kept.record, trim))
 
 
 def keep_linear(store: Store | None, trim: Trim, model: LinearModel) -> None:
@@ -403,9 +426,14 @@ def case_key(made_by: Mapping[str, str], document: Mapping[str, Any]) -> str:
     precision. So two cases that differ below the 9th digit (one `made_by["case"]`) have two
     keys, and one case declared at two lines has one key.
 
+    Give the document of the case (`project.document.to_document(case)`), not the case: this
+    module may not import `project.document` (the layer rule), and `key_of` refuses a case
+    object.
+    `trim_key` takes the `TrimCase` itself.
+
     Stated limits: the limits of `trim_key` (the 9 digits of the layer and solve ids, ruling Y4;
-    the platform texts). A value of the case given as an int or as a float of the same value
-    (6 and 6.0) gives two keys: a miss, not a wrong result."""
+    the platform texts). The constructors of a case make each number a float, so 6 and 6.0
+    give one key."""
     return key_of(CASE_KIND, dict(made_by), _without_site(document))
 
 
@@ -413,13 +441,14 @@ def kept_case(store: Store | None, made_by: Mapping[str, str], document: Mapping
               craft: Craft) -> Result | None:
     """The kept result of the case of `document` with the ids `made_by` in `store`, read back
     for `craft` (the craft of the simulator that asks: `result_from`), or None: no store (ruling
-    Y18) or no kept result of this key."""
+    Y18), no kept result of this key, or a kept file that does not give a whole result (module
+    docstring)."""
     if store is None:
         return None
     kept = store.get(CASE_KIND, case_key(made_by, document))
     if kept is None:
         return None
-    return result_from(kept.arrays, kept.record, craft)
+    return _read_back(lambda: result_from(kept.arrays, kept.record, craft))
 
 
 def keep_case(store: Store | None, result: Result, document: Mapping[str, Any],

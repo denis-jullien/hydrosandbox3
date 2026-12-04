@@ -408,6 +408,12 @@ def force_check_differences(
     return np.linalg.norm(across - free, axis=1) / scale
 
 
+def _read_only_rows(rows: NDArray[np.int64]) -> NDArray[np.int64]:
+    """`rows` made read-only: each result of the simulator shares them (`PartStrips.rows`)."""
+    rows.setflags(write=False)
+    return rows
+
+
 def part_elements(lay: Layout, mesh: Mesh) -> tuple[tuple[ElementStrips, ...], ...]:
     """The strips of each element of each lifting part of `lay`, in the order of
     `Layout.part_names` (`case.result.element_strips`): the elements of the shape that the mesh
@@ -558,7 +564,7 @@ class Simulator:
         self._engine_name = engine
         self._layout = lay
         self._elements = part_elements(lay, mesh)
-        self._rows = tuple(np.flatnonzero(lay.strip_part == index)
+        self._rows = tuple(_read_only_rows(np.flatnonzero(lay.strip_part == index))
                            for index in range(len(lay.part_names)))
         span_m = largest_span_m(lay)
         # The notes of the build: each result, trim, Jacobian and step of `advance` carries them.

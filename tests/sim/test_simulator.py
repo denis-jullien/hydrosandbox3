@@ -54,6 +54,18 @@ def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
     assert out.health == ()
 
 
+def test_the_strip_rows_of_a_result_are_read_only():
+    # The simulator gives one array of the rows of a part to each result: a write to it must
+    # raise, else it changes each result of the simulator.
+    sim, vessel = _reference_sim()
+    out = sim.captive({hs.flight.surge: 6.0})
+    for part in vessel.lifting_parts():
+        strips = out.loads.of(part)._strips  # pyright: ignore[reportPrivateUsage]
+        assert strips is not None
+        with pytest.raises(ValueError, match="read-only"):
+            strips.rows[0] = 0
+
+
 def test_prescribed_gives_a_time_series_with_one_row_a_step():
     sim, vessel = _reference_sim()
     out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.heave: 0.2}, duration_s=0.1))
@@ -115,7 +127,7 @@ def test_te_fraction_outside_the_source_range_is_refused():
 def test_gust_with_a_rotation_is_refused():
     sim, _ = _reference_sim()
     gust = hs.SineGust(amplitude_ms=(0.0, 0.0, -0.1), wavelength_m=2.0)
-    with pytest.raises(hs.InvalidDefinition, match="no rotation"):
+    with pytest.raises(hs.InvalidDefinition, match="a gust needs a motion with no rotation, declared at "):
         sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0, hs.flight.pitch_rate: 0.1},
                                      duration_s=0.1, gust=gust))
 
@@ -538,8 +550,11 @@ def test_lattice_free_wake_m_is_0_by_default_and_refuses_a_value_that_is_not_a_l
     assert _flow().free_wake_m == 0.0
     assert _flow(free_wake_m=None).free_wake_m is None
     assert _flow(free_wake_m=math.inf).free_wake_m == math.inf
-    with pytest.raises(hs.InvalidDefinition, match="free_wake_m"):
+    with pytest.raises(hs.InvalidDefinition, match="free_wake_m") as refusal:
         _flow(free_wake_m=-1.0)
+    # The text names no design section and no stage.
+    assert str(refusal.value).startswith(
+        "Solve: free_wake_m=-1.0 is not None, 0 or a length in m, or math.inf, declared at ")
     # Added: the owner, the field, the value and the site of the refusal.
     for bad in (-1.0, math.nan, "inf"):
         with pytest.raises(hs.InvalidDefinition) as caught:

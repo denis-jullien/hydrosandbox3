@@ -186,8 +186,7 @@ def check_free_wake(owner: str, value: object, site: str) -> float | None:
     if math.isnan(number) or number < 0.0:
         raise refused(
             owner,
-            f"free_wake_m={value!r} is not None, 0 or a length in m, or math.inf "
-            "(design 19.31, rule 3)",
+            f"free_wake_m={value!r} is not None, 0 or a length in m, or math.inf",
             site,
             field="free_wake_m",
             value=value,

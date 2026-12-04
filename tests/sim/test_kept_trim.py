@@ -427,8 +427,12 @@ def test_a_trim_of_another_time_constant_is_adopted(
 
     sim_a, trim_a = boat.sim, boat_solved.trim
     actuator = boat.craft.actuators[0]
+    # Another time constant and another limit of the command (inside the travel 0.35 rad of
+    # the flap): both are in the actuation layer, which a trim does not read (review of Task 5,
+    # m3).
+    assert actuator.limits is None and actuator.drives[0].name == "flap_port"
     craft_b = with_actuator(boat.craft, actuator.name,
-                            time_constant_s=actuator.time_constant_s * 2.0)
+                            time_constant_s=actuator.time_constant_s * 2.0, limits=(-0.3, 0.3))
     sim_b = hs.build(craft_b, sim_a.mesh, sim_a.solve)
     state_b = sim_b.state(trim_a)
     assert state_b.made_by["actuation"] == craft_b.ids.actuation

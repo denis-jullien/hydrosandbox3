@@ -79,12 +79,13 @@ def test_each_field_of_a_linear_model_is_kept_or_named() -> None:
 def test_a_linear_model_of_another_time_constant_has_the_same_bits(
     boat: TrimSetup, boat_model: hs.LinearModel
 ) -> None:
-    # Ruling Y10: a craft B that differs from A by one time constant of an actuator, made cold
-    # (no store): its trim and its linear model have the bits of those of A. So the key of a
-    # kept model is the key of its trim, with no actuation id.
+    # Ruling Y10: a craft B that differs from A by one time constant and the limit of the
+    # command of an actuator, made cold (no store): its trim and its linear model have the bits
+    # of those of A. So the key of a kept model is the key of its trim, with no actuation id.
     actuator = boat.craft.actuators[0]
+    assert actuator.limits is None and actuator.drives[0].name == "flap_port"   # travel 0.35
     craft_b = with_actuator(boat.craft, actuator.name,
-                            time_constant_s=actuator.time_constant_s * 2.0)
+                            time_constant_s=actuator.time_constant_s * 2.0, limits=(-0.3, 0.3))
     assert craft_b.ids.actuation != boat.craft.ids.actuation
     sim_b = hs.build(craft_b, hs.mesh(craft_b, boat.sim.solve), boat.sim.solve)
     trim_b = sim_b.trim_problem(motion=hs.STRAIGHT, ties=boat.ties).solve(boat.pins)

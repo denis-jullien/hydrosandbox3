@@ -125,7 +125,7 @@ def _motion(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Qua
         known = [q.name for q in BODY_VELOCITIES]
         near = [nearest(name, known) for name in names]
         reason = (
-            "stage 2 runs in unbounded water: height and attitude have no effect. "
+            "the simulator runs in unbounded water: height and attitude have no effect. "
             if any(name in _POSE for name in names)
             else ""
         )
@@ -253,7 +253,7 @@ class Prescribed:
                 raise refused(
                     owner,
                     f"rate(s) {', '.join(turning)} with a gust: a gust needs a motion with no "
-                    "rotation in stage 2a",
+                    "rotation",
                     site,
                     keys=turning,
                 )

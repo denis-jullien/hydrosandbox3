@@ -251,18 +251,28 @@ def test_k0_finds_a_stale_trim(craft_s, tmp_path, monkeypatch):
 
 def test_k0_finds_a_stale_case_result(craft_s, tmp_path, monkeypatch):
     # The gate can fail for a kept case result too: with a case key that misses the mass id (a
-    # planted fault), the warm run of the mass edit reads the result of the base, and the count
+    # planted fault), the warm run of a mass edit reads the result of the base, and the count
     # of the case result is 0, not 1. The loads do not read the mass, and S has no point mass,
-    # so its centre of gravity does not move with the body mass: the one value that differs is
-    # `made_by/mass` (a result read back has the made_by of its record).
+    # so its centre of gravity does not move with the body mass. So this test moves the centre
+    # of gravity of the body (a mass edit made here, not in `small_edits`): the stale result
+    # then shows by a number (`prescribed/cg_m`), and by `made_by/mass` (a result read back has
+    # the made_by of its record) (review of Task 5, m4).
+    import dataclasses
+
+    from k0 import KEPT_MESH, Edit, remade
+
     from hydrosandbox.sim import kept
 
     real = kept.case_key
     monkeypatch.setattr(kept, "case_key", lambda made_by, document: real(
         {name: value for name, value in made_by.items() if name != "mass"}, document))
     base = Subject(craft_s, small_solve("reference"))
-    mass = tuple(edit for edit in small_edits(base) if edit.name == "body mass +1 kg")
-    faults = check_list(base, mass, CASES, CountingStore(tmp_path))
-    name = mass[0].name
+    x, y, z = craft_s.body.cg_m
+    name = "body cg x +0.01 m"
+    moved = Edit(name, frozenset({"mass"}), lambda subject, value: Subject(
+        remade(subject.craft, body=dataclasses.replace(subject.craft.body, cg_m=value)),
+        subject.solve), (x, y, z), (x + 0.01, y, z), KEPT_MESH)
+    faults = check_list(base, (moved,), CASES, CountingStore(tmp_path))
+    assert any(line.startswith(f"{name}: prescribed/cg_m") for line in faults), faults
     assert any(line.startswith(f"{name}: prescribed/made_by/mass") for line in faults), faults
     assert any("the table gives {'mesh': 0, 'case_result': 1}" in line for line in faults), faults

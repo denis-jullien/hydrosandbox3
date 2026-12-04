@@ -369,3 +369,36 @@ def test_a_simulator_under_the_code_id_no_source_keeps_no_case_result(
         assert len(marches) == count and store.counts[CASE_KIND] == count
     assert not (tmp_path / CASE_KIND).exists() or not any((tmp_path / CASE_KIND).iterdir())
     assert store.records(CASE_KIND) == ()
+
+
+def test_a_kept_file_that_does_not_give_a_whole_result_is_not_kept(monkeypatch: pytest.MonkeyPatch,
+                                                                  ) -> None:
+    # Reviews of Tasks 4 (m6) and 5 (m7): a kept file of the right form with a missing field
+    # gives None (a miss, the result is made again), not a raw KeyError. No simulator: the
+    # three readers get a store that holds an empty record under their keys.
+    from types import SimpleNamespace
+
+    from hydrosandbox.sim import kept
+
+    made_by = {"code": "c0de", "mesh": "m"}
+    store = Store()
+    craft = hs.reference_boat()
+    case = hs.TrimCase({FL.surge: 6.0})
+    trim = SimpleNamespace(made_by=made_by, case=case)
+    entry = {"craft": "boat", "label": "broken", "made_by": made_by}
+    empty: dict[str, Any] = {}
+    store.put(kept.CASE_KIND, kept.case_key(made_by, {"duration_s": 0.1}), empty, empty, **entry)
+    store.put(kept.TRIM_KIND, kept.trim_key(made_by, case), empty, empty, **entry)
+    store.put(kept.LINEAR_KIND, kept.trim_key(made_by, case), empty, empty, **entry)
+    problem = cast(Any, SimpleNamespace(ties=(), candidates=()))
+    monkeypatch.setattr(kept, "problem_of", lambda _: problem)
+    monkeypatch.setattr(kept, "context_of", lambda _: SimpleNamespace(
+        store=store, made_by=made_by, craft=craft, engine=None))
+    for read in (lambda: kept.result_from({}, {}, craft),      # each reader alone raises
+                 lambda: kept.trim_from({}, {}, problem, case),
+                 lambda: kept.linear_from({}, {}, cast(Any, trim))):
+        with pytest.raises(KeyError):
+            read()
+    assert kept.kept_case(store, made_by, {"duration_s": 0.1}, craft) is None
+    assert kept.kept_trim(problem, case) is None
+    assert kept.kept_linear(store, cast(Any, trim)) is None

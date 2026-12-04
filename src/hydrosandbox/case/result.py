@@ -421,7 +421,8 @@ class Result:
       has the keys of the section drag and of the pods only then.
     - `health`: one line for each event of the run.
     - `step_time_s`: the mean wall time of one flow step (on the GPU engine with a device
-      synchronisation after each step).
+      synchronisation after each step). A result read back from a store has the value of the
+      run that made it.
     - `made_by`: the identities of the layers of the craft that the result reads (`shape`,
       `mechanism`, `mass`, `propulsion`: `Craft.ids`, design 6.6), of the solve (`mesh`,
       `flow`, `viscous`: the three ids of `hs.Solve`) and of the case, the engine
