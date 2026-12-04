@@ -5,7 +5,8 @@ seconds; the default suite (`pixi run test`) keeps the results of these marches 
 that a run with no change of the reference does not march it again.
 
 - `stored(function)`: the function computes its value one time; later sessions read the value
-  from the store. One session keeps the value in memory (as `functools.cache`).
+  from the store. One session keeps the value in memory (as `functools.cache`), for each
+  thread count of OpenBLAS.
 - A value is read only when its key is the key of the file. The key is made from `stamp()`
   (the bytes of each file that the reference result can depend on, `key_files`), the bytes of
   the source file of the function, and the arguments. A change of one of these files makes
@@ -294,14 +295,14 @@ def stored[**P, T](function: Callable[P, T]) -> Callable[P, T]:
     name = f"{function.__module__}.{function.__qualname__}".replace("<", "").replace(">", "")
 
     @functools.cache
-    def value_of(*args: object) -> T:
+    def at_threads(threads: int, *args: object) -> T:
         folder = _directory
         if folder is None:
             counts["computed"] += 1
             return function(*args)  # pyright: ignore[reportCallIssue]
         said = _plain(args)
         key = hashlib.sha256(f"{stamp()} {source_hash} {name}{said} "
-                             f"blas {blas_threads()}".encode()).hexdigest()
+                             f"blas {threads}".encode()).hexdigest()
         path = folder / f"{name}-{hashlib.sha256(said.encode()).hexdigest()[:12]}.pkl"
         found, kept = _read(path, key)
         if found and not _check:
@@ -330,5 +331,10 @@ def stored[**P, T](function: Callable[P, T]) -> Callable[P, T]:
                 return value
             _write(path, key, value)
         return value
+
+    def value_of(*args: object) -> T:
+        # The memory of the session is for each thread count too: a value of 1 thread is not
+        # given to a caller at 24 threads.
+        return at_threads(blas_threads(), *args)
 
     return functools.wraps(function)(value_of)  # pyright: ignore[reportReturnType]

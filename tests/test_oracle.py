@@ -264,3 +264,37 @@ def test_the_stamp_of_the_repository_has_the_reference_and_the_helpers():
     assert not [name for name in names if "/solver/device/" in name and name.startswith("src/")]
     assert not [name for name in names if "__pycache__" in name]
     assert oracle.stamp() == oracle.stamp_of(oracle.ROOT)
+
+
+def test_the_thread_count_of_openblas_is_in_the_key_of_a_value(store):
+    value, calls = _counted()
+    wrapped = oracle.stored(value)
+    before = oracle.blas_threads()
+    other = 2 if before != 2 else 3
+    wrapped("boat")
+    try:
+        oracle.set_blas_threads(other)
+        wrapped("boat")  # the memory of the session holds the value of the other count only
+        assert len(calls) == 2
+        oracle.stored(value)("boat")  # a new session at this count reads the file
+        assert len(calls) == 2 and oracle.counts["read"] == 1
+    finally:
+        oracle.set_blas_threads(before)
+    oracle.stored(value)("boat")  # the file holds the key of the other count
+    assert len(calls) == 3
+
+
+# The hook of tests/conftest.py: a test with the mark `record_blas_threads` runs at 24 OpenBLAS
+# threads, the other tests at 1. The two tests are in one worker group, in this order, so the
+# second one shows that the count is 1 again after a marked test.
+
+
+@pytest.mark.xdist_group("blas-threads-hook")
+@pytest.mark.record_blas_threads
+def test_a_test_with_the_mark_record_blas_threads_runs_at_24_threads():
+    assert oracle.blas_threads() == 24
+
+
+@pytest.mark.xdist_group("blas-threads-hook")
+def test_a_test_with_no_mark_runs_at_1_thread_also_after_a_marked_test():
+    assert oracle.blas_threads() == 1
