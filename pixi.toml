@@ -43,7 +43,11 @@ HS_TEST_WORKERS = "${HS_TEST_WORKERS:-12}"
 test = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup"
 typecheck = "basedpyright"
 lint = "ruff check ."
-# The full pass in ONE pool. The store of the reference results in its default mode
+# The full pass in ONE pool. Measured 2026-12-04, 12 workers, store warm: 3040 passed, 1 skipped,
+# 2 xfailed in 592 s; peak memory of the scope 7.5 GB; the GPU at 100 % from 20 s to 480 s; the
+# wall is bounded by the longest test, K0 each edit (tests/sim/test_k0.py, 376 s on one process,
+# 588 s in the pool), which starts in the first round.
+# The store of the reference results in its default mode
 # (`--oracle stored`): a reference result that the key of tests/oracle.py holds is computed one
 # time for all workers and read after that (`live` computes it again in each worker that asks).
 # When a file of the key changes (src/ outside solver/device, the test crafts and helpers,
@@ -59,7 +63,9 @@ lint = "ruff check ."
 test-all = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup --no-loadscope-reorder --oracle stored -m \"not tables and not reference_slow\" tests"
 # The reference tier on 4 workers (not HS_TEST_WORKERS): the reference engine gains x2.2 from 4
 # processes and little more from 8 (x2.4), and the longest test (the rake sweep, 742 s on one
-# process) is about a quarter of the serial sum of the tier. `--oracle live`: the tier reads and
+# process) is about a quarter of the serial sum of the tier (25 tests, 2875 s on one process). A
+# simulation of the dispatch gives about 1370 s at 4 workers, 1400 s at 5 and 6, 1690 s at 3 (not
+# measured). `--oracle live`: the tier reads and
 # writes no stored result. At most two processes at 24 OpenBLAS threads at one time
 # (`RECORD_THREAD_GROUPS` in tests/conftest.py).
 test-reference = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n 4 --dist loadgroup --no-loadscope-reorder --oracle live -m \"reference_slow and not tables\" tests"
