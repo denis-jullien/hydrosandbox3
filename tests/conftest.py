@@ -118,7 +118,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         group = _groups(item)
         if group and not item.nodeid.endswith("@" + group):
-            item._id = NodeId.parse(f"{item.nodeid}@{group}")
+            # The parameters go into the last name: the id ends with "@<group>" after the "]".
+            # (The main process parses the text again; its junit name of a test with parameters
+            # gets one more "]" at the end.)
+            old = item._id
+            last = old.names[-1] if old.params is None else f"{old.names[-1]}[{old.params}]"
+            item._id = NodeId(path=old.path, names=(*old.names[:-1], f"{last}@{group}"))
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
