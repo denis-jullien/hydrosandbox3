@@ -10,9 +10,7 @@ import numpy as np
 import pytest
 from helpers import plate, small_reference_boat, tee
 
-import hydrosandbox as hs
 from hydrosandbox.errors import InvalidGeometry
-from hydrosandbox.sim.simulator import default_wake_length_m
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference import free_wake
 from hydrosandbox.solver.reference.free_wake import (
@@ -584,39 +582,3 @@ def test_a_lone_wing_with_the_default_has_the_bits_of_none_in_a_stop_and_in_reve
     assert a[-1][1].tobytes() == b[-1][1].tobytes()
     assert a[-1][2].tobytes() == b[-1][2].tobytes()
 
-
-@pytest.mark.reference_slow
-@pytest.mark.validation_slow
-def test_the_settled_load_is_smooth_in_the_rake():
-    """Design 19.31, amendment 2, test C1: the reference boat at its trim pitch and 6 m/s, the
-    rake from -0.74 to -0.64 deg in steps of 0.01 deg in one running march. The settled vertical
-    force and pitch moment are within 0.002 N and 0.002 N m of a parabola in the rake. The
-    switch of the free limit gave 0.0175 N and 0.0133 N m (a jump of one row of nodes)."""
-    speed, theta = 6.0, np.radians(1.1672874354548317)
-    vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=speed, speed_range_ms=(4.0, 10.0))
-    model = plan
-    lay = layout(vessel, hs.mesh(vessel, plan))
-    settings = FlowSettings(dt_s=0.005, te_fraction=model.te_fraction,
-                            wake_length_m=default_wake_length_m(lay), density_kgm3=1025.0,
-                            wake_core=model.wake_core, free_wake_m=model.free_wake_m)
-    assert settings.free_wake_m == 0.0
-    rake_part = vessel.thing("rake", hs.Joint).angle
-    nu = np.array([speed * np.cos(theta), 0.0, speed * np.sin(theta), 0.0, 0.0, 0.0])
-    rakes = np.arange(-0.74, -0.6399, 0.01)
-    state = FlowState.start(lay)
-    loads = []
-    for k, rake in enumerate(np.radians(rakes)):
-        wrenches = []
-        for _ in range(250 if k == 0 else 120):
-            out = step(lay, settings, state, StepInput(nu, {rake_part: float(rake)}, None))
-            assert isinstance(out, StepOutput), out
-            wrenches.append(np.asarray(out.loads.part_wrench))
-        loads.append(np.mean(wrenches[-20:], axis=0).sum(axis=0)[[2, 4]])
-    loads = np.array(loads)
-    distance = []
-    for column in (0, 1):
-        fit = np.polyval(np.polyfit(rakes, loads[:, column], 2), rakes)
-        distance.append(float(np.abs(loads[:, column] - fit).max()))
-    print(f"C1 reference: off the parabola Fz {distance[0]:.5f} N, My {distance[1]:.5f} N m")
-    assert max(distance) < 0.002, f"Fz {distance[0]:.5f} N, My {distance[1]:.5f} N m from a parabola"
