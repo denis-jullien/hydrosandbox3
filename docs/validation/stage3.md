@@ -4,16 +4,18 @@ Axes: body axes, +x forward, +y starboard, +z down. Point: each wrench and each 
 
 ## The results in short
 
-1. **The origin.** Step 0 moves the body origin to the CAD origin. With the rotation rates of `NU` this alone moves the captive loads by up to 0.00336 of F (MiniPOC, 0.86 m) and 5.41e-05 of F (kitefoil, 88 mm). The cause: the straight wake of a captive solve runs along the velocity of the body origin (`solver/reference/step.py`, about line 612). With the rates at 0 the difference is 1.97e-13 and 1.61e-15; with the wake of the old origin 1.94e-13 and 1.23e-15: round-off. So each number "against the step before" is free of it. Each MiniPOC number "against today" of a case with rates holds it: step 0 alone is 0.00254 to 0.00336 of F, the "today" differences of steps 1a to 4 are 0.00714 to 0.0101 of F. The trims have no rate.
-2. **Step 1a is mostly the lattice.** At the strip rule 1a differs from step 0 by 8.61 N (plain), 18.5 N (moved) and 6.34 N (straight ahead). With 24, 32, 48 and 64 strips on the front foil: 3.83, 2.86, 2.59, 2.1 N (plain) and 4.56, 3.23, 2.68, 1.96 N (moved). The difference of the shapes alone is at most about the value at 64 strips, and it still falls. The strip rule is not converged: the vertical force of the typed craft moves by 14.5 N (1.28 %) from the rule to 64 strips straight ahead (13.5 N at `NU`). This is more than each step of this report but 1a. It is a fact of the lattice of today, not a change of this stage.
-3. **Step 4 is the largest trim move.** The mass and the centre of gravity of `Parameters.bic` move the trim at 6 m/s (no tables) by pitch -0.959 deg, rake 1.11 deg, shaft -0.684 rev/s. The craft file trims at pitch -3.66 deg, rake 2.99 deg, shaft 39.9 rev/s.
-4. **The kitefoil as a solid craft** moves the loads by 0.000893 of F with no tables and 0.000886 of F with the tables, and the trimmed elevator by -0.12 deg. Its blend is within 0.0071 of the mean chord at the edges at 400 places (gate 0.0053; the tolerance is 0.01).
-5. **All 24 of 24 trims converged.**
-6. **The today column is the baseline** where the baseline can check it: 100 of 100 digests and trim values are equal. Repeat: this run and the run at `022d06f` (another store): 7561 of 7561 numbers of 122 common records are equal by bits.
+1. **The origin.** Step 0 moves the body origin to the CAD origin. With the rotation rates of `NU` this alone moves the captive loads by up to 0.00336 of F (MiniPOC, 0.86 m) and 5.41e-05 of F (kitefoil, 88 mm). The cause: the straight wake of a captive solve runs along the velocity of the body origin (`solver/reference/step.py`, about line 612). With the rates at 0 the difference is 1.97e-13 and 1.61e-15; with the wake of the old origin 1.94e-13 and 1.23e-15: round-off. So each number "against the step before" is free of it. Each MiniPOC number "against today" of a case with rates holds it. Against today, step 0 alone and step 1a: plain 0.00336 and 0.00788; moved 0.00254 and 0.0101; tables 0.00335 and 0.00787 (of F). Steps 2 to 4k: 0.00714 to 0.00989; 1b and 1c: 0.011 and 0.0111. The Warp engine has the same wake rule (`solver/device/captive.py`, by a reading of the code); its effect there is not measured. The trims have no rate.
+2. **Step 1a is mostly the lattice.** At the strip rule 1a differs from step 0 by 8.61 N (plain), 18.5 N (moved) and 6.34 N (straight ahead). With 24, 32, 48 and 64 strips on the front foil: 3.83, 2.86, 2.59, 2.1 N (plain) and 4.56, 3.23, 2.68, 1.96 N (moved). The rest of step 1a (the shapes, the incidence, the flap ends, the wake length) at a converged lattice is not measured: the total difference still falls at 64 strips. The strut differences do not fall after 32 strips (moved, port strut: 0.35, 0.425, 0.522 N). The strip rule is not converged: the vertical force of the typed craft moves by 14.5 N (1.28 %) from the rule to 64 strips straight ahead (13.5 N at `NU`). It still moves by 3.9 N from 48 to 64 strips: the converged value is not known. This is more than each other step of this report, except 1a. It is a fact of the lattice of today, not a change of this stage.
+3. **Step 4 is the largest trim move.** The mass and the centre of gravity of `Parameters.bic` move the trim at 6 m/s (no tables) by pitch -0.959 deg, rake 1.11 deg, shaft -0.684 rev/s. The craft file trims at pitch -3.66 deg, rake 2.99 deg, shaft 39.9 rev/s. Against today the craft file trims by pitch -0.935 deg, rake 1.24 deg, shaft -0.609 rev/s and heave -0.0978 m/s (no tables); pitch -0.931 deg, rake 1.26 deg, shaft -0.345 rev/s and heave -0.0974 m/s (tripped).
+4. **The kitefoil as a solid craft** moves the loads by 0.000893 of F with no tables and 0.000886 of F with the tables, and the trimmed elevator by -0.112 deg (no tables) and -0.12 deg (tripped). Its blend is within 0.0071 of the mean chord at the edges at 400 places (gate 0.0053; the tolerance is 0.01).
+5. **The craft file is not symmetric** (ruling W2: the two halves of the front file meet 0.125 mm to port of the centre plane). Each trim of a step with the whole front file (1a, 2, 3, 4, 4k) leaves a side force of 0.52 to 0.67 N, with the health line "not symmetric". 1b (the starboard half and its mirror about the meet plane): 0.017 N, with the line. 1c (the same craft with its plane on the centre plane): 0.00038 N, and no such line.
+6. **The yaw hinge moment changes sign** with the pivot of the file (step 2): -0.405 N m (1a) to +0.109 N m (2), +0.180 N m at step 4. The yaw actuator holds a moment of the other sign.
+7. **All 24 of 24 trims converged.**
+8. **The today column is the baseline** where the baseline can check it: 88 of 88 digests and trim values are equal. The trim of step 4 equals the baseline of the craft file (`file_minipoc`): 12 of 12. Repeat: this run (with `--fresh`; the store held the 112 drag tables before the run: no table was made; 1411 cuts of the kitefoil made in this run) and the run at `206dce8` give 7561 of 7561 equal numbers in 122 common records, compared bit by bit; number paths only in this run: 0, only in the run before: 0; records only in this run: 0, only in the run before: 0.
 
 ## The run
 
-Measured at commit `206dce8` (code id `ea990fdc9c2b6d86`); text written at `206dce8`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 366 s.
+Measured at commit `79593cd` (code id `52259b305a2372da`); text written at `79593cd`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 367 s. The comparison with an earlier run: the same command with `--fresh --against OLD_CACHE` (the `report_cache.json` of the store folder of that run).
 
 Cases: the captive cases of the baseline on the reference engine at `NU` = (6.0, 0.3, 0.2, 0.02, 0.03, 0.04) (u, v, w m/s; p, q, r rad/s): `plain`, `moved` (the angles of `crafts.MOVED`), `tables` (drag tables, tripped). The Warp trims of the baseline (MiniPOC 6 m/s: pitch, `rake_port`, `shaft_port` solved; kitefoil 4 m/s: pitch and `elevator`), with no tables and with the tables (tripped). The cases of a craft file are the same physical motion (ruling W3): `v + omega x dr` at its origin, the yaw angles and commands negated (the yaw axis of the MiniPOC craft file points up).
 
@@ -39,7 +41,7 @@ dF, dM: the total force and moment difference, the largest of the three cases (t
 
 ## The MiniPOC
 
-Each step is a craft that the script makes from `vessels/minipoc/minipoc.py` (ruling W12): the pivot (the rudder root, CAD x 0.106091 m), the hinge (0.618) and the body (71.1 kg, centre of gravity CAD (0.85, 0, 0.135) m) of today are given by hand, then they go one by one. The propellers, pods, radars, travels and actuators of the file equal today's after the move of the origin (read). Step 4 is the craft of `hs.load`: the layer ids are all equal, the plain case is equal bit for bit (the whole id differs by the axes only).
+Each step is a craft that the script makes from `vessels/minipoc/minipoc.py` (ruling W12): the pivot (the rudder root, CAD x 0.106091 m), the hinge (0.618) and the body (71.1 kg, centre of gravity CAD (0.85, 0, 0.135) m) of today are given by hand, then they go one by one. The propellers, pods, radars, travels and actuators of the file equal today's after the move of the origin (checked by reading the file, not measured). Step 4 is the craft of `hs.load`: the layer ids are all equal, the plain case is equal bit for bit (the whole id differs by the axes only).
 
 The table of step 3: the maker on the Reynolds range of today's YAN table (320821 to 891169, not on the grid), hinge 0.5948. A control table at the hinge of today on that range equals today's table in each array: yes. So step 3 is the hinge alone.
 
@@ -73,11 +75,11 @@ The strip diagnostic (result 2): the same cases with more strips on the front fo
 | 48 | 50, 52 | 1.86, 0.587 | 2.59, 1.4 | 2.68, 1.19 | 0.425, 0.235 | -1146.74 |
 | 64 | 68, 67 | 1.22, 0.482 | 2.1, 0.784 | 1.96, 0.886 | 0.522, 0.286 | -1150.66 |
 
-Two more crafts, straight ahead, at the rule: step 0 with the spline front foil gives strut side forces -22.57 / 22.49 N (0, spline front foil), -22.57 / 22.49 N (1a, typed front struts); step 1a has -22.34 / 22.53 N, step 0 -3.65 / 3.65 N. The strut loads follow the front foil, not the struts.
+Two more crafts, straight ahead, at the rule (the side force of the port and of the starboard front strut). Step 0 with the spline front foil: -22.57 / 22.49 N. Step 1a with the typed front struts: -22.57 / 22.49 N. Step 1a: -22.34 / 22.53 N; step 0: -3.65 / 3.65 N. So the strut side loads follow the front foil, not the struts.
 
 ### Step 1b and step 1c: the front file made symmetric
 
-1b: the starboard half of the front file and its mirror about the plane where the two halves meet (a copy of the file, each starboard element marked `DuplicatedAndReflected`: the rule of the reader, as in the aft file). That plane is 0.125 mm to port of the centre plane. So 1b is symmetric about the meet plane, not about the centre plane: straight ahead it has a roll moment Mx 0.121 N m (1a: 0.437 N m); lift times 0.125 mm is 0.141 N m (estimated). 1b against 1a measures the difference between the two halves of the file, without the offset of the meet plane.
+1b: the starboard half of the front file and its mirror about the plane where the two halves meet (a copy of the file, each starboard element marked `DuplicatedAndReflected`: the rule of the reader, as in the aft file). That plane is 0.125 mm to port of the centre plane. So 1b is symmetric about the meet plane, not about the centre plane: straight ahead it has a roll moment Mx 0.121 N m (1a: 0.437 N m); lift times 0.125 mm is 0.141 N m (estimated). 1b against 1a measures the difference between the two halves of the file. The offset of the meet plane is in 1a and in 1b, so it is not in this difference; 1c against 1b measures it.
 
 | Case (against 1a) | dF (N) | dF / F | dM (N m) | dM / (F L) | dF x, y, z (N) | dM x, y, z (N m) | Largest part dF (N) |
 |---|---|---|---|---|---|---|---|
@@ -130,7 +132,7 @@ Captive cases against 1a: plain and tables 0 exactly; moved dF 0.368 N (0.000213
 
 ### The trims of the MiniPOC
 
-Angles in degrees, shaft in rev/s, heave in m/s. Tables: none or tripped. The last three columns: the rows that a straight trim does not solve (side force N, roll and yaw moment N m), about the point of this record; in brackets about the body origin of the craft, where the health lines give them. Each trim of 1a, 1b, 2, 3, 4 and 4k has the health line "the craft or its commands are not symmetric; this motion cannot trim it" (the tolerance of a row is about 0.007 N or N m, about the body origin of the craft); the trims of today, 0 and 1c have none.
+Angles in degrees, shaft in rev/s, heave in m/s. Tables: none or tripped. The last three columns: the rows that a straight trim does not solve (side force N, roll and yaw moment N m), about the point of this record; in brackets, the same rows about the body origin of the craft. Each trim of 1a, 1b, 2, 3, 4, 4k has the health line "the craft or its commands are not symmetric; this motion cannot trim it" (the tolerance of the side-force row, about the body origin of the craft: 0.007 N for 1a, 1b, 2, 3; 0.0054 N for 4, 4k; each row has its own tolerance, in its health line); the trims of today, 0, 1c have none.
 
 | Step | Trim | pitch | rake_port | shaft_port | heave | force_y left | moment_x left | moment_z left |
 |---|---|---|---|---|---|---|---|---|
@@ -212,17 +214,19 @@ The cuts that the rule chose; the gate (the distance of the blend to the solid o
 | stabiliser | 25 | 0.0053 | 0.0071 (0.9474) | 0.0042 (0.0551) |
 | mast | 11 | 0.0031 | 0.0000 (0.9875) | 0.0032 (0.9875) |
 
-Build of the solid parts, a new process each: first build in an empty store 68.5 s (217 cuts); kept build 0.25 s (no kernel call).
+Build of the solid parts, a new process each: first build in an empty store 68.7 s (217 cuts); kept build 0.27 s (no kernel call).
 
 ## What is measured and what is not known
 
-- Each number is measured on the machine above. No number is estimated but the lift times the offset of 1b (said there). No band and no verdict: step 4 gives the new values, with the lattice of result 2.
+- Each number is measured on the machine above. Only one number is estimated: the lift times the offset of 1b (said there). No band and no verdict: step 4 gives the new values, with the lattice of result 2.
 - The Warp trims are fp32: step 0 moves a trim angle by up to 1.22e-07 rad, a body velocity by up to 7.31e-07 m/s and a shaft by up to 1.72e-06 rev/s. That is the floor of a trim difference.
-- The joint loads are those of one `advance` step from each Warp trim (fp32). A captive result has no joint load.
+- The joint loads are those of one `advance` step from each Warp trim (fp32). A captive result has no joint load. `stage3.json` has the 4 joints (rake_port, rake_stbd, yaw_port, yaw_stbd) of each MiniPOC trim; the text gives yaw_port and rake_port of today, 1a, 2 and 4. No flap hinge moment is measured, and no load of the kitefoil flap.
 - Steps 1b, 1c, 2, 3, 4 and 4k change one thing each. Step 1a changes several: the splines, the incidence about the quarter chord, the flap ends from `span_m`, the lattice that the new shape gives, the wake length from the span. Result 2 shows the lattice share; the rest of 1a is not split further. Kitefoil step 1 also changes several (the solid shape, its airfoils, the flap by `span_m`, the nose): not split.
 - The difference of the shapes alone (1a at a converged lattice) is not measured: it still falls at 64 strips.
 - NeuralFoil confidence is below 0.5 in some cells of today's tables and of the new tables (the health lines, in `stage3.json`): the section drag there is not reliable. Not examined here.
 - The kitefoil edges were measured at 400 places; a miss between two places is not known. The gate measures from the blend to the solid only (a stated limit).
 - Three numbers of the MiniPOC craft file follow the typed craft and disagree with Gomboc (the yaw travel, the propeller speed limit, the wake fraction). They did not change, so they are not steps: open points of the craft file.
-- Not measured: the linear model of the trims (design section 11 does not ask for it); a trim that solves the side rows; the MiniPOC at another speed.
+- Not measured: a time march or a free flight of a craft file; the linear model of the trims (design section 11 does not ask for it); a trim that solves the side rows; the MiniPOC at another speed; the effect of the body origin on the Warp engine (the same wake rule, by a reading of the code).
+- The baseline holds the trim of the MiniPOC craft file with no tables only: the trims of the kitefoil craft file and the trims with tables of the MiniPOC craft file have no baseline key, so the gate does not hold them.
+- One machine: the Warp trims (and the `sim/warp` keys of the baseline) hold on this GPU, driver and Warp version.
 

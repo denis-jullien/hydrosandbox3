@@ -1,12 +1,12 @@
 {
  "machine": {
-  "commit": "206dce85ea7c1d606f3c62a6d14797b19a101266",
+  "commit": "79593cd6e3eb73244ee739259032523af916fc72",
   "tree_clean_of_src": true,
   "gpu": "NVIDIA GeForce RTX 5060 Ti, 595.99.02",
   "warp": "1.19.0",
   "numpy": "2.5.5",
   "python": "3.14.10",
-  "code_id": "ea990fdc9c2b6d86"
+  "code_id": "52259b305a2372da"
  },
  "nu": [
   6.0,
@@ -442,7 +442,7 @@
        "total_nm": 0.4016351552309584
       }
      },
-     "time_s": 2.3834562273696065,
+     "time_s": 2.4081650441512465,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -536,7 +536,7 @@
        "total_nm": 0.38270908670107984
       }
      },
-     "time_s": 2.4102672170847654,
+     "time_s": 2.3532993658445776,
      "engine": "warp-fp32"
     }
    },
@@ -964,7 +964,7 @@
        "total_nm": 0.40163628381165806
       }
      },
-     "time_s": 2.405315133277327,
+     "time_s": 2.402281857095659,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -1058,7 +1058,7 @@
        "total_nm": 0.38270655647415747
       }
      },
-     "time_s": 2.4037962770089507,
+     "time_s": 2.402724481187761,
      "engine": "warp-fp32"
     }
    },
@@ -1490,7 +1490,7 @@
        "total_nm": -0.5516074200522104
       }
      },
-     "time_s": 2.585749696008861,
+     "time_s": 2.6118116467259824,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -1587,7 +1587,7 @@
        "total_nm": -3.607506699138194
       }
      },
-     "time_s": 2.541240773629397,
+     "time_s": 2.5819251840002835,
      "engine": "warp-fp32"
     }
    },
@@ -2018,7 +2018,7 @@
        "total_nm": -0.552463342740924
       }
      },
-     "time_s": 2.59047344699502,
+     "time_s": 2.586276164278388,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -2115,7 +2115,7 @@
        "total_nm": -3.6081328495284133
       }
      },
-     "time_s": 2.563361242879182,
+     "time_s": 2.5465481388382614,
      "engine": "warp-fp32"
     }
    },
@@ -2543,7 +2543,7 @@
        "total_nm": -0.5526114709249315
       }
      },
-     "time_s": 2.612467502709478,
+     "time_s": 2.57791382772848,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -2637,7 +2637,7 @@
        "total_nm": -3.6082612230076228
       }
      },
-     "time_s": 2.605492067988962,
+     "time_s": 2.609464480075985,
      "engine": "warp-fp32"
     }
    },
@@ -3069,7 +3069,7 @@
        "total_nm": -0.495657044848016
       }
      },
-     "time_s": 2.575355021748692,
+     "time_s": 2.6247924552299082,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -3166,7 +3166,7 @@
        "total_nm": -3.467164327415426
       }
      },
-     "time_s": 2.615833400283009,
+     "time_s": 2.6118180071935058,
      "engine": "warp-fp32"
     }
    },
@@ -3598,7 +3598,7 @@
        "total_nm": -0.4945166982912339
       }
      },
-     "time_s": 2.573325931094587,
+     "time_s": 2.595449099317193,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -3695,7 +3695,7 @@
        "total_nm": -3.46577789027167
       }
      },
-     "time_s": 2.5591505472548306,
+     "time_s": 2.535769795998931,
      "engine": "warp-fp32"
     }
    },
@@ -4127,7 +4127,7 @@
        "total_nm": -0.38225634808821807
       }
      },
-     "time_s": 2.3815405359491706,
+     "time_s": 2.36561799608171,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -4224,7 +4224,7 @@
        "total_nm": -3.325147695589261
       }
      },
-     "time_s": 2.3927953382954,
+     "time_s": 2.3684027581475675,
      "engine": "warp-fp32"
     }
    },
@@ -4443,7 +4443,7 @@
        "total_nm": -3.3248948087740917
       }
      },
-     "time_s": 2.391497894190252,
+     "time_s": 2.395647950936109,
      "engine": "warp-fp32"
     }
    }
@@ -12684,7 +12684,7 @@
     "sensors": "fbf46d44d7559c1e",
     "actuation": "c6e3619e2303e4ca",
     "references": "d5cc22ae0b913e70",
-    "whole": "fa0ee870ee3144f5"
+    "whole": null
    },
    "1c": {
     "shape": "bf5ec8e11ac61cca",
@@ -12694,7 +12694,7 @@
     "sensors": "fbf46d44d7559c1e",
     "actuation": "c6e3619e2303e4ca",
     "references": "d5cc22ae0b913e70",
-    "whole": "7851efe0ec1cf33c"
+    "whole": null
    },
    "2": {
     "shape": "c5588512a39467f0",
@@ -12737,6 +12737,7 @@
     "whole": "fe58256bd437781a"
    }
   },
+  "ids_note": "The whole ids of 1b and 1c are left out (null): the whole id holds the path of each source as written, and the front file of these steps is a file that the script writes into the store folder, so their whole id changes with the folder. Their layer ids are given.",
   "straight": {
    "today": {
     "nu": [
@@ -19536,7 +19537,7 @@
       135
      ],
      "joint_loads": {},
-     "time_s": 0.9153561498969793,
+     "time_s": 0.9024071572348475,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -19665,7 +19666,7 @@
       138
      ],
      "joint_loads": {},
-     "time_s": 0.8950542700476944,
+     "time_s": 0.9115179511718452,
      "engine": "warp-fp32"
     }
    },
@@ -19997,7 +19998,7 @@
       140
      ],
      "joint_loads": {},
-     "time_s": 0.9217101382091641,
+     "time_s": 0.9255903717130423,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -20126,7 +20127,7 @@
       142
      ],
      "joint_loads": {},
-     "time_s": 0.8961212420836091,
+     "time_s": 0.9214538247324526,
      "engine": "warp-fp32"
     }
    },
@@ -20500,7 +20501,7 @@
       271
      ],
      "joint_loads": {},
-     "time_s": 0.906220231205225,
+     "time_s": 0.9178209127858281,
      "engine": "warp-fp32"
     },
     "trim_tables": {
@@ -20671,7 +20672,7 @@
       274
      ],
      "joint_loads": {},
-     "time_s": 0.9238396221771836,
+     "time_s": 0.9314636383205652,
      "engine": "warp-fp32"
     }
    },
@@ -21033,7 +21034,7 @@
       400
      ],
      "joint_loads": {},
-     "time_s": 0.9274611119180918,
+     "time_s": 0.9266686751507223,
      "engine": "warp-fp32"
     }
    }
@@ -22681,7 +22682,7 @@
       "eta": 0.706766917293233
      }
     },
-    "edges_s": 50.24071793584153
+    "edges_s": 50.84510039770976
    },
    "stabiliser": {
     "cuts": 25,
@@ -22700,7 +22701,7 @@
       "eta": 0.05513784461152882
      }
     },
-    "edges_s": 44.729011175688356
+    "edges_s": 45.058506005909294
    },
    "mast": {
     "cuts": 11,
@@ -22719,12 +22720,12 @@
       "eta": 0.9874686716791979
      }
     },
-    "edges_s": 40.29490444203839
+    "edges_s": 40.33994431886822
    }
   },
   "times": {
    "first": {
-    "seconds": 68.52524714404717,
+    "seconds": 68.7364200190641,
     "kernel": {
      "open": 1,
      "read": 1,
@@ -22733,7 +22734,7 @@
     }
    },
    "kept": {
-    "seconds": 0.24851336795836687,
+    "seconds": 0.27024364890530705,
     "kernel": {
      "open": 0,
      "read": 0,
@@ -22807,20 +22808,28 @@
    }
   }
  },
- "run_s": 365.9226822638884,
+ "run_s": 366.82617513416335,
  "listing_s": null,
  "tables_made": 112,
  "measured_at": {
-  "commit": "206dce85ea7c1d606f3c62a6d14797b19a101266",
-  "code_id": "ea990fdc9c2b6d86",
-  "scripts": "c36e6d555e18eafb"
+  "commit": "79593cd6e3eb73244ee739259032523af916fc72",
+  "code_id": "52259b305a2372da",
+  "scripts": "f0c55dc37de609b5",
+  "inputs": "aed47623765a3955"
+ },
+ "fresh": true,
+ "kernel": {
+  "open": 1,
+  "read": 1,
+  "cut": 1411,
+  "blend": 3
  },
  "against": [
   {
-   "cache": "/home/denis/claude-scratch/2026-12-03/stage3-task11/store_fix1/report_cache.json",
+   "cache": "/home/denis/claude-scratch/2026-12-03/stage3-task12/store_record/report_cache.json",
    "code": {
-    "commit": "022d06f7eef50fe0b0be0c87c52668f2e361acdd",
-    "code_id": "23c06f8e592ebf46",
+    "commit": "206dce85ea7c1d606f3c62a6d14797b19a101266",
+    "code_id": "ea990fdc9c2b6d86",
     "scripts": "c36e6d555e18eafb"
    },
    "label": null,
@@ -22829,6 +22838,10 @@
    "equal": 7561,
    "moved": [],
    "moved_count": 0,
+   "paths_only_now_count": 0,
+   "paths_only_now": [],
+   "paths_only_before_count": 0,
+   "paths_only_before": [],
    "only_now": [],
    "only_before": []
   }
