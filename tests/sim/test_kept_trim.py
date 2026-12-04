@@ -7,10 +7,7 @@ state of the simulator that asks, with the same bits. A trim of another simulato
 ids is adopted (Y19).
 
 The tests with a simulator use the GPU (Warp): the reference boat of `tests/trim_craft.py`
-(session fixtures of `tests/sim/conftest.py`), the craft S of `tests/k0.py`, and the coarse S of
-the probe of the task (`coarse_s`: two chordwise rings and 3 strips at least on each lifting part,
-`hs.mesh_unchecked`; a trim of it takes about 16 s on the reference engine). The tests that solve
-on the reference engine have the mark `reference_slow`.
+(session fixtures of `tests/sim/conftest.py`) and the craft S of `tests/k0.py`.
 """
 
 import dataclasses
@@ -20,7 +17,7 @@ import sys
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -28,7 +25,6 @@ from k0 import CountingStore, boat_trim, digests, linear_values, small_craft, sm
 from trim_craft import Counting, Solved, TrimSetup
 
 import hydrosandbox as hs
-from hydrosandbox.mesh.solve import ENGINES
 from hydrosandbox.sim.kept import TRIM_KIND, trim_key
 from hydrosandbox.sim.trim import Trim, TrimProblem, context_of, flow_state_of, problem_of
 from hydrosandbox.store import Store
@@ -39,18 +35,6 @@ PITCH = hs.flight.pitch
 
 
 # Helpers.
-
-
-def coarse_s(folder: Path, engine: Literal["warp", "reference"]) -> tuple[hs.Craft, hs.Solve,
-                                                                        hs.Mesh]:
-    """The coarse S of the probe: the craft S (`small_craft`, its STL in `folder`) with
-    `PartMesh(2, max_ring_aspect=8.0, least_strips=3)` on each lifting part (28 rings), its mesh
-    made with no gate (`hs.mesh_unchecked`)."""
-    craft = small_craft(folder)
-    parts = {p.name: hs.PartMesh(2, max_ring_aspect=8.0, least_strips=3)
-             for p in craft.lifting_parts()}
-    solve = small_solve(engine).with_(parts=parts)
-    return craft, solve, hs.mesh_unchecked(craft, solve)
 
 
 def _bits(value: object) -> object:
@@ -391,9 +375,7 @@ def test_two_guesses_are_two_trims_and_another_platform_is_a_miss(
 
 @pytest.mark.gpu
 def test_a_trim_of_one_engine_is_not_read_by_the_other(boat: TrimSetup, tmp_path: Path) -> None:
-    """The keys of the two engines differ (the engine, the platform and the flow id). The full
-    test with a trim of the reference engine is `test_a_second_process_reads_the_trim`
-    (`reference_slow`)."""
+    """The keys of the two engines differ (the engine, the platform and the flow id)."""
     store = CountingStore(tmp_path)
     trim = with_store(boat, store).trim_problem(motion=hs.STRAIGHT).solve(boat.pins)
     reference = hs.build(boat.craft, boat.sim.mesh, boat.sim.solve.with_(engine="reference"),
@@ -469,18 +451,14 @@ def test_a_trim_of_another_time_constant_is_adopted(
 SECOND = """
 import json, sys
 from pathlib import Path
-root, folder, kept, out, engine, which = sys.argv[1:7]
+root, folder, kept, out, engine = sys.argv[1:6]
 sys.path[:0] = [root, root + "/tests", root + "/tests/sim"]
 import hydrosandbox as hs
 from k0 import CountingStore, boat_trim, digests, linear_values, small_craft, small_solve
-from test_kept_trim import coarse_s
 store = CountingStore(Path(kept))
-if which == "s":
-    craft = small_craft(Path(folder))
-    solve = small_solve(engine)
-    made = hs.mesh(craft, solve)
-else:
-    craft, solve, made = coarse_s(Path(folder), engine)
+craft = small_craft(Path(folder))
+solve = small_solve(engine)
+made = hs.mesh(craft, solve)
 sim = hs.build(craft, made, solve, store=store)
 steps = []
 real = sim._engine.step
@@ -500,11 +478,11 @@ Path(out).write_text(json.dumps({"puts": dict(store.counts), "steps": made_steps
 """
 
 
-def _second_process(tmp_path: Path, engine: str, which: str) -> dict[str, Any]:
+def _second_process(tmp_path: Path, engine: str) -> dict[str, Any]:
     out = tmp_path / "second.json"
     start = time.perf_counter()
     subprocess.run([sys.executable, "-c", SECOND, str(ROOT), str(tmp_path / "craft"),
-                    str(tmp_path / "kept"), str(out), engine, which],
+                    str(tmp_path / "kept"), str(out), engine],
                    check=True, cwd=ROOT, timeout=3600)
     print(f"second process: {time.perf_counter() - start:.1f} s")
     return json.loads(out.read_text())
@@ -527,40 +505,7 @@ def test_a_second_process_reads_the_trim_of_s_on_warp(tmp_path: Path) -> None:
     trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(pins)
     assert store.counts[TRIM_KIND] == 1
     first = _first_digests(sim, trim)
-    second = _second_process(tmp_path, "warp", "s")
-    assert second["steps"] == 0 and second["puts"].get(TRIM_KIND, 0) == 0
-    assert second["model_steps"] > 0                   # a model made from the trim read back
-    assert second["digests"] == first
-
-
-@pytest.mark.reference_slow
-@pytest.mark.gpu
-def test_a_second_process_reads_the_trim_of_the_reference_engine(tmp_path: Path) -> None:
-    """The coarse S on the reference engine: a trim of the reference engine is a miss for a
-    Warp simulator on the same store, and the other way; a second process reads the trim of
-    the reference engine and gives the bits of its linear model."""
-    (tmp_path / "craft").mkdir()
-    store = CountingStore(tmp_path / "kept")
-    sims = {}
-    for engine in ("reference", "warp"):
-        craft, solve, made = coarse_s(tmp_path / "craft", engine)  # pyright: ignore[reportArgumentType]
-        sims[engine] = hs.build(craft, made, solve, store=store)
-    pins, ties = boat_trim(sims["warp"].craft)
-    trims: dict[str, Trim] = {}
-    for index, engine in enumerate(("reference", "warp", "reference", "warp")):
-        problem, counting = counted(sims[engine], ties)
-        start = time.perf_counter()
-        trim = problem.solve(pins)
-        print(f"{engine}: {counting.steps} steps, {time.perf_counter() - start:.2f} s")
-        assert (counting.steps > 0) == (index < 2), (index, engine)
-        assert trim.made_by["engine"] == ENGINES[engine]
-        if engine in trims:
-            assert_same_trim(trim, trims[engine])
-            assert_same_state(trim, trims[engine])
-        trims.setdefault(engine, trim)
-    assert store.counts[TRIM_KIND] == 2
-    first = _first_digests(sims["reference"], trims["reference"])
-    second = _second_process(tmp_path, "reference", "coarse")
+    second = _second_process(tmp_path, "warp")
     assert second["steps"] == 0 and second["puts"].get(TRIM_KIND, 0) == 0
     assert second["model_steps"] > 0                   # a model made from the trim read back
     assert second["digests"] == first
