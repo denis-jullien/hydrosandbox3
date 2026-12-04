@@ -20,7 +20,10 @@ Decisions (stage 4, Task 2):
   the trim of `boat_trim` (`TRIM`), and in the slow part its linear model (`LINEAR`).
 - The MiniPOC (`minipoc`): the craft file `vessels/minipoc/minipoc.py` with its solve and no
   section tables (ruling X25 of stage 3), on Warp: the mesh, the two cases and the trim of
-  `minipoc_trim` (no linear model: 40.6 s).
+  `minipoc_trim` (no linear model: 40.6 s). It reads no params file (`params={}`). Two edits of
+  its list are edits by a parameter of the file (stage 4, Task 6): the file loaded with one
+  value from outside (`hs.load(..., params={name: value})`); the undo loads it with the written
+  value.
 - A run (`run`): `hs.mesh`, `hs.build` (both with the store of the run), a captive case at the
   body velocity `record.NU`, a prescribed case of `STEPS` steps at `NU` (all joint and flap
   angles 0), then the trim and the linear model of the plan, then a march of `MARCH_STEPS`
@@ -448,10 +451,25 @@ flow, and the edit that moves the mesh id alone: a trim key that misses the mesh
 it)."""
 
 
+def written() -> dict[str, float]:
+    """The values that the MiniPOC craft file writes for its parameters (`p.number`)."""
+    return {each.name: each.written for each in hs.load(MINIPOC_FILE, params={}).params}
+
+
+def _parameter(name: str) -> Callable[[Subject, Any], Subject]:
+    """The change of an edit by a parameter of the MiniPOC craft file: the file loaded with the
+    one value `{name: value}` (`hs.load(..., params=)`; the other parameters take their written
+    values). The craft and the solve of `minipoc`; the subject of the call is not read."""
+    return lambda subject, value: minipoc({name: value})
+
+
 def minipoc_edits(base: Subject) -> tuple[Edit, ...]:
     """The list of edits of the MiniPOC: one time constant, one radar place, the `measure` of
-    one reference, the core of the wake (solve flow)."""
+    one reference, the core of the wake (solve flow), and two parameters of the craft file
+    (stage 4, Task 6): the mass (`mass_kg` +1) and the incidence of the front foil
+    (`incidence_deg` +0.5). The base of the list is `minipoc()`, the written values."""
     craft, solve = base.craft, base.solve
+    values = written()
     tau = next(act.time_constant_s for act in craft.actuators if act.name == "rake_port")
     radar = craft.part("radar_port", hs.HeightRadar)
     x, y, z = radar.position_m
@@ -468,6 +486,10 @@ def minipoc_edits(base: Subject) -> tuple[Edit, ...]:
               True, False, NOTHING),
         _edit("wake_core 1.0 to 0.8", "flow", _solve("wake_core"), solve.wake_core, 0.8,
               KEPT_MESH),
+        _edit("parameter mass_kg +1 kg", "mass", _parameter("mass_kg"), values["mass_kg"],
+              values["mass_kg"] + 1.0, KEPT_MESH),
+        _edit("parameter incidence_deg +0.5 deg", "shape", _parameter("incidence_deg"),
+              values["incidence_deg"], values["incidence_deg"] + 0.5, ALL),
     )
 
 

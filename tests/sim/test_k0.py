@@ -92,7 +92,10 @@ def test_each_edit_of_the_minipoc_moves_the_id_of_its_layer_and_no_other():
     edits = minipoc_edits(base)
     _check_the_list(base, edits)
     assert {layer for edit in edits for layer in edit.layers} == {
-        "actuation", "sensors", "references", "flow"}
+        "actuation", "sensors", "references", "flow", "mass", "shape"}
+    # The two edits by a parameter of the craft file (stage 4, Task 6; inventory B.1).
+    assert {edit.name: set(edit.layers) for edit in edits[-2:]} == {
+        "parameter mass_kg +1 kg": {"mass"}, "parameter incidence_deg +0.5 deg": {"shape"}}
 
 
 def test_k0_of_s_on_the_reference_engine(craft_s, tmp_path):
