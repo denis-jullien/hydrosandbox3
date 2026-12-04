@@ -16,10 +16,11 @@ and stops with the one command that makes the tables (NeuralFoil, the pixi envir
 bit (+0.0 and -0.0 differ), and writes the result into the record, with the number paths that
 only one of the two runs has.
 
-The kept trims (stage 4). Each simulator of the script is built with the store, so it also keeps
-each trim that it makes in the store folder (`hs.build(..., store=)`), and a later run on the same
-folder reads these trims and makes no step: the numbers are the same, but `time_s` of a trim is
-then the time of a read. `--fresh` empties the cache of the records only, not the kept trims. To
+The kept trims (stage 4). A simulator of the script that is built with the store (the variants
+MiniPOC 4k and kitefoil 1 and 1k; the others are built with no store) keeps each trim that it
+makes in the store folder (`hs.build(..., store=)`), and a later run on the same folder reads
+these trims and makes no step: the numbers are the same, but `time_s` of such a trim is then the
+time of a read. `--fresh` empties the cache of the records only, not the kept trims. To
 measure the trims, run on a new store folder with a copy of the `drag_table` folder of an old
 store.
 
