@@ -306,8 +306,8 @@ and one MiniPOC trim more than 200 s.
 The reference-engine flight keys of `user_boat` and `mass_on_joint` and the reference-engine
 viscous flight keys of `reference_boat` (`sim/viscous`) were removed on 2026-12-04 (the owner's
 decision, the test diet; `rulings.md`): the reference engine keeps the flight of the reference
-boat. The two crafts keep a Warp flight (`WARP_TRIMS`, `WARP_LINEAR`). The viscous flight is on
-Warp (`WARP_VISCOUS`)."""
+boat. The two crafts keep a Warp flight (`WARP_TRIMS`, `WARP_LINEAR`, `WARP_MARCHES`: the
+march of their removed keys on Warp). The viscous flight is on Warp (`WARP_VISCOUS`)."""
 
 USER_BOAT_TRIM = TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02))
 """The trim problem of `user_boat` on Warp (no other test trims it): 6 m/s; the flaps pinned at
@@ -361,25 +361,33 @@ propeller speed as a linear input."""
 
 class March(NamedTuple):
     """A time march from the Warp trim: the count of steps, the steps after which the joint
-    loads are recorded, and the commands set at the start (by neutral name; the others keep the
-    command of the trim)."""
+    loads are recorded, the commands set at the start (by neutral name; the others keep the
+    command of the trim), and a command step (`step`: a neutral name and an angle added to the
+    command of the trim; None: no step)."""
 
     steps: int
     joint_load_steps: tuple[int, ...]
     commands: Mapping[str, float]
+    step: tuple[str, float] | None = None
 
 
 WARP_MARCHES: dict[str, March] = {
     "saved_minipoc": March(3, (1, 3), {"flap_port": 0.5, "rake_port": -0.2,
                                        "shaft_port": 150.0}),
     "saved_kitefoil": March(5, (1, 5), {"elevator": 0.3}),
+    "user_boat": March(5, (1, 5), {}, USER_BOAT_TRIM.step),
+    "mass_on_joint": March(5, (1, 5), {}, MASS_ON_JOINT_TRIM.step),
 }
 """The time march of each craft below `sim/warp/advance`: the MiniPOC with the command of
 `flap_port` above its travel (0.5 rad, upper limit 15 deg), of `rake_port` below its travel
 (-0.2 rad, lower limit -4 deg) and of `shaft_port` above its limit (150 rev/s, limit 120):
 the clip of ruling T6, the propellers in the state, the joint loads of the four joints. The
 kitefoil (stage 3, Task 1): 5 steps with the command of `elevator` set to 0.3 rad (the trim
-gives about 0.296 rad; the travel is 0 to 0.349 rad); it has no joint, so no joint load."""
+gives about 0.296 rad; the travel is 0 to 0.349 rad); it has no joint, so no joint load.
+`user_boat` and `mass_on_joint`: the march of their reference-engine flight keys that were
+removed on 2026-12-04, on Warp: 5 steps with 0.02 rad added to the command of the trim of the
+joint `pitch` (`user_boat`) or `rake` (`mass_on_joint`), the joint loads after steps 1 and 5.
+The march starts from the Warp trim, not from the reference-engine trim."""
 
 MOVED: dict[str, dict[str, float]] = {
     "reference_boat": {"flap_port": 0.1, "flap_stbd": -0.07, "rake": 0.04, "yaw": 0.03},

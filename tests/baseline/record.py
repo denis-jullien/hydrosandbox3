@@ -615,8 +615,14 @@ def warp_arrays(name: str) -> dict[str, Value]:
         _linear(found, "sim/warp", names, sim, solved)
     if name in WARP_MARCHES:
         march = WARP_MARCHES[name]
-        _march(found, "sim/warp/advance", names, sim, craft, solved,
-               lambda base: adapter.set_command(craft, base, march.commands), march.steps,
+
+        def change(base: Any) -> Any:
+            found_command = adapter.set_command(craft, base, march.commands)
+            if march.step is None:
+                return found_command
+            return adapter.stepped_command(craft, found_command, *march.step)
+
+        _march(found, "sim/warp/advance", names, sim, craft, solved, change, march.steps,
                march.joint_load_steps)
     if name in WARP_VISCOUS:
         _viscous_flight(found, "sim/warp/viscous", name, craft, made, WARP_VISCOUS[name],
