@@ -14,12 +14,15 @@ Body axes: +x forward, +y starboard, +z down.
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.axes import turn_of
 from hydrosandbox.definition.axes import turn_matrix, turn_vector
+from scripts.report_stage3 import compared, same_bits
 from scripts.report_tools import (
     Change,
     Variant,
@@ -108,3 +111,20 @@ def test_a_moved_craft_gives_the_same_wrenches_to_round_off(case):
 def test_a_craft_made_again_with_no_change_has_the_same_ids():
     craft, _ = small_reference_boat()
     assert rebuilt(craft, Change()).ids == craft.ids
+
+
+def test_compared_is_a_bit_compare_and_gives_the_paths_of_one_run(tmp_path):
+    # Task 11 re-review N9: +0.0 and -0.0 differ; a NaN equals a NaN; a number path that only
+    # one run has inside a common record is reported, not dropped.
+    before = {"_code": {"commit": "a"}, "case": {"x": 0.0, "y": [1.0, float("nan")], "gone": 2.0},
+              "old": {"z": 1.0}}
+    now = {"_code": {"commit": "b"}, "case": {"x": -0.0, "y": [1.0, float("nan")], "new": 3.0},
+           "fresh": {"w": 1.0}}
+    path = tmp_path / "report_cache.json"
+    path.write_text(json.dumps(before))
+    found = compared(now, path)
+    assert (found["records"], found["numbers"], found["equal"]) == (1, 3, 2)
+    assert found["moved_count"] == 1 and found["moved"][0]["path"] == "case/x"
+    assert found["paths_only_now"] == ["case/new"] and found["paths_only_before"] == ["case/gone"]
+    assert found["only_now"] == ["fresh"] and found["only_before"] == ["old"]
+    assert same_bits(float("nan"), float("nan")) and not same_bits(0.0, -0.0)
