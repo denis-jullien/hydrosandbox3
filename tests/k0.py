@@ -23,20 +23,25 @@ Decisions (stage 4, Task 2):
   `minipoc_trim` (no linear model: 40.6 s).
 - A run (`run`): `hs.mesh`, `hs.build` (both with the store of the run), a captive case at the
   body velocity `record.NU`, a prescribed case of `STEPS` steps at `NU` (all joint and flap
-  angles 0), then the trim and the linear model of the plan. A cold run has no store. The warm
+  angles 0), then the trim and the linear model of the plan, then a march of `MARCH_STEPS`
+  steps from the trim with its command held (`record._march`). A cold run has no store. The warm
   runs of one list share one `CountingStore`, with a temporary folder: it counts each `put`
   and each `hold` by kind. A count of a kind is what the warm run makes again.
 - The digests (`digests`): each array by `record.digest`, each float by `repr`, each text as
   it is. The mesh: the keys of `record._mesh`, its `made_by`, the counts of each part, the
-  junction texts of the gate report and the texts of its junction warnings. Not the solve of
-  the mesh and not its part objects: a kept mesh holds those of the craft and the solve that
-  made it first (`hs.mesh_unchecked`), and they are not values of the mesh. Each result: the
-  keys of `record._result`, its health texts, its `made_by` and the arrays of its `fields`; not
-  `step_time_s` (a wall time). The trim: each public field (`Trim.case` by its
-  `TrimCase.document()`, stage 4 Task 3), `row_left` and `tolerance_of` of each row and
-  `buoyancy_of` of each foil, strut and pod. The linear model: `a`, `b`,
-  `eigenvalues`, `states`, `inputs`, `health` and `made_by`. "Exactly 0": the two dicts are
-  equal (`==` on texts); a fault names each key that differs with its two values.
+  junction texts of the gate report, the texts of its junction warnings, and whether
+  `Mesh.solve` is the solve of the call (ruling Y21 of the stage 4 plan: a mesh of a hit holds
+  the solve and the parts of its caller). The solve and the part objects are inputs, not values
+  of the mesh. Each result: the keys of `record._result`, its health texts, its `made_by`, the
+  arrays of its `fields`, and the loads of each element of each lifting part
+  (`result.loads.element`: they read the strips that a result keeps); not `step_time_s` (a
+  wall time). The trim: each public field (`Trim.case` by its `TrimCase.document()`, stage 4
+  Task 3), `row_left` and `tolerance_of` of each row and `buoyancy_of` of each foil, strut and
+  pod; and the march from it (the keys of `record._march`: the state of the trim, then each
+  step), so that the settled flow state of a trim is in the default part of the gate. The
+  linear model: `a`, `b`, `eigenvalues`, `states`, `inputs`, `health` and `made_by`. "Exactly
+  0": the two dicts are equal (`==` on texts); a fault names each key that differs with its two
+  values.
 - The edits (`Edit`): each one sets one value of the base (`Edit.to`) with a function of the
   base (`Edit.change`); its undo sets the value of the base again (`Edit.base`, read from the
   base) on the edited craft or solve. So the undo is a new object, equal to the base, with no
@@ -44,14 +49,17 @@ Decisions (stage 4, Task 2):
   far above the 9th digit. An undo is compared with the cold run of the base (one cold run of
   the base for each list: two cold runs of one craft and solve give equal digests, measured on
   both engines).
-- The table of the brief (`SMALL_TABLE`): what a warm run makes again for each edit, by kind
+- The table of the brief (`Edit.made` of each edit of `small_edits` and `minipoc_edits`): what
+  a warm run makes again for each edit, by kind
   (`KINDS`): a mesh, a trim, a linear model, a case result (the prescribed case only: a captive
   result is not kept, ruling Y14). An undo makes nothing. `KEPT_KINDS` holds the kinds that
   the code keeps today: the test checks the counts of these kinds only, and only of the kinds
   that a run makes (no trim on the reference engine). A task that keeps a kind adds it to
   `KEPT_KINDS` (one line).
 - One fact of the code: the time step `dt_s` is in the mesh id and in the flow id of the solve
-  (`hydrosandbox.mesh.solve._MESH_FIELDS` and `_FLOW_FIELDS`), so its edit moves two ids.
+  (`hydrosandbox.mesh.solve._MESH_FIELDS` and `_FLOW_FIELDS`), so its edit moves two ids. The
+  edit of `step_ratio_limits` moves the mesh id alone (a key that misses the mesh id and holds
+  the flow id fails it).
 
 Body axes: +x forward, +y starboard, +z down.
 """
@@ -89,6 +97,10 @@ that keeps a kind adds it here."""
 
 STEPS = 5
 """The steps of the prescribed case of a run."""
+
+MARCH_STEPS = 3
+"""The steps of the march from a trim (`run`): the settled flow state of the trim is read by
+the first step."""
 
 NOTHING = (0, 0, 0, 0)
 """The counts of an edit that makes nothing again (and of each undo)."""
@@ -410,6 +422,8 @@ def small_edits(base: Subject) -> tuple[Edit, ...]:
               craft.references[0].measure, False, NOTHING),
         # dt_s is in the mesh id and in the flow id (module docstring).
         _edit("dt_s 0.005 to 0.004 s", "mesh flow", _solve("dt_s"), solve.dt_s, 0.004, ALL),
+        _edit("step_ratio_limits (0.5, 2.0) to (0.45, 2.0)", "mesh", _solve("step_ratio_limits"),
+              solve.step_ratio_limits, (0.45, 2.0), ALL),
         _edit("density_kgm3 to 1000", "flow", _solve("density_kgm3"), solve.density_kgm3,
               1000.0, KEPT_MESH),
         _edit("viscosity_m2s times 1.1", "viscous", _solve("viscosity_m2s"),
@@ -486,13 +500,26 @@ def mesh_values(found: dict[str, record.Value], made: hs.Mesh) -> None:
     _value(found, "mesh/free_ends", made._free_ends)  # pyright: ignore[reportPrivateUsage]
 
 
-def result_values(found: dict[str, record.Value], key: str, craft: hs.Craft,
+ELEMENT_FIELDS = ("wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n")
+"""The arrays of the loads of one element (`LoadsView.element`, a `PartLoads` record)."""
+
+
+def result_values(found: dict[str, record.Value], key: str, craft: hs.Craft, made: hs.Mesh,
                   result: hs.Result) -> None:
-    """The values of the result `result` below `key` (module docstring)."""
+    """The values of the result `result` below `key` (module docstring). The loads of each
+    element of each lifting part (`result.loads.element`, the elements of `made.shape_of`) are
+    below `<key>/element/<part>/<element>`: they read the strips that a result keeps
+    (`PartLoads._strips`)."""
     record._result(found, key, craft, result)  # pyright: ignore[reportPrivateUsage]
     _value(found, f"{key}/health", result.health)
     _value(found, f"{key}/made_by", result.made_by)
     record._walk(found, f"{key}/fields", result.fields)  # pyright: ignore[reportPrivateUsage]
+    for part in craft.lifting_parts():
+        for element in made.shape_of(part).elements:
+            loads = result.loads.element(part, element.name)
+            for name in ELEMENT_FIELDS:
+                _value(found, f"{key}/element/{part.name}/{element.name}/{name}",
+                       getattr(loads, name))
 
 
 def trim_values(found: dict[str, record.Value], key: str, craft: hs.Craft, trim: hs.Trim) -> None:
@@ -529,9 +556,11 @@ def run(subject: Subject, plan: Plan, store: Store | None) -> dict[str, object]:
     found: dict[str, record.Value] = {}
     made = hs.mesh(craft, solve, store=store)
     mesh_values(found, made)
+    found["mesh/solve_of_the_call"] = made.solve is solve
     sim = hs.build(craft, made, solve, store=store)
-    result_values(found, "captive", craft, adapter.captive_result(sim, craft, record.NU, {}))
-    result_values(found, "prescribed", craft,
+    result_values(found, "captive", craft, made,
+                  adapter.captive_result(sim, craft, record.NU, {}))
+    result_values(found, "prescribed", craft, made,
                   adapter.prescribed_result(sim, craft, record.NU, {}, STEPS))
     if plan.trim is not None:
         pins, ties = plan.trim(craft)
@@ -539,6 +568,10 @@ def run(subject: Subject, plan: Plan, store: Store | None) -> dict[str, object]:
         trim_values(found, "trim", craft, trim)
         if plan.linear:
             linear_values(found, "linear_model", sim.linear_model(trim))
+        # The march of the recorder (`record._march`): the state of the trim, then
+        # `MARCH_STEPS` steps with the command of the trim held, the joint loads at the last.
+        record._march(found, "march", adapter.neutral_names(craft), sim, craft, trim,  # pyright: ignore[reportPrivateUsage]
+                      lambda base: base, MARCH_STEPS, (MARCH_STEPS,))
         del trim
     del sim, made
     gc.collect()
