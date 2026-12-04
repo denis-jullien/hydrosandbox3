@@ -1,0 +1,57 @@
+"""The command `hs status <path> [--kept FOLDER] [--json]`: the kept results of a craft, each
+current or out of date with the ids that changed (`hs.status`)."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+from typing import Any
+
+from hydrosandbox.cli.output import SUCCESS, emit
+from hydrosandbox.cli.target import Target, load_target, solve_of
+from hydrosandbox.project.status import status
+from hydrosandbox.store import Store
+
+HELP = ("list the kept results of the craft in the store of --kept, each current or out of date "
+        "with the ids that changed. A mesh is kept in the memory of one process only: this "
+        "command lists no mesh")
+"""The help text of `hs status`."""
+
+KEPT = "the folder of the kept results (with no --kept there is no store, and nothing to list)"
+"""The help text of `--kept` of `hs status`."""
+
+NO_STORE = ("there is no store: give --kept FOLDER, the folder of the kept results; with no "
+            "store, no result is kept from one command to the next")
+"""The text of `hs status` with no `--kept`."""
+
+
+def _values(target: Target) -> str | None:
+    """The values of the parameters of a craft file, as a text: the set of the params file or
+    the written values. None for a project."""
+    if target.kind != "craft file":
+        return None
+    if target.set_name is None:
+        return "the values written in the craft file"
+    return f"the set {target.set_name!r} of the params file"
+
+
+def run_status(args: argparse.Namespace) -> int:
+    target = load_target(args.path)
+    solve = solve_of(target, "status")
+    values = _values(target)
+    head: dict[str, Any] = {"path": str(target.path), "target": target.kind,
+                            "set": target.set_name}
+    first = f"{target.path} ({target.kind}" + ("" if values is None else f", {values}") + ")"
+    if args.kept is None:
+        if args.json:
+            emit({**head, "craft": target.craft.name, "store": None, "message": NO_STORE})
+        else:
+            print(f"{first}\n{NO_STORE}")
+        return SUCCESS
+    made = status(target.craft, solve, store=Store(args.kept))
+    made = dataclasses.replace(made, store=str(args.kept))  # the folder as the person gave it
+    if args.json:
+        emit({**head, **made.document()})
+    else:
+        print(f"{first}\n{made.text()}")
+    return SUCCESS

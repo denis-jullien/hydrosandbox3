@@ -292,6 +292,11 @@ Python.
 - `class StationFrames(edge: NDArray[np.float64], chord_m: NDArray[np.float64], twist_rad: NDArray[np.float64], m: NDArray[np.float64], u0: NDArray[np.float64], sigma: NDArray[np.float64], kappa: NDArray[np.float64], lateral: NDArray[np.float64])`
   - `def c(self) -> NDArray[np.float64]`
   - `def u(self) -> NDArray[np.float64]`
+- `class Status(craft: str, store: str | None, lines: tuple[StatusLine, ...], tables_missing: tuple[TableJob, ...], code: str)`
+  - `def text(self) -> str`
+  - `def document(self) -> dict[str, Any]`
+- `class StatusLine(kind: str, label: str, key: str, state: Literal['current', 'out of date'], changed: tuple[str, ...], older: int, made_at: str)`
+  - `def document(self) -> dict[str, Any]`
 - `class Step(before: float, after: float, at_s: float, declared_at: str = <factory>)`
 - `class Store(folder: Path | None = None, on_disk: Collection[str] | None = None)`
   - `property folder: Path | None`
@@ -386,6 +391,7 @@ Python.
 - `def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut`
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
+- `def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = None) -> Status`
 - `store`: module, `hydrosandbox.store`
 - `def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]`
 - `def to_document(obj: object) -> dict[str, Any]`

@@ -345,7 +345,7 @@ def test_the_error_of_hs_cad_solids_names_the_command_not_a_file_of_this_machine
 
 # The commands on a craft file or a project folder: the help names the two
 
-@pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"]])
+@pytest.mark.parametrize("command", [["check"], ["describe"], ["mesh"], ["status"]])
 def test_the_help_names_a_craft_file_or_a_project_folder(command, capsys):
     from hydrosandbox.cli.target import TARGET
     assert main([*command, "--help"]) == 0
@@ -503,6 +503,84 @@ def test_an_error_of_a_craft_file_names_its_line(tmp_path, capsys, monkeypatch):
     code, out, err = run_all(capsys, "check", "broken.py")
     assert code == 2 and out == "" and err.count("\n") == 1
     assert err.startswith("InvalidDefinition: craft file ") and "broken.py, line 3:" in err
+
+
+# hs status: the kept results of a craft file or a project folder (`hs.status`). The entries are
+# made by hand with the ids of now (tests/project/test_status.py makes real ones).
+
+SMALL_SOLVED = SMALL + """
+
+def solve(p):
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    engine="reference")
+"""
+"""`SMALL` with a `solve(p)` on the reference engine (no GPU)."""
+
+
+def _trim_made_by(loaded):
+    """The `made_by` of a trim of the craft and the solve of `loaded` (`TRIM_IDS`)."""
+    from hydrosandbox.mesh.solve import ENGINES
+    from hydrosandbox.sim.engines import platform_of
+    ids, solve = loaded.craft.ids, loaded.solve
+    return {"shape": ids.shape, "mechanism": ids.mechanism, "mass": ids.mass,
+            "propulsion": ids.propulsion, "mesh": solve.mesh_id, "flow": solve.flow_id,
+            "viscous": solve.viscous_id, "engine": ENGINES[solve.engine],
+            "platform": platform_of(solve.engine), "code": hs.code_id()}
+
+
+def test_hs_status_lists_the_kept_results_of_a_craft_file(tmp_path, capsys, monkeypatch):
+    import hydrosandbox.store
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hydrosandbox.store, "_now", lambda: "2026-12-04T10:00:00Z")
+    Path("small.py").write_text(SMALL_SOLVED)
+    hs.write_params("small.py", hs.ParamSets({"ballast": {"mass_kg": 70.0}}, use="ballast"))
+    store = hs.Store(Path("kept"))
+    written = _trim_made_by(hs.load("small.py", params={}))
+    store.put("trim", "a" * 16, {}, {}, craft="small", label="straight: speed=6",
+              made_by=_trim_made_by(hs.load("small.py")))
+    store.put("trim", "b" * 16, {}, {}, craft="small", label="straight: speed=5",
+              made_by=written)
+    code, out, err = run_all(capsys, "status", "small.py", "--kept", "kept")
+    assert code == 0 and err == "" and out.splitlines() == [
+        "small.py (craft file, the set 'ballast' of the params file)",
+        "kept results of the craft 'small' in the store kept: 2 (current 1, out of date 1)",
+        "  state              kind  made (UTC)           label",
+        "  current            trim  2026-12-04 10:00:00  straight: speed=6",
+        "  out of date: mass  trim  2026-12-04 10:00:00  straight: speed=5"]
+    code, out, _ = run_all(capsys, "--json", "status", "small.py", "--kept", "kept")
+    doc = json.loads(out)
+    assert code == 0 and "/home/" not in out and str(tmp_path) not in out
+    assert {key: doc[key] for key in ("path", "target", "set", "craft", "store", "code")} == {
+        "path": "small.py", "target": "craft file", "set": "ballast", "craft": "small",
+        "store": "kept", "code": hs.code_id()}
+    assert [(line["key"], line["state"], line["changed"]) for line in doc["lines"]] == [
+        ("a" * 16, "current", []), ("b" * 16, "out of date", ["mass"])]
+    assert doc["tables_missing"] == []
+    assert sorted(path.name for path in Path("kept").iterdir()) == ["trim"]  # nothing written
+
+
+def test_hs_status_with_no_kept_folder_says_that_there_is_no_store(tmp_path, capsys,
+                                                                   monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("small.py").write_text(SMALL_SOLVED)
+    code, out, err = run_all(capsys, "status", "small.py")
+    assert code == 0 and err == "" and out.splitlines() == [
+        "small.py (craft file, the values written in the craft file)",
+        ("there is no store: give --kept FOLDER, the folder of the kept results; with no store, "
+        "no result is kept from one command to the next")]
+    code, out, _ = run_all(capsys, "--json", "status", "small.py")
+    assert code == 0 and json.loads(out)["store"] is None
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["small.py"]
+    # A craft file with no solve(p) is refused; a project folder works the same.
+    Path("bare.py").write_text(SMALL)
+    code, out, err = run_all(capsys, "status", "bare.py", "--kept", "kept")
+    assert code == 2 and out == "" and err.startswith(
+        "InvalidDefinition: hs status: the craft file has no solve(p)")
+    boat = _new(tmp_path, capsys)
+    code, out, _ = run_all(capsys, "status", str(boat), "--kept", "kept")
+    assert code == 0 and out.splitlines() == [
+        f"{boat} (project)",
+        "kept results of the craft 'reference' in the store kept: none"]
 
 
 # hs studio passes the path to its server as text: it reads no file
