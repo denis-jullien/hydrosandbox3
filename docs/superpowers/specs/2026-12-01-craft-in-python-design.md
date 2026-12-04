@@ -986,3 +986,194 @@ are accepted in lookups, a zero stays +0.0 at a sign change; U12 a second turn i
   turned object turned back by hand keeps its mark; the hint of the Warp test runs
   `nvidia-smi` also when the test passes; one long README line.
 - Later, a note: 83 test files keep locals named `vessel`, `plan` or `config`.
+
+## Results of stage 3 (2026-12-04)
+
+Built on `craft-python`, commits `8f7404a` to `a03d0c2` (103 commits), by the plan
+`docs/superpowers/plans/2026-12-03-craft-python-stage3.md` (12 tasks, rulings W1 to W14).
+Each task had a review and its fix rounds; the stage had a final review by two reviewers,
+one fix wave and one re-review. Denis ruled on none of the rulings below.
+
+### For Denis first: five decisions
+
+1. **A saved project and its files (7.5).** Section 7.5 says that a saved project is
+   complete without its `.foil` files. As built (W6, X27) the saved document holds the path
+   and the SHA-256 of each file, not the laws. A spline project cannot load without its
+   `.foil` file. A solid project meshes with a full store and no STEP file.
+2. **`inset_m` on a solid part (X31).** `file.foil(name, solid, inset_m=...)` says where the
+   part ends on the solid (the kitefoil mast ends in a board plate). The design reviewer
+   reads it as a cut place in the craft file, against the anti-goal "no sampling choice in
+   the craft". It came in with no ruling.
+3. **The slots of `hs.Axes` mean two things (X11).** On a craft they are body axes. On a
+   placement they are the x, y, z of the craft file. A person who gives the axes of the
+   craft file to a placement turns the outside file by 180 degrees about x, and nothing
+   refuses it. Found by reading, not by a run.
+4. **The cut planes of a solid part (X18).** A solid part is cut by planes normal to its
+   span axis, not by the two-pass cut of the binding ("with its binding" of 6.1). The probe
+   on disk shows that the two-pass cut does not settle at the refined cuts (it moves 0.0002
+   of the chord, two times its guard). The cost is a geometry limit for V-foils, canted
+   parts and bent tips. The airfoil that a drag table reads is cut normal to the local span.
+5. **`hs.reflected` and the centre plane (X38).** It mirrors about y = 0 of the craft file.
+   That plane is the centre plane only when the origin of the file is on it. The kitefoil
+   file has its plane of symmetry at y = 0.088 m: a part reflected there lands 0.176 m off
+   with no message. The README says the opposite. No shipped craft calls `hs.reflected`.
+   First item of stage 4: a plane argument and the README line.
+
+### What exists
+
+- A part with a shape source: `Foil(name, sections=(), *, source=None, ...)`, the protocol
+  `ShapeSource` (a frozen value with a kind text, the path and the SHA-256 of its file).
+- The spline kind: `hs.FoilFile(path, at_m)` with `.foil(name, elements, incidence_deg=,
+  flaps=, on=, ends_on=)` and `.strut(...)`. A flap by `span_m`; the hinge of the file.
+  A twist law that is not zero and a jump of the section at a break are refused.
+- The solid kind: `hs.SolidFile(path, placement)` with `.foil(name, solid, ...)` and
+  `.strut(...)`. The cuts are chosen by a tolerance (`hs.Solve(solid_cuts="tolerance",
+  solid_tolerance=0.01)`) and kept in a store that the caller gives. The mesh has the gate
+  `source_distance`. A retry beside a seam; a round-nose guard.
+- The loads of each element on both engines: `result.loads.element(part, name)`.
+- The drag tables as a kept step: `hs.Solve(tables="kept")`, `hs.tables_needed(craft,
+  solve, *, store)`, `scripts/make_tables.py` in the pixi environment `tables`. A build
+  with a missing table refuses, with the jobs and the one command.
+- `hs.Placement(at_m, axes, unit)`, `hs.Reference(path, placement, *, measure, match)`,
+  `hs.Craft(references=...)`, a layer `references` in the ids. `AxesMap` and
+  `ReferenceSpec` are deleted.
+- `hs.reflected(part, *, name)`, `hs.load(path, params=None)`, `hs.Params`,
+  `hs.OpenWater.read`.
+- The craft files `vessels/minipoc/minipoc.py` (74 code lines; the sketch has 58) and
+  `vessels/kitefoil/kitefoil.py`. Both `define.py`, the import report, the gate
+  `source_position` and the binding are deleted. The typed crafts of before are frozen in
+  `tests/data/crafts/`.
+- The record `docs/validation/stage3.md` (with `stage3-parts.md` and `stage3.json`), made
+  by `scripts/report_stage3.py`.
+
+### The gate: each typed craft, difference exactly 0
+
+Counted by the final reviewer from the two files, with no project code
+(`fbc99f6`: 11846 keys; end of the stage: 13095 keys):
+
+| | Keys |
+|---|---|
+| Changed | 0 |
+| Removed | 2138, each in a group of ruling W4 or with a line in `tests/baseline/rulings.md` |
+| Added | 3387 (the two craft files, and the keys that the tasks added) |
+| Frozen keys of the 14 crafts that stay | 7808 at the start, 7766 equal at the end |
+| Frozen keys that went | 42, each with a ruling (40 `source_position`, 2 re-keyed) |
+| `ids` and `describe` keys of a craft that stays, changed | 0 |
+
+The frozen fixtures are equal, file for file, to the saved projects of the start. The two
+spline tests of section 11 pass at 3.9e-16 m and 1.1e-16 m (tolerance 1e-12 m).
+
+### Tests
+
+| Tier | Tree | Result |
+|---|---|---|
+| Core (`pixi run test`) | `a03d0c2` | 2626 passed, 1 skipped, 1010 s |
+| CAD (`pixi run test-cad`, holds the slow baseline) | `a03d0c2` | 285 passed, 1594 s |
+| Validation (`pixi run test-validation`) | `f39bc05` | 160 passed, 2 xfailed, 3249 s |
+| Tables environment | `79593cd` | 5 passed |
+
+The validation tier ran before the fix wave. The wave changed no file of `sim/` or `case/`,
+and one signature line of `solver/table_jobs.py` (X37); the re-review found no change that
+can move what that tier measures. 47 tests of the deleted features have no successor.
+
+### The record in short (`docs/validation/stage3.md`)
+
+Each step against the step before; F is about 1600 N (MiniPOC) and 690 N (kitefoil).
+Measured; 7561 of 7561 numbers equal by bits between two runs on two trees.
+
+| Boat | Step | Largest force difference | Largest trim move |
+|---|---|---|---|
+| MiniPOC | 0, the origin at the CAD origin | 5.43 N (3.4e-3) | none |
+| MiniPOC | 1a, spline shapes, whole front file | 18.5 N at the strip rule; 1.96 N at 64 strips | 0.12 deg rake |
+| MiniPOC | 2, the pivot | 0.37 N | 0.005 deg rake |
+| MiniPOC | 3, the hinge 0.5948 | 4.92 N | 0.014 deg rake |
+| MiniPOC | 4, the mass and the centre of gravity | 0 (captive) | 1.11 deg rake, -0.96 deg pitch |
+| Kitefoil | 1, solid parts | 0.62 N (8.9e-4) | -0.12 deg elevator |
+
+- **The origin.** A captive case lays its straight wake along the velocity of the body
+  origin (`solver/reference/step.py`; the Warp engine by reading, not measured). So a
+  captive case with rotation rates depends on where the origin is. With the rates at 0 the
+  difference is 2e-13. Ruling W3 ("round-off only") holds only with no rates.
+- **The lattice.** Most of step 1a is the strip layout of the front foil, not the shape.
+  The default strip rule is not converged: the lift of the typed craft moves 14.5 N
+  (1.28 %) from the rule to 64 strips. This is a fact of the lattice of before the stage.
+- The craft file at 6 m/s (no tables) trims at pitch -3.66 deg, rake 2.99 deg, shaft
+  39.9 rev/s (before: -2.73 deg, 1.75 deg, 40.5 rev/s). 24 of 24 trims converged.
+- Each trim of the craft file leaves 0.52 to 0.67 N of side force: the front file is not
+  symmetric (W2). The yaw hinge moment changes sign at step 2 (-0.405 to +0.109 N m).
+
+### Measures (one run each)
+
+- MiniPOC step on Warp (1000 warm steps): 4157 us before Task 5, 4164 us after; two runs of
+  one code differ by 5.6 us: no change that the measure can show.
+- A drag table: 0.1 s (50 NeuralFoil calls). The maker gives the bits of the tables of
+  before for the same inputs.
+- The kitefoil as a solid craft (tolerance 0.01 of the mean chord): wing 37 cuts, blend
+  within 0.0040; stabiliser 25 cuts, 0.0053; mast 11 cuts, 0.0031. Edges at 400 places
+  within 0.0071. First build 68.7 s; a kept build 0.2 s with no kernel call.
+- MiniPOC craft file against its STEP model, 95th percentile: front foil 2.63 mm (the 2 deg
+  incidence), struts 0.47 and 0.44 mm, rudders 0.32 and 0.31 mm, elevators 0.10 mm.
+
+### Rulings of the run (Denis ruled on none)
+
+W1 to W14 are in the plan. X1 to X38 were made in the run; the ledger is in
+`~/claude-scratch/2026-12-01/python-craft/stage3-sdd/progress.md`. Those that change the
+design or a public name:
+
+- W2: the front foil is the whole `.foil` file, not symmetric. W6: a source holds the path
+  and the hash. W8: a missing table refuses (no waiting solve). W9: a craft file must give
+  `axes=`. W10: `span_m` is along the leading-edge line from the end nearer y = 0.
+  W13: `shape.sampled(sampling)`.
+- X4: a break with a jump of the section is refused; no mitre for two `.foil` elements.
+  X6, X7: a station just before a jump; a step of the airfoil is a hard point.
+- X8: an element of a part with one element is the record of the part (with the junction
+  drag); an element of a part with several holds the strip loads only.
+- X9, X10: a kept table is checked whole; one store, given by the caller (`store=`).
+  X14: the kept route refuses an airfoil with two hinge places.
+- X11 to X13: the axes of a placement are against the craft file; `ReferenceMesh`;
+  a reference has a default placement.
+- X16, X22, X24: the tolerance rule (three places an interval at 0.75 of the limit, the
+  two edges at the middle), the gate, and the stated limit: an edge can miss by up to
+  1.5 x the limit where the solid is longer than the blend near a cut.
+- X17: the retry beside a seam. X18: the cut planes. X19: the names rule of `hs.reflected`.
+- X23: the asymmetry is pinned on the geometry; the forces only as "not symmetric".
+- X25: the baseline solves of the craft files have their drag tables off.
+- X26, X29: the Gomboc surface code is the oracle of the tests, not package code.
+- X27: a saved project finds its files from the parent of its folder; the save refuses
+  when a file would not be found. X28: the CLI keeps cuts in memory only.
+- X31 to X36: `inset_m`; `store=` on the shape calls; `hs.SolidFile`; `hs.reflected`
+  needs a name; 16 files in memory; `_changes` stays in the signature of `hs.Solve`.
+- Edits of the approved text by the run: one sentence in 7.1 (X11) and one row in 6.6
+  (the layer `references`).
+
+### Open for Denis
+
+- The five decisions at the top.
+- Three numbers of the MiniPOC craft file follow the typed craft and disagree with Gomboc:
+  yaw travel 30 deg (Helm 15), propeller limit 120 rev/s (7000 rpm is 116.7), wake
+  fraction 0 (0.09). The time step 0.005 s has no source.
+- Which point the captive wake follows (the origin effect), with the load cases of stage 4.
+- The strip rule at the front-strut junctions (not converged).
+- A rule for two `.foil` elements that meet with a kink (X4: refused today).
+- The junction drag of a strut end for its end element (X8).
+- Two hinge places on one airfoil with kept tables (X14).
+- The round-nose guard refuses a section that is truly thicker aft (a wedge).
+- The CLI cuts the kitefoil again on each call, about 70 s (X28).
+- `span_m` is measured from body y = 0, not from the centre plane (W10): the kitefoil flap
+  numbers start at the port tip.
+- The names rule of `hs.reflected` refuses the names `flap_stbd`, `rake_stbd`, `yaw_stbd`.
+- A kept read of a reference is served after the file changes on disk.
+- The open points of stage 2 that this stage did not close.
+
+### Carry-over
+
+- Stage 4: key each kept result on the layer ids, never on `craft.id` (the whole id holds
+  the source paths); key a trim on `sim.solve.viscous_id` after the kept tables are read.
+- Stage 4: `hs.reflected` gets a plane; the strip rows that the simulator shares are made
+  read-only; a record pickled by older code has no strip data; `hs.store.Store` at top
+  level; the test count of `rulings.md` becomes a parse check; `hs.export.points` and a
+  store.
+- Stage 5: the studio reads deleted things (the list is in the report of Task 9b); a lock
+  on the open CAD session and a caller of its close; a store for a studio "save as".
+- Notes: two messages of `case/cases.py` name a stage; 79 docstring lines name a stage as
+  history; the README gives 68.7 s and the CLI help "about 70 s".
