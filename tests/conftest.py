@@ -80,14 +80,13 @@ FIRST_MARKS = (("validation_slow", "cad_slow"),)
 groups, then the other tests (`_rank`). The order holds for the two tiers of the pixi tasks:
 - `test` and `test-all` have no test with `reference_slow`: first the tests with
   `validation_slow` or `cad_slow`, then the groups, then the short tests.
-- `test-reference` has only tests with `reference_slow`. The groups of the 24-thread trims
-  (`_record_trim`, 352 and 370 s) and the long marches, which also have `validation_slow` or
-  `cad_slow` (the rake sweep 742 s, trim-engines 406 s, the flights 252 and 222 s, the junction
-  march ends, the harsh runs), go first. The tests with only `reference_slow` (8 s or less each,
-  `tests/solver` and `tests/sim`) are last: they are the short tests that `_short_after_first`
-  moves. A simulation of the dispatch at 4 workers (the times of one process, the measured gain
-  of the reference engine) gives about 1360 s with the trims first, 1450 s with the trims after
-  the marches (step 3 of the test diet, 2026-12-04)."""
+- `test-reference` has only tests with `reference_slow`. The 24-thread trim of the baseline
+  (`_record_trim`, 168 s) and the long marches, which also have `validation_slow` or `cad_slow`
+  (the terms flight 222 s, the harsh runs, the live march of item 14, the group trim-engines
+  406 s), go first. The tests with only `reference_slow` (8 s or less each, `tests/solver` and
+  `tests/sim`) are last: they are the short tests that `_short_after_first` moves. A simulation
+  of the dispatch at 4 workers (the times of one process, the measured gain of the reference
+  engine) gives about 625 s (step 4 of the test diet, 2026-12-04)."""
 
 SHARED_SESSION_HOMES = ("tests/sim",)
 """The folders of conftest files with costly session fixtures: `tests/sim/conftest.py` builds,

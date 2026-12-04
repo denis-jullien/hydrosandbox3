@@ -18,7 +18,7 @@ that a run with no change of the reference does not march it again.
   of a function or of arguments that no test uses any more stays until
   `pytest --cache-clear`.
 - Modes (`use`, `pytest --oracle`): `"stored"` as above; `"live"`: no file is read or
-  written, each session computes its values (the validation tier); `"check"`: each value is
+  written, each session computes its values (the reference tier, `pixi run test-reference`); `"check"`: each value is
   computed and compared with the file of its key, field by field and bit by bit
   (`pixi run test-oracle`). A difference is an error: the key did not see a change.
 
