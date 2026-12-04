@@ -214,7 +214,7 @@ Python.
   - `def write(self, path: Path) -> None`
   - `classmethod from_arrays(arrays: Mapping[str, Any], where: str) -> SectionTable`
   - `classmethod read(path: Path) -> SectionTable`
-- `class Sensitivity(outputs: tuple[str, ...], parameters: tuple[str, ...], fractions: tuple[float, float], steps: Mapping[str, tuple[float, float]], base: Mapping[str, float], derivatives: Mapping[str, Mapping[str, tuple[float, float]]], units: Mapping[str, str] = <factory>, values: Mapping[str, float] = <factory>, health: Mapping[str, tuple[str, ...]] = <factory>)`
+- `class Sensitivity(outputs: tuple[str, ...], parameters: tuple[str, ...], fractions: tuple[float, float], steps: Mapping[str, tuple[float, float]], base: Mapping[str, float], derivatives: Mapping[str, Mapping[str, tuple[float, float]]], units: Mapping[str, str] = <factory>, values: Mapping[str, float] = <factory>, health: Mapping[str, tuple[str, ...]] = <factory>, path: str | None = None, trim: TrimCase | None = None, set_name: str | None = None)`
   - `def derivative(self, output: str, parameter: str) -> tuple[float, float]`
   - `def difference(self, output: str, parameter: str) -> float`
   - `def table(self) -> str`

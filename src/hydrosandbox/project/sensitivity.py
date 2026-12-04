@@ -131,18 +131,13 @@ from hydrosandbox.sim.trim import (
 )
 from hydrosandbox.store import Store
 
-__all__ = ["BASE", "FRACTIONS", "TRIM_KEY_IDS", "Sensitivity", "sensitivity", "side_label"]
+__all__ = ["BASE", "FRACTIONS", "Sensitivity", "sensitivity", "side_label"]
 
 OWNER: Final = "hs.sensitivity"
 
 FRACTIONS: Final = (0.01, 0.02)
 """The default steps, as fractions of the range of a parameter: the large step is two times the
 small one (module docstring)."""
-
-TRIM_KEY_IDS: Final = (*TRIM_LAYERS, "mesh", "flow", "viscous")
-"""The ids of a load that the key of a kept trim holds and that a step must move: the layers of
-the craft that a trim reads and the three ids of the solve (the settings as the file gives them;
-`tables="kept"` stays a setting)."""
 
 _FLIGHT: Final = tuple(q for q in vars(FlightQuantities).values() if isinstance(q, Quantity))
 """The flight quantities of `hs.flight`."""
@@ -180,6 +175,10 @@ class Sensitivity:
     - `health`: the health lines of each trim, by the label of the trim: `"base"`, then for each
       parameter and fraction `"<parameter> +<fraction>"` and `"<parameter> -<fraction>"` (for
       example `"mass_kg +0.01"`; `side_label`). An empty tuple: a trim with no line.
+    - `path`: the craft file as the call was given it (a text; None: not known).
+    - `trim`: the trim case of the call (`hs.TrimCase`; None: not known).
+    - `set_name`: the name of the set of the params file that gave the base values; None: no
+      set (the values written in the craft file, or a mapping given as `params`).
 
     `derivative(output, parameter)` gives the two values; `difference(output, parameter)` gives
     the derivative with the small step minus the derivative with the large step. `table()` is a
@@ -194,6 +193,9 @@ class Sensitivity:
     units: Mapping[str, str] = field(default_factory=dict[str, str])
     values: Mapping[str, float] = field(default_factory=dict[str, float])
     health: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
+    path: str | None = None
+    trim: TrimCase | None = None
+    set_name: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", MappingProxyType(dict(self.steps)))
@@ -295,11 +297,16 @@ class Sensitivity:
         return out
 
     def document(self) -> dict[str, Any]:
-        """The sensitivity as plain JSON data: the names, the fractions, the steps and the base
-        value by parameter, the base value and the unit of each output, the two derivatives by
-        output and parameter, and the health lines by trim label."""
+        """The sensitivity as plain JSON data: the craft file (`path`), the trim case (`trim`,
+        `TrimCase.document()`, or None), the name of the set of the base values (`set`, or None),
+        the names, the fractions, the steps and the base value by parameter, the base value and
+        the unit of each output, the two derivatives by output and parameter, and the health
+        lines by trim label."""
         return {
             "type": "Sensitivity",
+            "path": self.path,
+            "trim": None if self.trim is None else self.trim.document(),
+            "set": self.set_name,
             "outputs": list(self.outputs),
             "parameters": list(self.parameters),
             "fractions": list(self.fractions),
@@ -400,7 +407,8 @@ def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[st
         for out in outputs:
             derivatives[out][name] = (found[0][out], found[1][out])
     return Sensitivity(outputs, names, pair, steps, base_values, derivatives, units,
-                       {name: values[name] for name in names}, health)
+                       {name: values[name] for name in names}, health, path=str(path), trim=trim,
+                       set_name=base.set_name)
 
 
 def _names(label: str, given: object, site: str) -> tuple[str, ...]:
@@ -478,7 +486,10 @@ def _check_range(parameter: Parameter, fraction: float, step: float, site: str) 
 
 
 def _trim_ids(loaded: Loaded, site: str) -> tuple[str, ...]:
-    """The ids of `TRIM_KEY_IDS` of a load of the craft file."""
+    """The ids of a load that the key of a kept trim holds and that a step must move: the layers
+    `TRIM_LAYERS` of the craft and the mesh, flow and viscous ids of the solve (the settings as
+    the file gives them; `tables="kept"` stays a setting). The ids of `simulator.TRIM_IDS` but
+    the engine, the platform and the code id, which a parameter does not move."""
     ids = loaded.craft.ids
     solve = _solve_of(loaded, site)
     return (*(getattr(ids, name) for name in TRIM_LAYERS), solve.mesh_id, solve.flow_id,

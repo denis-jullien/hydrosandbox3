@@ -274,6 +274,11 @@ def test_the_difference_the_table_and_the_document(made):
     assert document["base"] == dict(result.base) and document["steps"] == {"mass_kg": [0.2, 0.4]}
     assert document["values"] == {"mass_kg": 70.0}
     assert document["health"] == {label: list(lines) for label, lines in result.health.items()}
+    # The call: the craft file as given, the trim case and the set of the base values (no
+    # params file: None).
+    assert document["path"] == str(made.path) and result.path == str(made.path)
+    assert document["trim"] == made.case.document() and result.trim == made.case
+    assert document["set"] is None
     with pytest.raises(hs.UnknownKeys, match="did you mean 'mass_kg'"):
         result.derivative("pitch", "mass")
 
@@ -480,6 +485,18 @@ def _record(health: dict[str, tuple[str, ...]]) -> hs.Sensitivity:
     return hs.Sensitivity(("pitch",), ("mass_kg",), (0.01, 0.02), {"mass_kg": (0.2, 0.4)},
                           {"pitch": 0.01}, {"pitch": {"mass_kg": (1e-3, 1e-3)}},
                           {"pitch": "rad"}, {"mass_kg": 70.0}, health)
+
+
+def test_the_document_holds_the_craft_file_the_trim_case_and_the_set(tmp_path):
+    case = case_of(hs.load(write(tmp_path)).craft)
+    made = dataclasses.replace(_record({"base": ()}), path="boats/boat.py", trim=case,
+                               set_name="light")
+    document = made.document()
+    assert json.loads(json.dumps(document, allow_nan=False)) == document
+    assert (document["path"], document["trim"], document["set"]) == (
+        "boats/boat.py", case.document(), "light")
+    empty = _record({"base": ()}).document()  # made by hand with no call: not known
+    assert (empty["path"], empty["trim"], empty["set"]) == (None, None, None)
 
 
 def _health_block(result: hs.Sensitivity) -> list[str]:
