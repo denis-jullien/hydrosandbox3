@@ -7,15 +7,16 @@ A saved project (`vessels/<craft>/project/`: `craft.json` and `solve.json`) is t
 the craft of the craft file `vessels/<craft>/<craft>.py` (design 7.5); it is written, never
 edited by hand. The same in three lines of Python:
 
-    loaded = hs.load("vessels/kitefoil/kitefoil.py")
+    loaded = hs.load("vessels/kitefoil/kitefoil.py", params={})
     project = hs.Project(sited(loaded.craft, SITE), sited(loaded.solve, SITE))
     project.save("vessels/kitefoil/project")
 
-`sited` sets each declaration site to the path of the craft file in the repository: a line of a
-file of this machine means nothing in a saved project. The documents hold the paths of the
-outside files as the craft file writes them (`assets/...`, from the folder of the craft file);
-`hs.Project.load` reads them from the parent of the project folder (`files_from`). Loading the
-craft files opens no STEP file, so this takes about 1 s.
+The project holds the values written in the craft file: `params={}` reads no params file
+(`hs.load`). `sited` sets each declaration site to the path of the craft file in the repository:
+a line of a file of this machine means nothing in a saved project. The documents hold the paths
+of the outside files as the craft file writes them (`assets/...`, from the folder of the craft
+file); `hs.Project.load` reads them from the parent of the project folder (`files_from`). Loading
+the craft files opens no STEP file, so this takes about 1 s.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ def sited[T](obj: T, site: str) -> T:
 def project(name: str) -> hs.Project:
     """The project of the craft file `vessels/<name>/<name>.py`, each site set to that path."""
     site = f"vessels/{name}/{name}.py"
-    loaded = hs.load(HERE / name / f"{name}.py")
+    loaded = hs.load(HERE / name / f"{name}.py", params={})  # the written values, no set
     if loaded.solve is None:
         raise hs.InvalidDefinition(f"{site} has no solve", data={"craft": name})
     return hs.Project(sited(loaded.craft, site), sited(loaded.solve, site))

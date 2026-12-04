@@ -83,8 +83,8 @@ def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
 
 
 def craft(p: hs.Params) -> hs.Craft:
-    """`p` gives the parameters: a name, a value and a range. In this stage the value is the
-    value written here."""
+    """`p` gives the parameters: a name, a value and a range. The value is the value written
+    here, or a value of `minipoc.params.json` or of `hs.load(..., params=)`."""
     mass_kg = p.number("mass_kg", 55.54, low=45, high=75)       # Parameters.bic:17 BoatMass
     incidence_deg = p.number("incidence_deg", 2, low=-5, high=5)  # FrontFoil2Flap.bic:97
 

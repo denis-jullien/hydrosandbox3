@@ -1,10 +1,10 @@
-"""The loader of a craft file (design 7.1, 7.4; stage 3, Task 9).
+"""The loader of a craft file (design 7.1, 7.4; stage 3, Task 9; stage 4, Task 6).
 
 A craft file is a Python file with a function `craft(p: hs.Params) -> hs.Craft`. It can have a
 second function `solve(p: hs.Params) -> hs.Solve`: the solve settings that the boat is used with
 by default. Nothing happens at import: the file defines functions, and `hs.load` calls them.
 
-`hs.load(path, params=None) -> hs.Loaded(craft, solve, params)`:
+`hs.load(path, params=None) -> hs.Loaded(craft, solve, params, path, set_name)`:
 
 - It runs the file as Python. The code is compiled with the real path of the file, and it runs
   as a module whose name is outside the package (`MODULE_PREFIX`). So the declaration site of
@@ -15,8 +15,21 @@ by default. Nothing happens at import: the file defines functions, and `hs.load`
   `sys.modules` back as it was. It does not change `sys.path` or the current folder: a craft file
   that imports another file of its folder is not supported in this stage.
 - It calls `craft(p)` and then `solve(p)` (if the file has it) with one `hs.Params` object `p`.
-- It gives `hs.Loaded`: the craft, the solve settings (None when the file has no `solve`) and the
-  parameters that the two functions asked for (`Parameter` records, in the order of the asks).
+- It gives `hs.Loaded`: the craft, the solve settings (None when the file has no `solve`), the
+  parameters that the two functions asked for (`Parameter` records, in the order of the asks),
+  the resolved path of the craft file and the name of the set of values that it used (None with
+  no set).
+
+The values of the parameters (design 7.4; ruling Y12 of the stage 4 plan). `params`:
+
+- None: the set in use of the params file `<stem>.params.json` beside the craft file
+  (`hydrosandbox.project.params`), when the file exists and its `use` is not null; else the
+  values written in the craft file.
+- a text: the set of that name of the params file.
+- a mapping of parameter names to numbers: these values. It reads no params file. An empty
+  mapping gives the values written in the craft file.
+
+A parameter that the set or the mapping does not name takes its written value.
 
 The refusals (`InvalidDefinition`, the message names the file and the reason):
 
@@ -28,23 +41,31 @@ The refusals (`InvalidDefinition`, the message names the file and the reason):
   `hs.Solve`;
 - a craft made with the default axes (ruling W9 of stage 3): the craft file must say in which
   axes it is written (`hs.Craft(..., axes=...)`; `axes=hs.Axes.BODY` for the body axes);
-- `params` that are not None or an empty mapping, and (with `params` None) a file
-  `<stem>.params.json` beside the craft file: the values of the parameters from outside the file
-  are stage 4 (design 7.4). An empty mapping gives the values written in the file and does not
-  read that file (design 7.4).
+- `params` of another type; a set name with no params file, or that is not a set of the file
+  (`UnknownKeys`, the message lists the sets); a params file that is not of the form (the whole
+  file is checked, `hydrosandbox.project.params`); a mapping with a value that is not a finite
+  real number;
+- a value from outside that is outside the range of its parameter (with the parameter, the
+  value, the range, the written value and the source of the value);
+- a set or a mapping that names a parameter that `craft(p)` and `solve(p)` do not ask
+  (`UnknownKeys`, the message gives the names of the parameters that exist). Only the set in use
+  is checked against the asks.
 
 An error that the file raises (also a syntax error) comes back with the path and the line of the
 craft file. An `HsError` keeps its class; another error becomes an `InvalidDefinition`. The data
 of the error has `file` and `line` (None when no line of the file is in the traceback).
 
-Parameters (design 7.4; stage 3: "the written value, checked and recorded"). `p.number(name,
-value, *, low, high)` gives the written value `value` as a float. It refuses a value outside
-`low` to `high`, and a second number with a name that was given before (in `craft` or in
-`solve`). It records the name, the value, the range and the line of the craft file.
+Parameters (design 7.4). `p.number(name, value, *, low, high)` gives, as a float, the value from
+outside the file when `hs.load` has one for `name`, else the written `value`. It refuses a written
+value or a value from outside that is outside `low` to `high`, and a second number with a name
+that was given before (in `craft` or in `solve`). It records the name, the value that it gave, the
+range, the written value and the line of the craft file. `low` and `high` are keyword-only (design
+7.4 writes them positional: a stated deviation of stage 3).
 """
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 import types
@@ -57,8 +78,9 @@ from typing import cast
 from hydrosandbox._checks import check_name, check_range, check_real, owner_text, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft, axes_given
-from hydrosandbox.errors import DuplicateName, HsError, InvalidDefinition
+from hydrosandbox.errors import DuplicateName, HsError, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.project.params import checked_values, params_path, read_params
 
 __all__ = ["MODULE_PREFIX", "Loaded", "Parameter", "Params", "load"]
 
@@ -69,36 +91,47 @@ MODULE_PREFIX = "hs_craft_file"
 
 @dataclass(frozen=True)
 class Parameter:
-    """A parameter that a craft file asked for (`Params.number`): its name, its value, its range
-    `low` to `high` and the line of the craft file that asked for it."""
+    """A parameter that a craft file asked for (`Params.number`): its name, the value that the
+    craft got, its range `low` to `high`, the value written in the craft file (`written`; by
+    default `value`) and the line of the craft file that asked for it."""
 
     name: str
     value: float
     low: float
     high: float
+    written: float = math.nan
     declared_at: str = field(default="", compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if math.isnan(self.written):  # the default: the value is the written value
+            object.__setattr__(self, "written", self.value)
 
 
 class Params:
     """The parameters of a craft file: `hs.load` gives one `Params` to `craft(p)` and to
-    `solve(p)`. In stage 3 a number is the value written in the file, checked and recorded
+    `solve(p)`. `values`: the values from outside the file, by parameter name (None or empty:
+    each number is its written value); `source` says where they come from, for the messages
     (module docstring)."""
 
-    def __init__(self) -> None:
+    def __init__(self, values: Mapping[str, float] | None = None, *,
+                 source: str = "the values of hs.Params") -> None:
         self._records: list[Parameter] = []
+        self._values = checked_values({} if values is None else values, "hs.Params", "values")
+        self._source = source
 
     def number(self, name: str, value: float, *, low: float, high: float) -> float:
-        """The value of the parameter `name`: in stage 3 the written `value`, as a float. Refuse a
-        value outside `low` to `high` (`low < high`) and a name that was given before."""
+        """The value of the parameter `name`, as a float: the value from outside the file when
+        there is one, else the written `value`. Refuse a written value or a value from outside
+        that is outside `low` to `high` (`low < high`), and a name that was given before."""
         site = caller_site()
         check_name("parameter", name, site)
         owner = owner_text("parameter", name)
-        given = check_real(owner, "value", value, site)
+        written = check_real(owner, "value", value, site)
         limits = (check_real(owner, "low", low, site), check_real(owner, "high", high, site))
         check_range(owner, "low, high", limits, site)
-        if not limits[0] <= given <= limits[1]:
-            raise refused(owner, f"value {given:g} is outside its range {limits[0]:g} to "
-                          f"{limits[1]:g}", site, field="value", value=given, low=limits[0],
+        if not limits[0] <= written <= limits[1]:
+            raise refused(owner, f"value {written:g} is outside its range {limits[0]:g} to "
+                          f"{limits[1]:g}", site, field="value", value=written, low=limits[0],
                           high=limits[1])
         before = [each for each in self._records if each.name == name]
         if before:
@@ -107,8 +140,25 @@ class Params:
                 f"{site}; give each parameter its own name",
                 data={"owner": owner, "name": name, "sites": [before[0].declared_at, site]},
             )
-        self._records.append(Parameter(name, given, limits[0], limits[1], declared_at=site))
-        return given
+        used = self._values.get(name, written)
+        if not limits[0] <= used <= limits[1]:
+            raise refused(owner, f"value {used:g} from {self._source} is outside its range "
+                          f"{limits[0]:g} to {limits[1]:g} (the craft file writes {written:g})",
+                          site, field="value", value=used, low=limits[0], high=limits[1],
+                          written=written, source=self._source)
+        self._records.append(Parameter(name, used, limits[0], limits[1], written,
+                                       declared_at=site))
+        return used
+
+    @property
+    def source(self) -> str:
+        """Where the values from outside come from (a text for the messages)."""
+        return self._source
+
+    def unasked(self) -> tuple[str, ...]:
+        """The names of the values from outside that no `number` asked for, in text order."""
+        asked = {each.name for each in self._records}
+        return tuple(name for name in self._values if name not in asked)
 
     @property
     def records(self) -> tuple[Parameter, ...]:
@@ -122,17 +172,23 @@ class Params:
 @dataclass(frozen=True)
 class Loaded:
     """What `hs.load` gives: the craft, the solve settings of the file (None when the file has
-    no `solve`) and the parameters that the file asked for."""
+    no `solve`), the parameters that the file asked for (each with the value that it got), the
+    resolved path of the craft file and the name of the set of the params file that gave the
+    values (None: no set, the written values or a mapping)."""
 
     craft: Craft
     solve: Solve | None
     params: tuple[Parameter, ...]
+    path: Path
+    set_name: str | None
 
 
-def load(path: str | os.PathLike[str], params: Mapping[str, float] | None = None) -> Loaded:
+def load(path: str | os.PathLike[str],
+         params: str | Mapping[str, float] | None = None) -> Loaded:
     """Run the craft file `path` and give its craft, its solve settings and its parameters
-    (module docstring). `params`: None or an empty mapping gives the values written in the file;
-    other values are stage 4 and are refused."""
+    (module docstring). `params`: None takes the set in use of the params file beside the craft
+    file (when there is one); a text takes the set of that name; a mapping gives the values and
+    reads no file; an empty mapping gives the values written in the craft file."""
     site, owner = caller_site(), "hs.load"
     if not isinstance(path, str | os.PathLike) or not os.fspath(path):
         raise refused(owner, f"path={path!r} is not a path", site, field="path")
@@ -140,14 +196,16 @@ def load(path: str | os.PathLike[str], params: Mapping[str, float] | None = None
     if not file.is_file():
         raise refused(owner, f"there is no file at {os.fspath(path)!r} ({file})", site,
                       field="path", path=os.fspath(path), file=str(file))
-    _check_params(params, file, site)
+    values, set_name, source = _values(params, file, site)
     module, code = _compiled(file)
     with _module_while_running(module):
-        return _loaded(file, module, code)
+        return _loaded(file, module, code, Params(values, source=source), set_name)
 
 
-def _loaded(file: Path, module: types.ModuleType, code: types.CodeType) -> Loaded:
-    """Run the module code, call `craft(p)` and `solve(p)`, check what they give."""
+def _loaded(file: Path, module: types.ModuleType, code: types.CodeType, p: Params,
+            set_name: str | None) -> Loaded:
+    """Run the module code, call `craft(p)` and `solve(p)`, check what they give and that each
+    value from outside was asked for."""
     try:
         exec(code, module.__dict__)  # noqa: S102 (to run the craft file is the task of hs.load)
     except Exception as error:
@@ -169,7 +227,6 @@ def _loaded(file: Path, module: types.ModuleType, code: types.CodeType) -> Loade
     if solve_function is not None and not callable(solve_function):
         raise _refused(file, f"`solve` is a {type(solve_function).__name__}, not a function; "
                        "give `def solve(p: hs.Params) -> hs.Solve` or no `solve`")
-    p = Params()
     craft = _call(file, cast(Callable[[Params], object], craft_function), p)
     if not isinstance(craft, Craft):
         raise _refused(file, f"craft(p) gives a {type(craft).__name__}, not an hs.Craft")
@@ -184,23 +241,56 @@ def _loaded(file: Path, module: types.ModuleType, code: types.CodeType) -> Loade
         if not isinstance(given, Solve):
             raise _refused(file, f"solve(p) gives a {type(given).__name__}, not an hs.Solve")
         solve = given
-    return Loaded(craft, solve, p.records)
+    unasked = p.unasked()
+    if unasked:
+        asked = [each.name for each in p.records]
+        near = [nearest(name, asked) for name in unasked]
+        shown = ", ".join(f"{name!r}" + ("" if hint is None else f" (did you mean {hint!r}?)")
+                          for name, hint in zip(unasked, near, strict=True))
+        known = ", ".join(repr(name) for name in asked) if asked else "none"
+        raise UnknownKeys(
+            f"craft file {file}: {p.source} names the parameter(s) {shown} that craft(p) and "
+            f"solve(p) do not ask; the parameters of the craft file are {known}",
+            data={"owner": "hs.load", "file": str(file), "field": "params",
+                  "unknown": list(unasked), "nearest": near, "known": asked,
+                  "source": p.source})
+    return Loaded(craft, solve, p.records, file, set_name)
 
 
-def _check_params(params: object, file: Path, site: str) -> None:
-    """Refuse values of the parameters from outside the file (stage 4, design 7.4)."""
-    if params is not None:
-        if isinstance(params, Mapping) and not params:
-            return  # an empty mapping: the values written in the file (design 7.4)
-        raise refused("hs.load", f"params={params!r}: this version does not read values of the "
-                      "parameters from outside the craft file; give None or {} (the values "
-                      "written in the file)",
-                      site, field="params", file=str(file))
-    sets = file.with_name(f"{file.stem}.params.json")
-    if sets.exists():
-        raise refused("hs.load", f"the file {sets} gives values of the parameters; this "
-                      "version does not read it: move it away to use the values written in the "
-                      "craft file", site, field="params", file=str(file), params_file=str(sets))
+def _values(params: object, file: Path, site: str) -> tuple[dict[str, float], str | None, str]:
+    """The values from outside the craft file `file` that `params` gives (module docstring), the
+    name of their set (None: no set) and a text of where they come from."""
+    if isinstance(params, Mapping):  # a mapping reads no params file; empty: the written values
+        mapping = cast(Mapping[object, object], params)
+        return checked_values(mapping, f"hs.load of the craft file {file}", "params"), None, \
+            "params= of hs.load"
+    if params is not None and not isinstance(params, str):
+        raise refused("hs.load", f"params={params!r} is a {type(params).__name__}; give None (the "
+                      "set in use of the params file), the name of a set, or a mapping of "
+                      "parameter names to numbers", site, field="params", file=str(file))
+    where = params_path(file)
+    sets = read_params(file)
+    if params is None:
+        if sets is None or sets.use is None:
+            return {}, None, "the craft file"
+        name = sets.use
+    elif sets is None:
+        raise refused("hs.load", f"params={params!r} names a set, and there is no params file "
+                      f"{where} beside the craft file {file}; write one with hs.write_params, or "
+                      "give a mapping of values", site, field="params", file=str(file),
+                      params_file=str(where))
+    elif params not in sets.sets:
+        names = list(sets.sets)
+        listed = ", ".join(repr(each) for each in names) if names else "none"
+        raise UnknownKeys(
+            f"hs.load: params={params!r} is not a set of the params file {where} of the craft "
+            f"file {file}; the sets are {listed}, declared at {site}",
+            data={"owner": "hs.load", "file": str(file), "params_file": str(where),
+                  "field": "params", "unknown": [params], "known": names,
+                  "nearest": [nearest(params, names)], "site": site})
+    else:
+        name = params
+    return dict(sets.sets[name]), name, f"the set {name!r} of the params file {where}"
 
 
 def _compiled(file: Path) -> tuple[types.ModuleType, types.CodeType]:

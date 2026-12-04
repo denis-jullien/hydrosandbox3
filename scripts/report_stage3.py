@@ -151,7 +151,7 @@ def minipoc_variants(typed: hs.Craft, folder: Path) -> dict[str, hs.Craft]:
     - `3`: `2` with the flaps of the file (the hinge of the file, 0.5948);
     - `4`: `3` with the body of the file: the craft file as `hs.load` gives it.
     """
-    file = hs.load(MINIPOC_FILE)
+    file = hs.load(MINIPOC_FILE, params={})
     loaded = file.craft
     incidence_deg = next(p.value for p in file.params if p.name == "incidence_deg")
     shift = np.asarray(MINIPOC_DR)
@@ -464,7 +464,7 @@ def minipoc_tables(store: Store) -> dict[str, Any]:
     today (0.618), both on the Reynolds range of today's table of that airfoil (not on the grid),
     and the kept jobs of the craft file (`tables="kept"`)."""
     today = adapter.saved_tables("minipoc")
-    loaded = hs.load(MINIPOC_FILE)
+    loaded = hs.load(MINIPOC_FILE, params={})
     craft = loaded.craft
     solve = cast(hs.Solve, loaded.solve)
     kept = table_jobs(craft, layout(craft, hs.mesh_unchecked(craft, solve)), solve)
@@ -560,7 +560,7 @@ KITEFOIL_TRIM = TrimCase(4.0, {}, {})
 def kitefoil_craft(store: Store) -> tuple[hs.Craft, hs.Solve, Any]:
     """The solid kitefoil of the craft file, its solve with no tables and its layout (the cuts
     kept in `store`)."""
-    loaded = hs.load(KITEFOIL_FILE)
+    loaded = hs.load(KITEFOIL_FILE, params={})
     solve = cast(hs.Solve, loaded.solve).with_(tables=None)
     made = hs.mesh_unchecked(loaded.craft, solve, store=store)
     return loaded.craft, solve, layout(loaded.craft, made)
@@ -627,7 +627,7 @@ def build_time(folder: Path) -> dict[str, Any]:
     before = solid_file.kernel_counts()
     start = time.perf_counter()
     store = Store(folder)
-    loaded = hs.load(KITEFOIL_FILE)
+    loaded = hs.load(KITEFOIL_FILE, params={})
     hs.mesh_unchecked(loaded.craft, cast(hs.Solve, loaded.solve).with_(tables=None), store=store)
     took = time.perf_counter() - start
     after = solid_file.kernel_counts()
@@ -785,7 +785,7 @@ def minipoc_part(cache: Cache, store: Store, tables: Mapping[str, Any]) -> dict[
             "norate": case_difference(base, diagnostics[f"{case}/norate"], scale),
             "wake": case_difference(results["today"][case], diagnostics[f"{case}/wake"], scale),
         }
-    loaded = hs.load(MINIPOC_FILE).craft
+    loaded = hs.load(MINIPOC_FILE, params={}).craft
     four = variants["4"].craft
     as_loaded = variants["4"]._replace(craft=loaded)
     plain = cache.get("minipoc/4/loaded/captive/plain",

@@ -130,7 +130,7 @@ Python.
 - `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal | tuple[Signal, ...], ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health: tuple[str, ...])`
   - `def a_of(self, state_row: Handle, state_column: Handle) -> float`
   - `def b_of(self, state_row: Handle, input_column: Signal | tuple[Signal, ...]) -> float`
-- `class Loaded(craft: Craft, solve: Solve | None, params: tuple[Parameter, ...])`
+- `class Loaded(craft: Craft, solve: Solve | None, params: tuple[Parameter, ...], path: Path, set_name: str | None)`
 - `class Loft(part: str, points: NDArray[np.float64], quads: NDArray[np.int64], tris: NDArray[np.int64], pairs: NDArray[np.int64], loops: NDArray[np.int64])`
   - `def places(self) -> tuple[NDArray[np.int64], NDArray[np.float64]]`
   - `def volume_m3(self) -> float`
@@ -164,9 +164,13 @@ Python.
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Parameter(name: str, value: float, low: float, high: float, declared_at: str = '')`
-- `class Params()`
+- `class ParamSets(sets: Mapping[str, Mapping[str, float]], use: str | None = None)`
+  - `def document(self) -> dict[str, Any]`
+- `class Parameter(name: str, value: float, low: float, high: float, written: float = nan, declared_at: str = '')`
+- `class Params(values: Mapping[str, float] | None = None, *, source: str = 'the values of hs.Params')`
   - `def number(self, name: str, value: float, *, low: float, high: float) -> float`
+  - `property source: str`
+  - `def unasked(self) -> tuple[str, ...]`
   - `property records: tuple[Parameter, ...]`
 - `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
@@ -371,10 +375,11 @@ Python.
 - `def from_document(doc: Mapping[str, Any], *, files_from: str | None = None) -> Any`
 - `def identity(doc: Mapping[str, Any]) -> str`
 - `importers`: module, `hydrosandbox.importers`
-- `def load(path: str | os.PathLike[str], params: Mapping[str, float] | None = None) -> Loaded`
+- `def load(path: str | os.PathLike[str], params: str | Mapping[str, float] | None = None) -> Loaded`
 - `def mesh(craft: Craft, solve: Solve, *, store: Store | None = None) -> Mesh`
 - `def mesh_unchecked(craft: Craft, solve: Solve, *, store: Store | None = None) -> Mesh`
 - `def part_shape_id(part: Part) -> str`
+- `def read_params(craft_path: str | os.PathLike[str]) -> ParamSets | None`
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `reference`: module, `hydrosandbox.reference`
 - `def reference_boat() -> Craft`
@@ -384,6 +389,7 @@ Python.
 - `store`: module, `hydrosandbox.store`
 - `def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]`
 - `def to_document(obj: object) -> dict[str, Any]`
+- `def write_params(craft_path: str | os.PathLike[str], sets: ParamSets) -> Path`
 
 ## `hydrosandbox.cad`
 

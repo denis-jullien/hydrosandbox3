@@ -239,9 +239,14 @@ def small_solve(engine: str) -> hs.Solve:
     return boat_solve("tripped", engine=engine)
 
 
-def minipoc() -> Subject:
-    """The MiniPOC craft file with its solve and no section tables (ruling X25), on Warp."""
-    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py")
+MINIPOC_FILE = ROOT / "vessels" / "minipoc" / "minipoc.py"
+
+
+def minipoc(params: Mapping[str, float] | None = None) -> Subject:
+    """The MiniPOC craft file with its solve and no section tables (ruling X25), on Warp. The
+    values of `params` (`hs.load`; None: the values written in the file): a params file beside
+    the craft file is never read."""
+    loaded = hs.load(MINIPOC_FILE, params=dict(params or {}))
     assert loaded.solve is not None
     return Subject(loaded.craft, loaded.solve.with_(tables=None, engine="warp"))
 

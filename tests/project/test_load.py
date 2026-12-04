@@ -201,18 +201,21 @@ def craft(p):
     assert hs.load(given).craft.axes == hs.Axes.BODY
 
 
-def test_load_refuses_values_of_the_parameters_from_outside_the_file(tmp_path):
+def test_load_takes_values_of_the_parameters_from_outside_the_file(tmp_path):
+    # Stage 4 (ruling Y12): a mapping, a set by name and the set in use of the params file give
+    # values (the stage 3 refusals of these are deleted; tests/project/test_params.py has the
+    # rest).
     path = write(tmp_path, HEAD + CRAFT)
     assert hs.load(path, params={}).params == hs.load(path).params  # empty: the written values
-    for given in ({"span_m": 0.5}, "ballast"):
-        with pytest.raises(hs.InvalidDefinition, match="this version does not read values"):
-            hs.load(path, params=given)  # type: ignore[arg-type]
-    (tmp_path / "small.params.json").write_text("{}")
-    with pytest.raises(hs.InvalidDefinition,
-                       match=r"small.params.json gives values .* this version does not read it"):
-        hs.load(path)
+    given = hs.load(path, params={"span_m": 0.5})
+    assert given.params == (hs.Parameter("span_m", 0.5, 0.2, 0.6, 0.4),)
+    assert given.craft.part("wing", hs.Foil).sections[1].le_m == (0.0, 0.5, 0.45)
+    (tmp_path / "small.params.json").write_text('{"use": "ballast", "sets": {"ballast": '
+                                                '{"span_m": 0.3}}}')
+    assert [each.value for each in hs.load(path).params] == [0.3]
+    assert hs.load(path, params="ballast").set_name == "ballast"
     # Design 7.4: an empty mapping gives the values written in the file; it does not read the
-    # params file, so it does not refuse it.
+    # params file.
     assert hs.load(path, params={}).params == (hs.Parameter("span_m", 0.4, 0.2, 0.6),)
 
 

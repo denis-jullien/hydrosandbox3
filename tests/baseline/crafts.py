@@ -121,8 +121,9 @@ def saved_minipoc() -> Made:
 def _loaded(path: str) -> Made:
     """The craft of the craft file `path` (from the root of the repository) and its solve with no
     drag tables (ruling X25 of the stage 3 plan: the kept tables need the `tables` environment,
-    which the default tests do not have)."""
-    loaded = hs.load(ROOT / path)
+    which the default tests do not have). The values written in the craft file: `params={}`
+    reads no params file (`hs.load`), so a params file beside the craft file moves no key."""
+    loaded = hs.load(ROOT / path, params={})
     if loaded.solve is None:
         raise ValueError(f"crafts: the craft file {path} has no solve")
     return loaded.craft, loaded.solve.with_(tables=None)

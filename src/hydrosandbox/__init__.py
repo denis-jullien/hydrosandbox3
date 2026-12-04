@@ -85,6 +85,7 @@ from hydrosandbox.project.document import (
     to_document,
 )
 from hydrosandbox.project.load import Loaded, Parameter, Params, load
+from hydrosandbox.project.params import ParamSets, read_params, write_params
 from hydrosandbox.project.project import Project
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
@@ -149,6 +150,7 @@ __all__ = [
     "OpenWater",
     "Outputs",
     "OverBudget",
+    "ParamSets",
     "Parameter",
     "Params",
     "Part",
@@ -209,6 +211,7 @@ __all__ = [
     "mesh",
     "mesh_unchecked",
     "part_shape_id",
+    "read_params",
     "read_section_tables",
     "reference",
     "reference_boat",
@@ -218,4 +221,5 @@ __all__ = [
     "store",
     "tables_needed",
     "to_document",
+    "write_params",
 ]
