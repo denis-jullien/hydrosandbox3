@@ -339,3 +339,33 @@ def _floats(value: object, at: str = "") -> list[str]:
     if isinstance(value, list):
         return [p for i, v in enumerate(cast(list[object], value)) for p in _floats(v, f"{at}/{i}")]
     return []
+
+
+def test_a_simulator_under_the_code_id_no_source_keeps_no_case_result(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ruling Y16: under the code id "no-source" the store keeps nothing, so the second call of
+    # the same case marches again.
+    from hydrosandbox import store as store_module
+    from hydrosandbox._version import NO_SOURCE
+    from hydrosandbox.sim import simulator
+
+    monkeypatch.setattr(simulator, "code_id", lambda: NO_SOURCE)
+    monkeypatch.setattr(store_module, "code_id", lambda: NO_SOURCE)
+    subject = _subject("s", str(tmp_path_factory.getbasetemp() / "s_craft"))
+    store = CountingStore(tmp_path)
+    sim = hs.build(subject.craft, subject.mesh, subject.solve, store=store)
+    marches: list[int] = []
+    real = sim._engine.prescribed  # pyright: ignore[reportPrivateUsage]
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        marches.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sim._engine, "prescribed", counted)  # pyright: ignore[reportPrivateUsage]
+    for count in (1, 2):
+        result = sim.prescribed(_case(subject))
+        assert result.made_by["code"] == NO_SOURCE
+        assert len(marches) == count and store.counts[CASE_KIND] == count
+    assert not (tmp_path / CASE_KIND).exists() or not any((tmp_path / CASE_KIND).iterdir())
+    assert store.records(CASE_KIND) == ()
