@@ -163,7 +163,7 @@ def test_k0_finds_a_stale_mesh(craft_s, tmp_path, monkeypatch):
     name = twist[0].name
     assert any(line.startswith((f"{name}: captive/", f"{name}: prescribed/"))
                for line in faults), faults
-    assert any("the table gives {'mesh': 1}" in line for line in faults), faults
+    assert any("the table gives {'mesh': 1, 'case_result': 1}" in line for line in faults), faults
 
 
 def test_the_build_refuses_a_stale_mesh(craft_s, monkeypatch):
@@ -221,7 +221,8 @@ def test_k0_finds_a_mesh_of_other_mesh_settings(craft_s, tmp_path, monkeypatch):
                for line in faults), faults
     assert any(line.startswith(f"{ratio}: mesh/gate/step_ratio/") for line in faults), faults
     for name in (step, ratio):
-        assert any(line.startswith(f"{name}: made") and "the table gives {'mesh': 1}" in line
+        assert any(line.startswith(f"{name}: made")
+                   and "the table gives {'mesh': 1, 'case_result': 1}" in line
                    for line in faults), (name, faults)
 
 
@@ -241,4 +242,5 @@ def test_k0_finds_a_stale_trim(craft_s, tmp_path, monkeypatch):
     name = mass[0].name
     # (the first 20 keys in text order are those of the march, then the count of the keys)
     assert any(line.startswith(f"{name}: march/") for line in faults), faults
-    assert any("the table gives {'mesh': 0, 'trim': 1}" in line for line in faults), faults
+    assert any("the table gives {'mesh': 0, 'trim': 1, 'case_result': 1}" in line
+               for line in faults), faults

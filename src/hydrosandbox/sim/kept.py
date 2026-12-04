@@ -1,4 +1,5 @@
-"""The kept trim (design 6.7; rulings Y3, Y16, Y17, Y18 and Y19 of stage 4).
+"""The kept trim, the kept linear model and the kept result of a prescribed case (design 6.7;
+rulings Y3, Y10, Y14, Y16, Y17, Y18 and Y19 of stage 4).
 
 A simulator that has a store (`hs.build(..., store=)`, ruling Y18) keeps each trim that it makes
 in the store, kind `TRIM_KIND`, under the key `trim_key(made_by, case)`: the ids of what the trim
@@ -39,23 +40,37 @@ A trim read back (`trim_from`) is a trim of the problem that asks:
 
 A trim of another simulator with the same ids (`made_by`) is adopted (ruling Y19, `adopted`):
 the simulator makes it again on its own problem, with the flow state moved through
-`host_state` and `state_from_host`. This module does no physics: a kept trim is the trim of the
-code of today, read back.
+`host_state` and `state_from_host`.
+
+The linear model of a trim (`sim.linear_model`) is kept, kind `LINEAR_KIND`, under the key of
+its trim (ruling Y10): the arrays `a`, `b` and `eigenvalues`, and a record of the texts of the
+states, of the inputs and of the health lines. A model read back (`linear_from`) has the
+handles of the craft that asks and the `made_by` of its trim.
+
+The result of a prescribed case (`sim.prescribed`) is kept, kind `CASE_KIND`, under
+`case_key(made_by, document)`: the ids of the result and the document of the case at full
+precision (ruling Y14). The arrays and the record are those of `case.result.result_arrays`; a
+result read back (`result_from`) has the parts of the craft that asks. A captive result is not
+kept.
+
+This module does no physics: a kept result is the result of the code of today, read back.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.definition.craft import command_map_of
+from hydrosandbox.case.result import Result, result_arrays, result_from
+from hydrosandbox.definition.craft import Craft, command_map_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.flight import FlightQuantities
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
+from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.trim import (
     ROLE_DERIVED,
     ROLE_SOLVED,
@@ -67,7 +82,7 @@ from hydrosandbox.sim.trim import (
     private_fields_of,
     problem_of,
 )
-from hydrosandbox.store import key_of
+from hydrosandbox.store import Store, key_of
 
 if TYPE_CHECKING:
     from hydrosandbox.sim.trim import Role
@@ -277,3 +292,146 @@ def adopted(trim: Trim, problem: TrimProblem) -> Trim:
     other = context_of(problem_of(trim)).engine
     state = context_of(problem).engine.state_from_host(*other.host_state(flow_state_of(trim)))
     return dataclasses.replace(trim, _problem=problem, _flow_state=state)
+
+
+# The kept linear model (ruling Y10) and the kept result of a prescribed case (ruling Y14).
+
+
+LINEAR_KIND: Final = "linear_model"
+"""The kind of a kept linear model in a store. Its key is the key of its trim (`trim_key`,
+ruling Y10): a linear model reads the trim and no law of an actuator, so a simulator with
+another time constant of an actuator gets the kept model (one model for each trim)."""
+
+CASE_KIND: Final = "case_result"
+"""The kind of a kept result of a prescribed case in a store (`sim.prescribed`; ruling Y14).
+The result of a captive case is not kept (it takes a few ms)."""
+
+
+def _input_text(item: Signal | tuple[Signal, ...]) -> str | list[str]:
+    """The record of one input of a linear model: the text of its signal, or the list of the
+    texts of the signals of a command of several things."""
+    if isinstance(item, tuple):
+        return [_text(signal) for signal in item]
+    return _text(item)
+
+
+def linear_arrays(model: LinearModel) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
+    """The arrays and the record of `model`: the arrays `a`, `b` and `eigenvalues` (complex) at
+    full precision; the record holds the texts of the states and of the inputs (a list of texts
+    for a command of several things) and the health texts. `made_by` is the `made_by` of the
+    trim that asks (the key holds it)."""
+    arrays: dict[str, NDArray[Any]] = {"a": model.a, "b": model.b,
+                                       "eigenvalues": model.eigenvalues}
+    record: dict[str, Any] = {
+        "states": [_text(state) for state in model.states],
+        "inputs": [_input_text(item) for item in model.inputs],
+        "health": list(model.health),
+    }
+    return arrays, record
+
+
+def linear_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
+                trim: Trim) -> LinearModel:
+    """The linear model of `trim` from the arrays and the record of a kept model. Each state is
+    the quantity of `hs.flight`, each input the signal (or the tuple of signals) of the command
+    map of the craft of the problem of `trim`: the handles of the simulator that asks."""
+    flight = {_text(quantity): quantity for quantity in _FLIGHT}
+    signals: dict[str, Signal] = {}
+    for entry in command_map_of(context_of(problem_of(trim)).craft):
+        for thing in entry.things:
+            signal: Signal = thing.speed if isinstance(thing, Propeller) else thing.angle
+            signals[_text(signal)] = signal
+
+    def item(text: Any) -> Signal | tuple[Signal, ...]:
+        if isinstance(text, list):
+            return tuple(signals[str(one)] for one in cast(list[Any], text))
+        return signals[str(text)]
+
+    return LinearModel(
+        states=tuple(flight[str(text)] for text in record["states"]),
+        inputs=tuple(item(text) for text in record["inputs"]),
+        a=arrays["a"],
+        b=arrays["b"],
+        eigenvalues=arrays["eigenvalues"],
+        made_by=dict(trim.made_by),
+        health=tuple(str(line) for line in record["health"]),
+    )
+
+
+def kept_linear(store: Store | None, trim: Trim) -> LinearModel | None:
+    """The kept linear model of `trim` in `store`, read back (`linear_from`), or None: no store
+    (ruling Y18) or no kept model of the key of `trim`."""
+    if store is None:
+        return None
+    kept = store.get(LINEAR_KIND, trim_key(trim.made_by, trim.case))
+    if kept is None:
+        return None
+    return linear_from(kept.arrays, kept.record, trim)
+
+
+def keep_linear(store: Store | None, trim: Trim, model: LinearModel) -> None:
+    """Keep `model`, the linear model of `trim`, in `store` (nothing with no store) under the
+    key of `trim`, with its entry: the craft name, the label `"linear model of <label of the
+    case of the trim>"` and the `made_by` of the trim. Nothing is kept for the code id
+    `"no-source"` (the store, ruling Y16)."""
+    if store is None:
+        return
+    arrays, record = linear_arrays(model)
+    store.put(LINEAR_KIND, trim_key(trim.made_by, trim.case), arrays, record,
+              craft=context_of(problem_of(trim)).craft.name,
+              label=f"linear model of {trim.case.label}", made_by=dict(trim.made_by))
+
+
+def _without_site(value: Any) -> Any:
+    """`value` (plain data) with no `declared_at` at any depth: the site of a declaration is not
+    an input of a result (`hs.identity` leaves it out too)."""
+    if isinstance(value, Mapping):
+        return {str(k): _without_site(v) for k, v in cast(Mapping[str, Any], value).items()
+                if k != "declared_at"}
+    if isinstance(value, list | tuple):
+        return [_without_site(v) for v in cast(list[Any], value)]
+    return value
+
+
+def case_key(made_by: Mapping[str, str], document: Mapping[str, Any]) -> str:
+    """The key of a kept result of a prescribed case: `key_of(CASE_KIND, made_by, document)`.
+
+    `made_by` holds the ids of the result (`simulator.RESULT_IDS`): the layers of the craft that
+    a case reads, the three ids of the solve, the identity of the case, the engine, the platform
+    (ruling Y17) and the code id. `document` is the document of the case (`to_document`; the
+    simulator gives it), taken with no `declared_at` at any depth: each float at full
+    precision. So two cases that differ below the 9th digit (one `made_by["case"]`) have two
+    keys, and one case declared at two lines has one key.
+
+    Stated limits: the limits of `trim_key` (the 9 digits of the layer and solve ids, ruling Y4;
+    the platform texts). A value of the case given as an int or as a float of the same value
+    (6 and 6.0) gives two keys: a miss, not a wrong result."""
+    return key_of(CASE_KIND, dict(made_by), _without_site(document))
+
+
+def kept_case(store: Store | None, made_by: Mapping[str, str], document: Mapping[str, Any],
+              craft: Craft) -> Result | None:
+    """The kept result of the case of `document` with the ids `made_by` in `store`, read back
+    for `craft` (the craft of the simulator that asks: `result_from`), or None: no store (ruling
+    Y18) or no kept result of this key."""
+    if store is None:
+        return None
+    kept = store.get(CASE_KIND, case_key(made_by, document))
+    if kept is None:
+        return None
+    return result_from(kept.arrays, kept.record, craft)
+
+
+def keep_case(store: Store | None, result: Result, document: Mapping[str, Any],
+              craft: Craft) -> None:
+    """Keep `result`, the result of the case of `document`, in `store` (nothing with no store)
+    with its entry: the craft name, the label `"prescribed <duration_s> s, case <first 8 hex
+    digits of the identity of the case>"` (a case has no name) and `result.made_by`. The centre
+    of gravity is made here if it was not read (`result_arrays`). Nothing is kept for the code
+    id `"no-source"` (the store, ruling Y16)."""
+    if store is None:
+        return
+    arrays, record = result_arrays(result)
+    label = f"prescribed {float(document['duration_s']):g} s, case {result.made_by['case'][:8]}"
+    store.put(CASE_KIND, case_key(result.made_by, document), arrays, record, craft=craft.name,
+              label=label, made_by=dict(result.made_by))

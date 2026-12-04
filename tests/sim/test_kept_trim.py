@@ -488,10 +488,15 @@ sim._engine.step = lambda *args: (steps.append(1), real(*args))[1]
 pins, ties = boat_trim(craft)
 trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(pins)
 made_steps = len(steps)
+# The model of the trim read back by a simulator with no store: not a kept model (Task 5).
+cold = hs.build(craft, made, solve)
+model_steps = []
+real_cold = cold._engine.step
+cold._engine.step = lambda *args: (model_steps.append(1), real_cold(*args))[1]
 found = {}
-linear_values(found, "linear_model", sim.linear_model(trim))
+linear_values(found, "linear_model", cold.linear_model(trim))
 Path(out).write_text(json.dumps({"puts": dict(store.counts), "steps": made_steps,
-                                 "digests": digests(found)}))
+                                 "model_steps": len(model_steps), "digests": digests(found)}))
 """
 
 
@@ -524,6 +529,7 @@ def test_a_second_process_reads_the_trim_of_s_on_warp(tmp_path: Path) -> None:
     first = _first_digests(sim, trim)
     second = _second_process(tmp_path, "warp", "s")
     assert second["steps"] == 0 and second["puts"].get(TRIM_KIND, 0) == 0
+    assert second["model_steps"] > 0                   # a model made from the trim read back
     assert second["digests"] == first
 
 
@@ -556,4 +562,5 @@ def test_a_second_process_reads_the_trim_of_the_reference_engine(tmp_path: Path)
     first = _first_digests(sims["reference"], trims["reference"])
     second = _second_process(tmp_path, "reference", "coarse")
     assert second["steps"] == 0 and second["puts"].get(TRIM_KIND, 0) == 0
+    assert second["model_steps"] > 0                   # a model made from the trim read back
     assert second["digests"] == first

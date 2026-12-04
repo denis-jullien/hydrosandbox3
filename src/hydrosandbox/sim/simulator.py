@@ -787,12 +787,23 @@ class Simulator:
         actuator dynamics. A trim whose ids (`TRIM_IDS`) are not those of this simulator is
         refused (`InvalidDefinition`); a trim of another simulator with the same ids is adopted
         one time (ruling Y19 of stage 4, `_own_trim`) for the Jacobian and the added mass; a
-        march that does not settle gives `TrimFailed`."""
+        march that does not settle gives `TrimFailed`.
+
+        With the store of the build (ruling Y18 of stage 4) the model is kept under the key of
+        its trim (`kept.LINEAR_KIND`, ruling Y10: the model reads no law of an actuator), and a
+        model of the same trim key is read back with no march: also for a simulator with
+        another time constant of an actuator."""
+        from hydrosandbox.sim import kept
         from hydrosandbox.sim.linear import linear_model
         from hydrosandbox.sim.linearize import linearize
 
         own = self._own_trim("linear_model", trim)
-        return linear_model(own, linearize(own, self._build_health))
+        found = kept.kept_linear(self._store, own)
+        if found is not None:
+            return found
+        model = linear_model(own, linearize(own, self._build_health))
+        kept.keep_linear(self._store, own, model)
+        return model
 
     def command(self, trim: Trim) -> Command:
         """The complete `Command` of `trim` (design 19.34): each command of an angle has the
@@ -966,8 +977,21 @@ class Simulator:
         junction drag and the pod drag (as `captive`), and each run of steps with a strip
         outside its table gives one line (`DragCheck.march_lines`). There is no propeller term,
         also for a craft with an open-water record. The build lines come last (as
-        `captive`)."""
+        `captive`).
+
+        With the store of the build (ruling Y18 of stage 4) the result is kept
+        (`kept.CASE_KIND`, ruling Y14) under the ids of the result and the document of the case
+        at full precision (`kept.case_key`), and a result of the same key is read back with no
+        march: the parts of its loads are the parts of this craft, and its `step_time_s` is the
+        wall time of the run that made it."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
+        if self._store is not None:
+            from hydrosandbox.sim import kept
+
+            found = kept.kept_case(self._store, self._made_by(case), _document_of(case),
+                                   self._craft)
+            if found is not None:
+                return found
         dt_s = self._solve.dt_s
         # `+ 1e-9`: a quotient just below an integer in floating point (0.29 / 0.0025 gives
         # 115.99999999999999) must count that step. The round-off of the quotient is of the
@@ -994,9 +1018,14 @@ class Simulator:
         done = len(run.time_s) if run.time_s is not None else steps
         lines = march_lines(self._chord_check.steps(nu[:done], angles[:done]))
         viscous = self._viscous_loads(run, nu[:done], angles[:done])
-        return self._result(
+        result = self._result(
             case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done]
         )
+        if self._store is not None:
+            from hydrosandbox.sim import kept
+
+            kept.keep_case(self._store, result, _document_of(case), self._craft)
+        return result
 
     def _viscous_loads(
         self, run: EngineRun, nu: NDArray[np.float64],

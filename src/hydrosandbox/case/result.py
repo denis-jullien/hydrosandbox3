@@ -583,3 +583,134 @@ class Result:
         document["health"] = list(self.health)
         document["step_time_s"] = self.step_time_s
         return document
+
+
+# The kept form of a result (stage 4, Task 5; ruling Y14): arrays and a plain record, not a pickle.
+
+
+def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
+    """The arrays and the record of `result`, for a store (`hydrosandbox.sim.kept`).
+
+    - The arrays hold each number at full precision: `total_wrench_body`, `time_s` (not for a
+      settled result), `step_time_s` (0-d), `cg_m`, the fields (`fields/<name>`), the loads of
+      each part (`parts/<name>/<field>`), its strips (`parts/<name>/rows`), the strips of each
+      element (`parts/<name>/element/<k>`, k in the order of the elements) and their ranges
+      (`parts/<name>/element_eta`, (n, 2)), the loads of each pod (`pods/<name>/wrench_body`),
+      and each array of strip moments one time (`strips/<j>`): the parts share one array of a
+      run, and the read gives them one array again.
+    - The record holds texts, ints and flags only: the names of the parts, of the pods and of
+      the elements, the index of the strip moments of each part, the health texts, `made_by`
+      (a list of pairs: a JSON object does not keep its order in a store), `viscous`, and a
+      flag for each value that can be None. No field of the record changes from
+      run to run. `step_time_s` (a wall time) is in the arrays.
+
+    `cg_m` is made here if it was not read (as `pickle` does): the centre of gravity is kept, not
+    the function that makes it."""
+    arrays: dict[str, NDArray[Any]] = {
+        "total_wrench_body": result.total_wrench_body,
+        "step_time_s": np.array(float(result.step_time_s), dtype=np.float64),
+    }
+    if result.time_s is not None:
+        arrays["time_s"] = result.time_s
+    has_cg = result._cg_m is not None or result._cg_resolve is not None
+    if has_cg:
+        arrays["cg_m"] = result.cg_m
+    fields_of = result.fields
+    for name in ("corners", "gamma", "ring_part", "wake_corners", "wake_gamma"):
+        arrays[f"fields/{name}"] = getattr(fields_of, name)
+    shared: dict[int, int] = {}
+
+    def index_of(array: NDArray[np.float64] | None) -> int | None:
+        if array is None:
+            return None
+        if id(array) not in shared:
+            shared[id(array)] = len(shared)
+            arrays[f"strips/{shared[id(array)]}"] = array
+        return shared[id(array)]
+
+    parts: list[dict[str, Any]] = []
+    for name, loads in result._part_loads.items():
+        for field_name in ("wrench_body", "strip_force_n", "viscous_wrench_body",
+                           "strip_drag_n"):
+            arrays[f"parts/{name}/{field_name}"] = getattr(loads, field_name)
+        strips = loads._strips
+        part: dict[str, Any] = {"name": name, "strips": strips is not None}
+        if strips is not None:
+            part["moment"] = index_of(strips.moment_nm)
+            part["drag_moment"] = index_of(strips.drag_moment_nm)
+            part["elements"] = [item.name for item in strips.elements]
+            arrays[f"parts/{name}/rows"] = strips.rows
+            arrays[f"parts/{name}/element_eta"] = np.array(
+                [[item.eta_from, item.eta_to] for item in strips.elements],
+                dtype=np.float64).reshape(len(strips.elements), 2)
+            for k, item in enumerate(strips.elements):
+                arrays[f"parts/{name}/element/{k}"] = item.strips
+        parts.append(part)
+    for name, pod in result._pod_loads.items():
+        arrays[f"pods/{name}/wrench_body"] = pod.wrench_body
+    record: dict[str, Any] = {
+        "parts": parts,
+        "pods": list(result._pod_loads),
+        "field_parts": list(fields_of.part_names),
+        "settled": result.time_s is None,
+        "cg": has_cg,
+        "viscous": bool(result._viscous),
+        "health": list(result.health),
+        "made_by": [[name, value] for name, value in result.made_by.items()],
+    }
+    return arrays, record
+
+
+def result_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
+                craft: Craft) -> Result:
+    """The `Result` of the arrays and the record of `result_arrays`, for `craft`: the craft of
+    the simulator that asks. Each part of the loads is the part of `craft` with its name, and
+    `craft` is the craft of the result (`loads.of` takes the object of the craft file too,
+    `Craft.own`). The parts of a run share one array of strip moments again. `step_time_s` is
+    the wall time of the run that made the result. `cg_m` is the kept value."""
+    lifting = {part.name: part for part in craft.lifting_parts()}
+    pods_of = {part.name: part for part in craft.parts if isinstance(part, Pod)}
+    pool: dict[int, NDArray[np.float64]] = {}
+
+    def moments(index: Any) -> NDArray[np.float64] | None:
+        if index is None:
+            return None
+        j = int(index)
+        if j not in pool:
+            pool[j] = _read_only(arrays[f"strips/{j}"], np.float64)
+        return pool[j]
+
+    parts: dict[str, PartLoads] = {}
+    for part in record["parts"]:
+        name = str(part["name"])
+        strips: PartStrips | None = None
+        if part["strips"]:
+            eta = arrays[f"parts/{name}/element_eta"]
+            elements = tuple(
+                ElementStrips(str(element), float(eta[k, 0]), float(eta[k, 1]),
+                              _read_only(arrays[f"parts/{name}/element/{k}"], np.int64))
+                for k, element in enumerate(part["elements"]))
+            strips = PartStrips(moments(part["moment"]), moments(part["drag_moment"]),
+                                _read_only(arrays[f"parts/{name}/rows"], np.int64), elements)
+        parts[name] = PartLoads(
+            lifting[name], arrays[f"parts/{name}/wrench_body"],
+            arrays[f"parts/{name}/strip_force_n"], arrays[f"parts/{name}/viscous_wrench_body"],
+            arrays[f"parts/{name}/strip_drag_n"], _strips=strips)
+    return Result(
+        time_s=None if record["settled"] else arrays["time_s"],
+        total_wrench_body=arrays["total_wrench_body"],
+        _part_loads=parts,
+        health=tuple(str(line) for line in record["health"]),
+        step_time_s=float(arrays["step_time_s"]),
+        made_by={str(name): str(value) for name, value in record["made_by"]},
+        fields=Fields(
+            corners=arrays["fields/corners"], gamma=arrays["fields/gamma"],
+            ring_part=arrays["fields/ring_part"],
+            part_names=tuple(str(name) for name in record["field_parts"]),
+            wake_corners=arrays["fields/wake_corners"], wake_gamma=arrays["fields/wake_gamma"]),
+        _pod_loads={str(name): PodLoads(pods_of[str(name)], arrays[f"pods/{name}/wrench_body"])
+                    for name in record["pods"]},
+        _viscous=bool(record["viscous"]),
+        _cg_m=arrays["cg_m"] if record["cg"] else None,
+        _craft=craft,
+    )

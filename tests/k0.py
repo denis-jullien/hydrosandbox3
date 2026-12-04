@@ -55,9 +55,11 @@ Decisions (stage 4, Task 2):
   result is not kept, ruling Y14). An undo makes nothing. `KEPT_KINDS` holds the kinds that
   the code keeps today: the test checks the counts of these kinds only, and only of the kinds
   that a run makes (no trim on the reference engine). A task that keeps a kind adds it to
-  `KEPT_KINDS` (one line). Kept: the mesh (Task 2) and the trim (Task 4: the warm run reads the
+  `KEPT_KINDS` (one line). Kept: the mesh (Task 2), the trim (Task 4: the warm run reads the
   trim, with its settled flow state, from the store of the build; the march from it is in the
-  digests).
+  digests), the linear model and the result of the prescribed case (Task 5: the linear model is
+  kept under the key of its trim, ruling Y10; the case result under the ids of the result and
+  the case document, ruling Y14).
 - One fact of the code: the time step `dt_s` is in the mesh id and in the flow id of the solve
   (`hydrosandbox.mesh.solve._MESH_FIELDS` and `_FLOW_FIELDS`), so its edit moves two ids. The
   edit of `step_ratio_limits` moves the mesh id alone (a key that misses the mesh id and holds
@@ -93,7 +95,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KINDS = ("mesh", "trim", "linear_model", "case_result")
 """The kinds of a count, in the order of the columns of the table."""
 
-KEPT_KINDS: tuple[str, ...] = ("mesh", "trim")
+KEPT_KINDS: tuple[str, ...] = ("mesh", "trim", "linear_model", "case_result")
 """The kinds that the code keeps today. The test checks the counts of these kinds only. A task
 that keeps a kind adds it here."""
 
