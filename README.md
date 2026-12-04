@@ -2012,8 +2012,9 @@ assert (line.state, line.changed) == ("out of date", ("solve mesh",))
   stage 5 reads it).
 - **The command.** `hs status <path> --kept FOLDER [--json]` gives the status of the craft of
   `path` with the solve of `path`, in the store of `FOLDER`. A craft file takes the set in use
-  of its params file. With no `--kept`, or a `--kept` folder that does not exist, it says that
-  there is no store (exit 0) and makes no folder. `--json` adds `path`, `target` and `set`.
+  of its params file. With no `--kept` it says that there is no store; with a `--kept` folder
+  that does not exist, or a path that is not a folder, it says so. It lists nothing, makes no
+  folder and gives exit 0. `--json` adds `path`, `target` and `set`.
 
 The MiniPOC craft file after the measure of `hs.sensitivity` below, as the command prints it
 (1.29 s of wall time, with the start of pixi and Python; the folder shortened):
