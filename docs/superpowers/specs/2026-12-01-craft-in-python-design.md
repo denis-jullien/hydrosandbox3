@@ -1182,21 +1182,16 @@ design or a public name:
 
 Built on `craft-python`, commits `2b4132d` to `c51749a` (89 commits after `c6dc007`), by the
 plan `docs/superpowers/plans/2026-12-04-craft-python-stage4.md` (13 tasks, rulings Y1 to Y20).
-The stage gives kept results down to a trim (four new kinds in the store), `hs.TrimCase`, the
-params file, `hs.status`, `hs.sensitivity` and the commands of `hs` on a craft file. On the
-same day a test diet, asked by Denis, changed the test tiers. Each task had a review and its fix
-rounds; the stage had a final review by two reviewers, one fix wave and one re-review (approved,
-8 Minor left for stage 5).
-
-- The gate K0: each warm result equals its cold result, difference exactly 0, and each count of
-  what is made again is that of the table, in each list.
-- The final runs on `c51749a`: `test-all` 3049 passed, 1 skipped, 2 xfailed in 606 s (store
-  cold); `test-reference` 16 passed in 619 s; `test-oracle-runs` 25 passed in 255 s;
-  `test-tables` 5 passed in 8.4 s. Before the diet: 112 min on one process.
-- Denis ruled on: the deletion of the second-process reference trim test; pytest-xdist and a
-  test diet with a 15 minute target; the deletion of the 8-ring wing record; 16 GB (up to 32 GB)
-  for a parallel run; option "c" and the four cuts of the diet. The controller ruled on the rest
-  (Y1 to Y32, D1, D2).
+It gives kept results down to a trim, `hs.TrimCase`, the params file, `hs.status`,
+`hs.sensitivity` and the commands on a craft file; a test diet, asked by Denis, changed the test
+tiers. Reviews: one per task, a final review by two reviewers, one fix wave, one re-review
+(approved, 8 Minor left). The gate K0 held: each warm result equals its cold result (difference
+exactly 0) with the counts of the table. Final runs on `c51749a`: `test-all` 3049 passed in
+606 s (before the diet: 112 min), `test-reference` 16 in 619 s, `test-oracle-runs` 25 in 255 s,
+`test-tables` 5 in 8.4 s. Denis ruled on: the deletion of the second-process reference trim
+test; pytest-xdist and a diet with a 15 minute target; the deletion of the 8-ring wing record;
+16 GB (up to 32 GB) for a parallel run; option "c" and the four cuts. The controller ruled on the
+rest (Y1 to Y32, D1, D2).
 
 ### For Denis first: ten decisions
 
@@ -1217,7 +1212,7 @@ rounds; the stage had a final review by two reviewers, one fix wave and one re-r
    case result read at another count differs from a cold run in the last bits, and `hs.status`
    says "current". The other choice: read the count of libopenblas by ctypes in `src/` (Linux
    and conda specific) into the platform text; each kept reference result is made again once.
-3. **The baseline digests hold only at 24 OpenBLAS threads (the core count of this machine).**
+3. **The baseline digests hold only at 24 OpenBLAS threads (this machine: 12 cores, 24 threads).**
    At 1, 2 and 4 threads, 8 of 90 tests of the fast baseline fail (431, 426, 422 values). The
    tests that compare bits with the baseline run at 24 threads (mark `record_blas_threads`), all
    other tests at 1. The ledger: the baseline would fail on a machine with another core count
@@ -1228,8 +1223,9 @@ rounds; the stage had a final review by two reviewers, one fix wave and one re-r
    `mass_on_joint` had no `sim/warp` key, and neither craft had a Warp march. The controller
    added 93 keys (the Warp trim, Jacobian and linear model of `mass_on_joint`, 3cb8b52), then by
    Y31 605 keys (a Warp march of 5 steps, +0.02 rad on a trim command: `user_boat` 290,
-   `mass_on_joint` 315). All by `--add`; 0 old keys changed. Cost: two GPU tests of the full
-   pass (51 s and 37 s in the final pool). The other choice: remove them with a ruling.
+   `mass_on_joint` 315). All by `--add`; 0 old keys changed. Cost: a new GPU test of
+   `mass_on_joint` (9.2 s alone before its march, 51 s in the final pool) and the march in the
+   test of `user_boat`. The other choice: remove them with a ruling.
 5. **Reference results kept between test runs with a narrower key (option A; not built).** The
    key of the test store holds all of `src/` but `solver/device` (109 files): most source
    commits make the next `test-all` cold (the final run computed 49 results). A trace ran 33 of
@@ -1402,14 +1398,15 @@ worked: the fix uses pytest internals, with a guard that stops the run; long tes
 and your four cuts; (6) `test-oracle-runs`.
 
 Measured limits (no other load): the reference engine is memory-bound: 8 copies of one test took
-202 to 214 s each against 70 s alone (x2.6 in throughput, about x2.2 at 4; about x1.9 in a full
-pool). The GPU: 8 copies of one Warp test 50 to 53 s each against 12.2 s alone (x1.85).
+202 to 214 s each against 70 s alone (x2.6 in throughput). The GPU: 8 copies of one Warp test
+50 to 53 s each against 12.2 s alone (x1.85). With other load on the machine, 4 copies gave
+x2.2; in the full pool the gain was about x1.9 (an estimate from a replay).
 
 The budget at `48d9325` (serial s): reference engine 3080, and 747 that the test store keeps;
-GPU 1224; CAD kernel 817; other 117. Floors (serial / gain): reference 1283 s warm, 1595 s cold;
-GPU 662 s. So workers alone could not reach 15 minutes; the cuts of reference work did. Now the
-K0 test with each edit and the linear model bounds `test-all` (376 s alone, 602 s in the pool);
-the next cut, if needed: split it by edit.
+GPU 1224; CAD kernel 817; other 117. Floors, computed (serial / gain): reference 1283 s warm,
+1595 s cold; GPU 662 s. So workers alone could not reach 15 minutes; the cuts of reference work
+did. Now the K0 test with each edit and the linear model bounds `test-all` (376 s alone, 602 s
+in the pool); the next cut, if needed: split it by edit.
 
 ### No longer checked by a test
 
@@ -1516,8 +1513,8 @@ am. 2, 19.34, 19.35) for the deleted tests; none in this design.
   the slow baseline and the slow K0 part ran only at the end of the stage.
 - "i hate that we have such a long test suite already", then "yes of course pytest-xdist, yes
   test diet necessary, objective would be 15 min".
-- The diet questions: delete the 8-ring wing record; for a parallel run "16 GB is ok, up to
-  32 GB". On the reference rake sweep he asked what it tests, if it is relevant and if it can be
+- The diet questions: delete the 8-ring wing record; for a parallel run 16 GB is ok, up to
+  32 GB. On the reference rake sweep he asked what it tests, if it is relevant and if it can be
   shorter.
 - About 21:30: "c" (option C), then all four cuts in one question: delete
   `tests/validation/test_flight_engines.py`; delete the reference rake sweep; the baseline keeps
