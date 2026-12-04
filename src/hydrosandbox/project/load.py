@@ -150,10 +150,6 @@ class Params:
         """Where the values from outside come from (a text for the messages)."""
         return self._source
 
-    def from_outside(self) -> bool:
-        """True when there are values from outside the file."""
-        return bool(self._values)
-
     def unasked(self) -> tuple[str, ...]:
         """The names of the values from outside that no `number` asked for, in text order."""
         asked = {each.name for each in self._records}
@@ -310,7 +306,7 @@ def _call(file: Path, function: Callable[[Params], object], p: Params) -> object
     try:
         return function(p)
     except Exception as error:
-        raise _located(error, file, p.source if p.from_outside() else None) from error
+        raise _located(error, file, p.source if p._values else None) from error
 
 
 @contextmanager

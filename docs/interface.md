@@ -393,7 +393,7 @@ Python.
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
 - `reference`: module, `hydrosandbox.reference`
 - `def reference_boat() -> Craft`
-- `def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut`
+- `def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil | Strut`
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
 - `def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[str], *, trim: TrimCase, store: Store | None = None, device: str | None = None, params: str | Mapping[str, float] | None = None, fractions: tuple[float, float] = (0.01, 0.02)) -> Sensitivity`
