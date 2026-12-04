@@ -87,6 +87,7 @@ from hydrosandbox.project.document import (
 from hydrosandbox.project.load import Loaded, Parameter, Params, load
 from hydrosandbox.project.params import ParamSets, read_params, write_params
 from hydrosandbox.project.project import Project
+from hydrosandbox.project.sensitivity import Sensitivity, sensitivity
 from hydrosandbox.project.status import Status, StatusLine, status
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
@@ -170,6 +171,7 @@ __all__ = [
     "Sampling",
     "Section",
     "SectionTable",
+    "Sensitivity",
     "Shape",
     "ShapeSource",
     "Signal",
@@ -221,6 +223,7 @@ __all__ = [
     "reflected",
     "rows",
     "section_id",
+    "sensitivity",
     "status",
     "store",
     "tables_needed",

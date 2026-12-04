@@ -1,0 +1,319 @@
+"""`hs.sensitivity`: the derivatives of the outputs of a trim to the parameters of a craft file by
+central differences, with two step sizes (design 7.4; stage 4 of the craft in Python, Task 9).
+
+The craft file of these tests is the craft S of `tests/k0.py` (the reference boat with the drag
+tables of `tests/data/tables/boat` in the setting "tripped") on Warp, with two parameters:
+`mass_kg` on the body mass and `twist_deg` on the middle section of the front foil. Its trim is
+that of `k0.boat_trim` at 8 m/s (the speed and three commands pinned; the pitch and `rake_cmd`
+solved): at 8 m/s a trim of S settles in 251 steps (1.1 s), at 6 m/s in 324 (1.4 s).
+
+The test time is a rule of the owner (the whole file below 30 s, no test above 10 s). So one
+module fixture makes the real sensitivity one time, with one parameter (`mass_kg`: 5 trims), on a
+counting store. The hand computation and the second call use that store (they read the kept
+trims: no march). A real run with `twist_deg` (4 more trims and meshes) is not in this file; the
+path of two parameters is tested with no GPU (the count and the one store of a call), and the
+MiniPOC measure of the task has two parameters. The refusals run no build.
+"""
+
+import gc
+import json
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import pytest
+from k0 import CountingStore, boat_trim
+
+import hydrosandbox as hs
+from hydrosandbox.project import sensitivity as sensitivity_module
+from hydrosandbox.store import Store
+
+ROOT = Path(__file__).resolve().parents[2]
+TABLES = ROOT / "tests" / "data" / "tables" / "boat"
+
+HEAD = """\
+import math
+
+import hydrosandbox as hs
+
+TABLES = {tables!r}
+
+
+def craft(p):
+    mass_kg = p.number("mass_kg", 70.0, low=60.0, high=80.0)
+    twist_deg = p.number("twist_deg", 0.0, low=-2.0, high=2.0)
+    naca4412 = hs.Airfoil.naca4("4412")
+    naca0012 = hs.Airfoil.naca4("0012")
+    body = hs.Body(mass_kg, (0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    flap_port = hs.Flap("flap_port", 0.75, limits_rad=(-0.35, 0.35), eta=(0.0, 0.5))
+    flap_stbd = hs.Flap("flap_stbd", 0.75, limits_rad=(-0.35, 0.35), eta=(0.5, 1.0))
+    rake = hs.Joint("rake", (-0.83, 0.0, 0.0), (0.0, 1.0, 0.0), limits_rad=(-0.26, 0.26))
+    yaw = hs.Joint("yaw", (-0.83, 0.0, 0.0), (0.0, 0.0, 1.0), limits_rad=(-0.35, 0.35),
+                   parent=rake)
+    front_foil = hs.Foil("front_foil", sections=(
+        hs.Section((-0.05, -0.40, 0.45), 0.10, naca4412),
+        hs.Section((0.0, 0.0, 0.45), 0.14, naca4412, twist_rad=math.radians(twist_deg)),
+        hs.Section((-0.05, 0.40, 0.45), 0.10, naca4412)), flaps=(flap_port, flap_stbd))
+    front_strut = hs.Strut("front_strut", sections=(
+        hs.Section((-0.01, 0.0, 0.0), 0.10, naca0012),
+        hs.Section((-0.01, 0.0, 0.444), 0.10, naca0012)), ends_on={{"last": front_foil}})
+    elevator = hs.Foil("elevator", sections=(
+        hs.Section((-0.85, -0.22, 0.45), 0.08, naca0012),
+        hs.Section((-0.85, 0.0, 0.45), 0.08, naca0012),
+        hs.Section((-0.85, 0.22, 0.45), 0.08, naca0012)), on=yaw)
+    rudder = hs.Strut("rudder", sections=(
+        hs.Section((-0.85, 0.0, 0.0), 0.08, naca0012),
+        hs.Section((-0.85, 0.0, 0.45), 0.08, naca0012)), on=yaw, ends_on={{"last": elevator}})
+    prop = hs.Propeller("prop", (0.0, 0.0, 0.0), 0.1, limits_revps=(0.0, 100.0))
+    actuators = [hs.FirstOrder("flap_port", flap_port, 0.05),
+                 hs.FirstOrder("flap_stbd", flap_stbd, 0.05),
+                 hs.FirstOrder("rake", rake, 0.05), hs.FirstOrder("yaw", yaw, 0.05),
+                 hs.FirstOrder("prop", prop, 0.1)]
+    return hs.Craft("small", [front_foil, front_strut, elevator, rudder, prop], body=body,
+                    actuators=actuators, axes=hs.Axes.BODY)
+"""
+
+SOLVE = """
+
+def solve(p):
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    tables=hs.read_section_tables(TABLES), transition="tripped", engine="warp")
+"""
+
+OUTPUTS = ("pitch", "rake_cmd", "heave", "force_x")
+"""Two solved values, a derived value and a row that the trim does not solve."""
+
+MASS_RANGE_KG = (60.0, 80.0)
+
+SPEED_MS = 8.0
+
+
+def write(folder: Path, *, solve: bool = True) -> Path:
+    """The craft file of S with its two parameters in `folder` (with `solve(p)` or not)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "small.py"
+    path.write_text(HEAD.format(tables=str(TABLES)) + (SOLVE if solve else ""))
+    return path
+
+
+def case_of(craft: hs.Craft) -> hs.TrimCase:
+    """The trim case of `k0.boat_trim` at `SPEED_MS`, with the handles of `craft`."""
+    pins, ties = boat_trim(craft)
+    return hs.TrimCase({**pins, hs.flight.speed: SPEED_MS}, ties=ties)
+
+
+class Made(NamedTuple):
+    path: Path
+    store: CountingStore
+    case: hs.TrimCase
+    result: hs.Sensitivity
+    counts: dict[str, int]
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory: pytest.TempPathFactory) -> Made:
+    """The sensitivity of the four outputs to `mass_kg`, made one time on a counting store, and
+    the counts of the store after the call."""
+    folder = tmp_path_factory.mktemp("sensitivity")
+    path = write(folder)
+    store = CountingStore(folder / "kept")
+    case = case_of(hs.load(path).craft)
+    result = hs.sensitivity(path, OUTPUTS, ("mass_kg",), trim=case, store=store)
+    return Made(path, store, case, result, dict(store.counts))
+
+
+@pytest.fixture
+def no_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A mesh or a build in `hs.sensitivity` fails the test."""
+    def fail(*args: object, **kwargs: object) -> Any:
+        raise AssertionError("hs.sensitivity made a mesh or a build")
+    monkeypatch.setattr(sensitivity_module, "mesh", fail)
+    monkeypatch.setattr(sensitivity_module, "build", fail)
+
+
+def outputs_by_hand(path: Path, params: dict[str, float], store: Store) -> dict[str, float]:
+    """The four outputs of the trim of the craft file at `params`, with the public calls and
+    the handles of the craft of this load."""
+    loaded = hs.load(path, params=params)
+    craft, solve = loaded.craft, loaded.solve
+    assert solve is not None
+    sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
+    case = case_of(craft)
+    trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
+    out = {"pitch": trim[hs.flight.pitch], "rake_cmd": trim[craft.thing("rake", hs.Joint).command],
+           "heave": trim[hs.flight.heave], "force_x": trim.row_left(hs.rows.force_x)}
+    del trim, sim
+    gc.collect()
+    return out
+
+
+# The real derivatives (one module fixture, on the GPU)
+
+
+@pytest.mark.gpu
+def test_the_first_call_makes_one_trim_for_the_base_and_four_for_a_parameter(made):
+    # 1 + 4 * len(to) trims; mass_kg moves no shape: the one store of the call keeps one mesh.
+    assert made.counts == {"trim": 5, "mesh": 1}
+    assert made.result.outputs == OUTPUTS and made.result.parameters == ("mass_kg",)
+    assert made.result.fractions == (0.01, 0.02)
+    low, high = MASS_RANGE_KG
+    assert made.result.steps == {"mass_kg": (0.01 * (high - low), 0.02 * (high - low))}
+    assert made.result.units == {"pitch": "rad", "rake_cmd": "rad", "heave": "m/s",
+                                 "force_x": "N"}
+
+
+@pytest.mark.gpu
+def test_the_derivatives_are_the_central_differences_of_trims_made_by_hand(made):
+    store = made.store
+    before = dict(store.counts)
+    base = hs.load(made.path)
+    values = {each.name: each.value for each in base.params}
+    assert values == {"mass_kg": 70.0, "twist_deg": 0.0}
+    assert dict(made.result.base) == outputs_by_hand(made.path, values, store)
+    low, high = MASS_RANGE_KG
+    for index, fraction in enumerate((0.01, 0.02)):
+        step = fraction * (high - low)
+        plus = outputs_by_hand(made.path, {**values, "mass_kg": 70.0 + step}, store)
+        minus = outputs_by_hand(made.path, {**values, "mass_kg": 70.0 - step}, store)
+        for name in OUTPUTS:
+            # Equal by bits.
+            assert made.result.derivative(name, "mass_kg")[index] == (
+                (plus[name] - minus[name]) / (2.0 * step)), (name, fraction)
+    # The hand computation made its own cases with the handles of each craft and read the
+    # trims of the call: one key for the crafts of each load, and the same crafts.
+    assert store.counts == before
+    assert made.result.derivative("pitch", "mass_kg")[0] != 0.0
+
+
+@pytest.mark.gpu
+def test_a_second_call_with_the_same_store_makes_no_trim_and_no_mesh(made):
+    before = dict(made.store.counts)
+    again = hs.sensitivity(made.path, OUTPUTS, ("mass_kg",), trim=made.case, store=made.store)
+    assert made.store.counts == before
+    assert again == made.result
+
+
+@pytest.mark.gpu
+def test_a_pinned_value_a_solved_row_and_an_unknown_output_are_refused(made):
+    before = dict(made.store.counts)
+    for name, text in (("speed", "'speed', which the trim case pins"),
+                       ("flap_stbd_cmd", "'flap_stbd_cmd', which the trim case pins"),
+                       ("force_z", "the row 'force_z', which the trim solves"),
+                       ("moment_y", "the row 'moment_y', which the trim solves")):
+        with pytest.raises(hs.InvalidDefinition, match="derivative is 0 by definition") as error:
+            hs.sensitivity(made.path, ("pitch", name), ("mass_kg",), trim=made.case,
+                           store=made.store)
+        assert text in error.value.message
+    with pytest.raises(hs.UnknownKeys) as unknown:
+        hs.sensitivity(made.path, ("pich",), ("mass_kg",), trim=made.case, store=made.store)
+    assert "(did you mean 'pitch'?)" in unknown.value.message
+    assert ("the outputs of this trim are the values pitch, rake_cmd, surge, heave and the "
+            "rows force_x, force_y, moment_x, moment_z") in unknown.value.message
+    assert made.store.counts == before  # the base trim was read back: no trim
+
+
+@pytest.mark.gpu
+def test_the_difference_the_table_and_the_document(made):
+    result = made.result
+    for name in OUTPUTS:
+        small, large = result.derivative(name, "mass_kg")
+        assert result.difference(name, "mass_kg") == small - large
+    lines = result.table().splitlines()
+    assert lines[0] == ("derivatives of the trim by central differences, steps 0.01 and 0.02 of "
+                        "the range of each parameter")
+    assert lines[1] == "  mass_kg: steps 0.2 and 0.4 kg"
+    assert lines[2].split() == ["output", "parameter", "base", "d", "(step", "0.01)", "d",
+                                "(step", "0.02)", "difference", "unit"]
+    assert len(lines) == 3 + len(OUTPUTS)  # one row for each output and parameter
+    for line, name, unit in zip(lines[3:], OUTPUTS, ("rad/kg", "rad/kg", "m/s/kg", "N/kg"),
+                                strict=True):
+        assert line.split()[:2] == [name, "mass_kg"] and line.endswith(unit), line
+    document = result.document()
+    assert json.loads(json.dumps(document, allow_nan=False)) == document
+    assert document["derivatives"]["pitch"]["mass_kg"] == list(result.derivative("pitch",
+                                                                                   "mass_kg"))
+    assert document["base"] == dict(result.base) and document["steps"] == {"mass_kg": [0.2, 0.4]}
+    with pytest.raises(hs.UnknownKeys, match="did you mean 'mass_kg'"):
+        result.derivative("pitch", "mass")
+
+
+# With no GPU
+
+
+def test_a_trim_case_of_one_load_is_equal_for_the_craft_of_another_load(tmp_path):
+    path = write(tmp_path)
+    light = hs.load(path, params={"mass_kg": 61.0, "twist_deg": 1.0}).craft
+    heavy = hs.load(path, params={"mass_kg": 79.0}).craft
+    assert light.ids.mass != heavy.ids.mass and light.ids.shape != heavy.ids.shape
+    assert case_of(light) == case_of(heavy)
+    assert case_of(light).document() == case_of(heavy).document()
+
+
+def test_with_no_store_one_store_in_memory_serves_the_whole_call(tmp_path, monkeypatch):
+    # Two parameters: 1 + 4 * 2 simulators, one store in memory for all, each side a whole
+    # mapping (the base values and the one moved value).
+    path = write(tmp_path)
+    calls: list[tuple[Store, dict[str, float]]] = []
+
+    def outputs(side, names, case, store, device, site, *, check):
+        loaded, _ = side
+        values = {each.name: each.value for each in loaded.params}
+        calls.append((store, values))
+        return {name: values["mass_kg"] + 10.0 * values["twist_deg"] for name in names}, {}
+
+    monkeypatch.setattr(sensitivity_module, "_outputs", outputs)
+    result = hs.sensitivity(path, ("pitch",), ("mass_kg", "twist_deg"), trim=case_of(
+        hs.load(path).craft), params={"mass_kg": 65.0})
+    assert len(calls) == 1 + 4 * 2
+    mass, twist = (0.01 * 20.0, 0.02 * 20.0), (0.01 * 4.0, 0.02 * 4.0)
+    stores = {id(store) for store, _ in calls}
+    assert len(stores) == 1 and calls[0][0].folder is None
+    assert [values for _, values in calls] == [
+        {"mass_kg": 65.0, "twist_deg": 0.0},
+        {"mass_kg": 65.0 + mass[0], "twist_deg": 0.0},
+        {"mass_kg": 65.0 - mass[0], "twist_deg": 0.0},
+        {"mass_kg": 65.0 + mass[1], "twist_deg": 0.0},
+        {"mass_kg": 65.0 - mass[1], "twist_deg": 0.0},
+        {"mass_kg": 65.0, "twist_deg": 0.0 + twist[0]},
+        {"mass_kg": 65.0, "twist_deg": 0.0 - twist[0]},
+        {"mass_kg": 65.0, "twist_deg": 0.0 + twist[1]},
+        {"mass_kg": 65.0, "twist_deg": 0.0 - twist[1]}]
+    assert result.steps == {"mass_kg": mass, "twist_deg": twist}
+    assert result.base == {"pitch": 65.0}
+    step = twist[0]
+    assert result.derivative("pitch", "twist_deg")[0] == (
+        (65.0 + 10.0 * (0.0 + step)) - (65.0 + 10.0 * (0.0 - step))) / (2.0 * step)
+
+
+@pytest.mark.parametrize(("change", "error", "texts"), [
+    ({"fractions": (1e-12, 2e-12)}, hs.InvalidDefinition,
+     (("the step 2e-11 of the parameter 'mass_kg' (fraction 1e-12 of its range 60 to 80) "
+       "moves no id that a trim reads"), "An id holds 9 significant digits")),
+    ({"fractions": (0.4, 0.6)}, hs.InvalidDefinition,
+     ("the step 12 of the parameter 'mass_kg'", "goes outside the range", "82.0 is above 80")),
+    ({"to": ("twist_deg",), "params": {"twist_deg": -1.5}, "fractions": (0.1, 0.2)},
+     hs.InvalidDefinition, ("the step 0.8 of the parameter 'twist_deg'", "is below -2")),
+    ({"to": ("mass",)}, hs.UnknownKeys,
+     ("'mass' (did you mean 'mass_kg'?)", "its parameters are 'mass_kg', 'twist_deg'")),
+    ({"of": "pitch"}, hs.InvalidDefinition, ("of='pitch' is a str",)),
+    ({"to": ()}, hs.InvalidDefinition, ("to is empty",)),
+    ({"of": ("pitch", "pitch")}, hs.InvalidDefinition, ("of gives 'pitch' two times",)),
+    ({"trim": {}}, hs.InvalidDefinition, ("trim is dict, give TrimCase",)),
+    ({"store": "kept"}, hs.InvalidDefinition, ("store is str, give Store",)),
+    ({"fractions": (0.02, 0.01)}, hs.InvalidDefinition, ("the small fraction of the range first",)),
+    ({"fractions": (0.01,)}, hs.InvalidDefinition, ("give two numbers",)),
+])
+def test_refusals_come_before_any_mesh_or_build(tmp_path, no_build, change, error, texts):
+    path = write(tmp_path)
+    given: dict[str, Any] = {"of": ("pitch",), "to": ("mass_kg",),
+                             "trim": case_of(hs.load(path).craft), **change}
+    with pytest.raises(error) as raised:
+        hs.sensitivity(path, given.pop("of"), given.pop("to"), **given)
+    for text in texts:
+        assert text in raised.value.message, raised.value.message
+
+
+def test_a_craft_file_with_no_solve_is_refused_before_any_build(tmp_path, no_build):
+    path = write(tmp_path, solve=False)
+    with pytest.raises(hs.InvalidDefinition, match=r"has no solve\(p\); a trim needs the solve"):
+        hs.sensitivity(path, ("pitch",), ("mass_kg",), trim=case_of(hs.load(path).craft))

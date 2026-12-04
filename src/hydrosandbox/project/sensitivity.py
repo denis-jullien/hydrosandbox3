@@ -1,0 +1,460 @@
+"""The derivatives of the outputs of a trim to the parameters of a craft file: `hs.sensitivity`
+(design 7.4).
+
+`hs.sensitivity(path, of, to, *, trim, store=None, device=None, params=None, fractions=(0.01,
+0.02)) -> hs.Sensitivity` gives, for each output of `of` and each parameter of `to`, the
+derivative of the output to the parameter by central differences of trims, with two step sizes.
+
+- `path`: a craft file with `craft(p)` and `solve(p)` (`hs.load`).
+- `of`: the outputs, by name. An output is a value of the trim by the text of its handle
+  (`"pitch"`, `"rake_cmd"`, `"heave"`: `Trim[handle]`), or a row of `hs.rows` that the trim
+  does not solve (`"force_x"`, `"force_y"`, `"moment_x"`, `"moment_z"`: `Trim.row_left`).
+- `to`: the parameters, by the names of `p.number` of the craft file.
+- `trim`: the trim problem (`hs.TrimCase`). Its handles are compared by name (`Quantity`,
+  `Control`), so one case is good for the crafts of each load of the file.
+- `store`: the store of the kept results (`hs.Store`). None: one store in memory for the call.
+- `device`: the CUDA device of the engine `"warp"` (`hs.build`).
+- `params`: the base values, as `hs.load` takes them (None: the set in use of the params file).
+- `fractions`: the two steps, each as a fraction of the range `high - low` of the parameter.
+
+The algorithm. The base value `v` of a parameter is its value in the load with `params`. For a
+parameter of range `low` to `high` and each fraction `f`: `step = f * (high - low)`; the crafts
+and solves of `hs.load(path, params={**base, name: v + step})` and of `{**base, name: v -
+step}`, where `base` holds the base value of each parameter of the file; for each output
+`(out_plus - out_minus) / (2.0 * step)`. Each output comes from one trim of the case `trim`
+(`hs.mesh` and `hs.build` with the store, `sim.trim_problem(motion=, ties=).solve(pins,
+guess=)`). The trim at the base values is made too: `Sensitivity.base` holds its outputs.
+
+With the default fractions the large step is two times the small one. For a smooth output, the
+two central differences then differ by three quarters of the truncation error of the large step.
+A difference near the noise of the trim (its tolerance is 1e-5 of the weight) shows that the
+step is too small. The function does not choose a step and does not smooth or fit.
+
+The kept results. Each trim goes through the store: a trim with the same ids and case is read
+back with no march (`hydrosandbox.sim.kept`), and a mesh with the same shape and mesh settings
+is read back with no build of the mesh. So a second call with the same store makes no trim, and
+a parameter that does not move the shape makes no new mesh in the call.
+
+The count. At most `1 + 4 * len(to)` simulators, one at a time: each is built, makes or reads
+its trim, gives its outputs as floats and is dropped (with its trim) before the next build. The
+GPU is shared: one call holds one simulator at a time.
+
+The refusals. These come before the first mesh and the first build (`InvalidDefinition`, or
+`UnknownKeys` for a name that is not known; each message gives the reason):
+
+- `of` or `to` that is not a list or a tuple of names, is empty, or gives a name two times;
+  `trim` that is not an `hs.TrimCase`; `store` that is not an `hs.Store`; `fractions` that is
+  not two finite numbers above 0 with the first below the second;
+- a craft file with no `solve(p)`;
+- a name of `to` that the craft file does not ask (the message gives the parameters);
+- a step that goes outside the range: `v + step` above `high` or `v - step` below `low`;
+- a step that moves no id that a trim reads. The key of a kept trim holds the layer ids
+  `TRIM_LAYERS` of the craft and the mesh, flow and viscous ids of the solve. An id holds 9
+  significant digits: a step below the 9th digit of a value moves no id, so a kept trim of the
+  base would be read for the two sides, and the derivative would be 0 with no message. A
+  parameter that only the actuators or the sensors read moves no such id either: its
+  derivative is 0 by definition. Each side of each step is compared with the base.
+
+These come after the base trim, before the other builds (the names of a trim are known only
+from the trim problem of the craft):
+
+- a value of the trim that the case pins (also a pin with no effect, and a command tied to a
+  pinned command): its derivative is 0 by definition;
+- a row that the trim solves: the trim holds it within its tolerance, so its derivative is 0
+  by definition;
+- a name that is not an output of the trim (the message gives the outputs).
+
+An error of a trim (`TrimFailed`, `RankDeficient`) comes back as it is, with a note that names
+the parameter values of the trim.
+
+Stated limits. A kept trim of a craft that differs from this one below the 9th significant
+digit of a value is read as the trim of this craft (the identity of a layer holds 9 digits).
+Each side is one trim of today's code: a trim that converges to another branch on one side
+gives a large difference between the two step sizes; the function reports it and does not
+check it.
+
+This module does no physics.
+"""
+
+from __future__ import annotations
+
+import gc
+import math
+import os
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Final, cast
+
+from hydrosandbox._checks import check_type, is_real, refused
+from hydrosandbox._site import caller_site
+from hydrosandbox.errors import HsError, UnknownKeys, nearest
+from hydrosandbox.handles import Handle, Quantity
+from hydrosandbox.mesh.mesh import Mesh, mesh
+from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.project.load import Loaded, Parameter, load
+from hydrosandbox.sim.simulator import TRIM_LAYERS, Simulator, build
+from hydrosandbox.sim.trim import (
+    ROLE_NO_EFFECT,
+    ROLE_PINNED,
+    ROW_ORDER,
+    Trim,
+    TrimCase,
+    TrimProblem,
+)
+from hydrosandbox.store import Store
+
+__all__ = ["FRACTIONS", "TRIM_KEY_IDS", "Sensitivity", "sensitivity"]
+
+OWNER: Final = "hs.sensitivity"
+
+FRACTIONS: Final = (0.01, 0.02)
+"""The default steps, as fractions of the range of a parameter: the large step is two times the
+small one (module docstring)."""
+
+TRIM_KEY_IDS: Final = (*TRIM_LAYERS, "mesh", "flow", "viscous")
+"""The ids of a load that the key of a kept trim holds and that a step must move: the layers of
+the craft that a trim reads and the three ids of the solve (the settings as the file gives them;
+`tables="kept"` stays a setting)."""
+
+_ROWS: Final[Mapping[str, Quantity]] = MappingProxyType({row.name: row for row in ROW_ORDER})
+
+_UNITS: Final[Mapping[str, str]] = MappingProxyType({
+    "kg": "kg", "deg": "deg", "rad": "rad", "m": "m", "mm": "mm", "ms": "m/s", "s": "s",
+    "n": "N", "nm": "N m", "revps": "rev/s", "kgm2": "kg m2", "kgm3": "kg/m3", "hz": "Hz",
+})
+"""The unit of a parameter by the end of its name after the last `_` (`mass_kg`: kg)."""
+
+
+def parameter_unit(name: str) -> str:
+    """The unit that the name of a parameter gives (`"mass_kg"`: `"kg"`, `"speed_ms"`:
+    `"m/s"`); an empty text when the name gives none."""
+    _, sep, end = name.rpartition("_")
+    return _UNITS.get(end.lower(), "") if sep else ""
+
+
+@dataclass(frozen=True)
+class Sensitivity:
+    """The derivatives of the outputs of a trim to the parameters of a craft file
+    (`hs.sensitivity`).
+
+    - `outputs`: the names of the outputs, in the order of `of`.
+    - `parameters`: the names of the parameters, in the order of `to`.
+    - `fractions`: the two fractions of the range of a parameter that give the steps.
+    - `steps`: for each parameter, the two steps (in the unit of the parameter).
+    - `base`: for each output, its value in the trim at the base values.
+    - `derivatives`: for each output, for each parameter, the two central differences, one for
+      each step, in the order of `fractions`.
+    - `units`: for each output, the unit of its handle or row (an empty text: no unit).
+
+    `derivative(output, parameter)` gives the two values; `difference(output, parameter)` gives
+    the derivative with the small step minus the derivative with the large step. `table()` is a
+    text for a person; `document()` is plain JSON data."""
+
+    outputs: tuple[str, ...]
+    parameters: tuple[str, ...]
+    fractions: tuple[float, float]
+    steps: Mapping[str, tuple[float, float]]
+    base: Mapping[str, float]
+    derivatives: Mapping[str, Mapping[str, tuple[float, float]]]
+    units: Mapping[str, str] = field(default_factory=dict[str, str])
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", MappingProxyType(dict(self.steps)))
+        object.__setattr__(self, "base", MappingProxyType(dict(self.base)))
+        object.__setattr__(self, "units", MappingProxyType(dict(self.units)))
+        object.__setattr__(self, "derivatives", MappingProxyType(
+            {name: MappingProxyType(dict(by)) for name, by in self.derivatives.items()}))
+
+    def derivative(self, output: str, parameter: str) -> tuple[float, float]:
+        """The two central differences of `output` to `parameter`, one for each step (in the
+        order of `fractions`), in the unit of the output over the unit of the parameter. An
+        unknown name: `UnknownKeys`."""
+        for what, name, known in (("output", output, self.outputs),
+                                  ("parameter", parameter, self.parameters)):
+            if name not in known:
+                hint = nearest(name, known) if isinstance(name, str) else None
+                shown = "" if hint is None else f" (did you mean {hint!r}?)"
+                raise UnknownKeys(
+                    f"{OWNER}: {name!r} is not an {what} of this sensitivity{shown}; the "
+                    f"{what}s are {', '.join(known)}",
+                    data={"owner": OWNER, "field": what, "unknown": [repr(name)],
+                          "nearest": [hint], "known": list(known)})
+        return self.derivatives[output][parameter]
+
+    def difference(self, output: str, parameter: str) -> float:
+        """The derivative with the small step minus the derivative with the large step."""
+        small, large = self.derivative(output, parameter)
+        return small - large
+
+    def table(self) -> str:
+        """A text for a person: a line with the fractions, a line with the steps of each
+        parameter, then one row for each output and parameter: the output, the parameter, the
+        base value of the output, the two derivatives, their difference and the unit of a
+        derivative."""
+        small, large = self.fractions
+        out = [(f"derivatives of the trim by central differences, steps {small:g} and "
+                f"{large:g} of the range of each parameter")]
+        for name in self.parameters:
+            unit = parameter_unit(name)
+            first, second = self.steps[name]
+            out.append(f"  {name}: steps {first:.6g} and {second:.6g}{' ' + unit if unit else ''}")
+        rows = [("output", "parameter", "base", f"d (step {small:g})", f"d (step {large:g})",
+                 "difference", "unit")]
+        for output in self.outputs:
+            unit = self.units.get(output, "")
+            for name in self.parameters:
+                one, two = self.derivatives[output][name]
+                rows.append((output, name,
+                             f"{self.base[output]:.6g}{' ' + unit if unit else ''}",
+                             f"{one:.6g}", f"{two:.6g}", f"{one - two:.2g}",
+                             _ratio(unit, parameter_unit(name))))
+        widths = [max(len(row[k]) for row in rows) for k in range(len(rows[0]))]
+        out += ["  " + "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True))
+                .rstrip() for row in rows]
+        return "\n".join(out)
+
+    def document(self) -> dict[str, Any]:
+        """The sensitivity as plain JSON data: the names, the fractions, the steps by parameter,
+        the base value and the unit of each output, and the two derivatives by output and
+        parameter."""
+        return {
+            "type": "Sensitivity",
+            "outputs": list(self.outputs),
+            "parameters": list(self.parameters),
+            "fractions": list(self.fractions),
+            "steps": {name: list(self.steps[name]) for name in self.parameters},
+            "base": {name: self.base[name] for name in self.outputs},
+            "units": {name: self.units.get(name, "") for name in self.outputs},
+            "derivatives": {output: {name: list(self.derivatives[output][name])
+                                     for name in self.parameters} for output in self.outputs},
+        }
+
+
+def _ratio(output: str, parameter: str) -> str:
+    """The unit of a derivative: the unit of the output over the unit of the parameter."""
+    if not parameter:
+        return f"{output} per unit" if output else "per unit"
+    return f"{output or '1'}/{parameter}"
+
+
+type _Side = tuple[Loaded, str]
+"""One load of the craft file and a text of its values (for the note of an error)."""
+
+
+def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[str], *,
+                trim: TrimCase, store: Store | None = None, device: str | None = None,
+                params: str | Mapping[str, float] | None = None,
+                fractions: tuple[float, float] = FRACTIONS) -> Sensitivity:
+    """The derivatives of the outputs `of` of the trim `trim` of the craft file `path` to its
+    parameters `to`, by central differences with the two steps `fractions` of the range of
+    each parameter (module docstring: the algorithm, the store, the count and the refusals)."""
+    site = caller_site()
+    outputs = _names("of", of, site)
+    names = _names("to", to, site)
+    check_type(OWNER, "trim", trim, TrimCase, site)
+    if store is not None:
+        check_type(OWNER, "store", store, Store, site)
+    pair = _fractions(fractions, site)
+    base = load(path, params=params)
+    _solve_of(base, site)
+    asked = {each.name: each for each in base.params}
+    _check_asked(names, asked, base, site)
+    values = {name: each.value for name, each in asked.items()}
+    steps = {name: (pair[0] * (asked[name].high - asked[name].low),
+                    pair[1] * (asked[name].high - asked[name].low)) for name in names}
+    for name in names:
+        for fraction, step in zip(pair, steps[name], strict=True):
+            _check_range(asked[name], fraction, step, site)
+    base_ids = _trim_ids(base, site)
+    sides: dict[str, list[tuple[_Side, _Side]]] = {}
+    for name in names:
+        v = asked[name].value
+        sides[name] = []
+        for fraction, step in zip(pair, steps[name], strict=True):
+            both: list[_Side] = []
+            for value, word in ((v + step, "plus"), (v - step, "minus")):
+                loaded = load(path, params={**values, name: value})
+                if _trim_ids(loaded, site) == base_ids:
+                    raise _no_id_moved(asked[name], fraction, step, value, word, site)
+                both.append((loaded, f"{name}={value!r}"))
+            sides[name].append((both[0], both[1]))
+    kept = Store() if store is None else store
+    base_values, units = _outputs((base, "the base values"), outputs, trim, kept, device, site,
+                                  check=True)
+    derivatives: dict[str, dict[str, tuple[float, float]]] = {out: {} for out in outputs}
+    for name in names:
+        found: list[dict[str, float]] = []
+        for (plus, minus), step in zip(sides[name], steps[name], strict=True):
+            up, _ = _outputs(plus, outputs, trim, kept, device, site, check=False)
+            down, _ = _outputs(minus, outputs, trim, kept, device, site, check=False)
+            found.append({out: (up[out] - down[out]) / (2.0 * step) for out in outputs})
+        for out in outputs:
+            derivatives[out][name] = (found[0][out], found[1][out])
+    return Sensitivity(outputs, names, pair, steps, base_values, derivatives, units)
+
+
+def _names(label: str, given: object, site: str) -> tuple[str, ...]:
+    """`given` (a list or a tuple of names) as a tuple; refuse a text, an empty list, a name
+    that is not a text and a name given two times."""
+    if not isinstance(given, list | tuple):
+        raise refused(OWNER, f"{label}={given!r} is a {type(given).__name__}; give a list or a "
+                      "tuple of names", site, field=label)
+    items = cast(Sequence[object], given)
+    if not items:
+        raise refused(OWNER, f"{label} is empty; give one name or more", site, field=label)
+    bad = [item for item in items if not isinstance(item, str) or not item]
+    if bad:
+        raise refused(OWNER, f"{label}: {bad[0]!r} is not a name; give texts", site, field=label)
+    names = cast(Sequence[str], items)
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        raise refused(OWNER, f"{label} gives {', '.join(map(repr, twice))} two times; give each "
+                      "name one time", site, field=label, names=twice)
+    return tuple(names)
+
+
+def _fractions(given: object, site: str) -> tuple[float, float]:
+    """The two fractions of the steps: two finite numbers above 0, the first below the second."""
+    items = cast(Sequence[object], given) if isinstance(given, list | tuple) else ()
+    if len(items) != 2 or not all(is_real(item) for item in items):
+        raise refused(OWNER, f"fractions={given!r}; give two numbers, the small fraction of the "
+                      "range first (for example (0.01, 0.02))", site, field="fractions")
+    small, large = (float(cast(float, item)) for item in items)
+    if not (math.isfinite(small) and math.isfinite(large) and 0.0 < small < large):
+        raise refused(OWNER, f"fractions={given!r}; give two finite numbers above 0, the small "
+                      "fraction of the range first (for example (0.01, 0.02))", site,
+                      field="fractions")
+    return small, large
+
+
+def _solve_of(loaded: Loaded, site: str) -> Solve:
+    """The solve of a load of the craft file; refuse a file with no `solve(p)`."""
+    if loaded.solve is None:
+        raise refused(OWNER, f"the craft file {loaded.path} has no solve(p); a trim needs the "
+                      "solve settings: give `def solve(p: hs.Params) -> hs.Solve`", site,
+                      field="path", path=str(loaded.path))
+    return loaded.solve
+
+
+def _check_asked(names: Sequence[str], asked: Mapping[str, Parameter], base: Loaded,
+                 site: str) -> None:
+    """Refuse a name of `to` that the craft file does not ask."""
+    unknown = [name for name in names if name not in asked]
+    if unknown:
+        known = list(asked)
+        near = [nearest(name, known) for name in unknown]
+        shown = ", ".join(f"{name!r}" + ("" if hint is None else f" (did you mean {hint!r}?)")
+                          for name, hint in zip(unknown, near, strict=True))
+        raise UnknownKeys(
+            f"{OWNER}: to names the parameter(s) {shown} that the craft file {base.path} does "
+            f"not ask; its parameters are {', '.join(map(repr, known)) or 'none'}, declared at "
+            f"{site}",
+            data={"owner": OWNER, "field": "to", "unknown": unknown, "nearest": near,
+                  "known": known, "site": site})
+
+
+def _check_range(parameter: Parameter, fraction: float, step: float, site: str) -> None:
+    """Refuse a step that goes outside the range of the parameter from its base value."""
+    v, low, high = parameter.value, parameter.low, parameter.high
+    if v + step <= high and v - step >= low:
+        return
+    where = (f"{v + step!r} is above {high:g}" if v + step > high
+             else f"{v - step!r} is below {low:g}")
+    raise refused(OWNER, f"the step {step:g} of the parameter {parameter.name!r} (fraction "
+                  f"{fraction:g} of its range {low:g} to {high:g}) goes outside the range from "
+                  f"the base value {v!r}: {where}; give a smaller fraction, or a base value "
+                  "farther from the limit", site, field="fractions", parameter=parameter.name,
+                  step=step, value=v, low=low, high=high)
+
+
+def _trim_ids(loaded: Loaded, site: str) -> tuple[str, ...]:
+    """The ids of `TRIM_KEY_IDS` of a load of the craft file."""
+    ids = loaded.craft.ids
+    solve = _solve_of(loaded, site)
+    return (*(getattr(ids, name) for name in TRIM_LAYERS), solve.mesh_id, solve.flow_id,
+            solve.viscous_id)
+
+
+def _no_id_moved(parameter: Parameter, fraction: float, step: float, value: float, side: str,
+                 site: str) -> HsError:
+    """The refusal of a step that moves no id that a trim reads (module docstring)."""
+    return refused(
+        OWNER,
+        f"the step {step:g} of the parameter {parameter.name!r} (fraction {fraction:g} of its "
+        f"range {parameter.low:g} to {parameter.high:g}) moves no id that a trim reads: at "
+        f"{parameter.name}={value!r} (the {side} side) the layer ids "
+        f"({', '.join(TRIM_LAYERS)}) and the solve ids (mesh, flow, viscous) are those of the "
+        f"base value {parameter.value!r}. An id holds 9 significant digits, so the kept trim of "
+        "the base would be read for this side and the derivative would be 0 with no message. "
+        "Give a larger fraction. A parameter that only the actuators or the sensors read has a "
+        "derivative of 0 by definition",
+        site, field="fractions", parameter=parameter.name, step=step, value=value)
+
+
+def _outputs(side: _Side, outputs: Sequence[str], case: TrimCase, store: Store,
+             device: str | None, site: str, *, check: bool
+             ) -> tuple[dict[str, float], dict[str, str]]:
+    """The outputs (and their units) of the trim of `case` for one load of the craft file: the
+    mesh and the simulator with `store`, the trim, the values as floats. The simulator, the
+    trim and the mesh are dropped before the return, also on an error (the GPU is shared).
+    `check`: refuse an output that is not a free output of this trim (module docstring)."""
+    loaded, label = side
+    craft, solve = loaded.craft, _solve_of(loaded, site)
+    made: Mesh | None = None
+    sim: Simulator | None = None
+    problem: TrimProblem | None = None
+    solved: Trim | None = None
+    try:
+        made = mesh(craft, solve, store=store)
+        sim = build(craft, made, solve, device=device, store=store)
+        problem = sim.trim_problem(motion=case.motion, ties=case.ties)
+        try:
+            solved = problem.solve(case.pins, guess=case.guess)
+        except HsError as error:
+            error.add_note(f"{OWNER}: the trim of the craft file {loaded.path} at {label}")
+            raise
+        by_name: dict[str, Handle] = {handle.name: handle for handle in solved.values}
+        if check:
+            pinned = {handle.name: "pins" for handle, role in solved.roles.items()
+                      if role in (ROLE_PINNED, ROLE_NO_EFFECT)}
+            pinned |= {a.name: f"ties to the pinned command {b.name!r}"
+                       for a, b in case.ties.items() if b.name in pinned}
+            _check_outputs(outputs, by_name, pinned,
+                           {row.name for row in problem.solved_rows}, case, site)
+        values = {name: (solved.row_left(_ROWS[name]) if name in _ROWS
+                         else solved[by_name[name]]) for name in outputs}
+        units = {name: (_ROWS[name].unit if name in _ROWS else by_name[name].unit) or ""
+                 for name in outputs}
+    finally:
+        del solved, problem, sim, made
+        gc.collect()
+    return values, units
+
+
+def _check_outputs(outputs: Sequence[str], by_name: Mapping[str, Handle],
+                   pinned: Mapping[str, str], solved_rows: set[str], case: TrimCase,
+                   site: str) -> None:
+    """Refuse a pinned value (`pinned`: each name with how the case pins it), a solved row and
+    a name that is not an output of the trim."""
+    free = [name for name in by_name if name not in pinned]
+    rows = [name for name in _ROWS if name not in solved_rows]
+    known = [*free, *rows]
+    text = (f"the outputs of this trim are the values {', '.join(free)} and the rows "
+            f"{', '.join(rows)}")
+    for name in outputs:
+        if name in pinned:
+            raise refused(OWNER, f"of names {name!r}, which the trim case {pinned[name]} "
+                          f"({case.label}): its derivative is 0 by definition; {text}", site,
+                          field="of", output=name, known=known)
+        if name in solved_rows:
+            raise refused(OWNER, f"of names the row {name!r}, which the trim solves: the trim "
+                          f"holds it within its tolerance, so its derivative is 0 by definition; "
+                          f"{text}", site, field="of", output=name, known=known)
+        if name not in by_name and name not in _ROWS:
+            hint = nearest(name, known)
+            shown = "" if hint is None else f" (did you mean {hint!r}?)"
+            raise UnknownKeys(f"{OWNER}: of names {name!r}, which is not an output of the "
+                              f"trim{shown}; {text}",
+                              data={"owner": OWNER, "field": "of", "unknown": [name],
+                                    "nearest": [hint], "known": known})

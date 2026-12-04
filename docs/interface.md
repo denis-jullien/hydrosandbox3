@@ -214,6 +214,11 @@ Python.
   - `def write(self, path: Path) -> None`
   - `classmethod from_arrays(arrays: Mapping[str, Any], where: str) -> SectionTable`
   - `classmethod read(path: Path) -> SectionTable`
+- `class Sensitivity(outputs: tuple[str, ...], parameters: tuple[str, ...], fractions: tuple[float, float], steps: Mapping[str, tuple[float, float]], base: Mapping[str, float], derivatives: Mapping[str, Mapping[str, tuple[float, float]]], units: Mapping[str, str] = <factory>)`
+  - `def derivative(self, output: str, parameter: str) -> tuple[float, float]`
+  - `def difference(self, output: str, parameter: str) -> float`
+  - `def table(self) -> str`
+  - `def document(self) -> dict[str, Any]`
 - `class Shape(owner: str, declared_at: str)`
   - `property length_m: float`
   - `property mean_chord_m: float`
@@ -391,6 +396,7 @@ Python.
 - `def reflected(part: Foil | Strut, *, name: str) -> Foil | Strut`
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
+- `def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[str], *, trim: TrimCase, store: Store | None = None, device: str | None = None, params: str | Mapping[str, float] | None = None, fractions: tuple[float, float] = (0.01, 0.02)) -> Sensitivity`
 - `def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = None) -> Status`
 - `store`: module, `hydrosandbox.store`
 - `def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]`
