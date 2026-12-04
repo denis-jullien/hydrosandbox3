@@ -22,7 +22,14 @@ from pathlib import Path
 from hydrosandbox.axes import marked
 from hydrosandbox.cli.output import SUCCESS, emit
 from hydrosandbox.cli.project import store_of
-from hydrosandbox.cli.target import Target, load_target, shown_solve, solve_document, solve_line
+from hydrosandbox.cli.target import (
+    Target,
+    head_line,
+    load_target,
+    shown_solve,
+    solve_document,
+    solve_line,
+)
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.export import rhino as rhino_export
@@ -78,12 +85,13 @@ def run_export_rhino(args: argparse.Namespace) -> int:
     unit = "m" if placement is None else placement.unit
     words = rhino_export.axes_text(placement)  # the words of the text `axes` of the file
     if args.json:
-        emit({"craft": {"name": craft.name, "id": craft.id},
+        emit({"craft": {"name": craft.name, "id": craft.id}, "set": target.set_name,
               "solve": solve_document(solve, display),
               "gates": {"passed": not failed, "failed": failed},
               "file": str(out), "axes": words, "unit": unit, "layers": layers,
               "objects": objects})
         return SUCCESS
+    print(head_line(target))
     print(f"craft {craft.name} ({craft.id})")
     if display:
         print(solve_line(target, display))

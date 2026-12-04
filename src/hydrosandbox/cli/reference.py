@@ -16,7 +16,13 @@ from typing import Any
 
 from hydrosandbox.cli.output import SUCCESS, emit, vec
 from hydrosandbox.cli.project import store_of
-from hydrosandbox.cli.target import load_target, shown_solve, solve_document, solve_line
+from hydrosandbox.cli.target import (
+    head_line,
+    load_target,
+    shown_solve,
+    solve_document,
+    solve_line,
+)
 from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.errors import HsError, InvalidDefinition
 from hydrosandbox.export.rhino import axes_text
@@ -62,17 +68,20 @@ def run_references(args: argparse.Namespace) -> int:
     craft = target.craft
     if not craft.references:
         if args.json:
-            emit({"craft": {"name": craft.name, "id": craft.id}, "references": [],
-                  "note": NO_REFERENCE_NOTE})
+            emit({"craft": {"name": craft.name, "id": craft.id}, "set": target.set_name,
+                  "references": [], "note": NO_REFERENCE_NOTE})
         else:
+            print(head_line(target))
             print(NO_REFERENCE_NOTE)
         return SUCCESS
     store = store_of(args)
     rows = [_reference_row(_read(reference, store), reference)
             for reference in craft.references]
     if args.json:
-        emit({"craft": {"name": craft.name, "id": craft.id}, "references": rows})
+        emit({"craft": {"name": craft.name, "id": craft.id}, "set": target.set_name,
+              "references": rows})
         return SUCCESS
+    print(head_line(target))
     for row in rows:
         print(f"reference {row['name']}")
         print(f"  file: {row['file']}")
@@ -107,9 +116,10 @@ def run_distance(args: argparse.Namespace) -> int:
     measured = [reference for reference in craft.references if reference.measure]
     if not measured:
         if args.json:
-            emit({"craft": {"name": craft.name, "id": craft.id}, "parts": [],
-                  "note": NO_MEASURED_NOTE})
+            emit({"craft": {"name": craft.name, "id": craft.id}, "set": target.set_name,
+                  "parts": [], "note": NO_MEASURED_NOTE})
         else:
+            print(head_line(target))
             print(NO_MEASURED_NOTE)
         return SUCCESS
     solve, display = shown_solve(target)
@@ -132,12 +142,13 @@ def run_distance(args: argparse.Namespace) -> int:
     references = [{"name": ref.name, "file": ref.path, "deflection_m": each.deflection_m}
                   for ref, each in kept]
     if args.json:
-        emit({"craft": {"name": craft.name, "id": craft.id},
+        emit({"craft": {"name": craft.name, "id": craft.id}, "set": target.set_name,
               "solve": solve_document(solve, display),
               "gates": {"passed": not failed, "failed": failed},
               "tolerance_m": tolerance_mm / MM_PER_M, "cap_m": cap_m, "parts": rows,
               "references": references})
         return SUCCESS
+    print(head_line(target))
     print(f"craft {craft.name} ({craft.id})")
     if display:
         print(solve_line(target, display))

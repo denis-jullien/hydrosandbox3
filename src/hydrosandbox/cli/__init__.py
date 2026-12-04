@@ -6,20 +6,21 @@ Commands:
   speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
   `hs new-reference`. Refuse a folder that holds a project file already (`craft.json` or
   `solve.json`).
-- `hs describe <path> [--kept FOLDER]`: the description of the craft and the mesh settings of
-  its solve. For a craft file, also its parameters: the value, the range and the written value
-  of each, and the set in use of its params file. A craft file with no `solve(p)` is described
-  with no solve.
-- `hs check <path> [--kept FOLDER]`: make the mesh and print the gate report.
-- `hs mesh <path> --out <dir> [--pictures] [--kept FOLDER]`: make the mesh; when all gates
-  pass, write the ParaView files (and with `--pictures` the PNG files) and print the list of
+- `hs describe <path> [--kept FOLDER] [--json]`: the description of the craft and the mesh
+  settings of its solve. For a craft file, also its parameters: the value, the range and the
+  written value of each, and the set in use of its params file. A craft file with no
+  `solve(p)` is described with no solve.
+- `hs check <path> [--kept FOLDER] [--json]`: make the mesh and print the gate report.
+- `hs mesh <path> --out <dir> [--pictures] [--kept FOLDER] [--json]`: make the mesh; when all
+  gates pass, write the ParaView files (and with `--pictures` the PNG files) and print the list of
   files. When a gate fails, print the report and write no file.
 - `hs status <path> [--kept FOLDER] [--json]`: list the kept results of the craft in the store of
   `--kept` (`hs.status` with the solve of the path): one line for each kind and label, current
   or out of date with the ids that changed, and the drag tables that the store does not keep.
   The first line names the path and, for a craft file, the values of its parameters (a set of
-  the params file or the written values). With no `--kept`, or a `--kept` folder that does not
-  exist, it says so (exit 0; no folder is made). A mesh is kept in the memory of one process
+  the params file or the written values). With no `--kept`, a `--kept` folder that does not
+  exist or a `--kept` path that is not a folder (a file), it says so (exit 0; no folder is
+  made). A mesh is kept in the memory of one process
   only: the command lists no mesh. It writes no file (but the cuts of a solid part when its
   solve takes the kept tables).
 - `hs references <path> [--kept FOLDER] [--json]`: read each reference file of the craft
@@ -82,7 +83,12 @@ folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the se
 params file `<stem>.params.json`, when there is one. `check`, `mesh` and `status` refuse a craft
 file with no `solve(p)`; `distance`, `pose` and `export rhino` mesh it with the display solve
 (`hs.export.display_solve`) and print one line that says so. In the output of `describe`, the
-sites of a craft file name it by the path that the command was given.
+sites of a craft file name it by the path that the command was given. The text of `check`,
+`mesh`, `status`, `references`, `distance`, `pose` and `export rhino` starts with one line that
+names the path and the values of the parameters: `<path> (craft file, the set 'NAME' of the
+params file)`, `<path> (craft file, the values written in the craft file)` or `<path>
+(project)`. Their `--json` document holds the name of that set under `"set"` (null: the
+written values, or a project); `describe` gives it under `"params"`.
 
 `--kept FOLDER` of `describe`, `check`, `mesh`, `references`, `distance`, `pose` and
 `export rhino` is the folder of the kept results (`hs.Store`): a part cut from a STEP file keeps

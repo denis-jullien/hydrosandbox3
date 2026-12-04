@@ -19,6 +19,12 @@ file. The commands show it as each error: one line, exit code 2.
 (`distance`, `pose`, `export rhino`): for a craft file with no `solve(p)`, the display solve
 (`hs.export.display_solve`), and the command says so with the line `DISPLAY_SOLVE`.
 
+`head_line(target)` is the first line of the text of each command on a craft: the path as the
+person gave it, its kind and, for a craft file, the values of its parameters (`values_of`: a set
+of the params file or the values written in the craft file). The `--json` document of each such
+command holds the name of that set under `"set"` (`target.set_name`; None for the written values
+and for a project).
+
 `as_given(document, target)` puts the path of the craft file as the person gave it in each site
 of a document that a command prints: `hs.load` gives sites with the resolved path of this
 machine.
@@ -116,6 +122,23 @@ def solve_line(target: Target, display: bool) -> str:
         return f"solve: {DISPLAY_SOLVE}"
     return ("solve: the solve(p) of the craft file" if target.kind == "craft file"
             else "solve: solve.json of the project")
+
+
+def values_of(target: Target) -> str | None:
+    """The values of the parameters of a craft file, as a text: the set of the params file or
+    the written values. None for a project."""
+    if target.kind != "craft file":
+        return None
+    if target.set_name is None:
+        return "the values written in the craft file"
+    return f"the set {target.set_name!r} of the params file"
+
+
+def head_line(target: Target) -> str:
+    """The first line of the text of a command on `target`: `"<path> (<kind>, <values>)"`; a
+    project has no values (`values_of`)."""
+    values = values_of(target)
+    return f"{target.path} ({target.kind}" + ("" if values is None else f", {values}") + ")"
 
 
 def solve_document(solve: Solve, display: bool) -> dict[str, Any]:

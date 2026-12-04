@@ -23,7 +23,13 @@ from typing import Any
 
 from hydrosandbox.cli.output import SUCCESS, emit, vec
 from hydrosandbox.cli.project import store_of
-from hydrosandbox.cli.target import load_target, shown_solve, solve_document, solve_line
+from hydrosandbox.cli.target import (
+    head_line,
+    load_target,
+    shown_solve,
+    solve_document,
+    solve_line,
+)
 from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import Flap, Joint, Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys, nearest
@@ -94,6 +100,7 @@ def run_pose(args: argparse.Namespace) -> int:
     failed = [f"{result.name} on {result.part}" for result in made.report.failed()]
     document: dict[str, Any] = {
         "craft": {"name": craft.name, "id": craft.id},
+        "set": target.set_name,
         "solve": solve_document(solve, display),
         "gates": {"passed": not failed, "failed": failed},
         "angles": {name: round(angles.get(name, 0.0), 6) + 0.0 for name in signals},
@@ -105,6 +112,7 @@ def run_pose(args: argparse.Namespace) -> int:
     if args.json:
         emit(document)
         return SUCCESS
+    print(head_line(target))
     print(f"craft {craft.name} ({craft.id})")
     print(solve_line(target, display))
     print("gates: all passed" if not failed else "\n".join(f"gate failed: {f}" for f in failed))

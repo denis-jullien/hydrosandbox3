@@ -149,12 +149,15 @@ def test_an_error_without_json_is_one_line_on_stderr(tmp_path, capsys):
 def test_check_text_and_a_failed_gate(tmp_path, capsys):
     boat = _new(tmp_path, capsys)
     code, out, _ = run_all(capsys, "check", str(boat))
-    assert code == 0 and out.startswith("gate ") and out.endswith("all gates passed\n")
+    first, second = out.splitlines()[:2]
+    assert code == 0 and first == f"{boat} (project)" and second.startswith("gate ")
+    assert out.endswith("all gates passed\n")
     _set_dt(boat, 0.02)
     code, out, _ = run_all(capsys, "check", str(boat))
     assert code == 1 and "FAIL" in out and "gate result(s) failed" in out
     code, out, _ = run_all(capsys, "check", str(boat), "--json")
     assert code == 1 and json.loads(out)["passed"] is False
+    assert json.loads(out)["set"] is None  # a project has no params file
 
 
 def test_mesh_with_a_failed_gate_writes_no_file(tmp_path, capsys):
@@ -163,6 +166,7 @@ def test_mesh_with_a_failed_gate_writes_no_file(tmp_path, capsys):
     out_dir = tmp_path / "vtk"
     code, out, err = run_all(capsys, "mesh", str(boat), "--out", str(out_dir))
     assert code == 1 and "FAIL" in out and err.startswith("GateFailed: ") and err.count("\n") == 1
+    assert out.splitlines()[0] == f"{boat} (project)"
     assert not out_dir.exists()
     code, out, err = run_all(capsys, "--json", "mesh", str(boat), "--out", str(out_dir))
     error = json.loads(out)["error"]
@@ -180,8 +184,9 @@ def test_mesh_json_lists_the_files_and_made_by(tmp_path, capsys):
     assert doc["made_by"]["mesh"] == project.solve.mesh_id
     assert doc["files"][-1] == str(out_dir / "index.json")
     assert all(Path(name).is_file() for name in doc["files"])
+    assert doc["set"] is None  # a project has no params file
     code, out, _ = run_all(capsys, "mesh", str(boat), "--out", str(out_dir))
-    assert code == 0 and out.splitlines() == doc["files"]
+    assert code == 0 and out.splitlines() == [f"{boat} (project)", *doc["files"]]
 
 
 def test_mesh_pictures_adds_the_png_files(tmp_path, capsys, monkeypatch):
@@ -432,7 +437,10 @@ def test_check_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, capsys
     path = _minipoc_here(tmp_path, monkeypatch)
     code, out, err = run_all(capsys, "check", path)
     assert code == 0 and err == "" and out.endswith("all gates passed\n")
-    assert run_all(capsys, "check", str(MINIPOC_PROJECT)) == (code, out, err)
+    head, rest = out.split("\n", 1)
+    assert head == f"{path} (craft file, the values written in the craft file)"
+    code_p, out_p, err_p = run_all(capsys, "check", str(MINIPOC_PROJECT))
+    assert (code_p, out_p, err_p) == (code, f"{MINIPOC_PROJECT} (project)\n{rest}", err)
 
 
 def test_mesh_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, capsys, monkeypatch):
@@ -498,6 +506,12 @@ def test_a_craft_file_takes_the_set_in_use_of_its_params_file(tmp_path, capsys, 
         "parameters (1), from the set 'ballast' of the params file:\n"
         "  parameter  value  range     written\n"
         "  mass_kg    70     45 to 75  55\n")
+    # The other commands on a craft name the set: the first line of the text, "set" in JSON.
+    code, out, _ = run_all(capsys, "references", "small.py")
+    assert code == 0 and out.splitlines()[0] == (
+        "small.py (craft file, the set 'ballast' of the params file)")
+    code, out, _ = run_all(capsys, "--json", "pose", "small.py")
+    assert code == 0 and json.loads(out)["set"] == "ballast"
 
 
 def test_an_error_of_a_craft_file_names_its_line(tmp_path, capsys, monkeypatch):
@@ -574,8 +588,12 @@ def test_hs_status_with_no_kept_folder_says_that_there_is_no_store(tmp_path, cap
     code, out, _ = run_all(capsys, "--json", "status", "small.py")
     doc = json.loads(out)
     assert code == 0 and doc["store"] is None
-    # The JSON form has the keys of a status with no line (review of Task 8, M8).
+    # The JSON form has the keys of a status with no line (review of Task 8, M8), also
+    # no_device (the keys of Status.document), and a message.
     assert (doc["lines"], doc["tables_missing"], doc["code"]) == ([], [], hs.code_id())
+    assert doc["no_device"] is None and set(doc) == {
+        "path", "target", "set", "craft", "store", "code", "no_device", "lines",
+        "tables_missing", "message"}
     assert sorted(path.name for path in tmp_path.iterdir()) == ["small.py"]
     # A --kept folder that does not exist: said, exit 0, no folder made (review of Task 8, M11).
     code, out, err = run_all(capsys, "status", "small.py", "--kept", "missing")
@@ -666,15 +684,21 @@ def _files(folder):
     return sorted(path.name for path in Path(folder).iterdir())
 
 
+WRITTEN = "(craft file, the values written in the craft file)"
+"""The end of the first line of the text of a command on a craft file with no params file."""
+
+
 def test_references_prints_each_reference_and_keeps_its_triangles_in_kept(tmp_path, capsys,
                                                                            monkeypatch):
     from hydrosandbox.reference import stl
     path = _boat(tmp_path, monkeypatch)
     Path("small.py").write_text(SMALL)
     note = "the craft has no reference (hs.Craft(references=...) is empty)\n"
-    assert run_all(capsys, "references", "small.py") == (0, note, "")
+    assert run_all(capsys, "references", "small.py") == (0, f"small.py {WRITTEN}\n{note}", "")
+    code, out, _ = run_all(capsys, "--json", "references", "small.py")
+    assert code == 0 and json.loads(out)["set"] is None
     expected = [
-        "reference plate", "  file: plate.stl", "  unit: mm",
+        f"boat.py {WRITTEN}", "reference plate", "  file: plate.stl", "  unit: mm",
         "  axes: file x forward, y port, z up; file origin at body (0, 0, 0) m",
         "  measure: yes", "  deflection: none (a mesh file)", "  triangles: 2",
         "  box min (m): (-0.2000, -0.4500, 0.4500)", "  box max (m): (0.0000, 0.4500, 0.4500)",
@@ -700,6 +724,7 @@ def test_references_prints_each_reference_and_keeps_its_triangles_in_kept(tmp_pa
     assert found[0]["box_min_m"] == pytest.approx([-0.2, -0.45, 0.45])
     assert (found[0]["file"], found[0]["unit"], found[0]["measure"]) == ("plate.stl", "mm", True)
     assert document["craft"] == {"name": "boat", "id": hs.load(path).craft.id}
+    assert document["set"] is None
     assert str(tmp_path) not in out
 
 
@@ -741,7 +766,7 @@ def test_distance_prints_a_row_for_each_part(tmp_path, capsys, monkeypatch):
     assert len(hashed) == 1                                    # one hash of the reference
     assert code == 0 and err == ""
     lines = out.splitlines()
-    assert lines[0] == f"craft boat ({craft.id})"
+    assert lines[:2] == [f"boat.py {WRITTEN}", f"craft boat ({craft.id})"]
     assert "tolerance 1 mm (the default; --tolerance-mm)" in lines
     rows = {line.split()[0]: line.split() for line in lines
             if line.split() and line.split()[0] in found}
@@ -759,7 +784,7 @@ def test_distance_prints_a_row_for_each_part(tmp_path, capsys, monkeypatch):
     assert strut is not None and document["cap_m"] == pytest.approx(strut.cap_m)
     assert document["solve"] == {"display": False, "dt_s": 0.005, "reference_speed_ms": 6.0,
                                  "speed_range_ms": [4.0, 10.0]}
-    assert document["craft"] == {"name": "boat", "id": craft.id}
+    assert document["craft"] == {"name": "boat", "id": craft.id} and document["set"] is None
     assert document["gates"] == {"passed": True, "failed": []}
     parts = {row["part"]: row for row in document["parts"]}
     assert set(parts) == set(found)
@@ -795,10 +820,10 @@ def test_distance_of_a_part_that_is_not_measured_and_of_no_measured_reference(tm
     _boat(tmp_path, monkeypatch, text.replace('match={"front_foil": ["plate"]}',
                                               "measure=False"))
     note = "the craft has no reference with measure=True: nothing is measured\n"
-    assert run_all(capsys, "distance", path) == (0, note, "")
+    assert run_all(capsys, "distance", path) == (0, f"boat.py {WRITTEN}\n{note}", "")
     code, out, _ = run_all(capsys, "--json", "distance", path)
     assert code == 0 and json.loads(out) == {
-        "craft": {"name": "boat", "id": hs.load(path).craft.id}, "parts": [],
+        "craft": {"name": "boat", "id": hs.load(path).craft.id}, "set": None, "parts": [],
         "note": note.strip()}
     code, _, err = run_all(capsys, "distance", str(tmp_path))
     assert code == 2 and err.startswith("MissingKeys: project folder ")
@@ -858,7 +883,7 @@ def test_distance_of_a_craft_file_with_no_solve_uses_the_display_solve(tmp_path,
     _, solved, _ = run_all(capsys, "--json", "distance", path)
     _boat(tmp_path, monkeypatch, BOAT)
     code, out, err = run_all(capsys, "distance", path)
-    assert code == 0 and err == "" and out.splitlines()[1] == (
+    assert code == 0 and err == "" and out.splitlines()[2] == (
         "solve: display solve: the craft file has no solve(p) (step 5 ms, reference speed 6 m/s, "
         "range 4 to 10 m/s)")
     code, out, _ = run_all(capsys, "--json", "distance", path)
@@ -954,6 +979,7 @@ def test_pose_moves_one_joint_and_the_things_of_its_frames(tmp_path, capsys, mon
     assert doc["outside"] == [] and doc["gates"] == {"passed": True, "failed": []}
     craft = hs.load(path).craft
     assert doc["solve"]["display"] is False and doc["craft"]["id"] == craft.id
+    assert doc["set"] is None
     signals = _signals(craft)
     angles = {signals["rake"]: 0.0, signals["yaw"]: math.radians(5.0)}
     tree = frame_tree_of(craft)
@@ -971,8 +997,8 @@ def test_pose_moves_one_joint_and_the_things_of_its_frames(tmp_path, capsys, mon
     code, out, err = run_all(capsys, "pose", path, "--set", "yaw=0.08726646rad")
     lines = out.splitlines()
     assert code == 0 and err == ""
-    assert lines[:3] == [f"craft boat ({craft.id})", "solve: the solve(p) of the craft file",
-                         "gates: all passed"]
+    assert lines[:4] == [f"boat.py {WRITTEN}", f"craft boat ({craft.id})",
+                         "solve: the solve(p) of the craft file", "gates: all passed"]
     assert "  yaw.angle         0.087266 rad    5.000 deg" in lines
     row = next(line for line in lines if line.startswith("  yaw "))
     x = _axis(doc, "yaw", "x")
@@ -1020,7 +1046,7 @@ def test_pose_of_a_craft_file_with_no_solve_uses_the_display_solve(tmp_path, cap
     assert doc["outside"] == ["rake.angle"]   # travel -15 to 15 deg
     code, out, _ = run_all(capsys, "pose", path, "--set", "rake=20deg")
     assert code == 0
-    assert out.splitlines()[1] == (
+    assert out.splitlines()[2] == (
         "solve: display solve: the craft file has no solve(p) (step 5 ms, reference speed 6 m/s, "
         "range 4 to 10 m/s)")
     assert "outside the travel (shown all the same): rake.angle" in out.splitlines()
@@ -1223,6 +1249,7 @@ def test_export_rhino_writes_the_built_craft_in_the_placement_of_the_first_refer
     assert code == 0 and err == ""
     opened, objects = _rhino_file(tmp_path / "boat.3dm")
     assert out.splitlines() == [
+        f"boat.py {WRITTEN}",
         f"craft boat ({craft.id})",
         "file boat.3dm",
         f"axes: {PLATE_AXES} (reference plate)",
@@ -1240,7 +1267,7 @@ def test_export_rhino_writes_the_built_craft_in_the_placement_of_the_first_refer
     assert document["unit"] == "mm" and document["axes"] == PLATE_AXES
     assert (document["layers"], document["objects"]) == (len(opened.layers), len(objects))
     assert document["gates"] == {"passed": True, "failed": []}
-    assert document["craft"] == {"name": "boat", "id": craft.id}
+    assert document["craft"] == {"name": "boat", "id": craft.id} and document["set"] is None
     assert document["solve"]["display"] is False
     assert _files(tmp_path) == ["boat.3dm", "boat.py", "plate.stl"]
 
@@ -1319,7 +1346,7 @@ def test_export_rhino_of_a_craft_with_no_reference_is_in_body_axes_and_metres(tm
     code, out, err = run_all(capsys, "export", "rhino", path, "--out", "boat.3dm")
     assert code == 0 and err == ""
     lines = out.splitlines()
-    assert lines[1] == ("solve: display solve: the craft file has no solve(p) (step 5 ms, "
+    assert lines[2] == ("solve: display solve: the craft file has no solve(p) (step 5 ms, "
                         "reference speed 6 m/s, range 4 to 10 m/s)")
     assert lines[-4:-1] == [
         f"axes: {BODY_AXES} (the craft has no reference)",
@@ -1349,7 +1376,7 @@ def test_export_rhino_of_a_craft_that_fails_a_gate_names_the_gate(tmp_path, caps
     assert failed
     code, out, err = run_all(capsys, "export", "rhino", path, "--out", "boat.3dm")
     assert code == 0 and err == ""
-    assert out.splitlines()[1:1 + len(failed)] == [f"gate failed: {item}" for item in failed]
+    assert out.splitlines()[2:2 + len(failed)] == [f"gate failed: {item}" for item in failed]
     assert Path("boat.3dm").is_file()
 
 

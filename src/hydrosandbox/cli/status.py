@@ -10,7 +10,7 @@ from typing import Any
 
 from hydrosandbox._version import code_id
 from hydrosandbox.cli.output import SUCCESS, emit
-from hydrosandbox.cli.target import Target, load_target, solve_of
+from hydrosandbox.cli.target import head_line, load_target, solve_of
 from hydrosandbox.project.status import status
 from hydrosandbox.store import Store
 
@@ -37,33 +37,24 @@ NOT_FOLDER = "{folder} is not a folder: no result is kept there"
 """The text of `hs status` with a `--kept` path that exists and is not a folder (a file)."""
 
 
-def _values(target: Target) -> str | None:
-    """The values of the parameters of a craft file, as a text: the set of the params file or
-    the written values. None for a project."""
-    if target.kind != "craft file":
-        return None
-    if target.set_name is None:
-        return "the values written in the craft file"
-    return f"the set {target.set_name!r} of the params file"
-
-
 def run_status(args: argparse.Namespace) -> int:
     target = load_target(args.path)
     solve = solve_of(target, "status")
-    values = _values(target)
     head: dict[str, Any] = {"path": str(target.path), "target": target.kind,
                             "set": target.set_name}
-    first = f"{target.path} ({target.kind}" + ("" if values is None else f", {values}") + ")"
+    first = head_line(target)
     if args.kept is None or not Path(args.kept).is_dir():
         # No store, a folder that does not exist or a path that is not a folder: nothing to
-        # list, and no folder is made. The JSON form has the keys of a status with no line.
+        # list, and no folder is made. The JSON form has the keys of a status with no line
+        # (`Status.document`).
         message = (NO_STORE if args.kept is None else
                    NOT_FOLDER.format(folder=args.kept) if Path(args.kept).exists() else
                    NO_FOLDER.format(folder=args.kept))
         if args.json:
             emit({**head, "craft": target.craft.name,
                   "store": None if args.kept is None else str(args.kept), "lines": [],
-                  "tables_missing": [], "code": code_id(), "message": message})
+                  "tables_missing": [], "code": code_id(), "no_device": None,
+                  "message": message})
         else:
             print(f"{first}\n{message}")
         return SUCCESS
