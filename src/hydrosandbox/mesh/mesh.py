@@ -14,6 +14,7 @@ Y13 of the stage 4 plan: memory only, no disk form). Its key is the shape id of 
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import warnings
 from collections.abc import Mapping, Sequence
@@ -95,6 +96,12 @@ class Mesh:
     another part with no `ends_on`): a kept mesh gives these warnings again at each call of
     `mesh` (not in `made_by` and in no document). A mesh is a computed value: it compares and
     hashes by identity.
+
+    A kept mesh (`mesh_unchecked` with a store) given to a second caller holds the solve and the
+    parts of that caller (`solve`, `_parts`), and shares all else with the kept mesh: the
+    lattices, the lofts, the shapes, the counts, the junctions, the gate report and the warning
+    texts (the same objects; ruling Y21 of the stage 4 plan). So `solve` is always the solve of
+    the call that gave the mesh; its mesh settings are those of the mesh.
     """
 
     shape_id: str
@@ -203,8 +210,10 @@ def mesh(
     file and its cuts; `hydrosandbox.cad.solid_file`), so a second process with a store of the
     same folder does not make them again. With no store they are kept in memory only. With a
     store the mesh itself is kept in the memory of the store (`mesh_unchecked`): a second call
-    with a craft of the same shape id and a solve of the same mesh id gives the same object, and
-    raises `GateFailed` again if a gate of the kept mesh failed.
+    with a craft of the same shape id and a solve of the same mesh id makes nothing, and raises
+    `GateFailed` again if a gate of the kept mesh failed. Its mesh holds the solve and the parts
+    of this call and shares the arrays and the report of the kept mesh (`Mesh` docstring); with
+    the same solve and part objects it is the kept mesh itself.
 
     The error data is `report.document()` of the gate report.
     """
@@ -242,12 +251,13 @@ def mesh_unchecked(
     `store`: as for `mesh`. With a store the mesh is kept in its memory, of the kind `KIND`
     (`Store.hold`; module docstring): the key is the shape id of `craft`, the mesh id of
     `solve` and the code id. A mesh with a failed gate is kept too (the gate report is a part of
-    the mesh). A call whose key is kept gives the kept mesh (the same object) and makes nothing.
-    It gives the `JunctionWarning` of each free end again, with the texts of the build. The
-    kept mesh holds the solve and the part objects of the craft that made it first: `Mesh.solve`
-    is that solve (its mesh settings are those of `solve`, the flow and the viscous settings can
-    differ), and a part of `craft` is a key of `of`, `loft_of` and `shape_of` by its entry in
-    the shape layer (`Mesh` docstring). A warning text names the part as that craft declared it.
+    the mesh). A call whose key is kept makes nothing. It gives a mesh that holds `solve` and
+    the parts of `craft` and shares the lattices, the lofts, the shapes, the junctions, the gate
+    report and the warning texts of the kept mesh (no array is copied; ruling Y21 of the stage
+    4 plan); when `solve` and the parts of `craft` are the objects of the kept mesh, it gives
+    the kept mesh itself. So `Mesh.solve` is `solve`, also for its flow and viscous settings.
+    It gives the `JunctionWarning` of each free end again, with the texts of the build: a text
+    names the part as the craft of the first build declared it.
     With the code id `"no-source"` the store keeps nothing (`hydrosandbox.store`): each call
     makes the mesh.
     """
@@ -257,7 +267,7 @@ def mesh_unchecked(
         if isinstance(kept, Mesh):
             for text in kept._free_ends:
                 warnings.warn(text, JunctionWarning, skip_file_prefixes=(_PACKAGE,))
-            return kept
+            return _for_caller(kept, craft, solve)
     lifting = craft.lifting_parts()
     shapes = sampled_shapes(lifting, solve, store=store)
     counts = _part_meshes(craft, solve, shapes)
@@ -316,7 +326,7 @@ def mesh_unchecked(
         junctions=records,
         junction_notes=notes,
         snapped_ends=snapped_ends,
-        _parts={part.name: part for part in craft.parts if isinstance(part, Foil | Strut | Pod)},
+        _parts=_meshed_parts(craft),
         _shapes=shapes,
         _free_ends=junctions.free,
     )
@@ -324,6 +334,27 @@ def mesh_unchecked(
         store.hold(KIND, key, made_mesh, craft=craft.name, label=KIND,
                    made_by=made_mesh.made_by)
     return made_mesh
+
+
+def _meshed_parts(craft: Craft) -> dict[str, Foil | Strut | Pod]:
+    """The foils, struts and pods of `craft` by name: the parts of a mesh (`Mesh._parts`)."""
+    return {part.name: part for part in craft.parts if isinstance(part, Foil | Strut | Pod)}
+
+
+def _for_caller(kept: Mesh, craft: Craft, solve: Solve) -> Mesh:
+    """The kept mesh `kept` for the caller with `craft` and `solve` (ruling Y21 of the stage 4
+    plan): `kept` itself when `solve` and the parts of `craft` are the objects that it holds;
+    else a new `Mesh` that holds `solve` and the parts of `craft` and shares all else of `kept`
+    (the same lattice, loft, shape, junction and report objects and the same warning texts; no
+    array is copied). The key of `kept` holds the mesh id of `solve` and the shape id of
+    `craft`: so the mesh settings of `solve` are those of `kept.solve`, and each part of
+    `craft` has the shape entry of the part of `kept` with its name."""
+    parts = _meshed_parts(craft)
+    held = kept._parts
+    if solve is kept.solve and parts.keys() == held.keys() and all(
+            part is held[name] for name, part in parts.items()):
+        return kept
+    return dataclasses.replace(kept, solve=solve, _parts=parts)
 
 
 def lattices(

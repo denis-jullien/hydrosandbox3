@@ -445,9 +445,9 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
     (`Solve.mesh_id`), time step, reference speed or speed range is not that of the solve of the
     mesh (with the site of the solve): the mesh was made for other mesh settings (another time
     step, speed or part counts). The flow and the viscous settings of `solve` can differ from
-    those of the mesh (`mesh.solve.with_(...)`). With `"warp"` and no CUDA device, or a `device`
-    that is not one: `NoDevice`, which names a solve with `engine="reference"`. A mesh of
-    `hs.mesh_unchecked` is accepted.
+    those of the mesh: give your solve with other flow or viscous settings (`solve.with_(...)`).
+    With `"warp"` and no CUDA device, or a `device` that is not one: `NoDevice`, which names a
+    solve with `engine="reference"`. A mesh of `hs.mesh_unchecked` is accepted.
 
     `store`: the store of the kept results (`hs.store.Store(folder)`). A solve with
     `tables="kept"` reads the drag tables from it (design 6.5); with no store, or a store with no
@@ -529,9 +529,9 @@ class Simulator:
                 "build",
                 f"the mesh settings of the solve (mesh id {solve.mesh_id}: dt_s={solve.dt_s!r} "
                 f"s) are not those of the mesh (mesh id {made.mesh_id}: dt_s={made.dt_s!r} s): "
-                "the mesh layer of the solve differs; give the solve of the mesh, with other "
-                "flow or viscous settings if needed (`mesh.solve.with_(...)`), or make the mesh "
-                "again with this solve",
+                "the mesh layer of the solve differs; give your solve with the mesh settings "
+                "of the mesh and other flow or viscous settings if needed (`solve.with_(...)`), "
+                "or make the mesh again with this solve",
                 solve.declared_at,
                 field="solve",
                 layer="mesh",

@@ -8,6 +8,7 @@ counts here are the calls of `sampled_shapes`: one call for each mesh that is ma
 import dataclasses
 import warnings
 
+import numpy as np
 import pytest
 from helpers import BODY_PART
 from k0 import CASES, Subject, result_values, run, with_flaps, with_section
@@ -57,13 +58,41 @@ def test_a_store_gives_the_kept_mesh_and_no_store_makes_a_new_mesh(builds):
     assert len(builds) == 3
 
 
+def _shares_the_kept_values(made: hs.Mesh, kept: hs.Mesh) -> bool:
+    """`made` holds the lattices, the lofts, the shapes, the counts, the junctions and the report
+    of `kept` (the same objects: no array is copied)."""
+    return (all(made.lattices[name] is lat and np.shares_memory(made.lattices[name].nodes,
+                                                                 lat.nodes)
+                for name, lat in kept.lattices.items())
+            and made.lattices.keys() == kept.lattices.keys()
+            and all(made.lofts[name] is item for name, item in kept.lofts.items())
+            and all(made.part_meshes[name] is item for name, item in kept.part_meshes.items())
+            and made._shapes == kept._shapes  # pyright: ignore[reportPrivateUsage]
+            and made.report is kept.report and made.junctions is kept.junctions
+            and made.snapped_ends is kept.snapped_ends
+            and made._free_ends is kept._free_ends)  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_craft_with_another_mass_and_the_same_shape_gets_the_kept_mesh(builds):
     boat, store = hs.reference_boat(), Store()
     first = hs.mesh(boat, SOLVE, store=store)
-    other = heavier(boat)
-    assert other.ids.mass != boat.ids.mass and other.ids.shape == boat.ids.shape
-    assert hs.mesh(other, SOLVE, store=store) is first
+    # the same part objects and the same solve: the kept mesh itself
+    same_parts = heavier(boat)
+    assert same_parts.ids.mass != boat.ids.mass and same_parts.ids.shape == boat.ids.shape
+    assert hs.mesh(same_parts, SOLVE, store=store) is first
+    # Ruling Y21: parts of its own (a second reference boat) and a solve of its own (another
+    # density): the mesh holds them and shares the kept values; one build only.
+    other, denser = heavier(hs.reference_boat()), SOLVE.with_(density_kgm3=1000.0)
+    made = hs.mesh(other, denser, store=store)
+    assert made is not first and made.solve is denser and first.solve is SOLVE
+    assert all(made._parts[part.name] is part  # pyright: ignore[reportPrivateUsage]
+               for part in other.parts if isinstance(part, hs.Foil | hs.Strut | hs.Pod))
+    assert _shares_the_kept_values(made, first)
+    assert made.made_by == first.made_by
     assert len(builds) == 1
+    # a result through it is the cold result, bit for bit
+    cold = hs.mesh(other, denser)
+    assert _captive_values(other, made, denser) == _captive_values(other, cold, denser)
 
 
 def test_another_mesh_id_shape_id_or_code_id_makes_a_new_mesh(builds, monkeypatch):
@@ -168,15 +197,14 @@ def _layout_values(craft: hs.Craft, made: hs.Mesh) -> dict[str, object]:
 def _captive_values(craft: hs.Craft, made: hs.Mesh, solve: hs.Solve) -> dict[str, object]:
     found: dict[str, record.Value] = {}
     result = adapter.captive_result(hs.build(craft, made, solve), craft, record.NU, {})
-    result_values(found, "captive", craft, result)
+    result_values(found, "captive", craft, made, result)
     return {key: record.stored(value) for key, value in found.items()}
 
 
 def test_a_kept_mesh_serves_another_flow_setting_and_another_flap_travel():
-    # The kept mesh holds the solve and the parts of the craft that made it first. Today only
-    # the mesh fields of `Mesh.solve` are read, and the parts of the mesh for the name check
-    # only: the layout and a captive result of a solve of the same mesh id with another density,
-    # and of a craft with another flap travel, are those of a cold mesh, bit for bit.
+    # Ruling Y21: the mesh of a hit holds the solve and the parts of its caller and shares the
+    # kept values: the layout and a captive result of a solve of the same mesh id with another
+    # density, and of a craft with another flap travel, are those of a cold mesh, bit for bit.
     boat = hs.reference_boat()
     solve = boat_solve("tripped", engine="reference")
     store = Store()
@@ -187,7 +215,8 @@ def test_a_kept_mesh_serves_another_flow_setting_and_another_flap_travel():
     assert travel.ids.shape == boat.ids.shape and travel.ids.mechanism != boat.ids.mechanism
     for craft, given in ((boat, denser), (travel, solve)):
         warm = hs.mesh(craft, given, store=store)
-        assert warm is kept and warm.solve is solve
+        assert warm.solve is given and _shares_the_kept_values(warm, kept)
+        assert warm._parts["front_foil"] is craft.part("front_foil")  # pyright: ignore[reportPrivateUsage]
         cold = hs.mesh(craft, given)
         assert _layout_values(craft, warm) == _layout_values(craft, cold)
         assert _captive_values(craft, warm, given) == _captive_values(craft, cold, given)
