@@ -333,7 +333,11 @@ test("a point mass: Fit, no Isolate", async ({ page }) => {
   await tree(page)
     .getByRole("treeitem", { name: /^ballast/ })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText([
+    "Show code",
+    "Fit",
+    "Code",
+  ]);
 });
 
 test("with the MiniPOC, Propulsion then a propeller row shows its disc", async ({
@@ -356,5 +360,9 @@ test("with the MiniPOC, Propulsion then a propeller row shows its disc", async (
     .getByRole("treeitem", { name: /^prop_port/ })
     .click();
   await expect.poll(marks).toEqual(["prop_port"]);
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText([
+    "Show code",
+    "Fit",
+    "Code",
+  ]);
 });
