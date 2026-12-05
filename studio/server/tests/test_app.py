@@ -116,8 +116,10 @@ def test_a_message_of_the_page_is_read_only_when_it_is_whole():
     assert page_message('{"type": "use_set", "set": null}') == {"type": "use_set", "set": None}
     longest = "m" * 256
     assert page_message(json.dumps({"type": "set_param", "name": longest, "value": 1,
-                                    "set": longest}))["name"] == longest
-    assert page_message(json.dumps({"type": "use_set", "set": longest}))["set"] == longest
+                                    "set": longest})) == {
+        "type": "set_param", "name": longest, "value": 1.0, "set": longest}
+    assert page_message(json.dumps({"type": "use_set", "set": longest})) == {
+        "type": "use_set", "set": longest}
     for text in (None, "not json", "[1]", '{"type": "buffer", "job": 3}',
                  '{"type": "stop", "job": "3"}', '{"type": "stop", "job": true}',
                  '{"type": "stop"}', '{"type": "open", "protocol": 5}',
