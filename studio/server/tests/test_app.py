@@ -426,3 +426,23 @@ def test_the_module_serves_the_loop_address_with_no_compression_and_ctrl_c_ends_
                 os.kill(pid, signal.SIGKILL)
         child.kill()
         child.wait(timeout=10.0)
+
+
+def test_sigterm_ends_the_server_by_the_signal_and_its_entry_goes(tmp_path, run_folder):
+    craft = copied(SMALL, tmp_path)
+    child = subprocess.Popen([sys.executable, "-m", "hydrosandbox_studio", str(craft),
+                              "--no-open"], stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout is not None
+        ready, _, _ = select.select([child.stdout], [], [], 10.0)
+        assert ready, "no output in 10 s"
+        found = ADDRESS.match(child.stdout.readline().rstrip("\n"))
+        assert found, "the first line is not the address"
+        assert entries(run_folder) == [{"craft": str(craft), "port": int(found[1]),
+                                        "pid": child.pid}]
+        child.send_signal(signal.SIGTERM)
+        assert child.wait(timeout=20.0) == -signal.SIGTERM  # as a process with no handler
+        assert entries(run_folder) == []
+    finally:
+        child.kill()
+        child.wait(timeout=10.0)

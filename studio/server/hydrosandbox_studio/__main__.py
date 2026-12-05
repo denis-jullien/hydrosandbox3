@@ -13,12 +13,12 @@ line `hs studio: http://127.0.0.1:<port>`, then it opens the page in the browser
 for N seconds (default: it never ends alone). `--kept` is the store folder of the kept results
 (no default: with no `--kept` the worker has a store in memory). `--memory-gb` is the memory
 limit of the worker process in GB of address space (default 8, at least `MEMORY_FLOOR_GB`).
-`--load-limit-s` is the time limit of a load of the craft file (default 10 s). The entry of the
-server goes also when it fails; a server that is killed leaves its entry, and the next look
-removes it. Ctrl-C stops it with exit code 0. A path
-that is not a file or not a craft file (`.py`), a `--kept` that is not a folder or cannot be
-written, a limit or a time that is not a positive number, or a port that cannot be bound ends it
-with exit code 2 and one line.
+`--load-limit-s` is the time limit of a load of the craft file (default 10 s). Ctrl-C stops it
+with exit code 0; SIGTERM stops it, and then it ends by the signal. The entry of the server
+goes also then, and when it fails; a server that is killed leaves its entry, and the next look
+removes it. A path that is not a file or not a craft file (`.py`), a `--kept` that is not a
+folder or cannot be written, a limit or a time that is not a positive number, or a port that
+cannot be bound ends it with exit code 2 and one line.
 """
 
 from __future__ import annotations
@@ -26,11 +26,13 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import signal
 import socket
 import sys
 import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
+from types import FrameType
 
 import uvicorn
 
@@ -107,6 +109,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     listener.listen()  # a request that comes before the loop starts waits in the queue
     port = listener.getsockname()[1]
     entry = written_entry(craft, port)
+    terminated = False
+    before = signal.signal(signal.SIGTERM, _terminate)
     try:
         url = f"http://{HOST}:{port}"
         print(f"hs studio: {url}", flush=True)
@@ -129,10 +133,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             server.run(sockets=[listener])
         except KeyboardInterrupt:
             pass
+    except Terminated:
+        terminated = True
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL if before is None else before)
         if entry is not None:
             registry.remove(entry)
+    if terminated:  # end by the signal, as a process with no handler of it
+        signal.raise_signal(signal.SIGTERM)
     return 0
+
+
+class Terminated(Exception):
+    """The server got SIGTERM. uvicorn ends the server first: after its end it gives the signal
+    again to the handler of before (`_terminate`)."""
+
+
+def _terminate(number: int, frame: FrameType | None) -> None:
+    raise Terminated
 
 
 def running_server(craft: Path) -> registry.Entry | None:
