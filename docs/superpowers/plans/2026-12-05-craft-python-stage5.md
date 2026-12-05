@@ -306,6 +306,17 @@ cost if it is wrong.
   returned a craft, before the shape is made; the session watches them also when the shape
   fails or a cut is stopped (a stopped cut at the first open must start again at a save of its
   solid file). A load that fails gives no list (a stated limit). Cost: one pipe item.
+- **S62. With no device, the status reads no device** (ruled after Task 12).
+  `hs.status(..., no_device=message)` is a new keyword of the core: with it the status does
+  not ask for the platform (no import of Warp); a kept result that holds a platform is out
+  of date with `platform`. The worker gives it when the child answered `no_device`. Why: S8
+  says that the worker never imports Warp, and the status with no `platform` did. Cost: one
+  keyword of the core and its test.
+- **S63. RESULTS shows what `hs status` shows** (ruled after Task 12). No line of the kind
+  `mesh`: the mesh that the studio keeps in memory is not a kept result of the store. A row
+  of RESULTS has a key made from the kind and the label of its line, not from its place in
+  the list. Why: the brief's `results/0` is the trim; the command line lists no mesh; a new
+  result moved the selection. Cost: the key of a row is no longer `results/<k>`.
 - **S61. A source is shown only for the craft shown** (ruled after Task 11). Each entry of
   `craft.files` carries `source`: the digest that the `source` message of that file must have
   for this craft (made in part 1, with no shape). The page uses a held `source` (the curves,
