@@ -254,57 +254,10 @@ test("the clicks of the tree: Enter on an open group row leaves it open, a click
   });
 });
 
-test("Escape closes the open popover and the command list; each mark has a name and the four marks have four shapes; the ring of a busy mark does not turn with reduced motion; each text is 13 px or more; the typed text of an input has a contrast of 4.5:1 or more", async ({
+test("each mark has a name and the four marks have four shapes; the ring of a busy mark does not turn with reduced motion; the typed text of an input has a contrast of 4.5:1 or more; each text is 13 px or more; Escape closes the open popover and the command list", async ({
   page,
 }) => {
   await opened(page);
-
-  await test.step("each text of the gallery is 13 px or more", async () => {
-    await page.evaluate(() => document.fonts.ready);
-    expect(await leastText(page)).toBeGreaterThanOrEqual(13);
-  });
-
-  await test.step("Escape closes the open popover and the command list", async () => {
-    const layers = page.getByRole("button", { name: "Layers" });
-    await layers.click();
-    const inside = page.getByRole("switch", { name: "Section outlines" });
-    await expect(inside).toBeVisible();
-    await expect(layers).toHaveAttribute("aria-expanded", "true");
-    expect(await leastText(page)).toBeGreaterThanOrEqual(13);
-    await page.keyboard.press("Escape");
-    await expect(inside).toHaveCount(0);
-    await expect(layers).toHaveAttribute("aria-expanded", "false");
-    await expect(layers).toBeFocused();
-
-    await page.getByRole("button", { name: "Quick find" }).click();
-    const list = page.getByRole("dialog");
-    await expect(list).toBeVisible();
-    // the items that hold the typed text, and no other (`front_strut_stbd` has the letters
-    // r, u and d in this order)
-    await page.keyboard.type("rud");
-    await expect(list.getByRole("option")).toHaveText([
-      /rudder_stbd/,
-      /rudder_port/,
-    ]);
-    expect(await leastText(page)).toBeGreaterThanOrEqual(13);
-    await page.keyboard.press("Escape");
-    await expect(list).toHaveCount(0);
-
-    // the switch of the editor is a tool with no key
-    await page.getByRole("button", { name: "Quick find" }).click();
-    await page.keyboard.type("editor");
-    await expect(page.getByRole("dialog").getByRole("option")).toHaveText([
-      /^Follow in the editor\s*tool\s*$/,
-    ]);
-    await page.keyboard.press("Escape");
-
-    // Enter runs the first item that holds the text, and the list closes
-    await page.getByRole("button", { name: "Quick find" }).click();
-    await page.keyboard.type("elevator_port");
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByText("Last: foils/elevator_port.")).toBeVisible();
-  });
 
   await test.step("each mark has a name, and the four marks have four shapes", async () => {
     const names = await page.locator("[data-mark]").evaluateAll((all) =>
@@ -385,6 +338,53 @@ test("Escape closes the open popover and the command list; each mark has a name 
       (high + 0.05) / (low + 0.05),
       `${text} on ${ground}`,
     ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  await test.step("each text of the gallery is 13 px or more", async () => {
+    await page.evaluate(() => document.fonts.ready);
+    expect(await leastText(page)).toBeGreaterThanOrEqual(13);
+  });
+
+  await test.step("Escape closes the open popover and the command list", async () => {
+    const layers = page.getByRole("button", { name: "Layers" });
+    await layers.click();
+    const inside = page.getByRole("switch", { name: "Section outlines" });
+    await expect(inside).toBeVisible();
+    await expect(layers).toHaveAttribute("aria-expanded", "true");
+    expect(await leastText(page)).toBeGreaterThanOrEqual(13);
+    await page.keyboard.press("Escape");
+    await expect(inside).toHaveCount(0);
+    await expect(layers).toHaveAttribute("aria-expanded", "false");
+    await expect(layers).toBeFocused();
+
+    await page.getByRole("button", { name: "Quick find" }).click();
+    const list = page.getByRole("dialog");
+    await expect(list).toBeVisible();
+    // the items that hold the typed text, and no other (`front_strut_stbd` has the letters
+    // r, u and d in this order)
+    await page.keyboard.type("rud");
+    await expect(list.getByRole("option")).toHaveText([
+      /rudder_stbd/,
+      /rudder_port/,
+    ]);
+    expect(await leastText(page)).toBeGreaterThanOrEqual(13);
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+
+    // the switch of the editor is a tool with no key
+    await page.getByRole("button", { name: "Quick find" }).click();
+    await page.keyboard.type("editor");
+    await expect(page.getByRole("dialog").getByRole("option")).toHaveText([
+      /^Follow in the editor\s*tool\s*$/,
+    ]);
+    await page.keyboard.press("Escape");
+
+    // Enter runs the first item that holds the text, and the list closes
+    await page.getByRole("button", { name: "Quick find" }).click();
+    await page.keyboard.type("elevator_port");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("Last: foils/elevator_port.")).toBeVisible();
   });
 });
 
