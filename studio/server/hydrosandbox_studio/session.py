@@ -53,9 +53,16 @@ file of a part, releases the cut of that part (`cut <part>`). The map from a fil
 names comes from the outside files of the last load that passed. A stopped name also goes when
 a load that passed no longer has its thing with the file of the stop (a reference that was
 removed, renamed or given another file; a part that is not cut from that solid file): a new
-thing with that name does not start stopped. A stopped `mesh` or `sources` is in the `skip` of
-the picture of the stop only: the maker makes the mesh again at the next change, and it keeps
-each source that a stopped job `sources` did not make until the digest of that source changes.
+thing with that name does not start stopped. A stopped `mesh`, `sources` or `results` is in the
+`skip` of the picture of the stop only: the maker makes the mesh and lists the kept results
+again at the next change, and it keeps each source that a stopped job `sources` did not make
+until the digest of that source changes.
+
+The platform. With a store folder (`kept`), the session starts the short child of `device.read`
+one time in its life, after the first `picture` with the state `shape`: the child reads the
+platform text of the engine warp, so that the worker never imports Warp. Its answer goes to the
+worker (`Worker.platform`) and into the `platform` of each later picture command (a new worker
+process gets it too). With no store folder there is no child: there is no kept result to list.
 
 A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
 gets `session` with `params_file` null, and the band when the process ended or is not ready
@@ -81,9 +88,10 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+import anyio.abc
 import anyio.to_thread
 
-from hydrosandbox_studio import watch
+from hydrosandbox_studio import device, watch
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S, Worker
 
@@ -112,7 +120,7 @@ STOPPED_WITH = "stopped with {job}; it starts again"
 CUT_NOT_MADE = "not made: the cut of {part} was stopped"
 """The message of an open cut job of a process that ended because the person stopped another
 cut: the next process does not make it (the picture fails with `CutStopped`)."""
-ONE_PICTURE = ("mesh", "sources")
+ONE_PICTURE = ("mesh", "sources", "results")
 """The jobs whose stop the session sends in the `skip` of the picture of the stop only."""
 READY_WAIT_S = 20.0
 """The longest wait of a new page for the first `ready` of the worker process."""
@@ -163,6 +171,12 @@ class Session:
         self._writing: int | None = None
         """The number of the last picture with a write of the params file, until a `params`
         message of it or of a later picture comes (module docstring)."""
+        self._group: anyio.abc.TaskGroup | None = None
+        """The task group of `run`."""
+        self._reading = False
+        """The child that reads the platform text started (module docstring)."""
+        self._platform: dict[str, str] | None = None
+        """The answer of that child, when it came."""
 
     @property
     def worker_pid(self) -> int | None:
@@ -246,6 +260,7 @@ class Session:
             self._number = 1
         try:
             async with anyio.create_task_group() as group:
+                self._group = group
                 group.start_soon(self._poll)
                 async with contextlib.aclosing(made.events()) as events:
                     async for kind, data in events:
@@ -298,7 +313,7 @@ class Session:
         self._number += 1
         self._asked = {"cause": cause, "files": list(files)}
         self._worker.picture(self._number, cause=cause, files=list(files),
-                             skip=list(self._stopped), write=write)
+                             skip=list(self._stopped), write=write, platform=self._platform)
 
     async def _poll(self) -> None:
         """Poll the watched files; a change asks for a picture."""
@@ -365,6 +380,10 @@ class Session:
         if (header["type"] == "params" and self._writing is not None
                 and header["picture"] >= self._writing):
             self._known_params(header["digest"])
+        if (header["type"] == "picture" and header["state"] == "shape" and self.kept is not None
+                and not self._reading and self._group is not None):
+            self._reading = True
+            self._group.start_soon(self._read_platform)
         async with self._lock:
             if not self._hold(header, frames):
                 return
@@ -467,6 +486,19 @@ class Session:
                           "cause": picture["cause"], "files": list(picture["files"])}, [])
         for message in jobs:
             await self._take(message, [])
+
+    async def _read_platform(self) -> None:
+        """Run the child that reads the platform text and give its answer to the worker. A
+        fault of the studio is an answer `failed`: the kept results say it."""
+        try:
+            info = await device.read()
+        except Exception as error:
+            LOG.exception("a fault of the studio in the read of the platform")
+            info = {"failed": device.FAILED.format(
+                why=f"a fault of the studio ({type(error).__name__}: {error}); {REPORT}")}
+        self._platform = info
+        if self._worker is not None:
+            self._worker.platform(info)
 
     def _known_params(self, digest: str | None) -> None:
         """The write of the params file ended: its digest `digest` is known to the watch."""

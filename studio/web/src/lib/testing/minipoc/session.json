@@ -1958,7 +1958,7 @@
        "id": "results",
        "label": "Kept results",
        "state": "missing",
-       "note": "no store folder: the kept results are not listed; give --kept FOLDER to keep and list them",
+       "note": "no store folder: start with --kept FOLDER",
        "count": null,
        "thing": null,
        "icon": "results",
@@ -3949,6 +3949,17 @@
    "sections": [],
    "note": null,
    "arrays": [],
+   "t_s": 0
+  },
+  {
+   "type": "results",
+   "picture": 1,
+   "state": "no store",
+   "message": null,
+   "store": null,
+   "code": null,
+   "no_device": null,
+   "lines": [],
    "t_s": 0
   },
   {

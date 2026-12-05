@@ -107,8 +107,8 @@ def test_an_open_gets_session_then_the_held_messages_in_their_order(tmp_path):
                        "t_s": session["t_s"]}
     assert session["t_s"] > 0
     assert types(got) == ["code", "picture", "craft", "tree", "params", "scene", *["part"] * 4,
-                          "solve", *["lattice"] * 3, "reference", "source", "job", "job",
-                          "job"]
+                          "solve", *["lattice"] * 3, "reference", "source", "results", "job",
+                          "job", "job"]
     assert sorted(types(got), key=HELD.index) == types(got)
     assert [header["name"] for header, _ in got[6:10]] == PARTS
     assert [len(frames) for _, frames in got[6:10]] == [5] * 4
@@ -441,6 +441,9 @@ class Fake:
     def end(self, cause):
         self.commands.append(("end", cause))
 
+    def platform(self, info):
+        self.commands.append(("platform", info))
+
 
 def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
     sent = []
@@ -476,7 +479,8 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
                          (1003, "stopped", "not made: the cut of pod was stopped")]
     assert "error" not in [each["type"] for each in sent]
     assert fake.commands[-1] == ("picture", 1, {"cause": "stop", "files": [],
-                                                "skip": ["cut wing", "cut pod"], "write": None})
+                                                "skip": ["cut wing", "cut pod"], "write": None,
+                                                "platform": None})
 
 
 def held_session():
@@ -516,7 +520,8 @@ def test_a_skipped_job_that_starts_all_the_same_ends_the_process():
         return fake
 
     assert anyio.run(story).commands[-1] == ("picture", 1, {
-        "cause": "stop", "files": [], "skip": ["reference hull"], "write": None})
+        "cause": "stop", "files": [], "skip": ["reference hull"], "write": None,
+        "platform": None})
 
 
 def test_the_stopped_names_last_until_their_file_changes(tmp_path):
@@ -992,9 +997,10 @@ def test_the_poll_holds_back_the_params_file_that_the_worker_writes(tmp_path):
         session.receive({"type": "use_set", "set": "light"})
         assert fake.commands == [
             ("picture", 1, {"cause": "param", "files": [], "skip": [],
-                            "write": {"name": "mass_kg", "value": 13.0, "set": None}}),
+                            "write": {"name": "mass_kg", "value": 13.0, "set": None},
+                            "platform": None}),
             ("picture", 2, {"cause": "set", "files": [], "skip": [],
-                            "write": {"use": "light"}})]
+                            "write": {"use": "light"}, "platform": None})]
         params.write_text("13")  # the worker writes
         polled(session)
         await session._take(params_message(1, "13"), [])
@@ -1006,7 +1012,7 @@ def test_the_poll_holds_back_the_params_file_that_the_worker_writes(tmp_path):
         params.write_text("by hand")  # an editor
         polled(session)
         assert fake.commands[-1] == ("picture", 3, {"cause": "file", "files": [], "skip": [],
-                                                    "write": None})
+                                                    "write": None, "platform": None})
         # the process ends after it wrote the file and before its `params`: the hold ends, and
         # no picture starts by itself
         session.receive({"type": "set_param", "name": "mass_kg", "value": 14.0, "set": None})
@@ -1039,7 +1045,7 @@ def test_a_save_of_the_params_file_after_the_load_of_a_write_gives_a_picture(tmp
         await session._take(params_message(1, "13"), [])
         polled(session)
         assert fake.commands[1:] == [("picture", 2, {"cause": "file", "files": [], "skip": [],
-                                                     "write": None})]
+                                                     "write": None, "platform": None})]
 
     anyio.run(story)
 
@@ -1056,3 +1062,39 @@ def polled(session):
     changed = session._watch.poll()
     if changed:
         session._changed(changed)
+
+
+def test_the_platform_is_read_one_time_after_the_first_shape_and_only_with_a_store(
+        tmp_path, monkeypatch):
+    calls = []
+
+    async def read(limit_s=30.0):
+        calls.append(limit_s)
+        return {"platform": "P"}
+
+    monkeypatch.setattr(session_module.device, "read", read)
+
+    async def story(kept):
+        session = Session(SMALL, kept=kept)
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        session._params_file = SMALL.with_name("small.params.json")
+        session._settled_event().set()
+        before = []
+        async with anyio.create_task_group() as group:
+            session._group = group
+            for number in (1, 2):
+                for state in ("loading", "shape", "complete"):
+                    await session._take({"type": "picture", "picture": number, "state": state,
+                                         "cause": "file", "files": []}, [])
+                    before.append(len(calls))
+        session._ask("file")
+        return before, fake.commands
+
+    before, commands = anyio.run(story, tmp_path)
+    assert before[0] == 0 and calls == [30.0]  # after the first shape, one time
+    assert commands[0] == ("platform", {"platform": "P"})
+    assert commands[-1][2]["platform"] == {"platform": "P"}
+    calls.clear()
+    before, commands = anyio.run(story, None)
+    assert calls == [] and [command[0] for command in commands] == ["picture"]
+    assert commands[-1][2]["platform"] is None

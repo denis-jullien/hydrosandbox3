@@ -47,9 +47,10 @@ The second part of a picture comes after `shape`, as jobs (`SolveState` of `docu
    a `source` with the error kind `Stopped`, and keeps its digest: that source is not made
    until its digest changes. Before each job the maker looks for a newer picture command:
    when one waits, each job that did not start ends as `stopped` and the picture ends (a
-   `sources` that the person stopped while it waited stays stopped as above). A job that the
-   person stopped (`skip`: its name, or its number and its name by the pipe item `("skip",
-   job, name)`) ends as `stopped`; a stopped read sends a `reference` with the error kind
+   `sources` that the person stopped while it waited stays stopped as above). The last job is
+   `results` when the maker has a store folder and the craft file has a `solve(p)` (below). A
+   job that the person stopped (`skip`: its name, or its number and its name by the pipe item
+   `("skip", job, name)`) ends as `stopped`; a stopped read sends a `reference` with the error kind
    `Stopped`. The session sends the name of a stopped read in
    each `skip` until the file of the reference changes: while the key is the stopped key, the
    read has no job (the session holds its `Stopped` reference). The job `mesh` sends a `lattice`
@@ -58,6 +59,23 @@ The second part of a picture comes after `shape`, as jobs (`SolveState` of `docu
    reference sends its `reference` (with the error of the core when the read fails). A fault of
    the studio in a job fails that job (with the words of `FAULT`); the picture goes on.
 7. `picture` with the state `complete`, when no newer picture command waits.
+
+The kept results (`documents.ResultsState`). With no store folder the `results` message says
+`no store`, and with no `solve(p)` it says `no solve`: there is no job, and the message comes
+after the settle. Else the job `results` runs `hs.status` with the store; it sends `results`,
+then the `tree` when its rows of RESULTS changed. The worker never imports Warp: for the engine
+warp the status needs the platform text that a short child of the server reads
+(`device.read`), and that the server gives with `platform` (the pipe item `("platform", info)`
+or the `platform` of a picture command). `{"platform": text}` goes to the status; with
+`{"no_device": message}` the status runs with no platform (each line that holds a platform is
+out of date); `{"failed": message}` fails the results with that message. The engine reference
+gives its own platform: its status runs at once. While the platform of the engine warp is not
+known, the picture has no job `results`: the `results` message says `waiting` and the picture
+can be complete. When the platform comes and no picture runs, the maker lists the results of
+that picture (`results`, then `tree`); a newer picture lists them itself. A stopped job
+`results` sends `results` with the state `failed` and the words of `STOPPED_RESULTS`: the next
+picture lists them again. In the first part of a picture the rows of RESULTS are the rows of the
+last list, as `waiting`.
 
 The numbers of the jobs of a picture are `1000 * picture + k`, `k` from 1 in their order: the
 cut jobs first.
@@ -112,7 +130,7 @@ from hydrosandbox_studio import worker
 
 if TYPE_CHECKING:
     import hydrosandbox as hs
-    from hydrosandbox_studio.documents import ParamsBytes, SolveState
+    from hydrosandbox_studio.documents import ParamsBytes, ResultsState, SolveState
 
 SETTLE_S = 0.15
 """The wait for a newer command after the first part of a picture, before its first job."""
@@ -125,6 +143,7 @@ STOPPED_READ = "the read was stopped: it starts again when its file changes"
 STOPPED_MESH = "the mesh was stopped: the next change makes it again"
 STOPPED_SOURCE = ("the job sources was stopped: a change of the file or of its parts makes the "
                   "curves again")
+STOPPED_RESULTS = "the job results was stopped: the next change lists the kept results again"
 NO_SET_IN_USE = "choose a set first: no set is in use"
 """The refusal of a change of a value while the file has a set `default` that is not in use."""
 SET_CHANGED = ("the set in use changed to {now}: the value of {name!r} was not written; choose "
@@ -252,6 +271,18 @@ class _Part1:
     tree: list[dict[str, Any]]
 
 
+@dataclass(frozen=True)
+class _Waiting:
+    """A picture whose kept results wait for the platform text: its number, its load, its first
+    part, the state of its mesh and the tree that was sent last."""
+
+    number: int
+    loaded: hs.Loaded
+    first: _Part1
+    solve: SolveState
+    tree: list[dict[str, Any]]
+
+
 class Maker:
     """The pictures of the craft file `craft_file` (module docstring), with the store `store`.
     `send(header, frames)` sends one message. `loaded(number)`: the load of the picture `number`
@@ -291,6 +322,14 @@ class Maker:
         self._source_stopped: dict[str, str] = {}
         """The digest of each `source` that a stopped job `sources` did not make, by the shown
         path of its file."""
+        self._results: ResultsState | None = None
+        """The state of the kept results of the picture now."""
+        self._listed: tuple[str, tuple[dict[str, Any], ...]] = ("", ())
+        """The craft name and the lines of the last list of the kept results."""
+        self._waiting: _Waiting | None = None
+        """The picture whose kept results wait for the platform text."""
+        self._busy = False
+        """True while a picture is made."""
 
     def picture(self, number: int, *, cause: str, files: Sequence[str] = (),
                 write: Sequence[dict[str, Any]] = (), skip: Sequence[str] = (),
@@ -304,12 +343,18 @@ class Maker:
         `sys.path` are the same after it."""
         folder, path = os.getcwd(), list(sys.path)
         self._skipped = {job for job in self._skipped if job > 1000 * number}
+        self._waiting = None  # this picture lists the kept results itself
+        self._busy = True
         try:
             self._picture(number, cause=cause, files=files, write=write, skip=skip,
                           platform=platform, newer=newer)
         finally:
+            self._busy = False
             os.chdir(folder)
             sys.path[:] = path
+        # the platform came while the picture was made
+        if self._waiting is not None and self._platform is not None and not newer(0.0):
+            self._list_waiting()
 
     def skip(self, job: int) -> None:
         """The job `job` does not run: the person stopped it while it waited."""
@@ -322,7 +367,7 @@ class Maker:
         from hydrosandbox_studio import documents
 
         if platform is not None:
-            self.platform(platform)
+            self._platform = dict(platform)
         head = {"type": "picture", "picture": number, "state": "loading", "cause": cause,
                 "files": list(files)}
         self._send(head, [])
@@ -460,8 +505,12 @@ class Maker:
             return None
 
     def platform(self, info: dict[str, str]) -> None:
-        """Keep the platform text of the device for the job of the kept results."""
+        """Keep the answer of the child that reads the platform text of the device
+        (`device.read`) for the kept results. When the kept results of the last picture wait
+        for it and no picture is made now, list them (module docstring)."""
         self._platform = dict(info)
+        if self._waiting is not None and not self._busy:
+            self._list_waiting()
 
     def close(self) -> None:
         """Forget the solid files of the process (`hydrosandbox.cad.solid_file.forget`)."""
@@ -507,7 +556,8 @@ class Maker:
             drawn = hs.export.shape_scene(craft, loaded.solve, store=self._store,
                                           kept=self._kept)
             state = self._state_now(loaded)
-            nodes = documents.tree(loaded, outside, self._store.folder, state)
+            self._results = self._results_before(loaded)
+            nodes = documents.tree(loaded, outside, state, self._results)
             made = [{"type": "craft", "picture": number, "name": craft.name,
                      "set": loaded.set_name, "code": code,
                      "things": documents.things(loaded, outside),
@@ -590,11 +640,17 @@ class Maker:
         tree = self._solve_sent(number, loaded, first, state, first.tree)
         if newer(SETTLE_S):
             return False
+        results = self._results
+        assert results is not None
+        if results.state in ("no store", "no solve"):  # no job
+            self._send(documents.results_message(number, results), [])
         keys = {reference.name: hs.reference.key(reference, hs.reference.BUDGET)
                 for reference in craft.references}
         self._read = {name: key for name, key in self._read.items() if name in keys}
         self._stopped_key = {name: key for name, key in self._stopped_key.items()
                              if name in keys}
+        wait = (results.state == "waiting" and loaded.solve is not None
+                and not self._platform_known(loaded.solve))
         work: list[tuple[str, hs.Reference | None]] = [] if state.mesh == "current" else [
             ("mesh", None)]
         for reference in craft.references:
@@ -607,12 +663,16 @@ class Maker:
         due = self._sources_due(craft, first.outside)
         if due:
             work.append(("sources", None))
+        if results.state == "waiting" and not wait:
+            work.append(("results", None))
         meshed = [part.name for part in craft.parts if isinstance(part, hs.Foil | hs.Strut
                                                                   | hs.Pod)]
 
         def things(name: str, reference: hs.Reference | None) -> list[str]:
             if reference is not None:
                 return [f"references.{reference.name}"]
+            if name == "results":
+                return []
             return meshed if name == "mesh" else [f"files.{shown}" for shown in due]
 
         jobs = [self._job(number, first.jobs + k, name,
@@ -640,6 +700,11 @@ class Maker:
                     tree = self._solve_sent(number, loaded, first, state, tree)
                 elif name == "sources":  # each source stays stopped until its digest changes
                     self._sources_stopped(due)
+                elif name == "results":  # the next picture lists them again
+                    self._results = replace(results, state="stopped", lines=(),
+                                            message=STOPPED_RESULTS)
+                    self._send(documents.results_message(number, self._results), [])
+                    tree = self._tree_sent(number, loaded, first, state, tree)
                 elif reference is not None:  # the page holds no read: a read of any key is new
                     self._read.pop(reference.name, None)
                     self._stopped_key[reference.name] = keys[reference.name]
@@ -653,6 +718,8 @@ class Maker:
                     tree = self._solve_sent(number, loaded, first, state, tree)
                 elif name == "sources":
                     message = self._sources_job(craft, due)
+                elif name == "results":
+                    tree, message = self._results_job(number, loaded, first, state, tree)
                 else:
                     assert reference is not None
                     self._stopped_key.pop(reference.name, None)
@@ -664,6 +731,11 @@ class Maker:
                 message = FAULT.format(kind=type(error).__name__, error=error)
             self._send({**job, "state": "done" if message is None else "failed",
                         "message": message}, [])
+        if wait:
+            self._results = replace(results, message=documents.WAITING_PLATFORM)
+            self._send(documents.results_message(number, self._results), [])
+            tree = self._tree_sent(number, loaded, first, state, tree)
+            self._waiting = _Waiting(number, loaded, first, state, tree)
         return not newer(0.0)
 
     def _solve_sent(self, number: int, loaded: hs.Loaded, first: _Part1, state: SolveState,
@@ -671,11 +743,90 @@ class Maker:
         """Send the `tree` when it is not `tree`, then `solve`; the tree that was sent last."""
         from hydrosandbox_studio import documents
 
-        nodes = documents.tree(loaded, first.outside, self._store.folder, state)
-        if nodes != tree:  # before the solve: the page reads the row Mesh with the solve
-            self._send({"type": "tree", "picture": number, "nodes": nodes}, [])
+        # before the solve: the page reads the row Mesh with the solve
+        nodes = self._tree_sent(number, loaded, first, state, tree)
         self._send(documents.solve_message(number, loaded, state), [])
         return nodes
+
+    def _tree_sent(self, number: int, loaded: hs.Loaded, first: _Part1, state: SolveState,
+                   tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Send the `tree` of the mesh state `state` and of the kept results now when it is not
+        `tree`; the tree that was sent last."""
+        from hydrosandbox_studio import documents
+
+        assert self._results is not None
+        nodes = documents.tree(loaded, first.outside, state, self._results)
+        if nodes != tree:
+            self._send({"type": "tree", "picture": number, "nodes": nodes}, [])
+        return nodes
+
+    def _results_before(self, loaded: hs.Loaded) -> ResultsState:
+        """The state of the kept results before the job: `no store`, `no solve`, or `waiting`
+        with the lines of the last list of this craft."""
+        from hydrosandbox_studio.documents import ResultsState
+
+        if self._store.folder is None:
+            return ResultsState("no store")
+        store = str(self._store.folder)
+        if loaded.solve is None:
+            return ResultsState("no solve", store=store)
+        name, lines = self._listed
+        return ResultsState("waiting", lines=lines if name == loaded.craft.name else (),
+                            store=store)
+
+    def _platform_known(self, solve: hs.Solve) -> bool:
+        """True when the status of `solve` can run: the engine reference gives its own
+        platform; the engine warp needs the answer of the child of the server."""
+        return solve.engine != "warp" or self._platform is not None
+
+    def _results_job(self, number: int, loaded: hs.Loaded, first: _Part1, state: SolveState,
+                     tree: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
+        """The job `results`: `results`, then the `tree` when it changed; the tree that was
+        sent last and the message of a failure."""
+        from hydrosandbox_studio import documents
+
+        self._results = self._status(loaded)
+        self._send(documents.results_message(number, self._results), [])
+        tree = self._tree_sent(number, loaded, first, state, tree)
+        return tree, self._results.message if self._results.state == "failed" else None
+
+    def _list_waiting(self) -> None:
+        """List the kept results of the picture that waits for the platform text."""
+        waiting, self._waiting = self._waiting, None
+        assert waiting is not None
+        self._results_job(waiting.number, waiting.loaded, waiting.first, waiting.solve,
+                          waiting.tree)
+
+    def _status(self, loaded: hs.Loaded) -> ResultsState:
+        """The kept results of the craft now (`hs.status` with the store), with the answer of
+        the child for the engine warp (module docstring). An error of the core, or a fault of
+        the studio (with the words of `FAULT`), fails the results."""
+        import hydrosandbox as hs
+        from hydrosandbox_studio.documents import ResultsState
+
+        solve = loaded.solve
+        assert solve is not None and self._store.folder is not None
+        store = str(self._store.folder)
+        info = (self._platform or {}) if solve.engine == "warp" else {}
+        if "failed" in info:
+            return ResultsState("failed", message=info["failed"], store=store)
+        try:
+            with warnings.catch_warnings():  # the mesh job took the warnings of this mesh
+                warnings.simplefilter("ignore")
+                found = hs.status(loaded.craft, solve, store=self._store,
+                                  platform=info.get("platform")).document()
+        except MemoryError:  # the memory band, and the process ends
+            raise
+        except hs.HsError as error:
+            return ResultsState("failed", message=error.message, store=store)
+        except Exception as error:  # the results fail; the picture goes on
+            LOG.exception("a fault of the studio in the job results")
+            return ResultsState("failed", message=FAULT.format(kind=type(error).__name__,
+                                                               error=error), store=store)
+        lines = tuple(found["lines"])
+        self._listed = (loaded.craft.name, lines)
+        return ResultsState("listed", lines=lines, store=found["store"], code=found["code"],
+                            no_device=found["no_device"])
 
     def _checked_tables(self, loaded: hs.Loaded, state: SolveState) -> SolveState:
         """`state` with the check of the kept drag tables (`_tables`, the mesh is there). An

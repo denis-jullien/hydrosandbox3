@@ -159,8 +159,11 @@ class Worker:
         self._send(("skip", int(job), name))
 
     def platform(self, info: dict[str, str]) -> None:
-        """Give the platform text of the device to the process."""
-        self._send(("platform", dict(info)))
+        """Give the platform text of the device to the process. While no process runs until the
+        next command, nothing is sent (a command starts a process): the next picture command
+        holds the platform."""
+        if not self._idle:
+            self._send(("platform", dict(info)))
 
     def end(self, cause: str) -> None:
         """End the process now (`SIGTERM`, then `SIGKILL` after `STOP_S`). `events` gives

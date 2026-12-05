@@ -6,6 +6,7 @@ import json
 import multiprocessing
 import os
 import re
+import subprocess
 import sys
 import warnings
 from pathlib import Path
@@ -20,7 +21,10 @@ from hydrosandbox_studio.worker import Worker
 
 import hydrosandbox as hs
 import hydrosandbox.cad.solid_file
+import hydrosandbox.project.status
+from hydrosandbox.mesh.solve import ENGINES
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.store import key_of
 
 PART_1 = ["picture", "code", "craft", "tree", "params", "scene"]
 KEYS = {"body", "wing", "strut", "stay", "pod", "prop", "ballast", "radar", "flaps.flap",
@@ -512,8 +516,8 @@ def test_the_second_part_sends_the_mesh_its_checks_and_the_reference_then_comple
     whole = picture(maker, sent, 1)
     messages = second_part(whole)
     assert types(messages) == [
-        "solve", "job", "job", "job", "job", *["lattice"] * 3, "tree", "solve", "job", "job",
-        "reference", "job", "job", "source", "job", "picture"]
+        "solve", "results", "job", "job", "job", "job", *["lattice"] * 3, "tree", "solve", "job",
+        "job", "reference", "job", "job", "source", "job", "picture"]
     assert jobs_of(messages) == [
         (1001, "mesh", "waiting"), (1002, "reference hull", "waiting"),
         (1003, "sources", "waiting"),
@@ -1223,3 +1227,200 @@ def test_a_params_file_nested_too_deeply_is_not_valid_and_the_process_stays(smal
     assert one(messages, "params")["refused"] == ("the params file is not valid: correct it in "
                                                   "an editor")
     assert messages[-1][0]["state"] == "failed"
+
+
+# The kept results
+
+
+TRIM = "trim 6 m/s"
+
+
+def kept_maker(craft_file, tmp_path):
+    """A maker on `craft_file` with a store folder, the list of what it sends and the store."""
+    folder = tmp_path / "store"
+    folder.mkdir(exist_ok=True)
+    store = hs.Store(folder)
+    sent = []
+    return Maker(craft_file, store, lambda header, frames: sent.append((header, frames))), \
+        sent, store
+
+
+def keep_trim(store, craft_file, platform="P"):
+    """Keep an empty trim of the craft of `craft_file` with the ids of now and the platform
+    `platform`, made by hand."""
+    loaded = hs.load(craft_file)
+    craft, solve = loaded.craft, loaded.solve
+    assert solve is not None
+    ids = craft.ids
+    made_by = {"shape": ids.shape, "mechanism": ids.mechanism, "mass": ids.mass,
+               "propulsion": ids.propulsion, "mesh": solve.mesh_id, "flow": solve.flow_id,
+               "viscous": solve.viscous_id, "engine": ENGINES[solve.engine],
+               "platform": platform, "code": hs.code_id()}
+    store.put("trim", key_of("trim", made_by, TRIM, "small"), {}, {}, craft="small",
+              label=TRIM, made_by=made_by)
+
+
+def trees(messages):
+    return [header["nodes"] for header, _ in messages if header["type"] == "tree"]
+
+
+def results_rows(nodes):
+    return node(nodes, "s/results")["children"]
+
+
+def no_platform_of(*args, **options):
+    raise AssertionError("the worker read the platform itself")
+
+
+def test_the_kept_results_are_listed_and_a_change_puts_them_out_of_date(small, tmp_path,
+                                                                        monkeypatch):
+    monkeypatch.setattr(hydrosandbox.project.status, "platform_of", no_platform_of)
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    messages = picture(maker, sent, 1, platform={"platform": "P"})
+    assert jobs_of(messages)[-2:] == [(1004, "results", "running"), (1004, "results", "done")]
+    results = one(messages, "results")
+    assert (results["picture"], results["state"], results["message"], results["store"],
+            results["no_device"]) == (1, "listed", None, str(tmp_path / "store"), None)
+    assert results["code"] == hs.code_id()
+    # the mesh of the mesh job is a kept result too (in the memory of the store)
+    assert [(each["kind"], each["label"], each["state"], each["changed"], each["older"])
+            for each in results["lines"]] == [("mesh", "mesh", "current", [], 0),
+                                              ("trim", TRIM, "current", [], 0)]
+    # the results come before their tree: the page reads the rows with their lines
+    order = types(messages)
+    assert order.index("results") < len(order) - 1 - order[::-1].index("tree")
+    row = results_rows(trees(messages)[-1])
+    assert [(each["id"], each["label"], each["state"], each["mark"], each["note"],
+             each["group"]) for each in row] == [
+        ("results/0", "mesh", "good", "checked", "current", "results/0"),
+        ("results/1", TRIM, "good", "checked", "current", "results/1")]
+    assert messages[-1][0]["state"] == "complete"
+    small.write_text(small.read_text().replace('p.number("mass_kg", 12.0,',
+                                               'p.number("mass_kg", 13.0,'))
+    messages = picture(maker, sent, 2)
+    # the rows of the last list wait for the job of this picture
+    waiting = results_rows(one(shape_part(messages), "tree")["nodes"])
+    assert [(each["id"], each["label"], each["state"], each["mark"]) for each in waiting] == [
+        ("results/0", "mesh", "waiting", "busy"), ("results/1", TRIM, "waiting", "busy")]
+    line = one(messages, "results")["lines"][1]
+    assert (line["state"], line["changed"]) == ("out of date", ["mass"])
+    row = results_rows(trees(messages)[-1])[1]
+    assert (row["state"], row["mark"], row["note"]) == ("old", "unchecked", "out of date: mass")
+    assert messages[-1][0]["state"] == "complete"
+
+
+def test_the_kept_results_wait_for_the_platform_and_a_child_that_failed_is_said(
+        small, tmp_path, monkeypatch):
+    monkeypatch.setattr(hydrosandbox.project.status, "platform_of", no_platform_of)
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    messages = picture(maker, sent, 1)
+    results = one(messages, "results")
+    assert (results["state"], results["lines"]) == ("waiting", [])
+    assert results["message"] == "the kept results wait for the platform text of the device"
+    row = results_rows(trees(messages)[-1])
+    assert [(each["id"], each["state"], each["note"]) for each in row] == [
+        ("results", "waiting", results["message"])]
+    # no job waits for ever: the picture is complete, and the platform runs the list
+    assert "results" not in [name for _, name, _ in jobs_of(messages)]
+    assert messages[-1][0]["state"] == "complete"
+    sent.clear()
+    maker.platform({"platform": "P"})
+    results = one(sent, "results")
+    assert (results["picture"], results["state"]) == (1, "listed")
+    assert [each["state"] for each in results["lines"]] == ["current", "current"]
+    assert [each["id"] for each in results_rows(trees(sent)[-1])] == ["results/0", "results/1"]
+    # a child that failed: the results fail with its words
+    messages = picture(maker, sent, 2, platform={"failed": "f"})
+    results = one(messages, "results")
+    assert (results["state"], results["message"], results["lines"]) == ("failed", "f", [])
+    assert [(header["state"], header["message"]) for header, _ in messages
+            if header["type"] == "job" and header["name"] == "results"][-1] == ("failed", "f")
+    row = results_rows(trees(messages)[-1])
+    assert [(each["id"], each["state"], each["mark"], each["note"]) for each in row] == [
+        ("results", "error", "fault", "f")]
+    assert messages[-1][0]["state"] == "complete"
+
+
+def test_with_no_device_the_lines_that_hold_a_platform_are_out_of_date(small, tmp_path,
+                                                                        monkeypatch):
+    def no_device(*args, **options):
+        raise hs.NoDevice("m")
+
+    monkeypatch.setattr(hydrosandbox.project.status, "platform_of", no_device)
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    results = one(picture(maker, sent, 1, platform={"no_device": "m"}), "results")
+    assert (results["state"], results["no_device"]) == ("listed", "m")
+    assert [(each["kind"], each["state"], each["changed"]) for each in results["lines"]] == [
+        ("mesh", "current", []), ("trim", "out of date", ["platform"])]
+
+
+def test_a_stopped_results_job_says_so_and_the_next_picture_lists_again(small, tmp_path):
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    messages = picture(maker, sent, 1, platform={"platform": "P"}, skip=["results"])
+    assert (1004, "results", "stopped") in jobs_of(messages)
+    results = one(messages, "results")
+    assert (results["state"], results["lines"]) == ("failed", [])
+    assert results["message"] == ("the job results was stopped: the next change lists the kept "
+                                  "results again")
+    row = results_rows(trees(messages)[-1])
+    assert [(each["id"], each["state"], each["mark"], each["note"]) for each in row] == [
+        ("results", "missing", "unchecked", results["message"])]
+    assert messages[-1][0]["state"] == "complete"
+    assert one(picture(maker, sent, 2), "results")["state"] == "listed"
+
+
+def test_no_store_folder_no_solve_and_the_reference_engine(small, tmp_path, monkeypatch):
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    results = one(messages, "results")
+    assert (results["state"], results["store"], results["lines"]) == ("no store", None, [])
+    assert "results" not in [name for _, name, _ in jobs_of(messages)]
+    row = results_rows(one(shape_part(messages), "tree")["nodes"])
+    assert [(each["id"], each["state"], each["note"]) for each in row] == [
+        ("results", "missing", "no store folder: start with --kept FOLDER")]
+    # the reference engine gives its own platform: no wait for the child
+    monkeypatch.setattr(hydrosandbox.project.status, "platform_of",
+                        lambda engine, device=None: "numpy")
+    maker, sent, store = kept_maker(small, tmp_path)
+    text = small.read_text()
+    small.write_text(text.replace("hs.Solve(dt_s=0.005,", 'hs.Solve(engine="reference", '
+                                                          "dt_s=0.005,"))
+    keep_trim(store, small, platform="numpy")
+    results = one(picture(maker, sent, 1), "results")
+    assert results["state"] == "listed"
+    assert [each["state"] for each in results["lines"]] == ["current", "current"]
+    small.write_text(text.split("\ndef solve(")[0])
+    messages = picture(maker, sent, 2)
+    assert one(messages, "results")["state"] == "no solve"
+    assert "results" not in [name for _, name, _ in jobs_of(messages)]
+    row = results_rows(trees(messages)[-1])
+    assert [(each["id"], each["state"]) for each in row] == [("results", "missing")]
+    assert row[0]["note"] == "the craft file has no solve(p): the kept results are not listed"
+
+
+NO_WARP = """
+import sys
+from pathlib import Path
+import hydrosandbox as hs
+from hydrosandbox_studio.maker import Maker
+sent = []
+maker = Maker(Path(sys.argv[1]), hs.Store(Path(sys.argv[2])),
+              lambda header, frames: sent.append(header))
+maker.picture(1, cause="open", platform={"platform": "P"})
+assert sent[-1]["type"] == "picture" and sent[-1]["state"] == "complete", sent[-1]
+results = [header for header in sent if header["type"] == "results"]
+assert results[-1]["state"] == "listed", results
+assert "warp" not in sys.modules, "the worker imported warp"
+"""
+
+
+def test_the_worker_does_not_import_warp(small, tmp_path):
+    _, _, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    done = subprocess.run([sys.executable, "-c", NO_WARP, str(small), str(tmp_path / "store")],
+                          check=False, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-2000:]

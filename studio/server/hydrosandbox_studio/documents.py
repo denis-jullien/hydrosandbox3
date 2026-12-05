@@ -11,7 +11,9 @@ Places and directions are in body axes at zero joint angles (the craft holds its
 body axes). The page computes no number.
 
 The section SOLVE of the tree and the `solve` message come from one `SolveState`: what the
-worker knows now of the mesh, its checks, its warnings and the drag tables.
+worker knows now of the mesh, its checks, its warnings and the drag tables. The section RESULTS
+and the `results` message come from one `ResultsState`: what the worker knows now of the kept
+results of the craft (`hs.status`).
 
 The keys of the things: `body`; the name of each part; `flaps.<name>`; `frames.<name>` (a joint
 or a mount); `actuators.<name>`; `references.<name>`; `files.<shown>` (an outside file, by its
@@ -45,9 +47,12 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 """The groups of CRAFT that list things by kind (id, label, kinds), in their order. The groups
 `joints` and `actuators` come after them."""
 FILE_KINDS = {"foil_file": "foil file", "solid_file": "solid file", "reference": "reference file"}
-NO_STORE_NOTE = ("no store folder: the kept results are not listed; give --kept FOLDER to keep "
-                 "and list them")
+NO_STORE_NOTE = "no store folder: start with --kept FOLDER"
 STORE_NOTE = "the kept results are listed after the shape"
+WAITING_RESULT = "waits for the job results"
+NO_SOLVE_RESULTS = "the craft file has no solve(p): the kept results are not listed"
+NO_RESULT = "the store has no kept result of this craft"
+WAITING_PLATFORM = "the kept results wait for the platform text of the device"
 NO_SOLVE_NOTE = "display settings: the craft file has no solve(p)"
 REFUSED_PARAMS = "the params file is not valid: correct it in an editor"
 UNREADABLE_PARAMS = "the params file {file} cannot be read: {reason}; check the rights of the file"
@@ -97,6 +102,29 @@ class SolveState:
     tables: str | None = None
     missing: tuple[dict[str, Any], ...] = ()
     tables_message: str | None = None
+
+
+@dataclass(frozen=True)
+class ResultsState:
+    """What the worker knows now of the kept results of a picture.
+
+    - `state`: `"no store"` (no store folder), `"no solve"` (the craft file has no `solve(p)`),
+      `"waiting"` (the job did not end), `"listed"` (`hs.status` gave the lines), `"failed"`
+      (`message` says why) or `"stopped"` (the person stopped the job: `message` says it; the
+      `results` message says `"failed"`);
+    - `lines`: for `"listed"`, the lines of the status (`hs.StatusLine.document()`); for
+      `"waiting"`, the lines of the last list of this craft: their rows wait (the `results`
+      message holds no line of an earlier picture);
+    - `store`: the store folder as a text, or None; `code`: the code id of the status;
+      `no_device`: the message of `NoDevice` when the platform of the engine warp is not
+      known."""
+
+    state: str
+    lines: tuple[dict[str, Any], ...] = ()
+    message: str | None = None
+    store: str | None = None
+    code: str | None = None
+    no_device: str | None = None
 
 
 def shown(path: str | os.PathLike[str], folder: Path) -> str:
@@ -173,11 +201,11 @@ def things(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile]) -> dict[str, di
     return found
 
 
-def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile], store_folder: Path | None,
-         solve: SolveState) -> list[dict[str, Any]]:
+def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile], solve: SolveState,
+         results: ResultsState) -> list[dict[str, Any]]:
     """The nodes of the `tree` message: the four sections SOURCES, CRAFT, SOLVE and RESULTS.
-    The rows of SOLVE say `solve` (`solve_rows`); the kept results wait for their job, or are
-    `missing` with no store folder."""
+    The rows of SOLVE say `solve` (`solve_rows`), the rows of RESULTS say `results`
+    (`results_rows`)."""
     craft, folder = loaded.craft, loaded.path.parent
     sources = []
     for each in outside:
@@ -203,15 +231,58 @@ def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile], store_folder: Pat
     groups.append(_group("actuators", "Actuators", [
         node(f"actuators/{each.name}", each.name, thing=f"actuators.{each.name}",
              icon="actuator") for each in craft.actuators]))
-    results = (node("results", "Kept results", "missing", icon="results", note=NO_STORE_NOTE)
-               if store_folder is None else
-               node("results", "Kept results", "waiting", icon="results", mark="busy",
-                    note=STORE_NOTE))
     return [node("s/sources", "SOURCES", icon="section", children=sources),
             node("s/craft", "CRAFT", icon="section",
                  children=[group for group in groups if group["children"]]),
             node("s/solve", "SOLVE", icon="section", children=solve_rows(loaded, solve)),
-            node("s/results", "RESULTS", icon="section", children=[results])]
+            node("s/results", "RESULTS", icon="section", children=results_rows(results))]
+
+
+def results_rows(results: ResultsState) -> list[dict[str, Any]]:
+    """The rows of the section RESULTS: one row `results/<k>` for each line, which selects the
+    group `results/<k>`; else one row `results` that says why there is none. A current line is
+    `good` with the mark `checked` and the note `current`; a line that is out of date is `old`
+    with the mark `unchecked` (a warning, not a fault) and the names that changed as its note.
+    While the job waits, the rows of the last list wait (the mark `busy`), with the message of
+    the wait as their note when there is one."""
+    def row(state: str, note: str, mark: str | None = None) -> list[dict[str, Any]]:
+        return [node("results", "Kept results", state, icon="results", mark=mark, note=note)]
+
+    if results.state == "no store":
+        return row("missing", NO_STORE_NOTE)
+    if results.state == "no solve":
+        return row("missing", NO_SOLVE_RESULTS)
+    if results.state == "failed":
+        return row("error", str(results.message), "fault")
+    if results.state == "stopped":
+        return row("missing", str(results.message), "unchecked")
+    if not results.lines:
+        return (row("waiting", results.message or STORE_NOTE, "busy")
+                if results.state == "waiting" else row("good", NO_RESULT))
+    rows = []
+    for k, line in enumerate(results.lines):
+        if results.state == "waiting":
+            state, mark, note = "waiting", "busy", results.message or WAITING_RESULT
+        elif line["state"] == "current":
+            state, mark, note = "good", "checked", "current"
+        else:
+            state, mark = "old", "unchecked"
+            note = f"{line['state']}: {', '.join(line['changed'])}"
+        rows.append(node(f"results/{k}", line["label"], state, note=note, icon="results",
+                         mark=mark, group=f"results/{k}"))
+    return rows
+
+
+def results_message(picture: int, results: ResultsState) -> dict[str, Any]:
+    """The `results` message of the picture `picture` from `results`. A job that the person
+    stopped is `"failed"`. A list that waits holds no line: the lines of an earlier picture are
+    not sent again as lines of this one."""
+    listed = results.state == "listed"
+    return {"type": "results", "picture": picture,
+            "state": "failed" if results.state == "stopped" else results.state,
+            "message": results.message, "store": results.store, "code": results.code,
+            "no_device": results.no_device,
+            "lines": [dict(line) for line in results.lines] if listed else []}
 
 
 def solve_rows(loaded: hs.Loaded, solve: SolveState) -> list[dict[str, Any]]:
