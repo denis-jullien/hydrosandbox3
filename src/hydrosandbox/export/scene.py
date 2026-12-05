@@ -302,8 +302,9 @@ class ShapeScene:
     `frames`, `propellers`, `body`, `point_masses` and `radars` are the records that `scene`
     gives. `solve_is_display` is True when the surface uses `display_solve`. `part_ids` holds the
     id of the drawn part of each part of `parts` by part name: 16 hex digits of its shape id
-    (`hs.part_shape_id`) and of the settings of the solve that its surface reads (`shape_scene`).
-    It is the key of the argument `kept` of `shape_scene`. A read-only mapping.
+    (`hs.part_shape_id`), of the settings of the solve that its surface reads and of the names
+    of its flaps (`shape_scene`). It is the key of the argument `kept` of `shape_scene`. A
+    read-only mapping.
 
     `craft` is the craft of the picture, for `mass_totals`. `pose` takes a `Scene` only: a
     shape scene has no lattice and no hinge of a layout.
@@ -443,9 +444,11 @@ def shape_scene(
     key of `kept` gets that picture and is not made again. The id of a drawn part is the
     identity of its shape id (`hs.part_shape_id`) and, for a foil or a strut, of the sampling
     settings of the solve (`Solve.sampling`: the loft tolerance, the solid cuts and the solid
-    tolerance), which are the settings that its surface reads. A pod reads no setting of the
-    solve. So a change of these settings gives a new id and a new picture; a change of another
-    setting (for example `dt_s`) keeps the id. As each id, it holds 9 significant digits.
+    tolerance), which are the settings that its surface reads, and of the signal name of each
+    flap (`FlapScene.signal`: the shape id does not hold the name of a flap). A pod reads no
+    setting of the solve. So a change of these settings or a new flap name gives a new id and a
+    new picture; a change of another setting (for example `dt_s`) keeps the id. As each id, it
+    holds 9 significant digits.
 
     No lattice, no layout, no junction and no gate: no number of a result is read from this
     picture. `mesh` and `scene` give the picture with the lattice.
@@ -463,9 +466,10 @@ def shape_scene(
     sampling = used.sampling
     settings = {"loft_tolerance": sampling.loft_tolerance, "solid_cuts": sampling.solid_cuts,
                 "solid_tolerance": sampling.solid_tolerance}
-    ids = {part.name: identity({"part": part_shape_id(part)} if isinstance(part, Pod)
-                               else {"part": part_shape_id(part), "sampling": settings})
-           for part in drawn}
+    ids = {part.name: identity({"part": part_shape_id(part)} if isinstance(part, Pod) else {
+        "part": part_shape_id(part), "sampling": settings,
+        "flaps": [str(flap.angle) for flap in part.flaps] if isinstance(part, Foil) else []})
+        for part in drawn}
     held: Mapping[str, PartScene] = {} if kept is None else kept
     new = [part for part in drawn
            if isinstance(part, Foil | Strut) and ids[part.name] not in held]

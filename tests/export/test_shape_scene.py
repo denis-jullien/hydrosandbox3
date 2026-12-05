@@ -194,3 +194,23 @@ def test_the_id_of_a_drawn_part_does_not_change_with_the_time_step(minipoc):
     other = shape_scene(craft, solve.with_(dt_s=solve.dt_s / 2), kept=kept)
     assert dict(other.part_ids) == dict(first.part_ids)
     assert all(a is b for a, b in zip(other.parts, first.parts, strict=True))
+
+
+def test_a_renamed_flap_gives_a_new_picture(boat):
+    # The signal of a flap is in the picture, and the shape id does not hold the flap name.
+    first = shape_scene(boat)
+    kept = {first.part_ids[p.name]: p for p in first.parts}
+    foil = boat.part("front_foil", hs.Foil)
+    renamed = dataclasses.replace(foil, flaps=(dataclasses.replace(foil.flaps[0], name="left"),
+                                               *foil.flaps[1:]))
+    assert hs.part_shape_id(renamed) == hs.part_shape_id(foil)
+    strut = dataclasses.replace(boat.part("front_strut", hs.Strut), ends_on={"last": renamed})
+    swap = {"front_foil": renamed, "front_strut": strut}
+    parts = [swap.get(p.name, p) for p in boat.parts]
+    # The actuator of the old flap is left out: it drives a flap that is not in the craft.
+    actuators = [a for a in boat.actuators if foil.flaps[0] not in a.drives]
+    craft = hs.Craft(boat.name, parts, body=boat.body, actuators=actuators)
+    drawn = shape_scene(craft, kept=kept)
+    new = [p.name for p, q in zip(drawn.parts, first.parts, strict=True) if p is not q]
+    assert new == ["front_foil"]
+    assert drawn.parts[0].flaps[0].signal == "left.angle"
