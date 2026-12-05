@@ -337,7 +337,8 @@ Worker.events() -> AsyncGenerator[tuple[str, Any]]     # one caller
 #   ("message", (header: dict[str, Any], frames: list[bytes]))
 #   ("ended", {"cause": "memory" | "load limit" | "killed" | "stopped", "message": str})
 # The pipe: server -> worker ("picture", number, {"cause", "files", "write", "skip", "platform"}),
-#   ("skip", job), ("platform", info); worker -> server ("ready", info), ("message", header, frames).
+#   ("skip", job), ("platform", info); worker -> server ("ready", info), ("message", header, frames),
+#   ("loaded", number): `hs.load` of that picture returned or raised: the time limit of the load ends; no event.
 
 # maker.py (Task 3; jobs in Tasks 8, 11, 12)
 SETTLE_S = 0.15
