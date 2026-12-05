@@ -1025,6 +1025,7 @@ def test_a_set_in_use_that_names_an_unknown_parameter_keeps_the_card_usable(smal
     assert messages[-1][0]["state"] == "failed"
     error = one(messages, "error")
     assert "'mass'" in error["message"] and "small.params.json" in error["message"]
+    assert (error["file"], error["line"]) == ("small.params.json", None)  # the band names it
     params = one(messages, "params")
     assert (params["sets"], params["use"], params["refused"]) == (["ok", "old"], "old", None)
     assert [each["value"] for each in params["parameters"]] == [12.0, 0.0]  # the last good
@@ -1039,7 +1040,8 @@ def test_a_params_file_that_is_not_json_is_not_written(small):
     path = small.with_name("small.params.json")
     path.write_text('{"use": ')
     messages = picture(maker, sent, 2, cause="param", write=[mass()])
-    assert "small.params.json" in one(messages, "error")["message"]
+    error = one(messages, "error")
+    assert "small.params.json" in error["message"] and error["file"] == "small.params.json"
     assert one(messages, "params")["refused"] == ("the params file is not valid: correct it in "
                                                   "an editor")
     assert path.read_text() == '{"use": '

@@ -721,10 +721,14 @@ class Maker:
 
     def _error(self, number: int, error: Exception) -> None:
         """The `error` message of `error`: its kind, its message, and the file and the line of
-        its data (the file from the folder of the craft file). The message names the files as
-        the page shows them: the folder of the craft file is taken out. An error that is not an
-        error of the core is a fault of the studio: it goes to the log with its traceback."""
+        its data (the file from the folder of the craft file). An error of the params file (its
+        data says that the values come from it, or that it is the file that is not valid) names
+        the params file, with no line: the band names the file to correct. The message names
+        the files as the page shows them: the folder of the craft file is taken out. An error
+        that is not an error of the core is a fault of the studio: it goes to the log with its
+        traceback."""
         import hydrosandbox as hs
+        from hydrosandbox.project.params import params_path
         from hydrosandbox_studio import documents
 
         if isinstance(error, hs.HsError):
@@ -734,6 +738,10 @@ class Maker:
             kind, data = "InternalError", {}
             message = FAULT.format(kind=type(error).__name__, error=error)
         file, line = data.get("file"), data.get("line")
+        params = str(params_path(self._file))
+        if any(isinstance(text, str) and params in text
+               for text in (data.get("where"), data.get("source"))):
+            file, line = params, None
         message = message.replace(f"{self._file.parent}{os.sep}", "")
         self._send({"type": "error", "picture": number, "kind": kind, "message": message,
                     "file": documents.shown(file, self._file.parent)
