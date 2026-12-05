@@ -1,0 +1,10 @@
+[
+  {
+    "label": "hs: open the studio",
+    "command": ".pixi/envs/studio/bin/hs",
+    "args": ["studio", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "hide": "on_success",
+    "allow_concurrent_runs": true
+  }
+]

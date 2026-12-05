@@ -1,0 +1,16 @@
+{
+  "lsp": {
+    "hs-lsp": {
+      "binary": {
+        "path": ".pixi/envs/studio/bin/hs",
+        "arguments": ["lsp"]
+      }
+    }
+  },
+  "languages": {
+    "Python": {
+      "language_servers": ["...", "hs-lsp"],
+      "document_symbols": "on"
+    }
+  }
+}
