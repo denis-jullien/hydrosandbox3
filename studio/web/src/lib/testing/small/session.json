@@ -6480,254 +6480,6 @@
    "t_s": 0
   },
   {
-   "type": "solve",
-   "picture": 5,
-   "display": false,
-   "mesh": {
-    "state": "current",
-    "changed": [],
-    "message": null
-   },
-   "checks": [
-    {
-     "name": "loft_volume_positive",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.0011716920521260986,
-     "limit": "> 0 m3",
-     "thing": "wing",
-     "message": "loft volume 0.001172 m3"
-    },
-    {
-     "name": "loft_min_thickness",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.004665056870935055,
-     "limit": "> 1.2e-05 m (0.0001 x mean chord)",
-     "thing": "wing",
-     "message": "smallest thickness 0.00467 m from x/c 0.05 to 0.9, limit 1.2e-05 m"
-    },
-    {
-     "name": "chordwise_min",
-     "state": "good",
-     "mark": "checked",
-     "value": 4.0,
-     "limit": ">= 2",
-     "thing": "wing",
-     "message": "4 ring(s) along the chord"
-    },
-    {
-     "name": "ring_aspect",
-     "state": "good",
-     "mark": "checked",
-     "value": 2.0202020202020203,
-     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
-     "thing": "wing",
-     "message": "widest ring 0.0606 m over mean ring chord 0.03 m = 2.02, in the strip from eta 0.015152 to 0.075758; local ring width over its own ring chord from 1.67 to 2.02"
-    },
-    {
-     "name": "ring_min_width",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.0500000137074321,
-     "limit": ">= 0.003 m (0.1 x mean ring chord)",
-     "thing": "wing",
-     "message": "narrowest ring 0.05 m wide, in the strip from eta 0.55 to 0.6"
-    },
-    {
-     "name": "junction_clearance",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.4939262068985948,
-     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
-     "thing": "wing",
-     "message": "a collocation point of wing is 0.0148 m (0.494 x its ring chord) from a ring edge of stay, limit 0.0015 m"
-    },
-    {
-     "name": "normals",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.9999691434713323,
-     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
-     "thing": "wing",
-     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 1; 16 of 16 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
-    },
-    {
-     "name": "step_ratio",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.666709569971313,
-     "limit": "0.5 to 2 at U = 4 and 10 m/s",
-     "thing": "wing",
-     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
-    },
-    {
-     "name": "loft_volume_positive",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.00031246272513800396,
-     "limit": "> 0 m3",
-     "thing": "strut",
-     "message": "loft volume 0.0003125 m3"
-    },
-    {
-     "name": "loft_min_thickness",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.003110156230427075,
-     "limit": "> 8e-06 m (0.0001 x mean chord)",
-     "thing": "strut",
-     "message": "smallest thickness 0.00311 m from x/c 0.05 to 0.9, limit 8e-06 m"
-    },
-    {
-     "name": "chordwise_min",
-     "state": "good",
-     "mark": "checked",
-     "value": 3.0,
-     "limit": ">= 2",
-     "thing": "strut",
-     "message": "3 ring(s) along the chord"
-    },
-    {
-     "name": "ring_aspect",
-     "state": "good",
-     "mark": "checked",
-     "value": 2.728859551357112,
-     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
-     "thing": "strut",
-     "message": "widest ring 0.0728 m over mean ring chord 0.0267 m = 2.729, in the strip from eta 0.636364 to 0.757576; local ring width over its own ring chord from 2.73 to 2.73"
-    },
-    {
-     "name": "ring_min_width",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.07279779824213417,
-     "limit": ">= 0.00267 m (0.1 x mean ring chord)",
-     "thing": "strut",
-     "message": "narrowest ring 0.0728 m wide, in the strip from eta 0.757576 to 0.878788"
-    },
-    {
-     "name": "junction_clearance",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.3648310271433988,
-     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
-     "thing": "strut",
-     "message": "a collocation point of strut is 0.0364 m (1.36 x its ring chord) from a ring edge of wing, limit 0.00133 m"
-    },
-    {
-     "name": "normals",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.0,
-     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
-     "thing": "strut",
-     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
-    },
-    {
-     "name": "step_ratio",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.8749011254332693,
-     "limit": "0.5 to 2 at U = 4 and 10 m/s",
-     "thing": "strut",
-     "message": "U dt / trailing ring chord = 0.75 at 4 m/s and 1.875 at 10 m/s (dt 0.005 s, trailing ring chord 0.02667 m); local value of each strip from 0.7499 to 1.875"
-    },
-    {
-     "name": "loft_volume_positive",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.0001168805881219347,
-     "limit": "> 0 m3",
-     "thing": "stay",
-     "message": "loft volume 0.0001169 m3"
-    },
-    {
-     "name": "loft_min_thickness",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.002332617172820295,
-     "limit": "> 6e-06 m (0.0001 x mean chord)",
-     "thing": "stay",
-     "message": "smallest thickness 0.00233 m from x/c 0.05 to 0.9, limit 6e-06 m"
-    },
-    {
-     "name": "chordwise_min",
-     "state": "good",
-     "mark": "checked",
-     "value": 2.0,
-     "limit": ">= 2",
-     "thing": "stay",
-     "message": "2 ring(s) along the chord"
-    },
-    {
-     "name": "ring_aspect",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.5647058823529423,
-     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
-     "thing": "stay",
-     "message": "widest ring 0.0469 m over mean ring chord 0.03 m = 1.565, in the strip from eta 0.147059 to 0.264706; local ring width over its own ring chord from 1.56 to 1.56"
-    },
-    {
-     "name": "ring_min_width",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.04694117647058821,
-     "limit": ">= 0.003 m (0.1 x mean ring chord)",
-     "thing": "stay",
-     "message": "narrowest ring 0.0469 m wide, in the strip from eta 0.029412 to 0.147059"
-    },
-    {
-     "name": "junction_clearance",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.2409790876202633,
-     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
-     "thing": "stay",
-     "message": "a collocation point of stay is 0.0372 m (1.24 x its ring chord) from a collocation point of wing, limit 0.0015 m"
-    },
-    {
-     "name": "normals",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.0,
-     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
-     "thing": "stay",
-     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
-    },
-    {
-     "name": "step_ratio",
-     "state": "good",
-     "mark": "checked",
-     "value": 1.6666666666666667,
-     "limit": "0.5 to 2 at U = 4 and 10 m/s",
-     "thing": "stay",
-     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
-    },
-    {
-     "name": "loft_volume_positive",
-     "state": "good",
-     "mark": "checked",
-     "value": 0.0008108519771251967,
-     "limit": "> 0 m3",
-     "thing": "pod",
-     "message": "loft volume 0.0008109 m3"
-    }
-   ],
-   "warnings": [
-    {
-     "thing": "stay",
-     "text": "strut 'stay': the last end is 0.001209 m (0.0202 x its chord) from the mean surface of foil 'wing', and no ends_on declares it: it is a free tip. If it stands on 'wing', give ends_on={'last': wing}"
-    }
-   ],
-   "tables": {
-    "state": "none",
-    "missing": []
-   },
-   "t_s": 0
-  },
-  {
    "type": "tree",
    "picture": 5,
    "nodes": [
@@ -7340,6 +7092,254 @@
      ]
     }
    ],
+   "t_s": 0
+  },
+  {
+   "type": "solve",
+   "picture": 5,
+   "display": false,
+   "mesh": {
+    "state": "current",
+    "changed": [],
+    "message": null
+   },
+   "checks": [
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0011716920521260986,
+     "limit": "> 0 m3",
+     "thing": "wing",
+     "message": "loft volume 0.001172 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.004665056870935055,
+     "limit": "> 1.2e-05 m (0.0001 x mean chord)",
+     "thing": "wing",
+     "message": "smallest thickness 0.00467 m from x/c 0.05 to 0.9, limit 1.2e-05 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 4.0,
+     "limit": ">= 2",
+     "thing": "wing",
+     "message": "4 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0202020202020203,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "wing",
+     "message": "widest ring 0.0606 m over mean ring chord 0.03 m = 2.02, in the strip from eta 0.015152 to 0.075758; local ring width over its own ring chord from 1.67 to 2.02"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0500000137074321,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "wing",
+     "message": "narrowest ring 0.05 m wide, in the strip from eta 0.55 to 0.6"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.4939262068985948,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "wing",
+     "message": "a collocation point of wing is 0.0148 m (0.494 x its ring chord) from a ring edge of stay, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.9999691434713323,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "wing",
+     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 1; 16 of 16 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.666709569971313,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "wing",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00031246272513800396,
+     "limit": "> 0 m3",
+     "thing": "strut",
+     "message": "loft volume 0.0003125 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.003110156230427075,
+     "limit": "> 8e-06 m (0.0001 x mean chord)",
+     "thing": "strut",
+     "message": "smallest thickness 0.00311 m from x/c 0.05 to 0.9, limit 8e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 3.0,
+     "limit": ">= 2",
+     "thing": "strut",
+     "message": "3 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.728859551357112,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "strut",
+     "message": "widest ring 0.0728 m over mean ring chord 0.0267 m = 2.729, in the strip from eta 0.636364 to 0.757576; local ring width over its own ring chord from 2.73 to 2.73"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.07279779824213417,
+     "limit": ">= 0.00267 m (0.1 x mean ring chord)",
+     "thing": "strut",
+     "message": "narrowest ring 0.0728 m wide, in the strip from eta 0.757576 to 0.878788"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.3648310271433988,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "strut",
+     "message": "a collocation point of strut is 0.0364 m (1.36 x its ring chord) from a ring edge of wing, limit 0.00133 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "strut",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.8749011254332693,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "strut",
+     "message": "U dt / trailing ring chord = 0.75 at 4 m/s and 1.875 at 10 m/s (dt 0.005 s, trailing ring chord 0.02667 m); local value of each strip from 0.7499 to 1.875"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0001168805881219347,
+     "limit": "> 0 m3",
+     "thing": "stay",
+     "message": "loft volume 0.0001169 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.002332617172820295,
+     "limit": "> 6e-06 m (0.0001 x mean chord)",
+     "thing": "stay",
+     "message": "smallest thickness 0.00233 m from x/c 0.05 to 0.9, limit 6e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "stay",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.5647058823529423,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "stay",
+     "message": "widest ring 0.0469 m over mean ring chord 0.03 m = 1.565, in the strip from eta 0.147059 to 0.264706; local ring width over its own ring chord from 1.56 to 1.56"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04694117647058821,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "stay",
+     "message": "narrowest ring 0.0469 m wide, in the strip from eta 0.029412 to 0.147059"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.2409790876202633,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "stay",
+     "message": "a collocation point of stay is 0.0372 m (1.24 x its ring chord) from a collocation point of wing, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "stay",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "stay",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0008108519771251967,
+     "limit": "> 0 m3",
+     "thing": "pod",
+     "message": "loft volume 0.0008109 m3"
+    }
+   ],
+   "warnings": [
+    {
+     "thing": "stay",
+     "text": "strut 'stay': the last end is 0.001209 m (0.0202 x its chord) from the mean surface of foil 'wing', and no ends_on declares it: it is a free tip. If it stands on 'wing', give ends_on={'last': wing}"
+    }
+   ],
+   "tables": {
+    "state": "none",
+    "missing": []
+   },
    "t_s": 0
   },
   {

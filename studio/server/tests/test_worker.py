@@ -166,15 +166,18 @@ async def test_a_picture_that_a_dead_process_did_not_take_goes_to_the_next_proce
                       ("message", "picture", 2), ("message", "echo", 2)]
 
 
-async def test_the_pictures_that_a_dead_process_did_not_take_join_their_files_and_skips(own):
+async def test_the_pictures_that_a_dead_process_did_not_take_join_their_files_only(own):
+    # the last skip is right (the session sends each stopped name in each picture): a name of
+    # an older command was released; a skip by number adds its name to the pictures that wait
     worker = own()
     await next_event(worker, "ready")
     worker.picture(1, cause="kill")
-    worker.picture(2, cause="echo", files=["a.stl"], skip=["reference a"])
-    worker.picture(3, cause="echo", files=["b.stl"], skip=["cut wing", "reference a"])
+    worker.picture(2, cause="echo", files=["a.stl"], skip=["reference a", "cut wing"])
+    worker.picture(3, cause="echo", files=["b.stl"], skip=["cut wing"])
+    worker.skip(3001, "mesh")
     echo = await next_message(worker, "echo")
     assert (echo["picture"], echo["files"], echo["skip"]) == (
-        3, ["a.stl", "b.stl"], ["reference a", "cut wing"])
+        3, ["a.stl", "b.stl"], ["cut wing", "mesh"])
 
 
 async def test_end_stops_the_process_and_its_temporary_file_goes(own, tmp_path):

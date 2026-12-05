@@ -38,15 +38,15 @@ The second part of a picture comes after `shape`, as jobs (`SolveState` of `docu
    `reference <name>` for each reference whose read was not sent with its key now
    (`hs.reference.key`; a read that failed keeps its key too). Before each job the maker looks
    for a newer picture command: when one waits, each job that did not start ends as `stopped`
-   and the picture ends. A job that the person stopped (`skip`: its name, or its number by the
-   pipe item `("skip", job)`) ends as `stopped`; a stopped read sends a `reference` with the
-   error kind `Stopped`. The session sends the name of a stopped read in each `skip` until the
-   file of the reference changes: while the key is the stopped key, the read has no job (the
-   session holds its `Stopped` reference). The job `mesh` sends a `lattice` for each lifting
-   part, then `solve` and the `tree`; a mesh that cannot be made gives the state `failed` with
-   the message of the core (not an `error`: the shape is good). The job of a reference sends
-   its `reference` (with the error of the core when the read fails). A fault of the studio in
-   a job fails that job (with the words of `FAULT`); the picture goes on.
+   and the picture ends. A job that the person stopped (`skip`: its name, or its number and its
+   name by the pipe item `("skip", job, name)`) ends as `stopped`; a stopped read sends a
+   `reference` with the error kind `Stopped`. The session sends the name of a stopped read in
+   each `skip` until the file of the reference changes: while the key is the stopped key, the
+   read has no job (the session holds its `Stopped` reference). The job `mesh` sends a `lattice`
+   for each lifting part, then the `tree` and `solve`; a mesh that cannot be made gives the
+   state `failed` with the message of the core (not an `error`: the shape is good). The job of a
+   reference sends its `reference` (with the error of the core when the read fails). A fault of
+   the studio in a job fails that job (with the words of `FAULT`); the picture goes on.
 7. `picture` with the state `complete`, when no newer picture command waits.
 
 The numbers of the jobs of a picture are `1000 * picture + k`, `k` from 1 in their order: the
@@ -143,20 +143,22 @@ def serve(connection: Connection, craft_file: str, kept: str | None, limit: int,
 
 def _loop(connection: Connection, maker: Maker) -> None:
     """Make a picture for each picture command of the pipe. When several wait, only the last
-    one is made, with the `files` and the `skip` of all of them (so a job that the person
-    stopped does not run again in a picture that a later change asked for)."""
+    one is made, with the `files` of all of them and the `skip` of the last one: the session
+    sends each stopped name in the `skip` of each command, so an older `skip` can hold a name
+    that a change of a file released since."""
     commands = _Commands(connection, maker)
     while (pictures := commands.next()) is not None:
         _, number, options = pictures[-1]
         files = list(dict.fromkeys(name for each in pictures for name in each[2]["files"]))
-        skip = list(dict.fromkeys(name for each in pictures for name in each[2]["skip"]))
         maker.picture(number, cause=options["cause"], files=files, write=options["write"],
-                      skip=skip, platform=options["platform"], newer=commands.newer)
+                      skip=options["skip"], platform=options["platform"], newer=commands.newer)
 
 
 class _Commands:
-    """The commands of the pipe of the server. A `("skip", job)` and a `("platform", info)` go to
-    the maker when they are read; a picture command waits for the next picture."""
+    """The commands of the pipe of the server. A `("skip", job, name)` and a `("platform",
+    info)` go to the maker when they are read; a picture command waits for the next picture.
+    The name of a skip goes into the `skip` of each picture command that waits: the session
+    sent that command before the stop."""
 
     def __init__(self, connection: Connection, maker: Maker) -> None:
         self._connection = connection
@@ -201,6 +203,9 @@ class _Commands:
             self._pictures.append(command)
         elif command[0] == "skip":
             self._maker.skip(command[1])
+            for _, _, options in self._pictures:
+                if command[2] not in options["skip"]:
+                    options["skip"].append(command[2])
         elif command[0] == "platform":
             self._maker.platform(command[1])
 
@@ -390,9 +395,10 @@ class Maker:
                 for k, (name, _, _) in enumerate(cuts, 1)]
         stopped = [job["name"] for job in jobs if job["name"] in skip]
         if stopped:
+            first = stopped[0].removeprefix("cut ")
             for job in jobs:
                 message = (STOPPED if job["name"] in stopped
-                           else f"not made: {stopped[0]} was stopped")
+                           else f"not made: the cut of {first} was stopped")
                 self._send({**job, "state": "stopped", "message": message}, [])
             raise CutStopped("; ".join(CUT_STOPPED.format(part=name.removeprefix("cut "))
                                        for name in stopped))
@@ -532,6 +538,8 @@ class Maker:
                 else:
                     self._stopped_key.pop(reference.name, None)
                     message = self._read_job(reference, file or "", keys[reference.name])
+            except MemoryError:  # the memory band, and the process ends
+                raise
             except Exception as error:  # the job fails; the picture goes on
                 LOG.exception("a fault of the studio in the job %s", name)
                 message = FAULT.format(kind=type(error).__name__, error=error)
@@ -541,13 +549,13 @@ class Maker:
 
     def _solve_sent(self, number: int, loaded: hs.Loaded, first: _Part1, state: SolveState,
                     tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Send `solve`, and the `tree` when it is not `tree`; the tree that was sent last."""
+        """Send the `tree` when it is not `tree`, then `solve`; the tree that was sent last."""
         from hydrosandbox_studio import documents
 
-        self._send(documents.solve_message(number, loaded, state), [])
         nodes = documents.tree(loaded, first.outside, self._store.folder, state)
-        if nodes != tree:
+        if nodes != tree:  # before the solve: the page reads the row Mesh with the solve
             self._send({"type": "tree", "picture": number, "nodes": nodes}, [])
+        self._send(documents.solve_message(number, loaded, state), [])
         return nodes
 
     def _checked_tables(self, loaded: hs.Loaded, state: SolveState) -> SolveState:
@@ -561,6 +569,8 @@ class Maker:
         except hs.HsError as error:
             return replace(state, tables="not checked", missing=(),
                            tables_message=error.message)
+        except MemoryError:  # the memory band, and the process ends
+            raise
         except Exception as error:  # the picture goes on
             LOG.exception("a fault of the studio in the check of the drag tables")
             return replace(state, tables="not checked", missing=(),
@@ -594,6 +604,8 @@ class Maker:
                                   (str(each.message) for each in caught), craft),
                               tables=state.tables, missing=state.missing,
                               tables_message=state.tables_message)
+        except MemoryError:  # the memory band, and the process ends
+            raise
         except Exception as error:  # the job fails; the picture goes on
             LOG.exception("a fault of the studio in the job mesh")
             self._mesh = None
@@ -615,6 +627,8 @@ class Maker:
         try:
             read = hs.reference.read(reference, store=self._store)
             header, frames = scene.reference_message(read, file)
+        except MemoryError:  # the memory band, and the process ends
+            raise
         except Exception as error:  # the job fails; the picture goes on
             if isinstance(error, hs.HsError):
                 kind, message = error.kind, error.message

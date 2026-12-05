@@ -512,7 +512,7 @@ def test_the_second_part_sends_the_mesh_its_checks_and_the_reference_then_comple
     whole = picture(maker, sent, 1)
     messages = second_part(whole)
     assert types(messages) == [
-        "solve", "job", "job", "job", *["lattice"] * 3, "solve", "tree", "job", "job",
+        "solve", "job", "job", "job", *["lattice"] * 3, "tree", "solve", "job", "job",
         "reference", "job", "picture"]
     assert jobs_of(messages) == [
         (1001, "mesh", "waiting"), (1002, "reference hull", "waiting"),
@@ -714,7 +714,10 @@ def test_a_skipped_job_ends_as_stopped_and_its_reference_says_so(small):
     assert messages[-1][0]["state"] == "complete"
 
 
-def test_the_pipe_merges_the_skips_of_waiting_pictures_and_a_skip_is_not_a_newer_picture():
+def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
+    # the session sends each stopped name in the skip of each picture: the last skip is right
+    # (an older one can hold a name that a change of a file released). A skip by number names
+    # its job: the picture commands that wait get the name, and a skip is not a newer picture.
     mine, theirs = multiprocessing.Pipe()
     base = {"cause": "file", "files": [], "write": None, "skip": [], "platform": None}
     calls, skipped = [], []
@@ -724,10 +727,11 @@ def test_the_pipe_merges_the_skips_of_waiting_pictures_and_a_skip_is_not_a_newer
             calls.append((number, options["files"], options["skip"]))
             if number != 7:  # the picture that a newer command asked for
                 return
-            theirs.send(("skip", 7001))
+            theirs.send(("skip", 7001, "mesh"))
             # a skip is taken at once and is not a newer picture
             calls.append(("newer", newer(0.2), list(skipped)))
             theirs.send(("picture", 8, {**base, "files": ["c"]}))
+            theirs.send(("skip", 7002, "reference hull"))  # sent after the command of 8
             calls.append(("newer", newer(0.0)))
             theirs.close()
 
@@ -737,12 +741,27 @@ def test_the_pipe_merges_the_skips_of_waiting_pictures_and_a_skip_is_not_a_newer
         def platform(self, info):
             calls.append(("platform", info))
 
-    theirs.send(("picture", 6, {**base, "files": ["a"], "skip": ["reference hull"]}))
-    theirs.send(("picture", 7, {**base, "files": ["b"], "skip": ["mesh"]}))
+    theirs.send(("picture", 6, {**base, "files": ["a"], "skip": ["reference hull", "mesh"]}))
+    theirs.send(("picture", 7, {**base, "files": ["b"], "skip": ["mesh"]}))  # hull released
     theirs.send(("platform", {"warp": "x"}))
     _loop(mine, Fake())  # type: ignore[arg-type]
-    assert calls == [("platform", {"warp": "x"}), (7, ["a", "b"], ["reference hull", "mesh"]),
-                     ("newer", False, [7001]), ("newer", True), (8, ["c"], [])]
+    assert calls == [("platform", {"warp": "x"}), (7, ["a", "b"], ["mesh"]),
+                     ("newer", False, [7001]), ("newer", True), (8, ["c"], ["reference hull"])]
+
+
+@pytest.mark.parametrize("raised", ["read", "mesh"])
+def test_a_memory_error_in_a_job_sends_the_memory_error_and_ends_the_process(small, monkeypatch,
+                                                                              raised):
+    def out_of_memory(*args, **options):
+        raise MemoryError
+
+    monkeypatch.setattr(*{"read": (hs.reference, "read"),
+                          "mesh": (hs, "mesh_unchecked")}[raised], out_of_memory)
+    maker, sent = made(small)
+    with pytest.raises(MemoryError):
+        maker.picture(1, cause="open")
+    error = sent[-1][0]
+    assert (error["type"], error["kind"]) == ("error", "MemoryError")
 
 
 def test_an_actuator_names_what_it_moves_and_a_scene_flap_has_its_name(small):
@@ -886,7 +905,7 @@ def test_a_stopped_cut_fails_the_picture_with_no_cut_and_no_document(small, monk
     assert jobs_of(messages) == [(1001, "cut wing", "stopped"), (1002, "cut strut", "stopped")]
     jobs = [header for header, _ in messages if header["type"] == "job"]
     assert jobs[0]["message"] == "the job was stopped"
-    assert jobs[1]["message"] == "not made: cut wing was stopped"
+    assert jobs[1]["message"] == "not made: the cut of wing was stopped"
     error = one(messages, "error")
     assert (error["kind"], error["file"], error["line"]) == ("CutStopped", None, None)
     assert error["message"] == ("the cut of wing was stopped; save the craft file or its solid "

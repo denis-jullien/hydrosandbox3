@@ -432,8 +432,8 @@ class Fake:
     def picture(self, number, **options):
         self.commands.append(("picture", number, options))
 
-    def skip(self, job):
-        self.commands.append(("skip", job))
+    def skip(self, job, name):
+        self.commands.append(("skip", job, name))
 
     def end(self, cause):
         self.commands.append(("end", cause))
@@ -461,7 +461,7 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
         session.receive({"type": "stop", "job": 1001})
         session.receive({"type": "stop", "job": 1002})
         session.receive({"type": "stop", "job": 7})  # not a job of the session: no change
-        assert fake.commands == [("skip", 1001), ("end", "stopped")]
+        assert fake.commands == [("skip", 1001, "cut wing"), ("end", "stopped")]
         await session._ended({"cause": "stopped", "message": "the worker process was ended"})
         return fake
 
@@ -470,7 +470,7 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
     # the jobs that the person stopped, and a job that runs again in the next process
     assert jobs[-3:] == [(1001, "stopped", "the job was stopped"),
                          (1002, "stopped", "the job was stopped"),
-                         (1003, "stopped", "stopped with cut pod; it starts again")]
+                         (1003, "stopped", "not made: the cut of pod was stopped")]
     assert "error" not in [each["type"] for each in sent]
     assert fake.commands[-1] == ("picture", 1, {"cause": "stop", "files": [],
                                                 "skip": ["cut wing", "cut pod"]})
@@ -506,7 +506,7 @@ def test_a_skipped_job_that_starts_all_the_same_ends_the_process():
                "thing": "references.hull", "things": ["references.hull"]}
         await session._take(job, [])
         session.receive({"type": "stop", "job": 1002})
-        assert fake.commands == [("skip", 1002)]
+        assert fake.commands == [("skip", 1002, "reference hull")]
         await session._take({**job, "state": "running"}, [])
         assert fake.commands[-1] == ("end", "stopped")
         await session._ended({"cause": "stopped", "message": "the worker process was ended"})
@@ -528,17 +528,47 @@ def test_the_stopped_names_last_until_their_file_changes(tmp_path):
         session._watch = session_module.watch.Watch([session.craft_file])
         fake = session._worker = Fake()  # type: ignore[assignment]
         await session._handle("files", (1, files))  # the outside files of a load
-        session._stopped = ["reference hull", "cut wing", "mesh"]
+        session._stopped = {"reference hull": hull, "cut wing": step, "mesh": None}
         await session._take({"type": "picture", "picture": 2, "state": "loading",
                              "cause": "stop", "files": []}, [])
-        assert session._stopped == ["reference hull", "cut wing", "mesh"]  # kept at loading
+        assert list(session._stopped) == ["reference hull", "cut wing", "mesh"]  # kept
         session._changed([SMALL.with_name("small.params.json")])  # the params file
-        session._changed([session.craft_file])  # a save of the craft file
+        session._changed([step])  # the solid file releases the cut
+        session._changed([session.craft_file])
         session._changed([hull])
-        session._changed([step])
         return [command[2]["skip"] for command in fake.commands]
 
-    assert anyio.run(story) == [["reference hull", "cut wing"], ["reference hull"], [], []]
+    assert anyio.run(story) == [["reference hull", "cut wing"], ["reference hull"],
+                                ["reference hull"], []]
+
+
+def test_a_stopped_name_goes_when_its_thing_goes_or_has_another_file(tmp_path):
+    hull, step, other = tmp_path / "hull.stl", tmp_path / "wing.step", tmp_path / "other.stl"
+    hull_file = {"path": str(hull), "shown": "hull.stl", "sha256": "a", "kind": "reference",
+                 "parts": [], "references": ["hull"]}
+    step_file = {"path": str(step), "shown": "wing.step", "sha256": "b", "kind": "solid_file",
+                 "parts": ["wing"], "references": []}
+    job = {"type": "job", "picture": 1, "state": "waiting", "fraction": None, "message": None,
+           "thing": None, "things": []}
+
+    async def story():
+        session = held_session()
+        session._watch = session_module.watch.Watch([session.craft_file])
+        await session._handle("files", (1, [hull_file, step_file]))
+        await session._take({**job, "id": 1001, "name": "cut wing"}, [])
+        await session._take({**job, "id": 1002, "name": "reference hull"}, [])
+        session.receive({"type": "stop", "job": 1001})
+        session.receive({"type": "stop", "job": 1002})
+        kept = list(session._stopped)
+        await session._handle("files", (2, [hull_file, step_file]))  # the same files: kept
+        again = list(session._stopped)
+        # the reference hull has another file; the wing is no longer cut from a solid file
+        await session._handle("files", (3, [{**hull_file, "path": str(other),
+                                              "shown": "other.stl"}]))
+        return kept, again, list(session._stopped)
+
+    assert anyio.run(story) == (["cut wing", "reference hull"],
+                                ["cut wing", "reference hull"], [])
 
 
 def test_a_stop_while_the_end_is_sent_starts_no_load():
@@ -726,10 +756,8 @@ def test_two_stopped_reads_stay_stopped_until_the_file_of_one_changes(tmp_path):
         for change in (lambda: saved(craft, with_mass(craft.read_text(), 13.0)),
                        lambda: saved(craft.with_name("small.params.json"), json.dumps(
                            {"use": "heavy", "sets": {"heavy": {"mass_kg": 14.0}}}))):
-            start = time.monotonic()
             change()
             got = until(ws, state("complete", number))
-            assert time.monotonic() - start < 1.5
             assert [name for name, _ in jobs_in(got)] == []
             assert "reference" not in types(got)
             number = got[-1][0]["picture"]

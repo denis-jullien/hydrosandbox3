@@ -18,14 +18,16 @@ the events of the process with `events()`:
   next command starts one. So a fault at the start cannot start processes in a loop.
 
 The pipe. Server to process: `("picture", number, {"cause", "files", "write", "skip",
-"platform"})`, `("skip", job)`, `("platform", info)`. Process to server: `("ready", info)`,
+"platform"})`, `("skip", job, name)`, `("platform", info)`. Process to server: `("ready", info)`,
 `("message", header, frames)`, `("files", number, files)`, `("loaded", number)` (the load of
 the craft file ended; no event). A command that the server sends while no process runs waits
 for the next process. The entry sends `picture` with the state `loading` first for each
 picture that it takes. When a process ends, the last picture command that it did not take
-goes to the next process, with the `files` and the `skip` of each command that it did not
-take: so a change that came while a load ran is not lost, and a picture that ended a process
-is not asked again.
+goes to the next process, with the `files` of each command that it did not take and the
+`skip` of the last one (the session sends each stopped name in each command; the name of a
+skip by number goes into it too): so a change that came while a load ran is not lost, a name
+that a change released is not skipped again, and a picture that ended a process is not asked
+again.
 
 The time limit of a load starts at the message `picture` with the state `loading` and ends at
 `("loaded", number)`, which the maker sends when its last `hs.load` of the picture returns or
@@ -145,9 +147,13 @@ class Worker:
                     {"cause": cause, "files": list(files), "write": write, "skip": list(skip),
                      "platform": platform}))
 
-    def skip(self, job: int) -> None:
-        """The job `job`, which waits, does not run."""
-        self._send(("skip", int(job)))
+    def skip(self, job: int, name: str) -> None:
+        """The job `job` (named `name`), which waits, does not run. The picture commands that
+        the process did not take skip `name` too (they go to the next process when it ends)."""
+        for _, _, options in self._untaken:
+            if name not in options["skip"]:
+                options["skip"].append(name)
+        self._send(("skip", int(job), name))
 
     def platform(self, info: dict[str, str]) -> None:
         """Give the platform text of the device to the process."""
@@ -234,10 +240,8 @@ class Worker:
         ready, self._ready, self._ending = self._ready, False, None
         if self._untaken:
             _, number, options = self._untaken[-1]
-            merged = {key: list(dict.fromkeys(name for each in self._untaken
-                                              for name in each[2][key]))
-                      for key in ("files", "skip")}
-            self._waiting.appendleft(("picture", number, {**options, **merged}))
+            files = list(dict.fromkeys(name for each in self._untaken for name in each[2]["files"]))
+            self._waiting.appendleft(("picture", number, {**options, "files": files}))
             self._untaken = []
         memory = self._memory or code == MEMORY_EXIT
         if memory:

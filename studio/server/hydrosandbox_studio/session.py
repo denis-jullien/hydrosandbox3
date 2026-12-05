@@ -35,8 +35,11 @@ A stop lasts: the names of the stopped jobs go into the `skip` of each picture t
 asks, also in a new process, until a change of a file releases them. A change of the file of a
 reference releases its read (`reference <name>`); a change of the craft file, or of the solid
 file of a part, releases the cut of that part (`cut <part>`). The map from a file to these
-names comes from the outside files of the last load that passed. A stopped `mesh` lasts for
-the picture of the stop only.
+names comes from the outside files of the last load that passed. A stopped name also goes when
+a load that passed no longer has its thing with the file of the stop (a reference that was
+removed, renamed or given another file; a part that is not cut from that solid file): a new
+thing with that name does not start stopped. A stopped `mesh` lasts for the picture of the
+stop only.
 
 A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
 gets `session` with `params_file` null, and the band when the process ended or is not ready
@@ -90,6 +93,9 @@ ERROR_KIND = {"memory": "MemoryError", "load limit": "LoadLimit"}
 STOPPED = "the job was stopped"
 STOPPED_WITH = "stopped with {job}; it starts again"
 """The message of an open job of a process that ended because the person stopped another job."""
+CUT_NOT_MADE = "not made: the cut of {part} was stopped"
+"""The message of an open cut job of a process that ended because the person stopped another
+cut: the next process does not make it (the picture fails with `CutStopped`)."""
 READY_WAIT_S = 20.0
 """The longest wait of a new page for the first `ready` of the worker process."""
 REPORT = "the log of the server (stderr) has the cause; report it"
@@ -126,9 +132,10 @@ class Session:
         self._number = 0
         """The number of the last picture that the session asked for."""
         self._asked: dict[str, Any] = {"cause": "open", "files": []}
-        self._stopped: list[str] = []
+        self._stopped: dict[str, Path | None] = {}
         """The names of the jobs that the page stopped, until a change of a file releases
-        them (module docstring)."""
+        them (module docstring), each with the file that releases it at the stop (None: no
+        file)."""
         self._released: dict[Path, list[str]] = {}
         """The names of the jobs that a change of each outside file releases."""
         self._skipped: set[int] = set()
@@ -180,12 +187,13 @@ class Session:
             return
         job = held[0]
         if job["name"] not in self._stopped:
-            self._stopped.append(job["name"])
+            self._stopped[job["name"]] = next(
+                (path for path, names in self._released.items() if job["name"] in names), None)
         if job["state"] == "running":
             self._end_for(job["name"])
         else:
             self._skipped.add(job["id"])
-            self._worker.skip(job["id"])
+            self._worker.skip(job["id"], job["name"])
 
     def _end_for(self, name: str) -> None:
         """End the process of the running job `name` that the person stopped."""
@@ -252,7 +260,8 @@ class Session:
         stopped `mesh` is skipped only in the picture of the stop."""
         assert self._worker is not None
         if cause != "stop":
-            self._stopped = [name for name in self._stopped if name != "mesh"]
+            self._stopped = {name: file for name, file in self._stopped.items()
+                             if name != "mesh"}
         self._number += 1
         self._asked = {"cause": cause, "files": list(files)}
         self._worker.picture(self._number, cause=cause, files=list(files),
@@ -274,17 +283,23 @@ class Session:
         released = {name for path in paths for name in self._released.get(path, ())}
         if self.craft_file in paths:
             released |= {name for name in self._stopped if name.startswith("cut ")}
-        self._stopped = [name for name in self._stopped if name not in released]
+        self._stopped = {name: file for name, file in self._stopped.items()
+                         if name not in released}
         self._ask("file", [self._outside[path][0] for path in paths if path in self._outside])
 
     def _take_files(self, files: list[dict[str, Any]]) -> None:
         """The outside files of a load that passed (the records of the `files` of `craft`):
-        watch them, and keep the names of the stopped jobs that a change of each releases."""
+        watch them, and keep the names of the stopped jobs that a change of each releases. A
+        stopped read or cut whose thing the load no longer has with the file of the stop is
+        no longer stopped (module docstring). (The `craft` of that load has the same files.)"""
         self._outside = {Path(each["path"]): (each["shown"], each["sha256"]) for each in files}
         self._released = {Path(each["path"]): [
             *(f"reference {name}" for name in each["references"]),
             *(f"cut {name}" for name in each["parts"] if each["kind"] == "solid_file")]
             for each in files}
+        file_of = {name: path for path, names in self._released.items() for name in names}
+        self._stopped = {name: file for name, file in self._stopped.items()
+                         if name == "mesh" or (name in file_of and file in (None, file_of[name]))}
         self._watch_files()
 
     def _watch_files(self) -> None:
@@ -381,9 +396,8 @@ class Session:
         ended before the first send: a stop of the page in between changes nothing."""
         cause = info["cause"]
         ending, self._ending = self._ending, None
-        jobs = [{**message, "state": "stopped",
-                 "message": STOPPED if message["name"] in self._stopped or ending is None
-                 else STOPPED_WITH.format(job=ending)} if cause == "stopped"
+        jobs = [{**message, "state": "stopped", "message": self._stopped_words(
+                    message["name"], ending)} if cause == "stopped"
                 else {**message, "state": "failed", "message": info["message"]}
                 for message in self._open_jobs()]
         for message in jobs:
@@ -411,6 +425,15 @@ class Session:
                           "cause": picture["cause"], "files": list(picture["files"])}, [])
         for message in jobs:
             await self._take(message, [])
+
+    def _stopped_words(self, name: str, ending: str | None) -> str:
+        """The message of the open job `name` of a process that the stop of the job `ending`
+        ended. The other cut jobs are not made: the picture fails with `CutStopped`."""
+        if name in self._stopped or ending is None:
+            return STOPPED
+        if name.startswith("cut ") and ending.startswith("cut "):
+            return CUT_NOT_MADE.format(part=ending.removeprefix("cut "))
+        return STOPPED_WITH.format(job=ending)
 
     def _open_jobs(self) -> list[dict[str, Any]]:
         return [message for (kind, _), (message, _) in list(self._held.items())
