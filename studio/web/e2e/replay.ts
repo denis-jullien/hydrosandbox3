@@ -116,8 +116,9 @@ export function withNoReference(): Recorded[] {
 }
 
 /** Replay `record` on the websocket of the page, by parts: `send(from, to)` sends the messages
- *  from..to-1 with their binary frames. `close()` closes the websocket of the server side
- *  (the page then tries again: a new socket comes to the same route). `reference`: the index
+ *  from..to-1 with their binary frames; `sendOne(message)` sends one message that is not of the
+ *  record (with no frame). `close()` closes the websocket of the server side (the page then
+ *  tries again: a new socket comes to the same route). `reference`: the index
  *  of the first reference message (-1 when there is none). `sent`: each message that the
  *  page sent, in its order. */
 export async function replay(
@@ -144,8 +145,19 @@ export async function replay(
       for (const frame of frames) socket!.send(Buffer.from(frame));
     }
   };
+  const sendOne = (message: Record<string, unknown>) =>
+    socket!.send(JSON.stringify(message));
   const close = () => socket!.close();
-  return { open, send, close, reference, end: record.length, record, sent };
+  return {
+    open,
+    send,
+    sendOne,
+    close,
+    reference,
+    end: record.length,
+    record,
+    sent,
+  };
 }
 
 /** The eight corners of the box of the lofts of all parts of `record`, in body axes. */

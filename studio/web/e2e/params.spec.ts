@@ -1,8 +1,8 @@
 // The parameters card on the story of the small craft (replayed on a routed websocket): the card
 // is at the top right of the view with a row for each parameter (its name, a number field and
 // a slider); a new number sends one `set_param`; the picture of the change shows the new mass
-// in the panel of the body and in the card. The card ends above the code card, and the view
-// cube is not under it.
+// in the panel of the body and in the card. The view cube is not under the card, nor under the
+// panel card.
 import { expect, test, type Page } from "@playwright/test";
 import { recorded } from "../src/lib/testing/record.ts";
 import { replay } from "./replay.ts";
@@ -117,14 +117,10 @@ test("the parameters card on the story of the small craft: a row for each parame
     page.locator('[data-panel="selection"] [data-row="mass"]'),
   ).toContainText("14 kg");
 
-  // the code card open: the parameters card ends above it, and the cube is not under a card
-  await page.keyboard.press("F8");
-  await expect(page.locator('[data-panel="code"]')).toBeVisible();
-  const [withCode, code] = [await box(page, "params"), await box(page, "code")];
-  expect(withCode.y + withCode.height).toBeLessThanOrEqual(code.y - GAP + 1);
+  // the cube is not under a card
   const cubeNow = await page.evaluate(() =>
     (window as any).__studio.cube.rect(),
   );
-  for (const name of ["params", "code", "selection"])
+  for (const name of ["params", "selection"])
     expect(overlaps(cubeNow, await box(page, name)), name).toBe(false);
 });

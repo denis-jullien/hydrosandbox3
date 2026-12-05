@@ -2,10 +2,11 @@
 // (replayed on a routed websocket, with its references and made lattices): the tools of the
 // selected kind in their groups, reached with Tab and run with Enter; the switches of the
 // layers of one part; the list of Quick find, opened with Ctrl K, that selects a row or runs a
-// tool; the tools of a point mass and the discs of the propellers.
+// tool; the tools of a point mass and the discs of the propellers. The switch Editor at the right
+// end: a `select` of the editor selects in the tree, and a pick sends the line to the editor.
 import { expect, test, type Page } from "@playwright/test";
 import { madeLatticesOf } from "../src/lib/testing/made.ts";
-import { recorded } from "../src/lib/testing/record.ts";
+import { recorded, recordedOf } from "../src/lib/testing/record.ts";
 import { framesOf, replay, settles, viewOf, withReferences } from "./replay.ts";
 
 /** Open the page and replay the record; wait for the parts and the frames of the first view. */
@@ -54,15 +55,7 @@ test("Tab from the header reaches each tool of the ribbon in its order with a vi
   await expect(
     ribbon(page).getByRole("group", { name: "Display" }),
   ).toBeVisible();
-  const order = [
-    "Show code",
-    "Isolate",
-    "Fit",
-    "Loft",
-    "Lattice",
-    "Outlines",
-    "Code",
-  ];
+  const order = ["Isolate", "Fit", "Loft", "Lattice", "Outlines", "Editor"];
   await expect(ribbon(page).getByRole("button")).toHaveText(order);
   // Quick find is the last stop of the header
   await header(page).getByRole("button", { name: "Quick find" }).focus();
@@ -172,10 +165,10 @@ test("the button Quick find opens the list with the tools first; Enter on a tool
   // no text: the tools of the ribbon of now, the tools that are always there, then the
   // group rows
   const options = list.getByRole("option");
-  await expect(options.first()).toHaveText(/^Show code\s*tool\s*$/);
-  await expect(options.nth(6)).toHaveText(/^Code\s*tool, F8\s*$/);
-  await expect(options.nth(7)).toHaveText(/^Fit all\s*tool\s*$/);
-  await expect(options.nth(17)).toHaveText(/^Mass/);
+  await expect(options.first()).toHaveText(/^Isolate\s*tool\s*$/);
+  await expect(options.nth(5)).toHaveText(/^Follow in the editor\s*tool\s*$/);
+  await expect(options.nth(6)).toHaveText(/^Fit all\s*tool\s*$/);
+  await expect(options.nth(16)).toHaveText(/^Mass/);
   await page.keyboard.type("isol");
   await expect(options).toHaveText([/^Isolate\s*tool\s*$/]);
   await page.keyboard.press("Enter");
@@ -229,11 +222,18 @@ test("Quick find runs the tools that are always there: a view, the layers card, 
   await expect(tree(page)).toBeVisible();
 });
 
-test("with nothing selected the ribbon has no tool and no word; it keeps the switch of the code card", async ({
+test("with nothing selected the ribbon has no tool and no word; it keeps the switch Editor; a select of the editor selects its row, a click on a row sends its line", async ({
   page,
 }) => {
-  await opened(page);
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Code"]);
+  const { open, send, sendOne, end, sent } = await replay(
+    page,
+    recorded("small", 1),
+  );
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, end);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 4);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Editor"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("");
   await expect(
     ribbon(page).getByRole("group", { name: "Selection" }),
@@ -242,13 +242,34 @@ test("with nothing selected the ribbon has no tool and no word; it keeps the swi
   await tree(page)
     .getByRole("treeitem", { name: "Foils", exact: true })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Code"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Editor"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("FOILS");
   await tree(page)
     .getByRole("treeitem", { name: "Actuators", exact: true })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Code"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Editor"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("ACTUATORS");
+  // the editor selects the wing: its row is selected, and no reveal goes back
+  const reveals = () => sent.filter((message) => message.type === "reveal");
+  sendOne({ type: "select", things: ["wing"], t_s: 0 });
+  await expect(tree(page).locator('[data-row="foils/wing"]')).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(reveals()).toEqual([]);
+  // a click on the row of stay sends its line to the editor
+  await tree(page)
+    .getByRole("treeitem", { name: "Struts", exact: true })
+    .click();
+  await tree(page).locator('[data-row="struts/stay"]').click();
+  await expect.poll(reveals).toEqual([
+    {
+      type: "reveal",
+      file: "small.py",
+      line: 28,
+      code: recordedOf("small", "craft", 1).code,
+    },
+  ]);
 });
 
 test("As all shows after a switch of the part, and gives the part the layers of all parts again", async ({
@@ -333,11 +354,7 @@ test("a point mass: Fit, no Isolate", async ({ page }) => {
   await tree(page)
     .getByRole("treeitem", { name: /^ballast/ })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveText([
-    "Show code",
-    "Fit",
-    "Code",
-  ]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Editor"]);
 });
 
 test("with the MiniPOC, Propulsion then a propeller row shows its disc", async ({
@@ -360,9 +377,5 @@ test("with the MiniPOC, Propulsion then a propeller row shows its disc", async (
     .getByRole("treeitem", { name: /^prop_port/ })
     .click();
   await expect.poll(marks).toEqual(["prop_port"]);
-  await expect(ribbon(page).getByRole("button")).toHaveText([
-    "Show code",
-    "Fit",
-    "Code",
-  ]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Editor"]);
 });

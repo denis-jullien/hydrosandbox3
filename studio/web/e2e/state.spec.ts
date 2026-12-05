@@ -2,18 +2,26 @@
 // redesign): the error of a load of the craft file (the small record), the rows of SOLVE that
 // wait while the mesh of the picture shown waits, the warning of the mesh, the drag tables of
 // the MiniPOC that are not checked (no store folder), and the checks of a solve, replayed on a
-// routed websocket. While the link is lost the chip does not show.
+// routed websocket. While the link is lost the chip does not show. A craft file that fails at
+// the open: the band and the tree card say the error.
 import { expect, test, type Page } from "@playwright/test";
-import type { Check } from "../src/lib/link/protocol.ts";
+import type {
+  Check,
+  ErrorMessage,
+  ParamsMessage,
+  PictureMessage,
+} from "../src/lib/link/protocol.ts";
 import { madeSolve } from "../src/lib/testing/made.ts";
 import {
   recorded,
+  recordedOf,
   recordedStep,
   type Recorded,
 } from "../src/lib/testing/record.ts";
 import { replay } from "./replay.ts";
 
 const header = (page: Page) => page.locator('[data-area="header"]');
+const tree = (page: Page) => page.locator('[data-panel="tree"]');
 const chip = (page: Page) => header(page).locator("[data-state-chip]");
 const chipButton = (page: Page) => chip(page).getByRole("button");
 const list = (page: Page) => page.locator('[data-panel="not-good"]');
@@ -64,10 +72,26 @@ async function opened(page: Page, record: Recorded[], count = record.length) {
 test("a load error: the header has the band and the chip; the row of the list says the error and is not a link", async ({
   page,
 }) => {
-  await opened(page, failed());
+  // the joint rake selected before the save with the error
+  const record = failed();
+  const beforeError = recorded("small", 2).length + 1;
+  const send = await opened(page, record, beforeError);
+  await tree(page)
+    .getByRole("treeitem", { name: "Joints", exact: true })
+    .click();
+  await tree(page).locator('[data-row="joints/rake"]').click();
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["frames.rake"], from: "tree" });
+  send(beforeError, record.length);
   await expect(header(page).locator(".header-line")).toHaveText(
     /old: small.py has 1 error/,
   );
+  // the failed load sends no craft: the selection stays
+  expect(await selectionOf(page)).toEqual({
+    things: ["frames.rake"],
+    from: "tree",
+  });
   await expect(chipButton(page)).toHaveText("1 not good");
   await expect(chipButton(page).locator('[data-mark="fault"]')).toHaveCount(1);
   await chipButton(page).click();
@@ -78,6 +102,39 @@ test("a load error: the header has the band and the chip; the row of the list sa
   await expect(rows(page).first()).toContainText("axis has 2 items, give 3");
   // the row of an error is words: it has no link
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(0);
+});
+
+test("a craft file that fails at the open: the band says the error, the tree card has no picture", async ({
+  page,
+}) => {
+  // the held messages of a server whose first load failed: no craft, no tree, no scene
+  const picture: PictureMessage = {
+    type: "picture",
+    picture: 1,
+    state: "failed",
+    cause: "open",
+    files: [],
+    t_s: 0,
+  };
+  const error: ErrorMessage = {
+    ...recordedOf("small", "error", 3),
+    picture: 1,
+  };
+  const params: ParamsMessage = {
+    ...recordedOf("small", "params", 3),
+    picture: 1,
+  };
+  await opened(page, [
+    recorded("small", 1)[0],
+    ...[picture, error, params].map((message) => ({ message, frames: [] })),
+  ]);
+  // no craft: there is no old picture
+  const band = header(page).locator(".header-line");
+  await expect(band).toHaveText(/small.py has 1 error/);
+  await expect(band).not.toHaveText(/old:/);
+  // the tree card has no picture: it says the error, not the rows
+  await expect(tree(page)).toContainText("small.py has 1 error");
+  await expect(tree(page).locator('[role="treeitem"]')).toHaveCount(0);
 });
 
 test("the chip in one link: 1 not good at the error, checking while the mesh of a new picture waits, 1 warning with its mesh, all good with a solve with no warning", async ({
