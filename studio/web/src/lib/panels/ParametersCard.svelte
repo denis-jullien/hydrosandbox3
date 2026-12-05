@@ -9,7 +9,7 @@
   // it, with the set in use that the card showed at the first key; a new params message does
   // not replace the text that the person types (a row that goes off drops it). A typed value
   // outside the range goes to the nearest end of the range: a line under the row says so until
-  // the next change of that row. A refusal of the server, and an error of the params file, show
+  // the next change of the value or the range of that row. A refusal of the server, and an error of the params file, show
   // under the title. A change that waits more than WAIT_WORDS_MS says what it waits for. The
   // page makes no set and deletes none: the person edits the params file. The rules are in
   // params.ts.
@@ -90,15 +90,29 @@
    *  that is again the shown text is no draft: the field then follows the server. */
   let drafts = $state<Record<string, { text: string; set: string | null }>>({});
   /** The words of each row whose last typed value was outside its range (`outsideWords`),
-   *  until the next change of that row. */
-  let outside = $state<Record<string, string>>({});
-  // a row that is off or gone drops its typed text (it cannot be sent later) and its words
+   *  with the value that was used and the range, until the next change of that row. */
+  let outside = $state<
+    Record<string, { words: string; used: number; low: number; high: number }>
+  >({});
+  // a row that is off or gone drops its typed text (it cannot be sent later); a row that is
+  // off or gone, or whose value or range changed (also from outside: an editor, a set, the
+  // craft file), drops its words: they are no longer true
   $effect(() => {
-    const on = new Set(rows.filter((row) => !row.off).map((row) => row.name));
+    const on = new Map(
+      rows.filter((row) => !row.off).map((row) => [row.name, row]),
+    );
     for (const name of untrack(() => Object.keys(drafts)))
       if (!on.has(name)) delete drafts[name];
-    for (const name of untrack(() => Object.keys(outside)))
-      if (!on.has(name)) delete outside[name];
+    for (const [name, kept] of untrack(() => Object.entries(outside))) {
+      const row = on.get(name);
+      if (
+        row === undefined ||
+        row.value !== kept.used ||
+        row.low !== kept.low ||
+        row.high !== kept.high
+      )
+        delete outside[name];
+    }
   });
 
   /** True when a change waited more than WAIT_WORDS_MS. */
@@ -146,7 +160,13 @@
     if (value === null) return;
     change(row, value, draft.set);
     const words = outsideWords(row, value);
-    if (words !== null) outside[row.name] = words;
+    if (words !== null)
+      outside[row.name] = {
+        words,
+        used: rounded(value, row.low, row.high),
+        low: row.low,
+        high: row.high,
+      };
   }
 
   /** The person typed: the field of `row` shows `text`. The draft keeps the set of its first
@@ -270,7 +290,7 @@
       </div>
       {#if outside[row.name] !== undefined}
         <p class="params-words" data-params-outside={row.name} role="status">
-          {outside[row.name]}
+          {outside[row.name].words}
         </p>
       {/if}
     {/each}

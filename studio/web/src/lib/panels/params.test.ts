@@ -579,3 +579,31 @@ test("a typed value outside the range shows words under its row until the next c
   typedIn("13");
   expect(words()).toEqual([]);
 });
+
+test("the words of a typed value outside the range go when the value or the range of the row changes from outside", () => {
+  const { sent, session } = mounted(massOf(20));
+  const field = input("mass_kg");
+  field.value = "95";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  flushSync();
+  expect(sent).toEqual([]); // the row is at 20 already
+  const words = () => document.querySelectorAll("[data-params-outside]");
+  expect(words()).toHaveLength(1);
+  session.receive(massOf(20, 8, 30), {}); // the craft file changed the range
+  flushSync();
+  expect(words()).toHaveLength(0);
+  session.receive(massOf(30, 8, 30), {});
+  flushSync();
+  field.value = "95";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new FocusEvent("blur"));
+  flushSync();
+  expect(sent).toEqual([]); // the row is at 30 already
+  expect(words()).toHaveLength(1);
+  session.receive(massOf(10, 8, 30), {}); // an editor wrote the file
+  flushSync();
+  expect(words()).toHaveLength(0);
+});
