@@ -30,8 +30,9 @@ LIMIT_S = 30.0
 """The longest time of the child."""
 KEYS = ("platform", "no_device")
 """The keys of the line of the child."""
-COMMAND = [sys.executable, "-m", "hydrosandbox_studio.device"]
-"""The command of the child."""
+COMMAND = [sys.executable, "-P", "-m", "hydrosandbox_studio.device"]
+"""The command of the child. `-P`: the current folder (it can be the folder of a craft file) is
+not put on `sys.path`, so no module of that folder runs in the child."""
 FAILED = ("the platform of the device could not be read: {why}; the kept results that hold a "
           "platform are not listed")
 TIME_FAILED = FAILED.format(why="the child ran for more than {limit:g} s")

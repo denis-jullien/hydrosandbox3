@@ -1419,8 +1419,30 @@ assert "warp" not in sys.modules, "the worker imported warp"
 
 
 def test_the_worker_does_not_import_warp(small, tmp_path):
+    # the kept drag tables: the status checks them (the path of the MiniPOC)
+    small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,",
+                                               'hs.Solve(tables="kept", dt_s=0.005,'))
     _, _, store = kept_maker(small, tmp_path)
     keep_trim(store, small)
     done = subprocess.run([sys.executable, "-c", NO_WARP, str(small), str(tmp_path / "store")],
                           check=False, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr[-2000:]
+
+
+def test_a_stopped_mesh_with_the_kept_tables_makes_no_mesh_in_the_job_results(small, tmp_path):
+    small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,",
+                                               'hs.Solve(tables="kept", dt_s=0.005,'))
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    messages = picture(maker, sent, 1, platform={"platform": "P"}, skip=["mesh"])
+    assert store.records("mesh") == ()
+    job = [header for header, _ in messages
+           if header["type"] == "job" and header["name"] == "results"][-1]
+    assert (job["state"], job["message"]) == ("stopped", "not run: the mesh was stopped")
+    results = one(messages, "results")
+    assert (results["state"], results["lines"]) == ("failed", [])
+    assert results["message"] == "the mesh was stopped: the kept results are not checked"
+    row = results_rows(trees(messages)[-1])
+    assert [(each["id"], each["state"], each["mark"], each["note"]) for each in row] == [
+        ("results", "missing", "unchecked", results["message"])]
+    assert messages[-1][0]["state"] == "complete"

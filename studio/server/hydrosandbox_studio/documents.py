@@ -53,6 +53,10 @@ WAITING_RESULT = "waits for the job results"
 NO_SOLVE_RESULTS = "the craft file has no solve(p): the kept results are not listed"
 NO_RESULT = "the store has no kept result of this craft"
 WAITING_PLATFORM = "the kept results wait for the platform text of the device"
+NO_RESULTS_CHECK = {"failed": "the mesh failed: the kept results are not checked",
+                    "stopped": "the mesh was stopped: the kept results are not checked"}
+"""The words of the kept results when the solve takes the kept drag tables and the mesh failed
+or was stopped: their check needs the mesh, so the job does not run."""
 NO_SOLVE_NOTE = "display settings: the craft file has no solve(p)"
 REFUSED_PARAMS = "the params file is not valid: correct it in an editor"
 UNREADABLE_PARAMS = "the params file {file} cannot be read: {reason}; check the rights of the file"
@@ -110,8 +114,9 @@ class ResultsState:
 
     - `state`: `"no store"` (no store folder), `"no solve"` (the craft file has no `solve(p)`),
       `"waiting"` (the job did not end), `"listed"` (`hs.status` gave the lines), `"failed"`
-      (`message` says why) or `"stopped"` (the person stopped the job: `message` says it; the
-      `results` message says `"failed"`);
+      (`message` says why), `"stopped"` (the person stopped the job) or `"not checked"` (the
+      check needs the mesh, which failed or was stopped); for the last two `message` says it,
+      and the `results` message says `"failed"`;
     - `lines`: for `"listed"`, the lines of the status (`hs.StatusLine.document()`); for
       `"waiting"`, the lines of the last list of this craft: their rows wait (the `results`
       message holds no line of an earlier picture);
@@ -254,7 +259,7 @@ def results_rows(results: ResultsState) -> list[dict[str, Any]]:
         return row("missing", NO_SOLVE_RESULTS)
     if results.state == "failed":
         return row("error", str(results.message), "fault")
-    if results.state == "stopped":
+    if results.state in ("stopped", "not checked"):
         return row("missing", str(results.message), "unchecked")
     if not results.lines:
         return (row("waiting", results.message or STORE_NOTE, "busy")
@@ -275,11 +280,11 @@ def results_rows(results: ResultsState) -> list[dict[str, Any]]:
 
 def results_message(picture: int, results: ResultsState) -> dict[str, Any]:
     """The `results` message of the picture `picture` from `results`. A job that the person
-    stopped is `"failed"`. A list that waits holds no line: the lines of an earlier picture are
-    not sent again as lines of this one."""
+    stopped, and kept results that are not checked, are `"failed"`. A list that waits holds no
+    line: the lines of an earlier picture are not sent again as lines of this one."""
     listed = results.state == "listed"
     return {"type": "results", "picture": picture,
-            "state": "failed" if results.state == "stopped" else results.state,
+            "state": "failed" if results.state in ("stopped", "not checked") else results.state,
             "message": results.message, "store": results.store, "code": results.code,
             "no_device": results.no_device,
             "lines": [dict(line) for line in results.lines] if listed else []}

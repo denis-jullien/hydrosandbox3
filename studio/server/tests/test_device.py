@@ -32,7 +32,10 @@ def test_main_prints_the_platform_text_or_why_there_is_no_device(monkeypatch, ca
     assert answer_of(capsys) == {"no_device": "m"}
 
 
-def test_the_real_child_gives_one_line_with_one_of_the_two_keys():
+def test_the_real_child_gives_one_line_with_one_of_the_two_keys(tmp_path, monkeypatch):
+    # the server can run in the folder of a craft file: no module of that folder runs
+    (tmp_path / "json.py").write_text("raise SystemExit(7)\n")
+    monkeypatch.chdir(tmp_path)
     found = anyio.run(device.read)
     assert len(found) == 1 and set(found) <= {"platform", "no_device"}, found
     assert isinstance(next(iter(found.values())), str)

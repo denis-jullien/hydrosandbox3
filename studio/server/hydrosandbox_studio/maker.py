@@ -74,8 +74,11 @@ known, the picture has no job `results`: the `results` message says `waiting` an
 can be complete. When the platform comes and no picture runs, the maker lists the results of
 that picture (`results`, then `tree`); a newer picture lists them itself. A stopped job
 `results` sends `results` with the state `failed` and the words of `STOPPED_RESULTS`: the next
-picture lists them again. In the first part of a picture the rows of RESULTS are the rows of the
-last list, as `waiting`.
+picture lists them again. With the kept drag tables (`tables="kept"`) the status checks them,
+and that needs the mesh: after a mesh that failed or was stopped the job does not make it (it
+ends `stopped` with the words of `NOT_RUN`, and `results` says `failed`:
+`documents.NO_RESULTS_CHECK`). In the first part of a picture the rows of RESULTS are the rows
+of the last list, as `waiting`.
 
 The numbers of the jobs of a picture are `1000 * picture + k`, `k` from 1 in their order: the
 cut jobs first.
@@ -144,6 +147,9 @@ STOPPED_MESH = "the mesh was stopped: the next change makes it again"
 STOPPED_SOURCE = ("the job sources was stopped: a change of the file or of its parts makes the "
                   "curves again")
 STOPPED_RESULTS = "the job results was stopped: the next change lists the kept results again"
+NOT_RUN = {"failed": "not run: the mesh failed", "stopped": "not run: the mesh was stopped"}
+"""The message of a job `results` that does not run: the solve takes the kept drag tables, and
+their check needs the mesh."""
 NO_SET_IN_USE = "choose a set first: no set is in use"
 """The refusal of a change of a value while the file has a set `default` that is not in use."""
 SET_CHANGED = ("the set in use changed to {now}: the value of {name!r} was not written; choose "
@@ -712,6 +718,7 @@ class Maker:
                                 "error": {"kind": "Stopped", "message": STOPPED_READ}}, [])
                 continue
             self._send({**job, "state": "running"}, [])
+            ended: str | None = None
             try:
                 if name == "mesh":
                     state, message = self._mesh_job(number, loaded, state)
@@ -719,7 +726,8 @@ class Maker:
                 elif name == "sources":
                     message = self._sources_job(craft, due)
                 elif name == "results":
-                    tree, message = self._results_job(number, loaded, first, state, tree)
+                    tree, ended, message = self._results_job(number, loaded, first, state,
+                                                             tree)
                 else:
                     assert reference is not None
                     self._stopped_key.pop(reference.name, None)
@@ -729,7 +737,7 @@ class Maker:
             except Exception as error:  # the job fails; the picture goes on
                 LOG.exception("a fault of the studio in the job %s", name)
                 message = FAULT.format(kind=type(error).__name__, error=error)
-            self._send({**job, "state": "done" if message is None else "failed",
+            self._send({**job, "state": ended or ("done" if message is None else "failed"),
                         "message": message}, [])
         if wait:
             self._results = replace(results, message=documents.WAITING_PLATFORM)
@@ -780,15 +788,27 @@ class Maker:
         return solve.engine != "warp" or self._platform is not None
 
     def _results_job(self, number: int, loaded: hs.Loaded, first: _Part1, state: SolveState,
-                     tree: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
+                     tree: list[dict[str, Any]]
+                     ) -> tuple[list[dict[str, Any]], str | None, str | None]:
         """The job `results`: `results`, then the `tree` when it changed; the tree that was
-        sent last and the message of a failure."""
+        sent last, the end state of the job when it did not run (else None) and the message of
+        a failure. With the kept drag tables and a mesh that failed or was stopped, no status
+        runs: it would make the mesh."""
+        from hydrosandbox.mesh.solve import KEPT
         from hydrosandbox_studio import documents
+        from hydrosandbox_studio.documents import ResultsState
 
-        self._results = self._status(loaded)
+        solve = loaded.solve
+        ended: str | None = None
+        if solve is not None and solve.tables == KEPT and state.mesh in NOT_RUN:
+            self._results = ResultsState("not checked", store=str(self._store.folder),
+                                         message=documents.NO_RESULTS_CHECK[state.mesh])
+            ended, message = "stopped", NOT_RUN[state.mesh]
+        else:
+            self._results = self._status(loaded)
+            message = self._results.message if self._results.state == "failed" else None
         self._send(documents.results_message(number, self._results), [])
-        tree = self._tree_sent(number, loaded, first, state, tree)
-        return tree, self._results.message if self._results.state == "failed" else None
+        return self._tree_sent(number, loaded, first, state, tree), ended, message
 
     def _list_waiting(self) -> None:
         """List the kept results of the picture that waits for the platform text."""
