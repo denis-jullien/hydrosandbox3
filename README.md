@@ -2537,7 +2537,7 @@ Run them with `pixi run`, for example `pixi run hs check vessels/minipoc/minipoc
 ## The studio
 
 The studio shows a craft file in a page of your browser. It is a viewer: you change the craft
-in your editor, and the page shows the new craft when you save the file. The studio is a server
+in your editor, and the page shows the new craft when you save the change. The studio is a server
 on your machine (`studio/server/`, the package `hydrosandbox_studio`) and a page
 (`studio/web/`). Both are in the pixi environment `studio`, not in the `hydrosandbox` package.
 
@@ -2582,8 +2582,10 @@ the file of each reference. When one of these files changes, the worker makes a 
    checks, the read of each reference, the curves of the source files, and the list of the
    kept results. A row of the tree that waits for a job has the busy mark.
 
-When the load of the craft file fails, the band at the top of the page gives the error, with
-its file and its line. The page keeps the last good picture.
+When the load of the craft file fails, the band at the top of the page names the file of the
+error (for example `small.py has 1 error`). The list of the state chip gives the kind of the
+error, its line and its message, and the editor shows the error on its line (see "The editor
+link"). The page keeps the last good picture.
 
 **The tree** at the left has four groups:
 
@@ -2642,18 +2644,24 @@ The limits:
   until the process ends, also after a save of the craft file: start the studio again.
 - With no `--kept`, each new worker process cuts each solid part again (the kitefoil: 64.8 s
   in `docs/validation/stage3.md`).
-- The page makes no set of your own and does not rename or delete a set (it makes the set
-  `default` when there is no params file): edit the params file for that.
+- The page makes no set of your own and does not rename or delete a set: edit the params file
+  for that. It makes the set `default`, and puts it in use, at the first change of a value when
+  there is no params file, and also when the file has sets but no set in use and no set
+  `default`.
 - A change does not stop a job that runs: a long job (the read of a reference, the cut of a
   solid part) holds the next picture back until it ends. You can stop it in the job card.
 - A file that the craft file reads by another call (`hs.OpenWater.read`, `hs.Airfoil.from_dat`,
-  `hs.read_section_tables`, `open`) is not watched. Save the craft file to read it again.
+  `hs.read_section_tables`, `open`) is not watched. Change the craft file to read it again.
+- A save that changes no byte of the file starts nothing (the server compares the SHA-256 of
+  the bytes). To make a picture again (after a stopped cut, an end of the worker process, or a
+  write of a script into the store), change the craft file, or the file that the words of the
+  band name.
 - When a load of the craft file fails, the server watches the outside files of the last load
   that passed. A new outside file of a load that failed is watched only after a load passes.
 - A load of the craft file runs for 10 s at most (`--load-limit-s`): then the server ends the
   worker process. The cut of a solid part and the read of a reference have no time limit.
 - After the worker process ends by a limit (of memory or of time) or by the system, no load
-  starts by itself. The band gives the cause: save a file of the craft to start a load.
+  starts by itself. The band gives the cause: change a file of the craft to start a load.
 - A stop of a job that runs ends the worker process. The new process runs a load of the craft
   file at once, and it makes the other work of that picture again (for example the mesh).
 - `--memory-gb` is at least 4: with less, the worker process cannot import the core.
@@ -2672,10 +2680,14 @@ The limits:
 - The studio measures no distance from a part to a reference: use `hs distance`.
 - With `--kept`, the server reads the platform of the GPU one time, in a short child process
   after the first shape. A read that fails is not tried again: start the server again.
-- RESULTS is read again when the craft changes, not when a script writes to the store. Save
+- RESULTS is read again when the craft changes, not when a script writes to the store. Change
   the craft file to see a new kept result.
-- With `--kept`, the list of the kept results runs at the end of each picture (about 0.2 s on
-  the MiniPOC with the kept drag tables). A save that comes while it runs waits for its end.
+- With `--kept`, the list of the kept results (the job `results`) runs at the end of each
+  picture: 2 to 11 ms on the MiniPOC. The check of the kept drag tables takes about 0.15 s.
+  After a change that keeps the mesh, it runs after the shape; after a change of the shape, it
+  runs at the end of the mesh job (with `--kept` the mesh job takes about 0.3 s, against about
+  0.2 s with no `--kept`). A newer change does not stop the check: a save that comes while it
+  runs waits for its end.
 - A `--kept` folder that does not exist is accepted, and the studio makes it at its first
   write. The server prints one line that says so, and RESULTS says so while the folder has no
   kept result of the craft.
@@ -2697,10 +2709,12 @@ other Python file.
 
 - The error of a load is an error on its line. An error of another file (a params file, a
   module) is on the line of `def craft(`.
+- A mesh that fails is one error, `the mesh failed: <message>`, on the line of the solve (the
+  line of the `hs.Solve(` call of `solve(p)`; with no `solve(p)`, the line of `def craft(`).
 - Each failed check of the mesh is an error on the line of its part.
 - Each warning of a thing is a warning on the line of that thing. A warning of the solve (a
-  drag table that is not kept, no store folder, a stopped mesh) is a hint on the line of
-  `def solve(`.
+  drag table that is not kept, no store folder, a stopped mesh) is a hint on the line of the
+  solve.
 - The hover on the line of a thing gives the rows of that thing, as the card of the studio.
 - The outline has the things of the craft, each with the lines of its call.
 - `Open the studio` is above `def craft(`. A click on it opens the page of the studio server in
@@ -3015,6 +3029,7 @@ The ParaView files use display axes, z up. `index.json` names this frame.
 - Design of the studio: `docs/superpowers/specs/2026-11-28-studio-workbench-design.md`, and
   the design of its page: `docs/superpowers/specs/2026-11-29-studio-page-redesign-design.md`.
   The studio as a viewer of a craft file: section 8 of
-  `docs/superpowers/specs/2026-12-01-craft-in-python-design.md`.
+  `docs/superpowers/specs/2026-12-01-craft-in-python-design.md`. The editor link (`hs lsp`):
+  `docs/superpowers/specs/2026-12-05-editor-link-design.md`.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.

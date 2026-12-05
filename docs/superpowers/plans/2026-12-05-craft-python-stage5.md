@@ -533,6 +533,9 @@ spike notes were read; Denis ruled on none; the link design is approved):
 
 ## The names (binding; each task builds its part; one spelling on both sides)
 
+After the final fix wave this block is the code: each name below is the name of the code at the
+end of the stage.
+
 ```python
 # Task 2: the core (export/scene.py, describe.py, axes.py, project/status.py, __init__.py)
 hs.export.shape_scene(craft, solve=None, *, store=None, kept=None) -> hs.export.ShapeScene
@@ -544,7 +547,7 @@ hs.outside_files(craft) -> tuple[hs.OutsideFile, ...]
 hs.OutsideFile(path: Path, sha256: str, kind: Literal["foil_file", "solid_file", "reference"],
                parts: tuple[str, ...], references: tuple[str, ...])       # frozen
 hs.site_line(site: str, file: str | os.PathLike[str]) -> int | None
-hs.status(craft, solve, *, store, device=None, platform=None) -> hs.Status
+hs.status(craft, solve, *, store, device=None, platform=None, no_device=None) -> hs.Status
 
 # The command (Tasks 4 and 13)
 hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N] [--load-limit-s N]
@@ -569,12 +572,13 @@ python -m hydrosandbox_studio.device                # Task 12: one JSON line, th
 
 # worker.py (Task 3)
 DEFAULT_LIMIT = 8 * 2**30;  LOAD_LIMIT_S = 10.0;  STOP_S = 5.0
-Worker(craft_file: Path, *, kept: Path | None = None, memory_limit_bytes: int = DEFAULT_LIMIT,
-       load_limit_s: float = LOAD_LIMIT_S, entry: str = "hydrosandbox_studio.maker:serve")
+Worker(craft_file: Path, *, kept: Path | None = None, kept_absent: bool = False,
+       memory_limit_bytes: int = DEFAULT_LIMIT, load_limit_s: float = LOAD_LIMIT_S,
+       entry: str = "hydrosandbox_studio.maker:serve")
 Worker.picture(number: int, *, cause: str, files: Sequence[str] = (),
                write: dict[str, Any] | None = None, skip: Sequence[str] = (),
                platform: dict[str, str] | None = None) -> None
-Worker.skip(job: int) -> None                 # a job that waits does not run
+Worker.skip(job: int, name: str) -> None      # a job that waits does not run
 Worker.platform(info: dict[str, str]) -> None # Task 12
 Worker.end(cause: str) -> None                # end the process now; a new warm process starts
 Worker.close() -> None
@@ -582,18 +586,24 @@ Worker.pid -> int | None
 Worker.events() -> AsyncGenerator[tuple[str, Any]]     # one caller
 #   ("ready", {"params_file": str})
 #   ("message", (header: dict[str, Any], frames: list[bytes]))
+#   ("files", (number: int, files: list[dict])): the outside files of a load that passed (S45)
 #   ("ended", {"cause": "memory" | "load limit" | "killed" | "stopped", "message": str})
-# The pipe: server -> worker ("picture", number, {"cause", "files", "write", "skip", "platform"}),
-#   ("skip", job), ("platform", info); worker -> server ("ready", info), ("message", header, frames),
+# The pipe: server -> worker ("kept_absent",) first when the store folder did not exist,
+#   ("picture", number, {"cause", "files", "write": list of the changes, "skip", "platform"}),
+#   ("skip", job, name), ("platform", info); worker -> server ("ready", info),
+#   ("message", header, frames), ("files", number, files),
 #   ("loaded", number): `hs.load` of that picture returned or raised: the time limit of the load ends; no event.
 
 # maker.py (Task 3; jobs in Tasks 8, 11, 12)
 SETTLE_S = 0.15
 serve(connection, craft_file: str, kept: str | None, limit: int, parent: int) -> None
-Maker(craft_file: Path, store: hs.Store, send: Callable[[dict[str, Any], list[bytes]], None])
-Maker.picture(number: int, *, cause: str, files=(), write=None, skip=(), platform=None,
-              newer: Callable[[float], bool] = lambda wait_s: False) -> None
+Maker(craft_file: Path, store: hs.Store, send: Callable[[dict[str, Any], list[bytes]], None], *,
+      loaded: Callable[[int], None] = ..., files: Callable[[int, list[dict]], None] = ...)
+Maker.picture(number: int, *, cause: str, files=(), write: Sequence[dict] = (), skip=(),
+              platform=None, newer: Callable[[float], bool] = lambda wait_s: False) -> None
+Maker.skip(job: int) -> None                  # a job that the person stopped while it waited
 Maker.platform(info: dict[str, str]) -> None  # Task 12
+Maker.kept_absent() -> None                   # the pipe item ("kept_absent",)
 Maker.close() -> None
 
 # watch.py (Task 4)
@@ -602,22 +612,29 @@ Watch(paths: Iterable[Path], *, clock: Callable[[], float] = time.monotonic)
 Watch.watch(paths: Iterable[Path]) -> None    # a new list; the digests of the paths that stay are kept
 Watch.poll() -> dict[Path, str | None]        # the paths whose digest changed; None: no file
 Watch.known(path: Path, digest: str | None) -> None
+Watch.known_digest(path: Path) -> str | None  # the digest that the watch knows
 
 # session.py (Task 4)
+READY_WAIT_S = 20.0;  EDITOR_SEND_S = 5.0
 Session(craft_file: Path, *, kept: Path | None = None, memory_limit_bytes: int = DEFAULT_LIMIT,
         load_limit_s: float = LOAD_LIMIT_S, entry: str = "hydrosandbox_studio.maker:serve")
-Session.open(send) / close(send) / receive(message: dict) / run()   # run: the life of the app
+Session.open(send, role="page", forget=None) / close(send) / receive(message: dict) / run()
+Session.touch();  Session.worker_pid -> int | None;  Session.kept_absent: bool
 app(craft_file, page=None, **the keywords of Session) -> Starlette  # app.state.session
+# app.py: CLOSE_S = 2.0; close_late(websocket); Touch
+# __main__.py: GRACEFUL_S = 5; MEMORY_FLOOR_GB = 4.0
+# protocol.py: LONGEST = 256; MOST_THINGS = 64; MOST_LINES = 1_000_000
 
 # testing.py
 SMALL: Path                                   # studio/server/tests/data/small/small.py
 copied(craft_file: Path, to: Path) -> Path    # a copy of the folder of a craft file; its craft file
 until(ws, done: Callable[[dict[str, Any]], bool], limit_s: float = 20.0) -> list[Message]
-serve_slow(...)                               # `serve` with a reference read that sleeps 3 s (Task 8)
+serve_slow(...)                               # `serve` with reference reads that sleep SLOW_S = 0.5 s
 
 # Scripts (no new pixi task)
-pixi run -e studio python scripts/record_studio_session.py [--check] [small] [minipoc]
-pixi run -e studio python scripts/measure_viewer.py --out FOLDER [--rough] [--gl hardware|software]
+pixi run -e studio python scripts/record_studio_session.py [--check] [--scratch FOLDER] [small] [minipoc]
+pixi run -e studio python scripts/measure_viewer.py --out FOLDER [--mode gate|results|open]
+    [--gl hardware|software] [--tables STORE] [--craft CRAFT.py] [--kept FOLDER]
 ```
 
 **The editor link** (Tasks 17 to 19; the same rule: binding, one spelling):
@@ -650,30 +667,39 @@ RUN_VARIABLE = "HYDROSANDBOX_STUDIO_RUN"
 Entry(craft: Path, port: int, pid: int, path: Path)       # frozen
 folder() -> Path;  write(craft_file: Path, port: int) -> Path;  remove(path: Path) -> None
 find(craft_file: Path) -> Entry | None;  log_path(craft_file: Path) -> Path
-lock() -> ContextManager[None]
+lock(limit_s: float = LOCK_WAIT_S) -> ContextManager[None]
+LOCK_WAIT_S = 30.0;  HOST = "127.0.0.1";  CONNECT_S = 1.0
 
 # The package hydrosandbox_studio/lsp (Task 18)
 #   __main__.py  main(argv=None) -> int: the options, the guard of stdout, the loop
 #   wire.py      read_message(stream) -> dict | None;  write_message(stream, message) -> None
-#   lines.py     is_craft_file(text) -> bool;  craft_line(text) -> int | None
+#                BadBody(ValueError): a body that is not a JSON object (the stream goes on)
+#   lines.py     CRAFT_START = "def craft(";  split_lines(text) -> list[str]
+#                is_craft_file(text) -> bool;  craft_line(text) -> int | None
 #                lines_around(text, line) -> list[int];  call_end(text, line) -> int
 #                things_at(things, text, line) -> list[str]
-#   findings.py  Saved(digest, lines);  saved(path) -> Saved | None
+#   findings.py  SOURCE = "hs";  OPEN_STUDIO = "hs.openStudio";  OPEN_TITLE = "Open the studio"
+#                Saved(digest, lines);  saved(path) -> Saved | None
 #                in_step(text, code, now: Saved | None) -> bool
 #                findings(error, craft, solve, text, now, error_shown: bool) -> list[dict] | None
 #                    # None: not known (S56); error_shown: the last published list had an error
 #                error_finding(error, text) -> dict;  check_findings(craft, solve, text) -> list[dict]
+#                    # check_findings: a mesh that failed (not stopped), each failed check, each warning
 #                hover(craft, text, line) -> dict | None;  symbols(craft, text) -> list[dict]
-#                lens(uri, text) -> list[dict]
-#   link.py      ALONE_S = 10.0;  START_WAIT_S = 20.0
+#                lens(uri, text) -> list[dict];  first_character(line) -> int
+#   link.py      ALONE_S = 10.0;  START_WAIT_S = 20.0;  OPEN_S = 10.0;  FIRST_S = 25.0;  CLOSE_S = 2.0
+#                LinkError(Exception);  Early(LinkError)
 #                Link(craft_file, on_message, on_lost, *, kept=None, alone_s=ALONE_S)
 #                Link.port;  Link.send(message: dict) -> None;  Link.close() -> None
 #   server.py    Server(write, attach, *, editor: list[str] | None = None,
-#                       open_page=webbrowser.open, run=subprocess.Popen)
+#                       open_page=webbrowser.open, run=subprocess.Popen, background=None)
 #                    # write(message: dict): to the editor; attach(file: Path): its link (port,
-#                    # send, close); editor: the words of --editor; run: starts its command
+#                    # send, close); editor: the words of --editor; run: starts its command;
+#                    # background(job): runs a job off the thread of the editor
 #                Server.handle(message: dict) -> bool        # a message of the editor; False: end
-#                Server.studio(file: Path, message: dict) -> None;  Server.lost(file: Path) -> None
+#                Server.studio(file: Path, message: dict) -> None
+#                Server.lost(file_path: Path, link: Attached | None = None) -> None
+#                Attached (the link that `attach` gives);  Outbox (the sends to one link)
 # What the editor sees: the server name `hs lsp`; the source `hs` of a finding; the command
 # `hs.openStudio` (one argument: the URI of the craft file); the lens `Open the studio`.
 
@@ -773,10 +799,12 @@ type ResultsMessage = { type: "results"; picture: number;
   store: string | null; code: string | null; no_device: string | null; lines: StatusLine[] };
 type JobMessage = { type: "job"; id: number; picture: number; name: string; state: JobState;
   fraction: number | null; message: string | null; thing: string | null; things: string[] };
+  // fraction: always null (the server does not tell how much of a job is done)
 type RefusedMessage = { type: "refused"; message: string };
 
 type Thing = { kind: string; label: string; line: number | null; rows: Row[];
-  moves: string[] };   // the keys of the things that it moves (an actuator: its joint or its flaps); else []
+  moves: string[] };   // the keys of the things that it moves (an actuator: its joint, its flaps
+                       // or its propeller); else []
 type Row = { label: string; text: string };
 type OutsideFile = { path: string; shown: string; sha256: string;
   kind: "foil_file" | "solid_file" | "reference"; parts: string[]; references: string[];
@@ -788,8 +816,8 @@ type TreeNode = { id: string; label: string; state: State; note: string | null;
   count: number | null; thing: string | null; icon: string; mark: Mark | null;
   inside: string | null; group: string | null; gate: string | null; built: boolean;
   shows: string[] | null; children: TreeNode[] };
-type ScenePart = { name: string; kind: string; frame: string; digest: string | null;
-  end_faces: [number, number][][]; flaps: Flap[] };      // digest null: not drawn (its cut was stopped)
+type ScenePart = { name: string; kind: string; frame: string; digest: string;
+  end_faces: [number, number][][]; flaps: Flap[] };      // each part is drawn: a stopped cut fails the picture
 type TableJob = { key: string; airfoil: string; section: string; parts: string[]; text: string };
 type StatusLine = { kind: string; label: string; key: string; state: "current" | "out of date";
   changed: string[]; older: number; made_at: string };   // hs.StatusLine.document()
@@ -815,7 +843,8 @@ type SourceSection = { name: string; first: number; count: number; upper: number
   propeller), `sensors` (each radar), `joints` (each joint and mount below its parent),
   `actuators`; a group with no row is left out. SOLVE: the rows `settings` (thing `solve`),
   `mesh`, `checks` (a row with `gate` for each gate name), `tables`. RESULTS: one row
-  `results/<k>` for each status line, or one row `results` that says why there is none.
+  `results/<12 hex>` for each status line (the `row` of its `ResultLine`), or one row
+  `results` that says why there is none.
 - **The numbers of the jobs:** `1000 * picture + k`, `k` from 1 in the order of the jobs of the
   picture. The names: `cut <part>`, `mesh`, `reference <name>`, `sources`, `results`.
 - **The order of the held messages for a new page:** `session`, `code`, `picture`, `error`,
