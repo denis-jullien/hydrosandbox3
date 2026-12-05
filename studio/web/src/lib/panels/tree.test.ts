@@ -193,7 +193,9 @@ test("a row shows its label alone; its hover gives the word of its mark, its not
   expect(labelOf(at(small, "s/craft"))).toBe("CRAFT");
   expect(hoverOf(at(small, "foils"))).toBe("(2)");
   expect(hoverOf(at(small, "checks"))).toBe("checked · 25 of 25 good (25)");
-  expect(hoverOf(at(small, "mesh"))).toBe(null); // good: no mark, no note
+  expect(hoverOf(at(small, "mesh"))).toBe(
+    "checked · the mesh is current: 25 of 25 checks good",
+  );
   expect(hoverOf(at(small, "tables"))).toBe("no drag tables");
   expect(hoverOf(at(small, "s/craft"))).toBe(null);
   expect(hoverOf({ ...at(small, "foils/wing"), mark: "fault" })).toBe("fault");

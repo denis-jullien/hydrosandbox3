@@ -1,8 +1,9 @@
 // The marks of the scene: for each frame its pivot as a point and, for a revolute joint, its axis
 // as a line of 0.1 m through the pivot; for each part with flaps the hinge line of each flap, from
-// the scene of the craft (sets.ts, `craftScene`); and for each flap its hinge line in the colour
-// of the selection, which shows when the flap is marked (a selected flap, or the actuator that
-// drives it). The frames and the hinge lines are in body axes;
+// the scene of the craft (sets.ts, `craftScene`); and for each flap its hinge line as a selected
+// mark (the rule of theme.css: the selection colour on the selection casing; wider than a hinge,
+// on a wider light casing), which shows when the flap is marked (a selected flap, or the
+// actuator that drives it). The frames and the hinge lines are in body axes;
 // the hinge lines are in a group of their own that the page puts in the group of the arrays. The
 // marks are drawn over the lofts and the ghost (no depth test, drawn last): a pivot and a hinge are
 // inside a part.
@@ -62,6 +63,17 @@ export function markLines(
 }
 
 type FrameMark = { group: Group; cross: LineBatch; axis: LineBatch | null };
+type FlapMark = { group: Group; casing: LineBatch; line: LineBatch };
+
+/** The colours of the marks: the tokens `--frame-colour`, `--hinge-colour`,
+ *  `--selection-colour` (`chosen`: the hinge line of a marked flap) and `--selection-casing`
+ *  (`casing`: the light edge under it) of theme.css. */
+export type MarkColours = {
+  frame: ColorRepresentation;
+  hinge: ColorRepresentation;
+  chosen: ColorRepresentation;
+  casing: ColorRepresentation;
+};
 
 export class SceneMarks {
   /** The marks of the frames, in the axes of the scene. The page adds the group to the root of
@@ -72,24 +84,12 @@ export class SceneMarks {
   readonly hingeGroup = new Group();
   private readonly frameMarks = new Map<string, FrameMark>();
   private readonly hingeLines = new Map<string, LineBatch>();
-  private readonly flapLines = new Map<string, LineBatch>();
+  private readonly flapMarks = new Map<string, FlapMark>();
   private scene: CraftScene | null = null;
-  private readonly frameColour: ColorRepresentation;
-  private readonly hingeColour: ColorRepresentation;
-  private readonly chosenColour: ColorRepresentation;
 
-  /** `chosenColour`: the hinge line of a marked flap (the selection colour of theme.css,
-   *  `--selection-colour`). */
-  constructor(
-    frameColour: ColorRepresentation = "#10151c",
-    hingeColour: ColorRepresentation = "#cc3311",
-    chosenColour: ColorRepresentation = "#1c58c7",
-  ) {
+  constructor(private readonly colours: MarkColours) {
     this.group.name = "marks";
     this.hingeGroup.name = "hinge lines";
-    this.frameColour = frameColour;
-    this.hingeColour = hingeColour;
-    this.chosenColour = chosenColour;
   }
 
   /** The mark of each frame (its cross and its axis), by its name. */
@@ -102,9 +102,10 @@ export class SceneMarks {
     return new Map([...this.hingeLines].map(([k, v]) => [k, v.lines]));
   }
 
-  /** The hinge line of each flap in the colour of the selection, by the name of the flap. */
-  get flaps(): ReadonlyMap<string, LineSegments2> {
-    return new Map([...this.flapLines].map(([k, v]) => [k, v.lines]));
+  /** The hinge line of each flap as a selected mark (its casing, then its line), by the name
+   *  of the flap. */
+  get flaps(): ReadonlyMap<string, Group> {
+    return new Map([...this.flapMarks].map(([k, v]) => [k, v.group]));
   }
 
   /** The cross of the pivot of the frame `name`, or undefined. */
@@ -120,13 +121,13 @@ export class SceneMarks {
     for (const frame of scene?.frames ?? []) {
       const group = new Group();
       group.name = `frame:${frame.name}`;
-      const cross = this.batch("hinge", this.frameColour, group); // 3 px lines
+      const cross = this.batch("hinge", this.colours.frame, group); // 3 px lines
       cross.set(UNIT_CROSS);
       cross.lines.position.set(...frame.pivot);
       const segments = axisSegments(frame);
       let axis: LineBatch | null = null;
       if (segments.length > 0) {
-        axis = this.batch("axis", this.frameColour, group);
+        axis = this.batch("axis", this.colours.frame, group);
         axis.set(segments);
       }
       this.group.add(group);
@@ -134,15 +135,25 @@ export class SceneMarks {
     }
     for (const part of scene?.parts ?? []) {
       if (part.flaps.length === 0) continue;
-      const batch = this.batch("hinge", this.hingeColour, this.hingeGroup);
+      const batch = this.batch("hinge", this.colours.hinge, this.hingeGroup);
       batch.set(hingeSegments(part));
       batch.lines.name = `${part.name}:hinges`;
       this.hingeLines.set(part.name, batch);
       for (const flap of part.flaps) {
-        const chosen = this.batch("hinge", this.chosenColour, this.hingeGroup);
-        chosen.set(new Float32Array([...flap.hinge_a, ...flap.hinge_b]));
-        chosen.lines.name = `${flap.name}:hinge`;
-        this.flapLines.set(flap.name, chosen);
+        const group = new Group();
+        group.name = `${flap.name}:hinge`;
+        const segment = new Float32Array([...flap.hinge_a, ...flap.hinge_b]);
+        const casing = markLines(
+          "flap_casing",
+          this.colours.casing,
+          MARK_ORDER + 0.1,
+        );
+        const line = markLines("flap", this.colours.chosen, MARK_ORDER + 0.2);
+        casing.set(segment);
+        line.set(segment);
+        group.add(casing.lines, line.lines);
+        this.hingeGroup.add(group);
+        this.flapMarks.set(flap.name, { group, casing, line });
       }
     }
     return true;
@@ -165,7 +176,7 @@ export class SceneMarks {
   }
 
   private batch(
-    style: "axis" | "hinge",
+    style: LineStyleName,
     colour: ColorRepresentation,
     parent: Group,
   ): LineBatch {
@@ -181,9 +192,13 @@ export class SceneMarks {
       group.removeFromParent();
     }
     for (const batch of this.hingeLines.values()) batch.dispose();
-    for (const batch of this.flapLines.values()) batch.dispose();
+    for (const { group, casing, line } of this.flapMarks.values()) {
+      casing.dispose();
+      line.dispose();
+      group.removeFromParent();
+    }
     this.frameMarks.clear();
     this.hingeLines.clear();
-    this.flapLines.clear();
+    this.flapMarks.clear();
   }
 }

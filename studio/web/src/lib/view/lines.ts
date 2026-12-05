@@ -1,7 +1,7 @@
 // The first form of this file came from another repository, fcs-webgui (its file
 // src/lib/vessel/vortexLines.ts at commit 95c7625; that file is not in this repository). Its
 // styles are made general here: lattice, outline, axis, body_axis, hinge, selection, casing,
-// mark, mark_casing, grid.
+// mark, mark_casing, flap, flap_casing, grid.
 //
 // Wide lines: the line primitive of WebGPU is 1 px wide, so a batch is a LineSegments2 of
 // three.js with a Line2NodeMaterial, instanced: one draw for each batch, whatever the number of
@@ -52,6 +52,8 @@ export type LineStyleName =
   | "casing"
   | "mark"
   | "mark_casing"
+  | "flap"
+  | "flap_casing"
   | "grid";
 
 /** The width (CSS pixels) and the opacity of each style of line. */
@@ -68,6 +70,8 @@ export const LINE_STYLES: Record<
   casing: { width: 5, opacity: 1 }, // the white edge under the outline of a selected part
   mark: { width: 1.5, opacity: 1 }, // a thin line of a mass mark (mass_marks.ts)
   mark_casing: { width: 3, opacity: 1 }, // the light edge under a thin line of a mass mark
+  flap: { width: 5, opacity: 1 }, // the hinge of a selected flap (marks.ts): wider than a hinge
+  flap_casing: { width: 9, opacity: 1 }, // the light edge under the hinge of a selected flap
   grid: { width: 1, opacity: 1 }, // a line of the grid (grid.ts): its alpha is a token
 };
 

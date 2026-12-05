@@ -135,10 +135,11 @@ export function subjectOf(
 export type BandLine = { sign: string; text: string };
 
 /** The words of an error by its kind. The server itself makes the kinds `LoadLimit`,
- *  `MemoryError`, `WorkerEnded`, `InternalError` and `WorkerNotReady` (protocol.ts
- *  `ErrorMessage`): each has its words here, and a new kind of the server needs its own
- *  words. Any other kind is an error of the core in the load of the craft file: it names its
- *  file (`error.file`, else the craft file of `info`). */
+ *  `MemoryError`, `WorkerEnded`, `InternalError`, `WorkerNotReady` and `CutStopped`
+ *  (protocol.ts `ErrorMessage`): each has its words here (for `CutStopped`, the message of
+ *  the server: which cut and what to do), and a new kind of the server needs its own words.
+ *  Any other kind is an error of the core in the load of the craft file: it names its file
+ *  (`error.file`, else the craft file of `info`). */
 function errorWords(error: ErrorMessage, info: SessionMessage | null): string {
   switch (error.kind) {
     case "LoadLimit":
@@ -153,6 +154,8 @@ function errorWords(error: ErrorMessage, info: SessionMessage | null): string {
       return "a fault of the studio: see the log of the server";
     case "WorkerNotReady":
       return "the worker process is not ready";
+    case "CutStopped":
+      return error.message;
     default:
       return `${error.file ?? info?.file ?? "the craft file"} has 1 error`;
   }

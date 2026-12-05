@@ -7,7 +7,8 @@
 // part or reference is shown whatever the isolation, the layers of all parts and the layer of
 // the reference say, but its own layers apply (the own loft value of the part, the switch of
 // each CAD group of the reference). `mesh` (Mesh or a gate is selected) shows the lattice of
-// each part.
+// each part. While the mesh of the picture shown failed (`noMesh`, `meshFailed`), no lattice
+// shows: the lattices that the page holds are of the last good mesh, of an older shape.
 //
 // The mass marks (mass_marks.ts, page redesign 8 and 13.2): the mark of a body, a point mass, a
 // radar or a propeller shows when the layer `mass` is on, when its thing is selected, and, for
@@ -20,12 +21,14 @@
 // The selection (sets.ts, `marked`): the main mark of a marked part is its outline
 // (outline.ts). The other parts are also drawn a little darker, only when a part is marked (a
 // part, a frame with the parts that it carries, a flap with its foil). A marked frame shows its
-// mark also when the frames layer is off; a marked flap shows its hinge line in the colour of
-// the selection also when the hinges layer is off. The page gives the selected things with what
+// mark also when the frames layer is off; a marked flap shows its hinge line as a selected mark
+// (marks.ts) also when the hinges layer is off, and its foil has no outline (the flap is not
+// the whole foil). The page gives the selected things with what
 // a selected actuator moves (sets.ts, `viewedThings`). A marked reference is drawn in SELECTED_REFERENCE,
 // more opaque; no part is dimmed for it. The selected row of the tree (a bar at its left) and
 // the title of the panel card give the name: the colour is not the only signal.
 import { Color, type MeshBasicNodeMaterial } from "three/webgpu";
+import type { SolveMessage } from "#lib/link/protocol.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { CraftView } from "./craft.ts";
 import type { GridAxes } from "./grid.ts";
@@ -66,8 +69,23 @@ export type ShownLayers = Shown & {
 };
 
 /** What a selected group shows (panels/tree.ts): `mesh`, the lattice of each part (the group
- *  Mesh or a gate); `mass`, each mark of the mass (the group Mass). */
-export type Shows = { mesh?: boolean; mass?: boolean };
+ *  Mesh or a gate); `mass`, each mark of the mass (the group Mass). `noMesh`: the mesh of the
+ *  picture shown failed (`meshFailed`): no lattice shows, whatever the rest says. */
+export type Shows = { mesh?: boolean; mass?: boolean; noMesh?: boolean };
+
+/** True when `solve` is of the picture `picture` (the picture of the craft shown, or later)
+ *  and its mesh failed (also a mesh that the person stopped). */
+export function meshFailed(
+  solve: SolveMessage | null,
+  picture: number | null,
+): boolean {
+  return (
+    solve !== null &&
+    picture !== null &&
+    solve.picture >= picture &&
+    solve.mesh.state === "failed"
+  );
+}
 
 /**
  * What the view shows: a loft, a lattice, the section outlines and the hinge lines of a part,
@@ -102,7 +120,9 @@ export function shownOf(
         ? (layers.ofPart(part).loft ?? true)
         : layers.visibleOf("loft", part)),
     lattice: (part) =>
-      inView(part) && (mesh || layers.visibleOf("lattice", part)),
+      shows.noMesh !== true &&
+      inView(part) &&
+      (mesh || layers.visibleOf("lattice", part)),
     outlines: (part) => inView(part) && layers.visibleOf("outlines", part),
     hinges: (part) => inView(part) && layers.visibleOf("hinges", part),
     group: (reference, group) =>
@@ -160,7 +180,7 @@ export function applyShown(
   const only = isolation(scene, layers.isolated);
   const shown = shownOf(scene, layers, shows, selected);
   const mark = marked(scene, selected);
-  const dimOthers = mark.parts.size > 0;
+  const dimOthers = mark.parts.size + mark.plain.size > 0;
   set(grid.group, shown.grid);
   for (const [name, objects] of view.parts) {
     const loft = shown.loft(name);
@@ -182,7 +202,7 @@ export function applyShown(
     set(objects.outlines, outlines && shown.outlines(name));
     const material = objects.loft.material;
     const base = (objects.loft.userData.colour ??= material.color.getHex());
-    const picked = mark.parts.has(name);
+    const picked = mark.parts.has(name) || mark.plain.has(name);
     const colour = new Color(base);
     if (dimOthers && !picked) colour.multiplyScalar(DIM);
     if (!material.color.equals(colour)) {

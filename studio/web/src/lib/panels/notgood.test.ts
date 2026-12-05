@@ -67,7 +67,7 @@ test("with no solve of the picture shown, or one whose mesh waits, the rows of S
   const waiting = [
     {
       label: "Mesh",
-      detail: "changed: shape",
+      detail: "the mesh waits for its job (changed: shape)",
       mark: "busy",
       row: "mesh",
       waits: true,
@@ -134,7 +134,24 @@ test("a SOLVE row in the state error or missing is bad: it is counted, before th
   expect(notGood(null, madeSolve([], 5), nodes, 5)).toEqual([]);
 });
 
-test("the solve says the state: a warning has the sign ⚠ and its thing and is not counted; a missing table is a mark; a failed mesh is bad", () => {
+/** `nodes` with the row Mesh as the server sends it for `state` and `mark`. */
+const withMeshRow = (
+  nodes: TreeNode[],
+  state: TreeNode["state"],
+  mark: TreeNode["mark"],
+): TreeNode[] =>
+  nodes.map((section) =>
+    section.id !== "s/solve"
+      ? section
+      : {
+          ...section,
+          children: section.children.map((node) =>
+            node.id === "mesh" ? { ...node, state, mark } : node,
+          ),
+        },
+  );
+
+test("the solve says the state: a warning has the sign ⚠ and its thing and is not counted; drag tables that are not looked for and a stopped mesh are warnings; a failed mesh is bad", () => {
   // the small record: all checks good, one junction warning on the strut stay
   const solve = recordedOf("small", "solve", 1);
   const small = recordedOf("small", "tree", 1).nodes;
@@ -150,18 +167,21 @@ test("the solve says the state: a warning has the sign ⚠ and its thing and is 
     },
   ]);
   expect(chipOf(items)).toEqual({ sign: "warning", words: "1 warning" });
-  // the MiniPOC with no store folder: its drag tables are not checked: a mark, not a fault
+  // the MiniPOC with no store folder: its drag tables are not looked for: a warning of the
+  // solve (its row keeps the hollow ring), not counted
   const minipoc = notGood(
     null,
     recordedOf("minipoc", "solve"),
     recordedOf("minipoc", "tree").nodes,
     1,
   );
-  expect(minipoc.map((item) => [item.label, item.mark, item.row])).toEqual([
-    ["Drag tables", "unchecked", "tables"],
+  expect(minipoc.map((item) => [item.label, item.mark, item.warning])).toEqual([
+    ["warning on solve", null, true],
   ]);
-  expect(minipoc[0].detail).toMatch(/^no store folder/);
-  expect(chipOf(minipoc)).toEqual({ sign: "unchecked", words: "1 not good" });
+  expect(minipoc[0].detail).toBe(
+    "no store folder: give a store folder (--kept FOLDER) to look for the kept drag tables",
+  );
+  expect(chipOf(minipoc)).toEqual({ sign: "warning", words: "1 warning" });
   // a mesh that failed: one item with the message of the core, a link to the row Mesh
   const failed = {
     ...solve,
@@ -173,7 +193,25 @@ test("the solve says the state: a warning has the sign ⚠ and its thing and is 
     checks: [],
     warnings: [],
   };
-  expect(notGood(null, failed, small, 1)).toEqual([
+  // a mesh that the person stopped: the row Mesh has no fault; the warning of the solve
+  const message = "the mesh was stopped: the next change makes it again";
+  const stopped = notGood(
+    null,
+    {
+      ...failed,
+      mesh: { ...failed.mesh, message },
+      warnings: [{ thing: "solve", text: message }],
+    },
+    withMeshRow(small, "missing", "unchecked"),
+    1,
+  );
+  expect(stopped.map((item) => [item.label, item.warning])).toEqual([
+    ["warning on solve", true],
+  ]);
+  expect(chipOf(stopped)).toEqual({ sign: "warning", words: "1 warning" });
+  expect(
+    notGood(null, failed, withMeshRow(small, "error", "fault"), 1),
+  ).toEqual([
     {
       label: "Mesh",
       detail: "a declared end is far",

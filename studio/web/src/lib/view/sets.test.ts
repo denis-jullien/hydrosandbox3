@@ -51,11 +51,17 @@ test("the marks of a selection: a part, a frame with what it carries, a referenc
   const reference = marked(scene, ["references.MINIPOC_2m_cut"]);
   expect(sorted(reference.parts)).toEqual([]); // no part is dimmed
   expect(sorted(reference.references)).toEqual(["MINIPOC_2m_cut"]);
-  // a flap marks its foil and its own hinge (its key is flaps.<name>, the name of the scene)
+  // a flap marks its own hinge (its key is flaps.<name>, the name of the scene); its foil is
+  // not outlined (the flap is not the whole foil), it is only not dimmed
   const flap = marked(scene, ["flaps.flap_port"]);
-  expect(sorted(flap.parts)).toEqual(["front_foil"]);
+  expect(sorted(flap.parts)).toEqual([]);
+  expect(sorted(flap.plain)).toEqual(["front_foil"]);
   expect(sorted(flap.flaps)).toEqual(["flap_port"]);
   expect(sorted(flap.frames)).toEqual([]);
+  // the flap and its foil: the foil is outlined
+  expect(
+    sorted(marked(scene, ["flaps.flap_port", "front_foil"]).parts),
+  ).toEqual(["front_foil"]);
   // an actuator alone marks nothing: the page gives what it moves (viewedThings)
   for (const thing of ["actuators.rake_port", "solve"]) {
     const none = marked(scene, [thing]);

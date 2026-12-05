@@ -32,7 +32,7 @@
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { gridText } from "#lib/view/grid.ts";
   import { craftScene, viewedThings } from "#lib/view/sets.ts";
-  import { shownOf, type Shows } from "#lib/view/show.ts";
+  import { meshFailed, shownOf, type Shows } from "#lib/view/show.ts";
   import type { Frame } from "#lib/view/stage.ts";
   import { startStage } from "#lib/view/start.ts";
 
@@ -323,10 +323,11 @@
   /** The things that the view marks: the selection, with what a selected actuator moves. */
   const viewed = $derived(viewedThings(session.craft, work.selection.things));
   // Mesh, Checks or a gate is selected: the lattice of each part shows; Mass: each mark of the
-  // mass.
+  // mass. No lattice while the mesh of the picture shown failed.
   const shows = $derived<Shows>({
     mesh: meshShown(work.selection),
     mass: massShown(work.selection),
+    noMesh: meshFailed(session.solve, session.craft?.picture ?? null),
   });
   /** The step of the grid of the view (view/grid.ts), or null before the view starts. */
   let gridStep = $state<number | null>(null);

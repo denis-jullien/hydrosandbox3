@@ -1,8 +1,9 @@
 // The list of what is not good (design 11 of the page redesign): first what is known bad (the
 // error of the band, each check that failed or is missing, a mesh that failed, and each row of
-// the SOLVE section of the tree in the state error or missing), then the warnings of the mesh
-// (the sign ⚠, each on its thing), then what waits (each check that waits and each SOLVE row
-// that waits). A row that waits is not bad, and a warning is not bad: the chip counts only the
+// the SOLVE section of the tree in the state error or missing), then the warnings of the solve
+// (the sign ⚠, each on its thing: the warnings of the mesh, and the warnings of the server for
+// drag tables that are missing or not looked for and for a mesh that the person stopped), then
+// what waits (each check that waits and each SOLVE row that waits). A row that waits is not bad, and a warning is not bad: the chip counts only the
 // bad items; it says "checking" while items wait and none is bad, and the count of the
 // warnings when only warnings are left (`chipOf`). A click on the chip opens the list. An item
 // of a check or of a warning is a link to the row of its thing (a check: else of its gate); an
@@ -11,7 +12,8 @@
 // The rows of SOLVE say the state while the solve of the picture shown is not there or its mesh
 // waits. After that the solve says it: its checks, its warnings and a failed mesh are items, and
 // the rows Mesh and Checks (and the gate rows below Checks) are not (they say the same as the
-// checks). The checks and the warnings of a solve of an older picture are old: they are not
+// checks). The mesh failed when the row Mesh has the state error (a mesh that the person
+// stopped is a warning of the solve, not a failed mesh). The checks and the warnings of a solve of an older picture are old: they are not
 // in the list.
 // The functions are pure; the page shows their result.
 import {
@@ -97,7 +99,7 @@ export function notGood(
     );
   const meshRow = firstNode(tree, (node) => node.group === GROUP.mesh);
   const mesh =
-    settled && shown.mesh.state === "failed"
+    settled && shown.mesh.state === "failed" && meshRow?.state === "error"
       ? [
           item({
             label: meshRow?.label ?? "Mesh",

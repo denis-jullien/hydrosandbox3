@@ -88,7 +88,8 @@ export type PictureMessage = Timed & {
  *  or a kind that the server itself makes: `LoadLimit` (the load ran past the time limit),
  *  `MemoryError` (the craft file passed the memory limit), `WorkerEnded` (the worker process
  *  ended), `InternalError` (a fault of the studio), `WorkerNotReady` (no worker process at
- *  the open). A new kind of the server needs its own words in the band (panels/shell.ts
+ *  the open), `CutStopped` (the person stopped the cut of a solid part: `file` is null, the
+ *  message says what to do). A new kind of the server needs its own words in the band (panels/shell.ts
  *  `errorWords`); else the page says that the file has an error. */
 export type ErrorMessage = Timed & {
   type: "error";
@@ -323,14 +324,17 @@ export type TableJob = {
   text: string;
 };
 
-/** A warning of the mesh on its thing (the text stops before the place of the declaration:
- *  the line of the thing is that of now). */
+/** A warning on its thing: of the mesh (the text stops before the place of the declaration:
+ *  the line of the thing is that of now), or of the thing `solve` (drag tables that are
+ *  missing or not looked for, a mesh that the person stopped). */
 export type Warning = { thing: string; text: string };
 
-/** `tables.state`: `none` (the solve reads no table), `given` (in the craft file), `kept` (the
- *  store keeps each one), `missing` (the store does not keep each one; or the mesh failed and
- *  the tables are not checked), `no store` (no store folder: not checked). While the mesh
- *  waits, a check of the store waits too: the row `tables` of the tree says so. */
+/** `mesh.state`: a mesh that the person stopped is `failed` too (its row Mesh says it: a
+ *  warning, not a fault). `tables.state`: `none` (the solve reads no table), `given` (in the
+ *  craft file), `kept` (the store keeps each one), `missing` (the store does not keep each
+ *  one: a warning), `no store` (no store folder: not looked for, a warning), `waiting` (the
+ *  check of the store waits for the mesh), `not checked` (the mesh failed or was stopped, or
+ *  the check gave an error: the row `tables` of the tree says which). */
 export type SolveMessage = Timed & {
   type: "solve";
   picture: number;
@@ -343,7 +347,14 @@ export type SolveMessage = Timed & {
   checks: Check[];
   warnings: Warning[];
   tables: {
-    state: "none" | "given" | "kept" | "missing" | "no store";
+    state:
+      | "none"
+      | "given"
+      | "kept"
+      | "missing"
+      | "no store"
+      | "waiting"
+      | "not checked";
     missing: TableJob[];
   };
 };

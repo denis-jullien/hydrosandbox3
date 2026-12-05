@@ -86,10 +86,12 @@ export class Drawing {
     onview: (view: ViewState) => void,
   ) {
     this.craft = new CraftView(partColours(), cssValue("--reference-colour"));
-    this.marks = new SceneMarks(
-      cssValue("--frame-colour"),
-      cssValue("--hinge-colour"),
-    );
+    this.marks = new SceneMarks({
+      frame: cssValue("--frame-colour"),
+      hinge: cssValue("--hinge-colour"),
+      chosen: cssValue("--selection-colour"),
+      casing: cssValue("--selection-casing"),
+    });
     this.mass = new MassMarks({
       mass: cssValue("--mass-colour"),
       light: cssValue("--mass-light"),

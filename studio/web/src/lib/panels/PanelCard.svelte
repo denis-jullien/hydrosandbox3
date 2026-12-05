@@ -5,8 +5,10 @@
   // - a thing: PanelThing.svelte (its values, its facts, its checks), and at the foot the jobs
   //   of the thing with their state;
   // - the group Mass: PanelMass.svelte (the ledger and the totals of the craft);
-  // - the group Mesh: the state of the mesh, then each row of its checks with the part as a
-  //   link (CheckRows.svelte), then each warning of the mesh with its thing as a link;
+  // - the group Mesh: the state line of the row Mesh of the tree (its mark and its note: the
+  //   server makes the words), then each check that is not good with its part as a link and
+  //   then its name (CheckRows.svelte), then each warning of the solve with its thing as a
+  //   link. The gate rows of the tree give the full table of the checks by gate;
   // - another group: PanelTable.svelte (the table of the group; Checks gives its gates);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
   // The checks and the warnings of a solve of an earlier picture than the craft are old.
@@ -32,13 +34,7 @@
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
   import { kindOf } from "./shell.ts";
-  import {
-    displayName,
-    massOf,
-    meshChecks,
-    meshWords,
-    rowsOfGate,
-  } from "./thing.ts";
+  import { displayName, massOf, meshChecks, rowsOfGate } from "./thing.ts";
   import { firstNode } from "./tree.ts";
 
   type Props = {
@@ -107,16 +103,8 @@
     displayName(thing);
   /** The picture of the craft shown: a solve of an earlier picture is old. */
   const picture = $derived(craft.picture);
-  /** The state of the mesh and its words (the group Mesh). */
-  const mesh = $derived(meshWords(solve, picture));
-  /** The mark of the state of the mesh (the words say the state). */
-  const MESH_MARK = {
-    good: "checked",
-    error: "fault",
-    waiting: "busy",
-    missing: "unchecked",
-    old: "unchecked",
-  } as const;
+  /** The row Mesh of the tree: its mark and its note are the state of the mesh. */
+  const meshRow = $derived(firstNode(tree, (n) => n.group === GROUP.mesh));
   /** The small state of the group `id` of the card of the group Mesh. */
   const isSmall = (id: string) => groupState.isSmall("mesh", id);
   const setSmall = (id: string, small: boolean) =>
@@ -187,28 +175,30 @@
     {:else if group === GROUP.mass}
       <PanelMass {ledger} {groupState} {onrow} />
     {:else if group === GROUP.mesh}
-      {@const checks = meshChecks(solve, picture)}
+      {@const checks = meshChecks(solve, picture).filter(
+        (check) => check.state !== "good" && check.state !== "old",
+      )}
+      {@const old = solve !== null && solve.picture < picture}
       {@const warnings = (solve?.warnings ?? []).map((each) => ({
         ...each,
-        text: mesh.state === "old" ? `old: ${each.text}` : each.text,
+        text: old ? `old: ${each.text}` : each.text,
       }))}
-      <p class="mesh-state" data-mesh-state={mesh.state}>
-        <Mark mark={MESH_MARK[mesh.state]} word={mesh.state} />
-        <span>{mesh.text}</span>
+      <p class="mesh-state" data-mesh-state={meshRow?.state ?? "waiting"}>
+        <Mark mark={meshRow?.mark ?? null} word={meshRow?.state ?? null} />
+        <span>{meshRow?.note ?? ""}</span>
       </p>
       {#if checks.length > 0}
         <PanelGroup
           id="checks"
-          title="Checks"
+          title="Checks that are not good"
           count={checks.length}
           bind:small={() => isSmall("checks"), (on) => setSmall("checks", on)}
         >
           <CheckRows
             rows={checks}
             label={(check) =>
-              check.thing === null
-                ? check.name
-                : `${check.name} on ${labelOf(check.thing)}`}
+              check.thing === null ? check.name : labelOf(check.thing)}
+            after={(check) => (check.thing === null ? "" : check.name)}
             {pickOf}
           />
         </PanelGroup>

@@ -8,6 +8,7 @@ import {
   type Vec3,
   type ViewState,
 } from "./camera.ts";
+import { LINE_STYLES } from "./lines.ts";
 import {
   AXIS_LENGTH_M,
   axisSegments,
@@ -17,6 +18,13 @@ import {
 } from "./marks.ts";
 
 const scene = craftScene(recordedOf("minipoc", "scene"));
+/** The colours of the marks (the page gives the tokens of theme.css). */
+const COLOURS = {
+  frame: "#10151c",
+  hinge: "#cc3311",
+  chosen: "#1c58c7",
+  casing: "#ffffff",
+};
 
 test("a frame: a revolute axis of 0.1 m through its pivot, in body axes; a frame with no joint has none", () => {
   const rake = scene.frames.find((f) => f.name === "rake_port")!;
@@ -30,7 +38,7 @@ test("a frame: a revolute axis of 0.1 m through its pivot, in body axes; a frame
 });
 
 test("the pivot mark has the same size on the screen at each distance: its arms are PIVOT_PX pixels", () => {
-  const marks = new SceneMarks();
+  const marks = new SceneMarks(COLOURS);
   marks.sync(scene);
   const window = { w: 1600, h: 900 };
   const rake = scene.frames.find((f) => f.name === "rake_port")!;
@@ -70,8 +78,27 @@ test("the hinge lines of a part: one segment from hinge_a to hinge_b for each fl
   expect(hingeSegments(rudder).length).toBe(0);
 });
 
+test("the hinge line of a selected flap is a selected mark: wider than a hinge, in the selection colour on a light casing under it", () => {
+  const marks = new SceneMarks({
+    ...COLOURS,
+    chosen: "#123456",
+    casing: "#fedcba",
+  });
+  marks.sync(scene);
+  const [casing, line] = marks.flaps.get("flap_port")!.children as unknown as {
+    material: { color: { getHexString(): string }; linewidth: number };
+    renderOrder: number;
+  }[];
+  expect(line.material.color.getHexString()).toBe("123456");
+  expect(casing.material.color.getHexString()).toBe("fedcba");
+  expect(line.material.linewidth).toBeGreaterThan(LINE_STYLES.hinge.width);
+  expect(casing.material.linewidth).toBeGreaterThan(line.material.linewidth);
+  expect(casing.renderOrder).toBeLessThan(line.renderOrder); // the casing is under it
+  marks.dispose();
+});
+
 test("the marks follow the scene: one object for each frame and for each part with flaps", () => {
-  const marks = new SceneMarks();
+  const marks = new SceneMarks(COLOURS);
   expect(marks.sync(scene)).toBe(true);
   expect([...marks.frames.keys()]).toEqual(scene.frames.map((f) => f.name));
   expect([...marks.hinges.keys()]).toEqual(["front_foil"]);

@@ -9,7 +9,6 @@ import {
   formatNumber,
   massOf,
   meshChecks,
-  meshWords,
   referenceFacts,
   rowsOfGate,
   tableOfGroup,
@@ -109,43 +108,6 @@ test("the checks and the warnings of a solve of an older picture than the craft 
   expect(warningsOf(solve, "stay", 2)).toEqual([`old: ${warning}`]);
   expect(warningsOf(solve, "wing", 1)).toEqual([]);
   expect(warningsOf(null, "stay", 1)).toEqual([]);
-});
-
-test("the words of the state of the mesh: current with its count, waiting with what changed, failed with the message, old", () => {
-  const current = recordedOf("small", "solve", 1);
-  expect(meshWords(null, 1)).toEqual({
-    state: "waiting",
-    text: "the mesh waits for its job",
-  });
-  expect(meshWords(current, 1)).toEqual({
-    state: "good",
-    text: "the mesh is current: 25 of 25 checks good",
-  });
-  expect(meshWords(current, 2)).toEqual({
-    state: "old",
-    text: "old: the mesh of an earlier picture",
-  });
-  const waits = {
-    ...current,
-    mesh: { state: "waiting" as const, changed: ["shape"], message: null },
-  };
-  expect(meshWords(waits, 1)).toEqual({
-    state: "waiting",
-    text: "the mesh waits for its job (changed: shape)",
-  });
-  const failed = {
-    ...current,
-    mesh: { state: "failed" as const, changed: [], message: "too far" },
-  };
-  expect(meshWords(failed, 1)).toEqual({
-    state: "error",
-    text: "the mesh failed: too far",
-  });
-  const bad = {
-    ...current,
-    checks: [{ ...current.checks[0], state: "error" as const }],
-  };
-  expect(meshWords(bad, 1).state).toBe("error");
 });
 
 test("the table of Foils of the MiniPOC: one row for each foil (not for a flap), with its kind of row and the frame of the scene", () => {

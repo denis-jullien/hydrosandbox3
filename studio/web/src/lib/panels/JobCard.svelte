@@ -4,7 +4,10 @@
   // many of them are running. Open, it lists each job of the session with its name, its state as a
   // mark and a word, and a button that stops it while it waits or runs. A job that is done or
   // stopped leaves the list 5 s after its end; a failed job stays until its button Clear
-  // (jobs.ts), and the line of the small card counts it.
+  // (jobs.ts), and the line of the small card counts it. A long name breaks only at a space or
+  // after `_` (a piece that is still too long is cut, the whole name is its hover text). The
+  // open card is at most 240 px high and its list scrolls: it does not push the tree card
+  // up.
   import { untrack } from "svelte";
   import Button from "#lib/blocks/Button.svelte";
   import Card from "#lib/blocks/Card.svelte";
@@ -16,6 +19,7 @@
     type Mark as MarkName,
   } from "#lib/link/protocol.ts";
   import { JobEnds, jobKey } from "./jobs.ts";
+  import NameText from "./NameText.svelte";
 
   type Props = {
     jobs: JobMessage[];
@@ -85,7 +89,9 @@
             <span class="job-mark" aria-hidden="true">
               <Mark mark={MARK[job.state]} word={job.state} />
             </span>
-            <span class="job-name">{job.name}</span>
+            <span class="job-name" title={job.name}>
+              <NameText text={job.name} />
+            </span>
             <span class="job-state">
               {job.state}{#if job.message}: {job.message}{/if}
             </span>
@@ -113,7 +119,9 @@
 
 <style>
   /* The card is not higher than this box: its body scrolls. It has the width of the column
-     that it is in (the width of the tree card): a long job name does not make it wider. */
+     that it is in (the width of the tree card): a long job name does not make it wider. Its
+     largest height is 240 px (about four rows of jobs), so that the tree keeps its
+     place. */
   .job-card {
     flex: none;
     display: flex;
@@ -122,7 +130,7 @@
     width: 0;
     min-width: 100%;
     min-height: 0;
-    max-height: 40%;
+    max-height: min(40%, 240px);
   }
   ul {
     margin: 0 0 -4px;
@@ -144,9 +152,12 @@
     align-self: start;
     margin-top: 3px; /* at the middle of the first line of the name */
   }
-  /* a name is a short sentence: it takes a second line, it is not cut */
+  /* a name is a short sentence: it takes a second line at a space or after `_` (NameText),
+     not inside a word; a piece that is still too long is cut */
   .job-name {
-    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .job-state {
     grid-column: 2;

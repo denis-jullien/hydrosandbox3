@@ -27,7 +27,12 @@ export function drawn(name: RecordName = "small", more: Recorded[] = []) {
   const scene = craftSceneOf(session.scene);
   const view = new CraftView();
   view.sync(scene, session.parts, session.lattices, session.references);
-  const marks = new SceneMarks();
+  const marks = new SceneMarks({
+    frame: "#10151c",
+    hinge: "#cc3311",
+    chosen: "#1c58c7",
+    casing: "#ffffff",
+  });
   marks.sync(scene);
   const arrays = new Group();
   arrays.add(view.group, marks.hingeGroup);

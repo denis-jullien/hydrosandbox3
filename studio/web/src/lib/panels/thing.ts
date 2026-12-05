@@ -1,6 +1,6 @@
 // The content of the panel card as data (design 8 of the page redesign): the facts of the read
 // of a reference, the checks and the warnings of a thing, the table of a group, the rows of a
-// gate, the state of the mesh and the point masses on the frame of a part. The checks and the
+// gate and the point masses on the frame of a part. The checks and the
 // warnings of a solve of a picture before the craft shown are old (the state `old`, the words
 // `old:`): they can be true no more. The worker gives the rows of each thing, the rows of the tree
 // and the checks; the page has no copy of their tables. The numbers are those of the
@@ -11,7 +11,6 @@ import type {
   Mark,
   ReferenceMessage,
   SolveMessage,
-  State,
   TreeNode,
 } from "#lib/link/protocol.ts";
 import type { CraftScene } from "#lib/view/sets.ts";
@@ -123,33 +122,6 @@ export function warningsOf(
   return solve.warnings
     .filter((each) => each.thing === thing)
     .map((each) => `${old}${each.text}`);
-}
-
-/** The state and the words of the mesh of `solve` for the craft of the picture `picture`. */
-export function meshWords(
-  solve: SolveMessage | null,
-  picture: number,
-): { state: State; text: string } {
-  const wait = "the mesh waits for its job";
-  if (solve === null) return { state: "waiting", text: wait };
-  if (isOldSolve(solve, picture))
-    return { state: "old", text: "old: the mesh of an earlier picture" };
-  const { mesh, checks } = solve;
-  if (mesh.state === "waiting") {
-    const changed =
-      mesh.changed.length === 0 ? "" : ` (changed: ${mesh.changed.join(", ")})`;
-    return { state: "waiting", text: `${wait}${changed}` };
-  }
-  if (mesh.state === "failed")
-    return {
-      state: "error",
-      text: `the mesh failed: ${mesh.message ?? "no message"}`,
-    };
-  const good = checks.filter((check) => check.state === "good").length;
-  return {
-    state: good === checks.length ? "good" : "error",
-    text: `the mesh is current: ${good} of ${checks.length} checks good`,
-  };
 }
 
 /** The frame of the thing `key` in the scene: of a part, a propeller, a point mass or a

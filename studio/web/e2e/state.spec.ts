@@ -191,17 +191,23 @@ test("an open list of the chip closes when the link is lost: a click on the view
   await expect(list(page)).toHaveCount(0);
 });
 
-test("with the MiniPOC record (no store folder) the chip says 1 not good: its drag tables are not checked, a mark and not a fault; with all good it opens no list", async ({
+test("with the MiniPOC record (no store folder) the chip says 1 warning: its drag tables are not looked for, a warning and not a fault; with all good it opens no list", async ({
   page,
 }) => {
   await opened(page, recorded("minipoc"));
-  await expect(chipButton(page)).toHaveText("1 not good");
-  await expect(chipButton(page).locator('[data-mark="unchecked"]')).toHaveCount(
+  await expect(chipButton(page)).toHaveText("⚠ 1 warning");
+  await expect(chipButton(page).locator('[aria-label="warning"]')).toHaveCount(
     1,
   );
   await chipButton(page).click();
-  await expect(rows(page)).toHaveText([/Drag tables/]);
-  await expect(rows(page).first()).toContainText("no store folder");
+  await expect(rows(page)).toHaveText([/warning on solve/]);
+  await expect(rows(page).first()).toContainText(
+    "no store folder: give a store folder (--kept FOLDER)",
+  );
+  // the row of the drag tables keeps its hollow ring
+  await expect(
+    page.locator('[data-row="tables"] [data-mark="unchecked"]'),
+  ).toHaveCount(1);
   await page.keyboard.press("Escape");
   await page.goto("about:blank");
   await opened(page, smallWith([]));

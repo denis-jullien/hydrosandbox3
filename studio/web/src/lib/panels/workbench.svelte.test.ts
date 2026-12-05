@@ -154,6 +154,34 @@ test("the card of a part shows the jobs of its thing", () => {
   expect(jobs()).toBe("");
 });
 
+test("a long job name in the job card breaks only after _ and has the whole name as its hover text", () => {
+  const { session } = mounted();
+  const name = "reference minipoc_surfaces_and_points";
+  session.receive(
+    {
+      type: "job",
+      t_s: 0,
+      id: 1002,
+      picture: 1,
+      name,
+      state: "running",
+      fraction: null,
+      message: null,
+      thing: null,
+      things: [],
+    },
+    {},
+  );
+  flushSync();
+  const card = document.querySelector('[data-panel="jobs"]')!;
+  (card.querySelector("button") as HTMLElement).click(); // the card opens
+  flushSync();
+  const words = card.querySelector('[data-state="running"] .job-name')!;
+  expect(words.textContent).toBe(name);
+  expect(words.getAttribute("title")).toBe(name);
+  expect(words.querySelectorAll("wbr")).toHaveLength(3);
+});
+
 test("the card of a frame, a part and a flap: the rows of the worker, and no other group of facts", () => {
   const { work } = mounted();
   const card = () => document.querySelector('[data-panel="selection"]')!;
@@ -182,26 +210,65 @@ test("the card of a frame, a part and a flap: the rows of the worker, and no oth
   expect(card().querySelector('[data-group="read"]')).toBe(null);
 });
 
-test("the card of the group Mesh: the state of the mesh, each check with its part as a link, each warning on its thing", () => {
+test("the card of the group Mesh: the state line of the row Mesh, no check row when all are good, each warning on its thing", () => {
   const { work } = mounted();
   work.selection.selectTarget({ group: "mesh", inside: null }, "tree");
   flushSync();
   const card = document.querySelector('[data-panel="selection"]')!;
-  expect(card.querySelector("[data-mesh-state]")?.textContent).toContain(
+  const line = card.querySelector("[data-mesh-state]")!;
+  // the words and the mark of the server (the row Mesh of the tree)
+  expect(line.textContent).toContain(
     "the mesh is current: 25 of 25 checks good",
   );
-  const checks = card.querySelectorAll('[data-group="checks"] [data-check]');
-  expect(checks).toHaveLength(25);
-  expect(checks[0].textContent).toContain("loft_volume_positive on wing");
-  checks[0].querySelector("button")!.click();
-  flushSync();
-  expect(work.selection.things).toEqual(["wing"]);
-  work.selection.selectTarget({ group: "mesh", inside: null }, "tree");
-  flushSync();
-  const warning = document.querySelector(
-    '[data-panel="selection"] [data-group="warnings"] [data-warning="stay"]',
+  expect(line.querySelector("[data-mark]")?.getAttribute("data-mark")).toBe(
+    "checked",
+  );
+  expect(card.querySelectorAll("[data-check]")).toHaveLength(0);
+  const warning = card.querySelector(
+    '[data-group="warnings"] [data-warning="stay"]',
   );
   expect(warning?.textContent).toContain("strut 'stay': the last end is");
+});
+
+test("the card of the group Mesh lists only the checks that are not good: the part first as a link, then the check name", () => {
+  const { session, work } = mounted();
+  const solve = recordedOf("small", "solve", 1);
+  const tree = recordedOf("small", "tree", 1);
+  const [first, ...rest] = solve.checks;
+  const bad = { ...first, state: "error" as const, mark: "fault" as const };
+  session.receive({ ...solve, checks: [bad, ...rest] }, {});
+  const note = "the mesh is current: 24 of 25 checks good";
+  session.receive(
+    {
+      ...tree,
+      nodes: tree.nodes.map((section) => ({
+        ...section,
+        children: section.children.map((row) =>
+          row.id === "mesh"
+            ? { ...row, state: "error" as const, mark: "fault" as const, note }
+            : row,
+        ),
+      })),
+    },
+    {},
+  );
+  work.selection.selectTarget({ group: "mesh", inside: null }, "tree");
+  flushSync();
+  const card = document.querySelector('[data-panel="selection"]')!;
+  const line = card.querySelector("[data-mesh-state]")!;
+  expect(line.textContent).toContain(note);
+  expect(line.querySelector("[data-mark]")?.getAttribute("data-mark")).toBe(
+    "fault",
+  );
+  const rows = card.querySelectorAll("[data-check]");
+  expect(rows).toHaveLength(1);
+  const words = rows[0].textContent ?? "";
+  expect(words.indexOf("wing")).toBeLessThan(words.indexOf(bad.name));
+  const link = rows[0].querySelector("button")!;
+  expect(link.textContent?.trim()).toBe("wing");
+  link.click();
+  flushSync();
+  expect(work.selection.things).toEqual(["wing"]);
 });
 
 test("the card of a thing shows its warnings below its rows, with the sign ⚠", () => {

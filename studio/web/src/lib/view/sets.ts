@@ -65,12 +65,14 @@ export function thingOfFrame(
 }
 
 /** Names of drawn things: parts, frames (their marks), references, flaps (their hinge
- *  lines). */
+ *  lines). `plain`: for a selection, the parts that are marked with no outline (the foil of a
+ *  selected flap: it is not dimmed, the hinge line of the flap is the mark). */
 export type DrawnSets = {
   parts: Set<string>;
   frames: Set<string>;
   references: Set<string>;
   flaps: Set<string>;
+  plain: Set<string>;
 };
 
 /** The things that the view marks for the selection `selected`: each selected thing, then the
@@ -138,6 +140,7 @@ export function isolation(
     frames: new Set(),
     references: new Set(),
     flaps: new Set(),
+    plain: new Set(),
   };
   const addFrame = (name: string) => {
     const under = framesUnder(scene, name);
@@ -163,8 +166,9 @@ export function isolation(
 
 /**
  * What a selection marks in the view: a selected part; a selected frame marks its own mark and
- * the parts on it and on the frames under it; a selected flap marks its foil and its own hinge;
- * a selected reference marks that reference (no part). Another thing marks nothing.
+ * the parts on it and on the frames under it; a selected flap marks its own hinge, and its foil
+ * in `plain` (no outline: the flap is not the whole foil); a selected reference marks that
+ * reference (no part). Another thing marks nothing.
  */
 export function marked(
   scene: CraftScene | null,
@@ -175,6 +179,7 @@ export function marked(
     frames: new Set(),
     references: new Set(),
     flaps: new Set(),
+    plain: new Set(),
   };
   const addFrame = (name: string) => {
     sets.frames.add(name);
@@ -190,7 +195,7 @@ export function marked(
         p.flaps.some((f) => f.name === name),
       );
       if (part !== undefined) {
-        sets.parts.add(part.name);
+        sets.plain.add(part.name);
         sets.flaps.add(name);
       }
     } else if (frame !== undefined) addFrame(frame.name);

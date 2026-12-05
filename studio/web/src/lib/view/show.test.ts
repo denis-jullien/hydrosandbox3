@@ -5,12 +5,13 @@ import {
   DIM,
   LATTICE_INK,
   SELECTED_REFERENCE,
+  meshFailed,
   outlinedOf,
   shownOf,
 } from "./show.ts";
 import { BODY, type ReferenceGroup } from "#lib/link/protocol.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
-import { madeLatticesOf, madeReference } from "#lib/testing/made.ts";
+import { madeLatticesOf, madeReference, madeSolve } from "#lib/testing/made.ts";
 import { recordedOf } from "#lib/testing/record.ts";
 import { MARK_COLOURS } from "./mass_marks.ts";
 import { FAINT_OPACITY, FAINT_OUTLINE, LATTICE_BIAS } from "./parts.ts";
@@ -60,6 +61,27 @@ test("the layer state owns the visible flags: the lattice of a part shows after 
     if (objects.lattice !== null) expect(objects.lattice.visible).toBe(true);
   for (const lines of marks.frames.values()) expect(lines.visible).toBe(true);
   expect(marks.hinges.get("front_foil")!.visible).toBe(true);
+});
+
+test("no lattice shows while the mesh of the picture shown failed: the lattices of the last good mesh are of an older shape", () => {
+  const { view, layers, apply } = minipoc();
+  layers.set("lattice", true);
+  const failed = madeSolve([], 3);
+  failed.mesh = {
+    state: "failed",
+    changed: [],
+    message: "a declared end is far",
+  };
+  expect(meshFailed(failed, 3)).toBe(true);
+  expect(meshFailed(failed, 4)).toBe(false); // a solve of an older picture
+  expect(meshFailed(madeSolve([], 3), 3)).toBe(false);
+  expect(meshFailed(null, 3)).toBe(false);
+  // also with Mesh selected (it shows each lattice) and with the layer on
+  apply([], { mesh: true, noMesh: true });
+  for (const objects of view.parts.values())
+    expect(objects.lattice?.visible ?? false).toBe(false);
+  apply([], { mesh: true });
+  expect(view.parts.get("front_foil")!.lattice!.visible).toBe(true);
 });
 
 test("a hidden group or a hidden reference hides its meshes", () => {
@@ -150,8 +172,8 @@ test("a selected reference dims no part and is drawn in the colour of the select
   expect(ghost().color.getHex()).toBe(before);
 });
 
-test("a flap marks its foil and shows its own hinge line, also with the hinges layer off; an actuator with what it moves marks that as its selection does", () => {
-  const { session, view, marks, apply } = minipoc();
+test("a flap shows its own hinge line, also with the hinges layer off, and its foil is not dimmed or outlined; an actuator with what it moves marks that as its selection does", () => {
+  const { session, view, marks, layers, apply } = minipoc();
   const colourOf = (name: string) =>
     view.parts.get(name)!.loft.material.color.getHex();
   const foil = colourOf("front_foil");
@@ -161,6 +183,12 @@ test("a flap marks its foil and shows its own hinge line, also with the hinges l
   expect(colourOf("rudder_port")).toBe(
     new Color(rudder).multiplyScalar(DIM).getHex(),
   );
+  // the foil of a selected flap has no outline: the flap is not the whole foil
+  const scene = craftSceneOf(session.scene);
+  const shown = shownOf(scene, layers, {}, ["flaps.flap_port"]);
+  expect(
+    outlinedOf(scene, shown, ["flaps.flap_port"], view.parts.keys()).size,
+  ).toBe(0);
   expect(marks.flaps.get("flap_port")!.visible).toBe(true);
   expect(marks.flaps.get("flap_stbd")!.visible).toBe(false);
   expect(marks.hinges.get("front_foil")!.visible).toBe(false); // the layer is off

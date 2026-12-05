@@ -135,6 +135,14 @@ test("the band of a session: no line with no error; after the failed load the ol
   expect(bandOf(played(4))).toEqual([]);
 });
 
+test("the band words of a stopped cut are the words of the server; the foot says 1 error", () => {
+  const message =
+    "the cut of front_foil was stopped; save the craft file or its solid file to cut it again";
+  const stopped = { ...ofKind("CutStopped", shown.craft.picture), message };
+  expect(errorLine(stopped, info, shown)).toEqual({ sign: "⚠", text: message });
+  expect(errorCount(stopped)).toBe("1 error");
+});
+
 test("the foot counts a file error only when the error names a file", () => {
   expect(errorCount(null)).toBe("0 file errors");
   expect(errorCount(error)).toBe("1 file error");

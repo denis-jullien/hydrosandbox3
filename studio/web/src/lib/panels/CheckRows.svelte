@@ -1,12 +1,15 @@
 <script lang="ts">
   // Rows of `checks` in the panel card (design 8 of the page redesign): the checks of a thing,
-  // or the rows of a gate. A row is one line: the mark of its state (the server gives it), its
-  // name (or, for a gate, its part as a link), its value and the word of its state. The limit
+  // the rows of a gate, or the checks of the mesh that are not good. A row is one line: the
+  // mark of its state (the server gives it), its name (or, for a gate, its part as a link; for
+  // the mesh, its part as a link and then its name, which can take a second line), its value
+  // and the word of its state. The limit
   // and the message of the core are the hover text of the row; a row that is not good also
   // shows them under it. A cut name has its whole name as hover text. A row of an old solve
   // (the state `old`) is in the less strong colour and shows nothing under it.
   import Mark from "#lib/blocks/Mark.svelte";
   import type { Check } from "#lib/link/protocol.ts";
+  import NameText from "./NameText.svelte";
   import { formatNumber } from "./thing.ts";
 
   type Props = {
@@ -16,8 +19,11 @@
     /** The act of a click on the label, or null: the label is words, not a link (a row with
      *  no part, a part with no row in the tree). Null: no row is a link. */
     pickOf?: ((check: Check) => (() => void) | null) | null;
+    /** The words after the label, or null: none (the mesh: the name of the check after its
+     *  part). */
+    after?: ((check: Check) => string) | null;
   };
-  let { rows, label, pickOf = null }: Props = $props();
+  let { rows, label, pickOf = null, after = null }: Props = $props();
 
   /** The hover text of a row: its limit, then the message of the core. */
   const hoverOf = (check: Check) =>
@@ -39,17 +45,27 @@
       title={hoverOf(check) || undefined}
     >
       <Mark mark={check.mark} word={check.state} />
-      {#if pick !== null}
-        <button
-          type="button"
-          class="check-link"
-          title={`Select ${words}`}
-          onclick={pick}
-        >
-          {words}
-        </button>
+      {#snippet labelOf()}
+        {#if pick !== null}
+          <button
+            type="button"
+            class="check-link"
+            title={`Select ${words}`}
+            onclick={pick}
+          >
+            {words}
+          </button>
+        {:else}
+          <span class="check-name" title={words}>{words}</span>
+        {/if}
+      {/snippet}
+      {#if after === null}
+        {@render labelOf()}
       {:else}
-        <span class="check-name" title={words}>{words}</span>
+        <span class="check-words">
+          {@render labelOf()}
+          <span class="check-after"><NameText text={after(check)} /></span>
+        </span>
       {/if}
       <span class="check-value">
         {check.value === null ? "" : formatNumber(check.value)}
@@ -116,6 +132,18 @@
     outline: 2px solid var(--accent);
     outline-offset: 1px;
     border-radius: 2px;
+  }
+  /* the part and then the name of the check: the name goes to a second line when the row is
+     narrow (it breaks only after `_`) */
+  .check-words {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 6px;
+    min-width: 0;
+  }
+  .check-after {
+    min-width: 0;
   }
   .check-value {
     font-family: var(--font-numbers);
