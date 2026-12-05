@@ -756,6 +756,9 @@ type ScenePart = { name: string; kind: string; frame: string; digest: string | n
 type TableJob = { key: string; airfoil: string; section: string; parts: string[]; text: string };
 type StatusLine = { kind: string; label: string; key: string; state: "current" | "out of date";
   changed: string[]; older: number; made_at: string };   // hs.StatusLine.document()
+type ResultLine = StatusLine & { row: string };   // a line of the `results` message (S63)
+  // row: the key of its tree row: "results/" + the first 12 hex digits of the SHA-256 of the
+  // JSON of [kind, label]
 type SourceElement = { name: string; part: string | null; first: number; count: number };
 type SourceSection = { name: string; first: number; count: number; upper: number };
   // the first `upper` points of the section are its upper side
