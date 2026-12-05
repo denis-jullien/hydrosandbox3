@@ -512,12 +512,15 @@ def test_the_second_part_sends_the_mesh_its_checks_and_the_reference_then_comple
     whole = picture(maker, sent, 1)
     messages = second_part(whole)
     assert types(messages) == [
-        "solve", "job", "job", "job", *["lattice"] * 3, "tree", "solve", "job", "job",
-        "reference", "job", "picture"]
+        "solve", "job", "job", "job", "job", *["lattice"] * 3, "tree", "solve", "job", "job",
+        "reference", "job", "job", "source", "job", "picture"]
     assert jobs_of(messages) == [
         (1001, "mesh", "waiting"), (1002, "reference hull", "waiting"),
+        (1003, "sources", "waiting"),
         (1001, "mesh", "running"), (1001, "mesh", "done"),
-        (1002, "reference hull", "running"), (1002, "reference hull", "done")]
+        (1002, "reference hull", "running"), (1002, "reference hull", "done"),
+        (1003, "sources", "running"), (1003, "sources", "done")]
+    assert one(messages, "source")["file"] == "hull.stl"
     first, last = solves(messages)
     assert (first["picture"], first["display"], first["mesh"]) == (
         1, False, {"state": "waiting", "changed": [], "message": None})
@@ -671,16 +674,18 @@ def test_a_newer_picture_at_the_settle_sends_no_job_and_after_a_job_stops_the_ot
     after = second_part(list(sent))
     assert jobs_of(after) == [
         (2001, "mesh", "waiting"), (2002, "reference hull", "waiting"),
-        (2001, "mesh", "running"), (2001, "mesh", "done"), (2002, "reference hull", "stopped")]
-    stopped = [header for header, _ in after if header["type"] == "job"][-1]
-    assert stopped["message"] == "stopped: a newer picture came"
-    assert "reference" not in types(after) and after[-1][0]["state"] != "complete"
+        (2003, "sources", "waiting"), (2001, "mesh", "running"), (2001, "mesh", "done"),
+        (2002, "reference hull", "stopped"), (2003, "sources", "stopped")]
+    stopped = [header for header, _ in after if header["type"] == "job"][-2:]
+    assert [each["message"] for each in stopped] == ["stopped: a newer picture came"] * 2
+    assert "reference" not in types(after) and "source" not in types(after)
+    assert after[-1][0]["state"] != "complete"
 
 
 def test_a_skipped_job_ends_as_stopped_and_its_reference_says_so(small):
     maker, sent = made(small)
     messages = second_part(picture(maker, sent, 1, skip=["reference hull"]))
-    assert jobs_of(messages)[-1] == (1002, "reference hull", "stopped")
+    assert (1002, "reference hull", "stopped") in jobs_of(messages)
     reference = one(messages, "reference")
     assert reference["error"]["kind"] == "Stopped" and reference["file"] == "hull.stl"
     assert "arrays" not in reference
@@ -710,7 +715,7 @@ def test_a_skipped_job_ends_as_stopped_and_its_reference_says_so(small):
     maker.picture(1, cause="open", newer=newer)
     messages = second_part(list(sent))
     assert (1001, "mesh", "done") in jobs_of(messages)
-    assert jobs_of(messages)[-1] == (1002, "reference hull", "stopped")
+    assert (1002, "reference hull", "stopped") in jobs_of(messages)
     assert messages[-1][0]["state"] == "complete"
 
 
@@ -811,7 +816,9 @@ def test_a_stopped_read_is_not_read_or_said_again_while_its_name_is_skipped(smal
                                                'placement=hs.Placement(at_m=(0.1, 0, 0)))'))
     messages = picture(maker, sent, 3, skip=["reference hull"])
     assert jobs_of(messages) == [(3001, "reference hull", "waiting"),
-                                 (3001, "reference hull", "stopped")]
+                                 (3002, "sources", "waiting"),
+                                 (3001, "reference hull", "stopped"),
+                                 (3002, "sources", "running"), (3002, "sources", "done")]
     # the name is not skipped (its file changed): the read runs
     assert (4001, "reference hull", "done") in jobs_of(picture(maker, sent, 4))
     # a stop by its number while the job waits lasts too
@@ -825,7 +832,7 @@ def test_a_stopped_read_is_not_read_or_said_again_while_its_name_is_skipped(smal
 
     sent.clear()
     maker.picture(5, cause="file", newer=newer)
-    assert jobs_of(sent)[-1] == (5001, "reference hull", "stopped")
+    assert (5001, "reference hull", "stopped") in jobs_of(sent)
     assert jobs_of(picture(maker, sent, 6, skip=["reference hull"])) == []
 
 
@@ -921,10 +928,10 @@ def test_a_stopped_cut_fails_the_picture_with_no_cut_and_no_document(small, monk
 
 def test_complete_comes_only_when_no_newer_picture_came(small):
     maker, sent = made(small)
-    answers = iter([False, False, False, True])  # the settle, the two jobs, the end
+    answers = iter([False, False, False, False, True])  # the settle, the three jobs, the end
     sent.clear()
     maker.picture(1, cause="open", newer=lambda wait_s: next(answers))
-    assert jobs_of(sent)[-1] == (1002, "reference hull", "done")
+    assert jobs_of(sent)[-1] == (1003, "sources", "done")
     assert sent[-1][0]["type"] == "job"  # no `complete`: a newer picture waits
 
 

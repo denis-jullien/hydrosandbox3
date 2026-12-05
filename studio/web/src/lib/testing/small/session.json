@@ -341,6 +341,10 @@
        "text": "reference file"
       },
       {
+       "label": "placement",
+       "text": "origin (0, 0, 0) m, body axes; axes of the file forward +x, starboard +y, down +z; unit m"
+      },
+      {
        "label": "sha256",
        "text": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac"
       },
@@ -1859,6 +1863,44 @@
    "t_s": 0
   },
   {
+   "type": "source",
+   "file": "hull.stl",
+   "digest": "1acbb6e9d840fe491193a292df7f222a9aa0fee60bdf6b29d8816c10f4acc272",
+   "kind": "reference",
+   "origin_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axes": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "unit": "m",
+   "parts": [],
+   "references": [
+    "hull"
+   ],
+   "elements": [],
+   "sections": [],
+   "note": null,
+   "arrays": [],
+   "t_s": 0
+  },
+  {
    "type": "job",
    "id": 1001,
    "picture": 1,
@@ -1886,6 +1928,20 @@
    "thing": "references.hull",
    "things": [
     "references.hull"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 1003,
+   "picture": 1,
+   "name": "sources",
+   "state": "done",
+   "fraction": null,
+   "message": null,
+   "thing": null,
+   "things": [
+    "files.hull.stl"
    ],
    "t_s": 0
   }
@@ -2219,6 +2275,10 @@
       {
        "label": "kind",
        "text": "reference file"
+      },
+      {
+       "label": "placement",
+       "text": "origin (0, 0, 0) m, body axes; axes of the file forward +x, starboard +y, down +z; unit m"
       },
       {
        "label": "sha256",
@@ -3877,6 +3937,10 @@
        "text": "reference file"
       },
       {
+       "label": "placement",
+       "text": "origin (0, 0, 0) m, body axes; axes of the file forward +x, starboard +y, down +z; unit m"
+      },
+      {
        "label": "sha256",
        "text": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac"
       },
@@ -5468,6 +5532,10 @@
       {
        "label": "kind",
        "text": "reference file"
+      },
+      {
+       "label": "placement",
+       "text": "origin (0, 0, 0) m, body axes; axes of the file forward +x, starboard +y, down +z; unit m"
       },
       {
        "label": "sha256",
@@ -7690,6 +7758,10 @@
       {
        "label": "kind",
        "text": "reference file"
+      },
+      {
+       "label": "placement",
+       "text": "origin (0, 0, 0) m, body axes; axes of the file forward +x, starboard +y, down +z; unit m"
       },
       {
        "label": "sha256",

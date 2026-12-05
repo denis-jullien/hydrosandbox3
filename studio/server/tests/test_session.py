@@ -100,21 +100,22 @@ def test_an_open_gets_session_then_the_held_messages_in_their_order(tmp_path):
             first_complete(first)
         with page(client) as second:
             session = second.receive_json()
-            got = until(second, lambda m: m["type"] == "job" and m["name"] == "reference hull")
+            got = until(second, lambda m: m["type"] == "job" and m["name"] == "sources")
     assert session == {"type": "session", "protocol": 5, "file": "small.py",
                        "folder": str(craft.parent), "params_file": "small.params.json",
                        "kept": None, "memory_gb": 8.0, "load_limit_s": 10.0,
                        "t_s": session["t_s"]}
     assert session["t_s"] > 0
     assert types(got) == ["code", "picture", "craft", "tree", "params", "scene", *["part"] * 4,
-                          "solve", *["lattice"] * 3, "reference", "job", "job"]
+                          "solve", *["lattice"] * 3, "reference", "source", "job", "job",
+                          "job"]
     assert sorted(types(got), key=HELD.index) == types(got)
     assert [header["name"] for header, _ in got[6:10]] == PARTS
     assert [len(frames) for _, frames in got[6:10]] == [5] * 4
     assert [header["name"] for header, _ in got[11:14]] == PARTS[:3]
     assert (got[1][0]["state"], got[1][0]["cause"]) == ("complete", "open")
-    assert [(header["name"], header["state"]) for header, _ in got[-2:]] == [
-        ("mesh", "done"), ("reference hull", "done")]
+    assert [(header["name"], header["state"]) for header, _ in got[-3:]] == [
+        ("mesh", "done"), ("reference hull", "done"), ("sources", "done")]
     assert all(header["t_s"] >= 0 for header, _ in got)
 
 
@@ -544,6 +545,35 @@ def test_the_stopped_names_last_until_their_file_changes(tmp_path):
                                 ["reference hull"], []]
 
 
+def test_a_stopped_sources_job_is_skipped_in_the_picture_of_the_stop_only(tmp_path):
+    # the maker keeps each source that a stopped job did not make until its digest changes;
+    # a new process knows no digest: the picture of the stop skips the job
+    hull = tmp_path / "hull.stl"
+    files = [{"path": str(hull), "shown": "hull.stl", "sha256": "a", "kind": "reference",
+              "parts": [], "references": ["hull"]}]
+
+    async def story():
+        session = held_session()
+        session._watch = session_module.watch.Watch([session.craft_file])
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        await session._handle("files", (1, files))
+        # a stop of the job while it waits: the skip goes to the process now
+        await session._take({"type": "job", "id": 1003, "picture": 1, "name": "sources",
+                             "state": "waiting", "fraction": None, "message": None,
+                             "thing": None, "things": ["files.hull.stl"]}, [])
+        session.receive({"type": "stop", "job": 1003})
+        session._changed([session.craft_file])  # a change: the maker decides by the digests
+        # a stop of the running job: the new process gets the picture of the stop with the skip
+        session._stopped["sources"] = None
+        session._ask("stop")
+        await session._handle("files", (3, files))  # the load of the picture of the stop
+        session._changed([hull])
+        return [command[1:] if command[0] == "skip" else command[2]["skip"]
+                for command in fake.commands]
+
+    assert anyio.run(story) == [(1003, "sources"), [], ["sources"], []]
+
+
 def test_a_stopped_name_goes_when_its_thing_goes_or_has_another_file(tmp_path):
     hull, step, other = tmp_path / "hull.stl", tmp_path / "wing.step", tmp_path / "other.stl"
     hull_file = {"path": str(hull), "shown": "hull.stl", "sha256": "a", "kind": "reference",
@@ -771,8 +801,10 @@ def test_two_stopped_reads_stay_stopped_until_the_file_of_one_changes(tmp_path):
         hull = craft.with_name("hull.stl")
         saved(hull, hull.read_text() + "\n")  # its file changed: only that read runs again
         got = until(ws, state("complete", number))
-    assert jobs_in(got) == [("reference hull", "waiting"), ("reference hull", "running"),
-                            ("reference hull", "done")]
+    # the digest of the source of hull.stl changed too
+    assert jobs_in(got) == [("reference hull", "waiting"), ("sources", "waiting"),
+                            ("reference hull", "running"), ("reference hull", "done"),
+                            ("sources", "running"), ("sources", "done")]
     assert [header["name"] for header, _ in got if header["type"] == "reference"] == ["hull"]
 
 

@@ -31,6 +31,7 @@ from typing import Any
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import flap_range
 from hydrosandbox.project.params import params_path
+from hydrosandbox_studio import sources
 
 Row = tuple[str, str]
 KIND_OF_PART: Mapping[type, str] = {hs.Foil: "foil", hs.Strut: "strut", hs.Pod: "pod",
@@ -153,8 +154,12 @@ def things(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile]) -> dict[str, di
              else _unit(reference.deflection_m, "m"))])
     for each in outside:
         name = shown(each.path, folder)
+        places = sources.distinct(sources.placements(each, craft))
         found[f"files.{name}"] = _thing(each.kind, name, None, file, [
-            ("kind", FILE_KINDS[each.kind]), ("sha256", each.sha256),
+            ("kind", FILE_KINDS[each.kind]),
+            *((f"placement {k}" if len(places) > 1 else "placement", _placement(placement))
+              for k, placement in enumerate(places, 1)),
+            ("sha256", each.sha256),
             ("parts", _names(each.parts)), ("references", _names(each.references))])
     found["solve"] = _solve_thing(loaded.solve, file)
     return found
@@ -537,6 +542,12 @@ def _matrix(rows: Iterable[Iterable[float]]) -> str:
 
 def _axes(axes: hs.Axes) -> str:
     return f"forward {axes.forward}, starboard {axes.starboard}, down {axes.down}"
+
+
+def _placement(placement: hs.Placement) -> str:
+    """A placement against the body axes: the origin of the file, its axes and its unit."""
+    return (f"origin {_place(placement.at_m)}; axes of the file {_axes(placement.axes)}; "
+            f"unit {placement.unit}")
 
 
 def _names(names: Iterable[str]) -> str:

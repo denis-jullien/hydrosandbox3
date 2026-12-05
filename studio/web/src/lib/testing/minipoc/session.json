@@ -823,6 +823,10 @@
        "text": "foil file"
       },
       {
+       "label": "placement",
+       "text": "origin (0.86759, -0.372125, -0.04861) m, body axes; axes of the file forward +x, starboard -y, down -z; unit m"
+      },
+      {
        "label": "sha256",
        "text": "f058248834b340e9e909e5827ddfb090ccd07401992a615a15f5ec9bf41f93b0"
       },
@@ -845,6 +849,14 @@
       {
        "label": "kind",
        "text": "foil file"
+      },
+      {
+       "label": "placement 1",
+       "text": "origin (0.084641, 0.381541, -0.066301) m, body axes; axes of the file forward +x, starboard -y, down -z; unit m"
+      },
+      {
+       "label": "placement 2",
+       "text": "origin (0.084641, -0.381541, -0.066301) m, body axes; axes of the file forward +x, starboard -y, down -z; unit m"
       },
       {
        "label": "sha256",
@@ -871,6 +883,10 @@
        "text": "reference file"
       },
       {
+       "label": "placement",
+       "text": "origin (0, 0, -0.135) m, body axes; axes of the file forward +x, starboard -y, down -z; unit mm"
+      },
+      {
        "label": "sha256",
        "text": "43cd60330aab381a78a433bbd04e053f3b4689071280790c4ed8488a693ddbb6"
       },
@@ -893,6 +909,10 @@
       {
        "label": "kind",
        "text": "reference file"
+      },
+      {
+       "label": "placement",
+       "text": "origin (0, 0, 0) m, body axes; axes of the file forward +x, starboard -y, down -z; unit m"
       },
       {
        "label": "sha256",
@@ -3583,6 +3603,347 @@
    "t_s": 0
   },
   {
+   "type": "source",
+   "file": "assets/front_251017_v4.foil",
+   "digest": "80a86406ba2be73aed3f2533fa90addc42f3b42b7d5f9ff96ee37dcfbc3facff",
+   "kind": "foil_file",
+   "origin_m": [
+    0.86759,
+    -0.372125,
+    -0.04861
+   ],
+   "axes": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0
+    ]
+   ],
+   "unit": "m",
+   "parts": [
+    "front_foil",
+    "front_strut_port",
+    "front_strut_stbd"
+   ],
+   "references": [],
+   "elements": [
+    {
+     "name": "StrutPort",
+     "part": "front_strut_port",
+     "first": 0,
+     "count": 33
+    },
+    {
+     "name": "StrutStbd",
+     "part": "front_strut_stbd",
+     "first": 33,
+     "count": 33
+    },
+    {
+     "name": "WingIBPort",
+     "part": "front_foil",
+     "first": 66,
+     "count": 33
+    },
+    {
+     "name": "WingIBStbd",
+     "part": "front_foil",
+     "first": 99,
+     "count": 33
+    },
+    {
+     "name": "WingOBPort",
+     "part": "front_foil",
+     "first": 132,
+     "count": 33
+    },
+    {
+     "name": "WingOBStbd",
+     "part": "front_foil",
+     "first": 165,
+     "count": 33
+    }
+   ],
+   "sections": [
+    {
+     "name": "StrutSec",
+     "first": 0,
+     "count": 160
+    },
+    {
+     "name": "YAN_Minipoc_v6",
+     "first": 160,
+     "count": 298
+    }
+   ],
+   "note": null,
+   "arrays": [
+    {
+     "name": "span_m",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "chord_m",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "sweep_m",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "twist_deg",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "section",
+     "dtype": "u4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "section_points",
+     "dtype": "f4",
+     "shape": [
+      458,
+      2
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "source",
+   "file": "assets/aft_251017_v5_5cm.foil",
+   "digest": "f9c229c796498782702fd620d7f406a69c0c3167a1ae652c4174e4ec1255f706",
+   "kind": "foil_file",
+   "origin_m": [
+    0.084641,
+    0.381541,
+    -0.066301
+   ],
+   "axes": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0
+    ]
+   ],
+   "unit": "m",
+   "parts": [
+    "elevator_stbd",
+    "rudder_stbd",
+    "elevator_port",
+    "rudder_port"
+   ],
+   "references": [],
+   "elements": [
+    {
+     "name": "AftStrut",
+     "part": "rudder_stbd",
+     "first": 0,
+     "count": 33
+    },
+    {
+     "name": "AftStrut",
+     "part": "rudder_port",
+     "first": 33,
+     "count": 33
+    },
+    {
+     "name": "AftElevatorStbd",
+     "part": "elevator_stbd",
+     "first": 66,
+     "count": 33
+    },
+    {
+     "name": "AftElevatorStbd",
+     "part": "elevator_port",
+     "first": 99,
+     "count": 33
+    },
+    {
+     "name": "AftElevatorPort",
+     "part": "elevator_stbd",
+     "first": 132,
+     "count": 33
+    },
+    {
+     "name": "AftElevatorPort",
+     "part": "elevator_port",
+     "first": 165,
+     "count": 33
+    }
+   ],
+   "sections": [
+    {
+     "name": "RudderSec",
+     "first": 0,
+     "count": 160
+    },
+    {
+     "name": "minipoc_aft_elev_v3_root_top",
+     "first": 160,
+     "count": 250
+    }
+   ],
+   "note": "the file is placed 2 times: the origin is that of elevator_stbd; the sweep of each part is from the origin of its own place",
+   "arrays": [
+    {
+     "name": "span_m",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "chord_m",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "sweep_m",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "twist_deg",
+     "dtype": "f4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "section",
+     "dtype": "u4",
+     "shape": [
+      198
+     ]
+    },
+    {
+     "name": "section_points",
+     "dtype": "f4",
+     "shape": [
+      410,
+      2
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "source",
+   "file": "assets/minipoc_surfaces_and_points.stp",
+   "digest": "fa7ca57392a573cd19fbe54400f81fbf18bf627c8f80dc321640683b7bded4fb",
+   "kind": "reference",
+   "origin_m": [
+    0.0,
+    0.0,
+    -0.135
+   ],
+   "axes": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0
+    ]
+   ],
+   "unit": "mm",
+   "parts": [],
+   "references": [
+    "minipoc_surfaces_and_points"
+   ],
+   "elements": [],
+   "sections": [],
+   "note": null,
+   "arrays": [],
+   "t_s": 0
+  },
+  {
+   "type": "source",
+   "file": "assets/MINIPOC_2m_cut.stl",
+   "digest": "c7e1b6df9ca750f1bdccbf20224647eeca9e02076d433dad69ee3d35700f6cce",
+   "kind": "reference",
+   "origin_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axes": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -1.0
+    ]
+   ],
+   "unit": "m",
+   "parts": [],
+   "references": [
+    "MINIPOC_2m_cut"
+   ],
+   "elements": [],
+   "sections": [],
+   "note": null,
+   "arrays": [],
+   "t_s": 0
+  },
+  {
    "type": "job",
    "id": 1001,
    "picture": 1,
@@ -3629,6 +3990,23 @@
    "thing": "references.MINIPOC_2m_cut",
    "things": [
     "references.MINIPOC_2m_cut"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 1004,
+   "picture": 1,
+   "name": "sources",
+   "state": "done",
+   "fraction": null,
+   "message": null,
+   "thing": null,
+   "things": [
+    "files.assets/front_251017_v4.foil",
+    "files.assets/aft_251017_v5_5cm.foil",
+    "files.assets/minipoc_surfaces_and_points.stp",
+    "files.assets/MINIPOC_2m_cut.stl"
    ],
    "t_s": 0
   }

@@ -38,9 +38,12 @@ The second part of a picture comes after `shape`, as jobs (`SolveState` of `docu
    with no job (a slider that moves makes no mesh for each value).
 6. Each job as `waiting`, then one after the other: `mesh` (when the mesh is not current), then
    `reference <name>` for each reference whose read was not sent with its key now
-   (`hs.reference.key`; a read that failed keeps its key too). Before each job the maker looks
-   for a newer picture command: when one waits, each job that did not start ends as `stopped`
-   and the picture ends. A job that the person stopped (`skip`: its name, or its number and its
+   (`hs.reference.key`; a read that failed keeps its key too), then `sources` when an outside
+   file has a `source` whose digest (`sources.key`) was not sent, did not fail and was not
+   stopped: it sends the `source` of each such file. A stopped job `sources` keeps the digest
+   of each source that it did not make: that source is not made until its digest changes.
+   Before each job the maker looks for a newer picture command: when one waits, each job that
+   did not start ends as `stopped` and the picture ends. A job that the person stopped (`skip`: its name, or its number and its
    name by the pipe item `("skip", job, name)`) ends as `stopped`; a stopped read sends a
    `reference` with the error kind `Stopped`. The session sends the name of a stopped read in
    each `skip` until the file of the reference changes: while the key is the stopped key, the
@@ -269,6 +272,12 @@ class Maker:
         self._stopped_key: dict[str, str] = {}
         """The key of each reference whose read the person stopped and whose `Stopped`
         reference was sent, by name."""
+        self._source_sent: dict[str, str] = {}
+        """The digest of the `source` of each outside file that the job `sources` made or
+        failed to make, by its shown path."""
+        self._source_stopped: dict[str, str] = {}
+        """The digest of each `source` that a stopped job `sources` did not make, by the shown
+        path of its file."""
 
     def picture(self, number: int, *, cause: str, files: Sequence[str] = (),
                 write: Sequence[dict[str, Any]] = (), skip: Sequence[str] = (),
@@ -562,12 +571,21 @@ class Maker:
             if (self._stopped_key.get(reference.name) != key if name in skip
                     else self._read.get(reference.name) != key):
                 work.append((name, reference))
+        folder = self._file.parent
+        due = self._sources_due(craft, first.outside)
+        if due:
+            work.append(("sources", None))
         meshed = [part.name for part in craft.parts if isinstance(part, hs.Foil | hs.Strut
                                                                   | hs.Pod)]
-        folder = self._file.parent
+
+        def things(name: str, reference: hs.Reference | None) -> list[str]:
+            if reference is not None:
+                return [f"references.{reference.name}"]
+            return meshed if name == "mesh" else [f"files.{shown}" for shown in due]
+
         jobs = [self._job(number, first.jobs + k, name,
                           None if reference is None else f"references.{reference.name}",
-                          meshed if reference is None else [f"references.{reference.name}"])
+                          things(name, reference))
                 for k, (name, reference) in enumerate(work, 1)]
         for job in jobs:
             self._send(job, [])
@@ -579,10 +597,13 @@ class Maker:
             file = None if reference is None else documents.shown(reference.file, folder)
             if job["id"] in self._skipped or name in skip:
                 self._send({**job, "state": "stopped", "message": STOPPED}, [])
-                if reference is None:  # the mesh does not wait for ever
+                if name == "mesh":  # the mesh does not wait for ever
                     state = replace(state, mesh="stopped", changed=(), message=STOPPED_MESH)
                     tree = self._solve_sent(number, loaded, first, state, tree)
-                else:  # the page now holds no read of it: a read of any key is new
+                elif name == "sources":  # each source stays stopped until its digest changes
+                    self._source_stopped.update(
+                        (shown, digest) for shown, (_, digest) in due.items())
+                elif reference is not None:  # the page holds no read: a read of any key is new
                     self._read.pop(reference.name, None)
                     self._stopped_key[reference.name] = keys[reference.name]
                     self._send({"type": "reference", "name": reference.name, "file": file,
@@ -590,10 +611,13 @@ class Maker:
                 continue
             self._send({**job, "state": "running"}, [])
             try:
-                if reference is None:
+                if name == "mesh":
                     state, message = self._mesh_job(number, loaded, state)
                     tree = self._solve_sent(number, loaded, first, state, tree)
+                elif name == "sources":
+                    message = self._sources_job(craft, due)
                 else:
+                    assert reference is not None
                     self._stopped_key.pop(reference.name, None)
                     message = self._read_job(reference, file or "", keys[reference.name])
             except MemoryError:  # the memory band, and the process ends
@@ -699,6 +723,51 @@ class Maker:
             return message
         self._send(header, frames)
         return None
+
+    def _sources_due(self, craft: hs.Craft, outside: tuple[hs.OutsideFile, ...]
+                     ) -> dict[str, tuple[hs.OutsideFile, str]]:
+        """The outside files whose `source` the job `sources` makes, by their shown path, each
+        with the digest of its `source` (`sources.key`): a digest that was not sent, failed or
+        stopped. The digests of the files that the craft no longer has are forgotten."""
+        from hydrosandbox_studio import documents, sources
+
+        folder = self._file.parent
+        now = {documents.shown(each.path, folder): (each, sources.key(each, craft))
+               for each in outside}
+        self._source_sent = {shown: digest for shown, digest in self._source_sent.items()
+                             if shown in now}
+        self._source_stopped = {shown: digest for shown, digest in self._source_stopped.items()
+                                if shown in now}
+        return {shown: (each, digest) for shown, (each, digest) in now.items()
+                if digest not in (self._source_sent.get(shown),
+                                  self._source_stopped.get(shown))}
+
+    def _sources_job(self, craft: hs.Craft,
+                     due: dict[str, tuple[hs.OutsideFile, str]]) -> str | None:
+        """The job `sources`: the `source` of each file of `due` (`sources.source_message`);
+        the message of a failure. The digest of a file is kept also when its `source` fails:
+        the same digest is not made again. A fault of the studio in one file fails the job with
+        the words of `FAULT`; the other files are made."""
+        import hydrosandbox as hs
+        from hydrosandbox_studio import sources
+
+        failed = []
+        for shown, (each, digest) in due.items():
+            self._source_sent[shown] = digest
+            self._source_stopped.pop(shown, None)
+            try:
+                header, frames = sources.source_message(each, craft, self._file.parent)
+            except MemoryError:  # the memory band, and the process ends
+                raise
+            except hs.HsError as error:
+                failed.append(f"{shown}: {error.message}")
+                continue
+            except Exception as error:  # the job fails; the other files are made
+                LOG.exception("a fault of the studio in the source of %s", shown)
+                failed.append(f"{shown}: {FAULT.format(kind=type(error).__name__, error=error)}")
+                continue
+            self._send(header, frames)
+        return "; ".join(failed) or None
 
     def _job(self, number: int, k: int, name: str, thing: str | None, things: list[str],
              message: str | None = None) -> dict[str, Any]:

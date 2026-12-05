@@ -48,8 +48,9 @@ file of a part, releases the cut of that part (`cut <part>`). The map from a fil
 names comes from the outside files of the last load that passed. A stopped name also goes when
 a load that passed no longer has its thing with the file of the stop (a reference that was
 removed, renamed or given another file; a part that is not cut from that solid file): a new
-thing with that name does not start stopped. A stopped `mesh` lasts for the picture of the
-stop only.
+thing with that name does not start stopped. A stopped `mesh` or `sources` is in the `skip` of
+the picture of the stop only: the maker makes the mesh again at the next change, and it keeps
+each source that a stopped job `sources` did not make until the digest of that source changes.
 
 A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
 gets `session` with `params_file` null, and the band when the process ended or is not ready
@@ -106,6 +107,8 @@ STOPPED_WITH = "stopped with {job}; it starts again"
 CUT_NOT_MADE = "not made: the cut of {part} was stopped"
 """The message of an open cut job of a process that ended because the person stopped another
 cut: the next process does not make it (the picture fails with `CutStopped`)."""
+ONE_PICTURE = ("mesh", "sources")
+"""The jobs whose stop the session sends in the `skip` of the picture of the stop only."""
 READY_WAIT_S = 20.0
 """The longest wait of a new page for the first `ready` of the worker process."""
 REPORT = "the log of the server (stderr) has the cause; report it"
@@ -280,12 +283,13 @@ class Session:
     def _ask(self, cause: str, files: Sequence[str] = (),
              write: dict[str, Any] | None = None) -> None:
         """Ask the worker process for the next picture, with the stopped jobs in `skip` and the
-        change `write` of the params file. A stopped `mesh` is skipped only in the picture of
-        the stop."""
+        change `write` of the params file. A stopped `mesh` or `sources` is skipped only in the
+        picture of the stop (the maker keeps each source that a stopped job did not make until
+        its digest changes)."""
         assert self._worker is not None
         if cause != "stop":
             self._stopped = {name: file for name, file in self._stopped.items()
-                             if name != "mesh"}
+                             if name not in ONE_PICTURE}
         self._number += 1
         self._asked = {"cause": cause, "files": list(files)}
         self._worker.picture(self._number, cause=cause, files=list(files),
@@ -325,7 +329,8 @@ class Session:
             for each in files}
         file_of = {name: path for path, names in self._released.items() for name in names}
         self._stopped = {name: file for name, file in self._stopped.items()
-                         if name == "mesh" or (name in file_of and file in (None, file_of[name]))}
+                         if name in ONE_PICTURE
+                         or (name in file_of and file in (None, file_of[name]))}
         self._watch_files()
 
     def _watch_files(self) -> None:

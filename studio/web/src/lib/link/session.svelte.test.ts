@@ -519,7 +519,7 @@ test("stop sends the stop message of the job", () => {
   });
 });
 
-test("the second part of the record lands in its fields: the solve, each lattice, each reference and each job", () => {
+test("the second part of the record lands in its fields: the solve, each lattice, each reference, each source and each job", () => {
   const { session, socket } = connected();
   socket.play(recorded("small", 1));
   expect(session.solve?.picture).toBe(1);
@@ -531,9 +531,12 @@ test("the second part of the record lands in its fields: the solve, each lattice
   );
   const hull = session.references.get("hull");
   expect(hull?.arrays?.points).toBeInstanceOf(Float32Array);
+  expect([...session.sources.keys()]).toEqual(["hull.stl"]);
+  expect(session.sources.get("hull.stl")?.message.kind).toBe("reference");
   expect(session.jobs.map((j) => [j.id, j.name, j.state])).toEqual([
     [1001, "mesh", "done"],
     [1002, "reference hull", "done"],
+    [1003, "sources", "done"],
   ]);
 });
 

@@ -41,7 +41,7 @@ def test_the_minipoc_with_its_reads_stopped(tmp_path):
     jobs = {header["name"]: header["state"] for header in headers if header["type"] == "job"}
     # a stop that comes too late gives a read and its 15 MB: the test must say so
     assert jobs == {"mesh": "done", "reference minipoc_surfaces_and_points": "stopped",
-                    "reference MINIPOC_2m_cut": "stopped"}
+                    "reference MINIPOC_2m_cut": "stopped", "sources": "done"}
     assert len(stopped) == 2
     assert [header["error"]["kind"] for header in headers if header["type"] == "reference"] == [
         "Stopped", "Stopped"]
@@ -53,3 +53,4 @@ def test_the_minipoc_with_its_reads_stopped(tmp_path):
     assert things["front_foil"]["line"] in lines_of(craft, "front_parts")
     assert things["elevator_stbd"]["line"] in lines_of(craft, "aft_unit")
     assert len(next(header for header in headers if header["type"] == "craft")["files"]) == 4
+    assert len([header for header in headers if header["type"] == "source"]) == 4
