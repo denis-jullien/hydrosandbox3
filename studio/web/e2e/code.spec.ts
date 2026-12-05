@@ -67,12 +67,36 @@ test("the code card on the story of the small craft: a click in the tree marks t
   await expect(marked(page)).toHaveText(/^\s*wing = hs\.Foil\(/);
   await expect(signs(page, "cm-thing-sign")).toHaveText(["▶"]);
 
-  // the cursor on the line of the joint selects frames.rake in the tree; no scroll
+  // the cursor on the line of the joint selects frames.rake in the tree, and the text does not
+  // scroll (a selection from the text does not go to its line). First the line goes near the
+  // top of the card, far from the middle where a scroll to it would put it.
   const scroller = card(page).locator(".cm-scroller");
-  await lineOf(page, "rake = hs.Joint").click({ position: { x: 40, y: 6 } });
+  const joint = lineOf(page, "rake = hs.Joint");
+  const [view, line] = await Promise.all([
+    scroller.boundingBox(),
+    joint.boundingBox(),
+  ]);
+  await scroller.hover();
+  await page.mouse.wheel(0, line!.y - view!.y - 20);
+  await expect
+    .poll(async () => (await joint.boundingBox())!.y - view!.y)
+    .toBeLessThan(60);
+  const before = await scroller.evaluate((element) => element.scrollTop);
+  await joint.click({ position: { x: 40, y: 6 } });
   await expect
     .poll(() => selectionOf(page))
     .toEqual({ things: ["frames.rake"], from: "text" });
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  expect(
+    Math.abs(
+      (await scroller.evaluate((element) => element.scrollTop)) - before,
+    ),
+  ).toBeLessThanOrEqual(1);
   await expect(tree(page).locator('[data-row="joints/rake"]')).toHaveAttribute(
     "aria-selected",
     "true",
