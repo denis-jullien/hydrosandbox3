@@ -14,13 +14,17 @@ The session holds the last message of each type and name (the name of a `part`, 
 a `reference`, the file of a `source`, the id of a `job`): a new page gets `session`, then the
 held messages in their order (`HELD`). A `code`, `part`, `lattice`, `reference` or `source`
 whose digest is equal to the digest of the held one is not sent again (a new worker process
-sends each part again). A new `scene` drops each held `part` and `lattice` that it does not
-name; a new `part` drops the held `lattice` of that part (the lattice of the old loft: the mesh
-job sends the new one, so a page that opens late does not draw an old lattice on a new loft); a
-new `craft` drops each held `reference` and `source` that it does not name; a `picture` with
-the state `loading` drops the jobs of the older pictures (they ended: the worker makes one
-picture at a time). The `error` stays held until a later picture has the state `shape`: so a
-page that opens after an error gets the last good picture and the error.
+sends each part again). A `source` has two forms: the curves, or an error (a job `sources`
+that was stopped or failed). A `source` with the curves takes the place of a held error of the
+same digest (a new process made it); an error of the digest of a held `source` with the curves
+is not taken (the curves are true for that digest). A new `scene` drops each held `part` and
+`lattice` that it does not name; a new `part` drops the held `lattice` of that part (the
+lattice of the old loft: the mesh job sends the new one, so a page that opens late does not
+draw an old lattice on a new loft); a new `craft` drops each held `reference` and `source`
+that it does not name; a `picture` with the state `loading` drops the jobs of the older
+pictures (they ended: the worker makes one picture at a time). The `error` stays held until a
+later picture has the state `shape`: so a page that opens after an error gets the last good
+picture and the error.
 
 When the worker process ends (`ended`), the session sends the `error` (`MemoryError`,
 `LoadLimit` or `WorkerEnded`; no second `MemoryError` when the worker sent one), `picture` with
@@ -378,7 +382,8 @@ class Session:
         key = (kind, str(header[NAMED[kind]]) if kind in NAMED else "")
         held = self._held.get(key)
         if (kind in DIGESTED and held is not None and "digest" in header
-                and held[0].get("digest") == header["digest"]):
+                and held[0].get("digest") == header["digest"]
+                and ("error" not in held[0] or "error" in header)):
             return False
         if kind == "job" and header["state"] == "running" and header["id"] in self._skipped:
             self._end_for(header["name"])  # the skip came after the job started

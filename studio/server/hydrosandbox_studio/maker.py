@@ -40,13 +40,17 @@ The second part of a picture comes after `shape`, as jobs (`SolveState` of `docu
 6. Each job as `waiting`, then one after the other: `mesh` (when the mesh is not current), then
    `reference <name>` for each reference whose read was not sent with its key now
    (`hs.reference.key`; a read that failed keeps its key too), then `sources` when an outside
-   file has a `source` whose digest (`sources.key`) was not sent, did not fail and was not
-   stopped: it sends the `source` of each such file. A stopped job `sources` keeps the digest
-   of each source that it did not make: that source is not made until its digest changes.
-   Before each job the maker looks for a newer picture command: when one waits, each job that
-   did not start ends as `stopped` and the picture ends. A job that the person stopped (`skip`: its name, or its number and its
-   name by the pipe item `("skip", job, name)`) ends as `stopped`; a stopped read sends a
-   `reference` with the error kind `Stopped`. The session sends the name of a stopped read in
+   file has a `source` whose digest (`sources.key`, also in the `files` of the `craft`) was
+   not sent, did not fail and was not stopped: it sends the `source` of each such file. A
+   file whose `source` fails gets a `source` with the error (its kind and its message) in
+   place of the curves. A stopped job `sources` sends, for each source that it did not make,
+   a `source` with the error kind `Stopped`, and keeps its digest: that source is not made
+   until its digest changes. Before each job the maker looks for a newer picture command:
+   when one waits, each job that did not start ends as `stopped` and the picture ends (a
+   `sources` that the person stopped while it waited stays stopped as above). A job that the
+   person stopped (`skip`: its name, or its number and its name by the pipe item `("skip",
+   job, name)`) ends as `stopped`; a stopped read sends a `reference` with the error kind
+   `Stopped`. The session sends the name of a stopped read in
    each `skip` until the file of the reference changes: while the key is the stopped key, the
    read has no job (the session holds its `Stopped` reference). The job `mesh` sends a `lattice`
    for each lifting part, then the `tree` and `solve`; a mesh that cannot be made gives the
@@ -119,6 +123,8 @@ STOPPED = "the job was stopped"
 """The message of a job that the person stopped (the words of the session)."""
 STOPPED_READ = "the read was stopped: it starts again when its file changes"
 STOPPED_MESH = "the mesh was stopped: the next change makes it again"
+STOPPED_SOURCE = ("the job sources was stopped: a change of the file or of its parts makes the "
+                  "curves again")
 NO_SET_IN_USE = "choose a set first: no set is in use"
 """The refusal of a change of a value while the file has a set `default` that is not in use."""
 SET_CHANGED = ("the set in use changed to {now}: the value of {name!r} was not written; choose "
@@ -339,7 +345,8 @@ class Maker:
         parameters = self._parameters
         try:
             outside = hs.outside_files(loaded.craft)
-            self._files(number, documents.outside_document(outside, self._file.parent))
+            self._files(number, documents.outside_document(outside, self._file.parent,
+                                                          loaded.craft))
             parameters = self._parameters = documents.parameters(loaded)
             first = self._part_1(number, loaded, code, outside,
                                  documents.params_message(number, self._file, parameters, read,
@@ -503,7 +510,7 @@ class Maker:
             made = [{"type": "craft", "picture": number, "name": craft.name,
                      "set": loaded.set_name, "code": code,
                      "things": documents.things(loaded, outside),
-                     "files": documents.outside_document(outside, folder)},
+                     "files": documents.outside_document(outside, folder, craft)},
                     {"type": "tree", "picture": number, "nodes": nodes},
                     params,
                     scene.scene_message(number, drawn)]
@@ -615,7 +622,13 @@ class Maker:
             self._send(job, [])
         for k, (job, (name, reference)) in enumerate(zip(jobs, work, strict=True)):
             if newer(0.0):
-                for left in jobs[k:]:
+                for left, (left_name, _) in zip(jobs[k:], work[k:], strict=True):
+                    # a stop of a waiting `sources` lasts: the newer picture does not make it
+                    if left_name == "sources" and (left["id"] in self._skipped
+                                                   or left_name in skip):
+                        self._send({**left, "state": "stopped", "message": STOPPED}, [])
+                        self._sources_stopped(due)
+                        continue
                     self._send({**left, "state": "stopped", "message": STOPPED_NEWER}, [])
                 return False
             file = None if reference is None else documents.shown(reference.file, folder)
@@ -625,8 +638,7 @@ class Maker:
                     state = replace(state, mesh="stopped", changed=(), message=STOPPED_MESH)
                     tree = self._solve_sent(number, loaded, first, state, tree)
                 elif name == "sources":  # each source stays stopped until its digest changes
-                    self._source_stopped.update(
-                        (shown, digest) for shown, (_, digest) in due.items())
+                    self._sources_stopped(due)
                 elif reference is not None:  # the page holds no read: a read of any key is new
                     self._read.pop(reference.name, None)
                     self._stopped_key[reference.name] = keys[reference.name]
@@ -769,9 +781,11 @@ class Maker:
     def _sources_job(self, craft: hs.Craft,
                      due: dict[str, tuple[hs.OutsideFile, str]]) -> str | None:
         """The job `sources`: the `source` of each file of `due` (`sources.source_message`);
-        the message of a failure. The digest of a file is kept also when its `source` fails:
-        the same digest is not made again. A fault of the studio in one file fails the job with
-        the words of `FAULT`; the other files are made."""
+        the message of a failure. A file whose `source` fails gets a `source` with the error
+        (the kind and the message of an error of the core; `InternalError` and the words of
+        `FAULT` for a fault of the studio), and the job fails; the other files are made. The
+        digest of a file is kept also when its `source` fails: the same digest is not made
+        again."""
         import hydrosandbox as hs
         from hydrosandbox_studio import sources
 
@@ -783,15 +797,30 @@ class Maker:
                 header, frames = sources.source_message(each, craft, self._file.parent)
             except MemoryError:  # the memory band, and the process ends
                 raise
-            except hs.HsError as error:
-                failed.append(f"{shown}: {error.message}")
-                continue
             except Exception as error:  # the job fails; the other files are made
-                LOG.exception("a fault of the studio in the source of %s", shown)
-                failed.append(f"{shown}: {FAULT.format(kind=type(error).__name__, error=error)}")
+                if isinstance(error, hs.HsError):
+                    kind, message = error.kind, error.message
+                else:
+                    LOG.exception("a fault of the studio in the source of %s", shown)
+                    kind, message = "InternalError", FAULT.format(kind=type(error).__name__,
+                                                                  error=error)
+                failed.append(f"{shown}: {message}")
+                self._send({"type": "source", "file": shown, "digest": digest,
+                            "error": {"kind": kind, "message": message}}, [])
                 continue
             self._send(header, frames)
         return "; ".join(failed) or None
+
+    def _sources_stopped(self, due: dict[str, tuple[hs.OutsideFile, str]]) -> None:
+        """The job `sources` was stopped: for each file of `due`, keep its digest as stopped
+        and send its `source` with the error kind `Stopped`. The digest that was sent before
+        is forgotten: the page now holds the stopped `source`, so a change back to that digest
+        makes the `source` again."""
+        for shown, (_, digest) in due.items():
+            self._source_stopped[shown] = digest
+            self._source_sent.pop(shown, None)
+            self._send({"type": "source", "file": shown, "digest": digest,
+                        "error": {"kind": "Stopped", "message": STOPPED_SOURCE}}, [])
 
     def _job(self, number: int, k: int, name: str, thing: str | None, things: list[str],
              message: str | None = None) -> dict[str, Any]:

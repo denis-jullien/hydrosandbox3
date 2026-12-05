@@ -550,7 +550,9 @@ def test_a_stopped_sources_job_is_skipped_in_the_picture_of_the_stop_only(tmp_pa
     # a new process knows no digest: the picture of the stop skips the job
     hull = tmp_path / "hull.stl"
     files = [{"path": str(hull), "shown": "hull.stl", "sha256": "a", "kind": "reference",
-              "parts": [], "references": ["hull"]}]
+              "parts": [], "references": ["hull"], "source": "d"}]
+    job = {"type": "job", "fraction": None, "message": None, "thing": None,
+           "things": ["files.hull.stl"], "name": "sources"}
 
     async def story():
         session = held_session()
@@ -558,20 +560,78 @@ def test_a_stopped_sources_job_is_skipped_in_the_picture_of_the_stop_only(tmp_pa
         fake = session._worker = Fake()  # type: ignore[assignment]
         await session._handle("files", (1, files))
         # a stop of the job while it waits: the skip goes to the process now
-        await session._take({"type": "job", "id": 1003, "picture": 1, "name": "sources",
-                             "state": "waiting", "fraction": None, "message": None,
-                             "thing": None, "things": ["files.hull.stl"]}, [])
+        await session._take({**job, "id": 1003, "picture": 1, "state": "waiting"}, [])
         session.receive({"type": "stop", "job": 1003})
         session._changed([session.craft_file])  # a change: the maker decides by the digests
-        # a stop of the running job: the new process gets the picture of the stop with the skip
-        session._stopped["sources"] = None
-        session._ask("stop")
+        # a stop of the running job: the process ends, and the next process gets the picture
+        # of the stop with the skip
+        await session._take({"type": "picture", "picture": 2, "state": "loading",
+                             "cause": "file", "files": []}, [])
+        await session._take({**job, "id": 2003, "picture": 2, "state": "running"}, [])
+        session.receive({"type": "stop", "job": 2003})
+        await session._ended({"cause": "stopped", "message": "the worker process was ended"})
         await session._handle("files", (3, files))  # the load of the picture of the stop
         session._changed([hull])
-        return [command[1:] if command[0] == "skip" else command[2]["skip"]
+        return [command[1:] if command[0] in ("skip", "end") else command[2]["skip"]
                 for command in fake.commands]
 
-    assert anyio.run(story) == [(1003, "sources"), [], ["sources"], []]
+    assert anyio.run(story) == [(1003, "sources"), [], ("stopped",), ["sources"], []]
+
+
+def stopped_source(digest):
+    return {"type": "source", "file": "hull.stl", "digest": digest,
+            "error": {"kind": "Stopped", "message": "stopped"}}
+
+
+def made_source(digest):
+    return {"type": "source", "file": "hull.stl", "digest": digest, "kind": "reference",
+            "origin_m": [0.0, 0.0, 0.0], "axes": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
+                                                  [0.0, 0.0, 1.0]],
+            "unit": "m", "parts": [], "references": ["hull"], "elements": [], "sections": [],
+            "note": None, "arrays": []}
+
+
+def test_a_made_source_takes_the_place_of_a_stopped_one_of_the_same_digest():
+    # a new process makes a source that the old process stopped: the page must get it; a
+    # stopped form of the digest of a made source is not true: it is not sent
+    sent = []
+
+    async def send(header, frames):
+        sent.append(header)
+
+    async def story():
+        session = held_session()
+        await session.open(send)
+        sent.clear()
+        await session._take(stopped_source("d"), [])
+        await session._take(made_source("d"), [])
+        await session._take(stopped_source("d"), [])
+        await session._take(made_source("d"), [])
+        return session
+
+    session = anyio.run(story)
+    assert [("error" in header, header["digest"]) for header in sent] == [
+        (True, "d"), (False, "d")]
+    assert "error" not in session._held[("source", "hull.stl")][0]
+
+
+def test_a_stopped_sources_job_sends_the_stopped_form_also_to_a_late_page(tmp_path):
+    craft = copied(SMALL, tmp_path)
+    with TestClient(app(craft, page=tmp_path / "no page", entry=SLOW)) as client, \
+            page(client) as ws:
+        got = until(ws, job("reference hull", "running"))
+        waits = next(header for header, _ in got
+                     if header["type"] == "job" and header["name"] == "sources")
+        ws.send_json({"type": "stop", "job": waits["id"]})
+        got += until(ws, state("complete"))
+        files = {each["shown"]: each["source"] for each in last(got, "craft")["files"]}
+        stopped = [header for header, _ in got if header["type"] == "source"]
+        assert [(each["file"], each["digest"], each["error"]["kind"]) for each in stopped] == [
+            ("hull.stl", files["hull.stl"], "Stopped")]
+        with page(client) as late:
+            late.receive_json()
+            held = until(late, lambda m: m["type"] == "source")
+        assert held[-1][0]["error"]["kind"] == "Stopped"
 
 
 def test_a_stopped_name_goes_when_its_thing_goes_or_has_another_file(tmp_path):

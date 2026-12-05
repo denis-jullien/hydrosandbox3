@@ -104,11 +104,14 @@ def shown(path: str | os.PathLike[str], folder: Path) -> str:
     return Path(os.path.relpath(path, folder)).as_posix()
 
 
-def outside_document(outside: Sequence[hs.OutsideFile], folder: Path) -> list[dict[str, Any]]:
+def outside_document(outside: Sequence[hs.OutsideFile], folder: Path,
+                     craft: hs.Craft) -> list[dict[str, Any]]:
     """The `files` of the `craft` message: each outside file of the craft
-    (`hs.outside_files`), with its path from `folder` (`shown`)."""
+    (`hs.outside_files`), with its path from `folder` (`shown`) and `source`, the digest that
+    the `source` message of the file has for `craft` (`sources.key`: no shape is made)."""
     return [{"path": str(each.path), "shown": shown(each.path, folder), "sha256": each.sha256,
-             "kind": each.kind, "parts": list(each.parts), "references": list(each.references)}
+             "kind": each.kind, "parts": list(each.parts), "references": list(each.references),
+             "source": sources.key(each, craft)}
             for each in outside]
 
 

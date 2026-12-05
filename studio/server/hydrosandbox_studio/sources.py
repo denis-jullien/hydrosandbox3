@@ -21,9 +21,12 @@ from `eta_from + 1e-6 w` to `eta_to - 1e-6 w` (`w` the width of the range: a sta
 is of one side only). At each station: `span_m = eta * shape.length_m`, the chord and the twist
 of `shape.station(eta)`, `sweep_m`, the forward place of the leading edge from the origin of
 the file of that part, and `section`, the index of the airfoil of `shape.airfoil(eta)` in
-`sections`. An element that no part uses has no station (`part` null, `count` 0). The sections
-are these airfoils, each one time (by name); `section_points` holds the upper points, then the
-lower points of each, as the airfoil holds them. A solid file and a reference have no curve.
+`sections`. An element that no part uses has no station (`part` null, `count` 0). The names of
+the elements come from the read of the file that the load made (`FoilSource.read`, kept in
+memory by the SHA-256 of the bytes), not from a second read: a save of the file after the load
+does not change them. The sections are these airfoils, each one time (by name);
+`section_points` holds the upper points, then the lower points of each, as the airfoil holds
+them, and `upper` is the count of the upper points. A solid file and a reference have no curve.
 
 The digest of a `source` (`key`) is made with no shape: the SHA-256 of the file, its kind, the
 name and the values of the shape source of each part (the elements, the place, the incidence),
@@ -143,7 +146,8 @@ def _curves(outside: hs.OutsideFile, craft: hs.Craft) -> tuple[
     """The elements, the sections and the arrays of the curves of the `.foil` file `outside`
     (module docstring)."""
     parts = [part for part in craft.lifting_parts() if part.name in outside.parts]
-    names = hs.FoilFile(outside.path, at_m=(0.0, 0.0, 0.0)).elements
+    read = next(part.source for part in parts if isinstance(part.source, FoilSource))
+    names = read.read().names()
     elements: list[dict[str, Any]] = []
     rows: dict[str, list[float]] = {"span_m": [], "chord_m": [], "sweep_m": [],
                                     "twist_deg": []}
@@ -176,7 +180,8 @@ def _curves(outside: hs.OutsideFile, craft: hs.Craft) -> tuple[
     points: list[tuple[float, float]] = []
     for airfoil in airfoils.values():
         outline = [*airfoil.upper, *airfoil.lower]
-        sections.append({"name": airfoil.name, "first": len(points), "count": len(outline)})
+        sections.append({"name": airfoil.name, "first": len(points), "count": len(outline),
+                         "upper": len(airfoil.upper)})
         points.extend(outline)
     arrays: dict[str, NDArray[Any]] = {name: np.asarray(values, dtype="<f4")
                                        for name, values in rows.items()}

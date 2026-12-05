@@ -985,7 +985,8 @@
       "front_strut_port",
       "front_strut_stbd"
      ],
-     "references": []
+     "references": [],
+     "source": "80a86406ba2be73aed3f2533fa90addc42f3b42b7d5f9ff96ee37dcfbc3facff"
     },
     {
      "path": "/record/minipoc/assets/aft_251017_v5_5cm.foil",
@@ -998,7 +999,8 @@
       "elevator_port",
       "rudder_port"
      ],
-     "references": []
+     "references": [],
+     "source": "f9c229c796498782702fd620d7f406a69c0c3167a1ae652c4174e4ec1255f706"
     },
     {
      "path": "/record/minipoc/assets/minipoc_surfaces_and_points.stp",
@@ -1008,7 +1010,8 @@
      "parts": [],
      "references": [
       "minipoc_surfaces_and_points"
-     ]
+     ],
+     "source": "fa7ca57392a573cd19fbe54400f81fbf18bf627c8f80dc321640683b7bded4fb"
     },
     {
      "path": "/record/minipoc/assets/MINIPOC_2m_cut.stl",
@@ -1018,7 +1021,8 @@
      "parts": [],
      "references": [
       "MINIPOC_2m_cut"
-     ]
+     ],
+     "source": "c7e1b6df9ca750f1bdccbf20224647eeca9e02076d433dad69ee3d35700f6cce"
     }
    ],
    "t_s": 0
@@ -3678,12 +3682,14 @@
     {
      "name": "StrutSec",
      "first": 0,
-     "count": 160
+     "count": 160,
+     "upper": 80
     },
     {
      "name": "YAN_Minipoc_v6",
      "first": 160,
-     "count": 298
+     "count": 298,
+     "upper": 154
     }
    ],
    "note": null,
@@ -3811,12 +3817,14 @@
     {
      "name": "RudderSec",
      "first": 0,
-     "count": 160
+     "count": 160,
+     "upper": 80
     },
     {
      "name": "minipoc_aft_elev_v3_root_top",
      "first": 160,
-     "count": 250
+     "count": 250,
+     "upper": 125
     }
    ],
    "note": "the file is placed 2 times: the origin is that of elevator_stbd; the sweep of each part is from the origin of its own place",
