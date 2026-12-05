@@ -1,0 +1,12 @@
+id = "hydrosandbox"
+name = "hydrosandbox"
+version = "0.1.0"
+schema_version = 1
+authors = ["hydrosandbox"]
+description = "The language server of hydrosandbox craft files (hs lsp) for Python files"
+
+# The server starts only in a project whose settings name "hs-lsp" for Python.
+[language_servers.hs-lsp]
+name = "hs lsp"
+languages = ["Python"]
+opt_in_languages = ["Python"]

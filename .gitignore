@@ -9,3 +9,6 @@ studio/web/build/
 studio/web/.svelte-kit/
 studio/web/test-results/
 build/
+editors/zed/target/
+editors/zed/extension.wasm
+editors/zed/grammars/
