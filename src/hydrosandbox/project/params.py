@@ -177,6 +177,8 @@ def params_of(data: bytes, path: Path) -> ParamSets:
                        key=error.key) from None
     except (UnicodeDecodeError, ValueError) as error:
         raise _refused(where, f"it is not JSON: {error}") from error
+    except RecursionError:  # arrays or objects inside each other, too many levels
+        raise _refused(where, "it is not JSON: it is nested too deeply") from None
     if not isinstance(found, dict):
         raise _refused(where, f"it is a JSON {type(found).__name__}, give an object with the "
                        "keys \"use\" and \"sets\"")

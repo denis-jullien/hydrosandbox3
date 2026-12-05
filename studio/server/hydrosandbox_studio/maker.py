@@ -403,9 +403,10 @@ class Maker:
             self._loaded(number)  # the end of the time limit of the load
 
     def _write(self, change: dict[str, Any]) -> str | None:
-        """Apply the change `change` of the params file (module docstring): `{"name", "value"}`
-        or `{"use"}`. None when it is written or changes nothing, else the words that say why
-        it is not written (also when the file cannot be read or written: the process stays)."""
+        """Apply the change `change` of the params file (module docstring): `{"name", "value",
+        "set"}` (`set`: the set in use that the page showed; None: the written values) or
+        `{"use"}`. None when it is written or changes nothing, else the words that say why it
+        is not written (also when the file cannot be read or written: the process stays)."""
         import hydrosandbox as hs
         from hydrosandbox.project.params import params_path
         from hydrosandbox_studio import documents

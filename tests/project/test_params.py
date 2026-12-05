@@ -230,6 +230,7 @@ def test_a_use_that_is_not_a_set_is_refused(tmp_path):
     ('{"use": null, "sets": {"a": {"m": "70"}}}', "set 'a': m='70' is a str, give a finite"),
     ('{"use": 3, "sets": {"a": {}}}', "use=3 is not a set; the sets are 'a'"),
     ('{"use": "a", "sets": {}}', "use='a' is not a set; there are no sets"),
+    ("[" * 100_000, "it is not JSON: it is nested too deeply"),
 ])
 def test_a_file_that_is_not_json_or_not_of_the_form_is_refused(tmp_path, text, words):
     path = craft_file(tmp_path, text)
