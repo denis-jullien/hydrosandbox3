@@ -2499,15 +2499,15 @@ module docstring of `hydrosandbox.cli` and in `pixi run hs <command> --help`.
   (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
   the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
 - `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
-  [--load-limit-s N]`: show the craft file in the studio page (see [See the craft in the
-  studio](docs/write-a-craft.md#13-see-the-craft-in-the-studio) in the guide). It needs the pixi
-  environment `studio`. When a studio server of the file runs already, it opens the page
+  [--load-limit-s N]`: show the craft file in the studio page (guide [section
+  13](docs/write-a-craft.md#13-see-the-craft-in-the-studio)). It needs the pixi environment
+  `studio`. When a studio server of the file runs already, it opens the page
   of that server (only with no option but `--no-open`).
 - `hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]`: the language server of craft
   files for an editor. The editor starts it. For each open craft file it uses the studio
   server that runs, or starts one with no window (it ends `--alone-s` seconds after its last
-  page and editor, default 10). It needs the pixi environment `studio` (see [Follow the craft
-  in Zed](docs/write-a-craft.md#14-follow-the-craft-in-zed) in the guide).
+  page and editor, default 10). It needs the pixi environment `studio` (guide [section
+  14](docs/write-a-craft.md#14-follow-the-craft-in-zed)).
 
 The rules of each command on a craft:
 
@@ -2548,11 +2548,11 @@ Run them with `pixi run`, for example `pixi run hs check vessels/minipoc/minipoc
 
 ## The studio and the editor link
 
-`hs studio` shows a craft file in a page of your browser, and shows the new craft at each save.
-`hs lsp` links the editor Zed to the studio: findings on the lines of the craft file, a hover,
-an outline, and a jump from a thing in the studio to its line. The guide tells how to install,
-start and use them: [section 13](docs/write-a-craft.md#13-see-the-craft-in-the-studio) (the
-studio) and [section 14](docs/write-a-craft.md#14-follow-the-craft-in-zed) (Zed).
+`hs studio` shows a craft file in a page of your browser, and shows the new craft at each change
+of the file. `hs lsp` links the editor Zed to the studio: findings on the lines of the craft
+file, a hover, an outline, and a jump from a thing in the studio to its line. The guide tells how
+to install, start and use them: [section 13](docs/write-a-craft.md#13-see-the-craft-in-the-studio)
+(the studio) and [section 14](docs/write-a-craft.md#14-follow-the-craft-in-zed) (Zed).
 
 ## Importers
 

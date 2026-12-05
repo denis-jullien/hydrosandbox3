@@ -1026,8 +1026,8 @@ in your editor, and the page shows the new craft when you save the change. The s
 server on your machine (`studio/server/`, the package `hydrosandbox_studio`) and a page
 (`studio/web/`). Both are in the pixi environment `studio`, not in the `hydrosandbox` package.
 
-Install the environment, build the page, and start the studio on your own copy of the boat
-(section 8):
+Make the copy of the boat at the end of [section 8](#8-a-trim-and-the-kept-results) first.
+Then install the environment, build the page, and start the studio on that copy:
 
 ```bash
 pixi install -e studio
@@ -1078,8 +1078,8 @@ see [section 15](#15-read-a-refusal).
   that the store does not keep has a mark: it is a warning, not an error.
 - RESULTS: the kept results of the craft in the store folder (`hs.status`, section 8). Each one
   is `current`, or `out of date` with the names of what changed. RESULTS needs a store folder
-  and a `solve(p)` in the craft file. With no `--kept` it says `no store folder: start with
-  --kept FOLDER`.
+  and a `solve(p)` in the craft file. With no store folder, RESULTS shows no kept result: it has
+  one row with the note `no store folder: start with --kept FOLDER`.
 
 A click on a row, or on a thing in the view, selects it. The card beside the tree shows the
 values of the selected thing.
@@ -1138,15 +1138,26 @@ server that runs, opens its page (not with `--no-open`) and ends with the exit c
 another option (for example `--kept` or `--port`), it starts a second server of the file. An
 editor that is linked to the first server stays on it.
 
+**Start the server again.** A new server starts a new worker process. While a server of the file
+runs, `hs studio` opens that server and starts no new one. So stop the server first:
+
+- A server that you started with `hs studio` (by hand, or by the task of Zed in a terminal of
+  Zed, section 14): type Ctrl-C in its terminal.
+- A server that the editor started: close each page of the studio, and close the craft file in
+  the editor. The server ends 10 s after the last page and the last editor closed.
+
+Then start it again with `hs studio`, or open the craft file in the editor again.
+
 The limits:
 
 - A craft file is one Python file: the studio does not support an import of another file of
   its folder. The server does not watch that file, and the worker process keeps its module
-  until the process ends, also after a save of the craft file: start the studio again.
+  until the process ends, also after a save of the craft file: start the server again (see
+  "Start the server again" above).
 - The worker process keeps the package `hydrosandbox` in its memory until the process ends. A
   change that a craft file makes to an object of `hydrosandbox` (for example a value that it
   sets on a class of `hs`) stays for the life of the worker process, also after the next save.
-  Start the studio again to remove it.
+  Start the server again to remove it.
 - With no `--kept`, each new worker process cuts each solid part again (the kitefoil: 64.8 s
   in `docs/validation/stage3.md`).
 - The page makes no set of your own and does not rename or delete a set: edit the params file
@@ -1182,7 +1193,8 @@ The limits:
   nearest step is not sent: type the value in the number field.
 - The studio measures no distance from a part to a reference: use `hs distance` (section 10).
 - With `--kept`, the server reads the platform of the GPU one time, in a short child process
-  after the first shape. A read that fails is not tried again: start the server again.
+  after the first shape. A read that fails is not tried again: start the server again (see
+  "Start the server again" above).
 - RESULTS is read again when the craft changes, not when a script writes to the store. Change
   the craft file to see a new kept result.
 - With `--kept`, the list of the kept results (the job `results`) runs at the end of each
@@ -1242,8 +1254,9 @@ checked by a look in the real editor.
 **The install in Zed.** Do these steps one time:
 
 1. Install Rust with `rustup` (https://rustup.rs), then add the target of the extension:
-   `rustup target add wasm32-wasip2`. Zed builds the extension with `cargo`: start Zed from a
-   terminal that has `~/.cargo/bin` on its `PATH`.
+   `rustup target add wasm32-wasip2`. Zed builds the extension with `cargo`: quit Zed, then
+   start it from a terminal that has `~/.cargo/bin` on its `PATH`. A Zed that was started from
+   the desktop before the install of Rust does not find `cargo`.
 2. Install the pixi environment `studio`: `pixi install -e studio`.
 3. Build the page of the studio: `pixi run -e studio build-page` (section 13). `Open the studio`
    and the task `hs: open the studio` show this page.
@@ -1254,6 +1267,8 @@ checked by a look in the real editor.
 6. Add this line to the settings of the user (`~/.config/zed/settings.json`). Zed shows no line
    above a function (such as `Open the studio`) by default, and only the settings of the user
    can change this.
+
+Line for `~/.config/zed/settings.json`:
 
 ```json
 "code_lens": "on"
@@ -1315,21 +1330,73 @@ The task `hs: open the studio` runs `hs studio` on the file of the active tab. I
 of the studio server that runs for that file. With no such server, it starts one in a terminal
 of Zed. The task can have a key in the keymap of the user: see the Zed documentation of tasks.
 
+**A craft folder of your own.** Zed reads the settings and the tasks of the project that it
+opens: the `.zed/` folder at the root of that folder. The two files above are in the repository.
+So they start the link only for a craft file in the folder of the repository, when you open that
+folder in Zed. Your copy of the boat (`~/boats/myboat/`) is outside it.
+
+For a craft in a folder of your own, open that folder in Zed, trust it, and give it its own
+`.zed/settings.json` and `.zed/tasks.json`. Give the full path of `hs` of the repository: a
+relative path starts at the root of your folder, and your folder has no pixi environment.
+Replace `<repository>` with the folder of the repository. Give `path` and `arguments` together,
+as above. Like the rest of the link, this form was not yet checked in the real editor.
+
+The settings, in `~/boats/myboat/.zed/settings.json`:
+
+```json
+{
+  "lsp": {
+    "hs-lsp": {
+      "binary": {
+        "path": "<repository>/.pixi/envs/studio/bin/hs",
+        "arguments": ["lsp"]
+      }
+    }
+  },
+  "languages": {
+    "Python": {
+      "language_servers": ["...", "hs-lsp"],
+      "document_symbols": "on"
+    }
+  }
+}
+```
+
+The task, in `~/boats/myboat/.zed/tasks.json`:
+
+```json
+[
+  {
+    "label": "hs: open the studio",
+    "command": "<repository>/.pixi/envs/studio/bin/hs",
+    "args": ["studio", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "hide": "on_success",
+    "allow_concurrent_runs": true
+  }
+]
+```
+
 **The studio server that the editor starts.**
 
-- It has no store folder: the settings give only `["lsp"]`, with no `--kept`. Then RESULTS is
-  empty, the drag tables give the hint "no store folder" at each open, and the server cuts each
-  solid part again at each start. Measured: the kitefoil cuts for 65 to 91 s before its first
+- It has no store folder: the settings give only `["lsp"]`, with no `--kept`. With no store
+  folder, RESULTS shows no kept result: it has one row with the note `no store folder: start
+  with --kept FOLDER`. The drag tables give the hint "no store folder" at each open, and the
+  server cuts each solid part again at each start. Measured: the kitefoil cuts for 65 to 91 s before its first
   shape and before the first finding in the editor; with a store folder its second open takes
   0.73 s. To keep the results, give `--kept` with an absolute folder in the arguments (the
   options below).
 - It runs in a session of its own, but in the memory unit of Zed: the system counts the memory
   of the server and of its worker as memory of Zed. `hs lsp` gives no memory limit of its own:
   the worker has the default limit of `hs studio`, 8 GB of address space. A heavy craft that
-  you open in Zed shares the memory of Zed.
+  you open in Zed shares the memory of Zed. The memory that the server and its worker use there
+  was not measured.
 - It ends 10 s after its last page and its last editor closed (`--alone-s`).
 
-**When nothing shows.** In Zed, run `dev: open language server logs` and choose `hs-lsp`. A
+**When nothing shows.** First look at the project that Zed opened. The link starts only when
+the craft file is in that folder, and the folder has a `.zed/settings.json` that names `hs-lsp`
+with the path of `hs` (see "A craft folder of your own"). Then, in Zed, run `dev: open language
+server logs` and choose `hs-lsp`. A
 studio server that `hs lsp` started writes its log into the run folder
 (`$XDG_RUNTIME_DIR/hydrosandbox`; the variable `HYDROSANDBOX_STUDIO_RUN` changes it): one file
 `studio-<12 hex digits>.log` for each craft file, made new at each start. `hs lsp` writes the
@@ -1360,6 +1427,10 @@ The limits:
   project whose settings name `hs-lsp`.
 - When the tab of a source file is active in the studio, the cursor selects in the craft tab.
 - The setting `document_symbols` changes the outline of each Python file of the project.
+- A save that comes while a job of the studio runs (a cut, the read of a reference) gets its
+  findings only after the end of that job: up to about 65 s for a cut of the kitefoil, about
+  5.7 s for the read of the STEP reference of the MiniPOC. You can stop the job in the job card.
+  See the limits of [section 13](#13-see-the-craft-in-the-studio).
 
 ## 15. Read a refusal
 

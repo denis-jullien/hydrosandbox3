@@ -11,7 +11,10 @@ The guide marks each fenced block with the line before it:
   A command that ends with `# exit N` gives the exit code N; else the exit code is 0.
 
 A `bash` or a `json` block is not run. Each line of a `console` or a `bash` block that runs
-`hs <command>` must parse.
+`hs <command>` must parse. Each `json` block is a whole JSON document and parses, but for a block
+that is a part of a document: its caption is ``Part of `<path>`:`` (a file of the repository) or
+``Line for `<path>`:`` / ``Lines for `<path>`:`` (lines to add to a file outside the repository).
+Such a block is not parsed.
 
 Each run block runs with the current folder at the root of a temporary folder. The root holds a
 copy of the named folder, at its path in the repository, and nothing else: no symbolic link to
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import re
 import runpy
 import shlex
@@ -43,6 +47,7 @@ README = ROOT / "README.md"
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
 FILE = re.compile(r"^File `([^`]+)`:$")
 PART = re.compile(r"^Part of `([^`]+)`:$")
+LINES = re.compile(r"^Lines? for `([^`]+)`:$")
 RUN = re.compile(r"^Run in a copy of `([^`]+)/`( \(GPU\)| \(slow: [^)]+\))?:$")
 EXIT = re.compile(r"\s+# exit (\d+)$")
 
@@ -411,20 +416,64 @@ STUDIO_TASK = re.compile(
 """A `pixi run` of a command that needs the environment `studio`, with the options before it."""
 
 
+def _studio_commands(text: str) -> tuple[list[str], list[str]]:
+    """The command lines of a Markdown text that run a studio command through `pixi run`: those
+    with the environment `studio`, and those with no such option (a fault). It reads each line of
+    each fenced block (a last `\\` joins the next line) and each inline code span of the prose
+    (a span can go over two lines)."""
+    lines: list[str] = []
+    for block in blocks(text):
+        lines += re.sub(r"\\\n", " ", block.text).splitlines()
+    lines += re.findall(r"`([^`]+)`", _prose(text))
+    lines = [" ".join(line.split()) for line in lines]  # the spaces made one
+    good: list[str] = []
+    bad: list[str] = []
+    for line in lines:
+        for match in STUDIO_TASK.finditer(line):
+            options = match[1].split()
+            pairs = list(zip(options[::2], options[1::2], strict=True))
+            studio = ("-e", "studio") in pairs or ("--environment", "studio") in pairs
+            (good if studio else bad).append(line)
+    return good, bad
+
+
 def test_each_studio_command_names_the_environment_studio():
-    checked = 0
     for name, text in (("guide", _guide()), ("README", README.read_text())):
-        for block in blocks(text):
-            joined = re.sub(r"\\\n\s*", " ", block.text)  # a last `\` joins the next line
-            for line in joined.splitlines():
-                for match in STUDIO_TASK.finditer(line):
-                    options = match[1].split()
-                    pairs = list(zip(options[::2], options[1::2], strict=True))
-                    assert ("-e", "studio") in pairs or ("--environment", "studio") in pairs, \
-                        f"{name} line {block.line}: {line!r}"
-                    checked += 1
-    assert checked, "no block: no studio command in the guide and the README"
+        good, bad = _studio_commands(text)
+        assert not bad, (name, bad)
+        assert good, f"{name}: no studio command"
+    # The check can fail: a block line and an inline span with no `-e studio`.
+    made = ("Run `pixi run -e studio test-page`, then `pixi run\ntest-studio`.\n\n"
+            "```bash\npixi run hs studio a.py \\\n    --no-open\n```\n")
+    assert _studio_commands(made) == (["pixi run -e studio test-page"], [
+        "pixi run hs studio a.py --no-open", "pixi run test-studio"])
     assert STUDIO_TASK.search("pixi run --manifest-path a/pixi.toml -e studio hs studio b.py")
-    bare = STUDIO_TASK.search("pixi run hs lsp")
-    assert bare is not None and bare[1] == ""  # found, with no option: the test fails on it
     assert not STUDIO_TASK.search("pixi run hs status a.py")
+
+
+def _json_faults(text: str) -> tuple[int, list[str]]:
+    """The count of `json` blocks of a Markdown text that are whole documents, and the fault of
+    each one that does not parse. A block whose caption is `Part of` or `Line(s) for` is a part
+    of a document: it is not parsed."""
+    parsed = 0
+    faults: list[str] = []
+    for block in blocks(text):
+        if block.language != "json" or PART.match(block.caption) or LINES.match(block.caption):
+            continue
+        parsed += 1
+        try:
+            json.loads(block.text)
+        except ValueError as error:
+            faults.append(f"line {block.line}: {error}")
+    return parsed, faults
+
+
+def test_each_json_block_of_the_guide_parses():
+    parsed, faults = _json_faults(_guide())
+    assert not faults, faults
+    assert parsed, "no block: the guide has no json document"
+    # The check can fail: a part of a document with no caption that says so.
+    made = ('Line for `a.json`:\n\n```json\n"x": 1\n```\n\n'
+            'Settings:\n\n```json\n"x": 1\n```\n\n```json\n{"x": 1}\n```\n')
+    parsed, faults = _json_faults(made)
+    assert parsed == 2 and len(faults) == 1 and faults[0].startswith("line 9:"), faults
