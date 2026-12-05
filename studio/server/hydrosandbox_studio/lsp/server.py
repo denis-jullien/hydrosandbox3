@@ -114,6 +114,8 @@ class _File:
     """The person got the message of a link that cannot be made."""
     attaching: bool = False
     """A link is being made."""
+    lost_early: bool = False
+    """The link that is being made was lost before the attach gave it: it is not kept."""
     open_page: bool = False
     """Open the page of the studio when the link that is being made is there."""
 
@@ -406,6 +408,7 @@ class Server:
             if file is None:
                 return
             file.link = None
+            file.lost_early = file.attaching
             self._forget(file)
             self._publish(file, [])
             self._log(f"hs lsp: the link to the studio server of {file.name} is lost: save the "
@@ -531,10 +534,12 @@ class Server:
         with self._lock:
             file.attaching = False
             opened, file.open_page = file.open_page, False
-            kept = self._files.get(file.path) is file and file.link is None
+            kept = (self._files.get(file.path) is file and file.link is None
+                    and not file.lost_early)
+            file.lost_early = False
             if kept:
                 file.link = link
-        if not kept:  # the file closed during the attach
+        if not kept:  # the file closed, or the link was lost, during the attach
             _close(link)
         elif opened:
             self._open_page(f"http://{HOST}:{link.port}")

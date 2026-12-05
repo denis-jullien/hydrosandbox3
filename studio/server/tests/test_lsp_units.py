@@ -484,6 +484,28 @@ def test_a_lost_link_clears_the_findings_and_the_next_save_attaches_again(tmp_pa
     assert len(editor.links) == 2
 
 
+def test_a_link_lost_during_its_attach_is_not_kept(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    real, losses = editor.attach, [1]
+
+    def attach(file):
+        link = real(file)
+        if losses:  # the socket closes before the attach gives the link
+            losses.pop()
+            editor.server.studio(file, craft_message())
+            editor.server.lost(file)
+        return link
+
+    editor.server = Server(editor.written.append, attach, open_page=editor.opened.append,
+                           run=editor.run, background=lambda job: job())
+    editor.open()
+    assert editor.link.closed and editor.published() == [[]]
+    assert editor.hover(17) is None
+    editor.save()
+    assert len(editor.links) == 2 and not editor.link.closed
+
+
 def test_a_link_that_cannot_attach_says_so_one_time(tmp_path):
     editor = Editor(tmp_path)
     editor.initialize()
