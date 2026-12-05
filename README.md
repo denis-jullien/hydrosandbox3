@@ -2488,6 +2488,9 @@ module docstring of `hydrosandbox.cli` and in `pixi run hs <command> --help`.
   The options make the placement of the file (`hs.Placement`): `--unit` is the unit of the file
   (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
   the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
+- `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
+  [--load-limit-s N]`: show the craft file in the studio page (see "The studio"). It needs the
+  pixi environment `studio`.
 
 The rules of each command on a craft:
 
@@ -2520,17 +2523,145 @@ The rules of each command on a craft:
 - **The exit code.** 0 on success; 1 when a gate fails; 2 on a definition error, a usage error,
   or a file or folder that cannot be read or written. `hs pose`, `hs distance` and `hs export
   rhino` give 0 when a gate fails: they name the failed gate (a pose, a measure and a file are
-  not gates). `hs status` with no store gives 0. `hs studio` does not work on this branch (see
-  "The studio").
+  not gates). `hs status` with no store gives 0. `hs studio` gives the exit code of its server
+  (2 for a wrong option, a path that is not a craft file or a port that cannot be bound), 0
+  after Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP.
 
 Run them with `pixi run`, for example `pixi run hs check vessels/minipoc/minipoc.py`.
 
 ## The studio
 
-On this branch the studio does not work: it read the YAML craft files, and their loader is
-deleted. A later stage (stage 5) makes it a viewer of a craft that is defined in Python. The
-server (`studio/server/`) and the page (`studio/web/`) are in the pixi environment `studio`, not
-in the `hydrosandbox` package.
+The studio shows a craft file in a page of your browser. It is a viewer: you change the craft
+in your editor, and the page shows the new craft when you save the file. The studio is a server
+on your machine (`studio/server/`, the package `hydrosandbox_studio`) and a page
+(`studio/web/`). Both are in the pixi environment `studio`, not in the `hydrosandbox` package.
+
+```bash
+pixi install -e studio
+pixi run -e studio build-page    # build the page again after each update of the repository
+pixi run -e studio hs studio vessels/minipoc/minipoc.py
+```
+
+`hs studio <craft.py>` starts the server and opens the page in the browser. The server answers
+on `127.0.0.1` only. It prints its address: `hs studio: http://127.0.0.1:<port>`. Ctrl-C stops
+it. A path that does not end with `.py` is refused (exit 2). The options:
+
+- `--port N`: the port (default 0: a free port).
+- `--no-open`: do not open the browser.
+- `--kept FOLDER`: the store folder of the kept results (see "Kept results and the store").
+  There is no default folder. With no `--kept` the store is in the memory of the worker
+  process, and the studio keeps nothing on the disk.
+- `--memory-gb N`: the memory limit of the worker process, in GB of address space (default 8).
+- `--load-limit-s N`: the time limit of a load of the craft file, in seconds (default 10).
+
+**The worker process.** The server keeps one worker process. The worker loads the craft file
+(`hs.load`) and makes each picture of the craft. The server watches the craft file, its params
+file and the outside files of the craft: the file that each part is built from and the file
+of each reference. When one of these files changes, the worker makes a new picture.
+
+**The two parts of a picture.**
+
+1. The shape comes at once. The worker loads the craft file and sends the craft, the tree, the
+   parameters and the drawn surface of each part. A solid part that is not cut yet is cut
+   first (the job `cut <part>`).
+2. The jobs come after. The worker waits 0.15 s for a newer change (so a slider that moves
+   makes no mesh for each value). Then it runs the jobs, one after the other: the mesh and its
+   checks, the read of each reference, the curves of the source files, and the list of the
+   kept results. A row of the tree that waits for a job has the busy mark.
+
+When the load of the craft file fails, the band at the top of the page gives the error, with
+its file and its line. The page keeps the last good picture.
+
+**The tree** at the left has four groups:
+
+- SOURCES: the outside files of the craft. Each row has an eye: a click on it hides the things
+  of that file in the view, or shows them again. A file that a part is built from has the mark
+  ▣. A double click on a row opens the tab of its file (below). On a row, the key V is the
+  eye and the key O opens the tab.
+- CRAFT: the things of the craft by kind: Mass (the body and the point masses), Foils, Struts,
+  Pods, Propulsion, Sensors, Joints and Actuators. The flaps of a foil are below it.
+- SOLVE: the settings of `solve(p)` (a craft file with no `solve(p)` shows the display
+  settings), the mesh, the checks (one row for each gate) and the drag tables. A drag table
+  that the store does not keep has a mark: it is a warning, not an error.
+- RESULTS: the kept results of the craft in the store folder (`hs.status`). Each one is
+  `current`, or `out of date` with the names of what changed. RESULTS needs a store folder:
+  with no `--kept` it says `no store folder: start with --kept FOLDER`.
+
+A click on a row, or on a thing in the view, selects it. The panel card shows the values of the
+selected thing.
+
+**The parameters card** is at the top right of the view. It has the list of the sets of the
+params file, with the set in use. Below it, it has one row for each parameter that the craft
+file asks for (`p.number`): its name, a number field and a slider of its range. The card writes
+one file: `<stem>.params.json` beside the craft file. It is the only file that the studio
+writes.
+
+- A change of a value goes into the set in use, and the worker makes a new picture at once.
+  With no params file, the first change makes the file with one set `default` in use.
+- A choice in the list of the sets writes the set in use.
+- A value that you chose for a set that is no longer in use (an editor or another page changed
+  the set in use) is refused, and the card says why.
+- A typed value outside the range goes to the nearest end of the range.
+- A write formats the whole file again: the sets and the names in text order, an indent of 2.
+  So the first write removes your own format of the file.
+
+**The job card** is at the bottom left. Open it to see each job with its state. Its button stops
+a job that waits or runs. A stopped read of a reference, or a stopped cut, stays stopped until
+its file changes (for a cut: the craft file or the solid file). A stopped cut keeps the last
+good picture. A stopped mesh, or a stopped list of the kept results, comes again at the next
+change. The stopped curves of a file come again only when the file, or its use in the craft,
+changes.
+
+**The tab of a file.** A double click on a row of SOURCES opens the tab of that file. The tab
+shows only the things of that file. Its panel shows the placement of the file. For a `.foil`
+file it also shows the elements of the file, the curves of the chord, the sweep, the twist and
+the section along the span, and the sections. For a reference it shows its groups. For a STEP
+solid file it shows the parts that are cut from it.
+
+The limits:
+
+- A craft file is one Python file. An import of another Python file of its folder is not
+  supported.
+- With no `--kept`, each new worker process cuts each solid part again (the kitefoil: 64.8 s
+  in `docs/validation/stage3.md`).
+- The page does not make, rename or delete a set: edit the params file for that.
+- A job that runs is not stopped by a change. A long job (the read of a reference, the cut of a
+  solid part) holds the next picture back until it ends. You can stop it in the job card.
+- A file that the craft file reads by another call (`hs.OpenWater.read`, `hs.Airfoil.from_dat`,
+  `hs.read_section_tables`, `open`) is not watched. Save the craft file to read it again.
+- When the load of the craft file fails, the server watches the outside files of the last load
+  that passed. A new outside file of a load that failed is watched only after a load passes.
+- A load of the craft file runs for 10 s at most (`--load-limit-s`). After that time the server
+  ends the worker process. The cut of a solid part and the read of a reference have no time
+  limit: they are jobs that you can stop.
+- After the worker process ends by a limit (of memory or of time) or by the system, no load
+  starts by itself. The band gives the cause. Save a file of the craft to load again.
+- A stop of a job that runs ends the worker process. The new process loads the craft file
+  again at once, and it makes the other work of that picture again (for example the mesh).
+- `--memory-gb` is at least 4: with less, the worker process cannot import the core.
+- The worker process stays warm and loads the craft file again for each picture. A module
+  that the craft file imports stays loaded. So a craft file that keeps a state in such a module
+  can give a different craft at each load.
+- The tab of a STEP solid file does not draw the whole file. To see it, give it also as a
+  reference (`hs.Reference(path, placement, measure=False)`).
+- A `.foil` file that is placed more than one time (two calls of `hs.FoilFile` with one path):
+  its tab gives the origin of its first place, and a note says so.
+- Each tab has its own eyes, selection and camera. The tab of a file is the body view of the
+  things of that file, with the grid and its axis lines moved to the origin and the axes of the
+  file. The tab does not draw the file in its own axes.
+- The params file can have two writers: the worker and your editor. A save of the editor in the
+  few milliseconds between the read and the write of the worker is lost.
+- If the worker process ends after a write of the params file and before the picture of that
+  write, the file holds the new value. The page shows the old value until the next change.
+- Each slider has 1000 steps of its range. When the value of a parameter is not on a step, a
+  slider move to the step nearest to that value (within half a step) is not sent. Type the
+  value in the number field.
+- RESULTS also lists the meshes that the worker made: the store keeps a mesh in the memory of
+  the worker process. `hs status` does not list them.
+- The studio measures no distance from a part to a reference: use `hs distance`.
+
+The code of the craft stays in your editor. The section "The editor link", next after this one,
+says how the editor and the studio work together.
 
 ## Importers
 

@@ -42,15 +42,14 @@ one indented line for each public method, class method, static method and proper
 of hydrosandbox defines, in the order of the source.
 
 The command line `hs` (the package `hydrosandbox.cli`) is not in this list: the README gives its
-commands. `hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]` starts the
-studio server as a child process (it takes no `--json`; `--kept` is the folder of the kept
-results, `--memory-gb` the memory limit of its worker process). The studio is not part
-of this interface: its server is the package `hydrosandbox_studio` in `studio/server/`, and its
-page is in `studio/web/`. Both are in the pixi environment `studio`, and no module of
-`hydrosandbox` imports them. The server uses names of this list (for example `hs.export.scene`
-and `hs.reference.kept`). On this branch the studio does not work: it read the craft files in
-YAML, and their loader is deleted. A later stage makes it read a craft that is defined in
-Python.
+commands. `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
+[--load-limit-s N]` starts the studio server of a craft file as a child process (it takes no
+`--json`). The studio shows the craft of the file and makes a new picture when a file of the
+craft changes. The studio is not part of this interface: its server is the package
+`hydrosandbox_studio` in `studio/server/`, and its page is in `studio/web/`. Both are in the
+pixi environment `studio`, and no module of `hydrosandbox` imports them. The server uses names
+of this list (for example `hs.load`, `hs.outside_files`, `hs.export.shape_scene` and
+`hs.write_params`).
 
 """
 

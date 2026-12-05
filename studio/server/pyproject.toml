@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "hydrosandbox-studio"
 version = "0.1.0"
-description = "The local server of the hydrosandbox studio: the page and one session of a craft."
+description = "The local server of the hydrosandbox studio: the page and one session of a craft file."
 requires-python = ">=3.14"
 dependencies = ["anyio", "hydrosandbox", "numpy", "starlette", "uvicorn", "websockets"]
 
