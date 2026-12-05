@@ -6,13 +6,14 @@ craft and keeps the trim on disk, so that a second run reads it back.
 
 This guide starts in the repository, installed as the README says ([Install and
 test](../README.md#install-and-test)), and takes you to a craft of your own that trims. Then it
-shows the two real crafts of the repository, the studio that shows a craft beside your editor, the link of the
-editor Zed to the studio, and how to read a refusal. Each example is a real file of the
-repository. A test (`tests/test_guide.py`) keeps each example true:
+shows the two real crafts of the repository, the studio that shows a craft beside your editor,
+the link of the editor Zed to the studio, and how to read a refusal. Each example is a real file
+of the repository. A test (`tests/test_guide.py`) keeps each example true:
 
 - A block under `File` is the whole file. A block under `Part of` is a part of the file.
-- A block under `Run in a copy of` runs in a copy of that folder. The current folder is the
-  root of the repository. A line that starts with `$` is a command. The lines after it are lines
+- A block under `Run in a copy of` is a command and its output. You type the command at the
+  root of the repository. The test runs it in a copy of that folder, so that it writes nothing
+  into the repository. A line that starts with `$` is a command. The lines after it are lines
   of its output (`...` is a part that is not shown). `# exit 2` at the end of a command gives
   its exit code; with no such note the exit code is 0. The test runs each command and compares
   the exit code and the lines.
@@ -36,8 +37,8 @@ pixi run --manifest-path <repository>/pixi.toml hs check boat.py
 ```
 
 The axes are the body axes: +x forward, +y starboard, +z down. Each keyword has its unit at
-the end of its name (`mass_kg`, `chord_m`). The units are SI, but where a name ends with another
-unit: `limits_deg` is in degrees, `limits_revps` in revolutions per second.
+the end of its name (`mass_kg`, `chord_m`). The units are SI, except where a name ends with
+another unit: `limits_deg` is in degrees, `limits_revps` in revolutions per second.
 
 Contents:
 
@@ -49,12 +50,15 @@ Contents:
 - [6. Parameters and load cases](#6-parameters-and-load-cases)
 - [7. The solve settings and the mesh](#7-the-solve-settings-and-the-mesh)
 - [8. A trim and the kept results](#8-a-trim-and-the-kept-results)
+  - [Your own craft](#your-own-craft)
 - [9. Sensitivities](#9-sensitivities)
 - [10. References and distances](#10-references-and-distances)
 - [11. Move the joints, see the craft in Rhino](#11-move-the-joints-see-the-craft-in-rhino)
 - [12. Two real crafts](#12-two-real-crafts)
 - [13. See the craft in the studio](#13-see-the-craft-in-the-studio)
+  - [The studio in detail](#the-studio-in-detail)
 - [14. Follow the craft in Zed](#14-follow-the-craft-in-zed)
+  - [The link in detail](#the-link-in-detail)
 - [15. Read a refusal](#15-read-a-refusal)
 
 ## 1. The smallest craft
@@ -243,11 +247,15 @@ Each place is in the axes of the file, with each joint at zero angle.
   the sections.
 - **A flap.** `hs.Flap("flap", 0.75, limits_deg=(-10, 10))` is a flap with the name `flap`, its
   hinge at 0.75 of the chord, and a travel of -10 to 10 degrees. With no `eta=` and no
-  `span_m=` it is on the whole span of the foil.
+  `span_m=` it is on the whole span of the foil. `eta=(from, to)` puts it on a part of the span:
+  fractions of the length of the leading-edge line. `span_m` is for a foil of a `.foil` file
+  (section 4): a typed foil refuses it.
 - **A junction.** `ends_on={"last": front_foil}` says that the last end of the strut stands on
-  the front foil. The mesh joins the two lattices there. An end that is near another part and
-  has no `ends_on` is a free tip: the mesh gives a warning (`hs.JunctionWarning`) that names the
-  two parts.
+  the front foil. The mesh joins the two lattices there. A declared end that is more than 0.05
+  of its chord from the other part is refused: the message gives the distance. An end that is
+  this near another part and has no `ends_on` is a free tip: the mesh gives a warning
+  (`hs.JunctionWarning`) that names the two parts. The rule is in the README, "Strip layout"
+  under [Validation](../README.md#validation).
 - **The other side.** `hs.reflected(strut_stbd, name="strut_port")` gives the reflection of the
   starboard strut about the plane y = 0. It works on a foil or a strut of typed sections.
   Give a name to the reflection. The rules (the names of the flaps and joints, the ends, the
@@ -296,7 +304,7 @@ A foil or a strut gets its shape in one of three ways:
 - **The elements of a Gomboc `.foil` file**: the shape follows the laws of the file.
 - **A solid of a STEP file**: the mesh cuts the solid.
 
-Your own typed sections. `hs.Airfoil.naca4("4412")` makes a NACA section.
+**Your own typed sections.** `hs.Airfoil.naca4("4412")` makes a NACA section.
 `hs.Airfoil.from_dat(path)` reads a `.dat` file in Selig or in Lednicer order; a first line
 that is not two numbers is the name. `hs.Airfoil.from_points(name, xy)` takes a loop of points
 of shape (n, 2) in Selig order, in any position and size. `from_dat` reads a relative path from
@@ -309,8 +317,8 @@ toward the lower side. For example, a foil from port to starboard (its upper sid
 `twist_rad=math.radians(2)` and a chord of 0.12 m has its trailing edge 4.2 mm below its
 leading edge: the nose is up.
 
-A `.foil` file. The MiniPOC reads its front foil, its struts and its aft units from two `.foil`
-files:
+**A `.foil` file.** The MiniPOC reads its front foil, its struts and its aft units from two
+`.foil` files:
 
 Part of `vessels/minipoc/minipoc.py`:
 
@@ -335,7 +343,8 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
 - `file.foil(name, elements=...)` makes a foil from elements of the file, in the order of the
   span. Here the four elements of the wing, from port to starboard. `file.strut(name, element)`
   makes a strut.
-- `incidence_deg` turns each element about its quarter-chord line.
+- `incidence_deg` turns each element about its quarter-chord line. A positive incidence moves
+  the trailing edge toward the lower side: for a foil from port to starboard, the nose goes up.
 - A flap gives its place by `span_m`: for each element, a range in metres along the leading
   edge, from the end of the element that is nearer to the plane y = 0. So the stops of Gomboc go
   in as they are, the same on the port and on the starboard element.
@@ -372,8 +381,8 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
 One aft file is placed two times, at two places. The joints of each side have the name of the
 side. The pivot of the joints is the origin of the aft file (`file.at_m`).
 
-A solid of a STEP file. The kitefoil cuts its front wing, its stabiliser and its mast from the
-solids of one STEP file:
+**A solid of a STEP file.** The kitefoil cuts its front wing, its stabiliser and its mast from
+the solids of one STEP file:
 
 Part of `vessels/kitefoil/kitefoil.py`:
 
@@ -386,14 +395,22 @@ Part of `vessels/kitefoil/kitefoil.py`:
   unit)` gives the place of the origin of the file and its axes, against the axes of the craft
   file, and the unit of the file. Here the file is in the axes of the craft file, at its origin,
   in millimetres.
+- A file in the axes of the craft file takes no `axes=`. Do not give its placement the `hs.Axes`
+  of the craft file: the load accepts it, and the file is then turned against the craft. For
+  the axes of the MiniPOC, `hs.Axes("+x", "-y", "-z")`, the turn is 180 degrees about x, and no
+  check refuses it.
 - `file.foil(name, solid)` makes a foil from the solid of that name. A flap on a solid part must
   give its hinge.
+- `hs cad solids` (section 12) lists the solids of the file with no names. To find a name, give
+  a name that the file does not have: `hs check` refuses it, and its message lists the names of
+  the solids, in the order of the table. A solid with no name gets the name `shape_<n>`, with
+  `n` from 1 (the column `solid` of the table counts from 0).
 - To make the part does no CAD work. The mesh opens the file and cuts the solid. The solve
   chooses the cuts so that the blend between two cuts is near the solid; the gate
   `source_distance` measures the blend against the solid.
-- The cuts take time. The first build of the kitefoil cuts its file 217 times: 67.3 s in the
-  record `docs/validation/stage3.md`. Give a store folder (section 8; `--kept FOLDER` of each
-  command, or `store=hs.Store(folder)` in Python) to keep the cuts: the next build reads them.
+- The cuts take time. The first build of the kitefoil cuts its file 217 times, for about one
+  minute. Give a store folder (section 8; `--kept FOLDER` of each command, or
+  `store=hs.Store(folder)` in Python) to keep the cuts: the next build reads them.
 
 The README gives the rules of each kind: [A part from a `.foil`
 file](../README.md#a-part-from-a-foil-file) and [A part cut from a
@@ -438,7 +455,7 @@ a fixed frame.
 
 ## 6. Parameters and load cases
 
-A parameter is a number of the craft file that a load can change.
+A parameter is a number of the craft file that you can change from outside the file.
 
 Part of `examples/guide/boat/boat.py`:
 
@@ -485,8 +502,9 @@ parameters (1), from the set 'heavy' of the params file:
   mass_kg    34     25 to 40  30
 ```
 
-Write the file by hand, or with `hs.write_params(path, hs.ParamSets(sets, use=...))`. The rules
-of the file and of the load are in the README: [Parameters and the params
+Write the file by hand, or with `hs.write_params(path, hs.ParamSets(sets, use=...))`: `path` is
+the path of the craft file, and the function writes the params file beside it. The rules of the
+file and of the load are in the README: [Parameters and the params
 file](../README.md#parameters-and-the-params-file).
 
 ## 7. The solve settings and the mesh
@@ -509,10 +527,14 @@ def solve(p: hs.Params) -> hs.Solve:
   speed, from 2 to 12.
 - `reference_speed_ms` is the speed of the chordwise rule above, in m/s. `speed_range_ms` is
   the range of speeds of the use of the craft.
-- A foil has 16 strips or more along its span, a strut 8 or more. `hs.PartMesh` in `parts=`
-  gives other counts to one part.
+- A foil has 16 strips or more along its span, a strut 8 or more. To give other counts to one
+  part, write `hs.Solve(...).with_part("front_foil", least_strips=32)`, or give `hs.PartMesh`
+  in `parts=` ([Use from Python](../README.md#use-from-python)). The 16 strips are not
+  converged on the front foil of the MiniPOC: see [Known limits](../README.md#known-limits).
 - `tables=None`: no drag table, so a trim has no section drag. `engine` is `"warp"` (the GPU,
   the default) or `"reference"` (the CPU, slow).
+- The other settings (the wake, the density, the viscosity, the transition, the cuts of a
+  solid) are in the docstring of `hs.Solve` and in [`docs/interface.md`](interface.md).
 
 `hs check` meshes the craft and runs the gates. `hs mesh` also writes the mesh for ParaView
 (`.vtp` files and `index.json`) into the folder of `--out`. The ParaView files are in display
@@ -548,8 +570,15 @@ build/guide/mesh/index.json
 - `--out` is necessary: no command writes into the repository by default. `build/` is not in
   git.
 
-The drag tables. The MiniPOC solves with section drag. It takes a drag table for each airfoil of
-the craft from the store:
+**A gate that fails.** `hs check` shows `FAIL` in the row of the gate, the message of the gate
+below the table, and `<n> gate result(s) failed` as its last line. Its exit code is 1. In
+Python, `hs.mesh` raises `hs.GateFailed`, and its message gives each failed gate with its
+message. So a script such as `trim.py` (section 8) stops there. No gate repairs the mesh: change
+the craft or the solve. When `step_ratio` fails, change `dt_s`, make `speed_range_ms` narrower,
+or give that part another chordwise count: `hs.Solve(...).with_part("rudder", chordwise=n)`.
+
+**The drag tables.** The MiniPOC solves with section drag. It takes a drag table for each
+airfoil of the craft from the store (section 8):
 
 Part of `vessels/minipoc/minipoc.py`:
 
@@ -569,16 +598,16 @@ vessels/minipoc/minipoc.py (craft file, the values written in the craft file)
 all gates passed
 ```
 
-A build needs the tables. A build with a missing table stops with `hs.MissingKeys`, and its
-message gives the command that makes the tables. Run that command, then build again:
+A build (`hs.build`, section 8) needs the tables. A build with a missing table stops with
+`hs.MissingKeys`, and its message gives the command that makes the tables. Run that command,
+then build again:
 
 ```bash
 pixi run -e tables make-tables <jobs file>   # NeuralFoil, in the pixi environment tables
 ```
 
 Before a build, `hs.tables_needed(craft, solve, store=store)` lists the tables that the store
-does not keep. The build writes a jobs file in the store folder, and its message gives the
-command `make-tables <jobs file>`.
+does not keep. The build writes the jobs file in the store folder.
 
 A table is made one time, and the store keeps it. The README gives the key of a table and the
 limits: [The drag tables step](../README.md#the-drag-tables-step).
@@ -656,7 +685,7 @@ if __name__ == "__main__":
 ```
 
 - The script finds `boat.py` from its own place (`Path(__file__)`), and it takes the store folder
-  as its argument. So it runs from each folder.
+  as its argument. So it runs from any folder.
 - `hs.mesh` makes the mesh. `hs.build` makes the simulator. Each gets the store.
 - `hs.TrimCase` pins the speed (6 m/s), the yaw command and the flap command (0 rad). The trim
   solves the pitch and the rake command.
@@ -720,10 +749,10 @@ Limits that you meet here (the README gives each one:
   thread count, but the last bits of a reference solve change with the thread count.
 - The store never removes a file. Remove old entries by hand.
 
-The thrust needed, 2.1 N, is the induced drag of the lattice only. The boat has no drag
-tables (`tables=None`), so the trim has no section drag, no junction drag and no pod drag (a
-pod is explained in [section 12](#12-two-real-crafts)), and
-the pitch moment of the thrust is not in the trim. For a real drag and a real thrust:
+The thrust needed, 2.1 N, is the induced drag of the lattice only. The boat has no drag tables
+(`tables=None`), so the trim has no section drag, no junction drag and no pod drag (a pod is
+explained in [section 12](#12-two-real-crafts)), and the pitch moment of the thrust is not in
+the trim. For a real drag and a real thrust:
 
 - Give `tables="kept"` in `solve(p)` (section 7). The first run of `trim.py` then stops with
   `hs.MissingKeys`, and its message gives the command that makes the tables. Run it, then run
@@ -735,10 +764,15 @@ the pitch moment of the thrust is not in the trim. For a real drag and a real th
 
 The README gives these records and their limits: [Drag and thrust](../README.md#drag-and-thrust).
 
-Your own craft. Copy the three files of the boat into a folder of your own, and change
-`boat.py`. If your craft has other names for the yaw joint and the flap, change the pins in
-`trim.py`; if its params file has no set `light`, take out the last lines of `trim.py`. For
-example, from the root of the repository:
+**After the trim.** The README tells how to read the load of a part and of a joint after a step
+([A craft defined in Python](../README.md#a-craft-defined-in-python) and [Run a
+case](../README.md#run-a-case)), and how to fly the craft from the trim ([Free
+flight](../README.md#free-flight)).
+
+### Your own craft
+
+Copy the three files of the boat into a folder of your own, and change `boat.py`. For example,
+from the root of the repository:
 
 ```bash
 mkdir -p ~/boats/myboat
@@ -749,14 +783,26 @@ pixi run python ~/boats/myboat/trim.py ~/boats/myboat/build/kept
 pixi run hs status ~/boats/myboat/boat.py --kept ~/boats/myboat/build/kept
 ```
 
+Do the work in this order:
+
+1. Change `boat.py`, then run `hs check` until all gates pass (section 7). If you rename
+   `boat.py`, rename the params file in the same way, and change `BOAT` in `trim.py`.
+2. Check the sign of each joint and flap with `hs pose` (section 11) before a trim. A wrong sign
+   of an axis gives a trim, not an error.
+3. Change `trim.py`. If your craft has other names for the yaw joint and the flap, change the
+   pins. To tie a command to another, give `ties={...}` to `hs.TrimCase`: the script gives
+   `case.ties` to `sim.trim_problem`. If the params file has no set `light`, take out the last
+   lines.
+4. Run `trim.py`, then `hs status`.
+
 ## 9. Sensitivities
 
 `hs.sensitivity(path, of, to, trim=...)` gives the derivative of outputs of a trim to the
-parameters of a craft file. It loads the craft file at each parameter plus and minus a step,
-trims each side, and divides the difference by two steps. It does this with two step sizes: by
-default 0.01 and 0.02 of the range of the parameter. When the two derivatives are near, the
-output is smooth. Each trim goes through the store: with the same store, a second call
-makes no new trim. With no store, the call keeps its trims in memory for that call only.
+parameters of a craft file: `of` names the outputs, and `to` names the parameters. It loads the
+craft file at each parameter plus and minus a step, trims each side, and divides the difference
+by two steps. It does this with two step sizes: by default 0.01 and 0.02 of the range of the
+parameter. When the two derivatives are near, the output is smooth. Each trim goes through the
+store: with the same store, a second call makes no new trim. With no store, the call keeps its trims in memory for that call only.
 
 The README has an example on the MiniPOC and its table, the outputs that you can ask for and the
 refusals: [`hs.sensitivity`](../README.md#hssensitivity).
@@ -787,7 +833,8 @@ Part of `vessels/minipoc/minipoc.py`:
 
 - `hs.Reference(path, placement, measure=..., match=...)`. The placement is an `hs.Placement`,
   as for a solid file (section 4). With no placement, the file is in metres, in the axes and at
-  the origin of the craft file.
+  the origin of the craft file. A file in the axes of the craft file takes no `axes=`: do not
+  give it the `hs.Axes` of the craft file (section 4).
 - A shell of the file whose name is the name of an element of a part is matched to that part.
   Here the shell `StrutPort` is matched to the strut `front_strut_port`.
 - `match` gives the rest. `AftStrut#2` is the second shell with the name `AftStrut`. An empty
@@ -1034,8 +1081,8 @@ in your editor, and the page shows the new craft when you save the change. The s
 server on your machine (`studio/server/`, the package `hydrosandbox_studio`) and a page
 (`studio/web/`). Both are in the pixi environment `studio`, not in the `hydrosandbox` package.
 
-Make the copy of the boat at the end of [section 8](#8-a-trim-and-the-kept-results) first.
-Then install the environment, build the page, and start the studio on that copy:
+Make the copy of the boat of [Your own craft](#your-own-craft) (section 8) first. Then install
+the environment, build the page, and start the studio on that copy:
 
 ```bash
 pixi install -e studio
@@ -1052,8 +1099,56 @@ it. A path that does not end with `.py` is refused (exit 2). The view of the pag
 or WebGL2 when the browser has no WebGPU.
 
 **The loop.** Put the page beside your editor. Change the craft file in the editor and save it:
-the page shows the new craft. A thing is one element of the craft: a part (a foil, a strut, a
+the page shows the new craft. A thing is one object of the craft: a part (a foil, a strut, a
 pod), a flap, a mass (the body, a point mass), a joint, an actuator, a sensor or the propulsion.
+
+**A first look.** The page shows the boat in the view, with the tree at the left. Try these
+things:
+
+- Click the front foil in the view. The card beside the tree shows its values.
+- In `~/boats/myboat/boat.py`, change the two chords `0.12` of the front foil to `0.15`, and
+  save. The page shows the new chord.
+- Move the slider of `mass_kg` in the parameters card, at the top right of the view. The card
+  writes the value into `~/boats/myboat/boat.params.json`, in the set in use.
+- Stop the server with Ctrl-C. Start it again with the store folder of section 8 (the command
+  below). Then RESULTS, the last group of the tree, lists the kept trim of section 8, with its
+  state.
+
+```bash
+pixi run -e studio hs studio ~/boats/myboat/boat.py --kept ~/boats/myboat/build/kept
+```
+
+**The header** at the top has the name of the craft, the band and the state chip. The band is a
+line in the fault colour for a state that you must see, for example an error of the craft file.
+The state chip at the right says `all good`, or the count of the items that are not good. A
+click on the chip opens the list of these items.
+
+**The view.** Drag in the view to turn the camera, drag with the right button to move it, and
+turn the wheel to zoom. The bar at the top of the view has `Fit` (all of the craft), five views
+(Top, Side, Front, Back and 3/4), the switch of the camera (Perspective or Orthographic) and
+`Layers`. The Layers card has a switch for each layer of the parts and for each reference. To
+see some parts alone, select them and click `Isolate` in the ribbon (the row under the header).
+The Layers card then says that things are isolated, and its button `Show all` shows all again.
+The view cube at the top right of the view shows the turn of the camera: a click or a drag on it
+turns the view. Ctrl K opens quick find: it finds a row of the tree or a tool by its name.
+
+**A craft with outside files.** The boat has no outside file. To see source files, the tab of a
+file and references, copy the MiniPOC into a folder of your own, and start the studio on the
+copy. At the first open, the view fits all that is drawn, the references too: the MiniPOC is
+small inside its hull.
+
+```bash
+cp -r vessels/minipoc ~/boats/
+pixi run -e studio hs studio ~/boats/minipoc/minipoc.py
+```
+
+Do not start the studio on a craft file of the repository: a move of a slider writes the params
+file beside it (see "The parameters card" below).
+
+At a first read, go on to [section 14](#14-follow-the-craft-in-zed). The rest of this section is
+the reference of the studio.
+
+### The studio in detail
 
 **The worker process.** The server keeps one worker process. The worker runs a load of the
 craft file (`hs.load`) and makes each picture of the craft. The server watches the craft file,
@@ -1117,7 +1212,8 @@ a job that waits or runs. A stopped read of a reference, or a stopped cut, stays
 its file changes (for a cut: the craft file or the solid file). A stopped cut keeps the last
 good picture. A stopped mesh, or a stopped list of the kept results, comes again at the next
 change. The stopped curves of a file come again only when the file, or its use in the craft,
-changes.
+changes. A stopped mesh of a craft with kept drag tables leaves a failed job `results` with the
+fault mark in the card, until you click its button `Clear`.
 
 **The tab of a file.** A double click on a row of SOURCES opens the tab of that file. The tab
 shows only the things of that file, in body axes. The grid and its axis lines go to the origin
@@ -1135,7 +1231,8 @@ selection and camera.
   folder. With no `--kept` the store is in the memory of the worker process, and the studio
   keeps no result on the disk. With `--kept`, the cut of a solid part and the read of a
   reference stay in the folder: the next start reads them and does not do them again. With
-  `--kept`, one short child process also reads the platform of the GPU one time.
+  `--kept`, one short child process also reads the platform of the GPU one time, after the
+  first shape.
 - `--memory-gb N`: the memory limit of the worker process, in GB (default 8). The limit is on
   the virtual memory of the process, not only on the memory that it uses.
 - `--load-limit-s N`: the time limit of a load of the craft file, in seconds (default 10).
@@ -1146,8 +1243,9 @@ server that runs, opens its page (not with `--no-open`) and ends with the exit c
 another option (for example `--kept` or `--port`), it starts a second server of the file. An
 editor that is linked to the first server stays on it.
 
-**Start the server again.** A new server starts a new worker process. While a server of the file
-runs, `hs studio` with no option opens that server and starts no new one. So stop the server first:
+**Start the server again.** A new server starts a new worker process. `hs studio` with no option
+starts no new server while one runs (see "One server for each craft file" above). So stop the
+server first:
 
 - A server that you started with `hs studio` (by hand, or by the task of Zed in a terminal of
   Zed, section 14): type Ctrl-C in its terminal.
@@ -1158,16 +1256,16 @@ Then start it again with `hs studio`, or open the craft file in the editor again
 
 The limits:
 
-- A craft file is one Python file: the studio does not support an import of another file of
-  its folder. The server does not watch that file, and the worker process keeps its module
-  until the process ends, also after a save of the craft file: start the server again (see
-  "Start the server again" above).
+- An import of another file of the folder of the craft file is not supported (section 2). The
+  server does not watch such a file, and the worker process keeps its module until the process
+  ends, also after a save of the craft file: start the server again (see "Start the server
+  again" above).
 - The worker process keeps the package `hydrosandbox` in its memory until the process ends. A
   change that a craft file makes to an object of `hydrosandbox` (for example a value that it
   sets on a class of `hs`) stays for the life of the worker process, also after the next save.
   Start the server again to remove it.
-- With no `--kept`, each new worker process cuts each solid part again (the kitefoil: 64.8 s
-  in `docs/validation/stage3.md`).
+- With no `--kept`, each new worker process cuts each solid part again (the kitefoil: about one
+  minute).
 - The page makes no set of your own and does not rename or delete a set: edit the params file
   for that. It makes the set `default`, and puts it in use, at the first change of a value when
   there is no params file, and also when the file has sets but no set in use and no set
@@ -1200,9 +1298,8 @@ The limits:
 - Each slider has 1000 steps of its range. When a value is not on a step, a slider move to the
   nearest step is not sent: type the value in the number field.
 - The studio measures no distance from a part to a reference: use `hs distance` (section 10).
-- With `--kept`, the server reads the platform of the GPU one time, in a short child process
-  after the first shape. A read that fails is not tried again: start the server again (see
-  "Start the server again" above).
+- With `--kept`, a read of the platform of the GPU that fails (see the option `--kept` above)
+  is not tried again: start the server again (see "Start the server again" above).
 - RESULTS is read again when the craft changes, not when a script writes to the store. Change
   the craft file to see a new kept result.
 - With `--kept`, the list of the kept results (the job `results`) runs at the end of each
@@ -1215,21 +1312,22 @@ The limits:
   write. The server prints one line that says so, and RESULTS says so while the folder has no
   kept result of the craft.
 - A page that does not read its link (for example a tab at a break point of the developer
-  tools) holds each other page and the editor for at most 30 s. Then the server closes the
-  link of that page, and the page connects again when its script runs again. An editor that
-  does not read is closed after 5 s.
+  tools) holds each other page and the editor. The hold is at most 30 s for each such page.
+  Then the server closes the link of that page, and the page connects again when its script
+  runs again. An editor that opens the craft file during the hold can give up first: it says
+  that the studio server sent nothing. Save the file to try again. An editor that does not
+  read is closed after 5 s.
 
 The code of the craft stays in your editor. [Section 14](#14-follow-the-craft-in-zed) says how
 the editor and the studio work together.
 
 ## 14. Follow the craft in Zed
 
-The code of the craft stays in your editor, and the studio is a window beside it. `hs lsp` is a
-language server: the editor starts it, and it shows in the editor what the studio server made
-of the craft file. It does not load the craft a second time. For each open craft file it uses
-the studio server that runs for that file, or it starts one with no window. For `hs lsp`, a
-craft file is a Python file with a line that starts with `def craft(`. It does nothing for each
-other Python file.
+`hs lsp` is a language server: the editor starts it, and it shows in the editor what the studio
+server made of the craft file. It does not load the craft a second time. For each open craft
+file it uses the studio server that runs for that file, or it starts one with no window. For
+`hs lsp`, a craft file is a Python file with a line that starts with `def craft(`. It does
+nothing for each other Python file.
 
 The link was checked by tests and by a test client of the language server. It was not yet
 checked by a look in the real editor.
@@ -1257,7 +1355,7 @@ checked by a look in the real editor.
 - A click on a thing in the studio shows its line in the editor. A click on a thing in the tree
   or in the view moves the editor to the line of that thing. The switch `Editor` at the right
   end of the bar of tools at the top of the page stops this. The switch is on when the page
-  opens.
+  opens. The page does not show if an editor is attached.
 
 **The install in Zed.** Do these steps one time:
 
@@ -1271,7 +1369,11 @@ checked by a look in the real editor.
 4. In Zed, open the command palette and run `zed: install dev extension`. Choose the folder
    `editors/zed` of this repository. Zed builds the extension `hydrosandbox` and installs it.
 5. Open the folder of the repository in Zed and trust it. Zed starts no language server in a
-   folder that you do not trust.
+   folder that you do not trust. Then do not move a slider of the studio for a craft file of
+   the repository. A move writes `<stem>.params.json` beside the craft file, also under
+   `vessels/`, and each later `hs` command on that craft file reads its set in use. Remove that
+   file to get the values written in the craft file back (`git restore` a params file that the
+   repository holds, such as `examples/guide/boat/boat.params.json`).
 6. Add this line to the settings of the user (`~/.config/zed/settings.json`). Zed shows no line
    above a function (such as `Open the studio`) by default, and only the settings of the user
    can change this.
@@ -1306,8 +1408,9 @@ File `.zed/settings.json`:
 ```
 
 - `lsp.hs-lsp.binary` starts `.pixi/envs/studio/bin/hs lsp`. The path starts at the root of the
-  project, so each worktree uses its own pixi environment. Give `path` and `arguments`
-  together: with a path, Zed uses only the arguments of the settings. A `path` with no
+  project (not yet checked in the real editor), so each worktree uses its own pixi environment.
+  Give `path` and `arguments` together: with a path, Zed uses only the arguments of the
+  settings (not yet checked in the real editor). A `path` with no
   `arguments` starts `hs` with no command: `hs` stops at once with a usage error (exit code 2),
   and no finding shows.
 - `languages.Python.language_servers` is `["...", "hs-lsp"]`: `hs lsp` runs after the other
@@ -1346,8 +1449,8 @@ folder in Zed. Your copy of the boat (`~/boats/myboat/`) is outside it.
 For a craft in a folder of your own, open that folder in Zed, trust it, and give it its own
 `.zed/settings.json` and `.zed/tasks.json`. Give the full path of `hs` of the repository: your
 folder has no pixi environment, and the full path works in each case. Replace `<repository>` with
-the folder of the repository. Give `path` and `arguments` together, as above. Like the rest of the
-link, this form was not yet checked in the real editor.
+the folder of the repository. Like the rest of the link, this form was not yet checked in the
+real editor.
 
 The settings, in `~/boats/myboat/.zed/settings.json`:
 
@@ -1385,15 +1488,19 @@ The task, in `~/boats/myboat/.zed/tasks.json`:
 ]
 ```
 
+At a first read, go on to [section 15](#15-read-a-refusal). The rest of this section is the
+reference of the link.
+
+### The link in detail
+
 **The studio server that the editor starts.**
 
-- It has no store folder: the settings give only `["lsp"]`, with no `--kept`. With no store
-  folder, RESULTS shows no kept result: it has one row with the note `no store folder: start
-  with --kept FOLDER`. The drag tables give the hint "no store folder" at each open, and the
-  server cuts each solid part again at each start. Measured: the kitefoil cuts for about 65 to
-  91 s before its first shape and before the first finding in the editor; with a store folder
-  its second open takes 0.73 s. To keep the results, give `--kept` with an absolute folder in
-  the arguments (the options below).
+- It has no store folder: the settings give only `["lsp"]`, with no `--kept`. So RESULTS shows
+  no kept result (see the tree in section 13). The drag tables give the hint "no store folder"
+  at each open, and the server cuts each solid part again at each start. Measured: the
+  kitefoil cuts for about 65 to 91 s before its first shape and before the first finding in
+  the editor; with a store folder its second open takes 0.73 s. To keep the results, give
+  `--kept` with an absolute folder in the arguments (the options below).
 - It runs in a session of its own, but in the memory unit of Zed: the system counts the memory
   of the server and of its worker as memory of Zed. `hs lsp` gives no memory limit of its own:
   the worker has the default limit of `hs studio`, 8 GB of address space. A heavy craft that
@@ -1404,18 +1511,17 @@ The task, in `~/boats/myboat/.zed/tasks.json`:
 **When nothing shows.** First look at the project that Zed opened. The link starts only when
 the craft file is in that folder, and the folder has a `.zed/settings.json` that names `hs-lsp`
 with the path of `hs` (see "A craft folder of your own"). Then, in Zed, run `dev: open language
-server logs` and choose `hs-lsp`. A studio server that `hs lsp` started writes its log
-into the run folder (`$XDG_RUNTIME_DIR/hydrosandbox`; the variable
-`HYDROSANDBOX_STUDIO_RUN` changes it): one file `studio-<12 hex digits>.log` for each craft
-file, made new at each start. `hs lsp` writes the
-path of that log on its standard error. A second window of the editor on the same craft file
-uses the same studio server.
+server logs` and choose `hs-lsp`. A studio server that `hs lsp` started writes its log into the
+run folder (`$XDG_RUNTIME_DIR/hydrosandbox`; the variable `HYDROSANDBOX_STUDIO_RUN` changes it):
+one file `studio-<12 hex digits>.log` for each craft file, made new at each start. `hs lsp`
+writes the path of that log on its standard error. A second window of the editor on the same
+craft file uses the same studio server.
 
 **The options of `hs lsp`.** Put them in `lsp.hs-lsp.binary.arguments`, after `"lsp"`.
 
 - `--kept FOLDER`: the store folder of the kept results of a studio server that `hs lsp`
-  starts (default: none, a store in memory). Give an absolute path. With no `--kept`, RESULTS
-  shows no kept result, and each new studio server cuts each solid part again.
+  starts (default: none, a store in memory). Give an absolute path. With no `--kept`, see "The
+  studio server that the editor starts" above.
 - `--editor COMMAND`: the command that shows a line in the editor, for example `"zed -e"`. It
   gets `FILE:LINE:COLUMN`. With no `--editor`, `hs lsp` asks the editor to show the line.
 - `--alone-s N`: a studio server that `hs lsp` starts ends N seconds after its last page and
@@ -1524,7 +1630,7 @@ Which file and which line a refusal names:
   the `hs.Craft` call in its message ("declared at file:line").
 
 A gate that fails is not an error of the definition: `hs check` prints the gate report with the
-failed row and gives the exit code 1.
+failed row and gives the exit code 1 (section 7).
 
 The studio and Zed show the same refusal:
 

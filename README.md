@@ -265,6 +265,11 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
   has a `parent`: a child joint does not give its place relative to its parent. `on=` puts a
   part on a joint (`hs.Joint`, a revolute joint) or on a mount (`hs.Mount`, a fixed frame,
   with an optional rotation); the joints and the mounts make the frame tree.
+- **Sections.** `hs.Airfoil.naca4("0012")` gives a NACA section. `hs.Airfoil.from_dat(path)`
+  reads a `.dat` file in Selig or Lednicer order (a relative path is read from the current
+  folder). `hs.Airfoil.from_points(name, xy)` takes an (n, 2) loop in Selig order.
+  `hs.Section(..., twist_rad=...)` turns the chord about the leading edge, right-hand about the
+  span direction: a positive twist moves the trailing edge toward the lower side.
 - **Limits.** A joint and a flap take `limits_deg` or `limits_rad`, one of the two; the craft
   keeps radians. A propeller takes `limits_revps`. These limits are the travel.
 - **Commands and actuators.** A joint, a flap and a propeller own their signal (`.angle`,
@@ -556,8 +561,9 @@ work when it is made: the mesh opens the file and cuts the solid. A flap must gi
   not see a part of the solid outside the blend at the trailing edge.
 - **The store.** The cuts are kept in the memory of the process, and in a store when you give
   one: `hs.mesh(craft, solve, store=hs.Store(folder))`, or `--kept FOLDER` of each `hs`
-  command on a craft. A first build of the kitefoil cuts its file 217 times: 64.8 s in the
-  record `docs/validation/stage3.md`. A build from the store takes 0.24 s there.
+  command on a craft. A first build of the kitefoil cuts its file 217 times, for about one
+  minute; the record `docs/validation/stage3.md` gives the time of its last run. A build from
+  the store takes 0.24 s there.
 - **Guards.** A cut that is thinner at 0.05 of the chord than at 0.95 (its round end is aft) is
   refused: check the forward axis of the placement. A cut near a seam of the solid that is not
   an airfoil is made again 3e-4 of the extent to each side, at a place that the code chose.
@@ -2515,7 +2521,7 @@ The rules of each command on a craft:
   the store"): a part cut from a STEP file keeps its cuts there, a reference its triangles and
   the distances of the parts. A second run reads them. With no `--kept` the store is in the
   memory of the command only and nothing is written: a solid craft cuts again on
-  each call (the kitefoil: 64.8 s in `docs/validation/stage3.md`). For example give
+  each call (the kitefoil: about one minute). For example give
   `build/<stem>/kept/` (`build/` is in `.gitignore`).
 - **The first line.** The text of `check`, `mesh`, `status`, `references`, `distance`, `pose`
   and `export rhino` starts with the path and the values of the parameters, as
@@ -2629,7 +2635,7 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files
 pixi run hs check vessels/minipoc/minipoc.py  # each gate (or the folder vessels/minipoc/project)
-pixi run hs check vessels/kitefoil/kitefoil.py --kept build/kitefoil   # cuts the STEP file: 64.8 s
+pixi run hs check vessels/kitefoil/kitefoil.py --kept build/kitefoil   # cuts: about one minute
 pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
     --unit mm --axes "-x,+y,-z"
 ```
@@ -2782,6 +2788,8 @@ The ParaView files use display axes, z up. `index.json` names this frame.
 - The guide to write a craft file, with the studio and the editor link:
   `docs/write-a-craft.md`.
 - Design: `docs/superpowers/specs/2026-11-19-simulator-design.md`.
+- Design of the craft file: sections 6 and 7 of
+  `docs/superpowers/specs/2026-12-01-craft-in-python-design.md`.
 - Design of the studio: section 8 of
   `docs/superpowers/specs/2026-12-01-craft-in-python-design.md` (the studio as a viewer of a
   craft file), and the editor link (`hs lsp`):
