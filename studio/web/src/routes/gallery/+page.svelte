@@ -7,9 +7,10 @@
   // script forces that state on the last control of the cell (a page cannot hold a pointer on
   // two controls). In a browser, point at the control or press Tab.
   //
-  // The tree is the tree of the MiniPOC from the recorded session of the tests. The second
-  // sample has marks that the record has not (a fault, a busy check, a check that did not
-  // run): they are made here, for the look only.
+  // The tree is the tree of the MiniPOC from the recorded session of the tests, with the eyes
+  // of SOURCES. The second sample has marks that the record has not (a fault, a busy check, a
+  // check that did not run): they are made here, for the look only. The parameters card and
+  // the tabs of the files show in their states with made messages.
   import type { Snippet } from "svelte";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
@@ -35,10 +36,15 @@
   import { Separator } from "#lib/kit/separator/index.ts";
   import type {
     Mark as MarkName,
+    ParamsMessage,
     TreeMessage,
     TreeNode,
   } from "#lib/link/protocol.ts";
+  import ParametersCard from "#lib/panels/ParametersCard.svelte";
+  import TabStrip, { type Tab } from "#lib/panels/TabStrip.svelte";
+  import { followTitle } from "#lib/panels/ribbon.ts";
   import { rowsOf } from "#lib/panels/tree.ts";
+  import { ParamChanges } from "#lib/state/params.svelte.ts";
   import record from "#lib/testing/minipoc/session.json";
 
   /** The words of Tol for the eight part colours, in the order of the tokens. */
@@ -114,12 +120,29 @@
     { mark: "unchecked", word: "not checked", token: "--mark-unchecked" },
   ];
 
+  /** The messages of the open of the recorded MiniPOC. */
+  const opening = (record as unknown as { type: string }[][])[0];
   /** The tree of the recorded MiniPOC. */
   const recorded = (
-    (record as unknown as { type: string }[][])[0].find(
-      (message) => message.type === "tree",
-    ) as TreeMessage
+    opening.find((message) => message.type === "tree") as TreeMessage
   ).nodes;
+  /** The params message of the recorded MiniPOC. */
+  const recordedParams = opening.find(
+    (message) => message.type === "params",
+  ) as ParamsMessage;
+  /** The rows of SOURCES whose eye is off: their things are hidden in the view. */
+  let hidden = $state.raw<ReadonlySet<string>>(
+    new Set(["files/assets/MINIPOC_2m_cut.stl"]),
+  );
+  /** The eye of a row: a row of SOURCES has one. */
+  const eyeOf = (id: string): boolean | null =>
+    id.startsWith("files/") ? !hidden.has(id) : null;
+  const eyed = (id: string, on: boolean) => {
+    const next = new Set(hidden);
+    if (on) next.delete(id);
+    else next.add(id);
+    hidden = next;
+  };
   /** The marks of the second sample, by the id of the row, with the note of the row. */
   const SAMPLE_MARKS: Record<string, [MarkName, string]> = {
     "files/assets/MINIPOC_2m_cut.stl": [
@@ -139,94 +162,71 @@
         ? { ...node, children }
         : { ...node, mark: sample[0], note: sample[1], children };
     });
-  /** A deep row with a long name, for the ellipsis and the hover text. */
+  /** A file row with a long name, for the ellipsis and the hover text. */
   const LONG: Row = {
     id: "long",
-    label: "front_foil_planform_from_the_step_file_of_october",
-    icon: "cadgroup",
+    label: "assets/front_foil_planform_from_the_step_file_of_october.stp",
+    icon: "reference",
     mark: "checked",
-    hover: "checked · 2104 triangles",
+    hover: "checked · reference file",
     header: false,
-    eye: null,
+    eye: true,
     built: false,
     children: [],
   };
-  const TREES: { name: string; note: string; rows: Row[]; width: number }[] = [
-    {
-      name: "as recorded",
-      note: "The marks of the record: the mesh and its checks wait.",
-      rows: rowsOf(recorded),
-      width: 260,
-    },
-    {
-      name: "each mark",
-      note: "A fault, a mesh that is made and checks that did not run, made for this sample.",
-      rows: rowsOf(withMarks(recorded)),
-      width: 260,
-    },
-    {
-      name: "narrow",
-      note: "At the least width, a long name ends with an ellipsis; its hover text has all of it.",
-      rows: [
-        {
-          id: "s",
-          label: "SOURCES",
-          icon: "section",
-          mark: null,
-          hover: null,
-          header: true,
-          eye: null,
-          built: false,
-          children: [
-            {
-              id: "r",
-              label: "References",
-              icon: "group",
-              mark: "checked",
-              hover: "checked (1)",
-              header: false,
-              eye: null,
-              built: false,
-              children: [
-                {
-                  id: "f",
-                  label: "lifting_surfaces",
-                  icon: "reference",
-                  mark: "checked",
-                  hover:
-                    "checked · assets/minipoc_surfaces_and_points.stp (13)",
-                  header: false,
-                  eye: null,
-                  built: false,
-                  children: [LONG],
-                },
-              ],
-            },
-          ],
-        },
-      ],
-      width: 220,
-    },
-  ];
+  const TREES: { name: string; note: string; rows: Row[]; width: number }[] =
+    $derived([
+      {
+        name: "as recorded",
+        note: "The record with the eyes of SOURCES: one file is hidden. The mark ▣: a part is built from the file.",
+        rows: rowsOf(recorded, null, eyeOf),
+        width: 260,
+      },
+      {
+        name: "each mark",
+        note: "A fault, a mesh that is made and checks that did not run, made for this sample.",
+        rows: rowsOf(withMarks(recorded)),
+        width: 260,
+      },
+      {
+        name: "narrow",
+        note: "At the least width, a long name ends with an ellipsis; its hover text has all of it.",
+        rows: [
+          {
+            id: "s",
+            label: "SOURCES",
+            icon: "section",
+            mark: null,
+            hover: null,
+            header: true,
+            eye: null,
+            built: false,
+            children: [LONG],
+          },
+        ],
+        width: 220,
+      },
+    ]);
   const START = [
     "s/sources",
     "s/craft",
-    "references",
-    "parts",
-    "parts/aft",
-    "parts/front_foil",
-    "mesh",
+    "s/solve",
+    "s/results",
+    "foils",
+    "foils/front_foil",
+    "struts",
+    "checks",
     "s",
-    "r",
-    "f",
   ];
   /** The open rows of the second sample: each mark shows with no scroll. */
-  const FEWER = ["s/sources", "s/craft", "references", "parts", "mesh"];
+  const FEWER = ["s/sources", "s/craft", "s/solve", "foils"];
   /** The open rows and the selected row of each sample tree. */
-  let opens = $state.raw(TREES.map((_, k) => new Set(k === 1 ? FEWER : START)));
+  let opens = $state.raw(
+    [0, 1, 2].map((k) => new Set(k === 1 ? FEWER : START)),
+  );
   let chosen = $state<(string | null)[]>([
-    "parts/aft/rudder_port",
-    "parts/front_foil",
+    "struts/rudder_port",
+    "foils/front_foil",
     null,
   ]);
   const toggled = (k: number, id: string, open: boolean) => {
@@ -252,9 +252,10 @@
     lattice: false,
     outlines: true,
     hinges: false,
+    editor: true,
   });
   let camera = $state("perspective");
-  let file = $state("aft.yaml");
+  let file = $state("minipoc.py");
   let filter = $state("");
   let small = $state(true);
   let width = $state(340);
@@ -262,11 +263,72 @@
   let layersOpen = $state(false);
   let findOpen = $state(false);
   const FILES = [
-    "minipoc.yaml",
-    "front_strut.yaml",
-    "aft.yaml",
-    "front_foil.stations.csv",
+    "minipoc.py",
+    "minipoc.params.json",
+    "assets/front_251017_v4.foil",
   ].map((id) => ({ id, label: id, title: `vessels/minipoc/${id}` }));
+
+  /** The tabs of the page: the craft tab and the tabs of two source files. */
+  let fileTabs = $state<Tab[]>([
+    {
+      id: null,
+      label: "minipoc",
+      title: "minipoc",
+      icon: null,
+      closable: false,
+    },
+    ...[
+      ["assets/front_251017_v4.foil", "foil_file"],
+      ["assets/MINIPOC_2m_cut.stl", "reference"],
+    ].map(([id, icon]) => ({
+      id,
+      label: id.slice(id.lastIndexOf("/") + 1),
+      title: `vessels/minipoc/${id}`,
+      icon,
+      closable: true,
+    })),
+  ]);
+  let tab = $state<string | null>("assets/front_251017_v4.foil");
+
+  /** The parameters card in four states, with made params messages: the values written in
+   *  the craft file, a set of the params file in use, a refusal of the server, a craft file
+   *  that asks for no parameter. A change goes nowhere: it waits for its picture. */
+  const PARAMS: {
+    note: string;
+    params: ParamsMessage;
+    changes: ParamChanges;
+  }[] = [
+    { note: "The values written in the craft file", params: recordedParams },
+    {
+      note: "A set of the params file in use",
+      params: {
+        ...recordedParams,
+        exists: true,
+        use: "heavy",
+        sets: ["heavy", "light"],
+        parameters: recordedParams.parameters.map((p, k) =>
+          k === 0 ? { ...p, value: 70 } : p,
+        ),
+      },
+    },
+    {
+      note: "A refusal of the server",
+      params: {
+        ...recordedParams,
+        exists: true,
+        use: "heavy",
+        sets: ["heavy"],
+        refused: "the set light is not in the params file",
+      },
+    },
+    {
+      note: "A craft file that asks for no parameter",
+      params: { ...recordedParams, parameters: [] },
+    },
+  ].map((sample) => ({
+    ...sample,
+    changes: new ParamChanges((name, value) => (last = `${name} ${value}`)),
+  }));
   const CAMERAS = [
     { value: "perspective", label: "Perspective" },
     { value: "orthographic", label: "Orthographic" },
@@ -281,7 +343,7 @@
       .map((row) => ({ id: row.id, label: row.label, hint: row.icon })),
     { id: "fit", label: "Fit", hint: "action" },
     { id: "isolate", label: "Isolate", hint: "action" },
-    { id: "show_text", label: "Show text", hint: "F8" },
+    { id: "editor", label: "Follow in the editor", hint: "tool" },
   ];
 
   /** The values of the tokens, read from the style sheet: the gallery has no copy of them. */
@@ -469,22 +531,17 @@
       <dd class="title">rudder_port</dd>
       <dt>Text, 13 px on 20, weight 400</dt>
       <dd>
-        The port copy of the piece aft. Its frame is aft_rake, and its stations
-        come from one file.
+        The port rudder. Its frame is rake_port, and its sections come from one
+        foil file.
       </dd>
       <dt>Label of a control, 13 px, weight 500</dt>
-      <dd class="label">Show text</dd>
+      <dd class="label">Follow in the editor</dd>
       <dt>Text of less weight, 13 px</dt>
-      <dd class="muted">from aft.yaml, line 31</dd>
+      <dd class="muted">from minipoc.py, line 31</dd>
       <dt>Numbers, IBM Plex Mono 13 px</dt>
       <dd class="numbers">
         <span>0.485</span><span>-0.013361</span><span>12.5</span>
         <span>1.06 m</span><span>0O 1lI</span>
-      </dd>
-      <dt>Text of a craft file, IBM Plex Mono</dt>
-      <dd class="code">
-        rake: {"{"}axis: [0, 1, 0], servo: rake{"}"}
-        <i># the rake axis of the aft frame</i>
       </dd>
     </dl>
   </section>
@@ -663,6 +720,7 @@
                   label={`The tree of the MiniPOC, ${tree.name}`}
                   ontoggle={(id, open) => toggled(k, id, open)}
                   onselect={(id) => (chosen[k] = id)}
+                  oneye={k === 0 ? eyed : undefined}
                 />
               </div>
             </Card>
@@ -724,12 +782,6 @@
     <div class="bar" role="toolbar" aria-label="sample tools of a part">
       <span class="kind">Strut</span>
       <span class="rule" aria-hidden="true"></span>
-      <Tool
-        label="Show text"
-        icon="text"
-        title="Show text (F8)"
-        onclick={() => (last = "Show text")}
-      />
       <Tool label="Isolate" icon="isolate" onclick={() => (last = "Isolate")} />
       <Tool label="Fit" icon="fit" onclick={() => (last = "Fit")} />
       <span class="rule" aria-hidden="true"></span>
@@ -757,6 +809,48 @@
         pressed={own.hinges}
         onclick={() => (own.hinges = !own.hinges)}
       />
+      <span class="room"></span>
+      <Tool
+        label="Editor"
+        icon="text"
+        pressed={own.editor}
+        title={followTitle(own.editor)}
+        onclick={() => (own.editor = !own.editor)}
+      />
+    </div>
+  </section>
+
+  <section class="card new-cards" aria-labelledby="new-cards-title">
+    <h2 id="new-cards-title">The parameters card and the tabs of the files</h2>
+    <p class="muted">
+      The tabs of the header: the craft tab, then a tab for each source file
+      that the person opened. Active tab: {tab ?? "the craft"}.
+    </p>
+    <div class="tab-sample">
+      <TabStrip
+        tabs={fileTabs}
+        active={tab}
+        ongo={(id) => (tab = id)}
+        onclose={(id) => {
+          fileTabs = fileTabs.filter((each) => each.id !== id);
+          if (tab === id) tab = null;
+        }}
+      />
+    </div>
+    <div class="params-samples" style:--params-width="300px">
+      {#each PARAMS as sample (sample.note)}
+        <figure>
+          <figcaption>{sample.note}</figcaption>
+          <ParametersCard
+            params={sample.params}
+            changes={sample.changes}
+            onuse={(set) => (last = `use ${set ?? "the written values"}`)}
+            load="good"
+            running={null}
+            error={null}
+          />
+        </figure>
+      {/each}
     </div>
   </section>
 
@@ -910,6 +1004,7 @@
   .view,
   .trees,
   .ribbon,
+  .new-cards,
   .icons,
   .kit,
   .lists {
@@ -962,7 +1057,6 @@
   .value,
   .number,
   .numbers,
-  .code,
   code {
     font-family: var(--font-numbers);
   }
@@ -996,10 +1090,6 @@
   .numbers {
     display: flex;
     gap: 16px;
-  }
-  .code i {
-    display: block;
-    color: var(--panel-muted);
   }
 
   /* rows of 28 px: a key, its value, the origin of the value as a chip */
@@ -1092,6 +1182,25 @@
     width: 1px;
     margin: 8px 6px;
     background: var(--panel-border);
+  }
+  .bar .room {
+    flex: 1;
+  }
+  /* the tabs on the ground of the header, with its rule under them */
+  .tab-sample {
+    display: flex;
+    align-items: flex-end;
+    height: var(--header-height);
+    margin-top: var(--gap);
+    padding: 0 var(--gap);
+    border-bottom: 1px solid var(--panel-border);
+  }
+  .params-samples {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+    margin-top: 16px;
   }
   .icons ul {
     display: grid;

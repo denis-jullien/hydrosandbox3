@@ -5,31 +5,32 @@
 //   node studio/web/scripts/pictures.mjs --url <page url> --fault-url <page url>
 //        --mass-url <page url> --out <folder> [--gl hardware|software]
 //
-// `--url`: the page of a craft that builds (the MiniPOC). `--fault-url`: the page of a craft
-// with an error of the text (a copy of the MiniPOC with a wrong key). `--mass-url`: the page of
-// a craft with point masses and a radar (tests/craft/data/guide/cat_mass.yaml). Give each url
-// with `?gl=webgl2` to draw with WebGL2. The pictures, at 1600 x 900 (08 at 1280 x 800; 14 is
-// a part of the window):
+// `--url`: the page of a craft that builds (a copy of the MiniPOC, vessels/minipoc). `--fault-url`:
+// the page of a craft file that does not load (a copy of the MiniPOC with an error in its craft
+// file). `--mass-url`: the page of a craft with a point mass, a radar and a propeller (a copy
+// of studio/server/tests/data/small). Give each url with `?gl=webgl2` to draw with WebGL2. The
+// pictures, at 1600 x 900 (14 is a part of the window):
 //
-//   01-open.png       --url        the open craft, nothing selected
-//   02-part.png       --url        the part rudder_port selected from the tree
-//   03-reference.png  --url        the first reference of the tree selected
-//   04-group.png      --url        the group Mesh selected
-//   05-fault.png      --fault-url  the open craft with the error: the text card is open at it
-//   06-text.png       --url        rudder_port selected and the text card open (F8)
-//   07-not-good.png   --fault-url  the open list of the state chip
-//   08-small.png      --url        1280 x 800: rudder_port selected and the text card open
-//   09-mass.png       --mass-url   the group Mass selected: the ledger and the mass marks
-//   10-point-mass.png --mass-url   the point mass rudder_mass_port selected
-//   11-propulsion.png --url        the layer "Mass and sensors" on and the propeller prop_port
-//                                  selected
-//   12-cube-top.png   --url        the Top view, after a click on the face Top of the view cube
-//   13-grid.png       --mass-url   the open craft in the 3/4 view: the grid and the axis lines
-//   14-triad.png      --url        the view cube and the triad of the body axes in the 3/4
-//                                  view, at 3 times their size (a device pixel ratio of 3)
-//   15-piece-tab.png  --mass-url   the tab of the piece aft (the tool Open in tab with
-//                                  rudder_port selected): the part rudder is selected
-//   16-placement.png  --mass-url   the tab of the piece aft: the row Placement selected
+//   01-open.png        --url        the open craft, nothing selected
+//   02-part.png        --url        the part rudder_port selected from the tree
+//   03-reference.png   --url        the first reference file of SOURCES selected
+//   04-group.png       --url        the group Mesh selected
+//   05-fault.png       --fault-url  the craft file that does not load: the band
+//   07-not-good.png    --fault-url  the open list of the state chip
+//   09-mass.png        --mass-url   the group Mass selected: the ledger and the mass marks
+//   10-point-mass.png  --mass-url   the point mass ballast selected
+//   11-propulsion.png  --url        the layer "Mass and sensors" on and the propeller prop_port
+//                                   selected
+//   12-cube-top.png    --url        the Top view, after a click on the face Top of the view cube
+//   13-grid.png        --mass-url   the open craft in the 3/4 view: the grid and the axis lines
+//   14-triad.png       --url        the view cube and the triad of the body axes in the 3/4
+//                                   view, at 3 times their size (a device pixel ratio of 3)
+//   15-source-tab.png  --url        the tab of the foil file of rudder_port (a double click on
+//                                   its row of SOURCES), with rudder_port selected
+//
+// (06, 08 and 16 were pictures of the text card and of the tab of a piece: the page has
+// neither now.) A headless screenshot of a WebGPU canvas is blank: each picture takes the view
+// from inside the page (view_png.mjs).
 //
 // `--gl hardware` (the default) launches Chrome with the GPU flags and refuses the run when the
 // GL renderer is a software rasteriser (SwiftShader, llvmpipe, softpipe, a "Software"
@@ -41,23 +42,21 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
 import { refuseSoftware, rendererOf } from "./renderer.mjs";
+import { screenshotWithView } from "./view_png.mjs";
 
 const LIMIT_MS = 180_000;
 const LARGE = { width: 1600, height: 900 };
-const SMALL = { width: 1280, height: 800 };
 /** The device pixel ratio of picture 14 and the margin about the cube and the triad, CSS
  *  pixels. */
 const CLOSE = 3;
 const CLOSE_MARGIN = 8;
-/** The part of the pictures of a part (MiniPOC) and the piece that holds it in the tree. The
- *  catamaran cat_mass has the same piece and part: they open its piece tab (15, 16). */
-const PIECE = "aft";
+/** The part of the pictures of a part (MiniPOC) and the group that holds it in the tree. */
+const GROUP = "Struts";
 const PART = "rudder_port";
-/** The count of the parts of the piece `PIECE` of cat_mass (rudder and elevator): its tab
- *  draws them (pictures 15 and 16). */
-const MASS_PIECE_PARTS = 2;
-/** The point mass of picture 10 (cat_mass) and the propeller of picture 11 (MiniPOC). */
-const POINT_MASS = "rudder_mass_port";
+/** The foil file of `PART` (a row of SOURCES): its tab is picture 15. */
+const PART_FILE = "assets/aft_251017_v5_5cm.foil";
+/** The point mass of picture 10 (the small craft) and the propeller of picture 11 (MiniPOC). */
+const POINT_MASS = "ballast";
 const PROPELLER = "prop_port";
 
 /** The flags of Chrome for the GL of the GPU in a headless run. */
@@ -93,23 +92,14 @@ try {
   await shot(page, "01-open");
   await pickPart(page);
   await shot(page, "02-part");
-  await page.keyboard.press("F8");
-  await page.waitForSelector('[data-panel="text"] .cm-selected-thing', {
-    timeout: LIMIT_MS,
-  });
-  await fit(page);
-  await shot(page, "06-text");
-  await page.keyboard.press("F8"); // the text card closes
-  await row(page, "References").click();
-  const reference = tree(page).locator('[role="treeitem"][aria-level="3"]');
-  console.log(
-    "reference row:",
-    await reference.first().getAttribute("aria-label"),
-  );
-  await reference.first().click();
+  const reference = tree(page)
+    .locator('[role="treeitem"][aria-level="2"]')
+    .filter({ hasText: /\.(stp|step|stl|igs|iges)\b/i })
+    .first();
+  console.log("reference row:", await reference.getAttribute("aria-label"));
+  await reference.click();
   await fit(page);
   await shot(page, "03-reference");
-  await row(page, "References").click(); // it closes: Mesh is in view
   await row(page, "Mesh").click();
   await fit(page);
   await shot(page, "04-group");
@@ -121,16 +111,6 @@ try {
   await fault.waitForSelector('[data-panel="not-good"]', { timeout: LIMIT_MS });
   await shot(fault, "07-not-good");
   await fault.close();
-
-  const small = await opened(args.url, SMALL);
-  await pickPart(small);
-  await small.keyboard.press("F8");
-  await small.waitForSelector('[data-panel="text"] .cm-selected-thing', {
-    timeout: LIMIT_MS,
-  });
-  await fit(small);
-  await shot(small, "08-small");
-  await small.close();
 
   const mass = await opened(args["mass-url"], LARGE);
   await shot(mass, "13-grid");
@@ -163,23 +143,19 @@ try {
   await shot(cube, "12-cube-top");
   await cube.close();
 
-  const piece = await opened(args["mass-url"], LARGE);
-  await row(piece, PIECE).click();
-  await thing(piece, PART).click();
-  await piece
-    .locator('[data-area="ribbon"]')
-    .getByRole("button", { name: "Open in tab", exact: true })
-    .click();
-  await piece.waitForFunction(
-    (count) => window.__studio.drawnParts === count,
-    MASS_PIECE_PARTS,
+  const source = await opened(args.url, LARGE);
+  await pickPart(source);
+  await tree(source)
+    .locator(`[data-row="files/${PART_FILE}"] .label`)
+    .dblclick();
+  await source.waitForFunction(
+    (file) => window.__studio.tab === file,
+    PART_FILE,
     { timeout: LIMIT_MS },
   );
-  await fit(piece);
-  await shot(piece, "15-piece-tab");
-  await row(piece, "Placement").click();
-  await shot(piece, "16-placement");
-  await piece.close();
+  await fit(source);
+  await shot(source, "15-source-tab");
+  await source.close();
 
   const close = await opened(args.url, LARGE, false, CLOSE);
   const area = await close.evaluate(() => window.__studio.cube.rect());
@@ -195,8 +171,8 @@ try {
 }
 
 /** A new page of `url` at the size `size` and the device pixel ratio `ratio`, with the view
- *  drawn (or, with `fault`, the text card open at the error), no job that waits or runs, and
- *  the fonts loaded. */
+ *  drawn (or, with `fault`, the band of the error), no job that waits or runs, and the fonts
+ *  loaded. */
 async function opened(url, size, fault = false, ratio = 1) {
   const page = await browser.newPage({
     viewport: size,
@@ -215,9 +191,11 @@ async function opened(url, size, fault = false, ratio = 1) {
   page.on("pageerror", (error) => console.log("page error:", error.message));
   await page.goto(url);
   if (fault)
-    await page.waitForSelector('[data-panel="text"] .cm-error-line', {
-      timeout: LIMIT_MS,
-    });
+    await page
+      .locator('[data-area="header"] [role="status"]', {
+        hasText: "has 1 error",
+      })
+      .waitFor({ timeout: LIMIT_MS });
   else
     await page.waitForFunction(() => window.__studio?.drawnParts > 0, null, {
       timeout: LIMIT_MS,
@@ -249,7 +227,7 @@ function tree(page) {
   return page.locator('[data-panel="tree"]');
 }
 
-/** The row `name` of the tree (a group or a piece: its name is its whole label). */
+/** The row `name` of the tree (a group: its name is its whole label). */
 function row(page, name) {
   return tree(page).getByRole("treeitem", { name, exact: true });
 }
@@ -267,19 +245,20 @@ function fit(page) {
     .click();
 }
 
-/** Select the part `PART` in the tree (its piece is closed at the open), then fit. */
+/** Select the part `PART` in the tree (its group is closed at the open), then fit. */
 async function pickPart(page) {
-  await row(page, PIECE).click();
+  await row(page, GROUP).click();
   await thing(page, PART).click();
   await fit(page);
 }
 
 /** Take the picture `name`.png (of the part `clip` of the window, CSS pixels, when given)
- *  with the pointer out of the view, with no hover and with no focus. */
+ *  with the pointer out of the view, with no hover and with no focus. The view of a WebGPU
+ *  canvas comes from inside the page (view_png.mjs). */
 async function shot(page, name, clip) {
   await page.mouse.move(4, 4);
   await page.evaluate(() => document.activeElement?.blur()); // no focus ring of a click
   await page.waitForTimeout(700);
-  await page.screenshot({ path: `${out}/${name}.png`, clip });
+  await screenshotWithView(page, { path: `${out}/${name}.png`, clip });
   console.log(name);
 }
