@@ -1,32 +1,40 @@
-"""The worker process of the costly steps (design 8, "Two processes") and the steps of the
-session.
+"""The worker process that owns the craft: the server side, and the start of the process.
 
-`Worker(steps, memory_limit_bytes)` runs one job at a time in one process; the other jobs wait
-in the order of `submit`. A step is a function `"module:function"` from one plain document to
-one plain document. The process:
+`Worker(craft_file, ...)` keeps one warm process. The process runs `entry`
+(`"module:function"`, by default `hydrosandbox_studio.maker:serve`): it loads the craft file
+and makes the messages of each picture. The server sends commands through the pipe and reads
+the events of the process with `events()`:
 
-- is made with the `spawn` method. It sets `resource.RLIMIT_AS` to the memory limit before it
-  imports a step, so that the limit holds for all of the step (`EARLY` names the modules of the
-  core that were there before the limit: none). This module imports no module of the core at
-  its top for that reason. The worker does not use the GPU.
+- `("ready", {"params_file": str})`: the process is warm and reads its commands;
+- `("message", (header, frames))`: one message of a picture, with its binary frames;
+- `("ended", {"cause", "message"})`: the process ended. The cause is `"memory"` (the process
+  passed its memory limit), `"load limit"` (a load ran for more than `load_limit_s`),
+  `"killed"` (the process ended with no request: the system or the code of the craft file
+  ended it), or the cause that `end` got (`"stopped"`). A new warm process starts after it.
+
+The pipe. Server to process: `("picture", number, {"cause", "files", "write", "skip",
+"platform"})`, `("skip", job)`, `("platform", info)`. Process to server: `("ready", info)`,
+`("message", header, frames)`. A command that the server sends while no process runs waits
+for the next process.
+
+The time limit of a load starts at the message `picture` with the state `loading` and ends at
+the next message: the maker sends no message while `hs.load` runs. When the limit passes, the
+server ends the process.
+
+The process:
+
+- is made with the `spawn` method. Its target (`_main`) imports the entry by name, so the
+  server never imports it. The entry calls `begin` first: `begin` sets `resource.RLIMIT_AS` to
+  the memory limit before the entry imports the core, so that the limit holds for all of the
+  work (`EARLY` names the modules of the core that were there before the limit: none). This
+  module imports no module of the core and no numpy. The worker does not use the GPU.
 - ends at once when the server process ends (`PR_SET_PDEATHSIG`; a server that ended before
-  that call is seen by the parent process id, and the worker ends too), and ignores Ctrl-C (the
-  server ends it with `close`).
-- turns `SIGTERM` into `SystemExit`, so that a step that writes through a temporary file and a
-  rename removes the temporary file when it is stopped. A step in native code that does not
-  come back to Python in `STOP_S` is killed.
-
-The results come from `results()`, as `(id, state, document)`: `done` with the document of the
-step, `failed` with a plain error document (`kind`, `message`, `data`: `HsError.document()` for
-an error of the core), `stopped` with None. A `MemoryError` gives `failed` with the message
-`the job passed its memory limit of <N> GB` (with the option that sets the limit,
-`LIMIT_OPTION`), and its process ends (a new one takes the next
-job). A process that ends with no answer (a kill by the
-system) gives `failed` for its job with a plain message, and a new process starts for the next
-job. `stop(id)` of the running job ends the process (nothing of the job is kept but what it
-wrote to the disk through a rename); of a job that waits, removes it from the queue.
-
-The steps of the session are `reference_step`, `measure_step` and `load_step` (`STEPS`).
+  that call is seen by the parent process id, and the process ends too), and ignores Ctrl-C
+  (the server ends it with `close`).
+- turns `SIGTERM` into `SystemExit`, so that code that writes through a temporary file and a
+  rename removes the temporary file when it is stopped. Code in native code that does not come
+  back to Python in `STOP_S` is killed.
+- ends with the exit code `MEMORY_EXIT` when a `MemoryError` comes out of the entry.
 """
 
 from __future__ import annotations
@@ -39,8 +47,9 @@ import os
 import resource
 import signal
 import sys
+import time
 from collections import deque
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Sequence
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from pathlib import Path
@@ -50,181 +59,202 @@ import anyio
 import anyio.to_thread
 
 DEFAULT_LIMIT = 8 * 2**30
-"""The default memory limit of the worker process: 8 GB of address space (design 8)."""
-LIMIT_OPTION = "the option --memory-gb of hs studio sets the limit"
-"""The words that name the option of the limit, in the message of a job that passed it."""
+"""The default memory limit of the worker process: 8 GB of address space."""
+LOAD_LIMIT_S = 10.0
+"""The default time limit of a load of the craft file."""
 STOP_S = 5.0
 """The time that a stopped process has to end after `SIGTERM`, before `SIGKILL`."""
 POLL_S = 0.1
-"""The wait for an answer before the worker looks for a stop again."""
-STEPS: Mapping[str, str] = {"reference": "hydrosandbox_studio.worker:reference_step",
-                            "measure": "hydrosandbox_studio.worker:measure_step",
-                            "load": "hydrosandbox_studio.worker:load_step"}
-"""The steps of the session, by the kind of their job."""
+"""The longest wait for a message before the worker looks at its limits and requests again."""
+MEMORY_EXIT = 75
+"""The exit code of a process that ended after a `MemoryError`."""
+MEMORY_OPTION = "the option --memory-gb of hs studio sets the limit"
+LOAD_OPTION = "the option --load-limit-s of hs studio sets the limit"
 EARLY: tuple[str, ...] = ()
 """In the worker process: the modules of the core that were imported before the memory limit
 (none, when the server is correct)."""
 _PR_SET_PDEATHSIG = 1
 LOG = logging.getLogger("hydrosandbox_studio.worker")
-"""The log of the worker process: a fault of a step goes here with its traceback (stderr)."""
-
-Result = tuple[int, str, Any]
-"""`(id, state, document)` of a job that ended."""
+"""The log of the worker process (stderr)."""
 
 
 class Worker:
-    """One worker process of the costly steps (module docstring)."""
+    """The warm worker process of one craft file (module docstring). It starts its first
+    process at once. Make it in the thread of the event loop: the end of that thread ends the
+    process (`PR_SET_PDEATHSIG` follows the thread that made it)."""
 
-    def __init__(self, steps: Mapping[str, str],
-                 memory_limit_bytes: int = DEFAULT_LIMIT) -> None:
-        self._steps = dict(steps)
+    def __init__(self, craft_file: Path, *, kept: Path | None = None,
+                 memory_limit_bytes: int = DEFAULT_LIMIT, load_limit_s: float = LOAD_LIMIT_S,
+                 entry: str = "hydrosandbox_studio.maker:serve") -> None:
+        self._craft_file = Path(craft_file)
+        self._kept = kept
         self._limit = int(memory_limit_bytes)
+        self._load_limit_s = float(load_limit_s)
+        self._entry = entry
         self._context = multiprocessing.get_context("spawn")
         self._process: BaseProcess | None = None
         self._connection: Connection | None = None
-        self._waiting: deque[tuple[int, str, dict[str, Any]]] = deque()
-        self._running: tuple[int, str, dict[str, Any]] | None = None
-        self._ended: deque[Result] = deque()
-        self._stop = False
+        self._waiting: deque[tuple[Any, ...]] = deque()
+        self._events: deque[tuple[str, Any]] = deque()
+        self._deadline: float | None = None
+        self._ending: str | None = None
+        self._memory = False
         self._closed = False
-        self._last = 0
-        self._wake: anyio.Event | None = None
+        self._start()
 
     @property
-    def running(self) -> int | None:
-        """The id of the job that runs, or None."""
-        return None if self._running is None else self._running[0]
+    def pid(self) -> int | None:
+        """The process id of the process that runs now, or None."""
+        return None if self._process is None else self._process.pid
 
-    def submit(self, kind: str, document: dict[str, Any]) -> int:
-        """Put a job in the queue and give its id (1, 2, ... in the order of the calls)."""
-        if kind not in self._steps:
-            raise KeyError(f"the worker has no step {kind!r}; it has {', '.join(self._steps)}")
-        self._last += 1
-        self._waiting.append((self._last, kind, document))
-        self._next()
-        return self._last
+    def picture(self, number: int, *, cause: str, files: Sequence[str] = (),
+                write: dict[str, Any] | None = None, skip: Sequence[str] = (),
+                platform: dict[str, str] | None = None) -> None:
+        """Ask for the picture `number`. `cause`: what started it; `files`: the shown paths of
+        the outside files whose change started it; `write`: a change of the params file;
+        `skip`: the names of the jobs that do not run; `platform`: the platform text."""
+        self._send(("picture", int(number),
+                    {"cause": cause, "files": list(files), "write": write, "skip": list(skip),
+                     "platform": platform}))
 
-    def stop(self, job: int) -> None:
-        """Stop the job `job`: a job that waits leaves the queue; the running job ends with its
-        process. Each gives the result `(job, "stopped", None)`. A job that ended: no change."""
-        for item in self._waiting:
-            if item[0] == job:
-                self._waiting.remove(item)
-                self._ended.append((job, "stopped", None))
-                self._set()
-                return
-        if self.running == job and self._process is not None:
-            self._stop = True
-            self._process.terminate()  # `results` waits for its end, then kills it if needed
+    def skip(self, job: int) -> None:
+        """The job `job`, which waits, does not run."""
+        self._send(("skip", int(job)))
+
+    def platform(self, info: dict[str, str]) -> None:
+        """Give the platform text of the device to the process."""
+        self._send(("platform", dict(info)))
+
+    def end(self, cause: str) -> None:
+        """End the process now (`SIGTERM`, then `SIGKILL` after `STOP_S`). `events` gives
+        `("ended", {"cause": cause, ...})`, and a new warm process starts."""
+        if self._process is not None and self._ending is None:
+            self._ending = cause
+            self._process.terminate()
 
     def close(self) -> None:
-        """End the process and the results. The jobs that wait do not run."""
+        """End the process and the events. No new process starts."""
         self._closed = True
         self._waiting.clear()
-        self._end()
-        self._set()
+        _halt(*self._detach())
 
-    async def results(self) -> AsyncGenerator[Result]:
-        """The result of each job, in the order in which they end. Only one caller."""
+    async def events(self) -> AsyncGenerator[tuple[str, Any]]:
+        """The events of the process (module docstring), in their order. One caller at a time:
+        the state is in the worker, so a caller can stop and a new call goes on."""
         while not self._closed:
-            if self._ended:
-                yield self._ended.popleft()
+            if self._events:
+                yield self._events.popleft()
                 continue
-            if self._running is None:
-                self._wake = anyio.Event()
-                await self._wake.wait()
+            connection = self._connection
+            assert connection is not None
+            wait = POLL_S
+            if self._deadline is not None:
+                wait = max(0.0, min(wait, self._deadline - time.monotonic()))
+            try:
+                found = await anyio.to_thread.run_sync(connection.poll, wait)
+                item = connection.recv() if found and self._ending is None else None
+            except (EOFError, OSError):  # the process ended
+                if self._closed:
+                    return
+                await self._ended(None)
                 continue
-            result = await self._answer(self._running[0])
-            if result is not None:
-                self._running = None
-                self._next()
-                yield result
+            if item is not None:
+                self._take(item)
+            elif self._ending is not None:
+                await self._ended(self._ending)
+            elif self._deadline is not None and time.monotonic() >= self._deadline:
+                self.end("load limit")
 
-    async def _answer(self, job: int) -> Result | None:
-        """Wait for the answer of the running job or for a stop. None when a job that waits
-        was stopped in the meantime (its result is in `_ended`)."""
-        connection = self._connection
-        assert connection is not None
-        result: Result | None = None
-        try:
-            while result is None:
-                if self._closed or self._ended:
-                    return None
-                if self._stop:
-                    result = (job, "stopped", None)
-                elif await anyio.to_thread.run_sync(connection.poll, POLL_S):
-                    state, number, found = connection.recv()
-                    assert number == job
-                    result = (job, state, found)
-                    if isinstance(found, dict) and found.get("kind") == "MemoryError":
-                        self._stop = True  # the process ends after this answer: wait for it
-        except (EOFError, OSError):  # the process ended with no answer
-            if self._closed:
-                return None
-            result = (job, "stopped", None) if self._stop else None
-        if result is None or self._stop:  # an answer can come just before a stop
-            code = await anyio.to_thread.run_sync(self._end)
-            result = result or (job, "failed", _ended_document(code, self._limit))
-        return result
-
-    def _next(self) -> None:
-        """Send the next job to the process (a new process when there is none). A document is
-        small (no arrays): the send does not wait for the process."""
-        if self._running is not None or not self._waiting or self._closed:
+    def _take(self, item: tuple[Any, ...]) -> None:
+        """Keep the event of one item of the pipe."""
+        if item[0] == "ready":
+            self._events.append(("ready", item[1]))
             return
-        job, kind, document = self._running = self._waiting.popleft()
-        if self._process is not None and not self._process.is_alive():
-            self._end()  # it ended between two jobs
-        if self._process is None:
-            self._start()
-        assert self._connection is not None
-        try:
-            self._connection.send(("job", job, kind, document))
-        except OSError:  # the process ended: `_answer` reads the end of the pipe
-            pass
-        self._set()
+        header, frames = item[1], item[2]
+        self._deadline = None
+        if header.get("type") == "picture" and header.get("state") == "loading":
+            self._deadline = time.monotonic() + self._load_limit_s
+        if header.get("type") == "error" and header.get("kind") == "MemoryError":
+            self._memory = True
+        self._events.append(("message", (header, frames)))
 
-    def _set(self) -> None:
-        if self._wake is not None:
-            self._wake.set()
+    async def _ended(self, requested: str | None) -> None:
+        """Wait for the end of the process (in a thread), give its event and start the next
+        process (in the thread of the loop). A command of the time between waits for the next
+        process."""
+        code = await anyio.to_thread.run_sync(_halt, *self._detach())
+        if self._closed:
+            return
+        memory = self._memory or code == MEMORY_EXIT
+        if memory:
+            cause = "memory"
+            message = (f"the worker process passed its memory limit of {_gb(self._limit)} GB; "
+                       f"{MEMORY_OPTION}")
+        elif requested == "load limit":
+            cause = requested
+            message = (f"the craft file ran for more than {self._load_limit_s:g} s; "
+                       f"{LOAD_OPTION}")
+        elif requested is not None:
+            cause = requested
+            message = f"the worker process was ended: {requested}"
+        else:
+            cause = "killed"
+            how = (f"signal {signal.Signals(-code).name}" if code is not None and code < 0
+                   else f"exit code {code}")
+            message = (f"the worker process ended with no request ({how}): the system or the "
+                       "code of the craft file ended it")
+        self._events.append(("ended", {"cause": cause, "message": message}))
+        self._start()
+
+    def _send(self, command: tuple[Any, ...]) -> None:
+        if self._closed:
+            return
+        if self._connection is None or self._ending is not None:
+            self._waiting.append(command)
+            return
+        try:
+            self._connection.send(command)
+        except OSError:  # the process ended: `events` sees it
+            pass
 
     def _start(self) -> None:
-        """Start a new process. In the thread of the loop: the end of the server process ends
-        it (`PR_SET_PDEATHSIG` follows the thread that made it)."""
+        """Start a new process and send it the commands that wait."""
+        if self._closed:
+            return
         mine, theirs = self._context.Pipe()
-        process = self._context.Process(target=_serve,
-                                        args=(theirs, self._steps, self._limit, os.getpid()),
-                                        name="hydrosandbox_studio worker", daemon=True)
+        kept = None if self._kept is None else str(self._kept)
+        process = self._context.Process(
+            target=_main, args=(self._entry, theirs, str(self._craft_file), kept, self._limit,
+                                os.getpid()),
+            name="hydrosandbox_studio worker", daemon=True)
         process.start()
         theirs.close()
         self._process, self._connection = process, mine
+        self._deadline, self._ending, self._memory = None, None, False
+        while self._waiting:
+            self._send(self._waiting.popleft())
 
-    def _end(self) -> int | None:
-        """End the process (`SIGTERM`, `STOP_S`, then `SIGKILL`) and give its exit code."""
+    def _detach(self) -> tuple[BaseProcess | None, Connection | None]:
+        """The process and its pipe; the worker has none after it."""
         process, connection = self._process, self._connection
         self._process = self._connection = None
-        self._stop = False
-        if process is None:
-            return None
-        if process.is_alive():
-            process.terminate()
-            process.join(STOP_S)
-        if process.is_alive():
-            process.kill()
-            process.join(STOP_S)
-        if connection is not None:
-            connection.close()
-        return process.exitcode
+        return process, connection
 
 
-def _ended_document(code: int | None, limit: int) -> dict[str, Any]:
-    how = (f"signal {signal.Signals(-code).name}" if code is not None and code < 0
-           else f"exit code {code}")
-    return {"kind": "WorkerEnded",
-            "message": f"the worker process ended with no answer ({how}): the job may have "
-                       f"passed its memory limit of {_gb(limit)} GB ({LIMIT_OPTION}), or the "
-                       "system ended the process",
-            "data": {"exit_code": code}}
+def _halt(process: BaseProcess | None, connection: Connection | None) -> int | None:
+    """End `process` (`SIGTERM`, `STOP_S`, then `SIGKILL`), close its pipe and give its exit
+    code."""
+    if process is None:
+        return None
+    if process.is_alive():
+        process.terminate()
+        process.join(STOP_S)
+    if process.is_alive():
+        process.kill()
+        process.join(STOP_S)
+    if connection is not None:
+        connection.close()
+    return process.exitcode
 
 
 def _gb(limit: int) -> str:
@@ -234,12 +264,26 @@ def _gb(limit: int) -> str:
 # The worker process
 
 
-def _serve(connection: Connection, steps: Mapping[str, str], limit: int, parent: int) -> None:
-    """The loop of the worker process: one job at a time, until the pipe closes. `parent` is
-    the process id of the server: when the parent is another process, the server ended before
-    the parent-death signal was set, and the worker ends at once."""
+def _main(entry: str, connection: Connection, craft_file: str, kept: str | None, limit: int,
+          parent: int) -> None:
+    """The target of the worker process: import the entry by name and run it. The entry calls
+    `begin` before it imports the core. A `MemoryError` that comes out of it ends the process
+    with `MEMORY_EXIT`."""
+    module, _, name = entry.partition(":")
+    try:
+        getattr(importlib.import_module(module), name)(connection, craft_file, kept, limit,
+                                                       parent)
+    except MemoryError:
+        connection.close()
+        os._exit(MEMORY_EXIT)  # a native library can be in a bad state: no clean-up
+
+
+def begin(limit: int, parent: int) -> bool:
+    """Prepare the worker process (module docstring): the memory limit `limit`, the signals and
+    the end with the server. False when the parent process is not the server `parent` (the
+    server ended before the parent-death signal was set): the entry then ends at once."""
     global EARLY
-    EARLY = tuple(name for name in ("hydrosandbox", "warp") if name in sys.modules)
+    EARLY = tuple(name for name in ("hydrosandbox", "warp", "numpy") if name in sys.modules)
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, _exit)
@@ -247,91 +291,13 @@ def _serve(connection: Connection, steps: Mapping[str, str], limit: int, parent:
         ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
     except (OSError, AttributeError):  # not Linux: the daemon flag ends it at a normal exit
         pass
-    if os.getppid() != parent:
-        return
-    functions: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {}
-    while True:
-        try:
-            _, job, kind, document = connection.recv()
-        except EOFError:
-            return
-        try:
-            if kind not in functions:
-                module, _, name = steps[kind].partition(":")
-                functions[kind] = getattr(importlib.import_module(module), name)
-            reply: tuple[str, int, Any] = ("done", job, functions[kind](document))
-        except MemoryError:
-            # A native library can be in a bad state after a failed allocation: this process
-            # ends after its answer, and a new one takes the next job.
-            connection.send(("failed", job, {"kind": "MemoryError",
-                                             "message": f"the job passed its memory limit of "
-                                                        f"{_gb(limit)} GB ({LIMIT_OPTION})",
-                                             "data": {"limit_bytes": limit}}))
-            return
-        except Exception as error:
-            found = _core_document(error)
-            if found is None:
-                LOG.exception("a fault of the studio in the job %s", kind)
-                found = {"kind": "InternalError",
-                         "message": f"a fault of the studio in the job {kind}: "
-                                    f"{type(error).__name__}: {error}",
-                         "data": {"exception": type(error).__name__}}
-            reply = ("failed", job, found)
-        connection.send(reply)
+    return os.getppid() == parent
+
+
+def memory_message(limit: int) -> str:
+    """The words of a `MemoryError` of the worker process with the memory limit `limit`."""
+    return f"the memory limit of the worker process is {_gb(limit)} GB; {MEMORY_OPTION}"
 
 
 def _exit(signal_number: int, frame: object) -> None:
     raise SystemExit(128 + signal_number)
-
-
-def _core_document(error: Exception) -> dict[str, Any] | None:
-    """`HsError.document()` of an error of the core (`kind`, `message`, `data`); None for
-    another exception. A step that did not import the core cannot raise its errors."""
-    if "hydrosandbox.errors" not in sys.modules:
-        return None
-    from hydrosandbox.errors import HsError
-
-    return error.document() if isinstance(error, HsError) else None
-
-
-# The steps of the session (in the worker process)
-
-
-def _texts(document: Mapping[str, Any]) -> dict[Path, str]:
-    return {Path(path): text for path, text in document["texts"].items()}
-
-
-def reference_step(document: dict[str, Any]) -> dict[str, Any]:
-    """Read the reference `name` of the craft `top` (`texts` in place of the files, with
-    `costly="kept"`) with the budget `budget` and the store of `folder`
-    (`hs.craft.reference`). The result stays on the disk; it gives `{key}`. An error of the
-    core is placed in the craft file (`file`, `line`, `column` in its data)."""
-    import hydrosandbox as hs
-
-    store = hs.store.Store(Path(document["folder"]))
-    craft = hs.craft.load(Path(document["top"]), _texts(document), store, costly="kept")
-    found = hs.craft.reference(craft, document["name"], budget=int(document["budget"]),
-                               store=store)
-    return {"key": found.key}
-
-
-def measure_step(document: dict[str, Any]) -> dict[str, Any]:
-    """Run the costly step `kind` of `job` (`hs.craft.steps.run`) and put its result under
-    `key` in the store of `folder`. It gives `{key}`."""
-    import hydrosandbox as hs
-    from hydrosandbox.craft import steps
-
-    arrays, record = steps.run(document["kind"], document["job"])
-    hs.store.Store(Path(document["folder"])).put(document["kind"], document["key"], arrays,
-                                                 record)
-    return {"key": document["key"]}
-
-
-def load_step(document: dict[str, Any]) -> dict[str, Any]:
-    """Load the craft `top` with `costly="compute"` and the store of `folder`: each costly step
-    that the store does not have runs (the cut of a STEP solid) and is kept. It gives `{}`."""
-    import hydrosandbox as hs
-
-    hs.craft.load(Path(document["top"]), _texts(document),
-                  hs.store.Store(Path(document["folder"])), costly="compute")
-    return {}
