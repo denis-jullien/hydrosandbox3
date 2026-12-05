@@ -447,7 +447,8 @@ class Maker:
                 if reference is None:  # the mesh does not wait for ever
                     state = replace(state, mesh="failed", changed=(), message=STOPPED_MESH)
                     tree = self._solve_sent(number, loaded, first, state, tree)
-                else:
+                else:  # the page now holds no read of it: the next picture reads it again
+                    self._read.pop(reference.name, None)
                     self._send({"type": "reference", "name": reference.name, "file": file,
                                 "error": {"kind": "Stopped", "message": STOPPED_READ}}, [])
                 continue

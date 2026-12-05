@@ -695,3 +695,18 @@ def test_an_actuator_names_what_it_moves_and_a_scene_flap_has_its_name(small):
                if not key.startswith("actuators."))
     wing = next(part for part in one(messages, "scene")["parts"] if part["name"] == "wing")
     assert [flap["name"] for flap in wing["flaps"]] == ["flap"]
+
+
+def test_a_read_that_was_stopped_runs_again_also_for_the_key_of_an_earlier_read(small):
+    # the page holds the stopped read, not the earlier one: the earlier key must read again
+    maker, sent = made(small)
+    picture(maker, sent, 1)  # the read of the file as it is
+    hull = small.with_name("hull.stl")
+    text = hull.read_text()
+    hull.write_text(text + "\n")
+    messages = picture(maker, sent, 2, skip=["reference hull"])
+    assert one(messages, "reference")["error"]["kind"] == "Stopped"
+    hull.write_text(text)
+    messages = picture(maker, sent, 3)
+    assert (3001, "reference hull", "done") in jobs_of(messages)
+    assert "points" in [each["name"] for each in one(messages, "reference")["arrays"]]
