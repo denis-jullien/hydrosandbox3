@@ -2692,7 +2692,8 @@ the studio server that runs for that file, or it starts one with no window. For 
 craft file is a Python file with a line that starts with `def craft(`. It does nothing for each
 other Python file.
 
-**What shows in the editor.** Each finding has the source `hs`:
+**What shows in the editor.** A finding is a message of `hs lsp` on a line of the craft file
+(an error, a warning or a hint). Each finding has the source `hs`:
 
 - The error of a load is an error on its line. An error of another file (a params file, a
   module) is on the line of `def craft(`.
@@ -2705,13 +2706,14 @@ other Python file.
 - `Open the studio` is above `def craft(`. A click on it opens the page of the studio server in
   the browser.
 
-**The two ways.**
+**From the editor to the studio, and back.**
 
 - The cursor selects in the studio. Stop the cursor on a line: about 0.25 s later, the studio
   selects the things of that line. On a line inside a call, it selects the things of that call.
-- A pick in the studio shows the line in the editor. A click on a thing in the tree or in the
-  view moves the editor to the line of that thing. The switch `Editor` at the right end of the
-  ribbon of the page stops this. The switch is on when the page opens.
+- A click on a thing in the studio shows its line in the editor. A click on a thing in the tree
+  or in the view moves the editor to the line of that thing. The switch `Editor` at the right
+  end of the bar of tools at the top of the page stops this. The switch is on when the page
+  opens.
 
 **The install in Zed.** Do these steps one time:
 
@@ -2719,11 +2721,13 @@ other Python file.
    `rustup target add wasm32-wasip2`. Zed builds the extension with `cargo`: start Zed from a
    terminal that has `~/.cargo/bin` on its `PATH`.
 2. Install the pixi environment `studio`: `pixi install -e studio`.
-3. In Zed, open the command palette and run `zed: install dev extension`. Choose the folder
+3. Build the page of the studio: `pixi run -e studio build-page`. `Open the studio` and the task
+   `hs: open the studio` show this page.
+4. In Zed, open the command palette and run `zed: install dev extension`. Choose the folder
    `editors/zed` of this repository. Zed builds the extension `hydrosandbox` and installs it.
-4. Open the folder of the repository in Zed and trust it. Zed starts no language server in a
+5. Open the folder of the repository in Zed and trust it. Zed starts no language server in a
    folder that you do not trust.
-5. Add this line to the settings of the user (`~/.config/zed/settings.json`). Zed shows no line
+6. Add this line to the settings of the user (`~/.config/zed/settings.json`). Zed shows no line
    above a function (such as `Open the studio`) by default, and only the settings of the user
    can change this.
 
@@ -2735,7 +2739,9 @@ The settings of the project are in `.zed/settings.json` of the repository:
 
 - `lsp.hs-lsp.binary` starts `.pixi/envs/studio/bin/hs lsp`. The path starts at the root of the
   project, so each worktree uses its own pixi environment. Give `path` and `arguments`
-  together: with a path, Zed uses only the arguments of the settings.
+  together: with a path, Zed uses only the arguments of the settings. A `path` with no
+  `arguments` starts `hs` with no command: `hs` stops at once with a usage error (exit code 2),
+  and no finding shows.
 - `languages.Python.language_servers` is `["...", "hs-lsp"]`: `hs lsp` runs after the other
   servers of Python. The extension starts the server only in a project whose settings name
   `hs-lsp`, so your other Python projects do not change.
@@ -2743,17 +2749,15 @@ The settings of the project are in `.zed/settings.json` of the repository:
 
 `.zed/tasks.json` has the task `hs: open the studio`: `hs studio` on the file of the active tab.
 It opens the page of the studio server that runs for that file. With no such server, it starts
-one in a terminal of Zed. To give the task a key, add a binding to the keymap of the user
-(`~/.config/zed/keymap.json`), for example:
+one in a terminal of Zed. The task can have a key in the keymap of the user: see the Zed
+documentation of tasks.
 
-```json
-[
-  {
-    "context": "Editor",
-    "bindings": { "ctrl-alt-o": ["task::Spawn", { "task_name": "hs: open the studio" }] }
-  }
-]
-```
+**When nothing shows.** In Zed, run `dev: open language server logs` and choose `hs-lsp`. A
+studio server that `hs lsp` started writes its log into the run folder
+(`$XDG_RUNTIME_DIR/hydrosandbox`; the variable `HYDROSANDBOX_STUDIO_RUN` changes it): one file
+`studio-<12 hex digits>.log` for each craft file, made new at each start. `hs lsp` writes the
+path of that log on its standard error. A second window of the editor on the same craft file
+uses the same studio server.
 
 **The options of `hs lsp`.** Put them in `lsp.hs-lsp.binary.arguments`, after `"lsp"`.
 
@@ -2770,9 +2774,12 @@ The limits:
 - Only Zed has an extension and settings in this repository.
 - The editor uses one studio server for each craft file: the server that runs, else one that
   `hs lsp` starts.
-- The findings, the hover, the outline and the two ways use the lines of the saved file. After
-  a change, the link is silent until you save the file.
-- A pick in the studio shows the line only when the craft file is open in the editor, in a
+- While the text in the editor is not the saved text, the findings that show stay, and the
+  editor moves them with the text. The hover and the outline of `hs lsp` show nothing, the
+  cursor selects nothing, and a click in the studio does not move the editor. When the text is
+  the saved text again (a save, or an undo back to it), `hs lsp` sends the findings again, each
+  on its line.
+- A click in the studio shows the line only when the craft file is open in the editor, in a
   project whose settings name `hs-lsp`.
 - When the tab of a source file is active in the studio, the cursor selects in the craft tab.
 - The setting `document_symbols` changes the outline of each Python file of the project.
