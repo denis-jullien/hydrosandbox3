@@ -15,10 +15,17 @@ export default defineConfig({
   ],
   // The WebGPU build of three.js is one chunk of about 840 kB; the page is served locally.
   build: { chunkSizeWarningLimit: 1000 },
-  // The page server of the replay tier (playwright.config.ts) has no proxy: with no own
-  // proxy, `vite preview` takes the proxy of `server`, and a test could reach a studio
-  // server on port 8790 that the tier did not start.
-  preview: { host: "127.0.0.1", port: 4173, strictPort: true, proxy: {} },
+  // The page server of the replay tier (playwright.config.ts) reaches no studio server: with no
+  // own proxy, `vite preview` takes the proxy of `server`, and a test could reach a studio
+  // server on port 8790 that the tier did not start. An empty proxy is not enough: its
+  // upgrade listener never answers, and the websocket of the page hangs for 5 s. This rule
+  // ends the /ws upgrade at once with 404 (bypass gives false) and contacts no port.
+  preview: {
+    host: "127.0.0.1",
+    port: 4173,
+    strictPort: true,
+    proxy: { "/ws": { target: "ws://127.0.0.1:9", ws: true, bypass: () => false } },
+  },
   server: {
     host: "127.0.0.1",
     // The dev server sends the websocket of the page to a studio server on port 8790 (not 8765:
