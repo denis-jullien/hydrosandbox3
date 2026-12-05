@@ -158,14 +158,22 @@ def read_params(craft_path: str | os.PathLike[str]) -> ParamSets | None:
     path = params_path(craft_path)
     if not path.exists():
         return None
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise _refused(f"params file {path}", f"it cannot be read: {error}") from error
+    return params_of(data, path)
+
+
+def params_of(data: bytes, path: Path) -> ParamSets:
+    """The params file `path` from its bytes `data` (read one time by the caller), checked as a
+    whole as `read_params` checks it."""
     where = f"params file {path}"
     try:
-        found = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
+        found = json.loads(data.decode("utf-8"), object_pairs_hook=_no_twice)
     except _TwiceError as error:
         raise _refused(where, f"the key {error.key!r} is given two times in one object",
                        key=error.key) from None
-    except OSError as error:
-        raise _refused(where, f"it cannot be read: {error}") from error
     except (UnicodeDecodeError, ValueError) as error:
         raise _refused(where, f"it is not JSON: {error}") from error
     if not isinstance(found, dict):

@@ -30,7 +30,7 @@ from typing import Any
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import flap_range
-from hydrosandbox.project.params import params_path
+from hydrosandbox.project.params import params_of, params_path
 from hydrosandbox_studio import sources
 
 Row = tuple[str, str]
@@ -329,35 +329,50 @@ def parameters(loaded: hs.Loaded) -> list[dict[str, Any]]:
              "line": _line(each.declared_at, loaded.path)} for each in loaded.params]
 
 
+ParamsBytes = tuple[bytes | None, str | None]
+"""The bytes of the params file (None: there is no file, or it cannot be read) and the reason
+why it cannot be read (None: it was read, or there is no file)."""
+
+
+def params_bytes(craft_file: Path) -> ParamsBytes:
+    """The bytes of the params file beside `craft_file` now (`ParamsBytes`)."""
+    path = params_path(craft_file)
+    try:
+        return path.read_bytes(), None
+    except FileNotFoundError:
+        return None, None
+    except OSError as error:
+        return None, reason_of(error)
+
+
 def params_message(picture: int, craft_file: Path, found: list[dict[str, Any]],
-                   refused: Sequence[str] = ()) -> dict[str, Any]:
+                   read: ParamsBytes, refused: Sequence[str] = (), *,
+                   over: bool = False) -> dict[str, Any]:
     """The `params` message: the params file beside `craft_file` (its path from the folder of
     the craft file, whether it exists, the SHA-256 of its bytes, the set in use and the names
-    of its sets, sorted by name) and the parameters `found` (`parameters`), each with the value
-    of the set in use of the file now when that set names it (after a load that failed, `found`
-    holds the values of the last load that passed). `refused` says why a change of the params
-    file was not written (the words of the maker, each one time), and that the params file
-    cannot be read."""
+    of its sets, sorted by name) and the parameters `found` (`parameters`). `read`: the bytes
+    of the params file that the load used (`params_bytes`); the message reads no file. `over`:
+    a picture that failed (`found` can hold the values of the last load that passed): each
+    parameter gets the value of the set in use of these bytes when that set names it.
+    `refused` says why a change of the params file was not written (the words of the maker,
+    each one time), and that the params file cannot be read or is not valid."""
     path = params_path(craft_file)
+    data, reason = read
     use, sets, texts = None, [], list(refused)
-    try:
-        data = path.read_bytes() if path.is_file() else None
-    except OSError as error:
-        data = None
-        texts.append(UNREADABLE_PARAMS.format(file=path.name, reason=reason_of(error)))
+    if reason is not None:
+        texts.append(UNREADABLE_PARAMS.format(file=path.name, reason=reason))
     if data is not None:
         try:
-            read = hs.read_params(craft_file)
-        except hs.HsError as error:
-            texts.append(params_refusal(error, path))
+            made = params_of(data, path)
+        except hs.HsError:
+            texts.append(REFUSED_PARAMS)
         else:
-            if read is not None:
-                use, sets = read.use, sorted(read.sets)
-                values = {} if read.use is None else read.sets[read.use]
-                found = [{**each, "value": float(values[each["name"]])}
-                         if each["name"] in values else each for each in found]
+            use, sets = made.use, sorted(made.sets)
+            values = {} if made.use is None or not over else made.sets[made.use]
+            found = [{**each, "value": float(values[each["name"]])}
+                     if each["name"] in values else each for each in found]
     return {"type": "params", "picture": picture, "file": shown(path, craft_file.parent),
-            "exists": data is not None,
+            "exists": data is not None or reason is not None,
             "digest": None if data is None else hashlib.sha256(data).hexdigest(),
             "use": use, "sets": sets, "parameters": found,
             "refused": "; ".join(dict.fromkeys(texts)) or None}

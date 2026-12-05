@@ -35,9 +35,9 @@ A change of the parameters by the page (`set_param`: the cause `"param"`; `use_s
 `"set"`) asks for the next picture with a `write`: the worker writes the params file before the
 load, with no wait for the poll. While such a picture waits for its `params` message, a poll
 that sees only a change of the params file asks for no picture (it is the write of the worker);
-the `params` message of that picture, or of a later one, gives the digest of the file to the
-watch (`Watch.known`). So a change of the file by an editor after that `params` message gives a
-picture. When the worker process ends before that `params` message (not by a stop of a job: the
+the `params` message of that picture, or of a later one, gives its digest to the watch
+(`Watch.known`): the digest of the bytes that its load used. So a save of the file by an
+editor after that load gives a picture, also when the poll saw it during the hold. When the worker process ends before that `params` message (not by a stop of a job: the
 next process makes the picture), the digest of the file at that time becomes known: no picture
 starts by itself.
 

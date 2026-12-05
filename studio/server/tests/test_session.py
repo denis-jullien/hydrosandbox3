@@ -962,6 +962,28 @@ def test_the_poll_holds_back_the_params_file_that_the_worker_writes(tmp_path):
     anyio.run(story)
 
 
+def test_a_save_of_the_params_file_after_the_load_of_a_write_gives_a_picture(tmp_path):
+    # the `params` of the write names the bytes that its load used; an editor saved the file
+    # after that load: the watch knows the digest of the load, so the save gives a picture
+    async def story():
+        session = held_session()
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        params = session._params_file = tmp_path / "small.params.json"
+        session._watch = watch.Watch([session.craft_file, params])
+        session.receive({"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None})
+        params.write_text("13")  # the worker writes, then loads
+        polled(session)
+        params.write_text("by hand")  # an editor, after the load
+        polled(session)
+        assert len(fake.commands) == 1
+        await session._take(params_message(1, "13"), [])
+        polled(session)
+        assert fake.commands[1:] == [("picture", 2, {"cause": "file", "files": [], "skip": [],
+                                                     "write": None})]
+
+    anyio.run(story)
+
+
 def params_message(number, text):
     """A `params` message of the picture `number` whose file holds `text`."""
     return {"type": "params", "picture": number, "file": "small.params.json", "exists": True,

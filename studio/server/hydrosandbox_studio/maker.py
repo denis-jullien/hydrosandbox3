@@ -5,14 +5,15 @@ A picture has a number (from 1). Its first part is made at once:
 
 1. `picture` with the state `loading`, then each change of the params file of the command
    (`write`, in its order: `_write`), then `hs.load` of the craft file. The bytes of the
-   file are read before and after the load; when they differ (a save came while the load
-   ran), the load is made again: the `code` and the `craft` of a picture are of one text
-   (`craft.code` is the digest of that text). When the last load returns or raises, the pipe
-   item `("loaded", number)` goes to the server: the time limit of the load ends there, so it
-   covers the code of the craft file only.
+   craft file and of the params file are read before and after the load; when they differ (a
+   save came while the load ran), the load is made again: the `code`, the `craft` and the
+   `params` of a picture are of one text of each file (`craft.code` is the digest of the text
+   of the craft file, `params.digest` that of the params file). When the last load returns or
+   raises, the pipe item `("loaded", number)` goes to the server: the time limit of the load
+   ends there, so it covers the code of the craft file only.
 2. `code` (only when the bytes of the craft file changed). When the load fails: `error`,
    `params` (the parameters of the last load that passed, with the values of the set in use of
-   the params file over them) and `picture` with the state
+   the params file that the load read over them) and `picture` with the state
    `failed`. When the load passed: the pipe item `("files", number, files)` with the outside
    files of the craft (`hs.outside_files`, as the `files` of the `craft` message): the server
    watches them also when the shape fails or a cut is stopped (no `craft` comes then).
@@ -107,7 +108,7 @@ from hydrosandbox_studio import worker
 
 if TYPE_CHECKING:
     import hydrosandbox as hs
-    from hydrosandbox_studio.documents import SolveState
+    from hydrosandbox_studio.documents import ParamsBytes, SolveState
 
 SETTLE_S = 0.15
 """The wait for a newer command after the first part of a picture, before its first job."""
@@ -320,7 +321,7 @@ class Maker:
                 "files": list(files)}
         self._send(head, [])
         refused = [text for text in map(self._write, write) if text is not None]
-        data, loaded = self._load(number)
+        data, read, loaded = self._load(number)
         code = self._code_message(data)
         if isinstance(loaded, MemoryError):
             self._memory(number, None)
@@ -331,8 +332,8 @@ class Maker:
                 self._memory(number, loaded)
             else:
                 self._error(number, loaded)
-            self._send(documents.params_message(number, self._file, self._parameters, refused),
-                       [])
+            self._send(documents.params_message(number, self._file, self._parameters, read,
+                                                refused, over=True), [])
             self._send({**head, "state": "failed"}, [])
             return
         parameters = self._parameters
@@ -340,7 +341,9 @@ class Maker:
             outside = hs.outside_files(loaded.craft)
             self._files(number, documents.outside_document(outside, self._file.parent))
             parameters = self._parameters = documents.parameters(loaded)
-            first = self._part_1(number, loaded, code, outside, parameters, refused, skip)
+            first = self._part_1(number, loaded, code, outside,
+                                 documents.params_message(number, self._file, parameters, read,
+                                                          refused), skip)
         except MemoryError:
             self._memory(number, None)
         except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
@@ -349,7 +352,8 @@ class Maker:
                             "message": str(error), "file": None, "line": None}, [])
             else:
                 self._error(number, error)
-            self._send(documents.params_message(number, self._file, parameters, refused), [])
+            self._send(documents.params_message(number, self._file, parameters, read, refused,
+                                                over=True), [])
             self._send({**head, "state": "failed"}, [])
             return
         self._send({**head, "state": "shape"}, [])
@@ -360,30 +364,34 @@ class Maker:
         if done:
             self._send({**head, "state": "complete"}, [])
 
-    def _load(self, number: int) -> tuple[bytes | None, hs.Loaded | BaseException]:
-        """`hs.load` of the craft file, and the bytes of the file that it read (None: no file):
-        the craft, or the error that the load raised. `hs.load` reads the file itself: the
+    def _load(self, number: int) -> tuple[bytes | None, ParamsBytes,
+                                          hs.Loaded | BaseException]:
+        """`hs.load` of the craft file: the bytes of the craft file that it read (None: no
+        file), the bytes of the params file that it read (`documents.params_bytes`), and the
+        craft or the error that the load raised. `hs.load` reads the two files itself: their
         bytes are read before it and after it, and when they differ (a save came while the
-        load ran) the load is made again. Thus the `code` of these bytes and the craft are of
-        one text. `loaded` comes after the last load: the time limit covers each load. A
-        `SystemExit` of the `SIGTERM` of the server goes on (`worker.STOPPING`)."""
+        load ran) the load is made again. Thus the `code` and the `params` of these bytes and
+        the craft are of one text of each file. `loaded` comes after the last load: the time
+        limit covers each load. A `SystemExit` of the `SIGTERM` of the server goes on
+        (`worker.STOPPING`)."""
         import hydrosandbox as hs
+        from hydrosandbox_studio.documents import params_bytes
 
         try:
             while True:
-                data = self._bytes()
+                data, read = self._bytes(), params_bytes(self._file)
                 try:
                     loaded: hs.Loaded | BaseException = hs.load(self._file)
                 except MemoryError as error:
-                    return data, error
+                    return data, read, error
                 except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
                     loaded = error
                 except BaseException as error:  # SystemExit or KeyboardInterrupt of the craft file
                     if worker.STOPPING:
                         raise
                     loaded = error
-                if self._bytes() == data:
-                    return data, loaded
+                if (self._bytes(), params_bytes(self._file)) == (data, read):
+                    return data, read, loaded
         finally:
             self._loaded(number)  # the end of the time limit of the load
 
@@ -454,11 +462,11 @@ class Maker:
         solid_file.forget()
 
     def _part_1(self, number: int, loaded: hs.Loaded, code: str | None,
-                outside: tuple[hs.OutsideFile, ...], parameters: list[dict[str, Any]],
-                refused: Sequence[str], skip: Sequence[str]) -> _Part1:
+                outside: tuple[hs.OutsideFile, ...], params: dict[str, Any],
+                skip: Sequence[str]) -> _Part1:
         """The jobs of the cuts, the drawn surface and the documents (`code`: the digest of
         the text that the craft was made from; `outside`: the outside files of the craft;
-        `refused`: the refusals of the changes of the params file); then
+        `params`: the `params` message of the load); then
         `craft`, `tree`, `params`, `scene`, each new `part` and the jobs done (module
         docstring). It raises `CutStopped` when the name of a cut is in `skip`."""
         import hydrosandbox as hs
@@ -497,7 +505,7 @@ class Maker:
                      "things": documents.things(loaded, outside),
                      "files": documents.outside_document(outside, folder)},
                     {"type": "tree", "picture": number, "nodes": nodes},
-                    documents.params_message(number, self._file, parameters, refused),
+                    params,
                     scene.scene_message(number, drawn)]
             parts = [scene.part_message(part, drawn.part_ids[part.name])
                      for part in drawn.parts

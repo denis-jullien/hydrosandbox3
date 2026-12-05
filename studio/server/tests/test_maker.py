@@ -1148,3 +1148,51 @@ def test_a_params_file_that_cannot_be_read_is_said_so(small):
     assert refused.endswith("check the rights of the file")
     assert messages[-1][0]["state"] == "failed"  # the load cannot read it too
     assert hs.read_params(small) == hs.ParamSets({"default": {"mass_kg": 9.0}}, use="default")
+
+
+def test_a_save_of_the_params_file_during_the_load_loads_again(small, monkeypatch):
+    # an editor saves the params file while the load runs: the load is made again, and the
+    # craft, the values and the digest of the `params` message are of the bytes of that save
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    path = small.with_name("small.params.json")
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 13.0}}, use="default"))
+    real, loads = hs.load, []
+
+    def load(*args, **kwargs):
+        loaded = real(*args, **kwargs)
+        loads.append(loaded)
+        if len(loads) == 1:
+            hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 15.0}}, use="default"))
+        return loaded
+
+    monkeypatch.setattr(hs, "load", load)
+    messages = picture(maker, sent, 2)
+    assert len(loads) == 2
+    params = one(messages, "params")
+    assert params["digest"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert params["parameters"][0]["value"] == 15.0
+    assert "15 kg" in rows(one(messages, "craft")["things"]["body"]).values()
+
+
+def test_the_params_message_reads_the_bytes_that_the_load_used(small):
+    # one read: the digest, the sets and the values are of the bytes that the load used, not
+    # of the file now
+    from hydrosandbox_studio import documents
+
+    used = json.dumps({"use": "a", "sets": {"a": {"mass_kg": 9.0}}}).encode()
+    small.with_name("small.params.json").write_text(
+        json.dumps({"use": "b", "sets": {"b": {"mass_kg": 19.0}}}))
+    found = [{"name": "mass_kg", "value": 12.0, "low": 8.0, "high": 20.0, "written": 12.0,
+              "line": 3}]
+    message = documents.params_message(1, small, found, (used, None), over=True)
+    assert (message["digest"], message["use"], message["sets"], message["exists"]) == (
+        hashlib.sha256(used).hexdigest(), "a", ["a"], True)
+    assert message["parameters"][0]["value"] == 9.0
+    # a picture that passed: its parameters are those of its load (no values over them)
+    assert documents.params_message(1, small, found, (used, None))["parameters"] == found
+    message = documents.params_message(1, small, found, (None, "Permission denied"))
+    assert (message["exists"], message["digest"]) == (True, None)
+    assert message["refused"] == ("the params file small.params.json cannot be read: Permission "
+                                  "denied; check the rights of the file")
+    assert documents.params_message(1, small, found, (None, None))["exists"] is False
