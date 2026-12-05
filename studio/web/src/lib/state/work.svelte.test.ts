@@ -64,6 +64,7 @@ test("watchActs calls its act at each select and each clear, not at the start an
 
 const failed = recordedOf("small", "error", 3);
 const failedCode = recordedOf("small", "code", 3);
+const picture = recordedOf("small", "picture", 3);
 
 test("the code card is closed at the start; show opens it whole and asks for the line of the selection; close closes it", () => {
   const work = new Work();
@@ -96,11 +97,51 @@ test("an error on a line of the craft file opens the code card at the error one 
   work.code.takeError(other, failedCode);
   expect(work.code.open).toBe(true);
   work.code.close();
-  // the error goes (a good picture), then comes again: it opens the card again
+  // a good picture after the error (its shape), then the error again: it opens the card again
   work.code.takeError(null, failedCode);
+  work.code.takePicture({
+    ...picture,
+    picture: other.picture + 1,
+    state: "shape",
+  });
   expect(work.code.open).toBe(false);
-  work.code.takeError(other, failedCode);
+  work.code.takeError({ ...other, picture: other.picture + 2 }, failedCode);
   expect(work.code.open).toBe(true);
+});
+
+test("a new link does not open again the code card that the person closed: the same error comes again with the held picture", () => {
+  const work = new Work();
+  work.code.takePicture({
+    ...picture,
+    picture: failed.picture,
+    state: "failed",
+  });
+  work.code.takeError(failed, failedCode);
+  expect(work.code.open).toBe(true);
+  work.code.close();
+  // the new link: the session message clears the error of the page, then the held messages
+  // come again: the code, the failed picture, the same error
+  work.code.takeError(null, failedCode);
+  work.code.takePicture({
+    ...picture,
+    picture: failed.picture,
+    state: "failed",
+  });
+  work.code.takeError(failed, failedCode);
+  expect(work.code.open).toBe(false);
+  // a picture that is not later, or that has no shape, keeps the error known
+  work.code.takePicture({
+    ...picture,
+    picture: failed.picture,
+    state: "complete",
+  });
+  work.code.takePicture({
+    ...picture,
+    picture: failed.picture + 1,
+    state: "loading",
+  });
+  work.code.takeError(failed, failedCode);
+  expect(work.code.open).toBe(false);
 });
 
 test("an error with no line in the craft file does not open the code card", () => {

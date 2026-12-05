@@ -141,6 +141,8 @@ export type CraftMessage = Timed & {
   picture: number;
   name: string;
   set: string | null;
+  /** The digest of the text of the craft file that this craft was made from. */
+  code: string;
   things: Record<string, Thing>;
   files: OutsideFile[];
 };

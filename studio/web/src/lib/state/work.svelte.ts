@@ -8,6 +8,7 @@ import type {
   CodeMessage,
   CraftMessage,
   ErrorMessage,
+  PictureMessage,
   TreeNode,
 } from "#lib/link/protocol.ts";
 import type { Session } from "#lib/link/session.svelte.ts";
@@ -21,8 +22,10 @@ import { TreeOpen } from "./tree_open.svelte.ts";
  * start. F8, the switch of the ribbon, the tool Code and Show code ask to go to the line of the
  * selected thing; an error on a line of the craft file asks to go to the error. Each of them
  * opens the card. An error opens it one time: a person who closes the card while the same error
- * stays does not get it again (also when the same save comes again). Another error opens it
- * again, and so does the same error after a picture with no error.
+ * stays does not get it again (also when the same save comes again, and when a new link gives
+ * the held error again). Another error opens it again, and so does the same error after a
+ * picture with a shape that is later than the error (the rule by which the session clears its
+ * error).
  */
 export class CodeFocus {
   /** True when the code card is in the page. */
@@ -34,8 +37,9 @@ export class CodeFocus {
   asked = $state(0);
   /** What the last ask goes to: the line of the selected thing, or the line of the error. */
   to = $state<"selection" | "error">("selection");
-  /** The key of the last error that has a line in the craft file, or null. */
-  private error: string | null = null;
+  /** The key of the last error that has a line in the craft file and the number of its
+   *  picture, or null. */
+  private error: { key: string; picture: number } | null = null;
 
   /** Open the card whole at the line of the selected thing. */
   show(): void {
@@ -48,16 +52,27 @@ export class CodeFocus {
 
   /** The error of the band and the text of the card now: a new error on a line of the craft
    *  file opens the card at that line (one time for each error: its file, its line and its
-   *  message). An error with no line in the craft file opens nothing. */
+   *  message). No error (a new link clears the error before the held error comes again) and an
+   *  error with no line in the craft file change nothing. */
   takeError(error: ErrorMessage | null, code: CodeMessage | null): void {
     const line = errorLine(error, code);
-    const key =
-      error === null || line === null
-        ? null
-        : JSON.stringify([error.file, line, error.message]);
-    if (key === this.error) return;
-    this.error = key;
-    if (key !== null) this.ask("error");
+    if (error === null || line === null) return;
+    const key = JSON.stringify([error.file, line, error.message]);
+    const known = this.error?.key === key;
+    this.error = { key, picture: error.picture };
+    if (!known) this.ask("error");
+  }
+
+  /** The picture now: a picture with its shape that is later than the known error forgets the
+   *  error, so that the same error opens the card again. */
+  takePicture(picture: PictureMessage | null): void {
+    if (
+      picture !== null &&
+      this.error !== null &&
+      (picture.state === "shape" || picture.state === "complete") &&
+      picture.picture > this.error.picture
+    )
+      this.error = null;
   }
 
   private ask(to: "selection" | "error"): void {

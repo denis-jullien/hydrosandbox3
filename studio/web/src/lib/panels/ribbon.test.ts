@@ -11,6 +11,7 @@ import { recorded } from "#lib/testing/record.ts";
 import { craftScene, type CraftScene } from "#lib/view/sets.ts";
 import {
   actionsOf,
+  codeSwitchTitle,
   drawnOf,
   fitTargets,
   kindWord,
@@ -517,7 +518,7 @@ test("the body, a radar and a propeller: Show code, and Fit when their mark is d
   ]);
 });
 
-test("Show code: a thing with a line in the craft file; its title has the key F8; not for a thing with no line; its action asks the code card", () => {
+test("Show code: a thing with a line in the craft file; its title has no key (F8 also closes the card); not for a thing with no line; its action asks the code card", () => {
   const tool = toolsFor(things("front_foil")).find((t) => t.id === "show_code");
   expect(tool).toEqual({
     id: "show_code",
@@ -525,7 +526,7 @@ test("Show code: a thing with a line in the craft file; its title has the key F8
     icon: "text",
     group: "Thing",
     pressed: null,
-    title: "Show code (F8)",
+    title: "Show code",
   });
   // an outside file has no line; with a thing that has one, the tool shows
   const file = "files.assets/front_251017_v4.foil";
@@ -547,4 +548,10 @@ test("Show code: a thing with a line in the craft file; its title has the key F8
   });
   actions.show_code(tool!);
   expect(asked).toBe(1);
+});
+
+test("the title of the switch Code says what a click does: open the card, show it whole, or close it", () => {
+  expect(codeSwitchTitle(false, false)).toBe("Open the code card (F8)");
+  expect(codeSwitchTitle(true, true)).toBe("Show the whole code card (F8)");
+  expect(codeSwitchTitle(true, false)).toBe("Close the code card (F8)");
 });

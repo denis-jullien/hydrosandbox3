@@ -7,8 +7,7 @@
   // the tree column (`--tree-width`: the shell sets it to the width of the tree card now): the
   // tools start above the panel card and do not move when the word changes.
   import Tool from "#lib/blocks/Tool.svelte";
-  import { keyOf } from "#lib/keys.ts";
-  import type { ToolSpec } from "./ribbon.ts";
+  import { codeSwitchTitle, type ToolSpec } from "./ribbon.ts";
 
   type Props = {
     /** The word at the left, or null. */
@@ -18,12 +17,12 @@
     onrun: (tool: ToolSpec) => void;
     /** True when the code card is open. */
     codeOpen: boolean;
+    /** True when the open code card is small (its title only). */
+    codeSmall: boolean;
     /** Open the code card at the line of the selected thing, or close it. */
     oncode: () => void;
   };
-  let { kind, tools, onrun, codeOpen, oncode }: Props = $props();
-
-  const key = keyOf("toggle_code");
+  let { kind, tools, onrun, codeOpen, codeSmall, oncode }: Props = $props();
 
   /** The name of each group of tools on the screen (ToolSpec.group is the name in the code). */
   const GROUP_WORDS: Readonly<Record<string, string>> = {
@@ -71,7 +70,7 @@
       label="Code"
       icon="text"
       pressed={codeOpen}
-      title={key ? `Code card (${key})` : "Code card"}
+      title={codeSwitchTitle(codeOpen, codeSmall)}
       onclick={oncode}
     />
   </div>

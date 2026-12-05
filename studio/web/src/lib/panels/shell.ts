@@ -165,7 +165,7 @@ function errorWords(error: ErrorMessage, info: SessionMessage | null): string {
  *  time limit of a load). `shown`: the craft shown (or null) and whether it came on the link
  *  now. With no craft the sign is `✗`; with a craft it is `⚠`, and the words start with
  *  `old:` when the craft is old beside the error (`isOld`). */
-export function errorLine(
+export function bandLine(
   error: ErrorMessage,
   info: SessionMessage | null,
   shown: Shown,
@@ -186,7 +186,7 @@ export function errorCount(error: ErrorMessage | null): string {
 }
 
 /** The lines of the band: a refusal, a slow first connect, no link, a link that waits for its
- *  picture, and the error (`errorLine`). The state chip lists the error with its message. */
+ *  picture, and the error (`bandLine`). The state chip lists the error with its message. */
 export function bandOf(
   session: Pick<
     Session,
@@ -219,7 +219,7 @@ export function bandOf(
     lines.push({ sign: "◷", text: "link open, waiting for the craft" });
   }
   if (session.error === null || session.awaitingPicture) return lines;
-  lines.push(errorLine(session.error, session.info, session));
+  lines.push(bandLine(session.error, session.info, session));
   return lines;
 }
 

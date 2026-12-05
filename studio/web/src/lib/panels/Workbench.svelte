@@ -36,8 +36,8 @@
     type ToolSpec,
   } from "./ribbon.ts";
   import {
+    bandLine,
     chipShown,
-    errorLine,
     GAP,
     headerLines,
     linkWords,
@@ -214,12 +214,16 @@
 
   // A new error on a line of the craft file opens the code card at that line, one time for the
   // same error (state/work.svelte.ts `CodeFocus`): a person who closed the card does not get it
-  // again when the same error comes again. Each change of the error or of the text goes to the
-  // rule, also no error, so that an error after a good picture opens the card again.
+  // again when the same error comes again (also after a new link).
   $effect(() => {
     const error = session.error;
     const code = session.code;
     untrack(() => work.code.takeError(error, code));
+  });
+  // a later picture with its shape forgets the error: the same error opens the card again
+  $effect(() => {
+    const picture = session.picture;
+    untrack(() => work.code.takePicture(picture));
   });
 
   // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
@@ -301,6 +305,7 @@
         {tools}
         onrun={runTool}
         codeOpen={work.code.open}
+        codeSmall={work.code.small}
         {oncode}
       />
     </div>
@@ -310,7 +315,7 @@
         craft={title}
         {tree}
         fault={session.error !== null && craft === null
-          ? errorLine(session.error, session.info, {
+          ? bandLine(session.error, session.info, {
               craft: null,
               craftOfThisLink: false,
             })
@@ -365,7 +370,7 @@
         <CodeCard
           code={session.code}
           error={session.error}
-          things={craft?.things ?? null}
+          {craft}
           selection={work.selection}
           focus={work.code}
           {freeLeft}

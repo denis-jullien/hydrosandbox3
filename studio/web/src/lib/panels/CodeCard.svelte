@@ -4,13 +4,20 @@
   // an error on a line of the craft file open it (state/work.svelte.ts `CodeFocus`). It shows the
   // text of the craft file (`code`: after a load that failed, the text of that load, so that the
   // mark of the error is on the line that the person sees), read only, with the colours of Python
-  // (code/editor.ts). The two ways between a thing and a line (code/lines.ts): a selection from
-  // the tree or the view scrolls the line of the first selected thing that has one to the middle;
-  // the cursor on a line selects each thing that the line declares (a line with no thing changes
-  // nothing). A selection from the text marks its lines and does not scroll; a scroll selects
-  // nothing. Each line of a selected thing has a mark; the line of an error has its mark, the
-  // sign ✗ and the words of the error below it. A card that opens goes to the line of the
-  // selected thing, or of the error that opened it.
+  // (code/editor.ts). The two ways between a thing and a line (code/lines.ts, code/calls.ts): a
+  // selection from the tree or the view scrolls the line of the first selected thing that has
+  // one to the middle (a pick with no line does not scroll); the cursor on a line selects each
+  // thing that the line declares, or else the things of the nearest call around the cursor
+  // whose first line declares things (a line in no such call changes nothing). A selection from
+  // the text marks its lines and does not scroll; a scroll selects nothing. Each line of the
+  // call of a selected thing has a mark; the line of an error has its mark, the sign ✗ and the
+  // words of the error below it. A card that opens goes to the line of the selected thing, or of
+  // the error that opened it.
+  //
+  // The lines of the things are true only while the craft was made from the text shown
+  // (`isCurrent`): after a load that failed, and between a new text and its craft, the card has
+  // no mark of a thing, the cursor selects nothing and a pick does not scroll; the mark of the
+  // error stays, and the line of the title says that the marks come back.
   //
   // The card takes the height of the box that the page gives it; the editor takes the room
   // below the title (CSS, `fill` of the block Card). In a narrow window the card is narrower
@@ -19,8 +26,19 @@
   import { onMount, untrack } from "svelte";
   import Card from "#lib/blocks/Card.svelte";
   import type { CodeEditor, Marks } from "#lib/code/editor.ts";
-  import { errorLine, lineOf, thingsOnLine } from "#lib/code/lines.ts";
-  import type { CodeMessage, ErrorMessage, Thing } from "#lib/link/protocol.ts";
+  import {
+    cardLine,
+    cursorThings,
+    errorLine,
+    isCurrent,
+    lineOf,
+    markedLines,
+  } from "#lib/code/lines.ts";
+  import type {
+    CodeMessage,
+    CraftMessage,
+    ErrorMessage,
+  } from "#lib/link/protocol.ts";
   import type { Selection } from "#lib/state/selection.svelte.ts";
   import { watchActs, type CodeFocus } from "#lib/state/work.svelte.ts";
   import { CODE_LEAST, codeWidth } from "./shell.ts";
@@ -30,8 +48,8 @@
     code: CodeMessage | null;
     /** The error of the band, or null. */
     error: ErrorMessage | null;
-    /** The things of the craft shown (the last good picture), or null before a craft. */
-    things: Readonly<Record<string, Thing>> | null;
+    /** The craft shown (the last good picture), or null before a craft. */
+    craft: CraftMessage | null;
     selection: Selection;
     focus: CodeFocus;
     /** The right edge of the cards at the left and the gap after them, CSS pixels. */
@@ -42,7 +60,7 @@
   let {
     code,
     error,
-    things,
+    craft,
     selection,
     focus,
     freeLeft,
@@ -59,15 +77,12 @@
 
   /** The line of the error in the text, or null. */
   const fault = $derived(errorLine(error, code));
-  /** The lines of the selected things that have one, and the error line with its words. */
+  /** True when the craft was made from the text shown: its lines are the lines of the text. */
+  const current = $derived(isCurrent(craft, code));
+  /** The lines of the selected things that have one (none while the craft is not of the text
+   *  shown), and the error line with its words. */
   const marks = $derived<Marks>({
-    lines:
-      things === null
-        ? []
-        : selection.things.flatMap((key) => {
-            const line = things[key]?.line ?? null;
-            return line === null ? [] : [line];
-          }),
+    lines: markedLines(craft, code, selection.things),
     error:
       fault === null || error === null
         ? null
@@ -90,18 +105,27 @@
     };
   });
 
-  /** The person put the cursor on the line `line`: select each thing that it declares. */
-  function cursor(line: number) {
-    if (things === null) return;
-    const keys = thingsOnLine(things, line);
+  /** The person put the cursor on a line: `lines` is that line, then the first line of each
+   *  call around the cursor. Select the things of the first of them that declares things. */
+  function cursor(lines: number[]) {
+    const keys = cursorThings(craft, code, lines);
     if (keys.length > 0) selection.select(keys, "text");
   }
 
   /** Scroll to the line of the error (`to` is `error`) or of the first selected thing that has
-   *  a line; when that one has none, to the other. */
-  function go(to: CodeFocus["to"]) {
-    const selected = things === null ? null : lineOf(things, selection.things);
-    const line = to === "error" ? (fault ?? selected) : (selected ?? fault);
+   *  a line (none while the craft is not of the text shown). An ask of the page (`asked`) goes
+   *  to the other line when that one has none; a pick goes only to the line of the thing. */
+  function go(to: CodeFocus["to"], asked: boolean) {
+    const selected =
+      craft === null || !current
+        ? null
+        : lineOf(craft.things, selection.things);
+    const line =
+      to === "error"
+        ? (fault ?? selected)
+        : asked
+          ? (selected ?? fault)
+          : selected;
     if (line !== null) editor?.scrollToLine(line);
   }
 
@@ -125,7 +149,7 @@
     const now = focus.asked;
     if (!ready || now === asked) return;
     asked = now;
-    untrack(() => go(focus.to));
+    untrack(() => go(focus.to, true));
   });
 
   // Each pick in the tree or the view (also of the same thing again) scrolls to its line; a
@@ -133,7 +157,7 @@
   watchActs(
     () => selection,
     (now) => {
-      if (now.from === "tree" || now.from === "view") go("selection");
+      if (now.from === "tree" || now.from === "view") go("selection", false);
     },
   );
 
@@ -148,7 +172,7 @@
 <div class="code-side" data-panel="code">
   <Card
     title="Code"
-    line={code?.file ?? null}
+    line={cardLine(craft, code)}
     edge="left"
     fill
     onclose={() => focus.close()}

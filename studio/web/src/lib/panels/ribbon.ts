@@ -231,17 +231,16 @@ export function toolsOf(
       ? (craft.things[things[0]]?.label ?? displayName(things[0]))
       : null;
   const tools: ToolSpec[] = [];
-  if (lineOf(craft.things, things) !== null) {
-    const key = keyOf("toggle_code");
+  // the title has no key: F8 also closes the card, and Show code does not
+  if (lineOf(craft.things, things) !== null)
     tools.push({
       id: "show_code",
       label: "Show code",
       icon: "text",
       group: "Thing",
       pressed: null,
-      title: key === null ? "Show code" : `Show code (${key})`,
+      title: "Show code",
     });
-  }
   if (things.length > 0) {
     const shown = shownFor(selection, scene, layers, drawn);
     const isolable = things.every((thing) => hasLoft(thing, shown, true));
@@ -355,4 +354,17 @@ export function kindWord(
   return (
     selection.inside === null ? row.label : kindText(row.icon)
   ).toUpperCase();
+}
+
+/** The title of the switch Code at the right end of the ribbon: what a click does now (it acts
+ *  as the key F8). Closed: it opens the card; small: it shows the whole card; whole: it closes
+ *  it. */
+export function codeSwitchTitle(open: boolean, small: boolean): string {
+  const key = keyOf("toggle_code");
+  const words = !open
+    ? "Open the code card"
+    : small
+      ? "Show the whole code card"
+      : "Close the code card";
+  return key === null ? words : `${words} (${key})`;
 }

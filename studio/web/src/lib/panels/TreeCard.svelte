@@ -18,7 +18,7 @@
     craft: string;
     /** The tree of the craft, or null before a craft. */
     tree: TreeNode[] | null;
-    /** The line of the band for the error when there is no craft (shell.ts `errorLine`), or
+    /** The line of the band for the error when there is no craft (shell.ts `bandLine`), or
      *  null. */
     fault: BandLine | null;
     /** The id of the row of the selection, or null. */

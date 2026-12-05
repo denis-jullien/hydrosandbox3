@@ -33,9 +33,15 @@ export const highlight = HighlightStyle.define([
   },
 ]);
 
-/** The sizes and colours of the editor: text of 13 px, the mark of a line of a selected thing
- *  (a background and an outline), the error line and its words, the signs of the gutter, the
- *  selection of text. */
+/** The line of the outline of the mark of a selected thing, at each side of a line. */
+const LEFT = "inset 2px 0 var(--accent)";
+const RIGHT = "inset -2px 0 var(--accent)";
+const TOP = "inset 0 2px var(--accent)";
+const BOTTOM = "inset 0 -2px var(--accent)";
+
+/** The sizes and colours of the editor: text of 13 px, the mark of the lines of the call of a
+ *  selected thing (a background and one outline around all its lines), the error line and its
+ *  words, the signs of the gutter, the selection of text. */
 export const theme = EditorView.theme({
   "&": {
     height: "100%",
@@ -51,13 +57,30 @@ export const theme = EditorView.theme({
   },
   ".cm-selected-thing": {
     backgroundColor: "var(--code-mark)",
-    outline: "2px solid var(--accent)",
-    outlineOffset: "-2px",
-    borderRadius: "2px",
+    boxShadow: `${LEFT}, ${RIGHT}`,
+  },
+  ".cm-selected-thing.cm-thing-start": {
+    boxShadow: `${LEFT}, ${RIGHT}, ${TOP}`,
+    borderTopLeftRadius: "2px",
+    borderTopRightRadius: "2px",
+  },
+  ".cm-selected-thing.cm-thing-end": {
+    boxShadow: `${LEFT}, ${RIGHT}, ${BOTTOM}`,
+    borderBottomLeftRadius: "2px",
+    borderBottomRightRadius: "2px",
+  },
+  ".cm-selected-thing.cm-thing-start.cm-thing-end": {
+    boxShadow: `${LEFT}, ${RIGHT}, ${TOP}, ${BOTTOM}`,
   },
   ".cm-error-line": { backgroundColor: "var(--code-error-line)" },
-  // the words of the error, below its line: the colour of a fault, as the text of the band
+  // the words of the error, below its line: the colour of a fault, as the text of the band.
+  // They stay in the visible part of the text when it scrolls to the side: at the right of the
+  // gutters and as wide as the visible width (code/editor.ts measures the two widths)
   ".cm-error-words": {
+    position: "sticky",
+    left: "var(--code-gutters, 0px)",
+    boxSizing: "border-box",
+    width: "calc(var(--code-visible, 100%) - var(--code-gutters, 0px))",
     padding: "2px 6px 4px 16px",
     backgroundColor: "var(--code-error-line)",
     color: "var(--fault-text)",

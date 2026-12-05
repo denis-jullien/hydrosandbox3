@@ -9,7 +9,7 @@ import {
   codeWidth,
   errorCount,
   GAP,
-  errorLine,
+  bandLine,
   headerLines,
   kindOf,
   kindText,
@@ -55,34 +55,32 @@ const ofKind = (kind: string, picture = 3): ErrorMessage => ({
 });
 
 test("the band words of an error of the load name its file, else the craft file", () => {
-  expect(errorLine(error, info, none)).toEqual({
+  expect(bandLine(error, info, none)).toEqual({
     sign: "✗",
     text: "small.py has 1 error",
   });
-  expect(errorLine(error, info, shown)).toEqual({
+  expect(bandLine(error, info, shown)).toEqual({
     sign: "⚠",
     text: "old: small.py has 1 error",
   });
   const other = { ...error, kind: "UnknownKeys", file: "parts/wing.foil" };
-  expect(errorLine(other, info, none).text).toBe("parts/wing.foil has 1 error");
+  expect(bandLine(other, info, none).text).toBe("parts/wing.foil has 1 error");
   const nowhere = { ...error, kind: "UnknownKeys", file: null };
-  expect(errorLine(nowhere, info, none).text).toBe("small.py has 1 error");
-  expect(errorLine(nowhere, null, none).text).toBe(
-    "the craft file has 1 error",
-  );
+  expect(bandLine(nowhere, info, none).text).toBe("small.py has 1 error");
+  expect(bandLine(nowhere, null, none).text).toBe("the craft file has 1 error");
 });
 
 test("the band words of the time limit of a load name its seconds", () => {
   const limit = { ...ofKind("LoadLimit"), file: "small.py" };
-  expect(errorLine(limit, { ...info, load_limit_s: 2 }, none)).toEqual({
+  expect(bandLine(limit, { ...info, load_limit_s: 2 }, none)).toEqual({
     sign: "✗",
     text: "the craft file ran for more than 2 s",
   });
-  expect(errorLine(limit, info, shown)).toEqual({
+  expect(bandLine(limit, info, shown)).toEqual({
     sign: "⚠",
     text: "old: the craft file ran for more than 10 s",
   });
-  expect(errorLine(limit, null, none).text).toBe(
+  expect(bandLine(limit, null, none).text).toBe(
     "the craft file ran for more than its time limit",
   );
 });
@@ -98,8 +96,8 @@ test("the band words of the memory limit, of an end of the worker, of a fault of
     ["WorkerNotReady", "the worker process is not ready"],
   ];
   for (const [kind, text] of words) {
-    expect(errorLine(ofKind(kind), info, none)).toEqual({ sign: "✗", text });
-    expect(errorLine(ofKind(kind), info, shown)).toEqual({
+    expect(bandLine(ofKind(kind), info, none)).toEqual({ sign: "✗", text });
+    expect(bandLine(ofKind(kind), info, shown)).toEqual({
       sign: "⚠",
       text: `old: ${text}`,
     });
@@ -108,12 +106,12 @@ test("the band words of the memory limit, of an end of the worker, of a fault of
 
 test("an error of the picture shown (an end of the worker while idle) is not old: no prefix", () => {
   const ended = ofKind("WorkerEnded", shown.craft.picture);
-  expect(errorLine(ended, info, shown)).toEqual({
+  expect(bandLine(ended, info, shown)).toEqual({
     sign: "⚠",
     text: "the worker process ended: save the craft file to load it again",
   });
   // a craft of an earlier link is old, whatever the numbers
-  expect(errorLine(ended, info, { ...shown, craftOfThisLink: false })).toEqual({
+  expect(bandLine(ended, info, { ...shown, craftOfThisLink: false })).toEqual({
     sign: "⚠",
     text: "old: the worker process ended: save the craft file to load it again",
   });
@@ -139,7 +137,7 @@ test("the band words of a stopped cut are the words of the server; the foot says
   const message =
     "the cut of front_foil was stopped; save the craft file or its solid file to cut it again";
   const stopped = { ...ofKind("CutStopped", shown.craft.picture), message };
-  expect(errorLine(stopped, info, shown)).toEqual({ sign: "⚠", text: message });
+  expect(bandLine(stopped, info, shown)).toEqual({ sign: "⚠", text: message });
   expect(errorCount(stopped)).toBe("1 error");
 });
 
