@@ -289,6 +289,11 @@ cost if it is wrong.
   "N not good" for a count above 0, else "checking"; "all good" only with the `solve` of the
   picture shown. The picture is also old when the craft shown is of an earlier link (a server
   that started again counts its pictures from 1). Cost: one word of the chip.
+- **S45. The watch follows the outside files of each load that passed** (ruled after the fix
+  round of Task 8): the worker sends the pipe item `("files", number, paths)` when `hs.load`
+  returned a craft, before the shape is made; the session watches them also when the shape
+  fails or a cut is stopped (a stopped cut at the first open must start again at a save of its
+  solid file). A load that fails gives no list (a stated limit). Cost: one pipe item.
 - **S43. The code card is wide, under the view** (ruled after Task 9), as the sketch of design
   8 has it; the right of the view is for the parameters card. Its lines do not wrap. Its
   height is a share of the cards area (about one third, 200 px or more, one half at most). Cost:
