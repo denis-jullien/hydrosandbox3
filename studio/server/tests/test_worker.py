@@ -417,3 +417,10 @@ async def test_a_large_message_does_not_stop_the_event_loop(own):
         await next_message(worker, "slow")
         group.cancel_scope.cancel()
     assert max(gaps) < 0.2, max(gaps)
+
+
+async def test_each_process_hears_that_the_store_folder_did_not_exist(own, tmp_path):
+    worker = own(kept=tmp_path / "kept", kept_absent=True)
+    await next_message(worker, "kept_absent")
+    worker.end("stopped")
+    await next_message(worker, "kept_absent")  # the next process hears it too

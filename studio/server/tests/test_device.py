@@ -1,7 +1,6 @@
 """The short child process that reads the platform text of the engine warp."""
 
 import json
-import subprocess
 import sys
 import time
 
@@ -33,16 +32,14 @@ def test_main_prints_the_platform_text_or_why_there_is_no_device(monkeypatch, ca
     assert answer_of(capsys) == {"no_device": "m"}
 
 
-def test_the_real_child_prints_one_line_with_one_of_the_two_keys(tmp_path):
-    # the server can run in the folder of a craft file: no module of that folder runs
+def test_the_real_child_gives_one_line_with_one_of_the_two_keys(tmp_path, monkeypatch):
+    # the server can run in the folder of a craft file: no module of that folder runs; `read`
+    # takes only a child that prints one line
     (tmp_path / "json.py").write_text("raise SystemExit(7)\n")
-    done = subprocess.run(device.COMMAND, cwd=tmp_path, capture_output=True, text=True,
-                          check=False, timeout=60)
-    assert done.returncode == 0, done.stderr[-2000:]
-    lines = done.stdout.splitlines()
-    assert len(lines) == 1, lines
-    found = device.answer_of(lines[0])
-    assert found is not None and set(found) <= {"platform", "no_device"}, lines
+    monkeypatch.chdir(tmp_path)
+    found = anyio.run(device.read)
+    assert len(found) == 1 and set(found) <= {"platform", "no_device"}, found
+    assert isinstance(next(iter(found.values())), str)
 
 
 def test_a_child_that_fails_or_passes_its_time_limit_gives_failed(monkeypatch):
@@ -57,6 +54,10 @@ def test_a_child_that_fails_or_passes_its_time_limit_gives_failed(monkeypatch):
     monkeypatch.setattr(device, "COMMAND", [sys.executable, "-c", "print('not JSON')"])
     found = anyio.run(device.read)
     assert list(found) == ["failed"] and "not JSON" in found["failed"]
+    banner = "print('a banner'); print('{\"platform\": \"P\"}')"
+    monkeypatch.setattr(device, "COMMAND", [sys.executable, "-c", banner])
+    found = anyio.run(device.read)
+    assert list(found) == ["failed"] and "a banner" in found["failed"]
     monkeypatch.setattr(device, "COMMAND", [sys.executable, "-c", "print('{\"other\": 1}')"])
     assert list(anyio.run(device.read)) == ["failed"]
     monkeypatch.setattr(device, "COMMAND", ["sleep", "5"])

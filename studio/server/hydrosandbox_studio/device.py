@@ -10,7 +10,7 @@ The line of the child is `{"platform": text}`, or `{"no_device": message}` when 
 has no CUDA device (the message of `NoDevice`). The child prints nothing else on its stdout: a
 print of Warp or of the driver goes to stderr. `read` gives that object, or `{"failed":
 message}` when the child passes its time limit, ends with an exit code that is not 0, or prints
-a line that is not one of the two forms.
+anything but one line of one of the two forms.
 
 The top level of this module imports no module of the core: the server imports it.
 """
@@ -87,9 +87,9 @@ async def read(limit_s: float = LIMIT_S) -> dict[str, str]:
         why = f"the read ended with the exit code {done.returncode}"
         return {"failed": FAILED.format(why=why + (f" ({lines[-1]})" if lines else ""))}
     lines = out.splitlines()
-    found = answer_of(lines[-1]) if lines else None
+    found = answer_of(lines[0]) if len(lines) == 1 else None  # one line, nothing else
     if found is None:
-        shown = lines[-1] if lines else "nothing"
+        shown = out if out else "nothing"
         return {"failed": FAILED.format(why=f"the read gave {shown!r}, not a platform")}
     return found
 

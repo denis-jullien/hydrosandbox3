@@ -89,6 +89,7 @@ import contextlib
 import json
 import logging
 import os
+import sys
 import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from pathlib import Path
@@ -149,6 +150,12 @@ class Session:
         self.load_limit_s = float(load_limit_s)
         self.entry = entry
         self.start = time.monotonic()
+        self.kept_absent = self.kept is not None and not self.kept.is_dir()
+        """The store folder did not exist at the start (read one time, before the first worker
+        process writes to it): one line on stderr says it, and each worker process gets it."""
+        if self.kept_absent:
+            print(f"hs studio: the store folder {self.kept} does not exist: the studio makes it "
+                  "at its first write (a read, a cut); check the path", file=sys.stderr)
         self._worker: Worker | None = None
         self._watch: watch.Watch | None = None
         self._params_file: Path | None = None
@@ -280,7 +287,8 @@ class Session:
     async def run(self) -> None:
         """Run the worker process, the watch and the events until the task is cancelled; then
         end the process (in a thread: the loop does not wait for it)."""
-        made = Worker(self.craft_file, kept=self.kept, memory_limit_bytes=self.memory_limit_bytes,
+        made = Worker(self.craft_file, kept=self.kept, kept_absent=self.kept_absent,
+                      memory_limit_bytes=self.memory_limit_bytes,
                       load_limit_s=self.load_limit_s, entry=self.entry)
         self._worker = made
         self._watch = watch.Watch([self.craft_file])

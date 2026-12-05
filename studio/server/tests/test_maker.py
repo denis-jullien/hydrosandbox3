@@ -753,6 +753,9 @@ def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
         def platform(self, info):
             calls.append(("platform", info))
 
+        def kept_absent(self):
+            calls.append(("kept absent",))
+
     # the writes of the params file of the pictures that wait are each applied, in their order
     first = {"name": "mass_kg", "value": 13.0, "set": None}
     second = {"name": "mass_kg", "value": 14.0, "set": None}
@@ -761,9 +764,11 @@ def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
     theirs.send(("picture", 7, {**base, "files": ["b"], "skip": ["mesh"],  # hull released
                                 "write": [second]}))
     theirs.send(("platform", {"warp": "x"}))
+    theirs.send(("kept_absent",))
     _loop(mine, Fake())  # type: ignore[arg-type]
     # a platform that comes with picture commands goes into them, not to the maker at once
-    assert calls == [(7, ["a", "b"], ["mesh"], [first, second]), ("with", {"warp": "x"}),
+    assert calls == [("kept absent",), (7, ["a", "b"], ["mesh"], [first, second]),
+                     ("with", {"warp": "x"}),
                      ("newer", False, [7001]), ("newer", True),
                      (8, ["c"], ["reference hull"], [])]
 
@@ -1480,20 +1485,25 @@ def test_a_new_kept_result_does_not_move_the_key_of_a_row(small, tmp_path):
     assert loaded.craft.name == "small"
 
 
-def test_a_store_folder_that_does_not_exist_is_said(small, tmp_path):
+def test_a_store_folder_that_did_not_exist_at_the_start_is_said(small, tmp_path):
     folder = tmp_path / "not made"
     sent = []
     maker = Maker(small, hs.Store(folder), lambda header, frames: sent.append((header, frames)))
-    # a read of a reference is kept in the store folder: the store makes the folder then
-    messages = picture(maker, sent, 1, platform={"platform": "P"}, skip=["reference hull"])
+    maker.kept_absent()  # the server found no folder at its start
+    messages = picture(maker, sent, 1, platform={"platform": "P"})
+    assert folder.is_dir()  # the read of the reference made it before the job results
     results = one(messages, "results")
-    words = (f"the store folder {folder} does not exist yet: the store makes it when it first "
-             "keeps a result (a read, a cut, or a result of a script)")
+    words = (f"the store folder {folder} did not exist when the studio started: the studio "
+             "made it for its reads and cuts; if the path is wrong, start again with the right "
+             "--kept FOLDER")
     assert (results["state"], results["lines"], results["message"]) == ("listed", [], words)
     row = results_rows(trees(messages)[-1])
     assert [(each["id"], each["state"], each["note"]) for each in row] == [
         ("results", "good", words)]
-    assert not folder.exists()
+    # a kept result of the craft: its line shows as usual
+    keep_trim(hs.Store(folder), small)
+    results = one(picture(maker, sent, 2), "results")
+    assert (len(results["lines"]), results["message"]) == (1, None)
 
 
 def test_the_wait_for_the_platform_holds_through_a_load_that_fails(small, tmp_path):
@@ -1555,8 +1565,13 @@ def test_a_fault_in_the_late_list_of_the_results_fails_them_and_the_process_stay
     keep_trim(store, small)
     picture(maker, sent, 1)
 
-    def fault(*args, **options):
-        raise RuntimeError("a test fault")
+    real, calls = documents.tree, []
+
+    def fault(*args, **options):  # the first tree of the list fails
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("a test fault")
+        return real(*args, **options)
 
     monkeypatch.setattr(documents, "tree", fault)
     sent.clear()
@@ -1564,3 +1579,7 @@ def test_a_fault_in_the_late_list_of_the_results_fails_them_and_the_process_stay
     results = [header for header, _ in sent if header["type"] == "results"][-1]
     assert results["state"] == "failed"
     assert results["message"].startswith("a fault of the studio: RuntimeError: a test fault")
+    # the page shows it: the rows no longer wait for the platform
+    row = results_rows(trees(sent)[-1])
+    assert [(each["id"], each["state"], each["mark"], each["note"]) for each in row] == [
+        ("results", "error", "fault", results["message"])]

@@ -18,7 +18,8 @@ the events of the process with `events()`:
   next command starts one. So a fault at the start cannot start processes in a loop.
 
 The pipe. Server to process: `("picture", number, {"cause", "files", "write", "skip",
-"platform"})`, `("skip", job, name)`, `("platform", info)`. Process to server: `("ready", info)`,
+"platform"})`, `("skip", job, name)`, `("platform", info)`, and first `("kept_absent",)` when
+the store folder did not exist at the start of the server. Process to server: `("ready", info)`,
 `("message", header, frames)`, `("files", number, files)`, `("loaded", number)` (the load of
 the craft file ended; no event). A command that the server sends while no process runs waits
 for the next process. The `write` of a picture command is a list: the changes of the params
@@ -106,11 +107,14 @@ class Worker:
     process (`PR_SET_PDEATHSIG` follows the thread that made it). The paths are resolved: the
     process does not depend on the current folder."""
 
-    def __init__(self, craft_file: Path, *, kept: Path | None = None,
+    def __init__(self, craft_file: Path, *, kept: Path | None = None, kept_absent: bool = False,
                  memory_limit_bytes: int = DEFAULT_LIMIT, load_limit_s: float = LOAD_LIMIT_S,
                  entry: str = "hydrosandbox_studio.maker:serve") -> None:
         self._craft_file = Path(craft_file).resolve()
         self._kept = None if kept is None else Path(kept).resolve()
+        self._kept_absent = bool(kept_absent)
+        """The store folder did not exist at the start of the server: each process gets the
+        pipe item `("kept_absent",)` first."""
         self._limit = int(memory_limit_bytes)
         self._load_limit_s = float(load_limit_s)
         self._entry = entry
@@ -328,6 +332,8 @@ class Worker:
         self._deadline, self._ending, self._memory = None, None, False
         self._ready = self._idle = False
         self._untaken = []
+        if self._kept_absent:
+            self._send(("kept_absent",))
         while self._waiting:
             self._send(self._waiting.popleft())
         return None

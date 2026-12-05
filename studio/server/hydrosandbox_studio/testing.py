@@ -154,6 +154,8 @@ def serve_script(connection: Connection, craft_file: str, kept: str | None, limi
             command = connection.recv()
         except EOFError:
             return
+        if command[0] == "kept_absent":
+            connection.send(("message", {"type": "kept_absent"}, []))
         if command[0] != "picture":
             continue
         _, number, options = command

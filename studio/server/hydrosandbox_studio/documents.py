@@ -53,8 +53,11 @@ STORE_NOTE = "the kept results are listed after the shape"
 WAITING_RESULT = "waits for the job results"
 NO_SOLVE_RESULTS = "the craft file has no solve(p): the kept results are not listed"
 NO_RESULT = "the store has no kept result of this craft"
-NO_FOLDER = ("the store folder {folder} does not exist yet: the store makes it when it first "
-             "keeps a result (a read, a cut, or a result of a script)")
+NO_FOLDER = ("the store folder {folder} did not exist when the studio started: the studio made "
+             "it for its reads and cuts; if the path is wrong, start again with the right --kept "
+             "FOLDER")
+"""The words of an empty list of kept results when the store folder did not exist at the start
+of the server (`Maker.kept_absent`): a mistyped path shows."""
 WAITING_PLATFORM = "the kept results wait for the platform text of the device"
 NO_RESULTS_CHECK = {"failed": "the mesh failed: the kept results are not checked",
                     "stopped": "the mesh was stopped: the kept results are not checked"}

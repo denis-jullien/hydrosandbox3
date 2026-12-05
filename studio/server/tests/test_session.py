@@ -1142,3 +1142,16 @@ def test_the_platform_is_read_one_time_after_the_first_shape_and_only_with_a_sto
     before, commands = anyio.run(story, None)
     assert calls == [] and [command[0] for command in commands] == ["picture"]
     assert commands[-1][2]["platform"] is None
+
+
+def test_a_store_folder_that_does_not_exist_at_the_start_is_said_one_time(tmp_path, capsys):
+    folder = tmp_path / "kept"
+    session = Session(SMALL, kept=folder)
+    assert session.kept_absent is True
+    assert capsys.readouterr().err == (
+        f"hs studio: the store folder {folder} does not exist: the studio makes it at its "
+        "first write (a read, a cut); check the path\n")
+    folder.mkdir()
+    assert Session(SMALL, kept=folder).kept_absent is False
+    assert Session(SMALL).kept_absent is False
+    assert capsys.readouterr().err == ""

@@ -282,6 +282,8 @@ class _Commands:
                     options["skip"].append(command[2])
         elif command[0] == "platform":
             self._platform = command[1]
+        elif command[0] == "kept_absent":
+            self._maker.kept_absent()
 
 
 @dataclass(frozen=True)
@@ -355,6 +357,8 @@ class Maker:
         """The picture whose kept results wait for the platform text."""
         self._busy = False
         """True while a picture is made."""
+        self._kept_absent = False
+        """The store folder did not exist when the server started (`kept_absent`)."""
 
     def picture(self, number: int, *, cause: str, files: Sequence[str] = (),
                 write: Sequence[dict[str, Any]] = (), skip: Sequence[str] = (),
@@ -536,6 +540,13 @@ class Maker:
         self._platform = dict(info)
         if self._waiting is not None and not self._busy:
             self._list_waiting()
+
+    def kept_absent(self) -> None:
+        """The store folder did not exist when the server started (the pipe item
+        `("kept_absent",)`, which each new process gets first). The studio made it at its first
+        write, so a look at the folder now cannot tell it: an empty list of the kept results
+        says it (`documents.NO_FOLDER`)."""
+        self._kept_absent = True
 
     def close(self) -> None:
         """Forget the solid files of the process (`hydrosandbox.cad.solid_file.forget`)."""
@@ -850,6 +861,11 @@ class Maker:
                                          message=FAULT.format(kind=type(error).__name__,
                                                               error=error))
             self._send(documents.results_message(waiting.number, self._results), [])
+            try:  # the rows say it: they no longer wait for the platform
+                self._tree_sent(waiting.number, waiting.loaded, waiting.first, waiting.solve,
+                                waiting.tree)
+            except Exception:  # the process stays; the next picture sends its tree
+                LOG.exception("a fault of the studio in the tree of the kept results")
 
     def _status(self, loaded: hs.Loaded) -> ResultsState:
         """The kept results of the craft now (`hs.status` with the store), with the answer of
@@ -883,7 +899,7 @@ class Maker:
         lines = tuple({**line, "row": documents.row_key(line["kind"], line["label"])}
                       for line in found["lines"] if line["kind"] != "mesh")
         self._listed = (loaded.craft.name, lines)
-        absent = not lines and not self._store.folder.is_dir()
+        absent = not lines and self._kept_absent
         return ResultsState("listed", lines=lines, store=found["store"], code=found["code"],
                             no_device=found["no_device"],
                             message=documents.NO_FOLDER.format(folder=store) if absent else None)

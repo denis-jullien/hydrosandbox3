@@ -2662,10 +2662,11 @@ The limits:
   again.
 - RESULTS is read again when the craft changes, not when a script writes to the store. Save
   the craft file to see a new kept result.
-- With `--kept`, each picture ends about 0.2 s later: the list of the kept results (measured on
-  the MiniPOC). The shape does not come later.
-- A `--kept` folder that does not exist is made at the first write of the store. Until then,
-  RESULTS says that the folder does not exist.
+- With `--kept`, the list of the kept results runs at the end of each picture (about 0.2 s on
+  the MiniPOC with the kept drag tables). A save that comes while it runs waits for its end.
+- A `--kept` folder that does not exist is accepted: the studio makes it at its first write (a
+  read, a cut). At the start the server prints one line that says so, and while the folder
+  has no kept result of the craft, RESULTS says that it did not exist. Check the path.
 
 The code of the craft stays in your editor. The section "The editor link", next after this one,
 says how the editor and the studio work together.
