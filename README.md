@@ -49,16 +49,16 @@ pixi run typecheck         # basedpyright
 pixi run lint              # ruff
 ```
 
-The test runs (the counts by collection, 2026-12-05; the times measured on one machine with 24
-logical CPUs and one RTX 5060 Ti):
+The test runs (the counts by collection of the tree of 2026-12-05; the times measured on one
+machine with 24 logical CPUs and one RTX 5060 Ti):
 
-- `pixi run test`, the default tier: 2911 tests. It leaves out the markers `cad_slow`,
+- `pixi run test`, the default tier: 2936 tests. It leaves out the markers `cad_slow`,
   `validation_slow`, `reference_slow` and `tables` (`addopts` in `pyproject.toml`). Run it each
   day.
-- `pixi run test-all`, the full pass: 3082 tests, all but `reference_slow` and `tables`. It has
+- `pixi run test-all`, the full pass: 3108 tests, all but `reference_slow` and `tables`. It has
   each GPU test, each CAD test and the device runs against the stored reference results.
-  Measured on 2026-12-05: 3079 passed, 1 skipped, 2 xfailed in 632 s on 12 workers; the store
-  of the reference results read 52 results and computed 49. Run it one time at the end of a
+  Measured on 2026-12-05: 3105 passed, 1 skipped, 2 xfailed in 628 s on 12 workers; the store
+  of the reference results read 47 results and computed 49. Run it one time at the end of a
   piece of work.
 - `pixi run test-reference`, the reference tier: the 16 tests with the marker `reference_slow`
   on 4 workers. The marker puts a long march of the fp64 reference solver out of the full pass;
@@ -76,12 +76,12 @@ logical CPUs and one RTX 5060 Ti):
 - `pixi run -e tables test-tables`: the 5 tests of the table maker (marker `tables`), in the
   environment `tables` (NeuralFoil).
 - The tiers of the studio, in the environment `studio` (measured on 2026-12-05):
-  - `pixi run -e studio test-studio`: the 245 tests of the studio server and of `hs lsp`, on 4
+  - `pixi run -e studio test-studio`: the 247 tests of the studio server and of `hs lsp`, on 4
     workers (each test file runs in one worker): 23 s.
-  - `pixi run -e studio test-page`: the 581 unit tests of the page: 9 s.
+  - `pixi run -e studio test-page`: the 585 unit tests of the page: 5 s.
   - `pixi run -e studio e2e-page`: it builds the page, then runs the 49 replay tests (the page
     on recorded messages of the server, on 2 workers) and the 5 tests on a real studio server:
-    199 s.
+    192 s.
 
 Before the changes of 2026-12-04 (the test diet), the whole suite took 112 min on one process.
 
@@ -107,9 +107,9 @@ at 24 threads: they compare bits with values recorded at 24 threads (the baselin
 `tests/baseline/typed_crafts.json` and one pinned digest), and the last bits of the reference
 change with the thread count (`tests/conftest.py`).
 
-698 of the 2911 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
+699 of the 2936 tests of `pixi run test` run the GPU engine (marker `gpu`). With no CUDA device
 they fail, they do not skip (design 19.27, decision 13). On a machine with no GPU, run the other
-2213 tests:
+2237 tests:
 
 ```bash
 pixi run pytest -m "not gpu and not cad_slow and not validation_slow and not reference_slow and not tables"
