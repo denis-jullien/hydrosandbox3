@@ -2522,8 +2522,9 @@ start). Hard band: a median under 500 ms. PASS. Beside it, the stage 5 run of re
 - The time limit of a send to a page did not move the gate.
 - What the gate does not measure (as in stage 5): a change that lands while a job runs; mass and
   incidence with `--kept`; a change of the kitefoil; the GPU use of the device child while it
-  lives; the present on the screen. It also does not measure a page that does not read (the 30 s
-  limit). No tier runs the gate.
+  lives; the present on the screen. No tier runs the gate.
+- The setup of the measure has one page, and that page reads. So a page that does not read (the
+  30 s limit) is not in the setup. This is a fact of the setup, not a result.
 
 ### The record of stage 3
 
@@ -2628,6 +2629,12 @@ The rulings of the ledger with no T number:
   editor that gives up while a page holds the server; the `.zed/` files of your own folder and
   the path rule of the settings (both "not yet checked in the real editor"); the 30 s limit with a
   real browser at a break point, and that uvicorn closes the socket after `close_late`.
+- In a craft folder with no environment, the Python servers of Zed may mark `import hydrosandbox`
+  as not found. No text says so (final review 1).
+- No run showed the `make-tables` command that a build prints for a store outside the
+  repository.
+- Final review 1 lists `vessels/minipoc/minipoc.py:137-138`, "largest 1.846 at 8 m/s", as a
+  statement that only a run can show. No run of this stage checked it.
 - The memory of a studio server and its worker inside the unit of Zed was never measured (the
   guide says so).
 - `test-all` took 627.8 s: 28 s over "about 10 min".
