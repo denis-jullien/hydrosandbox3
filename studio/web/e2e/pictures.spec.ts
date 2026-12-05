@@ -1,8 +1,8 @@
 // The picture tests of the cards (design 15 of the page redesign) on the record of the MiniPOC,
-// replayed on a routed websocket: the header and the ribbon, the tree card, the panel card of a
-// part and the open list of the state chip; and on the record of the small craft (a point mass,
-// a radar and a propeller): the panel card of Mass, and the header and the ribbon with a point
-// mass selected.
+// replayed on a routed websocket: the header and the ribbon, the tree card, the panel cards of a
+// part and of Mesh, and the open list of the state chip; and on the record of the small craft (a
+// point mass, a radar and a propeller): the panel card of Mass, and the header and the ribbon
+// with a point mass selected.
 // Each picture hides the canvas: the pixels of the 3-D view change with the GPU. The option
 // `mask` of Playwright paints the box of the canvas over the picture, and the canvas is under
 // each card, so the style sheet pictures.css hides the canvas and the view ground shows in
@@ -76,7 +76,7 @@ async function pickRudder(page: Page) {
   await still(page);
 }
 
-test("a part selected: the header and the ribbon, the tree card, the panel card", async ({
+test("a part selected: the header and the ribbon, the tree card, the panel card; Mesh selected: the panel card of Mesh", async ({
   page,
 }) => {
   await opened(page);
@@ -87,6 +87,14 @@ test("a part selected: the header and the ribbon, the tree card, the panel card"
   });
   await expect(tree(page)).toHaveScreenshot("tree-card.png", NO_VIEW);
   await expect(panel(page)).toHaveScreenshot("panel-card-part.png", NO_VIEW);
+
+  await test.step("Mesh selected: the panel card of Mesh", async () => {
+    await row(page, "Mesh").click();
+    await expect(panel(page).locator("[data-card-title]")).toHaveText("Mesh");
+    await expect(panel(page).locator("[data-mesh-state]")).toBeVisible();
+    await still(page);
+    await expect(panel(page)).toHaveScreenshot("panel-card-mesh.png", NO_VIEW);
+  });
 });
 
 /** The clip of the header and the ribbon. */
@@ -101,7 +109,7 @@ async function topOf(page: Page) {
   };
 }
 
-test("Mass selected on the small craft with a point mass: the panel card of Mass", async ({
+test("Mass selected on the small craft with a point mass: the panel card of Mass; a point mass selected: the header and the ribbon", async ({
   page,
 }) => {
   await opened(page, recorded("small", 1), 4);
@@ -110,19 +118,19 @@ test("Mass selected on the small craft with a point mass: the panel card of Mass
   await expect(panel(page).locator('[data-total="axis.2"]')).toBeVisible();
   await still(page);
   await expect(panel(page)).toHaveScreenshot("panel-card-mass.png", NO_VIEW);
-});
 
-test("a point mass selected: the header and the ribbon", async ({ page }) => {
-  await opened(page, recorded("small", 1), 4);
-  await row(page, "Mass").click();
-  await tree(page)
-    .getByRole("treeitem", { name: /^ballast/ })
-    .click();
-  await expect(panel(page).locator("[data-card-title]")).toHaveText("ballast");
-  await still(page);
-  await expect(page).toHaveScreenshot("header-and-ribbon-point-mass.png", {
-    ...NO_VIEW,
-    clip: await topOf(page),
+  await test.step("a point mass selected: the header and the ribbon", async () => {
+    await tree(page)
+      .getByRole("treeitem", { name: /^ballast/ })
+      .click();
+    await expect(panel(page).locator("[data-card-title]")).toHaveText(
+      "ballast",
+    );
+    await still(page);
+    await expect(page).toHaveScreenshot("header-and-ribbon-point-mass.png", {
+      ...NO_VIEW,
+      clip: await topOf(page),
+    });
   });
 });
 
