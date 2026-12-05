@@ -3,6 +3,7 @@
 // foot line, and the key F9.
 import { expect, test, type Page } from "@playwright/test";
 import type { TreeNode } from "../src/lib/link/protocol.ts";
+import { madeSolve } from "../src/lib/testing/made.ts";
 import { recorded, recordedStep } from "../src/lib/testing/record.ts";
 import { framesOf, replay, settles, withReferences } from "./replay.ts";
 
@@ -463,7 +464,11 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
   expect(LONG_THING).toHaveLength(80);
   expect(LONG_PIECE).toHaveLength(80);
   await page.setViewportSize({ width: 1100, height: 700 });
-  await opened(page, withLongNames());
+  // with its solve: nothing waits, so the chip is the quiet tick and the crumb has its room
+  await opened(page, [
+    ...withLongNames(),
+    { message: madeSolve([]), frames: [] },
+  ]);
   const row = (name: string) =>
     tree(page).getByRole("treeitem", { name, exact: true });
   await row(LONG_PIECE).click(); // a row with no key: it opens and selects nothing

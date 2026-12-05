@@ -88,7 +88,7 @@ test("the chip in one link: 1 not good at the error, 2 not good while Mesh and C
   await expect(chipButton(page)).toHaveText("2 not good");
   await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
   await chipButton(page).click();
-  await expect(rows(page)).toHaveText([/^Mesh/, /^Checks/]);
+  await expect(rows(page)).toHaveText(["Mesh", "Checks"]);
   // a row that waits is a link to its row of the tree
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(2);
   await page.keyboard.press("Escape");
@@ -251,7 +251,7 @@ test("F9 closes an open list; the header and the chip stay", async ({
   await expect(list(page)).toHaveCount(0); // it stays closed
 });
 
-test("the band line and the chip are both readable: whole at 1280 px; in a narrow header (480 px) the line takes the ellipsis with a hover text and the chip stays whole", async ({
+test("the band line and the chip are both readable: whole at 1280 px and at 480 px; in a narrow header (360 px) the line takes the ellipsis with a hover text and the chip stays whole", async ({
   page,
 }) => {
   // the failed load: the band line and the chip at the same time
@@ -262,7 +262,7 @@ test("the band line and the chip are both readable: whole at 1280 px; in a narro
   await expect(line).toHaveAttribute("title", "old: small.py has 1 error");
   const cutOf = (element: HTMLElement) =>
     element.scrollWidth > element.clientWidth + 1;
-  for (const width of [1280, 480]) {
+  for (const width of [1280, 480, 360]) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(100);
     // the chip is whole, between the line and Quick find, inside the window
@@ -279,8 +279,8 @@ test("the band line and the chip are both readable: whole at 1280 px; in a narro
     expect(findBox.x + findBox.width).toBeGreaterThan(width - 20);
     // the line shows a good part of its words
     expect(lineBox.width).toBeGreaterThan(100);
-    // at 1280 px the line is whole; at 480 px it takes the ellipsis
-    expect(await words.evaluate(cutOf)).toBe(width < 1280);
+    // the line is whole at 1280 and 480 px; at 360 px it takes the ellipsis
+    expect(await words.evaluate(cutOf)).toBe(width < 480);
   }
   await expect(words).toHaveCSS("text-overflow", "ellipsis");
 });
