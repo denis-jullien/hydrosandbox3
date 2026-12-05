@@ -2214,3 +2214,495 @@ What stage 6 (the guide) must take: the first write of the parameters card forma
 file again (T10 M4); a typed value outside the range goes to the end with no words (T10 M10); a
 move within half a step of a value that is off the slider steps is not sent (T10 N5); the
 sections "The studio" and "The editor link" of the README; the answers of the look in Zed.
+
+## Results of stage 6 (2026-12-06)
+
+Built on `craft-python`, commits `8be9e0b` to `f934684` (20 commits after `c51c237`), by the
+plan `docs/superpowers/plans/2026-12-05-craft-python-stage6.md` (Tasks 1 to 5, rulings T1 to
+T13). The code head is `f934684`. After it: `8aaf923` (the record of stage 3, made again) and
+the two commits of these documents (this block and the README counts). Nothing is merged to
+`main`. This is the last stage of this design (section 11, row 6: "The guide; the last
+deletions"; gate: the whole tiers on the final tree). It gives the guide `docs/write-a-craft.md`
+with its test `tests/test_guide.py`, the crafts of the guide under `examples/guide/`, five small
+fixes of the studio, and the last deletions.
+
+The close in short: each whole tier passed, but the first end-to-end run failed one step. A fix
+of four idle checks followed, and the second run passed. `test-all` took 627.8 s: 28 s over its
+budget of about 10 minutes. `test-reference` and `test-oracle-runs` passed on a machine that
+another session loaded. The time gate passed. The record of stage 3 is equal bit by bit. The
+look of Denis in Zed is NOT done.
+
+Reviews: one review per task, with fix rounds (Task 3: two rounds; Task 4: one; Tasks 1 and 2:
+none). A final review by two reviewers on `94054d1`: the guide against the code and the design
+(0 Critical, 6 Important, 17 Minor) and the fixes and the tests (0 Critical, 3 Important, 6
+Minor); both said "ready after fixes". One fix wave: 39 items, 37 fixed, 1 not fixed in part
+(A-M12), 1 not a fault. One re-review of the wave: approved; new: 0 Critical, 0 Important, 9
+Minor, all parked. Then the fix of the idle checks of the end-to-end tier (`76fb2bd`,
+`f934684`). Only the controller read these two commits.
+
+The run records (the ledger `progress.md`, each brief, report and review, the two final review
+files, the report and the re-review of the wave, `close-numbers.md`) are in the workspace
+`.superpowers/sdd/2026-12-05-craft-python-stage6/` of the worktree (not in git). They will be
+archived to `~/claude-scratch/2026-12-01/python-craft/stage6-sdd/`. The logs of the close are in
+`~/claude-scratch/2026-12-05/stage6-close/`.
+
+### For Denis first: the merge
+
+1. **The merge is your decision.** Nothing merges without your word. The plan does not merge.
+2. **A fast-forward is possible.** `main` is at `6f546ba`. It is an ancestor of the branch
+   (508 commits after it, read with git).
+3. **`FROZEN_AT` moves at the merge.** `tests/baseline/test_frozen_keys.py` reads the baseline
+   at the commit `FROZEN_AT`, now `c6dc007` (the end of stage 3). The block "Results of stage
+   4" says: at the merge it moves to the head of stage 4, `c51749a`; until then the 698 new
+   keys of stage 4 are not frozen by it. A squash merge puts none of the branch commits on
+   `main`. When git cannot find the commit, the test
+   skips with the reason "the commit ... is not in this repository". It does not fail, so the
+   guard of the frozen keys is then silent. A fast-forward or a merge commit keeps both commits.
+4. **The worktree goes after the merge.** `~/claude-scratch/2026-12-01/craft-python-worktree` is
+   deleted after the merge.
+5. **The look in Zed is NOT done.** It does not block the merge. The steps are in
+   `~/claude-scratch/2026-12-05/stage5-task19/look/STEPS.md`. Zed must be quit and started from
+   a terminal, and that ends the Claude session that runs inside Zed. The guide states the link
+   as built and says "not yet checked in the real editor" where only the look can show a fact.
+   The standing order of the plan (Task 4, step 5) says what each answer changes. For each
+   answer: one commit with its test, then that look again.
+   - E or M "no jump": `takeFocus: true` in `lsp/server.py`, else `"--editor", "zed -e"` in the
+     `arguments` of `.zed/settings.json`. The guide follows (its `File` quote fails until it
+     does).
+   - H or L "a wrong outline": delete `"document_symbols": "on"` from `.zed/settings.json`, and
+     its lines in the guide.
+   - A key for the task: the keymap example in section 14 of the guide.
+   - Each other "no" (A, B, C, D, F, G): a fault, with its fix, its test and the guide line.
+   - The words "save the file" of `lsp/server.py:472` and `:603`: true only if Zed sends
+     `didSave` for a save with no change. The look says which.
+   - Then the link design gets the answers in its block "Results".
+6. **The fixes of this stage are in the gate numbers.** The gate ran on `f934684`, after the
+   30 s limit and the four other fixes: 55.7, 66.0 and 88.4 ms (see "The gate"). The second
+   end-to-end run passed on the same tree.
+7. **The decisions that wait:** 20 of stage 5, 10 of stage 4, 5 of stage 3 (35 in all), and the
+   11 of this stage below. The guide now states two older ones as built: decision 3 of stage 3
+   (a placement that gets the `hs.Axes` of the craft file turns the file; for the axes of the
+   MiniPOC that is 180 degrees about x, and no check refuses it; the guide warns) and decision
+   15 of stage 5 (a refused value of a set shows in Zed on the line of `def craft(`).
+
+### For Denis: the decisions of this stage
+
+The controller or the plan ruled in your place on each item. Most important first. Each item:
+what is built, the other choice, and the cost to change.
+
+1. **A slider move writes a params file under `vessels/`.** The parameters card writes
+   `<stem>.params.json` beside the craft file, also for a craft of `vessels/` (that is the
+   design). The file is not in `.gitignore`. After that, each later `hs` command and each test
+   that loads that craft file with no set reads the set in use, and the run blocks of the guide
+   no longer give the shown lines. Built: words only. Section 13 tells you to copy the MiniPOC
+   (`cp -r vessels/minipoc ~/boats/`) and start the studio on the copy; section 14 warns, and
+   says to remove the file or to `git restore` a params file that the repository holds. The
+   other choice: a guard (the studio refuses to write a params file under `vessels/`, or an
+   option that makes the page read-only). Cost: a change of the studio. Until you rule, the
+   hazard stays for a person who skips the warning.
+2. **The reference of the studio and of the link is in the guide (T2).** The README sections
+   "The studio" and "The editor link" moved whole into sections 13 and 14 of the guide. The
+   README keeps a section of 6 lines with links. The guide marks the reference part with the
+   sub-headings "The studio in detail" and "The link in detail". Final review 1 asks: does that
+   reference part (the options, about 30 limits, the parts of the server: about 110 lines) belong
+   in the README, with only the path in the guide? Cost: a move of text and of the link tests.
+3. **A send to a page has a limit of 30 s (T7, the plan's ruling).** `PAGE_SEND_S = 30.0`; the
+   editor keeps 5 s. The hold is 30 s for EACH page that does not read. A page that is cut
+   connects again and gets each held message again, so a page that hangs on a large frame for
+   30 s can loop. An editor that attaches during such a hold gives up after 25 s (`FIRST_S`) with
+   "sent nothing in 25 s" and asks for a save. Built: words in the guide and in the docstring of
+   `FIRST_S`; `FIRST_S` stays 25 s. The other choices: another limit; a longer `FIRST_S` (for
+   example 55 s), which changes the behaviour of the editor for a dead server and needs a run of
+   `test_lsp.py`. Also: a server that `hs lsp` started, with no editor link, ends 10 s after it
+   forgets its only page that does not read (rare).
+4. **The comments of the two real craft files changed (T13).** 15 comment lines in 14 places
+   (`minipoc.py` 10, `kitefoil.py` 5) now give the reason or the source in plain words, with no
+   ruling id and no stage number. No line was added or removed; the code tokens did not change.
+   The wave changed 3 more docstring lines of `kitefoil.py`. One comment is still missing: the
+   gyradius factors of `minipoc.py:113-114` (`0.338 * 1.08`, `0.195 * 2.0`, `0.191 * 2.0`) have a
+   source line but no words. The source (`GombocRoot/Parameters/Parameters.bic:54-65`): Rx =
+   0.338 x BOA (BOA 1.08 m, "estimated beam"); Ry = 0.195 x LOA and Rz = 0.191 x LOA (LOA 2 m,
+   "estimated length"). The other choice: one new comment line above `body=`. Cost: a new line in
+   the craft file, and the studio record `minipoc` made again.
+5. **`hs cad solids` prints no names.** It gives the index, the box, the extent, the volume and
+   the face count. To find the name of a solid, give a wrong name: `hs check` refuses it and
+   lists the names in the order of the table. The guide says so. The other choice: a name column
+   in `hs cad solids`. Cost: a small change of the core.
+6. **The replay tier had its first unstable run on 2 workers.** S67 put the tier on 2 workers.
+   The first whole run of this stage failed one idle check (see "Tests"). The ruling of the run
+   made four fixed sleeps a wait on a state and kept each hard check. The second run passed. The
+   other choice of S67: 1 worker (318 s, over the replay budget of 240 s). Cost: the frame checks
+   on a busy processor can fail again.
+7. **Two end-to-end commits had one reader.** `76fb2bd` and `f934684` came after the range of the
+   re-review. Only the controller read them (27 insertions, 35 deletions, 5 files). The other
+   choice: a review of these two commits before the merge.
+8. **`hs.Airfoil.from_dat` reads a relative path from the current folder.** Each other reader of a
+   file uses the folder of the craft file. The guide and the README state it as built. The other
+   choice: the folder of the craft file, as the other readers. Cost: a change of the core.
+9. **The first cut of the kitefoil has no fixed number in the texts.** The guide, the README,
+   `kitefoil.py` and the help of `hs` say "about one minute". The README says that the record
+   `docs/validation/stage3.md` gives the time of its last run (the record measures it again at
+   each run: 64.8 s, then 67.3 s, now 65.6 s). This replaces S34 ("about 70 s" in the texts of
+   the code). Cost: no exact number outside the record.
+10. **The place of the guide crafts and the quotes (T1, T5).** The crafts of the guide are under
+    `examples/guide/` (strict types and lint). The two real crafts are quoted by parts: sections
+    4, 7, 10 and 12 quote about 125 of the 144 lines of `minipoc.py`, not in the order of the
+    file. The other choices: another folder; the whole file one time in section 12 (change `Part
+    of` to `File`; the test supports both). Cost: small.
+11. **Small choices of the page and the server.** A held Enter or space on a section header of the
+    tree toggles it at the key repeat rate (`keys.ts:45` says that a held key acts one time; a
+    fix of one line). A released stopped read runs only at the next picture of any cause; the
+    picture in progress still shows "stopped" (the other choice: a new ask at the release).
+
+### What exists
+
+**The guide** `docs/write-a-craft.md`, 1648 lines. Each section in one line:
+
+- Head: what the guide is; the captions (`File`, `Part of`, `Run in a copy of`, `Line for`, the
+  marks `(GPU)` and `(slow: ...)`); the commands from the root with `pixi run`; the form with
+  `--manifest-path` for a folder outside the repository; the body axes and the units.
+- 1, The smallest craft: a body and one foil; `hs check` and its exit codes.
+- 2, The file and its axes: `craft(p)`, `solve(p)`, nothing at import, `hs.load`, `axes=`.
+- 3, Parts, joints, flaps and actuators: the boat of the guide; `hs.reflected`, `ends_on`,
+  `hs.FirstOrder`, the commands; `hs describe`.
+- 4, Three kinds of shape: typed sections (`naca4`, `from_dat`, `from_points`, `twist_rad`), a
+  `.foil` file, a solid of a STEP file; the names of the solids; the trap of `hs.Axes` on a
+  placement.
+- 5, Mass: `hs.Body`, the gyradius or the inertia, a point mass and its `on=`.
+- 6, Parameters and load cases: `p.number`, the params file, its sets, `use`.
+- 7, The solve settings and the mesh: `hs.Solve`, the gates, `hs check`, `hs mesh`; "A gate that
+  fails" (`hs.GateFailed`, exit code 1, what moves `step_ratio`); the drag tables step on the
+  MiniPOC.
+- 8, A trim and the kept results: `trim.py` with a store, the read back, `hs status`; "After the
+  trim" (links); "Your own craft" (the copy and the order of work).
+- 9, Sensitivities: `of` and `to`, and a link to the README.
+- 10, References and distances: `hs.Reference`, `hs references`, `hs distance` on a copy of the
+  MiniPOC.
+- 11, Move the joints, see the craft in Rhino: `hs pose`, `hs export rhino`.
+- 12, Two real crafts: the MiniPOC and the kitefoil, by `Part of` quotes.
+- 13, See the craft in the studio: the start, the loop "change, save, see", "A first look", the
+  header, the view, a craft with outside files (the copy of the MiniPOC); then "The studio in
+  detail" (the worker, the picture, the cards, the options, the limits).
+- 14, Follow the craft in Zed: `hs lsp`, the install, the project settings, the task, the `.zed/`
+  files of your own folder, "When nothing shows"; then "The link in detail".
+- 15, Read a refusal: the kind, the message and the data of an error; the stderr line with the
+  file and the line; exit codes 2 and 1; `--json`; the band, the list of the state chip, the line
+  in Zed.
+
+**The test** `tests/test_guide.py`, 656 lines, 18 test functions. In the default tier: 22 tests in
+2.7 to 3.5 s (budget 15 s); the GPU block 1.6 to 2.5 s (budget 20 s); the `cad_slow` block about
+12 s (budget 30 s; `test-all` only). Times from the task reports. It checks:
+
+- The blocks: the tags `console`, `bash`, `json` and `python` only; a fence count of two for each
+  block; no `$` line in a `bash` block; each `python` block is a `File` or `Part of` quote; each
+  `File` quote equals the file, each `Part of` quote is a run of whole lines.
+- The run blocks: each runs in a temporary copy of its folder, with the current folder at the
+  root of the copy. The exit code and the shown lines must agree. The files of the copy and of
+  `vessels/`, `tests/baseline/` and `src/` must be the same before and after. An argument that is
+  absolute, starts with `~` or has `..` is refused.
+- The names: each `hs` line of a `console` or `bash` block parses with the parser of `hs`; an
+  unknown `pixi run` option fails; each `hs` span of the prose names a command and its options;
+  each `hs.<Name>` is public; each `pixi run <word>` of the guide and the README is a task of its
+  environment, or `hs`, `python` or `pytest`.
+- The outputs: no shown line holds the code id, 12 or more hex digits or a clock time; a GPU
+  block shows 3 significant digits or fewer.
+- The words: no stage word and no ruling id in the guide, also in the quoted blocks (one allowed
+  word: `A121`, the radar of the MiniPOC).
+- The split: no paragraph of 20 words or more is in the guide and in the README; each README link
+  of the guide names a heading, and the reverse; each file link exists; the README has no
+  heading "The studio" or "The editor link" and links to sections 13 and 14; each studio command
+  of the guide and the README has `-e studio`.
+- The `.zed/` blocks of your own folder equal the files of the repository but for the path of
+  `hs`; each `json` block parses.
+- `studio/server/tests/test_editor_link.py` now reads section 14 of the guide (the same six
+  names as before).
+
+**The crafts of the guide** (`examples/guide/`; strict in basedpyright; `examples` is in the
+import rule of `tests/test_import_boundary.py`):
+
+- `smallest/smallest.py`: a body and one foil.
+- `boat/boat.py`: 7 parts, a strut made by `hs.reflected`, a yaw joint and a rake joint, 2
+  actuators; `boat.params.json` with the sets `heavy` (34 kg) and `light` (28 kg); `trim.py` takes
+  the store folder as its argument and prints the trim with 1 decimal (pitch 1.7 deg, rake -0.4
+  deg, thrust 2.1 N; measured in Task 3). The propeller has no open-water record, so the thrust is
+  the thrust needed, from the induced drag only.
+- `mistakes/twice.py` (two things with one name) and `mistakes/too_heavy.py` with its params file
+  (a value of a set outside its range): the refusals of section 15.
+
+**The README after the move:** 2800 lines (3049 before Task 4). A section "The studio and the
+editor link" of 6 lines with the links to sections 13 and 14. A head line "To write a craft file,
+read `docs/write-a-craft.md`". "Documents" names the guide, section 8 of this design and the link
+design as the design of the studio, the page redesign as the source of the look, the workbench
+design as history, and sections 6 and 7 of this design as the design of the craft file. A new
+item "Sections." in "A craft defined in Python" (`naca4`, `from_dat`, `from_points`,
+`twist_rad`).
+
+**The five small fixes of the studio** (Task 2, commits `59738b5`, `15583a9`):
+
+- A send to a page has a limit of 30 s (`PAGE_SEND_S`), on the `forget` path of the editors; a
+  page that is late is closed as an editor is (`close_late`).
+- The stopped names of a file are released when the load digest of that file moves
+  (`_watch_files`; parked N1 of stage 5).
+- `maker.py:697`: `wait = (` (parked N3 of stage 5).
+- A typed value outside the range of a parameter still goes to the nearest end, and a line under
+  the row says so ("95 is outside 45 to 75: 75 is used") until the next change of that row.
+- A held V or O acts one time (`moveOf(..., repeat)`; `Tree.svelte` gives `event.repeat`).
+
+**The deletions** (Task 1, `bd81e63`): the pixi task `lint-studio` (`pixi run lint` checks the
+39 files of `studio/server`); the sample gate name `source_position` of `notgood.test.ts` became
+`source_distance` (a word edit); README "Documents" (above). Count: 1 deletion, 2 edits of words.
+Section 10 of this design, against the tree: the plan's inventory at `c51c237` found each item
+gone, or gone as code, with the hits as history comments, guards, rulings and the refusals of
+T11. Final review 1 read it again at `94054d1`: no `hs build`, `hs stations` or `hs schema`; no
+`lint-studio`; no YAML word in `src/`, `vessels/`, `scripts/`, `examples/`, the studio server or
+the page, but the refusal of a YAML path (`cli/target.py:9`); the hits of `source_position` and
+`define.py` are guards, rulings and history comments. Kept, each with its reader: the refusals
+`"Vessel"`, `"Servo"`, `"Shaft"` (T11), `vessels/minipoc/assets/positions.json`, the four page
+helpers `panel_state`, `pointed`, `tree_open`, `work`, each file of `scripts/`, the examples
+`reference_boat.py` and `saved_craft.py`.
+
+### Tests
+
+The whole tiers, one run each, on 24 logical CPUs and one RTX 5060 Ti. The server and page tiers
+and the first end-to-end run ran on `43fb355`. From `43fb355` to `f934684` only five files of
+`studio/web/e2e/` changed (27 insertions, 35 deletions), so their counts hold for the final tree.
+
+| Tier | Tree | Result | Wall time | Budget |
+|---|---|---|---|---|
+| `pixi run -e studio test-studio` (4 workers by file) | `43fb355` | 247 passed | 23.1 s (pytest 22.59 s) | 60 s |
+| `pixi run -e studio test-page` | `43fb355` | 585 passed, 53 files | 5.4 s | 10 s |
+| `pixi run -e studio e2e-page`, run 1 | `43fb355` | replay 48 passed, 1 FAILED; the real-server part did not run | 172.3 s | 300 s |
+| `pixi run -e studio e2e-page`, run 2 | `f934684` | replay 49 passed in 2.8 min; real server 5 passed in 17.7 s | 191.6 s | 300 s (replay 240 s) |
+| `pixi run test-all` (12 workers) | `f934684` | 3105 passed, 1 skipped, 2 xfailed (reference results: 47 read, 49 computed) | 627.8 s (10 min 28 s) | about 10 min |
+| `pixi run test-reference` (4 workers) | `f934684` | 16 passed | 790.5 s, LOADED machine | by hand |
+| `pixi run test-oracle-runs` (4 workers) | `f934684` | 25 passed; 13 computed, 13 checked | 508.8 s, LOADED machine | by hand |
+
+- **The failed end-to-end run.** `e2e/shell.spec.ts`, the step "F9 hides each card ...; the view
+  is idle after it" (line 269): one frame came in the 500 ms after a fixed sleep of 200 ms. The
+  same test alone, 6 times on 2 workers: 6 passed. No end-to-end file had changed in the stage.
+  The cause is from the evidence, not from a trace: the frame of the layout change after F9 came
+  later than 200 ms while the other worker drew in software (the cost that S67 named).
+- **The fix** (`76fb2bd`, `f934684`): at four places (`shell.spec.ts` 266, `view.spec.ts` 60 and
+  132, `skeleton.spec.ts` 129) the fixed sleep before an idle check became a wait on a state:
+  `quiet` (moved from `cube.spec.ts` to `e2e/replay.ts`) waits at most 10 s for 500 ms with no
+  frame, then makes the same hard check of 500 ms. A first form of the fix also changed the three
+  idle checks of `pick.spec.ts`, which prove that an action draws nothing. That part was sent
+  back: the file is equal to its form at `43fb355`. Then the whole tier ran one time again (run
+  2): it passed.
+- **The reference tiers** ran while another session loaded the machine (about 11 processors, load
+  average 24). Their times are upper values. On a quiet machine at `c51749a`: 619 s and 255 s.
+- **Counts by collection** on `f934684`: `test` 2936 (699 with the marker `gpu`, 2237 without);
+  `test-all` 3108; `test-reference` 16. Before the stage: 2911, 2213 without `gpu`, 3082.
+- **The recorder** with `--check`: `small` 33 files, 0 changed; `minipoc` 65 files, 0 changed.
+- The Zed extension was not built again: `editors/zed` did not change in the stage.
+- No run left a file in `$XDG_RUNTIME_DIR/hydrosandbox`. The tree was clean after each run.
+
+### The gate
+
+One run of the committed script on `f934684`: a copy of `vessels/minipoc/`, the real server, a
+headless Chrome on WebGPU (RTX 5060 Ti), no `--kept`, a quiet machine (load average 1.4 at the
+start). Hard band: a median under 500 ms. PASS. Beside it, the stage 5 run of record on
+`4a17607` (load average 2.3).
+
+| Kind | The 5 times (ms) | Median | Stage 5 median | Split of the median change | To the mesh, median (no band) | Stage 5 to the mesh |
+|---|---|---|---|---|---|---|
+| `mass_kg` (the message of the slider) | 59.6, 55.7, 58.3, 47.9, 52.2 | 55.7 ms | 55.5 ms | 1.4 + 45.2 + 9.1 ms | 58.3 ms | 55.5 ms |
+| `incidence_deg` (the message of the slider) | 68.2, 66.0, 67.5, 63.7, 61.4 | 66.0 ms | 78.9 ms | 1.2 + 61.7 + 3.1 ms | 412.1 ms | 452.8 ms |
+| a place (a save of the craft file) | 67.3, 96.3, 88.4, 94.5, 85.5 | 88.4 ms | 116.8 ms | 14.8 + 70.8 + 2.8 ms | 421.4 ms | 463.3 ms |
+
+- The split is: the change to `loading`, `loading` to `shape`, `shape` to the frame.
+- The real controls, one time each: the pointer on the slider 49.0 ms (stage 5: 64.3 ms); the
+  number field 57.2 ms (stage 5: 55.7 ms). The next animation frame comes 14.5 to 14.9 ms after
+  the frame.
+- The first open of a cold server: the frame at 743 ms (stage 5: 695 ms); `complete` at 7.0 s
+  (the same).
+- 5 s after the last picture: no `nvidia-smi` line of the server or of its two children. 0
+  console errors. Each change passed its checks. The craft check: a share of 0.11166 with the
+  parts, 0.11114 without (the same as stage 5; the margin is small).
+- The time limit of a send to a page did not move the gate.
+- What the gate does not measure (as in stage 5): a change that lands while a job runs; mass and
+  incidence with `--kept`; a change of the kitefoil; the GPU use of the device child while it
+  lives; the present on the screen. It also does not measure a page that does not read (the 30 s
+  limit). No tier runs the gate.
+
+### The record of stage 3
+
+The record had to run: the inputs of the record changed in the stage (one help line of
+`src/hydrosandbox/cli/__init__.py`, which moved `hs.code_id()` from `36ac85e3374f8fa3` to
+`d7a9017d72c706f8`, and comment lines of the two craft files of `vessels/`). Both runs on
+`f934684`, with `--fresh` and `--against` the stage 4 cache.
+
+- **First run, on a LOADED machine** (another session, load average 24): 608 s. The numbers were
+  equal by bits. Its times (first build 113.0 s, kept build 0.38 s) are of a loaded machine. It
+  was NOT committed: the record is a document of measures that the README and the guide point
+  to. Its output is kept in `~/claude-scratch/2026-12-05/stage6-close/record-loaded/`.
+- **Second run, on a quiet machine** (load average 0.6 at the start), committed as `8aaf923`: 327
+  s; 7561 of 7561 numbers equal BIT BY BIT to the run at `24a79f7` (122 common records; 0 number
+  paths and 0 records on one side only); 88 of 88 digests and trim values equal the baseline;
+  the first build of the solid parts in an empty store 65.6 s (217 cuts); a kept build 0.24 s (no
+  kernel call).
+- The cache of this run is kept for a later `--against`:
+  `~/claude-scratch/2026-12-05/stage6-close/report_cache-f934684.json`. The stage 4 cache holds
+  the same numbers.
+
+### Rulings of the run (Denis ruled on none)
+
+24 rulings: T1 to T13 (13; T1 to T12 by the planner, T13 by the controller after the review of
+Task 3) and 11 rulings of the ledger with no T number. Each: what, then the cost if it is wrong.
+"No cost given": the source gives none.
+
+- T1: the craft files of the guide are under `examples/guide/<name>/` (strict basedpyright and
+  ruff); cost: a move of one folder and the captions.
+- T2: the README is the reference of each name, option, rule and limit; the guide is the path of
+  a person and links to the README; "The studio" and "The editor link" move whole into the
+  guide; cost: a reader of the README follows one link for the studio (decision 2).
+- T3: each `python` block of the guide is a quote of a file (`File` or `Part of`); cost: a short
+  example needs a file.
+- T4: the commands of the guide run from the root with the full path of the craft file; one
+  sentence gives the `--manifest-path` form; cost: longer paths.
+- T5: the two real crafts by `Part of` quotes and a link; `hs check` on a copy of
+  `vessels/minipoc/`; no command that cuts the kitefoil runs in a test; cost: change `Part of` to
+  `File`.
+- T6: the budget of `tests/test_guide.py` (default part under 15 s, each test under 10 s; the
+  GPU block under 20 s; the `cad_slow` block under 30 s); cost: a slower block moves to a marker.
+- T7: a send to a page has a limit of 30 s (`PAGE_SEND_S`); the editor keeps 5 s; cost: a page
+  that stops reading for 30 s loses its link and connects again (decision 3).
+- T8: a typed value outside the range goes to the nearest end, and the card says so under the
+  row; cost: the card is one line higher while the words show.
+- T9: `test-reference` and `test-oracle-runs` run one time in the close, though the solver,
+  simulation, mesh and case code did not change; cost: about 15 minutes of the machine (on the
+  loaded machine: 790.5 s and 508.8 s).
+- T10: the look in Zed is open; the guide states the link as built; cost: none until the answers.
+- T11: the refusals of the old document forms (`"Vessel"`, `"Servo"`, `"Shaft"`) stay; cost:
+  about 20 lines.
+- T12: the carry-over rule: a small item with a clear fix that the guide would state as a fault
+  is a step with its test; the rest stays in the carry-over; no decision of "For Denis first" is
+  taken; no cost given.
+- T13: the comments of the two real craft files name no ruling and no stage; no line added or
+  removed; no code change (the plan says 14 lines; the fix changed 15 lines in 14 places); cost:
+  the studio record `minipoc` and the record of stage 3 made again; the provenance words must stay
+  true (decision 4).
+
+The rulings of the ledger with no T number:
+
+- Pre-flight: Task 4 also changes `studio/server/tests/test_editor_link.py`, a reader of the README
+  section "The editor link" that the plan missed; its test reads section 14 of the guide; cost:
+  one test file more in Task 4.
+- All 17 Minor items of the Task 3 review go into its fix round with the 4 Important; cost: a
+  longer round.
+- The guide states that your own craft folder needs its own `.zed/settings.json` and
+  `.zed/tasks.json` with the full path of `hs`, the built form of the look folder of stage 5; no
+  new behaviour; cost: two `json` blocks that the look in Zed may change.
+- The final review comes BEFORE the whole tiers; the whole tiers, the reference tiers, the gate
+  and the record of stage 3 run one time after the fix wave. This reverses the order of the
+  plan's Task 5 (tiers first). Cost: the reviewers had no tier numbers of this stage, only those
+  of the stage 5 close.
+- The first cut of the kitefoil gets no fixed number in the guide and the README ("about one
+  minute"; the record gives the time of its last run). It replaces S34. Cost: no exact number
+  outside the record (decision 9).
+- B-I3 (a page that does not read, and an editor that attaches) by words: the guide line and the
+  docstring of `FIRST_S`; `FIRST_S` stays 25 s; cost: in that case the editor says "save the file
+  to try again".
+- A-I4 (a params file under `vessels/`) by a copy command for the MiniPOC in section 13 and a
+  warning in section 14; no guard in the code; cost: the hazard stays for a person who skips the
+  warning (decision 1).
+- The scope of the wave: every finding of the two final reviews (9 Important with one double, 23
+  Minor) and the deferred items classed "fix in the wave"; the items classed "can wait" go to the
+  carry-over; no cost given.
+- The idle checks of the replay tier: each fixed sleep before an idle check becomes a wait on a
+  state (`quiet`), the hard check stays, and the whole end-to-end tier runs one time again; cost:
+  a page that draws for up to 10 s after F9 passes the wait (the hard check after it still asks
+  500 ms with no frame).
+- No second wave: the 9 Minor items of the re-review and A-M12 are parked in the carry-over (the
+  re-reviewer: none must be fixed before the merge); cost: these small faults reach the merge.
+- The record of stage 3 and the gate are made on a quiet machine (a wait until the load average
+  is under 2, at most one hour); a record with the times of a loaded machine is not committed;
+  cost: up to one hour of wait.
+
+### Open for Denis
+
+- **Not seen in a run** (the words come from the code): the four things of "A first look" in
+  section 13; the mouse buttons of the view (the defaults of three.js); what RESULTS shows with
+  `--kept` (the guide claims no state); the first fit of the MiniPOC copy; `cp -r vessels/minipoc
+  ~/boats/` and the studio on it; the block "Your own craft" (a `bash` block, parsed only); an
+  editor that gives up while a page holds the server; the `.zed/` files of your own folder and
+  the path rule of the settings (both "not yet checked in the real editor"); the 30 s limit with a
+  real browser at a break point, and that uvicorn closes the socket after `close_late`.
+- The memory of a studio server and its worker inside the unit of Zed was never measured (the
+  guide says so).
+- `test-all` took 627.8 s: 28 s over "about 10 min".
+- `test-reference` and `test-oracle-runs` ran on a loaded machine: 790.5 s and 508.8 s are upper
+  values, not measures of the tiers. The README keeps its earlier times.
+- "about 70 s" stays in two test texts: `tests/baseline/crafts.py:139` (`tests/baseline` must not
+  change) and `tests/cad/test_solid_kitefoil.py:23`.
+- The help line of `hs` changed, so `hs.code_id()` moved from `36ac85e3374f8fa3` to
+  `d7a9017d72c706f8`: each kept result made before on this branch is now out of date.
+- The new README-pointer test of Task 4 was not seen to fail (one run on the final tree).
+- The shown trim of the guide has a margin of 0.0155 deg on the rake before its 1 decimal changes.
+  A trim on another GPU can move it; then the run block fails.
+- Commit subjects that say too much (no amend by the rule of the run): `7511de0` says "default
+  part 3.9 s" (an estimate; measured 2.66 s and 3.47 s) and "1001 lines" (the ledger: 1002);
+  `c32be90` says "1647 lines" (the file has 1648); `76fb2bd` names a change of the idle helper of
+  `pick.spec.ts` that `f934684` put back; `8f7bc24` has the ruling id "T13" in its subject.
+
+### Carry-over
+
+What is left after this stage, in 23 lines: first the table of the plan with the "Left" column
+of stages 2 to 5 (a line that no one read again in the code is "left, not checked again"), then
+the Minor items that this stage deferred or parked.
+
+| From | Left |
+|---|---|
+| Stage 5, "Carry-over" (51 lines; 6 taken) | 45, left, not checked again: B-M1 (`O_APPEND`) to B-M7, the T18a and T18b items, the other server, page, test and measure lines, the core items (T2 M1 to M9, T10 `write_params`, the comment `mesh/mesh.py:139-141`), the two document lines |
+| Stage 4, "Carry-over" (8 lines) | line 2 (the five items of the final review, not checked again), line 6 (the cold test store, a stated fact), the group rule of line 7, the store of a studio "save as" of line 8; line 4 (`FROZEN_AT`) is in the merge question |
+| Stage 3, "Carry-over" (4 lines) | `hs.export.points` with a store; the store of a studio "save as"; the 79 docstring lines that name a stage as history; the cut time of the kitefoil: closed by this stage but for two test texts (Open for Denis) |
+| Stage 2, "Carry-over" (16 items) | 10, not checked again: the required `sections` field, the sampling settings of `hs.Solve`, the baseline keys (a viscous flight, a case, the kitefoil flights: Y28), the foot on tied stations, K0 at 9 digits (a stated limit), the `Mesh` pickle, `"no-source"` (a stated limit), `hs project types` and the four commands, the 8 `actuator_limits` keys and the parked items of that line, the note on 83 test files |
+
+The server:
+
+- Task 2 m1: no test for a page that does not read at its open (the branch of `app.py`).
+- Task 2 m2: `_forget` finds the role from the lists: an editor that closed during its send is
+  logged as a page with 30 s.
+- `studio/server/hydrosandbox_studio/lsp/link.py:717` has 104 characters (older than the wave).
+
+The page:
+
+- Task 2 m4: no test that `Tree.svelte` gives `event.repeat`.
+- Task 2 m7: the words line of the parameters card has `role="status"` and comes with its text;
+  some screen readers may not read it (the other lines of the card do the same).
+
+The guide (`docs/write-a-craft.md`, parked findings of the re-review; line numbers of `43fb355`):
+
+- N1: line 805 has 130 characters; line 1413 is short.
+- N3: lines 1215-1216: a failed job `results` after a stopped mesh comes only with `--kept`.
+- N4: lines 398-399: "the file is then turned" is not true for a craft in body axes.
+- N5: line 404: "with no names" can read as "the solids that have no name".
+- N6: the twist sentence is in the README (271-272) and in the guide (314-316); both true; no fix
+  needed.
+- N8: lines 1109-1115: "A first look" shows the trim of section 8 `out of date` (you changed the
+  boat); a first reader may think that the trim is broken.
+- N9: lines 1267-1268 say "about one minute" for the studio cut of the kitefoil; section 14 gives
+  the measure, about 65 to 91 s.
+
+The tests:
+
+- N2: `tests/vessels/test_minipoc_reference.py:65`, a comment line of 164 characters.
+- N7: the `pixi run` check of `tests/test_guide.py` knows only `hs`, `python` and `pytest`: a true
+  line `pixi run -e studio npm ...` would fail as "not a task".
+- The run test reads `src/` and `tests/baseline/` two times for each run block; a file that
+  another worker writes there would fail the block (no test writes there now).
+
+The craft files:
+
+- A-M12: the gyradius factors of `vessels/minipoc/minipoc.py:113-114` have no words (decision 4).
+
+The documents and the words:
+
+- The page redesign design still describes the text editor in parts; an optional README note
+  that those parts are history.
+- Stage and ruling words outside the guide: `vessels/minipoc/assets/SOURCES.md:11-12`,
+  `vessels/projects.py`, `scripts/measure_kitefoil.py`, `README.md:1553`, some docstrings of
+  `src/`, the docstring of `tests/vessels/test_minipoc_reference.py` ("Stage 3, Task 7"),
+  `README.md:29` ("In stage 2a").
+- README "A part cut from a solid": "A build from the store takes 0.24 s there" is a number of the
+  record. The record of this stage gave 0.24 s again; the next record can move it.
