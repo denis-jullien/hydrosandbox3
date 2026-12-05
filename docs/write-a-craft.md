@@ -16,6 +16,7 @@ repository. A test (`tests/test_guide.py`) keeps each example true:
   of its output (`...` is a part that is not shown). `# exit 2` at the end of a command gives
   its exit code; with no such note the exit code is 0. The test runs each command and compares
   the exit code and the lines.
+- A block under `Line for` is a line to add to a file of your own.
 - `(GPU)` after the caption: the block needs a CUDA device. `(slow: ...)` says why the block
   takes more time.
 - In an error message, the path of a file is in full. Here it is short.
@@ -470,8 +471,9 @@ File `examples/guide/boat/boat.params.json`:
 
 `use` names the set in use: `hs.load(path)` and each command take it. In Python,
 `hs.load(path, params="light")` takes another set by its name. The commands have no option to
-choose a set. The first line of the output of `hs check` and of the other commands on a craft
-names the set. `hs describe` lists each parameter:
+choose a set. The first line of the output of `hs check`, `hs mesh`, `hs status`,
+`hs references`, `hs distance`, `hs pose` and `hs export rhino` names the set. `hs describe`
+lists each parameter:
 
 Run in a copy of `examples/guide/boat/`:
 
@@ -514,7 +516,7 @@ def solve(p: hs.Params) -> hs.Solve:
 
 `hs check` meshes the craft and runs the gates. `hs mesh` also writes the mesh for ParaView
 (`.vtp` files and `index.json`) into the folder of `--out`. The ParaView files are in display
-axes, with z up, not in body axes; `index.json` names this frame:
+axes: x forward, y to port, z up. They are not body axes; `index.json` names this frame:
 
 Run in a copy of `examples/guide/boat/`:
 
@@ -573,6 +575,10 @@ message gives the command that makes the tables. Run that command, then build ag
 ```bash
 pixi run -e tables make-tables <jobs file>   # NeuralFoil, in the pixi environment tables
 ```
+
+Before a build, `hs.tables_needed(craft, solve, store=store)` lists the tables that the store
+does not keep. The build writes a jobs file in the store folder, and its message gives the
+command `make-tables <jobs file>`.
 
 A table is made one time, and the store keeps it. The README gives the key of a table and the
 limits: [The drag tables step](../README.md#the-drag-tables-step).
@@ -658,7 +664,8 @@ if __name__ == "__main__":
   thrust that the boat needs.
 - The trim solves two rows: the vertical force and the pitch moment. The free unknowns must be
   as many as the solved rows: here the pitch and the rake command. Pin or tie each other
-  command: `ties=` of `sim.trim_problem` makes one command equal to another (for example the
+  command of an angle (a joint or a flap). A propeller with no open-water record is not an
+  unknown. `ties=` of `sim.trim_problem` makes one command equal to another (for example the
   starboard flap to the port flap). With too many or too few free unknowns, `hs.IllPosedTrim`
   names the unknowns and the rows. Two unknowns that act the same (two flap commands with no
   tie) give `hs.RankDeficient`. The rules are in the README: [Trim and
@@ -714,7 +721,8 @@ Limits that you meet here (the README gives each one:
 - The store never removes a file. Remove old entries by hand.
 
 The thrust needed, 2.1 N, is the induced drag of the lattice only. The boat has no drag
-tables (`tables=None`), so the trim has no section drag, no junction drag and no pod drag, and
+tables (`tables=None`), so the trim has no section drag, no junction drag and no pod drag (a
+pod is explained in [section 12](#12-two-real-crafts)), and
 the pitch moment of the thrust is not in the trim. For a real drag and a real thrust:
 
 - Give `tables="kept"` in `solve(p)` (section 7). The first run of `trim.py` then stops with
@@ -1139,7 +1147,7 @@ another option (for example `--kept` or `--port`), it starts a second server of 
 editor that is linked to the first server stays on it.
 
 **Start the server again.** A new server starts a new worker process. While a server of the file
-runs, `hs studio` opens that server and starts no new one. So stop the server first:
+runs, `hs studio` with no option opens that server and starts no new one. So stop the server first:
 
 - A server that you started with `hs studio` (by hand, or by the task of Zed in a terminal of
   Zed, section 14): type Ctrl-C in its terminal.
@@ -1336,10 +1344,10 @@ So they start the link only for a craft file in the folder of the repository, wh
 folder in Zed. Your copy of the boat (`~/boats/myboat/`) is outside it.
 
 For a craft in a folder of your own, open that folder in Zed, trust it, and give it its own
-`.zed/settings.json` and `.zed/tasks.json`. Give the full path of `hs` of the repository: a
-relative path starts at the root of your folder, and your folder has no pixi environment.
-Replace `<repository>` with the folder of the repository. Give `path` and `arguments` together,
-as above. Like the rest of the link, this form was not yet checked in the real editor.
+`.zed/settings.json` and `.zed/tasks.json`. Give the full path of `hs` of the repository: your
+folder has no pixi environment, and the full path works in each case. Replace `<repository>` with
+the folder of the repository. Give `path` and `arguments` together, as above. Like the rest of the
+link, this form was not yet checked in the real editor.
 
 The settings, in `~/boats/myboat/.zed/settings.json`:
 
@@ -1382,10 +1390,10 @@ The task, in `~/boats/myboat/.zed/tasks.json`:
 - It has no store folder: the settings give only `["lsp"]`, with no `--kept`. With no store
   folder, RESULTS shows no kept result: it has one row with the note `no store folder: start
   with --kept FOLDER`. The drag tables give the hint "no store folder" at each open, and the
-  server cuts each solid part again at each start. Measured: the kitefoil cuts for 65 to 91 s before its first
-  shape and before the first finding in the editor; with a store folder its second open takes
-  0.73 s. To keep the results, give `--kept` with an absolute folder in the arguments (the
-  options below).
+  server cuts each solid part again at each start. Measured: the kitefoil cuts for about 65 to
+  91 s before its first shape and before the first finding in the editor; with a store folder
+  its second open takes 0.73 s. To keep the results, give `--kept` with an absolute folder in
+  the arguments (the options below).
 - It runs in a session of its own, but in the memory unit of Zed: the system counts the memory
   of the server and of its worker as memory of Zed. `hs lsp` gives no memory limit of its own:
   the worker has the default limit of `hs studio`, 8 GB of address space. A heavy craft that
@@ -1396,10 +1404,10 @@ The task, in `~/boats/myboat/.zed/tasks.json`:
 **When nothing shows.** First look at the project that Zed opened. The link starts only when
 the craft file is in that folder, and the folder has a `.zed/settings.json` that names `hs-lsp`
 with the path of `hs` (see "A craft folder of your own"). Then, in Zed, run `dev: open language
-server logs` and choose `hs-lsp`. A
-studio server that `hs lsp` started writes its log into the run folder
-(`$XDG_RUNTIME_DIR/hydrosandbox`; the variable `HYDROSANDBOX_STUDIO_RUN` changes it): one file
-`studio-<12 hex digits>.log` for each craft file, made new at each start. `hs lsp` writes the
+server logs` and choose `hs-lsp`. A studio server that `hs lsp` started writes its log
+into the run folder (`$XDG_RUNTIME_DIR/hydrosandbox`; the variable
+`HYDROSANDBOX_STUDIO_RUN` changes it): one file `studio-<12 hex digits>.log` for each craft
+file, made new at each start. `hs lsp` writes the
 path of that log on its standard error. A second window of the editor on the same craft file
 uses the same studio server.
 
@@ -1428,7 +1436,7 @@ The limits:
 - When the tab of a source file is active in the studio, the cursor selects in the craft tab.
 - The setting `document_symbols` changes the outline of each Python file of the project.
 - A save that comes while a job of the studio runs (a cut, the read of a reference) gets its
-  findings only after the end of that job: up to about 65 s for a cut of the kitefoil, about
+  findings only after the end of that job: about 65 to 91 s for a cut of the kitefoil, about
   5.7 s for the read of the STEP reference of the MiniPOC. You can stop the job in the job card.
   See the limits of [section 13](#13-see-the-craft-in-the-studio).
 
@@ -1511,8 +1519,9 @@ Which file and which line a refusal names:
 - **A set that names a parameter that the craft file does not ask** names the craft file and
   the params file, with no line.
 - **A craft file of a wrong form** (no function `craft`, a craft made at the top of the file,
-  `craft(p)` that does not give an `hs.Craft`, a craft with no `axes=`) names the craft file,
-  with no line. In `--json`, `data` then has no `line`.
+  `craft(p)` that does not give an `hs.Craft`, a craft with no `axes=`) names the craft file.
+  In `--json`, `data` then has no `line`. The refusal of a missing `axes=` also gives the line of
+  the `hs.Craft` call in its message ("declared at file:line").
 
 A gate that fails is not an error of the definition: `hs check` prints the gate report with the
 failed row and gives the exit code 1.
