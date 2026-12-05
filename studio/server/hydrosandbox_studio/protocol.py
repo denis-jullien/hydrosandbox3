@@ -79,10 +79,11 @@ def page_message(text: str | None) -> dict[str, Any] | None:
     `{"type": "set_param", "name": str, "value": float, "set": str | None}` (a name, a finite
     number, and the set that the page showed), `{"type": "use_set", "set": str | None}`
     (None: the written values), `{"type": "reveal", "file": str, "line": int, "code": str}` (a
-    line from 1 to `MOST_LINES`) or `{"type": "select", "things": [str, ...]}` (1 to `MOST_THINGS` keys). A
-    name, a set, a file, a code or a key is a text of 1 to `LONGEST` characters. None for a
-    binary frame, a text that is not JSON, a type that the server does not read, or a field
-    that is missing or of a wrong type."""
+    line from 1 to `MOST_LINES`) or `{"type": "select", "things": [str, ...]}` (1 to
+    `MOST_THINGS` keys). A name, a set, a file, a code or a key is a text of 1 to `LONGEST`
+    characters. None for a binary frame, a text that is not JSON (also a number with too many
+    digits), a type that the server does not read, or a field that is missing or of a wrong
+    type."""
     if text is None:
         return None
     try:
