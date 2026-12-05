@@ -5,8 +5,10 @@ the pages.
 picture 1 (the cause `"open"`) at once. Then it polls the watched files every `watch.POLL_S`
 and reads the events of the worker. The watched files are the craft file, the params file (the
 path that `ready` gives, also when it does not exist) and the `path` of each outside file of
-the last `craft` message. A change of a watched file asks for the next picture (the cause
-`"file"`); the shown paths of the outside files that changed go into its `files`.
+the last load that passed (the event `files` of the worker: it comes also when the shape fails
+or a cut is stopped, and no `craft` comes). A change of a watched file asks for the next
+picture (the cause `"file"`); the shown paths of the outside files that changed go into its
+`files`.
 
 The session holds the last message of each type and name (the name of a `part`, a `lattice` or
 a `reference`, the file of a `source`, the id of a `job`): a new page gets `session`, then the
@@ -33,8 +35,8 @@ A stop lasts: the names of the stopped jobs go into the `skip` of each picture t
 asks, also in a new process, until a change of a file releases them. A change of the file of a
 reference releases its read (`reference <name>`); a change of the craft file, or of the solid
 file of a part, releases the cut of that part (`cut <part>`). The map from a file to these
-names comes from the outside files of the last `craft` message. A stopped `mesh` lasts for the
-picture of the stop only.
+names comes from the outside files of the last load that passed. A stopped `mesh` lasts for
+the picture of the stop only.
 
 A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
 gets `session` with `params_file` null, and the band when the process ended or is not ready
@@ -116,7 +118,7 @@ class Session:
         self._settled: anyio.Event | None = None
         """Set at the first `ready`, or when the worker process ended before it."""
         self._outside: dict[Path, tuple[str, str]] = {}
-        """The outside files of the last `craft` message: the shown path and the SHA-256."""
+        """The outside files of the last load that passed: the shown path and the SHA-256."""
         self._watched: set[Path] = set()
         self._held: dict[tuple[str, str], Held] = {}
         self._pages: list[Send] = []
@@ -227,6 +229,9 @@ class Session:
             elif kind == "message":
                 header, frames = data
                 await self._take(header, frames)
+            elif kind == "files":
+                _, files = data
+                self._take_files(files)
             elif kind == "ended":
                 await self._ended(data)
             else:
@@ -271,6 +276,16 @@ class Session:
             released |= {name for name in self._stopped if name.startswith("cut ")}
         self._stopped = [name for name in self._stopped if name not in released]
         self._ask("file", [self._outside[path][0] for path in paths if path in self._outside])
+
+    def _take_files(self, files: list[dict[str, Any]]) -> None:
+        """The outside files of a load that passed (the records of the `files` of `craft`):
+        watch them, and keep the names of the stopped jobs that a change of each releases."""
+        self._outside = {Path(each["path"]): (each["shown"], each["sha256"]) for each in files}
+        self._released = {Path(each["path"]): [
+            *(f"reference {name}" for name in each["references"]),
+            *(f"cut {name}" for name in each["parts"] if each["kind"] == "solid_file")]
+            for each in files}
+        self._watch_files()
 
     def _watch_files(self) -> None:
         """Watch the craft file, the params file and the outside files of now. A new outside
@@ -338,13 +353,6 @@ class Session:
             self._drop(lambda other, name, message: (other == "reference"
                                                      and name not in references)
                        or (other == "source" and name not in shown))
-            self._outside = {Path(each["path"]): (each["shown"], each["sha256"])
-                             for each in header["files"]}
-            self._released = {Path(each["path"]): [
-                *(f"reference {name}" for name in each["references"]),
-                *(f"cut {name}" for name in each["parts"] if each["kind"] == "solid_file")]
-                for each in header["files"]}
-            self._watch_files()
         self._held[key] = (header, frames)
         return True
 

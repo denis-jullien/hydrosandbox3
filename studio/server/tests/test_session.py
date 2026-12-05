@@ -518,18 +518,16 @@ def test_a_skipped_job_that_starts_all_the_same_ends_the_process():
 
 def test_the_stopped_names_last_until_their_file_changes(tmp_path):
     hull, step = tmp_path / "hull.stl", tmp_path / "wing.step"
-    craft = {"type": "craft", "picture": 1, "name": "small", "set": None,
-             "things": {"references.hull": {}}, "files": [
-                 {"path": str(hull), "shown": "hull.stl", "sha256": "a", "kind": "reference",
-                  "parts": [], "references": ["hull"]},
-                 {"path": str(step), "shown": "wing.step", "sha256": "b",
-                  "kind": "solid_file", "parts": ["wing"], "references": []}]}
+    files = [{"path": str(hull), "shown": "hull.stl", "sha256": "a", "kind": "reference",
+              "parts": [], "references": ["hull"]},
+             {"path": str(step), "shown": "wing.step", "sha256": "b", "kind": "solid_file",
+              "parts": ["wing"], "references": []}]
 
     async def story():
         session = held_session()
         session._watch = session_module.watch.Watch([session.craft_file])
         fake = session._worker = Fake()  # type: ignore[assignment]
-        await session._take(craft, [])
+        await session._handle("files", (1, files))  # the outside files of a load
         session._stopped = ["reference hull", "cut wing", "mesh"]
         await session._take({"type": "picture", "picture": 2, "state": "loading",
                              "cause": "stop", "files": []}, [])
@@ -783,3 +781,33 @@ def test_a_stop_of_a_running_cut_lasts_until_the_craft_file_changes(tmp_path):
         saved(craft, with_mass(craft.read_text(), 13.0))  # the craft file: it cuts again
         got = until(ws, state("complete", got[-1][0]["picture"]))
     assert ("cut wing", "done") in jobs_in(got) and "error" not in types(got)
+
+
+def test_the_outside_files_of_a_load_are_watched_also_with_no_shape(tmp_path):
+    # `testing.serve_shape_flags`: the drawn surface fails while `shape.fault` exists;
+    # `wing.step` makes the wing a solid part whose cut runs while `cut.slow` exists. No
+    # `craft` comes before the end: the files of each load that passed are watched all the same.
+    craft = copied(SMALL, tmp_path)
+    fault, step, slow = (craft.with_name(name) for name in ("shape.fault", "wing.step",
+                                                            "cut.slow"))
+    fault.write_text("")
+    with TestClient(app(craft, page=tmp_path / "no page", entry=FLAGS)) as client, \
+            page(client) as ws:
+        got = until(ws, state("failed"))
+        assert "craft" not in types(got)
+        hull = craft.with_name("hull.stl")
+        saved(hull, hull.read_text() + "\n")  # an outside file: a new picture
+        got = until(ws, state("failed", got[-1][0]["picture"]), limit_s=5.0)
+        assert last(got, "picture")["files"] == ["hull.stl"]
+        step.write_text("a solid\n")
+        slow.write_text("")
+        fault.unlink()
+        saved(craft, with_mass(craft.read_text(), 13.0))
+        running = until(ws, job("cut wing", "running", got[-1][0]["picture"]))[-1][0]
+        ws.send_json({"type": "stop", "job": running["id"]})
+        got = until(ws, state("failed", running["picture"]))
+        assert last(got, "error")["kind"] == "CutStopped" and "craft" not in types(got)
+        slow.unlink()
+        saved(step, "another solid\n")  # the solid file: the cut starts again
+        got = until(ws, state("complete", got[-1][0]["picture"]), limit_s=5.0)
+    assert ("cut wing", "done") in jobs_in(got) and "craft" in types(got)

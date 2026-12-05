@@ -7,6 +7,9 @@ the events of the process with `events()`:
 
 - `("ready", {"params_file": str})`: the process is warm and reads its commands;
 - `("message", (header, frames))`: one message of a picture, with its binary frames;
+- `("files", (number, files))`: the outside files of the craft of a load of the picture
+  `number` that passed (the records of the `files` of the `craft` message), before its cuts
+  and its shape: the server watches them also when no `craft` comes;
 - `("ended", {"cause", "message"})`: the process ended. The cause is `"memory"` (the process
   passed its memory limit), `"load limit"` (a load ran for more than `load_limit_s`),
   `"killed"` (the process ended with no request: the system or the code of the craft file
@@ -16,8 +19,8 @@ the events of the process with `events()`:
 
 The pipe. Server to process: `("picture", number, {"cause", "files", "write", "skip",
 "platform"})`, `("skip", job)`, `("platform", info)`. Process to server: `("ready", info)`,
-`("message", header, frames)`, `("loaded", number)` (the load of the craft file ended; no
-event). A command that the server sends while no process runs waits
+`("message", header, frames)`, `("files", number, files)`, `("loaded", number)` (the load of
+the craft file ended; no event). A command that the server sends while no process runs waits
 for the next process. The entry sends `picture` with the state `loading` first for each
 picture that it takes. When a process ends, the last picture command that it did not take
 goes to the next process, with the `files` and the `skip` of each command that it did not
@@ -203,6 +206,9 @@ class Worker:
             return
         if item[0] == "loaded":  # the load ended: the time limit stops
             self._deadline = None
+            return
+        if item[0] == "files":
+            self._events.append(("files", (item[1], item[2])))
             return
         header, frames = item[1], item[2]
         self._deadline = None

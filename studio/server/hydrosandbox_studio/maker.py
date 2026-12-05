@@ -8,7 +8,9 @@ A picture has a number (from 1). Its first part is made at once:
    of the load ends there, so it covers the code of the craft file only.
 2. `code` (only when the bytes of the craft file changed). When the load fails: `error`,
    `params` (the parameters of the last load that passed) and `picture` with the state
-   `failed`.
+   `failed`. When the load passed: the pipe item `("files", number, files)` with the outside
+   files of the craft (`hs.outside_files`, as the `files` of the `craft` message): the server
+   watches them also when the shape fails or a cut is stopped (no `craft` comes then).
 3. The job `cut <part>` (`running`) of each solid part that is not cut yet, then the drawn
    surface (`hs.export.shape_scene`, with no lattice) and each document. Only when all are
    made: `craft`, `tree`, `params`, `scene`, a `part` for each part whose digest changed (the
@@ -123,7 +125,8 @@ def serve(connection: Connection, craft_file: str, kept: str | None, limit: int,
     store = hs.Store(Path(kept)) if kept is not None else hs.Store()
     maker = Maker(path, store,
                   lambda header, frames: connection.send(("message", header, frames)),
-                  loaded=lambda number: connection.send(("loaded", number)))
+                  loaded=lambda number: connection.send(("loaded", number)),
+                  files=lambda number, files: connection.send(("files", number, files)))
     connection.send(("ready", {"params_file": str(params_path(path))}))
     try:
         _loop(connection, maker)
@@ -212,10 +215,13 @@ class _Part1:
 
 class Maker:
     """The pictures of the craft file `craft_file` (module docstring), with the store `store`.
-    `send(header, frames)` sends one message."""
+    `send(header, frames)` sends one message. `loaded(number)`: the load of the picture `number`
+    ended. `files(number, files)`: the outside files of a load that passed."""
 
     def __init__(self, craft_file: Path, store: hs.Store, send: Send, *,
-                 loaded: Callable[[int], None] = lambda number: None) -> None:
+                 loaded: Callable[[int], None] = lambda number: None,
+                 files: Callable[[int, list[dict[str, Any]]], None] = lambda number, files: None
+                 ) -> None:
         self._file = Path(craft_file).resolve()
         self._store = store
         self._send = send
@@ -223,6 +229,7 @@ class Maker:
         self._parts: dict[str, str] = {}
         self._kept: dict[str, hs.export.PartScene] = {}
         self._loaded = loaded
+        self._files = files
         self._parameters: list[dict[str, Any]] = []
         """The parameters of the last load that passed."""
         self._solids: frozenset[tuple[str, str]] | None = None
@@ -301,8 +308,10 @@ class Maker:
         self._code_message(data)
         parameters = self._parameters
         try:
+            outside = hs.outside_files(loaded.craft)
+            self._files(number, documents.outside_document(outside, self._file.parent))
             parameters = self._parameters = documents.parameters(loaded)
-            first = self._part_1(number, loaded, parameters, skip)
+            first = self._part_1(number, loaded, outside, parameters, skip)
         except MemoryError:
             self._memory(number, None)
         except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
@@ -332,17 +341,17 @@ class Maker:
 
         solid_file.forget()
 
-    def _part_1(self, number: int, loaded: hs.Loaded, parameters: list[dict[str, Any]],
-                skip: Sequence[str]) -> _Part1:
-        """The jobs of the cuts, the drawn surface and the documents; then `craft`, `tree`,
-        `params`, `scene`, each new `part` and the jobs done (module docstring). It raises
-        `CutStopped` when the name of a cut is in `skip`."""
+    def _part_1(self, number: int, loaded: hs.Loaded, outside: tuple[hs.OutsideFile, ...],
+                parameters: list[dict[str, Any]], skip: Sequence[str]) -> _Part1:
+        """The jobs of the cuts, the drawn surface and the documents (`outside`: the outside
+        files of the craft); then `craft`, `tree`, `params`, `scene`, each new `part` and the
+        jobs done (module docstring). It raises `CutStopped` when the name of a cut is in
+        `skip`."""
         import hydrosandbox as hs
         from hydrosandbox.cad import solid_file
         from hydrosandbox_studio import documents, scene
 
         craft, folder = loaded.craft, self._file.parent
-        outside = hs.outside_files(craft)
         solids = frozenset((str(each.path), each.sha256) for each in outside
                            if each.kind == "solid_file")
         if self._solids is not None and solids != self._solids:
@@ -391,7 +400,7 @@ class Maker:
             self._send(header, frames)
         for job in jobs:
             self._send({**job, "state": "done"}, [])
-        return _Part1(len(jobs), tuple(outside), state, nodes)
+        return _Part1(len(jobs), outside, state, nodes)
 
     def _state_now(self, loaded: hs.Loaded) -> SolveState:
         """The state of the mesh before the jobs: `current` with the checks and the warnings of
