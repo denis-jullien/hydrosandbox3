@@ -746,7 +746,8 @@ type TableJob = { key: string; airfoil: string; section: string; parts: string[]
 type StatusLine = { kind: string; label: string; key: string; state: "current" | "out of date";
   changed: string[]; older: number; made_at: string };   // hs.StatusLine.document()
 type SourceElement = { name: string; part: string | null; first: number; count: number };
-type SourceSection = { name: string; first: number; count: number };
+type SourceSection = { name: string; first: number; count: number; upper: number };
+  // the first `upper` points of the section are its upper side
 // Check, Mark, SceneFrame, Propeller, SceneMass, ScenePointMass, SceneRadar, Flap, ReferenceGroup,
 // JobState, ArrayEntry, Vector3, Matrix3: as in protocol 4 (studio/web/src/lib/link/protocol.ts).
 ```
