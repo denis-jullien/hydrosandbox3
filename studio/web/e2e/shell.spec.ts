@@ -472,8 +472,59 @@ test("at 1100 x 700: a name of 80 characters, the foot line and the crumb keep i
     const bar = (await page.locator('nav[aria-label="view"]').boundingBox())!;
     expect(bar.height).toBeGreaterThan(50);
     expect(bar.width).toBeLessThan(320);
+    // the strip is narrower than the camera control with its full words: it shows the short
+    // words, and the full words stay its accessible name and its hover text
+    await expectBarOnNoCard(page);
+    await expectCameraWords(page, ["Persp", "Ortho"]);
+  });
+
+  await test.step("at 1280 x 800 with a part selected, the camera control shows the full words", async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
+    await expectBarOnNoCard(page);
+    await expectCameraWords(page, ["Perspective", "Orthographic"]);
   });
 });
+
+/** Each control of the bar of the view lies inside the bar, and the bar and its controls lie
+ *  on no card (0.5 px tolerance). */
+async function expectBarOnNoCard(page: Page) {
+  const [bar] = await boxesOf(page, 'nav[aria-label="view"]');
+  const controls = await boxesOf(page, 'nav[aria-label="view"] button');
+  // Fit, the five views, the two options of the camera and Layers
+  expect(controls).toHaveLength(9);
+  for (const control of controls) {
+    const where = `${control.name} (${control.x}, ${control.w})`;
+    expect(control.x, `${where} left`).toBeGreaterThanOrEqual(bar.x - 0.5);
+    expect(control.x + control.w, `${where} right`).toBeLessThanOrEqual(
+      bar.x + bar.w + 0.5,
+    );
+    expect(control.y, `${where} top`).toBeGreaterThanOrEqual(bar.y - 0.5);
+    expect(control.y + control.h, `${where} bottom`).toBeLessThanOrEqual(
+      bar.y + bar.h + 0.5,
+    );
+  }
+  const into = (a: Box, b: Box) =>
+    Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 &&
+    Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+  for (const card of await boxesOf(page, "[data-card]"))
+    for (const box of [bar, ...controls])
+      expect(into(box, card), `${box.name} lies on ${card.name}`).toBe(false);
+}
+
+/** The camera control shows `words`; its accessible names and hover texts are the full
+ *  words. */
+async function expectCameraWords(page: Page, words: string[]) {
+  const camera = page
+    .locator('nav[aria-label="view"]')
+    .getByRole("group", { name: "camera" });
+  const full = ["Perspective", "Orthographic"];
+  for (let k = 0; k < full.length; k += 1) {
+    const option = camera.getByRole("radio", { name: full[k], exact: true });
+    await expect(option).toHaveText(words[k], { useInnerText: true });
+    await expect(option).toHaveAttribute("title", full[k]);
+  }
+}
 
 test("a 3-D view that did not start: the foot line cuts the reason, and the count of file errors stays in the window", async ({
   page,

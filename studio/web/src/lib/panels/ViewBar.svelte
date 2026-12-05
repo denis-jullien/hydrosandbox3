@@ -5,7 +5,8 @@
   // `isolated` when things are isolated: the card has the way back. Quick find runs the same
   // functions (page_tools.ts, which also holds the views). In a narrow strip the bar
   // has two rows: the views, then the camera and the layers. The box around the bar takes the
-  // width of the strip; the bar is at its centre and is as wide as its buttons.
+  // width of the strip; the bar is at its centre and is as wide as its buttons. In a strip
+  // narrower than the camera control with its full words, the control shows short words.
   import Button from "#lib/blocks/Button.svelte";
   import Chip from "#lib/blocks/Chip.svelte";
   import Icon from "#lib/blocks/Icon.svelte";
@@ -38,8 +39,8 @@
   }: Props = $props();
 
   const CAMERAS = [
-    { value: "perspective", label: "Perspective" },
-    { value: "orthographic", label: "Orthographic" },
+    { value: "perspective", label: "Perspective", short: "Persp" },
+    { value: "orthographic", label: "Orthographic", short: "Ortho" },
   ];
 </script>
 
@@ -129,6 +130,17 @@
     .tools-group {
       flex-wrap: wrap;
       justify-content: center;
+    }
+  }
+  /* A strip narrower than the camera control with its full words (183 px), the padding and
+     the border of the bar (10 px) and a margin for the type: the short words. Each control
+     then stays inside the bar, and the bar stays off the cards. */
+  @container (max-width: 200px) {
+    .view-tools :global(.segment-long) {
+      display: none;
+    }
+    .view-tools :global(.segment-short) {
+      display: inline;
     }
   }
 </style>
