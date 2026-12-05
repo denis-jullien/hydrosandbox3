@@ -21,13 +21,14 @@ The pipe. Server to process: `("picture", number, {"cause", "files", "write", "s
 "platform"})`, `("skip", job, name)`, `("platform", info)`. Process to server: `("ready", info)`,
 `("message", header, frames)`, `("files", number, files)`, `("loaded", number)` (the load of
 the craft file ended; no event). A command that the server sends while no process runs waits
-for the next process. The entry sends `picture` with the state `loading` first for each
-picture that it takes. When a process ends, the last picture command that it did not take
-goes to the next process, with the `files` of each command that it did not take and the
-`skip` of the last one (the session sends each stopped name in each command; the name of a
-skip by number goes into it too): so a change that came while a load ran is not lost, a name
-that a change released is not skipped again, and a picture that ended a process is not asked
-again.
+for the next process. The `write` of a picture command is a list: the changes of the params
+file to apply, in their order, before the load (`Worker.picture` gives one change or none). The
+entry sends `picture` with the state `loading` first for each picture that it takes. When a
+process ends, the last picture command that it did not take goes to the next process, with the
+`files` and the `write` of each command that it did not take, in their order, and the `skip` of
+the last one (the session sends each stopped name in each command; the name of a skip by number
+goes into it too): so a change that came while a load ran is not lost, a name that a change
+released is not skipped again, and a picture that ended a process is not asked again.
 
 The time limit of a load starts at the message `picture` with the state `loading` and ends at
 `("loaded", number)`, which the maker sends when its last `hs.load` of the picture returns or
@@ -141,10 +142,12 @@ class Worker:
                 write: dict[str, Any] | None = None, skip: Sequence[str] = (),
                 platform: dict[str, str] | None = None) -> None:
         """Ask for the picture `number`. `cause`: what started it; `files`: the shown paths of
-        the outside files whose change started it; `write`: a change of the params file;
-        `skip`: the names of the jobs that do not run; `platform`: the platform text."""
+        the outside files whose change started it; `write`: a change of the params file
+        (`{"name", "value"}` or `{"use"}`), or None; `skip`: the names of the jobs that do not
+        run; `platform`: the platform text."""
         self._send(("picture", int(number),
-                    {"cause": cause, "files": list(files), "write": write, "skip": list(skip),
+                    {"cause": cause, "files": list(files),
+                     "write": [] if write is None else [dict(write)], "skip": list(skip),
                      "platform": platform}))
 
     def skip(self, job: int, name: str) -> None:
@@ -239,9 +242,7 @@ class Worker:
             return
         ready, self._ready, self._ending = self._ready, False, None
         if self._untaken:
-            _, number, options = self._untaken[-1]
-            files = list(dict.fromkeys(name for each in self._untaken for name in each[2]["files"]))
-            self._waiting.appendleft(("picture", number, {**options, "files": files}))
+            self._waiting.appendleft(joined(self._untaken))
             self._untaken = []
         memory = self._memory or code == MEMORY_EXIT
         if memory:
@@ -333,6 +334,16 @@ class Worker:
         process, connection = self._process, self._connection
         self._process = self._connection = None
         return process, connection
+
+
+def joined(pictures: Sequence[tuple[Any, ...]]) -> tuple[Any, ...]:
+    """One picture command for the picture commands `pictures` that wait, in their order: the
+    number and the options of the last one, with the `files` of all of them (each one time) and
+    the `write` of all of them, in their order."""
+    _, number, options = pictures[-1]
+    files = list(dict.fromkeys(name for each in pictures for name in each[2]["files"]))
+    write = [change for each in pictures for change in each[2]["write"]]
+    return "picture", number, {**options, "files": files, "write": write}
 
 
 def _receive(connection: Connection, wait: float) -> Any:

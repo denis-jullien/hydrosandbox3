@@ -2,8 +2,10 @@
 // in node: each message with the binary frames that come after it. `small`: the small craft of
 // the tests of the server (studio/server/tests/data/small/small.py); its story is the open, a
 // save with the body mass 13, a save with the axis of the joint `rake` as two numbers (the
-// load fails), the first text again, and a save with the twist 1 deg (a new loft of the wing,
-// then its new lattice: the live order of a picture). `minipoc`: vessels/minipoc/minipoc.py;
+// load fails), the first text again, a save with the twist 1 deg (a new loft of the wing,
+// then its new lattice: the live order of a picture), and a change of the body mass to 14 by the
+// parameters card (`set_param`: the server makes the params file with the set `default` in use).
+// `minipoc`: vessels/minipoc/minipoc.py;
 // its story is the open, with its two reference reads stopped while they wait. The open is a
 // page that opens late after picture 1 is complete: it gets the held messages in their order.
 import { readFileSync } from "node:fs";

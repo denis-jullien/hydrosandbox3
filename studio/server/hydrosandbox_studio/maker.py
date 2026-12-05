@@ -3,14 +3,16 @@
 
 A picture has a number (from 1). Its first part is made at once:
 
-1. `picture` with the state `loading`, then `hs.load` of the craft file. The bytes of the
+1. `picture` with the state `loading`, then each change of the params file of the command
+   (`write`, in its order: `_write`), then `hs.load` of the craft file. The bytes of the
    file are read before and after the load; when they differ (a save came while the load
    ran), the load is made again: the `code` and the `craft` of a picture are of one text
    (`craft.code` is the digest of that text). When the last load returns or raises, the pipe
    item `("loaded", number)` goes to the server: the time limit of the load ends there, so it
    covers the code of the craft file only.
 2. `code` (only when the bytes of the craft file changed). When the load fails: `error`,
-   `params` (the parameters of the last load that passed) and `picture` with the state
+   `params` (the parameters of the last load that passed, with the values of the set in use of
+   the params file over them) and `picture` with the state
    `failed`. When the load passed: the pipe item `("files", number, files)` with the outside
    files of the craft (`hs.outside_files`, as the `files` of the `craft` message): the server
    watches them also when the shape fails or a cut is stopped (no `craft` comes then).
@@ -59,6 +61,16 @@ it sent. A solid part whose file it has not cut in this process gets a job `cut 
 the drawn surface. It calls `hydrosandbox.cad.solid_file.forget()` when the set of the solid
 files of the craft changes, and at `close`.
 
+The params file is the one file that the worker writes (`hs.write_params`). A change of the
+value of a parameter (`{"name", "value"}`) goes into the set in use; with no params file, the
+file is made with one set `default` in use; with a file that has no set in use and no set
+`default`, the set `default` is made and put in use. A choice of a set (`{"use"}`; None: the
+written values) writes `use`. A change is not written, and the `refused` of the `params` message
+says why, when: the params file is not valid; no set is in use and the file has a set `default`
+(the page does not choose a set for the person); the craft does not ask the parameter (by the
+parameters of the last load that passed); the value is outside the range of the parameter; the
+file has no set of that name. The picture comes all the same.
+
 A `MemoryError` (also as the cause of an error of `hs.load`) sends an `error` and ends the
 process: a native library can be in a bad state after a failed allocation. A craft file that
 raises `SystemExit` or `KeyboardInterrupt` gets an `error` with its line, and the process
@@ -100,6 +112,8 @@ STOPPED = "the job was stopped"
 """The message of a job that the person stopped (the words of the session)."""
 STOPPED_READ = "the read was stopped: it starts again when its file changes"
 STOPPED_MESH = "the mesh was stopped: the next change makes it again"
+NO_SET_IN_USE = "choose a set first: no set is in use"
+"""The refusal of a change of a value while the file has a set `default` that is not in use."""
 CUT_STOPPED = ("the cut of {part} was stopped; save the craft file or its solid file to cut it "
                "again")
 FAULT = ("a fault of the studio: {kind}: {error}; the log of the server has the traceback; "
@@ -143,15 +157,16 @@ def serve(connection: Connection, craft_file: str, kept: str | None, limit: int,
 
 def _loop(connection: Connection, maker: Maker) -> None:
     """Make a picture for each picture command of the pipe. When several wait, only the last
-    one is made, with the `files` of all of them and the `skip` of the last one: the session
+    one is made (`worker.joined`), with the `files` and the `write` of all of them (each change
+    of the params file is applied, in its order) and the `skip` of the last one: the session
     sends each stopped name in the `skip` of each command, so an older `skip` can hold a name
     that a change of a file released since."""
     commands = _Commands(connection, maker)
     while (pictures := commands.next()) is not None:
-        _, number, options = pictures[-1]
-        files = list(dict.fromkeys(name for each in pictures for name in each[2]["files"]))
-        maker.picture(number, cause=options["cause"], files=files, write=options["write"],
-                      skip=options["skip"], platform=options["platform"], newer=commands.newer)
+        _, number, options = worker.joined(pictures)
+        maker.picture(number, cause=options["cause"], files=options["files"],
+                      write=options["write"], skip=options["skip"], platform=options["platform"],
+                      newer=commands.newer)
 
 
 class _Commands:
@@ -256,20 +271,20 @@ class Maker:
         reference was sent, by name."""
 
     def picture(self, number: int, *, cause: str, files: Sequence[str] = (),
-                write: dict[str, Any] | None = None, skip: Sequence[str] = (),
+                write: Sequence[dict[str, Any]] = (), skip: Sequence[str] = (),
                 platform: dict[str, str] | None = None,
                 newer: Callable[[float], bool] = lambda wait_s: False) -> None:
         """Make the picture `number` and send its messages (module docstring). `cause` and
-        `files` go into each `picture` message. `skip`: the names of the jobs that do not run.
+        `files` go into each `picture` message. `write`: the changes of the params file to
+        apply before the load, in their order. `skip`: the names of the jobs that do not run.
         `platform`: the platform text of the device. `newer(wait_s)`: True when a newer
-        picture command waits (it waits at most `wait_s` for one). This version does not read
-        `write` (a change of the params file before the load). The current folder and
+        picture command waits (it waits at most `wait_s` for one). The current folder and
         `sys.path` are the same after it."""
         folder, path = os.getcwd(), list(sys.path)
         self._skipped = {job for job in self._skipped if job > 1000 * number}
         try:
-            self._picture(number, cause=cause, files=files, skip=skip, platform=platform,
-                          newer=newer)
+            self._picture(number, cause=cause, files=files, write=write, skip=skip,
+                          platform=platform, newer=newer)
         finally:
             os.chdir(folder)
             sys.path[:] = path
@@ -278,7 +293,8 @@ class Maker:
         """The job `job` does not run: the person stopped it while it waited."""
         self._skipped.add(int(job))
 
-    def _picture(self, number: int, *, cause: str, files: Sequence[str], skip: Sequence[str],
+    def _picture(self, number: int, *, cause: str, files: Sequence[str],
+                 write: Sequence[dict[str, Any]], skip: Sequence[str],
                  platform: dict[str, str] | None, newer: Callable[[float], bool]) -> None:
         import hydrosandbox as hs
         from hydrosandbox_studio import documents
@@ -288,6 +304,7 @@ class Maker:
         head = {"type": "picture", "picture": number, "state": "loading", "cause": cause,
                 "files": list(files)}
         self._send(head, [])
+        refused = [text for text in map(self._write, write) if text is not None]
         data, loaded = self._load(number)
         code = self._code_message(data)
         if isinstance(loaded, MemoryError):
@@ -299,7 +316,8 @@ class Maker:
                 self._memory(number, loaded)
             else:
                 self._error(number, loaded)
-            self._send(documents.params_message(number, self._file, self._parameters), [])
+            self._send(documents.params_message(number, self._file, self._parameters, refused),
+                       [])
             self._send({**head, "state": "failed"}, [])
             return
         parameters = self._parameters
@@ -307,7 +325,7 @@ class Maker:
             outside = hs.outside_files(loaded.craft)
             self._files(number, documents.outside_document(outside, self._file.parent))
             parameters = self._parameters = documents.parameters(loaded)
-            first = self._part_1(number, loaded, code, outside, parameters, skip)
+            first = self._part_1(number, loaded, code, outside, parameters, refused, skip)
         except MemoryError:
             self._memory(number, None)
         except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
@@ -316,7 +334,7 @@ class Maker:
                             "message": str(error), "file": None, "line": None}, [])
             else:
                 self._error(number, error)
-            self._send(documents.params_message(number, self._file, parameters), [])
+            self._send(documents.params_message(number, self._file, parameters, refused), [])
             self._send({**head, "state": "failed"}, [])
             return
         self._send({**head, "state": "shape"}, [])
@@ -354,6 +372,45 @@ class Maker:
         finally:
             self._loaded(number)  # the end of the time limit of the load
 
+    def _write(self, change: dict[str, Any]) -> str | None:
+        """Apply the change `change` of the params file (module docstring): `{"name", "value"}`
+        or `{"use"}`. None when it is written or changes nothing, else the words that say why
+        it is not written."""
+        import hydrosandbox as hs
+        from hydrosandbox_studio import documents
+
+        try:
+            sets = hs.read_params(self._file)
+        except hs.HsError:
+            return documents.REFUSED_PARAMS
+        named = {name: dict(values) for name, values in ({} if sets is None else sets.sets).items()}
+        if "use" in change:
+            use = change["use"]
+            if use is not None and use not in named:
+                listed = ", ".join(repr(name) for name in named) or "none"
+                return f"the params file has no set {use!r}; its sets are: {listed}"
+            made = None if sets is None and use is None else hs.ParamSets(named, use=use)
+        else:
+            name, value = change["name"], float(change["value"])
+            asked = {each["name"]: each for each in self._parameters}
+            if name not in asked:
+                listed = ", ".join(repr(each) for each in asked) or "none"
+                return (f"the craft file asks no parameter {name!r}; its parameters are: "
+                        f"{listed}")
+            low, high = asked[name]["low"], asked[name]["high"]
+            if not low <= value <= high:
+                return (f"{name} = {value:g} is outside its range {low:g} to {high:g}; give a "
+                        "value in the range")
+            use = None if sets is None else sets.use
+            if use is None and "default" in named:
+                return NO_SET_IN_USE
+            use = use or "default"
+            named[use] = {**named.get(use, {}), name: value}
+            made = hs.ParamSets(named, use=use)
+        if made is not None and made != sets:
+            hs.write_params(self._file, made)
+        return None
+
     def _bytes(self) -> bytes | None:
         """The bytes of the craft file, or None when there is no file."""
         try:
@@ -373,9 +430,10 @@ class Maker:
 
     def _part_1(self, number: int, loaded: hs.Loaded, code: str | None,
                 outside: tuple[hs.OutsideFile, ...], parameters: list[dict[str, Any]],
-                skip: Sequence[str]) -> _Part1:
+                refused: Sequence[str], skip: Sequence[str]) -> _Part1:
         """The jobs of the cuts, the drawn surface and the documents (`code`: the digest of
-        the text that the craft was made from; `outside`: the outside files of the craft); then
+        the text that the craft was made from; `outside`: the outside files of the craft;
+        `refused`: the refusals of the changes of the params file); then
         `craft`, `tree`, `params`, `scene`, each new `part` and the jobs done (module
         docstring). It raises `CutStopped` when the name of a cut is in `skip`."""
         import hydrosandbox as hs
@@ -414,7 +472,7 @@ class Maker:
                      "things": documents.things(loaded, outside),
                      "files": documents.outside_document(outside, folder)},
                     {"type": "tree", "picture": number, "nodes": nodes},
-                    documents.params_message(number, self._file, parameters),
+                    documents.params_message(number, self._file, parameters, refused),
                     scene.scene_message(number, drawn)]
             parts = [scene.part_message(part, drawn.part_ids[part.name])
                      for part in drawn.parts

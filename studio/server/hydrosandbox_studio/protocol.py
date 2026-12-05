@@ -4,12 +4,14 @@ Each message of the server has `type` and `t_s` (the seconds since the start of 
 The binary frames of a message come after it, one for each entry of its `arrays`. The page
 sends `{type: "open", protocol: 5}` first. A different version, or a first message that is not
 `open` (a binary frame too), gets `{type: "refused", message}` and a close. After `open` the
-server reads `{type: "stop", job}` (`page_message`) and drops each other message.
+server reads `{type: "stop", job}`, `{type: "set_param", name, value}` and `{type: "use_set",
+set}` (`page_message`) and drops each other message.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 PROTOCOL = 5
@@ -37,18 +39,45 @@ def refusal(text: str | None) -> str | None:
 
 
 def page_message(text: str | None) -> dict[str, Any] | None:
-    """The message `text` of the page after `open`, as `{"type": "stop", "job": int}`; None
-    for a binary frame, a text that is not JSON, a type that the server does not read, or a
-    field of a wrong type."""
+    """The message `text` of the page after `open`: `{"type": "stop", "job": int}`,
+    `{"type": "set_param", "name": str, "value": float}` (a name that is not empty and a finite
+    number) or `{"type": "use_set", "set": str | None}` (None: the written values). None for a
+    binary frame, a text that is not JSON, a type that the server does not read, or a field that
+    is missing or of a wrong type."""
     if text is None:
         return None
     try:
         document: Any = json.loads(text)
     except json.JSONDecodeError:
         return None
-    if not isinstance(document, dict) or document.get("type") != "stop":
+    if not isinstance(document, dict):
         return None
-    job = document.get("job")
-    if not isinstance(job, int) or isinstance(job, bool):
+    kind = document.get("type")
+    if kind == "stop":
+        job = document.get("job")
+        return {"type": "stop", "job": job} if _whole(job) else None
+    if kind == "set_param":
+        name, value = document.get("name"), _finite(document.get("value"))
+        if not isinstance(name, str) or not name or value is None:
+            return None
+        return {"type": "set_param", "name": name, "value": value}
+    if kind == "use_set" and "set" in document:
+        chosen = document["set"]
+        if chosen is None or (isinstance(chosen, str) and chosen):
+            return {"type": "use_set", "set": chosen}
+    return None
+
+
+def _whole(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _finite(value: object) -> float | None:
+    """`value` as a float when it is a finite real number (not a bool), else None."""
+    if not isinstance(value, int | float) or isinstance(value, bool):
         return None
-    return {"type": "stop", "job": job}
+    try:
+        number = float(value)
+    except OverflowError:  # an int too large for a float
+        return None
+    return number if math.isfinite(number) else None

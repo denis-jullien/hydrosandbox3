@@ -27,8 +27,9 @@ ends the process: the record is not the story). Then a second link gets the held
 the server in their order (as a page that opens late): the step ends when the last held
 message of each type and name that the first link saw has come (the server is idle, so the held
 messages are those of picture 1). Each next step changes the craft file of the copy (one write
-in one step) and takes the messages of the second link up to the next picture with the state
-that the step gives: the live order of a picture. In a record `t_s` is 0 and the folder of the
+in one step) or sends one message of the page on the second link (a change of a parameter), and
+takes the messages of the second link up to the next picture with the state that the step
+gives: the live order of a picture. In a record `t_s` is 0 and the folder of the
 copy is `/record/<name>`. Two runs give the same bytes.
 
 `--check` writes nothing; the exit code is 1 when a file of a record would change.
@@ -71,14 +72,15 @@ Message = tuple[dict[str, Any], list[bytes]]
 @dataclass(frozen=True)
 class Step:
     """One step of a story. `change(text, first)` gives the new text of the craft file from the
-    text before the step and the first text (None: no change). The step ends at the next
-    `picture` with the state `end`. `stops`: the start of the names of the jobs that the step
-    stops while they wait."""
+    text before the step and the first text (None: no change). `send`: a message of the page
+    that the step sends (None: no message). The step ends at the next `picture` with the state
+    `end`. `stops`: the start of the names of the jobs that the step stops while they wait."""
 
     name: str
     change: Callable[[str, str], str] | None
     end: str
     stops: tuple[str, ...] = ()
+    send: dict[str, Any] | None = None
 
 
 def _replaced(old: str, new: str) -> Callable[[str, str], str]:
@@ -99,6 +101,8 @@ SMALL_STORY = (
     Step("the first text again", lambda text, first: first, "complete"),
     Step("the twist 1 deg: a new loft of the wing, then its new lattice",
          _replaced('p.number("twist_deg", 0.0', 'p.number("twist_deg", 1.0'), "complete"),
+    Step("the body mass 14 from the parameters card: the params file is made", None, "complete",
+         send={"type": "set_param", "name": "mass_kg", "value": 14.0}),
 )
 MINIPOC_STORY = (Step("open", None, "complete", stops=("reference ",)),)
 
@@ -155,6 +159,8 @@ def played(craft_file: Path, story: Sequence[Step]) -> list[list[Message]]:
                 if step.change is not None:
                     text = step.change(text, first)
                     saved(craft_file, text)
+                if step.send is not None:
+                    ws.send(json.dumps(step.send))
                 steps.append(_until(ws, lambda m, n=number, end=step.end: (
                     m["type"] == "picture" and m["picture"] > n and m["state"] == end)))
                 number = steps[-1][-1][0]["picture"]

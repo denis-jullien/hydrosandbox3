@@ -106,9 +106,25 @@ def test_no_more_origins_by_default(monkeypatch, tmp_path):
 
 def test_a_message_of_the_page_is_read_only_when_it_is_whole():
     assert page_message('{"type": "stop", "job": 3}') == {"type": "stop", "job": 3}
+    assert page_message('{"type": "set_param", "name": "mass_kg", "value": 13}') == {
+        "type": "set_param", "name": "mass_kg", "value": 13.0}
+    assert page_message('{"type": "use_set", "set": "ballast"}') == {
+        "type": "use_set", "set": "ballast"}
+    assert page_message('{"type": "use_set", "set": null}') == {"type": "use_set", "set": None}
     for text in (None, "not json", "[1]", '{"type": "buffer", "job": 3}',
                  '{"type": "stop", "job": "3"}', '{"type": "stop", "job": true}',
-                 '{"type": "stop"}', '{"type": "open", "protocol": 5}'):
+                 '{"type": "stop"}', '{"type": "open", "protocol": 5}',
+                 '{"type": "set_param", "name": "mass_kg", "value": "13"}',
+                 '{"type": "set_param", "name": "mass_kg", "value": true}',
+                 '{"type": "set_param", "name": "mass_kg", "value": NaN}',
+                 '{"type": "set_param", "name": "mass_kg", "value": Infinity}',
+                 '{"type": "set_param", "name": "mass_kg", "value": 1e999}',
+                 '{"type": "set_param", "name": "mass_kg", "value": 1' + "0" * 400 + "}",
+                 '{"type": "set_param", "name": "", "value": 13}',
+                 '{"type": "set_param", "name": 3, "value": 13}',
+                 '{"type": "set_param", "value": 13}',
+                 '{"type": "use_set", "set": 3}', '{"type": "use_set", "set": ""}',
+                 '{"type": "use_set"}'):
         assert page_message(text) is None, text
 
 

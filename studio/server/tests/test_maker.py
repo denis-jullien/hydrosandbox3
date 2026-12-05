@@ -719,12 +719,12 @@ def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
     # (an older one can hold a name that a change of a file released). A skip by number names
     # its job: the picture commands that wait get the name, and a skip is not a newer picture.
     mine, theirs = multiprocessing.Pipe()
-    base = {"cause": "file", "files": [], "write": None, "skip": [], "platform": None}
+    base = {"cause": "file", "files": [], "write": [], "skip": [], "platform": None}
     calls, skipped = [], []
 
     class Fake:
         def picture(self, number, *, newer, **options):
-            calls.append((number, options["files"], options["skip"]))
+            calls.append((number, options["files"], options["skip"], options["write"]))
             if number != 7:  # the picture that a newer command asked for
                 return
             theirs.send(("skip", 7001, "mesh"))
@@ -741,12 +741,17 @@ def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
         def platform(self, info):
             calls.append(("platform", info))
 
-    theirs.send(("picture", 6, {**base, "files": ["a"], "skip": ["reference hull", "mesh"]}))
-    theirs.send(("picture", 7, {**base, "files": ["b"], "skip": ["mesh"]}))  # hull released
+    # the writes of the params file of the pictures that wait are each applied, in their order
+    first, second = {"name": "mass_kg", "value": 13.0}, {"name": "mass_kg", "value": 14.0}
+    theirs.send(("picture", 6, {**base, "files": ["a"], "skip": ["reference hull", "mesh"],
+                                "write": [first]}))
+    theirs.send(("picture", 7, {**base, "files": ["b"], "skip": ["mesh"],  # hull released
+                                "write": [second]}))
     theirs.send(("platform", {"warp": "x"}))
     _loop(mine, Fake())  # type: ignore[arg-type]
-    assert calls == [("platform", {"warp": "x"}), (7, ["a", "b"], ["mesh"]),
-                     ("newer", False, [7001]), ("newer", True), (8, ["c"], ["reference hull"])]
+    assert calls == [("platform", {"warp": "x"}), (7, ["a", "b"], ["mesh"], [first, second]),
+                     ("newer", False, [7001]), ("newer", True),
+                     (8, ["c"], ["reference hull"], [])]
 
 
 @pytest.mark.parametrize("raised", ["read", "mesh"])
@@ -921,3 +926,136 @@ def test_complete_comes_only_when_no_newer_picture_came(small):
     maker.picture(1, cause="open", newer=lambda wait_s: next(answers))
     assert jobs_of(sent)[-1] == (1002, "reference hull", "done")
     assert sent[-1][0]["type"] == "job"  # no `complete`: a newer picture waits
+
+
+def mass(name="mass_kg", value=13.0):
+    """The `write` of a change of the value of a parameter."""
+    return {"name": name, "value": value}
+
+
+def files_of(folder):
+    return sorted(path.name for path in folder.iterdir() if path.name != "__pycache__")
+
+
+def test_a_write_with_no_params_file_makes_the_set_default_and_puts_it_in_use(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    before = files_of(small.parent)
+    messages = picture(maker, sent, 2, cause="param", write=[mass()])
+    assert hs.read_params(small) == hs.ParamSets({"default": {"mass_kg": 13.0}}, use="default")
+    params = one(messages, "params")
+    assert (params["exists"], params["use"], params["sets"], params["refused"]) == (
+        True, "default", ["default"], None)
+    assert [each["value"] for each in params["parameters"]] == [13.0, 0.0]
+    assert "13 kg" in rows(one(messages, "craft")["things"]["body"]).values()
+    assert "part" not in types(messages)
+    assert {header["cause"] for header, _ in messages if header["type"] == "picture"} == {
+        "param"}
+    # each next write: one new file in the folder, the params file (no temporary file stays)
+    picture(maker, sent, 3, cause="param", write=[mass(value=14.0), mass("twist_deg", 1.0)])
+    picture(maker, sent, 4, cause="param", write=[mass(value=30.0)])
+    picture(maker, sent, 5, cause="set", write=[{"use": None}])
+    assert files_of(small.parent) == sorted([*before, "small.params.json"])
+
+
+def test_a_write_goes_into_the_set_in_use_or_makes_the_set_default(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    hs.write_params(small, hs.ParamSets({"light": {"mass_kg": 9.0}, "heavy": {"mass_kg": 18.0}},
+                                        use="heavy"))
+    picture(maker, sent, 2, cause="param", write=[mass("twist_deg", 1.5)])
+    assert hs.read_params(small) == hs.ParamSets(
+        {"light": {"mass_kg": 9.0}, "heavy": {"mass_kg": 18.0, "twist_deg": 1.5}}, use="heavy")
+    # a file with no set in use and no set `default`: the set `default` is made and in use
+    hs.write_params(small, hs.ParamSets({"light": {"mass_kg": 9.0}}))
+    picture(maker, sent, 3, cause="param", write=[mass()])
+    assert hs.read_params(small) == hs.ParamSets(
+        {"light": {"mass_kg": 9.0}, "default": {"mass_kg": 13.0}}, use="default")
+    # a set `default` that is not in use: nothing is written
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 9.0}}))
+    data = small.with_name("small.params.json").read_bytes()
+    messages = picture(maker, sent, 4, cause="param", write=[mass()])
+    assert small.with_name("small.params.json").read_bytes() == data
+    params = one(messages, "params")
+    assert params["refused"] == "choose a set first: no set is in use"
+    assert (params["use"], params["sets"]) == (None, ["default"])
+    assert messages[-1][0]["state"] == "complete"
+
+
+def test_a_value_out_of_its_range_or_a_name_that_the_craft_does_not_ask_is_not_written(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    for write, words in ((mass(value=30.0), "mass_kg = 30 is outside its range 8 to 20"),
+                         (mass("mass", 13.0), "'mass_kg', 'twist_deg'")):
+        messages = picture(maker, sent, 2, cause="param", write=[write])
+        assert not small.with_name("small.params.json").exists()
+        assert words in one(messages, "params")["refused"]
+        assert messages[-1][0]["state"] == "complete"
+    # a refusal and a good write in one picture: the good one is written, the refusal is said
+    messages = picture(maker, sent, 3, cause="param", write=[mass(value=30.0), mass()])
+    assert hs.read_params(small) == hs.ParamSets({"default": {"mass_kg": 13.0}}, use="default")
+    assert "outside its range" in one(messages, "params")["refused"]
+
+
+def test_a_choice_of_a_set_writes_use(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    hs.write_params(small, hs.ParamSets({"ballast": {"mass_kg": 18.0}}))
+    messages = picture(maker, sent, 2, cause="set", write=[{"use": "ballast"}])
+    assert hs.read_params(small) == hs.ParamSets({"ballast": {"mass_kg": 18.0}}, use="ballast")
+    assert "18 kg" in rows(one(messages, "craft")["things"]["body"]).values()
+    assert one(messages, "params")["use"] == "ballast"
+    messages = picture(maker, sent, 3, cause="set", write=[{"use": None}])
+    assert hs.read_params(small) == hs.ParamSets({"ballast": {"mass_kg": 18.0}})
+    assert "12 kg" in rows(one(messages, "craft")["things"]["body"]).values()
+    data = small.with_name("small.params.json").read_bytes()
+    messages = picture(maker, sent, 4, cause="set", write=[{"use": "light"}])
+    assert small.with_name("small.params.json").read_bytes() == data
+    assert "'ballast'" in one(messages, "params")["refused"]
+
+
+def test_a_set_in_use_that_names_an_unknown_parameter_keeps_the_card_usable(small):
+    # Review Focus 5: a parameter was renamed; the band names it and the file, and the card
+    # can still choose another set
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    small.with_name("small.params.json").write_text(json.dumps(
+        {"use": "old", "sets": {"old": {"mass": 70}, "ok": {"mass_kg": 14}}}))
+    messages = picture(maker, sent, 2)
+    assert messages[-1][0]["state"] == "failed"
+    error = one(messages, "error")
+    assert "'mass'" in error["message"] and "small.params.json" in error["message"]
+    params = one(messages, "params")
+    assert (params["sets"], params["use"], params["refused"]) == (["ok", "old"], "old", None)
+    assert [each["value"] for each in params["parameters"]] == [12.0, 0.0]  # the last good
+    messages = picture(maker, sent, 3, cause="set", write=[{"use": "ok"}])
+    assert messages[-1][0]["state"] == "complete"
+    assert "14 kg" in rows(one(messages, "craft")["things"]["body"]).values()
+
+
+def test_a_params_file_that_is_not_json_is_not_written(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    path = small.with_name("small.params.json")
+    path.write_text('{"use": ')
+    messages = picture(maker, sent, 2, cause="param", write=[mass()])
+    assert "small.params.json" in one(messages, "error")["message"]
+    assert one(messages, "params")["refused"] == ("the params file is not valid: correct it in "
+                                                  "an editor")
+    assert path.read_text() == '{"use": '
+    picture(maker, sent, 3, cause="set", write=[{"use": None}])
+    assert path.read_text() == '{"use": '
+
+
+def test_after_a_load_error_the_card_has_the_values_of_the_file(small):
+    # a value that makes craft(p) raise: the parameters of the last good load, with the
+    # values of the set in use of the file over them (no old value under the slider)
+    small.write_text(small.read_text().replace(
+        "    rake = hs.Joint(", "    if mass_kg > 18:\n        raise ValueError('too heavy')\n"
+        "    rake = hs.Joint(", 1))
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    messages = picture(maker, sent, 2, cause="param", write=[mass("twist_deg", 2.0),
+                                                             mass(value=19.0)])
+    assert one(messages, "error")["kind"] == "InvalidDefinition"
+    assert [each["value"] for each in one(messages, "params")["parameters"]] == [19.0, 2.0]

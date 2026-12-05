@@ -91,12 +91,18 @@ class Watch:
     def _read(self, path: Path) -> None:
         """Read the stat and the digest of `path` now."""
         stat = _stat(path)
-        try:
-            data = path.read_bytes()
-        except OSError:  # no file now, or a file that cannot be read now
-            self._stat[path], self._now[path] = None, None
-            return
-        self._stat[path], self._now[path] = stat, hashlib.sha256(data).hexdigest()
+        digest = digest_of(path)
+        self._stat[path], self._now[path] = (None, None) if digest is None else (stat, digest)
+
+
+def digest_of(path: Path) -> str | None:
+    """The SHA-256 of the bytes of `path` now; None when there is no file, or a file that
+    cannot be read now."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    return hashlib.sha256(data).hexdigest()
 
 
 def _stat(path: Path) -> Stat:

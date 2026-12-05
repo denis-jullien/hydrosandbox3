@@ -2,6 +2,7 @@
 to a picture, with a real worker process on a copy of the small craft."""
 
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ from multiprocessing.context import SpawnProcess
 
 import anyio
 from hydrosandbox_studio import session as session_module
+from hydrosandbox_studio import watch
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
@@ -473,7 +475,7 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
                          (1003, "stopped", "not made: the cut of pod was stopped")]
     assert "error" not in [each["type"] for each in sent]
     assert fake.commands[-1] == ("picture", 1, {"cause": "stop", "files": [],
-                                                "skip": ["cut wing", "cut pod"]})
+                                                "skip": ["cut wing", "cut pod"], "write": None})
 
 
 def held_session():
@@ -513,7 +515,7 @@ def test_a_skipped_job_that_starts_all_the_same_ends_the_process():
         return fake
 
     assert anyio.run(story).commands[-1] == ("picture", 1, {
-        "cause": "stop", "files": [], "skip": ["reference hull"]})
+        "cause": "stop", "files": [], "skip": ["reference hull"], "write": None})
 
 
 def test_the_stopped_names_last_until_their_file_changes(tmp_path):
@@ -839,3 +841,104 @@ def test_the_outside_files_of_a_load_are_watched_also_with_no_shape(tmp_path):
         saved(step, "another solid\n")  # the solid file: the cut starts again
         got = until(ws, state("complete", got[-1][0]["picture"]), limit_s=5.0)
     assert ("cut wing", "done") in jobs_in(got) and "craft" in types(got)
+
+
+def params_of(craft):
+    return json.loads(craft.with_name("small.params.json").read_text())
+
+
+def test_a_change_of_a_parameter_gives_one_picture_to_each_page(tmp_path):
+    with served(tmp_path) as (client, craft), page(client) as one, page(client) as two:
+        _, number = first_complete(one)
+        first_complete(two)
+        one.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0})
+        got = until(two, state("shape", number))
+        assert mass_of(last(got, "craft")) == 13.0
+        params = last(got, "params")
+        assert (params["use"], params["exists"]) == ("default", True)
+        assert [each["value"] for each in params["parameters"]] == [13.0, 0.0]
+        assert last(got, "picture")["cause"] == "param"
+        # the poll does not load again for the file that the worker wrote
+        got += during(two, 1.0)
+        loading = [header for header, _ in got
+                   if header["type"] == "picture" and header["state"] == "loading"]
+        assert len(loading) == 1
+        assert params_of(craft) == {"use": "default", "sets": {"default": {"mass_kg": 13.0}}}
+        # a choice of a set: the cause `set`; the written values
+        one.send_json({"type": "use_set", "set": None})
+        got = until(two, state("shape", got[-1][0]["picture"]))
+        assert (last(got, "picture")["cause"], mass_of(last(got, "craft"))) == ("set", 12.0)
+
+
+def test_a_fast_drag_ends_on_the_last_value(tmp_path):
+    # Review Focus 2: 20 changes with no wait; the last value wins, in the file and on the page
+    with served(tmp_path) as (client, craft), page(client) as ws:
+        got, _ = first_complete(ws)
+        masses = [9.0 + 0.5 * k for k in range(20)]
+        for value in masses:
+            ws.send_json({"type": "set_param", "name": "mass_kg", "value": value})
+        got += until(ws, lambda m: m["type"] == "craft" and mass_of(m) == 18.5)
+        got += until(ws, state("shape"))
+        got += during(ws, 0.5)
+        assert params_of(craft)["sets"]["default"]["mass_kg"] == 18.5
+    crafts = [mass_of(header) for header, _ in got if header["type"] == "craft"]
+    assert crafts[-1] == 18.5 and set(crafts[crafts.index(18.5):]) == {18.5}
+    for kind in ("picture", "craft", "params"):
+        numbers = [header["picture"] for header, _ in got if header["type"] == kind]
+        assert numbers == sorted(numbers), kind
+
+
+def test_the_poll_holds_back_the_params_file_that_the_worker_writes(tmp_path):
+    # only the params file changed while a write waits: no second picture. Its `params` gives
+    # the digest to the watch; an end of the process before it ends the hold too.
+    async def story():
+        session = held_session()
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        params = session._params_file = tmp_path / "small.params.json"
+        session._watch = watch.Watch([session.craft_file, params])
+        session.receive({"type": "set_param", "name": "mass_kg", "value": 13.0})
+        session.receive({"type": "use_set", "set": "light"})
+        assert fake.commands == [
+            ("picture", 1, {"cause": "param", "files": [], "skip": [],
+                            "write": {"name": "mass_kg", "value": 13.0}}),
+            ("picture", 2, {"cause": "set", "files": [], "skip": [],
+                            "write": {"use": "light"}})]
+        params.write_text("13")  # the worker writes
+        polled(session)
+        await session._take(params_message(1, "13"), [])
+        polled(session)
+        params.write_text("light")
+        polled(session)
+        assert len(fake.commands) == 2
+        await session._take(params_message(2, "light"), [])
+        params.write_text("by hand")  # an editor
+        polled(session)
+        assert fake.commands[-1] == ("picture", 3, {"cause": "file", "files": [], "skip": [],
+                                                    "write": None})
+        # the process ends after it wrote the file and before its `params`: the hold ends, and
+        # no picture starts by itself
+        session.receive({"type": "set_param", "name": "mass_kg", "value": 14.0})
+        params.write_text("14")
+        await session._ended({"cause": "killed", "message": "the worker process ended"})
+        polled(session)
+        assert len(fake.commands) == 4
+        params.write_text("by hand again")
+        polled(session)
+        assert len(fake.commands) == 5
+        return fake
+
+    anyio.run(story)
+
+
+def params_message(number, text):
+    """A `params` message of the picture `number` whose file holds `text`."""
+    return {"type": "params", "picture": number, "file": "small.params.json", "exists": True,
+            "digest": hashlib.sha256(text.encode()).hexdigest(), "use": None, "sets": [],
+            "parameters": [], "refused": None}
+
+
+def polled(session):
+    """One poll of the session (as `Session._poll`): a change asks for a picture."""
+    changed = session._watch.poll()
+    if changed:
+        session._changed(changed)

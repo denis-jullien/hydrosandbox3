@@ -30,7 +30,11 @@ def test_the_record_small_is_the_record_that_the_server_makes_now(tmp_path):
             f"{name} differs: run scripts/record_studio_session.py small")
     steps = json.loads(files[recorder.SESSION_FILE])
     assert [step[-1]["state"] for step in steps[1:]] == ["complete", "failed", "complete",
-                                                         "complete"]
+                                                         "complete", "complete"]
+    # the last step: a change of the parameters card makes the params file
+    params = [message for message in steps[-1] if message["type"] == "params"][-1]
+    assert (steps[-1][-1]["cause"], params["use"], params["exists"]) == ("param", "default", True)
+    assert params["parameters"][0]["value"] == 14.0
     messages = [message for step in steps for message in step]
     assert {message["t_s"] for message in messages} == {0}
     assert messages[0]["type"] == "session" and messages[0]["folder"] == "/record/small"

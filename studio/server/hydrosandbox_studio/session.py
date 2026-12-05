@@ -31,6 +31,16 @@ runs (also of a skipped job that started all the same); the next process then lo
 files again (the cause `"stop"`): the stopped jobs end as `stopped` and do not run, the other
 open jobs run again.
 
+A change of the parameters by the page (`set_param`: the cause `"param"`; `use_set`: the cause
+`"set"`) asks for the next picture with a `write`: the worker writes the params file before the
+load, with no wait for the poll. While such a picture waits for its `params` message, a poll
+that sees only a change of the params file asks for no picture (it is the write of the worker);
+the `params` message of that picture, or of a later one, gives the digest of the file to the
+watch (`Watch.known`). So a change of the file by an editor after that `params` message gives a
+picture. When the worker process ends before that `params` message (not by a stop of a job: the
+next process makes the picture), the digest of the file at that time becomes known: no picture
+starts by itself.
+
 A stop lasts: the names of the stopped jobs go into the `skip` of each picture that the session
 asks, also in a new process, until a change of a file releases them. A change of the file of a
 reference releases its read (`reference <name>`); a change of the craft file, or of the solid
@@ -142,6 +152,9 @@ class Session:
         """The numbers of the jobs that the session skipped while they waited."""
         self._ending: str | None = None
         """The name of the running job that the person stopped (the process ends)."""
+        self._writing: int | None = None
+        """The number of the last picture with a write of the params file, until a `params`
+        message of it or of a later picture comes (module docstring)."""
 
     @property
     def worker_pid(self) -> int | None:
@@ -177,10 +190,19 @@ class Session:
             self._pages.remove(send)
 
     def receive(self, message: dict[str, Any]) -> None:
-        """A message of the page (`protocol.page_message`): `stop` of a job. A job that waits
+        """A message of the page (`protocol.page_message`). `set_param` and `use_set` ask for
+        the next picture with the change of the params file. `stop` of a job: a job that waits
         does not run; the process of a job that runs ends (module docstring). A job that ended
         or that the session does not hold: no change."""
-        if message["type"] != "stop" or self._worker is None:
+        if self._worker is None:
+            return
+        if message["type"] in ("set_param", "use_set"):
+            write = ({"name": message["name"], "value": message["value"]}
+                     if message["type"] == "set_param" else {"use": message["set"]})
+            self._ask("param" if message["type"] == "set_param" else "set", write=write)
+            self._writing = self._number
+            return
+        if message["type"] != "stop":
             return
         held = self._held.get(("job", str(message["job"])))
         if held is None or held[0]["state"] in FINAL:
@@ -255,9 +277,11 @@ class Session:
                           "message": f"a fault of the studio: {text}; {REPORT}",
                           "file": None, "line": None}, [])
 
-    def _ask(self, cause: str, files: Sequence[str] = ()) -> None:
-        """Ask the worker process for the next picture, with the stopped jobs in `skip`. A
-        stopped `mesh` is skipped only in the picture of the stop."""
+    def _ask(self, cause: str, files: Sequence[str] = (),
+             write: dict[str, Any] | None = None) -> None:
+        """Ask the worker process for the next picture, with the stopped jobs in `skip` and the
+        change `write` of the params file. A stopped `mesh` is skipped only in the picture of
+        the stop."""
         assert self._worker is not None
         if cause != "stop":
             self._stopped = {name: file for name, file in self._stopped.items()
@@ -265,7 +289,7 @@ class Session:
         self._number += 1
         self._asked = {"cause": cause, "files": list(files)}
         self._worker.picture(self._number, cause=cause, files=list(files),
-                             skip=list(self._stopped))
+                             skip=list(self._stopped), write=write)
 
     async def _poll(self) -> None:
         """Poll the watched files; a change asks for a picture."""
@@ -280,6 +304,8 @@ class Session:
         """Release the stopped jobs of the files `paths` (module docstring) and ask for the
         picture of the change."""
         paths = list(paths)
+        if self._writing is not None and paths == [self._params_file]:
+            return  # the write of the worker: its `params` message makes the digest known
         released = {name for path in paths for name in self._released.get(path, ())}
         if self.craft_file in paths:
             released |= {name for name in self._stopped if name.startswith("cut ")}
@@ -326,6 +352,9 @@ class Session:
                 "message": f"a fault of the studio: the message {header.get('type')!r} "
                            f"cannot be sent as JSON ({error}); {REPORT}",
                 "file": None, "line": None}, []
+        if (header["type"] == "params" and self._writing is not None
+                and header["picture"] >= self._writing):
+            self._known_params(header["digest"])
         async with self._lock:
             if not self._hold(header, frames):
                 return
@@ -407,6 +436,8 @@ class Session:
                 await self._take(message, [])
             self._ask("stop")
             return
+        if self._writing is not None and self._params_file is not None:
+            self._known_params(watch.digest_of(self._params_file))
         if self._params_file is None:
             self._unready = True
             self._settled_event().set()
@@ -425,6 +456,12 @@ class Session:
                           "cause": picture["cause"], "files": list(picture["files"])}, [])
         for message in jobs:
             await self._take(message, [])
+
+    def _known_params(self, digest: str | None) -> None:
+        """The write of the params file ended: its digest `digest` is known to the watch."""
+        self._writing = None
+        if self._watch is not None and self._params_file is not None:
+            self._watch.known(self._params_file, digest)
 
     def _stopped_words(self, name: str, ending: str | None) -> str:
         """The message of the open job `name` of a process that the stop of the job `ending`

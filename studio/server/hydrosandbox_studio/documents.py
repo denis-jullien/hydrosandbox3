@@ -319,27 +319,34 @@ def parameters(loaded: hs.Loaded) -> list[dict[str, Any]]:
              "line": _line(each.declared_at, loaded.path)} for each in loaded.params]
 
 
-def params_message(picture: int, craft_file: Path,
-                   found: list[dict[str, Any]]) -> dict[str, Any]:
+def params_message(picture: int, craft_file: Path, found: list[dict[str, Any]],
+                   refused: Sequence[str] = ()) -> dict[str, Any]:
     """The `params` message: the params file beside `craft_file` (its path from the folder of
     the craft file, whether it exists, the SHA-256 of its bytes, the set in use and the names
-    of its sets, sorted by name) and the parameters `found` (`parameters`). `refused` says that
-    the params file cannot be read."""
+    of its sets, sorted by name) and the parameters `found` (`parameters`), each with the value
+    of the set in use of the file now when that set names it (after a load that failed, `found`
+    holds the values of the last load that passed). `refused` says why a change of the params
+    file was not written (the words of the maker, each one time), and that the params file
+    cannot be read."""
     path = params_path(craft_file)
     data = path.read_bytes() if path.is_file() else None
-    use, sets, refused = None, [], None
+    use, sets, texts = None, [], list(refused)
     if data is not None:
         try:
             read = hs.read_params(craft_file)
         except hs.HsError:
-            refused = REFUSED_PARAMS
+            texts.append(REFUSED_PARAMS)
         else:
             if read is not None:
                 use, sets = read.use, sorted(read.sets)
+                values = {} if read.use is None else read.sets[read.use]
+                found = [{**each, "value": float(values[each["name"]])}
+                         if each["name"] in values else each for each in found]
     return {"type": "params", "picture": picture, "file": shown(path, craft_file.parent),
             "exists": data is not None,
             "digest": None if data is None else hashlib.sha256(data).hexdigest(),
-            "use": use, "sets": sets, "parameters": found, "refused": refused}
+            "use": use, "sets": sets, "parameters": found,
+            "refused": "; ".join(dict.fromkeys(texts)) or None}
 
 
 def _thing(kind: str, label: str, site: str | None, file: Path, rows: Sequence[Row], *,
