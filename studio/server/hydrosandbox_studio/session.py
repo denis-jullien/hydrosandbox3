@@ -84,8 +84,9 @@ kind `InternalError`. So does an event of a shape that the session does not know
 goes on.
 
 A session with `alone_s` calls `on_alone` one time when no client was open for `alone_s`
-seconds: from the start of `run`, or from the close of the last client. A client counts from
-the start of its `open` (also while it waits for the worker process). The server then ends
+seconds: from the start of `run`, from the close of the last client, or from the last HTTP
+request of the page with no client open (`touch`). A client counts from the start of its
+`open` (also while it waits for the worker process). The server then ends
 itself. With no `alone_s` (the default) the session never calls it.
 
 The session imports no module of the core and no numpy: the worker makes each message.
@@ -283,6 +284,12 @@ class Session:
         self.close(send)
         if told is not None:
             told()
+
+    def touch(self) -> None:
+        """A request of the page (HTTP) came. When no client is open, the alone clock starts
+        again: the page opens its link a moment later."""
+        if self._alone_since is not None:
+            self._alone_since = time.monotonic()
 
     def _left(self) -> None:
         """A client went: with no other client, the session is alone from now."""

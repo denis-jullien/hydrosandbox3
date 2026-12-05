@@ -379,19 +379,19 @@ def test_a_server_that_is_alone_calls_back_one_time(tmp_path):
     with served(tmp_path, alone_s=0.3, on_alone=lambda: calls.append(time.monotonic())) as (
             client, _), contextlib.ExitStack() as last:
         with page(client):  # a page counts from its open, also while it waits for the worker
-            assert calls_after(0.0, 0.6) == []
+            assert calls_after(0.0, 0.45) == []
             last.enter_context(opened_editor(client))
-        assert calls_after(0.0, 0.6) == []  # the editor is open
+        assert calls_after(0.0, 0.45) == []  # the editor is open
         last.close()
-        closed = time.monotonic()
-        end = closed + 1.5
+        time.sleep(0.2)
+        asked = time.monotonic()
+        client.get("/")  # a page that loads: its link comes a moment later
+        end = asked + 1.5
         while not calls and time.monotonic() < end:
             time.sleep(0.02)
-        after = calls_after(closed, 0.3)
+        after = calls_after(asked, 0.3)
+    # the clock started again at the request of the page, not at the close of the editor
     assert len(after) == 1 and 0.3 <= after[0] <= 1.5, after
-    calls.clear()
-    with served(tmp_path / "default", on_alone=lambda: calls.append(time.monotonic())):
-        assert calls_after(0.0, 0.6) == []  # by default the server never ends alone
 
 
 def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
@@ -535,6 +535,32 @@ class Fake:
 
     def platform(self, info):
         self.commands.append(("platform", info))
+
+
+class NoWorker(Fake):
+    """A worker that never sends an event."""
+
+    def __init__(self, *args, **options):
+        super().__init__()
+
+    async def events(self):
+        await anyio.sleep_forever()
+        yield  # pragma: no cover
+
+    def close(self):
+        pass
+
+
+def test_by_default_a_session_never_calls_back_alone(monkeypatch):
+    monkeypatch.setattr(session_module, "Worker", NoWorker)
+    calls = []
+
+    async def story():
+        with anyio.move_on_after(0.2):  # no client for 4 polls of the alone clock
+            await Session(SMALL, on_alone=lambda: calls.append(1)).run()
+
+    anyio.run(story)
+    assert calls == []
 
 
 def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():

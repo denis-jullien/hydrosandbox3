@@ -14,10 +14,13 @@ from urllib.parse import urlsplit
 
 import anyio
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse
 from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Receive, Scope
+from starlette.types import Send as ASGISend
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from hydrosandbox_studio import session as session_module
@@ -166,9 +169,24 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
             yield
             group.cancel_scope.cancel()
 
-    application = Starlette(routes=routes, lifespan=lifespan)
+    application = Starlette(routes=routes, lifespan=lifespan,
+                            middleware=[Middleware(Touch, session=one)])
     application.state.session = one
     return application
+
+
+class Touch:
+    """Each HTTP request (the page and its files) starts the alone clock of the session again
+    (`Session.touch`): a server does not end alone between the load of a page and its link."""
+
+    def __init__(self, app: ASGIApp, session: Session) -> None:
+        self.app = app
+        self.session = session
+
+    async def __call__(self, scope: Scope, receive: Receive, send: ASGISend) -> None:
+        if scope["type"] == "http":
+            self.session.touch()
+        await self.app(scope, receive, send)
 
 
 async def close_late(websocket: WebSocket) -> None:
