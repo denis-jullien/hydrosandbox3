@@ -124,7 +124,10 @@ def test_the_things_have_their_keys_lines_and_rows(small):
                              ("solve", "hs.Solve(")):
         assert things[key]["line"] == line_of(small, constructor), key
     assert "12 kg" in rows(things["body"]).values()
-    assert rows(things["flaps.flap"])["place on the span"] == "0.6 to 1 of the span"
+    # a flap given by eta: the row "span" says its place; "place on the span" is only for a flap
+    # given in metres (the records of the MiniPOC have it)
+    assert rows(things["flaps.flap"])["span"] == "eta 0.6 to 1"
+    assert "place on the span" not in rows(things["flaps.flap"])
     for thing in things.values():
         assert set(thing) == {"kind", "label", "line", "rows"}
         assert thing["rows"] and all(set(row) == {"label", "text"} for row in thing["rows"])

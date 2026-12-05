@@ -20,7 +20,12 @@ the craft through a websocket, ends the server by its process id and writes to
 
 The first step is the open: a first link waits for picture 1 and closes, then a second link
 gets the held messages of the server in their order (as a page that opens late), up to the last
-`part` that the held `scene` names (or up to the `scene` when it names no drawn part). Each
+`part` that the held `scene` names (or up to the `scene` when it names no drawn part). With no
+craft (a story whose load fails at the open) the held messages are `picture` `failed`, `error`
+and `params`: the step ends at that `params`. The held order sends `solve`, `lattice`,
+`reference`, `source`, `results` and `job` after the parts: when the server runs the jobs of a
+picture, the first link must wait for `picture` `complete` and the held step must end after
+those messages, else the step has a part of them that depends on the time. Each
 next step changes the craft file of the copy (one write in one step) and takes the messages of
 the second link up to the next picture with the state that the step gives. In a record `t_s`
 is 0 and the folder of the copy is `/record/<name>`. Two runs give the same bytes.
@@ -183,15 +188,25 @@ def _until(ws: Any, done: Callable[[dict[str, Any]], bool]) -> list[Message]:
 
 def _held(ws: Any) -> list[Message]:
     """The held messages of a new link `ws`: up to the last `part` that the `scene` names with a
-    digest (a drawn part), or up to the `scene` when it names no drawn part."""
+    digest (a drawn part), or up to the `scene` when it names no drawn part. With a failed
+    picture and no craft (a load that failed at the open: no scene comes), up to the `params`
+    of the failed load (the held order: `picture`, `error`, `params`)."""
     wanted: set[str] | None = None
+    failed = crafted = False
 
     def done(header: dict[str, Any]) -> bool:
-        nonlocal wanted
-        if header["type"] == "scene":
+        nonlocal wanted, failed, crafted
+        kind = header["type"]
+        if kind == "scene":
             wanted = {part["name"] for part in header["parts"] if part["digest"] is not None}
-        elif header["type"] == "part" and wanted is not None:
+        elif kind == "part" and wanted is not None:
             wanted.discard(header["name"])
+        elif kind == "picture":
+            failed = header["state"] == "failed"
+        elif kind == "craft":
+            crafted = True
+        elif kind == "params" and failed and not crafted:
+            return True
         return wanted is not None and not wanted
 
     return _until(ws, done)

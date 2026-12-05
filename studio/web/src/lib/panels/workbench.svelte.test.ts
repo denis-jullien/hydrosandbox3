@@ -177,6 +177,6 @@ test("the card of a frame, a part and a flap: the rows of the worker, and no gro
     "tree",
   );
   flushSync();
-  expect(values()["place on the span"]).toBe("0.6 to 1 of the span");
+  expect(values()["span"]).toBe("eta 0.6 to 1");
   expect(card().querySelector('[data-group="computed"]')).toBe(null);
 });

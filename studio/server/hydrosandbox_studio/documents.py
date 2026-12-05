@@ -244,11 +244,14 @@ def _flap_rows(part: hs.Foil, flap: hs.Flap) -> list[Row]:
         span = "all of the span"
     hinge = ("from the source file" if flap.hinge_x_over_c is None
              else f"{_n(flap.hinge_x_over_c)} of the chord")
-    start, end = flap_range(part, flap)
-    return [("foil", part.name), ("hinge", hinge),
+    rows = [("foil", part.name), ("hinge", hinge),
             ("travel", f"{_n(math.degrees(low))} to {_n(math.degrees(high))} deg"),
-            ("span", span), ("place on the span", f"{_n(start)} to {_n(end)} of the span"),
-            ("command", str(flap.command))]
+            ("span", span)]
+    if flap.span_m is not None:
+        # a flap given in metres: the two ends as fractions of the span (`flap_range`)
+        start, end = flap_range(part, flap)
+        rows.append(("place on the span", f"{_n(start)} to {_n(end)} of the span"))
+    return [*rows, ("command", str(flap.command))]
 
 
 def _frame_rows(item: hs.Joint | hs.Mount) -> list[Row]:

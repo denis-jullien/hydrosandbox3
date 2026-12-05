@@ -96,10 +96,6 @@
        "text": "eta 0.6 to 1"
       },
       {
-       "label": "place on the span",
-       "text": "0.6 to 1 of the span"
-      },
-      {
        "label": "command",
        "text": "flap_cmd"
       }
@@ -1466,10 +1462,6 @@
        "text": "eta 0.6 to 1"
       },
       {
-       "label": "place on the span",
-       "text": "0.6 to 1 of the span"
-      },
-      {
        "label": "command",
        "text": "flap_cmd"
       }
@@ -2721,10 +2713,6 @@
       {
        "label": "span",
        "text": "eta 0.6 to 1"
-      },
-      {
-       "label": "place on the span",
-       "text": "0.6 to 1 of the span"
       },
       {
        "label": "command",
