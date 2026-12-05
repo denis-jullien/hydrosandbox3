@@ -17,7 +17,7 @@ import pytest
 import uvicorn
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
-from hydrosandbox_studio.protocol import PROTOCOL, page_message
+from hydrosandbox_studio.protocol import PROTOCOL, page_message, refusal, role
 from hydrosandbox_studio.testing import SMALL, copied, deadline, until
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -120,7 +120,23 @@ def test_a_message_of_the_page_is_read_only_when_it_is_whole():
         "type": "set_param", "name": longest, "value": 1.0, "set": longest}
     assert page_message(json.dumps({"type": "use_set", "set": longest})) == {
         "type": "use_set", "set": longest}
+    assert page_message('{"type": "reveal", "file": "small.py", "line": 18, "code": "ab"}') == {
+        "type": "reveal", "file": "small.py", "line": 18, "code": "ab"}
+    assert page_message('{"type": "select", "things": ["wing", "flaps.flap"]}') == {
+        "type": "select", "things": ["wing", "flaps.flap"]}
+    assert page_message(json.dumps({"type": "select", "things": ["t"] * 64})) == {
+        "type": "select", "things": ["t"] * 64}
     for text in (None, "not json", "[1]", '{"type": "buffer", "job": 3}',
+                 '{"type": "reveal", "file": "small.py", "line": 0, "code": "ab"}',
+                 '{"type": "reveal", "file": "small.py", "line": "18", "code": "ab"}',
+                 '{"type": "reveal", "file": "small.py", "line": true, "code": "ab"}',
+                 '{"type": "reveal", "file": "small.py", "line": 18}',
+                 '{"type": "reveal", "file": "", "line": 18, "code": "ab"}',
+                 '{"type": "select", "things": []}', '{"type": "select"}',
+                 '{"type": "select", "things": [3]}', '{"type": "select", "things": [""]}',
+                 json.dumps({"type": "select", "things": ["t"] * 65}),
+                 json.dumps({"type": "select", "things": ["t" * 257]}),
+                 json.dumps({"type": "reveal", "file": "f" * 257, "line": 1, "code": "ab"}),
                  '{"type": "stop", "job": "3"}', '{"type": "stop", "job": true}',
                  '{"type": "stop"}', '{"type": "open", "protocol": 5}',
                  '{"type": "set_param", "name": "mass_kg", "value": "13", "set": null}',
@@ -143,6 +159,16 @@ def test_a_message_of_the_page_is_read_only_when_it_is_whole():
                  '{"type": "use_set", "set": 3}', '{"type": "use_set", "set": ""}',
                  '{"type": "use_set"}'):
         assert page_message(text) is None, text
+
+
+def test_the_role_of_a_client():
+    assert role(json.dumps({"type": "open", "protocol": PROTOCOL})) == "page"
+    assert role(json.dumps({"type": "open", "protocol": PROTOCOL, "role": "page"})) == "page"
+    assert role(json.dumps({"type": "open", "protocol": PROTOCOL, "role": "editor"})) == "editor"
+    for known in ("page", "editor"):
+        assert refusal(json.dumps({"type": "open", "protocol": PROTOCOL, "role": known})) is None
+    assert refusal(json.dumps({"type": "open", "protocol": PROTOCOL, "role": "robot"})) == (
+        "the role 'robot' is not known: a client is a page or an editor")
 
 
 def test_a_send_that_fails_closes_the_websocket(tmp_path, monkeypatch):

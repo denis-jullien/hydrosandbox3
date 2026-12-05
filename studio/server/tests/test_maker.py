@@ -27,7 +27,7 @@ from hydrosandbox.mesh.solve import ENGINES
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.store import key_of
 
-PART_1 = ["picture", "code", "craft", "tree", "params", "scene"]
+PART_1 = ["picture", "craft", "tree", "params", "scene"]
 KEYS = {"body", "wing", "strut", "stay", "pod", "prop", "ballast", "radar", "flaps.flap",
         "frames.rake", "actuators.rake", "references.hull", "files.hull.stl", "solve"}
 ARRAYS = [("loft_points", "f4"), ("loft_triangles", "u4"), ("loft_station", "u4"),
@@ -122,9 +122,7 @@ def test_the_first_picture_sends_part_1_in_order(small):
     for header, frames in messages:
         assert plain(header) and json.dumps(header, allow_nan=False)
         assert all(type(frame) is bytes for frame in frames)
-    code = one(messages, "code")
-    assert code == {"type": "code", "file": "small.py", "text": small.read_text(),
-                    "digest": hashlib.sha256(small.read_bytes()).hexdigest()}
+    assert one(messages, "craft")["code"] == hashlib.sha256(small.read_bytes()).hexdigest()
     assert [part["digest"] for part in scene["parts"]] == [
         header["digest"] for header, _ in messages if header["type"] == "part"]
     assert scene["solve_is_display"] is False
@@ -136,12 +134,12 @@ def test_the_craft_names_the_digest_of_the_text_that_it_was_made_from(small, mon
     maker, sent = made(small)
     first = picture(maker, sent, 1)
     digest = hashlib.sha256(small.read_bytes()).hexdigest()
-    assert one(first, "craft")["code"] == one(first, "code")["digest"] == digest
-    # the same bytes: no code, and the craft names the same text
+    assert one(first, "craft")["code"] == digest
+    # the same bytes: the craft names the same text
     again = picture(maker, sent, 2)
-    assert "code" not in types(again) and one(again, "craft")["code"] == digest
+    assert one(again, "craft")["code"] == digest
     # a save that lands while hs.load runs (after the read of the bytes): the maker loads
-    # again, so the code and the craft are of the text of the save
+    # again, so the craft is of the text of the save
     new = small.read_text().replace('p.number("mass_kg", 12.0,', 'p.number("mass_kg", 13.0,')
     real = hs.load
 
@@ -153,7 +151,6 @@ def test_the_craft_names_the_digest_of_the_text_that_it_was_made_from(small, mon
     monkeypatch.setattr(hs, "load", load)
     messages = picture(maker, sent, 3)
     saved_digest = hashlib.sha256(new.encode()).hexdigest()
-    assert one(messages, "code")["digest"] == saved_digest
     assert one(messages, "craft")["code"] == saved_digest
     assert one(messages, "scene")["mass"]["body"]["mass_kg"] == 13.0
 
@@ -263,7 +260,7 @@ def test_a_second_picture_sends_only_what_changed(small):
                                                           "scene", "picture"]
     hs.write_params(small, hs.ParamSets({"heavy": {"mass_kg": 13.0}}, use="heavy"))
     messages = picture(maker, sent, 3, cause="param")
-    assert "part" not in types(messages) and "code" not in types(messages)
+    assert "part" not in types(messages)
     craft = one(messages, "craft")
     assert craft["set"] == "heavy" and "13 kg" in rows(craft["things"]["body"]).values()
     params = one(messages, "params")
@@ -273,7 +270,7 @@ def test_a_second_picture_sends_only_what_changed(small):
     small.write_text(small.read_text().replace('"twist_deg", 0.0', '"twist_deg", 1.0'))
     messages = shape_part(picture(maker, sent, 4))
     assert [header["name"] for header, _ in messages if header["type"] == "part"] == ["wing"]
-    assert one(messages, "code")["text"] == small.read_text()
+    assert one(messages, "craft")["code"] == hashlib.sha256(small.read_bytes()).hexdigest()
     assert messages[-1][0]["state"] == "shape"
 
 
@@ -283,12 +280,14 @@ def test_a_syntax_error_gives_its_line_and_the_good_text_gives_the_shape(small):
     good = small.read_text()
     line = line_of(small, "ballast = ")
     lines = good.splitlines(keepends=True)
-    small.write_text("".join([*lines[:line - 1], "    ballast = = 2\n", *lines[line:]]))
+    failed = "".join([*lines[:line - 1], "    ballast = = 2\n", *lines[line:]])
+    small.write_text(failed)
     messages = picture(maker, sent, 2)
-    assert types(messages) == ["picture", "code", "error", "params", "picture"]
+    assert types(messages) == ["picture", "error", "params", "picture"]
     error = one(messages, "error")
     assert (error["picture"], error["kind"], error["file"], error["line"]) == (
         2, "InvalidDefinition", "small.py", line)
+    assert error["code"] == hashlib.sha256(failed.encode()).hexdigest()
     # the words name the file as the page shows it: no folder of the craft file
     assert error["message"].startswith(f"craft file small.py, line {line}: ")
     assert str(small.parent) not in error["message"]
@@ -315,13 +314,14 @@ async def test_a_craft_over_the_memory_limit_gives_its_error_and_ends_the_proces
                     worker.picture(1, cause="open")
                 elif event[0] == "ready":
                     break
-        assert [kind for kind, _ in events] == ["ready", "message", "message", "message",
-                                                "ended", "ready"]
+        assert [kind for kind, _ in events] == ["ready", "message", "message", "ended",
+                                                "ready"]
         headers = [value[0] for kind, value in events if kind == "message"]
-        assert [header["type"] for header in headers] == ["picture", "code", "error"]
-        assert headers[2]["kind"] == "MemoryError" and "--memory-gb" in headers[2]["message"]
-        assert headers[2]["line"] == line_of(small, "bytearray(")
-        assert events[4][1]["cause"] == "memory"
+        assert [header["type"] for header in headers] == ["picture", "error"]
+        assert headers[1]["kind"] == "MemoryError" and "--memory-gb" in headers[1]["message"]
+        assert headers[1]["line"] == line_of(small, "bytearray(")
+        assert headers[1]["code"] == hashlib.sha256(small.read_bytes()).hexdigest()
+        assert events[3][1]["cause"] == "memory"
     finally:
         worker.close()
 
@@ -344,7 +344,7 @@ def test_a_change_of_the_solid_files_forgets_the_cuts_and_a_solid_part_has_a_cut
         (1001, "cut wing", "running", "wing"), (1001, "cut wing", "done", "wing")]
     assert re.match(r"no store folder: the cuts are made again at each start", jobs[0]["message"])
     # the cut runs before each document of the picture: a failed cut leaves the picture before
-    assert types(messages) == ["picture", "code", "job", "craft", "tree", "params", "scene",
+    assert types(messages) == ["picture", "job", "craft", "tree", "params", "scene",
                                *["part"] * 4, "job", "picture"]
     messages = shape_part(picture(maker, sent, 2))
     assert "job" not in types(messages) and forgotten == []
@@ -386,7 +386,7 @@ def test_a_craft_file_that_ends_the_process_gives_an_error_and_the_process_stays
     small.write_text(good.replace("    mass_kg = p.number(",
                                   f"    import sys\n    {statement}\n    mass_kg = p.number(", 1))
     messages = picture(maker, sent, 1)
-    assert types(messages) == ["picture", "code", "error", "params", "picture"]
+    assert types(messages) == ["picture", "error", "params", "picture"]
     error = one(messages, "error")
     assert error["line"] == line_of(small, statement) and error["file"] == "small.py"
     assert error["kind"] == "InvalidDefinition"
@@ -442,9 +442,9 @@ def test_a_failure_of_the_drawn_surface_sends_no_document_of_the_failed_picture(
     good = small.read_text()
     small.write_text(good.replace('"mass_kg", 12.0', '"mass_kg", 13.0'))
     messages = picture(maker, sent, 2)
-    # the code that failed, the error, the parameters of the file of now (so that the card
+    # the error, the parameters of the file of now (so that the card
     # can change the value or the set that broke the shape), and no other document
-    assert types(messages) == ["picture", "code", "error", "params", "picture"]
+    assert types(messages) == ["picture", "error", "params", "picture"]
     assert one(messages, "error")["message"] == "a test fault of the drawn surface"
     assert [each["value"] for each in one(messages, "params")["parameters"]] == [13.0, 0.0]
     assert messages[-1][0]["state"] == "failed"
@@ -922,7 +922,7 @@ def test_a_stopped_cut_fails_the_picture_with_no_cut_and_no_document(small, monk
                         lambda *args, **options: drawn.append(1) or real(*args, **options))
     maker, sent = made(small)
     messages = picture(maker, sent, 1, skip=["cut wing"])
-    assert types(messages) == ["picture", "code", "job", "job", "error", "params", "picture"]
+    assert types(messages) == ["picture", "job", "job", "error", "params", "picture"]
     assert jobs_of(messages) == [(1001, "cut wing", "stopped"), (1002, "cut strut", "stopped")]
     jobs = [header for header, _ in messages if header["type"] == "job"]
     assert jobs[0]["message"] == "the job was stopped"

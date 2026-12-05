@@ -19,7 +19,7 @@ from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from hydrosandbox_studio.protocol import page_message, refusal
+from hydrosandbox_studio.protocol import RELAYED, page_message, refusal, role
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
 
@@ -111,11 +111,14 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
                             "t_s": time.monotonic() - one.start}, [])
                 await websocket.close()
                 return
-            await one.open(send)
+            kind = role(first["text"])
+            await one.open(send, kind)
             while (message := await websocket.receive())["type"] != "websocket.disconnect":
                 found = page_message(message.get("text"))
-                if found is not None:
-                    one.receive(found)
+                if found is not None and found["type"] in RELAYED:
+                    await one.relay(found, kind)
+                elif found is not None:
+                    one.receive(found, kind)
         except WebSocketDisconnect:
             return
         finally:

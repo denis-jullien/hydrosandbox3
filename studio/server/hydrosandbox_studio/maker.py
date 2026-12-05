@@ -6,17 +6,18 @@ A picture has a number (from 1). Its first part is made at once:
 1. `picture` with the state `loading`, then each change of the params file of the command
    (`write`, in its order: `_write`), then `hs.load` of the craft file. The bytes of the
    craft file and of the params file are read before and after the load; when they differ (a
-   save came while the load ran), the load is made again: the `code`, the `craft` and the
-   `params` of a picture are of one text of each file (`craft.code` is the digest of the text
-   of the craft file, `params.digest` that of the params file). When the last load returns or
-   raises, the pipe item `("loaded", number)` goes to the server: the time limit of the load
-   ends there, so it covers the code of the craft file only.
-2. `code` (only when the bytes of the craft file changed). When the load fails: `error`,
-   `params` (the parameters of the last load that passed, with the values of the set in use of
-   the params file that the load read over them) and `picture` with the state
-   `failed`. When the load passed: the pipe item `("files", number, files)` with the outside
-   files of the craft (`hs.outside_files`, as the `files` of the `craft` message): the server
-   watches them also when the shape fails or a cut is stopped (no `craft` comes then).
+   save came while the load ran), the load is made again: the `craft`, the `error` and the
+   `params` of a picture are of one text of each file (`craft.code` and the `code` of each
+   `error` are the digest of the text of the craft file, `params.digest` that of the params
+   file). When the last load returns or raises, the pipe item `("loaded", number)` goes to
+   the server: the time limit of the load ends there, so it covers the code of the craft file
+   only.
+2. When the load fails: `error`, `params` (the parameters of the last load that passed, with
+   the values of the set in use of the params file that the load read over them) and
+   `picture` with the state `failed`. When the load passed: the pipe item `("files", number,
+   files)` with the outside files of the craft (`hs.outside_files`, as the `files` of the
+   `craft` message): the server watches them also when the shape fails or a cut is stopped
+   (no `craft` comes then).
 3. The job `cut <part>` (`running`) of each solid part that is not cut yet, then the drawn
    surface (`hs.export.shape_scene`, with no lattice) and each document. Only when all are
    made: `craft`, `tree`, `params`, `scene`, a `part` for each part whose digest changed (the
@@ -319,6 +320,7 @@ class Maker:
         self._store = store
         self._send = send
         self._code: str | None = None
+        """The digest of the text of the craft file of the picture now (None: no file)."""
         self._parts: dict[str, str] = {}
         self._kept: dict[str, hs.export.PartScene] = {}
         self._loaded = loaded
@@ -395,7 +397,7 @@ class Maker:
         self._send(head, [])
         refused = [text for text in map(self._write, write) if text is not None]
         data, read, loaded = self._load(number)
-        code = self._code_message(data)
+        code = self._code = None if data is None else hashlib.sha256(data).hexdigest()
         if isinstance(loaded, MemoryError):
             self._memory(number, None)
         if isinstance(loaded, BaseException):
@@ -423,7 +425,8 @@ class Maker:
         except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
             if isinstance(error, CutStopped):
                 self._send({"type": "error", "picture": number, "kind": "CutStopped",
-                            "message": str(error), "file": None, "line": None}, [])
+                            "message": str(error), "file": None, "line": None,
+                            "code": code}, [])
             else:
                 self._error(number, error)
             self._send(documents.params_message(number, self._file, parameters, read, refused,
@@ -444,7 +447,7 @@ class Maker:
         file), the bytes of the params file that it read (`documents.params_bytes`), and the
         craft or the error that the load raised. `hs.load` reads the two files itself: their
         bytes are read before it and after it, and when they differ (a save came while the
-        load ran) the load is made again. Thus the `code` and the `params` of these bytes and
+        load ran) the load is made again. Thus the digest and the `params` of these bytes and
         the craft are of one text of each file. `loaded` comes after the last load: the time
         limit covers each load. A `SystemExit` of the `SIGTERM` of the server goes on
         (`worker.STOPPING`)."""
@@ -1038,21 +1041,10 @@ class Maker:
                 "state": "waiting", "fraction": None, "message": message, "thing": thing,
                 "things": things}
 
-    def _code_message(self, data: bytes | None) -> str | None:
-        """`code`, when the bytes `data` of the craft file are not those of the last `code`;
-        the digest of `data` (None: no file)."""
-        if data is None:
-            return None
-        digest = hashlib.sha256(data).hexdigest()
-        if digest != self._code:
-            self._send({"type": "code", "file": self._file.name, "digest": digest,
-                        "text": data.decode("utf-8", errors="replace")}, [])
-            self._code = digest
-        return digest
-
     def _error(self, number: int, error: Exception) -> None:
-        """The `error` message of `error`: its kind, its message, and the file and the line of
-        its data (the file from the folder of the craft file). An error of the params file (its
+        """The `error` message of `error`: its kind, its message, the file and the line of its
+        data (the file from the folder of the craft file), and the digest of the text of the
+        craft file of the picture. An error of the params file (its
         data says that the values come from it, or that it is the file that is not valid) names
         the params file, with no line: the band names the file to correct. The message names
         the files as the page shows them: the folder of the craft file is taken out. An error
@@ -1077,7 +1069,7 @@ class Maker:
         self._send({"type": "error", "picture": number, "kind": kind, "message": message,
                     "file": documents.shown(file, self._file.parent)
                     if isinstance(file, str) else None,
-                    "line": line if isinstance(line, int) else None}, [])
+                    "line": line if isinstance(line, int) else None, "code": self._code}, [])
 
     def _exit_error(self, number: int, error: BaseException) -> None:
         """The `error` message of a craft file that raised `SystemExit` or `KeyboardInterrupt`:
@@ -1093,7 +1085,7 @@ class Maker:
                     "message": f"{where}: the craft file raised {type(error).__name__}"
                                f"{error.args!r}: a craft file must not end the process; remove "
                                "the call or the raise",
-                    "file": self._file.name, "line": line}, [])
+                    "file": self._file.name, "line": line, "code": self._code}, [])
 
     def _memory(self, number: int, error: hs.HsError | None) -> NoReturn:
         """Send the `error` of a `MemoryError` and raise `MemoryError`: the process ends."""
@@ -1108,5 +1100,5 @@ class Maker:
                                f"process can have; {worker.memory_message(limit)}",
                     "file": documents.shown(file, self._file.parent)
                     if isinstance(file, str) else None,
-                    "line": line if isinstance(line, int) else None}, [])
+                    "line": line if isinstance(line, int) else None, "code": self._code}, [])
         raise MemoryError("the craft file passed the memory limit of the worker process")

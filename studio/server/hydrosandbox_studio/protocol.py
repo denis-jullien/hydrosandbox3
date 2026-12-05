@@ -1,13 +1,21 @@
 """The protocol between the server and the page (version 5): JSON text frames on one websocket.
 
 Each message of the server has `type` and `t_s` (the seconds since the start of the session).
-The binary frames of a message come after it, one for each entry of its `arrays`. The page
-sends `{type: "open", protocol: 5}` first. A different version, or a first message that is not
-`open` (a binary frame too), gets `{type: "refused", message}` and a close. After `open` the
-server reads `{type: "stop", job}`, `{type: "set_param", name, value, set}` and `{type:
-"use_set", set}` (`page_message`) and drops each other message. The `set` of `set_param` is the
-set in use that the page showed when the person changed the value (null: the written values,
-or no params file): the worker writes nothing when it is not the set in use of the file now.
+The binary frames of a message come after it, one for each entry of its `arrays`. A client
+sends `{type: "open", protocol: 5, role}` first. The role is `"page"` (also with no `role`) or
+`"editor"` (the language server of an editor). A different version, a role that is not known,
+or a first message that is not `open` (a binary frame too), gets `{type: "refused", message}`
+and a close. After `open` the server reads `{type: "stop", job}`, `{type: "set_param", name,
+value, set}`, `{type: "use_set", set}`, `{type: "reveal", file, line, code}` and `{type:
+"select", things}` (`page_message`) and drops each other message. The `set` of `set_param` is
+the set in use that the page showed when the person changed the value (null: the written
+values, or no params file): the worker writes nothing when it is not the set in use of the
+file now.
+
+`select` and `reveal` (`RELAYED`) go between the clients and are not held. A `select` of an
+editor (the things of the line of its cursor) goes to each page. A `reveal` of a page (the
+file, the line and the `craft.code` of a thing that the person picked) goes to each editor. An
+editor gets only the types of `EDITOR_TYPES` and the `reveal` messages, with no binary frame.
 """
 
 from __future__ import annotations
@@ -19,7 +27,16 @@ from typing import Any
 PROTOCOL = 5
 """The version of the protocol."""
 LONGEST = 256
-"""The most characters of the name of a parameter or of a set in a message of the page."""
+"""The most characters of a text in a message of a client: the name of a parameter or of a set,
+a file, a code, the key of a thing."""
+MOST_THINGS = 64
+"""The most things in a `select` message."""
+ROLES = ("page", "editor")
+"""The roles of a client. No `role` in `open` is a page."""
+EDITOR_TYPES = ("picture", "error", "craft", "solve")
+"""The types of the messages of the worker that an editor gets."""
+RELAYED = ("select", "reveal")
+"""The messages that go from one kind of client to the other (`Session.relay`)."""
 
 
 def refusal(text: str | None) -> str | None:
@@ -39,16 +56,25 @@ def refusal(text: str | None) -> str | None:
                 f"protocol {PROTOCOL}: load the page again; if that does not help, start the "
                 "server again; if that does not help, build the page again "
                 "(pixi run -e studio build-page)")
+    if document.get("role", "page") not in ROLES:
+        return f"the role {document['role']!r} is not known: a client is a page or an editor"
     return None
 
 
+def role(text: str) -> str:
+    """The role of the client of the first message `text` (a message that `refusal` passed)."""
+    return str(json.loads(text).get("role", "page"))
+
+
 def page_message(text: str | None) -> dict[str, Any] | None:
-    """The message `text` of the page after `open`: `{"type": "stop", "job": int}`,
+    """The message `text` of a client after `open`: `{"type": "stop", "job": int}`,
     `{"type": "set_param", "name": str, "value": float, "set": str | None}` (a name, a finite
-    number, and the set that the page showed) or `{"type": "use_set", "set": str | None}`
-    (None: the written values). A name or a set is a text of 1 to `LONGEST` characters. None
-    for a binary frame, a text that is not JSON, a type that the server does not read, or a
-    field that is missing or of a wrong type."""
+    number, and the set that the page showed), `{"type": "use_set", "set": str | None}`
+    (None: the written values), `{"type": "reveal", "file": str, "line": int, "code": str}` (a
+    line from 1) or `{"type": "select", "things": [str, ...]}` (1 to `MOST_THINGS` keys). A
+    name, a set, a file, a code or a key is a text of 1 to `LONGEST` characters. None for a
+    binary frame, a text that is not JSON, a type that the server does not read, or a field
+    that is missing or of a wrong type."""
     if text is None:
         return None
     try:
@@ -70,6 +96,15 @@ def page_message(text: str | None) -> dict[str, Any] | None:
         chosen = document["set"]
         if chosen is None or _name(chosen):
             return {"type": "use_set", "set": chosen}
+    if kind == "reveal":
+        file, line, code = document.get("file"), document.get("line"), document.get("code")
+        if _name(file) and _line(line) and _name(code):
+            return {"type": "reveal", "file": file, "line": line, "code": code}
+    if kind == "select":
+        things = document.get("things")
+        if (isinstance(things, list) and 0 < len(things) <= MOST_THINGS
+                and all(_name(thing) for thing in things)):
+            return {"type": "select", "things": list(things)}
     return None
 
 
@@ -80,6 +115,11 @@ def _name(value: object) -> bool:
 
 def _whole(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _line(value: object) -> bool:
+    """True when `value` is the number of a line (from 1)."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def _finite(value: object) -> float | None:

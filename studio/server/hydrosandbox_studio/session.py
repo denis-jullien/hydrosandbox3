@@ -12,9 +12,9 @@ picture (the cause `"file"`); the shown paths of the outside files that changed 
 
 The session holds the last message of each type and name (the name of a `part`, a `lattice` or
 a `reference`, the file of a `source`, the id of a `job`): a new page gets `session`, then the
-held messages in their order (`HELD`). A `code`, `part`, `lattice`, `reference` or `source`
-whose digest is equal to the digest of the held one is not sent again (a new worker process
-sends each part again). A `source` has two forms: the curves, or an error (a job `sources`
+held messages in their order (`HELD`). A `part`, `lattice`, `reference` or `source` whose
+digest is equal to the digest of the held one is not sent again (a new worker process sends
+each part again). A `source` has two forms: the curves, or an error (a job `sources`
 that was stopped or failed). A `source` with the curves takes the place of a held error of the
 same digest (a new process made it); an error of the digest of a held `source` with the curves
 is not taken (the curves are true for that digest). A new `scene` drops each held `part` and
@@ -25,6 +25,12 @@ that it does not name; a `picture` with the state `loading` drops the jobs of th
 pictures (they ended: the worker makes one picture at a time). The `error` stays held until a
 later picture has the state `shape`: so a page that opens after an error gets the last good
 picture and the error.
+
+The clients have two roles (`protocol.ROLES`). A page gets each message. An editor gets
+`session`, then the held messages of the types of `protocol.EDITOR_TYPES`, then each new one of
+these and each `reveal`: no other message and no binary frame. `relay` sends a `select` of an
+editor to each page and a `reveal` of a page to each editor; it holds nothing. A `select` of a
+page, a `reveal` of an editor and each other message of an editor are dropped.
 
 When the worker process ends (`ended`), the session sends the `error` (`MemoryError`,
 `LoadLimit` or `WorkerEnded`; no second `MemoryError` when the worker sent one), `picture` with
@@ -69,6 +75,7 @@ gets `session` with `params_file` null, and the band when the process ended or i
 (the band `WorkerNotReady` has the number before the first picture, so the `shape` of that
 picture clears it on the page). A page that opens later, before a `ready`, waits the limit
 again.
+Each `error` that the session makes has `"code": None`: it is not of a text of the craft file.
 A message of the worker that cannot be sent as JSON is not held: it becomes an `error` of the
 kind `InternalError`. So does an event of a shape that the session does not know; the session
 goes on.
@@ -92,20 +99,20 @@ import anyio.abc
 import anyio.to_thread
 
 from hydrosandbox_studio import device, watch
-from hydrosandbox_studio.protocol import PROTOCOL
+from hydrosandbox_studio.protocol import EDITOR_TYPES, PROTOCOL
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S, Worker
 
 LOG = logging.getLogger("hydrosandbox_studio.session")
 """The log of the server."""
 
 Send = Callable[[dict[str, Any], list[bytes]], Awaitable[None]]
-"""Send one message and its frames to one page."""
+"""Send one message and its frames to one client."""
 Held = tuple[dict[str, Any], list[bytes]]
 
-HELD = ("code", "picture", "error", "craft", "tree", "params", "scene", "part", "solve",
-        "lattice", "reference", "source", "results", "job")
-"""The order of the held messages for a new page."""
-DIGESTED = ("code", "part", "lattice", "reference", "source")
+HELD = ("picture", "error", "craft", "tree", "params", "scene", "part", "solve", "lattice",
+        "reference", "source", "results", "job")
+"""The order of the held messages for a new client."""
+DIGESTED = ("part", "lattice", "reference", "source")
 """The types that are sent again only when their digest changed."""
 NAMED = {"part": "name", "lattice": "name", "reference": "name", "source": "file", "job": "id"}
 """The field that names a held message of a type that has more than one."""
@@ -154,6 +161,7 @@ class Session:
         self._watched: set[Path] = set()
         self._held: dict[tuple[str, str], Held] = {}
         self._pages: list[Send] = []
+        self._editors: list[Send] = []
         self._lock = anyio.Lock()
         self._number = 0
         """The number of the last picture that the session asked for."""
@@ -183,23 +191,26 @@ class Session:
         """The process id of the worker process that runs now, or None."""
         return None if self._worker is None else self._worker.pid
 
-    async def open(self, send: Send) -> None:
-        """Send `session` and the held messages to a new page, then each new message. It waits
-        for the first `ready` of the worker process (the `session` message names the params
-        file). A send that fails raises."""
+    async def open(self, send: Send, role: str = "page") -> None:
+        """Send `session` and the held messages to a new client of the role `role`, then each
+        new message (an editor: only those of `EDITOR_TYPES`, module docstring). It waits for
+        the first `ready` of the worker process (the `session` message names the params file).
+        A send that fails raises."""
         with anyio.move_on_after(READY_WAIT_S):
             await self._settled_event().wait()
+        editor = role == "editor"
         async with self._lock:
             await self._send(send, self._session_message(), [])
             for header, frames in self._ordered():
-                await self._send(send, header, frames)
+                if not editor or header["type"] in EDITOR_TYPES:
+                    await self._send(send, header, [] if editor else frames)
             if self._params_file is None and not self._unready:
                 await self._send(send, {
                     "type": "error", "picture": self._number - 1, "kind": "WorkerNotReady",
                     "message": f"the worker process is not ready after {READY_WAIT_S:g} s; "
                                "the log of the server (stderr) has the cause",
-                    "file": None, "line": None}, [])
-            self._pages.append(send)
+                    "file": None, "line": None, "code": None}, [])
+            (self._editors if editor else self._pages).append(send)
 
     def _settled_event(self) -> anyio.Event:
         if self._settled is None:
@@ -207,16 +218,37 @@ class Session:
         return self._settled
 
     def close(self, send: Send) -> None:
-        """Forget a page that closed."""
-        if send in self._pages:
-            self._pages.remove(send)
+        """Forget a client that closed."""
+        for clients in (self._pages, self._editors):
+            if send in clients:
+                clients.remove(send)
 
-    def receive(self, message: dict[str, Any]) -> None:
-        """A message of the page (`protocol.page_message`). `set_param` and `use_set` ask for
-        the next picture with the change of the params file. `stop` of a job: a job that waits
-        does not run; the process of a job that runs ends (module docstring). A job that ended
-        or that the session does not hold: no change."""
-        if self._worker is None:
+    async def relay(self, message: dict[str, Any], role: str) -> None:
+        """A `select` or a `reveal` of a client of the role `role` (`protocol.RELAYED`): a
+        `select` of an editor goes to each page, a `reveal` of a page goes to each editor, with
+        `t_s`. Nothing is held. A `select` of a page and a `reveal` of an editor are dropped. A
+        client whose send fails is forgotten."""
+        if (message["type"], role) == ("select", "editor"):
+            clients = self._pages
+        elif (message["type"], role) == ("reveal", "page"):
+            clients = self._editors
+        else:
+            return
+        async with self._lock:
+            for send in list(clients):
+                try:
+                    await self._send(send, message, [])
+                except Exception:  # a client that closed: its handler forgets it too
+                    LOG.warning("a message could not be sent to a client", exc_info=True)
+                    self.close(send)
+
+    def receive(self, message: dict[str, Any], role: str = "page") -> None:
+        """A message of a client of the role `role` (`protocol.page_message`); a message of an
+        editor is dropped. `set_param` and `use_set` ask for the next picture with the change
+        of the params file. `stop` of a job: a job that waits does not run; the process of a
+        job that runs ends (module docstring). A job that ended or that the session does not
+        hold: no change."""
+        if self._worker is None or role != "page":
             return
         if message["type"] in ("set_param", "use_set"):
             write = ({"name": message["name"], "value": message["value"], "set": message["set"]}
@@ -298,7 +330,7 @@ class Session:
         """The `InternalError` band of a fault of the studio."""
         await self._take({"type": "error", "picture": self._number, "kind": "InternalError",
                           "message": f"a fault of the studio: {text}; {REPORT}",
-                          "file": None, "line": None}, [])
+                          "file": None, "line": None, "code": None}, [])
 
     def _ask(self, cause: str, files: Sequence[str] = (),
              write: dict[str, Any] | None = None) -> None:
@@ -366,8 +398,9 @@ class Session:
         self._watched = set(paths)
 
     async def _take(self, header: dict[str, Any], frames: list[bytes]) -> None:
-        """Hold a message of the worker and send it to each page (module docstring). A
-        message that cannot be sent as JSON becomes an `InternalError` band."""
+        """Hold a message of the worker and send it to each page, and to each editor when its
+        type is of `EDITOR_TYPES` (module docstring). A message that cannot be sent as JSON
+        becomes an `InternalError` band."""
         try:
             json.dumps(header, allow_nan=False)
         except (TypeError, ValueError) as error:
@@ -376,7 +409,7 @@ class Session:
                 "type": "error", "picture": self._number, "kind": "InternalError",
                 "message": f"a fault of the studio: the message {header.get('type')!r} "
                            f"cannot be sent as JSON ({error}); {REPORT}",
-                "file": None, "line": None}, []
+                "file": None, "line": None, "code": None}, []
         if (header["type"] == "params" and self._writing is not None
                 and header["picture"] >= self._writing):
             self._known_params(header["digest"])
@@ -387,11 +420,13 @@ class Session:
         async with self._lock:
             if not self._hold(header, frames):
                 return
-            for send in list(self._pages):
+            editors = self._editors if header["type"] in EDITOR_TYPES else []
+            for send, sent in [*((each, frames) for each in self._pages),
+                               *((each, []) for each in editors)]:
                 try:
-                    await self._send(send, header, frames)
-                except Exception:  # a page that closed: its handler forgets it too
-                    LOG.warning("a message could not be sent to a page", exc_info=True)
+                    await self._send(send, header, sent)
+                except Exception:  # a client that closed: its handler forgets it too
+                    LOG.warning("a message could not be sent to a client", exc_info=True)
                     self.close(send)
 
     def _hold(self, header: dict[str, Any], frames: list[bytes]) -> bool:
@@ -481,7 +516,7 @@ class Session:
             await self._take({"type": "error", "picture": number, "kind": kind,
                               "message": info["message"],
                               "file": None if kind == "WorkerEnded" else self.craft_file.name,
-                              "line": None}, [])
+                              "line": None, "code": None}, [])
         await self._take({"type": "picture", "picture": number, "state": "failed",
                           "cause": picture["cause"], "files": list(picture["files"])}, [])
         for message in jobs:

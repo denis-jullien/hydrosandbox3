@@ -17,14 +17,14 @@ import anyio.lowlevel
 from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio import watch
 from hydrosandbox_studio.app import app
-from hydrosandbox_studio.protocol import PROTOCOL
+from hydrosandbox_studio.protocol import EDITOR_TYPES, PROTOCOL
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.testing import SMALL, copied, during, saved, until
 from hydrosandbox_studio.watch import GONE_WAIT_S
 from starlette.testclient import TestClient
 
 MASS = 'p.number("mass_kg", 12.0,'
-HELD = ["code", "picture", "error", "craft", "tree", "params", "scene", "part", "solve",
+HELD = ["picture", "error", "craft", "tree", "params", "scene", "part", "solve",
         "lattice", "reference", "source", "results", "job"]
 """The order of the held messages for a new page."""
 PARTS = ["wing", "strut", "stay", "pod"]
@@ -107,14 +107,14 @@ def test_an_open_gets_session_then_the_held_messages_in_their_order(tmp_path):
                        "kept": None, "memory_gb": 8.0, "load_limit_s": 10.0,
                        "t_s": session["t_s"]}
     assert session["t_s"] > 0
-    assert types(got) == ["code", "picture", "craft", "tree", "params", "scene", *["part"] * 4,
+    assert types(got) == ["picture", "craft", "tree", "params", "scene", *["part"] * 4,
                           "solve", *["lattice"] * 3, "reference", "source", "results", "job",
                           "job", "job"]
     assert sorted(types(got), key=HELD.index) == types(got)
-    assert [header["name"] for header, _ in got[6:10]] == PARTS
-    assert [len(frames) for _, frames in got[6:10]] == [5] * 4
-    assert [header["name"] for header, _ in got[11:14]] == PARTS[:3]
-    assert (got[1][0]["state"], got[1][0]["cause"]) == ("complete", "open")
+    assert [header["name"] for header, _ in got[5:9]] == PARTS
+    assert [len(frames) for _, frames in got[5:9]] == [5] * 4
+    assert [header["name"] for header, _ in got[10:13]] == PARTS[:3]
+    assert (got[0][0]["state"], got[0][0]["cause"]) == ("complete", "open")
     assert [(header["name"], header["state"]) for header, _ in got[-3:]] == [
         ("mesh", "done"), ("reference hull", "done"), ("sources", "done")]
     assert all(header["t_s"] >= 0 for header, _ in got)
@@ -194,10 +194,11 @@ def test_an_error_keeps_the_last_good_picture_for_a_new_page(tmp_path):
         with page(client) as second:
             assert second.receive_json()["type"] == "session"
             held = until(second, held_to(PARTS[-1]))
-        assert types(held) == ["code", "picture", "error", "craft", "tree", "params", "scene",
+        assert types(held) == ["picture", "error", "craft", "tree", "params", "scene",
                                *["part"] * 4]
-        assert held[0][0]["text"] == bad and held[2][0] == {**error, "t_s": held[2][0]["t_s"]}
-        assert held[1][0]["state"] == "failed" and mass_of(held[3][0]) == 12.0
+        assert held[1][0] == {**error, "t_s": held[1][0]["t_s"]}
+        assert error["code"] == hashlib.sha256(bad.encode()).hexdigest()
+        assert held[0][0]["state"] == "failed" and mass_of(held[2][0]) == 12.0
         saved(craft, good)
         until(ws, state("shape", number))
         with page(client) as third:
@@ -214,7 +215,7 @@ def test_a_syntax_error_from_the_start_gives_the_band_and_a_good_save_gives_the_
         # page gets the held messages: the same types in another order
         got = until(ws, lambda m: m["type"] == "params")
         got += during(ws, 0.3)
-        assert set(types(got)) == {"picture", "code", "error", "params"}
+        assert set(types(got)) == {"picture", "error", "params"}
         assert last(got, "picture")["state"] == "failed"
         saved(craft, good)
         got = until(ws, state("shape"))
@@ -304,6 +305,45 @@ def test_two_pages_get_one_picture_and_a_part_is_sent_only_when_it_changed(tmp_p
         assert [header["name"] for header, _ in held if header["type"] == "part"] == PARTS[:3]
 
 
+def test_an_editor_gets_its_messages_and_the_session_passes_select_and_reveal(tmp_path):
+    reveal = {"type": "reveal", "file": "small.py", "line": 18, "code": "ab"}
+    with served(tmp_path) as (client, craft), contextlib.ExitStack() as editor_link:
+        editor = editor_link.enter_context(client.websocket_connect("/ws"))
+        editor.send_json({"type": "open", "protocol": PROTOCOL, "role": "editor"})
+        assert editor.receive_json()["type"] == "session"
+        with page(client) as one, page(client) as two:
+            got = until(editor, state("complete"))
+            assert {header["type"] for header, _ in got} <= set(EDITOR_TYPES)
+            assert {"picture", "craft", "solve"} <= {header["type"] for header, _ in got}
+            assert all("arrays" not in header and frames == [] for header, frames in got)
+            _, number = first_complete(one)
+            first_complete(two)
+            # a select of the editor goes to each page, with t_s
+            editor.send_json({"type": "select", "things": ["wing"]})
+            for ws in (one, two):
+                got = until(ws, lambda m: m["type"] == "select")
+                assert [header for header, _ in got] == [
+                    {"type": "select", "things": ["wing"], "t_s": got[0][0]["t_s"]}]
+            # a reveal of a page goes to the editor
+            one.send_json(reveal)
+            got = until(editor, lambda m: m["type"] == "reveal")
+            assert [header for header, _ in got] == [{**reveal, "t_s": got[0][0]["t_s"]}]
+            # not passed: a select of a page, a reveal of the editor, a set_param of the
+            # editor; the select of the editor and the reveal do not come back
+            one.send_json({"type": "select", "things": ["wing"]})
+            editor.send_json(reveal)
+            editor.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0,
+                              "set": None})
+            assert during(editor, 0.3) + during(one, 0) + during(two, 0) == []
+            assert not craft.with_name("small.params.json").exists()
+            # with no editor a reveal does nothing, and a save gives its picture to the pages
+            editor_link.close()
+            one.send_json(reveal)
+            saved(craft, with_mass(craft.read_text(), 13.0))
+            for ws in (one, two):
+                assert mass_of(last(until(ws, state("shape", number)), "craft")) == 13.0
+
+
 def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
     # `testing.serve_shape_flags`: the drawn surface fails while `shape.fault` exists
     with served(tmp_path, entry=FLAGS) as (
@@ -313,15 +353,15 @@ def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
         craft.with_name("shape.fault").write_text("")
         saved(craft, with_mass(text, 13.0))
         got = until(ws, state("failed"))
-        assert types(got) == ["picture", "code", "error", "params", "picture"]
+        assert types(got) == ["picture", "error", "params", "picture"]
         with page(client) as second:
             second.receive_json()
             held = until(second, held_to(PARTS[-1]))
-        assert types(held) == ["code", "picture", "error", "craft", "tree", "params", "scene",
+        assert types(held) == ["picture", "error", "craft", "tree", "params", "scene",
                                *["part"] * 4]
         numbers = {header["type"]: header.get("picture") for header, _ in held}
         assert numbers["craft"] == numbers["tree"] == numbers["scene"] == number
-        assert mass_of(held[3][0]) == 12.0
+        assert mass_of(held[2][0]) == 12.0
         # the parameters of the load that failed: the card can change what broke the shape
         assert numbers["params"] == numbers["picture"] == numbers["error"] > number
         craft.with_name("shape.fault").unlink()
@@ -406,13 +446,14 @@ def test_a_killed_worker_gives_the_band_and_no_picture_until_a_save(tmp_path):
         got = until(ws, state("failed", number - 1))
         error = last(got, "error")
         assert error["kind"] == "WorkerEnded" and "SIGKILL" in error["message"]
+        assert error["code"] is None  # the session made it: no text of the craft file
         assert got[-1][0]["picture"] == number
         assert "picture" not in types(during(ws, 1.0))
         saved(craft, with_mass(craft.read_text(), 13.0))
         got = until(ws, state("shape", number))
         # the new process sends each part again: their digests did not change, so the page
         # gets none of them
-        assert types(got) == ["picture", "code", "craft", "tree", "params", "scene", "picture"]
+        assert types(got) == ["picture", "craft", "tree", "params", "scene", "picture"]
 
 
 def test_a_craft_over_the_memory_limit_gives_one_error(tmp_path):
