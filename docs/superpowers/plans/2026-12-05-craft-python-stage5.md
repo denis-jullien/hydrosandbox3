@@ -306,6 +306,30 @@ cost if it is wrong.
   returned a craft, before the shape is made; the session watches them also when the shape
   fails or a cut is stopped (a stopped cut at the first open must start again at a save of its
   solid file). A load that fails gives no list (a stated limit). Cost: one pipe item.
+- **S66. An error names the params file only when the values are refused** (ruled after Task
+  14, which found the fault). The `error` message names the params file, with no line, in
+  three cases: the params file is not valid (`data.where` holds its path); the set names a
+  parameter that the craft file does not ask (kind `UnknownKeys`, `data.field == "params"`);
+  a value of the set is outside its range (`data.written` is there and `data.source` holds
+  the path). Each other error names the craft file and its line, also when the core added
+  "(with the values of the set ...)" to its message. Why: the core adds `source` to each error
+  of `craft(p)` while a set is in use, and the worker gave them all to the params file: a
+  fault of the craft file showed "small.params.json has 1 error" with no line.
+  Cost: an error that a legal value of the set causes names the craft file; its message says
+  the set.
+- **S67. The replay tier runs with 2 workers, if one whole run passes inside the budget**
+  (ruled after Task 14). Task 14 took the tier from 561 s to 317.5 s by joins (108 tests to
+  49); the budget is 240 s for the replay files and 300 s for the sum. No pixel check goes
+  (S33). `workers: 2` in `playwright.config.ts`; a test that fails only with 2 workers is
+  reported, not made weaker. With a miss or an unstable run, the tier stays at 1 worker and
+  the miss is reported to the owner. The budgets do not change. Cost: frame checks on a busy
+  processor (software drawing) can be less stable.
+- **S68. At 1100 x 700 no control of the view bar lies on a card** (ruled after Task 14; the
+  page design says that no card covers another at 1100 x 700). The parameters card left a
+  strip of 168 px for the view bar, and the camera control is 183 px wide. When the bar is
+  narrower than its controls, the camera control shows the short words `Persp` and `Ortho`
+  (the full word stays the name for a screen reader and the title). Cost: two short words at
+  a narrow window.
 - **S65. The findings are published again when the buffer comes back in step** (ruled after
   Task 18b; it changes S56). The language server keeps, with the list that it published, the
   version of the buffer that it published it for. It publishes when the list OR that version
