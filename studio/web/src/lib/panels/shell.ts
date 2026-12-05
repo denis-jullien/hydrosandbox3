@@ -1,8 +1,7 @@
 // The words of the shell (design 6 of the page redesign) as data: what is selected (for the
 // panel card, the ribbon and the foot line), the lines of the header (the band), when the state
 // chip shows, and the words of the link. The functions are pure; Workbench.svelte gives their
-// result to the areas. Also the gap between the cards, the least width of view beside them and
-// the width of the code card.
+// result to the areas. Also the gap between the cards and the least width of view beside them.
 import type {
   CraftMessage,
   ErrorMessage,
@@ -16,25 +15,6 @@ import { firstNode, type Selected } from "./tree.ts";
 export const GAP = 8;
 /** The least width of view right of the cards at the left, CSS pixels. */
 export const VIEW_LEAST = 160;
-/** The least width of the code card, CSS pixels. */
-export const CODE_LEAST = 280;
-
-/** The width of the code card as it is drawn, CSS pixels: the width that the person chose
- *  (`width`, its drag edge); in a narrow window narrower, so that some view stays between it and
- *  the cards at the left (their right edge and the gap after them: `freeLeft`); not below its
- *  least width. The width of the person comes back when the window is wide again. */
-export function codeWidth(
-  width: number,
-  innerWidth: number,
-  freeLeft: number,
-): number {
-  const largest = Math.max(
-    CODE_LEAST,
-    innerWidth - freeLeft - GAP - VIEW_LEAST,
-  );
-  return Math.min(width, largest);
-}
-
 /** What is selected, in words. `thing`: the key of the selected thing in `craft.things`, or
  *  null for a group or a gate. `inside`: the place inside the subject (the path of a flap,
  *  the name of a value), or null. */

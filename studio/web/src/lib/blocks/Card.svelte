@@ -2,9 +2,8 @@
   // A floating card over the view (design 6 of the page redesign): a title row, a body that
   // scrolls and a foot. A click on the title makes the card small (its title only) or full
   // again. A close button shows when `onclose` is given. When `width` is a number, a drag edge
-  // at the right side (or at the left side, for a card at the right of the window) makes the
-  // card wider or narrower between a least and a largest width; the arrow keys move the edge
-  // too. The card is not higher than the box around it: the body scrolls. With `fill` the card
+  // at the right side makes the card wider or narrower between a least and a largest width; the
+  // arrow keys move the edge too. The card is not higher than the box around it: the body scrolls. With `fill` the card
   // is as high as the box around it, and its body is a column: a child of the body with
   // `flex: 1` takes the room that is left (an editor).
   // The card has `data-card`: the page reads its rectangle for the free area of the view.
@@ -29,8 +28,6 @@
     line?: string | null;
     minWidth?: number;
     maxWidth?: number;
-    /** The side of the drag edge. */
-    edge?: "left" | "right";
     /** True: the card takes the whole height of the box around it (not when it is small). */
     fill?: boolean;
     children?: Snippet;
@@ -45,7 +42,6 @@
     line = null,
     minWidth = 200,
     maxWidth = 640,
-    edge = "right",
     fill = false,
     children,
     foot,
@@ -57,8 +53,6 @@
     Math.round(Math.min(maxWidth, Math.max(minWidth, w)));
 
   let drag: { x: number; width: number } | null = null;
-  /** +1 when a move of the edge to the right makes the card wider. */
-  const sense = $derived(edge === "right" ? 1 : -1);
 
   function down(event: PointerEvent) {
     if (width === null) return;
@@ -67,15 +61,15 @@
     event.preventDefault();
   }
   function move(event: PointerEvent) {
-    if (drag) width = clamp(drag.width + sense * (event.clientX - drag.x));
+    if (drag) width = clamp(drag.width + event.clientX - drag.x);
   }
   function up() {
     drag = null;
   }
   function key(event: KeyboardEvent) {
     if (width === null) return;
-    if (event.key === "ArrowLeft") width = clamp(width - sense * STEP);
-    else if (event.key === "ArrowRight") width = clamp(width + sense * STEP);
+    if (event.key === "ArrowLeft") width = clamp(width - STEP);
+    else if (event.key === "ArrowRight") width = clamp(width + STEP);
     else return;
     event.preventDefault();
   }
@@ -130,7 +124,6 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="edge"
-      class:left={edge === "left"}
       role="separator"
       aria-orientation="vertical"
       aria-label={`Width of the card ${title}`}
@@ -289,10 +282,6 @@
     width: 10px;
     cursor: ew-resize;
     touch-action: none;
-  }
-  .edge.left {
-    right: auto;
-    left: -5px;
   }
   .edge:hover,
   .edge:focus-visible {

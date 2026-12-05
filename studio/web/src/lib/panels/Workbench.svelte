@@ -4,8 +4,8 @@
   // the foot line a solid bar at the bottom. Over the view, at fixed places: the tree card at
   // the left with the job status card below it; the panel card beside the tree, only when
   // something is selected; the bar of the view at the top centre of the strip right of them; the
-  // code card at the right, below the row of that bar, only while it is open. Between them is the
-  // view. Each area is a file of its own. This file holds the tree of the page (the row of the
+  // code card under the view, wide, from the right of the tree to the right of the window, only
+  // while it is open (the panel card then ends above it). Between them is the view. Each area is a file of its own. This file holds the tree of the page (the row of the
   // selection, the crumb) and the widths of the cards. The state of the work (the selection, the
   // layers, the open rows and the filter of the tree, the code card) is `work`
   // (state/work.svelte.ts). The words of the selection, of the header and of the link are rules
@@ -98,12 +98,9 @@
   let treeWidth = $state(260);
   /** The width that the person chose for the panel card (its drag edge). */
   let panelWidth = $state(340);
-  /** The width that the person chose for the code card (its drag edge). The card is not in the
-   *  page while it is closed: its width is kept here. */
-  let codeWidth = $state(420);
-  /** The height of the bar of the view (two rows in a narrow strip), CSS pixels: the code card
-   *  starts below it. */
-  let barHeight = $state(32);
+  /** The height of the code card (whole or small) while it is open, CSS pixels: the panel card
+   *  ends above it. */
+  let codeHeight = $state(0);
   let innerWidth = $state(1600);
   /** True while the layers card is open (the popover of the bar of the view). */
   let layersOpen = $state(false);
@@ -270,6 +267,7 @@
   style:--free-left={`${freeLeft}px`}
   style:--tree-width={`${treeWidth}px`}
   style:--panel-left={`${2 * GAP + treeWidth}px`}
+  style:--code-room={work.code.open ? `${codeHeight + GAP}px` : "0px"}
 >
   <div class="header-place">
     <Header {title} {crumb} oncrumb={pickCrumb} {lines}>
@@ -353,7 +351,7 @@
       </div>
     {/if}
 
-    <div class="view-tools-place" bind:offsetHeight={barHeight}>
+    <div class="view-tools-place">
       <ViewBar
         {ortho}
         {onfit}
@@ -366,15 +364,13 @@
     </div>
 
     {#if work.code.open}
-      <div class="code-place" style:--bar-height={`${barHeight}px`}>
+      <div class="code-place" bind:offsetHeight={codeHeight}>
         <CodeCard
           code={session.code}
           error={session.error}
           {craft}
           selection={work.selection}
           focus={work.code}
-          {freeLeft}
-          bind:width={codeWidth}
         />
       </div>
     {/if}
@@ -397,6 +393,7 @@
     /* the top of the cards: under the two solid bars; their bottom: above the foot line */
     --cards-top: calc(var(--header-height) + var(--ribbon-height) + var(--gap));
     --cards-bottom: calc(var(--foot-height) + var(--gap));
+    --cards-height: calc(100vh - var(--cards-top) - var(--cards-bottom));
   }
   .header-place,
   .ribbon-place,
@@ -426,10 +423,11 @@
     gap: var(--gap);
     pointer-events: none;
   }
+  /* above the code card while it is open (`--code-room`: its height and a gap) */
   .panel-place {
     position: fixed;
     top: var(--cards-top);
-    bottom: var(--cards-bottom);
+    bottom: calc(var(--cards-bottom) + var(--code-room));
     left: var(--panel-left);
     display: flex;
     flex-direction: column;
@@ -443,15 +441,13 @@
     right: var(--gap);
     pointer-events: none;
   }
-  /* the code card: under the row of the bar of the view (the bar can reach over the right
-     side) */
+  /* the code card: under the view, from the right of the tree (not of the panel card: the
+     card does not move when the panel card comes or goes) to the right of the window */
   .code-place {
     position: fixed;
-    top: calc(var(--cards-top) + var(--bar-height) + var(--gap));
-    bottom: var(--cards-bottom);
+    left: var(--panel-left);
     right: var(--gap);
-    display: flex;
-    flex-direction: column;
+    bottom: var(--cards-bottom);
     pointer-events: none;
   }
 </style>
