@@ -6,8 +6,8 @@ library or a command that writes to the standard output cannot write into the pr
 line goes to stderr. The main thread reads the editor and gives each message to the server; the
 thread of each link reads its studio server. A message that is not a JSON object is dropped
 with one log line. At the end of the stream, at a head with no `Content-Length` (the frames
-cannot be found) or at `exit` each link closes. The exit code is 0 after `shutdown`, else 1. An option that is not valid ends it with
-the exit code 2 and one line.
+cannot be found) or at `exit` each link closes. The exit code is 0 after `shutdown`, else 1.
+An option that is not valid ends it with the exit code 2 and one line.
 
 `--kept` is the store folder of the kept results of a studio server that the language server
 starts. `--editor` is a command that shows a line in the editor (it gets `FILE:LINE:COLUMN`, as
