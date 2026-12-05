@@ -289,6 +289,15 @@ cost if it is wrong.
   "N not good" for a count above 0, else "checking"; "all good" only with the `solve` of the
   picture shown. The picture is also old when the craft shown is of an earlier link (a server
   that started again counts its pictures from 1). Cost: one word of the chip.
+- **S43. The code card is wide, under the view** (ruled after Task 9), as the sketch of design
+  8 has it; the right of the view is for the parameters card. Its lines do not wrap. Its
+  height is a share of the cards area (about one third, 200 px or more, one half at most). Cost:
+  the view loses a strip at its bottom while the card is open.
+- **S44. The marks of the things in the code card are true or absent** (ruled after Task 9).
+  `craft.code` is the digest of the text that the craft was made from. The card marks the
+  lines of the things and selects from the cursor only while `craft.code` is the digest of the
+  text shown; else it shows the error mark only. A click on any line of a call that makes
+  things selects them. A search in the card selects nothing. Cost: one field.
 - **S41. A missing drag table, or no store folder for kept tables, is a warning** (ruled
   after Task 8): its row keeps the hollow ring and its note, it is in `solve.warnings`, and it
   is not counted as bad (design 6.5: "it is not an error"). The same for a mesh that the
@@ -422,6 +431,7 @@ type ErrorMessage = { type: "error"; picture: number; kind: string; message: str
   file: string | null; line: number | null };   // the band; held until a later picture has "shape"
 type CodeMessage = { type: "code"; file: string; digest: string; text: string };
 type CraftMessage = { type: "craft"; picture: number; name: string; set: string | null;
+  code: string;        // the digest of the text of the craft file that this craft was made from
   things: Record<string, Thing>; files: OutsideFile[] };
 type TreeMessage = { type: "tree"; picture: number; nodes: TreeNode[] };
 type ParamsMessage = { type: "params"; picture: number; file: string; exists: boolean;
