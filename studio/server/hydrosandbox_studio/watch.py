@@ -9,7 +9,8 @@ A file that becomes missing or empty is given only when it stays so for `GONE_WA
 editor or an export tool can write a file in two steps. Each other change is given at the next
 poll. `watch(paths)` sets a new list of paths: a path that stays keeps its known digest.
 `known(path, digest)` tells the watch which digest the server knows (for example the bytes that
-the worker wrote): the next poll is silent when the file has that digest.
+the worker wrote): the next poll is silent when the file has that digest. `known_digest(path)`
+reads it.
 
 The server polls every `POLL_S`. A poll reads no bytes of a file whose stat did not move.
 """
@@ -57,6 +58,11 @@ class Watch:
             if path not in self._known:
                 self._read(path)
                 self._known[path] = self._now[path]
+
+    def known_digest(self, path: Path) -> str | None:
+        """The digest of the watched path `path` that the watch knows now (None: no file, or a
+        path that it does not watch)."""
+        return self._known.get(Path(path))
 
     def known(self, path: Path, digest: str | None) -> None:
         """The server knows the digest `digest` of the watched path `path`: the next poll

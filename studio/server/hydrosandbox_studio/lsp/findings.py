@@ -63,10 +63,11 @@ def findings(error: Message | None, craft: Message | None, solve: Message | None
     They are not known while the buffer `text` is not the saved text, while the held `error`
     or `craft` is of another text, and while the mesh of the picture of `craft` is not made
     (no `solve` of that picture, or its mesh waits). With a held `error` of the saved text, or
-    with no text (`code` null), the findings are that error only. With no error: the failed
-    checks and the warnings of `solve`. `craft` is the held craft of the held picture (None
-    when the held picture is a later one). When the last list that was published had an error
-    (`error_shown`) and the session dropped it, the list is empty until the mesh is made."""
+    with no text (`code` null), the findings are that error only. With no error: a mesh that
+    failed, the failed checks and the warnings of `solve` (`check_findings`). `craft` is the
+    held craft of the held picture (None when the held picture is a later one). When the last
+    list that was published had an error (`error_shown`) and the session dropped it, the list
+    is empty until the mesh is made."""
     if now is None or tuple(split_lines(text)) != now.lines:
         return None
     if error is not None:
@@ -91,9 +92,12 @@ def error_finding(error: Message, text: str) -> dict[str, Any]:
 
 
 def check_findings(craft: Message, solve: Message, text: str) -> list[dict[str, Any]]:
-    """The findings of a made mesh: each failed check (an Error, `<name>: <message>`), then
-    each warning (a Warning; a Hint for a warning of the thing `solve`), each on the line of
-    its thing. A thing with no line is on the line of `def craft(`."""
+    """The findings of a made mesh: a mesh that failed (an Error `the mesh failed:
+    <message>` on the line of the thing `solve`), each failed check (an Error, `<name>:
+    <message>`), then each warning (a Warning; a Hint for a warning of the thing `solve`),
+    each on the line of its thing. A thing with no line is on the line of `def craft(`. A mesh
+    that the person stopped is also `failed`, but its message is a warning of the thing
+    `solve`: it is a Hint only."""
     found = split_lines(text)
     things = craft.get("things", {})
     home = craft_line(text) or 1
@@ -102,9 +106,16 @@ def check_findings(craft: Message, solve: Message, text: str) -> list[dict[str, 
         line = things.get(key, {}).get("line") if isinstance(key, str) else None
         return line if isinstance(line, int) and 0 < line <= len(found) else home
 
-    out = [_finding(found, line_of(each.get("thing")), ERROR,
-                    f"{each.get('name')}: {each.get('message')}")
-           for each in solve.get("checks", ()) if each.get("state") != "good"]
+    out = []
+    mesh = solve.get("mesh", {})
+    message = mesh.get("message")
+    hints = [each.get("text") for each in solve.get("warnings", ())
+             if each.get("thing") == "solve"]
+    if mesh.get("state") == "failed" and message is not None and message not in hints:
+        out.append(_finding(found, line_of("solve"), ERROR, f"the mesh failed: {message}"))
+    out += [_finding(found, line_of(each.get("thing")), ERROR,
+                     f"{each.get('name')}: {each.get('message')}")
+            for each in solve.get("checks", ()) if each.get("state") != "good"]
     out += [_finding(found, line_of(each.get("thing")),
                      HINT if each.get("thing") == "solve" else WARNING, str(each.get("text")))
             for each in solve.get("warnings", ())]

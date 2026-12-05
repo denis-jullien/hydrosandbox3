@@ -690,6 +690,25 @@ def test_a_newer_picture_at_the_settle_sends_no_job_and_after_a_job_stops_the_ot
     assert after[-1][0]["state"] != "complete"
 
 
+def test_a_reference_that_leaves_and_comes_back_inside_the_settle_is_sent_again(small):
+    # the session drops each held reference and source that a `craft` does not name; a newer
+    # picture at the settle leaves no time for the jobs: the next picture sends them again
+    maker, sent = made(small)
+    assert picture(maker, sent, 1)[-1][0]["state"] == "complete"
+    text = small.read_text()
+    line = '        references=[hs.Reference("hull.stl", measure=False)])'
+    assert text.count(line) == 1
+    small.write_text(text.replace(line, "        references=[])"))
+    messages = picture(maker, sent, 2, newer=lambda wait_s: True)
+    assert one(messages, "craft")["files"] == [] and jobs_of(messages) == []
+    small.write_text(text)
+    messages = picture(maker, sent, 3)
+    done = [name for _, name, state in jobs_of(messages) if state == "done"]
+    assert "reference hull" in done and "sources" in done
+    assert one(messages, "reference")["name"] == "hull"
+    assert one(messages, "source")["file"] == "hull.stl"
+
+
 def test_a_skipped_job_ends_as_stopped_and_its_reference_says_so(small):
     maker, sent = made(small)
     messages = second_part(picture(maker, sent, 1, skip=["reference hull"]))
@@ -937,8 +956,8 @@ def test_a_stopped_cut_fails_the_picture_with_no_cut_and_no_document(small, monk
     assert jobs[1]["message"] == "not made: the cut of wing was stopped"
     error = one(messages, "error")
     assert (error["kind"], error["file"], error["line"]) == ("CutStopped", None, None)
-    assert error["message"] == ("the cut of wing was stopped; save the craft file or its solid "
-                                "file to cut it again")
+    assert error["message"] == ("the cut of wing was stopped; change the craft file or its "
+                                "solid file to cut it again")
     assert messages[-1][0]["state"] == "failed" and drawn == []
     assert picture(maker, sent, 2)[-1][0]["state"] == "complete" and drawn == [1]
 

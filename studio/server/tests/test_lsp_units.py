@@ -58,9 +58,9 @@ def picture_message(picture, state):
             "t_s": 0.1}
 
 
-def solve_message(picture=1, state="current", checks=(), warnings=()):
+def solve_message(picture=1, state="current", checks=(), warnings=(), message=None):
     return {"type": "solve", "picture": picture, "display": False,
-            "mesh": {"state": state, "changed": [], "message": None}, "checks": list(checks),
+            "mesh": {"state": state, "changed": [], "message": message}, "checks": list(checks),
             "warnings": list(warnings), "tables": {"state": "none", "missing": []}, "t_s": 0.1}
 
 
@@ -311,6 +311,24 @@ def test_the_findings_have_their_line_their_kind_and_their_words():
     assert findings.lens(uri, "import os\n") == []
 
 
+def test_a_mesh_that_failed_is_an_error_on_the_line_of_the_solve_and_a_stopped_mesh_is_not():
+    failed = solve_message(state="failed", message="the junction of stay cannot be made")
+    found = findings.check_findings(craft_message(), failed, TEXT)
+    assert [(each["severity"], each["range"]["start"]["line"], each["message"])
+            for each in found] == [
+        (1, 44, "the mesh failed: the junction of stay cannot be made")]
+    # with no line of the solve: the line of `def craft(`
+    things = {key: each for key, each in THINGS.items() if key != "solve"}
+    found = findings.check_findings(craft_message(things=things), failed, TEXT)
+    assert [each["range"]["start"]["line"] for each in found] == [11]
+    # a mesh that the person stopped is a hint of the solve, not an error
+    stop = "the mesh was stopped: the next change makes it again"
+    stopped = solve_message(state="failed", message=stop,
+                            warnings=[{"thing": "solve", "text": stop}])
+    found = findings.check_findings(craft_message(), stopped, TEXT)
+    assert [(each["severity"], each["message"]) for each in found] == [(4, stop)]
+
+
 def test_a_file_that_is_not_a_craft_file_costs_nothing(tmp_path):
     editor = Editor(tmp_path)
     editor.initialize()
@@ -320,9 +338,12 @@ def test_a_file_that_is_not_a_craft_file_costs_nothing(tmp_path):
     uri = other.as_uri()
     editor.open("import os\n", uri=uri)
     editor.save(uri=uri)
+    # its text is not kept: a change of the buffer to the text of a craft file does nothing
+    editor.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 2},
+                                             "contentChanges": [{"text": TEXT}]})
     assert editor.links == [] and editor.written == []
     where = {"textDocument": {"uri": uri}}
-    point = {"line": 0, "character": 0}
+    point = {"line": 17, "character": 6}  # the line of a thing in the changed text
     assert editor.request("textDocument/hover", {**where, "position": point})["result"] is None
     assert editor.request("textDocument/codeAction", {
         **where, "range": {"start": point, "end": point}, "context": {}})["result"] == []

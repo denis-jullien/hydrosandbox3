@@ -180,7 +180,6 @@ class Session:
         """Set at the first `ready`, or when the worker process ended before it."""
         self._outside: dict[Path, tuple[str, str]] = {}
         """The outside files of the last load that passed: the shown path and the SHA-256."""
-        self._watched: set[Path] = set()
         self._held: dict[tuple[str, str], Held] = {}
         self._pages: list[Send] = []
         self._editors: list[Send] = []
@@ -357,7 +356,6 @@ class Session:
                       load_limit_s=self.load_limit_s, entry=self.entry)
         self._worker = made
         self._watch = watch.Watch([self.craft_file])
-        self._watched = {self.craft_file}
         self._settled_event()
         if made.pid is not None:
             self._ask("open")
@@ -474,16 +472,16 @@ class Session:
         self._watch_files()
 
     def _watch_files(self) -> None:
-        """Watch the craft file, the params file and the outside files of now. A new outside
-        file has the SHA-256 that the worker read: a change since that read is seen."""
+        """Watch the craft file, the params file and the outside files of now. Each outside
+        file has the SHA-256 that the worker read: a change since that read is seen, also for a
+        file that a load read while it was written (for example while it was empty)."""
         assert self._watch is not None
         paths = [self.craft_file, *([] if self._params_file is None else [self._params_file]),
                  *self._outside]
         self._watch.watch(paths)
-        for path in paths:
-            if path not in self._watched and path in self._outside:
-                self._watch.known(path, self._outside[path][1])
-        self._watched = set(paths)
+        for path, (_, digest) in self._outside.items():
+            if self._watch.known_digest(path) != digest:
+                self._watch.known(path, digest)
 
     async def _take(self, header: dict[str, Any], frames: list[bytes]) -> None:
         """Hold a message of the worker and send it to each page, and to each editor when its

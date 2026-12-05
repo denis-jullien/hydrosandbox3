@@ -51,7 +51,7 @@ test("the open of the small record fills the state: the picture, the craft, the 
     "SOLVE",
     "RESULTS",
   ]);
-  const drawn = session.scene!.parts.filter((p) => p.digest !== null);
+  const drawn = session.scene!.parts;
   expect([...session.parts.keys()].sort()).toEqual(
     drawn.map((p) => p.name).sort(),
   );
@@ -138,7 +138,7 @@ test("an error keeps its band until a shape of a later picture; an end while idl
   expect(bandOf(session)).toEqual([
     {
       sign: "⚠",
-      text: "the worker process ended: save the craft file to load it again",
+      text: "the worker process ended: change the craft file to load it again",
     },
   ]);
   // a later picture that loads does not clear it; only its shape does

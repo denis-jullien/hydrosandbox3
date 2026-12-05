@@ -86,7 +86,7 @@ test("the band words of the memory limit, of an end of the worker, of a fault of
     ["MemoryError", "the craft file passed the memory limit"],
     [
       "WorkerEnded",
-      "the worker process ended: save the craft file to load it again",
+      "the worker process ended: change the craft file to load it again",
     ],
     ["InternalError", "a fault of the studio: see the log of the server"],
     ["WorkerNotReady", "the worker process is not ready"],
@@ -104,12 +104,12 @@ test("an error of the picture shown (an end of the worker while idle) is not old
   const ended = ofKind("WorkerEnded", shown.craft.picture);
   expect(bandLine(ended, info, shown)).toEqual({
     sign: "⚠",
-    text: "the worker process ended: save the craft file to load it again",
+    text: "the worker process ended: change the craft file to load it again",
   });
   // a craft of an earlier link is old, whatever the numbers
   expect(bandLine(ended, info, { ...shown, craftOfThisLink: false })).toEqual({
     sign: "⚠",
-    text: "old: the worker process ended: save the craft file to load it again",
+    text: "old: the worker process ended: change the craft file to load it again",
   });
 });
 
@@ -131,7 +131,7 @@ test("the band of a session: no line with no error; after the failed load the ol
 
 test("the band words of a stopped cut are the words of the server; the foot says 1 error", () => {
   const message =
-    "the cut of front_foil was stopped; save the craft file or its solid file to cut it again";
+    "the cut of front_foil was stopped; change the craft file or its solid file to cut it again";
   const stopped = { ...ofKind("CutStopped", shown.craft.picture), message };
   expect(bandLine(stopped, info, shown)).toEqual({ sign: "⚠", text: message });
   expect(errorCount(stopped)).toBe("1 error");

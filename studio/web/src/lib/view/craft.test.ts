@@ -122,25 +122,6 @@ test("a lattice message makes the lattice object of its part, one time for each 
   expect(dispose).toHaveBeenCalledTimes(1);
 });
 
-test("a part whose digest in the scene is null (its cut was stopped) has no object", () => {
-  const { socket, view, sync } = synced();
-  const scene = sceneOf();
-  socket.play([
-    {
-      message: {
-        ...scene,
-        parts: scene.parts.map((part) =>
-          part.name === "stay" ? { ...part, digest: null } : part,
-        ),
-      },
-      frames: [],
-    },
-  ]);
-  sync();
-  expect(view.parts.has("stay")).toBe(false);
-  expect([...view.parts.keys()]).toEqual(["wing", "strut", "pod"]);
-});
-
 test("a second sync with the same data adds and disposes nothing", () => {
   const { view, sync } = synced();
   sync();

@@ -160,8 +160,8 @@ NO_SET_IN_USE = "choose a set first: no set is in use"
 SET_CHANGED = ("the set in use changed to {now}: the value of {name!r} was not written; choose "
                "it again")
 """The refusal of a change of a value for a set that is no longer in use."""
-CUT_STOPPED = ("the cut of {part} was stopped; save the craft file or its solid file to cut it "
-               "again")
+CUT_STOPPED = ("the cut of {part} was stopped; change the craft file or its solid file to cut "
+               "it again")
 FAULT = ("a fault of the studio: {kind}: {error}; the log of the server has the traceback; "
          "report it")
 LOG = logging.getLogger("hydrosandbox_studio.maker")
@@ -613,6 +613,17 @@ class Maker:
         self._parts = {part.name: drawn.part_ids[part.name] for part in drawn.parts}
         self._solids = solids
         self._waiting = None  # the tree of this picture replaces the rows that waited
+        # the session and the page drop each reference and source that this `craft` does not
+        # name: forget what was sent of them now, also when the jobs of this picture do not run
+        names = {reference.name for reference in craft.references}
+        shown = {documents.shown(each.path, folder) for each in outside}
+        self._read = {name: key for name, key in self._read.items() if name in names}
+        self._stopped_key = {name: key for name, key in self._stopped_key.items()
+                             if name in names}
+        self._source_sent = {path: digest for path, digest in self._source_sent.items()
+                             if path in shown}
+        self._source_stopped = {path: digest for path, digest in self._source_stopped.items()
+                                if path in shown}
         for header in made:
             self._send(header, [])
         for header, frames in parts:
@@ -683,10 +694,7 @@ class Maker:
             self._send(documents.results_message(number, results), [])
         keys = {reference.name: hs.reference.key(reference, hs.reference.BUDGET)
                 for reference in craft.references}
-        self._read = {name: key for name, key in self._read.items() if name in keys}
-        self._stopped_key = {name: key for name, key in self._stopped_key.items()
-                             if name in keys}
-        wait = (results.state == "waiting" and loaded.solve is not None
+        wait =(results.state == "waiting" and loaded.solve is not None
                 and not self._platform_known(loaded.solve))
         work: list[tuple[str, hs.Reference | None]] = [] if state.mesh == "current" else [
             ("mesh", None)]
@@ -992,16 +1000,12 @@ class Maker:
                      ) -> dict[str, tuple[hs.OutsideFile, str]]:
         """The outside files whose `source` the job `sources` makes, by their shown path, each
         with the digest of its `source` (`sources.key`): a digest that was not sent, failed or
-        stopped. The digests of the files that the craft no longer has are forgotten."""
+        stopped. (`_part_1` forgets the digests of the files that the craft no longer has.)"""
         from hydrosandbox_studio import documents, sources
 
         folder = self._file.parent
         now = {documents.shown(each.path, folder): (each, sources.key(each, craft))
                for each in outside}
-        self._source_sent = {shown: digest for shown, digest in self._source_sent.items()
-                             if shown in now}
-        self._source_stopped = {shown: digest for shown, digest in self._source_stopped.items()
-                                if shown in now}
         return {shown: (each, digest) for shown, (each, digest) in now.items()
                 if digest not in (self._source_sent.get(shown),
                                   self._source_stopped.get(shown))}

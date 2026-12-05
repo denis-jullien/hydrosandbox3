@@ -146,7 +146,7 @@ async def test_a_process_that_kills_itself_gives_killed(own):
     _, ended = await next_event(worker, "ended")
     assert ended["cause"] == "killed" and "SIGKILL" in ended["message"]
     assert "the log of the server (stderr) has the cause" in ended["message"]
-    assert "save the craft file to load it again" in ended["message"]
+    assert "change the craft file to load it again" in ended["message"]
     assert (await next_event(worker))[0] == "ready"
 
 
@@ -273,7 +273,7 @@ async def test_a_process_that_ends_before_ready_does_not_start_again(own):
     assert kind == "ended" and ended["cause"] == "killed"
     assert "the worker process ended before it was ready (exit code 1)" in ended["message"]
     assert "the log of the server (stderr) has the cause" in ended["message"]
-    assert "save the craft file to try again" in ended["message"]
+    assert "change the craft file to try again" in ended["message"]
     with anyio.move_on_after(1.0):
         async for event in worker.events():
             pytest.fail(f"an event with no command: {event}")
@@ -305,7 +305,7 @@ async def test_an_end_while_the_next_start_fails_gives_one_ended_and_no_loop(own
     kind, ended = await next_event(worker)
     assert kind == "ended" and ended["cause"] == "stopped"
     assert "the next worker process could not start (Too many open files)" in ended["message"]
-    assert "save the craft file to try again" in ended["message"]
+    assert "change the craft file to try again" in ended["message"]
     assert await quiet(worker) == [] and worker.pid is None
     monkeypatch.undo()
     worker.picture(1, cause="echo")  # the start works again: one command, one process
@@ -324,7 +324,7 @@ async def test_a_kill_while_the_next_start_fails_says_each_thing_one_time(own, m
     message = ended["message"]
     assert "the next worker process could not start (Too many open files)" in message
     assert message.count("the log of the server") == 1, message
-    assert message.count("save the craft file") == 1, message
+    assert message.count("change the craft file") == 1, message
 
 
 async def test_a_first_start_that_fails_gives_one_ended(own, monkeypatch):
@@ -332,7 +332,7 @@ async def test_a_first_start_that_fails_gives_one_ended(own, monkeypatch):
     worker = own()
     kind, ended = await next_event(worker)
     assert kind == "ended" and "could not start (Too many open files)" in ended["message"]
-    assert "save the craft file to try again" in ended["message"]
+    assert "change the craft file to try again" in ended["message"]
     assert await quiet(worker) == [] and worker.pid is None
 
 

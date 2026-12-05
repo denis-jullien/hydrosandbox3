@@ -92,7 +92,7 @@ LOAD_OPTION = "the option --load-limit-s of hs studio sets the limit"
 STOPPING = False
 """In the worker process: True after the `SIGTERM` of the server."""
 LOG_CAUSE = "the log of the server (stderr) has the cause"
-TRY_AGAIN = "save the craft file to try again"
+TRY_AGAIN = "change the craft file to try again"
 EARLY: tuple[str, ...] = ()
 """In the worker process: the modules of the core that were imported before the memory limit
 (none, when the server is correct)."""
@@ -283,7 +283,7 @@ class Worker:
         if failed is not None:
             message = f"{message}; the next worker process {failed}; {LOG_CAUSE}; {TRY_AGAIN}"
         elif cause == "killed":
-            message = f"{message}; {LOG_CAUSE}; save the craft file to load it again"
+            message = f"{message}; {LOG_CAUSE}; change the craft file to load it again"
         self._events.append(("ended", {"cause": cause, "message": message}))
 
     def _send(self, command: tuple[Any, ...]) -> None:

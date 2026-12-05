@@ -129,7 +129,7 @@ function errorWords(error: ErrorMessage, info: SessionMessage | null): string {
     case "MemoryError":
       return "the craft file passed the memory limit";
     case "WorkerEnded":
-      return "the worker process ended: save the craft file to load it again";
+      return "the worker process ended: change the craft file to load it again";
     case "InternalError":
       return "a fault of the studio: see the log of the server";
     case "WorkerNotReady":

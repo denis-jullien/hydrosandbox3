@@ -1217,6 +1217,34 @@ def test_a_save_of_the_params_file_after_the_load_of_a_write_gives_a_picture(tmp
     anyio.run(story)
 
 
+def test_a_load_that_read_an_outside_file_in_its_empty_moment_is_healed_at_the_next_poll(
+        tmp_path):
+    # an export tool writes the file again with the same bytes; a load of another cause read
+    # it while it was empty. The watch gets the digest of that load: the next poll sees the
+    # whole file again and asks one picture.
+    hull = tmp_path / "hull.stl"
+    hull.write_text("solid hull\n")
+    whole = hashlib.sha256(hull.read_bytes()).hexdigest()
+    entry = {"path": str(hull), "shown": "hull.stl", "sha256": whole, "kind": "reference",
+             "parts": [], "references": ["hull"], "source": "d"}
+
+    async def story():
+        session = held_session()
+        session._watch = watch.Watch([session.craft_file])
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        await session._handle("files", (1, [entry]))
+        polled(session)
+        assert fake.commands == []
+        await session._handle("files", (2, [{**entry, "sha256": watch.EMPTY}]))
+        polled(session)
+        polled(session)
+        return fake.commands
+
+    commands = anyio.run(story)
+    assert [(command[0], command[2]["files"]) for command in commands] == [
+        ("picture", ["hull.stl"])]
+
+
 def params_message(number, text):
     """A `params` message of the picture `number` whose file holds `text`."""
     return {"type": "params", "picture": number, "file": "small.params.json", "exists": True,

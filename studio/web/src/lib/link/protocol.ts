@@ -281,14 +281,14 @@ export type Flap = {
   eta: [number, number];
 };
 
-/** The record of a part. `digest`: the digest of its `part` message; null: not drawn (its cut
- *  was stopped). `end_faces`: for the first and the last end, the ranges `[start, stop)` of
- *  the rows of `loft_triangles` that close it. */
+/** The record of a part. `digest`: the digest of its `part` message (each part of a scene is
+ *  drawn: a stopped cut fails the picture). `end_faces`: for the first and the last end, the
+ *  ranges `[start, stop)` of the rows of `loft_triangles` that close it. */
 export type ScenePart = {
   name: string;
   kind: string;
   frame: string;
-  digest: string | null;
+  digest: string;
   end_faces: [number, number][][];
   flaps: Flap[];
 };
@@ -501,6 +501,7 @@ export type JobMessage = Timed & {
   picture: number;
   name: string;
   state: JobState;
+  /** Always null now: the server does not tell how much of a job is done. */
   fraction: number | null;
   message: string | null;
   /** The key of the thing that the job works on, or null. */
