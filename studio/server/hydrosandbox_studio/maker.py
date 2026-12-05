@@ -18,11 +18,36 @@ A picture has a number (from 1). Its first part is made at once:
    So a failed picture sends no `craft`, `tree` or `scene`, and the page keeps the last good
    picture whole.
 
+The second part of a picture comes after `shape`, as jobs (`SolveState` of `documents`):
+
+4. `solve`: the state of the mesh now. The mesh is `current` when the ids of now (the shape id
+   of the craft, the mesh id of the solve, the code id) are those of the last mesh that this
+   process made (`Mesh.made_by`): its checks and warnings come again, and no mesh job runs.
+   Else it is `waiting`, with the names of the ids that changed (`changed_of`). A `tree` comes
+   again when its rows of SOLVE changed.
+5. A wait of `SETTLE_S` for a newer picture command: when one comes, the picture ends here,
+   with no job (a slider that moves makes no mesh for each value).
+6. Each job as `waiting`, then one after the other: `mesh` (when the mesh is not current), then
+   `reference <name>` for each reference whose read was not sent with its key now
+   (`hs.reference.key`). Before each job the maker looks for a newer picture command: when one
+   waits, each job that did not start ends as `stopped` and the picture ends. A job that the
+   person stopped (`skip`: its name, or its number by the pipe item `("skip", job)`) ends as
+   `stopped`; a stopped read sends a `reference` with the error kind `Stopped`. The job `mesh`
+   sends a `lattice` for each lifting part, then `solve` and the `tree`; a mesh that cannot be
+   made gives the state `failed` with the message of the core (not an `error`: the shape is
+   good). The job of a reference sends its `reference` (with the error of the core when the
+   read fails).
+7. `picture` with the state `complete`.
+
+The numbers of the jobs of a picture are `1000 * picture + k`, `k` from 1 in their order: the
+cut jobs first.
+
 The maker keeps what is slow to make again: the store (`hs.Store`), the part pictures of the
-last picture (by the id of the drawn part: `kept=` of `shape_scene`) and the digest of each
-message that it sent. A solid part whose file it has not cut in this process gets a job
-`cut <part>` around the drawn surface. It calls `hydrosandbox.cad.solid_file.forget()` when
-the set of the solid files of the craft changes, and at `close`.
+last picture (by the id of the drawn part: `kept=` of `shape_scene`), the ids and the state of
+the last mesh, the key of each reference read that it sent and the digest of each message that
+it sent. A solid part whose file it has not cut in this process gets a job `cut <part>` around
+the drawn surface. It calls `hydrosandbox.cad.solid_file.forget()` when the set of the solid
+files of the craft changes, and at `close`.
 
 A `MemoryError` (also as the cause of an error of `hs.load`) sends an `error` and ends the
 process: a native library can be in a bad state after a failed allocation. A craft file that
@@ -42,7 +67,10 @@ import logging
 import os
 import resource
 import sys
+import time
+import warnings
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
@@ -51,11 +79,17 @@ from hydrosandbox_studio import worker
 
 if TYPE_CHECKING:
     import hydrosandbox as hs
+    from hydrosandbox_studio.documents import SolveState
 
 SETTLE_S = 0.15
 """The wait for a newer command after the first part of a picture, before its first job."""
 NO_STORE_CUT = ("no store folder: the cuts are made again at each start; --kept FOLDER keeps "
                 "them")
+STOPPED_NEWER = "stopped: a newer picture came"
+STOPPED = "the job was stopped"
+"""The message of a job that the person stopped (the words of the session)."""
+STOPPED_READ = "the read was stopped: save the craft file to read it again"
+STOPPED_MESH = "the mesh was stopped: save the craft file to make it"
 LOG = logging.getLogger("hydrosandbox_studio.maker")
 
 Send = Callable[[dict[str, Any], list[bytes]], None]
@@ -88,24 +122,78 @@ def serve(connection: Connection, craft_file: str, kept: str | None, limit: int,
 
 
 def _loop(connection: Connection, maker: Maker) -> None:
-    while True:
-        try:
-            commands = [connection.recv()]
-            while connection.poll(0):
-                commands.append(connection.recv())
-        except EOFError:
-            return
-        pictures = [each for each in commands if each[0] == "picture"]
-        for each in commands:
-            if each[0] == "platform":
-                maker.platform(each[1])
-        if not pictures:
-            continue  # a `skip`: no job of the first part waits
+    """Make a picture for each picture command of the pipe. When several wait, only the last
+    one is made, with the `files` and the `skip` of all of them (so a job that the person
+    stopped does not run again in a picture that a later change asked for)."""
+    commands = _Commands(connection, maker)
+    while (pictures := commands.next()) is not None:
         _, number, options = pictures[-1]
         files = list(dict.fromkeys(name for each in pictures for name in each[2]["files"]))
+        skip = list(dict.fromkeys(name for each in pictures for name in each[2]["skip"]))
         maker.picture(number, cause=options["cause"], files=files, write=options["write"],
-                      skip=options["skip"], platform=options["platform"],
-                      newer=connection.poll)
+                      skip=skip, platform=options["platform"], newer=commands.newer)
+
+
+class _Commands:
+    """The commands of the pipe of the server. A `("skip", job)` and a `("platform", info)` go to
+    the maker when they are read; a picture command waits for the next picture."""
+
+    def __init__(self, connection: Connection, maker: Maker) -> None:
+        self._connection = connection
+        self._maker = maker
+        self._pictures: list[tuple[Any, ...]] = []
+        self._closed = False
+
+    def next(self) -> list[tuple[Any, ...]] | None:
+        """The picture commands that wait (it waits for one), or None when the pipe closed."""
+        while not self._pictures:
+            if self._closed:
+                return None
+            try:
+                self._take(self._connection.recv())
+            except EOFError:
+                self._closed = True
+            self._drain()
+        pictures, self._pictures = self._pictures, []
+        return pictures
+
+    def newer(self, wait_s: float) -> bool:
+        """True when a picture command waits (or the pipe closed); it waits at most `wait_s`
+        for one. A skip or a platform text that comes in the time is taken: the wait goes on."""
+        end = time.monotonic() + wait_s
+        while True:
+            self._drain()
+            if self._pictures or self._closed:
+                return True
+            left = end - time.monotonic()
+            if left <= 0.0 or not self._connection.poll(left):
+                return False
+
+    def _drain(self) -> None:
+        while not self._closed and self._connection.poll(0):
+            try:
+                self._take(self._connection.recv())
+            except EOFError:
+                self._closed = True
+
+    def _take(self, command: tuple[Any, ...]) -> None:
+        if command[0] == "picture":
+            self._pictures.append(command)
+        elif command[0] == "skip":
+            self._maker.skip(command[1])
+        elif command[0] == "platform":
+            self._maker.platform(command[1])
+
+
+@dataclass(frozen=True)
+class _Part1:
+    """What the second part of a picture reads of the first: the count of the cut jobs, the
+    outside files, the state of the mesh and the tree that was sent."""
+
+    jobs: int
+    outside: tuple[hs.OutsideFile, ...]
+    solve: SolveState
+    tree: list[dict[str, Any]]
 
 
 class Maker:
@@ -128,25 +216,38 @@ class Maker:
         """The cuts made in this process: the part, the SHA-256 of its file and the sampling
         of the solve."""
         self._platform: dict[str, str] | None = None
+        self._skipped: set[int] = set()
+        """The numbers of the jobs that the person stopped while they waited."""
+        self._mesh: tuple[dict[str, str], SolveState] | None = None
+        """The ids of the last mesh that this process made (`Mesh.made_by`) and its state."""
+        self._read: dict[str, str] = {}
+        """The key of the read of each reference whose `reference` was sent, by name."""
 
     def picture(self, number: int, *, cause: str, files: Sequence[str] = (),
                 write: dict[str, Any] | None = None, skip: Sequence[str] = (),
                 platform: dict[str, str] | None = None,
                 newer: Callable[[float], bool] = lambda wait_s: False) -> None:
-        """Make the first part of the picture `number` and send its messages. `cause` and
-        `files` go into each `picture` message. `platform`: the platform text of the device.
-        This version does not read `write` (a change of the params file before the load),
-        `skip` (jobs that do not run) and `newer` (a newer command waits): the first part has
-        no job that can wait. The current folder and `sys.path` are the same after it."""
+        """Make the picture `number` and send its messages (module docstring). `cause` and
+        `files` go into each `picture` message. `skip`: the names of the jobs that do not run.
+        `platform`: the platform text of the device. `newer(wait_s)`: True when a newer
+        picture command waits (it waits at most `wait_s` for one). This version does not read
+        `write` (a change of the params file before the load). The current folder and
+        `sys.path` are the same after it."""
         folder, path = os.getcwd(), list(sys.path)
+        self._skipped = {job for job in self._skipped if job > 1000 * number}
         try:
-            self._picture(number, cause=cause, files=files, platform=platform)
+            self._picture(number, cause=cause, files=files, skip=skip, platform=platform,
+                          newer=newer)
         finally:
             os.chdir(folder)
             sys.path[:] = path
 
-    def _picture(self, number: int, *, cause: str, files: Sequence[str],
-                 platform: dict[str, str] | None) -> None:
+    def skip(self, job: int) -> None:
+        """The job `job` does not run: the person stopped it while it waited."""
+        self._skipped.add(int(job))
+
+    def _picture(self, number: int, *, cause: str, files: Sequence[str], skip: Sequence[str],
+                 platform: dict[str, str] | None, newer: Callable[[float], bool]) -> None:
         import hydrosandbox as hs
         from hydrosandbox_studio import documents
 
@@ -184,7 +285,7 @@ class Maker:
         parameters = self._parameters
         try:
             parameters = self._parameters = documents.parameters(loaded)
-            self._part_1(number, loaded, parameters)
+            first = self._part_1(number, loaded, parameters)
         except MemoryError:
             self._memory(number, None)
         except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
@@ -193,6 +294,12 @@ class Maker:
             self._send({**head, "state": "failed"}, [])
             return
         self._send({**head, "state": "shape"}, [])
+        try:
+            done = self._part_2(number, loaded, first, skip, newer)
+        except MemoryError:
+            self._memory(number, None)
+        if done:
+            self._send({**head, "state": "complete"}, [])
 
     def platform(self, info: dict[str, str]) -> None:
         """Keep the platform text of the device for the job of the kept results."""
@@ -204,7 +311,8 @@ class Maker:
 
         solid_file.forget()
 
-    def _part_1(self, number: int, loaded: hs.Loaded, parameters: list[dict[str, Any]]) -> None:
+    def _part_1(self, number: int, loaded: hs.Loaded,
+                parameters: list[dict[str, Any]]) -> _Part1:
         """The jobs of the cuts, the drawn surface and the documents; then `craft`, `tree`,
         `params`, `scene`, each new `part` and the jobs done (module docstring)."""
         import hydrosandbox as hs
@@ -220,17 +328,20 @@ class Maker:
         sampling = (loaded.solve or hs.export.display_solve()).sampling
         cuts = [(name, each.sha256, sampling) for each in outside if each.kind == "solid_file"
                 for name in each.parts if (name, each.sha256, sampling) not in self._cut]
-        jobs = [self._job(number, k, name) for k, (name, _, _) in enumerate(cuts, 1)]
+        jobs = [self._job(number, k, f"cut {name}", name, [name],
+                          NO_STORE_CUT if self._store.folder is None else None)
+                for k, (name, _, _) in enumerate(cuts, 1)]
         for job in jobs:
             self._send({**job, "state": "running"}, [])
         try:
             drawn = hs.export.shape_scene(craft, loaded.solve, store=self._store,
                                           kept=self._kept)
+            state = self._state_now(loaded)
+            nodes = documents.tree(loaded, outside, self._store.folder, state)
             made = [{"type": "craft", "picture": number, "name": craft.name,
                      "set": loaded.set_name, "things": documents.things(loaded, outside),
                      "files": documents.outside_document(outside, folder)},
-                    {"type": "tree", "picture": number,
-                     "nodes": documents.tree(loaded, outside, self._store.folder)},
+                    {"type": "tree", "picture": number, "nodes": nodes},
                     documents.params_message(number, self._file, parameters),
                     scene.scene_message(number, drawn)]
             parts = [scene.part_message(part, drawn.part_ids[part.name])
@@ -250,12 +361,176 @@ class Maker:
             self._send(header, frames)
         for job in jobs:
             self._send({**job, "state": "done"}, [])
+        return _Part1(len(jobs), tuple(outside), state, nodes)
 
-    def _job(self, number: int, k: int, part: str) -> dict[str, Any]:
-        return {"type": "job", "id": 1000 * number + k, "picture": number,
-                "name": f"cut {part}", "state": "waiting", "fraction": None,
-                "message": NO_STORE_CUT if self._store.folder is None else None,
-                "thing": part, "things": [part]}
+    def _state_now(self, loaded: hs.Loaded) -> SolveState:
+        """The state of the mesh before the jobs: `current` with the checks and the warnings of
+        the last mesh when its ids are the ids of now, else `waiting` with the names of the ids
+        that changed. The drag tables that a check of the store needs the mesh for wait."""
+        import hydrosandbox as hs
+        from hydrosandbox.project.status import changed_of
+        from hydrosandbox.store import Entry
+        from hydrosandbox_studio.documents import SolveState
+
+        solve = loaded.solve or hs.export.display_solve()
+        now = {"shape": loaded.craft.ids.shape, "mesh": solve.mesh_id, "code": hs.code_id()}
+        tables, missing = self._tables(loaded, ready=False)
+        if self._mesh is not None and self._mesh[0] == now:
+            return replace(self._mesh[1], tables=tables, missing=missing)
+        changed = () if self._mesh is None else changed_of(
+            Entry("mesh", "", loaded.craft.name, "", self._mesh[0], ""), now)
+        return SolveState("waiting", changed=tuple(changed), tables=tables, missing=missing)
+
+    def _tables(self, loaded: hs.Loaded,
+                ready: bool) -> tuple[str | None, tuple[dict[str, Any], ...]]:
+        """The state of the drag tables and the jobs of the missing ones. With the kept tables
+        and a store folder, the check needs the mesh: (None, ()) when `ready` is False."""
+        import hydrosandbox as hs
+        from hydrosandbox_studio import documents
+
+        solve = loaded.solve
+        tables = None if solve is None else solve.tables
+        if solve is None or tables is None:
+            return "none", ()
+        if not isinstance(tables, str):
+            return "given", ()
+        if self._store.folder is None:
+            return "no store", ()
+        if not ready:
+            return None, ()
+        with warnings.catch_warnings():  # the mesh job took the warnings of this mesh
+            warnings.simplefilter("ignore")
+            jobs = hs.tables_needed(loaded.craft, solve, store=self._store)
+        if not jobs:
+            return "kept", ()
+        return "missing", tuple(documents.table_document(job) for job in jobs)
+
+    def _part_2(self, number: int, loaded: hs.Loaded, first: _Part1, skip: Sequence[str],
+                newer: Callable[[float], bool]) -> bool:
+        """The second part of the picture (module docstring). False when a newer picture
+        command came: the picture is not complete."""
+        import hydrosandbox as hs
+        from hydrosandbox_studio import documents
+
+        craft = loaded.craft
+        state = first.solve
+        if state.mesh == "current" and state.tables is None:
+            tables, missing = self._tables(loaded, ready=True)
+            state = replace(state, tables=tables, missing=missing)
+        tree = self._solve_sent(number, loaded, first, state, first.tree)
+        if newer(SETTLE_S):
+            return False
+        self._read = {reference.name: self._read[reference.name]
+                      for reference in craft.references if reference.name in self._read}
+        work: list[tuple[str, hs.Reference | None]] = [] if state.mesh == "current" else [
+            ("mesh", None)]
+        work += [(f"reference {reference.name}", reference) for reference in craft.references
+                 if self._read.get(reference.name) != hs.reference.key(reference,
+                                                                        hs.reference.BUDGET)]
+        meshed = [part.name for part in craft.parts if isinstance(part, hs.Foil | hs.Strut
+                                                                  | hs.Pod)]
+        folder = self._file.parent
+        jobs = [self._job(number, first.jobs + k, name,
+                          None if reference is None else f"references.{reference.name}",
+                          meshed if reference is None else [f"references.{reference.name}"])
+                for k, (name, reference) in enumerate(work, 1)]
+        for job in jobs:
+            self._send(job, [])
+        for k, (job, (name, reference)) in enumerate(zip(jobs, work, strict=True)):
+            if newer(0.0):
+                for left in jobs[k:]:
+                    self._send({**left, "state": "stopped", "message": STOPPED_NEWER}, [])
+                return False
+            file = None if reference is None else documents.shown(reference.file, folder)
+            if job["id"] in self._skipped or name in skip:
+                self._send({**job, "state": "stopped", "message": STOPPED}, [])
+                if reference is None:  # the mesh does not wait for ever
+                    state = replace(state, mesh="failed", changed=(), message=STOPPED_MESH)
+                    tree = self._solve_sent(number, loaded, first, state, tree)
+                else:
+                    self._send({"type": "reference", "name": reference.name, "file": file,
+                                "error": {"kind": "Stopped", "message": STOPPED_READ}}, [])
+                continue
+            self._send({**job, "state": "running"}, [])
+            try:
+                if reference is None:
+                    state, message = self._mesh_job(number, loaded, state)
+                    tree = self._solve_sent(number, loaded, first, state, tree)
+                else:
+                    message = self._read_job(reference, file or "")
+            except Exception as error:  # the job fails; the picture goes on
+                LOG.exception("a fault of the studio in the job %s", name)
+                message = (f"a fault of the studio: {type(error).__name__}: {error}; the log "
+                           "of the server has the traceback; report it")
+            self._send({**job, "state": "done" if message is None else "failed",
+                        "message": message}, [])
+        return True
+
+    def _solve_sent(self, number: int, loaded: hs.Loaded, first: _Part1, state: SolveState,
+                    tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Send `solve`, and the `tree` when it is not `tree`; the tree that was sent last."""
+        from hydrosandbox_studio import documents
+
+        self._send(documents.solve_message(number, loaded, state), [])
+        nodes = documents.tree(loaded, first.outside, self._store.folder, state)
+        if nodes != tree:
+            self._send({"type": "tree", "picture": number, "nodes": nodes}, [])
+        return nodes
+
+    def _mesh_job(self, number: int, loaded: hs.Loaded,
+                  state: SolveState) -> tuple[SolveState, str | None]:
+        """The job `mesh`: the mesh of now (`hs.mesh_unchecked`, with the store) and the
+        `lattice` of each lifting part; the new state and the message of a failure."""
+        import hydrosandbox as hs
+        from hydrosandbox_studio import documents, scene
+        from hydrosandbox_studio.documents import SolveState
+
+        craft = loaded.craft
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")  # each warning, whatever the filters say
+                mesh = hs.mesh_unchecked(craft, loaded.solve or hs.export.display_solve(),
+                                         store=self._store)
+        except hs.HsError as error:
+            self._mesh = None
+            return replace(state, mesh="failed", changed=(), message=error.message), \
+                error.message
+        for header, frames in scene.lattice_messages(craft, mesh):
+            self._send(header, frames)
+        tables, missing = (self._tables(loaded, ready=True) if state.tables is None
+                           else (state.tables, state.missing))
+        made = SolveState("current", checks=documents.checks_of(mesh.report),
+                          warnings=documents.warnings_of(
+                              (str(each.message) for each in caught), craft),
+                          tables=tables, missing=missing)
+        self._mesh = (dict(mesh.made_by), made)
+        return made, None
+
+    def _read_job(self, reference: hs.Reference, file: str) -> str | None:
+        """The job of a reference: its read (`hs.reference.read`, with the store) and its
+        `reference` message, or the `reference` with the error of the core; the message of a
+        failure."""
+        import hydrosandbox as hs
+        from hydrosandbox_studio import scene
+
+        try:
+            read = hs.reference.read(reference, store=self._store)
+        except hs.HsError as error:
+            self._read.pop(reference.name, None)
+            self._send({"type": "reference", "name": reference.name, "file": file,
+                        "error": {"kind": error.kind, "message": error.message}}, [])
+            return error.message
+        header, frames = scene.reference_message(read, file)
+        self._send(header, frames)
+        self._read[reference.name] = header["digest"]
+        return None
+
+    def _job(self, number: int, k: int, name: str, thing: str | None, things: list[str],
+             message: str | None = None) -> dict[str, Any]:
+        """The `job` message of the job `k` of the picture `number`, as `waiting`."""
+        return {"type": "job", "id": 1000 * number + k, "picture": number, "name": name,
+                "state": "waiting", "fraction": None, "message": message, "thing": thing,
+                "things": things}
 
     def _code_message(self, data: bytes | None) -> None:
         """`code`, when the bytes of the craft file are not those of the last `code`."""

@@ -18,17 +18,17 @@ the craft through a websocket, ends the server by its process id and writes to
 - `frame-<k>.bin`: the binary frame `k` of the record (from 000), in the order of the frames.
   The frames of a message come after it, one for each item of its `arrays`.
 
-The first step is the open: a first link waits for picture 1 and closes, then a second link
-gets the held messages of the server in their order (as a page that opens late), up to the last
-`part` that the held `scene` names (or up to the `scene` when it names no drawn part). With no
-craft (a story whose load fails at the open) the held messages are `picture` `failed`, `error`
-and `params`: the step ends at that `params`. The held order sends `solve`, `lattice`,
-`reference`, `source`, `results` and `job` after the parts: when the server runs the jobs of a
-picture, the first link must wait for `picture` `complete` and the held step must end after
-those messages, else the step has a part of them that depends on the time. Each
-next step changes the craft file of the copy (one write in one step) and takes the messages of
-the second link up to the next picture with the state that the step gives. In a record `t_s`
-is 0 and the folder of the copy is `/record/<name>`. Two runs give the same bytes.
+The first step is the open: a first link waits for picture 1 with the state that the step
+gives (`complete`: each job of the picture ended; `failed` for a load that fails) and closes.
+A step can stop the jobs of some names while they wait (`Step.stops`; the reference reads of the
+MiniPOC: their arrays are about 15 MB): the record fails when such a job does not end as
+`stopped`. Then a second link gets the held messages of the server in their order (as a page
+that opens late): the step ends when the last held message of each type and name that the first
+link saw has come (the server is idle, so the held messages are those of picture 1). Each next
+step changes the craft file of the copy (one write in one step) and takes the messages of the
+second link up to the next picture with the state that the step gives: the live order of a
+picture. In a record `t_s` is 0 and the folder of the copy is `/record/<name>`. Two runs give
+the same bytes.
 
 `--check` writes nothing; the exit code is 1 when a file of a record would change.
 
@@ -71,11 +71,13 @@ Message = tuple[dict[str, Any], list[bytes]]
 class Step:
     """One step of a story. `change(text, first)` gives the new text of the craft file from the
     text before the step and the first text (None: no change). The step ends at the next
-    `picture` with the state `end`."""
+    `picture` with the state `end`. `stops`: the start of the names of the jobs that the step
+    stops while they wait."""
 
     name: str
     change: Callable[[str, str], str] | None
     end: str
+    stops: tuple[str, ...] = ()
 
 
 def _replaced(old: str, new: str) -> Callable[[str, str], str]:
@@ -88,14 +90,16 @@ def _replaced(old: str, new: str) -> Callable[[str, str], str]:
 
 
 SMALL_STORY = (
-    Step("open", None, "shape"),
+    Step("open", None, "complete"),
     Step("the body mass 13", _replaced('p.number("mass_kg", 12.0', 'p.number("mass_kg", 13.0'),
-         "shape"),
+         "complete"),
     Step("the axis of the joint rake as two numbers",
          _replaced("(0.0, 0.0, 0.3), (0.0, 1.0, 0.0)", "(0.0, 0.0, 0.3), (0.0, 1.0)"), "failed"),
-    Step("the first text again", lambda text, first: first, "shape"),
+    Step("the first text again", lambda text, first: first, "complete"),
+    Step("the twist 1 deg: a new loft of the wing, then its new lattice",
+         _replaced('p.number("twist_deg", 0.0', 'p.number("twist_deg", 1.0'), "complete"),
 )
-MINIPOC_STORY = (Step("open", None, "shape"),)
+MINIPOC_STORY = (Step("open", None, "complete", stops=("reference ",)),)
 
 STORIES: dict[str, tuple[Path, tuple[Step, ...]]] = {
     "small": (ROOT / "studio" / "server" / "tests" / "data" / "small" / "small.py", SMALL_STORY),
@@ -140,10 +144,10 @@ def played(craft_file: Path, story: Sequence[Step]) -> list[list[Message]]:
         open_text = json.dumps({"type": "open", "protocol": PROTOCOL})
         with connect(url, max_size=None) as early:
             early.send(open_text)
-            _until(early, lambda m: m["type"] == "picture" and m["state"] == story[0].end)
+            seen = _first(early, story[0])
         with connect(url, max_size=None) as ws:
             ws.send(open_text)
-            steps = [_held(ws)]
+            steps = [_held(ws, seen)]
             number = max(m["picture"] for m, _ in steps[0] if m["type"] == "picture")
             text = first
             for step in story[1:]:
@@ -186,28 +190,46 @@ def _until(ws: Any, done: Callable[[dict[str, Any]], bool]) -> list[Message]:
             return got
 
 
-def _held(ws: Any) -> list[Message]:
-    """The held messages of a new link `ws`: up to the last `part` that the `scene` names with a
-    digest (a drawn part), or up to the `scene` when it names no drawn part. With a failed
-    picture and no craft (a load that failed at the open: no scene comes), up to the `params`
-    of the failed load (the held order: `picture`, `error`, `params`)."""
-    wanted: set[str] | None = None
-    failed = crafted = False
+NAMED = {"part": "name", "lattice": "name", "reference": "name", "source": "file", "job": "id"}
+"""The field that names a held message of a type that has more than one (the session)."""
+
+
+def _key(header: dict[str, Any]) -> tuple[str, str]:
+    kind = header["type"]
+    return kind, str(header[NAMED[kind]]) if kind in NAMED else ""
+
+
+def _first(ws: Any, step: Step) -> set[tuple[str, str]]:
+    """The types and names of the messages of the first link `ws` up to the end of `step`. It
+    stops each job whose name starts with a text of `step.stops` while it waits, and fails when
+    such a job does not end as `stopped` (a stop that came too late)."""
+    stopped: dict[int, str] = {}
 
     def done(header: dict[str, Any]) -> bool:
-        nonlocal wanted, failed, crafted
-        kind = header["type"]
-        if kind == "scene":
-            wanted = {part["name"] for part in header["parts"] if part["digest"] is not None}
-        elif kind == "part" and wanted is not None:
-            wanted.discard(header["name"])
-        elif kind == "picture":
-            failed = header["state"] == "failed"
-        elif kind == "craft":
-            crafted = True
-        elif kind == "params" and failed and not crafted:
-            return True
-        return wanted is not None and not wanted
+        if (header["type"] == "job" and header["state"] == "waiting"
+                and header["name"].startswith(step.stops)
+                and header["id"] not in stopped):
+            stopped[header["id"]] = header["state"]
+            ws.send(json.dumps({"type": "stop", "job": header["id"]}))
+        elif header["type"] == "job" and header["id"] in stopped:
+            stopped[header["id"]] = header["state"]
+        return header["type"] == "picture" and header["state"] == step.end
+
+    got = _until(ws, done)
+    late = [job for job, state in stopped.items() if state != "stopped"]
+    if late:
+        raise RuntimeError(f"the jobs {late} did not end as stopped: record again")
+    return {_key(header) for header, _ in got}
+
+
+def _held(ws: Any, seen: set[tuple[str, str]]) -> list[Message]:
+    """The held messages of a new link `ws`: up to the message that gives the last of the types
+    and names `seen` (the messages that the first link got)."""
+    wanted = set(seen)
+
+    def done(header: dict[str, Any]) -> bool:
+        wanted.discard(_key(header))
+        return not wanted
 
     return _until(ws, done)
 

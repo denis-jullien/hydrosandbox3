@@ -29,7 +29,8 @@ def test_the_record_small_is_the_record_that_the_server_makes_now(tmp_path):
         assert (folder / name).read_bytes() == data, (
             f"{name} differs: run scripts/record_studio_session.py small")
     steps = json.loads(files[recorder.SESSION_FILE])
-    assert [step[-1]["state"] for step in steps[1:]] == ["shape", "failed", "shape"]
+    assert [step[-1]["state"] for step in steps[1:]] == ["complete", "failed", "complete",
+                                                         "complete"]
     messages = [message for step in steps for message in step]
     assert {message["t_s"] for message in messages} == {0}
     assert messages[0]["type"] == "session" and messages[0]["folder"] == "/record/small"

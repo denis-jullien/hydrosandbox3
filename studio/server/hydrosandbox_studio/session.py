@@ -12,19 +12,21 @@ The session holds the last message of each type and name (the name of a `part`, 
 a `reference`, the file of a `source`, the id of a `job`): a new page gets `session`, then the
 held messages in their order (`HELD`). A `code`, `part`, `lattice`, `reference` or `source`
 whose digest is equal to the digest of the held one is not sent again (a new worker process
-sends each part again). A new `scene`
-drops each held `part` and `lattice` that it does not name; a new `craft` drops each held
-`reference` and `source` that it does not name; a `picture` with the state `loading` drops the
-jobs of the older pictures. The `error` stays held until a later picture has the state
-`shape`: so a page that opens after an error gets the last good picture and the error.
+sends each part again). A new `scene` drops each held `part` and `lattice` that it does not
+name; a new `part` drops the held `lattice` of that part (the lattice of the old loft: the mesh
+job sends the new one, so a page that opens late does not draw an old lattice on a new loft); a
+new `craft` drops each held `reference` and `source` that it does not name; a `picture` with
+the state `loading` drops the jobs of the older pictures (they ended: the worker makes one
+picture at a time). The `error` stays held until a later picture has the state `shape`: so a
+page that opens after an error gets the last good picture and the error.
 
 When the worker process ends (`ended`), the session sends the `error` (`MemoryError`,
 `LoadLimit` or `WorkerEnded`; no second `MemoryError` when the worker sent one), `picture` with
 the state `failed`, and each open job as `failed`. No picture starts before the next change of
 a file: a load that passes a limit does not run in a loop. A stop of a job by the page (`stop`)
-skips a job that waits, or ends the process of the job that runs; the next process then loads
-the same files again (the cause `"stop"`, with the names of the stopped jobs in `skip`). The
-maker does not read `skip` yet: a stopped cut is made again.
+skips a job that waits (the pipe item `("skip", job)`), or ends the process of the job that
+runs; the next process then loads the same files again (the cause `"stop"`, with the names of
+the stopped jobs in `skip`): the stopped jobs end as `stopped` and do not run.
 
 A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
 gets `session` with `params_file` null, and the band when the process ended or is not ready
@@ -282,6 +284,9 @@ class Session:
         elif kind == "picture" and header["state"] == "shape":
             self._drop(lambda other, name, message: other == "error"
                        and message["picture"] < header["picture"])
+        elif kind == "part":  # a new loft: the held lattice is of the old one
+            self._drop(lambda other, name, message: other == "lattice"
+                       and name == header["name"])
         elif kind == "scene":
             parts = {part["name"] for part in header["parts"]}
             self._drop(lambda other, name, message: other in ("part", "lattice")

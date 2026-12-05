@@ -21,7 +21,7 @@
   {
    "type": "picture",
    "picture": 1,
-   "state": "shape",
+   "state": "complete",
    "cause": "open",
    "files": [],
    "t_s": 0
@@ -49,7 +49,8 @@
        "label": "inertia about the centre of gravity",
        "text": "((1.08, 0, 0), (0, 3, 0), (0, 0, 3)) kg m²"
       }
-     ]
+     ],
+     "moves": []
     },
     "wing": {
      "kind": "foil",
@@ -72,7 +73,8 @@
        "label": "flaps",
        "text": "flap"
       }
-     ]
+     ],
+     "moves": []
     },
     "flaps.flap": {
      "kind": "flap",
@@ -99,7 +101,8 @@
        "label": "command",
        "text": "flap_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "strut": {
      "kind": "strut",
@@ -118,7 +121,8 @@
        "label": "shape",
        "text": "typed, 2 sections"
       }
-     ]
+     ],
+     "moves": []
     },
     "stay": {
      "kind": "strut",
@@ -137,7 +141,8 @@
        "label": "shape",
        "text": "typed, 2 sections"
       }
-     ]
+     ],
+     "moves": []
     },
     "pod": {
      "kind": "pod",
@@ -164,7 +169,8 @@
        "label": "stations",
        "text": "4"
       }
-     ]
+     ],
+     "moves": []
     },
     "prop": {
      "kind": "propeller",
@@ -195,7 +201,8 @@
        "label": "open-water curve",
        "text": "none"
       }
-     ]
+     ],
+     "moves": []
     },
     "ballast": {
      "kind": "point_mass",
@@ -214,7 +221,8 @@
        "label": "place",
        "text": "(0.1, 0, -0.2) m, body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "radar": {
      "kind": "radar",
@@ -233,7 +241,8 @@
        "label": "boresight",
        "text": "(0, 0, 1), body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "frames.rake": {
      "kind": "joint",
@@ -260,7 +269,8 @@
        "label": "command",
        "text": "rake_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "actuators.rake": {
      "kind": "actuator",
@@ -283,6 +293,9 @@
        "label": "command limits",
        "text": "-5 to 5 deg"
       }
+     ],
+     "moves": [
+      "frames.rake"
      ]
     },
     "references.hull": {
@@ -314,7 +327,8 @@
        "label": "deflection",
        "text": "the default"
       }
-     ]
+     ],
+     "moves": []
     },
     "files.hull.stl": {
      "kind": "reference",
@@ -337,7 +351,8 @@
        "label": "references",
        "text": "hull"
       }
-     ]
+     ],
+     "moves": []
     },
     "solve": {
      "kind": "solve",
@@ -380,7 +395,8 @@
        "label": "solid tolerance",
        "text": "0.01 of the mean chord"
       }
-     ]
+     ],
+     "moves": []
     }
    },
    "files": [
@@ -800,14 +816,14 @@
       {
        "id": "mesh",
        "label": "Mesh",
-       "state": "waiting",
+       "state": "good",
        "note": null,
        "count": null,
        "thing": null,
        "icon": "mesh",
-       "mark": "busy",
+       "mark": null,
        "inside": null,
-       "group": null,
+       "group": "mesh",
        "gate": null,
        "built": false,
        "shows": null,
@@ -816,18 +832,147 @@
       {
        "id": "checks",
        "label": "Checks",
-       "state": "waiting",
-       "note": null,
-       "count": null,
+       "state": "good",
+       "note": "25 of 25 good",
+       "count": 25,
        "thing": null,
        "icon": "checks",
-       "mark": "busy",
+       "mark": "checked",
        "inside": null,
-       "group": null,
+       "group": "checks",
        "gate": null,
        "built": false,
        "shows": null,
-       "children": []
+       "children": [
+        {
+         "id": "checks/loft_volume_positive",
+         "label": "loft_volume_positive",
+         "state": "good",
+         "note": "4 of 4 good",
+         "count": 4,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_volume_positive",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/loft_min_thickness",
+         "label": "loft_min_thickness",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_min_thickness",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/chordwise_min",
+         "label": "chordwise_min",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "chordwise_min",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_aspect",
+         "label": "ring_aspect",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_aspect",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_min_width",
+         "label": "ring_min_width",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_min_width",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/junction_clearance",
+         "label": "junction_clearance",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "junction_clearance",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/normals",
+         "label": "normals",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "normals",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/step_ratio",
+         "label": "step_ratio",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "step_ratio",
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
       },
       {
        "id": "tables",
@@ -1101,6 +1246,7 @@
      ],
      "flaps": [
       {
+       "name": "flap",
        "signal": "flap.angle",
        "hinge_a": [
         -0.03,
@@ -1374,6 +1520,373 @@
     }
    ],
    "t_s": 0
+  },
+  {
+   "type": "solve",
+   "picture": 1,
+   "display": false,
+   "mesh": {
+    "state": "current",
+    "changed": [],
+    "message": null
+   },
+   "checks": [
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0011717352192675162,
+     "limit": "> 0 m3",
+     "thing": "wing",
+     "message": "loft volume 0.001172 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00466523434564059,
+     "limit": "> 1.2e-05 m (0.0001 x mean chord)",
+     "thing": "wing",
+     "message": "smallest thickness 0.00467 m from x/c 0.05 to 0.9, limit 1.2e-05 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 4.0,
+     "limit": ">= 2",
+     "thing": "wing",
+     "message": "4 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0202020202020203,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "wing",
+     "message": "widest ring 0.0606 m over mean ring chord 0.03 m = 2.02, in the strip from eta 0.015152 to 0.075758; local ring width over its own ring chord from 1.67 to 2.02"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04999999999999993,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "wing",
+     "message": "narrowest ring 0.05 m wide, in the strip from eta 0.55 to 0.6"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.4827584419501078,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "wing",
+     "message": "a collocation point of wing is 0.0145 m (0.483 x its ring chord) from a ring edge of stay, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "wing",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 16 of 16 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "wing",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00031246272513800396,
+     "limit": "> 0 m3",
+     "thing": "strut",
+     "message": "loft volume 0.0003125 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.003110156230427075,
+     "limit": "> 8e-06 m (0.0001 x mean chord)",
+     "thing": "strut",
+     "message": "smallest thickness 0.00311 m from x/c 0.05 to 0.9, limit 8e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 3.0,
+     "limit": ">= 2",
+     "thing": "strut",
+     "message": "3 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.727272727272728,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "strut",
+     "message": "widest ring 0.0727 m over mean ring chord 0.0267 m = 2.727, in the strip from eta 0.393939 to 0.515152; local ring width over its own ring chord from 2.73 to 2.73"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0727272727272727,
+     "limit": ">= 0.00267 m (0.1 x mean ring chord)",
+     "thing": "strut",
+     "message": "narrowest ring 0.0727 m wide, in the strip from eta 0.151515 to 0.272727"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.363636363636364,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "strut",
+     "message": "a collocation point of strut is 0.0364 m (1.36 x its ring chord) from a ring edge of wing, limit 0.00133 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "strut",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.8749999999999998,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "strut",
+     "message": "U dt / trailing ring chord = 0.75 at 4 m/s and 1.875 at 10 m/s (dt 0.005 s, trailing ring chord 0.02667 m); local value of each strip from 0.75 to 1.875"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0001168805881219347,
+     "limit": "> 0 m3",
+     "thing": "stay",
+     "message": "loft volume 0.0001169 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.002332617172820295,
+     "limit": "> 6e-06 m (0.0001 x mean chord)",
+     "thing": "stay",
+     "message": "smallest thickness 0.00233 m from x/c 0.05 to 0.9, limit 6e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "stay",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.5647058823529423,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "stay",
+     "message": "widest ring 0.0469 m over mean ring chord 0.03 m = 1.565, in the strip from eta 0.147059 to 0.264706; local ring width over its own ring chord from 1.56 to 1.56"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04694117647058821,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "stay",
+     "message": "narrowest ring 0.0469 m wide, in the strip from eta 0.029412 to 0.147059"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.228562096580447,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "stay",
+     "message": "a collocation point of stay is 0.0369 m (1.23 x its ring chord) from a collocation point of wing, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "stay",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "stay",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0008108519771251967,
+     "limit": "> 0 m3",
+     "thing": "pod",
+     "message": "loft volume 0.0008109 m3"
+    }
+   ],
+   "warnings": [
+    {
+     "thing": "stay",
+     "text": "strut 'stay': the last end is 0.001 m (0.0167 x its chord) from the mean surface of foil 'wing', and no ends_on declares it: it is a free tip. If it stands on 'wing', give ends_on={'last': wing}"
+    }
+   ],
+   "tables": {
+    "state": "none",
+    "missing": []
+   },
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "wing",
+   "digest": "a7ffd2a1a1b9f9ea",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      68,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "strut",
+   "digest": "f34ea4540cfe54d0",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      24,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "stay",
+   "digest": "0e99dd88590087ad",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      16,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "reference",
+   "name": "hull",
+   "file": "hull.stl",
+   "digest": "4e7e262accf08b33",
+   "deflection_m": null,
+   "notes": [],
+   "groups": [
+    {
+     "name": "hull",
+     "layer": [],
+     "colour": null,
+     "visible": true,
+     "first": 0,
+     "count": 12
+    }
+   ],
+   "arrays": [
+    {
+     "name": "points",
+     "dtype": "f4",
+     "shape": [
+      8,
+      3
+     ]
+    },
+    {
+     "name": "triangles",
+     "dtype": "u4",
+     "shape": [
+      12,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 1001,
+   "picture": 1,
+   "name": "mesh",
+   "state": "done",
+   "fraction": null,
+   "message": null,
+   "thing": null,
+   "things": [
+    "wing",
+    "strut",
+    "stay",
+    "pod"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 1002,
+   "picture": 1,
+   "name": "reference hull",
+   "state": "done",
+   "fraction": null,
+   "message": null,
+   "thing": "references.hull",
+   "things": [
+    "references.hull"
+   ],
+   "t_s": 0
   }
  ],
  [
@@ -1415,7 +1928,8 @@
        "label": "inertia about the centre of gravity",
        "text": "((1.17, 0, 0), (0, 3.25, 0), (0, 0, 3.25)) kg m²"
       }
-     ]
+     ],
+     "moves": []
     },
     "wing": {
      "kind": "foil",
@@ -1438,7 +1952,8 @@
        "label": "flaps",
        "text": "flap"
       }
-     ]
+     ],
+     "moves": []
     },
     "flaps.flap": {
      "kind": "flap",
@@ -1465,7 +1980,8 @@
        "label": "command",
        "text": "flap_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "strut": {
      "kind": "strut",
@@ -1484,7 +2000,8 @@
        "label": "shape",
        "text": "typed, 2 sections"
       }
-     ]
+     ],
+     "moves": []
     },
     "stay": {
      "kind": "strut",
@@ -1503,7 +2020,8 @@
        "label": "shape",
        "text": "typed, 2 sections"
       }
-     ]
+     ],
+     "moves": []
     },
     "pod": {
      "kind": "pod",
@@ -1530,7 +2048,8 @@
        "label": "stations",
        "text": "4"
       }
-     ]
+     ],
+     "moves": []
     },
     "prop": {
      "kind": "propeller",
@@ -1561,7 +2080,8 @@
        "label": "open-water curve",
        "text": "none"
       }
-     ]
+     ],
+     "moves": []
     },
     "ballast": {
      "kind": "point_mass",
@@ -1580,7 +2100,8 @@
        "label": "place",
        "text": "(0.1, 0, -0.2) m, body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "radar": {
      "kind": "radar",
@@ -1599,7 +2120,8 @@
        "label": "boresight",
        "text": "(0, 0, 1), body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "frames.rake": {
      "kind": "joint",
@@ -1626,7 +2148,8 @@
        "label": "command",
        "text": "rake_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "actuators.rake": {
      "kind": "actuator",
@@ -1649,6 +2172,9 @@
        "label": "command limits",
        "text": "-5 to 5 deg"
       }
+     ],
+     "moves": [
+      "frames.rake"
      ]
     },
     "references.hull": {
@@ -1680,7 +2206,8 @@
        "label": "deflection",
        "text": "the default"
       }
-     ]
+     ],
+     "moves": []
     },
     "files.hull.stl": {
      "kind": "reference",
@@ -1703,7 +2230,8 @@
        "label": "references",
        "text": "hull"
       }
-     ]
+     ],
+     "moves": []
     },
     "solve": {
      "kind": "solve",
@@ -1746,7 +2274,8 @@
        "label": "solid tolerance",
        "text": "0.01 of the mean chord"
       }
-     ]
+     ],
+     "moves": []
     }
    },
    "files": [
@@ -2166,14 +2695,14 @@
       {
        "id": "mesh",
        "label": "Mesh",
-       "state": "waiting",
+       "state": "good",
        "note": null,
        "count": null,
        "thing": null,
        "icon": "mesh",
-       "mark": "busy",
+       "mark": null,
        "inside": null,
-       "group": null,
+       "group": "mesh",
        "gate": null,
        "built": false,
        "shows": null,
@@ -2182,18 +2711,147 @@
       {
        "id": "checks",
        "label": "Checks",
-       "state": "waiting",
-       "note": null,
-       "count": null,
+       "state": "good",
+       "note": "25 of 25 good",
+       "count": 25,
        "thing": null,
        "icon": "checks",
-       "mark": "busy",
+       "mark": "checked",
        "inside": null,
-       "group": null,
+       "group": "checks",
        "gate": null,
        "built": false,
        "shows": null,
-       "children": []
+       "children": [
+        {
+         "id": "checks/loft_volume_positive",
+         "label": "loft_volume_positive",
+         "state": "good",
+         "note": "4 of 4 good",
+         "count": 4,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_volume_positive",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/loft_min_thickness",
+         "label": "loft_min_thickness",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_min_thickness",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/chordwise_min",
+         "label": "chordwise_min",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "chordwise_min",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_aspect",
+         "label": "ring_aspect",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_aspect",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_min_width",
+         "label": "ring_min_width",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_min_width",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/junction_clearance",
+         "label": "junction_clearance",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "junction_clearance",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/normals",
+         "label": "normals",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "normals",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/step_ratio",
+         "label": "step_ratio",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "step_ratio",
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
       },
       {
        "id": "tables",
@@ -2467,6 +3125,7 @@
      ],
      "flaps": [
       {
+       "name": "flap",
        "signal": "flap.angle",
        "hinge_a": [
         -0.03,
@@ -2561,6 +3220,262 @@
    "type": "picture",
    "picture": 2,
    "state": "shape",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "solve",
+   "picture": 2,
+   "display": false,
+   "mesh": {
+    "state": "current",
+    "changed": [],
+    "message": null
+   },
+   "checks": [
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0011717352192675162,
+     "limit": "> 0 m3",
+     "thing": "wing",
+     "message": "loft volume 0.001172 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00466523434564059,
+     "limit": "> 1.2e-05 m (0.0001 x mean chord)",
+     "thing": "wing",
+     "message": "smallest thickness 0.00467 m from x/c 0.05 to 0.9, limit 1.2e-05 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 4.0,
+     "limit": ">= 2",
+     "thing": "wing",
+     "message": "4 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0202020202020203,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "wing",
+     "message": "widest ring 0.0606 m over mean ring chord 0.03 m = 2.02, in the strip from eta 0.015152 to 0.075758; local ring width over its own ring chord from 1.67 to 2.02"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04999999999999993,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "wing",
+     "message": "narrowest ring 0.05 m wide, in the strip from eta 0.55 to 0.6"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.4827584419501078,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "wing",
+     "message": "a collocation point of wing is 0.0145 m (0.483 x its ring chord) from a ring edge of stay, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "wing",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 16 of 16 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "wing",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00031246272513800396,
+     "limit": "> 0 m3",
+     "thing": "strut",
+     "message": "loft volume 0.0003125 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.003110156230427075,
+     "limit": "> 8e-06 m (0.0001 x mean chord)",
+     "thing": "strut",
+     "message": "smallest thickness 0.00311 m from x/c 0.05 to 0.9, limit 8e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 3.0,
+     "limit": ">= 2",
+     "thing": "strut",
+     "message": "3 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.727272727272728,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "strut",
+     "message": "widest ring 0.0727 m over mean ring chord 0.0267 m = 2.727, in the strip from eta 0.393939 to 0.515152; local ring width over its own ring chord from 2.73 to 2.73"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0727272727272727,
+     "limit": ">= 0.00267 m (0.1 x mean ring chord)",
+     "thing": "strut",
+     "message": "narrowest ring 0.0727 m wide, in the strip from eta 0.151515 to 0.272727"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.363636363636364,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "strut",
+     "message": "a collocation point of strut is 0.0364 m (1.36 x its ring chord) from a ring edge of wing, limit 0.00133 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "strut",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.8749999999999998,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "strut",
+     "message": "U dt / trailing ring chord = 0.75 at 4 m/s and 1.875 at 10 m/s (dt 0.005 s, trailing ring chord 0.02667 m); local value of each strip from 0.75 to 1.875"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0001168805881219347,
+     "limit": "> 0 m3",
+     "thing": "stay",
+     "message": "loft volume 0.0001169 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.002332617172820295,
+     "limit": "> 6e-06 m (0.0001 x mean chord)",
+     "thing": "stay",
+     "message": "smallest thickness 0.00233 m from x/c 0.05 to 0.9, limit 6e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "stay",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.5647058823529423,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "stay",
+     "message": "widest ring 0.0469 m over mean ring chord 0.03 m = 1.565, in the strip from eta 0.147059 to 0.264706; local ring width over its own ring chord from 1.56 to 1.56"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04694117647058821,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "stay",
+     "message": "narrowest ring 0.0469 m wide, in the strip from eta 0.029412 to 0.147059"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.228562096580447,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "stay",
+     "message": "a collocation point of stay is 0.0369 m (1.23 x its ring chord) from a collocation point of wing, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "stay",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "stay",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0008108519771251967,
+     "limit": "> 0 m3",
+     "thing": "pod",
+     "message": "loft volume 0.0008109 m3"
+    }
+   ],
+   "warnings": [
+    {
+     "thing": "stay",
+     "text": "strut 'stay': the last end is 0.001 m (0.0167 x its chord) from the mean surface of foil 'wing', and no ends_on declares it: it is a free tip. If it stands on 'wing', give ends_on={'last': wing}"
+    }
+   ],
+   "tables": {
+    "state": "none",
+    "missing": []
+   },
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 2,
+   "state": "complete",
    "cause": "file",
    "files": [],
    "t_s": 0
@@ -2668,7 +3583,8 @@
        "label": "inertia about the centre of gravity",
        "text": "((1.08, 0, 0), (0, 3, 0), (0, 0, 3)) kg m²"
       }
-     ]
+     ],
+     "moves": []
     },
     "wing": {
      "kind": "foil",
@@ -2691,7 +3607,8 @@
        "label": "flaps",
        "text": "flap"
       }
-     ]
+     ],
+     "moves": []
     },
     "flaps.flap": {
      "kind": "flap",
@@ -2718,7 +3635,8 @@
        "label": "command",
        "text": "flap_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "strut": {
      "kind": "strut",
@@ -2737,7 +3655,8 @@
        "label": "shape",
        "text": "typed, 2 sections"
       }
-     ]
+     ],
+     "moves": []
     },
     "stay": {
      "kind": "strut",
@@ -2756,7 +3675,8 @@
        "label": "shape",
        "text": "typed, 2 sections"
       }
-     ]
+     ],
+     "moves": []
     },
     "pod": {
      "kind": "pod",
@@ -2783,7 +3703,8 @@
        "label": "stations",
        "text": "4"
       }
-     ]
+     ],
+     "moves": []
     },
     "prop": {
      "kind": "propeller",
@@ -2814,7 +3735,8 @@
        "label": "open-water curve",
        "text": "none"
       }
-     ]
+     ],
+     "moves": []
     },
     "ballast": {
      "kind": "point_mass",
@@ -2833,7 +3755,8 @@
        "label": "place",
        "text": "(0.1, 0, -0.2) m, body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "radar": {
      "kind": "radar",
@@ -2852,7 +3775,8 @@
        "label": "boresight",
        "text": "(0, 0, 1), body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "frames.rake": {
      "kind": "joint",
@@ -2879,7 +3803,8 @@
        "label": "command",
        "text": "rake_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "actuators.rake": {
      "kind": "actuator",
@@ -2902,6 +3827,9 @@
        "label": "command limits",
        "text": "-5 to 5 deg"
       }
+     ],
+     "moves": [
+      "frames.rake"
      ]
     },
     "references.hull": {
@@ -2933,7 +3861,8 @@
        "label": "deflection",
        "text": "the default"
       }
-     ]
+     ],
+     "moves": []
     },
     "files.hull.stl": {
      "kind": "reference",
@@ -2956,7 +3885,8 @@
        "label": "references",
        "text": "hull"
       }
-     ]
+     ],
+     "moves": []
     },
     "solve": {
      "kind": "solve",
@@ -2999,7 +3929,8 @@
        "label": "solid tolerance",
        "text": "0.01 of the mean chord"
       }
-     ]
+     ],
+     "moves": []
     }
    },
    "files": [
@@ -3419,14 +4350,14 @@
       {
        "id": "mesh",
        "label": "Mesh",
-       "state": "waiting",
+       "state": "good",
        "note": null,
        "count": null,
        "thing": null,
        "icon": "mesh",
-       "mark": "busy",
+       "mark": null,
        "inside": null,
-       "group": null,
+       "group": "mesh",
        "gate": null,
        "built": false,
        "shows": null,
@@ -3435,18 +4366,147 @@
       {
        "id": "checks",
        "label": "Checks",
-       "state": "waiting",
-       "note": null,
-       "count": null,
+       "state": "good",
+       "note": "25 of 25 good",
+       "count": 25,
        "thing": null,
        "icon": "checks",
-       "mark": "busy",
+       "mark": "checked",
        "inside": null,
-       "group": null,
+       "group": "checks",
        "gate": null,
        "built": false,
        "shows": null,
-       "children": []
+       "children": [
+        {
+         "id": "checks/loft_volume_positive",
+         "label": "loft_volume_positive",
+         "state": "good",
+         "note": "4 of 4 good",
+         "count": 4,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_volume_positive",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/loft_min_thickness",
+         "label": "loft_min_thickness",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_min_thickness",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/chordwise_min",
+         "label": "chordwise_min",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "chordwise_min",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_aspect",
+         "label": "ring_aspect",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_aspect",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_min_width",
+         "label": "ring_min_width",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_min_width",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/junction_clearance",
+         "label": "junction_clearance",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "junction_clearance",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/normals",
+         "label": "normals",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "normals",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/step_ratio",
+         "label": "step_ratio",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "step_ratio",
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
       },
       {
        "id": "tables",
@@ -3720,6 +4780,7 @@
      ],
      "flaps": [
       {
+       "name": "flap",
        "signal": "flap.angle",
        "hinge_a": [
         -0.03,
@@ -3814,6 +4875,2490 @@
    "type": "picture",
    "picture": 4,
    "state": "shape",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "solve",
+   "picture": 4,
+   "display": false,
+   "mesh": {
+    "state": "current",
+    "changed": [],
+    "message": null
+   },
+   "checks": [
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0011717352192675162,
+     "limit": "> 0 m3",
+     "thing": "wing",
+     "message": "loft volume 0.001172 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00466523434564059,
+     "limit": "> 1.2e-05 m (0.0001 x mean chord)",
+     "thing": "wing",
+     "message": "smallest thickness 0.00467 m from x/c 0.05 to 0.9, limit 1.2e-05 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 4.0,
+     "limit": ">= 2",
+     "thing": "wing",
+     "message": "4 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0202020202020203,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "wing",
+     "message": "widest ring 0.0606 m over mean ring chord 0.03 m = 2.02, in the strip from eta 0.015152 to 0.075758; local ring width over its own ring chord from 1.67 to 2.02"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04999999999999993,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "wing",
+     "message": "narrowest ring 0.05 m wide, in the strip from eta 0.55 to 0.6"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.4827584419501078,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "wing",
+     "message": "a collocation point of wing is 0.0145 m (0.483 x its ring chord) from a ring edge of stay, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "wing",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 16 of 16 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "wing",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00031246272513800396,
+     "limit": "> 0 m3",
+     "thing": "strut",
+     "message": "loft volume 0.0003125 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.003110156230427075,
+     "limit": "> 8e-06 m (0.0001 x mean chord)",
+     "thing": "strut",
+     "message": "smallest thickness 0.00311 m from x/c 0.05 to 0.9, limit 8e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 3.0,
+     "limit": ">= 2",
+     "thing": "strut",
+     "message": "3 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.727272727272728,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "strut",
+     "message": "widest ring 0.0727 m over mean ring chord 0.0267 m = 2.727, in the strip from eta 0.393939 to 0.515152; local ring width over its own ring chord from 2.73 to 2.73"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0727272727272727,
+     "limit": ">= 0.00267 m (0.1 x mean ring chord)",
+     "thing": "strut",
+     "message": "narrowest ring 0.0727 m wide, in the strip from eta 0.151515 to 0.272727"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.363636363636364,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "strut",
+     "message": "a collocation point of strut is 0.0364 m (1.36 x its ring chord) from a ring edge of wing, limit 0.00133 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "strut",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.8749999999999998,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "strut",
+     "message": "U dt / trailing ring chord = 0.75 at 4 m/s and 1.875 at 10 m/s (dt 0.005 s, trailing ring chord 0.02667 m); local value of each strip from 0.75 to 1.875"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0001168805881219347,
+     "limit": "> 0 m3",
+     "thing": "stay",
+     "message": "loft volume 0.0001169 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.002332617172820295,
+     "limit": "> 6e-06 m (0.0001 x mean chord)",
+     "thing": "stay",
+     "message": "smallest thickness 0.00233 m from x/c 0.05 to 0.9, limit 6e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "stay",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.5647058823529423,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "stay",
+     "message": "widest ring 0.0469 m over mean ring chord 0.03 m = 1.565, in the strip from eta 0.147059 to 0.264706; local ring width over its own ring chord from 1.56 to 1.56"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04694117647058821,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "stay",
+     "message": "narrowest ring 0.0469 m wide, in the strip from eta 0.029412 to 0.147059"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.228562096580447,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "stay",
+     "message": "a collocation point of stay is 0.0369 m (1.23 x its ring chord) from a collocation point of wing, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "stay",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "stay",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0008108519771251967,
+     "limit": "> 0 m3",
+     "thing": "pod",
+     "message": "loft volume 0.0008109 m3"
+    }
+   ],
+   "warnings": [
+    {
+     "thing": "stay",
+     "text": "strut 'stay': the last end is 0.001 m (0.0167 x its chord) from the mean surface of foil 'wing', and no ends_on declares it: it is a free tip. If it stands on 'wing', give ends_on={'last': wing}"
+    }
+   ],
+   "tables": {
+    "state": "none",
+    "missing": []
+   },
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 4,
+   "state": "complete",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  }
+ ],
+ [
+  {
+   "type": "picture",
+   "picture": 5,
+   "state": "loading",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "code",
+   "file": "small.py",
+   "digest": "39f3fdd759da7f242aa27372e25e71891457318711761a673bcf6616ee9a9491",
+   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 12.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 1.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
+   "t_s": 0
+  },
+  {
+   "type": "craft",
+   "picture": 5,
+   "name": "small",
+   "set": null,
+   "things": {
+    "body": {
+     "kind": "body",
+     "label": "body",
+     "line": 39,
+     "rows": [
+      {
+       "label": "mass",
+       "text": "12 kg"
+      },
+      {
+       "label": "centre of gravity",
+       "text": "(0, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "inertia about the centre of gravity",
+       "text": "((1.08, 0, 0), (0, 3, 0), (0, 0, 3)) kg m²"
+      }
+     ],
+     "moves": []
+    },
+    "wing": {
+     "kind": "foil",
+     "label": "wing",
+     "line": 18,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 3 sections"
+      },
+      {
+       "label": "flaps",
+       "text": "flap"
+      }
+     ],
+     "moves": []
+    },
+    "flaps.flap": {
+     "kind": "flap",
+     "label": "flap",
+     "line": 17,
+     "rows": [
+      {
+       "label": "foil",
+       "text": "wing"
+      },
+      {
+       "label": "hinge",
+       "text": "0.75 of the chord"
+      },
+      {
+       "label": "travel",
+       "text": "-10 to 10 deg"
+      },
+      {
+       "label": "span",
+       "text": "eta 0.6 to 1"
+      },
+      {
+       "label": "command",
+       "text": "flap_cmd"
+      }
+     ],
+     "moves": []
+    },
+    "strut": {
+     "kind": "strut",
+     "label": "strut",
+     "line": 24,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "last: wing"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ],
+     "moves": []
+    },
+    "stay": {
+     "kind": "strut",
+     "label": "stay",
+     "line": 28,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ],
+     "moves": []
+    },
+    "pod": {
+     "kind": "pod",
+     "label": "pod",
+     "line": 30,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "nose",
+       "text": "(0.25, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "length",
+       "text": "0.4 m"
+      },
+      {
+       "label": "largest radius",
+       "text": "0.03 m"
+      },
+      {
+       "label": "stations",
+       "text": "4"
+      }
+     ],
+     "moves": []
+    },
+    "prop": {
+     "kind": "propeller",
+     "label": "prop",
+     "line": 32,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "centre",
+       "text": "(-0.16, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "diameter",
+       "text": "0.08 m"
+      },
+      {
+       "label": "axis",
+       "text": "(1, 0, 0), body axes"
+      },
+      {
+       "label": "speed travel",
+       "text": "0 to 80 rev/s"
+      },
+      {
+       "label": "open-water curve",
+       "text": "none"
+      }
+     ],
+     "moves": []
+    },
+    "ballast": {
+     "kind": "point_mass",
+     "label": "ballast",
+     "line": 33,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "mass",
+       "text": "2 kg"
+      },
+      {
+       "label": "place",
+       "text": "(0.1, 0, -0.2) m, body axes"
+      }
+     ],
+     "moves": []
+    },
+    "radar": {
+     "kind": "radar",
+     "label": "radar",
+     "line": 34,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "place",
+       "text": "(0.5, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "boresight",
+       "text": "(0, 0, 1), body axes"
+      }
+     ],
+     "moves": []
+    },
+    "frames.rake": {
+     "kind": "joint",
+     "label": "rake",
+     "line": 16,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "body"
+      },
+      {
+       "label": "pivot",
+       "text": "(0, 0, 0.3) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0, 1, 0), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-5 to 5 deg"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      }
+     ],
+     "moves": []
+    },
+    "actuators.rake": {
+     "kind": "actuator",
+     "label": "rake",
+     "line": 40,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "rake"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-5 to 5 deg"
+      }
+     ],
+     "moves": [
+      "frames.rake"
+     ]
+    },
+    "references.hull": {
+     "kind": "reference",
+     "label": "hull",
+     "line": 41,
+     "rows": [
+      {
+       "label": "file",
+       "text": "hull.stl"
+      },
+      {
+       "label": "unit",
+       "text": "m"
+      },
+      {
+       "label": "origin",
+       "text": "(0, 0, 0) m"
+      },
+      {
+       "label": "axes of the file",
+       "text": "forward +x, starboard +y, down +z"
+      },
+      {
+       "label": "measure",
+       "text": "no"
+      },
+      {
+       "label": "deflection",
+       "text": "the default"
+      }
+     ],
+     "moves": []
+    },
+    "files.hull.stl": {
+     "kind": "reference",
+     "label": "hull.stl",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "reference file"
+      },
+      {
+       "label": "sha256",
+       "text": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac"
+      },
+      {
+       "label": "parts",
+       "text": "none"
+      },
+      {
+       "label": "references",
+       "text": "hull"
+      }
+     ],
+     "moves": []
+    },
+    "solve": {
+     "kind": "solve",
+     "label": "solve",
+     "line": 45,
+     "rows": [
+      {
+       "label": "step",
+       "text": "0.005 s"
+      },
+      {
+       "label": "reference speed",
+       "text": "6 m/s"
+      },
+      {
+       "label": "speed range",
+       "text": "4 to 10 m/s"
+      },
+      {
+       "label": "step ratio limits",
+       "text": "0.5 to 2"
+      },
+      {
+       "label": "engine",
+       "text": "warp"
+      },
+      {
+       "label": "drag tables",
+       "text": "none"
+      },
+      {
+       "label": "loft tolerance",
+       "text": "0.001 of the mean chord"
+      },
+      {
+       "label": "solid cuts",
+       "text": "tolerance"
+      },
+      {
+       "label": "solid tolerance",
+       "text": "0.01 of the mean chord"
+      }
+     ],
+     "moves": []
+    }
+   },
+   "files": [
+    {
+     "path": "/record/small/hull.stl",
+     "shown": "hull.stl",
+     "sha256": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac",
+     "kind": "reference",
+     "parts": [],
+     "references": [
+      "hull"
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "tree",
+   "picture": 5,
+   "nodes": [
+    {
+     "id": "s/sources",
+     "label": "SOURCES",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "files/hull.stl",
+       "label": "hull.stl",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.hull.stl",
+       "icon": "reference",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": [
+        "references.hull"
+       ],
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/craft",
+     "label": "CRAFT",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "mass",
+       "label": "Mass",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "mass",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "mass/body",
+         "label": "body",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "body",
+         "icon": "body",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "mass/ballast",
+         "label": "ballast",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "ballast",
+         "icon": "point_mass",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "foils",
+       "label": "Foils",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "foils",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "foils/wing",
+         "label": "wing",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "wing",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "foils/wing/flaps/flap",
+           "label": "flap",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "flaps.flap",
+           "icon": "flap",
+           "mark": null,
+           "inside": "flaps.flap",
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "struts",
+       "label": "Struts",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "struts",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "struts/strut",
+         "label": "strut",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "strut",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/stay",
+         "label": "stay",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "stay",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "pods",
+       "label": "Pods",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "pods",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "pods/pod",
+         "label": "pod",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "pod",
+         "icon": "pod",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "propulsion",
+       "label": "Propulsion",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "propulsion",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "propulsion/prop",
+         "label": "prop",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "prop",
+         "icon": "propeller",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "sensors",
+       "label": "Sensors",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "sensors",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "sensors/radar",
+         "label": "radar",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "radar",
+         "icon": "radar",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "joints",
+       "label": "Joints",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "joints",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "joints/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "frames.rake",
+         "icon": "joint",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "actuators",
+       "label": "Actuators",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "actuators",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "actuators/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.rake",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s/solve",
+     "label": "SOLVE",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "settings",
+       "label": "Settings",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "solve",
+       "icon": "settings",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "mesh",
+       "label": "Mesh",
+       "state": "waiting",
+       "note": "changed: shape",
+       "count": null,
+       "thing": null,
+       "icon": "mesh",
+       "mark": "busy",
+       "inside": null,
+       "group": "mesh",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "checks",
+       "label": "Checks",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "checks",
+       "mark": "busy",
+       "inside": null,
+       "group": "checks",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "tables",
+       "label": "Drag tables",
+       "state": "good",
+       "note": "no drag tables",
+       "count": null,
+       "thing": null,
+       "icon": "tables",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/results",
+     "label": "RESULTS",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "results",
+       "label": "Kept results",
+       "state": "missing",
+       "note": "no store folder: the kept results are not listed; give --kept FOLDER to keep and list them",
+       "count": null,
+       "thing": null,
+       "icon": "results",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "params",
+   "picture": 5,
+   "file": "small.params.json",
+   "exists": false,
+   "digest": null,
+   "use": null,
+   "sets": [],
+   "parameters": [
+    {
+     "name": "mass_kg",
+     "value": 12.0,
+     "low": 8.0,
+     "high": 20.0,
+     "written": 12.0,
+     "line": 13
+    },
+    {
+     "name": "twist_deg",
+     "value": 1.0,
+     "low": -3.0,
+     "high": 3.0,
+     "written": 1.0,
+     "line": 14
+    }
+   ],
+   "refused": null,
+   "t_s": 0
+  },
+  {
+   "type": "scene",
+   "picture": 5,
+   "solve_is_display": false,
+   "frames": [
+    {
+     "name": "body",
+     "parent": null,
+     "kind": null,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": null,
+     "limits_rad": null,
+     "signal": null
+    },
+    {
+     "name": "rake",
+     "parent": "body",
+     "kind": "joint",
+     "pivot": [
+      0.0,
+      0.0,
+      0.3
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "limits_rad": [
+      -0.08726646259971647,
+      0.08726646259971647
+     ],
+     "signal": "rake.angle"
+    }
+   ],
+   "propellers": [
+    {
+     "name": "prop",
+     "centre_m": [
+      -0.16,
+      0.0,
+      0.7
+     ],
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "diameter_m": 0.08,
+     "frame": "body",
+     "signal": "prop.speed"
+    }
+   ],
+   "mass": {
+    "body": {
+     "mass_kg": 12.0,
+     "cg_m": [
+      0.0,
+      0.0,
+      -0.1
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.0799999999999998,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       3.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       3.0
+      ]
+     ]
+    },
+    "total": {
+     "mass_kg": 14.0,
+     "cg_m": [
+      0.014285714285714287,
+      0.0,
+      -0.1142857142857143
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.0971428571428572,
+       0.0,
+       0.017142857142857147
+      ],
+      [
+       0.0,
+       3.0342857142857143,
+       0.0
+      ],
+      [
+       0.017142857142857147,
+       0.0,
+       3.0171428571428573
+      ]
+     ],
+     "axes": [
+      [
+       0.9999601490423119,
+       -0.0,
+       -0.008927503978024765
+      ],
+      [
+       -0.0,
+       1.0,
+       -0.0
+      ],
+      [
+       0.008927503978024765,
+       -0.0,
+       0.9999601490423119
+      ]
+     ],
+     "gyration_m": [
+      0.27992215858269925,
+      0.4655477353371521,
+      0.46424254022526884
+     ]
+    }
+   },
+   "point_masses": [
+    {
+     "name": "ballast",
+     "mass_kg": 2.0,
+     "position_m": [
+      0.1,
+      0.0,
+      -0.2
+     ],
+     "frame": "body"
+    }
+   ],
+   "radars": [
+    {
+     "name": "radar",
+     "position_m": [
+      0.5,
+      0.0,
+      -0.1
+     ],
+     "boresight": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "frame": "body"
+    }
+   ],
+   "parts": [
+    {
+     "name": "wing",
+     "kind": "foil",
+     "frame": "rake",
+     "digest": "88e20790e6931ef0",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        164,
+        200
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        200,
+        236
+       ]
+      ]
+     ],
+     "flaps": [
+      {
+       "name": "flap",
+       "signal": "flap.angle",
+       "hinge_a": [
+        -0.02998903405126017,
+        0.09999999999999998,
+        0.6012565732634844
+       ],
+       "hinge_b": [
+        -0.03,
+        0.5,
+        0.6
+       ],
+       "eta": [
+        0.6,
+        1.0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "strut",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "f19416d58cc06b12",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "stay",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "8d7b712080e1fa8c",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "pod",
+     "kind": "pod",
+     "frame": "body",
+     "digest": "b0b7a6f34f47bbb3",
+     "end_faces": [
+      [],
+      []
+     ],
+     "flaps": []
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "wing",
+   "digest": "88e20790e6931ef0",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      120,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      236,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      120
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      120,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      4
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 5,
+   "state": "shape",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "solve",
+   "picture": 5,
+   "display": false,
+   "mesh": {
+    "state": "waiting",
+    "changed": [
+     "shape"
+    ],
+    "message": null
+   },
+   "checks": [],
+   "warnings": [],
+   "tables": {
+    "state": "none",
+    "missing": []
+   },
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 5001,
+   "picture": 5,
+   "name": "mesh",
+   "state": "waiting",
+   "fraction": null,
+   "message": null,
+   "thing": null,
+   "things": [
+    "wing",
+    "strut",
+    "stay",
+    "pod"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 5001,
+   "picture": 5,
+   "name": "mesh",
+   "state": "running",
+   "fraction": null,
+   "message": null,
+   "thing": null,
+   "things": [
+    "wing",
+    "strut",
+    "stay",
+    "pod"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "wing",
+   "digest": "58a8fddcc84ec97e",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      68,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "strut",
+   "digest": "5f12241c49294a72",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      24,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "solve",
+   "picture": 5,
+   "display": false,
+   "mesh": {
+    "state": "current",
+    "changed": [],
+    "message": null
+   },
+   "checks": [
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0011716920521260986,
+     "limit": "> 0 m3",
+     "thing": "wing",
+     "message": "loft volume 0.001172 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.004665056870935055,
+     "limit": "> 1.2e-05 m (0.0001 x mean chord)",
+     "thing": "wing",
+     "message": "smallest thickness 0.00467 m from x/c 0.05 to 0.9, limit 1.2e-05 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 4.0,
+     "limit": ">= 2",
+     "thing": "wing",
+     "message": "4 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0202020202020203,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "wing",
+     "message": "widest ring 0.0606 m over mean ring chord 0.03 m = 2.02, in the strip from eta 0.015152 to 0.075758; local ring width over its own ring chord from 1.67 to 2.02"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0500000137074321,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "wing",
+     "message": "narrowest ring 0.05 m wide, in the strip from eta 0.55 to 0.6"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.4939262068985948,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "wing",
+     "message": "a collocation point of wing is 0.0148 m (0.494 x its ring chord) from a ring edge of stay, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.9999691434713323,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "wing",
+     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 1; 16 of 16 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.666709569971313,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "wing",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00031246272513800396,
+     "limit": "> 0 m3",
+     "thing": "strut",
+     "message": "loft volume 0.0003125 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.003110156230427075,
+     "limit": "> 8e-06 m (0.0001 x mean chord)",
+     "thing": "strut",
+     "message": "smallest thickness 0.00311 m from x/c 0.05 to 0.9, limit 8e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 3.0,
+     "limit": ">= 2",
+     "thing": "strut",
+     "message": "3 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.728859551357112,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "strut",
+     "message": "widest ring 0.0728 m over mean ring chord 0.0267 m = 2.729, in the strip from eta 0.636364 to 0.757576; local ring width over its own ring chord from 2.73 to 2.73"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.07279779824213417,
+     "limit": ">= 0.00267 m (0.1 x mean ring chord)",
+     "thing": "strut",
+     "message": "narrowest ring 0.0728 m wide, in the strip from eta 0.757576 to 0.878788"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.3648310271433988,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "strut",
+     "message": "a collocation point of strut is 0.0364 m (1.36 x its ring chord) from a ring edge of wing, limit 0.00133 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "strut",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.8749011254332693,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "strut",
+     "message": "U dt / trailing ring chord = 0.75 at 4 m/s and 1.875 at 10 m/s (dt 0.005 s, trailing ring chord 0.02667 m); local value of each strip from 0.7499 to 1.875"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0001168805881219347,
+     "limit": "> 0 m3",
+     "thing": "stay",
+     "message": "loft volume 0.0001169 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.002332617172820295,
+     "limit": "> 6e-06 m (0.0001 x mean chord)",
+     "thing": "stay",
+     "message": "smallest thickness 0.00233 m from x/c 0.05 to 0.9, limit 6e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "stay",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.5647058823529423,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "stay",
+     "message": "widest ring 0.0469 m over mean ring chord 0.03 m = 1.565, in the strip from eta 0.147059 to 0.264706; local ring width over its own ring chord from 1.56 to 1.56"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04694117647058821,
+     "limit": ">= 0.003 m (0.1 x mean ring chord)",
+     "thing": "stay",
+     "message": "narrowest ring 0.0469 m wide, in the strip from eta 0.029412 to 0.147059"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.2409790876202633,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "stay",
+     "message": "a collocation point of stay is 0.0372 m (1.24 x its ring chord) from a collocation point of wing, limit 0.0015 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "stay",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.6666666666666667,
+     "limit": "0.5 to 2 at U = 4 and 10 m/s",
+     "thing": "stay",
+     "message": "U dt / trailing ring chord = 0.6667 at 4 m/s and 1.667 at 10 m/s (dt 0.005 s, trailing ring chord 0.03 m); local value of each strip from 0.6667 to 1.667"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0008108519771251967,
+     "limit": "> 0 m3",
+     "thing": "pod",
+     "message": "loft volume 0.0008109 m3"
+    }
+   ],
+   "warnings": [
+    {
+     "thing": "stay",
+     "text": "strut 'stay': the last end is 0.001209 m (0.0202 x its chord) from the mean surface of foil 'wing', and no ends_on declares it: it is a free tip. If it stands on 'wing', give ends_on={'last': wing}"
+    }
+   ],
+   "tables": {
+    "state": "none",
+    "missing": []
+   },
+   "t_s": 0
+  },
+  {
+   "type": "tree",
+   "picture": 5,
+   "nodes": [
+    {
+     "id": "s/sources",
+     "label": "SOURCES",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "files/hull.stl",
+       "label": "hull.stl",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.hull.stl",
+       "icon": "reference",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": [
+        "references.hull"
+       ],
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/craft",
+     "label": "CRAFT",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "mass",
+       "label": "Mass",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "mass",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "mass/body",
+         "label": "body",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "body",
+         "icon": "body",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "mass/ballast",
+         "label": "ballast",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "ballast",
+         "icon": "point_mass",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "foils",
+       "label": "Foils",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "foils",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "foils/wing",
+         "label": "wing",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "wing",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "foils/wing/flaps/flap",
+           "label": "flap",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "flaps.flap",
+           "icon": "flap",
+           "mark": null,
+           "inside": "flaps.flap",
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "struts",
+       "label": "Struts",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "struts",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "struts/strut",
+         "label": "strut",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "strut",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/stay",
+         "label": "stay",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "stay",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "pods",
+       "label": "Pods",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "pods",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "pods/pod",
+         "label": "pod",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "pod",
+         "icon": "pod",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "propulsion",
+       "label": "Propulsion",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "propulsion",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "propulsion/prop",
+         "label": "prop",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "prop",
+         "icon": "propeller",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "sensors",
+       "label": "Sensors",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "sensors",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "sensors/radar",
+         "label": "radar",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "radar",
+         "icon": "radar",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "joints",
+       "label": "Joints",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "joints",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "joints/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "frames.rake",
+         "icon": "joint",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "actuators",
+       "label": "Actuators",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "actuators",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "actuators/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.rake",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s/solve",
+     "label": "SOLVE",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "settings",
+       "label": "Settings",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "solve",
+       "icon": "settings",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "mesh",
+       "label": "Mesh",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "mesh",
+       "mark": null,
+       "inside": null,
+       "group": "mesh",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "checks",
+       "label": "Checks",
+       "state": "good",
+       "note": "25 of 25 good",
+       "count": 25,
+       "thing": null,
+       "icon": "checks",
+       "mark": "checked",
+       "inside": null,
+       "group": "checks",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "checks/loft_volume_positive",
+         "label": "loft_volume_positive",
+         "state": "good",
+         "note": "4 of 4 good",
+         "count": 4,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_volume_positive",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/loft_min_thickness",
+         "label": "loft_min_thickness",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_min_thickness",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/chordwise_min",
+         "label": "chordwise_min",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "chordwise_min",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_aspect",
+         "label": "ring_aspect",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_aspect",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_min_width",
+         "label": "ring_min_width",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_min_width",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/junction_clearance",
+         "label": "junction_clearance",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "junction_clearance",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/normals",
+         "label": "normals",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "normals",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/step_ratio",
+         "label": "step_ratio",
+         "state": "good",
+         "note": "3 of 3 good",
+         "count": 3,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "step_ratio",
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "tables",
+       "label": "Drag tables",
+       "state": "good",
+       "note": "no drag tables",
+       "count": null,
+       "thing": null,
+       "icon": "tables",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/results",
+     "label": "RESULTS",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "results",
+       "label": "Kept results",
+       "state": "missing",
+       "note": "no store folder: the kept results are not listed; give --kept FOLDER to keep and list them",
+       "count": null,
+       "thing": null,
+       "icon": "results",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 5001,
+   "picture": 5,
+   "name": "mesh",
+   "state": "done",
+   "fraction": null,
+   "message": null,
+   "thing": null,
+   "things": [
+    "wing",
+    "strut",
+    "stay",
+    "pod"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 5,
+   "state": "complete",
    "cause": "file",
    "files": [],
    "t_s": 0

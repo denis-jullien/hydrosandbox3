@@ -1,9 +1,12 @@
-"""In the worker process: the `scene` and `part` messages. The records of the picture and the
-arrays of each part, as little-endian float32 and uint32 frames. Each number comes from the
-core (`hs.export.shape_scene`, `hs.export.mass_totals`)."""
+"""In the worker process: the `scene`, `part`, `lattice` and `reference` messages. The records
+of the picture and the arrays of each part, of each lattice and of each reference read, as
+little-endian float32 and uint32 frames. Each number comes from the core
+(`hs.export.shape_scene`, `hs.export.mass_totals`, the layout of a mesh,
+`hs.reference.read`)."""
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections.abc import Mapping
 from typing import Any
@@ -12,6 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
+from hydrosandbox.solver.layout import layout
 
 Vector = list[float | None]
 
@@ -25,9 +29,13 @@ def scene_message(picture: int, scene: hs.export.ShapeScene) -> dict[str, Any]:
     `mass` has the rigid body (`ShapeScene.body`) and the totals at zero joint angles
     (`hs.export.mass_totals`): the total mass, the total centre of gravity, the inertia about
     it, the principal axes (row `k` is the axis `k`) and the radius of gyration about each.
-    A matrix is three rows of three numbers. Places are in body axes at zero joint angles."""
+    A matrix is three rows of three numbers. Places are in body axes at zero joint angles.
+    Each flap has the name of the flap of the craft (its thing is `flaps.<name>`): the flaps of
+    a part come in the order of the flaps of the foil."""
     body = scene.body
     total = hs.export.mass_totals(scene)
+    names = {part.name: [flap.name for flap in part.flaps]
+             for part in scene.craft.parts if isinstance(part, hs.Foil)}
     return {
         "type": "scene", "picture": picture, "solve_is_display": bool(scene.solve_is_display),
         "frames": [_frame(f) for f in scene.frames],
@@ -41,9 +49,10 @@ def scene_message(picture: int, scene: hs.export.ShapeScene) -> dict[str, Any]:
         "radars": [_radar(r) for r in scene.radars],
         "parts": [{"name": p.name, "kind": p.kind, "frame": p.frame,
                    "digest": scene.part_ids[p.name], "end_faces": _end_faces(p),
-                   "flaps": [{"signal": f.signal, "hinge_a": vector(f.hinge_a),
+                   "flaps": [{"name": name, "signal": f.signal, "hinge_a": vector(f.hinge_a),
                               "hinge_b": vector(f.hinge_b), "eta": vector(f.eta)}
-                             for f in p.flaps]} for p in scene.parts]}
+                             for name, f in zip(names.get(p.name, []), p.flaps, strict=True)]}
+                  for p in scene.parts]}
 
 
 def part_message(part: hs.export.PartScene, digest: str) -> tuple[dict[str, Any], list[bytes]]:
@@ -64,6 +73,40 @@ def part_message(part: hs.export.PartScene, digest: str) -> tuple[dict[str, Any]
         "outline_starts": _u4(np.concatenate([[0], np.cumsum(sizes, dtype=np.int64)]))}
     return ({"type": "part", "name": part.name, "digest": digest, "arrays": listed(arrays)},
             frames_of(arrays))
+
+
+def lattice_messages(craft: hs.Craft,
+                     mesh: hs.Mesh) -> list[tuple[dict[str, Any], list[bytes]]]:
+    """The `lattice` message of each lifting part of `mesh` and its frame, in the order of the
+    layout: `lattice_corners` (rings, 4, 3), the four corners of each ring of the part in the
+    layout of the mesh (`solver.layout.layout`), body axes at zero joint angles. `digest`: the
+    SHA-256 of the bytes of the frame (a moved junction changes the lattice of a part whose
+    loft did not change)."""
+    lay = layout(craft, mesh)
+    made = []
+    for index, name in enumerate(lay.part_names):
+        arrays = {"lattice_corners": _f4(lay.corners[np.flatnonzero(lay.ring_part == index)])}
+        frames = frames_of(arrays)
+        made.append(({"type": "lattice", "name": name,
+                      "digest": hashlib.sha256(frames[0]).hexdigest()[:16],
+                      "arrays": listed(arrays)}, frames))
+    return made
+
+
+def reference_message(read: hs.reference.ReferenceMesh,
+                      file: str) -> tuple[dict[str, Any], list[bytes]]:
+    """The `reference` message of the read `read` of the reference file `file` (its path from
+    the folder of the craft file) and its frames: `points` f4 (n, 3) and `triangles` u4 (m, 3),
+    body axes, metres. `digest`: the key of the read (`hs.reference.key`)."""
+    arrays: dict[str, NDArray[Any]] = {"points": _f4(read.points),
+                                       "triangles": _u4(read.triangles)}
+    return ({"type": "reference", "name": read.name, "file": file, "digest": read.key,
+             "deflection_m": number(read.deflection_m), "notes": list(read.notes),
+             "groups": [{"name": group.name, "layer": list(group.layer),
+                         "colour": None if group.colour is None else list(group.colour),
+                         "visible": group.visible, "first": group.first, "count": group.count}
+                        for group in read.groups],
+             "arrays": listed(arrays)}, frames_of(arrays))
 
 
 def number(value: Any) -> float | None:

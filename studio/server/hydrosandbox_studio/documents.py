@@ -1,11 +1,17 @@
 """In the worker process: the documents of a picture that are not arrays. The things of the
-craft, its outside files, the tree and the parameters.
+craft, its outside files, the tree, the parameters and the `solve` message.
 
-A thing is `{kind, label, line, rows}`: `line` is the line of the craft file that declares it
-(`hs.site_line` of its declaration site), or None; each row is `{label, text}`, a value as a
-text with its unit. The values come from the objects of the craft and from
-`hs.describe(craft).document()`. Places and directions are in body axes at zero joint angles
-(the craft holds its objects in body axes). The page computes no number.
+A thing is `{kind, label, line, rows, moves}`: `line` is the line of the craft file that
+declares it (`hs.site_line` of its declaration site), or None; each row is `{label, text}`, a
+value as a text with its unit; `moves` holds the keys of the things that an actuator moves (the
+things that its command drives, `hs.describe(craft).document()["controls"]`: a joint gives
+`frames.<name>`, a flap `flaps.<name>`, a propeller its part name), and is empty for each other
+thing. The values come from the objects of the craft and from `hs.describe(craft).document()`.
+Places and directions are in body axes at zero joint angles (the craft holds its objects in
+body axes). The page computes no number.
+
+The section SOLVE of the tree and the `solve` message come from one `SolveState`: what the
+worker knows now of the mesh, its checks, its warnings and the drag tables.
 
 The keys of the things: `body`; the name of each part; `flaps.<name>`; `frames.<name>` (a joint
 or a mount); `actuators.<name>`; `references.<name>`; `files.<shown>` (an outside file, by its
@@ -18,6 +24,7 @@ import hashlib
 import math
 import os
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +49,42 @@ NO_STORE_NOTE = ("no store folder: the kept results are not listed; give --kept 
 STORE_NOTE = "the kept results are listed after the shape"
 NO_SOLVE_NOTE = "display settings: the craft file has no solve(p)"
 REFUSED_PARAMS = "the params file is not valid: correct it in an editor"
+MARK_OF_STATE = {"good": "checked", "error": "fault", "waiting": "busy", "missing": "unchecked"}
+"""The mark of a state of a row of `checks` and of a gate row. The page reads the mark and has
+no copy of this table."""
+TABLE_NOTES = {
+    "none": "no drag tables",
+    "given": "the solve gives its drag tables",
+    "kept": "the store keeps each drag table that a solve reads",
+    "no store": ("no store folder: the kept drag tables are not checked; give --kept FOLDER to "
+                 "check them"),
+}
+WAITING_TABLES = "the drag tables of the store wait for the mesh"
+NO_TABLE_CHECK = "the mesh failed: the drag tables of the store are not checked"
+NO_CHECK = "the mesh failed: no check ran"
+
+
+@dataclass(frozen=True)
+class SolveState:
+    """What the worker knows now of the mesh of a picture and of the drag tables.
+
+    - `mesh`: `"waiting"` (the mesh job did not end), `"current"` (the mesh of now was made)
+      or `"failed"` (the mesh cannot be made: `message` is the error of the core);
+    - `changed`: while the mesh waits, the names of the ids that changed since the last mesh
+      (`hs.status` names: `"shape"`, `"solve mesh"`, `"code"`);
+    - `checks`: one row for each gate result of the mesh report (`checks_of`);
+    - `warnings`: the warnings of the mesh, each on its thing (`warnings_of`);
+    - `tables`: `"none"`, `"given"`, `"kept"`, `"missing"` or `"no store"`; None while the
+      check of the kept drag tables waits for the mesh. `missing`: the jobs of the drag tables
+      that the store does not keep (`table_document`)."""
+
+    mesh: str
+    changed: tuple[str, ...] = ()
+    message: str | None = None
+    checks: tuple[dict[str, Any], ...] = ()
+    warnings: tuple[dict[str, str], ...] = ()
+    tables: str | None = None
+    missing: tuple[dict[str, Any], ...] = ()
 
 
 def shown(path: str | os.PathLike[str], folder: Path) -> str:
@@ -66,6 +109,7 @@ def things(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile]) -> dict[str, di
     frames = {row["frame"]: row for row in described["frames"]}
     controls = {row["actuator"]: row for row in described["controls"] if row["actuator"]}
     files = {name: shown(each.path, folder) for each in outside for name in each.parts}
+    moved = _keys_of_driven(craft)
     found: dict[str, dict[str, Any]] = {"body": _thing("body", "body", body["declared_at"], file, [
         ("mass", _unit(body["mass_kg"], "kg")), ("centre of gravity", _place(body["cg_m"])),
         ("inertia about the centre of gravity", _unit(_matrix(body["inertia_cg_kgm2"]),
@@ -89,7 +133,8 @@ def things(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile]) -> dict[str, di
             ("drives", _names(control["drives"])),
             ("time constant", _unit(actuator.time_constant_s, "s")),
             ("command", control["name"]),
-            ("command limits", _limits(low, high, control["unit"]))])
+            ("command limits", _limits(low, high, control["unit"]))],
+            moves=[moved[name] for name in control["drives"]])
     for reference in craft.references:
         placement = reference.placement
         found[f"references.{reference.name}"] = _thing("reference", reference.name,
@@ -109,11 +154,11 @@ def things(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile]) -> dict[str, di
     return found
 
 
-def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile],
-         store_folder: Path | None) -> list[dict[str, Any]]:
+def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile], store_folder: Path | None,
+         solve: SolveState) -> list[dict[str, Any]]:
     """The nodes of the `tree` message: the four sections SOURCES, CRAFT, SOLVE and RESULTS.
-    The mesh and the checks wait for the second part of the picture; the kept results wait
-    for their job, or are `missing` with no store folder."""
+    The rows of SOLVE say `solve` (`solve_rows`); the kept results wait for their job, or are
+    `missing` with no store folder."""
     craft, folder = loaded.craft, loaded.path.parent
     sources = []
     for each in outside:
@@ -139,11 +184,6 @@ def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile],
     groups.append(_group("actuators", "Actuators", [
         node(f"actuators/{each.name}", each.name, thing=f"actuators.{each.name}",
              icon="actuator") for each in craft.actuators]))
-    solve = [node("settings", "Settings", thing="solve", icon="settings",
-                  note=NO_SOLVE_NOTE if loaded.solve is None else None),
-             node("mesh", "Mesh", "waiting", icon="mesh", mark="busy"),
-             node("checks", "Checks", "waiting", icon="checks", mark="busy"),
-             _tables(loaded.solve)]
     results = (node("results", "Kept results", "missing", icon="results", note=NO_STORE_NOTE)
                if store_folder is None else
                node("results", "Kept results", "waiting", icon="results", mark="busy",
@@ -151,8 +191,96 @@ def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile],
     return [node("s/sources", "SOURCES", icon="section", children=sources),
             node("s/craft", "CRAFT", icon="section",
                  children=[group for group in groups if group["children"]]),
-            node("s/solve", "SOLVE", icon="section", children=solve),
+            node("s/solve", "SOLVE", icon="section", children=solve_rows(loaded, solve)),
             node("s/results", "RESULTS", icon="section", children=[results])]
+
+
+def solve_rows(loaded: hs.Loaded, solve: SolveState) -> list[dict[str, Any]]:
+    """The rows of the section SOLVE: `settings` (the thing `solve`); `mesh`, which selects
+    the group `mesh`; `checks`, which selects the group `checks` and holds one row for each
+    gate name of the checks (in the order of first use: its worst state, its count and how
+    many are good); `tables`. A row of a mesh that waits has the mark `busy`; a failed gate or
+    mesh, `fault`; a drag table that is not in the store, or that cannot be checked with no
+    store folder, `unchecked` (a mark, not an error)."""
+    gates: dict[str, list[str]] = {}
+    for row in solve.checks:
+        gates.setdefault(row["name"], []).append(row["state"])
+    gate_rows = [node(f"checks/{name}", name, _worst(states), count=len(states),
+                      note=f"{states.count('good')} of {len(states)} good", icon="gate",
+                      mark=MARK_OF_STATE[_worst(states)], gate=name)
+                 for name, states in gates.items()]
+    if solve.mesh == "waiting":
+        note = None if not solve.changed else f"changed: {', '.join(solve.changed)}"
+        mesh = node("mesh", "Mesh", "waiting", note=note, icon="mesh", mark="busy",
+                    group="mesh")
+        checks = node("checks", "Checks", "waiting", icon="checks", mark="busy",
+                      group="checks")
+    elif solve.mesh == "failed":
+        mesh = node("mesh", "Mesh", "error", note=solve.message, icon="mesh", mark="fault",
+                    group="mesh")
+        checks = node("checks", "Checks", "missing", note=NO_CHECK, icon="checks",
+                      mark="unchecked", group="checks")
+    else:
+        state = _worst(row["state"] for row in solve.checks)
+        good = sum(1 for row in solve.checks if row["state"] == "good")
+        mesh = node("mesh", "Mesh", state, icon="mesh",
+                    mark=None if state == "good" else MARK_OF_STATE[state], group="mesh")
+        checks = node("checks", "Checks", state, note=f"{good} of {len(solve.checks)} good",
+                      count=len(solve.checks), icon="checks", mark=MARK_OF_STATE[state],
+                      group="checks", children=gate_rows)
+    return [node("settings", "Settings", thing="solve", icon="settings",
+                 note=NO_SOLVE_NOTE if loaded.solve is None else None),
+            mesh, checks, _tables_row(solve)]
+
+
+def solve_message(picture: int, loaded: hs.Loaded, solve: SolveState) -> dict[str, Any]:
+    """The `solve` message of the picture `picture` from `solve`. `display`: the craft file has
+    no `solve(p)` (the display settings are used). While the check of the kept drag tables
+    waits for the mesh, `tables.state` is `"kept"` with no missing table: the row `tables`
+    of the tree says that it waits. After a failed mesh it is `"missing"` with no table: they
+    were not checked."""
+    tables = solve.tables or ("missing" if solve.mesh == "failed" else "kept")
+    return {"type": "solve", "picture": picture, "display": loaded.solve is None,
+            "mesh": {"state": solve.mesh, "changed": list(solve.changed),
+                     "message": solve.message},
+            "checks": [dict(row) for row in solve.checks],
+            "warnings": [dict(each) for each in solve.warnings],
+            "tables": {"state": tables,
+                       "missing": [dict(each) for each in solve.missing]}}
+
+
+def checks_of(report: hs.GateReport) -> tuple[dict[str, Any], ...]:
+    """One row of `checks` for each result of `report`, in its order: the name of the gate,
+    `good` or `error` and the mark of that state, the value, the limit, the part (the key of
+    its thing) and the message of the core."""
+    rows = []
+    for result in report.results:
+        state = "good" if result.passed else "error"
+        value = float(result.value)
+        rows.append({"name": result.name, "state": state, "mark": MARK_OF_STATE[state],
+                     "value": value if math.isfinite(value) else None, "limit": result.limit,
+                     "thing": result.part, "message": result.message})
+    return tuple(rows)
+
+
+def warnings_of(texts: Iterable[str], craft: hs.Craft) -> tuple[dict[str, str], ...]:
+    """Each warning text of the mesh on its thing: the part whose owner text
+    (`part.shape.owner`, as `strut 'stay'`) starts the text; `solve` for a text of no part. The
+    text is cut at `; declared at` (a kept warning can hold an old line: the page shows the
+    line of the thing of now). Each text one time, in their order."""
+    owners = [(part.shape.owner, part.name) for part in craft.lifting_parts()]
+    found: list[dict[str, str]] = []
+    for text in dict.fromkeys(texts):
+        thing = next((name for owner, name in owners if text.startswith(owner)), "solve")
+        found.append({"thing": thing, "text": text.split("; declared at")[0]})
+    return tuple(found)
+
+
+def table_document(job: Any) -> dict[str, Any]:
+    """A drag table that the store does not keep (`hs.tables_needed`): its key, its airfoil, the
+    id of its section, the parts that read it and the job as one line."""
+    return {"key": job.key, "airfoil": job.airfoil.name, "section": job.section,
+            "parts": list(job.parts), "text": str(job)}
 
 
 def node(id: str, label: str, state: str = "good", *, note: str | None = None,
@@ -197,10 +325,23 @@ def params_message(picture: int, craft_file: Path,
             "use": use, "sets": sets, "parameters": found, "refused": refused}
 
 
-def _thing(kind: str, label: str, site: str | None, file: Path,
-           rows: Sequence[Row]) -> dict[str, Any]:
+def _thing(kind: str, label: str, site: str | None, file: Path, rows: Sequence[Row], *,
+           moves: Sequence[str] = ()) -> dict[str, Any]:
     return {"kind": kind, "label": label, "line": _line(site, file),
-            "rows": [{"label": name, "text": text} for name, text in rows]}
+            "rows": [{"label": name, "text": text} for name, text in rows],
+            "moves": list(moves)}
+
+
+def _keys_of_driven(craft: hs.Craft) -> dict[str, str]:
+    """The key of the thing of each name that a command can drive: the joints, the mounts, the
+    flaps and the propellers have one name space (`hs.Craft`)."""
+    keys = {item.name: f"frames.{item.name}" for item in craft.mechanism}
+    for part in craft.parts:
+        if isinstance(part, hs.Foil):
+            keys.update((flap.name, f"flaps.{flap.name}") for flap in part.flaps)
+        elif isinstance(part, hs.Propeller):
+            keys[part.name] = part.name
+    return keys
 
 
 def _line(site: str | None, file: Path) -> int | None:
@@ -288,14 +429,25 @@ def _walk(nodes: Iterable[dict[str, Any]]) -> Iterable[dict[str, Any]]:
         yield from _walk(each["children"])
 
 
-def _tables(solve: hs.Solve | None) -> dict[str, Any]:
-    tables = None if solve is None else solve.tables
-    if tables == "kept":
+def _tables_row(solve: SolveState) -> dict[str, Any]:
+    if solve.tables is None and solve.mesh == "failed":
+        return node("tables", "Drag tables", "missing", icon="tables", mark="unchecked",
+                    note=NO_TABLE_CHECK)
+    if solve.tables is None:
         return node("tables", "Drag tables", "waiting", icon="tables", mark="busy",
-                    note="the drag tables of the store wait for their check")
-    note = ("no drag tables" if tables is None or isinstance(tables, str)
-            else f"{len(tables)} drag tables given")
-    return node("tables", "Drag tables", icon="tables", note=note)
+                    note=WAITING_TABLES)
+    if solve.tables in ("missing", "no store"):
+        note = TABLE_NOTES.get(solve.tables) or (
+            f"{len(solve.missing)} drag tables are not in the store: make them with "
+            "scripts/make_tables.py")
+        return node("tables", "Drag tables", "missing", icon="tables", mark="unchecked",
+                    note=note)
+    return node("tables", "Drag tables", icon="tables", note=TABLE_NOTES[solve.tables])
+
+
+def _worst(states: Iterable[str]) -> str:
+    found = set(states)
+    return next((state for state in ("error", "waiting", "missing") if state in found), "good")
 
 
 def _solve_thing(solve: hs.Solve | None, file: Path) -> dict[str, Any]:

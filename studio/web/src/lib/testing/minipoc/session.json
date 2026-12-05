@@ -21,7 +21,7 @@
   {
    "type": "picture",
    "picture": 1,
-   "state": "shape",
+   "state": "complete",
    "cause": "open",
    "files": [],
    "t_s": 0
@@ -49,7 +49,8 @@
        "label": "inertia about the centre of gravity",
        "text": "((7.40094, 0, 0), (0, 8.44763, 0), (0, 0, 8.10462)) kg m²"
       }
-     ]
+     ],
+     "moves": []
     },
     "front_foil": {
      "kind": "foil",
@@ -72,7 +73,8 @@
        "label": "flaps",
        "text": "flap_port, flap_stbd"
       }
-     ]
+     ],
+     "moves": []
     },
     "flaps.flap_port": {
      "kind": "flap",
@@ -103,7 +105,8 @@
        "label": "command",
        "text": "flap_port_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "flaps.flap_stbd": {
      "kind": "flap",
@@ -134,7 +137,8 @@
        "label": "command",
        "text": "flap_stbd_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "front_strut_port": {
      "kind": "strut",
@@ -153,7 +157,8 @@
        "label": "shape",
        "text": "from assets/front_251017_v4.foil"
       }
-     ]
+     ],
+     "moves": []
     },
     "front_strut_stbd": {
      "kind": "strut",
@@ -172,7 +177,8 @@
        "label": "shape",
        "text": "from assets/front_251017_v4.foil"
       }
-     ]
+     ],
+     "moves": []
     },
     "elevator_stbd": {
      "kind": "foil",
@@ -195,7 +201,8 @@
        "label": "flaps",
        "text": "none"
       }
-     ]
+     ],
+     "moves": []
     },
     "rudder_stbd": {
      "kind": "strut",
@@ -214,7 +221,8 @@
        "label": "shape",
        "text": "from assets/aft_251017_v5_5cm.foil"
       }
-     ]
+     ],
+     "moves": []
     },
     "prop_stbd": {
      "kind": "propeller",
@@ -245,7 +253,8 @@
        "label": "open-water curve",
        "text": "given"
       }
-     ]
+     ],
+     "moves": []
     },
     "pod_stbd": {
      "kind": "pod",
@@ -272,7 +281,8 @@
        "label": "stations",
        "text": "9"
       }
-     ]
+     ],
+     "moves": []
     },
     "radar_stbd": {
      "kind": "radar",
@@ -291,7 +301,8 @@
        "label": "boresight",
        "text": "(0, 0, 1), body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "elevator_port": {
      "kind": "foil",
@@ -314,7 +325,8 @@
        "label": "flaps",
        "text": "none"
       }
-     ]
+     ],
+     "moves": []
     },
     "rudder_port": {
      "kind": "strut",
@@ -333,7 +345,8 @@
        "label": "shape",
        "text": "from assets/aft_251017_v5_5cm.foil"
       }
-     ]
+     ],
+     "moves": []
     },
     "prop_port": {
      "kind": "propeller",
@@ -364,7 +377,8 @@
        "label": "open-water curve",
        "text": "given"
       }
-     ]
+     ],
+     "moves": []
     },
     "pod_port": {
      "kind": "pod",
@@ -391,7 +405,8 @@
        "label": "stations",
        "text": "9"
       }
-     ]
+     ],
+     "moves": []
     },
     "radar_port": {
      "kind": "radar",
@@ -410,7 +425,8 @@
        "label": "boresight",
        "text": "(0, 0, 1), body axes"
       }
-     ]
+     ],
+     "moves": []
     },
     "frames.yaw_stbd": {
      "kind": "joint",
@@ -437,7 +453,8 @@
        "label": "command",
        "text": "yaw_stbd_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "frames.rake_stbd": {
      "kind": "joint",
@@ -464,7 +481,8 @@
        "label": "command",
        "text": "rake_stbd_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "frames.yaw_port": {
      "kind": "joint",
@@ -491,7 +509,8 @@
        "label": "command",
        "text": "yaw_port_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "frames.rake_port": {
      "kind": "joint",
@@ -518,7 +537,8 @@
        "label": "command",
        "text": "rake_port_cmd"
       }
-     ]
+     ],
+     "moves": []
     },
     "actuators.flap_port": {
      "kind": "actuator",
@@ -541,6 +561,9 @@
        "label": "command limits",
        "text": "-7 to 15 deg"
       }
+     ],
+     "moves": [
+      "flaps.flap_port"
      ]
     },
     "actuators.flap_stbd": {
@@ -564,6 +587,9 @@
        "label": "command limits",
        "text": "-7 to 15 deg"
       }
+     ],
+     "moves": [
+      "flaps.flap_stbd"
      ]
     },
     "actuators.yaw_stbd": {
@@ -587,6 +613,9 @@
        "label": "command limits",
        "text": "-30 to 30 deg"
       }
+     ],
+     "moves": [
+      "frames.yaw_stbd"
      ]
     },
     "actuators.rake_stbd": {
@@ -610,6 +639,9 @@
        "label": "command limits",
        "text": "-4 to 10 deg"
       }
+     ],
+     "moves": [
+      "frames.rake_stbd"
      ]
     },
     "actuators.yaw_port": {
@@ -633,6 +665,9 @@
        "label": "command limits",
        "text": "-30 to 30 deg"
       }
+     ],
+     "moves": [
+      "frames.yaw_port"
      ]
     },
     "actuators.rake_port": {
@@ -656,6 +691,9 @@
        "label": "command limits",
        "text": "-4 to 10 deg"
       }
+     ],
+     "moves": [
+      "frames.rake_port"
      ]
     },
     "actuators.prop_stbd": {
@@ -679,6 +717,9 @@
        "label": "command limits",
        "text": "0 to 120 rev/s"
       }
+     ],
+     "moves": [
+      "prop_stbd"
      ]
     },
     "actuators.prop_port": {
@@ -702,6 +743,9 @@
        "label": "command limits",
        "text": "0 to 120 rev/s"
       }
+     ],
+     "moves": [
+      "prop_port"
      ]
     },
     "references.minipoc_surfaces_and_points": {
@@ -733,7 +777,8 @@
        "label": "deflection",
        "text": "the default"
       }
-     ]
+     ],
+     "moves": []
     },
     "references.MINIPOC_2m_cut": {
      "kind": "reference",
@@ -764,7 +809,8 @@
        "label": "deflection",
        "text": "the default"
       }
-     ]
+     ],
+     "moves": []
     },
     "files.assets/front_251017_v4.foil": {
      "kind": "foil_file",
@@ -787,7 +833,8 @@
        "label": "references",
        "text": "none"
       }
-     ]
+     ],
+     "moves": []
     },
     "files.assets/aft_251017_v5_5cm.foil": {
      "kind": "foil_file",
@@ -810,7 +857,8 @@
        "label": "references",
        "text": "none"
       }
-     ]
+     ],
+     "moves": []
     },
     "files.assets/minipoc_surfaces_and_points.stp": {
      "kind": "reference",
@@ -833,7 +881,8 @@
        "label": "references",
        "text": "minipoc_surfaces_and_points"
       }
-     ]
+     ],
+     "moves": []
     },
     "files.assets/MINIPOC_2m_cut.stl": {
      "kind": "reference",
@@ -856,7 +905,8 @@
        "label": "references",
        "text": "MINIPOC_2m_cut"
       }
-     ]
+     ],
+     "moves": []
     },
     "solve": {
      "kind": "solve",
@@ -899,7 +949,8 @@
        "label": "solid tolerance",
        "text": "0.01 of the mean chord"
       }
-     ]
+     ],
+     "moves": []
     }
    },
    "files": [
@@ -1687,14 +1738,14 @@
       {
        "id": "mesh",
        "label": "Mesh",
-       "state": "waiting",
+       "state": "good",
        "note": null,
        "count": null,
        "thing": null,
        "icon": "mesh",
-       "mark": "busy",
+       "mark": null,
        "inside": null,
-       "group": null,
+       "group": "mesh",
        "gate": null,
        "built": false,
        "shows": null,
@@ -1703,28 +1754,157 @@
       {
        "id": "checks",
        "label": "Checks",
-       "state": "waiting",
-       "note": null,
-       "count": null,
+       "state": "good",
+       "note": "58 of 58 good",
+       "count": 58,
        "thing": null,
        "icon": "checks",
-       "mark": "busy",
+       "mark": "checked",
        "inside": null,
-       "group": null,
+       "group": "checks",
        "gate": null,
        "built": false,
        "shows": null,
-       "children": []
+       "children": [
+        {
+         "id": "checks/loft_volume_positive",
+         "label": "loft_volume_positive",
+         "state": "good",
+         "note": "9 of 9 good",
+         "count": 9,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_volume_positive",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/loft_min_thickness",
+         "label": "loft_min_thickness",
+         "state": "good",
+         "note": "7 of 7 good",
+         "count": 7,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "loft_min_thickness",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/chordwise_min",
+         "label": "chordwise_min",
+         "state": "good",
+         "note": "7 of 7 good",
+         "count": 7,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "chordwise_min",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_aspect",
+         "label": "ring_aspect",
+         "state": "good",
+         "note": "7 of 7 good",
+         "count": 7,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_aspect",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/ring_min_width",
+         "label": "ring_min_width",
+         "state": "good",
+         "note": "7 of 7 good",
+         "count": 7,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "ring_min_width",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/junction_clearance",
+         "label": "junction_clearance",
+         "state": "good",
+         "note": "7 of 7 good",
+         "count": 7,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "junction_clearance",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/normals",
+         "label": "normals",
+         "state": "good",
+         "note": "7 of 7 good",
+         "count": 7,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "normals",
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "checks/step_ratio",
+         "label": "step_ratio",
+         "state": "good",
+         "note": "7 of 7 good",
+         "count": 7,
+         "thing": null,
+         "icon": "gate",
+         "mark": "checked",
+         "inside": null,
+         "group": null,
+         "gate": "step_ratio",
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
       },
       {
        "id": "tables",
        "label": "Drag tables",
-       "state": "waiting",
-       "note": "the drag tables of the store wait for their check",
+       "state": "missing",
+       "note": "no store folder: the kept drag tables are not checked; give --kept FOLDER to check them",
        "count": null,
        "thing": null,
        "icon": "tables",
-       "mark": "busy",
+       "mark": "unchecked",
        "inside": null,
        "group": null,
        "gate": null,
@@ -2067,6 +2247,7 @@
      ],
      "flaps": [
       {
+       "name": "flap_port",
        "signal": "flap_port.angle",
        "hinge_a": [
         0.8851086640464081,
@@ -2084,6 +2265,7 @@
        ]
       },
       {
+       "name": "flap_stbd",
        "signal": "flap_stbd.angle",
        "hinge_a": [
         0.8851086640464081,
@@ -2712,6 +2894,735 @@
       1
      ]
     }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "solve",
+   "picture": 1,
+   "display": false,
+   "mesh": {
+    "state": "current",
+    "changed": [],
+    "message": null
+   },
+   "checks": [
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0012357183016750428,
+     "limit": "> 0 m3",
+     "thing": "front_foil",
+     "message": "loft volume 0.001236 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0035112123669027375,
+     "limit": "> 1.06e-05 m (0.0001 x mean chord)",
+     "thing": "front_foil",
+     "message": "smallest thickness 0.00351 m from x/c 0.05 to 0.9, limit 1.06e-05 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 4.0,
+     "limit": ">= 2",
+     "thing": "front_foil",
+     "message": "4 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.3593808984584532,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "front_foil",
+     "message": "widest ring 0.0625 m over mean ring chord 0.0265 m = 2.359, in the strip from eta 0.324267 to 0.382965; local ring width over its own ring chord from 0.248 to 2.91"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00783333333333358,
+     "limit": ">= 0.00265 m (0.1 x mean ring chord)",
+     "thing": "front_foil",
+     "message": "narrowest ring 0.00783 m wide, in the strip from eta 0.978399 to 0.985756"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.6760465218912632,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "front_foil",
+     "message": "a collocation point of front_foil is 0.0213 m (0.676 x its ring chord) from a ring edge of front_strut_port, limit 0.00158 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.980180349503606,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "front_foil",
+     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 0.9802; 19 of 19 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.846477176275933,
+     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+     "thing": "front_foil",
+     "message": "U dt / trailing ring chord = 1.039 at 4.5 m/s and 1.846 at 8 m/s (dt 0.005 s, trailing ring chord 0.02166 m); local value of each strip from 1.039 to 1.846"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00031729848329643644,
+     "limit": "> 0 m3",
+     "thing": "front_strut_port",
+     "message": "loft volume 0.0003173 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00506751186213036,
+     "limit": "> 8.49e-06 m (0.0001 x mean chord)",
+     "thing": "front_strut_port",
+     "message": "smallest thickness 0.00507 m from x/c 0.05 to 0.9, limit 8.49e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 3.0,
+     "limit": ">= 2",
+     "thing": "front_strut_port",
+     "message": "3 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.536197714943566,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "front_strut_port",
+     "message": "widest ring 0.0435 m over mean ring chord 0.0283 m = 1.536, in the strip from eta 0.030303 to 0.151515; local ring width over its own ring chord from 1.54 to 1.54"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04348576666344152,
+     "limit": ">= 0.00283 m (0.1 x mean ring chord)",
+     "thing": "front_strut_port",
+     "message": "narrowest ring 0.0435 m wide, in the strip from eta 0.878788 to 1"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.771136659819437,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "front_strut_port",
+     "message": "a collocation point of front_strut_port is 0.0218 m (0.771 x its ring chord) from a ring edge of front_foil, limit 0.00141 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.9999986034464675,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "front_strut_port",
+     "message": "largest unit error 2.22e-16, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.414093801555508,
+     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+     "thing": "front_strut_port",
+     "message": "U dt / trailing ring chord = 0.7954 at 4.5 m/s and 1.414 at 8 m/s (dt 0.005 s, trailing ring chord 0.02829 m); local value of each strip from 0.7954 to 1.414"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00031595733360946423,
+     "limit": "> 0 m3",
+     "thing": "front_strut_stbd",
+     "message": "loft volume 0.000316 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.005051985665051004,
+     "limit": "> 8.46e-06 m (0.0001 x mean chord)",
+     "thing": "front_strut_stbd",
+     "message": "smallest thickness 0.00505 m from x/c 0.05 to 0.9, limit 8.46e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 3.0,
+     "limit": ">= 2",
+     "thing": "front_strut_stbd",
+     "message": "3 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.5438676389053758,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "front_strut_stbd",
+     "message": "widest ring 0.0435 m over mean ring chord 0.0282 m = 1.544, in the strip from eta 0.878788 to 1; local ring width over its own ring chord from 1.54 to 1.55"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04356800575752666,
+     "limit": ">= 0.00282 m (0.1 x mean ring chord)",
+     "thing": "front_strut_stbd",
+     "message": "narrowest ring 0.0436 m wide, in the strip from eta 0.030303 to 0.151515"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.7752252000317414,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "front_strut_stbd",
+     "message": "a collocation point of front_strut_stbd is 0.0219 m (0.775 x its ring chord) from a ring edge of front_foil, limit 0.00141 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.99999864391612,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "front_strut_stbd",
+     "message": "largest unit error 1.11e-16, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.4184397163120566,
+     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+     "thing": "front_strut_stbd",
+     "message": "U dt / trailing ring chord = 0.7979 at 4.5 m/s and 1.418 at 8 m/s (dt 0.005 s, trailing ring chord 0.0282 m); local value of each strip from 0.7979 to 1.418"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 9.284308004460066e-05,
+     "limit": "> 0 m3",
+     "thing": "elevator_stbd",
+     "message": "loft volume 9.284e-05 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.000976932983987766,
+     "limit": "> 4.96e-06 m (0.0001 x mean chord)",
+     "thing": "elevator_stbd",
+     "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.96e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "elevator_stbd",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.7510254532063556,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "elevator_stbd",
+     "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.751, in the strip from eta 0.257576 to 0.318182; local ring width over its own ring chord from 0.542 to 1.23"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.016285678728513546,
+     "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+     "thing": "elevator_stbd",
+     "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.015152 to 0.075758"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.4851563099047625,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "elevator_stbd",
+     "message": "a collocation point of elevator_stbd is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_stbd, limit 0.0017 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.9982081259116886,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "elevator_stbd",
+     "message": "largest unit error 1.11e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.578062825057574,
+     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+     "thing": "elevator_stbd",
+     "message": "U dt / trailing ring chord = 0.8877 at 4.5 m/s and 1.578 at 8 m/s (dt 0.005 s, trailing ring chord 0.02535 m); local value of each strip from 0.66 to 2.795"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00021615954626054922,
+     "limit": "> 0 m3",
+     "thing": "rudder_stbd",
+     "message": "loft volume 0.0002162 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0029858071306447798,
+     "limit": "> 7.04e-06 m (0.0001 x mean chord)",
+     "thing": "rudder_stbd",
+     "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.04e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "rudder_stbd",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.198013301897899,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "rudder_stbd",
+     "message": "widest ring 0.0421 m over mean ring chord 0.0352 m = 1.198, in the strip from eta 0.030303 to 0.151515; local ring width over its own ring chord from 0.944 to 1.61"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04182272409187257,
+     "limit": ">= 0.00352 m (0.1 x mean ring chord)",
+     "thing": "rudder_stbd",
+     "message": "narrowest ring 0.0418 m wide, in the strip from eta 0.030303 to 0.151515"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.8623490788096906,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "rudder_stbd",
+     "message": "a collocation point of rudder_stbd is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_stbd, limit 0.00131 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "rudder_stbd",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.6459222752723971,
+     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+     "thing": "rudder_stbd",
+     "message": "U dt / trailing ring chord = 0.6459 at 4.5 m/s and 1.148 at 8 m/s (dt 0.005 s, trailing ring chord 0.03483 m); local value of each strip from 0.5076 to 1.53"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0007558127184125412,
+     "limit": "> 0 m3",
+     "thing": "pod_stbd",
+     "message": "loft volume 0.0007558 m3"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 9.284308004460066e-05,
+     "limit": "> 0 m3",
+     "thing": "elevator_port",
+     "message": "loft volume 9.284e-05 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.000976932983987766,
+     "limit": "> 4.96e-06 m (0.0001 x mean chord)",
+     "thing": "elevator_port",
+     "message": "smallest thickness 0.000977 m from x/c 0.05 to 0.9, limit 4.96e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "elevator_port",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.7510254532063556,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "elevator_port",
+     "message": "widest ring 0.0186 m over mean ring chord 0.0248 m = 0.751, in the strip from eta 0.257576 to 0.318182; local ring width over its own ring chord from 0.542 to 1.23"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.01628567872851349,
+     "limit": ">= 0.00248 m (0.1 x mean ring chord)",
+     "thing": "elevator_port",
+     "message": "narrowest ring 0.0163 m wide, in the strip from eta 0.924242 to 0.984848"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.4851563099047625,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "elevator_port",
+     "message": "a collocation point of elevator_port is 0.0165 m (0.485 x its ring chord) from a ring edge of rudder_port, limit 0.0017 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.9982081259116886,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "elevator_port",
+     "message": "largest unit error 1.11e-16, smallest dot with a neighbour 0.9982; 15 of 15 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.578062825057574,
+     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+     "thing": "elevator_port",
+     "message": "U dt / trailing ring chord = 0.8877 at 4.5 m/s and 1.578 at 8 m/s (dt 0.005 s, trailing ring chord 0.02535 m); local value of each strip from 0.66 to 2.795"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.00021615954626054922,
+     "limit": "> 0 m3",
+     "thing": "rudder_port",
+     "message": "loft volume 0.0002162 m3"
+    },
+    {
+     "name": "loft_min_thickness",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0029858071306447798,
+     "limit": "> 7.04e-06 m (0.0001 x mean chord)",
+     "thing": "rudder_port",
+     "message": "smallest thickness 0.00299 m from x/c 0.05 to 0.9, limit 7.04e-06 m"
+    },
+    {
+     "name": "chordwise_min",
+     "state": "good",
+     "mark": "checked",
+     "value": 2.0,
+     "limit": ">= 2",
+     "thing": "rudder_port",
+     "message": "2 ring(s) along the chord"
+    },
+    {
+     "name": "ring_aspect",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.198013301897899,
+     "limit": "<= 4.04 (max_ring_aspect x 1.01)",
+     "thing": "rudder_port",
+     "message": "widest ring 0.0421 m over mean ring chord 0.0352 m = 1.198, in the strip from eta 0.030303 to 0.151515; local ring width over its own ring chord from 0.944 to 1.61"
+    },
+    {
+     "name": "ring_min_width",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.04182272409187257,
+     "limit": ">= 0.00352 m (0.1 x mean ring chord)",
+     "thing": "rudder_port",
+     "message": "narrowest ring 0.0418 m wide, in the strip from eta 0.030303 to 0.151515"
+    },
+    {
+     "name": "junction_clearance",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.8623490788096906,
+     "limit": ">= 0.05 x ring chord; no ring edge through a panel",
+     "thing": "rudder_port",
+     "message": "a collocation point of rudder_port is 0.0225 m (0.862 x its ring chord) from a ring edge of elevator_port, limit 0.00131 m"
+    },
+    {
+     "name": "normals",
+     "state": "good",
+     "mark": "checked",
+     "value": 1.0,
+     "limit": "unit within 1e-09; dot with each neighbour > 0, > cos(bend limit) (-0.7071) across a bend",
+     "thing": "rudder_port",
+     "message": "largest unit error 0, smallest dot with a neighbour 1; 7 of 7 spanwise pair(s) of strips judged, 0 across a bend against cos(bend limit) -0.7071, the others against 0"
+    },
+    {
+     "name": "step_ratio",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.6459222752723971,
+     "limit": "0.5 to 2 at U = 4.5 and 8 m/s",
+     "thing": "rudder_port",
+     "message": "U dt / trailing ring chord = 0.6459 at 4.5 m/s and 1.148 at 8 m/s (dt 0.005 s, trailing ring chord 0.03483 m); local value of each strip from 0.5076 to 1.53"
+    },
+    {
+     "name": "loft_volume_positive",
+     "state": "good",
+     "mark": "checked",
+     "value": 0.0007558127184125412,
+     "limit": "> 0 m3",
+     "thing": "pod_port",
+     "message": "loft volume 0.0007558 m3"
+    }
+   ],
+   "warnings": [],
+   "tables": {
+    "state": "no store",
+    "missing": []
+   },
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "front_foil",
+   "digest": "51c4fa8d3265ef97",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      80,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "front_strut_port",
+   "digest": "2bccd799bf9ea696",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      24,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "front_strut_stbd",
+   "digest": "6f08b0d2885daf37",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      24,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "elevator_stbd",
+   "digest": "7eaaf42eb1bc6fc6",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      32,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "rudder_stbd",
+   "digest": "3ca8c47aa11c6cda",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      16,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "elevator_port",
+   "digest": "22b42593adcb74a1",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      32,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "lattice",
+   "name": "rudder_port",
+   "digest": "9bc6d1e08a16c031",
+   "arrays": [
+    {
+     "name": "lattice_corners",
+     "dtype": "f4",
+     "shape": [
+      16,
+      4,
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "reference",
+   "name": "minipoc_surfaces_and_points",
+   "file": "assets/minipoc_surfaces_and_points.stp",
+   "error": {
+    "kind": "Stopped",
+    "message": "the read was stopped: save the craft file to read it again"
+   },
+   "t_s": 0
+  },
+  {
+   "type": "reference",
+   "name": "MINIPOC_2m_cut",
+   "file": "assets/MINIPOC_2m_cut.stl",
+   "error": {
+    "kind": "Stopped",
+    "message": "the read was stopped: save the craft file to read it again"
+   },
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 1001,
+   "picture": 1,
+   "name": "mesh",
+   "state": "done",
+   "fraction": null,
+   "message": null,
+   "thing": null,
+   "things": [
+    "front_foil",
+    "front_strut_port",
+    "front_strut_stbd",
+    "elevator_stbd",
+    "rudder_stbd",
+    "pod_stbd",
+    "elevator_port",
+    "rudder_port",
+    "pod_port"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 1002,
+   "picture": 1,
+   "name": "reference minipoc_surfaces_and_points",
+   "state": "stopped",
+   "fraction": null,
+   "message": "the job was stopped",
+   "thing": "references.minipoc_surfaces_and_points",
+   "things": [
+    "references.minipoc_surfaces_and_points"
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "job",
+   "id": 1003,
+   "picture": 1,
+   "name": "reference MINIPOC_2m_cut",
+   "state": "stopped",
+   "fraction": null,
+   "message": "the job was stopped",
+   "thing": "references.MINIPOC_2m_cut",
+   "things": [
+    "references.MINIPOC_2m_cut"
    ],
    "t_s": 0
   }

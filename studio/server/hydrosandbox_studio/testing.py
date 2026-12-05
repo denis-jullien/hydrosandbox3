@@ -5,8 +5,9 @@
 - `until` reads the messages of a websocket of the test client of Starlette until a condition,
   within a time limit (`deadline`). `during` gives the messages that come in a time.
 - `serve_script` is an entry of the worker process for the tests of the worker: each picture
-  command does what its cause says. This module does not import `hydrosandbox` or numpy, so
-  that the worker process can import it before its memory limit.
+  command does what its cause says. `serve_slow` is the maker with a slow read of each
+  reference. This module does not import `hydrosandbox` or numpy, so that the worker process
+  can import it before its memory limit.
 """
 
 from __future__ import annotations
@@ -34,6 +35,9 @@ Message = tuple[dict[str, Any], list[bytes]]
 """A message of the server and its binary frames."""
 SMALL = Path(__file__).resolve().parents[1] / "tests" / "data" / "small" / "small.py"
 """The small craft file of the tests (one of each kind of thing)."""
+SLOW_S = 0.5
+"""The time of each reference read of `serve_slow`: more than the time that a test takes to see
+the job run and to save a file or send a stop."""
 
 
 class Socket(Protocol):
@@ -211,6 +215,26 @@ def serve_shape_flags(connection: Connection, craft_file: str, kept: str | None,
         return real(*args, **options)
 
     hs.export.shape_scene = shape_scene
+    maker.serve(connection, craft_file, kept, limit, parent)
+
+
+def serve_slow(connection: Connection, craft_file: str, kept: str | None, limit: int,
+               parent: int) -> None:
+    """The entry of the worker process (`maker.serve`) with a read of each reference that
+    sleeps `SLOW_S` first (a long job that a test can stop or save during)."""
+    from hydrosandbox_studio import maker, worker
+
+    if not worker.begin(limit, parent):
+        return
+    import hydrosandbox as hs
+
+    real = hs.reference.read
+
+    def read(*args: Any, **options: Any) -> Any:
+        time.sleep(SLOW_S)
+        return real(*args, **options)
+
+    hs.reference.read = read
     maker.serve(connection, craft_file, kept, limit, parent)
 
 

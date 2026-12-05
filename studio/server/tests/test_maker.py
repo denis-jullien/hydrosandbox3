@@ -3,21 +3,24 @@ surface), in the test process on a copy of the small craft."""
 
 import hashlib
 import json
+import multiprocessing
 import os
 import re
 import sys
+import warnings
 from pathlib import Path
 
 import anyio
 import numpy as np
 import pytest
 from hydrosandbox_studio import worker as worker_module
-from hydrosandbox_studio.maker import Maker
+from hydrosandbox_studio.maker import SETTLE_S, Maker, _loop
 from hydrosandbox_studio.testing import SMALL, copied
 from hydrosandbox_studio.worker import Worker
 
 import hydrosandbox as hs
 import hydrosandbox.cad.solid_file
+from hydrosandbox.solver.layout import layout
 
 PART_1 = ["picture", "code", "craft", "tree", "params", "scene"]
 KEYS = {"body", "wing", "strut", "stay", "pod", "prop", "ballast", "radar", "flaps.flap",
@@ -47,6 +50,18 @@ def picture(maker, sent, number, cause="file", **options):
 
 def types(messages):
     return [header["type"] for header, _ in messages]
+
+
+def shape_part(messages):
+    """The messages of a picture up to its `picture` `shape` (the first part)."""
+    end = next(k for k, (header, _) in enumerate(messages)
+               if header["type"] == "picture" and header["state"] == "shape")
+    return messages[:end + 1]
+
+
+def second_part(messages):
+    """The messages of a picture after its `picture` `shape` (the second part)."""
+    return messages[len(shape_part(messages)):]
 
 
 def one(messages, kind):
@@ -89,7 +104,7 @@ def node(nodes, id):
 
 def test_the_first_picture_sends_part_1_in_order(small):
     maker, sent = made(small)
-    messages = picture(maker, sent, 1, cause="open", files=["hull.stl"])
+    messages = shape_part(picture(maker, sent, 1, cause="open", files=["hull.stl"]))
     scene = one(messages, "scene")
     names = [part["name"] for part in scene["parts"]]
     assert names == ["wing", "strut", "stay", "pod"]
@@ -129,7 +144,7 @@ def test_the_things_have_their_keys_lines_and_rows(small):
     assert rows(things["flaps.flap"])["span"] == "eta 0.6 to 1"
     assert "place on the span" not in rows(things["flaps.flap"])
     for thing in things.values():
-        assert set(thing) == {"kind", "label", "line", "rows"}
+        assert set(thing) == {"kind", "label", "line", "rows", "moves"}
         assert thing["rows"] and all(set(row) == {"label", "text"} for row in thing["rows"])
     assert [(each["shown"], each["kind"]) for each in craft["files"]] == [
         ("hull.stl", "reference")]
@@ -141,7 +156,7 @@ def test_the_things_have_their_keys_lines_and_rows(small):
 
 def test_the_tree_has_its_sections_and_groups(small):
     maker, sent = made(small)
-    nodes = one(picture(maker, sent, 1), "tree")["nodes"]
+    nodes = one(shape_part(picture(maker, sent, 1)), "tree")["nodes"]
     assert [(each["id"], each["label"]) for each in nodes] == [
         ("s/sources", "SOURCES"), ("s/craft", "CRAFT"), ("s/solve", "SOLVE"),
         ("s/results", "RESULTS")]
@@ -163,7 +178,10 @@ def test_the_tree_has_its_sections_and_groups(small):
     assert [each["id"] for each in solve["children"]] == ["settings", "mesh", "checks",
                                                           "tables"]
     assert node(nodes, "settings")["thing"] == "solve"
+    # the rows of the mesh and of the checks select their group; they wait for the mesh job
     assert node(nodes, "mesh")["state"] == node(nodes, "checks")["state"] == "waiting"
+    assert (node(nodes, "mesh")["group"], node(nodes, "checks")["group"]) == ("mesh", "checks")
+    assert node(nodes, "checks")["children"] == []
     found = node(nodes, "results")
     assert [each["id"] for each in results["children"]] == ["results"]
     assert found["state"] == "missing" and found["note"].startswith("no store folder")
@@ -210,8 +228,8 @@ def test_the_params_of_a_craft_file_with_no_params_file(small):
 def test_a_second_picture_sends_only_what_changed(small):
     maker, sent = made(small)
     picture(maker, sent, 1)
-    assert types(picture(maker, sent, 2)) == ["picture", "craft", "tree", "params", "scene",
-                                              "picture"]
+    assert types(shape_part(picture(maker, sent, 2))) == ["picture", "craft", "tree", "params",
+                                                          "scene", "picture"]
     hs.write_params(small, hs.ParamSets({"heavy": {"mass_kg": 13.0}}, use="heavy"))
     messages = picture(maker, sent, 3, cause="param")
     assert "part" not in types(messages) and "code" not in types(messages)
@@ -222,7 +240,7 @@ def test_a_second_picture_sends_only_what_changed(small):
     assert params["digest"] == hashlib.sha256(
         small.with_name("small.params.json").read_bytes()).hexdigest()
     small.write_text(small.read_text().replace('"twist_deg", 0.0', '"twist_deg", 1.0'))
-    messages = picture(maker, sent, 4)
+    messages = shape_part(picture(maker, sent, 4))
     assert [header["name"] for header, _ in messages if header["type"] == "part"] == ["wing"]
     assert one(messages, "code")["text"] == small.read_text()
     assert messages[-1][0]["state"] == "shape"
@@ -244,7 +262,7 @@ def test_a_syntax_error_gives_its_line_and_the_good_text_gives_the_shape(small):
     assert [each["name"] for each in one(messages, "params")["parameters"]] == [
         "mass_kg", "twist_deg"]  # those of the last good picture
     small.write_text(good)
-    messages = picture(maker, sent, 3)
+    messages = shape_part(picture(maker, sent, 3))
     assert types(messages) == [*PART_1, "picture"] and messages[-1][0]["state"] == "shape"
 
 
@@ -286,7 +304,7 @@ def test_a_change_of_the_solid_files_forgets_the_cuts_and_a_solid_part_has_a_cut
     monkeypatch.setattr(hs, "outside_files", outside_files)
     monkeypatch.setattr(hydrosandbox.cad.solid_file, "forget", lambda: forgotten.append(1))
     maker, sent = made(small)
-    messages = picture(maker, sent, 1)
+    messages = shape_part(picture(maker, sent, 1))
     jobs = [header for header, _ in messages if header["type"] == "job"]
     assert [(job["id"], job["name"], job["state"], job["thing"]) for job in jobs] == [
         (1001, "cut wing", "running", "wing"), (1001, "cut wing", "done", "wing")]
@@ -294,16 +312,16 @@ def test_a_change_of_the_solid_files_forgets_the_cuts_and_a_solid_part_has_a_cut
     # the cut runs before each document of the picture: a failed cut leaves the picture before
     assert types(messages) == ["picture", "code", "job", "craft", "tree", "params", "scene",
                                *["part"] * 4, "job", "picture"]
-    messages = picture(maker, sent, 2)
+    messages = shape_part(picture(maker, sent, 2))
     assert "job" not in types(messages) and forgotten == []
     digest["sha256"] = "b" * 64
-    messages = picture(maker, sent, 3)
+    messages = shape_part(picture(maker, sent, 3))
     assert forgotten == [1] and [header["id"] for header, _ in messages
                                  if header["type"] == "job"] == [3001, 3001]
     # another sampling of the solve cuts the same file again: the job shows it
     small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,",
                                                "hs.Solve(solid_tolerance=0.002, dt_s=0.005,"))
-    messages = picture(maker, sent, 4)
+    messages = shape_part(picture(maker, sent, 4))
     assert [header["id"] for header, _ in messages if header["type"] == "job"] == [4001, 4001]
     maker.close()
     assert forgotten == [1, 1]
@@ -319,9 +337,9 @@ def test_a_craft_file_that_changes_the_folder_or_the_path_changes_nothing_after(
         "    mass_kg = p.number(",
         f"    import os, sys\n    os.chdir({str(tmp_path)!r})\n"
         "    sys.path.insert(0, 'nowhere')\n    mass_kg = p.number(", 1))
-    assert picture(maker, sent, 1)[-1][0]["state"] == "shape"
+    assert picture(maker, sent, 1)[-1][0]["state"] == "complete"
     assert (os.getcwd(), sys.path) == (folder, path)
-    assert picture(maker, sent, 2)[-1][0]["state"] == "shape"
+    assert picture(maker, sent, 2)[-1][0]["state"] == "complete"
     assert (os.getcwd(), sys.path) == (folder, path)
 
 
@@ -340,7 +358,7 @@ def test_a_craft_file_that_ends_the_process_gives_an_error_and_the_process_stays
     assert error["kind"] == "InvalidDefinition"
     assert name in error["message"] and "a craft file must not end the process" in error["message"]
     small.write_text(good)
-    assert picture(maker, sent, 2)[-1][0]["state"] == "shape"
+    assert picture(maker, sent, 2)[-1][0]["state"] == "complete"
 
 
 def test_a_sigterm_of_the_server_still_ends_the_picture(small, monkeypatch):
@@ -395,7 +413,7 @@ def test_a_failure_of_the_drawn_surface_sends_no_document_of_the_failed_picture(
     assert [each["value"] for each in one(messages, "params")["parameters"]] == [13.0, 0.0]
     assert messages[-1][0]["state"] == "failed"
     monkeypatch.setattr(hs.export, "shape_scene", real)
-    messages = picture(maker, sent, 3)
+    messages = shape_part(picture(maker, sent, 3))
     assert types(messages) == ["picture", "craft", "tree", "params", "scene", "picture"]
 
 
@@ -441,5 +459,239 @@ def test_a_failed_picture_does_not_change_the_set_of_the_solid_files(small, monk
     assert forgotten == [1]
     monkeypatch.setattr(hs.export, "shape_scene", real)
     digest["sha256"] = "a" * 64  # the files of the last good picture again
-    assert picture(maker, sent, 3)[-1][0]["state"] == "shape"
+    assert picture(maker, sent, 3)[-1][0]["state"] == "complete"
     assert forgotten == [1]
+
+
+# The second part of a picture: the mesh with its checks and each reference read, as jobs
+
+
+def jobs_of(messages):
+    """(id, name, state) of each `job` message, in their order."""
+    return [(header["id"], header["name"], header["state"])
+            for header, _ in messages if header["type"] == "job"]
+
+
+def solves(messages):
+    return [header for header, _ in messages if header["type"] == "solve"]
+
+
+def test_the_second_part_sends_the_mesh_its_checks_and_the_reference_then_complete(small):
+    maker, sent = made(small)
+    messages = second_part(picture(maker, sent, 1))
+    assert types(messages) == [
+        "solve", "job", "job", "job", *["lattice"] * 3, "solve", "tree", "job", "job",
+        "reference", "job", "picture"]
+    assert jobs_of(messages) == [
+        (1001, "mesh", "waiting"), (1002, "reference hull", "waiting"),
+        (1001, "mesh", "running"), (1001, "mesh", "done"),
+        (1002, "reference hull", "running"), (1002, "reference hull", "done")]
+    first, last = solves(messages)
+    assert (first["picture"], first["display"], first["mesh"]) == (
+        1, False, {"state": "waiting", "changed": [], "message": None})
+    assert first["checks"] == [] and first["tables"] == {"state": "none", "missing": []}
+    loaded = hs.load(small)
+    assert loaded.solve is not None
+    with warnings.catch_warnings(record=True):
+        warnings.simplefilter("always")
+        mesh = hs.mesh_unchecked(loaded.craft, loaded.solve)
+    lay = layout(loaded.craft, mesh)
+    lattices = [(header, frames) for header, frames in messages if header["type"] == "lattice"]
+    assert [header["name"] for header, _ in lattices] == list(lay.part_names)
+    for index, (header, frames) in enumerate(lattices):
+        rings = np.flatnonzero(lay.ring_part == index)
+        assert header["arrays"] == [{"name": "lattice_corners", "dtype": "f4",
+                                     "shape": [len(rings), 4, 3]}]
+        np.testing.assert_array_equal(np.frombuffer(frames[0], "<f4").reshape(-1, 4, 3),
+                                      lay.corners[rings].astype("<f4"))
+    assert last["mesh"] == {"state": "current", "changed": [], "message": None}
+    assert [(row["name"], row["thing"], row["state"], row["mark"]) for row in last["checks"]] == [
+        (result.name, result.part, "good" if result.passed else "error",
+         "checked" if result.passed else "fault") for result in mesh.report.results]
+    nodes = one(messages, "tree")["nodes"]
+    assert node(nodes, "mesh")["state"] == node(nodes, "checks")["state"] == "good"
+    gates = node(nodes, "checks")["children"]
+    assert [each["gate"] for each in gates] == list(dict.fromkeys(
+        result.name for result in mesh.report.results))
+    assert all(each["state"] == "good" and each["mark"] == "checked" for each in gates)
+    reference = one(messages, "reference")
+    read = hs.reference.read(loaded.craft.references[0])
+    assert (reference["name"], reference["file"], reference["digest"]) == (
+        "hull", "hull.stl", read.key)
+    points = next(frames for header, frames in messages if header["type"] == "reference")[0]
+    np.testing.assert_array_equal(np.frombuffer(points, "<f4").reshape(-1, 3),
+                                  read.points.astype("<f4"))
+    assert messages[-1][0] == {"type": "picture", "picture": 1, "state": "complete",
+                               "cause": "file", "files": []}
+    for header, frames in messages:
+        assert plain(header) and json.dumps(header, allow_nan=False)
+
+
+def test_a_junction_warning_shows_on_its_thing_with_no_place_of_the_declaration(small):
+    maker, sent = made(small)
+    last = solves(picture(maker, sent, 1))[-1]
+    assert len(last["warnings"]) == 1
+    warning = last["warnings"][0]
+    assert warning["thing"] == "stay"
+    assert warning["text"].startswith("strut 'stay': the last end is")
+    assert "declared at" not in warning["text"]
+    # the mesh is current at the next picture: the checks and the warning of the kept mesh
+    again = solves(picture(maker, sent, 2))
+    assert [each["mesh"]["state"] for each in again] == ["current"]
+    assert again[0]["warnings"] == last["warnings"] and again[0]["checks"] == last["checks"]
+
+
+def test_the_mesh_is_current_or_waits_with_the_layers_that_changed(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    hs.write_params(small, hs.ParamSets({"heavy": {"mass_kg": 13.0}}, use="heavy"))
+    messages = picture(maker, sent, 2, cause="param")
+    first = solves(messages)[0]
+    assert first["mesh"]["state"] == "current" and first["checks"]
+    # no job: the mesh and the reference did not change
+    assert jobs_of(messages) == [] and "lattice" not in types(messages)
+    assert messages[-1][0]["state"] == "complete"
+    small.write_text(small.read_text().replace('"twist_deg", 0.0', '"twist_deg", 1.0'))
+    first = solves(picture(maker, sent, 3))[0]
+    assert first["mesh"] == {"state": "waiting", "changed": ["shape"], "message": None}
+    small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,", "hs.Solve(dt_s=0.004,"))
+    messages = picture(maker, sent, 4)
+    assert solves(messages)[0]["mesh"]["changed"] == ["solve mesh"]
+    assert solves(messages)[0]["display"] is False
+    small.write_text(small.read_text().split("\ndef solve(")[0])
+    assert all(each["display"] for each in solves(picture(maker, sent, 5)))
+
+
+def test_a_declared_end_too_far_from_its_part_fails_the_mesh_and_the_picture_completes(small):
+    maker, sent = made(small)
+    small.write_text(small.read_text().replace("hs.Section((0.04, 0.0, 0.0), 0.08",
+                                               "hs.Section((1.04, 0.0, 0.0), 0.08")
+                     .replace("hs.Section((0.04, 0.0, 0.6), 0.08",
+                              "hs.Section((1.04, 0.0, 0.6), 0.08"))
+    messages = picture(maker, sent, 1)
+    assert [header["name"] for header, _ in shape_part(messages)
+            if header["type"] == "part"] == ["wing", "strut", "stay", "pod"]
+    last = solves(messages)[-1]
+    assert last["mesh"]["state"] == "failed" and last["checks"] == []
+    assert last["mesh"]["message"].startswith("strut 'strut': ends_on['last']: the last end is")
+    assert (1001, "mesh", "failed") in jobs_of(messages)
+    assert "error" not in types(messages) and "lattice" not in types(messages)
+    nodes = one(second_part(messages), "tree")["nodes"]
+    assert (node(nodes, "mesh")["state"], node(nodes, "mesh")["mark"]) == ("error", "fault")
+    assert messages[-1][0]["state"] == "complete"
+
+
+def test_the_drag_tables_none_no_store_and_missing(small, tmp_path):
+    maker, sent = made(small)
+    assert solves(picture(maker, sent, 1))[-1]["tables"] == {"state": "none", "missing": []}
+    small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,",
+                                               'hs.Solve(tables="kept", dt_s=0.005,'))
+    messages = picture(maker, sent, 2)
+    assert solves(messages)[-1]["tables"] == {"state": "no store", "missing": []}
+    tables = node(one(shape_part(messages), "tree")["nodes"], "tables")
+    assert (tables["state"], tables["mark"]) == ("missing", "unchecked")
+    store = tmp_path / "store"
+    store.mkdir()
+    kept = Maker(small, hs.Store(store), lambda header, frames: sent.append((header, frames)))
+    messages = picture(kept, sent, 3)
+    found = solves(messages)[-1]["tables"]
+    assert found["state"] == "missing" and len(found["missing"]) >= 1
+    assert set(found["missing"][0]) == {"key", "airfoil", "section", "parts", "text"}
+    tables = node([*(header for header, _ in messages if header["type"] == "tree")][-1]["nodes"],
+                  "tables")
+    assert (tables["state"], tables["mark"]) == ("missing", "unchecked")
+    assert "error" not in types(messages)
+
+
+def test_a_newer_picture_at_the_settle_sends_no_job_and_after_a_job_stops_the_others(small):
+    maker, sent = made(small)
+    calls = []
+    sent.clear()
+    maker.picture(1, cause="open", newer=lambda wait_s: calls.append(wait_s) or True)
+    assert calls == [SETTLE_S]
+    after = second_part(list(sent))
+    assert types(after) == ["solve"]  # the state of the mesh before the jobs
+    answers = iter([False, False, True])
+    sent.clear()
+    maker.picture(2, cause="file", newer=lambda wait_s: next(answers))
+    after = second_part(list(sent))
+    assert jobs_of(after) == [
+        (2001, "mesh", "waiting"), (2002, "reference hull", "waiting"),
+        (2001, "mesh", "running"), (2001, "mesh", "done"), (2002, "reference hull", "stopped")]
+    stopped = [header for header, _ in after if header["type"] == "job"][-1]
+    assert stopped["message"] == "stopped: a newer picture came"
+    assert "reference" not in types(after) and after[-1][0]["state"] != "complete"
+
+
+def test_a_skipped_job_ends_as_stopped_and_its_reference_says_so(small):
+    maker, sent = made(small)
+    messages = second_part(picture(maker, sent, 1, skip=["reference hull"]))
+    assert jobs_of(messages)[-1] == (1002, "reference hull", "stopped")
+    reference = one(messages, "reference")
+    assert reference["error"]["kind"] == "Stopped" and reference["file"] == "hull.stl"
+    assert "arrays" not in reference
+    assert messages[-1][0]["state"] == "complete"
+    # a stopped mesh does not wait for ever: its state says that it was stopped
+    small.write_text(small.read_text().replace('"twist_deg", 0.0', '"twist_deg", 1.0'))
+    messages = second_part(picture(maker, sent, 2, skip=["mesh"]))
+    assert (2001, "mesh", "stopped") in jobs_of(messages)
+    mesh = solves(messages)[-1]["mesh"]
+    assert mesh["state"] == "failed" and mesh["message"].startswith("the mesh was stopped")
+    nodes = [header for header, _ in messages if header["type"] == "tree"][-1]["nodes"]
+    assert node(nodes, "mesh")["state"] == "error"
+    # the job that the person stopped by its number, while the picture waits for the settle
+    maker, sent = made(small)
+
+    def newer(wait_s):
+        if wait_s == SETTLE_S:
+            maker.skip(1002)
+        return False
+
+    sent.clear()
+    maker.picture(1, cause="open", newer=newer)
+    messages = second_part(list(sent))
+    assert (1001, "mesh", "done") in jobs_of(messages)
+    assert jobs_of(messages)[-1] == (1002, "reference hull", "stopped")
+    assert messages[-1][0]["state"] == "complete"
+
+
+def test_the_pipe_merges_the_skips_of_waiting_pictures_and_a_skip_is_not_a_newer_picture():
+    mine, theirs = multiprocessing.Pipe()
+    base = {"cause": "file", "files": [], "write": None, "skip": [], "platform": None}
+    calls, skipped = [], []
+
+    class Fake:
+        def picture(self, number, *, newer, **options):
+            calls.append((number, options["files"], options["skip"]))
+            if number != 7:  # the picture that a newer command asked for
+                return
+            theirs.send(("skip", 7001))
+            # a skip is taken at once and is not a newer picture
+            calls.append(("newer", newer(0.2), list(skipped)))
+            theirs.send(("picture", 8, {**base, "files": ["c"]}))
+            calls.append(("newer", newer(0.0)))
+            theirs.close()
+
+        def skip(self, job):
+            skipped.append(job)
+
+        def platform(self, info):
+            calls.append(("platform", info))
+
+    theirs.send(("picture", 6, {**base, "files": ["a"], "skip": ["reference hull"]}))
+    theirs.send(("picture", 7, {**base, "files": ["b"], "skip": ["mesh"]}))
+    theirs.send(("platform", {"warp": "x"}))
+    _loop(mine, Fake())  # type: ignore[arg-type]
+    assert calls == [("platform", {"warp": "x"}), (7, ["a", "b"], ["reference hull", "mesh"]),
+                     ("newer", False, [7001]), ("newer", True), (8, ["c"], [])]
+
+
+def test_an_actuator_names_what_it_moves_and_a_scene_flap_has_its_name(small):
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    things = one(messages, "craft")["things"]
+    assert things["actuators.rake"]["moves"] == ["frames.rake"]
+    assert all(thing["moves"] == [] for key, thing in things.items()
+               if not key.startswith("actuators."))
+    wing = next(part for part in one(messages, "scene")["parts"] if part["name"] == "wing")
+    assert [flap["name"] for flap in wing["flaps"]] == ["flap"]

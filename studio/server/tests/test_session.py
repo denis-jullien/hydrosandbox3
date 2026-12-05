@@ -4,6 +4,7 @@ to a picture, with a real worker process on a copy of the small craft."""
 import contextlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -26,6 +27,8 @@ HELD = ["code", "picture", "error", "craft", "tree", "params", "scene", "part", 
 PARTS = ["wing", "strut", "stay", "pod"]
 FLAGS = "hydrosandbox_studio.testing:serve_shape_flags"
 """A worker entry whose drawn surface fails or is slow while a flag file exists."""
+SLOW = "hydrosandbox_studio.testing:serve_slow"
+"""A worker entry whose reference reads are slow (`testing.SLOW_S`)."""
 
 
 @contextlib.contextmanager
@@ -76,35 +79,46 @@ def with_mass(text, mass):
     return text.replace(MASS, f'p.number("mass_kg", {mass},')
 
 
-def first_shape(ws):
-    """The messages of a page to its first `shape`, and the picture number."""
-    got = until(ws, state("shape"))
+def first_complete(ws):
+    """The messages of a page to its first `complete` (the jobs of the picture ended), and the
+    picture number."""
+    got = until(ws, state("complete"))
     return got, got[-1][0]["picture"]
+
+
+def job(name, job_state, number=0):
+    """A condition: the job `name` of a picture above `number` in the state `job_state`."""
+    return lambda message: (message["type"] == "job" and message["name"] == name
+                            and message["state"] == job_state and message["picture"] > number)
 
 
 def test_an_open_gets_session_then_the_held_messages_in_their_order(tmp_path):
     with served(tmp_path) as (client, craft):
         with page(client) as first:
-            first_shape(first)
+            first_complete(first)
         with page(client) as second:
             session = second.receive_json()
-            got = until(second, held_to(PARTS[-1]))
+            got = until(second, lambda m: m["type"] == "job" and m["name"] == "reference hull")
     assert session == {"type": "session", "protocol": 5, "file": "small.py",
                        "folder": str(craft.parent), "params_file": "small.params.json",
                        "kept": None, "memory_gb": 8.0, "load_limit_s": 10.0,
                        "t_s": session["t_s"]}
     assert session["t_s"] > 0
-    assert types(got) == ["code", "picture", "craft", "tree", "params", "scene", *["part"] * 4]
+    assert types(got) == ["code", "picture", "craft", "tree", "params", "scene", *["part"] * 4,
+                          "solve", *["lattice"] * 3, "reference", "job", "job"]
     assert sorted(types(got), key=HELD.index) == types(got)
-    assert [header["name"] for header, _ in got[-4:]] == PARTS
-    assert [len(frames) for _, frames in got[-4:]] == [5] * 4
-    assert (got[1][0]["state"], got[1][0]["cause"]) == ("shape", "open")
+    assert [header["name"] for header, _ in got[6:10]] == PARTS
+    assert [len(frames) for _, frames in got[6:10]] == [5] * 4
+    assert [header["name"] for header, _ in got[11:14]] == PARTS[:3]
+    assert (got[1][0]["state"], got[1][0]["cause"]) == ("complete", "open")
+    assert [(header["name"], header["state"]) for header, _ in got[-2:]] == [
+        ("mesh", "done"), ("reference hull", "done")]
     assert all(header["t_s"] >= 0 for header, _ in got)
 
 
 def test_a_save_gives_a_picture_and_the_same_bytes_give_none(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as ws:
-        _, number = first_shape(ws)
+        _, number = first_complete(ws)
         text = craft.read_text()
         start = time.monotonic()
         saved(craft, with_mass(text, 13.0))
@@ -112,6 +126,7 @@ def test_a_save_gives_a_picture_and_the_same_bytes_give_none(tmp_path):
         assert time.monotonic() - start < 2.0
         assert (got[-1][0]["cause"], got[-1][0]["files"]) == ("file", [])
         assert mass_of(last(got, "craft")) == 13.0
+        until(ws, state("complete", number))
         saved(craft, with_mass(text, 13.0))  # the same bytes, a new modification time
         assert "picture" not in types(during(ws, 0.5))
         hull = craft.with_name("hull.stl")
@@ -123,7 +138,7 @@ def test_a_save_gives_a_picture_and_the_same_bytes_give_none(tmp_path):
 
 def test_three_fast_saves_end_on_the_last_one_and_no_older_picture_comes_after(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as ws:
-        first_shape(ws)
+        first_complete(ws)
         text = craft.read_text()
         for mass in (13.0, 14.0, 15.0):
             saved(craft, with_mass(text, mass))
@@ -150,7 +165,7 @@ def test_saves_while_a_slow_load_runs_end_on_the_last_one(tmp_path):
                                      "    import time\n    time.sleep(0.3)\n"
                                      "    mass_kg = p.number(", 1)
     with served(tmp_path, slow) as (client, craft), page(client) as ws:
-        got, number = first_shape(ws)
+        got, number = first_complete(ws)
         text = craft.read_text()
         saved(craft, with_mass(text, 13.0))
         got += until(ws, state("loading", number))  # the load of 13 runs now
@@ -165,7 +180,7 @@ def test_saves_while_a_slow_load_runs_end_on_the_last_one(tmp_path):
 
 def test_an_error_keeps_the_last_good_picture_for_a_new_page(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as ws:
-        _, number = first_shape(ws)
+        _, number = first_complete(ws)
         good = craft.read_text()
         bad = good + "\nx = (\n"
         saved(craft, bad)
@@ -234,18 +249,18 @@ def test_a_good_save_during_an_endless_load_gives_the_shape_after_the_limit(tmp_
 
 def test_an_outside_file_written_in_two_steps_or_removed_for_a_time(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as ws:
-        _, number = first_shape(ws)
+        _, number = first_complete(ws)
         hull = craft.with_name("hull.stl")
         text = hull.read_text()
         hull.write_text("")  # an export tool: the file is made empty, then written
         time.sleep(0.1)
         hull.write_text(text + "\n")
-        got = until(ws, state("shape", number))
+        got = until(ws, state("complete", number))
         got += during(ws, GONE_WAIT_S + 0.2)
         assert "error" not in types(got)
         pictures = [header for header, _ in got if header["type"] == "picture"]
         assert [(each["state"], each["files"]) for each in pictures] == [
-            ("loading", ["hull.stl"]), ("shape", ["hull.stl"])]
+            ("loading", ["hull.stl"]), ("shape", ["hull.stl"]), ("complete", ["hull.stl"])]
         number = pictures[-1]["picture"]
         hull.unlink()
         start = time.monotonic()
@@ -263,8 +278,8 @@ def test_an_outside_file_written_in_two_steps_or_removed_for_a_time(tmp_path):
 
 def test_two_pages_get_one_picture_and_a_part_is_sent_only_when_it_changed(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as one, page(client) as two:
-        _, number = first_shape(one)
-        first_shape(two)
+        _, number = first_complete(one)
+        first_complete(two)
         text = craft.read_text()
         twisted = text.replace('p.number("twist_deg", 0.0,', 'p.number("twist_deg", 1.0,')
         assert twisted != text
@@ -289,7 +304,7 @@ def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
     # `testing.serve_shape_flags`: the drawn surface fails while `shape.fault` exists
     with served(tmp_path, entry=FLAGS) as (
             client, craft), page(client) as ws:
-        _, number = first_shape(ws)
+        _, number = first_complete(ws)
         text = craft.read_text()
         craft.with_name("shape.fault").write_text("")
         saved(craft, with_mass(text, 13.0))
@@ -313,7 +328,7 @@ def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
 def test_a_slow_shape_after_a_write_of_the_params_file_is_not_a_load_limit(tmp_path):
     # the load limit covers the load of the craft file only, also when its bytes did not change
     with served(tmp_path, entry=FLAGS, load_limit_s=0.5) as (client, craft), page(client) as ws:
-        _, number = first_shape(ws)
+        _, number = first_complete(ws)
         craft.with_name("shape.slow").write_text("")  # the drawn surface takes 1 s
         saved(craft.with_name("small.params.json"),
               json.dumps({"use": "heavy", "sets": {"heavy": {"mass_kg": 13.0}}}))
@@ -381,7 +396,7 @@ def test_a_worker_that_is_never_ready_gives_session_and_the_band(tmp_path, monke
 
 def test_a_killed_worker_gives_the_band_and_no_picture_until_a_save(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as ws:
-        _, number = first_shape(ws)
+        _, number = first_complete(ws)
         session = client.app.state.session  # type: ignore[attr-defined]
         os.kill(session.worker_pid, signal.SIGKILL)
         got = until(ws, state("failed", number - 1))
@@ -542,3 +557,84 @@ def test_the_server_side_imports_no_core_and_no_numpy():
     found = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                            check=True, timeout=20.0)
     assert found.stdout.strip() == "[]"
+
+
+def test_a_new_part_drops_the_held_lattice_of_its_old_loft():
+    sent = []
+
+    async def send(header, frames):
+        sent.append(header)
+
+    async def story():
+        session = held_session()
+        part = {"type": "part", "name": "wing", "digest": "a", "arrays": []}
+        lattice = {"type": "lattice", "name": "wing", "digest": "l", "arrays": []}
+        await session._take(part, [])
+        await session._take(lattice, [])
+        await session._take(part, [])  # a new worker sends the same part: it is not new
+        assert ("lattice", "wing") in session._held
+        await session._take({**part, "digest": "b"}, [])
+        assert ("lattice", "wing") not in session._held
+        await session.open(send)
+
+    anyio.run(story)
+    assert [(each["type"], each.get("digest")) for each in sent] == [
+        ("session", None), ("part", "b")]
+
+
+def test_a_save_while_a_reference_is_read_gives_the_read_then_the_new_picture(tmp_path):
+    # Review Focus 1: the job that runs goes to its end; no message of the first picture comes
+    # after the `loading` of the picture of the save
+    with served(tmp_path, entry=SLOW) as (client, craft), page(client) as ws:
+        got = until(ws, job("reference hull", "running"))
+        saved(craft, with_mass(craft.read_text(), 13.0))
+        got += until(ws, state("shape", 1))
+        got += until(ws, state("complete", 1))
+    kinds = types(got)
+    loading = next(k for k, (header, _) in enumerate(got) if header["type"] == "picture"
+                   and header["state"] == "loading" and header["picture"] > 1)
+    assert "reference" in kinds[:loading] and "complete" in [
+        header.get("state") for header, _ in got[:loading]]
+    assert all(header.get("picture", 2) > 1 for header, _ in got[loading:])
+    assert mass_of(last(got, "craft")) == 13.0
+    assert [header["mesh"]["state"] for header, _ in got[loading:]
+            if header["type"] == "solve"] == ["current"]
+
+
+def test_a_stop_of_a_waiting_job_and_of_the_running_job(tmp_path):
+    text = SMALL.read_text().replace(
+        'references=[hs.Reference("hull.stl", measure=False)]',
+        'references=[hs.Reference("hull.stl", measure=False), '
+        'hs.Reference("hull2.stl", measure=False)]')
+    craft = copied(SMALL, tmp_path)
+    shutil.copy(craft.with_name("hull.stl"), craft.with_name("hull2.stl"))
+    craft.write_text(text)
+    with TestClient(app(craft, page=tmp_path / "no page", entry=SLOW)) as client, \
+            page(client) as ws:
+        number = 1
+        got = until(ws, job("reference hull", "running"))
+        waits = next(header for header, _ in got
+                     if header["type"] == "job" and header["name"] == "reference hull2")
+        ws.send_json({"type": "stop", "job": waits["id"]})
+        got = until(ws, state("complete", number - 1))
+        jobs = {(header["name"], header["state"]) for header, _ in got if header["type"] == "job"}
+        assert {("reference hull", "done"), ("reference hull2", "stopped")} <= jobs
+        stopped = [header for header, _ in got if header["type"] == "reference"
+                   and header["name"] == "hull2"]
+        assert [each["error"]["kind"] for each in stopped] == ["Stopped"]
+        hull = craft.with_name("hull.stl")
+        saved(hull, hull.read_text() + "\n")  # a new file: the read runs again
+        running = until(ws, job("reference hull", "running", number))[-1][0]
+        start = time.monotonic()
+        ws.send_json({"type": "stop", "job": running["id"]})
+        until(ws, lambda m: m["type"] == "job" and m["id"] == running["id"]
+              and m["state"] == "stopped")
+        assert time.monotonic() - start < 2.0
+        with page(client) as second:
+            second.receive_json()
+            held = until(second, held_to(PARTS[-1]))
+        assert last(held, "scene")["picture"] == running["picture"]
+        got = until(ws, lambda m: m["type"] == "picture" and m["cause"] == "stop"
+                    and m["state"] == "complete")
+    assert [(header["name"], header["state"]) for header, _ in got if header["type"] == "job"
+            and header["name"] == "reference hull"][-1] == ("reference hull", "stopped")
