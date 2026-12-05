@@ -1085,6 +1085,35 @@ def test_a_value_of_the_set_outside_its_range_names_the_params_file(small):
     assert "value 30 from the set 'default'" in error["message"]
 
 
+def test_with_a_set_in_use_a_written_value_outside_its_range_names_the_craft_file(small):
+    # the set gives a legal mass; the craft file writes a twist outside its range
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 14.0}}, use="default"))
+    small.write_text(small.read_text().replace('p.number("twist_deg", 0.0,',
+                                               'p.number("twist_deg", 9.0,', 1))
+    line = line_of(small, 'p.number("twist_deg", 9.0,')
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    assert messages[-1][0]["state"] == "failed"
+    error = one(messages, "error")
+    assert (error["file"], error["line"]) == ("small.py", line)
+    assert "value 9 is outside its range -3 to 3" in error["message"]
+    assert "the set 'default' of the params file small.params.json" in error["message"]
+
+
+def test_with_a_set_in_use_a_fault_in_solve_names_the_craft_file_and_its_line(small):
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 14.0}}, use="default"))
+    small.write_text(small.read_text().replace(
+        "    return hs.Solve(", "    raise ValueError('no solve')\n    return hs.Solve(", 1))
+    line = line_of(small, "raise ValueError('no solve')")
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    assert messages[-1][0]["state"] == "failed"
+    error = one(messages, "error")
+    assert (error["file"], error["line"]) == ("small.py", line)
+    assert "ValueError: no solve" in error["message"]
+    assert "the set 'default' of the params file small.params.json" in error["message"]
+
+
 def test_a_params_file_that_is_not_json_is_not_written(small):
     maker, sent = made(small)
     picture(maker, sent, 1)
