@@ -565,8 +565,10 @@ test("a pick in the tree or in the view sends one reveal each time, with the lin
   work.selection.select(["wing"], "view");
   flushSync();
   expect(reveals()).toEqual([wing, wing, wing]);
-  // a thing with no line and a clear send none
+  // a thing with no line sends none, and a clear sends none
   work.selection.select(["files.hull.stl"], "tree");
+  flushSync();
+  expect(reveals()).toHaveLength(3);
   work.selection.clear();
   flushSync();
   expect(reveals()).toHaveLength(3);

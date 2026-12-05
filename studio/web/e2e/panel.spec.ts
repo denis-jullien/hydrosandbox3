@@ -8,7 +8,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check } from "../src/lib/link/protocol.ts";
 import { madeSolve } from "../src/lib/testing/made.ts";
 import { recorded } from "../src/lib/testing/record.ts";
-import { replay, withReferences } from "./replay.ts";
+import { replay, twoFrames, withReferences } from "./replay.ts";
 
 /** Open the page on the MiniPOC with its references; wait for the parts and the frames of the
  *  first view. */
@@ -18,6 +18,7 @@ async function opened(page: Page) {
   await open;
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
+  await twoFrames(page);
   await page.waitForTimeout(300);
 }
 

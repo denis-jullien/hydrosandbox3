@@ -15,12 +15,12 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { madeSolve } from "../src/lib/testing/made.ts";
 import { recorded } from "../src/lib/testing/record.ts";
-import { replay, withReferences } from "./replay.ts";
+import { replay, withoutJobs, withReferences } from "./replay.ts";
 
-/** Open the page and replay `record` of `parts` parts. Wait for the parts, for the end of each
- *  job row (a job that is done leaves the list 5 s after its end), and for the fonts. */
+/** Open the page and replay `record` of `parts` parts with no `job` message (no picture is of
+ *  a job: the job card says "no job" at once). Wait for the parts and for the fonts. */
 async function opened(page: Page, record = withReferences(), parts = 9) {
-  const { open, send, end } = await replay(page, record);
+  const { open, send, end } = await replay(page, withoutJobs(record));
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
@@ -28,7 +28,7 @@ async function opened(page: Page, record = withReferences(), parts = 9) {
     (count) => (window as any).__studio?.drawnParts === count,
     parts,
   );
-  await expect(page.locator("[data-job]")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator("[data-job]")).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 }
 

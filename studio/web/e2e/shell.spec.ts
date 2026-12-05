@@ -9,6 +9,7 @@ import {
   framesOf,
   replay,
   settles,
+  twoFrames,
   withoutJobs,
   withReferences,
 } from "./replay.ts";
@@ -22,6 +23,7 @@ async function opened(page: Page, record = withReferences()) {
   await open;
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
+  await twoFrames(page);
   await page.waitForTimeout(300);
 }
 

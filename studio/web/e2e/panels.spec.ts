@@ -6,6 +6,7 @@ import {
   framesOf,
   replay,
   settles,
+  twoFrames,
   withoutJobs,
   withReferences,
 } from "./replay.ts";
@@ -187,6 +188,7 @@ test("a row that the person closed stays closed when a new picture comes; the ro
   await open;
   send(0, end - 2);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
+  await twoFrames(page);
   await page.waitForTimeout(300);
   const tree = page.locator('[data-panel="tree"]');
   const parts = tree.getByRole("treeitem", { name: "Foils", exact: true });

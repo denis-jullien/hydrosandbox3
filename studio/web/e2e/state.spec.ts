@@ -69,12 +69,14 @@ async function opened(page: Page, record: Recorded[], count = record.length) {
   return send;
 }
 
-test("a load error: the header has the band and the chip; the row of the list says the error and is not a link; an open list closes when the link is lost, a click on the view acts again, and the list stays closed when the chip comes back", async ({
+test("a load error: the header has the band and the chip, and the view has less colour; the row of the list says the error and is not a link; an open list closes when the link is lost, a click on the view acts again, and the list stays closed when the chip comes back; the good text: the view has its colour again", async ({
   page,
 }) => {
-  // the joint rake selected before the save with the error
-  const record = failed();
+  // the joint rake selected before the save with the error; after the error, the good text
+  const errorEnd = failed().length;
+  const record = [...failed(), ...recordedStep("small", 4)];
   const beforeError = recorded("small", 2).length + 1;
+  const canvas = page.locator("canvas.view");
   const { open, send, close } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
@@ -86,14 +88,12 @@ test("a load error: the header has the band and the chip; the row of the list sa
   await expect
     .poll(() => selectionOf(page))
     .toEqual({ things: ["frames.rake"], from: "tree" });
-  send(beforeError, record.length);
+  send(beforeError, errorEnd);
   await expect(header(page).locator(".header-line")).toHaveText(
     /old: small.py has 1 error/,
   );
-  // the failed load sends no craft: the selection stays
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: ["frames.rake"], from: "tree" });
+  // the last good picture stays, with less colour
+  await expect(canvas).toHaveClass(/(^|\s)old(\s|$)/);
   await expect(chipButton(page)).toHaveText("1 not good");
   await expect(chipButton(page).locator('[data-mark="fault"]')).toHaveCount(1);
   await chipButton(page).click();
@@ -104,6 +104,11 @@ test("a load error: the header has the band and the chip; the row of the list sa
   await expect(rows(page).first()).toContainText("axis has 2 items, give 3");
   // the row of an error is words: it has no link
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(0);
+  // the failed load sends no craft: the selection stays (read after the rows: each message of
+  // the failed picture came)
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["frames.rake"], from: "tree" });
 
   await test.step("an open list of the chip closes when the link is lost: a click on the view acts again, and the list stays closed when the chip comes back", async () => {
     await page.keyboard.press("Escape");
@@ -129,10 +134,16 @@ test("a load error: the header has the band and the chip; the row of the list sa
     await expect(header(page).locator('[role="status"]').first()).toContainText(
       "link open, waiting for the session",
     );
-    send(0, record.length);
+    send(0, errorEnd);
     await expect(chipButton(page)).toHaveText("1 not good");
     await page.waitForTimeout(200);
     await expect(list(page)).toHaveCount(0);
+  });
+
+  await test.step("the good text: the view has its colour again", async () => {
+    await expect(canvas).toHaveClass(/(^|\s)old(\s|$)/);
+    send(errorEnd, record.length);
+    await expect(canvas).not.toHaveClass(/(^|\s)old(\s|$)/);
   });
 });
 

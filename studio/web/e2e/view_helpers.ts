@@ -8,6 +8,7 @@ import {
   framesOf,
   replay,
   settles,
+  twoFrames,
   withReferences,
   type View,
 } from "./replay.ts";
@@ -29,6 +30,7 @@ export async function openedMass(page: Page, record = recorded("small", 1)) {
   await open;
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 4);
+  await twoFrames(page);
   await page.waitForTimeout(300);
   return record.find((r) => r.message.type === "scene")!
     .message as SceneMessage;
@@ -45,6 +47,7 @@ export async function openedMinipoc(page: Page, record = withReferences()) {
   await open;
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
+  await twoFrames(page);
   await page.waitForTimeout(300);
   return record;
 }

@@ -16,18 +16,24 @@ export type View = {
 export const viewOf = (page: Page): Promise<View> =>
   page.evaluate(() => (window as any).__studio.view);
 
-/** Wait for the frames of an action, then check that no frame comes in 500 ms of idle. The
- *  200 ms start after the page has done the work of the action: two animation frames of the
- *  page come first, so that a frame that the action asks for is counted. (The replay tier
- *  draws in software, on SwiftShader: each frame takes about 130 to 220 ms there, so a 200 ms
- *  wait from the action alone can end before that frame.) */
-export async function settles(page: Page, before: number): Promise<void> {
+/** Wait for two animation frames of the page: the page has done the work of an action before
+ *  them, so a frame that the action asks for has started. (The replay tier draws in software,
+ *  on SwiftShader: each frame takes about 130 to 220 ms there, so a wait in time from the
+ *  action alone can end before that frame.) */
+export async function twoFrames(page: Page): Promise<void> {
   await page.evaluate(
     () =>
       new Promise<void>((done) =>
         requestAnimationFrame(() => requestAnimationFrame(() => done())),
       ),
   );
+}
+
+/** Wait for the frames of an action, then check that no frame comes in 500 ms of idle. The
+ *  200 ms start after two animation frames (`twoFrames`), so that a frame that the action
+ *  asks for is counted. */
+export async function settles(page: Page, before: number): Promise<void> {
+  await twoFrames(page);
   await page.waitForTimeout(200);
   const after = await framesOf(page);
   expect(after).toBeGreaterThan(before);

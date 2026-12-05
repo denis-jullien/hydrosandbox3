@@ -7,6 +7,7 @@ import {
   framesOf,
   replay,
   settles,
+  twoFrames,
   viewOf,
   withoutJobs,
   withReferences,
@@ -25,6 +26,7 @@ async function opened(page: Page) {
   await open;
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
+  await twoFrames(page);
   await page.waitForTimeout(300);
   return record;
 }

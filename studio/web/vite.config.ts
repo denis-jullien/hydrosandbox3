@@ -15,12 +15,15 @@ export default defineConfig({
   ],
   // The WebGPU build of three.js is one chunk of about 840 kB; the page is served locally.
   build: { chunkSizeWarningLimit: 1000 },
-  preview: { host: "127.0.0.1", port: 4173, strictPort: true },
+  // The page server of the replay tier (playwright.config.ts) has no proxy: with no own
+  // proxy, `vite preview` takes the proxy of `server`, and a test could reach a studio
+  // server on port 8790 that the tier did not start.
+  preview: { host: "127.0.0.1", port: 4173, strictPort: true, proxy: {} },
   server: {
     host: "127.0.0.1",
     // The dev server sends the websocket of the page to a studio server on port 8790 (not 8765:
     // on the machine of the project, the corpus server holds 8765):
-    //   pixi run -e studio hs studio <top.yaml> --port 8790 --no-open
+    //   pixi run -e studio hs studio <craft.py> --port 8790 --no-open
     // The studio server accepts only the origin of its own host and port. For the page of the
     // dev server (port 5173), start it with this variable:
     //   HYDROSANDBOX_STUDIO_ORIGINS=http://127.0.0.1:5173,http://localhost:5173

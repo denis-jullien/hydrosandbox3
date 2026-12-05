@@ -983,8 +983,8 @@ def files_of(folder):
 
 def test_a_write_with_no_params_file_makes_the_set_default_and_puts_it_in_use(small):
     maker, sent = made(small)
+    before = files_of(small.parent)  # before the first load: it writes nothing either
     picture(maker, sent, 1)
-    before = files_of(small.parent)
     messages = picture(maker, sent, 2, cause="param", write=[mass()])
     assert hs.read_params(small) == hs.ParamSets({"default": {"mass_kg": 13.0}}, use="default")
     params = one(messages, "params")

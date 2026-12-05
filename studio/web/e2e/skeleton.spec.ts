@@ -11,7 +11,8 @@
 //    gives the line; the good text again: no band.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { framesOf, noJob } from "./replay.ts";
 import { COPIES } from "./serve_copy.mjs";
@@ -19,6 +20,16 @@ import { COPIES } from "./serve_copy.mjs";
 // the tests change the files of one copy in their order: a failed test stops the next ones
 test.describe.configure({ mode: "serial" });
 
+/** The folder of the small craft in the repository: the source of the copy (read only). */
+const SMALL = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "server",
+  "tests",
+  "data",
+  "small",
+);
 /** The copy of the small craft that the server of the config serves. */
 const COPY = join(COPIES, "small");
 const CRAFT = join(COPY, "small.py");
@@ -46,9 +57,9 @@ async function opened(page: Page) {
   );
 }
 
-/** Each file of the copy and the digest of its bytes. A file in `__pycache__` is not counted:
- *  Python writes it beside the copy of the craft file when the server imports that file, so it
- *  is not a file that the studio writes. */
+/** Each file of `folder` (also in its folders) and the digest of its bytes. The load of the
+ *  craft file compiles its text and imports no file, so Python writes no `__pycache__`
+ *  beside it: each file counts. */
 function filesOf(folder: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const entry of readdirSync(folder, {
@@ -56,7 +67,7 @@ function filesOf(folder: string): Record<string, string> {
     withFileTypes: true,
   })) {
     const path = join(entry.parentPath, entry.name);
-    if (!entry.isFile() || path.includes("__pycache__")) continue;
+    if (!entry.isFile()) continue;
     files[relative(folder, path)] = createHash("sha256")
       .update(readFileSync(path))
       .digest("hex");
@@ -147,7 +158,8 @@ test("a move of the slider of mass_kg writes small.params.json in the copy and n
 }) => {
   await opened(page);
   expect(existsSync(PARAMS)).toBe(false);
-  const before = filesOf(COPY);
+  // the value before the drag: the drag goes to the right, so the written value is larger
+  const start = Number(await massField(page).inputValue());
   const slider = page
     .locator('[data-panel="params"] [data-param="mass_kg"]')
     .getByRole("slider");
@@ -167,15 +179,22 @@ test("a move of the slider of mass_kg writes small.params.json in the copy and n
   await expect
     .poll(
       async () =>
-        written() > 13 &&
+        written() > start &&
         Math.abs(Number(await massField(page).inputValue()) - written()) <=
           0.005,
       { timeout: 30_000 },
     )
     .toBe(true);
+  // nothing beside the craft file but the params file, since the copy was made: the files of
+  // the copy are the files of the folder of the repository (the craft file of the copy holds
+  // the change of the test before)
+  const source = filesOf(SMALL);
   const after = filesOf(COPY);
-  delete after["small.params.json"];
-  expect(after).toEqual(before);
+  expect(Object.keys(after).sort()).toEqual(
+    [...Object.keys(source), "small.params.json"].sort(),
+  );
+  for (const name of Object.keys(source))
+    if (name !== "small.py") expect(after[name]).toBe(source[name]);
 });
 
 test("a save with an error shows the band that names the file, and the list of the state chip gives the line of the error; the good text removes the band", async ({

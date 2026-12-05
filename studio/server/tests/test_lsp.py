@@ -1,7 +1,8 @@
 """The language server as a process (`python -m hydrosandbox_studio.lsp`): it finds or starts
 the studio server of a craft file, and it gives an editor the findings, the hover, the outline,
-the cursor and the jump. One studio server for all the tests of the file: the tests run in
-their order."""
+the cursor and the jump. One studio server for all the tests of the file: the fixture `world`
+waits for the first findings of the first editor, so each test can also run alone. The last
+test ends the first editor."""
 
 import json
 import os
@@ -138,6 +139,10 @@ class World:
     opened_at: float
     editors: list = field(default_factory=list)
     studio_pid: int | None = None
+    findings: list | None = None
+    """The first findings of the first editor."""
+    findings_s: float | None = None
+    """The time from the open of the file to those findings."""
 
 
 def free_port():
@@ -188,6 +193,11 @@ def world(tmp_path_factory):
     found = World(root, run, craft, env, stale, first, opened_at, [first])
     try:
         first.start(craft, project, show=True)
+        found.findings = first.published(limit_s=8.0)
+        found.findings_s = time.monotonic() - opened_at
+        servers = entries(run)
+        if len(servers) == 1:
+            found.studio_pid = servers[0]["pid"]
         yield found
     finally:
         for editor in found.editors:
@@ -203,13 +213,13 @@ def world(tmp_path_factory):
 
 
 def test_with_no_studio_server_the_language_server_starts_one_with_no_window(world):
-    assert world.first.published(limit_s=8.0) == [(2, 27)]
-    assert time.monotonic() - world.opened_at < 8.0
+    assert world.findings == [(2, 27)]
+    assert world.findings_s is not None and world.findings_s < 8.0
     assert world.first.quiet(0.3)
     assert not world.stale.exists()
     found = entries(world.run)
     assert [each["craft"] for each in found] == [str(world.craft.resolve())]
-    world.studio_pid = found[0]["pid"]
+    assert world.studio_pid == found[0]["pid"]
     words = Path(f"/proc/{world.studio_pid}/cmdline").read_bytes().split(b"\0")
     assert alive(world.studio_pid) and b"--no-open" in words and b"--alone-s" in words
 
@@ -255,6 +265,14 @@ def test_the_cursor_selects_in_a_page_and_a_pick_shows_the_line(world):
         assert asked["params"]["selection"]["start"]["line"] == 17
         assert asked["params"]["uri"] == craft.as_uri()
         first.send({"jsonrpc": "2.0", "id": asked["id"], "result": {"success": True}})
+    # a second start of the studio server on the craft file finds the server that runs by its
+    # entry in the run folder, and starts no other one (no browser: `--no-open`, and BROWSER)
+    again = subprocess.run(
+        [sys.executable, "-m", "hydrosandbox_studio", str(craft), "--no-open"],
+        env={**world.env, "BROWSER": "true"}, capture_output=True, text=True, timeout=LIMIT_S)
+    assert (again.returncode, again.stdout) == (
+        0, f"hs studio: http://{registry.HOST}:{port} (the server that runs already)\n")
+    assert [each["pid"] for each in entries(world.run)] == [world.studio_pid]
 
 
 def test_a_second_language_server_uses_the_same_studio_server(world):

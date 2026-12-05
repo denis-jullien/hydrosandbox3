@@ -11,6 +11,7 @@ import {
   framesOf,
   replay,
   settles,
+  twoFrames,
   viewOf,
   withoutJobs,
   withReferences,
@@ -24,6 +25,7 @@ async function opened(page: Page, base = withReferences()) {
   await open;
   send(0, end);
   await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
+  await twoFrames(page);
   await page.waitForTimeout(300);
 }
 
@@ -354,16 +356,11 @@ test("with nothing selected the ribbon has no tool and no word; it keeps the swi
     .getByRole("treeitem", { name: "Struts", exact: true })
     .click();
   await tree(page).locator('[data-row="struts/stay"]').click();
-  await expect.poll(reveals).toEqual([
-    {
-      type: "reveal",
-      file: "small.py",
-      line: 28,
-      code: recordedOf("small", "craft", 1).code,
-    },
-  ]);
+  const code = recordedOf("small", "craft", 1).code;
+  const stay = { type: "reveal", file: "small.py", line: 28, code };
+  await expect.poll(reveals).toEqual([stay]);
 
-  await test.step("a point mass: Fit, no Isolate", async () => {
+  await test.step("a point mass: Fit, no Isolate; its reveal comes after the one reveal of stay", async () => {
     await tree(page)
       .getByRole("treeitem", { name: "Mass", exact: true })
       .click();
@@ -374,5 +371,10 @@ test("with nothing selected the ribbon has no tool and no word; it keeps the swi
       "Fit",
       "Editor",
     ]);
+    // the page sends its messages in their order: a second reveal of the click on stay would
+    // come before the reveal of ballast
+    await expect
+      .poll(reveals)
+      .toEqual([stay, { type: "reveal", file: "small.py", line: 33, code }]);
   });
 });
