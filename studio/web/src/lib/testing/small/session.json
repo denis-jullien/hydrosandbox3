@@ -31,6 +31,7 @@
    "picture": 1,
    "name": "small",
    "set": null,
+   "code": "80dc0cf59fb379b8ac55d4df9d0fb60d28ed2a2252f643a1f32df8308c474db0",
    "things": {
     "body": {
      "kind": "body",
@@ -1910,6 +1911,7 @@
    "picture": 2,
    "name": "small",
    "set": null,
+   "code": "ad800438d8f0451685bfb496940fbe5e05119b35b8f4eeb13c22713871b4395c",
    "things": {
     "body": {
      "kind": "body",
@@ -3501,7 +3503,7 @@
    "type": "error",
    "picture": 3,
    "kind": "InvalidDefinition",
-   "message": "craft file /record/small/small.py, line 16: joint 'rake': axis has 2 items, give 3, declared at /record/small/small.py:16",
+   "message": "craft file small.py, line 16: joint 'rake': axis has 2 items, give 3, declared at small.py:16",
    "file": "small.py",
    "line": 16,
    "t_s": 0
@@ -3565,6 +3567,7 @@
    "picture": 4,
    "name": "small",
    "set": null,
+   "code": "80dc0cf59fb379b8ac55d4df9d0fb60d28ed2a2252f643a1f32df8308c474db0",
    "things": {
     "body": {
      "kind": "body",
@@ -5157,6 +5160,7 @@
    "picture": 5,
    "name": "small",
    "set": null,
+   "code": "39f3fdd759da7f242aa27372e25e71891457318711761a673bcf6616ee9a9491",
    "things": {
     "body": {
      "kind": "body",

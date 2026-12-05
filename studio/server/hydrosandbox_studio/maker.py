@@ -3,9 +3,12 @@
 
 A picture has a number (from 1). Its first part is made at once:
 
-1. `picture` with the state `loading`, then `hs.load` of the craft file. When `hs.load`
-   returns or raises, the pipe item `("loaded", number)` goes to the server: the time limit
-   of the load ends there, so it covers the code of the craft file only.
+1. `picture` with the state `loading`, then `hs.load` of the craft file. The bytes of the
+   file are read before and after the load; when they differ (a save came while the load
+   ran), the load is made again: the `code` and the `craft` of a picture are of one text
+   (`craft.code` is the digest of that text). When the last load returns or raises, the pipe
+   item `("loaded", number)` goes to the server: the time limit of the load ends there, so it
+   covers the code of the craft file only.
 2. `code` (only when the bytes of the craft file changed). When the load fails: `error`,
    `params` (the parameters of the last load that passed) and `picture` with the state
    `failed`. When the load passed: the pipe item `("files", number, files)` with the outside
@@ -280,38 +283,26 @@ class Maker:
         head = {"type": "picture", "picture": number, "state": "loading", "cause": cause,
                 "files": list(files)}
         self._send(head, [])
-        data = self._file.read_bytes() if self._file.is_file() else None
-        try:
-            try:
-                loaded = hs.load(self._file)
-            finally:
-                self._loaded(number)  # the end of the time limit of the load
-        except MemoryError:
-            self._code_message(data)
+        data, loaded = self._load(number)
+        code = self._code_message(data)
+        if isinstance(loaded, MemoryError):
             self._memory(number, None)
-        except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
-            self._code_message(data)
-            if isinstance(error, hs.HsError) and error.data.get("error") == "MemoryError":
-                self._memory(number, error)
-            self._error(number, error)
+        if isinstance(loaded, BaseException):
+            if not isinstance(loaded, Exception):  # SystemExit or KeyboardInterrupt
+                self._exit_error(number, loaded)
+            elif isinstance(loaded, hs.HsError) and loaded.data.get("error") == "MemoryError":
+                self._memory(number, loaded)
+            else:
+                self._error(number, loaded)
             self._send(documents.params_message(number, self._file, self._parameters), [])
             self._send({**head, "state": "failed"}, [])
             return
-        except BaseException as error:  # SystemExit or KeyboardInterrupt of the craft file
-            if worker.STOPPING:
-                raise
-            self._code_message(data)
-            self._exit_error(number, error)
-            self._send(documents.params_message(number, self._file, self._parameters), [])
-            self._send({**head, "state": "failed"}, [])
-            return
-        self._code_message(data)
         parameters = self._parameters
         try:
             outside = hs.outside_files(loaded.craft)
             self._files(number, documents.outside_document(outside, self._file.parent))
             parameters = self._parameters = documents.parameters(loaded)
-            first = self._part_1(number, loaded, outside, parameters, skip)
+            first = self._part_1(number, loaded, code, outside, parameters, skip)
         except MemoryError:
             self._memory(number, None)
         except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
@@ -331,6 +322,40 @@ class Maker:
         if done:
             self._send({**head, "state": "complete"}, [])
 
+    def _load(self, number: int) -> tuple[bytes | None, hs.Loaded | BaseException]:
+        """`hs.load` of the craft file, and the bytes of the file that it read (None: no file):
+        the craft, or the error that the load raised. `hs.load` reads the file itself: the
+        bytes are read before it and after it, and when they differ (a save came while the
+        load ran) the load is made again. Thus the `code` of these bytes and the craft are of
+        one text. `loaded` comes after the last load: the time limit covers each load. A
+        `SystemExit` of the `SIGTERM` of the server goes on (`worker.STOPPING`)."""
+        import hydrosandbox as hs
+
+        try:
+            while True:
+                data = self._bytes()
+                try:
+                    loaded: hs.Loaded | BaseException = hs.load(self._file)
+                except MemoryError as error:
+                    return data, error
+                except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
+                    loaded = error
+                except BaseException as error:  # SystemExit or KeyboardInterrupt of the craft file
+                    if worker.STOPPING:
+                        raise
+                    loaded = error
+                if self._bytes() == data:
+                    return data, loaded
+        finally:
+            self._loaded(number)  # the end of the time limit of the load
+
+    def _bytes(self) -> bytes | None:
+        """The bytes of the craft file, or None when there is no file."""
+        try:
+            return self._file.read_bytes()
+        except OSError:
+            return None
+
     def platform(self, info: dict[str, str]) -> None:
         """Keep the platform text of the device for the job of the kept results."""
         self._platform = dict(info)
@@ -341,12 +366,13 @@ class Maker:
 
         solid_file.forget()
 
-    def _part_1(self, number: int, loaded: hs.Loaded, outside: tuple[hs.OutsideFile, ...],
-                parameters: list[dict[str, Any]], skip: Sequence[str]) -> _Part1:
-        """The jobs of the cuts, the drawn surface and the documents (`outside`: the outside
-        files of the craft); then `craft`, `tree`, `params`, `scene`, each new `part` and the
-        jobs done (module docstring). It raises `CutStopped` when the name of a cut is in
-        `skip`."""
+    def _part_1(self, number: int, loaded: hs.Loaded, code: str | None,
+                outside: tuple[hs.OutsideFile, ...], parameters: list[dict[str, Any]],
+                skip: Sequence[str]) -> _Part1:
+        """The jobs of the cuts, the drawn surface and the documents (`code`: the digest of
+        the text that the craft was made from; `outside`: the outside files of the craft); then
+        `craft`, `tree`, `params`, `scene`, each new `part` and the jobs done (module
+        docstring). It raises `CutStopped` when the name of a cut is in `skip`."""
         import hydrosandbox as hs
         from hydrosandbox.cad import solid_file
         from hydrosandbox_studio import documents, scene
@@ -378,7 +404,8 @@ class Maker:
             state = self._state_now(loaded)
             nodes = documents.tree(loaded, outside, self._store.folder, state)
             made = [{"type": "craft", "picture": number, "name": craft.name,
-                     "set": loaded.set_name, "things": documents.things(loaded, outside),
+                     "set": loaded.set_name, "code": code,
+                     "things": documents.things(loaded, outside),
                      "files": documents.outside_document(outside, folder)},
                     {"type": "tree", "picture": number, "nodes": nodes},
                     documents.params_message(number, self._file, parameters),
@@ -608,20 +635,23 @@ class Maker:
                 "state": "waiting", "fraction": None, "message": message, "thing": thing,
                 "things": things}
 
-    def _code_message(self, data: bytes | None) -> None:
-        """`code`, when the bytes of the craft file are not those of the last `code`."""
+    def _code_message(self, data: bytes | None) -> str | None:
+        """`code`, when the bytes `data` of the craft file are not those of the last `code`;
+        the digest of `data` (None: no file)."""
         if data is None:
-            return
+            return None
         digest = hashlib.sha256(data).hexdigest()
         if digest != self._code:
             self._send({"type": "code", "file": self._file.name, "digest": digest,
                         "text": data.decode("utf-8", errors="replace")}, [])
             self._code = digest
+        return digest
 
     def _error(self, number: int, error: Exception) -> None:
         """The `error` message of `error`: its kind, its message, and the file and the line of
-        its data (the file from the folder of the craft file). An error that is not an error
-        of the core is a fault of the studio: it goes to the log with its traceback."""
+        its data (the file from the folder of the craft file). The message names the files as
+        the page shows them: the folder of the craft file is taken out. An error that is not an
+        error of the core is a fault of the studio: it goes to the log with its traceback."""
         import hydrosandbox as hs
         from hydrosandbox_studio import documents
 
@@ -632,6 +662,7 @@ class Maker:
             kind, data = "InternalError", {}
             message = FAULT.format(kind=type(error).__name__, error=error)
         file, line = data.get("file"), data.get("line")
+        message = message.replace(f"{self._file.parent}{os.sep}", "")
         self._send({"type": "error", "picture": number, "kind": kind, "message": message,
                     "file": documents.shown(file, self._file.parent)
                     if isinstance(file, str) else None,
@@ -646,7 +677,7 @@ class Maker:
             if trace.tb_frame.f_code.co_filename == str(self._file):
                 line = trace.tb_lineno
             trace = trace.tb_next
-        where = f"craft file {self._file}" + ("" if line is None else f", line {line}")
+        where = f"craft file {self._file.name}" + ("" if line is None else f", line {line}")
         self._send({"type": "error", "picture": number, "kind": "InvalidDefinition",
                     "message": f"{where}: the craft file raised {type(error).__name__}"
                                f"{error.args!r}: a craft file must not end the process; remove "

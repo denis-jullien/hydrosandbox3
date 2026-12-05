@@ -127,6 +127,32 @@ def test_the_first_picture_sends_part_1_in_order(small):
     assert scene["mass"]["total"]["mass_kg"] == 14.0  # the body and the ballast
 
 
+def test_the_craft_names_the_digest_of_the_text_that_it_was_made_from(small, monkeypatch):
+    maker, sent = made(small)
+    first = picture(maker, sent, 1)
+    digest = hashlib.sha256(small.read_bytes()).hexdigest()
+    assert one(first, "craft")["code"] == one(first, "code")["digest"] == digest
+    # the same bytes: no code, and the craft names the same text
+    again = picture(maker, sent, 2)
+    assert "code" not in types(again) and one(again, "craft")["code"] == digest
+    # a save that lands while hs.load runs (after the read of the bytes): the maker loads
+    # again, so the code and the craft are of the text of the save
+    new = small.read_text().replace('p.number("mass_kg", 12.0,', 'p.number("mass_kg", 13.0,')
+    real = hs.load
+
+    def load(path, *args, **options):
+        if small.read_text() != new:
+            small.write_text(new)
+        return real(path, *args, **options)
+
+    monkeypatch.setattr(hs, "load", load)
+    messages = picture(maker, sent, 3)
+    saved_digest = hashlib.sha256(new.encode()).hexdigest()
+    assert one(messages, "code")["digest"] == saved_digest
+    assert one(messages, "craft")["code"] == saved_digest
+    assert one(messages, "scene")["mass"]["body"]["mass_kg"] == 13.0
+
+
 def test_the_things_have_their_keys_lines_and_rows(small):
     maker, sent = made(small)
     craft = one(picture(maker, sent, 1), "craft")
@@ -258,6 +284,9 @@ def test_a_syntax_error_gives_its_line_and_the_good_text_gives_the_shape(small):
     error = one(messages, "error")
     assert (error["picture"], error["kind"], error["file"], error["line"]) == (
         2, "InvalidDefinition", "small.py", line)
+    # the words name the file as the page shows it: no folder of the craft file
+    assert error["message"].startswith(f"craft file small.py, line {line}: ")
+    assert str(small.parent) not in error["message"]
     assert messages[-1][0]["state"] == "failed"
     assert [each["name"] for each in one(messages, "params")["parameters"]] == [
         "mass_kg", "twist_deg"]  # those of the last good picture
@@ -356,6 +385,8 @@ def test_a_craft_file_that_ends_the_process_gives_an_error_and_the_process_stays
     error = one(messages, "error")
     assert error["line"] == line_of(small, statement) and error["file"] == "small.py"
     assert error["kind"] == "InvalidDefinition"
+    assert error["message"].startswith(f"craft file small.py, line {error['line']}: ")
+    assert str(small.parent) not in error["message"]
     assert name in error["message"] and "a craft file must not end the process" in error["message"]
     small.write_text(good)
     assert picture(maker, sent, 2)[-1][0]["state"] == "complete"

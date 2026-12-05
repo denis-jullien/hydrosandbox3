@@ -28,9 +28,9 @@ take: so a change that came while a load ran is not lost, and a picture that end
 is not asked again.
 
 The time limit of a load starts at the message `picture` with the state `loading` and ends at
-`("loaded", number)`, which the maker sends when `hs.load` returns or raises (or at an earlier
-message). So the limit covers the code of the craft file only, not the drawn surface. When the
-limit passes, the server ends the process.
+`("loaded", number)`, which the maker sends when its last `hs.load` of the picture returns or
+raises (or at an earlier message). So the limit covers the code of the craft file only, not
+the drawn surface. When the limit passes, the server ends the process.
 
 The process:
 
