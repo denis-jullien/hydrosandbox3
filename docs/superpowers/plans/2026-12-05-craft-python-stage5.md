@@ -317,6 +317,8 @@ cost if it is wrong.
 - **S46. A change of a value names its set** (ruled after Task 10). `set_param` carries the
   set in use that the page showed; the worker writes nothing when that is not the set in use
   of the file now, and says so. A choice of a set drops the values that wait in the page.
+  The set `default` and no set (null) are the same set for this rule: a first write into a
+  craft with no params file makes the set `default`, and the page still shows null then.
   Why: a value that waited went into the set that the person chose after it. Cost: one field.
 - **S43. The code card is wide, under the view** (ruled after Task 9), as the sketch of design
   8 has it; the right of the view is for the parameters card. Its lines do not wrap. Its
