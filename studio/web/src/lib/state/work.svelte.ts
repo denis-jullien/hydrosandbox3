@@ -1,8 +1,9 @@
-// The state of the work of the page: the selection, the layers and the isolation, the open rows
-// and the filter of the tree, the row of the last click in the tree, the code card, and whether
-// the parameters card is small. The
-// session, the jobs, the hover, the small groups of the panel, the state chip, Quick find and F9
-// are apart. The page holds one `Work`.
+// The state of the work of a tab of the page (state/tabs.svelte.ts): the selection, the layers
+// and the isolation, the eyes of SOURCES, the open rows and the filter of the tree, the row of
+// the last click in the tree, the camera when the tab was left, the code card, and whether the
+// parameters card is small. The code card and the parameters card are of the craft: the page
+// reads them of the work of the craft tab only. The session, the jobs, the hover, the small
+// groups of the panel, the state chip, Quick find and F9 are apart.
 import { untrack } from "svelte";
 import { errorLine } from "#lib/code/lines.ts";
 import type {
@@ -13,7 +14,8 @@ import type {
   TreeNode,
 } from "#lib/link/protocol.ts";
 import type { Session } from "#lib/link/session.svelte.ts";
-import { keysOfTree } from "#lib/panels/tree.ts";
+import { findNode, keysOfTree } from "#lib/panels/tree.ts";
+import type { ViewState } from "#lib/view/camera.ts";
 import { Layers } from "./layers.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { TreeOpen } from "./tree_open.svelte.ts";
@@ -85,6 +87,8 @@ export class CodeFocus {
 }
 
 export class Work {
+  /** The shown path of the source file of the tab, or null: the craft tab. */
+  readonly file: string | null;
   readonly selection = new Selection();
   readonly layers = new Layers();
   /** The open rows of the tree. */
@@ -98,27 +102,39 @@ export class Work {
   readonly code = new CodeFocus();
   /** True when the parameters card is small (its title only). */
   paramsSmall = $state(false);
+  /** The camera when the tab was left; null before its first view. Nothing draws it. */
+  view: ViewState | null = null;
+
+  /** `file`: the shown path of the source file of a tab of a file (null: the craft tab). */
+  constructor(file: string | null = null) {
+    this.file = file;
+  }
 
   /** A new picture: its craft and its tree. Keep the selection and the isolation of what it
-   *  still has, and the open rows of its tree. A failed load sends no craft and no tree: the
+   *  still has, the eyes, and the open rows of its tree; the tab of a file shows the things of
+   *  its row of SOURCES (`Layers.only`). A failed load sends no craft and no tree: the
    *  selection, the isolation and the open rows stay. */
   take(craft: CraftMessage, tree: TreeNode[]): void {
     const names = Object.keys(craft.things);
     const { groups, gates, places } = keysOfTree(tree);
     this.selection.keep(names, groups, gates, places);
     this.layers.keepIsolated(names);
+    this.layers.takeShows(tree);
+    if (this.file !== null)
+      this.layers.only = findNode(tree, `files/${this.file}`)?.shows ?? [];
     this.treeOpen.take(tree);
   }
 }
 
 /**
  * Call `work.take` at each new picture of `session`: its tree comes just after its craft. A
- * failed load sends neither: the selection, the isolation and the open rows stay. `taken`
- * runs after each take. Call it where an effect can be made (the script of a component).
+ * failed load sends neither: the selection, the isolation and the open rows stay. `work` is a
+ * `Work` or the tabs of the page. `taken` runs after each take. Call it where an effect can be
+ * made (the script of a component).
  */
 export function takePictures(
   session: Pick<Session, "craft" | "tree">,
-  work: Work,
+  work: Pick<Work, "take">,
   taken: () => void = () => {},
 ): void {
   $effect(() => {

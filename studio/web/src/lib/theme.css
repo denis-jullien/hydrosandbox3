@@ -90,6 +90,8 @@
   --control-radius: 4px;
   --card-shadow:
     0 1px 2px rgb(27 36 48 / 8%), 0 6px 16px -4px rgb(27 36 48 / 14%);
+  /* the shadow at a cut edge of a strip that scrolls (the tabs): things are hidden there */
+  --edge-shadow: rgb(27 36 48 / 32%);
 
   /* The marks of the state of a thing. Each has a shape and a word too (a colour is never
      the only signal). Ratios on the card, on --hover-background, on --chosen-background. */

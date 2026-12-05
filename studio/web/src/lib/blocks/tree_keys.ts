@@ -14,6 +14,11 @@ export type Row = {
   hover: string | null;
   /** A section: its name in capitals with a chevron; it opens and closes, it is not selected. */
   header: boolean;
+  /** The eye of a row of SOURCES: true (it shows its things in the view), false (it hides
+   *  them), or null: the row has no eye. */
+  eye: boolean | null;
+  /** True for a file that a part is built from: the row has the mark ▣. */
+  built: boolean;
   children: Row[];
 };
 

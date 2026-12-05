@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { TreeNode } from "#lib/link/protocol.ts";
+import type { PictureMessage, TreeNode } from "#lib/link/protocol.ts";
 import { recordedOf } from "#lib/testing/record.ts";
 import {
   ancestorsOf,
@@ -394,7 +394,56 @@ test("the rows of the block Tree: the icon and the mark of each node, its label,
     mark: null,
     hover: null,
     header: false,
+    eye: null,
+    built: false,
     children: [],
   });
   expect(rowsOf([])).toEqual([]);
+});
+
+test("a row of SOURCES has its eye and the mark of a file that a part is built from; a row with no shows has no eye", () => {
+  const off = new Set(["files/assets/aft_251017_v5_5cm.foil"]);
+  const rows = rowsOf(minipoc, null, (id) =>
+    id.startsWith("files/") ? !off.has(id) : null,
+  );
+  expect(
+    rows[0].children.map((row) => [row.label, row.eye, row.built, row.icon]),
+  ).toEqual([
+    ["assets/front_251017_v4.foil", true, true, "foil_file"],
+    ["assets/aft_251017_v5_5cm.foil", false, true, "foil_file"],
+    ["assets/minipoc_surfaces_and_points.stp", true, false, "reference"],
+    ["assets/MINIPOC_2m_cut.stl", true, false, "reference"],
+  ]);
+  expect(rows[1].children[0].eye).toBe(null);
+  // with no eyes given, no row has one
+  expect(rowsOf(minipoc)[0].children.every((row) => row.eye === null)).toBe(
+    true,
+  );
+});
+
+test("a row of SOURCES whose file is in picture.files has the mark busy from loading until the picture is complete or failed", () => {
+  const picture = (state: PictureMessage["state"]): PictureMessage => ({
+    type: "picture",
+    picture: 2,
+    state,
+    cause: "file",
+    files: ["hull.stl"],
+    t_s: 0,
+  });
+  const markOf = (state: PictureMessage["state"]) =>
+    rowsOf(small, picture(state))[0].children.find(
+      (row) => row.id === "files/hull.stl",
+    )!;
+  expect(findNode(small, "files/hull.stl")!.mark).toBe(null);
+  for (const state of ["loading", "shape"] as const) {
+    expect(markOf(state).mark, state).toBe("busy");
+    expect(markOf(state).hover, state).toMatch(/^waits/);
+  }
+  for (const state of ["complete", "failed"] as const)
+    expect(markOf(state).mark, state).toBe(null);
+  // a change of the craft file alone: no row of SOURCES is busy
+  const craftFile = { ...picture("loading"), files: [] };
+  expect(rowsOf(small, craftFile)[0].children.map((row) => row.mark)).toEqual([
+    null,
+  ]);
 });

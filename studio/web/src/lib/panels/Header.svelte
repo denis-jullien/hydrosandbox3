@@ -1,6 +1,8 @@
 <script lang="ts">
   // The header of the page (design 6 of the page redesign): one line, a solid bar at the top.
-  // The name of the craft; the crumb, which is the path of the selection in the tree (each
+  // The name of the craft, or the tabs of the page while the tab of a source file is open
+  // (TabStrip.svelte, a snippet of the shell; the name of the craft is then a heading that only
+  // a screen reader reads); the crumb, which is the path of the selection in the tree (each
   // step that can be selected is a link; each step has a hover text with its whole label; in
   // a header with no room the steps before the last take the ellipsis first, so that the
   // selected step stays readable); the lines of the band, a state that a person must see (no
@@ -21,10 +23,12 @@
     crumb: { id: string; label: string }[];
     oncrumb: (id: string) => void;
     lines: BandLine[];
+    /** The tabs of the page, in the place of the name of the craft. */
+    strip?: Snippet;
     chip?: Snippet;
     find?: Snippet;
   };
-  let { title, crumb, oncrumb, lines, chip, find }: Props = $props();
+  let { title, crumb, oncrumb, lines, strip, chip, find }: Props = $props();
 
   /** A step with a label of at most this count of characters is never cut (`Craft`,
    *  `Foils`): to cut it gives no room worth its loss. */
@@ -57,9 +61,16 @@
 </script>
 
 <header class="header-bar" data-area="header" data-covers>
-  <h1 class="craft-name" class:craft-alone={crumb.length === 0} {title}>
-    {title}
-  </h1>
+  {#if strip !== undefined}
+    <h1 class="heading-hidden">{title}</h1>
+    <div class="tabs-place" class:tabs-alone={crumb.length === 0}>
+      {@render strip()}
+    </div>
+  {:else}
+    <h1 class="craft-name" class:craft-alone={crumb.length === 0} {title}>
+      {title}
+    </h1>
+  {/if}
   {#if crumb.length > 0}
     <nav
       class="crumb"
@@ -129,8 +140,42 @@
   /* the last item at the left takes the free room: the lines, the chip and Quick find are at
      the right (an auto margin costs no gap, as an empty item does) */
   .craft-name.craft-alone,
+  .tabs-place.tabs-alone,
   .crumb {
     margin-right: auto;
+  }
+  /* out of sight, read by a screen reader */
+  .heading-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* the tabs give their width after the crumb: a tab is cut (the strip scrolls) only when the
+     crumb has no more to give. The place of the tabs goes over the rule at the foot of the
+     header: the active tab has no rule under it (TabStrip.svelte). */
+  .tabs-place {
+    flex: 0 1 auto;
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    align-items: flex-end;
+    margin-bottom: -1px;
+  }
+  /* a thin rule between the tabs and the crumb: on the line of the labels; with its margins it
+     takes 1 px more than the gap alone */
+  .tabs-place:not(.tabs-alone)::after {
+    content: "";
+    flex: none;
+    width: 1px;
+    height: var(--line-height);
+    margin: 0 -4px 10px 4px;
+    background: var(--panel-border);
   }
   /* the name of the craft starts at 16 px (the line of the words of the ribbon and of the foot
      line); it gives its width after the crumb: it is cut only when the crumb has no more to

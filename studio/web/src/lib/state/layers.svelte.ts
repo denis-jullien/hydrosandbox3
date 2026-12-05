@@ -7,6 +7,13 @@
 //
 // Isolate is its own state: it hides the parts that are not isolated, and it does not change
 // the switches.
+//
+// The eyes of the rows of SOURCES are their own state too: an eye that is off hides each thing
+// of the `shows` of its row (the parts that are built from the file, its references), also a
+// selected one, and it does not change the switches. The eyes stay off across pictures and
+// errors. In the tab of a source file (state/tabs.svelte.ts), `only` holds the things of that
+// file: nothing else shows (view/show.ts).
+import type { TreeNode } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 
 export type LayerName =
@@ -57,6 +64,13 @@ export class Layers {
   references = $state<Record<string, ReferenceLayers>>({});
   /** The isolated things (keys of `craft.things`), or null: no isolation. */
   isolated = $state.raw<readonly string[] | null>(null);
+  /** The things that the eye of each row of SOURCES shows or hides (`TreeNode.shows`), by the
+   *  id of the row: of the last tree. */
+  shows = $state.raw<Readonly<Record<string, readonly string[]>>>({});
+  /** The ids of the rows whose eye is off. */
+  eyesOff = $state.raw<readonly string[]>([]);
+  /** The things that the tab shows (the things of its source file), or null: no limit. */
+  only = $state.raw<readonly string[] | null>(null);
 
   /** The layer `layer` for `part` (or for all when `part` is not given): the value of the
    *  part wins when it is set. */
@@ -133,6 +147,41 @@ export class Layers {
 
   showAll(): void {
     this.isolated = null;
+  }
+
+  /** The rows with an eye of a new tree, with their `shows`. The eyes that are off stay off. */
+  takeShows(tree: readonly TreeNode[]): void {
+    const found: Record<string, readonly string[]> = {};
+    const walk = (nodes: readonly TreeNode[]) => {
+      for (const node of nodes) {
+        if (node.shows !== null) found[node.id] = node.shows;
+        walk(node.children);
+      }
+    };
+    walk(tree);
+    this.shows = found;
+  }
+
+  /** The eye of the row `id`: true (on), false (off), or null when the row has no eye. */
+  eyeOf(id: string): boolean | null {
+    if (!(id in this.shows)) return null;
+    return !this.eyesOff.includes(id);
+  }
+
+  /** Set the eye of the row `id`. A row with no eye has no change. */
+  eye(id: string, on: boolean): void {
+    if (this.eyeOf(id) === null) return;
+    const others = this.eyesOff.filter((each) => each !== id);
+    this.eyesOff = on ? others : [...others, id];
+  }
+
+  /** The things that the eyes that are off hide, in the order of the rows. */
+  hidden(): Set<string> {
+    return new Set(
+      Object.entries(this.shows).flatMap(([id, things]) =>
+        this.eyesOff.includes(id) ? things : [],
+      ),
+    );
   }
 
   /** Keep only the isolated things that are in `names` (the things of a new craft); no

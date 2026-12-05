@@ -147,6 +147,8 @@
     mark: "checked",
     hover: "checked · 2104 triangles",
     header: false,
+    eye: null,
+    built: false,
     children: [],
   };
   const TREES: { name: string; note: string; rows: Row[]; width: number }[] = [
@@ -173,6 +175,8 @@
           mark: null,
           hover: null,
           header: true,
+          eye: null,
+          built: false,
           children: [
             {
               id: "r",
@@ -181,6 +185,8 @@
               mark: "checked",
               hover: "checked (1)",
               header: false,
+              eye: null,
+              built: false,
               children: [
                 {
                   id: "f",
@@ -190,6 +196,8 @@
                   hover:
                     "checked · assets/minipoc_surfaces_and_points.stp (13)",
                   header: false,
+                  eye: null,
+                  built: false,
                   children: [LONG],
                 },
               ],

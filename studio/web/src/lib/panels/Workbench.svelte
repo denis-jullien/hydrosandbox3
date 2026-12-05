@@ -8,15 +8,19 @@
   // while it is open (the panel card then ends above it); the parameters card at the top right,
   // while the craft has a parameter or a params file (it ends above the code card, and the bar
   // of the view is centred in the strip between the cards). Between them is the view. Each area is a file of its own. This file holds the tree of the page (the row of the
-  // selection, the crumb) and the widths of the cards. The state of the work (the selection, the
-  // layers, the open rows and the filter of the tree, the code card) is `work`
-  // (state/work.svelte.ts). The words of the selection, of the header and of the link are rules
+  // selection, the crumb) and the widths of the cards. The tabs of the page (state/tabs.svelte.ts)
+  // are in the header while the tab of a source file is open (TabStrip.svelte); a double click
+  // on a row of SOURCES opens the tab of its file. The state of the work of the active tab (the
+  // selection, the layers and the eyes, the open rows and the filter of the tree) is `work`
+  // (state/work.svelte.ts); the code card and the parameters card are of the craft: their state
+  // is in the work of the craft tab, in each tab. The words of the selection, of the header and of the link are rules
   // of shell.ts; which tools the ribbon has is a rule of ribbon.ts, and the tools that are
   // always there are in page_tools.ts. This file gives each tool its action. The scene of the
   // craft comes from the page (`scene`, view/sets.ts): the ribbon and the panel card read it.
   import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
-  import { watchActs, type Work } from "#lib/state/work.svelte.ts";
+  import type { Tabs } from "#lib/state/tabs.svelte.ts";
+  import { watchActs } from "#lib/state/work.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
   import FootLine from "./FootLine.svelte";
@@ -49,14 +53,16 @@
     VIEW_LEAST,
   } from "./shell.ts";
   import StateChip from "./StateChip.svelte";
+  import TabStrip, { type Tab } from "./TabStrip.svelte";
   import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
   import { crumbLinks, findNode, nodeOfSelection, targetOf } from "./tree.ts";
 
   type Props = {
     session: Session;
-    /** The state of the work: each card shows it. */
-    work: Work;
+    /** The tabs of the page: each card shows the work of the active tab; the code card and the
+     *  parameters card show the work of the craft tab. */
+    tabs: Tabs;
     /** The scene of the craft (view/sets.ts), or null. */
     scene: CraftScene | null;
     ortho: boolean;
@@ -81,7 +87,7 @@
   };
   let {
     session,
-    work,
+    tabs,
     scene,
     ortho,
     cardsShown,
@@ -118,6 +124,10 @@
   /** Which groups of the panel card are small, by kind: it lives while the page is open. */
   const groupState = new PanelState();
 
+  /** The work of the active tab. */
+  const work = $derived(tabs.work);
+  /** The work of the craft tab: the code card and the parameters card. */
+  const craftWork = $derived(tabs.craft);
   const craft = $derived(session.craft);
   /** The tree of the picture shown; null before the first craft. */
   const tree = $derived(craft === null ? null : session.tree);
@@ -162,7 +172,7 @@
         const { selection, layers } = work;
         onfitthings(fitTargets(selection, session, scene, layers, drawn));
       },
-      showCode: () => work.code.show(),
+      showCode: () => craftWork.code.show(),
     }),
   );
 
@@ -231,12 +241,12 @@
   $effect(() => {
     const error = session.error;
     const code = session.code;
-    untrack(() => work.code.takeError(error, code));
+    untrack(() => craftWork.code.takeError(error, code));
   });
   // a later picture with its shape forgets the error: the same error opens the card again
   $effect(() => {
     const picture = session.picture;
-    untrack(() => work.code.takePicture(picture));
+    untrack(() => craftWork.code.takePicture(picture));
   });
 
   // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
@@ -270,6 +280,29 @@
     if (tree !== null) work.treeOpen.above(tree, id);
   }
 
+  /** A double click on the row `id`: a row of SOURCES opens the tab of its file. */
+  function openRow(id: string) {
+    if (id.startsWith("files/")) tabs.open(id.slice("files/".length));
+  }
+
+  /** The tabs of the strip: the craft, then each open file with the sign of its kind. */
+  const tabList = $derived<Tab[]>([
+    {
+      id: null,
+      label: title,
+      title: `The craft ${title}`,
+      icon: null,
+      closable: false,
+    },
+    ...tabs.sources.map(({ file }) => ({
+      id: file,
+      label: file.split("/").at(-1) ?? file,
+      title: `The file ${file}`,
+      icon: craft?.files.find((each) => each.shown === file)?.kind ?? null,
+      closable: true,
+    })),
+  ]);
+
   /** A click on a row of the list of the state chip: a check selects the row of its thing,
    *  else of its gate (notgood.ts). */
   function pickNotGood(item: NotGood) {
@@ -279,17 +312,32 @@
 
 <svelte:window bind:innerWidth />
 
+{#snippet strip()}
+  <TabStrip
+    tabs={tabList}
+    active={tabs.active}
+    ongo={(id) => tabs.go(id)}
+    onclose={(id) => tabs.close(id)}
+  />
+{/snippet}
+
 <div
   class="shell"
   style:--free-left={`${freeLeft}px`}
   style:--tree-width={`${treeWidth}px`}
   style:--panel-left={`${2 * GAP + treeWidth}px`}
-  style:--code-room={work.code.open ? `${codeHeight + GAP}px` : "0px"}
+  style:--code-room={craftWork.code.open ? `${codeHeight + GAP}px` : "0px"}
   style:--params-width={`${PARAMS_WIDTH}px`}
   style:--params-room={`${paramsRoom}px`}
 >
   <div class="header-place">
-    <Header {title} {crumb} oncrumb={pickCrumb} {lines}>
+    <Header
+      {title}
+      {crumb}
+      oncrumb={pickCrumb}
+      {lines}
+      strip={tabs.sources.length > 0 ? strip : undefined}
+    >
       {#snippet chip()}
         <!-- no chip before the first craft, nor while the link is lost or waits for its
              craft: the line of the header says the state (an old "all good" is not shown) -->
@@ -321,8 +369,8 @@
         kind={kindWord(work.selection, subject, row)}
         {tools}
         onrun={runTool}
-        codeOpen={work.code.open}
-        codeSmall={work.code.small}
+        codeOpen={craftWork.code.open}
+        codeSmall={craftWork.code.small}
         {oncode}
       />
     </div>
@@ -342,6 +390,10 @@
         ontoggle={(id, isOpen) => work.treeOpen.set(id, isOpen)}
         bind:filter={work.filter}
         onrow={pickRow}
+        picture={session.picture}
+        eyeOf={(id) => work.layers.eyeOf(id)}
+        oneye={(id, on) => work.layers.eye(id, on)}
+        onopen={openRow}
         bind:width={treeWidth}
       />
       <JobCard jobs={session.jobs} onstop={(job) => session.stop(job)} />
@@ -360,6 +412,7 @@
           {tree}
           {scene}
           references={session.references}
+          sources={session.sources}
           layers={work.layers}
           jobs={session.jobs}
           {groupState}
@@ -388,20 +441,20 @@
           params={session.params}
           changes={session.changes}
           onuse={(set) => session.useSet(set)}
-          bind:small={work.paramsSmall}
+          bind:small={craftWork.paramsSmall}
           bind:setsOpen
         />
       </div>
     {/if}
 
-    {#if work.code.open}
+    {#if craftWork.code.open}
       <div class="code-place" bind:offsetHeight={codeHeight}>
         <CodeCard
           code={session.code}
           error={session.error}
           {craft}
-          selection={work.selection}
-          focus={work.code}
+          selection={craftWork.selection}
+          focus={craftWork.code}
         />
       </div>
     {/if}

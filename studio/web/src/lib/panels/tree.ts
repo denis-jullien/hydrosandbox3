@@ -6,7 +6,11 @@
 // their result.
 import type { Row } from "#lib/blocks/tree_keys.ts";
 import { markWord } from "#lib/blocks/marks.ts";
-import { GROUP, type TreeNode } from "#lib/link/protocol.ts";
+import {
+  GROUP,
+  type PictureMessage,
+  type TreeNode,
+} from "#lib/link/protocol.ts";
 import type { Selection } from "#lib/state/selection.svelte.ts";
 
 /** What a row selects (design 7.4): things with a place inside the first, a group with a place
@@ -98,18 +102,44 @@ export function hoverOf(node: TreeNode): string | null {
   return text === "" ? null : text;
 }
 
+/** The ids of the rows of SOURCES whose file changed for `picture` (its `files`) while the
+ *  picture is made: from `loading` until it is `complete` or `failed`. */
+export function busySources(picture: PictureMessage | null): Set<string> {
+  if (picture === null) return new Set();
+  if (picture.state !== "loading" && picture.state !== "shape")
+    return new Set();
+  return new Set(picture.files.map((file) => `files/${file}`));
+}
+
 /** The rows of the block Tree for `tree`: each node with its id, its label, its icon, its mark
- *  and its hover text; a section is a header row. */
-export function rowsOf(tree: readonly TreeNode[]): Row[] {
-  return tree.map((node) => ({
-    id: node.id,
-    label: labelOf(node),
-    icon: node.icon,
-    mark: node.mark,
-    hover: hoverOf(node),
-    header: node.icon === "section",
-    children: rowsOf(node.children),
-  }));
+ *  and its hover text; a section is a header row. A row of SOURCES whose file changed for
+ *  `picture` has the mark `busy` while the picture is made (`busySources`); `eyeOf` gives the
+ *  eye of a row (null: no eye; with no `eyeOf`, no row has one), and a file that a part is built
+ *  from has the mark ▣ (`built`). */
+export function rowsOf(
+  tree: readonly TreeNode[],
+  picture: PictureMessage | null = null,
+  eyeOf: (id: string) => boolean | null = () => null,
+): Row[] {
+  const busy = busySources(picture);
+  const rows = (nodes: readonly TreeNode[]): Row[] =>
+    nodes.map((given) => {
+      const node: TreeNode = busy.has(given.id)
+        ? { ...given, mark: "busy" }
+        : given;
+      return {
+        id: node.id,
+        label: labelOf(node),
+        icon: node.icon,
+        mark: node.mark,
+        hover: hoverOf(node),
+        header: node.icon === "section",
+        eye: eyeOf(node.id),
+        built: node.built,
+        children: rows(node.children),
+      };
+    });
+  return rows(tree);
 }
 
 /** The ids of the nodes above the node `id`, the outermost first; empty when `id` is a

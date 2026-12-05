@@ -3,7 +3,8 @@
   // when the selection is not empty; its close button clears the selection. Its title is the
   // name of what is selected and its kind word the kind of the row. Its content:
   // - a thing: PanelThing.svelte (its values, its facts, its checks), and at the foot the jobs
-  //   of the thing with their state;
+  //   of the thing with their state; a source file (`files.<shown>`) also SourcePanel.svelte
+  //   (its elements, its curves and its sections, or the groups of a reference file);
   // - the group Mass: PanelMass.svelte (the ledger and the totals of the craft);
   // - the group Mesh: the state line of the row Mesh of the tree (its mark and its note: the
   //   server makes the words), then each check that is not good with its part as a link and
@@ -22,7 +23,7 @@
     type SolveMessage,
     type TreeNode,
   } from "#lib/link/protocol.ts";
-  import type { ReferenceData } from "#lib/link/session.svelte.ts";
+  import type { ReferenceData, SourceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
   import CheckRows from "./CheckRows.svelte";
@@ -33,6 +34,7 @@
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
+  import SourcePanel from "./SourcePanel.svelte";
   import { kindOf } from "./shell.ts";
   import { displayName, massOf, meshChecks, rowsOfGate } from "./thing.ts";
   import { firstNode } from "./tree.ts";
@@ -53,6 +55,8 @@
     /** The scene of the craft (view/sets.ts). */
     scene: CraftScene | null;
     references: ReadonlyMap<string, ReferenceData>;
+    /** The source files, by their shown path. */
+    sources: ReadonlyMap<string, SourceData>;
     layers: Layers;
     jobs: readonly JobMessage[];
     groupState: PanelState;
@@ -74,6 +78,7 @@
     tree,
     scene,
     references,
+    sources,
     layers,
     jobs,
     groupState,
@@ -165,6 +170,14 @@
         {totals}
         {onrow}
       />
+      {#if name.startsWith("files.")}
+        <SourcePanel
+          source={sources.get(name.slice("files.".length))}
+          {references}
+          kind={ownKind}
+          {groupState}
+        />
+      {/if}
     {:else if gate !== null}
       <CheckRows
         rows={rowsOfGate(solve, gate, picture)}

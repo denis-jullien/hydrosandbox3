@@ -1,10 +1,12 @@
 <script lang="ts">
-  // The page of the studio: the link to the server, the state of the work (state/work.svelte.ts:
-  // the selection, the layers, the tree), the scene of the craft (view/sets.ts, `craftScene`: the
-  // view and the cards read it), the drawn view (view/drawing.ts) with the layers and the
-  // selection, the shell over it (panels/Workbench.svelte: the header, the ribbon, the cards,
+  // The page of the studio: the link to the server, the tabs of the page and the state of the
+  // work of each (state/tabs.svelte.ts, state/work.svelte.ts: the selection, the layers, the
+  // tree, the camera), the scene of the craft (view/sets.ts, `craftScene`: the view and the
+  // cards read it), the drawn view (view/drawing.ts) with the layers and the selection of the
+  // active tab, the shell over it (panels/Workbench.svelte: the header, the ribbon, the cards,
   // the foot line), the numbers beside the mass marks, the texts of the pointer, and the key map
-  // (keys.ts).
+  // (keys.ts). The tab of a source file draws the same objects with its own layers, its own
+  // camera and the grid in the axes of the file (view/source_view.ts).
   import { untrack } from "svelte";
   import { Vector3 } from "three/webgpu";
   import { keyHandler } from "#lib/keys.ts";
@@ -19,7 +21,12 @@
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import { Pointed } from "#lib/state/pointed.svelte.ts";
   import { PictureTimes } from "#lib/state/times.ts";
-  import { takePictures, watchActs, Work } from "#lib/state/work.svelte.ts";
+  import { Tabs } from "#lib/state/tabs.svelte.ts";
+  import {
+    takePictures,
+    watchActs,
+    type Work,
+  } from "#lib/state/work.svelte.ts";
   import {
     START_VIEW,
     type PresetName,
@@ -34,6 +41,7 @@
   import { gridText } from "#lib/view/grid.ts";
   import { craftScene, viewedThings } from "#lib/view/sets.ts";
   import { meshFailed, shownOf, type Shows } from "#lib/view/show.ts";
+  import { fileMatrix } from "#lib/view/source_view.ts";
   import type { Frame } from "#lib/view/stage.ts";
   import { startStage } from "#lib/view/start.ts";
 
@@ -50,6 +58,11 @@
     readonly free: Rect;
     readonly selection: { things: readonly string[]; from: string | null };
     readonly layers: Layers;
+    /** The names of the parts whose loft shows, and `references.<name>` for each reference
+     *  with a group that shows: what the view draws now. */
+    readonly drawn: string[];
+    /** The file of the active tab, or null: the craft tab. */
+    readonly tab: string | null;
     /** The place in CSS pixels of a point in body axes, as the camera draws it. */
     toScreen(point: [number, number, number]): { x: number; y: number };
     /** The place in CSS pixels of the centre of the box of a shown part, or null. */
@@ -105,7 +118,9 @@
   };
 
   const session = new Session();
-  const work = new Work();
+  const tabs = new Tabs();
+  /** The work of the active tab. */
+  const work = $derived(tabs.work);
   const pointed = new Pointed();
   const times = new PictureTimes();
   let canvas: HTMLCanvasElement;
@@ -212,6 +227,22 @@
           get layers() {
             return work.layers;
           },
+          get drawn() {
+            const { parts, references } = d.craft;
+            return [
+              ...[...parts]
+                .filter(([, objects]) => objects.loft.visible)
+                .map(([name]) => name),
+              ...[...references]
+                .filter(([, meshes]) =>
+                  [...meshes.values()].some((mesh) => mesh.visible),
+                )
+                .map(([name]) => `references.${name}`),
+            ];
+          },
+          get tab() {
+            return tabs.active;
+          },
           toScreen: (point) => s.toScreen(new Vector3(...point)),
           project: (thing) => d.screenOf(thing),
           screenBox: (thing) => d.screenBoxOf(thing),
@@ -277,16 +308,20 @@
     };
   });
 
-  // The layers follow the references of the session; a new picture keeps the selection, the
-  // isolation and the open rows of what it still has, by name (work.svelte.ts). (These come
+  // The layers of each tab follow the references of the session; a new picture keeps the
+  // selection, the isolation and the open rows of what it still has, by name (work.svelte.ts),
+  // and closes the tab of a file that the craft no longer has (tabs.svelte.ts). (These come
   // before the effect of the view: it reads them.)
   $effect(() => {
     const references = new Map(session.references);
-    untrack(() => work.layers.takeReferences(references));
+    const works = [tabs.craft, ...tabs.sources.map((tab) => tab.work)];
+    untrack(() => {
+      for (const each of works) each.layers.takeReferences(references);
+    });
   });
   /** The count of the pictures that the page took (`__studio.crafts`). */
   let crafts = 0;
-  takePictures(session, work, () => (crafts += 1));
+  takePictures(session, tabs, () => (crafts += 1));
 
   // An act of the person on the selection ends the first view (first_view.ts).
   watchActs(
@@ -311,10 +346,10 @@
   // rectangles.)
   $effect(() => {
     void cardsShown;
-    void work.code.open;
-    void work.code.small;
+    void tabs.craft.code.open;
+    void tabs.craft.code.small;
     void paramsOn; // a boolean: a new params message alone does not fit again
-    void work.paramsSmall;
+    void tabs.craft.paramsSmall;
     untrack(() => {
       drawing?.covers();
       if (drawing) relabel(drawing); // a card can cover a label with no new frame
@@ -337,6 +372,36 @@
   });
   /** The step of the grid of the view (view/grid.ts), or null before the view starts. */
   let gridStep = $state<number | null>(null);
+  // A change of tab: the camera of the tab that is left is kept, and the tab that is entered
+  // gets its own camera again; at its first entry the tab of a file fits what it shows (after
+  // the view applied its layers: the effect of the view does it). The grid and its axis lines go
+  // to the axes of the file of the tab, or back to the body axes.
+  /** The work that the view shows now. */
+  let viewedWork: Work | null = null;
+  /** True when the view must fit what the tab shows after its next update. */
+  let fitTab = false;
+  $effect(() => {
+    const now = work;
+    const d = drawing;
+    if (d === null) return;
+    untrack(() => {
+      if (viewedWork === now) return;
+      if (viewedWork !== null) viewedWork.view = d.stage.view;
+      if (now.view !== null) d.stage.setView(now.view);
+      else fitTab = viewedWork !== null;
+      viewedWork = now;
+    });
+  });
+  /** The `source` message of the file of the active tab, or null. */
+  const tabSource = $derived(
+    tabs.active === null
+      ? null
+      : (session.sources.get(tabs.active)?.message ?? null),
+  );
+  $effect(() => {
+    const matrix = fileMatrix(tabSource);
+    if (drawing?.grid.place(matrix)) drawing.stage.invalidate();
+  });
   /** The words of the foot line for the grid: null when its layer is off. */
   const gridWords = $derived(
     gridStep !== null && shownOf(scene, work.layers, shows, viewed).grid
@@ -352,6 +417,11 @@
       untrack(() => {
         if (drawing && drawing.grid.step_m !== gridStep)
           gridStep = drawing.grid.step_m;
+        if (drawing && fitTab) {
+          fitTab = false;
+          drawing.person();
+          drawing.fitAll();
+        }
       });
     // the box and the hover of a thing that went or was made again go too; the box of a
     // group that is hidden or isolated away goes
@@ -405,7 +475,7 @@
    *  whole; else open it at the line of the selected thing (a small card and hidden cards show
    *  again). */
   function toggleCode(): void {
-    const { code } = work;
+    const { code } = tabs.craft;
     if (code.open && !code.small && cardsShown) {
       code.close();
       return;
@@ -430,7 +500,7 @@
 
 <Workbench
   {session}
-  {work}
+  {tabs}
   {scene}
   ortho={view.ortho}
   {cardsShown}

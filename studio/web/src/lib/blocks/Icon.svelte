@@ -4,6 +4,8 @@
   import BoxIcon from "@lucide/svelte/icons/box";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import FileSpreadsheetIcon from "@lucide/svelte/icons/file-spreadsheet";
+  import EyeIcon from "@lucide/svelte/icons/eye";
+  import EyeOffIcon from "@lucide/svelte/icons/eye-off";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FocusIcon from "@lucide/svelte/icons/focus";
   import GridIcon from "@lucide/svelte/icons/grid-3x3";
@@ -53,8 +55,8 @@
   };
 
   /** The names that an icon of Lucide draws. From the server: the rows of SOLVE and RESULTS
-   *  (`settings`, `mesh`, `checks`, `tables`, `results`). From the page: its actions and its
-   *  layers. */
+   *  (`settings`, `mesh`, `checks`, `tables`, `results`). From the page: its actions, its
+   *  layers and the eye of a row of SOURCES (`eye`, `eye_off`). */
   const LUCIDE: Readonly<Record<string, Component>> = {
     settings: SettingsIcon,
     mesh: GridIcon,
@@ -70,6 +72,8 @@
     layers: LayersIcon,
     find: SearchIcon,
     chevron: ChevronDownIcon,
+    eye: EyeIcon,
+    eye_off: EyeOffIcon,
   };
 
   /** The names that have a drawing, ours first. */

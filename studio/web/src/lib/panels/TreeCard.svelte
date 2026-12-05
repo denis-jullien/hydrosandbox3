@@ -4,12 +4,15 @@
   // box at the top. Before the first craft it says that it waits, or the error of the band. A
   // click on a row gives its id to the page: the page selects what the row holds (a thing, a
   // group, a gate). (The block Tree opens a closed row with rows below it at a click; its
-  // chevron opens and closes it.) The page owns the open rows and the text of the filter.
+  // chevron opens and closes it.) A row of SOURCES has an eye (`eyeOf`, `oneye`) and the mark ▣
+  // of a file that a part is built from; it waits (`busy`) while the picture of a change of its
+  // file is made (`picture`); a double click opens the tab of its file (`onopen`). The page owns
+  // the open rows, the eyes and the text of the filter.
   import Card from "#lib/blocks/Card.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
   import TextInput from "#lib/blocks/TextInput.svelte";
   import Tree from "#lib/blocks/Tree.svelte";
-  import type { TreeNode } from "#lib/link/protocol.ts";
+  import type { PictureMessage, TreeNode } from "#lib/link/protocol.ts";
   import type { BandLine } from "./shell.ts";
   import { branchIds, filterTree, rowsOf } from "./tree.ts";
 
@@ -28,6 +31,14 @@
     ontoggle: (id: string, open: boolean) => void;
     /** A click on the row `id`, or Enter on it. */
     onrow: (id: string) => void;
+    /** The last picture: a row of SOURCES whose file it names waits while it is made. */
+    picture?: PictureMessage | null;
+    /** The eye of the row `id` (null: no eye). */
+    eyeOf?: (id: string) => boolean | null;
+    /** A click on the eye of the row `id`. */
+    oneye?: (id: string, on: boolean) => void;
+    /** A double click on the row `id`. */
+    onopen?: (id: string) => void;
     /** The text of the filter. */
     filter?: string;
     small?: boolean;
@@ -41,6 +52,10 @@
     open,
     ontoggle,
     onrow,
+    picture = null,
+    eyeOf = () => null,
+    oneye,
+    onopen,
     filter = $bindable(""),
     small = $bindable(false),
     width = $bindable(260),
@@ -48,7 +63,7 @@
 
   const filtering = $derived(filter.trim() !== "");
   const shown = $derived(tree === null ? [] : filterTree(tree, filter));
-  const rows = $derived(rowsOf(shown));
+  const rows = $derived(rowsOf(shown, picture, eyeOf));
   // while the filter acts, each node that holds a match is open
   const openNow = $derived(filtering ? new Set(branchIds(shown)) : open);
 
@@ -89,6 +104,8 @@
           label={`The tree of ${craft}`}
           onselect={onrow}
           ontoggle={toggle}
+          {onopen}
+          {oneye}
         />
       </div>
     {/if}

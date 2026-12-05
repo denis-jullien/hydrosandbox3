@@ -249,6 +249,23 @@ test("a group: Fit, which fits the drawn things of its rows; its label is the wo
   expect(word({ ...NOTHING, group: "no_such_group" })).toBe(null);
 });
 
+test("Fit does not count a thing that an eye of SOURCES hides, also a selected one", () => {
+  const layers = new Layers();
+  layers.takeShows(tree);
+  layers.eye("files/assets/aft_251017_v5_5cm.foil", false);
+  layers.eye("files/assets/MINIPOC_2m_cut.stl", false);
+  expect(fitFor({ ...NOTHING, group: "foils" }, layers)).toEqual([
+    "front_foil",
+  ]);
+  expect(fitFor(things("rudder_port", "front_foil"), layers)).toEqual([
+    "front_foil",
+  ]);
+  expect(fitFor(things("references.MINIPOC_2m_cut"), layers)).toEqual([]);
+  expect(shown(toolsFor(things("rudder_port"), layers))).not.toContain(
+    "Thing: fit",
+  );
+});
+
 test("a gate: Fit, which fits the parts that the gate checks; the word is GATE", () => {
   const gate = { ...NOTHING, gate: "ring_aspect" };
   const check = (thing: string) => ({

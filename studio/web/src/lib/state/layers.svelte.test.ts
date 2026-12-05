@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { ReferenceGroup, ReferenceMessage } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
 import { madeReference } from "#lib/testing/made.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { Layers } from "./layers.svelte.ts";
 
 test("the defaults: loft, outlines and the grid on; lattice, frames, hinges, points and the mass marks off", () => {
@@ -118,4 +119,40 @@ test("a new craft prunes the isolation by name: no isolated thing left ends it",
   expect(layers.isolated).toEqual(["rudder_port"]);
   layers.keepIsolated(["front_foil"]);
   expect(layers.isolated).toBe(null);
+});
+
+test("an eye that is off hides each name of the shows of its row and nothing else; it stays off after a new picture; a row with shows null has no eye", () => {
+  const tree = recordedOf("minipoc", "tree").nodes;
+  const aft = "files/assets/aft_251017_v5_5cm.foil";
+  const hull = "files/assets/MINIPOC_2m_cut.stl";
+  const layers = new Layers();
+  layers.takeShows(tree);
+  expect(layers.eyeOf(aft)).toBe(true);
+  expect(layers.eyeOf(hull)).toBe(true);
+  expect(layers.eyeOf("foils/front_foil")).toBe(null); // shows null: no eye
+  expect(layers.eyeOf("s/sources")).toBe(null);
+  expect([...layers.hidden()]).toEqual([]);
+  layers.eye(aft, false);
+  layers.eye(hull, false);
+  expect(layers.eyeOf(aft)).toBe(false);
+  expect([...layers.hidden()]).toEqual([
+    "elevator_stbd",
+    "rudder_stbd",
+    "elevator_port",
+    "rudder_port",
+    "references.MINIPOC_2m_cut",
+  ]);
+  // the switches of the layers do not change
+  expect(layers.visibleOf("loft", "elevator_stbd")).toBe(true);
+  expect(layers.referenceVisible("MINIPOC_2m_cut")).toBe(true);
+  // a new picture: the eyes stay off
+  layers.takeShows(structuredClone(tree));
+  expect(layers.eyeOf(aft)).toBe(false);
+  expect(layers.hidden().has("rudder_port")).toBe(true);
+  layers.eye(aft, true);
+  expect([...layers.hidden()]).toEqual(["references.MINIPOC_2m_cut"]);
+  // an eye of a row that is not in the tree changes nothing
+  layers.eye("foils/front_foil", false);
+  expect(layers.eyeOf("foils/front_foil")).toBe(null);
+  expect([...layers.hidden()]).toEqual(["references.MINIPOC_2m_cut"]);
 });

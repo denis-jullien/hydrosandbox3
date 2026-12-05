@@ -554,3 +554,50 @@ test("the layer grid: shownOf gives its state, whatever the selection and the is
     expect(shownOf(scene, layers, {}, ["planform"]).grid).toBe(on);
   }
 });
+
+test("an eye that is off hides the parts and the reference of its file, also when they are selected: the lofts, the lattices, the outlines, the hinge lines and the flap marks; the switches stay", () => {
+  const { session, view, marks, layers, apply } = drawn("minipoc", [
+    ...madeLatticesOf("minipoc"),
+    madeReference("MINIPOC_2m_cut", [{ name: "hull", first: 0, count: 4 }]),
+  ]);
+  layers.takeShows(session.tree);
+  layers.set("lattice", true);
+  layers.set("hinges", true);
+  const front = "files/assets/front_251017_v4.foil";
+  const hull = "files/assets/MINIPOC_2m_cut.stl";
+  layers.eye(front, false);
+  layers.eye(hull, false);
+  const selected = [
+    "front_foil",
+    "flaps.flap_port",
+    "references.MINIPOC_2m_cut",
+  ];
+  apply(selected);
+  for (const name of ["front_foil", "front_strut_port", "front_strut_stbd"]) {
+    const objects = view.parts.get(name)!;
+    expect(objects.loft.visible, name).toBe(false);
+    expect(objects.lattice!.visible, name).toBe(false);
+    expect(objects.outlines.visible, name).toBe(false);
+  }
+  expect(marks.hinges.get("front_foil")!.visible).toBe(false);
+  expect(marks.flaps.get("flap_port")!.visible).toBe(false);
+  expect(view.references.get("MINIPOC_2m_cut")!.get("hull")!.visible).toBe(
+    false,
+  );
+  // the other parts follow their layers
+  expect(view.parts.get("rudder_port")!.loft.visible).toBe(true);
+  expect(view.parts.get("rudder_port")!.lattice!.visible).toBe(true);
+  const shown = shownOf(craftSceneOf(session.scene), layers, {}, selected);
+  expect(shown.allowed("front_strut_port")).toBe(false);
+  expect(shown.allowed("rudder_port")).toBe(true);
+  expect(shown.allowed("references.MINIPOC_2m_cut")).toBe(false);
+  // the eye on again: the selection shows
+  layers.eye(front, true);
+  layers.eye(hull, true);
+  apply(selected);
+  expect(view.parts.get("front_foil")!.loft.visible).toBe(true);
+  expect(marks.flaps.get("flap_port")!.visible).toBe(true);
+  expect(view.references.get("MINIPOC_2m_cut")!.get("hull")!.visible).toBe(
+    true,
+  );
+});

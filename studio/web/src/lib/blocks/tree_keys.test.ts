@@ -8,6 +8,8 @@ const row = (id: string, children: Row[] = [], header = false): Row => ({
   mark: null,
   hover: null,
   header,
+  eye: null,
+  built: false,
   children,
 });
 

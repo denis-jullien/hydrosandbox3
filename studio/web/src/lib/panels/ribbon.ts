@@ -140,6 +140,7 @@ function hasLoft(key: string, shown: Shown, selected: boolean): boolean {
  */
 function isDrawn(key: string, shown: Shown, selected: boolean): boolean {
   const { scene, view } = shown;
+  if (!view.allowed(key)) return false; // an eye of SOURCES hides it, or it is not of the tab
   if (frameOfThing(scene, key) !== undefined) return true;
   if (view.mass(key)) return true;
   return hasLoft(key, shown, selected);

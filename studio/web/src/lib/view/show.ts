@@ -10,6 +10,11 @@
 // each part. While the mesh of the picture shown failed (`noMesh`, `meshFailed`), no lattice
 // shows: the lattices that the page holds are of the last good mesh, of an older shape.
 //
+// The eyes of SOURCES and the tab of a source file (state/layers.svelte.ts) come first: a thing
+// that an eye that is off hides, or that is not of the file of the tab (`Layers.only`), is not
+// shown, also when it is selected (`allowed`). In the tab of a source file no mass mark and no
+// mark of a frame shows: they are not of the file.
+//
 // The mass marks (mass_marks.ts, page redesign 8 and 13.2): the mark of a body, a point mass, a
 // radar or a propeller shows when the layer `mass` is on, when its thing is selected, and, for
 // the marks of the mass, when the group Mass is selected. When the selection is the group Mass,
@@ -37,7 +42,7 @@ import type { SceneMarks } from "./marks.ts";
 import { FAINT_OPACITY, FAINT_OUTLINE } from "./parts.ts";
 import type { Shown } from "./pick.ts";
 import { GHOST_OPACITY } from "./references.ts";
-import { isolation, marked, type CraftScene } from "./sets.ts";
+import { isolation, marked, thingOfFrame, type CraftScene } from "./sets.ts";
 
 /** The factor of the colour of a part that is not marked while a part is marked: a light dim,
  *  the outline is the main mark. */
@@ -66,6 +71,9 @@ export type ShownLayers = Shown & {
   faint: boolean;
   /** The grid and the axis lines: the layer `grid`. */
   grid: boolean;
+  /** False for a thing (a key of `craft.things`) that an eye that is off hides, or that is not
+   *  of the file of the tab: it is not shown, also when it is selected. */
+  allowed(thing: string): boolean;
 };
 
 /** What a selected group shows (panels/tree.ts): `mesh`, the lattice of each part (the group
@@ -110,9 +118,13 @@ export function shownOf(
   const marks = marksOf(scene);
   const massLayer = layers.visibleOf("mass");
   const noLoft = (thing: string) => items.has(thing);
-  /** The isolation does not hide a selected part. */
+  const hidden = layers.hidden();
+  const tab = layers.only === null ? null : new Set(layers.only);
+  const allowed = (thing: string) =>
+    !hidden.has(thing) && (tab === null || tab.has(thing));
+  /** The isolation does not hide a selected part; an eye and the tab do. */
   const inView = (part: string) =>
-    parts.has(part) || only === null || only.parts.has(part);
+    allowed(part) && (parts.has(part) || only === null || only.parts.has(part));
   return {
     loft: (part) =>
       inView(part) &&
@@ -126,11 +138,13 @@ export function shownOf(
     outlines: (part) => inView(part) && layers.visibleOf("outlines", part),
     hinges: (part) => inView(part) && layers.visibleOf("hinges", part),
     group: (reference, group) =>
+      allowed(`references.${reference}`) &&
       (references.has(reference) ||
         ((only === null || only.references.has(reference)) &&
           layers.referenceVisible(reference))) &&
       layers.groupVisible(reference, group),
     mass: (key) =>
+      tab === null &&
       marks.has(key) &&
       (massLayer ||
         parts.has(key) ||
@@ -139,6 +153,7 @@ export function shownOf(
     faint:
       shows.mass === true || (selected.length > 0 && selected.every(noLoft)),
     grid: layers.visibleOf("grid"),
+    allowed,
   };
 }
 
@@ -232,10 +247,17 @@ export function applyShown(
     if (mass.choose(key, shown.chosen(key))) changed = true;
   }
   for (const [name, lines] of marks.hinges) set(lines, shown.hinges(name));
-  for (const [name, lines] of marks.flaps) set(lines, mark.flaps.has(name));
+  for (const [name, lines] of marks.flaps) {
+    const foil = scene?.parts.find((p) => p.flaps.some((f) => f.name === name));
+    set(lines, mark.flaps.has(name) && shown.allowed(foil?.name ?? name));
+  }
   for (const [name, group] of marks.frames) {
     const on = only === null || only.frames.has(name);
-    set(group, mark.frames.has(name) || (on && layers.visibleOf("frames")));
+    set(
+      group,
+      shown.allowed(thingOfFrame(scene, name) ?? name) &&
+        (mark.frames.has(name) || (on && layers.visibleOf("frames"))),
+    );
   }
   for (const [name, meshes] of view.references) {
     const picked = mark.references.has(name);

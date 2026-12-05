@@ -1,6 +1,7 @@
 // The grid and the three axis lines of the view (design 5 of the view tools): square cells on
 // the plane z = 0 of the body axes and three lines from its origin along +x, +y and +z. The
-// group is not moved: the root of the stage has the body axes.
+// group is not moved (the root of the stage has the body axes), but in the tab of a source
+// file: there it has the axes of the file (`place`, view/source_view.ts).
 //
 // The grid. The origin is a crossing of two lines: each line is at a whole count of steps from
 // the origin, and the axes x and y lie on lines. The step is the value of the series 1, 2, 5
@@ -40,7 +41,7 @@
 // The page computes no number of the craft: the step is a placement of a drawing. The grid is
 // not in the pick (pick.ts) and not in a fit (boxes.ts): it is in its own group, not in the
 // group of the craft. `shownOf(...).grid` (show.ts) says if it shows.
-import { Group, Vector3 } from "three/webgpu";
+import { Group, Matrix4, Vector3 } from "three/webgpu";
 import { AXIS_COLOURS, type AxisColours } from "./axes.ts";
 import type { Vec3 } from "./camera.ts";
 import { LineBatch, PlaneFade } from "./lines.ts";
@@ -317,8 +318,21 @@ export class GridAxes {
     return true;
   }
 
+  /** Put the grid and the axis lines in the axes `matrix` (from those axes to the body axes;
+   *  the tab of a source file, view/source_view.ts), or back in the body axes (null). True when
+   *  it changed. The fade of the grid is in the axes of the group: it follows. */
+  place(matrix: Matrix4 | null): boolean {
+    const to = matrix ?? new Matrix4();
+    if (this.group.matrix.equals(to)) return false;
+    this.group.matrixAutoUpdate = false;
+    this.group.matrix.copy(to);
+    this.group.matrixWorldNeedsUpdate = true;
+    return true;
+  }
+
   /** The place in view axes (the world of the stage) where the three axis lines start (a test
-   *  hook: it is the origin of the body axes). The world matrices must be current. */
+   *  hook: the origin of the body axes, or of the axes of `place`). The world matrices must be
+   *  current. */
   axisStart(): Vector3 {
     return this.axes[0].lines.localToWorld(this.start.clone());
   }

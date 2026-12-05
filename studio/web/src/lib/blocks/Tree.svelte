@@ -21,7 +21,13 @@
   // never closes it (a click to select an open group does not hide its rows). The chevron of
   // a row opens and closes it. A click on a header opens or closes it (a header is not
   // selected). Enter and the space key select a row and do not open or close it; the arrow
-  // keys do that. The page owns the open rows and the selection.
+  // keys do that. A double click on a row that is not a header gives it to `onopen` (a row of
+  // SOURCES opens the tab of its file). The page owns the open rows and the selection.
+  //
+  // A row of SOURCES has an eye before its icon (`Row.eye`): a click on it shows or hides the
+  // things of the row in the view (`oneye`) and does not select the row. It is a toggle button
+  // (`aria-pressed`) out of the tab order: the row is the one stop of the tree. A file that a
+  // part is built from has the mark ▣ after its name (`Row.built`).
   //
   // The selected row scrolls into view one time when the selection changes or comes to show.
   // When the open rows or the rows change, it stays in view if it was in view. A scroll of the
@@ -42,8 +48,21 @@
     label: string;
     ontoggle: (id: string, open: boolean) => void;
     onselect: (id: string) => void;
+    /** A double click on the row `id`. */
+    onopen?: (id: string) => void;
+    /** A click on the eye of the row `id`: `on` is the new state. */
+    oneye?: (id: string, on: boolean) => void;
   };
-  let { rows, open, selected, label, ontoggle, onselect }: Props = $props();
+  let {
+    rows,
+    open,
+    selected,
+    label,
+    ontoggle,
+    onselect,
+    onopen,
+    oneye,
+  }: Props = $props();
   const uid = $props.id();
 
   let host: HTMLDivElement;
@@ -182,6 +201,9 @@
       data-row={row.id}
       style:--depth={Math.max(0, level - 2)}
       onclick={() => click(row)}
+      ondblclick={() => {
+        if (!row.header) onopen?.(row.id);
+      }}
       onfocus={() => (focus = row.id)}
     >
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -198,8 +220,34 @@
       >
         {#if branch}<ChevronRightIcon />{/if}
       </span>
+      {#if row.eye !== null}
+        <button
+          type="button"
+          class="eye"
+          class:eye-off={!row.eye}
+          aria-pressed={row.eye}
+          aria-label={`Show ${row.label} in the view`}
+          title={row.eye
+            ? `Hide ${row.label} in the view`
+            : `Show ${row.label} in the view`}
+          tabindex="-1"
+          data-eye={row.id}
+          onclick={(event) => {
+            event.stopPropagation();
+            oneye?.(row.id, !row.eye);
+          }}
+          ondblclick={(event) => event.stopPropagation()}
+        >
+          <Icon name={row.eye ? "eye" : "eye_off"} />
+        </button>
+      {/if}
       {#if !row.header && row.icon !== "group"}<Icon name={row.icon} />{/if}
       <span class="label">{row.label}</span>
+      {#if row.built}
+        <span class="built" title="a part is built from this file" data-built>
+          ▣
+        </span>
+      {/if}
       {#if row.mark !== null}
         <!-- the row is described by its mark: a screen reader says the word after the name -->
         <span class="state" id={`${group}-mark`}>
@@ -294,6 +342,31 @@
   .state {
     display: inline-flex;
     flex: none;
+  }
+  /* the eye of a row of SOURCES: a quiet sign, the text colour under the pointer; an eye that
+     is off is lighter and has its line through it (not a colour only) */
+  .eye {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin: 0 -2px;
+    border-radius: var(--control-radius);
+    color: var(--panel-text);
+    cursor: pointer;
+    --icon-size: 15px;
+  }
+  .eye.eye-off {
+    color: var(--panel-muted);
+  }
+  .eye:hover {
+    background: var(--panel-border);
+  }
+  .built {
+    flex: none;
+    color: var(--panel-muted);
   }
   .label {
     flex: 1 1 auto;

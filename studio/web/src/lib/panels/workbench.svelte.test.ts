@@ -3,7 +3,8 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, test } from "vitest";
 import { Session } from "#lib/link/session.svelte.ts";
-import { takePictures, Work } from "#lib/state/work.svelte.ts";
+import { Tabs } from "#lib/state/tabs.svelte.ts";
+import { takePictures } from "#lib/state/work.svelte.ts";
 import { recorded, recordedOf, recordedStep } from "#lib/testing/record.ts";
 import { craftScene } from "#lib/view/sets.ts";
 import Workbench from "./Workbench.svelte";
@@ -18,20 +19,24 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-/** Mount the shell on the first `upTo` steps of the small record; the page takes each picture
- *  as +page.svelte does (`takePictures`). */
-function mounted(upTo = 1) {
+/** Mount the shell on the first `upTo` steps of the record `name` (the small craft by
+ *  default); the page takes each picture as +page.svelte does (`takePictures`). `work` is the
+ *  work of the craft tab. */
+function mounted(upTo?: number, name: "small" | "minipoc" = "small") {
   const session = new Session();
-  const work = new Work();
-  stop = $effect.root(() => takePictures(session, work));
-  for (const { message } of recorded("small", upTo))
+  const tabs = new Tabs();
+  stop = $effect.root(() => takePictures(session, tabs));
+  for (const { message } of recorded(
+    name,
+    upTo ?? (name === "small" ? 1 : undefined),
+  ))
     session.receive(message, {});
   flushSync();
   shell = mount(Workbench, {
     target: document.body,
     props: {
       session,
-      work,
+      tabs,
       // the scene of the craft, as +page.svelte gives it
       get scene() {
         return session.scene === null ? null : craftScene(session.scene);
@@ -47,7 +52,7 @@ function mounted(upTo = 1) {
       oncode: () => {},
     },
   });
-  return { session, work };
+  return { session, work: tabs.craft, tabs };
 }
 
 const panel = () =>
@@ -311,4 +316,61 @@ test("while the mesh of the picture waits, a click on its row in the list of the
   mesh.click();
   flushSync();
   expect(work.selection.group).toBe("mesh");
+});
+
+test("a row of SOURCES: its eye shows or hides its things and selects nothing; a double click opens the tab of its file with the placement, the curves and the sections in the panel; its close gives the craft tab back", () => {
+  const { tabs, work } = mounted(undefined, "minipoc");
+  const FRONT = "assets/front_251017_v4.foil";
+  const AFT = "assets/aft_251017_v5_5cm.foil";
+  const row = (file: string) =>
+    document.querySelector<HTMLElement>(`[data-row="files/${file}"]`)!;
+  // the mark of a built file and the eye
+  expect(row(FRONT).querySelector("[data-built]")).not.toBe(null);
+  expect(row("assets/MINIPOC_2m_cut.stl").querySelector("[data-built]")).toBe(
+    null,
+  );
+  const eye = row(AFT).querySelector<HTMLButtonElement>("[data-eye]")!;
+  expect(eye.getAttribute("aria-pressed")).toBe("true");
+  eye.click();
+  flushSync();
+  expect(work.layers.eyeOf(`files/${AFT}`)).toBe(false);
+  expect(work.selection.empty).toBe(true);
+  expect(
+    row(AFT).querySelector("[data-eye]")!.getAttribute("aria-pressed"),
+  ).toBe("false");
+  // no tab yet: the header has the name of the craft
+  expect(document.querySelector('[role="tablist"]')).toBe(null);
+  work.selection.select(["rudder_port"], "view");
+  row(FRONT).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  flushSync();
+  expect(tabs.active).toBe(FRONT);
+  const tabsShown = [...document.querySelectorAll('[role="tab"]')];
+  expect(tabsShown.map((tab) => tab.textContent?.trim())).toEqual([
+    "minipoc",
+    "front_251017_v4.foil",
+  ]);
+  expect(tabsShown[1].getAttribute("aria-selected")).toBe("true");
+  const card = document.querySelector('[data-panel="selection"]')!;
+  expect(card.textContent).toContain("placement");
+  expect(card.textContent).toContain("origin (0.86759, -0.372125, -0.04861) m");
+  expect(
+    [...card.querySelectorAll("[data-curve]")].map((each) =>
+      each.getAttribute("data-curve"),
+    ),
+  ).toEqual(["chord_m", "sweep_m", "twist_deg", "section"]);
+  expect(card.querySelectorAll("[data-curve] path").length).toBe(4 * 6);
+  expect(card.querySelectorAll("[data-section]").length).toBeGreaterThan(0);
+  // the eye of the craft tab is not the eye of the tab of the file
+  expect(tabs.work.layers.eyeOf(`files/${AFT}`)).toBe(true);
+  // the close: the craft tab with its selection and its eye
+  document
+    .querySelector<HTMLButtonElement>(
+      '[aria-label="Close the tab front_251017_v4.foil"]',
+    )!
+    .click();
+  flushSync();
+  expect(tabs.active).toBe(null);
+  expect(document.querySelector('[role="tablist"]')).toBe(null);
+  expect(work.selection.things).toEqual(["rudder_port"]);
+  expect(work.layers.eyeOf(`files/${AFT}`)).toBe(false);
 });
