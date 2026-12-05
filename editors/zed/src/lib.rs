@@ -13,10 +13,11 @@ impl zed::Extension for Hydrosandbox {
         Hydrosandbox
     }
 
-    // The command: `lsp.hs-lsp.binary.path` of the settings of the project (a path that is not
-    // absolute starts at the root of the project), else `hs` on the PATH of the project. The
-    // arguments: `lsp.hs-lsp.binary.arguments`, else `lsp`. The environment: the shell
-    // environment of the project.
+    // When the settings of the project give `lsp.hs-lsp.binary.path`, Zed starts that program
+    // itself, with only `binary.arguments`, and does not call this function. This function is
+    // for a project that names the server with no path: then the command is `hs` on the PATH of
+    // the project with the argument `lsp`. The arms for a path stay for a Zed that calls this
+    // function also with a path. The environment: the shell environment of the project.
     fn language_server_command(
         &mut self,
         _language_server_id: &LanguageServerId,
