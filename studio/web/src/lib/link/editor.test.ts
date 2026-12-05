@@ -81,3 +81,9 @@ test("selectedOf: the keys that the craft has, in their order; no craft gives no
   expect(selectedOf(craft, ["no_such"])).toEqual([]);
   expect(selectedOf(null, ["wing"])).toEqual([]);
 });
+
+test("selectedOf: a name of every object is not a thing of the craft", () => {
+  expect(
+    selectedOf(craft, ["constructor", "toString", "__proto__", "wing"]),
+  ).toEqual(["wing"]);
+});

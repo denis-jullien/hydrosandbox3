@@ -29,7 +29,9 @@ picture and the error.
 The clients have two roles (`protocol.ROLES`). A page gets each message. An editor gets
 `session`, then the held messages of the types of `protocol.EDITOR_TYPES`, then each new one of
 these and each `reveal`: no other message and no binary frame. `relay` sends a `select` of an
-editor to each page and a `reveal` of a page to each editor; it holds nothing. A `select` of a
+editor to each page and a `reveal` of a page to each editor; it holds nothing. A send to an
+editor that does not end in `EDITOR_SEND_S` forgets that editor: the pages do not wait for an
+editor that does not read. A `select` of a
 page, a `reveal` of an editor and each other message of an editor are dropped.
 
 When the worker process ends (`ended`), the session sends the `error` (`MemoryError`,
@@ -133,6 +135,9 @@ ONE_PICTURE = ("mesh", "sources", "results")
 READY_WAIT_S = 20.0
 """The longest wait of a new page for the first `ready` of the worker process."""
 REPORT = "the log of the server (stderr) has the cause; report it"
+EDITOR_SEND_S = 5.0
+"""The longest time of one send to an editor. An editor whose send does not end in this time
+does not read its link: the session forgets it, so the pages do not wait for it."""
 
 
 class Session:
@@ -202,21 +207,22 @@ class Session:
         """Send `session` and the held messages to a new client of the role `role`, then each
         new message (an editor: only those of `EDITOR_TYPES`, module docstring). It waits for
         the first `ready` of the worker process (the `session` message names the params file).
-        A send that fails raises."""
+        A send that fails raises (to an editor: also a send that does not end in
+        `EDITOR_SEND_S`)."""
         with anyio.move_on_after(READY_WAIT_S):
             await self._settled_event().wait()
         editor = role == "editor"
         async with self._lock:
-            await self._send(send, self._session_message(), [])
+            await self._send(send, self._session_message(), [], editor)
             for header, frames in self._ordered():
                 if not editor or header["type"] in EDITOR_TYPES:
-                    await self._send(send, header, [] if editor else frames)
+                    await self._send(send, header, [] if editor else frames, editor)
             if self._params_file is None and not self._unready:
                 await self._send(send, {
                     "type": "error", "picture": self._number - 1, "kind": "WorkerNotReady",
                     "message": f"the worker process is not ready after {READY_WAIT_S:g} s; "
                                "the log of the server (stderr) has the cause",
-                    "file": None, "line": None, "code": None}, [])
+                    "file": None, "line": None, "code": None}, [], editor)
             (self._editors if editor else self._pages).append(send)
 
     def _settled_event(self) -> anyio.Event:
@@ -244,7 +250,7 @@ class Session:
         async with self._lock:
             for send in list(clients):
                 try:
-                    await self._send(send, message, [])
+                    await self._send(send, message, [], clients is self._editors)
                 except Exception:  # a client that closed: its handler forgets it too
                     LOG.warning("a message could not be sent to a client", exc_info=True)
                     self.close(send)
@@ -429,10 +435,10 @@ class Session:
             if not self._hold(header, frames):
                 return
             editors = self._editors if header["type"] in EDITOR_TYPES else []
-            for send, sent in [*((each, frames) for each in self._pages),
-                               *((each, []) for each in editors)]:
+            for send, sent, editor in [*((each, frames, False) for each in self._pages),
+                                       *((each, [], True) for each in editors)]:
                 try:
-                    await self._send(send, header, sent)
+                    await self._send(send, header, sent, editor)
                 except Exception:  # a client that closed: its handler forgets it too
                     LOG.warning("a message could not be sent to a client", exc_info=True)
                     self.close(send)
@@ -571,5 +577,12 @@ class Session:
                 "kept": None if self.kept is None else str(self.kept),
                 "memory_gb": self.memory_limit_bytes / 2**30, "load_limit_s": self.load_limit_s}
 
-    async def _send(self, send: Send, header: dict[str, Any], frames: list[bytes]) -> None:
-        await send({**header, "t_s": time.monotonic() - self.start}, frames)
+    async def _send(self, send: Send, header: dict[str, Any], frames: list[bytes],
+                    editor: bool = False) -> None:
+        """Send `header` with `t_s` and its frames. A send to an editor that does not end in
+        `EDITOR_SEND_S` raises `TimeoutError`."""
+        if not editor:
+            await send({**header, "t_s": time.monotonic() - self.start}, frames)
+            return
+        with anyio.fail_after(EDITOR_SEND_S):
+            await send({**header, "t_s": time.monotonic() - self.start}, frames)

@@ -14,6 +14,7 @@ from multiprocessing.context import SpawnProcess
 
 import anyio
 import anyio.lowlevel
+import pytest
 from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio import watch
 from hydrosandbox_studio.app import app
@@ -50,6 +51,14 @@ def page(client):
     """An open page: its `open` is sent."""
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": PROTOCOL})
+        yield ws
+
+
+@contextlib.contextmanager
+def opened_editor(client):
+    """An open editor: its `open` is sent."""
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "open", "protocol": PROTOCOL, "role": "editor"})
         yield ws
 
 
@@ -199,6 +208,12 @@ def test_an_error_keeps_the_last_good_picture_for_a_new_page(tmp_path):
         assert held[1][0] == {**error, "t_s": held[1][0]["t_s"]}
         assert error["code"] == hashlib.sha256(bad.encode()).hexdigest()
         assert held[0][0]["state"] == "failed" and mass_of(held[2][0]) == 12.0
+        # a late editor gets the held error in its place, and no frame
+        with opened_editor(client) as late:
+            assert late.receive_json()["type"] == "session"
+            held = until(late, lambda m: m["type"] == "solve")
+        assert types(held) == ["picture", "error", "craft", "solve"]
+        assert all("arrays" not in header and frames == [] for header, frames in held)
         saved(craft, good)
         until(ws, state("shape", number))
         with page(client) as third:
@@ -318,23 +333,33 @@ def test_an_editor_gets_its_messages_and_the_session_passes_select_and_reveal(tm
             assert all("arrays" not in header and frames == [] for header, frames in got)
             _, number = first_complete(one)
             first_complete(two)
+            # an editor that opens after the picture gets the held messages of its types in
+            # their order, with no frame
+            late = editor_link.enter_context(opened_editor(client))
+            assert late.receive_json()["type"] == "session"
+            got = until(late, lambda m: m["type"] == "solve")
+            assert types(got) == ["picture", "craft", "solve"]
+            assert got[0][0]["state"] == "complete"
+            assert all("arrays" not in header and frames == [] for header, frames in got)
             # a select of the editor goes to each page, with t_s
             editor.send_json({"type": "select", "things": ["wing"]})
             for ws in (one, two):
                 got = until(ws, lambda m: m["type"] == "select")
                 assert [header for header, _ in got] == [
                     {"type": "select", "things": ["wing"], "t_s": got[0][0]["t_s"]}]
-            # a reveal of a page goes to the editor
+            # a reveal of a page goes to each editor; the late editor got no other held
+            # message before it
             one.send_json(reveal)
-            got = until(editor, lambda m: m["type"] == "reveal")
-            assert [header for header, _ in got] == [{**reveal, "t_s": got[0][0]["t_s"]}]
+            for each in (editor, late):
+                got = until(each, lambda m: m["type"] == "reveal")
+                assert [header for header, _ in got] == [{**reveal, "t_s": got[0][0]["t_s"]}]
             # not passed: a select of a page, a reveal of the editor, a set_param of the
             # editor; the select of the editor and the reveal do not come back
             one.send_json({"type": "select", "things": ["wing"]})
             editor.send_json(reveal)
             editor.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0,
                               "set": None})
-            assert during(editor, 0.3) + during(one, 0) + during(two, 0) == []
+            assert during(editor, 0.3) + during(late, 0) + during(one, 0) + during(two, 0) == []
             assert not craft.with_name("small.params.json").exists()
             # with no editor a reveal does nothing, and a save gives its picture to the pages
             editor_link.close()
@@ -747,6 +772,48 @@ def test_a_message_that_is_not_json_is_not_held_and_gives_a_band():
     assert [each["type"] for each in sent] == ["session", "error"]
     assert sent[1]["kind"] == "InternalError" and "results" in sent[1]["message"]
     assert ("results", "") not in session._held
+
+
+def test_an_editor_that_does_not_read_is_forgotten_and_the_pages_go_on(monkeypatch):
+    monkeypatch.setattr(session_module, "EDITOR_SEND_S", 0.1)
+    page_got, editor_got = [], []
+
+    async def page_send(header, frames):
+        page_got.append(header["type"])
+
+    def stuck_at(kind):
+        """The send of an editor that stops at the first message of the type `kind`."""
+        async def send(header, frames):
+            editor_got.append(header["type"])
+            if header["type"] == kind:
+                await anyio.sleep_forever()
+        return send
+
+    error = {"type": "error", "picture": 1, "kind": "InvalidDefinition", "message": "m",
+             "file": "small.py", "line": 3, "code": None}
+    reveal = {"type": "reveal", "file": "small.py", "line": 3, "code": "ab"}
+
+    async def story():
+        session = held_session()
+        with anyio.fail_after(2.0):  # a send with no time limit stops the test here
+            await session.open(page_send)
+            await session.open(stuck_at("error"), "editor")
+            await session.open(stuck_at("reveal"), "editor")
+            start = time.monotonic()
+            await session._take(error, [])  # the first editor does not end this send
+            await session.relay(reveal, "page")  # the second editor does not end this send
+            spent = time.monotonic() - start
+            await session._take({"type": "picture", "picture": 2, "state": "loading",
+                                 "cause": "file", "files": []}, [])
+            with pytest.raises(TimeoutError):  # an editor that does not read at its open
+                await session.open(stuck_at("session"), "editor")
+        return session, spent
+
+    session, spent = anyio.run(story)
+    assert 0.2 <= spent < 1.0
+    assert session._editors == []
+    assert page_got == ["session", "error", "picture"]
+    assert editor_got == ["session", "session", "error", "error", "reveal", "session"]
 
 
 def test_an_event_of_a_wrong_shape_gives_a_band_and_the_session_goes_on():

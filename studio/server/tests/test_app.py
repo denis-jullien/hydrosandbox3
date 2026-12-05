@@ -17,7 +17,7 @@ import pytest
 import uvicorn
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
-from hydrosandbox_studio.protocol import PROTOCOL, page_message, refusal, role
+from hydrosandbox_studio.protocol import MOST_LINES, PROTOCOL, page_message, refusal, role
 from hydrosandbox_studio.testing import SMALL, copied, deadline, until
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -122,6 +122,8 @@ def test_a_message_of_the_page_is_read_only_when_it_is_whole():
         "type": "use_set", "set": longest}
     assert page_message('{"type": "reveal", "file": "small.py", "line": 18, "code": "ab"}') == {
         "type": "reveal", "file": "small.py", "line": 18, "code": "ab"}
+    assert page_message(json.dumps({"type": "reveal", "file": "small.py", "line": MOST_LINES,
+                                    "code": "ab"})) is not None
     assert page_message('{"type": "select", "things": ["wing", "flaps.flap"]}') == {
         "type": "select", "things": ["wing", "flaps.flap"]}
     assert page_message(json.dumps({"type": "select", "things": ["t"] * 64})) == {
@@ -130,6 +132,9 @@ def test_a_message_of_the_page_is_read_only_when_it_is_whole():
                  '{"type": "reveal", "file": "small.py", "line": 0, "code": "ab"}',
                  '{"type": "reveal", "file": "small.py", "line": "18", "code": "ab"}',
                  '{"type": "reveal", "file": "small.py", "line": true, "code": "ab"}',
+                 '{"type": "reveal", "file": "small.py", "line": 18.0, "code": "ab"}',
+                 json.dumps({"type": "reveal", "file": "small.py", "line": MOST_LINES + 1,
+                             "code": "ab"}),
                  '{"type": "reveal", "file": "small.py", "line": 18}',
                  '{"type": "reveal", "file": "", "line": 18, "code": "ab"}',
                  '{"type": "select", "things": []}', '{"type": "select"}',
@@ -169,6 +174,27 @@ def test_the_role_of_a_client():
         assert refusal(json.dumps({"type": "open", "protocol": PROTOCOL, "role": known})) is None
     assert refusal(json.dumps({"type": "open", "protocol": PROTOCOL, "role": "robot"})) == (
         "the role 'robot' is not known: a client is a page or an editor")
+
+
+def test_an_editor_of_another_protocol_gets_words_for_an_editor():
+    message = refusal(json.dumps({"type": "open", "protocol": 4, "role": "editor"}))
+    assert message is not None
+    assert "the editor uses protocol 4 and the server uses protocol 5" in message
+    # the remedies in the order of their cost
+    remedies = ["start the language server of the editor again (hs lsp)",
+                "stop the studio server of this craft file"]
+    assert [message.index(remedy) for remedy in remedies] == sorted(
+        message.index(remedy) for remedy in remedies)
+    assert "page" not in message
+
+
+def test_a_number_of_too_many_digits_is_refused_and_raises_nothing():
+    many = "1" * 5000  # more digits than Python reads as an int
+    for text in ('{"type": "stop", "job": ' + many + "}",
+                 '{"type": "reveal", "file": "small.py", "line": ' + many + ', "code": "ab"}'):
+        assert page_message(text) is None
+    assert refusal('{"type": "open", "protocol": ' + many + "}") == (
+        "the first message is not JSON text")
 
 
 def test_a_send_that_fails_closes_the_websocket(tmp_path, monkeypatch):

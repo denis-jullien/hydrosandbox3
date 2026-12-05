@@ -31,6 +31,8 @@ LONGEST = 256
 a file, a code, the key of a thing."""
 MOST_THINGS = 64
 """The most things in a `select` message."""
+MOST_LINES = 1_000_000
+"""The largest line in a `reveal` message. A craft file has much fewer lines."""
 ROLES = ("page", "editor")
 """The roles of a client. No `role` in `open` is a page."""
 EDITOR_TYPES = ("picture", "error", "craft", "solve")
@@ -40,16 +42,22 @@ RELAYED = ("select", "reveal")
 
 
 def refusal(text: str | None) -> str | None:
-    """The reason to refuse the first message `text` of the page (None: a binary frame), or
-    None when it opens a session of this version."""
+    """The reason to refuse the first message `text` of a client (None: a binary frame), or
+    None when it opens a session of this version. The words for another version are for the
+    role of the client."""
     if text is None:
         return "the first message is a binary frame, not JSON text"
     try:
         document: Any = json.loads(text)
-    except json.JSONDecodeError:
+    except ValueError:  # not JSON, or a number with too many digits
         return "the first message is not JSON text"
     if not isinstance(document, dict) or document.get("type") != "open":
         return "the first message is not 'open'"
+    if document.get("protocol") != PROTOCOL and document.get("role") == "editor":
+        # the remedies in the order of their cost: an old language server, an old server
+        return (f"the editor uses protocol {document.get('protocol')!r} and the server uses "
+                f"protocol {PROTOCOL}: start the language server of the editor again (hs lsp); "
+                "if that does not help, stop the studio server of this craft file")
     if document.get("protocol") != PROTOCOL:
         # the remedies in the order of their cost: an old tab, an old server, an old page
         return (f"the page uses protocol {document.get('protocol')!r} and the server uses "
@@ -71,7 +79,7 @@ def page_message(text: str | None) -> dict[str, Any] | None:
     `{"type": "set_param", "name": str, "value": float, "set": str | None}` (a name, a finite
     number, and the set that the page showed), `{"type": "use_set", "set": str | None}`
     (None: the written values), `{"type": "reveal", "file": str, "line": int, "code": str}` (a
-    line from 1) or `{"type": "select", "things": [str, ...]}` (1 to `MOST_THINGS` keys). A
+    line from 1 to `MOST_LINES`) or `{"type": "select", "things": [str, ...]}` (1 to `MOST_THINGS` keys). A
     name, a set, a file, a code or a key is a text of 1 to `LONGEST` characters. None for a
     binary frame, a text that is not JSON, a type that the server does not read, or a field
     that is missing or of a wrong type."""
@@ -79,7 +87,7 @@ def page_message(text: str | None) -> dict[str, Any] | None:
         return None
     try:
         document: Any = json.loads(text)
-    except json.JSONDecodeError:
+    except ValueError:  # not JSON, or a number with too many digits
         return None
     if not isinstance(document, dict):
         return None
@@ -118,8 +126,8 @@ def _whole(value: object) -> bool:
 
 
 def _line(value: object) -> bool:
-    """True when `value` is the number of a line (from 1)."""
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    """True when `value` is the number of a line (from 1 to `MOST_LINES`)."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value <= MOST_LINES
 
 
 def _finite(value: object) -> float | None:

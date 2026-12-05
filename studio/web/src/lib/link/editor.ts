@@ -47,11 +47,12 @@ export function revealOf(
 }
 
 /** The keys of `things` that the craft has, in their order (an editor can send a key of an
- *  older text). No craft gives none. */
+ *  older text). No craft gives none. A name that each object has (`constructor`) is not a key
+ *  of the craft. */
 export function selectedOf(
   craft: CraftMessage | null,
   things: readonly string[],
 ): string[] {
   if (craft === null) return [];
-  return things.filter((key) => craft.things[key] !== undefined);
+  return things.filter((key) => Object.hasOwn(craft.things, key));
 }
