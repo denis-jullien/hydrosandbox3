@@ -386,7 +386,8 @@ type UseSetMessage   = { type: "use_set"; set: string | null };      // null: th
 
 // From the server
 type SessionMessage = { type: "session"; protocol: number; file: string; folder: string;
-  params_file: string; kept: string | null; memory_gb: number; load_limit_s: number };
+  params_file: string | null; kept: string | null; memory_gb: number; load_limit_s: number };
+  // params_file null: the worker ended before its first `ready`
 type PictureMessage = { type: "picture"; picture: number;            // held: the last one
   state: "loading" | "shape" | "complete" | "failed";
   cause: "open" | "file" | "param" | "set" | "stop";
