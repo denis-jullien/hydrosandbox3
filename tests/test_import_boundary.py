@@ -209,6 +209,8 @@ EXCEPTIONS = {
     # `Mesh.of` and `Mesh.loft_of` compare the shape entry of a part that is not the part of the
     # mesh.
     ("hydrosandbox.mesh.mesh", "hydrosandbox.project.document"),
+    # `shape_scene` keys the picture of a part by the identity of its shape entry.
+    ("hydrosandbox.export.scene", "hydrosandbox.project.document"),
     # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the solve
     # and the case (the craft gives its layer ids, `Craft.ids`).
     ("hydrosandbox.sim.simulator", "hydrosandbox.project.document"),

@@ -7,6 +7,9 @@ the value of the `step_ratio` gate: `U dt / mean trailing ring chord`, with the 
 `hydrosandbox.mesh.gates`. (The import report and its section went in stage 3, Task 9.)
 
 The document holds plain JSON values only. The text is made from the document.
+
+`outside_files(craft)` lists the files outside the craft file that the craft holds: the source
+file of each lifting part and the file of each reference. It reads no file.
 """
 
 from __future__ import annotations
@@ -14,11 +17,13 @@ from __future__ import annotations
 import copy
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._site import absolute_path
 from hydrosandbox.definition.craft import Craft, command_map_of
 from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
@@ -86,6 +91,52 @@ class Description:
             *_solve_text(doc["solve"], doc["part_mesh"]),
         ]
         return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class OutsideFile:
+    """A file outside the craft file that a craft holds (`outside_files`).
+
+    - `path`: the absolute path of the file: where the bytes were read (`located`), else the
+      path as the craft file wrote it, from the current folder.
+    - `sha256`: the SHA-256 of the bytes that the craft holds (64 hex digits). The file is not
+      read again: a file that changed after the load has another digest on the disk.
+    - `kind`: the kind of the shape source (`"foil_file"`, `"solid_file"`) when a lifting part
+      is made from the file, else `"reference"`.
+    - `parts`: the lifting parts made from the file, in the order of the parts.
+    - `references`: the names of the references of the file, in the order of the craft.
+    """
+
+    path: Path
+    sha256: str
+    kind: Literal["foil_file", "solid_file", "reference"]
+    parts: tuple[str, ...]
+    references: tuple[str, ...]
+
+
+def outside_files(craft: Craft) -> tuple[OutsideFile, ...]:
+    """The files outside the craft file that `craft` holds, one entry for each absolute path
+    (`OutsideFile`): first the source file of each lifting part with a shape source, in the
+    order of the parts, then the file of each reference (`craft.references`), in their order. A
+    path that is a source and a reference has the kind of the source and the name of the
+    reference. A typed part has no file. A file that the craft file reads by another call (an
+    open-water curve, an airfoil file, a section table) is not in the list."""
+    found: dict[Path, tuple[str, str, list[str], list[str]]] = {}
+    for part in craft.lifting_parts():
+        source = part.source
+        if source is None:
+            continue
+        path = Path(getattr(source, "located", "") or absolute_path(source.path, None))
+        found.setdefault(path, (source.sha256, source.kind, [], []))[2].append(part.name)
+    for reference in craft.references:
+        path = Path(reference.located or absolute_path(reference.path, None))
+        found.setdefault(path, (reference.sha256, "reference", [], []))[3].append(
+            reference.name)
+    return tuple(
+        OutsideFile(path, sha256, cast(Literal["foil_file", "solid_file", "reference"], kind),
+                    tuple(parts), tuple(references))
+        for path, (sha256, kind, parts, references) in found.items()
+    )
 
 
 def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = None

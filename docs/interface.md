@@ -161,6 +161,7 @@ Python.
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
+- `class OutsideFile(path: Path, sha256: str, kind: Literal['foil_file', 'solid_file', 'reference'], parts: tuple[str, ...], references: tuple[str, ...])`
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -388,6 +389,7 @@ Python.
 - `def load(path: str | os.PathLike[str], params: str | Mapping[str, float] | None = None) -> Loaded`
 - `def mesh(craft: Craft, solve: Solve, *, store: Store | None = None) -> Mesh`
 - `def mesh_unchecked(craft: Craft, solve: Solve, *, store: Store | None = None) -> Mesh`
+- `def outside_files(craft: Craft) -> tuple[OutsideFile, ...]`
 - `def part_shape_id(part: Part) -> str`
 - `def read_params(craft_path: str | os.PathLike[str]) -> ParamSets | None`
 - `def read_section_tables(folder: Path) -> tuple[SectionTable, ...]`
@@ -397,7 +399,8 @@ Python.
 - `rows`: Rows, `<Rows object>`
 - `def section_id(airfoil: Airfoil) -> str`
 - `def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[str], *, trim: TrimCase, store: Store | None = None, device: str | None = None, params: str | Mapping[str, float] | None = None, fractions: tuple[float, float] = (0.01, 0.02)) -> Sensitivity`
-- `def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = None) -> Status`
+- `def site_line(site: str, file: str | os.PathLike[str]) -> int | None`
+- `def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = None, platform: str | None = None) -> Status`
 - `store`: module, `hydrosandbox.store`
 - `def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]`
 - `def to_document(obj: object) -> dict[str, Any]`
@@ -433,16 +436,18 @@ Python.
 - `class Poses(frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]], flaps: Mapping[str, FlapPose], outside: tuple[str, ...])`
 - `class PropellerScene(name: str, centre_m: NDArray[np.float64], axis: NDArray[np.float64], diameter_m: float, frame: str, signal: str)`
 - `class RadarScene(name: str, position_m: NDArray[np.float64], boresight: NDArray[np.float64], frame: str)`
-- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], plan_is_display: bool, craft: Craft, layout: Layout)`
+- `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], solve_is_display: bool, craft: Craft, layout: Layout)`
+- `class ShapeScene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], solve_is_display: bool, craft: Craft, part_ids: Mapping[str, str])`
 - `def display_solve() -> Solve`
-- `def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals`
+- `def mass_totals(scene: Scene | ShapeScene, angles: Mapping[str, float] | None = None) -> MassTotals`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
 - `def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]`
 - `def pose(scene: Scene, angles: Mapping[str, float]) -> Poses`
 - `def result(result: Result, folder: str | Path) -> list[Path]`
 - `rhino`: module, `hydrosandbox.export.rhino`
-- `def scene(craft: Craft, mesh: Mesh, *, plan_is_display: bool = False) -> Scene`
+- `def scene(craft: Craft, mesh: Mesh, *, solve_is_display: bool = False) -> Scene`
+- `def shape_scene(craft: Craft, solve: Solve | None = None, *, store: Store | None = None, kept: Mapping[str, PartScene] | None = None) -> ShapeScene`
 
 ## `hydrosandbox.importers.gomboc`
 

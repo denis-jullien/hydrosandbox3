@@ -67,7 +67,7 @@ def run_pose(args: argparse.Namespace) -> int:
     # One build: the mesh of `mesh_unchecked` is the mesh of `hs.mesh`, and its report says
     # which gate fails. A craft that fails a gate is shown all the same.
     made = mesh_unchecked(craft, solve, store=store_of(args))
-    picture = scene(craft, made, plan_is_display=display)
+    picture = scene(craft, made, solve_is_display=display)
     moved = pose(picture, angles)
     tree = frame_tree_of(craft)
     signals = [str(thing.angle) for thing in craft.things() if isinstance(thing, Joint | Flap)]

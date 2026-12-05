@@ -228,6 +228,33 @@ def test_with_no_cuda_device_the_results_with_a_platform_are_out_of_date(base, t
     assert hs.status(*base, store=store).no_device is None
 
 
+def test_a_given_platform_text_is_used_and_no_device_is_read(base, tmp_path, clock,
+                                                              monkeypatch):
+    warp = Subject(base.craft, base.solve.with_(engine="warp"))
+    store = Store(tmp_path / "kept")
+    keep(store, TRIM_KIND, {**ids_now(base), "mesh": warp.solve.mesh_id,
+                            "flow": warp.solve.flow_id, "viscous": warp.solve.viscous_id,
+                            "engine": ENGINES["warp"], "platform": "P"})
+
+    def no_call(engine: str, device: str | None = None) -> str:
+        raise AssertionError("platform_of is not called when the platform text is given")
+
+    monkeypatch.setattr(status_module, "platform_of", no_call)
+    state = hs.status(*warp, store=store, platform="P")
+    assert [(line.state, line.changed) for line in state.lines] == [("current", ())]
+    assert state.no_device is None
+    other = hs.status(*warp, store=store, platform="another text")
+    assert [line.changed for line in other.lines] == [("platform",)]
+
+
+def test_a_platform_text_with_the_reference_engine_is_refused(base):
+    with pytest.raises(hs.InvalidDefinition, match="platform"):
+        hs.status(*base, store=Store(), platform="P")
+    with pytest.raises(hs.InvalidDefinition, match="platform"):
+        hs.status(base.craft, base.solve.with_(engine="warp"), store=Store(),
+                  platform=3)  # type: ignore[arg-type]
+
+
 # The entry that a line shows.
 
 

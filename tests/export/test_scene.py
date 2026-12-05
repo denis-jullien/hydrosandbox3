@@ -51,7 +51,7 @@ def test_the_scene_of_the_reference_boat(reference):
         loft = mesh.lofts[part.name]
         assert part.loft_points is loft.points and part.loft_quads is loft.quads and part.loft_tris is loft.tris
     np.testing.assert_array_equal(s.parts[0].loft_points, mesh.lofts[s.parts[0].name].points)
-    assert s.plan_is_display is False
+    assert s.solve_is_display is False
     assert not hasattr(s, "points")                                 # ruling W22: no formula names here
     assert "vessel" not in repr(s) and "layout" not in repr(s)
 
@@ -236,8 +236,8 @@ def test_a_vessel_with_no_solve_uses_the_display_solve():
     assert (solve.dt_s, solve.reference_speed_ms, solve.speed_range_ms) == (0.005, 6.0, (4.0, 10.0))
     assert solve.mesh_id == _plan(vessel).mesh_id
     made = hs.mesh_unchecked(vessel, solve)
-    assert scene(vessel, made, plan_is_display=True).plan_is_display is True
-    assert scene(vessel, made).plan_is_display is False
+    assert scene(vessel, made, solve_is_display=True).solve_is_display is True
+    assert scene(vessel, made).solve_is_display is False
 
 
 def test_an_unknown_signal_is_an_error_with_the_nearest_name(reference):
@@ -397,7 +397,7 @@ def test_the_records_are_read_only(reference):
     with pytest.raises(TypeError):
         p.frames["x"] = (np.eye(3), np.zeros(3))  # type: ignore[index]
     with pytest.raises(AttributeError):
-        s.plan_is_display = True  # type: ignore[misc]
+        s.solve_is_display = True  # type: ignore[misc]
 
 
 def test_a_mesh_of_another_shape_is_refused(reference):

@@ -9,6 +9,9 @@ geometry.
 - `scene(craft, mesh)`: the picture at zero joint angles, body axes (+x forward, +y starboard,
   +z down), metres. One record for each part with a loft, each frame, each propeller, each point
   mass and each height radar, by its name in the craft, and one record for the rigid body.
+- `shape_scene(craft, solve)`: the same picture with no mesh: the drawn surface of each part,
+  for the eye only (design 6.2). No lattice, no layout and no gate. No number of a result is read
+  from it.
 - `pose(scene, angles)`: the motion for a set of joint and flap angles. The rotation `R` and the
   position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a thing of that frame,
   in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move
@@ -16,8 +19,8 @@ geometry.
   normals of the rings behind the hinge in its boundary condition and does not move their
   corners (`hydrosandbox.solver.layout`). For display, `pose` also gives those rings turned
   about the hinge line of the layout.
-- `mass_totals(scene, angles)`: the totals of the mass of the craft of `scene`
-  (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
+- `mass_totals(scene, angles)`: the totals of the mass of the craft of `scene` or of a shape
+  scene (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
 - `display_solve()`: the solve settings for display of a craft that has no solve (the values
   of the reference boat).
 
@@ -37,7 +40,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._checks import is_real
+from hydrosandbox._checks import check_type, is_real
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.frames import FrameJoint
@@ -46,21 +49,23 @@ from hydrosandbox.definition.parts import (
     Foil,
     HeightRadar,
     Joint,
-    LiftingPart,
     Pod,
     Propeller,
     Strut,
+    flap_hinge,
     flap_range,
     frame_of,
 )
+from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
-from hydrosandbox.mesh.loft import Loft
-from hydrosandbox.mesh.mesh import Mesh, check_shape
+from hydrosandbox.mesh.loft import Loft, loft, loop_points, tolerance_eta
+from hydrosandbox.mesh.mesh import Mesh, check_shape, sampled_shapes
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.body import MassTotals, mass_matrix, totals_of
 from hydrosandbox.sim.statics import point_masses
 from hydrosandbox.solver.layout import Layout, layout
+from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
 
 __all__ = [
@@ -77,10 +82,12 @@ __all__ = [
     "PropellerScene",
     "RadarScene",
     "Scene",
+    "ShapeScene",
     "display_solve",
     "mass_totals",
     "pose",
     "scene",
+    "shape_scene",
 ]
 
 DISPLAY_DT_S = 0.005
@@ -89,6 +96,9 @@ DISPLAY_SPEED_RANGE_MS = (4.0, 10.0)
 """The values of `display_solve`: those of the reference boat (`hs new-reference`)."""
 
 _NO_FACES = (range(0), range(0))
+_AROUND = 40
+"""The points of each loop of the drawn surface of `shape_scene`: the count of the loft of the
+mesh (`hydrosandbox.mesh.mesh`). A display setting, not physics, with no source in the corpus."""
 _IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 
@@ -107,12 +117,15 @@ class FlapScene:
 
     - `signal`: the name of its angle signal (the angle of the flap), as `flap_port.angle`.
     - `hinge_a`, `hinge_b` (3,): the two ends of the hinge line: the hinge nodes of the lattice
-      at the two span ends of the strips of the flap. `hinge_a` is `Layout.hinge_point`.
+      at the two span ends of the strips of the flap. `hinge_a` is `Layout.hinge_point`. In a
+      shape scene (`shape_scene`): the points of the mean surface at the hinge (`flap_hinge`) at
+      the two ends of `eta` (`Shape.mean_surface`).
     - `eta`: `(eta_from, eta_to)` of the flap, fractions of the span length.
     - `rings` (r,): the indices of the lattice rings behind the hinge, in
-      `PartScene.lattice_corners`.
+      `PartScene.lattice_corners`. Empty in a shape scene.
     - `trailing_edge` (s + 1, 3): the lattice nodes on the trailing edge at the span ends of the
-      `s` strips of the flap (`LatticeMesh.nodes[:, -1]`, chord fraction 1).
+      `s` strips of the flap (`LatticeMesh.nodes[:, -1]`, chord fraction 1). In a shape scene
+      (2, 3): the points of the mean surface at chord fraction 1 at the two ends of `eta`.
 
     After a motion the hinge moves with the frame of its part, as the other points of the part.
     """
@@ -147,7 +160,8 @@ class PartScene:
       closed trailing edge) and quads between them. A pod has empty ranges: its nose and tail
       triangles are part of its surface.
     - `lattice_corners` (rings, 4, 3): the corners of the lattice rings of the part
-      (`Layout.corners`, corner order of `hydrosandbox.solver.layout`); None for a pod.
+      (`Layout.corners`, corner order of `hydrosandbox.solver.layout`); None for a pod, and for
+      each part of a shape scene (`shape_scene`).
     - `outlines`: one closed outline for each span station of a lifting part, the loop of loft
       points of that station (the last point joins the first); `()` for a pod.
     - `flaps`: the flaps of a foil, in the order of `Foil.flaps`.
@@ -260,10 +274,8 @@ class Scene:
     - `body`: the rigid body.
     - `point_masses`, `radars`: each point mass and each height radar, in the order of the
       parts.
-    - `plan_is_display`: True when the mesh uses the solve for display (`display_solve`), not
-      the solve of the craft. The old name stays: it is a key of the studio protocol
-      (`studio/web/src/lib/link/protocol.ts`). Stage 5 renames it with the studio, and moves
-      the studio from `display_plan` (deleted) to `display_solve`.
+    - `solve_is_display`: True when the mesh uses the solve for display (`display_solve`), not
+      the solve of the craft.
 
     `craft` and `layout` are what `pose` reads: the craft and the layout of its mesh, which
     `scene` made from a mesh of that craft. They are not part of the picture.
@@ -275,9 +287,40 @@ class Scene:
     body: BodyScene
     point_masses: tuple[PointMassScene, ...]
     radars: tuple[RadarScene, ...]
-    plan_is_display: bool
+    solve_is_display: bool
     craft: Craft = field(repr=False, compare=False)
     layout: Layout = field(repr=False, compare=False)
+
+
+@dataclass(frozen=True, eq=False)
+class ShapeScene:
+    """The picture of a craft at zero joint angles with no mesh, for the eye only
+    (`shape_scene`).
+
+    The fields of `Scene` with no layout: `parts` holds the drawn surface of each foil, strut
+    and pod (`PartScene` with no lattice: `lattice_corners` is None, and a flap has no ring);
+    `frames`, `propellers`, `body`, `point_masses` and `radars` are the records that `scene`
+    gives. `solve_is_display` is True when the surface uses `display_solve`. `part_ids` holds the
+    id of the drawn part of each part of `parts` by part name: 16 hex digits of its shape id
+    (`hs.part_shape_id`) and of the settings of the solve that its surface reads (`shape_scene`).
+    It is the key of the argument `kept` of `shape_scene`. A read-only mapping.
+
+    `craft` is the craft of the picture, for `mass_totals`. `pose` takes a `Scene` only: a
+    shape scene has no lattice and no hinge of a layout.
+    """
+
+    parts: tuple[PartScene, ...]
+    frames: tuple[FrameScene, ...]
+    propellers: tuple[PropellerScene, ...]
+    body: BodyScene
+    point_masses: tuple[PointMassScene, ...]
+    radars: tuple[RadarScene, ...]
+    solve_is_display: bool
+    craft: Craft = field(repr=False, compare=False)
+    part_ids: Mapping[str, str] = field(repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "part_ids", MappingProxyType(dict(self.part_ids)))
 
 
 @dataclass(frozen=True, eq=False)
@@ -336,14 +379,14 @@ def display_solve() -> Solve:
     )
 
 
-def scene(craft: Craft, mesh: Mesh, *, plan_is_display: bool = False) -> Scene:
+def scene(craft: Craft, mesh: Mesh, *, solve_is_display: bool = False) -> Scene:
     """The picture of `craft` at zero joint angles, from `mesh`, for display (`Scene`).
 
     `mesh` can be a mesh that fails a gate (`mesh_unchecked`): the picture shows it as it is.
     A mesh made for another shape is refused (`check_shape`: the shape id of the mesh and of
     the craft are compared one time, here). The scene reads the lofts and the lattices from the
     mesh, and the mechanism, the masses, the propellers and the radars from `craft`: a mesh of
-    a craft with the same shape and another mass is good. `plan_is_display` says that the mesh
+    a craft with the same shape and another mass is good. `solve_is_display` says that the mesh
     uses `display_solve`.
     """
     site = caller_site()
@@ -355,33 +398,147 @@ def scene(craft: Craft, mesh: Mesh, *, plan_is_display: bool = False) -> Scene:
             parts.append(_lifting(part, mesh, lay))
         elif isinstance(part, Pod):
             parts.append(_pod(part, mesh.loft_of(part)))
-    rigid = craft.body
+    frames, propellers, body, masses, radars = _records(craft)
     return Scene(
         parts=tuple(parts),
-        frames=_frames(craft),
-        propellers=tuple(
-            _propeller(part) for part in craft.parts if isinstance(part, Propeller)
-        ),
-        body=BodyScene(
-            mass_kg=rigid.mass_kg,
-            cg_m=_read_only(rigid.cg_m),
-            inertia_cg_kgm2=_read_only(rigid.inertia_cg_kgm2),
-        ),
-        point_masses=tuple(
-            PointMassScene(load.name, load.value, _read_only(load.at_m), str(load.frame))
-            for load in point_masses(craft)
-        ),
-        radars=tuple(_radar(part) for part in craft.parts if isinstance(part, HeightRadar)),
-        plan_is_display=plan_is_display,
+        frames=frames,
+        propellers=propellers,
+        body=body,
+        point_masses=masses,
+        radars=radars,
+        solve_is_display=solve_is_display,
         craft=craft,
         layout=lay,
     )
 
 
-def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
-    loft = mesh.loft_of(part)
-    station, around = loft.places()
-    last = len(loft.loops) - 2
+def shape_scene(
+    craft: Craft,
+    solve: Solve | None = None,
+    *,
+    store: Store | None = None,
+    kept: Mapping[str, PartScene] | None = None,
+) -> ShapeScene:
+    """The picture of `craft` at zero joint angles with no mesh, for the eye only
+    (`ShapeScene`; design 6.2).
+
+    Each foil and strut is the loft of its shape at the stations of `tolerance_eta` on the own
+    stations of the shape (`Shape.stations`), with the loft tolerance of `solve`: the corners,
+    the breaks and the places by the same tolerance as the loft of the mesh, with no lattice
+    station. The shape is the shape that the mesh reads (`sampled_shapes`, the sampling of
+    `solve`): a solid part is cut one time for the surface and for the mesh when the two calls
+    get the same `store`. A typed part gets the loft of its own stations. A pod is the loft of
+    the mesh (`loft`). The frames, the propellers, the body, the point masses and the radars are
+    those of `scene`.
+
+    The hinge line of a flap is on the mean surface of the shape, at the hinge of the flap
+    (`flap_hinge`), and it goes to the two ends of the flap on the shape (`flap_range`). So at a
+    free tip it goes to the tip itself. The lattice of a mesh starts inside a free tip (the tip
+    inset), so there the hinge of `scene` is nearer to mid-span. At the other ends of a flap the
+    two are one point. Each flap has its own hinge.
+
+    `solve`: the solve of the craft, or None for `display_solve` (then `solve_is_display` is
+    True). `store`: as for `hs.mesh` (the samples of a costly shape). `kept`: the part pictures
+    of an earlier call by the id of the drawn part (`ShapeScene.part_ids`); a part whose id is a
+    key of `kept` gets that picture and is not made again. The id of a drawn part is the
+    identity of its shape id (`hs.part_shape_id`) and, for a foil or a strut, of the sampling
+    settings of the solve (`Solve.sampling`: the loft tolerance, the solid cuts and the solid
+    tolerance), which are the settings that its surface reads. A pod reads no setting of the
+    solve. So a change of these settings gives a new id and a new picture; a change of another
+    setting (for example `dt_s`) keeps the id. As each id, it holds 9 significant digits.
+
+    No lattice, no layout, no junction and no gate: no number of a result is read from this
+    picture. `mesh` and `scene` give the picture with the lattice.
+    """
+    site = caller_site()
+    check_type("shape_scene", "craft", craft, Craft, site)
+    if solve is not None:
+        check_type("shape_scene", "solve", solve, Solve, site)
+    used = display_solve() if solve is None else solve
+    # The shape id of a part is in the document module, a layer beside this one: import it here,
+    # in the function.
+    from hydrosandbox.project.document import identity, part_shape_id
+
+    drawn = [part for part in craft.parts if isinstance(part, Foil | Strut | Pod)]
+    sampling = used.sampling
+    settings = {"loft_tolerance": sampling.loft_tolerance, "solid_cuts": sampling.solid_cuts,
+                "solid_tolerance": sampling.solid_tolerance}
+    ids = {part.name: identity({"part": part_shape_id(part)} if isinstance(part, Pod)
+                               else {"part": part_shape_id(part), "sampling": settings})
+           for part in drawn}
+    held: Mapping[str, PartScene] = {} if kept is None else kept
+    new = [part for part in drawn
+           if isinstance(part, Foil | Strut) and ids[part.name] not in held]
+    shapes = sampled_shapes(new, used, store=store)
+    parts: list[PartScene] = []
+    for part in drawn:
+        picture = held.get(ids[part.name])
+        if picture is not None:
+            parts.append(picture)
+        elif isinstance(part, Pod):
+            parts.append(_pod(part, loft(part, around=_AROUND)))
+        else:
+            parts.append(_drawn(part, shapes[part.name], sampling.loft_tolerance))
+    frames, propellers, body, masses, radars = _records(craft)
+    return ShapeScene(
+        parts=tuple(parts),
+        frames=frames,
+        propellers=propellers,
+        body=body,
+        point_masses=masses,
+        radars=radars,
+        solve_is_display=solve is None,
+        craft=craft,
+        part_ids=ids,
+    )
+
+
+def _drawn(part: Foil | Strut, shape: Shape, tolerance: float) -> PartScene:
+    """The drawn surface of the lifting part `part` with the shape `shape` (`shape_scene`)."""
+    eta = tolerance_eta(shape, shape.stations, loop_points(shape, _AROUND), tolerance,
+                        surface="the drawn surface")
+    made = loft(part, around=_AROUND, eta=eta, shape=shape)
+    flaps: list[FlapScene] = []
+    for flap in part.flaps if isinstance(part, Foil) else ():
+        place = flap_range(part, flap)
+        ends = np.array(place, dtype=np.float64)
+        hinge = shape.mean_surface(ends, [flap_hinge(part, flap)])[0][:, 0]
+        edge = shape.mean_surface(ends, [1.0])[0][:, 0]
+        flaps.append(FlapScene(
+            signal=str(flap.angle),
+            hinge_a=_read_only(hinge[0]),
+            hinge_b=_read_only(hinge[1]),
+            eta=place,
+            rings=_read_only((), np.int64),
+            trailing_edge=_read_only(edge),
+        ))
+    return _lofted(part, made, None, tuple(flaps))
+
+
+def _records(craft: Craft) -> tuple[tuple[FrameScene, ...], tuple[PropellerScene, ...],
+                                    BodyScene, tuple[PointMassScene, ...],
+                                    tuple[RadarScene, ...]]:
+    """The records of a picture that are not parts: the frames, the propellers, the body, the
+    point masses and the radars of `craft`."""
+    rigid = craft.body
+    return (
+        _frames(craft),
+        tuple(_propeller(part) for part in craft.parts if isinstance(part, Propeller)),
+        BodyScene(
+            mass_kg=rigid.mass_kg,
+            cg_m=_read_only(rigid.cg_m),
+            inertia_cg_kgm2=_read_only(rigid.inertia_cg_kgm2),
+        ),
+        tuple(
+            PointMassScene(load.name, load.value, _read_only(load.at_m), str(load.frame))
+            for load in point_masses(craft)
+        ),
+        tuple(_radar(part) for part in craft.parts if isinstance(part, HeightRadar)),
+    )
+
+
+def _lifting(part: Foil | Strut, mesh: Mesh, lay: Layout) -> PartScene:
+    made = mesh.loft_of(part)
     index = lay.part_names.index(part.name)
     rings = np.flatnonzero(lay.ring_part == index)
     first_ring = int(rings[0])
@@ -398,22 +555,31 @@ def _lifting(part: LiftingPart, mesh: Mesh, lay: Layout) -> PartScene:
             rings=_read_only(np.flatnonzero(behind.reshape(-1)), np.int64),
             trailing_edge=_read_only(lattice.nodes[strips[0]:strips[-1] + 2, -1]),
         ))
+    return _lofted(part, made, lay.corners[first_ring:first_ring + len(rings)], tuple(flaps))
+
+
+def _lofted(part: Foil | Strut, made: Loft, corners: NDArray[np.float64] | None,
+            flaps: tuple[FlapScene, ...]) -> PartScene:
+    """The picture of the lifting part `part` with the loft `made`, the lattice corners
+    `corners` (None: no lattice) and the flaps `flaps`."""
+    station, around = made.places()
+    last = len(made.loops) - 2
     return PartScene(
         name=part.name,
         kind="foil" if isinstance(part, Foil) else "strut",
         frame=str(frame_of(part)),
-        loft_points=loft.points,
-        loft_quads=loft.quads,
-        loft_tris=loft.tris,
+        loft_points=made.points,
+        loft_quads=made.quads,
+        loft_tris=made.tris,
         loft_station=station,
         loft_around=around,
-        end_faces=(_on(loft, station, loft.tris, 0), _on(loft, station, loft.tris, last)),
-        end_quads=(_on(loft, station, loft.quads, 0), _on(loft, station, loft.quads, last)),
-        lattice_corners=lay.corners[first_ring:first_ring + len(rings)],
+        end_faces=(_on(made, station, made.tris, 0), _on(made, station, made.tris, last)),
+        end_quads=(_on(made, station, made.quads, 0), _on(made, station, made.quads, last)),
+        lattice_corners=corners,
         outlines=tuple(
-            loft.points[loft.loops[j]:loft.loops[j + 1]] for j in range(len(loft.loops) - 1)
+            made.points[made.loops[j]:made.loops[j + 1]] for j in range(len(made.loops) - 1)
         ),
-        flaps=tuple(flaps),
+        flaps=flaps,
     )
 
 
@@ -530,7 +696,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     condition and does not move their corners; the turned corners are for display.
 
     `pose` reads the craft and the layout that `scene` made, so the mesh and the craft always
-    belong together.
+    belong together. It takes a `Scene` only: a `ShapeScene` has no layout.
     """
     site = caller_site()
     craft, lay = scene.craft, scene.layout
@@ -607,10 +773,12 @@ def _turned(craft: Craft) -> list[Joint | Flap]:
 # The totals of the mass
 
 
-def mass_totals(scene: Scene, angles: Mapping[str, float] | None = None) -> MassTotals:
-    """The totals of the mass of `scene.craft`: the total mass, the total centre of gravity,
-    the inertia about it, its principal axes and the radius of gyration about each
-    (`hs.export.MassTotals`).
+def mass_totals(
+    scene: Scene | ShapeScene, angles: Mapping[str, float] | None = None
+) -> MassTotals:
+    """The totals of the mass of `scene.craft` (a scene or a shape scene): the total mass, the
+    total centre of gravity, the inertia about it, its principal axes and the radius of
+    gyration about each (`hs.export.MassTotals`).
 
     The numbers are `totals_of` of the mass matrix of the simulator (`mass_matrix`: the rigid
     body and each point mass at the joint angles), so the picture and the simulator agree.

@@ -2,7 +2,7 @@
 
 from hydrosandbox import cad, export, importers, reference, store
 from hydrosandbox._version import __version__, code_id
-from hydrosandbox.axes import Axes
+from hydrosandbox.axes import Axes, site_line
 from hydrosandbox.cad.solid_file import SolidFile
 from hydrosandbox.case.cases import Captive, Prescribed, SineGust
 from hydrosandbox.case.laws import Hold, Samples, Sine, Step
@@ -49,7 +49,7 @@ from hydrosandbox.definition.shape import (
 )
 from hydrosandbox.definition.source import ShapeSource
 from hydrosandbox.definition.typed_shape import StationFrames, TypedShape
-from hydrosandbox.describe import Description, describe
+from hydrosandbox.describe import Description, OutsideFile, describe, outside_files
 from hydrosandbox.errors import (
     DuplicateName,
     GateFailed,
@@ -151,6 +151,7 @@ __all__ = [
     "NoDevice",
     "OpenWater",
     "Outputs",
+    "OutsideFile",
     "OverBudget",
     "ParamSets",
     "Parameter",
@@ -215,6 +216,7 @@ __all__ = [
     "load",
     "mesh",
     "mesh_unchecked",
+    "outside_files",
     "part_shape_id",
     "read_params",
     "read_section_tables",
@@ -224,6 +226,7 @@ __all__ = [
     "rows",
     "section_id",
     "sensitivity",
+    "site_line",
     "status",
     "store",
     "tables_needed",

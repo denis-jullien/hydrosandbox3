@@ -2,7 +2,8 @@
 of a craft as arrays, for display; the built craft as a Rhino file.
 
 `hs.export.paraview`, `hs.export.pictures`, `hs.export.points`, `hs.export.result` and
-`hs.export.scene` are functions; they hide the modules of the same name. Import the modules by
+`hs.export.scene` are functions; they hide the modules of the same name. `hs.export.shape_scene`
+is the picture with no mesh, for the eye only. Import the modules by
 their full path: `from hydrosandbox.export.vtk import write_vtp`. `hs.export.rhino` is the
 module: its function `write` writes the built craft as a Rhino file (`hs.export.rhino.write`).
 """
@@ -23,10 +24,12 @@ from hydrosandbox.export.scene import (
     PropellerScene,
     RadarScene,
     Scene,
+    ShapeScene,
     display_solve,
     mass_totals,
     pose,
     scene,
+    shape_scene,
 )
 from hydrosandbox.sim.body import MassTotals
 
@@ -42,6 +45,7 @@ __all__ = [
     "PropellerScene",
     "RadarScene",
     "Scene",
+    "ShapeScene",
     "display_solve",
     "mass_totals",
     "paraview",
@@ -51,4 +55,5 @@ __all__ = [
     "result",
     "rhino",
     "scene",
+    "shape_scene",
 ]

@@ -26,11 +26,14 @@ declaration site of each object that it makes (`marked`; `has_mark` reads it). A
 the mark is in body axes already: a second turn of it is refused. The turn of a craft
 (`hydrosandbox.definition.axes`) and the turn of a placement (`hs.Placement.turned`) use the
 same mark.
+
+`site_line(site, file)` gives the line of a file in a declaration site, with each mark removed.
 """
 
 from __future__ import annotations
 
 import functools
+import os
 from collections.abc import Iterable
 from typing import ClassVar, Final, Self, cast
 
@@ -67,6 +70,23 @@ has starboard along +y or -y, so a craft with other axes refuses an object with 
 def without_reflected_mark(site: str) -> str:
     """`site` with no `REFLECTED_MARK` (the site that a document holds)."""
     return site.replace(REFLECTED_MARK, "")
+
+
+def site_line(site: str, file: str | os.PathLike[str]) -> int | None:
+    """The line of `file` in the declaration site `site` (`path:line`), or None.
+
+    Each mark is removed first (`TURNED_MARK`, `REFLECTED_MARK`, in any order). The text after
+    the last `:` is the line: a whole number of 1 or more. The path before it must be `file`:
+    the two paths are compared after the links are followed (`os.path.realpath`). A site of
+    another file, a site with no line (`"<unknown>"`, `"hs new-reference"`) and a line that is
+    not a number give None."""
+    text = site.replace(TURNED_MARK, "").replace(REFLECTED_MARK, "")
+    path, colon, line = text.rpartition(":")
+    if not colon or not path or not (line.isascii() and line.isdigit()) or int(line) < 1:
+        return None
+    if os.path.realpath(path) != os.path.realpath(os.fspath(file)):
+        return None
+    return int(line)
 
 
 class Axes(tuple[str, str, str]):
