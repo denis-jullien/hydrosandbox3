@@ -465,6 +465,11 @@ export type StatusLine = {
   made_at: string;
 };
 
+/** A line of the `results` message: the line of `hs.StatusLine.document()` and `row`, the key
+ *  of its row of RESULTS in the tree (`results/` and 12 hex digits made from its kind and its
+ *  label: a new kept result does not change it). */
+export type ResultLine = StatusLine & { row: string };
+
 export type ResultsMessage = Timed & {
   type: "results";
   picture: number;
@@ -473,7 +478,7 @@ export type ResultsMessage = Timed & {
   store: string | null;
   code: string | null;
   no_device: string | null;
-  lines: StatusLine[];
+  lines: ResultLine[];
 };
 
 export type JobState = "waiting" | "running" | "done" | "failed" | "stopped";

@@ -1,14 +1,23 @@
 // The panel of a row of RESULTS as data (PanelCard.svelte): which `results` message is of the
-// craft shown, the line of a row, and the rows of a line. The worker lists the kept results of
+// craft shown, the line of a row, the row of a selection, and the rows of a line. The worker lists the kept results of
 // the craft (the job `results`, `hs.status`) and makes the rows of RESULTS of the tree with
 // their marks and their notes; the page shows the words of a line as the server gives them and
 // computes no state. The functions are pure.
-import type { ResultsMessage, Row, StatusLine } from "#lib/link/protocol.ts";
+import type {
+  ResultLine,
+  ResultsMessage,
+  Row,
+  StatusLine,
+  TreeNode,
+} from "#lib/link/protocol.ts";
 import type { Shown } from "#lib/link/session.svelte.ts";
+import { findNode, firstNode } from "./tree.ts";
 
-/** The start of the group of a row of RESULTS: the row `results/<k>` selects the group
- *  `results/<k>`, the line `k` of the `results` message. */
+/** The start of the group of a row of RESULTS: a row selects the group of its key, the `row` of
+ *  its line in the `results` message. */
 const PREFIX = "results/";
+/** The row of RESULTS that says why there is no line (no store folder, a failed list). */
+const REASON_ROW = "results";
 
 /** True when `group` is the group of a row of RESULTS. */
 export function isResultsGroup(group: string): boolean {
@@ -27,17 +36,27 @@ export function resultsOf(
   return results.picture === craft.picture ? results : null;
 }
 
-/** The line of the group `group` (`results/<k>`) in `results`, or null: no list, or no such
+/** The line of the group `group` (the key of a row) in `results`, or null: no list, or no such
  *  line. */
 export function lineOf(
   results: ResultsMessage | null,
   group: string,
-): StatusLine | null {
+): ResultLine | null {
   if (results === null || results.state !== "listed") return null;
-  if (!isResultsGroup(group)) return null;
-  const text = group.slice(PREFIX.length);
-  if (!/^\d+$/.test(text)) return null;
-  return results.lines[Number(text)] ?? null;
+  return results.lines.find((line) => line.row === group) ?? null;
+}
+
+/** The row of the tree for a selected group of RESULTS: the row of that group, or, when the
+ *  tree has none now (a list that failed or was stopped, a result that went), the row
+ *  `results` that says why. Null for another group. */
+export function resultsRowOf(
+  tree: readonly TreeNode[],
+  group: string | null,
+): TreeNode | null {
+  if (group === null || !isResultsGroup(group)) return null;
+  return (
+    firstNode(tree, (n) => n.group === group) ?? findNode(tree, REASON_ROW)
+  );
 }
 
 /** The rows of a line: its kind, its label, its state with the names of the ids that changed,

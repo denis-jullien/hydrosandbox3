@@ -204,6 +204,16 @@ test("a row shows its label alone; its hover gives the word of its mark, its not
   ).toBe("fault · a fault (2)");
 });
 
+test("the hover of a kept result that is out of date gives its note, not the word of its ring", () => {
+  const old: TreeNode = {
+    ...node("results/0123456789ab", "trim 6 m/s"),
+    state: "old",
+    mark: "unchecked",
+    note: "out of date: mass",
+  };
+  expect(hoverOf(old)).toBe("out of date: mass");
+});
+
 /** A selection of `things` only. */
 const things = (list: string[], inside: string | null = null) => ({
   things: list,

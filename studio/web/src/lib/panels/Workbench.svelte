@@ -32,7 +32,7 @@
   import PanelCard from "./PanelCard.svelte";
   import ParametersCard from "./ParametersCard.svelte";
   import { paramsShown, type Load } from "./params.ts";
-  import { resultsOf } from "./results.ts";
+  import { resultsOf, resultsRowOf } from "./results.ts";
   import { sourceStateOf } from "./source.ts";
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
@@ -134,11 +134,13 @@
   /** The tree of the picture shown; null before the first craft. */
   const tree = $derived(craft === null ? null : session.tree);
   const title = $derived(craft?.name ?? session.info?.file ?? "craft");
-  /** The row of the selection in the tree. */
+  /** The row of the selection in the tree. A selected kept result with no row now has the
+   *  row of RESULTS that says why (results.ts). */
   const row = $derived.by(() => {
     if (tree === null) return null;
     const id = nodeOfSelection(tree, work.selection, work.clicked);
-    return id === null ? null : findNode(tree, id);
+    if (id !== null) return findNode(tree, id);
+    return resultsRowOf(tree, work.selection.group);
   });
   /** What is selected, in words (shell.ts): the one subject of the ribbon, the panel card,
    *  the crumb and the foot line. Null when nothing is selected. */

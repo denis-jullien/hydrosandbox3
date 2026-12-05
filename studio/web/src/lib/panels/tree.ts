@@ -92,9 +92,11 @@ export function labelOf(node: TreeNode): string {
 
 /** The hover text of a row: the word of its mark, its note and its count, as
  *  `waits · the drag tables of the store wait for their check`; null when the row has none of
- *  them. */
+ *  them. A row of an old result (the state `old`: a kept result that is out of date) has the
+ *  hollow ring of a warning, and its note says its state: the word of the ring is left out. */
 export function hoverOf(node: TreeNode): string | null {
-  const words = [node.mark === null ? null : markWord(node.mark), node.note]
+  const mark = node.state === "old" ? null : node.mark;
+  const words = [mark === null ? null : markWord(mark), node.note]
     .filter((word): word is string => word !== null && word !== "")
     .join(" · ");
   const count = node.count === null ? "" : `(${node.count})`;

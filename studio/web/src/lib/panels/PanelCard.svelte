@@ -10,9 +10,10 @@
   //   server makes the words), then each check that is not good with its part as a link and
   //   then its name (CheckRows.svelte), then each warning of the solve with its thing as a
   //   link. The gate rows of the tree give the full table of the checks by gate;
-  // - a row of RESULTS (the group `results/<k>`): the state line of the row (its mark and its
-  //   note, from the server), then the rows of its line (results.ts) when the `results` message
-  //   is of the craft shown: the lines of an earlier picture are not shown;
+  // - a row of RESULTS (the group of the key of its line): the state line of the row (its mark
+  //   and its note, from the server; with no such row now, the row that says why), then the
+  //   rows of its line (results.ts) when the `results` message is of the craft shown: the
+  //   lines of an earlier picture are not shown;
   // - another group: PanelTable.svelte (the table of the group; Checks gives its gates);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
   // The checks and the warnings of a solve of an earlier picture than the craft are old.
@@ -38,7 +39,7 @@
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
-  import { isResultsGroup, panelRows } from "./results.ts";
+  import { isResultsGroup, panelRows, resultsRowOf } from "./results.ts";
   import SourcePanel from "./SourcePanel.svelte";
   import ValueRows from "./ValueRows.svelte";
   import type { SourceState } from "./source.ts";
@@ -254,10 +255,10 @@
         </PanelGroup>
       {/if}
     {:else if group !== null && isResultsGroup(group)}
-      {@const resultRow = firstNode(tree, (n) => n.group === group)}
+      {@const resultRow = resultsRowOf(tree, group)}
       {@const rows = panelRows(results, group)}
       <p class="mesh-state" data-results-state={resultRow?.state ?? "waiting"}>
-        <Mark mark={resultRow?.mark ?? null} word={resultRow?.state ?? null} />
+        <Mark mark={resultRow?.mark ?? null} word={resultRow?.note ?? null} />
         <span>{resultRow?.note ?? ""}</span>
       </p>
       {#if rows.length > 0}<ValueRows {rows} />{/if}
