@@ -618,7 +618,7 @@ Watch.known_digest(path: Path) -> str | None  # the digest that the watch knows
 READY_WAIT_S = 20.0;  EDITOR_SEND_S = 5.0
 Session(craft_file: Path, *, kept: Path | None = None, memory_limit_bytes: int = DEFAULT_LIMIT,
         load_limit_s: float = LOAD_LIMIT_S, entry: str = "hydrosandbox_studio.maker:serve")
-Session.open(send, role="page", forget=None) / close(send) / receive(message: dict) / run()
+Session.open(send, role="page", forget=None) / close(send) / receive(message: dict, role="page") / run()
 Session.touch();  Session.worker_pid -> int | None;  Session.kept_absent: bool
 app(craft_file, page=None, **the keywords of Session) -> Starlette  # app.state.session
 # app.py: CLOSE_S = 2.0; close_late(websocket); Touch
@@ -659,7 +659,7 @@ page_message(text) -> dict | None      # also `reveal` and `select` (the fields 
 # session.py (Task 17; alone_s and on_alone: Task 18)
 Session(craft_file, *, ..., alone_s: float | None = None,
         on_alone: Callable[[], None] | None = None)
-Session.open(send, role: str = "page");  Session.receive(message: dict, role: str = "page")
+Session.open(send, role: str = "page", forget: Callable[[], None] | None = None);  Session.receive(message: dict, role: str = "page")
 async Session.relay(message: dict, role: str) -> None     # a `select` or a `reveal`
 
 # registry.py (Task 18; standard library only)
