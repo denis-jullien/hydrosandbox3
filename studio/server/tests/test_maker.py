@@ -1221,8 +1221,10 @@ def test_a_read_only_params_file_is_not_written(small):
 def test_a_params_file_nested_too_deeply_is_not_valid_and_the_process_stays(small):
     maker, sent = made(small)
     picture(maker, sent, 1)
-    small.with_name("small.params.json").write_text("[" * 100_000)
+    path = small.with_name("small.params.json")
+    path.write_text("[" * 100_000)
     messages = picture(maker, sent, 2, cause="param", write=[mass()])
+    assert path.read_text() == "[" * 100_000  # the change is not written
     assert "nested too deeply" in one(messages, "error")["message"]
     assert one(messages, "params")["refused"] == ("the params file is not valid: correct it in "
                                                   "an editor")
