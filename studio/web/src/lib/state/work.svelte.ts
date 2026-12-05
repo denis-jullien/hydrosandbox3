@@ -1,5 +1,6 @@
 // The state of the work of the page: the selection, the layers and the isolation, the open rows
-// and the filter of the tree, the row of the last click in the tree, and the code card. The
+// and the filter of the tree, the row of the last click in the tree, the code card, and whether
+// the parameters card is small. The
 // session, the jobs, the hover, the small groups of the panel, the state chip, Quick find and F9
 // are apart. The page holds one `Work`.
 import { untrack } from "svelte";
@@ -95,6 +96,8 @@ export class Work {
   clicked = $state<string | null>(null);
   /** The code card: open or closed, small, and what it goes to. */
   readonly code = new CodeFocus();
+  /** True when the parameters card is small (its title only). */
+  paramsSmall = $state(false);
 
   /** A new picture: its craft and its tree. Keep the selection and the isolation of what it
    *  still has, and the open rows of its tree. A failed load sends no craft and no tree: the

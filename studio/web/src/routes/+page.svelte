@@ -13,6 +13,7 @@
   import MarkLabels from "#lib/panels/MarkLabels.svelte";
   import PickLabels from "#lib/panels/PickLabels.svelte";
   import { coveredRects, freeNow } from "#lib/panels/covers.ts";
+  import { paramsShown } from "#lib/panels/params.ts";
   import { massShown, meshShown } from "#lib/panels/tree.ts";
   import Workbench from "#lib/panels/Workbench.svelte";
   import type { Layers } from "#lib/state/layers.svelte.ts";
@@ -301,14 +302,19 @@
     drawing.cube.show(cardsShown);
   });
 
-  // The code card opens, closes or is made small, or F9 hides or shows the cards: the free area
-  // changes with no act on the camera or the selection. The first view fits again while it is
-  // open (first_view.ts); it does not end. (This effect runs after the cards are in the page or
-  // out of it: the fit reads their rectangles.)
+  /** True while the parameters card shows. */
+  const paramsOn = $derived(paramsShown(session.params));
+  // The code card opens, closes or is made small, the parameters card comes, goes or is made
+  // small, or F9 hides or shows the cards: the free area changes with no act on the camera or
+  // the selection. The first view fits again while it is open (first_view.ts); it does not end.
+  // (This effect runs after the cards are in the page or out of it: the fit reads their
+  // rectangles.)
   $effect(() => {
     void cardsShown;
     void work.code.open;
     void work.code.small;
+    void paramsOn; // a boolean: a new params message alone does not fit again
+    void work.paramsSmall;
     untrack(() => {
       drawing?.covers();
       if (drawing) relabel(drawing); // a card can cover a label with no new frame

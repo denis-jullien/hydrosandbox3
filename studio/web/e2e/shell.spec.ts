@@ -110,7 +110,7 @@ test("at 1280 x 800 with a part selected, no two cards overlap and each is betwe
 }) => {
   await opened(page);
   await pickRudder(page);
-  await expectPlaced(page, ["tree", "jobs", "selection"]);
+  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
   // the header and the ribbon are solid bars at the top, the foot line at the bottom
   const size = await page.evaluate(() => [innerWidth, innerHeight]);
   const head = (await header(page).boundingBox())!;
@@ -144,7 +144,7 @@ test("at 1100 x 700 with a part selected, no two cards overlap and each is betwe
   await page.setViewportSize({ width: 1100, height: 700 });
   await opened(page);
   await pickRudder(page);
-  await expectPlaced(page, ["tree", "jobs", "selection"]);
+  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
   // the bar of the view has two rows in this narrow strip, and is as wide as its buttons
   const bar = (await page.locator('nav[aria-label="view"]').boundingBox())!;
   expect(bar.height).toBeGreaterThan(50);
@@ -342,7 +342,7 @@ test("a wider tree card moves the panel card; a small card keeps its width; F9 k
   for (let k = 0; k < 3; k += 1) await page.keyboard.press("ArrowRight");
   expect((await card.boundingBox())!.width).toBe(308);
   expect((await beside.boundingBox())!.x).toBe(8 + 308 + 8);
-  await expectPlaced(page, ["tree", "jobs", "selection"]);
+  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
   // small: the title only, with the same width
   const title = tree(page).locator("[data-card-title]");
   await title.click();
@@ -350,7 +350,7 @@ test("a wider tree card moves the panel card; a small card keeps its width; F9 k
   const small = (await card.boundingBox())!;
   expect(small.width).toBe(308);
   expect(small.height).toBeLessThan(44);
-  await expectPlaced(page, ["tree", "jobs", "selection"]);
+  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
   // F9 two times: the width and the small state stay
   await page.keyboard.press("F9");
   await expect(card).toBeHidden();

@@ -575,3 +575,33 @@ test("a twist of the wing: its new part drops its old lattice, then the new latt
   expect(session.lattices.get("wing")?.digest).not.toBe(old?.digest);
   expect(session.picture?.state).toBe("complete");
 });
+
+test("the parameters card: a change sends set_param at once, the next waits for the picture of the change; a choice of a set sends use_set; a new link forgets the wait", () => {
+  const { session, socket, sockets } = connected();
+  socket.play(recorded("small", 1));
+  const sent = () =>
+    socket.sent
+      .map((text) => JSON.parse(text))
+      .filter((message) => message.type !== "open");
+  session.changes.change("mass_kg", 13);
+  session.changes.change("mass_kg", 14);
+  expect(sent()).toEqual([{ type: "set_param", name: "mass_kg", value: 13 }]);
+  // the picture of the change (the step of the record: the server set the mass to 14)
+  socket.play(recordedStep("small", 6));
+  expect(sent()).toEqual([
+    { type: "set_param", name: "mass_kg", value: 13 },
+    { type: "set_param", name: "mass_kg", value: 14 },
+  ]);
+  session.useSet(null);
+  session.useSet("ballast");
+  expect(sent().slice(2)).toEqual([
+    { type: "use_set", set: null },
+    { type: "use_set", set: "ballast" },
+  ]);
+  expect(session.changes.waiting).toBe(true);
+  socket.close();
+  vi.runOnlyPendingTimers();
+  sockets.made[1].open();
+  sockets.made[1].play(recorded("small", 1).slice(0, 1)); // the session message
+  expect(session.changes.waiting).toBe(false);
+});

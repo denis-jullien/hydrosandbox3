@@ -1,5 +1,6 @@
 // The state of the page: what the server sent in this session. The view and the panels read it.
 import { SvelteMap } from "svelte/reactivity";
+import { ParamChanges } from "#lib/state/params.svelte.ts";
 import type { Link, LinkState } from "./client.ts";
 import {
   ENDED,
@@ -81,8 +82,14 @@ export class Session {
   craftOfThisLink = $state(false);
   /** The nodes of the tree of the last good picture. */
   tree = $state.raw<TreeNode[]>([]);
-  /** The parameters: of the last load (also of a load whose shape failed). */
+  /** The parameters: of the last load (also of a load whose shape failed). The parameters
+   *  card reads it only: it can be one picture newer than the craft, the tree and the scene. */
   params = $state.raw<ParamsMessage | null>(null);
+  /** The changes of the parameters card that wait for their picture (state/params.svelte.ts).
+   *  The session gives it each `picture` message as it comes. */
+  readonly changes = new ParamChanges((name, value) =>
+    this.setParam(name, value),
+  );
   /** The scene of the last good picture; null when there is no picture. */
   scene = $state.raw<SceneMessage | null>(null);
   readonly parts = new SvelteMap<string, PartData>();
@@ -135,6 +142,18 @@ export class Session {
     this.sender?.send({ type: "stop", job });
   }
 
+  /** Ask the server to write the value `value` of the parameter `name` into the params file
+   *  (into the set in use). The card sends through `changes`: one change for each picture. */
+  setParam(name: string, value: number): void {
+    this.sender?.send({ type: "set_param", name, value });
+  }
+
+  /** Ask the server to put the set `set` in use (null: the values written in the craft
+   *  file). */
+  useSet(set: string | null): void {
+    this.sender?.send({ type: "use_set", set });
+  }
+
   receive(message: ServerMessage, arrays: Arrays): void {
     switch (message.type) {
       case "session":
@@ -150,6 +169,7 @@ export class Session {
         this.solve = null;
         this.results = null;
         this.jobs = [];
+        this.changes.forget();
         for (const [name, data] of [...this.references]) {
           if (data.current)
             this.references.set(name, { ...data, current: false });
@@ -163,6 +183,7 @@ export class Session {
         // late page gets the held picture `complete` with no `shape`: it has its shape too.
         this.awaitingPicture = false;
         this.picture = message;
+        this.changes.picture(message);
         if (
           (message.state === "shape" || message.state === "complete") &&
           this.error !== null &&

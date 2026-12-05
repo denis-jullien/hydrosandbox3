@@ -5,7 +5,9 @@
   // the left with the job status card below it; the panel card beside the tree, only when
   // something is selected; the bar of the view at the top centre of the strip right of them; the
   // code card under the view, wide, from the right of the tree to the right of the window, only
-  // while it is open (the panel card then ends above it). Between them is the view. Each area is a file of its own. This file holds the tree of the page (the row of the
+  // while it is open (the panel card then ends above it); the parameters card at the top right,
+  // while the craft has a parameter or a params file (it ends above the code card, and the bar
+  // of the view is centred in the strip between the cards). Between them is the view. Each area is a file of its own. This file holds the tree of the page (the row of the
   // selection, the crumb) and the widths of the cards. The state of the work (the selection, the
   // layers, the open rows and the filter of the tree, the code card) is `work`
   // (state/work.svelte.ts). The words of the selection, of the header and of the link are rules
@@ -24,6 +26,8 @@
   import { notGood, type NotGood } from "./notgood.ts";
   import { pageActionsOf } from "./page_tools.ts";
   import PanelCard from "./PanelCard.svelte";
+  import ParametersCard from "./ParametersCard.svelte";
+  import { paramsShown } from "./params.ts";
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
   import Ribbon from "./Ribbon.svelte";
@@ -94,6 +98,9 @@
 
   /** The least width of the panel card, CSS pixels. */
   const PANEL_LEAST = 240;
+  /** The width of the parameters card, CSS pixels: a name of 24 characters, a number and the
+   *  slider under them. */
+  const PARAMS_WIDTH = 300;
 
   let treeWidth = $state(260);
   /** The width that the person chose for the panel card (its drag edge). */
@@ -106,6 +113,8 @@
   let layersOpen = $state(false);
   /** True while the list of the state chip is open (a popover of the header). */
   let stateOpen = $state(false);
+  /** True while the list of the sets of the parameters card is open (a popover). */
+  let setsOpen = $state(false);
   /** Which groups of the panel card are small, by kind: it lives while the page is open. */
   const groupState = new PanelState();
 
@@ -183,12 +192,19 @@
     act();
   }
 
+  /** True while the parameters card shows. */
+  const paramsOn = $derived(paramsShown(session.params));
+  /** The room of the parameters card at the right and the gap before it, CSS pixels. */
+  const paramsRoom = $derived(paramsOn ? PARAMS_WIDTH + GAP : 0);
   /** The width of the panel card as it is drawn: in a narrow window it is narrower than the
    *  person chose (not below its least width), to keep some view right of it. */
   const panelDrawn = $derived(
     Math.min(
       panelWidth,
-      Math.max(PANEL_LEAST, innerWidth - 3 * GAP - treeWidth - VIEW_LEAST),
+      Math.max(
+        PANEL_LEAST,
+        innerWidth - 3 * GAP - treeWidth - VIEW_LEAST - paramsRoom,
+      ),
     ),
   );
   /** The right edge of the cards at the left and the gap after them, CSS pixels. */
@@ -231,9 +247,10 @@
   $effect(() => {
     if (!cardsShown) layersOpen = false;
     if (!cardsShown || !chipShown(session)) stateOpen = false;
+    if (!cardsShown || !paramsOn) setsOpen = false;
   });
   // the page reads it at a click on the view: a click outside a popover only closes it
-  $effect(() => void (popoverOpen = layersOpen || stateOpen));
+  $effect(() => void (popoverOpen = layersOpen || stateOpen || setsOpen));
 
   /** A click on the row `id` of the tree: select what the row holds (a gate, a thing with
    *  the place inside it, a group with the place inside it). A section and a row with no key
@@ -268,6 +285,8 @@
   style:--tree-width={`${treeWidth}px`}
   style:--panel-left={`${2 * GAP + treeWidth}px`}
   style:--code-room={work.code.open ? `${codeHeight + GAP}px` : "0px"}
+  style:--params-width={`${PARAMS_WIDTH}px`}
+  style:--params-room={`${paramsRoom}px`}
 >
   <div class="header-place">
     <Header {title} {crumb} oncrumb={pickCrumb} {lines}>
@@ -363,6 +382,18 @@
       />
     </div>
 
+    {#if paramsOn && session.params !== null}
+      <div class="params-place">
+        <ParametersCard
+          params={session.params}
+          changes={session.changes}
+          onuse={(set) => session.useSet(set)}
+          bind:small={work.paramsSmall}
+          bind:setsOpen
+        />
+      </div>
+    {/if}
+
     {#if work.code.open}
       <div class="code-place" bind:offsetHeight={codeHeight}>
         <CodeCard
@@ -433,12 +464,23 @@
     flex-direction: column;
     pointer-events: none;
   }
-  /* the bar of the view: at the top centre of the strip right of the cards at the left */
+  /* the bar of the view: at the top centre of the strip between the cards at the left and the
+     parameters card */
   .view-tools-place {
     position: fixed;
     top: var(--cards-top);
     left: var(--free-left);
+    right: calc(var(--gap) + var(--params-room));
+    pointer-events: none;
+  }
+  /* the parameters card: at the top right, above the code card while it is open */
+  .params-place {
+    position: fixed;
+    top: var(--cards-top);
+    bottom: calc(var(--cards-bottom) + var(--code-room));
     right: var(--gap);
+    display: flex;
+    flex-direction: column;
     pointer-events: none;
   }
   /* the code card: under the view, from the right of the tree (not of the panel card: the
