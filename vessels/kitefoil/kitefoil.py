@@ -7,7 +7,7 @@ Axes of this file: the axes of the CAD model (`assets/V05_final_view_003_clean2.
 `assets/SOURCES.md`), in metres: x aft, y to starboard, z up. The origin is the origin of the CAD
 model. The craft is symmetric about the plane y = 0.088 m of these axes, not about y = 0. Which
 side is starboard cannot be seen on a symmetric craft: +y of the file is starboard, as in the
-earlier projects. (The typed kitefoil of stage 2, `tests/data/crafts/kitefoil_typed`, had its
+earlier projects. (The earlier typed kitefoil, `tests/data/crafts/kitefoil_typed`, had its
 origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut by hand.)
 
 The front wing, the stabiliser and the mast are cut from the solids of the STEP file
@@ -26,14 +26,14 @@ The source of each number is in a comment:
 - "the solid table": `hs cad solids assets/V05_final_view_003_clean2.STEP --unit mm --axes
   -x,+y,-z` (body axes, metres; body z is -z of this file).
 - "the typed kitefoil": `tests/data/crafts/kitefoil_typed/craft.json`, the kitefoil of
-  `vessels/kitefoil/define.py` at commit 8f7404a (deleted in stage 3).
+  `vessels/kitefoil/define.py` at commit 8f7404a (deleted since).
 
 After a change of the STEP file, measure the numbers that come from it again (the solids, the
 `span_m` of the elevator, the `inset_m` of the mast): `pixi run python
 scripts/measure_kitefoil.py [STORE_FOLDER]` prints each with the number of this file
 (`tests/vessels/test_measure_kitefoil.py` checks that they agree). The numbers of the body and
-the stations of the fuselage are data of earlier projects (hydrosandbox2, the CAD binding of
-stage 2): no tool of the package makes them again.
+the stations of the fuselage are data of earlier projects (hydrosandbox2, and the CAD binding
+of the typed kitefoil): no tool of the package makes them again.
 
 The saved project `vessels/kitefoil/project/` is written from this file, never by hand:
 `pixi run python -m vessels.projects kitefoil` (`vessels/projects.py`).
@@ -129,7 +129,7 @@ def craft(p: hs.Params) -> hs.Craft:
     # The elevator: a flap of the stabiliser, hinge at 0.65 chord (kitefoil.py:91-99, "65%
     # chord"), from 0.08471 m to port to 0.08471 m to starboard of the plane of symmetry
     # (kitefoil.py:109-112: `node_1` and `node_2` at 0.08471 m and 0.25413 m from the port
-    # station, which is 0.005 of the span inside the port tip). Ruling W10: `span_m` is along the
+    # station, which is 0.005 of the span inside the port tip). `span_m` is along the
     # leading-edge line of the stabiliser from its end nearer to the plane y = 0, the port end.
     # Measured one time on the shape, with no CAD work at each load: `eta_at(y) * length_m` at
     # y = 0.088 - 0.08471 and 0.088 + 0.08471 (the leading-edge line is 0.36844 m long; the

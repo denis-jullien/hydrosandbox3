@@ -12,7 +12,7 @@ The source of each number is in a comment:
 - `Parameters.bic:N`, `FrontFoil2Flap.bic:N`, `AftFoil03.bic:N`, `Propeller01.bic:N`,
   `States.bic:N`: line N of that file of the Gomboc project (`minipoc_sim`, folder `GombocRoot`).
 - `physical.py:N`, `surfaces.py:N`: line N of `fcs_vessels/minipoc/` of the old plant
-  (fcs-sandbox2, commit f465d47). The typed MiniPOC of stage 2 (`tests/data/crafts/minipoc_typed`)
+  (fcs-sandbox2, commit f465d47). The earlier typed MiniPOC (`tests/data/crafts/minipoc_typed`)
   has these values too.
 """
 
@@ -24,12 +24,12 @@ AFT = "assets/aft_251017_v5_5cm.foil"
 
 
 def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[hs.Part]]:
-    """The front foil and its two struts: the whole front file, both sides (ruling W2: the file
+    """The front foil and its two struts: the whole front file, both sides, as it is (the file
     is not symmetric)."""
     flaps = tuple(
         hs.Flap(f"flap_{side.lower()}", limits_deg=(-7, 15),     # FrontFoil2Flap.bic:92-93
                 # The hinge: that of the file. The stops: FrontFoil2Flap.bic:8-9, 149-165,
-                # from the inboard end of each element (ruling W10).
+                # from the inboard end of each element, along its leading edge.
                 span_m={f"WingIB{side}": (0, 0.327), f"WingOB{side}": (0, 0.182)})
         for side in ("Port", "Stbd"))
     wing = file.foil("front_foil", incidence_deg=incidence_deg, flaps=flaps,
@@ -43,13 +43,13 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
     origin of the aft file (XRud, YRud, ZRud: "rotation centre measured in Rhino",
     Parameters.bic:113-117). The two sides have the same yaw axis, so equal yaw commands turn
     both rudders the same way. The yaw axis points up in these axes: a positive yaw angle turns
-    the leading edges to port. The typed MiniPOC of stage 2 had the axis down, so a yaw angle
+    the leading edges to port. The earlier typed MiniPOC had the axis down, so a yaw angle
     here is the negative of its yaw angle."""
     file = hs.FoilFile(AFT, at_m=(0.084641, y_m, 0.066301))     # Parameters.bic:114, 117
     yaw = hs.Joint(f"yaw_{side}", at_m=file.at_m,
                    axis=(0.013361, 0.0, 0.154423),               # AftFoil03.bic:10
                    # physical.py:56 (the servo scales the helm to +-30). Gomboc gives Helm
-                   # -15 to 15 (States.bic:39); kept as in the typed MiniPOC of stage 2.
+                   # -15 to 15 (States.bic:39); kept as in the earlier typed MiniPOC.
                    limits_deg=(-30, 30))
     rake = hs.Joint(f"rake_{side}", parent=yaw, at_m=file.at_m,
                     axis=(0, -1, 0),                             # AftFoil03.bic:96
@@ -65,15 +65,15 @@ def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
     """A propeller with the pod that runs forward from it."""
     # K_T and K_Q = 10KQ / 10 (Propeller01.bic:92) from CFD. Wake fraction 0: physical.py:87
     # ("a pod in clean flow"). Gomboc takes Va = 0.91 U (Propeller01.bic:84), a wake fraction
-    # of 0.09; kept as in the typed MiniPOC of stage 2.
+    # of 0.09; kept as in the earlier typed MiniPOC.
     curve = hs.OpenWater.read("assets/minipoc_propeller_cfd_curves.csv", wake_fraction=0.0)
     prop = hs.Propeller(f"prop_{side}", position_m=(0.662, y_m, -0.29),  # Parameters.bic:121-123
                         diameter_m=0.1,                          # Propeller01.bic:83
                         # 120 rev/s: physical.py:88, "assumed". Gomboc gives 7000 rpm, 116.7
-                        # rev/s (Propeller01.bic:15); kept as in the typed MiniPOC of stage 2.
+                        # rev/s (Propeller01.bic:15); kept as in the earlier typed MiniPOC.
                         open_water=curve, limits_revps=(0, 120))
     # The pod bulb (physical.py:110-111, there from the aft end): x from the nose, radius. The
-    # nose is the propeller place plus the length of the pod (ruling W9).
+    # nose is the propeller place plus the length of the pod, computed here.
     profile_m = ((0.0, 0.0063), (0.0314, 0.0229), (0.0629, 0.0273), (0.0943, 0.0275),
                  (0.1887, 0.0275), (0.283, 0.0275), (0.3145, 0.0268), (0.3459, 0.0208),
                  (0.3774, 0.0078))
@@ -125,7 +125,7 @@ def craft(p: hs.Params) -> hs.Craft:
                                 "elevator_stbd": ("AftElevatorPort#2", "AftElevatorStbd#2"),
                                 "pod_port": (), "pod_stbd": ()}),
             # The hull, in metres, in the axes of this file (the hull test of
-            # tests/vessels/test_minipoc_reference.py, its ruling W20).
+            # tests/vessels/test_minipoc_reference.py checks these axes).
             hs.Reference("assets/MINIPOC_2m_cut.stl", measure=False),
         ],
     )
@@ -134,7 +134,7 @@ def craft(p: hs.Params) -> hs.Craft:
 def solve(p: hs.Params) -> hs.Solve:
     """The settings that this boat is solved with by default. Not a part of the craft."""
     return hs.Solve(
-        # 5 ms as the typed MiniPOC of stage 2; no source found. The step_ratio gate passes at
+        # 5 ms as the earlier typed MiniPOC; no source found. The step_ratio gate passes at
         # 4.5 and 8 m/s (largest 1.846 at 8 m/s, limit 2).
         dt_s=0.005,
         reference_speed_ms=6.0,        # physical.py:43, the design speed
