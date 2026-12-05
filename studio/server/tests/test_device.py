@@ -42,7 +42,7 @@ def test_the_real_child_gives_one_line_with_one_of_the_two_keys(tmp_path, monkey
     # they hold all of its memory, the start fails with words of the memory, and that is not a
     # fault of the studio
     if "failed" in found and "memory" in found["failed"].lower():
-        return
+        pytest.skip(f"the GPU has no free device memory: {found['failed']}")
     assert len(found) == 1 and set(found) <= {"platform", "no_device"}, found
     assert isinstance(next(iter(found.values())), str)
 
