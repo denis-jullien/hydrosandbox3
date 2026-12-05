@@ -283,6 +283,12 @@ cost if it is wrong.
   (`error.picture > craft.picture`; ruled in the fix round of Task 6). An end of the worker
   while the page is idle gives the band with full colour and no "old:". The band words follow
   `error.kind`. Cost: none.
+- **S40. A row that only waits is not "not good"** (ruled in the fix rounds of Task 6). The
+  count of the chip is of what is known bad: the error, the failed checks, the SOLVE rows in
+  the state `error` or `missing`. While a SOLVE row waits, the chip has the busy sign and says
+  "N not good" for a count above 0, else "checking"; "all good" only with the `solve` of the
+  picture shown. The picture is also old when the craft shown is of an earlier link (a server
+  that started again counts its pictures from 1). Cost: one word of the chip.
 - **S39. What a thing moves, and the name of a flap** (ruled before Task 8). `Thing.moves`
   holds the keys of the things that an actuator moves (`frames.<name>` or `flaps.<name>`), made
   by the worker from the mechanism; each scene `Flap` has `name` (its key is
