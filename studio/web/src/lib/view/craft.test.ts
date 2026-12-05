@@ -183,6 +183,62 @@ test("a part whose digest changed is disposed and made again; the others stay", 
   }
 });
 
+test("a part whose digest changed keeps its old object until the arrays of the new digest come, then the new object replaces it in one sync; its old lattice goes with the old loft", () => {
+  const { socket, view, sync } = synced();
+  socket.play(madeLattices(sceneOf(), loftOf));
+  sync();
+  const old = view.parts.get("wing")!;
+  const strut = view.parts.get("strut")!;
+  const others = [...view.parts].filter(
+    ([name]) => name !== "wing" && name !== "stay",
+  );
+  expect(old.lattice).not.toBe(null);
+  const scene = sceneOf();
+  const part = partOf("wing");
+  // the scene of picture 2: a new digest for wing, and no stay
+  socket.play([
+    {
+      message: {
+        ...scene,
+        picture: 2,
+        parts: scene.parts
+          .filter((each) => each.name !== "stay")
+          .map((each) =>
+            each.name === "wing"
+              ? { ...each, digest: "0123456789abcdef" }
+              : each,
+          ),
+      },
+      frames: [],
+    },
+  ]);
+  expect(sync()).toBe(true);
+  // the old wing stays drawn until its new arrays come; stay goes at once
+  expect(view.parts.get("wing")).toBe(old);
+  expect(old.loft.parent).toBe(view.group);
+  expect(view.parts.has("stay")).toBe(false);
+  expect(view.removed.parts).toEqual(new Set(["stay"]));
+  for (const [name, objects] of others)
+    expect(view.parts.get(name)).toBe(objects);
+  // the part message of the new digest: one object, the new one
+  socket.play([
+    {
+      frames: part.frames,
+      message: { ...(part.message as PartMessage), digest: "0123456789abcdef" },
+    },
+  ]);
+  expect(sync()).toBe(true);
+  const made = view.parts.get("wing")!;
+  expect(made).not.toBe(old);
+  expect(old.loft.parent).toBe(null);
+  expect(made.loft.parent).toBe(view.group);
+  expect(view.removed.parts).toEqual(new Set(["wing"]));
+  // the lattice of the old loft is not drawn on the new loft; the strut keeps its lattice
+  expect(made.lattice).toBe(null);
+  expect(view.parts.get("strut")).toBe(strut);
+  expect(strut.lattice).not.toBe(null);
+});
+
 test("a part that the new scene does not name is disposed and removed", () => {
   const { socket, view, sync } = synced();
   sync();

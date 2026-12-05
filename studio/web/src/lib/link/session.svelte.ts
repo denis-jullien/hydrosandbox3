@@ -200,6 +200,10 @@ export class Session {
         return;
       }
       case "part":
+        // a new loft: the lattice of the old loft goes (the lattice of the new mesh comes in
+        // its own message)
+        if (this.parts.get(message.name)?.digest !== message.digest)
+          this.lattices.delete(message.name);
         this.parts.set(message.name, {
           digest: message.digest,
           arrays: arrays as unknown as PartArrays,

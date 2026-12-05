@@ -110,8 +110,12 @@ export class CraftView {
 
   /** Make the objects equal to the session: a part of `scene` whose arrays have the digest of
    *  the scene (a part with no digest is not drawn): the arrays of its `part` message (the
-   *  same arrays, no copy), with the colour of the place of that part in the scene; the lattice of a drawn part whose `lattice` message came; and each reference
-   *  that was read. True when an object was added or removed. */
+   *  same arrays, no copy), with the colour of the place of that part in the scene; the
+   *  lattice of a drawn part whose `lattice` message came; and each reference that was read.
+   *  A part that the scene names with a new digest whose arrays did not come yet keeps its old
+   *  object (and its lattice): the new object replaces it in the sync after the `part` message,
+   *  so no frame shows the craft with no such part. A part that the scene does not name, or
+   *  names with no digest, goes at once. True when an object was added or removed. */
   sync(
     scene: CraftScene | null,
     parts: ReadonlyMap<string, PartData>,
@@ -123,12 +127,16 @@ export class CraftView {
     this.removed = removed;
     // the place of each drawn part in the scene: it gives its colour
     const wanted = new Map<string, { index: number; data: PartData }>();
+    // the parts whose arrays of the digest of the scene did not come yet
+    const waiting = new Set<string>();
     (scene?.parts ?? []).forEach((part, index) => {
+      if (part.digest === null) return;
       const data = parts.get(part.name);
-      if (data && part.digest !== null && data.digest === part.digest)
-        wanted.set(part.name, { index, data });
+      if (data?.digest === part.digest) wanted.set(part.name, { index, data });
+      else waiting.add(part.name);
     });
     for (const [name, objects] of this.partObjects) {
+      if (waiting.has(name)) continue; // the old object stays until the new arrays come
       if (wanted.get(name)?.data.digest === this.partDigests.get(name))
         continue;
       disposePart(objects);
@@ -149,6 +157,7 @@ export class CraftView {
       changed = true;
     }
     for (const [name, objects] of this.partObjects) {
+      if (waiting.has(name)) continue; // an old object keeps its lattice
       const lattice = lattices.get(name);
       if (lattice?.digest === this.latticeDigests.get(name)) continue;
       if (objects.lattice !== null) disposeLines(objects.lattice);
