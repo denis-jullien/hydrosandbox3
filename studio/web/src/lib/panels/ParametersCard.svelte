@@ -50,9 +50,8 @@
   const chosenIndex = $derived(
     String(choices.findIndex((choice) => choice.set === params.use)),
   );
-  const line = $derived(
-    params.exists ? params.file : `${params.file} (not made yet)`,
-  );
+  /** The params file at the right of the title; a change of a value makes it. */
+  const line = $derived(params.exists ? params.file : "no params file yet");
 
   /** The name of the slider that the person moves now (from a pointer down or a key on it to
    *  the end of the move), or null. The slider puts a value of the server on its steps and gives it as a change: only a
