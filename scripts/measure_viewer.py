@@ -159,10 +159,14 @@ class Browser:
 
 
 def start_server(craft: Path) -> tuple[subprocess.Popen[str], str]:
-    """The server of `craft` on a free port under the memory cap, and its address. `systemd-run
-    --scope` runs the command in its own process, so the pid is that of the server."""
+    """The server of `craft` (a copy in the scratch folder) on a free port under the memory cap,
+    and its address. `systemd-run --scope` runs the command in its own process, so the pid is
+    that of the server. Its entry goes into `server-run` of the scratch folder, not into the run
+    folder of the user."""
+    run = craft.parent.parent / "server-run"
     server = subprocess.Popen([*CAP, sys.executable, "-m", "hydrosandbox_studio", str(craft),
-                               "--no-open", "--port", "0"], stdout=subprocess.PIPE, text=True)
+                               "--no-open", "--port", "0"], stdout=subprocess.PIPE, text=True,
+                              env={**os.environ, "HYDROSANDBOX_STUDIO_RUN": str(run)})
     assert server.stdout is not None
     ready, _, _ = select.select([server.stdout], [], [], START_LIMIT_S)
     line = server.stdout.readline().rstrip("\n") if ready else ""

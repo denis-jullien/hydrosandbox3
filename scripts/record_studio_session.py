@@ -142,8 +142,11 @@ def played(craft_file: Path, story: Sequence[Step]) -> list[list[Message]]:
     from websockets.sync.client import connect  # pyright: ignore[reportMissingImports]
 
     first = craft_file.read_text(encoding="utf-8")
+    # the entry of the server goes into the scratch folder, not into the run folder of the user
+    run = craft_file.parent.parent / "server-run"
     server = subprocess.Popen([sys.executable, "-m", "hydrosandbox_studio", str(craft_file),
-                               "--no-open", "--port", "0"], stdout=subprocess.PIPE, text=True)
+                               "--no-open", "--port", "0"], stdout=subprocess.PIPE, text=True,
+                              env={**os.environ, "HYDROSANDBOX_STUDIO_RUN": str(run)})
     try:
         url = _address(server).replace("http://", "ws://") + "/ws"
         open_text = json.dumps({"type": "open", "protocol": PROTOCOL})
