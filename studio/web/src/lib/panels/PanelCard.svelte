@@ -258,7 +258,10 @@
       {@const resultRow = resultsRowOf(tree, group)}
       {@const rows = panelRows(results, group)}
       <p class="mesh-state" data-results-state={resultRow?.state ?? "waiting"}>
-        <Mark mark={resultRow?.mark ?? null} word={resultRow?.note ?? null} />
+        <!-- the note beside it says the state: a screen reader reads it one time -->
+        <span class="results-mark" aria-hidden="true">
+          <Mark mark={resultRow?.mark ?? null} word={resultRow?.note ?? null} />
+        </span>
         <span>{resultRow?.note ?? ""}</span>
       </p>
       {#if rows.length > 0}<ValueRows {rows} />{/if}
@@ -281,6 +284,9 @@
     align-items: center;
     gap: 8px;
     margin: 4px 0 8px;
+  }
+  .results-mark {
+    display: inline-flex;
   }
   .mesh-warnings {
     margin: 0;

@@ -3,6 +3,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, test } from "vitest";
 import { Link } from "#lib/link/client.ts";
+import type { ResultLine, TreeNode } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Tabs } from "#lib/state/tabs.svelte.ts";
 import { takePictures } from "#lib/state/work.svelte.ts";
@@ -609,4 +610,89 @@ test("with the tab of a source file active, a select of the editor changes the s
   expect(tabs.craft.selection.from).toBe("editor");
   expect(tabs.work.selection.things).toBe(inFile);
   expect(reveals()).toHaveLength(2);
+});
+
+/** A line of the kept results with its row key, and its row in the tree. */
+function keptResult(label: string, row: string): [ResultLine, TreeNode] {
+  return [
+    {
+      kind: "trim",
+      label,
+      key: "0123456789abcdef",
+      state: "out of date",
+      changed: ["mass"],
+      older: 0,
+      made_at: "2026-12-05T10:00:00Z",
+      row,
+    },
+    {
+      id: row,
+      label,
+      state: "old",
+      note: "out of date: mass",
+      count: null,
+      thing: null,
+      icon: "results",
+      mark: "unchecked",
+      inside: null,
+      group: row,
+      gate: null,
+      built: false,
+      shows: null,
+      children: [],
+    },
+  ];
+}
+
+test("the card of a kept result shows its rows; when the result leaves the list and others stay, the card goes", () => {
+  const { session, work } = mounted();
+  const picture = session.craft!.picture;
+  const first = keptResult("trim 6 m/s", "results/aaaaaaaaaaaa");
+  const second = keptResult("trim 8 m/s", "results/bbbbbbbbbbbb");
+  const show = (results: [ResultLine, TreeNode][]) => {
+    session.receive(
+      {
+        type: "results",
+        picture,
+        state: "listed",
+        message: null,
+        store: "/kept",
+        code: "c",
+        no_device: null,
+        lines: results.map(([line]) => line),
+        t_s: 0,
+      },
+      {},
+    );
+    session.receive(
+      {
+        type: "tree",
+        picture,
+        nodes: session.tree.map((node) =>
+          node.id === "s/results"
+            ? { ...node, children: results.map(([, row]) => row) }
+            : node,
+        ),
+        t_s: 0,
+      },
+      {},
+    );
+    flushSync();
+  };
+  show([first, second]);
+  work.selection.selectGroup("results/aaaaaaaaaaaa", "tree");
+  flushSync();
+  const card = document.querySelector('[data-panel="selection"]')!;
+  expect(card.textContent).toContain("trim 6 m/s");
+  expect(
+    card
+      .querySelector('[data-row="state"]')
+      ?.textContent?.includes("out of date: mass"),
+  ).toBe(true);
+  // a screen reader says the note one time: the mark beside it is hidden from it
+  const mark = card.querySelector("[data-results-state] [data-mark]")!;
+  expect(mark.closest('[aria-hidden="true"]')).not.toBe(null);
+  show([second]);
+  expect(document.querySelector('[data-panel="selection"]')).toBe(null);
+  expect(work.selection.group).toBe(null);
 });
