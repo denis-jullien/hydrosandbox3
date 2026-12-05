@@ -4,8 +4,8 @@
   // `Mass on its frame`, each point mass on the frame of the part as a link to its row
   // (thing.ts `massOf`; no group when there is none); for the body and a point mass, `Totals of
   // the craft` (MassTotals.svelte; a point mass also says that it has no inertia of its own);
-  // `Computed`, the facts of a part, a frame or a reference that the scene or the reference
-  // gives; for a reference, `Groups`, each CAD group with its switch; `Checks`, the rows of
+  // for a reference, `Computed`, its file and the notes of its read (or the error of the
+  // read); for a reference, `Groups`, each CAD group with its switch; `Checks`, the rows of
   // `checks` of the thing. Each group can be made small; the card keeps that by the kind of
   // the thing.
   import Icon from "#lib/blocks/Icon.svelte";
@@ -13,7 +13,6 @@
   import type { SolveMessage, Thing } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
-  import { frameOfThing, type CraftScene } from "#lib/view/sets.ts";
   import CheckRows from "./CheckRows.svelte";
   import { POINT_MASS_NOTE, type LedgerTotal } from "./mass.ts";
   import MassTotals from "./MassTotals.svelte";
@@ -23,8 +22,6 @@
   import {
     checksOf,
     displayName,
-    frameFacts,
-    partFacts,
     referenceFacts,
     type Fact,
     type Link,
@@ -39,8 +36,6 @@
     kind: string;
     /** The checks of the solve, or null before they come. */
     solve: SolveMessage | null;
-    /** The scene of the craft (view/sets.ts). */
-    scene: CraftScene | null;
     references: ReadonlyMap<string, ReferenceData>;
     layers: Layers;
     groupState: PanelState;
@@ -57,7 +52,6 @@
     thing,
     kind,
     solve,
-    scene,
     references,
     layers,
     groupState,
@@ -75,17 +69,11 @@
     return message !== undefined && "groups" in message ? message : null;
   });
 
+  /** The facts of a reference (the message of its read), else none. */
   function factsOf(key: string): Fact[] | string {
-    if (key.startsWith("frames.")) {
-      const frame = frameOfThing(scene, key);
-      return frame ? frameFacts(frame) : "the scene has no such frame";
-    }
-    if (key.startsWith("references.")) {
-      const data = references.get(displayName(key));
-      return data ? referenceFacts(data.message) : "waiting for its file";
-    }
-    const part = scene?.parts.find((p) => p.name === key);
-    return part ? partFacts(part) : [];
+    if (!key.startsWith("references.")) return [];
+    const data = references.get(displayName(key));
+    return data ? referenceFacts(data.message) : "waiting for its file";
   }
 
   /** The small state of the group `id`, kept by the kind of the thing. */

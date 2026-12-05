@@ -140,7 +140,6 @@
         {thing}
         kind={ownKind}
         {solve}
-        {scene}
         {references}
         {layers}
         {groupState}

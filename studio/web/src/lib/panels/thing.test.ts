@@ -7,9 +7,7 @@ import {
   checksOf,
   displayName,
   formatNumber,
-  frameFacts,
   massOf,
-  partFacts,
   referenceFacts,
   rowsOfGate,
   tableOfGroup,
@@ -42,34 +40,7 @@ test("a number on the screen: 6 significant digits at most, no digit made up, th
   expect(formatNumber(3)).toBe("3");
 });
 
-test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in degrees, signal", () => {
-  const rake = minipocScene.frames.find((f) => f.name === "rake_port")!;
-  const facts = frameFacts(rake);
-  expect(facts.map((f) => [f.name, f.text])).toEqual([
-    ["parent", "yaw_port"],
-    ["kind", "joint"],
-    ["pivot x, y, z (m, body axes)", "0.084641, -0.381541, -0.066301"],
-    ["axis x, y, z (body axes)", "0, 1, 0"],
-    ["limits", "-4° to 10°"],
-    ["signal", "rake_port.angle"],
-  ]);
-  // the full values are in the title
-  expect(facts[2].full).toBe(`${rake.pivot.join(", ")} (m, body axes)`);
-  const body = frameFacts(minipocScene.frames[0]);
-  expect(body.map((f) => [f.name, f.text])).toEqual([
-    ["parent", "none"],
-    ["kind", "no joint"],
-    ["pivot x, y, z (m, body axes)", "0, 0, 0"],
-  ]);
-});
-
-test("the facts of a part and of a reference", () => {
-  const wing = smallScene.parts.find((p) => p.name === "wing")!;
-  expect(partFacts(wing).map((f) => [f.name, f.text])).toEqual([
-    ["kind", "foil"],
-    ["frame", "rake"],
-    ["flap", "flap.angle, eta 0.6 to 1"],
-  ]);
+test("the facts of a reference: its file and the notes of its read, or the error of the read", () => {
   const read = madeReference("hull").message;
   if (read.type !== "reference") throw new Error("no reference");
   expect(referenceFacts(read)).toEqual([

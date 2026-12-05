@@ -1,5 +1,5 @@
-// The content of the panel card as data (design 8 of the page redesign): the facts of a thing
-// that the scene or a reference gives, its checks, the table of a group, the rows of a gate and
+// The content of the panel card as data (design 8 of the page redesign): the facts of a
+// reference that its message gives, the checks of a thing, the table of a group, the rows of a gate and
 // the point masses on the frame of a part. The worker
 // gives the rows of each thing, the rows of the tree and the checks; the page has no copy of
 // their tables. The numbers are those of the messages (P13): the screen shows at most 6
@@ -9,8 +9,6 @@ import type {
   Check,
   Mark,
   ReferenceMessage,
-  SceneFrame,
-  ScenePart,
   SolveMessage,
   TreeNode,
 } from "#lib/link/protocol.ts";
@@ -55,55 +53,6 @@ export function formatNumber(value: number, unit = ""): string {
  *  with no prefix (protocol.ts, `CraftMessage`: `frames.rake` gives `rake`). */
 export function displayName(thing: string): string {
   return thing.replace(/^(frames|references|flaps|actuators|files)\./, "");
-}
-
-/** The facts of a frame of the scene: its pivot and its axis in body axes, its signal. */
-export function frameFacts(frame: SceneFrame): Fact[] {
-  const axes = "body axes";
-  const plain = (name: string, text: string): Fact => ({
-    name,
-    text,
-    full: text,
-  });
-  const facts = [
-    plain("parent", frame.parent ?? "none"),
-    plain("kind", frame.kind ?? "no joint"),
-    {
-      name: `pivot x, y, z (m, ${axes})`,
-      text: frame.pivot.map((v) => formatNumber(v)).join(", "),
-      full: `${frame.pivot.join(", ")} (m, ${axes})`,
-    },
-  ];
-  if (frame.axis) {
-    facts.push({
-      name: `axis x, y, z (${axes})`,
-      text: frame.axis.map((v) => formatNumber(v)).join(", "),
-      full: `${frame.axis.join(", ")} (unit vector, ${axes})`,
-    });
-  }
-  if (frame.limits_rad) {
-    const [low, high] = frame.limits_rad.map((v) => (v * 180) / Math.PI);
-    facts.push({
-      name: "limits",
-      text: `${formatNumber(low, "°")} to ${formatNumber(high, "°")}`,
-      full: `${frame.limits_rad.join(" to ")} rad`,
-    });
-  }
-  if (frame.signal !== null) facts.push(plain("signal", frame.signal));
-  return facts;
-}
-
-/** The facts of a part of the scene: its kind, its frame, its flaps (each with its signal). */
-export function partFacts(part: ScenePart): Fact[] {
-  const facts = [
-    { name: "kind", text: part.kind, full: part.kind },
-    { name: "frame", text: part.frame, full: part.frame },
-  ];
-  for (const flap of part.flaps) {
-    const text = `${flap.signal}, eta ${flap.eta.map((v) => formatNumber(v)).join(" to ")}`;
-    facts.push({ name: "flap", text, full: text });
-  }
-  return facts;
 }
 
 /** The facts of a reference: its file and its notes, or the message of its error. Its groups
