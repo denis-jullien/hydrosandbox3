@@ -4,10 +4,9 @@
   // `Mass on its frame`, each point mass on the frame of the part as a link to its row
   // (thing.ts `massOf`; no group when there is none); for the body and a point mass, `Totals of
   // the craft` (MassTotals.svelte; a point mass also says that it has no inertia of its own);
-  // for a reference, `Computed`, its file and the notes of its read (or the error of the
-  // read); for a reference, `Groups`, each CAD group with its switch; `Checks`, the rows of
-  // `checks` of the thing. Each group can be made small; the card keeps that by the kind of
-  // the thing.
+  // for a reference, `Read`, the notes of its read (or the error of the read), and `Groups`,
+  // each CAD group with its switch; `Checks`, the rows of `checks` of the thing. Each group can
+  // be made small; the card keeps that by the kind of the thing.
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
   import type { SolveMessage, Thing } from "#lib/link/protocol.ts";
@@ -135,9 +134,9 @@
 
 {#if typeof facts === "string" || facts.length > 0}
   <PanelGroup
-    id="computed"
-    title="Computed"
-    bind:small={() => isSmall("computed"), (on) => setSmall("computed", on)}
+    id="read"
+    title="Read"
+    bind:small={() => isSmall("read"), (on) => setSmall("read", on)}
   >
     {#if typeof facts === "string"}
       <p class="thing-wait">{facts}</p>
@@ -146,7 +145,7 @@
         {#each facts as fact, k (k)}
           <div class="fact-row">
             <dt>{fact.name}</dt>
-            <dd title={fact.full}>{fact.text}</dd>
+            <dd title={fact.text}>{fact.text}</dd>
           </div>
         {/each}
       </dl>

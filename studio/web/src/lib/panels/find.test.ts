@@ -133,16 +133,16 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
 
 test("at most 50 hits", () => {
   const row = (k: number): TreeNode => ({
-    id: `values/v${k}`,
-    label: `v${k}`,
+    id: `mass/m${k}`,
+    label: `m${k}`,
     state: "good",
     count: null,
     note: null,
-    thing: null,
-    icon: "value",
+    thing: `m${k}`,
+    icon: "point_mass",
     mark: null,
-    inside: `v${k}`,
-    group: "values",
+    inside: null,
+    group: null,
     gate: null,
     built: false,
     shows: null,
@@ -151,14 +151,15 @@ test("at most 50 hits", () => {
   const many: TreeNode[] = [
     {
       ...row(0),
-      id: "values",
-      label: "Values",
+      id: "mass",
+      label: "Mass",
+      thing: null,
       icon: "group",
-      inside: null,
+      group: "mass",
       children: Array.from({ length: 60 }, (_, k) => row(k)),
     },
   ];
-  const hits = hitsOf(many, [], "v");
+  const hits = hitsOf(many, [], "m");
   expect(hits).toHaveLength(50);
-  expect(hits[0].label).toBe("Values"); // the group row is first in the tree
+  expect(hits[0].label).toBe("Mass"); // the group row is first in the tree
 });

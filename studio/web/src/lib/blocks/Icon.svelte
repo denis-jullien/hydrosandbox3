@@ -3,6 +3,7 @@
   import ArchiveIcon from "@lucide/svelte/icons/archive";
   import BoxIcon from "@lucide/svelte/icons/box";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import FileSpreadsheetIcon from "@lucide/svelte/icons/file-spreadsheet";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FocusIcon from "@lucide/svelte/icons/focus";
   import GridIcon from "@lucide/svelte/icons/grid-3x3";
@@ -12,7 +13,6 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import SplineIcon from "@lucide/svelte/icons/spline";
-  import TableIcon from "@lucide/svelte/icons/table";
 
   // Our drawings, one file for each name (icons/<name>.svg): a line drawing on a grid of
   // 16 px, stroke 1.33 (the weight of a Lucide icon at 16 px), in the colour of the text.
@@ -59,7 +59,7 @@
     settings: SettingsIcon,
     mesh: GridIcon,
     checks: ListChecksIcon,
-    tables: TableIcon,
+    tables: FileSpreadsheetIcon,
     results: ArchiveIcon,
     text: FileTextIcon,
     isolate: FocusIcon,

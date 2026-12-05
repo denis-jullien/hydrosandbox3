@@ -82,7 +82,13 @@ export type PictureMessage = Timed & {
   files: string[];
 };
 
-/** The band. Held until a later picture has the state `shape`. */
+/** The band. Held until a later picture has the state `shape`. `kind`: the kind of an error of
+ *  the core (`HsError.kind`, as `InvalidDefinition`: an error of the load of the craft file),
+ *  or a kind that the server itself makes: `LoadLimit` (the load ran past the time limit),
+ *  `MemoryError` (the craft file passed the memory limit), `WorkerEnded` (the worker process
+ *  ended), `InternalError` (a fault of the studio), `WorkerNotReady` (no worker process at
+ *  the open). A new kind of the server needs its own words in the band (panels/shell.ts
+ *  `errorWords`); else the page says that the file has an error. */
 export type ErrorMessage = Timed & {
   type: "error";
   picture: number;

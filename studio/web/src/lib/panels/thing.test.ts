@@ -40,11 +40,13 @@ test("a number on the screen: 6 significant digits at most, no digit made up, th
   expect(formatNumber(3)).toBe("3");
 });
 
-test("the facts of a reference: its file and the notes of its read, or the error of the read", () => {
+test("the facts of the read of a reference: its notes, or the error of the read (the file is a row of the thing)", () => {
   const read = madeReference("hull").message;
-  if (read.type !== "reference") throw new Error("no reference");
-  expect(referenceFacts(read)).toEqual([
-    { name: "file", text: "hull.stl", full: "hull.stl" },
+  if (read.type !== "reference" || "error" in read)
+    throw new Error("no reference");
+  expect(referenceFacts(read)).toEqual([]);
+  expect(referenceFacts({ ...read, notes: ["2 shells are open"] })).toEqual([
+    { name: "note", text: "2 shells are open" },
   ]);
   const failed = {
     type: "reference" as const,
@@ -53,9 +55,8 @@ test("the facts of a reference: its file and the notes of its read, or the error
     error: { kind: "Stopped", message: "the job was stopped" },
     t_s: 0,
   };
-  expect(referenceFacts(failed).map((f) => f.text)).toEqual([
-    "hull.stl",
-    "the job was stopped",
+  expect(referenceFacts(failed)).toEqual([
+    { name: "error", text: "the job was stopped" },
   ]);
 });
 

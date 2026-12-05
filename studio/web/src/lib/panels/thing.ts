@@ -1,9 +1,8 @@
-// The content of the panel card as data (design 8 of the page redesign): the facts of a
-// reference that its message gives, the checks of a thing, the table of a group, the rows of a gate and
-// the point masses on the frame of a part. The worker
-// gives the rows of each thing, the rows of the tree and the checks; the page has no copy of
-// their tables. The numbers are those of the messages (P13): the screen shows at most 6
-// significant digits, with the unit; the full value is in the title.
+// The content of the panel card as data (design 8 of the page redesign): the facts of the read
+// of a reference, the checks of a thing, the table of a group, the rows of a gate and the point
+// masses on the frame of a part. The worker gives the rows of each thing, the rows of the tree
+// and the checks; the page has no copy of their tables. The numbers are those of the
+// messages: the screen shows at most 6 significant digits, with the unit.
 // Body axes: +x forward, +y starboard, +z down, metres.
 import type {
   Check,
@@ -16,8 +15,8 @@ import type { CraftScene } from "#lib/view/sets.ts";
 import { massOn } from "./mass.ts";
 import { firstNode } from "./tree.ts";
 
-/** A fact: its name, its text on the screen, and its full value (the title on hover). */
-export type Fact = { name: string; text: string; full: string };
+/** A fact: its name and its text. */
+export type Fact = { name: string; text: string };
 
 /** A row of the table of a group: the id of the row of the tree (a click selects through it),
  *  the name of the thing, the kind of the row, the frame of the thing and the mark. */
@@ -55,21 +54,12 @@ export function displayName(thing: string): string {
   return thing.replace(/^(frames|references|flaps|actuators|files)\./, "");
 }
 
-/** The facts of a reference: its file and its notes, or the message of its error. Its groups
- *  are a group of the card of their own (each with a switch). */
+/** The facts of the read of a reference: its notes, or the message of its error. Its file is
+ *  a row of the thing; its groups are a group of the card of their own (each with a switch). */
 export function referenceFacts(message: ReferenceMessage): Fact[] {
-  const plain = (name: string, text: string): Fact => ({
-    name,
-    text,
-    full: text,
-  });
-  const facts = [plain("file", message.file)];
-  if ("error" in message) {
-    facts.push(plain("error", message.error.message));
-    return facts;
-  }
-  for (const note of message.notes) facts.push(plain("note", note));
-  return facts;
+  if ("error" in message)
+    return [{ name: "error", text: message.error.message }];
+  return message.notes.map((note) => ({ name: "note", text: note }));
 }
 
 /** The rows of `checks` of the thing `thing`: its gate rows and its measures, in their order.

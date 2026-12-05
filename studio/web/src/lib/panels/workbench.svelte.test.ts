@@ -153,7 +153,7 @@ test("the card of a part shows the jobs of its thing", () => {
   expect(jobs()).toBe("");
 });
 
-test("the card of a frame, a part and a flap: the rows of the worker, and no group that the page computes", () => {
+test("the card of a frame, a part and a flap: the rows of the worker, and no other group of facts", () => {
   const { work } = mounted();
   const card = () => document.querySelector('[data-panel="selection"]')!;
   const values = () =>
@@ -168,15 +168,15 @@ test("the card of a frame, a part and a flap: the rows of the worker, and no gro
   work.selection.select(["frames.rake"], "tree");
   flushSync();
   expect(values()["pivot"]).toBe("(0, 0, 0.3) m, body axes");
-  expect(card().querySelector('[data-group="computed"]')).toBe(null);
+  expect(card().querySelector('[data-group="read"]')).toBe(null);
   work.selection.select(["wing"], "tree");
   flushSync();
-  expect(card().querySelector('[data-group="computed"]')).toBe(null);
+  expect(card().querySelector('[data-group="read"]')).toBe(null);
   work.selection.selectTarget(
     { things: ["flaps.flap"], inside: "flaps.flap" },
     "tree",
   );
   flushSync();
   expect(values()["span"]).toBe("eta 0.6 to 1");
-  expect(card().querySelector('[data-group="computed"]')).toBe(null);
+  expect(card().querySelector('[data-group="read"]')).toBe(null);
 });

@@ -116,8 +116,11 @@ export function subjectOf(
 /** One line of a state that a person must see (the header shows it): a sign and words. */
 export type BandLine = { sign: string; text: string };
 
-/** The words of an error by its kind. An error of the load of the craft file (any other
- *  kind) names its file: `error.file`, else the craft file of `info`. */
+/** The words of an error by its kind. The server itself makes the kinds `LoadLimit`,
+ *  `MemoryError`, `WorkerEnded`, `InternalError` and `WorkerNotReady` (protocol.ts
+ *  `ErrorMessage`): each has its words here, and a new kind of the server needs its own
+ *  words. Any other kind is an error of the core in the load of the craft file: it names its
+ *  file (`error.file`, else the craft file of `info`). */
 function errorWords(error: ErrorMessage, info: SessionMessage | null): string {
   switch (error.kind) {
     case "LoadLimit":
