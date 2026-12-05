@@ -183,10 +183,11 @@ def test_the_source_of_a_reference_has_its_place_and_no_curve(minipoc):
 def test_a_source_is_sent_again_only_when_its_digest_changes(minipoc):
     run, messages = minipoc
     digests = {header["file"]: header["digest"] for header, _ in of_type(messages, "source")}
-    mass = run.picture(2, skip=READS, write=[{"name": "mass_kg", "value": 60.0}])
+    mass = run.picture(2, skip=READS, write=[{"name": "mass_kg", "value": 60.0, "set": None}])
     assert of_type(mass, "source") == [] and "sources" not in jobs(mass)
     assert mass[-1][0]["state"] == "complete"
-    incidence = run.picture(3, skip=READS, write=[{"name": "incidence_deg", "value": 3.0}])
+    incidence = run.picture(3, skip=READS,
+                            write=[{"name": "incidence_deg", "value": 3.0, "set": None}])
     sent = [header for header, _ in of_type(incidence, "source")]
     assert [header["file"] for header in sent] == [FRONT]
     assert sent[0]["digest"] != digests[FRONT]

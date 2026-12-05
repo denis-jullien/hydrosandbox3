@@ -83,13 +83,13 @@ async def test_ready_gives_the_params_file_and_a_picture_comes_back_in_order(sha
     assert kind == "ready"
     assert info == {"params_file": str(SMALL.with_name("small.params.json"))}
     shared.picture(3, cause="echo", files=["hull.stl"], skip=["mesh"],
-                   write={"name": "mass_kg", "value": 13.0})
+                   write={"name": "mass_kg", "value": 13.0, "set": None})
     _, (first, frames) = await next_event(shared)
     assert (first, frames) == ({"type": "picture", "picture": 3, "state": "loading",
                                 "cause": "echo", "files": ["hull.stl"]}, [])
     _, (second, frames) = await next_event(shared)
     assert second == {"type": "echo", "picture": 3, "cause": "echo", "files": ["hull.stl"],
-                      "write": [{"name": "mass_kg", "value": 13.0}], "skip": ["mesh"],
+                      "write": [{"name": "mass_kg", "value": 13.0, "set": None}], "skip": ["mesh"],
                       "platform": None}
     assert frames == [b"one", b"two"]
 
@@ -175,7 +175,7 @@ async def test_the_pictures_that_a_dead_process_did_not_take_join_their_files_an
     worker = own()
     await next_event(worker, "ready")
     worker.picture(1, cause="kill")
-    first, second = {"name": "mass_kg", "value": 13.0}, {"use": None}
+    first, second = {"name": "mass_kg", "value": 13.0, "set": None}, {"use": None}
     worker.picture(2, cause="echo", files=["a.stl"], skip=["reference a", "cut wing"],
                    write=first)
     worker.picture(3, cause="echo", files=["b.stl"], skip=["cut wing"], write=second)

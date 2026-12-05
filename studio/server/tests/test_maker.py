@@ -747,7 +747,8 @@ def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
             calls.append(("platform", info))
 
     # the writes of the params file of the pictures that wait are each applied, in their order
-    first, second = {"name": "mass_kg", "value": 13.0}, {"name": "mass_kg", "value": 14.0}
+    first = {"name": "mass_kg", "value": 13.0, "set": None}
+    second = {"name": "mass_kg", "value": 14.0, "set": None}
     theirs.send(("picture", 6, {**base, "files": ["a"], "skip": ["reference hull", "mesh"],
                                 "write": [first]}))
     theirs.send(("picture", 7, {**base, "files": ["b"], "skip": ["mesh"],  # hull released
