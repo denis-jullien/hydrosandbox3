@@ -1,53 +1,66 @@
 <script lang="ts" module>
   import type { Component } from "svelte";
+  import ArchiveIcon from "@lucide/svelte/icons/archive";
   import BoxIcon from "@lucide/svelte/icons/box";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FocusIcon from "@lucide/svelte/icons/focus";
   import GridIcon from "@lucide/svelte/icons/grid-3x3";
   import LayersIcon from "@lucide/svelte/icons/layers";
-  import PlusIcon from "@lucide/svelte/icons/plus";
+  import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import ScanIcon from "@lucide/svelte/icons/scan";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import SettingsIcon from "@lucide/svelte/icons/settings";
   import SplineIcon from "@lucide/svelte/icons/spline";
-  import SquareIcon from "@lucide/svelte/icons/square";
-  import XIcon from "@lucide/svelte/icons/x";
+  import TableIcon from "@lucide/svelte/icons/table";
 
   // Our drawings, one file for each name (icons/<name>.svg): a line drawing on a grid of
   // 16 px, stroke 1.33 (the weight of a Lucide icon at 16 px), in the colour of the text.
+  // The server gives these names in the rows of the tree (the `icon` of a node,
+  // studio/server/hydrosandbox_studio/documents.py):
   //   foil        a wing section: a round nose, a sharp trailing edge
   //   strut       a vertical blade below the line of the hull
   //   pod         a bulb below the stub of its blade
   //   propeller   a hub and three blades with skew
-  //   shaft       a shaft line with a coupling, and the disc of the propeller from the side
   //   radar       a sensor that looks down: its box and two wave fronts
   //   body        the sign of a centre of gravity: a disc in quarters, two of them full (the
   //               mark of the total centre of gravity in the view)
   //   point_mass  a weight with its ring
   //   joint       a pivot with two arms and the arc of its angle
-  //   frame       two axes from one origin
+  //   mount       two axes from one origin
   //   flap        a wing section with its aft part turned down
-  //   servo       an actuator: its body, its output disc and its horn
-  //   piece       two copies, one each side of the centre plane
-  //   gate        a value between its two limits
-  //   reference   a CAD body: a box in cabinet projection
-  //   source      a file with a wing section in it
-  //   value       the sign of equality in a cell
-  //   cadgroup    a patch of surface of a CAD body
+  //   actuator    its body, its output disc and its horn
+  //   reference   a CAD body: a box in cabinet projection (also the drawing of `solid_file`)
+  //   foil_file   a file with a wing section in it
+  // These names wait for rows that the server does not send yet:
+  //   gate        a value between its two limits (a gate row below Checks)
+  //   cadgroup    a patch of surface of a CAD body (a group of a reference)
   const files = import.meta.glob<string>("./icons/*.svg", {
     query: "?raw",
     import: "default",
     eager: true,
   });
-  const OURS: Readonly<Record<string, string>> = Object.fromEntries(
+  const drawn = Object.fromEntries(
     Object.entries(files).map(([path, svg]) => [
       path.slice("./icons/".length, -".svg".length),
       svg,
     ]),
   );
+  /** Our drawings by name. A solid file is a CAD file, as a reference: the same drawing. */
+  const OURS: Readonly<Record<string, string>> = {
+    ...drawn,
+    solid_file: drawn.reference,
+  };
 
-  /** The names that an icon of Lucide draws: the actions and the layers of the page. */
+  /** The names that an icon of Lucide draws. From the server: the rows of SOLVE and RESULTS
+   *  (`settings`, `mesh`, `checks`, `tables`, `results`). From the page: its actions and its
+   *  layers. */
   const LUCIDE: Readonly<Record<string, Component>> = {
+    settings: SettingsIcon,
+    mesh: GridIcon,
+    checks: ListChecksIcon,
+    tables: TableIcon,
+    results: ArchiveIcon,
     text: FileTextIcon,
     isolate: FocusIcon,
     fit: ScanIcon,
@@ -56,9 +69,6 @@
     outlines: SplineIcon,
     layers: LayersIcon,
     find: SearchIcon,
-    stop: SquareIcon,
-    close: XIcon,
-    plus: PlusIcon,
     chevron: ChevronDownIcon,
   };
 
