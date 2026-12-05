@@ -10,20 +10,30 @@ The guide marks each fenced block with the line before it:
   lines after a command are lines of its output, stdout then stderr, in order (`...` is a gap).
   A command that ends with `# exit N` gives the exit code N; else the exit code is 0.
 
-A `bash` or a `json` block is not run. Each line of a `console` or a `bash` block that runs
-`hs <command>` must parse. Each `json` block is a whole JSON document and parses, but for a block
-that is a part of a document: its caption is ``Part of `<path>`:`` (a file of the repository) or
-``Line for `<path>`:`` / ``Lines for `<path>`:`` (lines to add to a file outside the repository).
-Such a block is not parsed.
+The tag of a fence is `console`, `bash`, `json` or `python`, and each fence line starts or ends a
+block. A `bash` or a `json` block is not run, and a `bash` block has no `$ ` line. Each line of a
+`console` or a `bash` block that runs `hs <command>` must parse; a line that names `hs` in a form
+that the test does not read (another option of `pixi run`, a command before `pixi`) fails. Each
+inline span of the prose that starts with `hs <command>` names a command and its options. Each
+`pixi run <word>` of the guide and of the README names a task of `pixi.toml` in its environment,
+or a command of the environment. Each `json` block is a whole JSON document and parses, but for a
+block that is a part of a document: its caption is ``Part of `<path>`:`` (a file of the
+repository) or ``Line for `<path>`:`` / ``Lines for `<path>`:`` (lines to add to a file outside
+the repository). Such a block is not parsed.
 
 Each run block runs with the current folder at the root of a temporary folder. The root holds a
 copy of the named folder, at its path in the repository, and nothing else: no symbolic link to
-the repository. The test reads the guide inside each test: a missing guide fails the tests, and
-it is not an error of the collection.
+the repository. The output folder of the blocks is `build/` of the root, beside the copy. A
+command changes no file of the copy: in the shell of the person, the copy is the repository. A
+command argument that is absolute, starts with `~` or holds `..` is refused: it could write out
+of the root. No file of the named folder, of `vessels/`, of `tests/baseline/` or of `src/` of the
+repository changes. The test reads the guide inside each test: a missing guide fails the tests,
+and it is not an error of the collection.
 """
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -32,6 +42,7 @@ import runpy
 import shlex
 import shutil
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +56,9 @@ GUIDE = ROOT / "docs" / "write-a-craft.md"
 README = ROOT / "README.md"
 
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```\n", re.DOTALL | re.MULTILINE)
+FENCE_LINE = re.compile(r"^\s*```", re.MULTILINE)
+TAGS = ("console", "bash", "json", "python")
+"""The tags of a fence. A `python` block is a quote of a file."""
 FILE = re.compile(r"^File `([^`]+)`:$")
 PART = re.compile(r"^Part of `([^`]+)`:$")
 LINES = re.compile(r"^Lines? for `([^`]+)`:$")
@@ -62,8 +76,13 @@ of the MiniPOC, in a comment of its craft file."""
 
 LINK = re.compile(r"\]\(([^)\s]*)#([^)\s]+)\)")
 FILE_LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
-PYTHON = ("python", "py", "")
-"""The tags of a fence of Python code: each such block is a quote of a file."""
+WATCHED = ("vessels", "tests/baseline", "src")
+"""The folders of the repository that a run block must not change, with its own folder."""
+PIXI_VALUES = ("-e", "--environment", "--manifest-path")
+"""The options of `pixi run` that the test reads: each takes a value."""
+COMMANDS = ("hs", "python", "pytest")
+"""The commands that the texts run with `pixi run`, apart from the tasks: the script of the package
+and two programs of the default environment."""
 
 
 @dataclass(frozen=True)
@@ -115,16 +134,34 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     metafunc.parametrize("run_block", params or [pytest.param(None, id="no-block")])
 
 
+def _fence_faults(text: str) -> list[str]:
+    """The faults of the fences of a Markdown text: a tag that is not in `TAGS`, a fence line that
+    starts or ends no block (an indented fence, a tag with a `-`), a `$ ` line in a `bash` block."""
+    found = blocks(text)
+    faults = [f"line {b.line}: tag {b.language!r}" for b in found if b.language not in TAGS]
+    lines = len(FENCE_LINE.findall(text))
+    if lines != 2 * len(found):
+        faults.append(f"{lines} fence lines for {len(found)} blocks")
+    faults += [f"line {b.line}: a `$ ` line in a bash block" for b in found
+               if b.language == "bash" and re.search(r"^\$ ", b.text, re.MULTILINE)]
+    return faults
+
+
 def test_the_guide_has_each_kind_of_block():
     found = blocks(_guide())
+    assert not _fence_faults(_guide()), _fence_faults(_guide())
     kinds = [next((name for name, form in (("file", FILE), ("part", PART), ("run", RUN))
                    if form.match(b.caption)), None) for b in found]
     assert {"file", "part", "run"} <= set(kinds), f"no block of each kind: {set(kinds)}"
     for block, kind in zip(found, kinds, strict=True):
         if block.language == "console":  # each command block says where it runs
             assert kind == "run", block.line
-        if block.language in PYTHON:  # no free code: each is a quote of a file
+        if block.language == "python":  # no free code: each is a quote of a file
             assert kind in ("file", "part"), block.line
+    # The check can fail: an unknown tag, an indented fence, a `$ ` line in a bash block.
+    made = "```sh\n$ hs check a.py\n```\n\n```bash\n$ hs check a.py\n```\n\n  ```console\n```\n"
+    assert _fence_faults(made) == ["line 1: tag 'sh'", "6 fence lines for 2 blocks",
+                                   "line 5: a `$ ` line in a bash block"]
 
 
 def test_each_quoted_file_is_the_file_on_disk():
@@ -191,10 +228,19 @@ def _script(argv: list[str]) -> int:
     return 0
 
 
+def _outside(argument: str) -> bool:
+    """True for an argument that can name a path out of the current folder: absolute, from `~`,
+    or with a `..` part (also as the value of `--option=value`)."""
+    value = argument.split("=", 1)[-1]
+    return Path(value).is_absolute() or value.startswith("~") or ".." in Path(value).parts
+
+
 def _run(line: str, root: Path) -> tuple[int, list[str]]:
     """Run one command line of the guide in the current folder `root`: the exit code and the
-    lines of the output (stdout, then stderr), with the path of the root taken out."""
+    lines of the output (stdout, then stderr), with the path of the root taken out. An argument
+    that can name a path out of the root is refused."""
     argv = shlex.split(line)
+    assert not [each for each in argv[1:] if _outside(each)], f"a path out of the root: {line!r}"
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         if argv[0] == "hs":
@@ -207,8 +253,9 @@ def _run(line: str, root: Path) -> tuple[int, list[str]]:
 
 
 def _files(folder: Path) -> list[tuple[str, int]]:
-    """Each file under `folder` (not under `__pycache__`) with its time of change, in order."""
-    return sorted((str(p.relative_to(ROOT)), p.stat().st_mtime_ns) for p in folder.rglob("*")
+    """Each file under `folder` (not under `__pycache__`), its path from `folder` and its time of
+    change, in order."""
+    return sorted((str(p.relative_to(folder)), p.stat().st_mtime_ns) for p in folder.rglob("*")
                   if p.is_file() and "__pycache__" not in p.parts)
 
 
@@ -217,11 +264,12 @@ def test_each_run_block_gives_the_exit_code_and_the_lines_of_the_guide(
     assert run_block is not None, "no block: the guide has no run block"
     match = RUN.match(run_block.caption)
     assert match is not None
-    source = ROOT / match[1]
-    before = _files(source), _files(ROOT / "vessels")
+    watched = [ROOT / match[1], *(ROOT / name for name in WATCHED)]
+    before = [_files(folder) for folder in watched]
     root = tmp_path.resolve()
-    shutil.copytree(source, root / match[1],
-                    ignore=shutil.ignore_patterns("__pycache__", "build"))
+    copy = root / match[1]
+    shutil.copytree(ROOT / match[1], copy, ignore=shutil.ignore_patterns("__pycache__", "build"))
+    copied = _files(copy)
     monkeypatch.chdir(root)
     commands = _commands(run_block.text)
     assert commands, run_block.line
@@ -230,14 +278,18 @@ def test_each_run_block_gives_the_exit_code_and_the_lines_of_the_guide(
         assert got_code == code, (run_block.line, line, "\n".join(got))
         assert _shown(want, got), (run_block.line, line, "\n".join(got))
     assert not [p for p in root.rglob("*") if p.is_symlink()]  # no link to the repository
-    assert (_files(source), _files(ROOT / "vessels")) == before  # nothing written there
+    # The shell of the person runs the commands in the repository: a file that a command writes
+    # beside its craft file is a file written into the repository.
+    assert _files(copy) == copied, (run_block.line, "a command changed a file of its copy")
+    assert [_files(folder) for folder in watched] == before  # nothing written there
     shutil.rmtree(root / match[1].split("/")[0])  # /tmp is memory: free the copy now
 
 
 def _hs_arguments(text: str, console: bool) -> list[tuple[str, list[str]]]:
     """Each line of a block that runs `hs <command>`, with the arguments after `hs`. Take off
     `$ `, `pixi run` with its options, a `# ...` comment and a last `\\` (join the next line).
-    In a console block only the command lines count."""
+    In a console block only the command lines count. A line with an option of `pixi run` that is
+    not in `PIXI_VALUES`, or with `hs` in another place, raises `ValueError`."""
     lines: list[str] = []
     for line in text.splitlines():
         if lines and lines[-1].endswith("\\"):
@@ -253,10 +305,14 @@ def _hs_arguments(text: str, console: bool) -> list[tuple[str, list[str]]]:
             tokens.pop(0)
         if tokens[:2] == ["pixi", "run"]:
             tokens = tokens[2:]
-            while tokens and tokens[0] in ("-e", "--environment", "--manifest-path"):
+            while tokens and tokens[0] in PIXI_VALUES:
                 tokens = tokens[2:]
+            if tokens and tokens[0].startswith("-"):
+                raise ValueError(f"an option of pixi run that the test does not read: {line!r}")
         if tokens and tokens[0] == "hs":
             found.append((line, tokens[1:]))
+        elif "hs" in tokens:
+            raise ValueError(f"hs in a place that the test does not read: {line!r}")
     return found
 
 
@@ -265,13 +321,52 @@ def test_each_hs_line_of_the_guide_parses():
     for block in blocks(_guide()):
         if block.language not in ("console", "bash"):
             continue
-        for line, args in _hs_arguments(block.text, block.language == "console"):
+        try:
+            found = _hs_arguments(block.text, block.language == "console")
+        except ValueError as error:
+            pytest.fail(f"line {block.line}: {error}")
+        for line, args in found:
             try:
                 _parser().parse_args(_joined(args))
             except _UsageError as error:
                 pytest.fail(f"line {block.line}: {line!r}: {error.message}")
             checked += 1
     assert checked, "no block: the guide has no hs line"
+
+
+def _commands_of(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
+    """The sub-commands of `parser` by name; none: an empty dictionary."""
+    return next((dict(action.choices) for action in parser._actions
+                 if isinstance(action, argparse._SubParsersAction)), {})
+
+
+def _span_faults(text: str) -> list[str]:
+    """The faults of each inline span of the prose that starts with `hs <command>`: a command
+    that `hs` does not have, or an option `--word` that the command does not have."""
+    faults: list[str] = []
+    for span in re.findall(r"`([^`]+)`", _prose(text)):
+        words = span.split()
+        if len(words) < 2 or words[0] != "hs" or not re.fullmatch(r"[a-z][\w-]*", words[1]):
+            continue  # not a command: `hs`, `hs.load`, a printed line `hs studio: ...`
+        parser, words = _parser(), words[1:]
+        while (known := _commands_of(parser)) and words and not words[0].startswith(("-", "<")):
+            if words[0] not in known:
+                faults.append(f"{span!r}: no command {words[0]!r}")
+                break
+            parser, words = known[words[0]], words[1:]
+        else:
+            faults += [f"{span!r}: no option {word!r}" for word in words if word.startswith("--")
+                       and word.split("=")[0] not in parser._option_string_actions]
+    return faults
+
+
+def test_each_hs_span_of_the_guide_names_a_command_and_its_options():
+    assert not _span_faults(_guide()), _span_faults(_guide())
+    # The check can fail: a wrong command, a wrong option, a wrong sub-command.
+    made = "Run `hs chek a.py`, `hs status --keep F` or `hs cad solid x`; `hs studio: http://a`."
+    assert _span_faults(made) == ["'hs chek a.py': no command 'chek'",
+                                  "'hs status --keep F': no option '--keep'",
+                                  "'hs cad solid x': no command 'solid'"]
 
 
 def test_each_hs_name_of_the_guide_is_public():
@@ -332,6 +427,11 @@ def test_shown_lines_and_gaps():
         ("pixi run -e studio hs studio a.py --no-open  # x", ["studio", "a.py", "--no-open"])]
     assert _hs_arguments("$ hs check a.py\nhs check b.py\n", True) == [
         ("$ hs check a.py", ["check", "a.py"])]
+    for line in ("pixi run --frozen hs chek a.py\n", "cd x && pixi run hs chek a.py\n"):
+        with pytest.raises(ValueError, match="that the test does not read"):
+            _hs_arguments(line, False)
+    assert [each for each in ("/a", "~/a", "a/../b", "--out=/a", "build/a", "-x,+y,-z")
+            if _outside(each)] == ["/a", "~/a", "a/../b", "--out=/a"]
     assert _significant("0.0523") == 3 and _significant("120") == 3 and _significant("1.25") == 3
     assert _significant("0") == 1 and _significant("55.54") == 4
 
@@ -411,28 +511,33 @@ def test_the_readme_points_to_the_studio_and_the_editor_link_of_the_guide():
 
 
 STUDIO_TASK = re.compile(
-    r"\bpixi run((?:\s+(?:-e|--environment|--manifest-path)\s+\S+)*)\s+"
+    r"\bpixi run((?:\s+(?:(?:-e|--environment|--manifest-path)\s+\S+|--?[a-z][\w-]*))*)\s+"
     r"(?:hs\s+(?:studio|lsp)\b|(?:build-page|test-studio|test-page|e2e-page)\b)")
-"""A `pixi run` of a command that needs the environment `studio`, with the options before it."""
+"""A `pixi run` of a command that needs the environment `studio`, with the options before it (an
+option with a value of `PIXI_VALUES`, or any other option as a flag)."""
+ENVIRONMENT = re.compile(r"(?:^|\s)(?:-e|--environment)\s+(\S+)")
+"""The environment that the options of a `pixi run` name."""
 
 
-def _studio_commands(text: str) -> tuple[list[str], list[str]]:
-    """The command lines of a Markdown text that run a studio command through `pixi run`: those
-    with the environment `studio`, and those with no such option (a fault). It reads each line of
-    each fenced block (a last `\\` joins the next line) and each inline code span of the prose
-    (a span can go over two lines)."""
+def _command_lines(text: str) -> list[str]:
+    """Each line of each fenced block of a Markdown text (a last `\\` joins the next line) and
+    each inline code span of the prose (a span can go over two lines), with the spaces made
+    one."""
     lines: list[str] = []
     for block in blocks(text):
         lines += re.sub(r"\\\n", " ", block.text).splitlines()
     lines += re.findall(r"`([^`]+)`", _prose(text))
-    lines = [" ".join(line.split()) for line in lines]  # the spaces made one
+    return [" ".join(line.split()) for line in lines]
+
+
+def _studio_commands(text: str) -> tuple[list[str], list[str]]:
+    """The command lines of a Markdown text (`_command_lines`) that run a studio command through
+    `pixi run`: those with the environment `studio`, and those with no such option (a fault)."""
     good: list[str] = []
     bad: list[str] = []
-    for line in lines:
+    for line in _command_lines(text):
         for match in STUDIO_TASK.finditer(line):
-            options = match[1].split()
-            pairs = list(zip(options[::2], options[1::2], strict=True))
-            studio = ("-e", "studio") in pairs or ("--environment", "studio") in pairs
+            studio = (found := ENVIRONMENT.search(match[1])) is not None and found[1] == "studio"
             (good if studio else bad).append(line)
     return good, bad
 
@@ -449,6 +554,78 @@ def test_each_studio_command_names_the_environment_studio():
         "pixi run hs studio a.py --no-open", "pixi run test-studio"])
     assert STUDIO_TASK.search("pixi run --manifest-path a/pixi.toml -e studio hs studio b.py")
     assert not STUDIO_TASK.search("pixi run hs status a.py")
+    assert _studio_commands("`pixi run --frozen hs studio a.py`") == (
+        [], ["pixi run --frozen hs studio a.py"])
+
+
+PIXI_RUN = re.compile(r"\bpixi run((?:\s+(?:-e|--environment|--manifest-path)\s+\S+)*)\s+([\w.-]+)")
+"""A `pixi run` with its options and the word that it runs."""
+
+
+def _pixi_words() -> dict[str, set[str]]:
+    """The words that `pixi run` takes in each environment of `pixi.toml`: the tasks of the
+    workspace and of the features of the environment, and `COMMANDS`."""
+    manifest = tomllib.loads((ROOT / "pixi.toml").read_text())
+    common = set(manifest["tasks"]) | set(COMMANDS)
+    found = {"default": common}
+    for name, features in manifest["environments"].items():
+        names = features if isinstance(features, list) else features["features"]
+        found[name] = common | {task for feature in names
+                                for task in manifest["feature"][feature].get("tasks", {})}
+    return found
+
+
+def _pixi_faults(text: str) -> tuple[int, list[str]]:
+    """The count of the `pixi run` of a Markdown text (`_command_lines`), and the fault of each
+    one whose word is not a task or a command of its environment."""
+    words = _pixi_words()
+    count = 0
+    faults: list[str] = []
+    for line in _command_lines(text):
+        for match in PIXI_RUN.finditer(line):
+            count += 1
+            name = found[1] if (found := ENVIRONMENT.search(match[1])) else "default"
+            if match[2] not in words.get(name, set()):
+                faults.append(f"{match[2]!r} is not a task of the environment {name}: {line!r}")
+    return count, faults
+
+
+def test_each_pixi_run_names_a_task_or_a_command():
+    manifest = tomllib.loads((ROOT / "pixi.toml").read_text())
+    scripts = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]
+    assert set(COMMANDS) <= {*manifest["dependencies"], *manifest["pypi-dependencies"], *scripts}
+    for name, text in (("guide", _guide()), ("README", README.read_text())):
+        count, faults = _pixi_faults(text)
+        assert not faults, (name, faults)
+        assert count, f"{name}: no pixi run"
+    # The check can fail: a task that is not in the manifest, a task of another environment.
+    made = ("`pixi run -e studio lint-studio`, `pixi run make-tables a.json`, "
+            "`pixi run -e tables make-tables a.json`")
+    assert _pixi_faults(made) == (3, [
+        "'lint-studio' is not a task of the environment studio: 'pixi run -e studio lint-studio'",
+        "'make-tables' is not a task of the environment default: 'pixi run make-tables a.json'"])
+
+
+def _own_zed_faults(text: str) -> list[str]:
+    """The `json` blocks of a Markdown text that hold `<repository>/` (a `.zed` file of a folder
+    of your own) and do not equal the file of the repository that their caption names, `.zed/`
+    and its name, when `<repository>/` is taken out."""
+    faults: list[str] = []
+    for block in blocks(text):
+        if block.language == "json" and "<repository>/" in block.text:
+            name = re.search(r"\.zed/(\w+\.json)`:$", block.caption)
+            if name is None or block.text.replace("<repository>/", "") != (
+                    ROOT / ".zed" / name[1]).read_text():
+                faults.append(f"line {block.line}: {block.caption}")
+    return faults
+
+
+def test_the_zed_files_of_your_own_folder_are_those_of_the_repository():
+    assert not _own_zed_faults(_guide()), _own_zed_faults(_guide())
+    assert sum("<repository>/" in b.text for b in blocks(_guide()) if b.language == "json") == 2
+    # The check can fail: a block that the repository file does not hold.
+    made = 'The task, in `~/a/.zed/tasks.json`:\n\n```json\n["<repository>/x"]\n```\n'
+    assert _own_zed_faults(made) == ["line 3: The task, in `~/a/.zed/tasks.json`:"]
 
 
 def _json_faults(text: str) -> tuple[int, list[str]]:

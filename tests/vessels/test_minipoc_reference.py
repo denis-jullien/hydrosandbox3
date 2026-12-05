@@ -60,9 +60,9 @@ def test_the_minipoc_against_its_step(summaries):
 
 
 def test_the_hull_reference_is_in_metres_in_the_gomboc_root_frame():
-    # Ruling W20: MINIPOC_2m_cut.stl is in metres, x forward from the transom, y to port, z up
-    # from the base line; the point (x_ref_lcb_m, 0, z_datum_m) = (0.85, 0, 0.135) m is the body
-    # origin. So its box in body axes is x -0.85 to 1.15, y +-0.135, z 0.135 - 0.409 to
+    # The hull file MINIPOC_2m_cut.stl is in metres, in the axes of the Gomboc project (the axes
+    # of vessels/minipoc/minipoc.py): x forward from the transom, y to port, z up from the base
+    # line. The point (x_ref_lcb_m, 0, z_datum_m) = (0.85, 0, 0.135) m is the body origin. So its box in body axes is x -0.85 to 1.15, y +-0.135, z 0.135 - 0.409 to
     # 0.135 - 0.0024 (measured 2026-11-29). This test was in tests/vessels/test_minipoc_files.py
     # (commit a748f60), on the spec of the deleted YAML file.
     made = hs.reference.read(hull())
