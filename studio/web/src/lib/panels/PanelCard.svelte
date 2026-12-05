@@ -10,6 +10,9 @@
   //   server makes the words), then each check that is not good with its part as a link and
   //   then its name (CheckRows.svelte), then each warning of the solve with its thing as a
   //   link. The gate rows of the tree give the full table of the checks by gate;
+  // - a row of RESULTS (the group `results/<k>`): the state line of the row (its mark and its
+  //   note, from the server), then the rows of its line (results.ts) when the `results` message
+  //   is of the craft shown: the lines of an earlier picture are not shown;
   // - another group: PanelTable.svelte (the table of the group; Checks gives its gates);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
   // The checks and the warnings of a solve of an earlier picture than the craft are old.
@@ -20,6 +23,7 @@
     type Check,
     type CraftMessage,
     type JobMessage,
+    type ResultsMessage,
     type SolveMessage,
     type TreeNode,
   } from "#lib/link/protocol.ts";
@@ -34,7 +38,9 @@
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
+  import { isResultsGroup, panelRows } from "./results.ts";
   import SourcePanel from "./SourcePanel.svelte";
+  import ValueRows from "./ValueRows.svelte";
   import type { SourceState } from "./source.ts";
   import { kindOf } from "./shell.ts";
   import { displayName, massOf, meshChecks, rowsOfGate } from "./thing.ts";
@@ -52,6 +58,8 @@
     craft: CraftMessage;
     /** The checks of the solve, or null before they come. */
     solve: SolveMessage | null;
+    /** The kept results of the craft shown (results.ts, `resultsOf`), or null. */
+    results: ResultsMessage | null;
     tree: readonly TreeNode[];
     /** The scene of the craft (view/sets.ts). */
     scene: CraftScene | null;
@@ -76,6 +84,7 @@
     gate,
     craft,
     solve,
+    results,
     tree,
     scene,
     references,
@@ -244,6 +253,14 @@
           </ul>
         </PanelGroup>
       {/if}
+    {:else if group !== null && isResultsGroup(group)}
+      {@const resultRow = firstNode(tree, (n) => n.group === group)}
+      {@const rows = panelRows(results, group)}
+      <p class="mesh-state" data-results-state={resultRow?.state ?? "waiting"}>
+        <Mark mark={resultRow?.mark ?? null} word={resultRow?.state ?? null} />
+        <span>{resultRow?.note ?? ""}</span>
+      </p>
+      {#if rows.length > 0}<ValueRows {rows} />{/if}
     {:else if group !== null}
       <PanelTable {group} {tree} {scene} {onrow} />
     {/if}

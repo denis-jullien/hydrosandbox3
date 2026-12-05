@@ -32,6 +32,7 @@
   import PanelCard from "./PanelCard.svelte";
   import ParametersCard from "./ParametersCard.svelte";
   import { paramsShown, type Load } from "./params.ts";
+  import { resultsOf } from "./results.ts";
   import { sourceStateOf } from "./source.ts";
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
@@ -459,6 +460,7 @@
           gate={work.selection.gate}
           {craft}
           solve={session.solve}
+          results={resultsOf(session, session.results)}
           {tree}
           {scene}
           references={session.references}
