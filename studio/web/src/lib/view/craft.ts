@@ -109,9 +109,8 @@ export class CraftView {
   }
 
   /** Make the objects equal to the session: a part of `scene` whose arrays have the digest of
-   *  the scene (a part with no digest is not drawn): the arrays of its part of the craft
-   *  (`scene.craftParts`; the same arrays, no copy), with the colour of the place of that part
-   *  in the scene; the lattice of a drawn part whose `lattice` message came; and each reference
+   *  the scene (a part with no digest is not drawn): the arrays of its `part` message (the
+   *  same arrays, no copy), with the colour of the place of that part in the scene; the lattice of a drawn part whose `lattice` message came; and each reference
    *  that was read. True when an object was added or removed. */
   sync(
     scene: CraftScene | null,
@@ -122,15 +121,12 @@ export class CraftView {
     let changed = false;
     const removed = { parts: new Set<string>(), references: new Set<string>() };
     this.removed = removed;
-    const wanted = new Map<
-      string,
-      { index: number; colour: number; data: PartData }
-    >();
+    // the place of each drawn part in the scene: it gives its colour
+    const wanted = new Map<string, { index: number; data: PartData }>();
     (scene?.parts ?? []).forEach((part, index) => {
-      const craft = scene!.craftParts.get(part.name);
-      const data = craft === undefined ? undefined : parts.get(craft.name);
-      if (craft && data && part.digest !== null && data.digest === part.digest)
-        wanted.set(part.name, { index, colour: craft.index, data });
+      const data = parts.get(part.name);
+      if (data && part.digest !== null && data.digest === part.digest)
+        wanted.set(part.name, { index, data });
     });
     for (const [name, objects] of this.partObjects) {
       if (wanted.get(name)?.data.digest === this.partDigests.get(name))
@@ -142,10 +138,10 @@ export class CraftView {
       removed.parts.add(name);
       changed = true;
     }
-    for (const [name, { index, colour: k, data }] of wanted) {
+    for (const [name, { index, data }] of wanted) {
       if (this.partObjects.has(name)) continue;
       const part = scene!.parts[index];
-      const colour = this.colours[k % this.colours.length];
+      const colour = this.colours[index % this.colours.length];
       const objects = partObjects(part, data.arrays, colour);
       this.group.add(objects.loft, objects.outlines);
       this.partObjects.set(name, objects);
@@ -159,7 +155,7 @@ export class CraftView {
       objects.lattice = null;
       this.latticeDigests.delete(name);
       if (lattice !== undefined) {
-        const k = wanted.get(name)!.colour;
+        const k = wanted.get(name)!.index;
         objects.lattice = latticeObject(
           name,
           lattice.arrays,

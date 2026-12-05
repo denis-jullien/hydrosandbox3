@@ -1,6 +1,7 @@
-// copied from fcs-webgui at commit 95c7625
-// (src/lib/vessel/vortexLines.ts; its styles made general: lattice, outline, axis, body_axis,
-// hinge, selection, casing, mark, mark_casing, grid.)
+// The first form of this file came from another repository, fcs-webgui (its file
+// src/lib/vessel/vortexLines.ts at commit 95c7625; that file is not in this repository). Its
+// styles are made general here: lattice, outline, axis, body_axis, hinge, selection, casing,
+// mark, mark_casing, grid.
 //
 // Wide lines: the line primitive of WebGPU is 1 px wide, so a batch is a LineSegments2 of
 // three.js with a Line2NodeMaterial, instanced: one draw for each batch, whatever the number of

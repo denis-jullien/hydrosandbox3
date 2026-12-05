@@ -28,21 +28,12 @@ export type Mark = "fault" | "busy" | "unchecked" | "checked";
 
 /** The ids of the groups of the tree that the page names. They are ids of the tree of the
  *  server (studio/server/hydrosandbox_studio/documents.py) and a part of the protocol: the
- *  page opens Foils at the first tree, shows the mass marks for Mass, and the lattice for Mesh
- *  and Checks. */
+ *  page opens Foils at the first tree, shows the mass marks for Mass, and the lattice for
+ *  Mesh. */
 export const GROUP = {
   mass: "mass",
   foils: "foils",
   mesh: "mesh",
-  checks: "checks",
-} as const;
-
-/** The ids of the four sections of the tree. */
-export const SECTION = {
-  sources: "s/sources",
-  craft: "s/craft",
-  solve: "s/solve",
-  results: "s/results",
 } as const;
 
 /** The thing of the body (the row `mass/body`). The view gives it to the marks of the totals

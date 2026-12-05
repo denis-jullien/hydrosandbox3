@@ -5,22 +5,15 @@
 // tree comes from `frames[].parent`.
 import type { SceneFrame, SceneMessage } from "#lib/link/protocol.ts";
 
-/** The part of the craft that a part of the scene draws: its name (the `part` message with
- *  the arrays) and its place in the parts of the scene (the colour of the part). */
-export type CraftPart = { name: string; index: number };
-
 /**
  * The scene that the view and the cards read: the scene message, with the links that the page
  * reads in place of a rule of the names:
  *   - `frameThings`: the thing of each frame;
- *   - `craftParts`: the part whose `part` message has the arrays of each part, and its place in
- *     the scene;
  *   - `scale_kg`: the total mass of the craft, the scale of the balls of the point masses (NaN
  *     when the totals are not finite: then no ball).
  */
 export type CraftScene = SceneMessage & {
   scale_kg: number;
-  craftParts: ReadonlyMap<string, CraftPart>;
   frameThings: ReadonlyMap<string, string>;
 };
 
@@ -43,9 +36,6 @@ export function craftScene(scene: SceneMessage): CraftScene {
   const made: CraftScene = {
     ...scene,
     scale_kg: totalOk ? total.mass_kg : NaN,
-    craftParts: new Map(
-      scene.parts.map((p, index) => [p.name, { name: p.name, index }]),
-    ),
     frameThings: new Map(scene.frames.map((f) => [f.name, `frames.${f.name}`])),
   };
   crafts.set(scene, made);

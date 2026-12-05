@@ -278,7 +278,9 @@ export function keysOfTree(tree: readonly TreeNode[]): {
 }
 
 /** True when the selection shows the lattice of each part (design 8): a gate, or the group
- *  Mesh (its id is a part of the protocol, `GROUP`). */
+ *  Mesh (its id is a part of the protocol, `GROUP`). The Mesh row of the server has no group
+ *  yet (`group` is null) and the server sends no gate row yet: until it does, no selection
+ *  from the tree makes this true. */
 export function meshShown(selection: Selected): boolean {
   if (selection.gate !== null) return true;
   return selection.group === GROUP.mesh && selection.inside === null;
