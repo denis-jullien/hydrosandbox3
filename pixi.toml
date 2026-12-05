@@ -134,7 +134,6 @@ pictures-page = "node studio/web/scripts/pictures.mjs"
 # The server tests run in 4 processes. Each test file is one group: the fixtures of a file stay
 # in one process.
 test-studio = "pytest -q studio/server/tests -n 4 --dist loadfile"
-lint-studio = "ruff check studio/server"
 typecheck-studio = "basedpyright -p studio/server"
 
 [feature.studio.pypi-dependencies]

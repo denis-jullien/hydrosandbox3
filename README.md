@@ -3034,10 +3034,11 @@ The ParaView files use display axes, z up. `index.json` names this frame.
 ## Documents
 
 - Design: `docs/superpowers/specs/2026-11-19-simulator-design.md`.
-- Design of the studio: `docs/superpowers/specs/2026-11-28-studio-workbench-design.md`, and
-  the design of its page: `docs/superpowers/specs/2026-11-29-studio-page-redesign-design.md`.
-  The studio as a viewer of a craft file: section 8 of
-  `docs/superpowers/specs/2026-12-01-craft-in-python-design.md`. The editor link (`hs lsp`):
-  `docs/superpowers/specs/2026-12-05-editor-link-design.md`.
+- Design of the studio: section 8 of
+  `docs/superpowers/specs/2026-12-01-craft-in-python-design.md` (the studio as a viewer of a
+  craft file), and the editor link (`hs lsp`):
+  `docs/superpowers/specs/2026-12-05-editor-link-design.md`. The look and the layout come from
+  `docs/superpowers/specs/2026-11-29-studio-page-redesign-design.md`. The workbench design
+  `docs/superpowers/specs/2026-11-28-studio-workbench-design.md` is history.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.

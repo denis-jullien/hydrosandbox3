@@ -246,7 +246,7 @@ test("the error of the craft file is the first item, with its message and no lin
 test("the checks that are not good come after the error: failed, then missing, then waiting, each in the order of the rows", () => {
   const solve = madeSolve([
     row({
-      name: "source_position",
+      name: "source_distance",
       state: "missing",
       value: null,
       message: "no source",
@@ -279,7 +279,7 @@ test("the checks that are not good come after the error: failed, then missing, t
     ["InvalidDefinition in small.py line 16", false],
     ["normals on front_foil", false],
     ["loose", false],
-    ["source_position on front_foil", false],
+    ["source_distance on front_foil", false],
     ["normals on rudder_port", true],
     ["normals on elevator_port", true],
   ]);
