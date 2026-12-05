@@ -347,7 +347,9 @@
     grid-area: low;
     color: var(--panel-muted);
     font-size: var(--font-size-small);
-    line-height: var(--line-height);
+    /* a line lower than the line of the theme: the card keeps its height, so the Fit of the
+       first view does not change */
+    line-height: 14px;
   }
   .param-high {
     grid-area: high;
