@@ -22,10 +22,11 @@ from hydrosandbox.cli.output import ERROR, SUCCESS
 SERVER = "hydrosandbox_studio"
 """The module of the studio server."""
 
-END_WAIT_S = 12.0
-"""The time that the child gets to stop after SIGTERM. After it, the child is killed. It is
-more than two times the 5 s that the server gives its worker process to end (SIGTERM, then a
-kill), so that the server ends its worker before it is killed."""
+END_WAIT_S = 20.0
+"""The time that the child gets to stop after SIGTERM. After it, the child is killed. The worst
+case of the close of the server is three waits of 5 s (`STOP_S` of the studio worker: after the
+SIGTERM of its worker process, after the kill, and for the reap); this is more, so that the
+server ends its worker before it is killed."""
 
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 """The signals to `hs studio` that also end the child (Ctrl-C is SIGINT)."""

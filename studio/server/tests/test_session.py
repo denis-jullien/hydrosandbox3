@@ -13,6 +13,7 @@ import time
 from multiprocessing.context import SpawnProcess
 
 import anyio
+import anyio.lowlevel
 from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio import watch
 from hydrosandbox_studio.app import app
@@ -1086,12 +1087,14 @@ def test_the_platform_is_read_one_time_after_the_first_shape_and_only_with_a_sto
                 for state in ("loading", "shape", "complete"):
                     await session._take({"type": "picture", "picture": number, "state": state,
                                          "cause": "file", "files": []}, [])
+                    await anyio.lowlevel.checkpoint()  # a started read runs
                     before.append(len(calls))
         session._ask("file")
         return before, fake.commands
 
     before, commands = anyio.run(story, tmp_path)
-    assert before[0] == 0 and calls == [30.0]  # after the first shape, one time
+    # at the first shape (not at its loading, not at its complete), one time
+    assert before == [0, 1, 1, 1, 1, 1] and calls == [30.0]
     assert commands[0] == ("platform", {"platform": "P"})
     assert commands[-1][2]["platform"] == {"platform": "P"}
     calls.clear()

@@ -2657,6 +2657,15 @@ The limits:
   slider move to the step nearest to that value (within half a step) is not sent. Type the
   value in the number field.
 - The studio measures no distance from a part to a reference: use `hs distance`.
+- With `--kept`, the server reads the platform of the GPU one time in its life, in a short
+  child process after the first shape. A read that fails is not tried again: start the server
+  again.
+- RESULTS is read again when the craft changes, not when a script writes to the store. Save
+  the craft file to see a new kept result.
+- With `--kept`, each picture ends about 0.2 s later: the list of the kept results (measured on
+  the MiniPOC). The shape does not come later.
+- A `--kept` folder that does not exist is made at the first write of the store. Until then,
+  RESULTS says that the folder does not exist.
 
 The code of the craft stays in your editor. The section "The editor link", next after this one,
 says how the editor and the studio work together.

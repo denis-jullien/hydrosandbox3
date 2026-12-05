@@ -78,9 +78,10 @@ def test_sigterm_to_hs_studio_ends_the_server_and_its_worker(tmp_path):
 
 
 def test_hs_studio_waits_for_the_server_longer_than_the_server_waits_for_its_worker():
-    # The server gives its worker STOP_S after SIGTERM, then a kill and STOP_S again.
+    # The worst case of the close of the server (`worker._halt`): STOP_S after SIGTERM, STOP_S
+    # after the kill, and STOP_S for the reap.
     from hydrosandbox_studio.worker import STOP_S
 
     from hydrosandbox.cli.studio import END_WAIT_S
 
-    assert END_WAIT_S > 2 * STOP_S
+    assert END_WAIT_S > 3 * STOP_S

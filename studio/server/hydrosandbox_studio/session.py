@@ -302,10 +302,10 @@ class Session:
 
     def _ask(self, cause: str, files: Sequence[str] = (),
              write: dict[str, Any] | None = None) -> None:
-        """Ask the worker process for the next picture, with the stopped jobs in `skip` and the
-        change `write` of the params file. A stopped `mesh` or `sources` is skipped only in the
-        picture of the stop (the maker keeps each source that a stopped job did not make until
-        its digest changes)."""
+        """Ask the worker process for the next picture, with the stopped jobs in `skip`, the
+        change `write` of the params file and the platform answer of the child. A stopped
+        `mesh`, `sources` or `results` is skipped only in the picture of the stop (the maker
+        keeps each source that a stopped job did not make until its digest changes)."""
         assert self._worker is not None
         if cause != "stop":
             self._stopped = {name: file for name, file in self._stopped.items()

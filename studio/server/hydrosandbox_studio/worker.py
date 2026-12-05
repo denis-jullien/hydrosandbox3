@@ -159,9 +159,14 @@ class Worker:
         self._send(("skip", int(job), name))
 
     def platform(self, info: dict[str, str]) -> None:
-        """Give the platform text of the device to the process. While no process runs until the
+        """Give the platform text of the device to the process. The picture commands that the
+        process did not take, and those that wait for the next process, get it too: a process
+        that ends before it reads the item does not lose it. While no process runs until the
         next command, nothing is sent (a command starts a process): the next picture command
         holds the platform."""
+        for command in [*self._untaken, *self._waiting]:
+            if command[0] == "picture":
+                command[2]["platform"] = dict(info)
         if not self._idle:
             self._send(("platform", dict(info)))
 

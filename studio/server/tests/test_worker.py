@@ -180,9 +180,12 @@ async def test_the_pictures_that_a_dead_process_did_not_take_join_their_files_an
                    write=first)
     worker.picture(3, cause="echo", files=["b.stl"], skip=["cut wing"], write=second)
     worker.skip(3001, "mesh")
+    # the platform text goes into the pictures that wait too: the next process gets it
+    worker.platform({"platform": "P"})
     echo = await next_message(worker, "echo")
     assert (echo["picture"], echo["files"], echo["skip"], echo["write"]) == (
         3, ["a.stl", "b.stl"], ["cut wing", "mesh"], [first, second])
+    assert echo["platform"] == {"platform": "P"}
 
 
 async def test_end_stops_the_process_and_its_temporary_file_goes(own, tmp_path):

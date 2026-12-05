@@ -23,6 +23,7 @@ path from the folder of the craft file); `solve`.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 from collections.abc import Iterable, Mapping, Sequence
@@ -52,6 +53,8 @@ STORE_NOTE = "the kept results are listed after the shape"
 WAITING_RESULT = "waits for the job results"
 NO_SOLVE_RESULTS = "the craft file has no solve(p): the kept results are not listed"
 NO_RESULT = "the store has no kept result of this craft"
+NO_FOLDER = ("the store folder {folder} does not exist yet: the store makes it when it first "
+             "keeps a result (a read, a cut, or a result of a script)")
 WAITING_PLATFORM = "the kept results wait for the platform text of the device"
 NO_RESULTS_CHECK = {"failed": "the mesh failed: the kept results are not checked",
                     "stopped": "the mesh was stopped: the kept results are not checked"}
@@ -117,7 +120,8 @@ class ResultsState:
       (`message` says why), `"stopped"` (the person stopped the job) or `"not checked"` (the
       check needs the mesh, which failed or was stopped); for the last two `message` says it,
       and the `results` message says `"failed"`;
-    - `lines`: for `"listed"`, the lines of the status (`hs.StatusLine.document()`); for
+    - `lines`: for `"listed"`, the lines of the status (`hs.StatusLine.document()`, with no
+      line of the kind `mesh`), each with `row`, the key of its row (`row_key`); for
       `"waiting"`, the lines of the last list of this craft: their rows wait (the `results`
       message holds no line of an earlier picture);
     - `store`: the store folder as a text, or None; `code`: the code id of the status;
@@ -243,13 +247,21 @@ def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile], solve: SolveState
             node("s/results", "RESULTS", icon="section", children=results_rows(results))]
 
 
+def row_key(kind: str, label: str) -> str:
+    """The key of the row of RESULTS of the line of `kind` and `label` (the identity of a line:
+    `hs.status` makes one line for each kind and label): `results/` and the first 12 hex digits
+    of the SHA-256 of the JSON text `[kind, label]`. A new kept result does not change it."""
+    text = json.dumps([kind, label])
+    return "results/" + hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
 def results_rows(results: ResultsState) -> list[dict[str, Any]]:
-    """The rows of the section RESULTS: one row `results/<k>` for each line, which selects the
-    group `results/<k>`; else one row `results` that says why there is none. A current line is
-    `good` with the mark `checked` and the note `current`; a line that is out of date is `old`
-    with the mark `unchecked` (a warning, not a fault) and the names that changed as its note.
-    While the job waits, the rows of the last list wait (the mark `busy`), with the message of
-    the wait as their note when there is one."""
+    """The rows of the section RESULTS: one row for each line, whose id and group are the key
+    of the line (`row`, `row_key`); else one row `results` that says why there is none. A
+    current line is `good` with the mark `checked` and the note `current`; a line that is out
+    of date is `old` with the mark `unchecked` (a warning, not a fault) and the names that
+    changed as its note. While the job waits, the rows of the last list wait (the mark
+    `busy`), with the message of the wait as their note when there is one."""
     def row(state: str, note: str, mark: str | None = None) -> list[dict[str, Any]]:
         return [node("results", "Kept results", state, icon="results", mark=mark, note=note)]
 
@@ -263,9 +275,10 @@ def results_rows(results: ResultsState) -> list[dict[str, Any]]:
         return row("missing", str(results.message), "unchecked")
     if not results.lines:
         return (row("waiting", results.message or STORE_NOTE, "busy")
-                if results.state == "waiting" else row("good", NO_RESULT))
+                if results.state == "waiting"
+                else row("good", results.message or NO_RESULT))
     rows = []
-    for k, line in enumerate(results.lines):
+    for line in results.lines:
         if results.state == "waiting":
             state, mark, note = "waiting", "busy", results.message or WAITING_RESULT
         elif line["state"] == "current":
@@ -273,8 +286,8 @@ def results_rows(results: ResultsState) -> list[dict[str, Any]]:
         else:
             state, mark = "old", "unchecked"
             note = f"{line['state']}: {', '.join(line['changed'])}"
-        rows.append(node(f"results/{k}", line["label"], state, note=note, icon="results",
-                         mark=mark, group=f"results/{k}"))
+        rows.append(node(line["row"], line["label"], state, note=note, icon="results",
+                         mark=mark, group=line["row"]))
     return rows
 
 

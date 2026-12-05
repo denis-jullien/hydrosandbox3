@@ -33,9 +33,9 @@ KEYS = ("platform", "no_device")
 COMMAND = [sys.executable, "-P", "-m", "hydrosandbox_studio.device"]
 """The command of the child. `-P`: the current folder (it can be the folder of a craft file) is
 not put on `sys.path`, so no module of that folder runs in the child."""
-FAILED = ("the platform of the device could not be read: {why}; the kept results that hold a "
-          "platform are not listed")
-TIME_FAILED = FAILED.format(why="the child ran for more than {limit:g} s")
+FAILED = ("the platform of the GPU could not be read: {why}; the kept results are not listed; "
+          "start the server again to read it again")
+TIME_FAILED = FAILED.format(why="the read took more than {limit:g} s")
 
 
 def main() -> int:
@@ -84,13 +84,13 @@ async def read(limit_s: float = LIMIT_S) -> dict[str, str]:
     out = done.stdout.decode(errors="replace").strip()
     if done.returncode != 0:
         lines = done.stderr.decode(errors="replace").strip().splitlines()
-        why = f"the child ended with the exit code {done.returncode}"
+        why = f"the read ended with the exit code {done.returncode}"
         return {"failed": FAILED.format(why=why + (f" ({lines[-1]})" if lines else ""))}
     lines = out.splitlines()
     found = answer_of(lines[-1]) if lines else None
     if found is None:
         shown = lines[-1] if lines else "nothing"
-        return {"failed": FAILED.format(why=f"the child printed {shown!r}, not a platform")}
+        return {"failed": FAILED.format(why=f"the read gave {shown!r}, not a platform")}
     return found
 
 

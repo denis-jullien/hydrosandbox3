@@ -14,6 +14,7 @@ from pathlib import Path
 import anyio
 import numpy as np
 import pytest
+from hydrosandbox_studio import documents
 from hydrosandbox_studio import worker as worker_module
 from hydrosandbox_studio.maker import SETTLE_S, Maker, _loop
 from hydrosandbox_studio.testing import SMALL, copied
@@ -734,6 +735,8 @@ def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
     class Fake:
         def picture(self, number, *, newer, **options):
             calls.append((number, options["files"], options["skip"], options["write"]))
+            if options["platform"] is not None:
+                calls.append(("with", options["platform"]))
             if number != 7:  # the picture that a newer command asked for
                 return
             theirs.send(("skip", 7001, "mesh"))
@@ -759,7 +762,8 @@ def test_the_pipe_joins_the_files_of_waiting_pictures_and_takes_the_last_skip():
                                 "write": [second]}))
     theirs.send(("platform", {"warp": "x"}))
     _loop(mine, Fake())  # type: ignore[arg-type]
-    assert calls == [("platform", {"warp": "x"}), (7, ["a", "b"], ["mesh"], [first, second]),
+    # a platform that comes with picture commands goes into them, not to the maker at once
+    assert calls == [(7, ["a", "b"], ["mesh"], [first, second]), ("with", {"warp": "x"}),
                      ("newer", False, [7001]), ("newer", True),
                      (8, ["c"], ["reference hull"], [])]
 
@@ -1274,6 +1278,14 @@ def no_platform_of(*args, **options):
     raise AssertionError("the worker read the platform itself")
 
 
+def row_key(kind, label):
+    """The key of the row of RESULTS of the line of `kind` and `label`."""
+    return "results/" + hashlib.sha256(json.dumps([kind, label]).encode()).hexdigest()[:12]
+
+
+TRIM_ROW = row_key("trim", TRIM)
+
+
 def test_the_kept_results_are_listed_and_a_change_puts_them_out_of_date(small, tmp_path,
                                                                         monkeypatch):
     monkeypatch.setattr(hydrosandbox.project.status, "platform_of", no_platform_of)
@@ -1285,18 +1297,17 @@ def test_the_kept_results_are_listed_and_a_change_puts_them_out_of_date(small, t
     assert (results["picture"], results["state"], results["message"], results["store"],
             results["no_device"]) == (1, "listed", None, str(tmp_path / "store"), None)
     assert results["code"] == hs.code_id()
-    # the mesh of the mesh job is a kept result too (in the memory of the store)
-    assert [(each["kind"], each["label"], each["state"], each["changed"], each["older"])
-            for each in results["lines"]] == [("mesh", "mesh", "current", [], 0),
-                                              ("trim", TRIM, "current", [], 0)]
+    # the mesh of the mesh job is in the memory of the store only: not a kept result
+    assert [(each["kind"], each["label"], each["state"], each["changed"], each["older"],
+             each["row"]) for each in results["lines"]] == [
+        ("trim", TRIM, "current", [], 0, TRIM_ROW)]
     # the results come before their tree: the page reads the rows with their lines
     order = types(messages)
     assert order.index("results") < len(order) - 1 - order[::-1].index("tree")
     row = results_rows(trees(messages)[-1])
     assert [(each["id"], each["label"], each["state"], each["mark"], each["note"],
              each["group"]) for each in row] == [
-        ("results/0", "mesh", "good", "checked", "current", "results/0"),
-        ("results/1", TRIM, "good", "checked", "current", "results/1")]
+        (TRIM_ROW, TRIM, "good", "checked", "current", TRIM_ROW)]
     assert messages[-1][0]["state"] == "complete"
     small.write_text(small.read_text().replace('p.number("mass_kg", 12.0,',
                                                'p.number("mass_kg", 13.0,'))
@@ -1304,10 +1315,10 @@ def test_the_kept_results_are_listed_and_a_change_puts_them_out_of_date(small, t
     # the rows of the last list wait for the job of this picture
     waiting = results_rows(one(shape_part(messages), "tree")["nodes"])
     assert [(each["id"], each["label"], each["state"], each["mark"]) for each in waiting] == [
-        ("results/0", "mesh", "waiting", "busy"), ("results/1", TRIM, "waiting", "busy")]
-    line = one(messages, "results")["lines"][1]
+        (TRIM_ROW, TRIM, "waiting", "busy")]
+    line = one(messages, "results")["lines"][0]
     assert (line["state"], line["changed"]) == ("out of date", ["mass"])
-    row = results_rows(trees(messages)[-1])[1]
+    row = results_rows(trees(messages)[-1])[0]
     assert (row["state"], row["mark"], row["note"]) == ("old", "unchecked", "out of date: mass")
     assert messages[-1][0]["state"] == "complete"
 
@@ -1331,8 +1342,8 @@ def test_the_kept_results_wait_for_the_platform_and_a_child_that_failed_is_said(
     maker.platform({"platform": "P"})
     results = one(sent, "results")
     assert (results["picture"], results["state"]) == (1, "listed")
-    assert [each["state"] for each in results["lines"]] == ["current", "current"]
-    assert [each["id"] for each in results_rows(trees(sent)[-1])] == ["results/0", "results/1"]
+    assert [each["state"] for each in results["lines"]] == ["current"]
+    assert [each["id"] for each in results_rows(trees(sent)[-1])] == [TRIM_ROW]
     # a child that failed: the results fail with its words
     messages = picture(maker, sent, 2, platform={"failed": "f"})
     results = one(messages, "results")
@@ -1347,16 +1358,14 @@ def test_the_kept_results_wait_for_the_platform_and_a_child_that_failed_is_said(
 
 def test_with_no_device_the_lines_that_hold_a_platform_are_out_of_date(small, tmp_path,
                                                                         monkeypatch):
-    def no_device(*args, **options):
-        raise hs.NoDevice("m")
-
-    monkeypatch.setattr(hydrosandbox.project.status, "platform_of", no_device)
+    # the status gets the message of the child: the worker does not read the platform itself
+    monkeypatch.setattr(hydrosandbox.project.status, "platform_of", no_platform_of)
     maker, sent, store = kept_maker(small, tmp_path)
     keep_trim(store, small)
     results = one(picture(maker, sent, 1, platform={"no_device": "m"}), "results")
     assert (results["state"], results["no_device"]) == ("listed", "m")
     assert [(each["kind"], each["state"], each["changed"]) for each in results["lines"]] == [
-        ("mesh", "current", []), ("trim", "out of date", ["platform"])]
+        ("trim", "out of date", ["platform"])]
 
 
 def test_a_stopped_results_job_says_so_and_the_next_picture_lists_again(small, tmp_path):
@@ -1394,7 +1403,7 @@ def test_no_store_folder_no_solve_and_the_reference_engine(small, tmp_path, monk
     keep_trim(store, small, platform="numpy")
     results = one(picture(maker, sent, 1), "results")
     assert results["state"] == "listed"
-    assert [each["state"] for each in results["lines"]] == ["current", "current"]
+    assert [each["state"] for each in results["lines"]] == ["current"]
     small.write_text(text.split("\ndef solve(")[0])
     messages = picture(maker, sent, 2)
     assert one(messages, "results")["state"] == "no solve"
@@ -1413,9 +1422,11 @@ sent = []
 maker = Maker(Path(sys.argv[1]), hs.Store(Path(sys.argv[2])),
               lambda header, frames: sent.append(header))
 maker.picture(1, cause="open", platform={"platform": "P"})
+maker.picture(2, cause="file", platform={"no_device": "m"})
 assert sent[-1]["type"] == "picture" and sent[-1]["state"] == "complete", sent[-1]
 results = [header for header in sent if header["type"] == "results"]
-assert results[-1]["state"] == "listed", results
+assert [each["state"] for each in results] == ["listed", "listed"], results
+assert results[-1]["no_device"] == "m", results[-1]
 assert "warp" not in sys.modules, "the worker imported warp"
 """
 
@@ -1440,7 +1451,8 @@ def test_a_stopped_mesh_with_the_kept_tables_makes_no_mesh_in_the_job_results(sm
     assert store.records("mesh") == ()
     job = [header for header, _ in messages
            if header["type"] == "job" and header["name"] == "results"][-1]
-    assert (job["state"], job["message"]) == ("stopped", "not run: the mesh was stopped")
+    # the person stopped the mesh, not this job: it did not run
+    assert (job["state"], job["message"]) == ("failed", "not run: the mesh was stopped")
     results = one(messages, "results")
     assert (results["state"], results["lines"]) == ("failed", [])
     assert results["message"] == "the mesh was stopped: the kept results are not checked"
@@ -1448,3 +1460,107 @@ def test_a_stopped_mesh_with_the_kept_tables_makes_no_mesh_in_the_job_results(sm
     assert [(each["id"], each["state"], each["mark"], each["note"]) for each in row] == [
         ("results", "missing", "unchecked", results["message"])]
     assert messages[-1][0]["state"] == "complete"
+
+
+def test_a_new_kept_result_does_not_move_the_key_of_a_row(small, tmp_path):
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    first = one(picture(maker, sent, 1, platform={"platform": "P"}), "results")["lines"]
+    assert [each["row"] for each in first] == [TRIM_ROW]
+    # a script keeps a newer trim of another label: it comes first in the list
+    loaded = hs.load(small)
+    by = dict(store.records("trim")[0].made_by)
+    store.put("trim", key_of("trim", by, "trim 8 m/s", "small"), {}, {}, craft="small",
+              label="trim 8 m/s", made_by=by)
+    lines = one(picture(maker, sent, 2), "results")["lines"]
+    assert [(each["label"], each["row"]) for each in lines] == [
+        ("trim 8 m/s", row_key("trim", "trim 8 m/s")), (TRIM, TRIM_ROW)]
+    assert [each["id"] for each in results_rows(trees(sent)[-1])] == [
+        row_key("trim", "trim 8 m/s"), TRIM_ROW]
+    assert loaded.craft.name == "small"
+
+
+def test_a_store_folder_that_does_not_exist_is_said(small, tmp_path):
+    folder = tmp_path / "not made"
+    sent = []
+    maker = Maker(small, hs.Store(folder), lambda header, frames: sent.append((header, frames)))
+    # a read of a reference is kept in the store folder: the store makes the folder then
+    messages = picture(maker, sent, 1, platform={"platform": "P"}, skip=["reference hull"])
+    results = one(messages, "results")
+    words = (f"the store folder {folder} does not exist yet: the store makes it when it first "
+             "keeps a result (a read, a cut, or a result of a script)")
+    assert (results["state"], results["lines"], results["message"]) == ("listed", [], words)
+    row = results_rows(trees(messages)[-1])
+    assert [(each["id"], each["state"], each["note"]) for each in row] == [
+        ("results", "good", words)]
+    assert not folder.exists()
+
+
+def test_the_wait_for_the_platform_holds_through_a_load_that_fails(small, tmp_path):
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    assert one(picture(maker, sent, 1), "results")["state"] == "waiting"
+    text = small.read_text()
+    small.write_text(text + "\n)\n")  # a syntax error: picture 2 fails, picture 1 stays
+    assert picture(maker, sent, 2)[-1][0]["state"] == "failed"
+    sent.clear()
+    maker.platform({"platform": "P"})
+    results = one(sent, "results")
+    assert (results["picture"], results["state"]) == (1, "listed")
+
+
+def test_a_platform_that_comes_during_a_picture_lists_its_results_after_complete(small,
+                                                                                tmp_path):
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    calls = []
+
+    def newer(wait_s):
+        calls.append(wait_s)
+        if len(calls) == 2:  # before the first job: the picture waits for the platform
+            maker.platform({"platform": "P"})
+        return False
+
+    sent.clear()
+    maker.picture(1, cause="open", newer=newer)
+    found = [(header["type"], header.get("state"), header.get("picture")) for header, _ in sent
+             if header["type"] == "results"
+             or (header["type"] == "picture" and header["state"] == "complete")]
+    assert found == [("results", "waiting", 1), ("picture", "complete", 1),
+                     ("results", "listed", 1)]
+
+
+def test_a_platform_and_a_picture_that_wait_start_the_picture_first(small, tmp_path):
+    # the list of the waiting results does not come before the shape of the next picture
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    picture(maker, sent, 1)
+    mine, theirs = multiprocessing.Pipe()
+    theirs.send(("platform", {"platform": "P"}))
+    theirs.send(("picture", 2, {"cause": "file", "files": [], "write": [], "skip": [],
+                                "platform": None}))
+    theirs.close()
+    sent.clear()
+    _loop(mine, maker)
+    assert sent[0][0] == {"type": "picture", "picture": 2, "state": "loading", "cause": "file",
+                          "files": []}
+    # picture 1 is given up: picture 2 lists its own results
+    assert [header for header, _ in sent
+            if header["type"] == "results" and header["picture"] == 1] == []
+
+
+def test_a_fault_in_the_late_list_of_the_results_fails_them_and_the_process_stays(
+        small, tmp_path, monkeypatch):
+    maker, sent, store = kept_maker(small, tmp_path)
+    keep_trim(store, small)
+    picture(maker, sent, 1)
+
+    def fault(*args, **options):
+        raise RuntimeError("a test fault")
+
+    monkeypatch.setattr(documents, "tree", fault)
+    sent.clear()
+    maker.platform({"platform": "P"})
+    results = [header for header, _ in sent if header["type"] == "results"][-1]
+    assert results["state"] == "failed"
+    assert results["message"].startswith("a fault of the studio: RuntimeError: a test fault")
