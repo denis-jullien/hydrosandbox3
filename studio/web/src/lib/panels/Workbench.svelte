@@ -20,7 +20,7 @@
   import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
   import type { Tabs } from "#lib/state/tabs.svelte.ts";
-  import { watchActs } from "#lib/state/work.svelte.ts";
+  import { watchActs, type Work } from "#lib/state/work.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
   import FootLine from "./FootLine.svelte";
@@ -262,12 +262,35 @@
   // the page reads it at a click on the view: a click outside a popover only closes it
   $effect(() => void (popoverOpen = layersOpen || stateOpen || setsOpen));
 
+  /** The selection of the active tab before the last click on a row of SOURCES, with the
+   *  row: the first click of a double click selects the row, and the double click on that row
+   *  gives the selection back before it opens the tab of the file (the tab keeps its own
+   *  selection). */
+  let beforeClick: {
+    id: string;
+    work: Work;
+    selection: Pick<
+      Work["selection"],
+      "things" | "inside" | "group" | "gate" | "from"
+    >;
+    clicked: string | null;
+  } | null = null;
+
   /** A click on the row `id` of the tree: select what the row holds (a gate, a thing with
    *  the place inside it, a group with the place inside it). A section and a row with no key
    *  (Mesh) select nothing. */
   function pickRow(id: string) {
     const node = tree === null ? null : findNode(tree, id);
     if (craft === null || node === null) return;
+    const { things, inside, group, gate, from } = work.selection;
+    beforeClick = id.startsWith("files/")
+      ? {
+          id,
+          work,
+          selection: { things, inside, group, gate, from },
+          clicked: work.clicked,
+        }
+      : null;
     work.clicked = id;
     const target = targetOf(node);
     if (target !== null) work.selection.selectTarget(target, "tree");
@@ -280,9 +303,22 @@
     if (tree !== null) work.treeOpen.above(tree, id);
   }
 
-  /** A double click on the row `id`: a row of SOURCES opens the tab of its file. */
+  /** A double click on the row `id`: a row of SOURCES opens the tab of its file. The tab
+   *  where the double click was made gets back its selection of before its first click. */
   function openRow(id: string) {
-    if (id.startsWith("files/")) tabs.open(id.slice("files/".length));
+    if (!id.startsWith("files/")) return;
+    const before = beforeClick;
+    beforeClick = null;
+    if (before !== null && before.id === id) {
+      const { selection: was, work: clickedIn } = before;
+      const from = was.from ?? "tree";
+      if (was.gate !== null) clickedIn.selection.selectGate(was.gate, from);
+      else if (was.group !== null)
+        clickedIn.selection.selectGroup(was.group, from, was.inside);
+      else clickedIn.selection.select(was.things, from, was.inside); // none: a clear
+      clickedIn.clicked = before.clicked;
+    }
+    tabs.open(id.slice("files/".length));
   }
 
   /** The tabs of the strip: the craft, then each open file with the sign of its kind. */

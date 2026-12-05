@@ -15,7 +15,7 @@ const row = (page: Page, file: string) =>
 const drawn = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as any).__studio.drawn);
 
-test("SOURCES: the eye and the mark of each file; the eye of the aft file hides its parts; the tab of the front file shows its parts, its placement and its curves; its close keeps the eye", async ({
+test("SOURCES: the eye and the mark of each file; the eye of the aft file hides its parts; the tab of the front file shows its parts, its placement and its curves; its close keeps the eye and the selection of the craft tab", async ({
   page,
 }) => {
   await openedMinipoc(page);
@@ -59,6 +59,7 @@ test("SOURCES: the eye and the mark of each file; the eye of the aft file hides 
   });
 
   await test.step("a double click on the front file opens its tab: its parts alone, the placement and the four curves in the panel", async () => {
+    await page.locator('[data-row="foils/front_foil"]').click();
     await row(page, FRONT).locator(".label").dblclick();
     const tab = page.getByRole("tab", { name: "front_251017_v4.foil" });
     await expect(tab).toHaveAttribute("aria-selected", "true");
@@ -91,6 +92,10 @@ test("SOURCES: the eye and the mark of each file; the eye of the aft file hides 
       "aria-pressed",
       "false",
     );
+    // the clicks of the double click did not change the selection of the craft tab
+    expect(
+      await page.evaluate(() => (window as any).__studio.selection.things),
+    ).toEqual(["front_foil"]);
     const names = await drawn(page);
     expect(names.some((name) => /^(elevator|rudder)_/.test(name))).toBe(false);
     expect(names).toContain("front_foil");

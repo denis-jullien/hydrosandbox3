@@ -22,7 +22,8 @@
   // a row opens and closes it. A click on a header opens or closes it (a header is not
   // selected). Enter and the space key select a row and do not open or close it; the arrow
   // keys do that. A double click on a row that is not a header gives it to `onopen` (a row of
-  // SOURCES opens the tab of its file). The page owns the open rows and the selection.
+  // SOURCES opens the tab of its file); its second click does not select the row again. The page
+  // owns the open rows and the selection.
   //
   // A row of SOURCES has an eye before its icon (`Row.eye`): a click on it shows or hides the
   // things of the row in the view (`oneye`) and does not select the row. It is a toggle button
@@ -154,9 +155,12 @@
     if (row.children.length > 0) ontoggle(row.id, !open.has(row.id));
   }
 
-  function click(row: Row) {
+  /** A click on `row`; `clicks` is the count of the clicks of the person (`MouseEvent.detail`):
+   *  the second click of a double click selects nothing again (the first one did). */
+  function click(row: Row, clicks: number) {
     focus = row.id;
     if (row.header) return toggle(row);
+    if (clicks > 1) return;
     if (row.children.length > 0 && !open.has(row.id)) ontoggle(row.id, true);
     onselect(row.id);
   }
@@ -200,7 +204,7 @@
       tabindex={row.id === tabbed ? 0 : -1}
       data-row={row.id}
       style:--depth={Math.max(0, level - 2)}
-      onclick={() => click(row)}
+      onclick={(event) => click(row, event.detail)}
       ondblclick={() => {
         if (!row.header) onopen?.(row.id);
       }}

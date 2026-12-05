@@ -341,9 +341,19 @@ test("a row of SOURCES: its eye shows or hides its things and selects nothing; a
   // no tab yet: the header has the name of the craft
   expect(document.querySelector('[role="tablist"]')).toBe(null);
   work.selection.select(["rudder_port"], "view");
-  row(FRONT).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-  flushSync();
+  // a double click as a person makes it: two clicks, then the double click
+  const doubleClick = (element: HTMLElement) => {
+    for (const detail of [1, 2])
+      element.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+    element.dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true, detail: 2 }),
+    );
+    flushSync();
+  };
+  doubleClick(row(FRONT));
   expect(tabs.active).toBe(FRONT);
+  // the clicks of the double click do not change the selection of the craft tab
+  expect(work.selection.things).toEqual(["rudder_port"]);
   const tabsShown = [...document.querySelectorAll('[role="tab"]')];
   expect(tabsShown.map((tab) => tab.textContent?.trim())).toEqual([
     "minipoc",
@@ -362,12 +372,23 @@ test("a row of SOURCES: its eye shows or hides its things and selects nothing; a
   expect(card.querySelectorAll("[data-section]").length).toBeGreaterThan(0);
   // the eye of the craft tab is not the eye of the tab of the file
   expect(tabs.work.layers.eyeOf(`files/${AFT}`)).toBe(true);
+  // a double click on another file in the tab of a file: its tab opens, and the tab that was
+  // active keeps its selection
+  const front = tabs.work;
+  doubleClick(row(AFT));
+  expect(tabs.active).toBe(AFT);
+  expect(front.selection.things).toEqual([`files.${FRONT}`]);
+  expect(tabs.work.selection.things).toEqual([`files.${AFT}`]);
+  tabs.go(FRONT);
+  flushSync();
   // the close: the craft tab with its selection and its eye
   document
     .querySelector<HTMLButtonElement>(
       '[aria-label="Close the tab front_251017_v4.foil"]',
     )!
     .click();
+  flushSync();
+  tabs.close(AFT);
   flushSync();
   expect(tabs.active).toBe(null);
   expect(document.querySelector('[role="tablist"]')).toBe(null);
