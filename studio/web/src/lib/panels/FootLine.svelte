@@ -1,27 +1,18 @@
 <script lang="ts">
   // The foot line (design 6 of the page redesign): one line at the bottom, a solid bar. At the
-  // left, the selected thing, its kind and its place in the text; in a piece tab, beside the
-  // place, `piece <use>, as written`; a tab that closed because its piece went, one time (a
-  // status: a screen reader says it). At the right, the state of
-  // the link, the back end of the 3-D view and the count of the errors of the text. The line
-  // shows the name of the back end only (`WebGL2`); its hover text is the whole line of the
-  // page, with the reason. A line that says why there is no view shows whole.
+  // left, the selected thing and its kind. At the right, the state of the link, the back end
+  // of the 3-D view and the count of the errors of the text. The line shows the name of the
+  // back end only (`WebGL2`); its hover text is the whole line of the page, with the reason. A
+  // line that says why there is no view shows whole.
   //
-  // When the line has no room: a long name takes the ellipsis (its kind and its place stay),
-  // and the hover text of the left side is the whole of it. At the right only the words of
+  // When the line has no room: a long name takes the ellipsis (its kind stays), and the hover
+  // text of the left side is the whole of it. At the right only the words of
   // the back end are cut (a long reason of a view that did not start): the state of the link
   // and the count of errors stay in the window. The right side takes at most 60 % of the line.
   type Props = {
     /** The name of the selected thing, group or gate; null when nothing is selected. */
     name: string | null;
     kind: string | null;
-    /** The place of the thing in the text, as `aft.yaml:31`. */
-    place: string | null;
-    /** The words of a piece tab (`piece aft, as written`), or null in the craft tab. */
-    piece?: string | null;
-    /** The words of the tabs that closed (`the piece 'aft' is no longer in the craft`), or
-     *  null. */
-    notice?: string | null;
     /** The step of the grid (`grid 0.1 m`, view/grid.ts), or null: the grid is off. */
     grid: string | null;
     /** The words of the state of the link. */
@@ -31,24 +22,14 @@
     /** The count of the errors of the text. */
     errors: number;
   };
-  let {
-    name,
-    kind,
-    place,
-    piece = null,
-    notice = null,
-    grid,
-    link,
-    backend,
-    errors,
-  }: Props = $props();
+  let { name, kind, grid, link, backend, errors }: Props = $props();
 
   const engine = $derived(/^Back end: (\S+)/.exec(backend)?.[1] ?? backend);
   /** The whole of the left side, for its hover text. */
   const subject = $derived(
     name === null
       ? null
-      : [name, kind, place].filter((word) => word !== null).join(" "),
+      : [name, kind].filter((word) => word !== null).join(" "),
   );
 </script>
 
@@ -59,18 +40,7 @@
     {:else}
       <span class="foot-name">{name}</span>
       {#if kind !== null}<span class="foot-item">{kind}</span>{/if}
-      {#if place !== null}
-        <span class="foot-item foot-place">{place}</span>
-      {/if}
     {/if}
-    {#if piece !== null}
-      <span class="foot-item" data-piece>{piece}</span>
-    {/if}
-    <span class="foot-notice" role="status">
-      {#if notice !== null}
-        <span class="foot-item" data-notice>{notice}</span>
-      {/if}
-    </span>
   </div>
   <div class="foot-state">
     {#if grid !== null}<span class="foot-item" data-grid>{grid}</span>{/if}
@@ -142,17 +112,6 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .foot-notice {
-    display: contents;
-  }
-  [data-notice] {
-    color: var(--panel-text);
-    font-weight: 500;
-  }
-  .foot-place {
-    font-family: var(--font-numbers);
-    font-variant-numeric: tabular-nums;
   }
   .foot-fault {
     color: var(--fault-text);

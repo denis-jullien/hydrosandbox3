@@ -10,7 +10,7 @@
     icon: string;
     /** Null: an action. True or false: a switch, on or off. */
     pressed?: boolean | null;
-    /** The words shown on hover (as `Show text (F8)`). */
+    /** The words shown on hover (as `Fit: show all of rudder_port`). */
     title?: string | null;
     onclick: () => void;
   };

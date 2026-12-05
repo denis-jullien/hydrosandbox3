@@ -3,7 +3,7 @@ import { Color, Vector3, type Object3D } from "three/webgpu";
 import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
-import { craftScene, type TabScene } from "./tab_scene.ts";
+import { craftScene, type CraftScene } from "./sets.ts";
 import { minipocScene } from "#lib/testing/crafts.ts";
 import {
   basis,
@@ -178,7 +178,7 @@ test("each item has a mark, and each mark is in the group of its frame; a number
       scene.point_masses[1],
     ],
     radars: [{ ...scene.radars[0], boresight: [0, 0, null] }],
-  } as unknown as TabScene;
+  } as unknown as CraftScene;
   expect([...marksOf(broken).keys()].sort()).toEqual(
     [BODY, "rudder_mass_port"].sort(),
   );

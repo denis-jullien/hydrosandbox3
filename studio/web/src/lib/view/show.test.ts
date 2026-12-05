@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { Color, Vector3 } from "three/webgpu";
-import { drawn, tabOf } from "#lib/testing/drawn.ts";
+import { Color } from "three/webgpu";
+import { drawn, craftSceneOf } from "#lib/testing/drawn.ts";
 import {
   DIM,
   LATTICE_INK,
@@ -151,7 +151,7 @@ test("shownOf is the rule of the visible flags: a loft and a group are shown whe
   layers.set("loft", false, "front_foil");
   apply();
   const check = () => {
-    const shown = shownOf(tabOf(session.scene), layers);
+    const shown = shownOf(craftSceneOf(session.scene), layers);
     for (const [name, objects] of view.parts)
       expect(shown.loft(name)).toBe(objects.loft.visible);
     for (const [name, meshes] of view.references)
@@ -203,7 +203,7 @@ test("a selected part whose OWN loft value is off is not drawn: its own layers a
   for (const [name, objects] of view.parts)
     expect(objects.loft.visible).toBe(name !== "rudder_port");
   expect(
-    shownOf(tabOf(session.scene), layers, {}, ["rudder_port"]).loft(
+    shownOf(craftSceneOf(session.scene), layers, {}, ["rudder_port"]).loft(
       "rudder_port",
     ),
   ).toBe(false);
@@ -225,7 +225,9 @@ test("after an isolation of other things, the own layers of a selected part appl
   expect(foil.lattice.visible).toBe(true);
   expect(foil.outlines.visible).toBe(true);
   expect(marks.hinges.get("front_foil")!.visible).toBe(true);
-  const shown = shownOf(tabOf(session.scene), layers, {}, ["front_foil"]);
+  const shown = shownOf(craftSceneOf(session.scene), layers, {}, [
+    "front_foil",
+  ]);
   expect(shown.outlines("front_foil")).toBe(true);
   expect(shown.hinges("front_foil")).toBe(true);
   layers.set("outlines", false, "front_foil");
@@ -271,7 +273,7 @@ test("a selected reference is drawn when its layer is off; a CAD group that is o
   apply(["references.planform"]);
   expect(meshes.get("upper")!.visible).toBe(false);
   expect(meshes.get("lower")!.visible).toBe(true);
-  const shown = shownOf(tabOf(session.scene), layers, {}, [
+  const shown = shownOf(craftSceneOf(session.scene), layers, {}, [
     "references.planform",
   ]);
   expect(shown.group("planform", "upper")).toBe(false);
@@ -292,11 +294,11 @@ test("with the mesh shown the lattice of each part shows also when its layer is 
   expect(apply([], { mesh: true })).toBe(true);
   for (const [name, objects] of view.parts)
     expect(objects.lattice.visible).toBe(segments(name));
-  const shown = shownOf(tabOf(session.scene), layers, { mesh: true });
+  const shown = shownOf(craftSceneOf(session.scene), layers, { mesh: true });
   for (const name of view.parts.keys()) expect(shown.lattice(name)).toBe(true);
-  expect(shownOf(tabOf(session.scene), layers).lattice("front_foil")).toBe(
-    false,
-  );
+  expect(
+    shownOf(craftSceneOf(session.scene), layers).lattice("front_foil"),
+  ).toBe(false);
   apply();
   for (const objects of view.parts.values())
     expect(objects.lattice.visible).toBe(false);
@@ -307,11 +309,11 @@ test("the one rule of what is shown holds a selected part whose loft layer is of
   layers.set("loft", false);
   layers.setReference("planform", false);
   const selected = ["rudder_port", "references.planform"];
-  const shown = shownOf(tabOf(session.scene), layers, {}, selected);
+  const shown = shownOf(craftSceneOf(session.scene), layers, {}, selected);
   expect(shown.loft("rudder_port")).toBe(true);
   expect(shown.loft("front_foil")).toBe(false);
   expect(shown.group("planform", "front_foil_planform")).toBe(true);
-  const none = shownOf(tabOf(session.scene), layers);
+  const none = shownOf(craftSceneOf(session.scene), layers);
   expect(none.loft("rudder_port")).toBe(false);
   expect(none.group("planform", "front_foil_planform")).toBe(false);
   // the visible flags follow the same rule
@@ -328,8 +330,8 @@ test("a selected part whose loft layer is off has its outline; a part that is no
   layers.set("loft", false);
   const outlined = (selected: string[]) =>
     outlinedOf(
-      tabOf(session.scene),
-      shownOf(tabOf(session.scene), layers, {}, selected),
+      craftSceneOf(session.scene),
+      shownOf(craftSceneOf(session.scene), layers, {}, selected),
       selected,
       view.parts.keys(),
     );
@@ -378,7 +380,8 @@ test("the mass layer is off at the start; a selected point mass shows its mark; 
   expect(faint("front_foil")).toBe(true);
   expect(faint("rudder_port")).toBe(true);
   expect(
-    shownOf(tabOf(session.scene), layers, {}, ["rudder_mass_port"]).faint,
+    shownOf(craftSceneOf(session.scene), layers, {}, ["rudder_mass_port"])
+      .faint,
   ).toBe(true);
   // the group Mass: the body and each point mass, not the radar
   apply([], { mass: true });
@@ -386,9 +389,9 @@ test("the mass layer is off at the start; a selected point mass shows its mark; 
     [BODY, "rudder_mass_port", "rudder_mass_stbd"].sort(),
   );
   expect(faint("front_foil")).toBe(true);
-  expect(shownOf(tabOf(session.scene), layers, { mass: true }).faint).toBe(
-    true,
-  );
+  expect(
+    shownOf(craftSceneOf(session.scene), layers, { mass: true }).faint,
+  ).toBe(true);
   // the layer on: each mark; the lofts are not faint
   layers.set("mass", true);
   apply();
@@ -407,25 +410,25 @@ test("a selected radar or propeller shows its mark and makes the lofts faint; a 
   expect(mass.objects.get(BODY)!.visible).toBe(false);
   expect(view.parts.get("front_foil")!.loft.material.transparent).toBe(true);
   apply(["rudder_port"]);
-  expect(shownOf(tabOf(session.scene), layers, {}, ["rudder_port"]).faint).toBe(
-    false,
-  );
+  expect(
+    shownOf(craftSceneOf(session.scene), layers, {}, ["rudder_port"]).faint,
+  ).toBe(false);
   expect(view.parts.get("front_foil")!.loft.material.transparent).toBe(false);
   for (const group of mass.objects.values()) expect(group.visible).toBe(false);
   // a frame, a servo, a reference: not faint in this slice
   for (const thing of ["frames.rake_port", "rake_port", "references.planform"])
-    expect(shownOf(tabOf(session.scene), layers, {}, [thing]).faint).toBe(
-      false,
-    );
+    expect(
+      shownOf(craftSceneOf(session.scene), layers, {}, [thing]).faint,
+    ).toBe(false);
   // a point mass with a part: the part has a loft
   expect(
-    shownOf(tabOf(session.scene), layers, {}, [
+    shownOf(craftSceneOf(session.scene), layers, {}, [
       "rudder_mass_port",
       "rudder_port",
     ]).faint,
   ).toBe(false);
   // the propellers of the MiniPOC
-  const minipoc = tabOf(minipocScene().scene)!;
+  const minipoc = craftSceneOf(minipocScene().scene)!;
   const shown = shownOf(minipoc, new Layers(), {}, ["prop_port"]);
   expect(shown.mass("prop_port")).toBe(true);
   expect(shown.mass("prop_stbd")).toBe(false);
@@ -433,7 +436,7 @@ test("a selected radar or propeller shows its mark and makes the lofts faint; a 
 });
 
 test("a selected shaft shows the disc of each propeller that it drives, and no other", () => {
-  const minipoc = tabOf(minipocScene().scene)!;
+  const minipoc = craftSceneOf(minipocScene().scene)!;
   const layers = new Layers();
   const shown = shownOf(minipoc, layers, {}, ["shaft_stbd"]);
   expect(shown.mass("prop_stbd")).toBe(true);
@@ -473,17 +476,17 @@ test("a selected mass item, radar or propeller has the look of a chosen mark; a 
   // the group Mass: each mass mark shows, none is chosen
   expect(apply([], { mass: true })).toBe(true);
   expect(chosen("rudder_mass_port")).toBe(false);
-  const group = shownOf(tabOf(session.scene), layers, { mass: true });
+  const group = shownOf(craftSceneOf(session.scene), layers, { mass: true });
   for (const key of [BODY, "rudder_mass_port", "radar"])
     expect(group.chosen(key)).toBe(false);
   // the layer on: no mark is chosen; the body selected: only the body
   layers.set("mass", true);
-  const body = shownOf(tabOf(session.scene), layers, {}, [BODY]);
+  const body = shownOf(craftSceneOf(session.scene), layers, {}, [BODY]);
   expect(body.chosen(BODY)).toBe(true);
   expect(body.chosen("rudder_mass_port")).toBe(false);
-  expect(shownOf(tabOf(session.scene), layers).chosen(BODY)).toBe(false);
+  expect(shownOf(craftSceneOf(session.scene), layers).chosen(BODY)).toBe(false);
   // a shaft of the MiniPOC
-  const minipoc = tabOf(minipocScene().scene)!;
+  const minipoc = craftSceneOf(minipocScene().scene)!;
   const shaft = shownOf(minipoc, new Layers(), {}, ["shaft_stbd"]);
   expect(shaft.chosen("prop_stbd")).toBe(true);
   expect(shaft.chosen("prop_port")).toBe(false);
@@ -492,7 +495,7 @@ test("a selected mass item, radar or propeller has the look of a chosen mark; a 
 
 test("the layer grid: shownOf gives its state, whatever the selection and the isolation; applyShown sets the group of the grid and the axes", () => {
   const { session, layers, grid, apply } = drawn();
-  const scene = tabOf(session.scene);
+  const scene = craftSceneOf(session.scene);
   expect(shownOf(scene, layers).grid).toBe(true); // on at the start
   apply();
   expect(grid.group.visible).toBe(true);
@@ -511,73 +514,4 @@ test("the layer grid: shownOf gives its state, whatever the selection and the is
     layers.showAll();
     expect(shownOf(scene, layers, {}, ["planform"]).grid).toBe(on);
   }
-});
-
-test("the tab aft of cat_mass: the view draws the parts rudder and elevator of the copy as written and no other, with the arrays of the craft (no copy); the shown rule names them by the ids of the piece; the ball of the point mass and no mark of the totals", () => {
-  const d = drawn(undefined, "cat_mass", "aft");
-  expect([...d.view.parts.keys()].sort()).toEqual([
-    "piece.aft.elevator",
-    "piece.aft.rudder",
-  ]);
-  const shown = shownOf(d.scene, d.layers);
-  for (const name of d.view.parts.keys()) expect(shown.loft(name)).toBe(true);
-  for (const [name, final] of [
-    ["piece.aft.rudder", "rudder_stbd"],
-    ["piece.aft.elevator", "elevator_stbd"],
-  ]) {
-    const arrays = d.session.parts.get(final)!.arrays;
-    const geometry = d.view.parts.get(name)!.loft.geometry;
-    expect(geometry.getAttribute("position").array).toBe(arrays.loft_points);
-    expect(geometry.getIndex()!.array).toBe(arrays.loft_triangles);
-  }
-  expect([...d.mass.objects.keys()]).toEqual(["piece.aft.rudder_mass"]);
-  expect(shown.mass(BODY)).toBe(false);
-  // the ball has the size that it has in the craft tab
-  const craft = drawn(undefined, "cat_mass");
-  expect(d.mass.anchorOf("piece.aft.rudder_mass")!.clear).toEqual(
-    craft.mass.anchorOf("rudder_mass_stbd")!.clear,
-  );
-  // a selected frame of the piece marks the parts on it (the outline and the dim)
-  d.apply(["piece.aft.frames.rake"]);
-  expect(d.marks.frames.get("rake")!.visible).toBe(true);
-  expect(
-    outlinedOf(d.scene, shown, ["piece.aft.frames.rake"], d.view.parts.keys()),
-  ).toEqual(new Set(["piece.aft.rudder", "piece.aft.elevator"]));
-});
-
-test("the tab aft: the arrays and the hinge lines are moved by minus the offset, the marks of the piece are not; the ball of rudder_mass and the pivot of rake are at the same place relative to the rudder as in the craft tab", () => {
-  const piece = drawn(undefined, "cat_mass", "aft");
-  const craft = drawn(undefined, "cat_mass");
-  expect(piece.marks.hingeGroup.parent).toBe(piece.moved);
-  expect(piece.view.group.parent).toBe(piece.moved);
-  expect(piece.mass.group.parent).toBe(null);
-  const offset = piece.session.scene!.pieces.aft.offset_m;
-  expect(piece.moved.position.toArray()).toEqual(offset.map((v) => -v));
-  expect(craft.moved.position.toArray()).toEqual([0, 0, 0]);
-  /** The centre of the box of the loft of `part` in the axes of the tab. */
-  const centre = (d: ReturnType<typeof drawn>, part: string) => {
-    d.moved.updateMatrixWorld(true);
-    const loft = d.view.parts.get(part)!.loft;
-    loft.geometry.computeBoundingBox();
-    return loft.geometry
-      .boundingBox!.clone()
-      .applyMatrix4(loft.matrixWorld)
-      .getCenter(new Vector3());
-  };
-  const ball = (d: ReturnType<typeof drawn>, key: string) =>
-    d.mass.anchorOf(key)!.point;
-  const inPiece = ball(piece, "piece.aft.rudder_mass").sub(
-    centre(piece, "piece.aft.rudder"),
-  );
-  const inCraft = ball(craft, "rudder_mass_stbd").sub(
-    centre(craft, "rudder_stbd"),
-  );
-  for (const k of [0, 1, 2])
-    expect(inPiece.getComponent(k)).toBeCloseTo(inCraft.getComponent(k), 6);
-  const pivot = (d: ReturnType<typeof drawn>, frame: string, part: string) =>
-    d.marks.pivot(frame)!.position.clone().sub(centre(d, part));
-  const a = pivot(piece, "rake", "piece.aft.rudder");
-  const b = pivot(craft, "rake_stbd", "rudder_stbd");
-  for (const k of [0, 1, 2])
-    expect(a.getComponent(k)).toBeCloseTo(b.getComponent(k), 6);
 });

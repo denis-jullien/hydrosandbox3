@@ -4,7 +4,7 @@
   // and a second click on the button close it; the focus goes back to the button. The card
   // stays 8 px inside the window. `label`: the name of the button for a screen reader, when
   // its content is an icon only. `quiet`: the button is a square of the control height with no
-  // border (an icon beside other things, as the `+` after the tabs); it has a ground under the
+  // border (an icon beside other things); it has a ground under the
   // pointer and while its card is open.
   import type { Snippet } from "svelte";
   import { buttonVariants } from "#lib/kit/button/index.ts";

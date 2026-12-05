@@ -58,13 +58,6 @@ export class Layers {
   /** The isolated things (keys of `craft.things`), or null: no isolation. */
   isolated = $state.raw<readonly string[] | null>(null);
 
-  /** `references`: the switch of a new reference (on in the craft tab; off in a piece tab:
-   *  design 6.2 of the piece tabs). */
-  private readonly referencesOn: boolean;
-  constructor(referencesOn = true) {
-    this.referencesOn = referencesOn;
-  }
-
   /** The layer `layer` for `part` (or for all when `part` is not given): the value of the
    *  part wins when it is set. */
   visibleOf(layer: LayerName, part?: string): boolean {
@@ -90,8 +83,8 @@ export class Layers {
     delete this.parts[part];
   }
 
-  /** Follow the references of the session: a new reference is on or off as the constructor
-   *  says (`referenceVisible`), a new group takes the visibility of the message; a known one
+  /** Follow the references of the session: a new reference is on (`referenceVisible`), a new
+   *  group takes the visibility of the message; a known one
    *  keeps the choice of the person; a reference that goes is forgotten. A reference with an
    *  error has no group. */
   takeReferences(references: ReadonlyMap<string, ReferenceData>): void {
@@ -113,10 +106,10 @@ export class Layers {
     return Object.keys(this.references);
   }
 
-  /** The switch of the reference `name`: the choice of the person, else the switch of a new
-   *  reference of this tab (the one place of that default). */
+  /** The switch of the reference `name`: the choice of the person, else on (the one place of
+   *  the switch of a new reference). */
   referenceVisible(name: string): boolean {
-    return this.references[name]?.visible ?? this.referencesOn;
+    return this.references[name]?.visible ?? true;
   }
 
   /** The switch of the group itself (the switch of its reference is apart). */

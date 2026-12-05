@@ -1,8 +1,8 @@
 // The marks of the scene: for each frame its pivot as a point and, for a revolute joint, its
 // axis as a line of 0.1 m through the pivot; for each part with flaps the hinge line of each
-// flap, from the scene of the tab (tab_scene.ts). The frames are in the axes of the scene (the
-// body axes, or the axes of a piece); the hinge lines are in body axes (the records of the craft
-// parts), in a group of their own that the page moves with the arrays. The marks are drawn over
+// flap, from the scene of the craft (sets.ts, `craftScene`). The frames and the hinge lines are
+// in body axes; the hinge lines are in a group of their own that the page puts in the group of
+// the arrays. The marks are drawn over
 // the lofts and the ghost (no depth test, drawn last): a pivot and a hinge are inside a part.
 //
 // The pivot is a cross of three lines along x, y and z. The cross has the same size on the
@@ -14,7 +14,7 @@ import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments
 import type { SceneFrame, ScenePart } from "#lib/link/protocol.ts";
 import { metresPerPixel, type Size, type ViewState } from "./camera.ts";
 import { LineBatch, type LineStyleName } from "./lines.ts";
-import type { TabScene } from "./tab_scene.ts";
+import type { CraftScene } from "./sets.ts";
 
 /** The length of the line of a joint axis, metres. */
 export const AXIS_LENGTH_M = 0.1;
@@ -66,11 +66,11 @@ export class SceneMarks {
    *  the stage. */
   readonly group = new Group();
   /** The hinge lines, in body axes (the records of the parts of the craft): the page puts the
-   *  group in the group of the arrays (tab_scene.ts, `placeArrays`). */
+   *  group in the group of the arrays (drawing.ts). */
   readonly hingeGroup = new Group();
   private readonly frameMarks = new Map<string, FrameMark>();
   private readonly hingeLines = new Map<string, LineBatch>();
-  private scene: TabScene | null = null;
+  private scene: CraftScene | null = null;
   private readonly frameColour: ColorRepresentation;
   private readonly hingeColour: ColorRepresentation;
 
@@ -100,7 +100,7 @@ export class SceneMarks {
   }
 
   /** Make the marks of `scene` (null: none). True when the marks changed. */
-  sync(scene: TabScene | null): boolean {
+  sync(scene: CraftScene | null): boolean {
     if (scene === this.scene) return false;
     this.clear();
     this.scene = scene;
@@ -130,7 +130,7 @@ export class SceneMarks {
   }
 
   /** Scale each cross so that its arms are PIVOT_PX pixels long in `view` on a window of
-   *  `window` CSS pixels. A pivot is in the axes of the tab; the view point is (x, -y, -z). */
+   *  `window` CSS pixels. A pivot is in body axes; the view point is (x, -y, -z). */
   scalePivots(view: ViewState, window: Size): void {
     for (const { cross } of this.frameMarks.values()) {
       const p = cross.lines.position;

@@ -57,17 +57,7 @@ test("Tab from the header reaches each tool of the ribbon in its order with a vi
   await expect(
     ribbon(page).getByRole("group", { name: "Display" }),
   ).toBeVisible();
-  // `Open in tab`: the part is of the piece aft (design 9 of the piece tabs)
-  const order = [
-    "Show text",
-    "Isolate",
-    "Fit",
-    "Open in tab",
-    "Loft",
-    "Lattice",
-    "Outlines",
-    "Text",
-  ];
+  const order = ["Isolate", "Fit", "Loft", "Lattice", "Outlines"];
   await expect(ribbon(page).getByRole("button")).toHaveText(order);
   // Quick find is the last stop of the header
   await header(page).getByRole("button", { name: "Quick find" }).focus();
@@ -177,14 +167,9 @@ test("the button Quick find opens the list with the tools first; Enter on a tool
   // no text: the tools of the ribbon of now, the tools that are always there, then the
   // group rows
   const options = list.getByRole("option");
-  await expect(options.first()).toHaveText(/^Show text\s*tool\s*$/);
-  // the tools of the ribbon have `Open in tab` (the part is of a piece), and the hits that
-  // open the tab of each piece come after the tools (design 6.1 of the piece tabs)
-  await expect(options.nth(7)).toHaveText(/^Text\s*tool, F8\s*$/);
-  await expect(options.nth(18)).toHaveText(
-    /^Open front_strut in a tab\s*tab\s*$/,
-  );
-  await expect(options.nth(20)).toHaveText(/^References/);
+  await expect(options.first()).toHaveText(/^Isolate\s*tool\s*$/);
+  await expect(options.nth(5)).toHaveText(/^Fit all\s*tool\s*$/);
+  await expect(options.nth(15)).toHaveText(/^References/);
   await page.keyboard.type("isol");
   await expect(options).toHaveText([/^Isolate\s*tool\s*$/]);
   await page.keyboard.press("Enter");
@@ -236,16 +221,13 @@ test("Quick find runs the tools that are always there: a view, the layers card, 
   await expect(tree(page)).toBeHidden();
   await find("hide the cards");
   await expect(tree(page)).toBeVisible();
-  // the text card
-  await find("text");
-  await expect(page.locator('[data-panel="text"]')).toBeVisible();
 });
 
-test("with nothing selected the ribbon has no tool and no word; it keeps the switch of the text card", async ({
+test("with nothing selected the ribbon has no tool and no word", async ({
   page,
 }) => {
   await opened(page);
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Text"]);
+  await expect(ribbon(page).getByRole("button")).toHaveCount(0);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("");
   await expect(
     ribbon(page).getByRole("group", { name: "Selection" }),
@@ -254,12 +236,12 @@ test("with nothing selected the ribbon has no tool and no word; it keeps the swi
   await tree(page)
     .getByRole("treeitem", { name: "Parts", exact: true })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Text"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("PARTS");
   await tree(page)
     .getByRole("treeitem", { name: "Values", exact: true })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Text"]);
+  await expect(ribbon(page).getByRole("button")).toHaveCount(0);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("VALUES");
 });
 
@@ -353,7 +335,7 @@ test("Fit of a gate and of the group Parts moves the camera to the parts, then t
     expect(x).toBeCloseTo(gate.position[k], 4);
 });
 
-test("a point mass: Show text and Fit, no Isolate", async ({ page }) => {
+test("a point mass: Fit, no Isolate", async ({ page }) => {
   const { open, send, end } = await replay(page, recorded("cat_mass"));
   await page.goto("/?gl=webgl2");
   await open;
@@ -363,13 +345,7 @@ test("a point mass: Show text and Fit, no Isolate", async ({ page }) => {
   await tree(page)
     .getByRole("treeitem", { name: /^rudder_mass_stbd/ })
     .click();
-  // the point mass is of the piece aft: `Open in tab` (design 9 of the piece tabs)
-  await expect(ribbon(page).getByRole("button")).toHaveText([
-    "Show text",
-    "Fit",
-    "Open in tab",
-    "Text",
-  ]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
 });
 
 test("with the MiniPOC, Propulsion then a propeller row shows its disc; its shaft shows the disc that it drives", async ({
@@ -397,11 +373,7 @@ test("with the MiniPOC, Propulsion then a propeller row shows its disc; its shaf
     .getByRole("treeitem", { name: /^prop_port/ })
     .click();
   await expect.poll(marks).toEqual(["prop_port"]);
-  await expect(ribbon(page).getByRole("button")).toHaveText([
-    "Show text",
-    "Fit",
-    "Text",
-  ]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
   await tree(page)
     .getByRole("treeitem", { name: /^shaft_stbd/ })
     .click();

@@ -1,6 +1,6 @@
 // The list of what is not good (design 11 of the page redesign): each error of the text, then
 // each row of `checks` that is not good. The state chip of the header counts it, and a click on
-// the chip opens it. A row is a link to its thing, to its gate or, for an error, to its line.
+// the chip opens it. A row of a check is a link to its thing or to its gate.
 // The function is pure; the page shows its result.
 import type {
   Check,
@@ -11,8 +11,8 @@ import type {
 import { keysOfTree, nodeOfSelection } from "./tree.ts";
 
 /** One item of the list. `thing`: the thing of a check (the page does not make a key from the
- *  path of an error). `gate`: the name of a check that is a gate row of the tree. `error`: the
- *  error of the text, for its line. `mark`: the sign of the item: the mark that the server
+ *  path of an error). `gate`: the name of a check that is a gate row of the tree. `mark`: the
+ *  sign of the item: the mark that the server
  *  gives the check, and `fault` for an error of the text. `row`: the id of the row of the tree
  *  that a click on the item selects (the row of its thing, else of its gate), or null. */
 export type NotGood = {
@@ -21,7 +21,6 @@ export type NotGood = {
   detail: string;
   thing: string | null;
   gate: string | null;
-  error: CraftError | null;
   mark: Mark;
   row: string | null;
 };
@@ -41,7 +40,6 @@ export function notGood(craft: CraftMessage | null): NotGood[] {
     detail: error.message ?? "",
     thing: null,
     gate: null,
-    error,
     // an error of the text is a fault, as the group of the tree that holds it
     mark: "fault",
     row: null,
@@ -57,7 +55,6 @@ export function notGood(craft: CraftMessage | null): NotGood[] {
           detail: checkDetail(row),
           thing: row.thing,
           gate,
-          error: null,
           mark: row.mark,
           row: rowOfCheck(craft, row.thing, gate),
         };

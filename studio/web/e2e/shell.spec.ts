@@ -1,6 +1,6 @@
 // The shell of the page (design 6 of the page redesign) on the recorded session of the guide
 // catamaran (replayed on a routed websocket): the header with the crumb, the ribbon, the cards
-// over the view, the text card that is closed at the open, the foot line, and the key F9.
+// over the view, the foot line, and the key F9.
 import { expect, test, type Page } from "@playwright/test";
 import { recordedCraft } from "../src/lib/testing/crafts.ts";
 import { recorded } from "../src/lib/testing/record.ts";
@@ -20,7 +20,6 @@ async function opened(page: Page, record = withMovedReference()) {
 
 const tree = (page: Page) => page.locator('[data-panel="tree"]');
 const panel = (page: Page) => page.locator('[data-panel="selection"]');
-const text = (page: Page) => page.locator('[data-panel="text"]');
 const header = (page: Page) => page.locator('[data-area="header"]');
 const ribbon = (page: Page) => page.locator('[data-area="ribbon"]');
 const foot = (page: Page) => page.locator('[data-area="foot"]');
@@ -28,8 +27,6 @@ const crumb = (page: Page) =>
   header(page).getByRole("navigation", { name: "Path of the selection" });
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
-const textOf = (page: Page) =>
-  page.evaluate(() => (window as any).__studio.text);
 
 /** Select the port rudder in the tree (its piece is closed at the open). */
 async function pickRudder(page: Page) {
@@ -105,14 +102,12 @@ async function expectPlaced(page: Page, names: string[]) {
   }
 }
 
-test("at 1280 x 800 with a part selected and the text open, no two cards overlap and each is between the ribbon and the foot line", async ({
+test("at 1280 x 800 with a part selected, no two cards overlap and each is between the ribbon and the foot line", async ({
   page,
 }) => {
   await opened(page);
   await pickRudder(page);
-  await page.keyboard.press("F8");
-  await expect(text(page).locator(".cm-selected-thing")).toHaveText("rudder");
-  await expectPlaced(page, ["tree", "jobs", "selection", "text"]);
+  await expectPlaced(page, ["tree", "jobs", "selection"]);
   // the header and the ribbon are solid bars at the top, the foot line at the bottom
   const size = await page.evaluate(() => [innerWidth, innerHeight]);
   const head = (await header(page).boundingBox())!;
@@ -136,9 +131,8 @@ test("at 1280 x 800 with a part selected and the text open, no two cards overlap
     size[0],
     24,
   ]);
-  // the foot line names the selected thing, its kind and its place in the text
+  // the foot line names the selected thing and its kind
   await expect(foot(page)).toContainText("rudder_port");
-  await expect(foot(page)).toContainText(/aft\.yaml:\d+/);
 });
 
 test("at 1100 x 700 with a part selected, no two cards overlap and each is between the ribbon and the foot line", async ({
@@ -152,13 +146,6 @@ test("at 1100 x 700 with a part selected, no two cards overlap and each is betwe
   const bar = (await page.locator('nav[aria-label="view"]').boundingBox())!;
   expect(bar.height).toBeGreaterThan(50);
   expect(bar.width).toBeLessThan(320);
-  // with the text card too: it is narrower than the person chose, and still over no card
-  await page.keyboard.press("F8");
-  await expect(text(page).locator(".cm-selected-thing")).toHaveText("rudder");
-  await expectPlaced(page, ["tree", "jobs", "selection", "text"]);
-  const card = (await text(page).locator("[data-card]").boundingBox())!;
-  expect(card.width).toBeGreaterThanOrEqual(280);
-  expect(card.width).toBeLessThan(420);
 });
 
 test("a row with a label of 80 characters has a hover text with the full label", async ({
@@ -204,43 +191,6 @@ test("a row with a label of 80 characters has a hover text with the full label",
   expect(cut).toBe(true);
 });
 
-test("the text card is closed at the open; F8 opens it at the line of the selected thing and closes it; Show text opens it again", async ({
-  page,
-}) => {
-  await opened(page);
-  await expect(text(page)).toHaveCount(0);
-  await pickRudder(page);
-  await expect(text(page)).toHaveCount(0); // a selection does not open it
-  await page.keyboard.press("F8");
-  await expect(text(page)).toBeVisible();
-  const marked = text(page).locator(".cm-selected-thing");
-  await expect(marked).toHaveText("rudder");
-  await expect(marked).toBeInViewport();
-  expect(await textOf(page)).toEqual({ file: "aft.yaml", line: 25 });
-  // the switch of the ribbon says that the card is open
-  const toggle = ribbon(page).getByRole("button", {
-    name: "Text",
-    exact: true,
-  });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("F8");
-  await expect(text(page)).toHaveCount(0);
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  expect(await textOf(page)).toBe(null);
-  const show = ribbon(page).getByRole("button", { name: "Show text" });
-  await expect(show).toHaveAttribute("title", "Show text (F8)");
-  await show.click();
-  await expect(marked).toHaveText("rudder");
-  await expect(marked).toBeInViewport();
-  expect(await textOf(page)).toEqual({ file: "aft.yaml", line: 25 });
-  // Show text always opens: a second click keeps the card
-  await show.click();
-  await expect(text(page)).toBeVisible();
-  // the close button of the card closes it
-  await text(page).getByRole("button", { name: "Close Text" }).click();
-  await expect(text(page)).toHaveCount(0);
-});
-
 test("the crumb is the path of the selection; a click on its second item selects that group", async ({
   page,
 }) => {
@@ -279,8 +229,6 @@ test("F9 hides each card, the ribbon and the foot line; the header stays; the vi
 }) => {
   await opened(page);
   await pickRudder(page);
-  await page.keyboard.press("F8");
-  await expect(text(page)).toBeVisible();
   await page.waitForTimeout(400); // the frames of the outline
   await page.keyboard.press("F9");
   await expect(page.locator("[data-card]:visible")).toHaveCount(0);
@@ -304,7 +252,6 @@ test("F9 hides each card, the ribbon and the foot line; the header stays; the vi
   await expect(panel(page).locator("[data-card-title]")).toHaveText(
     "rudder_port",
   );
-  await expect(text(page).locator(".cm-selected-thing")).toHaveText("rudder");
   await expect(ribbon(page)).toBeVisible();
   await expect(foot(page)).toBeVisible();
 });
@@ -370,7 +317,7 @@ test("a click on a gate row, a flap row and a value row selects through the key 
   await expect(row("ring_aspect")).toHaveAttribute("aria-selected", "true");
   await expect(title).toHaveText("ring_aspect");
   await expect(foot(page)).toContainText("ring_aspect");
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Text"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("GATE");
   expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
   // a flap below its foil: the foil is selected, the crumb ends with the flap, the panel
@@ -547,13 +494,13 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
   const subject = foot(page).locator("[data-subject]");
   await expect(subject).toHaveAttribute(
     "title",
-    new RegExp(`^${LONG_THING} \\S+ cat\\.yaml:\\d+$`),
+    new RegExp(`^${LONG_THING} \\S+$`),
   );
   const errors = (await foot(page).locator("[data-errors]").boundingBox())!;
   const left = (await subject.boundingBox())!;
   expect(errors.x + errors.width).toBeLessThanOrEqual(1100);
   expect(left.x + left.width).toBeLessThanOrEqual(errors.x);
-  // the name is cut with an ellipsis; its place in the text stays whole
+  // the name is cut with an ellipsis
   const cutOf = (selector: string) =>
     foot(page)
       .locator(selector)
@@ -566,7 +513,6 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
     cut: true,
     ellipsis: "ellipsis",
   });
-  expect((await cutOf(".foot-place")).cut).toBe(false);
   // the crumb: Craft and the piece are words, Parts is a link; each step has a hover text
   // with its whole label
   const steps = crumb(page).locator("[data-crumb]");
@@ -609,11 +555,9 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
       };
     }),
   );
-  // the tabs are at the place of the name of the craft (design 6.1 of the piece tabs). With the
-  // first look of the tabs the selected step was cut by 34 px at this width (ruling P17); the
-  // look of task 7 gave the room back, and it is whole now. It may be cut only after each step before
-  // it gave all that it can: the long piece is then at its least width, 4em = 52 px at the font
-  // size of 13 px (52.5 with the rounding of the layout)
+  // the selected step may be cut only after each step before it gave all that it can: the
+  // long piece is then at its least width, 4em = 52 px at the font size of 13 px (52.5 with
+  // the rounding of the layout)
   expect(widths[3].width).toBeGreaterThanOrEqual(735);
   if (widths[3].cut) expect(widths[2].width).toBeLessThanOrEqual(52.5);
   expect(widths[3].right).toBeLessThanOrEqual(1100);

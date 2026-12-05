@@ -25,7 +25,7 @@
 //
 // Axes. The ray is in view axes (the world of the stage). The geometry of each drawn object is
 // in body axes and the object has no transform of its own, so the hit point in the frame of the
-// object is the point in body axes (drawing.ts takes it into the axes of the tab).
+// object is the point in body axes.
 //
 // three-mesh-bvh patches the prototypes of `Mesh` and `BufferGeometry` of the package `three`.
 // `three/webgpu` uses the same classes (both builds import them from `three.core.js`): one copy
@@ -206,33 +206,23 @@ function bodyPoint(object: Mesh, hit: Intersection): Vec3 {
   return [p.x, p.y, p.z];
 }
 
-/** The text of a hover: the name on the screen of the thing of a part or of a mark (`names`:
- *  the names of the scene of the tab, tab_scene.ts; the written name in a piece tab), else the
- *  name of a part and the name of the thing of a mark with no prefix; or
+/** The text of a hover: the name of a part, the name of the thing of a mark with no prefix, or
  *  `<reference>: <group>`. */
-export function hoverText(
-  hit: Hit,
-  names: ReadonlyMap<string, string>,
-): string {
+export function hoverText(hit: Hit): string {
   if (hit.kind === "reference") return `${hit.name}: ${hit.group}`;
-  const name = names.get(hit.name);
-  if (name !== undefined) return name;
   return hit.kind === "mark" ? displayName(hit.name) : hit.name;
 }
 
 /** The text of the small box of a pick on a reference: its group and the point, 3 decimals,
- *  in the axes `axes` (the words of the axes of the tab: `body axes`, `axes of the piece`). */
-export function pointText(
-  hit: Extract<Hit, { kind: "reference" }>,
-  axes: string,
-): string {
+ *  in body axes. */
+export function pointText(hit: Extract<Hit, { kind: "reference" }>): string {
   const [x, y, z] = hit.point.map(decimals3);
-  return `${hit.name}: ${hit.group} at (${x}, ${y}, ${z}) m ${axes}`;
+  return `${hit.name}: ${hit.group} at (${x}, ${y}, ${z}) m body axes`;
 }
 
 /** The full values of the point, for the title of the box. */
-export function pointTitle(point: Vec3, axes: string): string {
-  return `(${point.join(", ")}) m ${axes}`;
+export function pointTitle(point: Vec3): string {
+  return `(${point.join(", ")}) m body axes`;
 }
 
 function decimals3(value: number): string {

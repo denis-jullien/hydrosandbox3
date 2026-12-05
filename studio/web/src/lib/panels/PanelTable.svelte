@@ -3,24 +3,17 @@
   // what the group holds from its rows in the tree; it has no list of group ids:
   // - rows that are gates (Mesh): the note of the group, then one row for each gate with its
   //   mark and its note (`<good> of <count> good`); a row selects its gate;
-  // - a group whose node has a thing (Values: the server gives `top.values`, or the values
-  //   thing of a piece): the table of its keys (name, text, result); the row of the place
-  //   inside is marked; a row selects its value. In a piece tab a value has its file and
-  //   line and the text that it replaces; a value of a file that is not of the piece (the top
-  //   file) is a link to the craft tab (`ontop`);
+  // - a group whose node has a thing (Values: the server gives `top.values`): the table of its
+  //   keys (name, text, result); the row of the place inside is marked; a row selects its
+  //   value;
   // - rows of places with no thing (Source files): name, and the file below it; a row selects
   //   its source;
   //   the source of the place inside has the things made from it, as links;
   // - another group: one row for each thing (name, kind, frame, mark); a row selects it.
   import Icon from "#lib/blocks/Icon.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
-  import type {
-    CraftMessage,
-    PieceValue,
-    ThingKey,
-    TreeNode,
-  } from "#lib/link/protocol.ts";
-  import type { TabScene } from "#lib/view/tab_scene.ts";
+  import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
+  import type { CraftScene } from "#lib/view/sets.ts";
   import KeyRows from "./KeyRows.svelte";
   import { kindText } from "./shell.ts";
   import { keyRows, madeFrom, tableOfGroup } from "./thing.ts";
@@ -33,27 +26,12 @@
     inside: string | null;
     tree: readonly TreeNode[];
     craft: CraftMessage;
-    /** The scene of the active tab (view/tab_scene.ts). */
-    scene: TabScene | null;
+    /** The scene of the craft (view/sets.ts). */
+    scene: CraftScene | null;
     /** Select the row `id` of the tree. */
     onrow: (id: string) => void;
-    /** In a piece tab: its files, and the link of a value in a file that is not of the tab
-     *  (go to the craft tab at `file`:`line`, with the value `value`); null in the craft tab
-     *  (each file of the session). */
-    away?: {
-      files: readonly string[];
-      ontop: (file: string, line: number, value: string) => void;
-    } | null;
   };
-  let {
-    group,
-    inside,
-    tree,
-    craft,
-    scene,
-    onrow,
-    away = null,
-  }: Props = $props();
+  let { group, inside, tree, craft, scene, onrow }: Props = $props();
 
   const top = $derived(
     firstNode(tree, (n) => n.group === group && n.inside === null),
@@ -73,18 +51,6 @@
   /** The id of the row of the thing `thing` in the tree, or null. */
   const rowOf = (thing: string) =>
     firstNode(tree, (n) => n.thing === thing && n.inside === null)?.id ?? null;
-
-  /** A click on the value `key` of the table: in a file of the tab, select its row; else go
-   *  to the craft tab. */
-  function pickValue(key: string) {
-    // the values thing of a piece has `PieceValue` rows (protocol.ts)
-    const keys: readonly (ThingKey | PieceValue)[] = own?.keys ?? [];
-    const value = keys.find((k) => k.key === key);
-    if (away !== null && value !== undefined && "line" in value)
-      if (!away.files.includes(value.file))
-        return away.ontop(value.file, value.line, key);
-    pickPlace(key);
-  }
 
   /** Select the row of the place `place` of this group. */
   function pickPlace(place: string) {
@@ -118,7 +84,7 @@
     {/each}
   </ul>
 {:else if own !== null}
-  <KeyRows rows={keyRows(own.keys)} marked={inside} onpick={pickValue} />
+  <KeyRows rows={keyRows(own.keys)} marked={inside} onpick={pickPlace} />
 {:else if places.length > 0}
   <ul class="entry-rows place-table">
     {#each places as place (place.id)}

@@ -7,7 +7,7 @@
   // opens the list of what is not good (notgood.ts) in a popover. Each row has its sign (the
   // mark of the server; `fault` for an error of the text), its label and its detail. A row
   // with a link is a button: a click on it closes the list and runs it (`onrow`). A row with
-  // no link (a check of no thing and no gate) is words. In the list the arrow keys move the
+  // no link (an error, a check of no thing and no gate) is words. In the list the arrow keys move the
   // focus from row to row, as Tab does.
   import Mark from "#lib/blocks/Mark.svelte";
   import Popover from "#lib/blocks/Popover.svelte";
@@ -15,8 +15,7 @@
 
   type Props = {
     rows: NotGood[];
-    /** Run the row `row`: the text at the line of an error, else the row of its thing or of
-     *  its gate. */
+    /** Run the row `row`: select the row of its thing or of its gate. */
     onrow: (row: NotGood) => void;
     /** True while the list is open (the shell closes it at F9). */
     open?: boolean;
@@ -30,7 +29,7 @@
   const count = $derived(`${rows.length} not good`);
 
   /** True when a click on the row does something. */
-  const linked = (row: NotGood) => row.error !== null || row.row !== null;
+  const linked = (row: NotGood) => row.row !== null;
 
   /** The hover text of a row: its whole label and detail (a long detail wraps). */
   const hover = (row: NotGood) =>

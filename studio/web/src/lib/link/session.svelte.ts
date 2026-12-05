@@ -162,7 +162,7 @@ export class Session {
 /** True when the group Mesh of `craft` has the state `error`: the server sends no scene for
  *  it (the rule of `received` in `hydrosandbox_studio.testing`). The state, not the mark: a
  *  failed gate gives Mesh the mark `fault`, and its scene comes. */
-export function meshFailed(craft: CraftMessage): boolean {
+function meshFailed(craft: CraftMessage): boolean {
   return findNode(craft.tree, GROUP.mesh)?.state === "error";
 }
 
@@ -181,7 +181,7 @@ export type BandLine = { sign: string; text: string };
 
 /** The lines of the header: a refusal, a slow first connect, no link, a link that waits for
  *  its craft, an old picture, a craft that waits for its cut. A craft that does not build has
- *  no line: the state chip, the tree and the text card say it (Denis, 2026-11-30). */
+ *  no line: the state chip and the tree say it (Denis, 2026-11-30). */
 export function bandOf(session: Session): BandLine[] {
   const lines: BandLine[] = [];
   if (session.refused !== null) {

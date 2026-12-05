@@ -1,22 +1,20 @@
 // The words of the shell (design 6 of the page redesign) as data: what is selected (for the
-// panel card, the ribbon and the foot line), its place in the text, the lines of the header,
-// when the state chip shows, and the words of the link. The functions are pure;
-// Workbench.svelte gives their result to the areas. Also the gap between the cards and the
-// least width of view beside them, which the shell and the text card use.
+// panel card, the ribbon and the foot line), the lines of the header, when the state chip
+// shows, and the words of the link. The functions are pure; Workbench.svelte gives their
+// result to the areas. Also the gap between the cards and the least width of view beside
+// them.
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
 import {
   bandOf,
   type BandLine,
   type Session,
 } from "#lib/link/session.svelte.ts";
-import { placeOf } from "#lib/text/places.ts";
 import { displayName } from "./thing.ts";
 import { firstNode, type Selected } from "./tree.ts";
 
 /** The gap between the cards and around them, CSS pixels. */
 export const GAP = 8;
-/** The least width of view between the cards at the left and the cards at the right, CSS
- *  pixels. */
+/** The least width of view right of the cards at the left, CSS pixels. */
 export const VIEW_LEAST = 160;
 
 /** What is selected, in words. `thing`: the key of the selected thing in `craft.things`, or
@@ -66,10 +64,9 @@ export function kindOf(
 /**
  * The subject of the selection: one source for the panel card, the ribbon, the crumb and the
  * foot line. `row` is the row of the selection (tree.ts `nodeOfSelection`): when it has a
- * thing that is selected, that thing (a click on `rudder_port`, then on its key in the text,
- * selects both copies and keeps the row of `rudder_port`); else the first selected thing that
- * the craft has. A thing gives its name on the screen (the label of its own row: the written
- * name in a piece tab; with no row, its key with no prefix) and the kind of its row
+ * thing that is selected, that thing; else the first selected thing that the craft has. A
+ * thing gives its name on the screen (the label of its own row; with no row, its key with no
+ * prefix) and the kind of its row
  * (`kindOf`) as a word (`kindText`: `point_mass` gives `point mass`). A
  * place inside it that has a row (a flap) gives the label and the kind of that row (`flap`);
  * the thing stays the foil. With no thing: the row of the group or of the gate (its label and
@@ -119,17 +116,6 @@ export function subjectOf(
     kind: row?.icon ?? null,
     inside: selection.gate === null ? selection.inside : null,
   };
-}
-
-/** The place in the text of the thing `thing` (the thing of the subject), as `aft.yaml:31`;
- *  null with no thing or when the text has no place for it. */
-export function placeWords(
-  craft: CraftMessage | null,
-  thing: string | null,
-): string | null {
-  if (craft === null || thing === null) return null;
-  const at = placeOf(thing, craft.things, craft.places);
-  return at === null ? null : `${at.file}:${at.line}`;
 }
 
 /** The lines of the header: the states of the link and of the craft (`bandOf`), then the

@@ -1,6 +1,5 @@
 // The tools that are always there (design 9 of the page redesign: Quick find lists each tool
-// by name): the switch of the text card, the tools of the bar of the view, the layers card
-// and the key F9. Each one runs the same function as its control. The tools of the ribbon of
+// by name): the tools of the bar of the view, the layers card and the key F9. Each one runs the same function as its control. The tools of the ribbon of
 // the selection are in ribbon.ts. ViewBar.svelte draws the views of `VIEWS`.
 import { keyOf, type ActionName } from "#lib/keys.ts";
 import type { PresetName } from "#lib/view/camera.ts";
@@ -22,7 +21,7 @@ export const VIEWS: readonly {
   },
 ];
 
-/** A tool that is always there: its id, its label, and the key of its action (`F8`), or
+/** A tool that is always there: its id, its label, and the key of its action (`F9`), or
  *  null. */
 export type PageTool = { id: string; label: string; key: string | null };
 
@@ -31,7 +30,6 @@ const key = (action: ActionName): string | null => keyOf(action);
 
 /** The tools that are always there, in the order of Quick find. */
 export const PAGE_TOOLS: readonly PageTool[] = [
-  { id: "text", label: "Text", key: key("toggle_text") },
   { id: "fit_all", label: "Fit all", key: null },
   ...VIEWS.map((view) => ({
     id: `view_${view.name}`,
@@ -46,8 +44,6 @@ export const PAGE_TOOLS: readonly PageTool[] = [
 
 /** The functions of the page that the tools run: the controls of the same name run them. */
 export type PageRun = {
-  /** The switch of the text card (F8). */
-  text: () => void;
   /** The button Fit of the bar of the view. */
   fitAll: () => void;
   preset: (name: PresetName) => void;
@@ -63,7 +59,6 @@ export function pageActionsOf(
   run: PageRun,
 ): Readonly<Record<string, () => void>> {
   return {
-    text: run.text,
     fit_all: run.fitAll,
     ...Object.fromEntries(
       VIEWS.map((view) => [`view_${view.name}`, () => run.preset(view.name)]),

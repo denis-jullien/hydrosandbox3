@@ -1,27 +1,24 @@
 // The tools of the ribbon (design 9 of the page redesign) as data: which tools the selection
 // has, their state, the action of each, and the word at the left of the ribbon. The rules read
-// only what the page holds (the selection, the craft, the scene of the tab, the layers, what
-// the view draws): a part with a loft is a part of `scene.parts`; a part has a lattice when its
-// arrays have one; a reference is drawn when it was read; a reference is a thing with the
-// prefix of its key; a frame is a frame of the scene of the tab (view/tab_scene.ts,
-// `frameOfThing`); a mass mark (of the body, a point mass, a radar, a propeller) is drawn
+// only what the page holds (the selection, the craft, the scene, the layers, what the view
+// draws): a part with a loft is a part of `scene.parts`; a part has a lattice when its arrays
+// have one; a reference is drawn when it was read; a reference is a thing with the prefix of
+// its key; a frame is a frame of the scene (view/sets.ts, `frameOfThing`); a mass mark (of the body, a point mass, a radar, a propeller) is drawn
 // when the one rule of the view says so (view/show.ts, `shownOf`), and a shaft when the disc of
 // one of its propellers is. Ribbon.svelte draws the tools; Workbench.svelte gives the functions
 // of the page to `actionsOf`.
-import { keyOf } from "#lib/keys.ts";
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import type { LayerName, Layers } from "#lib/state/layers.svelte.ts";
 import { drivenPropellers } from "#lib/view/sets.ts";
 import { shownOf, type ShownLayers } from "#lib/view/show.ts";
-import { frameOfThing, type TabScene } from "#lib/view/tab_scene.ts";
+import { frameOfThing, type CraftScene } from "#lib/view/sets.ts";
 import { kindText, type Subject } from "./shell.ts";
 import { displayName, rowsOfGate } from "./thing.ts";
 import { firstNode, massShown, type Selected } from "./tree.ts";
 
 /** A tool of the ribbon. `group`: the group of tools it is in (`Thing`, `Display`). `pressed`:
- *  null for an action, the state for a switch. `title`: the hover text, with the key of the
- *  tool when it has one. */
+ *  null for an action, the state for a switch. `title`: the hover text. */
 export type ToolSpec = {
   id: string;
   label: string;
@@ -39,11 +36,10 @@ export type Drawn = {
   references: ReadonlySet<string>;
 };
 
-/** What the view of a tab draws, from the scene of the tab (its parts, each with the part of
- *  the craft whose arrays it draws: `scene.craftParts`), the part arrays and the references
- *  of the session. */
+/** What the view draws, from the scene (its parts, each with the part of the craft whose arrays
+ *  it draws: `scene.craftParts`), the part arrays and the references of the session. */
 export function drawnOf(
-  scene: TabScene | null,
+  scene: CraftScene | null,
   parts: ReadonlyMap<string, PartData>,
   references: ReadonlyMap<string, ReferenceData>,
 ): Drawn {
@@ -95,7 +91,7 @@ export const LAYER_TOOLS: readonly {
 /** The view state that tells what a fit can show. `view`: what the view shows for the
  *  selection (view/show.ts, `shownOf`). */
 type Shown = {
-  scene: TabScene | null;
+  scene: CraftScene | null;
   layers: Layers;
   drawn: Drawn;
   view: ShownLayers;
@@ -104,7 +100,7 @@ type Shown = {
 /** The view state of `selection`. */
 function shownFor(
   selection: Selected,
-  scene: TabScene | null,
+  scene: CraftScene | null,
   layers: Layers,
   drawn: Drawn,
 ): Shown {
@@ -169,7 +165,7 @@ function thingsUnder(node: TreeNode, craft: CraftMessage): string[] {
 export function fitTargets(
   selection: Selected,
   craft: CraftMessage | null,
-  scene: TabScene | null,
+  scene: CraftScene | null,
   layers: Layers,
   drawn: Drawn,
 ): string[] {
@@ -193,7 +189,7 @@ export function fitTargets(
 }
 
 /** The one selected part with a loft, or null: its layers have switches in the ribbon. */
-function partOf(things: readonly string[], scene: TabScene | null) {
+function partOf(things: readonly string[], scene: CraftScene | null) {
   if (things.length !== 1) return null;
   return scene?.parts.find((p) => p.name === things[0]) ?? null;
 }
@@ -205,75 +201,30 @@ function isIsolated(things: readonly string[], layers: Layers): boolean {
   return things.every((thing) => isolated.includes(thing));
 }
 
-/** What the tab gives the ribbon: `inPiece`, true in a piece tab (no `Isolate`); `open`, in
- *  the craft tab the `use` of the piece that the selection can open in a tab (tabs.ts
- *  `pieceOf`), else null; `final`, in a piece tab the thing of the craft that `Show in craft`
- *  selects (tabs.ts `finalOf` of the first selected thing), else null: no `Show in craft`. */
-export type TabTools = {
-  inPiece: boolean;
-  open: string | null;
-  final: string | null;
-};
-
-/** The craft tab with a selection that opens no tab. */
-export const CRAFT_TOOLS: TabTools = {
-  inPiece: false,
-  open: null,
-  final: null,
-};
-
 /**
- * The tools of the selection, in their order (design 9; design 9 of the piece tabs). A thing:
- * Show text; in a piece tab, Show in craft when the thing has a copy in the craft (it selects
- * the copy as written in the craft tab: `tab.final`);
- * in the craft tab, Isolate when each
- * selected thing is a part with a loft or a reference that was read (a mass item, a radar, a
+ * The tools of the selection, in their order (design 9). A thing: Isolate when each selected
+ * thing is a part with a loft or a reference that was read (a mass item, a radar, a
  * propeller and a shaft have no loft: Isolate hides parts); Fit when the view draws something
  * of the selection. One part with a loft: the switches of its own layers too (the
  * lattice only when its arrays have one, the hinge lines only when it has flaps: else the
  * switch draws nothing), then `As all` when the part has layer values of its own. A group or a
- * gate: Fit when the view draws something of its rows. In the craft tab, `Open in tab` after
- * Fit when the selection (a thing, or a piece row with nothing selected) is of a piece of the
- * craft (`tab.open`). Nothing selected, or no craft: no tool.
+ * gate: Fit when the view draws something of its rows. Nothing selected, or no craft: no tool.
  */
 export function toolsOf(
   selection: Selected,
   craft: CraftMessage | null,
-  scene: TabScene | null,
+  scene: CraftScene | null,
   layers: Layers,
   drawn: Drawn,
-  tab: TabTools = CRAFT_TOOLS,
 ): ToolSpec[] {
   if (craft === null) return [];
   const { things } = selection;
   // the tools act on all selected things: one thing is named, more are "the selection"
-  // the name on the screen: the written name of a thing of a piece (`scene.names`)
-  const nameOf = (thing: string) =>
-    scene?.names.get(thing) ?? displayName(thing);
-  const name = things.length === 1 ? nameOf(things[0]) : null;
+  const name = things.length === 1 ? displayName(things[0]) : null;
   const tools: ToolSpec[] = [];
   if (things.length > 0) {
-    const key = keyOf("toggle_text");
-    tools.push({
-      id: "show_text",
-      label: "Show text",
-      icon: "text",
-      group: "Thing",
-      pressed: null,
-      title: key === null ? "Show text" : `Show text (${key})`,
-    });
-    if (tab.inPiece && tab.final !== null)
-      tools.push({
-        id: "show_in_craft",
-        label: "Show in craft",
-        icon: "show_in_craft",
-        group: "Thing",
-        pressed: null,
-        title: "Show in craft: select the copy as written in the craft tab",
-      });
     const shown = shownFor(selection, scene, layers, drawn);
-    const isolable =
-      !tab.inPiece && things.every((thing) => hasLoft(thing, shown, true));
+    const isolable = things.every((thing) => hasLoft(thing, shown, true));
     if (isolable) {
       const pressed = isIsolated(things, layers);
       tools.push({
@@ -301,15 +252,6 @@ export function toolsOf(
           : `Fit: show all of ${name}`,
     });
   }
-  if (!tab.inPiece && tab.open !== null)
-    tools.push({
-      id: "open_in_tab",
-      label: "Open in tab",
-      icon: "open_tab",
-      group: "Thing",
-      pressed: null,
-      title: `Open in tab: work on the piece ${tab.open} alone`,
-    });
   const part = partOf(things, scene);
   if (part !== null) {
     for (const { layer, label, icon, words } of LAYER_TOOLS) {
@@ -321,7 +263,7 @@ export function toolsOf(
         icon,
         group: "Display",
         pressed: layers.visibleOf(layer, part.name),
-        title: `${words} of ${nameOf(part.name)}`,
+        title: `${words} of ${displayName(part.name)}`,
       });
     }
     // one click on a switch gives the part a value of its own for good: this is the way back
@@ -338,16 +280,11 @@ export function toolsOf(
   return tools;
 }
 
-/** The functions of the page that the tools run. `things`: the selected things now.
- *  `openInTab`: open the tab of the piece of the selection; `showInCraft`: go to the craft
- *  tab with the copy as written selected. */
+/** The functions of the page that the tools run. `things`: the selected things now. */
 export type ToolRun = {
   layers: Layers;
   things: () => readonly string[];
-  showText: () => void;
   fit: () => void;
-  openInTab: () => void;
-  showInCraft: () => void;
 };
 
 /**
@@ -361,9 +298,6 @@ export function actionsOf(
   const { layers } = run;
   const part = () => run.things()[0];
   return {
-    show_text: () => run.showText(),
-    show_in_craft: () => run.showInCraft(),
-    open_in_tab: () => run.openInTab(),
     isolate: (tool) =>
       tool.pressed ? layers.showAll() : layers.isolate(run.things()),
     fit: () => run.fit(),

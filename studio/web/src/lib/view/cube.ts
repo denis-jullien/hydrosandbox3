@@ -19,8 +19,8 @@
 // The place. The cube and the body axes under it (axes.ts, a triad) are in one area at the top
 // right of the free area of the window, CUBE_MARGIN_PX from its edges (`cubeAreaRect`): the cube
 // at the top of the area, the triad TRIAD_GAP_PX under it, centred. The area does not take the
-// pointer; the cube and the triad do. The hover text of the area (the `title` of the axes of
-// the tab, tab_scene.ts: `setAxes`) shows on both. The area is set again after a resize and
+// pointer; the cube and the triad do. The hover text of the area (`AXES_TITLE`) shows on
+// both. The area is set again after a resize and
 // after a change of the page that can move a card or a bar (`coversMayChange`), at most one
 // time in each animation frame; a change inside the area (the triad is drawn again at each
 // view) does not count. The area is not a cover for the cards; a
@@ -52,9 +52,11 @@ import {
   type TriadLine,
 } from "./axes.ts";
 import type { Stage } from "./stage.ts";
-import { BODY_AXES, type Axes } from "./tab_scene.ts";
 
 export type { GizmoPose };
+
+/** The hover text of the area of the cube and the triad: the body axes. */
+const AXES_TITLE = "Body axes: x forward, y starboard, z down";
 
 /** The width and the height of the cube, CSS pixels. */
 export const CUBE_SIZE_PX = 136;
@@ -283,7 +285,7 @@ export class ViewCube {
   ) {
     this.area = document.createElement("div");
     this.area.dataset.cubeArea = "";
-    this.area.title = BODY_AXES.title;
+    this.area.title = AXES_TITLE;
     Object.assign(this.area.style, {
       position: "fixed",
       pointerEvents: "none",
@@ -378,15 +380,6 @@ export class ViewCube {
     });
     window.addEventListener("resize", this.schedulePlace);
     this.place();
-  }
-
-  /** The axes of the tab (tab_scene.ts): the hover text of the area and the name of the triad.
-   *  The directions do not change (the axes of a piece are parallel to the body axes): no
-   *  frame. */
-  setAxes(axes: Axes): void {
-    if (this.area.title === axes.title) return;
-    this.area.title = axes.title;
-    this.triadDrawing.setName(axes.name);
   }
 
   /** Show or hide the cube and the triad (F9). A hidden cube stops its turn (the package ends

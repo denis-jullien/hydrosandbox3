@@ -21,7 +21,7 @@ export type Target =
 export type Selected = Pick<Selection, "things" | "inside" | "group" | "gate">;
 
 /** A place inside a thing or a group that a row of the tree gives (`TreeNode.inside`). */
-export type Place = {
+type Place = {
   thing: string | null;
   group: string | null;
   inside: string;
@@ -146,12 +146,8 @@ export function openNodes(
     open.add(id);
     for (const above of ancestorsOf(tree, id)) open.add(above);
   }
-  // the group Parts by its group id: in the tree of a piece its node id has a prefix
-  const parts = firstNode(
-    tree,
-    (n) => n.group === GROUP.parts && n.inside === null,
-  );
-  if (builds && !builtBefore && parts !== null) open.add(parts.id);
+  if (builds && !builtBefore && findNode(tree, GROUP.parts) !== null)
+    open.add(GROUP.parts);
   return open;
 }
 
@@ -287,8 +283,8 @@ export function nodeOfSelection(
 
 /** The crumb of the row `id`: each row from its section down to it. The first item is the
  *  section, with the id "" and the word of the section with one capital: the last step of the
- *  id of the section node (`s/craft` gives "Craft", `s/sources` "Sources", the section
- *  `piece/aft/s/piece` of a piece tab "Piece"). Empty when `id` is not in the tree. */
+ *  id of the section node (`s/craft` gives "Craft", `s/sources` "Sources"). Empty when
+ *  `id` is not in the tree. */
 export function crumbOf(
   tree: TreeNode[],
   id: string,

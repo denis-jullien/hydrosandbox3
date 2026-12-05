@@ -21,7 +21,7 @@ import type { CraftView } from "./craft.ts";
 import type { MassMarks } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
 import { drivenPropellers } from "./sets.ts";
-import { frameOfThing, type TabScene } from "./tab_scene.ts";
+import { frameOfThing, type CraftScene } from "./sets.ts";
 
 type View = Pick<CraftView, "parts" | "references">;
 
@@ -83,7 +83,7 @@ export function shownPoints(
 export function pointsOfThings(
   things: readonly string[],
   marks: Pick<MassMarks, "pointsOf">,
-  scene: TabScene | null,
+  scene: CraftScene | null,
 ): Vec3[] {
   return things.flatMap(
     (thing) =>
@@ -99,7 +99,7 @@ export function pointsOfThings(
 export function boxOfThings(
   things: readonly string[],
   view: View,
-  scene: TabScene | null,
+  scene: CraftScene | null,
   root: { localToWorld(v: Vector3): Vector3 },
 ): Box3 {
   const box = new Box3();

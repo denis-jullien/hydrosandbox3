@@ -2,14 +2,12 @@ import { expect, test } from "vitest";
 import type { CraftMessage } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { recorded } from "#lib/testing/record.ts";
-import { placeOf } from "#lib/text/places.ts";
 import {
   chipShown,
   headerLines,
   kindOf,
   kindText,
   linkWords,
-  placeWords,
   subjectOf,
 } from "./shell.ts";
 import { findNode, nodeOfSelection } from "./tree.ts";
@@ -29,13 +27,11 @@ function played(): Session {
   return session;
 }
 
-test("nothing selected: no subject and no place", () => {
+test("nothing selected: no subject", () => {
   expect(subjectOf(craft, NOTHING, null)).toBe(null);
   expect(subjectOf(null, { ...NOTHING, things: ["front_foil"] }, null)).toBe(
     null,
   );
-  expect(placeWords(craft, null)).toBe(null);
-  expect(placeWords(null, "front_foil")).toBe(null);
 });
 
 test("a thing: its name on the screen and the kind of its row; a reference has no prefix", () => {
@@ -46,7 +42,6 @@ test("a thing: its name on the screen and the kind of its row; a reference has n
     kind: "foil",
     inside: null,
   });
-  expect(placeWords(craft, "front_foil")).toBe("cat.yaml:26");
   const reference = { ...NOTHING, things: ["references.planform"] };
   expect(subjectOf(craft, reference, null)).toEqual({
     thing: "references.planform",
@@ -56,11 +51,7 @@ test("a thing: its name on the screen and the kind of its row; a reference has n
   });
 });
 
-test("a thing of a piece: the place is the file and the line of the piece", () => {
-  const at = placeOf("rudder_port", craft.things, craft.places)!;
-  expect(at.file).toBe("aft.yaml");
-  expect(placeWords(craft, "rudder_port")).toBe(`aft.yaml:${at.line}`);
-  // the two copies of a pair from the text: the first thing that the craft has
+test("two things of a pair: the subject is the first thing that the craft has", () => {
   const pair = { ...NOTHING, things: ["no_such_thing", "elevator_stbd"] };
   expect(subjectOf(craft, pair, null)?.thing).toBe("elevator_stbd");
   // the place inside is of the first selected thing: not of the subject when the craft has
@@ -72,12 +63,11 @@ test("a thing of a piece: the place is the file and the line of the piece", () =
     kind: "foil",
     inside: null,
   });
-  expect(placeWords(craft, "elevator_stbd")).toMatch(/^aft\.yaml:\d+$/);
 });
 
 test("two things selected and a clicked row: the subject is the thing of the row, as the tree and the crumb show", () => {
-  // a click on rudder_port in the tree, then on its key in the text: the text gives both
-  // copies of the piece, the starboard copy first
+  // a selection of both copies of the piece, the starboard copy first, after a click on
+  // rudder_port in the tree
   const selected = { ...NOTHING, things: ["rudder_stbd", "rudder_port"] };
   const clicked = "parts/aft/rudder_port";
   const id = nodeOfSelection(craft.tree, selected, clicked);

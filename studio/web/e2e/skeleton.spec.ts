@@ -1,7 +1,6 @@
 // The end-to-end test of the step on a real studio server (playwright.server.config.ts): the
-// guide catamaran on the WebGL2 back end. A part picked in the tree shows its line in the text
-// (the text card opens with its key); a part picked in the view shows its panel card; a click on
-// a card does not reach the view. Then a second server that this test starts and stops: the
+// guide catamaran on the WebGL2 back end. A part picked in the tree or in the view shows its
+// panel card; a click on a card does not reach the view. Then a second server that this test starts and stops: the
 // header says that the link is lost, and the picture is current again when the server is back
 // on the same port.
 import type { ChildProcess } from "node:child_process";
@@ -63,7 +62,7 @@ async function idle(page: Page) {
   expect(await framesOf(page)).toBe(before);
 }
 
-test("open the catamaran, pick a part in the tree, see its line; pick in the view", async ({
+test("open the catamaran, pick a part in the tree, see its card; pick in the view", async ({
   page,
 }) => {
   await page.goto("/?gl=webgl2");
@@ -79,17 +78,10 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
   if ((await parts.getAttribute("aria-expanded")) !== "true")
     await parts.click();
   await tree.getByRole("treeitem", { name: /^front_foil/ }).click();
-  // the text card is closed at the open: its key opens it at the line of the part
-  const text = page.locator('[data-panel="text"]');
-  await expect(text).toHaveCount(0);
-  await page.keyboard.press("F8");
-  await expect(text.locator(".cm-selected-thing")).toContainText("front_foil");
   await expect(thingOf(page).locator("[data-card-title]")).toHaveText(
     "front_foil",
   );
-  await expect(page.locator('[data-area="foot"]')).toContainText(
-    /front_foil.*cat\.yaml:\d+/,
-  );
+  await expect(page.locator('[data-area="foot"]')).toContainText("front_foil");
   expect(await selectionOf(page)).toEqual({
     things: ["front_foil"],
     from: "tree",
@@ -97,8 +89,7 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
   await page.waitForTimeout(300); // the frames of the outline
   await idle(page); // frames on demand: none while idle
 
-  // the panel card and the text card opened over the view: Fit puts the craft in the free
-  // area again;
+  // the panel card opened over the view: Fit puts the craft in the free area again;
   // then a click on the canvas at the projected centre of the port rudder selects it
   await page
     .getByRole("button", { name: "Fit: show all of the craft" })
@@ -115,11 +106,6 @@ test("open the catamaran, pick a part in the tree, see its line; pick in the vie
   const thing = thingOf(page);
   await expect(thing.locator("[data-card-title]")).toHaveText("rudder_port");
   await expect(thing).toContainText("port copy of the piece 'aft' (aft.yaml)");
-  await expect(text.locator(".cm-selected-thing")).toHaveText("rudder");
-  expect(await page.evaluate(() => (window as any).__studio.text)).toEqual({
-    file: "aft.yaml",
-    line: expect.any(Number),
-  });
 
   // a click on the tree panel at a place over a part does not change the selection
   const filter = tree.locator("input");

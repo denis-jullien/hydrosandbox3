@@ -1,8 +1,8 @@
 // The panel card of the selection (design 8 of the page redesign) on the recorded session of
 // the guide catamaran (replayed on a routed websocket): the card of a thing with its groups of
 // keys, the group of a flap in view, the tables of Mesh, of a gate, of Values and of Source
-// files, the links of the card, the small groups by kind, the link of a copy of a piece to
-// the line of the piece, and the row of the body in Mass. Then the card of Mass (the ledger and
+// files, the links of the card, the small groups by kind, the note of a copy of a piece, and
+// the row of the body in Mass. Then the card of Mass (the ledger and
 // the totals of the craft) on the record with the point masses (cat_mass), on the MiniPOC (the
 // body only) and on the mistake of the guide (no scene); the cards of the body, of a point
 // mass, of a radar, of a propeller and of a shaft; the group "Mass on its frame" of a part.
@@ -183,7 +183,7 @@ test("a click on a flap row opens the card of the foil with the group of that fl
   await row(page, "front_flap_port").click();
   await expect(toggleOf(flap)).toHaveAttribute("aria-expanded", "true");
   // the card has no tool of the ribbon
-  for (const name of ["Show text", "Isolate", "Fit"])
+  for (const name of ["Isolate", "Fit"])
     await expect(panel(page).getByRole("button", { name })).toHaveCount(0);
   // the foil of the first line is a link to its row
   await panel(page)
@@ -299,7 +299,7 @@ test("a group made small stays small for the next thing of the same kind, not fo
   await expect(toggleOf(from)).toHaveAttribute("aria-expanded", "false");
 });
 
-test("the card of a copy of a piece has the line of the piece as a link; a click opens the text there", async ({
+test("the card of a copy of a piece has the note of the copy; a thing that is not a copy has none", async ({
   page,
 }) => {
   await opened(page);
@@ -308,22 +308,9 @@ test("the card of a copy of a piece has the line of the piece as a link; a click
   await expect(panel(page)).toContainText(
     "port copy of the piece 'aft' (aft.yaml)",
   );
-  const link = panel(page).getByRole("button", { name: /^aft\.yaml:\d+$/ });
-  await expect(link).toBeVisible();
-  const words = (await link.textContent())!;
-  const text = page.locator('[data-panel="text"]');
-  await expect(text).toHaveCount(0);
-  await link.click();
-  await expect(text.locator(".cm-selected-thing")).toHaveText("rudder");
-  expect(await page.evaluate(() => (window as any).__studio.text)).toEqual({
-    file: "aft.yaml",
-    line: Number(words.split(":")[1]),
-  });
-  // a thing that is not a copy has no such line
+  await expect(panel(page).locator(".copy-line")).toHaveCount(1);
   await row(page, "front_foil").click();
-  await expect(
-    panel(page).getByRole("button", { name: /\.yaml:\d+$/ }),
-  ).toHaveCount(0);
+  await expect(panel(page).locator(".copy-line")).toHaveCount(0);
 });
 
 test("Values is the table of the values with the selected value marked; a source shows the things made from it as links", async ({
@@ -425,7 +412,6 @@ test("the body is the first row of Mass: its card has the keys of the body, the 
     "top.body",
   ]);
   const ribbon = page.locator('[data-area="ribbon"]');
-  await expect(ribbon.getByRole("button", { name: "Show text" })).toBeVisible();
   await expect(
     ribbon.getByRole("button", { name: "Fit", exact: true }),
   ).toHaveCount(1);

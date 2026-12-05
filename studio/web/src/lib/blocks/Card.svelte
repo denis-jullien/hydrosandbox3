@@ -6,7 +6,7 @@
   // card wider or narrower between a least and a largest width; the arrow keys move the edge
   // too. The card is not higher than the box around it: the body scrolls. With `fill` the card
   // is as high as the box around it, and its body is a column: a child of the body with
-  // `flex: 1` takes the room that is left (the editor of the text card).
+  // `flex: 1` takes the room that is left (an editor).
   // The card has `data-card`: the page reads its rectangle for the free area of the view.
   // The body stays in the page when the card is small: the content keeps its state (an
   // editor, a scroll position).

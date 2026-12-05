@@ -3,7 +3,7 @@ import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { minipocScene } from "#lib/testing/crafts.ts";
 import { recorded } from "#lib/testing/record.ts";
-import { craftScene } from "./tab_scene.ts";
+import { craftScene } from "./sets.ts";
 import { labelPlace, labelTexts, LABEL_GAP_PX } from "./mass_labels.ts";
 import { shownOf } from "./show.ts";
 

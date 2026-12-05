@@ -12,7 +12,7 @@ import { BODY } from "#lib/link/protocol.ts";
 import { massText } from "#lib/panels/mass.ts";
 import type { Rect, Size } from "./camera.ts";
 import type { Shown } from "./pick.ts";
-import type { TabScene } from "./tab_scene.ts";
+import type { CraftScene } from "./sets.ts";
 
 /** The gap between a mark and its label, CSS pixels. */
 export const LABEL_GAP_PX = 6;
@@ -32,14 +32,13 @@ export type MarkLabel = {
 /** The text of the label of each mark that has one now, by the key of its thing. `shown`:
  *  what the view shows (show.ts, `shownOf`); `selected`: the selected things. */
 export function labelTexts(
-  scene: TabScene | null,
+  scene: CraftScene | null,
   shown: Pick<Shown, "mass">,
   selected: readonly string[],
 ): Map<string, string> {
   const texts = new Map<string, string>();
   if (scene === null) return texts;
-  if (scene.mass !== null && shown.mass(BODY))
-    texts.set(BODY, massText(scene.mass.total.mass_kg));
+  if (shown.mass(BODY)) texts.set(BODY, massText(scene.mass.total.mass_kg));
   for (const m of scene.point_masses)
     if (selected.includes(m.name) && shown.mass(m.name))
       texts.set(m.name, massText(m.mass_kg));

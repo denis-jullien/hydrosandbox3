@@ -1,9 +1,8 @@
 // A drawn view for the unit tests: a session that got the whole record of the guide catamaran
-// (or of its variant with the point masses and a radar), the scene of a tab (the craft, or the
-// piece `use`: view/tab_scene.ts), the craft view, the marks, the mass marks and the grid
-// synced on it, and layers that follow its references. The parts, the hinge lines and the
-// outline are in the group of the arrays (`moved`), placed as the page places it
-// (`placeArrays`).
+// (or of its variant with the point masses and a radar), the scene of the craft
+// (view/sets.ts, `craftScene`), the craft view, the marks, the mass marks and the grid synced
+// on it, and layers that follow its references. The parts and the hinge lines are in the group
+// of the arrays (`arrays`), as the page has them (view/drawing.ts).
 import { Group } from "three/webgpu";
 import { Link } from "#lib/link/client.ts";
 import type {
@@ -18,21 +17,15 @@ import { GridAxes, gridSize } from "#lib/view/grid.ts";
 import { craftSize, MassMarks } from "#lib/view/mass_marks.ts";
 import { SceneMarks } from "#lib/view/marks.ts";
 import { applyShown, type Shows } from "#lib/view/show.ts";
-import {
-  craftScene,
-  placeArrays,
-  sceneOfTab,
-  type TabScene,
-} from "#lib/view/tab_scene.ts";
+import { craftScene, type CraftScene } from "#lib/view/sets.ts";
 import { recorded } from "./record.ts";
 import { fakeSockets } from "./socket.ts";
 
 /** `groups`: when given, the recorded reference `planform` (4 triangles) has these groups.
- *  `name`: the record. `use`: the piece of the tab (null: the craft tab). */
+ *  `name`: the record. */
 export function drawn(
   groups?: Partial<ReferenceGroup>[],
   name: "cat" | "cat_mass" = "cat",
-  use: string | null = null,
 ) {
   const record = recorded(name);
   if (groups) {
@@ -56,25 +49,24 @@ export function drawn(
   session.connect(new Link("ws://127.0.0.1:8791/ws", sockets.make));
   sockets.made[0].open();
   sockets.made[0].play(record);
-  const scene = sceneOfTab(session.scene, session.craft, use);
+  const scene = craftSceneOf(session.scene);
   const view = new CraftView();
   view.sync(scene, session.parts, session.references);
   const marks = new SceneMarks();
   marks.sync(scene);
-  const moved = new Group();
-  moved.add(view.group, marks.hingeGroup);
-  placeArrays(moved, scene);
+  const arrays = new Group();
+  arrays.add(view.group, marks.hingeGroup);
   const mass = new MassMarks();
   mass.sync(scene, craftSize(session.scene, session.parts));
   const grid = new GridAxes();
-  grid.sync(gridSize(view.parts, scene, moved.matrix));
-  const layers = new Layers(use === null);
+  grid.sync(gridSize(view.parts, scene));
+  const layers = new Layers();
   layers.takeReferences(session.references);
   const apply = (selected: string[] = [], shows: Shows = {}) =>
     applyShown(view, marks, mass, grid, scene, layers, selected, shows);
-  return { session, scene, view, marks, mass, grid, layers, moved, apply };
+  return { session, scene, view, marks, mass, grid, layers, arrays, apply };
 }
 
-/** The scene of the craft tab of a scene message (view/tab_scene.ts), or null. */
-export const tabOf = (scene: SceneMessage | null): TabScene | null =>
+/** The scene of the craft of a scene message (view/sets.ts), or null. */
+export const craftSceneOf = (scene: SceneMessage | null): CraftScene | null =>
   scene === null ? null : craftScene(scene);

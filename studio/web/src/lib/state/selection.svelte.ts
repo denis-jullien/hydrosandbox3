@@ -1,16 +1,15 @@
-// The selection of a tab of the page (design 9.3, page redesign 7.4; each tab has one:
-// state/tabs.svelte.ts). It has three forms: things, a group, a gate. A thing is a key of
+// The selection of the page (design 9.3, page redesign 7.4; it is part of the state of the work:
+// state/work.svelte.ts). It has three forms: things, a group, a gate. A thing is a key of
 // `craft.things`: the final name of a part, a servo or a shaft, `frames.<name>` or
 // `references.<name>`. A group and a gate are keys that the tree of
 // the server gives (`TreeNode.group`, `TreeNode.gate`). A thing or a group can have a place
-// inside it (`TreeNode.inside`: the path of a flap, the name of a value). The tree, the view
-// and the text set it; all of them show it.
+// inside it (`TreeNode.inside`: the path of a flap, the name of a value). The tree and the view
+// set it; both show it.
 
 import type { Target } from "#lib/panels/tree.ts";
-import type { TextTarget } from "#lib/text/places.ts";
 
 /** Where the selection came from. */
-export type SelectionSource = "view" | "tree" | "text";
+export type SelectionSource = "view" | "tree";
 
 export class Selection {
   /** The selected things, each one time, in the order of the selection. */
@@ -18,12 +17,11 @@ export class Selection {
   /** The source of the last selection; null when nothing is selected. */
   from = $state<SelectionSource | null>(null);
   /** The count of the selections from the tree or the view, also of the same things again (a
-   *  second click on one node), and of each selection of a group or a gate: the text panel
-   *  goes to the line of the thing at each one. */
+   *  second click on one node), and of each selection of a group or a gate: the panel card
+   *  shows the group of the place inside at each one. */
   picks = $state(0);
-  /** The count of the acts of the person on the selection: each select, each clear, and each
-   *  place of the cursor in the text (also one that changes nothing). A new craft that drops
-   *  a selected thing (`keep`) is not an act. */
+  /** The count of the acts of the person on the selection: each select and each clear. A new
+   *  craft that drops a selected thing (`keep`) is not an act. */
   acts = $state(0);
   /** A place inside the selected thing or group: the path of a flap (`flaps.<name>`), the
    *  name of a value. Null for the thing or the group as a whole. */
@@ -54,7 +52,7 @@ export class Selection {
     this.group = null;
     this.gate = null;
     this.from = from;
-    if (from !== "text") this.picks += 1;
+    this.picks += 1;
     this.acts += 1;
   }
 
@@ -70,7 +68,7 @@ export class Selection {
     this.inside = inside;
     this.gate = null;
     this.from = from;
-    if (from !== "text") this.picks += 1;
+    this.picks += 1;
     this.acts += 1;
   }
 
@@ -85,8 +83,8 @@ export class Selection {
     this.acts += 1;
   }
 
-  /** Select what a row of the tree or a place of the text gives (tree.ts `Target`): a gate,
-   *  a group with its place inside, or things with the place inside the first. */
+  /** Select what a row of the tree gives (tree.ts `Target`): a gate, a group with its place
+   *  inside, or things with the place inside the first. */
   selectTarget(target: Target, from: SelectionSource): void {
     if ("gate" in target) this.selectGate(target.gate, from);
     else if ("group" in target)
@@ -99,17 +97,6 @@ export class Selection {
     return (
       this.things.length === 0 && this.group === null && this.gate === null
     );
-  }
-
-  /** The cursor in the text selects `target` (text/places.ts, `targetAt`): things, or a group
-   *  with a place inside (a value). A place that selects nothing (a comment, an empty line)
-   *  clears the selection only when it came from the text: a click in a comment does not
-   *  throw away a selection made in the view or the tree. */
-  fromText(target: TextTarget): void {
-    if ("group" in target || target.things.length > 0)
-      this.selectTarget(target, "text");
-    else if (this.from === "text") this.clear();
-    else this.acts += 1;
   }
 
   clear(): void {

@@ -7,7 +7,7 @@ import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import type { Removed } from "#lib/state/pointed.svelte.ts";
 import { disposePart, partObjects, type PartObjects } from "./parts.ts";
 import { buildTree } from "./pick.ts";
-import type { TabScene } from "./tab_scene.ts";
+import type { CraftScene } from "./sets.ts";
 import {
   disposeReference,
   referenceObjects,
@@ -51,8 +51,8 @@ export const afterFirstFrame: Later = (job) => {
 };
 
 export class CraftView {
-  /** The objects, in body axes. The page adds the group to the group of the arrays (drawing.ts,
-   *  tab_scene.ts `placeArrays`). */
+  /** The objects, in body axes. The page adds the group to the group of the arrays
+   *  (drawing.ts). */
   readonly group = new Group();
 
   private readonly partObjects = new Map<string, PartObjects>();
@@ -96,13 +96,13 @@ export class CraftView {
     return this.referenceMeshes;
   }
 
-  /** Make the objects equal to the session: a part of `scene` (the scene of the tab) whose
-   *  arrays have the hash of the scene: the arrays of its part of the craft
-   *  (`scene.craftParts`; the same arrays, no copy), with the colour of the place of that part
-   *  in the scene of the craft; and each reference that was read. True when an object was
+  /** Make the objects equal to the session: a part of `scene` whose arrays have the hash of
+   *  the scene: the arrays of its part of the craft (`scene.craftParts`; the same arrays, no
+   *  copy), with the colour of the place of that part in the scene; and each reference that
+   *  was read. True when an object was
    *  added or removed. */
   sync(
-    scene: TabScene | null,
+    scene: CraftScene | null,
     parts: ReadonlyMap<string, PartData>,
     references: ReadonlyMap<string, ReferenceData>,
   ): boolean {

@@ -1,6 +1,5 @@
 // The content of the panel card as data (design 8 of the page redesign): the keys of a thing
-// in groups, its facts (a part, a frame or a reference; its place in the text is
-// text/places.ts), its checks, the table of a group, the rows of a gate and the things made
+// in groups, its facts (a part, a frame or a reference), its checks, the table of a group, the rows of a gate and the things made
 // from a source. The server gives the keys, the rows of the tree and the checks; the page has
 // no copy of their tables. The numbers are those of the messages (P13): the screen shows at
 // most 6 significant digits, with the unit; the full value is in the title.
@@ -9,7 +8,6 @@ import type {
   Check,
   CraftMessage,
   Mark,
-  PieceValue,
   ReferenceMessage,
   SceneFrame,
   ScenePart,
@@ -17,8 +15,12 @@ import type {
   ThingKey,
   TreeNode,
 } from "#lib/link/protocol.ts";
-import { drivenFrames, drivenParts } from "#lib/view/sets.ts";
-import { thingOfFrame, type TabScene } from "#lib/view/tab_scene.ts";
+import {
+  drivenFrames,
+  drivenParts,
+  thingOfFrame,
+  type CraftScene,
+} from "#lib/view/sets.ts";
 import { massOn } from "./mass.ts";
 import { firstNode } from "./tree.ts";
 
@@ -27,16 +29,12 @@ export type Fact = { name: string; text: string; full: string };
 
 /** A key of a thing as a row: the key as the server gives it (`flaps.port_half.servo`), its
  *  text in the file, the word of the chip of its origin (`typed`, `formula`, `file`,
- *  `default`, `computed`), and the result of a formula as text (null for another origin). A
- *  value of a piece (`PieceValue`) also has the file and the line that hold the value in effect
- *  (`place`, `cat.yaml:12`) and the text of the piece that the file replaces; else null. */
+ *  `default`, `computed`), and the result of a formula as text (null for another origin). */
 export type KeyRow = {
   key: string;
   text: string;
   origin: string | null;
   result: string | null;
-  place: string | null;
-  replaces: string | null;
 };
 
 /** A group of the keys of a thing: its id (the first steps of its keys, `from`,
@@ -82,13 +80,9 @@ export function displayName(thing: string): string {
   return thing.replace(/^(frames|references|top)\./, "");
 }
 
-/** The facts of a frame of the scene of a tab: its pivot and its axis in the axes of the tab
- *  (`scene.axes`: the body axes, or the axes of a piece), its signal as the tab names it. */
-export function frameFacts(
-  frame: SceneFrame,
-  scene: Pick<TabScene, "axes" | "signals">,
-): Fact[] {
-  const axes = scene.axes.words;
+/** The facts of a frame of the scene: its pivot and its axis in body axes, its signal. */
+export function frameFacts(frame: SceneFrame): Fact[] {
+  const axes = "body axes";
   const plain = (name: string, text: string): Fact => ({
     name,
     text,
@@ -118,27 +112,18 @@ export function frameFacts(
       full: `${frame.limits_rad.join(" to ")} rad`,
     });
   }
-  const signal =
-    frame.signal === null ? undefined : scene.signals.get(frame.signal);
-  if (signal !== undefined) facts.push(plain("signal", signal));
+  if (frame.signal !== null) facts.push(plain("signal", frame.signal));
   return facts;
 }
 
-/** The facts of a part of the scene of a tab: its kind, its frame, its flaps. A flap shows the
- *  text of its signal in the tab (`scene.signals`); a flap whose signal has no text there (a
- *  flap of a piece: no field gives its written signal) has no row. */
-export function partFacts(
-  part: ScenePart,
-  scene: Pick<TabScene, "signals">,
-): Fact[] {
-  const facts = [{ name: "kind", text: part.kind, full: part.kind }];
-  // a part of a piece with no written frame has an empty frame: no row (tab_scene.ts)
-  if (part.frame !== "")
-    facts.push({ name: "frame", text: part.frame, full: part.frame });
+/** The facts of a part of the scene: its kind, its frame, its flaps (each with its signal). */
+export function partFacts(part: ScenePart): Fact[] {
+  const facts = [
+    { name: "kind", text: part.kind, full: part.kind },
+    { name: "frame", text: part.frame, full: part.frame },
+  ];
   for (const flap of part.flaps) {
-    const signal = scene.signals.get(flap.signal);
-    if (signal === undefined) continue;
-    const text = `${signal}, eta ${flap.eta.map((v) => formatNumber(v)).join(" to ")}`;
+    const text = `${flap.signal}, eta ${flap.eta.map((v) => formatNumber(v)).join(" to ")}`;
     facts.push({ name: "flap", text, full: text });
   }
   return facts;
@@ -183,7 +168,7 @@ function originWord(origin: string): string | null {
 
 /** The keys of a thing as rows: the origin as the word of its chip; a formula has its
  *  result. */
-export function keyRows(keys: readonly (ThingKey | PieceValue)[]): KeyRow[] {
+export function keyRows(keys: readonly ThingKey[]): KeyRow[] {
   return keys.map((k) => ({
     key: k.key,
     text: k.text ?? "",
@@ -192,8 +177,6 @@ export function keyRows(keys: readonly (ThingKey | PieceValue)[]): KeyRow[] {
       k.origin === "formula" && k.result !== null
         ? formatNumber(k.result)
         : null,
-    place: "line" in k ? `${k.file}:${k.line}` : null,
-    replaces: "replaces" in k ? k.replaces : null,
   }));
 }
 
@@ -282,7 +265,7 @@ export function madeFrom(
  *  (`rake`), not the frame of the copy (`rake_port`): with no scene it has none. */
 function frameOf(
   craft: CraftMessage,
-  scene: TabScene | null,
+  scene: CraftScene | null,
   key: string,
 ): string | null {
   const drawn =
@@ -303,7 +286,7 @@ function frameOf(
 export function tableOfGroup(
   tree: readonly TreeNode[],
   craft: CraftMessage,
-  scene: TabScene | null,
+  scene: CraftScene | null,
   group: string,
 ): TableRow[] {
   const top = firstNode(tree, (n) => n.group === group && n.inside === null);
@@ -344,7 +327,7 @@ function linkOf(tree: readonly TreeNode[], thing: string): Link | null {
  */
 export function drivesOf(
   tree: readonly TreeNode[],
-  scene: TabScene | null,
+  scene: CraftScene | null,
   servo: string,
 ): Link[] {
   const things = [
@@ -384,7 +367,7 @@ export function ownerOf(
  */
 export function massOf(
   tree: readonly TreeNode[],
-  scene: TabScene | null,
+  scene: CraftScene | null,
   part: string,
 ): Link[] {
   const frame = scene?.parts.find((p) => p.name === part)?.frame;

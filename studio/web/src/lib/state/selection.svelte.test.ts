@@ -1,9 +1,6 @@
 import { expect, test } from "vitest";
 import { Selection } from "./selection.svelte.ts";
 
-/** What the cursor in the text gives: things (text/places.ts, `targetAt`). */
-const text = (things: string[]) => ({ things, inside: null });
-
 test("a selection from the tree is the selection of the page", () => {
   const selection = new Selection();
   expect(selection.things).toEqual([]);
@@ -39,34 +36,18 @@ test("a selection of no thing is a clear; a thing is not twice in it", () => {
   expect(selection.from).toBe(null);
 });
 
-test("the cursor in the text selects its things; where it makes nothing it clears only a selection that came from the text", () => {
-  const selection = new Selection();
-  selection.select(["front_foil"], "view");
-  // a click in a comment does not throw away a selection made in the view
-  selection.fromText(text([]));
-  expect(selection.things).toEqual(["front_foil"]);
-  expect(selection.from).toBe("view");
-  selection.fromText(text(["rudder_stbd", "rudder_port"]));
-  expect(selection.things).toEqual(["rudder_stbd", "rudder_port"]);
-  expect(selection.from).toBe("text");
-  // now the selection came from the text: a place that makes nothing clears it
-  selection.fromText(text([]));
-  expect(selection.things).toEqual([]);
-  expect(selection.from).toBe(null);
-});
-
 test("a selection of the same things keeps its list: the view does not draw again", () => {
   const selection = new Selection();
   selection.select(["a", "b"], "tree");
   const before = selection.things;
-  selection.select(["a", "b"], "text");
+  selection.select(["a", "b"], "view");
   expect(selection.things).toBe(before);
-  expect(selection.from).toBe("text");
-  selection.select(["b", "a"], "text");
+  expect(selection.from).toBe("view");
+  selection.select(["b", "a"], "view");
   expect(selection.things).not.toBe(before);
 });
 
-test("each selection from the tree or the view counts, also of the same things; the text and a clear do not", () => {
+test("each selection from the tree or the view counts, also of the same things; a clear does not", () => {
   const selection = new Selection();
   expect(selection.picks).toBe(0);
   selection.select(["a"], "tree");
@@ -76,8 +57,6 @@ test("each selection from the tree or the view counts, also of the same things; 
   expect(selection.things).toBe(list); // the same list: the view draws nothing
   selection.select(["a"], "view");
   expect(selection.picks).toBe(3);
-  selection.fromText(text(["a"]));
-  selection.fromText(text([]));
   selection.clear();
   selection.keep([], [], [], []);
   expect(selection.picks).toBe(3);
@@ -86,7 +65,7 @@ test("each selection from the tree or the view counts, also of the same things; 
 test("each act of the person counts; a new craft that drops a thing does not", () => {
   const selection = new Selection();
   selection.select(["rudder_port"], "view");
-  selection.fromText(text([])); // a place in a comment: no change, but an act in the text
+  selection.select(["rudder_port"], "tree"); // the same thing again: an act
   expect(selection.things).toEqual(["rudder_port"]);
   expect(selection.acts).toBe(2);
   selection.keep([], [], [], []); // a new craft with no rudder_port
@@ -116,24 +95,6 @@ test("a group is a form of the selection: it has no thing, and a later thing cle
   expect(selection.inside).toBe("beam_m");
   expect(selection.picks).toBe(3);
   expect(selection.acts).toBe(3);
-});
-
-test("the cursor in a value of the text selects its group with the value inside; it is not a pick", () => {
-  const selection = new Selection();
-  selection.select(["front_foil"], "tree");
-  selection.fromText({ group: "values", inside: "flap_eta" });
-  expect(selection.things).toEqual([]);
-  expect(selection.group).toBe("values");
-  expect(selection.inside).toBe("flap_eta");
-  expect(selection.from).toBe("text");
-  expect(selection.picks).toBe(1); // the text marks, it does not go to the line
-  expect(selection.acts).toBe(2);
-  // the line `values:`: the group alone
-  selection.fromText({ group: "values", inside: null });
-  expect([selection.group, selection.inside]).toEqual(["values", null]);
-  // then a place that makes nothing clears it: it came from the text
-  selection.fromText(text([]));
-  expect(selection.empty).toBe(true);
 });
 
 test("a target of a row selects its form: a gate, a group with its place, things with the place of the first", () => {

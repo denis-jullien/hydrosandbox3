@@ -2,8 +2,7 @@ import { expect, test } from "vitest";
 import type { CraftMessage, SceneMessage } from "#lib/link/protocol.ts";
 import { recordedCraft } from "#lib/testing/crafts.ts";
 import { recorded, recordedScene } from "#lib/testing/record.ts";
-import { craftScene, sceneOfTab } from "#lib/view/tab_scene.ts";
-import { pieceCraft } from "./tabs.ts";
+import { craftScene } from "#lib/view/sets.ts";
 import {
   checksOf,
   displayName,
@@ -43,7 +42,7 @@ test("a number on the screen: 6 significant digits at most, no digit made up, th
 
 test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in degrees, signal", () => {
   const rake = scene.frames.find((f) => f.name === "rake_port")!;
-  const facts = frameFacts(rake, scene);
+  const facts = frameFacts(rake);
   expect(facts.map((f) => [f.name, f.text])).toEqual([
     ["parent", "yaw_port"],
     ["kind", "revolute"],
@@ -56,7 +55,7 @@ test("the facts of a frame: parent, kind, pivot and axis in body axes, limits in
   expect(facts[2].full).toBe(
     "-0.766815, -0.38154099999999996, 0.11900000000000001 (m, body axes)",
   );
-  const body = frameFacts(scene.frames[0], scene);
+  const body = frameFacts(scene.frames[0]);
   expect(body.map((f) => [f.name, f.text])).toEqual([
     ["parent", "none"],
     ["kind", "no joint"],
@@ -80,16 +79,12 @@ test("the keys of a thing as rows: the origin is the word of the chip, a formula
     text: "strut",
     origin: "typed",
     result: null,
-    place: null,
-    replaces: null,
   });
   expect(rows.at(-1)).toEqual({
     key: "from.incidence_deg",
     text: "0.0",
     origin: "default",
     result: null,
-    place: null,
-    replaces: null,
   });
   // the origin `source` of the server is the chip `file`; a typed number has no result
   expect(
@@ -104,47 +99,18 @@ test("the keys of a thing as rows: the origin is the word of the chip, a formula
       text: "beam_m / 2",
       origin: "formula",
       result: "0.47",
-      place: null,
-      replaces: null,
     },
     {
       key: "x",
       text: "1.5",
       origin: "file",
       result: null,
-      place: null,
-      replaces: null,
     },
     {
       key: "z",
       text: "",
       origin: "computed",
       result: null,
-      place: null,
-      replaces: null,
-    },
-  ]);
-  // a value of a piece: the file and the line of the value in effect, and what it replaces
-  expect(
-    keyRows([
-      {
-        key: "tip_z_m",
-        text: "0.2",
-        origin: "typed",
-        result: 0.2,
-        file: "cat.yaml",
-        line: 12,
-        replaces: "0.15",
-      },
-    ]),
-  ).toEqual([
-    {
-      key: "tip_z_m",
-      text: "0.2",
-      origin: "typed",
-      result: null,
-      place: "cat.yaml:12",
-      replaces: "0.15",
     },
   ]);
 });
@@ -168,8 +134,6 @@ test("the groups of the front foil of the catamaran: Keys, then one group for ea
     text: "body",
     origin: "default",
     result: null,
-    place: null,
-    replaces: null,
   });
   expect(groups[1].rows.map((r) => r.key)).toEqual([
     "flaps.front_flap_port.servo",
@@ -197,8 +161,6 @@ test("a formula row of the MiniPOC front foil has its result; `from` is a group 
     text: "1 - flap_eta",
     origin: "formula",
     result: "0.0216165",
-    place: null,
-    replaces: null,
   });
   expect(groups[1].rows.map((r) => r.key)).toEqual([
     "from.source",
@@ -360,8 +322,6 @@ test("a key of three named steps outside `flaps` goes to the group of its first 
     piece: null,
     copy: null,
     note: null,
-    written: null,
-    in_piece: null,
     keys: [
       { key: "kind", text: "foil", origin: "typed", result: null },
       { key: "a.b.c", text: "1", origin: "typed", result: 1 },
@@ -381,7 +341,7 @@ test("a key of three named steps outside `flaps` goes to the group of its first 
 
 test("Computed leaves out a fact that a key row shows with the same name and text", () => {
   const part = scene.parts.find((p) => p.name === "rudder_port")!;
-  const facts = partFacts(part, scene);
+  const facts = partFacts(part);
   expect(facts.map((f) => [f.name, f.text])).toEqual([
     ["kind", "strut"],
     ["frame", "rake_port"],
@@ -392,7 +352,7 @@ test("Computed leaves out a fact that a key row shows with the same name and tex
   ).toEqual([["frame", "rake_port"]]);
   // a foil on the body: its kind and its frame go, its flaps stay
   const foil = scene.parts.find((p) => p.name === "front_foil")!;
-  const left = newFacts(partFacts(foil, scene), craft.things.front_foil.keys);
+  const left = newFacts(partFacts(foil), craft.things.front_foil.keys);
   expect(left.map((f) => f.name)).not.toContain("kind");
   expect(left.map((f) => f.name)).not.toContain("frame");
 });
@@ -438,40 +398,4 @@ test("the owner of a place inside a thing: the kind of the row of the place and 
   expect(ownerOf(craft.tree, "front_foil", null)).toBe(null);
   expect(ownerOf(craft.tree, "front_foil", "flaps.gone")).toBe(null);
   expect(ownerOf([], "front_foil", "flaps.front_flap_port")).toBe(null);
-});
-
-test("a piece tab (aft of cat_mass): the pivot of a frame in the axes of the piece with its written parent and signal; what a servo drives and the mass on the frame of a part, as links to the rows of the piece", () => {
-  const { craft: massCraft, scene: message } = recordedScene("cat_mass");
-  const tab = sceneOfTab(message, massCraft, "aft")!;
-  const aft = pieceCraft(
-    massCraft,
-    massCraft.pieces.find((p) => p.use === "aft")!,
-  );
-  const rake = tab.frames.find((f) => f.name === "rake")!;
-  expect(frameFacts(rake, tab).map((f) => [f.name, f.text])).toEqual([
-    ["parent", "yaw"],
-    ["kind", "revolute"],
-    ["pivot x, y, z (m, axes of the piece)", "-0.001815, 0, 0.05"],
-    ["axis x, y, z (axes of the piece)", "0, 1, 0"],
-    ["limits", "-4° to 6°"],
-    ["signal", "rake.angle"],
-  ]);
-  for (const fact of frameFacts(rake, tab))
-    expect(fact.name + fact.full).not.toContain("body axes");
-  // the rudder: its written frame
-  const rudder = tab.parts.find((p) => p.name === "piece.aft.rudder")!;
-  expect(partFacts(rudder, tab).map((f) => [f.name, f.text])).toEqual([
-    ["kind", "strut"],
-    ["frame", "rake"],
-  ]);
-  expect(drivesOf(aft.tree, tab, "piece.aft.rake")).toEqual([
-    { id: "piece/aft/joints/rake", name: "rake", kind: "joint" },
-  ]);
-  expect(massOf(aft.tree, tab, "piece.aft.rudder")).toEqual([
-    {
-      id: "piece/aft/mass/rudder_mass",
-      name: "rudder_mass",
-      kind: "point_mass",
-    },
-  ]);
 });

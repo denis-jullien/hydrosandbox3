@@ -279,7 +279,7 @@ test("a craft whose mesh failed does not wait for a scene", () => {
   expect(session.current).toBe(true);
 });
 
-test("a craft that does not build has no line in the band: the chip, the tree and the text card say it", () => {
+test("a craft that does not build has no line in the band: the chip and the tree say it", () => {
   const { session, sockets } = connected();
   sockets.made[0].open();
   const { session: opened, craft } = recordedCraft("mistake_key");

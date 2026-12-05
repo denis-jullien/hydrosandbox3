@@ -40,14 +40,11 @@ test("the tree shows the two sections and their groups", async ({ page }) => {
   await expect(rows(page, 1).nth(1)).toHaveAttribute("aria-expanded", "true");
   await expect(rows(page, 2).nth(3)).toHaveAttribute("aria-expanded", "true");
   await expect(rows(page, 2).nth(4)).toHaveAttribute("aria-expanded", "false");
-  // the header has the name of the vessel: the craft tab, the one tab (design 6.1 of the piece
-  // tabs: the tabs are at the place of the name of the craft)
-  await expect(
-    page.locator('[data-area="header"]').getByRole("tab"),
-  ).toHaveText(["cat"]);
+  // the header has the name of the vessel
+  await expect(page.locator('[data-area="header"] h1')).toHaveText("cat");
 });
 
-test("a click on a part node selects it; the panel card shows its name, its kind, the line of its piece and its keys", async ({
+test("a click on a part node selects it; the panel card shows its name, its kind, the note of its piece and its keys", async ({
   page,
 }) => {
   const tree = await opened(page);
@@ -57,9 +54,6 @@ test("a click on a part node selects it; the panel card shows its name, its kind
   await expect(thing.locator("[data-card-title]")).toHaveText("rudder_port");
   await expect(thing.locator("header")).toContainText("strut");
   await expect(thing).toContainText("port copy of the piece 'aft' (aft.yaml)");
-  await expect(
-    thing.getByRole("button", { name: /^aft\.yaml:\d+$/ }),
-  ).toBeVisible();
   await expect(thing.locator('[data-key="from.incidence_deg"]')).toContainText(
     "incidence_deg",
   );

@@ -771,7 +771,7 @@ test("a number label of a mass mark does not lie on the view cube or the triad: 
   expect(meets(await boxOf(), area)).toBe(false);
 });
 
-test("at 1280 x 800 and at 1100 x 700 with a part selected and the text card open the view cube and the triad are inside the window, in the free area and under no card", async ({
+test("at 1280 x 800 and at 1100 x 700 with a part selected the view cube and the triad are inside the window, in the free area and under no card", async ({
   page,
 }) => {
   expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
@@ -780,8 +780,6 @@ test("at 1280 x 800 and at 1100 x 700 with a part selected and the text card ope
   await tree.getByRole("treeitem", { name: "aft", exact: true }).click();
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   await expect(page.locator('[data-panel="selection"]')).toBeVisible();
-  await page.keyboard.press("F8");
-  await expect(page.locator('[data-panel="text"] [data-card]')).toBeVisible();
   const rounded = (r: Rect) => [r.x, r.y, r.w, r.h].map(Math.round);
   const boxOf = async (selector: string) => {
     const box = (await page.locator(selector).boundingBox())!;

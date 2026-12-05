@@ -15,11 +15,7 @@ const tool = (id: string, label: string): ToolSpec => ({
   pressed: null,
   title: null,
 });
-const TOOLS = [
-  tool("show_text", "Show text"),
-  tool("isolate", "Isolate"),
-  tool("fit", "Fit"),
-];
+const TOOLS = [tool("isolate", "Isolate"), tool("fit", "Fit")];
 
 test("the rows whose label starts with the text come first", () => {
   const hits = hitsOf(tree, [], "rud");
@@ -47,7 +43,6 @@ test("a row gives its id and its crumb as the hint", () => {
     label: "rudder_port",
     hint: "Craft › Parts › aft",
     run: "row",
-    tab: null,
   });
 });
 
@@ -79,18 +74,9 @@ test("the tools of the ribbon are hits, with the hint `tool`", () => {
     label: "Fit",
     hint: "tool",
     run: "tool",
-    tab: null,
   });
-  // the switch of the text card is a tool that is always there, with its key
-  expect(hitsOf(tree, TOOLS, "text")).toEqual([
-    { id: "text", label: "Text", hint: "tool, F8", run: "tool", tab: null },
-    {
-      id: "show_text",
-      label: "Show text",
-      hint: "tool",
-      run: "tool",
-      tab: null,
-    },
+  expect(hitsOf(tree, TOOLS, "isol")).toEqual([
+    { id: "isolate", label: "Isolate", hint: "tool", run: "tool" },
   ]);
 });
 
@@ -99,7 +85,7 @@ test("the tools that are always there are hits with no selection: the views, the
     ["fit_all", "Fit all"],
   ]);
   expect(hitsOf(tree, [], "side")).toEqual([
-    { id: "view_side", label: "Side", hint: "tool", run: "tool", tab: null },
+    { id: "view_side", label: "Side", hint: "tool", run: "tool" },
   ]);
   expect(hitsOf(tree, [], "ortho")[0].id).toBe("orthographic");
   expect(hitsOf(tree, [], "layers")[0].id).toBe("layers");
@@ -108,17 +94,14 @@ test("the tools that are always there are hits with no selection: the views, the
     label: "Hide the cards",
     hint: "tool, F9",
     run: "tool",
-    tab: null,
   });
 });
 
 test("the empty text gives the tools of the ribbon, the tools that are always there, then the group rows", () => {
   const hits = hitsOf(tree, TOOLS, "  ");
   expect(hits.map((h) => h.label)).toEqual([
-    "Show text",
     "Isolate",
     "Fit",
-    "Text",
     "Fit all",
     "Top",
     "Side",
@@ -140,12 +123,11 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
     "Sensors",
     "Mesh",
   ]);
-  expect(hits[14]).toEqual({
+  expect(hits[12]).toEqual({
     id: "references",
     label: "References",
     hint: "Sources",
     run: "row",
-    tab: null,
   });
 });
 
@@ -178,58 +160,4 @@ test("at most 50 hits", () => {
   const hits = hitsOf(many, [], "v");
   expect(hits).toHaveLength(50);
   expect(hits[0].label).toBe("Values"); // the group row is first in the tree
-});
-
-test("each piece of the craft has a hit that opens its tab, after the tools", () => {
-  const pieces = ["front_strut", "aft"];
-  const hits = hitsOf(tree, [], "in a tab", pieces);
-  expect(hits.map((h) => [h.label, h.id, h.run, h.hint])).toEqual([
-    ["Open front_strut in a tab", "front_strut", "open", "tab"],
-    ["Open aft in a tab", "aft", "open", "tab"],
-  ]);
-  expect(hitsOf(tree, [], "aft in", pieces).map((h) => h.label)).toEqual([
-    "Open aft in a tab",
-  ]);
-  // an empty text: the tools, then the pieces, then the groups
-  const all = hitsOf(tree, [], "", pieces).map((h) => h.run);
-  expect(all.indexOf("open")).toBe(all.lastIndexOf("tool") + 1);
-  expect(hitsOf(tree, [], "in a tab")).toEqual([]);
-});
-
-test("the rows of the other open tabs come after those of the active tab, each with its tab; a name in two tabs gives two hits", () => {
-  const { craft } = recordedCraft("cat_mass");
-  const aft = craft.pieces.find((p) => p.use === "aft")!;
-  const strut = craft.pieces.find((p) => p.use === "front_strut")!;
-  const others = [
-    { tab: { id: "piece:aft", name: "aft" }, tree: aft.tree },
-    { tab: { id: "piece:front_strut", name: "front_strut" }, tree: strut.tree },
-  ];
-  const hits = hitsOf(craft.tree, [], "rudder", [], others);
-  expect(hits.map((h) => [h.label, h.tab?.id ?? null])).toEqual([
-    ["rudder_stbd", null],
-    ["rudder_port", null],
-    ["rudder_mass_stbd", null],
-    ["rudder_mass_port", null],
-    ["y_rudder_m", null],
-    ["x_rudder_m", null],
-    ["z_rudder_m", null],
-    ["rudder", "piece:aft"],
-    ["rudder_mass", "piece:aft"],
-  ]);
-  const rudder = hits.find((h) => h.tab?.id === "piece:aft")!;
-  expect(rudder).toEqual({
-    id: "piece/aft/parts/rudder",
-    label: "rudder",
-    hint: "tab aft · Piece › Parts",
-    run: "row",
-    tab: { id: "piece:aft", name: "aft" },
-  });
-  // Mesh is in the craft and in each piece: one hit for each tab, the active tab first
-  expect(
-    hitsOf(craft.tree, [], "mesh", [], others).map((h) => h.tab?.name ?? null),
-  ).toEqual([null, "aft", "front_strut"]);
-  // an empty text lists no row of another tab
-  expect(
-    hitsOf(craft.tree, [], "", [], others).some((h) => h.tab !== null),
-  ).toBe(false);
 });

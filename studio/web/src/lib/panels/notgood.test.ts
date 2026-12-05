@@ -35,7 +35,7 @@ test("no craft and a craft whose checks are all good give an empty list", () => 
   expect(notGood(minipoc)).toEqual([]);
 });
 
-test("an error of the text is the first item, with its message and its error", () => {
+test("an error of the text is the first item, with its message and no link", () => {
   const items = notGood(mistake);
   const error = mistake.errors[0];
   expect(items[0]).toEqual({
@@ -44,7 +44,6 @@ test("an error of the text is the first item, with its message and its error", (
     detail: error.message,
     thing: null,
     gate: null,
-    error,
     mark: "fault",
     row: null,
   });
@@ -105,7 +104,6 @@ test("the checks that are not good come after the errors: failed, then waiting, 
   expect(items[1]).toMatchObject({
     thing: "front_foil",
     gate: "normals",
-    error: null,
   });
   expect(items[2]).toMatchObject({ thing: null, gate: null });
   expect(items[5]).toMatchObject({ thing: "front_foil", gate: null });

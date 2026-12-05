@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
-import { craftScene } from "./tab_scene.ts";
+import { craftScene } from "./sets.ts";
 import {
   basis,
   project,

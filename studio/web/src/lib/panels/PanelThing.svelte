@@ -1,7 +1,6 @@
 <script lang="ts">
   // The content of the panel card for a thing (design 8 of the page redesign), in this order:
-  // for a copy of a piece, its note with the line of the piece as a link (it opens the text
-  // there); the groups of its keys (thing.ts `groupsOf`); for a servo, `Drives`, each frame
+  // for a copy of a piece, its note; the groups of its keys (thing.ts `groupsOf`); for a servo, `Drives`, each frame
   // and each foil that it drives as a link to its row (thing.ts `drivesOf`; no group when it
   // drives nothing); for a part, `Mass on its frame`, each point mass on the frame of the part
   // as a link to its row (thing.ts `massOf`; no group when there is none); for the body and
@@ -11,21 +10,13 @@
   // the rows of `checks` of the thing. Each group can be made small; the card keeps that by
   // the kind of the thing. With a place inside (a flap), the group of that place is full and
   // comes into view.
-  //
-  // In a piece tab (design 6.2 of the piece tabs; `inCraft` is not null) the thing is the thing
-  // of the piece as its file writes it: the line of a worse copy (`The port copy: fault.`, with
-  // the copy as a link), its keys, the group `In the craft` with the final name of each copy as
-  // a link to the craft tab, and its checks (of the copy as written). `Computed` reads the
-  // scene of the tab (view/tab_scene.ts): in a piece tab its names are the written names and a
-  // place is in the axes of the piece.
   import { untrack } from "svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
   import type { CraftMessage, Thing } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
-  import { placeOf } from "#lib/text/places.ts";
-  import { frameOfThing, type TabScene } from "#lib/view/tab_scene.ts";
+  import { frameOfThing, type CraftScene } from "#lib/view/sets.ts";
   import CheckRows from "./CheckRows.svelte";
   import KeyRows from "./KeyRows.svelte";
   import { POINT_MASS_NOTE, type LedgerTotal } from "./mass.ts";
@@ -45,7 +36,6 @@
     type Fact,
     type Link,
   } from "./thing.ts";
-  import type { Copy, Worse } from "./tabs.ts";
 
   type Props = {
     /** The key of the thing in `craft.things`. */
@@ -58,8 +48,8 @@
     /** A new number: a pick of the selection (the group of `inside` comes into view). */
     picks: number;
     craft: CraftMessage;
-    /** The scene of the tab (view/tab_scene.ts). */
-    scene: TabScene | null;
+    /** The scene of the craft (view/sets.ts). */
+    scene: CraftScene | null;
     references: ReadonlyMap<string, ReferenceData>;
     layers: Layers;
     groupState: PanelState;
@@ -72,15 +62,6 @@
     totals: { total: LedgerTotal | null; point: boolean } | null;
     /** Select the row `id` of the tree (a link of the card). */
     onrow: (id: string) => void;
-    /** Open the text at the line of the thing. */
-    ontext: () => void;
-    /** In a piece tab: the copies of the thing in the craft (the group `In the craft`);
-     *  null in the craft tab. */
-    inCraft?: Copy[] | null;
-    /** In a piece tab: the other copy when its mark is worse, or null. */
-    worse?: Worse | null;
-    /** Go to the craft tab and select the thing `thing` of the craft. */
-    oncopy?: (thing: string) => void;
   };
   let {
     name,
@@ -97,13 +78,8 @@
     masses,
     totals,
     onrow,
-    ontext,
-    inCraft = null,
-    worse = null,
-    oncopy = () => {},
   }: Props = $props();
 
-  const place = $derived(placeOf(name, craft.things, craft.places));
   const groups = $derived(groupsOf(thing));
   const facts = $derived(factsOf(name));
   const checks = $derived(checksOf(craft, name));
@@ -132,16 +108,14 @@
     const shown = displayName(key);
     if (thing.kind === "frame") {
       const frame = frameOfThing(scene, key);
-      return frame && scene
-        ? frameFacts(frame, scene)
-        : "the scene has no such frame";
+      return frame ? frameFacts(frame) : "the scene has no such frame";
     }
     if (key.startsWith("references.")) {
       const data = references.get(shown);
       return data ? referenceFacts(data.message) : "waiting for its file";
     }
     const part = scene?.parts.find((p) => p.name === key);
-    return part && scene ? partFacts(part, scene) : [];
+    return part ? partFacts(part) : [];
   }
 
   /** The facts that `Computed` shows: not those that a key row shows (ruling L5). */
@@ -158,33 +132,6 @@
 {#if thing.copy !== null}
   <p class="copy-line">
     <span class="copy-note">{thing.note ?? `${thing.copy} copy`}</span>
-    {#if place !== null}
-      <button
-        type="button"
-        class="place-link"
-        title="Show this line in the text"
-        onclick={ontext}
-      >
-        {place.file}:{place.line}
-      </button>
-    {/if}
-  </p>
-{/if}
-
-{#if worse !== null}
-  <p class="copy-line" data-worse>
-    <span class="copy-note">{worse.words}</span>
-    {#if worse.thing !== null}
-      {@const copy = worse.thing}
-      <button
-        type="button"
-        class="place-link"
-        title="Select this copy in the craft tab"
-        onclick={() => oncopy(copy)}
-      >
-        {displayName(copy)}
-      </button>
-    {/if}
   </p>
 {/if}
 
@@ -200,30 +147,6 @@
     <KeyRows rows={group.rows} label={(key) => shortKey(group, key)} />
   </PanelGroup>
 {/each}
-
-{#if inCraft !== null && inCraft.length > 0}
-  <PanelGroup
-    id="in-craft"
-    title="In the craft"
-    count={inCraft.length}
-    bind:small={() => isSmall("in-craft"), (on) => setSmall("in-craft", on)}
-  >
-    <ul class="drive-rows">
-      {#each inCraft as copy (copy.thing)}
-        <li>
-          <button
-            type="button"
-            class="drive-row"
-            title={`Select ${copy.name} in the craft tab`}
-            onclick={() => oncopy(copy.thing)}
-          >
-            <span class="drive-name">{copy.name}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </PanelGroup>
-{/if}
 
 {#if drives.length > 0}
   <PanelGroup
@@ -365,19 +288,6 @@
   }
   .copy-note {
     overflow-wrap: anywhere;
-  }
-  .place-link {
-    font-family: var(--font-numbers);
-    color: var(--accent);
-    cursor: pointer;
-  }
-  .place-link:hover {
-    text-decoration: underline;
-  }
-  .place-link:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-    border-radius: 2px;
   }
   .mass-note {
     margin: 4px 0;

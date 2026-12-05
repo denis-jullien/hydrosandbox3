@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { Box3, Group, Vector3 } from "three/webgpu";
 import { BODY } from "#lib/link/protocol.ts";
-import { drawn, tabOf } from "#lib/testing/drawn.ts";
+import { drawn, craftSceneOf } from "#lib/testing/drawn.ts";
 import { minipocScene } from "#lib/testing/crafts.ts";
 import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
 import {
@@ -14,14 +14,14 @@ import {
 } from "./camera.ts";
 import { ballRadius } from "./mark_shapes.ts";
 import { craftSize, MassMarks } from "./mass_marks.ts";
-import { craftScene } from "./tab_scene.ts";
+import { craftScene } from "./sets.ts";
 
 /** A drawn view under a root turned as the stage turns it (body axes shown with z up). */
 function rooted(...args: Parameters<typeof drawn>) {
   const d = drawn(...args);
   const root = new Group();
   root.rotation.x = Math.PI;
-  root.add(d.moved, d.marks.group, d.mass.group);
+  root.add(d.arrays, d.marks.group, d.mass.group);
   root.updateMatrixWorld();
   return { ...d, root };
 }
@@ -83,7 +83,7 @@ test("a group that the message hides is not in the box; a reference with one sho
     boxOfThings(
       ["references.planform"],
       d.view,
-      tabOf(d.session.scene),
+      craftSceneOf(d.session.scene),
       d.root,
     ),
     group,
@@ -96,7 +96,7 @@ test("the box of a part is its loft; of a frame its pivot; a servo has none", ()
   const box = boxOfThings(
     ["rudder_port"],
     d.view,
-    tabOf(d.session.scene),
+    craftSceneOf(d.session.scene),
     d.root,
   );
   close(box, new Box3().setFromObject(d.view.parts.get("rudder_port")!.loft));
@@ -105,7 +105,7 @@ test("the box of a part is its loft; of a frame its pivot; a servo has none", ()
   const pivot = boxOfThings(
     ["frames.rake_port"],
     d.view,
-    tabOf(d.session.scene),
+    craftSceneOf(d.session.scene),
     d.root,
   );
   expect(pivot.min.x).toBeCloseTo(rake.pivot[0], 6);
@@ -116,7 +116,7 @@ test("the box of a part is its loft; of a frame its pivot; a servo has none", ()
     boxOfThings(
       ["rake_port"],
       d.view,
-      tabOf(d.session.scene),
+      craftSceneOf(d.session.scene),
       d.root,
     ).isEmpty(),
   ).toBe(true);
@@ -230,21 +230,4 @@ test("the fit of all that is shown holds each mass mark that is shown, and no hi
   d.layers.set("mass", false);
   d.apply(["rudder_mass_port"]);
   expect(shownPoints(d.mass)).toEqual(d.mass.pointsOf("rudder_mass_port"));
-});
-
-test("the tab aft: the box that Fit uses for the rudder and the elevator is the box of the two parts of the craft minus the offset", () => {
-  const d = drawn(undefined, "cat_mass", "aft");
-  const root = new Group();
-  root.add(d.moved, d.marks.group, d.mass.group);
-  root.updateMatrixWorld(true);
-  const things = ["piece.aft.rudder", "piece.aft.elevator"];
-  const box = boxOfThings(things, d.view, d.scene, root);
-  const offset = new Vector3(...d.session.scene!.pieces.aft.offset_m);
-  const expected = new Box3();
-  for (const final of ["rudder_stbd", "elevator_stbd"])
-    expected.union(
-      new Box3().setFromArray(d.session.parts.get(final)!.arrays.loft_points),
-    );
-  expected.translate(offset.negate());
-  close(box, expected);
 });

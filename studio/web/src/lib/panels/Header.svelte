@@ -1,35 +1,30 @@
 <script lang="ts">
   // The header of the page (design 6 of the page redesign): one line, a solid bar at the top.
-  // The tabs of the page (TabStrip.svelte, a snippet of the shell: the first tab has the name
-  // of the craft; design 6.1 of the piece tabs); the crumb, which is the path of the selection
-  // in the tree of the active tab (each
+  // The name of the craft; the crumb, which is the path of the selection in the tree (each
   // step that can be selected is a link; each step has a hover text with its whole label; in
   // a header with no room the steps before the last take the ellipsis first, so that the
-  // selected step stays readable); the lines of a state that a person must see (no
-  // link, an old picture, a craft that waits for its cut), in the fault colour with a sign; the
-  // state chip (StateChip.svelte) and Quick find, which the shell gives as snippets. In a
-  // narrow header the crumb gets shorter before a tab is cut, and a long line takes the
-  // ellipsis (its hover text has the whole line); the chip and Quick find stay whole. The
+  // selected step stays readable); the lines of a state that a person must see (no link, an
+  // old picture, a craft that waits for its cut), in the fault colour with a sign; the state
+  // chip (StateChip.svelte) and Quick find, which the shell gives as snippets. In a narrow
+  // header the crumb gets shorter before the name of the craft is cut, and a long line takes
+  // the ellipsis (its hover text has the whole line); the chip and Quick find stay whole. The
   // crumb is never narrower than the least widths of its steps (`least`): with no more to
-  // give, the tabs give their room (the strip scrolls). The header stays when F9 hides the
-  // cards.
+  // give, the name of the craft gives its room. The header stays when F9 hides the cards.
   import type { Snippet } from "svelte";
   import type { BandLine } from "#lib/link/session.svelte.ts";
 
   type Props = {
-    /** The heading of the page (a heading of level 1 that only a screen reader reads): the
-     *  name of the craft, and in a piece tab the piece too. */
-    heading: string;
+    /** The name of the craft. */
+    title: string;
     /** The path of the selection: the section first, the selected row last. A step with the
      *  id "" cannot be selected (a section, a piece): it is not a link. */
     crumb: { id: string; label: string }[];
     oncrumb: (id: string) => void;
     lines: BandLine[];
-    strip: Snippet;
     chip?: Snippet;
     find?: Snippet;
   };
-  let { heading, crumb, oncrumb, lines, strip, chip, find }: Props = $props();
+  let { title, crumb, oncrumb, lines, chip, find }: Props = $props();
 
   /** A step with a label of at most this count of characters is never cut (`Craft`,
    *  `Parts`): to cut it gives no room worth its loss. */
@@ -62,10 +57,9 @@
 </script>
 
 <header class="header-bar" data-area="header" data-covers>
-  <h1 class="heading-hidden">{heading}</h1>
-  <div class="tabs-place" class:tabs-alone={crumb.length === 0}>
-    {@render strip()}
-  </div>
+  <h1 class="craft-name" class:craft-alone={crumb.length === 0} {title}>
+    {title}
+  </h1>
   {#if crumb.length > 0}
     <nav
       class="crumb"
@@ -115,27 +109,14 @@
 </header>
 
 <style>
-  /* out of sight, read by a screen reader */
-  .heading-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
   .header-bar {
     display: flex;
     align-items: center;
     gap: 12px;
     box-sizing: border-box;
     height: var(--header-height);
-    /* 8 px each side, as the cards under it: the label of the first tab starts at 16 px (the
-       line of the words of the ribbon and of the foot line), Quick find ends at the edge of
-       the cards at the right */
+    /* 8 px each side, as the cards under it: Quick find ends at the edge of the cards at the
+       right */
     padding: 0 var(--gap);
     background: var(--panel-background);
     color: var(--panel-text);
@@ -147,30 +128,23 @@
   }
   /* the last item at the left takes the free room: the lines, the chip and Quick find are at
      the right (an auto margin costs no gap, as an empty item does) */
-  .tabs-place.tabs-alone,
+  .craft-name.craft-alone,
   .crumb {
     margin-right: auto;
   }
-  /* the tabs give their width after the crumb: a tab is cut (the strip scrolls) only when the
-     crumb has no more to give. The place of the tabs goes over the rule at the foot of the
-     header: the active tab has no rule under it (TabStrip.svelte). */
-  .tabs-place {
+  /* the name of the craft starts at 16 px (the line of the words of the ribbon and of the foot
+     line); it gives its width after the crumb: it is cut only when the crumb has no more to
+     give */
+  .craft-name {
     flex: 0 1 auto;
     min-width: 0;
-    align-self: stretch;
-    display: flex;
-    align-items: flex-end;
-    margin-bottom: -1px;
-  }
-  /* a thin rule between the tabs and the crumb (the `+` has no box): on the line of the labels;
-     with its margins it takes 1 px more than the gap alone */
-  .tabs-place:not(.tabs-alone)::after {
-    content: "";
-    flex: none;
-    width: 1px;
-    height: var(--line-height);
-    margin: 0 -4px 10px 4px;
-    background: var(--panel-border);
+    max-width: 30%;
+    margin: 0 0 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-title);
+    line-height: 22px;
+    font-weight: 600;
   }
   /* the least width of the crumb is in its style attribute (`least`): with less room its
      words went over the state chip */

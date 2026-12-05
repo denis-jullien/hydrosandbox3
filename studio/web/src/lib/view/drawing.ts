@@ -1,14 +1,12 @@
 // The drawn view of the page: the stage, the drawn craft, the marks of the scene, the mass
 // marks, the grid and the axis lines, the outline of the selection, the view cube with the body
 // axes under it and the orbit controls, with the rules of the camera.
-// The view draws the scene of the active tab (tab_scene.ts): the craft, or the copy as written
-// of a piece in the axes of the piece. The root of the stage has the axes of the tab. The
-// objects in body axes (the arrays of the parts, the hinge lines, the references, the outline)
-// are in one group, `arrays`, that `placeArrays` moves by minus the offset of the tab; the
-// marks of the frames and of the mass, and the grid, are in the axes of the tab.
-// The grid takes its size from `gridSize` (grid.ts): the size of what the tab draws, or no size
-// (the step 0.1 m) with no scene or no loft yet. The mass marks take the size of the whole craft
-// (mass_marks.ts, `craftSize`): a ball has the same size in each tab.
+// The view draws the scene of the craft (sets.ts, `craftScene`) in body axes: the root of the
+// stage has the body axes. The objects of the arrays of the parts (the lofts, the hinge lines,
+// the references, the outline) are in one group, `arrays`.
+// The grid takes its size from `gridSize` (grid.ts): the size of what the view draws, or no
+// size (the step 0.1 m) with no scene or no loft yet. The mass marks take the size of the whole
+// craft (mass_marks.ts, `craftSize`).
 // `update` makes the objects equal to the session, applies the layers and the selection, and
 // runs the first view of the session (first_view.ts): the three-quarter view, fitted to all
 // that is drawn, again for each new part or reference, until the person moves the camera or the
@@ -43,7 +41,6 @@ import {
   added,
   FIRST_VIEW,
   firstView,
-  keptView,
   partsComplete,
   settled,
   type FirstViewEvent,
@@ -58,12 +55,7 @@ import { nearest, type Hit, type PickMode } from "./pick.ts";
 import { applyShown, outlinedOf, shownOf, type Shows } from "./show.ts";
 import type { Stage } from "./stage.ts";
 import { cssValue, partColours } from "./start.ts";
-import {
-  axesOfTab,
-  placeArrays,
-  referencesOfTab,
-  type TabScene,
-} from "./tab_scene.ts";
+import type { CraftScene } from "./sets.ts";
 
 export class Drawing {
   readonly craft: CraftView;
@@ -72,8 +64,8 @@ export class Drawing {
   readonly outline: SelectionOutline;
   readonly grid: GridAxes;
   readonly cube: ViewCube;
-  /** The group of the objects in body axes: the parts and the references, the hinge lines and
-   *  the outline of the selection (tab_scene.ts, `placeArrays`). */
+  /** The group of the objects of the arrays: the parts and the references, the hinge lines and
+   *  the outline of the selection. */
   readonly arrays = new Group();
   private readonly controls: Controls;
   /** The size of the craft for the mass marks, kept for its scene and its part data. */
@@ -155,33 +147,27 @@ export class Drawing {
     stage.beforeDraw(() => this.mass.faceCamera(stage.camera));
     stage.beforeDraw(() => this.mass.scaleToScreen(stage.view, stage.size));
     // the silhouettes of the selected parts are made for the view of each frame
-    stage.beforeDraw(() => this.outline.update(stage.view, this.arrays.matrix));
+    stage.beforeDraw(() => this.outline.update(stage.view));
     stage.watchView(onview);
   }
 
-  /** Make the view equal to the session, the active tab (`tab`: its `use`, null for the craft
-   *  tab, and its scene, tab_scene.ts, null with none), the layers and the selection; one frame
-   *  for each change. `shows`: what a selected group shows (show.ts). The result names the
-   *  parts and references that went or were made again. */
+  /** Make the view equal to the session, the scene of the craft (`scene`, null with none), the
+   *  layers and the selection; one frame for each change. `shows`: what a selected group shows
+   *  (show.ts). The result names the parts and references that went or were made again. */
   update(
     session: Session,
-    tab: { use: string | null; scene: TabScene | null },
+    scene: CraftScene | null,
     layers: Layers,
     selected: readonly string[],
     shows: Shows = {},
   ): Removed {
     const { stage, craft, marks, mass } = this;
-    const { use, scene } = tab;
-    const references = referencesOfTab(use, scene, session.references);
-    let changed = placeArrays(this.arrays, scene);
-    changed = craft.sync(scene, session.parts, references) || changed;
+    let changed = craft.sync(scene, session.parts, session.references);
     changed = marks.sync(scene) || changed;
     changed = mass.sync(scene, this.marksSize(session)) || changed;
     // made again before the layers apply: the layer owns the visible flag of its group
-    const size = gridSize(craft.parts, scene, this.arrays.matrix);
+    const size = gridSize(craft.parts, scene);
     changed = this.grid.sync(size) || changed;
-    // the words of the axes come from the tab: a piece tab with no scene has them too
-    this.cube.setAxes(axesOfTab(use));
     changed =
       applyShown(
         craft,
@@ -225,13 +211,13 @@ export class Drawing {
   }
 
   /** The shown thing at (x, y), CSS pixels of the window, or null (pick.ts), with its point in
-   *  the axes of the tab. `scene`: the scene of the active tab; `selected`: the selected
-   *  things, which are shown whatever the layers say; `shows`: what a selected group shows
-   *  (show.ts, `shownOf`). */
+   *  body axes. `scene`: the scene of the craft; `selected`: the selected things, which are
+   *  shown whatever the layers say; `shows`: what a selected group shows (show.ts,
+   *  `shownOf`). */
   pick(
     x: number,
     y: number,
-    scene: TabScene | null,
+    scene: CraftScene | null,
     layers: Layers,
     selected: readonly string[],
     shows: Shows = {},
@@ -241,15 +227,10 @@ export class Drawing {
     const shown = shownOf(scene, layers, shows, selected);
     const { parts, references } = this.craft;
     const { view, size } = this.stage;
-    const hit = nearest(ray, parts, references, shown, mode, {
+    return nearest(ray, parts, references, shown, mode, {
       picks: this.mass.picks,
       pixel_m: (p) => metresPerPixel([p.x, p.y, p.z], view, size),
     });
-    // a mark gives a point in the axes of the tab; a part and a reference give a point in body
-    // axes: the matrix of the group of the arrays takes it into the axes of the tab
-    if (hit === null || hit.kind === "mark") return hit;
-    const p = new Vector3(...hit.point).applyMatrix4(this.arrays.matrix);
-    return { ...hit, point: [p.x, p.y, p.z] };
   }
 
   /** The numbers beside the mass marks that show now (mass_labels.ts, `labelTexts`), each with
@@ -257,7 +238,7 @@ export class Drawing {
    *  and the rectangles of the other marks of its thing. A mark at or behind the camera plane
    *  has no label. */
   labels(
-    scene: TabScene | null,
+    scene: CraftScene | null,
     layers: Layers,
     selected: readonly string[],
     shows: Shows = {},
@@ -344,35 +325,14 @@ export class Drawing {
     return s.toScreen(s.root.worldToLocal(anchor.point.clone()));
   }
 
-  /** An act of the person (the camera, a selection, the text): the first view ends, when it
-   *  started (first_view.ts). */
+  /** An act of the person (the camera, a selection): the first view ends, when it started
+   *  (first_view.ts). */
   person(): void {
     this.first = firstView(this.first, { type: "person" }).state;
   }
 
-  /** The view to keep for the tab that is left (state/tabs.svelte.ts): the view of the stage,
-   *  or null while the first view is open (first_view.ts). A tab left before its first fit
-   *  ended gets its first view again when it is entered. */
-  viewOfTab(): ViewState | null {
-    return keptView(this.first, this.stage.view);
-  }
-
-  /** Another tab of the page is entered (state/tabs.svelte.ts): its view, or null for a tab
-   *  that had no view yet. Null starts the first view again (first_view.ts): the next `update`
-   *  fits all that is drawn, as at the first scene of the session. A kept view ends it. */
-  enter(view: ViewState | null): void {
-    if (view !== null) {
-      this.first = { ...this.first, phase: "ended" };
-      this.stage.setView(view);
-      return;
-    }
-    this.first = FIRST_VIEW;
-    this.drawnParts = new Set();
-    this.drawnReferences = new Set();
-  }
-
-  /** The rectangles that the cards cover changed (the text card, the key F9): a fit while the first view
-   *  is open (first_view.ts). */
+  /** The rectangles that the cards cover changed (the key F9): a fit while the first view is
+   *  open (first_view.ts). */
   covers(): void {
     const step = firstView(this.first, { type: "covers" });
     this.first = step.state;
@@ -398,7 +358,7 @@ export class Drawing {
 
   /** Fit to `things`: a part, a reference, the pivot of a frame, a mass mark, the discs of a
    *  shaft. Nothing else to fit: no move. */
-  fitThings(things: readonly string[], scene: TabScene | null): void {
+  fitThings(things: readonly string[], scene: CraftScene | null): void {
     this.stage.scene.updateMatrixWorld();
     const box = boxOfThings(things, this.craft, scene, this.stage.root);
     const points = pointsOfThings(things, this.mass, scene);

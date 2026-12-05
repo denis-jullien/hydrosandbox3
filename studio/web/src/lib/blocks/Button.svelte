@@ -7,7 +7,7 @@
     label: string;
     /** The accessible name when it must say more than the label; it starts with the label. */
     ariaLabel?: string;
-    /** The words shown on hover (as `Show text (F8)`). */
+    /** The words shown on hover (as `Hide the cards (F9)`). */
     title?: string;
     disabled?: boolean;
     /** True: no border (the bar around the button is the frame). */

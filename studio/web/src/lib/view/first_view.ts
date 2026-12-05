@@ -4,15 +4,14 @@
 // new reference that is drawn gives a fit (the three-quarter view, fitted to all that is drawn).
 // The phase ends at the first of:
 //   - an act of the person (`person`): an action on the camera (a drag, a zoom, a pan, a
-//     button of the view bar, the camera switch), a selection (in the view, the tree or the
-//     text) or a place of the cursor in the text: the person started to work, and the camera
-//     must not move under him;
+//     button of the view bar, the camera switch) or a selection (in the view or the tree): the
+//     person started to work, and the camera must not move under him;
 //   - the session is settled (`settled`: no job waits or runs, and each reference of the craft
 //     came), the parts are complete (`partsComplete`) and a part is drawn (or the scene has no
 //     part);
 //   - a scene of a later generation (that scene gives no fit).
 // While the phase is open and a part is drawn, a change of the rectangles that the cards
-// cover (`covers`: the text card opens, closes or is made small, F9 hides or shows the cards)
+// cover (`covers`: F9 hides or shows the cards)
 // also gives a fit, so that a card does not lie on the craft.
 // After the end, only the person moves the camera. An act of the person before the first scene
 // (nothing is drawn yet) does not end the phase: the first scene still gets its first view.
@@ -44,7 +43,7 @@ export type FirstViewEvent =
   | { type: "reference" }
   /** The session is settled (see `settled`). `partsComplete`: see `partsComplete`. */
   | { type: "settled"; sceneHasParts: boolean; partsComplete: boolean }
-  /** An act of the person: on the camera, on the selection, in the text. */
+  /** An act of the person: on the camera, on the selection. */
   | { type: "person" }
   /** The rectangles that the cards cover changed. */
   | { type: "covers" };
@@ -85,14 +84,6 @@ export function firstView(
       if (state.phase !== "open" || !event.partsComplete) return same;
       return state.drawn || !event.sceneHasParts ? ended : same;
   }
-}
-
-/** The view that a tab of the page keeps when it is left (state/tabs.svelte.ts): none while
- *  the first view is open (the camera is not yet the fit of all, or it is a fit that a later
- *  part or reference changes), else the camera now. A tab with no kept view gets its first view
- *  again when it is entered. */
-export function keptView<V>(state: FirstView, view: V): V | null {
-  return state.phase === "ended" ? view : null;
 }
 
 /**

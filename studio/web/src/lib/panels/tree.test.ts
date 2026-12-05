@@ -322,9 +322,6 @@ test("Parts opens at the first craft that builds, also after crafts that did not
   expect(
     openNodes(closed, crafts[1].tree, crafts[1].tree, true, true).has("parts"),
   ).toBe(false);
-  // the tree of a piece: its Parts by its group (the id has the prefix of the piece)
-  const aft = crafts[1].pieces.find((p) => p.use === "aft")!.tree;
-  expect(openNodes(null, null, aft, true).has("piece/aft/parts")).toBe(true);
 });
 
 test("a row shows its label alone; its hover gives the word of its mark, its note and its count", () => {
@@ -389,8 +386,8 @@ test("the node of the selection: the clicked node when it holds the thing, else 
   expect(
     nodeOfSelection(withGroups, things(["references.planform"]), groupRow),
   ).toBe(groupRow);
-  // two things selected (the two copies of a piece from the text): the clicked row of the
-  // second stays the row of the selection; with no click, the row of the first
+  // two things selected (the two copies of a piece): the clicked row of the second stays the
+  // row of the selection; with no click, the row of the first
   const pair = things(["rudder_stbd", "rudder_port"]);
   expect(nodeOfSelection(tree, pair, "parts/aft/rudder_port")).toBe(
     "parts/aft/rudder_port",
@@ -429,12 +426,7 @@ test("the target of a row: a thing with its place inside, a group with its place
 });
 
 test("a group node with a thing (Values: its table reads the thing of the node) selects the group, not the thing", () => {
-  const pieces = recordedCraft("minipoc").craft.pieces;
-  const strut = pieces.find((p) => p.use === "front_strut")!;
-  const own = findNode(strut.tree, "piece/front_strut/values")!;
-  expect(own.thing).toBe("piece.front_strut.top.values");
-  expect(targetOf(own)).toEqual({ group: "values", inside: null });
-  // the craft node has the thing too (the server gives it; the page makes no id)
+  // the server gives the thing of the node; the page makes no id
   const values = at(minipoc, "values");
   expect(values.thing).toBe("top.values");
   expect(targetOf(values)).toEqual({ group: "values", inside: null });

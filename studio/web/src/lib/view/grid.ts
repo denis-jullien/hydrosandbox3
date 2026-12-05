@@ -1,7 +1,6 @@
 // The grid and the three axis lines of the view (design 5 of the view tools): square cells on
-// the plane z = 0 of the axes of the tab (the body axes, or the axes of a piece: design 6.2 of
-// the piece tabs) and three lines from its origin along +x, +y and +z. The group is not moved:
-// the root of the stage has the axes of the tab.
+// the plane z = 0 of the body axes and three lines from its origin along +x, +y and +z. The
+// group is not moved: the root of the stage has the body axes.
 //
 // The grid. The origin is a crossing of two lines: each line is at a whole count of steps from
 // the origin, and the axes x and y lie on lines. The step is the value of the series 1, 2, 5
@@ -41,13 +40,13 @@
 // The page computes no number of the craft: the step is a placement of a drawing. The grid is
 // not in the pick (pick.ts) and not in a fit (boxes.ts): it is in its own group, not in the
 // group of the craft. `shownOf(...).grid` (show.ts) says if it shows.
-import { Group, Vector3, type Matrix4 } from "three/webgpu";
+import { Group, Vector3 } from "three/webgpu";
 import { AXIS_COLOURS, type AxisColours } from "./axes.ts";
 import type { Vec3 } from "./camera.ts";
 import { LineBatch, PlaneFade } from "./lines.ts";
 import { loftBoxes, sizeOf } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
-import type { TabScene } from "./tab_scene.ts";
+import type { CraftScene } from "./sets.ts";
 
 /** A segment from its first point to its second, in body axes, metres. */
 export type Segment = [Vec3, Vec3];
@@ -73,19 +72,16 @@ const AXIS_ORDER = 2;
 /** The draw order of the grid lines: the first of the transparent objects. */
 const GRID_ORDER = -1;
 
-/** The size of what the tab draws for its grid, metres (`sizeOf` of mass_marks.ts): the lofts of
- *  the drawn parts in the axes of the tab (`place`: the matrix of the group of the arrays,
- *  tab_scene.ts `placeArrays`) and the marks of the scene of the tab. In a piece tab it is the
- *  size of the piece. With no scene, or with a scene and no loft yet (at the open, the scene
+/** The size of what the view draws for its grid, metres (`sizeOf` of mass_marks.ts): the lofts
+ *  of the drawn parts and the marks of the scene. With no scene, or with a scene and no loft yet (at the open, the scene
  *  comes before the parts), it has no size: NaN, so the step is 0.1 m from the start (not 5 mm
  *  for a moment). */
 export function gridSize(
   parts: ReadonlyMap<string, Pick<PartObjects, "loft">>,
-  scene: TabScene | null,
-  place: Matrix4,
+  scene: CraftScene | null,
 ): number {
   if (scene === null || parts.size === 0) return NaN;
-  return sizeOf(loftBoxes(parts, place), scene);
+  return sizeOf(loftBoxes(parts), scene);
 }
 
 /** True for a size that the grid can use: finite and positive. */
@@ -322,7 +318,7 @@ export class GridAxes {
   }
 
   /** The place in view axes (the world of the stage) where the three axis lines start (a test
-   *  hook: it is the origin of the axes of the tab). The world matrices must be current. */
+   *  hook: it is the origin of the body axes). The world matrices must be current. */
   axisStart(): Vector3 {
     return this.axes[0].lines.localToWorld(this.start.clone());
   }

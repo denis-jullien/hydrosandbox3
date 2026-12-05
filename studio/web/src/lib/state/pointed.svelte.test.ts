@@ -17,11 +17,11 @@ const hull = {
 test("a click on a part selects it from the view; a click on empty space clears", () => {
   const pointed = new Pointed();
   const selection = new Selection();
-  pointed.click(part, selection, "body axes");
+  pointed.click(part, selection);
   expect(selection.things).toEqual(["rudder_port"]);
   expect(selection.from).toBe("view");
   expect(pointed.box).toBeNull();
-  pointed.click(null, selection, "body axes");
+  pointed.click(null, selection);
   expect(selection.things).toEqual([]);
 });
 
@@ -29,7 +29,7 @@ test("a click on a reference keeps the selection and opens the box; the next cli
   const pointed = new Pointed();
   const selection = new Selection();
   selection.select(["front_foil"], "tree");
-  pointed.click(hull, selection, "body axes");
+  pointed.click(hull, selection);
   expect(selection.things).toEqual(["front_foil"]);
   expect(selection.from).toBe("tree");
   expect(pointed.box).toEqual({
@@ -39,16 +39,16 @@ test("a click on a reference keeps the selection and opens the box; the next cli
     reference: "lifting_surfaces",
     group: "StrutPort",
   });
-  pointed.click(part, selection, "body axes");
+  pointed.click(part, selection);
   expect(pointed.box).toBeNull();
-  pointed.click(hull, selection, "body axes");
+  pointed.click(hull, selection);
   pointed.closeBox();
   expect(pointed.box).toBeNull();
 });
 
 test("a hover names the thing under the cursor; nothing under it: no name", () => {
   const pointed = new Pointed();
-  pointed.hovered(hull, 10, 20, new Map());
+  pointed.hovered(hull, 10, 20);
   expect(pointed.hover).toEqual({
     text: "lifting_surfaces: StrutPort",
     x: 10,
@@ -57,11 +57,11 @@ test("a hover names the thing under the cursor; nothing under it: no name", () =
     name: "lifting_surfaces",
   });
   const same = pointed.hover;
-  pointed.hovered(hull, 10, 20, new Map());
+  pointed.hovered(hull, 10, 20);
   expect(pointed.hover).toBe(same); // no new value: nothing to update
-  pointed.hovered(part, 11, 20, new Map());
+  pointed.hovered(part, 11, 20);
   expect(pointed.hover?.text).toBe("rudder_port");
-  pointed.hovered(null, 0, 0, new Map());
+  pointed.hovered(null, 0, 0);
   expect(pointed.hover).toBeNull();
 });
 
@@ -84,15 +84,15 @@ test("the box and the hover go when their reference or part is removed or made a
   const pointed = new Pointed();
   const selection = new Selection();
   const none = { parts: new Set<string>(), references: new Set<string>() };
-  pointed.click(hull, selection, "body axes");
-  pointed.hovered(part, 5, 5, new Map());
+  pointed.click(hull, selection);
+  pointed.hovered(part, 5, 5);
   pointed.forget(none);
   expect(pointed.box).not.toBeNull();
   expect(pointed.hover).not.toBeNull();
   pointed.forget({ parts: new Set(["rudder_port"]), references: new Set() });
   expect(pointed.hover).toBeNull(); // the hovered part was made again
   expect(pointed.box).not.toBeNull();
-  pointed.hovered(hull, 5, 5, new Map());
+  pointed.hovered(hull, 5, 5);
   pointed.forget({
     parts: new Set(),
     references: new Set(["lifting_surfaces"]),
@@ -103,8 +103,8 @@ test("the box and the hover go when their reference or part is removed or made a
 
 test("clear removes the box and the hover (the drawing is disposed)", () => {
   const pointed = new Pointed();
-  pointed.click(hull, new Selection(), "body axes");
-  pointed.hovered(part, 1, 1, new Map());
+  pointed.click(hull, new Selection());
+  pointed.hovered(part, 1, 1);
   pointed.clear();
   expect(pointed.box).toBeNull();
   expect(pointed.hover).toBeNull();
@@ -112,7 +112,7 @@ test("clear removes the box and the hover (the drawing is disposed)", () => {
 
 test("the box goes when its group is no longer shown", () => {
   const pointed = new Pointed();
-  pointed.click(hull, new Selection(), "body axes");
+  pointed.click(hull, new Selection());
   pointed.keepShown({ group: () => true });
   expect(pointed.box).not.toBeNull();
   pointed.keepShown({
@@ -120,20 +120,4 @@ test("the box goes when its group is no longer shown", () => {
       !(reference === "lifting_surfaces" && group === "StrutPort"),
   });
   expect(pointed.box).toBeNull();
-});
-
-test("in a piece tab the hover gives the written name (the names of the scene of the tab) and the box of a pick the axes of the piece", () => {
-  const pointed = new Pointed();
-  const names = new Map([["piece.aft.rudder", "rudder"]]);
-  pointed.hovered(
-    { kind: "part", name: "piece.aft.rudder", point: [0, 0, 0] },
-    3,
-    4,
-    names,
-  );
-  expect(pointed.hover?.text).toBe("rudder");
-  pointed.click(hull, new Selection(), "axes of the piece");
-  expect(pointed.box?.text).toBe(
-    "lifting_surfaces: StrutPort at (0.948, -0.372, 0.288) m axes of the piece",
-  );
 });

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { Ray, Vector3 } from "three/webgpu";
 import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
 import { recorded } from "#lib/testing/record.ts";
-import { craftScene } from "./tab_scene.ts";
+import { craftScene } from "./sets.ts";
 import { pickDistance } from "./mark_pick.ts";
 import { ballRadius } from "./mark_shapes.ts";
 import { CG_DISC_PX, MassMarks, PUCK_PX } from "./mass_marks.ts";
