@@ -2551,8 +2551,8 @@ Run them with `pixi run`, for example `pixi run hs check vessels/minipoc/minipoc
 `hs studio` shows a craft file in a page of your browser, and shows the new craft at each save.
 `hs lsp` links the editor Zed to the studio: findings on the lines of the craft file, a hover,
 an outline, and a jump from a thing in the studio to its line. The guide tells how to install,
-start and use them: [See the craft in the studio](docs/write-a-craft.md#13-see-the-craft-in-the-studio)
-and [Follow the craft in Zed](docs/write-a-craft.md#14-follow-the-craft-in-zed).
+start and use them: [section 13](docs/write-a-craft.md#13-see-the-craft-in-the-studio) (the
+studio) and [section 14](docs/write-a-craft.md#14-follow-the-craft-in-zed) (Zed).
 
 ## Importers
 

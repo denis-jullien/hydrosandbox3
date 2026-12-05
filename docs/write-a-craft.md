@@ -1048,8 +1048,8 @@ selection and camera.
 
 **One server for each craft file.** When a studio server of the file runs already, `hs studio`
 with no option, or with `--no-open` only, starts no second server. It prints the address of the
-server that runs, opens its page (not with `--no-open`) and ends with the exit code 0. With an
-other option (for example `--kept` or `--port`), it starts a second server of the file. An
+server that runs, opens its page (not with `--no-open`) and ends with the exit code 0. With
+another option (for example `--kept` or `--port`), it starts a second server of the file. An
 editor that is linked to the first server stays on it.
 
 The limits:
@@ -1353,7 +1353,8 @@ The studio and Zed show the same refusal:
   state chip gives the kind of the error, its line and its message. The page keeps the last good
   picture.
 - **In Zed** (section 14). The error is a finding with the source `hs` on its line of the craft
-  file. An error of the params file is on the line of `def craft(`.
+  file. An error of the params file, as the refused value of a set above, is on the line of
+  `def craft(`, and the band of the studio names the params file.
 - **A fault of the studio server itself** is not an error of the craft file. The band says `a
   fault of the studio: see the log of the server`. A studio server that `hs lsp` started writes
   its log into the run folder: see "When nothing shows" in [section
