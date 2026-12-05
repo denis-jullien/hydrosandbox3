@@ -14,11 +14,13 @@ for N seconds (default: it never ends alone). `--kept` is the store folder of th
 (no default: with no `--kept` the worker has a store in memory). `--memory-gb` is the memory
 limit of the worker process in GB of address space (default 8, at least `MEMORY_FLOOR_GB`).
 `--load-limit-s` is the time limit of a load of the craft file (default 10 s). Ctrl-C stops it
-with exit code 0; SIGTERM stops it, and then it ends by the signal. The entry of the server
-goes also then, and when it fails; a server that is killed leaves its entry, and the next look
-removes it. A path that is not a file or not a craft file (`.py`), a `--kept` that is not a
-folder or cannot be written, a limit or a time that is not a positive number, or a port that
-cannot be bound ends it with exit code 2 and one line.
+with exit code 0; SIGTERM or SIGHUP stops it, and then it ends by the signal. The entry of the
+server goes also then, and when it fails; a server that is killed leaves its entry, and the
+next look removes it. When the entry cannot be written, a server with `--alone-s` ends with
+exit code 2 and one line (no editor could find it); another server runs with no entry. A path
+that is not a file or not a craft file (`.py`), a `--kept` that is not a folder or cannot be
+written, a limit or a time that is not a positive number, or a port that cannot be bound ends
+it with exit code 2 and one line.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 from types import FrameType
+from typing import Any
 
 import uvicorn
 
@@ -108,39 +111,56 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     listener.listen()  # a request that comes before the loop starts waits in the queue
     port = listener.getsockname()[1]
-    entry = written_entry(craft, port)
-    terminated = False
+    server: uvicorn.Server | None = None
+    terminated = hung_up = False
+
+    def end() -> None:  # the end alone, and SIGHUP: the graceful end of uvicorn
+        if server is not None:
+            server.should_exit = True
+
+    def hang_up(number: int, frame: FrameType | None) -> None:
+        nonlocal hung_up
+        hung_up = True
+        end()
+
+    # the handlers come before the entry: a signal cannot leave the entry behind
     before = signal.signal(signal.SIGTERM, _terminate)
+    before_hang_up = signal.signal(signal.SIGHUP, hang_up)
+    entry = None
     try:
+        entry = written_entry(craft, port, alone is not None)
+        if entry is None and alone is not None:
+            listener.close()
+            return 2
         url = f"http://{HOST}:{port}"
         print(f"hs studio: {url}", flush=True)
         if not args.no_open:
             webbrowser.open(url)
         kept = None if args.kept is None else args.kept.resolve()
-        server: uvicorn.Server | None = None
-
-        def end_alone() -> None:
-            if server is not None:
-                server.should_exit = True
-
         # No compression of the websocket: the link is local, and the compression of the
         # arrays took 0.8 s on the loop of the server for each open of the MiniPOC.
         server = uvicorn.Server(uvicorn.Config(
             app(craft, kept=kept, memory_limit_bytes=limit, load_limit_s=load,
-                alone_s=alone, on_alone=end_alone),
+                alone_s=alone, on_alone=end),
             log_level="warning", ws_per_message_deflate=False))
+        server.should_exit = hung_up  # a SIGHUP before now: start and end at once
         try:
             server.run(sockets=[listener])
         except KeyboardInterrupt:
             pass
     except Terminated:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second SIGTERM in the end
         terminated = True
     finally:
-        signal.signal(signal.SIGTERM, signal.SIG_DFL if before is None else before)
+        signal.signal(signal.SIGHUP, _handler(before_hang_up))
+        signal.signal(signal.SIGTERM, _handler(before))
         if entry is not None:
             registry.remove(entry)
-    if terminated:  # end by the signal, as a process with no handler of it
+    # end by the signal, as a process with no handler of it
+    if terminated:
         signal.raise_signal(signal.SIGTERM)
+    elif hung_up:
+        signal.raise_signal(signal.SIGHUP)
     return 0
 
 
@@ -151,6 +171,11 @@ class Terminated(Exception):
 
 def _terminate(number: int, frame: FrameType | None) -> None:
     raise Terminated
+
+
+def _handler(handler: Any) -> Any:
+    """A handler that `signal.signal` gave, to put it back (None: the default)."""
+    return signal.SIG_DFL if handler is None else handler
 
 
 def running_server(craft: Path) -> registry.Entry | None:
@@ -164,14 +189,18 @@ def running_server(craft: Path) -> registry.Entry | None:
         return None
 
 
-def written_entry(craft: Path, port: int) -> Path | None:
+def written_entry(craft: Path, port: int, needed: bool) -> Path | None:
     """Write the entry of this server into the run folder; give its path. When the write fails,
-    one line says so, and the server runs with no entry: an editor does not find it."""
+    one line says so and it gives None. With `needed` (a server with `--alone-s`, as an editor
+    starts it) the server then does not start: no one could find it. Else it runs with no
+    entry: an editor does not find it."""
     try:
         return registry.write(craft, port)
     except OSError as error:
+        then = ("with --alone-s an editor must find this server, so it does not start" if needed
+                else "an editor does not find this server")
         print(f"hs studio: cannot write the entry of this server into the run folder ({error}): "
-              "an editor does not find this server", file=sys.stderr)
+              f"{then}", file=sys.stderr)
         return None
 
 

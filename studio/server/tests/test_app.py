@@ -441,7 +441,8 @@ def _gone(pid, limit_s):
     return False
 
 
-def test_the_module_serves_the_loop_address_with_no_compression_and_ctrl_c_ends_it(tmp_path):
+def test_the_module_serves_the_loop_address_with_no_compression_and_ctrl_c_ends_it(tmp_path,
+                                                                                   run_folder):
     craft = copied(SMALL, tmp_path)
     child = subprocess.Popen([sys.executable, "-m", "hydrosandbox_studio", str(craft),
                               "--no-open"], stdout=subprocess.PIPE, text=True)
@@ -475,10 +476,12 @@ def test_the_module_serves_the_loop_address_with_no_compression_and_ctrl_c_ends_
                     break
         children = _children(child.pid)
         assert children, "no worker process"
+        assert len(entries(run_folder)) == 1
         child.send_signal(signal.SIGINT)
         assert child.wait(timeout=20.0) == 0
         alive = [pid for pid in children if not _gone(pid, 10.0)]
         assert alive == [], "a child of the server is alive"
+        assert entries(run_folder) == []
     finally:
         # only a process that is alive and whose parent is the server of this test: a pid can
         # go to another process after its reap
@@ -489,10 +492,13 @@ def test_the_module_serves_the_loop_address_with_no_compression_and_ctrl_c_ends_
         child.wait(timeout=10.0)
 
 
-def test_sigterm_ends_the_server_by_the_signal_and_its_entry_goes(tmp_path, run_folder):
+def ended_by(number, tmp_path, run_folder):
+    """Start a server, wait until its worker is ready, send it the signal `number`: it ends by
+    that signal, its entry goes and its worker process ends."""
     craft = copied(SMALL, tmp_path)
     child = subprocess.Popen([sys.executable, "-m", "hydrosandbox_studio", str(craft),
                               "--no-open"], stdout=subprocess.PIPE, text=True)
+    children = []
     try:
         assert child.stdout is not None
         ready, _, _ = select.select([child.stdout], [], [], 10.0)
@@ -501,9 +507,43 @@ def test_sigterm_ends_the_server_by_the_signal_and_its_entry_goes(tmp_path, run_
         assert found, "the first line is not the address"
         assert entries(run_folder) == [{"craft": str(craft), "port": int(found[1]),
                                         "pid": child.pid}]
-        child.send_signal(signal.SIGTERM)
-        assert child.wait(timeout=20.0) == -signal.SIGTERM  # as a process with no handler
+        # the session message comes after the first ready of the worker: uvicorn runs
+        with connect(f"ws://127.0.0.1:{found[1]}/ws", open_timeout=10.0) as ws:
+            ws.send(json.dumps({"type": "open", "protocol": PROTOCOL}))
+            assert json.loads(ws.recv(timeout=10.0))["type"] == "session"
+        children = _children(child.pid)
+        assert children, "no worker process"
+        child.send_signal(number)
+        assert child.wait(timeout=20.0) == -number  # as a process with no handler
         assert entries(run_folder) == []
+        alive = [pid for pid in children if not _gone(pid, 10.0)]
+        assert alive == [], "a child of the server is alive"
     finally:
+        for pid in children:
+            if _parent(pid) == child.pid:
+                os.kill(pid, signal.SIGKILL)
         child.kill()
         child.wait(timeout=10.0)
+
+
+def test_sigterm_ends_the_server_by_the_signal_and_its_entry_goes(tmp_path, run_folder):
+    ended_by(signal.SIGTERM, tmp_path, run_folder)
+
+
+def test_sighup_ends_the_server_by_the_signal_and_its_entry_goes(tmp_path, run_folder):
+    ended_by(signal.SIGHUP, tmp_path, run_folder)
+
+
+def test_a_server_for_an_editor_with_no_entry_does_not_start(tmp_path, capsys, configs,
+                                                            monkeypatch):
+    blocked = tmp_path / "a file"
+    blocked.write_text("")
+    monkeypatch.setenv("HYDROSANDBOX_STUDIO_RUN", str(blocked / "run"))
+    assert main([str(SMALL), "--no-open", "--alone-s", "5"]) == 2
+    err = capsys.readouterr().err
+    assert len(err.splitlines()) == 1, err
+    assert "cannot write the entry" in err and "--alone-s" in err
+    assert configs == []
+    # with no --alone-s the server runs all the same (the look and the write say so)
+    assert main([str(SMALL), "--no-open"]) == 0
+    assert len(capsys.readouterr().err.splitlines()) == 2 and len(configs) == 1
