@@ -2656,8 +2656,6 @@ The limits:
 - Each slider has 1000 steps of its range. When the value of a parameter is not on a step, a
   slider move to the step nearest to that value (within half a step) is not sent. Type the
   value in the number field.
-- RESULTS also lists the meshes that the worker made: the store keeps a mesh in the memory of
-  the worker process. `hs status` does not list them.
 - The studio measures no distance from a part to a reference: use `hs distance`.
 
 The code of the craft stays in your editor. The section "The editor link", next after this one,
