@@ -20,9 +20,9 @@ The pipe. Server to process: `("picture", number, {"cause", "files", "write", "s
 event). A command that the server sends while no process runs waits
 for the next process. The entry sends `picture` with the state `loading` first for each
 picture that it takes. When a process ends, the last picture command that it did not take
-goes to the next process, with the `files` of each command that it did not take: so a change
-that came while a load ran is not lost, and a picture that ended a process is not asked
-again.
+goes to the next process, with the `files` and the `skip` of each command that it did not
+take: so a change that came while a load ran is not lost, and a picture that ended a process
+is not asked again.
 
 The time limit of a load starts at the message `picture` with the state `loading` and ends at
 `("loaded", number)`, which the maker sends when `hs.load` returns or raises (or at an earlier
@@ -228,8 +228,10 @@ class Worker:
         ready, self._ready, self._ending = self._ready, False, None
         if self._untaken:
             _, number, options = self._untaken[-1]
-            files = list(dict.fromkeys(name for each in self._untaken for name in each[2]["files"]))
-            self._waiting.appendleft(("picture", number, {**options, "files": files}))
+            merged = {key: list(dict.fromkeys(name for each in self._untaken
+                                              for name in each[2][key]))
+                      for key in ("files", "skip")}
+            self._waiting.appendleft(("picture", number, {**options, **merged}))
             self._untaken = []
         memory = self._memory or code == MEMORY_EXIT
         if memory:

@@ -1739,11 +1739,11 @@
        "id": "mesh",
        "label": "Mesh",
        "state": "good",
-       "note": null,
+       "note": "the mesh is current: 58 of 58 checks good",
        "count": null,
        "thing": null,
        "icon": "mesh",
-       "mark": null,
+       "mark": "checked",
        "inside": null,
        "group": "mesh",
        "gate": null,
@@ -1899,8 +1899,8 @@
       {
        "id": "tables",
        "label": "Drag tables",
-       "state": "missing",
-       "note": "no store folder: the kept drag tables are not checked; give --kept FOLDER to check them",
+       "state": "good",
+       "note": "no store folder: give a store folder (--kept FOLDER) to look for the kept drag tables",
        "count": null,
        "thing": null,
        "icon": "tables",
@@ -3430,7 +3430,12 @@
      "message": "loft volume 0.0007558 m3"
     }
    ],
-   "warnings": [],
+   "warnings": [
+    {
+     "thing": "solve",
+     "text": "no store folder: give a store folder (--kept FOLDER) to look for the kept drag tables"
+    }
+   ],
    "tables": {
     "state": "no store",
     "missing": []
@@ -3562,7 +3567,7 @@
    "file": "assets/minipoc_surfaces_and_points.stp",
    "error": {
     "kind": "Stopped",
-    "message": "the read was stopped: save the craft file to read it again"
+    "message": "the read was stopped: it starts again when its file changes"
    },
    "t_s": 0
   },
@@ -3572,7 +3577,7 @@
    "file": "assets/MINIPOC_2m_cut.stl",
    "error": {
     "kind": "Stopped",
-    "message": "the read was stopped: save the craft file to read it again"
+    "message": "the read was stopped: it starts again when its file changes"
    },
    "t_s": 0
   },

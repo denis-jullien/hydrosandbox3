@@ -478,7 +478,8 @@ def solves(messages):
 
 def test_the_second_part_sends_the_mesh_its_checks_and_the_reference_then_complete(small):
     maker, sent = made(small)
-    messages = second_part(picture(maker, sent, 1))
+    whole = picture(maker, sent, 1)
+    messages = second_part(whole)
     assert types(messages) == [
         "solve", "job", "job", "job", *["lattice"] * 3, "solve", "tree", "job", "job",
         "reference", "job", "picture"]
@@ -510,6 +511,12 @@ def test_the_second_part_sends_the_mesh_its_checks_and_the_reference_then_comple
          "checked" if result.passed else "fault") for result in mesh.report.results]
     nodes = one(messages, "tree")["nodes"]
     assert node(nodes, "mesh")["state"] == node(nodes, "checks")["state"] == "good"
+    # the words and the mark of the state of the mesh (the card of the mesh reads them)
+    count = len(mesh.report.results)
+    assert (node(nodes, "mesh")["mark"], node(nodes, "mesh")["note"]) == (
+        "checked", f"the mesh is current: {count} of {count} checks good")
+    waits = node(one(shape_part(whole), "tree")["nodes"], "mesh")
+    assert (waits["mark"], waits["note"]) == ("busy", "the mesh waits for its job")
     gates = node(nodes, "checks")["children"]
     assert [each["gate"] for each in gates] == list(dict.fromkeys(
         result.name for result in mesh.report.results))
@@ -552,8 +559,11 @@ def test_the_mesh_is_current_or_waits_with_the_layers_that_changed(small):
     assert jobs_of(messages) == [] and "lattice" not in types(messages)
     assert messages[-1][0]["state"] == "complete"
     small.write_text(small.read_text().replace('"twist_deg", 0.0', '"twist_deg", 1.0'))
-    first = solves(picture(maker, sent, 3))[0]
+    messages = picture(maker, sent, 3)
+    first = solves(messages)[0]
     assert first["mesh"] == {"state": "waiting", "changed": ["shape"], "message": None}
+    assert node(one(shape_part(messages), "tree")["nodes"], "mesh")["note"] == (
+        "the mesh waits for its job (changed: shape)")
     small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,", "hs.Solve(dt_s=0.004,"))
     messages = picture(maker, sent, 4)
     assert solves(messages)[0]["mesh"]["changed"] == ["solve mesh"]
@@ -578,6 +588,7 @@ def test_a_declared_end_too_far_from_its_part_fails_the_mesh_and_the_picture_com
     assert "error" not in types(messages) and "lattice" not in types(messages)
     nodes = one(second_part(messages), "tree")["nodes"]
     assert (node(nodes, "mesh")["state"], node(nodes, "mesh")["mark"]) == ("error", "fault")
+    assert node(nodes, "mesh")["note"] == f"the mesh failed: {last['mesh']['message']}"
     assert messages[-1][0]["state"] == "complete"
 
 
@@ -587,20 +598,32 @@ def test_the_drag_tables_none_no_store_and_missing(small, tmp_path):
     small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,",
                                                'hs.Solve(tables="kept", dt_s=0.005,'))
     messages = picture(maker, sent, 2)
-    assert solves(messages)[-1]["tables"] == {"state": "no store", "missing": []}
+    # a warning, not a fault: the row keeps its hollow ring and its note, the solve lists it
+    note = "no store folder: give a store folder (--kept FOLDER) to look for the kept drag tables"
+    last = solves(messages)[-1]
+    assert last["tables"] == {"state": "no store", "missing": []}
+    assert {"thing": "solve", "text": note} in last["warnings"]
     tables = node(one(shape_part(messages), "tree")["nodes"], "tables")
-    assert (tables["state"], tables["mark"]) == ("missing", "unchecked")
+    assert (tables["state"], tables["mark"], tables["note"]) == ("good", "unchecked", note)
     store = tmp_path / "store"
     store.mkdir()
     kept = Maker(small, hs.Store(store), lambda header, frames: sent.append((header, frames)))
     messages = picture(kept, sent, 3)
+    # the check of the store waits for the mesh
+    assert solves(messages)[0]["tables"] == {"state": "waiting", "missing": []}
     found = solves(messages)[-1]["tables"]
     assert found["state"] == "missing" and len(found["missing"]) >= 1
     assert set(found["missing"][0]) == {"key", "airfoil", "section", "parts", "text"}
     tables = node([*(header for header, _ in messages if header["type"] == "tree")][-1]["nodes"],
                   "tables")
-    assert (tables["state"], tables["mark"]) == ("missing", "unchecked")
+    assert (tables["state"], tables["mark"]) == ("good", "unchecked")
+    assert tables["note"].startswith(f"{len(found['missing'])} drag tables are not in the store")
+    assert {"thing": "solve", "text": tables["note"]} in solves(messages)[-1]["warnings"]
     assert "error" not in types(messages)
+    # a stopped mesh: the drag tables of the store are not checked
+    small.write_text(small.read_text().replace('"twist_deg", 0.0', '"twist_deg", 1.0'))
+    assert solves(picture(kept, sent, 4, skip=["mesh"]))[-1]["tables"] == {
+        "state": "not checked", "missing": []}
 
 
 def test_a_newer_picture_at_the_settle_sends_no_job_and_after_a_job_stops_the_others(small):
@@ -635,10 +658,15 @@ def test_a_skipped_job_ends_as_stopped_and_its_reference_says_so(small):
     small.write_text(small.read_text().replace('"twist_deg", 0.0', '"twist_deg", 1.0'))
     messages = second_part(picture(maker, sent, 2, skip=["mesh"]))
     assert (2001, "mesh", "stopped") in jobs_of(messages)
-    mesh = solves(messages)[-1]["mesh"]
-    assert mesh["state"] == "failed" and mesh["message"].startswith("the mesh was stopped")
+    last = solves(messages)[-1]
+    mesh = last["mesh"]
+    assert mesh == {"state": "failed", "changed": [],
+                    "message": "the mesh was stopped: the next change makes it again"}
+    # a warning, not a fault
+    assert {"thing": "solve", "text": mesh["message"]} in last["warnings"]
     nodes = [header for header, _ in messages if header["type"] == "tree"][-1]["nodes"]
-    assert node(nodes, "mesh")["state"] == "error"
+    assert (node(nodes, "mesh")["state"], node(nodes, "mesh")["mark"],
+            node(nodes, "mesh")["note"]) == ("missing", "unchecked", mesh["message"])
     # the job that the person stopped by its number, while the picture waits for the settle
     maker, sent = made(small)
 
@@ -710,3 +738,136 @@ def test_a_read_that_was_stopped_runs_again_also_for_the_key_of_an_earlier_read(
     messages = picture(maker, sent, 3)
     assert (3001, "reference hull", "done") in jobs_of(messages)
     assert "points" in [each["name"] for each in one(messages, "reference")["arrays"]]
+
+
+def test_a_stopped_read_is_not_read_or_said_again_while_its_name_is_skipped(small):
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1, skip=["reference hull"])
+    assert one(messages, "reference")["error"]["message"] == (
+        "the read was stopped: it starts again when its file changes")
+    # the session sends the name in each skip until the file changes: no job, no message
+    small.write_text(small.read_text().replace('"mass_kg", 12.0', '"mass_kg", 13.0'))
+    messages = picture(maker, sent, 2, skip=["reference hull"])
+    assert jobs_of(messages) == [] and "reference" not in types(messages)
+    assert messages[-1][0]["state"] == "complete"
+    # a new place of the reference (a save of the craft file): still stopped, said again
+    small.write_text(small.read_text().replace('hs.Reference("hull.stl", measure=False)',
+                                               'hs.Reference("hull.stl", measure=False, '
+                                               'placement=hs.Placement(at_m=(0.1, 0, 0)))'))
+    messages = picture(maker, sent, 3, skip=["reference hull"])
+    assert jobs_of(messages) == [(3001, "reference hull", "waiting"),
+                                 (3001, "reference hull", "stopped")]
+    # the name is not skipped (its file changed): the read runs
+    assert (4001, "reference hull", "done") in jobs_of(picture(maker, sent, 4))
+    # a stop by its number while the job waits lasts too
+    hull = small.with_name("hull.stl")
+    hull.write_text(hull.read_text() + "\n")
+
+    def newer(wait_s):
+        if wait_s == SETTLE_S:
+            maker.skip(5001)
+        return False
+
+    sent.clear()
+    maker.picture(5, cause="file", newer=newer)
+    assert jobs_of(sent)[-1] == (5001, "reference hull", "stopped")
+    assert jobs_of(picture(maker, sent, 6, skip=["reference hull"])) == []
+
+
+def test_a_read_that_fails_is_not_read_again_until_its_key_changes(small, monkeypatch):
+    calls = []
+
+    def read(reference, **options):
+        calls.append(reference.name)
+        raise hs.InvalidDefinition("a test fault of the read")
+
+    monkeypatch.setattr(hs.reference, "read", read)
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    assert one(messages, "reference")["error"]["message"] == "a test fault of the read"
+    assert (1002, "reference hull", "failed") in jobs_of(messages)
+    small.write_text(small.read_text().replace('"mass_kg", 12.0', '"mass_kg", 13.0'))
+    messages = picture(maker, sent, 2)
+    assert jobs_of(messages) == [] and calls == ["hull"]
+    hull = small.with_name("hull.stl")
+    hull.write_text(hull.read_text() + "\n")
+    assert (3001, "reference hull", "failed") in jobs_of(picture(maker, sent, 3))
+    assert calls == ["hull", "hull"]
+
+
+def test_a_fault_in_a_job_fails_that_job_and_the_picture_completes(small, monkeypatch):
+    from hydrosandbox_studio import scene
+
+    def lattices(*args, **options):
+        raise RuntimeError("a test fault of the lattices")
+
+    monkeypatch.setattr(scene, "lattice_messages", lattices)
+    monkeypatch.setattr(hs.reference, "read", lattices)
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    mesh = solves(messages)[-1]["mesh"]
+    assert mesh["state"] == "failed" and mesh["message"].startswith(
+        "a fault of the studio: RuntimeError: a test fault of the lattices")
+    assert "the log of the server has the traceback" in mesh["message"]
+    assert (1001, "mesh", "failed") in jobs_of(messages)
+    reference = one(messages, "reference")
+    assert reference["error"]["kind"] == "InternalError"
+    assert reference["error"]["message"].startswith("a fault of the studio: RuntimeError")
+    assert (1002, "reference hull", "failed") in jobs_of(messages)
+    assert messages[-1][0]["state"] == "complete"
+
+
+def test_an_error_of_the_check_of_the_kept_tables_is_said_on_the_tables(small, tmp_path,
+                                                                       monkeypatch):
+    def refused(*args, **options):
+        raise hs.InvalidDefinition("a kept drag table does not match its key")
+
+    small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,",
+                                               'hs.Solve(tables="kept", dt_s=0.005,'))
+    store = tmp_path / "store"
+    store.mkdir()
+    sent = []
+    maker = Maker(small, hs.Store(store), lambda header, frames: sent.append((header, frames)))
+    monkeypatch.setattr(hs, "tables_needed", refused)
+    for number in (1, 2):  # in the mesh job, then before the settle (the mesh is current)
+        messages = picture(maker, sent, number)
+        last = solves(messages)[-1]
+        assert last["mesh"]["state"] == "current"
+        assert last["tables"] == {"state": "not checked", "missing": []}
+        tables = node([header for header, _ in messages if header["type"] == "tree"][-1]["nodes"],
+                      "tables")
+        assert (tables["state"], tables["mark"], tables["note"]) == (
+            "error", "fault", "a kept drag table does not match its key")
+        assert messages[-1][0]["state"] == "complete"
+
+
+def test_a_stopped_cut_fails_the_picture_with_no_cut_and_no_document(small, monkeypatch):
+    step = small.with_name("wing.step")
+    monkeypatch.setattr(hs, "outside_files", lambda craft: (
+        hs.OutsideFile(step, "a" * 64, "solid_file", ("wing", "strut"), ()),))
+    drawn = []
+    real = hs.export.shape_scene
+    monkeypatch.setattr(hs.export, "shape_scene",
+                        lambda *args, **options: drawn.append(1) or real(*args, **options))
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1, skip=["cut wing"])
+    assert types(messages) == ["picture", "code", "job", "job", "error", "params", "picture"]
+    assert jobs_of(messages) == [(1001, "cut wing", "stopped"), (1002, "cut strut", "stopped")]
+    jobs = [header for header, _ in messages if header["type"] == "job"]
+    assert jobs[0]["message"] == "the job was stopped"
+    assert jobs[1]["message"] == "not made: cut wing was stopped"
+    error = one(messages, "error")
+    assert (error["kind"], error["file"], error["line"]) == ("CutStopped", None, None)
+    assert error["message"] == ("the cut of wing was stopped; save the craft file or its solid "
+                                "file to cut it again")
+    assert messages[-1][0]["state"] == "failed" and drawn == []
+    assert picture(maker, sent, 2)[-1][0]["state"] == "complete" and drawn == [1]
+
+
+def test_complete_comes_only_when_no_newer_picture_came(small):
+    maker, sent = made(small)
+    answers = iter([False, False, False, True])  # the settle, the two jobs, the end
+    sent.clear()
+    maker.picture(1, cause="open", newer=lambda wait_s: next(answers))
+    assert jobs_of(sent)[-1] == (1002, "reference hull", "done")
+    assert sent[-1][0]["type"] == "job"  # no `complete`: a newer picture waits

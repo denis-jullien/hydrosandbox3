@@ -25,8 +25,16 @@ When the worker process ends (`ended`), the session sends the `error` (`MemoryEr
 the state `failed`, and each open job as `failed`. No picture starts before the next change of
 a file: a load that passes a limit does not run in a loop. A stop of a job by the page (`stop`)
 skips a job that waits (the pipe item `("skip", job)`), or ends the process of the job that
-runs; the next process then loads the same files again (the cause `"stop"`, with the names of
-the stopped jobs in `skip`): the stopped jobs end as `stopped` and do not run.
+runs (also of a skipped job that started all the same); the next process then loads the same
+files again (the cause `"stop"`): the stopped jobs end as `stopped` and do not run, the other
+open jobs run again.
+
+A stop lasts: the names of the stopped jobs go into the `skip` of each picture that the session
+asks, also in a new process, until a change of a file releases them. A change of the file of a
+reference releases its read (`reference <name>`); a change of the craft file, or of the solid
+file of a part, releases the cut of that part (`cut <part>`). The map from a file to these
+names comes from the outside files of the last `craft` message. A stopped `mesh` lasts for the
+picture of the stop only.
 
 A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
 gets `session` with `params_file` null, and the band when the process ended or is not ready
@@ -47,7 +55,7 @@ import json
 import logging
 import os
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -78,6 +86,8 @@ ERROR_KIND = {"memory": "MemoryError", "load limit": "LoadLimit"}
 """The kind of the `error` after the end of the worker process, by its cause (else
 `WorkerEnded`)."""
 STOPPED = "the job was stopped"
+STOPPED_WITH = "stopped with {job}; it starts again"
+"""The message of an open job of a process that ended because the person stopped another job."""
 READY_WAIT_S = 20.0
 """The longest wait of a new page for the first `ready` of the worker process."""
 REPORT = "the log of the server (stderr) has the cause; report it"
@@ -115,7 +125,14 @@ class Session:
         """The number of the last picture that the session asked for."""
         self._asked: dict[str, Any] = {"cause": "open", "files": []}
         self._stopped: list[str] = []
-        """The names of the jobs that the page stopped."""
+        """The names of the jobs that the page stopped, until a change of a file releases
+        them (module docstring)."""
+        self._released: dict[Path, list[str]] = {}
+        """The names of the jobs that a change of each outside file releases."""
+        self._skipped: set[int] = set()
+        """The numbers of the jobs that the session skipped while they waited."""
+        self._ending: str | None = None
+        """The name of the running job that the person stopped (the process ends)."""
 
     @property
     def worker_pid(self) -> int | None:
@@ -160,11 +177,19 @@ class Session:
         if held is None or held[0]["state"] in FINAL:
             return
         job = held[0]
-        self._stopped.append(job["name"])
+        if job["name"] not in self._stopped:
+            self._stopped.append(job["name"])
         if job["state"] == "running":
-            self._worker.end("stopped")
+            self._end_for(job["name"])
         else:
+            self._skipped.add(job["id"])
             self._worker.skip(job["id"])
+
+    def _end_for(self, name: str) -> None:
+        """End the process of the running job `name` that the person stopped."""
+        assert self._worker is not None
+        self._ending = name
+        self._worker.end("stopped")
 
     async def run(self) -> None:
         """Run the worker process, the watch and the events until the task is cancelled; then
@@ -217,12 +242,16 @@ class Session:
                           "message": f"a fault of the studio: {text}; {REPORT}",
                           "file": None, "line": None}, [])
 
-    def _ask(self, cause: str, files: Sequence[str] = (), skip: Sequence[str] = ()) -> None:
-        """Ask the worker process for the next picture."""
+    def _ask(self, cause: str, files: Sequence[str] = ()) -> None:
+        """Ask the worker process for the next picture, with the stopped jobs in `skip`. A
+        stopped `mesh` is skipped only in the picture of the stop."""
         assert self._worker is not None
+        if cause != "stop":
+            self._stopped = [name for name in self._stopped if name != "mesh"]
         self._number += 1
         self._asked = {"cause": cause, "files": list(files)}
-        self._worker.picture(self._number, cause=cause, files=list(files), skip=list(skip))
+        self._worker.picture(self._number, cause=cause, files=list(files),
+                             skip=list(self._stopped))
 
     async def _poll(self) -> None:
         """Poll the watched files; a change asks for a picture."""
@@ -231,8 +260,17 @@ class Session:
             assert self._watch is not None
             changed = self._watch.poll()
             if changed:
-                self._ask("file", [self._outside[path][0] for path in changed
-                                   if path in self._outside])
+                self._changed(changed)
+
+    def _changed(self, paths: Iterable[Path]) -> None:
+        """Release the stopped jobs of the files `paths` (module docstring) and ask for the
+        picture of the change."""
+        paths = list(paths)
+        released = {name for path in paths for name in self._released.get(path, ())}
+        if self.craft_file in paths:
+            released |= {name for name in self._stopped if name.startswith("cut ")}
+        self._stopped = [name for name in self._stopped if name not in released]
+        self._ask("file", [self._outside[path][0] for path in paths if path in self._outside])
 
     def _watch_files(self) -> None:
         """Watch the craft file, the params file and the outside files of now. A new outside
@@ -277,10 +315,12 @@ class Session:
         if (kind in DIGESTED and held is not None and "digest" in header
                 and held[0].get("digest") == header["digest"]):
             return False
+        if kind == "job" and header["state"] == "running" and header["id"] in self._skipped:
+            self._end_for(header["name"])  # the skip came after the job started
         if kind == "picture" and header["state"] == "loading":
             self._drop(lambda other, name, message: other == "job"
                        and message["picture"] < header["picture"])
-            self._stopped.clear()
+            self._skipped = {job for job in self._skipped if job > 1000 * header["picture"]}
         elif kind == "picture" and header["state"] == "shape":
             self._drop(lambda other, name, message: other == "error"
                        and message["picture"] < header["picture"])
@@ -300,6 +340,10 @@ class Session:
                        or (other == "source" and name not in shown))
             self._outside = {Path(each["path"]): (each["shown"], each["sha256"])
                              for each in header["files"]}
+            self._released = {Path(each["path"]): [
+                *(f"reference {name}" for name in each["references"]),
+                *(f"cut {name}" for name in each["parts"] if each["kind"] == "solid_file")]
+                for each in header["files"]}
             self._watch_files()
         self._held[key] = (header, frames)
         return True
@@ -328,16 +372,18 @@ class Session:
         """The end of the worker process (module docstring). The open jobs are marked as
         ended before the first send: a stop of the page in between changes nothing."""
         cause = info["cause"]
-        jobs = [{**message, "state": "stopped", "message": STOPPED} if cause == "stopped"
+        ending, self._ending = self._ending, None
+        jobs = [{**message, "state": "stopped",
+                 "message": STOPPED if message["name"] in self._stopped or ending is None
+                 else STOPPED_WITH.format(job=ending)} if cause == "stopped"
                 else {**message, "state": "failed", "message": info["message"]}
                 for message in self._open_jobs()]
         for message in jobs:
             self._held[("job", str(message["id"]))] = (message, [])
         if cause == "stopped":
-            stopped = list(self._stopped)
             for message in jobs:
                 await self._take(message, [])
-            self._ask("stop", skip=stopped)
+            self._ask("stop")
             return
         if self._params_file is None:
             self._unready = True

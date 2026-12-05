@@ -456,6 +456,7 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
                              "cause": "open", "files": []}, [])
         await session._take({**job, "id": 1001, "name": "cut wing", "state": "waiting"}, [])
         await session._take({**job, "id": 1002, "name": "cut pod", "state": "running"}, [])
+        await session._take({**job, "id": 1003, "name": "cut stay", "state": "waiting"}, [])
         await session.open(send)
         session.receive({"type": "stop", "job": 1001})
         session.receive({"type": "stop", "job": 1002})
@@ -466,7 +467,10 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
 
     fake = anyio.run(story)
     jobs = [(each["id"], each["state"], each["message"]) for each in sent if each["type"] == "job"]
-    assert jobs[-1] == (1002, "stopped", "the job was stopped")
+    # the jobs that the person stopped, and a job that runs again in the next process
+    assert jobs[-3:] == [(1001, "stopped", "the job was stopped"),
+                         (1002, "stopped", "the job was stopped"),
+                         (1003, "stopped", "stopped with cut pod; it starts again")]
     assert "error" not in [each["type"] for each in sent]
     assert fake.commands[-1] == ("picture", 1, {"cause": "stop", "files": [],
                                                 "skip": ["cut wing", "cut pod"]})
@@ -488,6 +492,55 @@ async def hold_a_running_job(session):
     await session._take({"type": "job", "id": 1002, "picture": 1, "name": "cut pod",
                          "state": "running", "fraction": None, "message": None,
                          "thing": "pod", "things": ["pod"]}, [])
+
+
+def test_a_skipped_job_that_starts_all_the_same_ends_the_process():
+    # the skip by number came after the job started: the session ends the process
+    async def story():
+        session = held_session()
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        await session._take({"type": "picture", "picture": 1, "state": "loading",
+                             "cause": "open", "files": []}, [])
+        job = {"type": "job", "id": 1002, "picture": 1, "name": "reference hull",
+               "state": "waiting", "fraction": None, "message": None,
+               "thing": "references.hull", "things": ["references.hull"]}
+        await session._take(job, [])
+        session.receive({"type": "stop", "job": 1002})
+        assert fake.commands == [("skip", 1002)]
+        await session._take({**job, "state": "running"}, [])
+        assert fake.commands[-1] == ("end", "stopped")
+        await session._ended({"cause": "stopped", "message": "the worker process was ended"})
+        return fake
+
+    assert anyio.run(story).commands[-1] == ("picture", 1, {
+        "cause": "stop", "files": [], "skip": ["reference hull"]})
+
+
+def test_the_stopped_names_last_until_their_file_changes(tmp_path):
+    hull, step = tmp_path / "hull.stl", tmp_path / "wing.step"
+    craft = {"type": "craft", "picture": 1, "name": "small", "set": None,
+             "things": {"references.hull": {}}, "files": [
+                 {"path": str(hull), "shown": "hull.stl", "sha256": "a", "kind": "reference",
+                  "parts": [], "references": ["hull"]},
+                 {"path": str(step), "shown": "wing.step", "sha256": "b",
+                  "kind": "solid_file", "parts": ["wing"], "references": []}]}
+
+    async def story():
+        session = held_session()
+        session._watch = session_module.watch.Watch([session.craft_file])
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        await session._take(craft, [])
+        session._stopped = ["reference hull", "cut wing", "mesh"]
+        await session._take({"type": "picture", "picture": 2, "state": "loading",
+                             "cause": "stop", "files": []}, [])
+        assert session._stopped == ["reference hull", "cut wing", "mesh"]  # kept at loading
+        session._changed([SMALL.with_name("small.params.json")])  # the params file
+        session._changed([session.craft_file])  # a save of the craft file
+        session._changed([hull])
+        session._changed([step])
+        return [command[2]["skip"] for command in fake.commands]
+
+    assert anyio.run(story) == [["reference hull", "cut wing"], ["reference hull"], [], []]
 
 
 def test_a_stop_while_the_end_is_sent_starts_no_load():
@@ -583,17 +636,17 @@ def test_a_new_part_drops_the_held_lattice_of_its_old_loft():
 
 
 def test_a_save_while_a_reference_is_read_gives_the_read_then_the_new_picture(tmp_path):
-    # Review Focus 1: the job that runs goes to its end; no message of the first picture comes
-    # after the `loading` of the picture of the save
+    # the job that runs goes to its end; no message of the first picture comes after the
+    # `loading` of the picture of the save, and the first picture is not `complete`
     with served(tmp_path, entry=SLOW) as (client, craft), page(client) as ws:
         got = until(ws, job("reference hull", "running"))
         saved(craft, with_mass(craft.read_text(), 13.0))
         got += until(ws, state("shape", 1))
-        got += until(ws, state("complete", 1))
+        got += until(ws, state("complete"))
     kinds = types(got)
     loading = next(k for k, (header, _) in enumerate(got) if header["type"] == "picture"
                    and header["state"] == "loading" and header["picture"] > 1)
-    assert "reference" in kinds[:loading] and "complete" in [
+    assert "reference" in kinds[:loading] and "complete" not in [
         header.get("state") for header, _ in got[:loading]]
     assert all(header.get("picture", 2) > 1 for header, _ in got[loading:])
     assert mass_of(last(got, "craft")) == 13.0
@@ -638,3 +691,95 @@ def test_a_stop_of_a_waiting_job_and_of_the_running_job(tmp_path):
                     and m["state"] == "complete")
     assert [(header["name"], header["state"]) for header, _ in got if header["type"] == "job"
             and header["name"] == "reference hull"][-1] == ("reference hull", "stopped")
+
+
+def with_two_references(tmp_path):
+    """A copy of the small craft with a second reference `hull2.stl`, and its craft file."""
+    text = SMALL.read_text().replace(
+        'references=[hs.Reference("hull.stl", measure=False)]',
+        'references=[hs.Reference("hull.stl", measure=False), '
+        'hs.Reference("hull2.stl", measure=False)]')
+    craft = copied(SMALL, tmp_path)
+    shutil.copy(craft.with_name("hull.stl"), craft.with_name("hull2.stl"))
+    craft.write_text(text)
+    return craft
+
+
+def jobs_in(got):
+    return [(header["name"], header["state"]) for header, _ in got if header["type"] == "job"]
+
+
+def test_two_stopped_reads_stay_stopped_until_the_file_of_one_changes(tmp_path):
+    craft = with_two_references(tmp_path)
+    with TestClient(app(craft, page=tmp_path / "no page", entry=SLOW)) as client, \
+            page(client) as ws:
+        running = until(ws, job("reference hull", "running"))[-1][0]
+        ws.send_json({"type": "stop", "job": running["id"]})
+        # the next process does not read hull; stop hull2 while it runs there
+        running = until(ws, job("reference hull2", "running", running["picture"]))[-1][0]
+        ws.send_json({"type": "stop", "job": running["id"]})
+        got = until(ws, lambda m: m["type"] == "picture" and m["state"] == "complete"
+                    and m["picture"] > running["picture"])
+        assert got[-1][0]["cause"] == "stop"
+        assert ("reference hull", "stopped") in jobs_in(got)
+        assert ("reference hull2", "stopped") in jobs_in(got)
+        number = got[-1][0]["picture"]
+        # a save of the craft file and a write of the params file: no read, a fast complete
+        for change in (lambda: saved(craft, with_mass(craft.read_text(), 13.0)),
+                       lambda: saved(craft.with_name("small.params.json"), json.dumps(
+                           {"use": "heavy", "sets": {"heavy": {"mass_kg": 14.0}}}))):
+            start = time.monotonic()
+            change()
+            got = until(ws, state("complete", number))
+            assert time.monotonic() - start < 1.5
+            assert [name for name, _ in jobs_in(got)] == []
+            assert "reference" not in types(got)
+            number = got[-1][0]["picture"]
+        with page(client) as late:  # a page that opens late gets both stops
+            late.receive_json()
+            held = until(late, lambda m: m["type"] == "reference" and m["name"] == "hull2")
+        assert [(header["name"], header["error"]["kind"]) for header, _ in held
+                if header["type"] == "reference"] == [("hull", "Stopped"), ("hull2", "Stopped")]
+        hull = craft.with_name("hull.stl")
+        saved(hull, hull.read_text() + "\n")  # its file changed: only that read runs again
+        got = until(ws, state("complete", number))
+    assert jobs_in(got) == [("reference hull", "waiting"), ("reference hull", "running"),
+                            ("reference hull", "done")]
+    assert [header["name"] for header, _ in got if header["type"] == "reference"] == ["hull"]
+
+
+def test_a_stop_of_a_running_cut_lasts_until_the_craft_file_changes(tmp_path):
+    # `testing.serve_shape_flags`: `wing.step` makes the wing a solid part; its cut runs while
+    # `cut.slow` exists
+    craft = copied(SMALL, tmp_path)
+    step = craft.with_name("wing.step")
+    step.write_text("a solid\n")
+    with TestClient(app(craft, page=tmp_path / "no page", entry=FLAGS)) as client, \
+            page(client) as ws:
+        _, number = first_complete(ws)
+        craft.with_name("cut.slow").write_text("")
+        saved(step, "another solid\n")
+        running = until(ws, job("cut wing", "running", number))[-1][0]
+        ws.send_json({"type": "stop", "job": running["id"]})
+        got = until(ws, state("failed", running["picture"]))
+        assert got[-1][0]["cause"] == "stop"
+        assert types(got)[-5:] == ["picture", "job", "error", "params", "picture"]
+        assert jobs_in(got)[-1] == ("cut wing", "stopped")
+        error = last(got, "error")
+        assert (error["kind"], error["file"]) == ("CutStopped", None)
+        assert error["message"].startswith("the cut of wing was stopped")
+        with page(client) as late:  # the last good picture, and the band
+            late.receive_json()
+            held = until(late, held_to(PARTS[-1]))
+        assert last(held, "scene")["picture"] == number
+        assert last(held, "error")["kind"] == "CutStopped"
+        number = got[-1][0]["picture"]
+        saved(craft.with_name("small.params.json"), json.dumps(
+            {"use": "heavy", "sets": {"heavy": {"mass_kg": 14.0}}}))
+        got = until(ws, state("failed", number))
+        assert jobs_in(got) == [("cut wing", "stopped")]
+        assert last(got, "error")["kind"] == "CutStopped"
+        craft.with_name("cut.slow").unlink()
+        saved(craft, with_mass(craft.read_text(), 13.0))  # the craft file: it cuts again
+        got = until(ws, state("complete", got[-1][0]["picture"]))
+    assert ("cut wing", "done") in jobs_in(got) and "error" not in types(got)

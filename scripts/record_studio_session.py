@@ -22,13 +22,14 @@ The first step is the open: a first link waits for picture 1 with the state that
 gives (`complete`: each job of the picture ended; `failed` for a load that fails) and closes.
 A step can stop the jobs of some names while they wait (`Step.stops`; the reference reads of the
 MiniPOC: their arrays are about 15 MB): the record fails when such a job does not end as
-`stopped`. Then a second link gets the held messages of the server in their order (as a page
-that opens late): the step ends when the last held message of each type and name that the first
-link saw has come (the server is idle, so the held messages are those of picture 1). Each next
-step changes the craft file of the copy (one write in one step) and takes the messages of the
-second link up to the next picture with the state that the step gives: the live order of a
-picture. In a record `t_s` is 0 and the folder of the copy is `/record/<name>`. Two runs give
-the same bytes.
+`stopped`, and at each picture with the cause `stop` (a stop that came after the job started
+ends the process: the record is not the story). Then a second link gets the held messages of
+the server in their order (as a page that opens late): the step ends when the last held
+message of each type and name that the first link saw has come (the server is idle, so the held
+messages are those of picture 1). Each next step changes the craft file of the copy (one write
+in one step) and takes the messages of the second link up to the next picture with the state
+that the step gives: the live order of a picture. In a record `t_s` is 0 and the folder of the
+copy is `/record/<name>`. Two runs give the same bytes.
 
 `--check` writes nothing; the exit code is 1 when a file of a record would change.
 
@@ -186,6 +187,9 @@ def _until(ws: Any, done: Callable[[dict[str, Any]], bool]) -> list[Message]:
         header = got[-1][0]
         if header["type"] == "error" and header["kind"] == "InternalError":
             raise RuntimeError(f"a fault of the server: {header['message']}")
+        if header["type"] == "picture" and header["cause"] == "stop":
+            raise RuntimeError("a job was stopped while it ran (a picture with the cause "
+                               "stop): record again")
         if done(header):
             return got
 

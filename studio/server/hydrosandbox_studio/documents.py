@@ -56,27 +56,32 @@ TABLE_NOTES = {
     "none": "no drag tables",
     "given": "the solve gives its drag tables",
     "kept": "the store keeps each drag table that a solve reads",
-    "no store": ("no store folder: the kept drag tables are not checked; give --kept FOLDER to "
-                 "check them"),
+    "no store": ("no store folder: give a store folder (--kept FOLDER) to look for the kept "
+                 "drag tables"),
 }
 WAITING_TABLES = "the drag tables of the store wait for the mesh"
-NO_TABLE_CHECK = "the mesh failed: the drag tables of the store are not checked"
-NO_CHECK = "the mesh failed: no check ran"
+NO_TABLE_CHECK = {"failed": "the mesh failed: the drag tables of the store are not checked",
+                  "stopped": "the mesh was stopped: the drag tables of the store are not checked"}
+NO_CHECK = {"failed": "the mesh failed: no check ran",
+            "stopped": "the mesh was stopped: no check ran"}
+WAITING_MESH = "the mesh waits for its job"
 
 
 @dataclass(frozen=True)
 class SolveState:
     """What the worker knows now of the mesh of a picture and of the drag tables.
 
-    - `mesh`: `"waiting"` (the mesh job did not end), `"current"` (the mesh of now was made)
-      or `"failed"` (the mesh cannot be made: `message` is the error of the core);
+    - `mesh`: `"waiting"` (the mesh job did not end), `"current"` (the mesh of now was made),
+      `"failed"` (the mesh cannot be made: `message` is the error of the core) or `"stopped"`
+      (the person stopped the job: `message` says it; the `solve` message says `"failed"`);
     - `changed`: while the mesh waits, the names of the ids that changed since the last mesh
       (`hs.status` names: `"shape"`, `"solve mesh"`, `"code"`);
     - `checks`: one row for each gate result of the mesh report (`checks_of`);
     - `warnings`: the warnings of the mesh, each on its thing (`warnings_of`);
-    - `tables`: `"none"`, `"given"`, `"kept"`, `"missing"` or `"no store"`; None while the
-      check of the kept drag tables waits for the mesh. `missing`: the jobs of the drag tables
-      that the store does not keep (`table_document`)."""
+    - `tables`: `"none"`, `"given"`, `"kept"`, `"missing"`, `"no store"` or `"not checked"`
+      (the check gave an error: `tables_message`); None while the check of the kept drag
+      tables waits for the mesh. `missing`: the jobs of the drag tables that the store does
+      not keep (`table_document`)."""
 
     mesh: str
     changed: tuple[str, ...] = ()
@@ -85,6 +90,7 @@ class SolveState:
     warnings: tuple[dict[str, str], ...] = ()
     tables: str | None = None
     missing: tuple[dict[str, Any], ...] = ()
+    tables_message: str | None = None
 
 
 def shown(path: str | os.PathLike[str], folder: Path) -> str:
@@ -197,11 +203,13 @@ def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile], store_folder: Pat
 
 def solve_rows(loaded: hs.Loaded, solve: SolveState) -> list[dict[str, Any]]:
     """The rows of the section SOLVE: `settings` (the thing `solve`); `mesh`, which selects
-    the group `mesh`; `checks`, which selects the group `checks` and holds one row for each
-    gate name of the checks (in the order of first use: its worst state, its count and how
-    many are good); `tables`. A row of a mesh that waits has the mark `busy`; a failed gate or
-    mesh, `fault`; a drag table that is not in the store, or that cannot be checked with no
-    store folder, `unchecked` (a mark, not an error)."""
+    the group `mesh` (its mark and its note are the state line of the card of the mesh);
+    `checks`, which selects the group `checks` and holds one row for each gate name of the
+    checks (in the order of first use: its worst state, its count and how many are good);
+    `tables`. A row of a mesh that waits has the mark `busy`; a failed gate or mesh, `fault`;
+    a mesh that the person stopped, and a drag table that is not in the store or that cannot
+    be checked with no store folder, `unchecked` (a warning, not an error: the drag tables
+    row stays `good`)."""
     gates: dict[str, list[str]] = {}
     for row in solve.checks:
         gates.setdefault(row["name"], []).append(row["state"])
@@ -210,21 +218,24 @@ def solve_rows(loaded: hs.Loaded, solve: SolveState) -> list[dict[str, Any]]:
                       mark=MARK_OF_STATE[_worst(states)], gate=name)
                  for name, states in gates.items()]
     if solve.mesh == "waiting":
-        note = None if not solve.changed else f"changed: {', '.join(solve.changed)}"
-        mesh = node("mesh", "Mesh", "waiting", note=note, icon="mesh", mark="busy",
-                    group="mesh")
+        changed = "" if not solve.changed else f" (changed: {', '.join(solve.changed)})"
+        mesh = node("mesh", "Mesh", "waiting", note=f"{WAITING_MESH}{changed}", icon="mesh",
+                    mark="busy", group="mesh")
         checks = node("checks", "Checks", "waiting", icon="checks", mark="busy",
                       group="checks")
-    elif solve.mesh == "failed":
-        mesh = node("mesh", "Mesh", "error", note=solve.message, icon="mesh", mark="fault",
-                    group="mesh")
-        checks = node("checks", "Checks", "missing", note=NO_CHECK, icon="checks",
+    elif solve.mesh in ("failed", "stopped"):
+        failed = solve.mesh == "failed"
+        mesh = node("mesh", "Mesh", "error" if failed else "missing",
+                    note=f"the mesh failed: {solve.message}" if failed else solve.message,
+                    icon="mesh", mark="fault" if failed else "unchecked", group="mesh")
+        checks = node("checks", "Checks", "missing", note=NO_CHECK[solve.mesh], icon="checks",
                       mark="unchecked", group="checks")
     else:
         state = _worst(row["state"] for row in solve.checks)
         good = sum(1 for row in solve.checks if row["state"] == "good")
-        mesh = node("mesh", "Mesh", state, icon="mesh",
-                    mark=None if state == "good" else MARK_OF_STATE[state], group="mesh")
+        mesh = node("mesh", "Mesh", state, icon="mesh", mark=MARK_OF_STATE[state],
+                    note=f"the mesh is current: {good} of {len(solve.checks)} checks good",
+                    group="mesh")
         checks = node("checks", "Checks", state, note=f"{good} of {len(solve.checks)} good",
                       count=len(solve.checks), icon="checks", mark=MARK_OF_STATE[state],
                       group="checks", children=gate_rows)
@@ -235,16 +246,22 @@ def solve_rows(loaded: hs.Loaded, solve: SolveState) -> list[dict[str, Any]]:
 
 def solve_message(picture: int, loaded: hs.Loaded, solve: SolveState) -> dict[str, Any]:
     """The `solve` message of the picture `picture` from `solve`. `display`: the craft file has
-    no `solve(p)` (the display settings are used). While the check of the kept drag tables
-    waits for the mesh, `tables.state` is `"kept"` with no missing table: the row `tables`
-    of the tree says that it waits. After a failed mesh it is `"missing"` with no table: they
-    were not checked."""
-    tables = solve.tables or ("missing" if solve.mesh == "failed" else "kept")
+    no `solve(p)` (the display settings are used). A mesh that the person stopped is
+    `"failed"`. While the check of the kept drag tables waits for the mesh, `tables.state` is
+    `"waiting"`; after a failed or stopped mesh it is `"not checked"`. The warnings are those
+    of the mesh, then a warning of the thing `solve` for a stopped mesh and for drag tables
+    that are missing or that are not looked for with no store folder (the note of the row
+    `tables`)."""
+    tables = solve.tables or ("waiting" if solve.mesh == "waiting" else "not checked")
+    added = [solve.message] if solve.mesh == "stopped" else []
+    if solve.tables in ("missing", "no store"):
+        added.append(_tables_note(solve))
     return {"type": "solve", "picture": picture, "display": loaded.solve is None,
-            "mesh": {"state": solve.mesh, "changed": list(solve.changed),
-                     "message": solve.message},
+            "mesh": {"state": "failed" if solve.mesh == "stopped" else solve.mesh,
+                     "changed": list(solve.changed), "message": solve.message},
             "checks": [dict(row) for row in solve.checks],
-            "warnings": [dict(each) for each in solve.warnings],
+            "warnings": [*(dict(each) for each in solve.warnings),
+                         *({"thing": "solve", "text": text} for text in added)],
             "tables": {"state": tables,
                        "missing": [dict(each) for each in solve.missing]}}
 
@@ -430,19 +447,29 @@ def _walk(nodes: Iterable[dict[str, Any]]) -> Iterable[dict[str, Any]]:
 
 
 def _tables_row(solve: SolveState) -> dict[str, Any]:
-    if solve.tables is None and solve.mesh == "failed":
-        return node("tables", "Drag tables", "missing", icon="tables", mark="unchecked",
-                    note=NO_TABLE_CHECK)
+    """The row `tables`. Drag tables that are missing, or not checked, are a warning: the row
+    is `good` with the mark `unchecked`. An error of the check is `error`."""
+    if solve.tables_message is not None:
+        return node("tables", "Drag tables", "error", icon="tables", mark="fault",
+                    note=solve.tables_message)
+    if solve.tables is None and solve.mesh in ("failed", "stopped"):
+        return node("tables", "Drag tables", icon="tables", mark="unchecked",
+                    note=NO_TABLE_CHECK[solve.mesh])
     if solve.tables is None:
         return node("tables", "Drag tables", "waiting", icon="tables", mark="busy",
                     note=WAITING_TABLES)
     if solve.tables in ("missing", "no store"):
-        note = TABLE_NOTES.get(solve.tables) or (
-            f"{len(solve.missing)} drag tables are not in the store: make them with "
-            "scripts/make_tables.py")
-        return node("tables", "Drag tables", "missing", icon="tables", mark="unchecked",
-                    note=note)
+        return node("tables", "Drag tables", icon="tables", mark="unchecked",
+                    note=_tables_note(solve))
     return node("tables", "Drag tables", icon="tables", note=TABLE_NOTES[solve.tables])
+
+
+def _tables_note(solve: SolveState) -> str:
+    """The note of drag tables that are missing or not looked for: what to do."""
+    if solve.tables == "missing":
+        return (f"{len(solve.missing)} drag tables are not in the store: make them with "
+                "scripts/make_tables.py")
+    return TABLE_NOTES[str(solve.tables)]
 
 
 def _worst(states: Iterable[str]) -> str:

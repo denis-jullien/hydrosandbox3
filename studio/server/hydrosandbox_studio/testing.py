@@ -194,27 +194,44 @@ def serve_script(connection: Connection, craft_file: str, kept: str | None, limi
 
 def serve_shape_flags(connection: Connection, craft_file: str, kept: str | None, limit: int,
                       parent: int) -> None:
-    """The entry of the worker process (`maker.serve`) with a drawn surface that fails while a
-    file `shape.fault` is beside the craft file, and that takes 1 s more while a file
-    `shape.slow` is there."""
+    """The entry of the worker process (`maker.serve`) with flag files beside the craft file:
+    the drawn surface fails while a file `shape.fault` is there, and takes 1 s more while a
+    file `shape.slow` is there. While a file `wing.step` is there, the part `wing` is a solid
+    part of that file (one more entry of `hs.outside_files`, with the SHA-256 of its bytes): it
+    has a cut job, and the drawn surface waits while a file `cut.slow` is there (a long cut
+    that a test can stop)."""
     from hydrosandbox_studio import maker, worker
 
     if not worker.begin(limit, parent):
         return
+    import hashlib
+
     import hydrosandbox as hs
 
-    real = hs.export.shape_scene
+    real, outside = hs.export.shape_scene, hs.outside_files
     fault = Path(craft_file).with_name("shape.fault")
     slow = Path(craft_file).with_name("shape.slow")
+    step = Path(craft_file).with_name("wing.step")
+    cut = Path(craft_file).with_name("cut.slow")
 
     def shape_scene(*args: Any, **options: Any) -> Any:
         if fault.exists():
             raise hs.InvalidDefinition("a test fault of the drawn surface")
         if slow.exists():
             time.sleep(1.0)
+        while cut.exists():
+            time.sleep(0.02)
         return real(*args, **options)
 
+    def outside_files(craft: Any) -> tuple[Any, ...]:
+        found = outside(craft)
+        if not step.exists():
+            return found
+        digest = hashlib.sha256(step.read_bytes()).hexdigest()
+        return (*found, hs.OutsideFile(step.resolve(), digest, "solid_file", ("wing",), ()))
+
     hs.export.shape_scene = shape_scene
+    hs.outside_files = outside_files
     maker.serve(connection, craft_file, kept, limit, parent)
 
 
