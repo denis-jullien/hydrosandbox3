@@ -38,7 +38,8 @@ The process:
   that call is seen by the parent process id, and the process ends too), and ignores Ctrl-C
   (the server ends it with `close`).
 - is the leader of its own process group: the end of the process also kills each process
-  that the code of a craft file started.
+  that the code of a craft file started. A `SIGKILL` of the server itself does not: the
+  process then ends by its parent-death signal, and its children stay.
 - turns `SIGTERM` into `SystemExit` (after it sets `STOPPING`), so that code that writes
   through a temporary file and a rename removes the temporary file when it is stopped. Code in
   native code that does not come back to Python in `STOP_S` is killed.
@@ -82,6 +83,7 @@ LOAD_OPTION = "the option --load-limit-s of hs studio sets the limit"
 STOPPING = False
 """In the worker process: True after the `SIGTERM` of the server."""
 LOG_CAUSE = "the log of the server (stderr) has the cause"
+TRY_AGAIN = "save the craft file to try again"
 EARLY: tuple[str, ...] = ()
 """In the worker process: the modules of the core that were imported before the memory limit
 (none, when the server is correct)."""
@@ -119,7 +121,9 @@ class Worker:
         self._idle = False
         """No process runs, and none starts before the next command."""
         self._closed = False
-        self._start()
+        failed = self._start()
+        if failed is not None:
+            self._events.append(("ended", {"cause": "killed", "message": failed}))
 
     @property
     def pid(self) -> int | None:
@@ -216,10 +220,12 @@ class Worker:
                                                   STOP_S if requested is None else 0.0)
         if self._closed:
             return
+        ready, self._ready, self._ending = self._ready, False, None
         if self._untaken:
             _, number, options = self._untaken[-1]
             files = list(dict.fromkeys(name for each in self._untaken for name in each[2]["files"]))
             self._waiting.appendleft(("picture", number, {**options, "files": files}))
+            self._untaken = []
         memory = self._memory or code == MEMORY_EXIT
         if memory:
             cause = "memory"
@@ -237,21 +243,26 @@ class Worker:
             message = (f"the worker process ended with no request ({_how(code)}): the system "
                        f"or the code of the craft file ended it; {LOG_CAUSE}; save the craft "
                        "file to load it again")
-        if not self._ready:
+        if not ready:
             message = (f"the worker process ended before it was ready ({_how(code)}); "
-                       f"{LOG_CAUSE}" + (f"; {MEMORY_OPTION}" if memory else ""))
+                       f"{LOG_CAUSE}" + (f"; {MEMORY_OPTION}" if memory else "")
+                       + f"; {TRY_AGAIN}")
             self._events.append(("ended", {"cause": cause, "message": message}))
             self._idle = True
             return
+        failed = self._start()
+        if failed is not None:
+            message = f"{message}; the next {failed.removeprefix('the ')}"
         self._events.append(("ended", {"cause": cause, "message": message}))
-        self._start()
 
     def _send(self, command: tuple[Any, ...]) -> None:
         if self._closed:
             return
         if self._idle:  # one start for each command
             self._waiting.append(command)
-            self._start()
+            failed = self._start()
+            if failed is not None:
+                self._events.append(("ended", {"cause": "killed", "message": failed}))
             return
         if self._connection is None or self._ending is not None:
             self._waiting.append(command)
@@ -263,12 +274,16 @@ class Worker:
         except OSError:  # the process ended: `events` sees it
             pass
 
-    def _start(self) -> None:
-        """Start a new process and send it the commands that wait."""
+    def _start(self) -> str | None:
+        """Start a new process and send it the commands that wait. When it cannot start: no
+        process runs until the next command, and the message that says why."""
         if self._closed:
-            return
-        mine, theirs = self._context.Pipe()
+            return None
         kept = None if self._kept is None else str(self._kept)
+        try:
+            mine, theirs = self._context.Pipe()
+        except OSError as error:
+            return self._not_started(error)
         process = self._context.Process(
             target=_main, args=(self._entry, theirs, str(self._craft_file), kept, self._limit,
                                 os.getpid()),
@@ -278,12 +293,7 @@ class Worker:
         except OSError as error:
             theirs.close()
             mine.close()
-            LOG.exception("the worker process could not start")
-            self._events.append(("ended", {"cause": "killed", "message": (
-                f"the worker process could not start ({error.strerror or error}); "
-                f"{LOG_CAUSE}")}))
-            self._idle = True
-            return
+            return self._not_started(error)
         theirs.close()
         self._process, self._connection = process, mine
         self._deadline, self._ending, self._memory = None, None, False
@@ -291,6 +301,13 @@ class Worker:
         self._untaken = []
         while self._waiting:
             self._send(self._waiting.popleft())
+        return None
+
+    def _not_started(self, error: OSError) -> str:
+        LOG.exception("the worker process could not start")
+        self._idle = True
+        return (f"the worker process could not start ({error.strerror or error}); {LOG_CAUSE}; "
+                f"{TRY_AGAIN}")
 
     def _detach(self) -> tuple[BaseProcess | None, Connection | None]:
         """The process and its pipe; the worker has none after it."""
@@ -307,26 +324,41 @@ def _receive(connection: Connection, wait: float) -> Any:
 def _halt(process: BaseProcess | None, connection: Connection | None,
           wait_s: float = 0.0) -> int | None:
     """End `process` (a wait of `wait_s`, `SIGTERM`, `STOP_S`, then `SIGKILL`) and each
-    process of its group, close its pipe and give its exit code."""
+    process of its group, close its pipe and give its exit code. The group is killed before
+    the process is reaped: while the process is not reaped, its process id (the id of the
+    group) cannot go to another process."""
     if process is None:
         return None
-    if wait_s > 0.0:
-        process.join(wait_s)
-    if process.is_alive():
+    pid = process.pid
+    if pid is not None and not _exited(pid, wait_s):
         process.terminate()
-        process.join(STOP_S)
-    if process.is_alive():
-        process.kill()
-        process.join(STOP_S)
-    if process.pid is not None:  # the processes that the code of a craft file started
+        if not _exited(pid, STOP_S):
+            process.kill()
+            _exited(pid, STOP_S)
+    if pid is not None:  # the processes that the code of a craft file started
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGKILL)
+            os.killpg(pid, signal.SIGKILL)
+    process.join(STOP_S)  # the reap
     if connection is not None:
         connection.close()
     code = process.exitcode
     if code is not None:
         process.close()
     return code
+
+
+def _exited(pid: int, wait_s: float) -> bool:
+    """True when the child `pid` ended within `wait_s`. It does not reap the child."""
+    end = time.monotonic() + wait_s
+    while True:
+        try:
+            if os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is not None:
+                return True
+        except ChildProcessError:  # reaped already
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.01)
 
 
 def _how(code: int | None) -> str:

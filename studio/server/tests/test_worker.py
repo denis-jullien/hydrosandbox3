@@ -2,9 +2,11 @@
 
 import multiprocessing
 import os
+import signal
 import subprocess
 import sys
 import time
+from multiprocessing.context import SpawnProcess
 from pathlib import Path
 
 import anyio
@@ -249,6 +251,7 @@ async def test_a_process_that_ends_before_ready_does_not_start_again(own):
     assert kind == "ended" and ended["cause"] == "killed"
     assert "the worker process ended before it was ready (exit code 1)" in ended["message"]
     assert "the log of the server (stderr) has the cause" in ended["message"]
+    assert "save the craft file to try again" in ended["message"]
     with anyio.move_on_after(1.0):
         async for event in worker.events():
             pytest.fail(f"an event with no command: {event}")
@@ -259,19 +262,55 @@ async def test_a_process_that_ends_before_ready_does_not_start_again(own):
     assert worker.pid is None
 
 
-async def test_a_process_that_cannot_start_gives_ended_and_no_loop(own, monkeypatch):
+async def quiet(worker, seconds=1.0):
+    """The events of the worker in `seconds` (none is expected)."""
+    got = []
+    with anyio.move_on_after(seconds):
+        async for event in worker.events():
+            got.append(event)
+    return got
+
+
+def refuse(self):
+    raise OSError(24, "Too many open files")
+
+
+async def test_an_end_while_the_next_start_fails_gives_one_ended_and_no_loop(own, monkeypatch):
     worker = own()
     await next_event(worker, "ready")
-
-    def refuse(self):
-        raise OSError(24, "Too many open files")
-
-    monkeypatch.setattr(type(worker._context.Process(target=print)), "start", refuse)
+    monkeypatch.setattr(SpawnProcess, "start", refuse)
     worker.end("stopped")
-    assert (await next_event(worker))[1]["cause"] == "stopped"
+    kind, ended = await next_event(worker)
+    assert kind == "ended" and ended["cause"] == "stopped"
+    assert "the next worker process could not start (Too many open files)" in ended["message"]
+    assert "save the craft file to try again" in ended["message"]
+    assert await quiet(worker) == [] and worker.pid is None
+    monkeypatch.undo()
+    worker.picture(1, cause="echo")  # the start works again: one command, one process
+    assert worker.pid is not None
+    assert (await next_event(worker))[0] == "ready"
+    assert (await next_message(worker, "echo"))["picture"] == 1
+
+
+async def test_a_first_start_that_fails_gives_one_ended(own, monkeypatch):
+    monkeypatch.setattr(SpawnProcess, "start", refuse)
+    worker = own()
     kind, ended = await next_event(worker)
     assert kind == "ended" and "could not start (Too many open files)" in ended["message"]
-    assert worker.pid is None
+    assert "save the craft file to try again" in ended["message"]
+    assert await quiet(worker) == [] and worker.pid is None
+
+
+async def test_a_cancel_pending_when_the_end_starts_still_halts_and_gives_ended(own):
+    worker = own()
+    await next_event(worker, "ready")
+    pid = worker.pid
+    os.kill(pid, signal.SIGKILL)
+    with anyio.CancelScope() as scope:
+        scope.cancel()
+        await worker._ended(None)
+    assert gone(pid)  # halted and reaped, not only detached
+    assert (await next_event(worker))[0] == "ended"
 
 
 async def test_a_relative_craft_path_gives_an_absolute_params_file(own, monkeypatch):
