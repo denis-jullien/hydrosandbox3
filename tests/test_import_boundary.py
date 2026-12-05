@@ -80,6 +80,7 @@ OUTSIDE_ALLOWED = {
     "tests": {"warp"},
     "scripts": {"warp", "pterasoftware", "aerosandbox", "neuralfoil"},
     "vessels": set(),
+    "examples": set(),  # the examples and the crafts of the guide docs/write-a-craft.md
     "studio/server": set(),  # the studio server (environment `studio`)
 }
 

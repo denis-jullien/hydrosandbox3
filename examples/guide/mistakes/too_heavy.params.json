@@ -1,0 +1,8 @@
+{
+  "use": "crew",
+  "sets": {
+    "crew": {
+      "mass_kg": 35.0
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "use": "heavy",
+  "sets": {
+    "heavy": {
+      "mass_kg": 34.0
+    },
+    "light": {
+      "mass_kg": 28.0
+    }
+  }
+}
