@@ -1,6 +1,7 @@
 # The editor link: the code stays in your editor, the studio is a window beside it
 
-Date: 2026-12-05. State: a short design for Denis to approve. It adds to the design
+Date: 2026-12-05. State: approved by Denis with his four answers of 2026-12-05 (the last
+block of this file). It adds to the design
 `2026-12-01-craft-in-python-design.md` (section 8, the viewer) and changes one part of it (the
 code card). Nothing of it is built. A throw-away spike gave the facts on Zed; its files and its
 full notes are in `~/claude-scratch/2026-12-05/lsp-spike/` (`notes.md`).
@@ -45,10 +46,16 @@ A panel inside Zed is not possible today: a Zed extension cannot make its own pa
    the same mesh, the same checks. It does not load the craft a second time. So it is a small
    front of the studio server: a new command `hs lsp` (it reads and writes the protocol on its
    standard streams) that talks to the studio server of the craft file.
-2. **Who starts what.** The editor starts `hs lsp` for a folder. When a craft file is open in the
-   editor, `hs lsp` uses the studio server that runs for that file, or starts one with no browser
-   window. `hs studio craft.py` by hand opens the page on the same server. A small file in the
-   run folder of the user says which server serves which craft file.
+2. **Who starts what, and the button.** The editor starts `hs lsp` for a folder. When a craft
+   file is open in the editor, `hs lsp` uses the studio server that runs for that file, or
+   starts one with NO window: the findings on the lines need it. The WINDOW of the studio opens
+   when the person asks for it, as a preview of a document does: a line that can be clicked
+   above `def craft(` ("Open the studio"), and the same as a command of the editor that can
+   have a key. `hs studio craft.py` by hand opens the page on the same server. A small file in
+   the run folder of the user says which server serves which craft file. (A Zed extension cannot
+   put a button in the tool bar of the editor; the line above the function and the command are
+   what Zed gives. In Zed the lines above a function are off by default: one setting turns them
+   on.)
 3. **What the editor shows.** Diagnostics: the error of a load on its line; each failed check on
    the line of its part; each warning on the line of its thing; a missing drag table as a hint on
    the line of the solve. Hover on a line of a thing: its rows (the same words as the panel of
@@ -66,8 +73,7 @@ A panel inside Zed is not possible today: a Zed extension cannot make its own pa
    given with an option.
 6. **The code card of the page goes.** The editor is the place of the code. The page keeps the
    tree, the view, the panel of a thing, the parameters, the jobs and the list of what is not
-   good. (If Denis wants a look at the code with no editor open, the card can stay as it is:
-   his choice, see the questions.)
+   good.
 7. **Zed.** A small extension registers `hs lsp` for Python files. It is built from Rust, so
    Rust must be on the machine one time. The extension is off until a project turns it on in its
    own Zed settings, so other Python projects do not change.
@@ -98,10 +104,11 @@ each stop of the cursor comes; that the jump lands on the line in the open windo
   decision 6 stands.
 - The end-to-end tests of the page come after that, so that they test the page that stays.
 
-## Questions for Denis
+## The answers of Denis (2026-12-05)
 
-1. Does the code card go (decision 6), or does it stay as a helper for when no editor is open?
-2. May the editor start the studio server by itself (decision 2), or do you want to start
-   `hs studio` by hand each time?
-3. Rust on this machine: may it be installed (the Zed extension needs it one time)?
-4. VS Code: now, or only when you use it?
+1. The code card: "code card can go".
+2. Who starts the studio: "can we have a button like 'preview markdown' that open the studio ?":
+   decision 2 has it now: the window opens on a click in the editor; the server behind the
+   findings starts with the file.
+3. Rust: "i'll install rust".
+4. VS Code: "no vs code for now".
