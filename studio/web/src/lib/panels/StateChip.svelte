@@ -1,16 +1,18 @@
 <script lang="ts">
-  // The state chip of the header (design 11 of the page redesign). With nothing that is not good it
-  // is quiet: a tick and the words `all good`, and no button (an empty list would be a control that
-  // does nothing). In a narrow window the tick stays alone (its hover text and its name for a
-  // screen reader say `all good`), so that the crumb keeps the selected name whole, as Quick find
-  // does. Else it is a button with a sign and `<n> not good`; a click opens the list of what is not
-  // good (notgood.ts) in a popover. Each row has its sign (the mark of the server; `fault` for the
-  // error of the craft file), its label and its detail. A row with a link is a button: a click on
-  // it closes the list and runs it (`onrow`). A row with no link (an error, a check of no thing and
-  // no gate) is words. In the list the arrow keys move the focus from row to row, as Tab does.
+  // The state chip of the header (design 11 of the page redesign). With nothing that is not
+  // good it is quiet: a tick and the words `all good`, and no button (an empty list would be a
+  // control that does nothing). In a narrow window the tick stays alone (its hover text and its
+  // name for a screen reader say `all good`), so that the crumb keeps the selected name whole,
+  // as Quick find does. Else it is a button with a sign and words (notgood.ts `chipOf`):
+  // `<n> not good` for the bad items, `checking` while items wait and none is bad, the busy
+  // sign while an item waits. A click opens the list (notgood.ts) in a popover. Each row has its
+  // sign (the mark of the server; `fault` for the error of the craft file), its label and its
+  // detail. A row with a link is a button: a click on it closes the list and runs it (`onrow`).
+  // A row with no link (an error, a check of no thing and no gate) is words. In the list the
+  // arrow keys move the focus from row to row, as Tab does.
   import Mark from "#lib/blocks/Mark.svelte";
   import Popover from "#lib/blocks/Popover.svelte";
-  import type { NotGood } from "./notgood.ts";
+  import { chipOf, type NotGood } from "./notgood.ts";
 
   type Props = {
     rows: NotGood[];
@@ -21,11 +23,11 @@
   };
   let { rows, onrow, open = $bindable(false) }: Props = $props();
 
-  /** The sign of the chip: the mark of the first row (the server gives a mark to each row of
-   *  `checks`). The list puts the errors and the failed checks first, so it is the worst sign
-   *  of the list. No row: no sign (the chip says `all good`). */
-  const sign = $derived(rows.length > 0 ? rows[0].mark : null);
-  const count = $derived(`${rows.length} not good`);
+  /** The sign and the words of the chip; null with no row (the chip says `all good`). */
+  const chip = $derived(chipOf(rows));
+  /** The words are in the fault colour when the worst row is a fault (the list puts the
+   *  errors and the failed checks first). */
+  const fault = $derived(rows.length > 0 && rows[0].mark === "fault");
 
   /** True when a click on the row does something. */
   const linked = (row: NotGood) => row.row !== null;
@@ -71,7 +73,7 @@
 {/snippet}
 
 <div class="state-chip" data-state-chip>
-  {#if rows.length === 0}
+  {#if chip === null}
     <span class="state-good">
       <Mark mark="checked" word="all good" />
       <span class="state-good-words" aria-hidden="true">all good</span>
@@ -79,13 +81,13 @@
   {:else}
     <Popover bind:open>
       {#snippet trigger()}
-        <Mark mark={sign} />
-        <span class="state-count" class:state-fault={sign === "fault"}>
-          {count}
+        <Mark mark={chip.sign} />
+        <span class="state-count" class:state-fault={fault}>
+          {chip.words}
         </span>
       {/snippet}
       <div class="not-good-list" data-panel="not-good">
-        <h3 class="not-good-title">{count}</h3>
+        <h3 class="not-good-title">{chip.words}</h3>
         <ul>
           {#each rows as row, k (k)}
             <li>

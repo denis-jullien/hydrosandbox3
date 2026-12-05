@@ -458,107 +458,113 @@ function withLongNames() {
   });
 }
 
-test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it readable", async ({
-  page,
-}) => {
-  expect(LONG_THING).toHaveLength(80);
-  expect(LONG_PIECE).toHaveLength(80);
-  await page.setViewportSize({ width: 1100, height: 700 });
-  // with its solve: nothing waits, so the chip is the quiet tick and the crumb has its room
-  await opened(page, [
-    ...withLongNames(),
-    { message: madeSolve([]), frames: [] },
-  ]);
-  const row = (name: string) =>
-    tree(page).getByRole("treeitem", { name, exact: true });
-  await row(LONG_PIECE).click(); // a row with no key: it opens and selects nothing
-  await row(LONG_THING).click();
-  expect(await selectionOf(page)).toEqual({
-    things: [LONG_THING],
-    from: "tree",
+// with its solve the chip is the quiet tick; with no solve (the state before the mesh and the
+// checks) it says checking: the crumb keeps its room in both
+for (const solved of [true, false]) {
+  test(`a name of 80 characters at 1100 x 700, ${solved ? "all good" : "checking"}: the foot line and the crumb keep it readable`, async ({
+    page,
+  }) => {
+    expect(LONG_THING).toHaveLength(80);
+    expect(LONG_PIECE).toHaveLength(80);
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await opened(page, [
+      ...withLongNames(),
+      ...(solved ? [{ message: madeSolve([]), frames: [] }] : []),
+    ]);
+    await expect(header(page).locator("[data-state-chip]")).toHaveText(
+      solved ? "all good" : "checking",
+    );
+    const row = (name: string) =>
+      tree(page).getByRole("treeitem", { name, exact: true });
+    await row(LONG_PIECE).click(); // a row with no key: it opens and selects nothing
+    await row(LONG_THING).click();
+    expect(await selectionOf(page)).toEqual({
+      things: [LONG_THING],
+      from: "tree",
+    });
+    // the foot line: a hover text with the whole of the left side; the count of file errors
+    // is inside the window, right of the name
+    const subject = foot(page).locator("[data-subject]");
+    await expect(subject).toHaveAttribute(
+      "title",
+      new RegExp(`^${LONG_THING} \\S+$`),
+    );
+    const errors = (await foot(page).locator("[data-errors]").boundingBox())!;
+    const left = (await subject.boundingBox())!;
+    expect(errors.x + errors.width).toBeLessThanOrEqual(1100);
+    expect(left.x + left.width).toBeLessThanOrEqual(errors.x);
+    // the name is cut with an ellipsis
+    const cutOf = (selector: string) =>
+      foot(page)
+        .locator(selector)
+        .evaluate((element) => ({
+          cut: element.scrollWidth > element.clientWidth,
+          ellipsis: getComputedStyle(element).textOverflow,
+          width: element.clientWidth,
+        }));
+    expect(await cutOf(".foot-name")).toMatchObject({
+      cut: true,
+      ellipsis: "ellipsis",
+    });
+    // the crumb: Craft and the row with no key are words, Foils is a link; each step has a
+    // hover text with its whole label
+    const steps = crumb(page).locator("[data-crumb]");
+    await expect(steps).toHaveText(["Craft", "Foils", LONG_PIECE, LONG_THING]);
+    await expect(steps.nth(0).getByRole("button")).toHaveCount(0);
+    await expect(steps.nth(1).getByRole("button")).toHaveCount(1);
+    await expect(steps.nth(2).getByRole("button")).toHaveCount(0);
+    await expect(steps.nth(3).getByRole("button")).toHaveCount(0);
+    await expect(steps.nth(0).locator("[title]")).toHaveAttribute(
+      "title",
+      "Craft",
+    );
+    await expect(steps.nth(1).locator("[title]")).toHaveAttribute(
+      "title",
+      "Select Foils",
+    );
+    await expect(steps.nth(2).locator("[title]")).toHaveAttribute(
+      "title",
+      LONG_PIECE,
+    );
+    await expect(steps.nth(3).locator("[title]")).toHaveAttribute(
+      "title",
+      LONG_THING,
+    );
+    // the selected step stays readable: the steps before it take the ellipsis first
+    const widths = await steps.evaluateAll((items) =>
+      items.map((item) => {
+        const words = item.querySelector<HTMLElement>("[title]")!;
+        const box = words.getBoundingClientRect();
+        // the width of the whole text, also of the part that an ellipsis hides
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const text = range.getBoundingClientRect().width;
+        return {
+          width: box.width,
+          left: box.left,
+          right: box.right,
+          cut: text > box.width + 0.05,
+          ellipsis: getComputedStyle(words).textOverflow,
+        };
+      }),
+    );
+    // the selected step may be cut only after each step before it gave all that it can: the
+    // long row is then at its least width, 4em = 52 px at the font size of 13 px (52.5 with
+    // the rounding of the layout)
+    expect(widths[3].width).toBeGreaterThanOrEqual(735);
+    if (widths[3].cut) expect(widths[2].width).toBeLessThanOrEqual(52.5);
+    expect(widths[3].right).toBeLessThanOrEqual(1100);
+    // the long row before it is cut to no less than a few letters; a short step is whole
+    expect(widths[2]).toMatchObject({ cut: true, ellipsis: "ellipsis" });
+    expect(widths[2].width).toBeGreaterThanOrEqual(50);
+    expect(widths[0].cut).toBe(false);
+    expect(widths[1].cut).toBe(false);
+    // the words of a step are not over the words of the next step (a step narrower than its
+    // words put them over the selected name)
+    for (let k = 0; k + 1 < widths.length; k += 1)
+      expect(widths[k].right).toBeLessThanOrEqual(widths[k + 1].left);
   });
-  // the foot line: a hover text with the whole of the left side; the count of file errors
-  // is inside the window, right of the name
-  const subject = foot(page).locator("[data-subject]");
-  await expect(subject).toHaveAttribute(
-    "title",
-    new RegExp(`^${LONG_THING} \\S+$`),
-  );
-  const errors = (await foot(page).locator("[data-errors]").boundingBox())!;
-  const left = (await subject.boundingBox())!;
-  expect(errors.x + errors.width).toBeLessThanOrEqual(1100);
-  expect(left.x + left.width).toBeLessThanOrEqual(errors.x);
-  // the name is cut with an ellipsis
-  const cutOf = (selector: string) =>
-    foot(page)
-      .locator(selector)
-      .evaluate((element) => ({
-        cut: element.scrollWidth > element.clientWidth,
-        ellipsis: getComputedStyle(element).textOverflow,
-        width: element.clientWidth,
-      }));
-  expect(await cutOf(".foot-name")).toMatchObject({
-    cut: true,
-    ellipsis: "ellipsis",
-  });
-  // the crumb: Craft and the row with no key are words, Foils is a link; each step has a
-  // hover text with its whole label
-  const steps = crumb(page).locator("[data-crumb]");
-  await expect(steps).toHaveText(["Craft", "Foils", LONG_PIECE, LONG_THING]);
-  await expect(steps.nth(0).getByRole("button")).toHaveCount(0);
-  await expect(steps.nth(1).getByRole("button")).toHaveCount(1);
-  await expect(steps.nth(2).getByRole("button")).toHaveCount(0);
-  await expect(steps.nth(3).getByRole("button")).toHaveCount(0);
-  await expect(steps.nth(0).locator("[title]")).toHaveAttribute(
-    "title",
-    "Craft",
-  );
-  await expect(steps.nth(1).locator("[title]")).toHaveAttribute(
-    "title",
-    "Select Foils",
-  );
-  await expect(steps.nth(2).locator("[title]")).toHaveAttribute(
-    "title",
-    LONG_PIECE,
-  );
-  await expect(steps.nth(3).locator("[title]")).toHaveAttribute(
-    "title",
-    LONG_THING,
-  );
-  // the selected step stays readable: the steps before it take the ellipsis first
-  const widths = await steps.evaluateAll((items) =>
-    items.map((item) => {
-      const words = item.querySelector<HTMLElement>("[title]")!;
-      const box = words.getBoundingClientRect();
-      // the width of the whole text, also of the part that an ellipsis hides
-      const range = document.createRange();
-      range.selectNodeContents(words);
-      const text = range.getBoundingClientRect().width;
-      return {
-        width: box.width,
-        left: box.left,
-        right: box.right,
-        cut: text > box.width + 0.05,
-        ellipsis: getComputedStyle(words).textOverflow,
-      };
-    }),
-  );
-  // the selected step may be cut only after each step before it gave all that it can: the
-  // long row is then at its least width, 4em = 52 px at the font size of 13 px (52.5 with
-  // the rounding of the layout)
-  expect(widths[3].width).toBeGreaterThanOrEqual(735);
-  if (widths[3].cut) expect(widths[2].width).toBeLessThanOrEqual(52.5);
-  expect(widths[3].right).toBeLessThanOrEqual(1100);
-  // the long row before it is cut to no less than a few letters; a short step is whole
-  expect(widths[2]).toMatchObject({ cut: true, ellipsis: "ellipsis" });
-  expect(widths[2].width).toBeGreaterThanOrEqual(50);
-  expect(widths[0].cut).toBe(false);
-  expect(widths[1].cut).toBe(false);
-  // the words of a step are not over the words of the next step (a step narrower than its
-  // words put them over the selected name)
-  for (let k = 0; k + 1 < widths.length; k += 1)
-    expect(widths[k].right).toBeLessThanOrEqual(widths[k + 1].left);
-});
+}
 
 test("a 3-D view that did not start: the foot line cuts the reason, and the count of file errors stays in the window", async ({
   page,

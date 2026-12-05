@@ -78,14 +78,15 @@ test("a load error: the header has the band and the chip; the row of the list sa
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(0);
 });
 
-test("the chip in one link: 1 not good at the error, 2 not good while Mesh and Checks of the new picture wait, all good at its solve", async ({
+test("the chip in one link: 1 not good at the error, then checking while Mesh and Checks of the new picture wait, then all good at its solve", async ({
   page,
 }) => {
   const record = [...failed(), ...recordedStep("small", 4), solved(4)];
   const send = await opened(page, record, failed().length);
   await expect(chipButton(page)).toHaveText("1 not good");
   send(failed().length, record.length - 1);
-  await expect(chipButton(page)).toHaveText("2 not good");
+  // a row that waits is not bad: no count, the busy sign
+  await expect(chipButton(page)).toHaveText("checking");
   await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
   await chipButton(page).click();
   await expect(rows(page)).toHaveText(["Mesh", "Checks"]);
@@ -157,12 +158,16 @@ test("an open list of the chip closes when the link is lost: a click on the view
   await expect(list(page)).toHaveCount(0);
 });
 
-test("with the MiniPOC record and no solve, the chip says that Mesh, Checks and Drag tables wait; with its solve it says all good and opens no list", async ({
+test("with the MiniPOC record and no solve, the chip says checking (Mesh, Checks and Drag tables wait); with its solve it says all good and opens no list", async ({
   page,
 }) => {
   const record = minipocWith([]);
   const send = await opened(page, record, record.length - 1);
-  await expect(chipButton(page)).toHaveText("3 not good");
+  await expect(chipButton(page)).toHaveText("checking");
+  await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
+  await chipButton(page).click();
+  await expect(rows(page)).toHaveText(["Mesh", "Checks", /^Drag tables/]);
+  await page.keyboard.press("Escape");
   send(record.length - 1, record.length);
   await expect(chip(page)).toHaveText("all good");
   await expect(chip(page).locator('[data-mark="checked"]')).toHaveCount(1);
@@ -256,7 +261,7 @@ test("the band line and the chip are both readable: whole at 1280 px and at 480 
 }) => {
   // the failed load: the band line and the chip at the same time
   await opened(page, recorded("small", 3));
-  await expect(chipButton(page)).toHaveText("3 not good");
+  await expect(chipButton(page)).toHaveText("1 not good");
   const line = header(page).locator(".header-line").first();
   const words = line.locator(".line-words");
   await expect(line).toHaveAttribute("title", "old: small.py has 1 error");

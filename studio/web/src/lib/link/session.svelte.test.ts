@@ -171,6 +171,29 @@ test("a worker that is not ready at the open: the band goes at the shape of pict
   expect(bandOf(session)).toEqual([]);
 });
 
+test("a craft of an earlier link is old: a server that starts again counts its pictures from 1", () => {
+  const { session, sockets, socket } = connected();
+  const open = recorded("small", 1);
+  const craft = recordedOf("small", "craft", 1);
+  socket.play([...open, plain({ ...craft, picture: 5 })]);
+  expect(session.craft?.picture).toBe(5);
+  socket.close();
+  vi.advanceTimersByTime(1000);
+  sockets.made[1].open();
+  // the new server: its first load failed; no craft
+  const shape = recordedOf("small", "picture", 1);
+  sockets.made[1].play([
+    open[0],
+    plain({ ...shape, picture: 1, state: "failed" }),
+    plain({ ...recordedOf("small", "error"), picture: 1 }),
+  ]);
+  expect(session.craft?.picture).toBe(5); // the earlier picture stays drawn
+  expect(session.old).toBe(true);
+  expect(bandOf(session)).toEqual([
+    { sign: "⚠", text: "old: small.py has 1 error" },
+  ]);
+});
+
 test("an error with no craft yet gives a band with no old picture", () => {
   const { session, socket } = connected();
   const open = recorded("small", 1);

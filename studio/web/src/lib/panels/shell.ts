@@ -9,7 +9,7 @@ import type {
   SessionMessage,
   TreeNode,
 } from "#lib/link/protocol.ts";
-import { isOld, type Session } from "#lib/link/session.svelte.ts";
+import { isOld, type Session, type Shown } from "#lib/link/session.svelte.ts";
 import { firstNode, type Selected } from "./tree.ts";
 
 /** The gap between the cards and around them, CSS pixels. */
@@ -138,19 +138,19 @@ function errorWords(error: ErrorMessage, info: SessionMessage | null): string {
 }
 
 /** The line of the band for `error`. `info`: the session (the name of the craft file, the
- *  time limit of a load). `craft`: the craft shown, or null. With no craft the sign is `✗`;
- *  with a craft it is `⚠`, and the words start with `old:` when the error is of a later
- *  picture than the craft (`isOld`). */
+ *  time limit of a load). `shown`: the craft shown (or null) and whether it came on the link
+ *  now. With no craft the sign is `✗`; with a craft it is `⚠`, and the words start with
+ *  `old:` when the craft is old beside the error (`isOld`). */
 export function errorLine(
   error: ErrorMessage,
   info: SessionMessage | null,
-  craft: CraftMessage | null,
+  shown: Shown,
 ): BandLine {
   const words = errorWords(error, info);
-  if (craft === null) return { sign: "✗", text: words };
+  if (shown.craft === null) return { sign: "✗", text: words };
   return {
     sign: "⚠",
-    text: isOld(error, craft) ? `old: ${words}` : words,
+    text: isOld(error, shown) ? `old: ${words}` : words,
   };
 }
 
@@ -174,6 +174,7 @@ export function bandOf(
     | "error"
     | "info"
     | "craft"
+    | "craftOfThisLink"
   >,
 ): BandLine[] {
   const lines: BandLine[] = [];
@@ -194,7 +195,7 @@ export function bandOf(
     lines.push({ sign: "◷", text: "link open, waiting for the craft" });
   }
   if (session.error === null || session.awaitingPicture) return lines;
-  lines.push(errorLine(session.error, session.info, session.craft));
+  lines.push(errorLine(session.error, session.info, session));
   return lines;
 }
 

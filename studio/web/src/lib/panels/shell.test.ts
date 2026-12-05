@@ -33,8 +33,13 @@ function played(upTo?: number): Session {
 const error: ErrorMessage = recordedOf("small", "error");
 
 const info = recordedOf("small", "session");
-/** The craft of picture 2 (the craft shown before the failed load of picture 3). */
-const shown = recordedOf("small", "craft", 2);
+/** The craft of picture 2 (the craft shown before the failed load of picture 3), of the link
+ *  now; and no craft. */
+const shown = {
+  craft: recordedOf("small", "craft", 2),
+  craftOfThisLink: true,
+};
+const none = { craft: null, craftOfThisLink: false };
 
 /** An error of the kind `kind` of picture `picture`, with no place in a file. */
 const ofKind = (kind: string, picture = 3): ErrorMessage => ({
@@ -46,7 +51,7 @@ const ofKind = (kind: string, picture = 3): ErrorMessage => ({
 });
 
 test("the band words of an error of the load name its file, else the craft file", () => {
-  expect(errorLine(error, info, null)).toEqual({
+  expect(errorLine(error, info, none)).toEqual({
     sign: "✗",
     text: "small.py has 1 error",
   });
@@ -55,17 +60,17 @@ test("the band words of an error of the load name its file, else the craft file"
     text: "old: small.py has 1 error",
   });
   const other = { ...error, kind: "UnknownKeys", file: "parts/wing.foil" };
-  expect(errorLine(other, info, null).text).toBe("parts/wing.foil has 1 error");
+  expect(errorLine(other, info, none).text).toBe("parts/wing.foil has 1 error");
   const nowhere = { ...error, kind: "UnknownKeys", file: null };
-  expect(errorLine(nowhere, info, null).text).toBe("small.py has 1 error");
-  expect(errorLine(nowhere, null, null).text).toBe(
+  expect(errorLine(nowhere, info, none).text).toBe("small.py has 1 error");
+  expect(errorLine(nowhere, null, none).text).toBe(
     "the craft file has 1 error",
   );
 });
 
 test("the band words of the time limit of a load name its seconds", () => {
   const limit = { ...ofKind("LoadLimit"), file: "small.py" };
-  expect(errorLine(limit, { ...info, load_limit_s: 2 }, null)).toEqual({
+  expect(errorLine(limit, { ...info, load_limit_s: 2 }, none)).toEqual({
     sign: "✗",
     text: "the craft file ran for more than 2 s",
   });
@@ -73,7 +78,7 @@ test("the band words of the time limit of a load name its seconds", () => {
     sign: "⚠",
     text: "old: the craft file ran for more than 10 s",
   });
-  expect(errorLine(limit, null, null).text).toBe(
+  expect(errorLine(limit, null, none).text).toBe(
     "the craft file ran for more than its time limit",
   );
 });
@@ -89,7 +94,7 @@ test("the band words of the memory limit, of an end of the worker, of a fault of
     ["WorkerNotReady", "the worker process is not ready"],
   ];
   for (const [kind, text] of words) {
-    expect(errorLine(ofKind(kind), info, null)).toEqual({ sign: "✗", text });
+    expect(errorLine(ofKind(kind), info, none)).toEqual({ sign: "✗", text });
     expect(errorLine(ofKind(kind), info, shown)).toEqual({
       sign: "⚠",
       text: `old: ${text}`,
@@ -98,15 +103,20 @@ test("the band words of the memory limit, of an end of the worker, of a fault of
 });
 
 test("an error of the picture shown (an end of the worker while idle) is not old: no prefix", () => {
-  const ended = ofKind("WorkerEnded", shown.picture);
+  const ended = ofKind("WorkerEnded", shown.craft.picture);
   expect(errorLine(ended, info, shown)).toEqual({
     sign: "⚠",
     text: "the worker process ended: save the craft file to load it again",
   });
+  // a craft of an earlier link is old, whatever the numbers
+  expect(errorLine(ended, info, { ...shown, craftOfThisLink: false })).toEqual({
+    sign: "⚠",
+    text: "old: the worker process ended: save the craft file to load it again",
+  });
 });
 
 test("the band of a session: no line with no error; after the failed load the old picture stays", () => {
-  const none = {
+  const link = {
     refused: null,
     lost: false,
     slow: false,
@@ -114,7 +124,7 @@ test("the band of a session: no line with no error; after the failed load the ol
     awaitingPicture: false,
     info,
   };
-  expect(bandOf({ ...none, error: null, craft: shown })).toEqual([]);
+  expect(bandOf({ ...link, ...shown, error: null })).toEqual([]);
   expect(bandOf(played(3))).toEqual([
     { sign: "⚠", text: "old: small.py has 1 error" },
   ]);

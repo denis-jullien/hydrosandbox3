@@ -284,7 +284,10 @@
         craft={title}
         {tree}
         fault={session.error !== null && craft === null
-          ? errorLine(session.error, session.info, null)
+          ? errorLine(session.error, session.info, {
+              craft: null,
+              craftOfThisLink: false,
+            })
           : null}
         selected={row?.id ?? null}
         open={work.treeOpen.open}

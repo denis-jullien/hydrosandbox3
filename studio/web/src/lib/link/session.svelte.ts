@@ -40,13 +40,16 @@ export type ReferenceData = {
 /** A source file: its message and its arrays. */
 export type SourceData = { message: SourceMessage; arrays: Arrays };
 
-/** True when `craft` is shown with the error of a later picture: the picture on the page is
- *  old. An error of the picture shown (the worker ended while idle) does not make it old. */
-export function isOld(
-  error: ErrorMessage | null,
-  craft: CraftMessage | null,
-): boolean {
-  return error !== null && craft !== null && error.picture > craft.picture;
+/** The craft shown, and whether it came on the link now. */
+export type Shown = Pick<Session, "craft" | "craftOfThisLink">;
+
+/** True when the craft shown is old beside `error`: the error is of a later picture, or the
+ *  craft came on an earlier link (a server that started again counts its pictures from 1). An
+ *  error of the picture shown (the worker ended while idle) does not make it old. */
+export function isOld(error: ErrorMessage | null, shown: Shown): boolean {
+  const { craft } = shown;
+  if (error === null || craft === null) return false;
+  return !shown.craftOfThisLink || error.picture > craft.picture;
 }
 
 export class Session {
@@ -72,6 +75,9 @@ export class Session {
   code = $state.raw<CodeMessage | null>(null);
   /** The craft of the last good picture. */
   craft = $state.raw<CraftMessage | null>(null);
+  /** True when `craft` came on the link now: false from a `session` message to the next
+   *  `craft` message. */
+  craftOfThisLink = $state(false);
   /** The nodes of the tree of the last good picture. */
   tree = $state.raw<TreeNode[]>([]);
   /** The parameters: of the last load (also of a load whose shape failed). */
@@ -107,7 +113,7 @@ export class Session {
   /** True when the page shows the last good picture with an error of a later picture
    *  (`isOld`). The view then has less colour. */
   get old(): boolean {
-    return isOld(this.error, this.craft);
+    return isOld(this.error, this);
   }
 
   /** True when the picture on the page is that of the server now: the link has its session
@@ -139,6 +145,7 @@ export class Session {
         this.awaitingPicture = true;
         this.info = message;
         this.error = null;
+        this.craftOfThisLink = false;
         this.solve = null;
         this.results = null;
         this.jobs = [];
@@ -173,6 +180,7 @@ export class Session {
       case "craft": {
         // the references and the sources of the files that the craft does not name go
         this.craft = message;
+        this.craftOfThisLink = true;
         for (const name of [...this.references.keys()]) {
           if (message.things[`references.${name}`] === undefined)
             this.references.delete(name);
