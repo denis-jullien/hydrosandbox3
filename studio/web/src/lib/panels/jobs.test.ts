@@ -51,8 +51,8 @@ test("a new job with the key of an old one starts again", () => {
 
 test("the card shows the jobs of the last picture: a picture that loads drops the jobs of the older ones", () => {
   const session = new Session();
-  for (const { message } of recorded("small")) session.receive(message, {});
-  // the open has the jobs of picture 1 (the mesh, the reference); the twist of the last step
+  for (const { message } of recorded("small", 5)) session.receive(message, {});
+  // the open has the jobs of picture 1 (the mesh, the reference); the twist of the fifth step
   // has only its mesh
   expect(session.jobs.map((job) => [job.id, job.name, job.state])).toEqual([
     [5001, "mesh", "done"],

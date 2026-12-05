@@ -17,8 +17,9 @@ import {
   thingTotals,
 } from "./mass.ts";
 
-const tree = recordedOf("small", "tree").nodes;
-const message = recordedOf("small", "scene");
+// the steps before the change of the mass by the parameters card: the body has its 12 kg
+const tree = recordedOf("small", "tree", 5).nodes;
+const message = recordedOf("small", "scene", 5);
 const scene = craftScene(message);
 
 test("the ledger of the small craft: the body, then the point mass, then the totals of the scene", () => {

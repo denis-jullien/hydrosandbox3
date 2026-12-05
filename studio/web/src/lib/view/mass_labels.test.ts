@@ -6,7 +6,8 @@ import { craftScene } from "./sets.ts";
 import { labelPlace, labelTexts, LABEL_GAP_PX } from "./mass_labels.ts";
 import { shownOf } from "./show.ts";
 
-const scene = craftScene(recordedOf("small", "scene"));
+// the steps before the change of the mass by the parameters card: the body has its 12 kg
+const scene = craftScene(recordedOf("small", "scene", 5));
 
 test("the label of the total is its mass in the message; a point mass has a label only when it is selected", () => {
   const layers = new Layers();
