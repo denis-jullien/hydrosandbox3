@@ -818,12 +818,15 @@ def test_an_editor_that_does_not_read_is_forgotten_and_the_pages_go_on(monkeypat
              "file": "small.py", "line": 3, "code": None}
     reveal = {"type": "reveal", "file": "small.py", "line": 3, "code": "ab"}
 
+    forgotten = []
+
     async def story():
         session = held_session()
         with anyio.fail_after(2.0):  # a send with no time limit stops the test here
-            await session.open(page_send)
-            await session.open(stuck_at("error"), "editor")
-            await session.open(stuck_at("reveal"), "editor")
+            await session.open(page_send, forget=lambda: forgotten.append("page"))
+            await session.open(stuck_at("error"), "editor", forget=lambda: forgotten.append(1))
+            await session.open(stuck_at("reveal"), "editor",
+                               forget=lambda: forgotten.append(2))
             start = time.monotonic()
             await session._take(error, [])  # the first editor does not end this send
             await session.relay(reveal, "page")  # the second editor does not end this send
@@ -831,12 +834,16 @@ def test_an_editor_that_does_not_read_is_forgotten_and_the_pages_go_on(monkeypat
             await session._take({"type": "picture", "picture": 2, "state": "loading",
                                  "cause": "file", "files": []}, [])
             with pytest.raises(TimeoutError):  # an editor that does not read at its open
-                await session.open(stuck_at("session"), "editor")
+                await session.open(stuck_at("session"), "editor",
+                                   forget=lambda: forgotten.append(3))
         return session, spent
 
     session, spent = anyio.run(story)
     assert 0.2 <= spent < 1.0
-    assert session._editors == []
+    # each editor that did not read is told one time; the one of the open gets the error
+    assert forgotten == [1, 2]
+    assert session._editors == [] and session._opening == []
+    assert not session._lock.locked()
     assert page_got == ["session", "error", "picture"]
     assert editor_got == ["session", "session", "error", "error", "reveal", "session"]
 

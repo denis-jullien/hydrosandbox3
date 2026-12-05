@@ -31,8 +31,9 @@ The clients have two roles (`protocol.ROLES`). A page gets each message. An edit
 these and each `reveal`: no other message and no binary frame. `relay` sends a `select` of an
 editor to each page and a `reveal` of a page to each editor; it holds nothing. A send to an
 editor that does not end in `EDITOR_SEND_S` forgets that editor: the pages do not wait for an
-editor that does not read. A `select` of a
-page, a `reveal` of an editor and each other message of an editor are dropped.
+editor that does not read. The session tells each client that it forgets (the `forget` of
+`open`), so that its handler closes the link: the language server then sees a lost link. A
+`select` of a page, a `reveal` of an editor and each other message of an editor are dropped.
 
 When the worker process ends (`ended`), the session sends the `error` (`MemoryError`,
 `LoadLimit` or `WorkerEnded`; no second `MemoryError` when the worker sent one), `picture` with
@@ -184,6 +185,8 @@ class Session:
         self._editors: list[Send] = []
         self._opening: list[Send] = []
         """The clients whose `open` runs."""
+        self._forgets: dict[Send, Callable[[], None]] = {}
+        """The call of each client that tells it that the session forgot it."""
         self._alone_since: float | None = None
         """The time from which no client is open (None: a client is open)."""
         self._lock = anyio.Lock()
@@ -215,19 +218,25 @@ class Session:
         """The process id of the worker process that runs now, or None."""
         return None if self._worker is None else self._worker.pid
 
-    async def open(self, send: Send, role: str = "page") -> None:
+    async def open(self, send: Send, role: str = "page",
+                   forget: Callable[[], None] | None = None) -> None:
         """Send `session` and the held messages to a new client of the role `role`, then each
         new message (an editor: only those of `EDITOR_TYPES`, module docstring). It waits for
         the first `ready` of the worker process (the `session` message names the params file).
         A send that fails raises (to an editor: also a send that does not end in
-        `EDITOR_SEND_S`)."""
+        `EDITOR_SEND_S`). Later, when a send to this client fails or does not end, the session
+        forgets the client and calls `forget` one time: the handler of the client then closes
+        its link."""
+        if forget is not None:
+            self._forgets[send] = forget
         self._opening.append(send)
         self._alone_since = None
         try:
             await self._open(send, role)
         finally:
-            if send in self._opening:
+            if send in self._opening:  # the open failed
                 self._opening.remove(send)
+                self._forgets.pop(send, None)
                 self._left()
 
     async def _open(self, send: Send, role: str) -> None:
@@ -256,10 +265,24 @@ class Session:
 
     def close(self, send: Send) -> None:
         """Forget a client that closed."""
+        self._forgets.pop(send, None)
         for clients in (self._opening, self._pages, self._editors):
             if send in clients:
                 clients.remove(send)
                 self._left()
+
+    def _forget(self, send: Send, error: Exception) -> None:
+        """Forget a client whose send failed (`error`) or did not end, and tell it (the
+        `forget` of its `open`)."""
+        if isinstance(error, TimeoutError):
+            LOG.warning("an editor did not read its link for %g s: the session forgets it and "
+                        "closes its link", EDITOR_SEND_S)
+        else:
+            LOG.warning("a message could not be sent to a client", exc_info=error)
+        told = self._forgets.get(send)
+        self.close(send)
+        if told is not None:
+            told()
 
     def _left(self) -> None:
         """A client went: with no other client, the session is alone from now."""
@@ -281,9 +304,8 @@ class Session:
             for send in list(clients):
                 try:
                     await self._send(send, message, [], clients is self._editors)
-                except Exception:  # a client that closed: its handler forgets it too
-                    LOG.warning("a message could not be sent to a client", exc_info=True)
-                    self.close(send)
+                except Exception as error:  # noqa: BLE001 (logged by _forget)
+                    self._forget(send, error)
 
     def receive(self, message: dict[str, Any], role: str = "page") -> None:
         """A message of a client of the role `role` (`protocol.page_message`); a message of an
@@ -484,9 +506,8 @@ class Session:
                                        *((each, [], True) for each in editors)]:
                 try:
                     await self._send(send, header, sent, editor)
-                except Exception:  # a client that closed: its handler forgets it too
-                    LOG.warning("a message could not be sent to a client", exc_info=True)
-                    self.close(send)
+                except Exception as error:  # noqa: BLE001 (logged by _forget)
+                    self._forget(send, error)
 
     def _hold(self, header: dict[str, Any], frames: list[bytes]) -> bool:
         """Keep `header` and its frames as held; False when the held message of its name has

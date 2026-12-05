@@ -2,6 +2,7 @@
 `python -m hydrosandbox_studio`."""
 
 import json
+import logging
 import os
 import re
 import select
@@ -13,10 +14,12 @@ import time
 import webbrowser
 from pathlib import Path
 
+import anyio
 import httpx2
 import pytest
 import uvicorn
 from hydrosandbox_studio import registry
+from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import MOST_LINES, PROTOCOL, page_message, refusal, role
@@ -220,6 +223,64 @@ def test_a_send_that_fails_closes_the_websocket(tmp_path, monkeypatch):
             while True:
                 ws.receive_json()
     assert closed.value.code == 1011
+
+
+@pytest.fixture
+def stuck(monkeypatch):
+    """A switch: while it is on, each send to a websocket with the header `x-test: stuck` does
+    not end (a client that does not read). The time limit of a send to an editor is 0.1 s."""
+    monkeypatch.setattr(session_module, "EDITOR_SEND_S", 0.1)
+    switch = {"on": False}
+    real = WebSocket.send_text
+
+    async def send_text(self, data):
+        if switch["on"] and self.headers.get("x-test") == "stuck":
+            await anyio.sleep_forever()
+        await real(self, data)
+
+    monkeypatch.setattr(WebSocket, "send_text", send_text)
+    return switch
+
+
+def open_editor(ws):
+    ws.send_json({"type": "open", "protocol": PROTOCOL, "role": "editor"})
+    assert ws.receive_json()["type"] == "session"
+    return until(ws, lambda m: m["type"] == "solve")
+
+
+def test_an_editor_that_does_not_read_is_closed_and_the_pages_go_on(tmp_path, stuck):
+    picture = {"type": "picture", "picture": 9, "state": "loading", "cause": "file", "files": []}
+    with TestClient(app(copied(SMALL, tmp_path), page=tmp_path)) as client, \
+            client.websocket_connect("/ws") as page:
+        page.send_json({"type": "open", "protocol": PROTOCOL})
+        until(page, lambda m: m["type"] == "picture" and m["state"] == "complete")
+        session = client.app.state.session  # type: ignore[attr-defined]
+        assert client.portal is not None
+        with client.websocket_connect("/ws", headers={"x-test": "stuck"}) as editor:
+            open_editor(editor)
+            stuck["on"] = True
+            client.portal.call(session._take, picture, [])
+            with pytest.raises(WebSocketDisconnect) as closed, deadline(10.0, "a close"):
+                while True:
+                    editor.receive_json()
+        assert closed.value.code == 1011
+        assert until(page, lambda m: m["type"] == "picture")[-1][0]["picture"] == 9
+        with client.websocket_connect("/ws") as late:  # a new editor opens
+            assert open_editor(late)[0][0]["picture"] == 9
+
+
+def test_an_editor_that_does_not_read_at_its_open_is_closed_with_one_line(tmp_path, stuck,
+                                                                          caplog):
+    stuck["on"] = True
+    with TestClient(app(copied(SMALL, tmp_path), page=tmp_path)) as client, \
+            client.websocket_connect("/ws", headers={"x-test": "stuck"}) as editor:
+        editor.send_json({"type": "open", "protocol": PROTOCOL, "role": "editor"})
+        with pytest.raises(WebSocketDisconnect), deadline(10.0, "a close"):
+            editor.receive_json()
+    lines = [record for record in caplog.records
+             if record.name.startswith("hydrosandbox_studio") and record.levelno >= logging.WARNING]
+    assert len(lines) == 1 and lines[0].exc_info is None, lines
+    assert "editor" in lines[0].getMessage()
 
 
 def test_the_module_refuses_a_wrong_command_with_one_line(tmp_path, capsys, configs):

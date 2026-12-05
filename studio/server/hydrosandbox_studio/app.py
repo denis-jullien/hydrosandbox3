@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import os
 import time
 from collections.abc import AsyncIterator, Callable
@@ -19,6 +20,7 @@ from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.protocol import RELAYED, page_message, refusal, role
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
@@ -40,7 +42,13 @@ POLICY_VIOLATION = 1008
 """The close code of a websocket whose origin is refused."""
 
 INTERNAL_ERROR = 1011
-"""The close code of a websocket on which a send failed."""
+"""The close code of a websocket on which a send failed or did not end."""
+
+CLOSE_S = 2.0
+"""The longest wait for the close of the link of a client that does not read."""
+
+LOG = logging.getLogger("hydrosandbox_studio.app")
+"""The log of the server."""
 
 NO_PAGE = """<!doctype html>
 <html lang="en">
@@ -114,13 +122,30 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
                 await websocket.close()
                 return
             kind = role(first["text"])
-            await one.open(send, kind)
-            while (message := await websocket.receive())["type"] != "websocket.disconnect":
-                found = page_message(message.get("text"))
-                if found is not None and found["type"] in RELAYED:
-                    await one.relay(found, kind)
-                elif found is not None:
-                    one.receive(found, kind)
+            forgotten = anyio.Event()
+            try:
+                await one.open(send, kind, forget=forgotten.set)
+            except TimeoutError:  # an editor that does not read: no traceback in the log
+                LOG.warning("an editor did not read its first messages in %g s: its link is "
+                            "closed", session_module.EDITOR_SEND_S)
+                await close_late(websocket)
+                return
+            async with anyio.create_task_group() as group:
+
+                async def end_when_forgotten() -> None:
+                    await forgotten.wait()
+                    group.cancel_scope.cancel()
+
+                group.start_soon(end_when_forgotten)
+                while (message := await websocket.receive())["type"] != "websocket.disconnect":
+                    found = page_message(message.get("text"))
+                    if found is not None and found["type"] in RELAYED:
+                        await one.relay(found, kind)
+                    elif found is not None:
+                        one.receive(found, kind)
+                group.cancel_scope.cancel()
+            if forgotten.is_set():
+                await close_late(websocket)
         except WebSocketDisconnect:
             return
         finally:
@@ -144,6 +169,13 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
     application = Starlette(routes=routes, lifespan=lifespan)
     application.state.session = one
     return application
+
+
+async def close_late(websocket: WebSocket) -> None:
+    """Close the link of a client that the session forgot (it did not read). The close waits at
+    most `CLOSE_S`: a client that does not read can block it; uvicorn then ends the link."""
+    with anyio.move_on_after(CLOSE_S), contextlib.suppress(Exception):
+        await websocket.close(code=INTERNAL_ERROR)
 
 
 def origin_allowed(origin: str | None, host: str | None, more: frozenset[str]) -> bool:
