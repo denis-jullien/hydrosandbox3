@@ -1,6 +1,8 @@
 """The app of the studio server: the page, the websocket, the messages of the page and the module
 `python -m hydrosandbox_studio`."""
 
+import array
+import fcntl
 import json
 import logging
 import os
@@ -10,17 +12,19 @@ import signal
 import socket
 import subprocess
 import sys
+import termios
 import time
 import webbrowser
 from pathlib import Path
 
 import anyio
 import httpx2
+import numpy as np
 import pytest
 import uvicorn
 from hydrosandbox_studio import registry
 from hydrosandbox_studio import session as session_module
-from hydrosandbox_studio.__main__ import main
+from hydrosandbox_studio.__main__ import GRACEFUL_S, main
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import MOST_LINES, PROTOCOL, page_message, refusal, role
 from hydrosandbox_studio.registry import Entry
@@ -335,6 +339,7 @@ def test_the_options_of_the_module_go_to_the_session(tmp_path, monkeypatch, caps
         None, 8 * 2**30, 10.0)
     assert capsys.readouterr().out.count("hs studio: http://127.0.0.1:") == 2
     assert configs[0].ws_per_message_deflate is False
+    assert configs[0].timeout_graceful_shutdown == GRACEFUL_S
 
 
 def entries(folder):
@@ -547,3 +552,103 @@ def test_a_server_for_an_editor_with_no_entry_does_not_start(tmp_path, capsys, c
     # with no --alone-s the server runs all the same (the look and the write say so)
     assert main([str(SMALL), "--no-open"]) == 0
     assert len(capsys.readouterr().err.splitlines()) == 2 and len(configs) == 1
+
+
+def started(craft, ignore_hang_up=False):
+    """A server of `craft` in a child process and its port. With `ignore_hang_up` the child
+    starts with SIGHUP ignored, as `nohup` starts it."""
+    command = [sys.executable, "-m", "hydrosandbox_studio", str(craft), "--no-open"]
+    if ignore_hang_up:
+        command = [sys.executable, "-c",
+                   ("import os, signal, sys\n"
+                    "signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
+                    "os.execv(sys.executable, sys.argv[1:])"), *command]
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    assert child.stdout is not None
+    ready, _, _ = select.select([child.stdout], [], [], 10.0)
+    assert ready, "no output in 10 s"
+    found = ADDRESS.match(child.stdout.readline().rstrip("\n"))
+    assert found, "the first line is not the address"
+    return child, int(found[1])
+
+
+def ended(child, children):
+    for pid in children:
+        if _parent(pid) == child.pid:
+            os.kill(pid, signal.SIGKILL)
+    child.kill()
+    child.wait(timeout=10.0)
+
+
+def test_a_server_that_starts_with_sighup_ignored_does_not_end_by_sighup(tmp_path, run_folder):
+    child, port = started(copied(SMALL, tmp_path), ignore_hang_up=True)
+    children = []
+    try:
+        with connect(f"ws://127.0.0.1:{port}/ws", open_timeout=10.0) as ws:
+            ws.send(json.dumps({"type": "open", "protocol": PROTOCOL}))
+            assert json.loads(ws.recv(timeout=10.0))["type"] == "session"
+        children = _children(child.pid)
+        child.send_signal(signal.SIGHUP)
+        time.sleep(0.3)
+        assert child.poll() is None
+        assert httpx2.get(f"http://127.0.0.1:{port}/", timeout=10.0).status_code == 200
+        child.send_signal(signal.SIGTERM)
+        assert child.wait(timeout=20.0) == -signal.SIGTERM
+        assert entries(run_folder) == []
+    finally:
+        ended(child, children)
+
+
+def _client_frame(text):
+    """A masked text frame of a websocket client (a short text)."""
+    data = text.encode()
+    mask = b"\x01\x02\x03\x04"
+    return (bytes([0x81, 0x80 | len(data)]) + mask
+            + bytes(byte ^ mask[k % 4] for k, byte in enumerate(data)))
+
+
+def big_stl(path, triangles):
+    """Write a binary STL of `triangles` small triangles in a box of 1 m (a large reference:
+    its arrays go to each page)."""
+    rows = np.zeros(triangles, dtype=[("normal", "<f4", 3), ("corners", "<f4", (3, 3)),
+                                      ("flags", "<u2")])
+    corners = np.random.default_rng(1).random((triangles, 3, 3), dtype=np.float32)
+    rows["corners"] = corners
+    path.write_bytes(b"\0" * 80 + np.uint32(triangles).tobytes() + rows.tobytes())
+
+
+def queued(raw):
+    """The bytes that wait in the receive queue of the socket `raw`."""
+    found = array.array("i", [0])
+    fcntl.ioctl(raw, termios.FIONREAD, found)
+    return found[0]
+
+
+def test_a_page_that_does_not_read_does_not_hold_the_end_of_the_server(tmp_path, run_folder):
+    craft = copied(SMALL, tmp_path)
+    big_stl(craft.with_name("hull.stl"), 200_000)  # about 10 MB of arrays for each page
+    child, port = started(craft)
+    children = []
+    try:
+        with socket.socket() as raw:
+            raw.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)  # it fills at once
+            raw.connect(("127.0.0.1", port))
+            raw.sendall(b"GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\n"
+                        b"Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                        b"Sec-WebSocket-Version: 13\r\n\r\n")
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += raw.recv(1)
+            raw.sendall(_client_frame(json.dumps({"type": "open", "protocol": PROTOCOL})))
+            end = time.monotonic() + 10.0  # the page reads no more: its queue fills
+            while queued(raw) < 4096 and time.monotonic() < end:
+                time.sleep(0.05)
+            assert queued(raw) >= 4096, "the server sent the page too little"
+            children = _children(child.pid)
+            start = time.monotonic()
+            child.send_signal(signal.SIGTERM)
+            assert child.wait(timeout=10.0) == -signal.SIGTERM
+            assert time.monotonic() - start < 8.0
+        assert entries(run_folder) == []
+    finally:
+        ended(child, children)

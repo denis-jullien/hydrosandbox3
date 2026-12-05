@@ -383,7 +383,7 @@ def test_a_server_that_is_alone_calls_back_one_time(tmp_path):
             last.enter_context(opened_editor(client))
         assert calls_after(0.0, 0.45) == []  # the editor is open
         last.close()
-        time.sleep(0.2)
+        time.sleep(0.1)
         asked = time.monotonic()
         client.get("/")  # a page that loads: its link comes a moment later
         end = asked + 1.5

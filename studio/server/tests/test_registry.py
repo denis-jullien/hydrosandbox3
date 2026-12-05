@@ -154,6 +154,7 @@ def test_the_lock_of_a_start_has_a_time_limit():
         assert 0.1 <= time.monotonic() - start < 1.0
     words = str(late.value)
     assert str(registry.folder() / "start.lock") in words and "hs lsp" in words
+    assert "delete" not in words  # a new file while a holder runs would give two starts
     assert registry.LOCK_WAIT_S > 20.0  # longer than a find and a start of a language server
 
 

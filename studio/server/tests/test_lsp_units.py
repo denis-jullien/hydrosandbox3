@@ -2,6 +2,7 @@
 findings, and the server with a fake link. The messages of the studio server are made here with
 the lines of the small craft file."""
 
+import contextlib
 import hashlib
 import io
 import json
@@ -859,3 +860,18 @@ def test_hover_and_outline_are_of_the_craft_of_the_saved_text_and_of_the_held_pi
     editor.change(new, 2)
     editor.save()  # the saved buffer, and the craft of the text before
     assert editor.hover(17) is None and editor.symbols() == []
+
+
+def test_a_lock_that_does_not_come_is_told_with_its_own_words(tmp_path, monkeypatch):
+    craft = copied(SMALL, tmp_path)
+    words = "the lock of a start is held for more than 30 s: end that process"
+
+    @contextlib.contextmanager
+    def late():
+        raise TimeoutError(words)
+        yield
+
+    monkeypatch.setattr(registry, "lock", late)
+    with pytest.raises(LinkError) as found:
+        Link(craft, lambda message: None, lambda: None)
+    assert str(found.value) == words

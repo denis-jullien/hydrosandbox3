@@ -43,7 +43,8 @@ LOCK_NAME = "start.lock"
 """The file of the lock of a start, in the run folder."""
 LOCK_WAIT_S = 30.0
 """The longest wait for the lock of a start. A language server holds it for a find and a
-start, up to 20 s."""
+start: at most about 26 s (a wait of 20 s for the entry of the server that it started, 5 s for
+the end of a server that did not start, and the probes of the entries)."""
 LOCK_STEP_S = 0.05
 """The time between two tries of the lock of a start."""
 CONNECT_S = 1.0
@@ -164,7 +165,7 @@ def lock(limit_s: float = LOCK_WAIT_S) -> Iterator[None]:
                     raise TimeoutError(
                         f"the lock of a start {path} is held for more than {limit_s:g} s: a "
                         "language server (hs lsp) that does not end its start holds it; end "
-                        "that process, or delete the file") from None
+                        "that process") from None
                 time.sleep(LOCK_STEP_S)
         yield
     finally:

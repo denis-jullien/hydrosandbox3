@@ -191,7 +191,8 @@ class Touch:
 
 async def close_late(websocket: WebSocket) -> None:
     """Close the link of a client that the session forgot (it did not read). The close waits at
-    most `CLOSE_S`: a client that does not read can block it; uvicorn then ends the link."""
+    most `CLOSE_S`: a client that does not read can block it; then uvicorn closes the socket
+    when the client reads again or its process ends."""
     with anyio.move_on_after(CLOSE_S), contextlib.suppress(Exception):
         await websocket.close(code=INTERNAL_ERROR)
 

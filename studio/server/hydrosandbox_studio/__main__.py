@@ -14,7 +14,9 @@ for N seconds (default: it never ends alone). `--kept` is the store folder of th
 (no default: with no `--kept` the worker has a store in memory). `--memory-gb` is the memory
 limit of the worker process in GB of address space (default 8, at least `MEMORY_FLOOR_GB`).
 `--load-limit-s` is the time limit of a load of the craft file (default 10 s). Ctrl-C stops it
-with exit code 0; SIGTERM or SIGHUP stops it, and then it ends by the signal. The entry of the
+with exit code 0; SIGTERM or SIGHUP stops it, and then it ends by the signal (a server that
+starts with SIGHUP ignored, as `nohup` starts it, keeps it ignored). The graceful end has a
+time limit of `GRACEFUL_S`. The entry of the
 server goes also then, and when it fails; a server that is killed leaves its entry, and the
 next look removes it. When the entry cannot be written, a server with `--alone-s` ends with
 exit code 2 and one line (no editor could find it); another server runs with no entry. A path
@@ -45,6 +47,9 @@ from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
 
 HOST = "127.0.0.1"
 """The only address that the server binds: the page and its files are for this machine only."""
+GRACEFUL_S = 5
+"""The longest graceful end of uvicorn: then the links that are still open (a client that does
+not read) are ended, so the end of the server has a time limit."""
 MEMORY_FLOOR_GB = 4.0
 """The smallest memory limit of the worker process. The import of the core in the worker needs
 about 3.3 GB of address space on a machine with 24 processors (the threads of numpy), and the
@@ -125,7 +130,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # the handlers come before the entry: a signal cannot leave the entry behind
     before = signal.signal(signal.SIGTERM, _terminate)
-    before_hang_up = signal.signal(signal.SIGHUP, hang_up)
+    # a server that starts with SIGHUP ignored (nohup) keeps it ignored
+    hang_up_ignored = signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+    before_hang_up = None if hang_up_ignored else signal.signal(signal.SIGHUP, hang_up)
     entry = None
     try:
         entry = written_entry(craft, port, alone is not None)
@@ -142,7 +149,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         server = uvicorn.Server(uvicorn.Config(
             app(craft, kept=kept, memory_limit_bytes=limit, load_limit_s=load,
                 alone_s=alone, on_alone=end),
-            log_level="warning", ws_per_message_deflate=False))
+            log_level="warning", ws_per_message_deflate=False,
+            timeout_graceful_shutdown=GRACEFUL_S))
         server.should_exit = hung_up  # a SIGHUP before now: start and end at once
         try:
             server.run(sockets=[listener])
@@ -152,10 +160,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second SIGTERM in the end
         terminated = True
     finally:
-        signal.signal(signal.SIGHUP, _handler(before_hang_up))
-        signal.signal(signal.SIGTERM, _handler(before))
-        if entry is not None:
+        if entry is not None:  # first: a signal after the handlers are back cannot keep it
             registry.remove(entry)
+        if not hang_up_ignored:
+            signal.signal(signal.SIGHUP, _handler(before_hang_up))
+        signal.signal(signal.SIGTERM, _handler(before))
     # end by the signal, as a process with no handler of it
     if terminated:
         signal.raise_signal(signal.SIGTERM)

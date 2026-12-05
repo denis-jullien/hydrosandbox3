@@ -110,9 +110,11 @@ class Link:
         try:
             with registry.lock():
                 entry = registry.find(self._file) or _start(self._file, kept, alone_s)
+        except TimeoutError as error:  # the lock of a start: its words say what to do
+            raise LinkError(str(error)) from error
         except OSError as error:
-            raise LinkError(f"the run folder of the studio servers cannot be used: "
-                            f"{error}") from error
+            raise LinkError(f"the run folder of the studio servers cannot be used, or the "
+                            f"studio server cannot be started: {error}") from error
         self.port = entry.port
         try:
             socket = connect(f"ws://{registry.HOST}:{self.port}/ws", max_size=None,
