@@ -1,9 +1,9 @@
-// The marks of the scene: for each frame its pivot as a point and, for a revolute joint, its
-// axis as a line of 0.1 m through the pivot; for each part with flaps the hinge line of each
-// flap, from the scene of the craft (sets.ts, `craftScene`). The frames and the hinge lines are
-// in body axes; the hinge lines are in a group of their own that the page puts in the group of
-// the arrays. The marks are drawn over
-// the lofts and the ghost (no depth test, drawn last): a pivot and a hinge are inside a part.
+// The marks of the scene: for each frame its pivot as a point and, for a revolute joint, its axis
+// as a line of 0.1 m through the pivot; for each part with flaps the hinge line of each flap, from
+// the scene of the craft (sets.ts, `craftScene`). The frames and the hinge lines are in body axes;
+// the hinge lines are in a group of their own that the page puts in the group of the arrays. The
+// marks are drawn over the lofts and the ghost (no depth test, drawn last): a pivot and a hinge are
+// inside a part.
 //
 // The pivot is a cross of three lines along x, y and z. The cross has the same size on the
 // screen at each distance: `scalePivots` sets its scale from the view before each frame, so

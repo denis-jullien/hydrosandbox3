@@ -86,8 +86,8 @@ export type TreeNode = {
   group: string | null;
   /** The name of the gate of a gate row below Mesh. */
   gate: string | null;
-  /** On a group in error: the index of its first error in `CraftMessage.errors` (a click on
-   *  the group shows it). Null on each other node. */
+  /** On a group in error: the index of its first error in `CraftMessage.errors` (the tree
+   *  marks the group). Null on each other node. */
   error: number | null;
   children: TreeNode[];
 };

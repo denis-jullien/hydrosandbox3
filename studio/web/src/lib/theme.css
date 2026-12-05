@@ -58,7 +58,7 @@
   --row-height: 28px; /* a row of the tree, of a panel, of a menu */
   --control-height: 24px; /* a button, an input: it fits a row with 2 px above and below */
   --gap: 8px;
-  --view-bar-height: 48px; /* the bar of the view; the shell sets the true height on its box */
+  --view-bar-height: 48px; /* the bar of the view; the layers card reads it for its height */
 
   /* The type: one family for text, one with tabular figures for numbers and for the text of
      the craft files. Three sizes, no size under 13 px. Weights: 400 text, 500 a label of a
@@ -169,7 +169,7 @@
   --band-text: #1b2430; /* 13.9:1 on the band */
   --band-border: #a35f00;
 
-  /* The text panel (CodeMirror, text/editor.ts). Each colour of text meets WCAG AA on the
+  /* The code card (CodeMirror). Each colour of text meets WCAG AA on the
      panel, on the mark of the selected thing, on a selection of text (--chosen-background), on
      an error line and on the gutter. The ratios, in that order:
      --panel-text 15.7, 13.9, 12.7, 13.2, 13.8; --code-key 8.3, 7.3, 6.7, 7.0, 7.3;

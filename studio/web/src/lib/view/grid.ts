@@ -72,10 +72,10 @@ const AXIS_ORDER = 2;
 /** The draw order of the grid lines: the first of the transparent objects. */
 const GRID_ORDER = -1;
 
-/** The size of what the view draws for its grid, metres (`sizeOf` of mass_marks.ts): the lofts
- *  of the drawn parts and the marks of the scene. With no scene, or with a scene and no loft yet (at the open, the scene
- *  comes before the parts), it has no size: NaN, so the step is 0.1 m from the start (not 5 mm
- *  for a moment). */
+/** The size of what the view draws for its grid, metres (`sizeOf` of mass_marks.ts): the lofts of
+ *  the drawn parts and the marks of the scene. With no scene, or with a scene and no loft yet (at
+ *  the open, the scene comes before the parts), it has no size: NaN, so the step is 0.1 m from the
+ *  start (not 5 mm for a moment). */
 export function gridSize(
   parts: ReadonlyMap<string, Pick<PartObjects, "loft">>,
   scene: CraftScene | null,

@@ -90,9 +90,9 @@
      *  GPU. Linear colours (no output conversion), the first row at the top. It draws no frame
      *  of the canvas: `frames` does not change. */
     capture(): Promise<Frame>;
-    /** The grid (view/grid.ts): the size of what the view draws that its step comes from
-     *  (null: no size), the step, the count of its lines and the count of the drawn segments, and the
-     *  place in CSS pixels where the three axis lines start. */
+    /** The grid (view/grid.ts): the size of what the view draws that its step comes from (null: no
+     *  size), the step, the count of its lines and the count of the drawn segments, and the place
+     *  in CSS pixels where the three axis lines start. */
     readonly grid: {
       size_m: number | null;
       step_m: number;
@@ -297,11 +297,8 @@
   // selection. The first view fits again while it is open (first_view.ts); it does not end.
   // (This effect runs after the cards are in the page or out of it: the fit reads their
   // rectangles.)
-  let lastCovers: boolean | null = null;
   $effect(() => {
-    const covers = cardsShown;
-    if (covers === lastCovers) return;
-    lastCovers = covers;
+    void cardsShown;
     untrack(() => {
       drawing?.covers();
       if (drawing) relabel(drawing); // a card can cover a label with no new frame

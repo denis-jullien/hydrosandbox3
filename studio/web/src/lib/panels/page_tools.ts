@@ -1,6 +1,7 @@
-// The tools that are always there (design 9 of the page redesign: Quick find lists each tool
-// by name): the tools of the bar of the view, the layers card and the key F9. Each one runs the same function as its control. The tools of the ribbon of
-// the selection are in ribbon.ts. ViewBar.svelte draws the views of `VIEWS`.
+// The tools that are always there (design 9 of the page redesign: Quick find lists each tool by
+// name): the tools of the bar of the view, the layers card and the key F9. Each one runs the same
+// function as its control. The tools of the ribbon of the selection are in ribbon.ts.
+// ViewBar.svelte draws the views of `VIEWS`.
 import { keyOf, type ActionName } from "#lib/keys.ts";
 import type { PresetName } from "#lib/view/camera.ts";
 

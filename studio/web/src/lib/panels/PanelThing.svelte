@@ -1,15 +1,14 @@
 <script lang="ts">
-  // The content of the panel card for a thing (design 8 of the page redesign), in this order:
-  // for a copy of a piece, its note; the groups of its keys (thing.ts `groupsOf`); for a servo, `Drives`, each frame
-  // and each foil that it drives as a link to its row (thing.ts `drivesOf`; no group when it
-  // drives nothing); for a part, `Mass on its frame`, each point mass on the frame of the part
-  // as a link to its row (thing.ts `massOf`; no group when there is none); for the body and
-  // a point mass, `Totals of the craft` (MassTotals.svelte; a point mass also says that it has
-  // no inertia of its own); `Computed`, the facts of a part, a
-  // frame or a reference; for a reference, `Groups`, each CAD group with its switch; `Checks`,
-  // the rows of `checks` of the thing. Each group can be made small; the card keeps that by
-  // the kind of the thing. With a place inside (a flap), the group of that place is full and
-  // comes into view.
+  // The content of the panel card for a thing (design 8 of the page redesign), in this order: for a
+  // copy of a piece, its note; the groups of its keys (thing.ts `groupsOf`); for a servo, `Drives`,
+  // each frame and each foil that it drives as a link to its row (thing.ts `drivesOf`; no group
+  // when it drives nothing); for a part, `Mass on its frame`, each point mass on the frame of the
+  // part as a link to its row (thing.ts `massOf`; no group when there is none); for the body and a
+  // point mass, `Totals of the craft` (MassTotals.svelte; a point mass also says that it has no
+  // inertia of its own); `Computed`, the facts of a part, a frame or a reference; for a reference,
+  // `Groups`, each CAD group with its switch; `Checks`, the rows of `checks` of the thing. Each
+  // group can be made small; the card keeps that by the kind of the thing. With a place inside (a
+  // flap), the group of that place is full and comes into view.
   import { untrack } from "svelte";
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";

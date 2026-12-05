@@ -1,8 +1,8 @@
-// The content of the panel card as data (design 8 of the page redesign): the keys of a thing
-// in groups, its facts (a part, a frame or a reference), its checks, the table of a group, the rows of a gate and the things made
-// from a source. The server gives the keys, the rows of the tree and the checks; the page has
-// no copy of their tables. The numbers are those of the messages (P13): the screen shows at
-// most 6 significant digits, with the unit; the full value is in the title.
+// The content of the panel card as data (design 8 of the page redesign): the keys of a thing in
+// groups, its facts (a part, a frame or a reference), its checks, the table of a group, the rows of
+// a gate and the things made from a source. The server gives the keys, the rows of the tree and the
+// checks; the page has no copy of their tables. The numbers are those of the messages (P13): the
+// screen shows at most 6 significant digits, with the unit; the full value is in the title.
 // Body axes: +x forward, +y starboard, +z down, metres.
 import type {
   Check,

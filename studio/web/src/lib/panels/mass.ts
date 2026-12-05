@@ -12,8 +12,7 @@ import {
   type TreeNode,
   type Vector3,
 } from "#lib/link/protocol.ts";
-import { rootFrame } from "#lib/view/sets.ts";
-import type { CraftScene } from "#lib/view/sets.ts";
+import { rootFrame, type CraftScene } from "#lib/view/sets.ts";
 import { firstNode } from "./tree.ts";
 
 /** An item of the ledger: the id of its row in the tree (null for a row of `massOn`, which

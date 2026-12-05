@@ -1,18 +1,22 @@
-// The tools of the ribbon (design 9 of the page redesign) as data: which tools the selection
-// has, their state, the action of each, and the word at the left of the ribbon. The rules read
-// only what the page holds (the selection, the craft, the scene, the layers, what the view
-// draws): a part with a loft is a part of `scene.parts`; a part has a lattice when its arrays
-// have one; a reference is drawn when it was read; a reference is a thing with the prefix of
-// its key; a frame is a frame of the scene (view/sets.ts, `frameOfThing`); a mass mark (of the body, a point mass, a radar, a propeller) is drawn
-// when the one rule of the view says so (view/show.ts, `shownOf`), and a shaft when the disc of
-// one of its propellers is. Ribbon.svelte draws the tools; Workbench.svelte gives the functions
-// of the page to `actionsOf`.
+// The tools of the ribbon (design 9 of the page redesign) as data: which tools the selection has,
+// their state, the action of each, and the word at the left of the ribbon. The rules read only what
+// the page holds (the selection, the craft, the scene, the layers, what the view draws): a part
+// with a loft is a part of `scene.parts`; a part has a lattice when its arrays have one; a
+// reference is drawn when it was read; a reference is a thing with the prefix of its key; a frame
+// is a frame of the scene (view/sets.ts, `frameOfThing`); a mass mark (of the body, a point mass, a
+// radar, a propeller) is drawn when the one rule of the view says so (view/show.ts, `shownOf`), and
+// a shaft when the disc of one of its propellers is. Ribbon.svelte draws the tools;
+// Workbench.svelte gives the functions of the page to `actionsOf`.
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
 import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
 import type { LayerName, Layers } from "#lib/state/layers.svelte.ts";
-import { drivenPropellers } from "#lib/view/sets.ts";
+import {
+  drivenPropellers,
+  frameOfThing,
+  type CraftScene,
+} from "#lib/view/sets.ts";
 import { shownOf, type ShownLayers } from "#lib/view/show.ts";
-import { frameOfThing, type CraftScene } from "#lib/view/sets.ts";
+
 import { kindText, type Subject } from "./shell.ts";
 import { displayName, rowsOfGate } from "./thing.ts";
 import { firstNode, massShown, type Selected } from "./tree.ts";

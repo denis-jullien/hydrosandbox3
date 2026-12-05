@@ -96,11 +96,10 @@ export class CraftView {
     return this.referenceMeshes;
   }
 
-  /** Make the objects equal to the session: a part of `scene` whose arrays have the hash of
-   *  the scene: the arrays of its part of the craft (`scene.craftParts`; the same arrays, no
-   *  copy), with the colour of the place of that part in the scene; and each reference that
-   *  was read. True when an object was
-   *  added or removed. */
+  /** Make the objects equal to the session: a part of `scene` whose arrays have the hash of the
+   *  scene: the arrays of its part of the craft (`scene.craftParts`; the same arrays, no copy),
+   *  with the colour of the place of that part in the scene; and each reference that was read. True
+   *  when an object was added or removed. */
   sync(
     scene: CraftScene | null,
     parts: ReadonlyMap<string, PartData>,

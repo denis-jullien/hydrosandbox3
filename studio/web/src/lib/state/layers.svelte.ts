@@ -83,10 +83,9 @@ export class Layers {
     delete this.parts[part];
   }
 
-  /** Follow the references of the session: a new reference is on (`referenceVisible`), a new
-   *  group takes the visibility of the message; a known one
-   *  keeps the choice of the person; a reference that goes is forgotten. A reference with an
-   *  error has no group. */
+  /** Follow the references of the session: a new reference is on (`referenceVisible`), a new group
+   *  takes the visibility of the message; a known one keeps the choice of the person; a reference
+   *  that goes is forgotten. A reference with an error has no group. */
   takeReferences(references: ReadonlyMap<string, ReferenceData>): void {
     for (const name of Object.keys(this.references)) {
       if (!references.has(name)) delete this.references[name];

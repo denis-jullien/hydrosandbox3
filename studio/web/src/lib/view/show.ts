@@ -25,7 +25,6 @@
 // more opaque; no part is dimmed for it. The selected row of the tree (a bar at its left) and
 // the title of the panel card give the name: the colour is not the only signal.
 import { Color, type MeshBasicNodeMaterial } from "three/webgpu";
-import type { CraftScene } from "./sets.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { CraftView } from "./craft.ts";
 import type { GridAxes } from "./grid.ts";
@@ -34,7 +33,12 @@ import type { SceneMarks } from "./marks.ts";
 import { FAINT_OPACITY, FAINT_OUTLINE } from "./parts.ts";
 import type { Shown } from "./pick.ts";
 import { GHOST_OPACITY } from "./references.ts";
-import { drivenPropellers, isolation, marked } from "./sets.ts";
+import {
+  drivenPropellers,
+  isolation,
+  marked,
+  type CraftScene,
+} from "./sets.ts";
 
 /** The factor of the colour of a part that is not marked while a part is marked: a light dim,
  *  the outline is the main mark. */

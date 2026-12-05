@@ -85,8 +85,7 @@ import {
 } from "./mark_shapes.ts";
 import { MARK_ORDER, markLines } from "./marks.ts";
 import type { PartObjects } from "./parts.ts";
-import { rootFrame } from "./sets.ts";
-import { craftScene, type CraftScene } from "./sets.ts";
+import { craftScene, rootFrame, type CraftScene } from "./sets.ts";
 
 /** The radius on the screen of the disc of the total centre of gravity, CSS pixels: the ink
  *  disc. Its light quarters are smaller by the rim. */

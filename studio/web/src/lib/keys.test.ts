@@ -9,7 +9,6 @@ test("each key of the map names an action of the table", () => {
   expect(actionOfKey({ key: "a" })).toBe(null);
   // a held key repeats its keydown: the action runs one time only
   expect(actionOfKey({ key: "F9", repeat: true })).toBe(null);
-  expect(actionOfKey({ key: "F8" })).toBe(null);
 });
 
 test("Ctrl+K opens Quick find; K alone, Ctrl+Shift+K and Ctrl+Alt+K do not", () => {

@@ -10,11 +10,11 @@ import type {
 } from "#lib/link/protocol.ts";
 import { keysOfTree, nodeOfSelection } from "./tree.ts";
 
-/** One item of the list. `thing`: the thing of a check (the page does not make a key from the
- *  path of an error). `gate`: the name of a check that is a gate row of the tree. `mark`: the
- *  sign of the item: the mark that the server
- *  gives the check, and `fault` for an error of the text. `row`: the id of the row of the tree
- *  that a click on the item selects (the row of its thing, else of its gate), or null. */
+/** One item of the list. `thing`: the thing of a check (the page does not make a key from the path
+ *  of an error). `gate`: the name of a check that is a gate row of the tree. `mark`: the sign of
+ *  the item: the mark that the server gives the check, and `fault` for an error of the text. `row`:
+ *  the id of the row of the tree that a click on the item selects (the row of its thing, else of
+ *  its gate), or null. */
 export type NotGood = {
   kind: "error" | "check";
   label: string;

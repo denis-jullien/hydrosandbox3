@@ -1,7 +1,7 @@
-// The end-to-end test of the step on a real studio server (playwright.server.config.ts): the
-// guide catamaran on the WebGL2 back end. A part picked in the tree or in the view shows its
-// panel card; a click on a card does not reach the view. Then a second server that this test starts and stops: the
-// header says that the link is lost, and the picture is current again when the server is back
+// The end-to-end test of the step on a real studio server (playwright.server.config.ts): the guide
+// catamaran on the WebGL2 back end. A part picked in the tree or in the view shows its panel card;
+// a click on a card does not reach the view. Then a second server that this test starts and stops:
+// the header says that the link is lost, and the picture is current again when the server is back
 // on the same port.
 import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";

@@ -20,8 +20,7 @@ import type { Vec3 } from "./camera.ts";
 import type { CraftView } from "./craft.ts";
 import type { MassMarks } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
-import { drivenPropellers } from "./sets.ts";
-import { frameOfThing, type CraftScene } from "./sets.ts";
+import { drivenPropellers, frameOfThing, type CraftScene } from "./sets.ts";
 
 type View = Pick<CraftView, "parts" | "references">;
 
