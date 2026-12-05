@@ -306,6 +306,13 @@ cost if it is wrong.
   returned a craft, before the shape is made; the session watches them also when the shape
   fails or a cut is stopped (a stopped cut at the first open must start again at a save of its
   solid file). A load that fails gives no list (a stated limit). Cost: one pipe item.
+- **S65. The findings are published again when the buffer comes back in step** (ruled after
+  Task 18b; it changes S56). The language server keeps, with the list that it published, the
+  version of the buffer that it published it for. It publishes when the list OR that version
+  changed, and only while the buffer is in step. Why: the editor moves each finding with the
+  edits, and some edits lose the place (a cut and a paste back, a restore of a git hunk); the
+  text then is the saved text again, the list is equal, and the finding stayed on a wrong
+  line. Cost: one more publish when the buffer comes back to the saved text.
 - **S64. The server tier runs with 4 workers** (ruled before Task 18). `test-studio` is
   `pytest -q studio/server/tests -n 4 --dist loadfile` (each test file is one group, so the
   fixtures of a file stay in one process). Measured on c3321d5: 173 passed in 30.8 s with 4
