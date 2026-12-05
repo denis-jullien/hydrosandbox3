@@ -238,6 +238,8 @@ async function viewShare() {
 
 /** The time limit of a frame after a change of the layers, ms. */
 const FRAME_LIMIT_MS = 5000;
+/** The time to wait for an empty job card before the craft check (shorter than its 30 s ask). */
+const CRAFT_QUIET_LIMIT_MS = 20000;
 
 /** Set the layers loft and outlines of all parts to `on`; wait for the next frame of the
  *  view. */
@@ -253,8 +255,18 @@ async function partsShown(on) {
 }
 
 /** The share of the view with the parts shown, hidden and shown again (the command `craft`).
- *  The layers loft and outlines must be on before it; they are on after it. */
+ *  The layers loft and outlines must be on before it; they are on after it.
+ *  First it waits until the job card has no job row. An ended job leaves the card 5 s after
+ *  its end, and that leave moves the view cube: it would change the share between two reads. */
 async function craftShares() {
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-panel="jobs"]')
+        ?.textContent?.includes("no job") === true,
+    undefined,
+    { timeout: CRAFT_QUIET_LIMIT_MS },
+  );
   const before = await page.evaluate(() => ({
     loft: window.__studio.layers.all.loft,
     outlines: window.__studio.layers.all.outlines,
