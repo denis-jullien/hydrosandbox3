@@ -4,8 +4,9 @@ You write a craft as one Python file. The file makes the craft and gives the set
 it. The `hs` command checks the file, meshes the craft and shows it. A short script trims the
 craft and keeps the trim on disk, so that a second run reads it back.
 
-This guide takes you from an empty folder to a craft that trims. Then it shows the two real
-crafts of the repository, the studio that shows a craft beside your editor, the link of the
+This guide starts in the repository, installed as the README says ([Install and
+test](../README.md#install-and-test)), and takes you to a craft of your own that trims. Then it
+shows the two real crafts of the repository, the studio that shows a craft beside your editor, the link of the
 editor Zed to the studio, and how to read a refusal. Each example is a real file of the
 repository. A test (`tests/test_guide.py`) keeps each example true:
 
@@ -33,8 +34,9 @@ is the folder of the repository):
 pixi run --manifest-path <repository>/pixi.toml hs check boat.py
 ```
 
-The axes are the body axes: +x forward, +y starboard, +z down. The units are SI. Each keyword
-has its unit at the end of its name (`mass_kg`, `chord_m`, `limits_deg`, `limits_revps`).
+The axes are the body axes: +x forward, +y starboard, +z down. Each keyword has its unit at
+the end of its name (`mass_kg`, `chord_m`). The units are SI, but where a name ends with another
+unit: `limits_deg` is in degrees, `limits_revps` in revolutions per second.
 
 Contents:
 
@@ -110,15 +112,14 @@ gate                  part  result  value      limit
 all gates passed
 ```
 
-`hs check` loads the file, makes the mesh of the craft and runs the gates of the mesh. The
-first line names the file and the source of the values of the parameters. Then each gate has
-one row for each lifting part. The last line says that all gates passed.
+`hs check` loads the file, makes the mesh of the craft and runs the gates of the mesh. A gate
+is a check of the mesh: it reports a fault, and it does not repair the mesh. The first line
+names the file and the source of the values of the parameters. Then each gate has one row for
+each lifting part. The last line says that all gates passed.
 
-The exit code is 0 when all is good. It is 1 when a gate fails, and 2 for an error in the craft
-file, a wrong option, or a file that the command cannot read or write. `hs pose`, `hs distance`
-and `hs export rhino` give 0 when a gate fails: they name the failed gate. `hs check` is the
-gate. Add `--json` to get one JSON document in place of the text. The README lists each command
-and its options: [The `hs` command](../README.md#the-hs-command).
+The exit code of `hs check` is 0 when all is good, 1 when a gate fails, and 2 for an error
+(section 15). Add `--json` to get one JSON document in place of the text. The README gives each
+command, its options and its exit codes: [The `hs` command](../README.md#the-hs-command).
 
 ## 2. The file and its axes
 
@@ -236,7 +237,9 @@ def solve(p: hs.Params) -> hs.Solve:
 Each place is in the axes of the file, with each joint at zero angle.
 
 - **Foils and struts.** `hs.Foil` and `hs.Strut` are lists of sections along the span. Give a
-  foil from port to starboard: then its upper side is up. A strut here goes from its top down.
+  foil from port to starboard: then its upper side is up. `strut_stbd` goes from its top
+  down. Its reflection `strut_port` goes from its bottom up: a reflection reverses the order of
+  the sections.
 - **A flap.** `hs.Flap("flap", 0.75, limits_deg=(-10, 10))` is a flap with the name `flap`, its
   hinge at 0.75 of the chord, and a travel of -10 to 10 degrees. With no `eta=` and no
   `span_m=` it is on the whole span of the foil.
@@ -292,6 +295,19 @@ A foil or a strut gets its shape in one of three ways:
 - **The elements of a Gomboc `.foil` file**: the shape follows the laws of the file.
 - **A solid of a STEP file**: the mesh cuts the solid.
 
+Your own typed sections. `hs.Airfoil.naca4("4412")` makes a NACA section.
+`hs.Airfoil.from_dat(path)` reads a `.dat` file in Selig or in Lednicer order; a first line
+that is not two numbers is the name. `hs.Airfoil.from_points(name, xy)` takes a loop of points
+of shape (n, 2) in Selig order, in any position and size. `from_dat` reads a relative path from
+the current folder, not from the folder of the craft file: in a craft file, give
+`Path(__file__).parent / "my.dat"`.
+
+The incidence of a typed section is `twist_rad` of `hs.Section`. It turns the chord about the
+leading edge, right-hand about the span direction: a positive twist moves the trailing edge
+toward the lower side. For example, a foil from port to starboard (its upper side up) with
+`twist_rad=math.radians(2)` and a chord of 0.12 m has its trailing edge 4.2 mm below its
+leading edge: the nose is up.
+
 A `.foil` file. The MiniPOC reads its front foil, its struts and its aft units from two `.foil`
 files:
 
@@ -299,12 +315,12 @@ Part of `vessels/minipoc/minipoc.py`:
 
 ```python
 def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[hs.Part]]:
-    """The front foil and its two struts: the whole front file, both sides (ruling W2: the file
+    """The front foil and its two struts: the whole front file, both sides, as it is (the file
     is not symmetric)."""
     flaps = tuple(
         hs.Flap(f"flap_{side.lower()}", limits_deg=(-7, 15),     # FrontFoil2Flap.bic:92-93
                 # The hinge: that of the file. The stops: FrontFoil2Flap.bic:8-9, 149-165,
-                # from the inboard end of each element (ruling W10).
+                # from the inboard end of each element, along its leading edge.
                 span_m={f"WingIB{side}": (0, 0.327), f"WingOB{side}": (0, 0.182)})
         for side in ("Port", "Stbd"))
     wing = file.foil("front_foil", incidence_deg=incidence_deg, flaps=flaps,
@@ -334,13 +350,13 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
     origin of the aft file (XRud, YRud, ZRud: "rotation centre measured in Rhino",
     Parameters.bic:113-117). The two sides have the same yaw axis, so equal yaw commands turn
     both rudders the same way. The yaw axis points up in these axes: a positive yaw angle turns
-    the leading edges to port. The typed MiniPOC of stage 2 had the axis down, so a yaw angle
+    the leading edges to port. The earlier typed MiniPOC had the axis down, so a yaw angle
     here is the negative of its yaw angle."""
     file = hs.FoilFile(AFT, at_m=(0.084641, y_m, 0.066301))     # Parameters.bic:114, 117
     yaw = hs.Joint(f"yaw_{side}", at_m=file.at_m,
                    axis=(0.013361, 0.0, 0.154423),               # AftFoil03.bic:10
                    # physical.py:56 (the servo scales the helm to +-30). Gomboc gives Helm
-                   # -15 to 15 (States.bic:39); kept as in the typed MiniPOC of stage 2.
+                   # -15 to 15 (States.bic:39); kept as in the earlier typed MiniPOC.
                    limits_deg=(-30, 30))
     rake = hs.Joint(f"rake_{side}", parent=yaw, at_m=file.at_m,
                     axis=(0, -1, 0),                             # AftFoil03.bic:96
@@ -375,8 +391,8 @@ Part of `vessels/kitefoil/kitefoil.py`:
   chooses the cuts so that the blend between two cuts is near the solid; the gate
   `source_distance` measures the blend against the solid.
 - The cuts take time. The first build of the kitefoil cuts its file 217 times: 67.3 s in the
-  record `docs/validation/stage3.md`. Give a store folder (`--kept FOLDER` of each command, or
-  `store=hs.Store(folder)` in Python) to keep the cuts: the next build reads them.
+  record `docs/validation/stage3.md`. Give a store folder (section 8; `--kept FOLDER` of each
+  command, or `store=hs.Store(folder)` in Python) to keep the cuts: the next build reads them.
 
 The README gives the rules of each kind: [A part from a `.foil`
 file](../README.md#a-part-from-a-foil-file) and [A part cut from a
@@ -433,8 +449,8 @@ Part of `examples/guide/boat/boat.py`:
 other source, the value is the written value, 30. A value outside 25 to 40 is refused. A
 parameter has no unit of its own: give its unit at the end of its name.
 
-The params file keeps named sets of values for one craft file. A set is a load case. Its name
-is the name of the craft file with `.params.json` in place of `.py`:
+The params file keeps named sets of values for one craft file. A set is a load case. The
+params file has the name of the craft file, with `.params.json` in place of `.py`:
 
 File `examples/guide/boat/boat.params.json`:
 
@@ -452,15 +468,10 @@ File `examples/guide/boat/boat.params.json`:
 }
 ```
 
-- `use` names the set in use: `hs.load(path)` and each command take it. `"use": null` gives the
-  written values.
-- `hs.load(path, params="light")` takes another set by its name.
-- `hs.load(path, params={"mass_kg": 30.0})` gives the values. `params={}` gives the written
-  values and reads no params file.
-- A parameter that a set does not name takes its written value.
-
-The commands have no option to choose a set: they take the set in use. The first line of the
-output of a command names the set, and `hs describe` lists each parameter:
+`use` names the set in use: `hs.load(path)` and each command take it. In Python,
+`hs.load(path, params="light")` takes another set by its name. The commands have no option to
+choose a set. The first line of the output of `hs check` and of the other commands on a craft
+names the set. `hs describe` lists each parameter:
 
 Run in a copy of `examples/guide/boat/`:
 
@@ -494,15 +505,16 @@ def solve(p: hs.Params) -> hs.Solve:
 - `dt_s` is the time step, in seconds. It sets the chordwise count of the lattice of each
   lifting part: about the mean chord divided by the distance of one time step at the reference
   speed, from 2 to 12.
-- `reference_speed_ms` is the speed of the lattice, in m/s. `speed_range_ms` is the range of
-  speeds of the use of the craft.
+- `reference_speed_ms` is the speed of the chordwise rule above, in m/s. `speed_range_ms` is
+  the range of speeds of the use of the craft.
 - A foil has 16 strips or more along its span, a strut 8 or more. `hs.PartMesh` in `parts=`
   gives other counts to one part.
 - `tables=None`: no drag table, so a trim has no section drag. `engine` is `"warp"` (the GPU,
   the default) or `"reference"` (the CPU, slow).
 
 `hs check` meshes the craft and runs the gates. `hs mesh` also writes the mesh for ParaView
-(`.vtp` files and `index.json`) into the folder of `--out`:
+(`.vtp` files and `index.json`) into the folder of `--out`. The ParaView files are in display
+axes, with z up, not in body axes; `index.json` names this frame:
 
 Run in a copy of `examples/guide/boat/`:
 
@@ -525,10 +537,12 @@ build/guide/mesh/index.json
 
 - `step_ratio` is the distance of one time step divided by the mean chord of the trailing rings
   of the lattice, at the two ends of the speed range. It must be from 0.5 to 2.
-- A `junction` line gives each declared junction: the end of a strut on a line of the lattice of
-  the other part.
-- A gate reports a fault. It does not repair the mesh. The gates are listed in the README:
-  [Gates](../README.md#gates).
+- A `junction` line gives each end that `ends_on` declares. `end 0` is the first end of the
+  part (its first section), `end 1` the last end. `line 13` is the line of the lattice of the
+  other part that the end is on. `moved` is the largest move of a node of the end onto the
+  other part. `lean` is the largest change of angle of the end row by that move. `strut_port`
+  has `end 0`, because the reflection reversed its sections.
+- The gates are listed in the README: [Gates](../README.md#gates).
 - `--out` is necessary: no command writes into the repository by default. `build/` is not in
   git.
 
@@ -553,10 +567,8 @@ vessels/minipoc/minipoc.py (craft file, the values written in the craft file)
 all gates passed
 ```
 
-A build needs the tables. `hs.tables_needed(craft, solve, store=store)` lists the tables that the
-store does not have. `hs.build(craft, mesh, solve, store=store)` with a missing table stops with
-`hs.MissingKeys`. It writes a jobs file in the store folder, and its message gives the command
-that makes the tables. Run that command, then build again:
+A build needs the tables. A build with a missing table stops with `hs.MissingKeys`, and its
+message gives the command that makes the tables. Run that command, then build again:
 
 ```bash
 pixi run -e tables make-tables <jobs file>   # NeuralFoil, in the pixi environment tables
@@ -618,8 +630,8 @@ def main(folder: str) -> None:
     case = hs.TrimCase({hs.flight.speed: 6.0, craft.thing("yaw").command: 0.0,
                         craft.thing("flap").command: 0.0})
     trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
-    print(f"pitch {math.degrees(trim[hs.flight.pitch]):.2f} deg")
-    print(f"rake_cmd {math.degrees(trim[craft.thing('rake').command]):.2f} deg")
+    print(f"pitch {math.degrees(trim[hs.flight.pitch]):.1f} deg")
+    print(f"rake_cmd {math.degrees(trim[craft.thing('rake').command]):.1f} deg")
     print(f"thrust needed {trim.thrust_needed_n:.1f} N")
 
     light = hs.load(BOAT, params="light")
@@ -644,6 +656,14 @@ if __name__ == "__main__":
   solves the pitch and the rake command.
 - The propeller has no open-water record. So the trim does not solve its speed: it gives the
   thrust that the boat needs.
+- The trim solves two rows: the vertical force and the pitch moment. The free unknowns must be
+  as many as the solved rows: here the pitch and the rake command. Pin or tie each other
+  command: `ties=` of `sim.trim_problem` makes one command equal to another (for example the
+  starboard flap to the port flap). With too many or too few free unknowns, `hs.IllPosedTrim`
+  names the unknowns and the rows. Two unknowns that act the same (two flap commands with no
+  tie) give `hs.RankDeficient`. The rules are in the README: [Trim and
+  linearize](../README.md#trim-and-linearize).
+- The trim is in unbounded water: the height has no effect, and there is no free surface.
 - `hs.status` tells if the store holds a trim of this craft, and if it is current.
 
 Run it two times, then ask the status of the kept results:
@@ -653,14 +673,14 @@ Run in a copy of `examples/guide/boat/` (GPU):
 ```console
 $ python examples/guide/boat/trim.py build/guide/kept
 the set 'heavy': no trim in the store: make it
-pitch 1.71 deg
-rake_cmd -0.37 deg
+pitch 1.7 deg
+rake_cmd -0.4 deg
 thrust needed 2.1 N
 the set 'light': out of date (mass)
 $ python examples/guide/boat/trim.py build/guide/kept
 the set 'heavy': the store holds its trim: read it
-pitch 1.71 deg
-rake_cmd -0.37 deg
+pitch 1.7 deg
+rake_cmd -0.4 deg
 thrust needed 2.1 N
 the set 'light': out of date (mass)
 $ hs status examples/guide/boat/boat.py --kept build/guide/kept
@@ -671,7 +691,7 @@ kept results of the craft 'boat' in the store build/guide/kept: 1 (current 1, ou
 ```
 
 - The first run makes the trim and writes it into `build/guide/kept/trim/`. The second run reads
-  it: it makes no step of the flow.
+  it: it solves nothing again.
 - The key of a kept trim holds all its inputs: the ids of the craft that it reads (the shape,
   the mechanism, the mass, the propulsion), the solve, the case, the engine, the platform and
   the code. An edit of an input gives a new key. So a trim of old inputs is never read as new.
@@ -693,10 +713,24 @@ Limits that you meet here (the README gives each one:
   thread count, but the last bits of a reference solve change with the thread count.
 - The store never removes a file. Remove old entries by hand.
 
+The thrust needed, 2.1 N, is the induced drag of the lattice only. The boat has no drag
+tables (`tables=None`), so the trim has no section drag, no junction drag and no pod drag, and
+the pitch moment of the thrust is not in the trim. For a real drag and a real thrust:
+
+- Give `tables="kept"` in `solve(p)` (section 7). The first run of `trim.py` then stops with
+  `hs.MissingKeys`, and its message gives the command that makes the tables. Run it, then run
+  `trim.py` again.
+- Give the propeller an open-water record: `open_water=hs.OpenWater.read(path)` of a CSV file of
+  the curves, as the `drive` helper of the MiniPOC (section 12). Then the trim also solves the
+  force along x, with the propeller command as a third unknown. `trim.thrust_needed_n` is then
+  `nan`: read the propeller speed in rev/s, `trim[craft.thing("prop").command]`.
+
+The README gives these records and their limits: [Drag and thrust](../README.md#drag-and-thrust).
+
 Your own craft. Copy the three files of the boat into a folder of your own, and change
 `boat.py`. If your craft has other names for the yaw joint and the flap, change the pins in
-`trim.py`; if its params file has no set `light`, take out the last lines of `trim.py`. Then,
-from the root of the repository:
+`trim.py`; if its params file has no set `light`, take out the last lines of `trim.py`. For
+example, from the root of the repository:
 
 ```bash
 mkdir -p ~/boats/myboat
@@ -713,7 +747,8 @@ pixi run hs status ~/boats/myboat/boat.py --kept ~/boats/myboat/build/kept
 parameters of a craft file. It loads the craft file at each parameter plus and minus a step,
 trims each side, and divides the difference by two steps. It does this with two step sizes: by
 default 0.01 and 0.02 of the range of the parameter. When the two derivatives are near, the
-output is smooth. Each trim goes through the store, so a second call makes no new trim.
+output is smooth. Each trim goes through the store: with the same store, a second call
+makes no new trim. With no store, the call keeps its trims in memory for that call only.
 
 The README has an example on the MiniPOC and its table, the outputs that you can ask for and the
 refusals: [`hs.sensitivity`](../README.md#hssensitivity).
@@ -737,7 +772,7 @@ Part of `vessels/minipoc/minipoc.py`:
                                 "elevator_stbd": ("AftElevatorPort#2", "AftElevatorStbd#2"),
                                 "pod_port": (), "pod_stbd": ()}),
             # The hull, in metres, in the axes of this file (the hull test of
-            # tests/vessels/test_minipoc_reference.py, its ruling W20).
+            # tests/vessels/test_minipoc_reference.py checks these axes).
             hs.Reference("assets/MINIPOC_2m_cut.stl", measure=False),
         ],
 ```
@@ -749,6 +784,8 @@ Part of `vessels/minipoc/minipoc.py`:
   Here the shell `StrutPort` is matched to the strut `front_strut_port`.
 - `match` gives the rest. `AftStrut#2` is the second shell with the name `AftStrut`. An empty
   list: the part is not measured.
+- A foil or a strut with no such shell and no entry in `match` is measured against all the
+  shells of the file.
 - `measure=False`: the hull is shown, not measured.
 
 `hs references` reads each reference and lists its groups. `hs distance` measures each foil,
@@ -805,23 +842,38 @@ angles:
   rake.angle   0.034907 rad    2.000 deg
 ...
   elevator.first.le    (-0.8008, -0.2500, 0.6004)
+  elevator.first.te    (-0.8708, -0.2500, 0.6028)
 ...
-$ hs export rhino examples/guide/boat/boat.py --out build/guide/boat.3dm --body
+$ hs pose examples/guide/boat/boat.py --set yaw=5deg --set flap=5deg
+...
+  rudder.first.le      (-0.8000, 0.0000, 0.0500)
+  rudder.first.te      (-0.8598, -0.0052, 0.0500)
+...
+flap front_foil.flaps[0] (flap.angle 5.000 deg): the mean of its trailing-edge nodes moved (0.0001, 0.0000, 0.0026) m (body axes)
+$ hs export rhino examples/guide/boat/boat.py --out build/guide/boat.3dm
 examples/guide/boat/boat.py (craft file, the set 'heavy' of the params file)
 ...
 file build/guide/boat.3dm
-axes: body axes: x forward, y starboard, z down (--body)
-unit: m (--body)
+axes: body axes: x forward, y starboard, z down (the craft has no reference)
+unit: m (the craft has no reference)
 ...
 ```
 
-- The rake joint turns the elevator about the pivot of the joint. At zero angle the first
-  leading edge of the elevator is at (-0.82, -0.25, 0.6) m. At 2 degrees of rake it is at
-  (-0.8008, -0.25, 0.6004) m.
-- `--body` writes the file in body axes and metres. With no `--body`, the file is in the axes and
-  the unit of the first reference of the craft, so that it lies on the CAD model in Rhino.
-  `--reference NAME` takes another reference, and `--unit` another unit.
-- `--out` is necessary. The file is an output: nothing reads it back as a craft.
+The signs of the boat, read from these lines (body axes, z down):
+
+- **Rake.** The rake axis is +y. A positive rake angle turns the elevator nose up: at 2 degrees
+  its trailing edge (z 0.6028 m) is 2.4 mm below its leading edge (z 0.6004 m). At zero angle
+  the two are at z 0.6 m.
+- **Yaw.** The yaw axis is +z (down). A positive yaw angle moves the trailing edge of the rudder
+  to port (y -0.0052 m at 5 degrees): its leading edge points to starboard.
+- **Flap.** A positive flap angle moves the trailing edge of the flap toward the lower side of
+  the foil: down by 2.6 mm at 5 degrees.
+
+The boat has no reference, so `hs export rhino` writes the file in body axes and metres. For a
+craft with a reference, the file is in the axes and the unit of its first reference, so that it
+lies on the CAD model in Rhino. `--reference NAME` takes another reference, `--body` the body
+axes, and `--unit` another unit. `--out` is necessary. The file is an output: nothing reads it
+back as a craft.
 
 ## 12. Two real crafts
 
@@ -848,7 +900,7 @@ The source of each number is in a comment:
 - `Parameters.bic:N`, `FrontFoil2Flap.bic:N`, `AftFoil03.bic:N`, `Propeller01.bic:N`,
   `States.bic:N`: line N of that file of the Gomboc project (`minipoc_sim`, folder `GombocRoot`).
 - `physical.py:N`, `surfaces.py:N`: line N of `fcs_vessels/minipoc/` of the old plant
-  (fcs-sandbox2, commit f465d47). The typed MiniPOC of stage 2 (`tests/data/crafts/minipoc_typed`)
+  (fcs-sandbox2, commit f465d47). The earlier typed MiniPOC (`tests/data/crafts/minipoc_typed`)
   has these values too.
 """
 
@@ -892,10 +944,44 @@ def craft(p: hs.Params) -> hs.Craft:
                   for part in parts if isinstance(part, hs.Propeller)]
 ```
 
-- A unit that the boat has two times is a function that the craft calls two times. There is no
-  mirror key.
+- A unit that the boat has two times is a function that the craft calls two times.
+  `hs.reflected` takes a part of typed sections only, so the MiniPOC places its `.foil` aft
+  unit two times by a function. Also, the two yaw joints must have one axis, so that equal yaw
+  commands turn both rudders the same way.
+- `hs.HeightRadar` is a height radar at a place. With no `boresight` its beam is down.
 - Each number has its source in a comment: a line of a Gomboc file, or of the earlier plant.
 - The actuators name what they drive, by object, apart from the joints.
+
+The `drive` helper makes a propeller with its open-water record, and the pod in front of it:
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
+    """A propeller with the pod that runs forward from it."""
+    # K_T and K_Q = 10KQ / 10 (Propeller01.bic:92) from CFD. Wake fraction 0: physical.py:87
+    # ("a pod in clean flow"). Gomboc takes Va = 0.91 U (Propeller01.bic:84), a wake fraction
+    # of 0.09; kept as in the earlier typed MiniPOC.
+    curve = hs.OpenWater.read("assets/minipoc_propeller_cfd_curves.csv", wake_fraction=0.0)
+    prop = hs.Propeller(f"prop_{side}", position_m=(0.662, y_m, -0.29),  # Parameters.bic:121-123
+                        diameter_m=0.1,                          # Propeller01.bic:83
+                        # 120 rev/s: physical.py:88, "assumed". Gomboc gives 7000 rpm, 116.7
+                        # rev/s (Propeller01.bic:15); kept as in the earlier typed MiniPOC.
+                        open_water=curve, limits_revps=(0, 120))
+    # The pod bulb (physical.py:110-111, there from the aft end): x from the nose, radius. The
+    # nose is the propeller place plus the length of the pod, computed here.
+    profile_m = ((0.0, 0.0063), (0.0314, 0.0229), (0.0629, 0.0273), (0.0943, 0.0275),
+                 (0.1887, 0.0275), (0.283, 0.0275), (0.3145, 0.0268), (0.3459, 0.0208),
+                 (0.3774, 0.0078))
+    x, y, z = prop.position_m
+    pod = hs.Pod(f"pod_{side}", nose_m=(x + profile_m[-1][0], y, z), stations=profile_m)
+    return prop, pod
+```
+
+- `hs.OpenWater.read(path)` reads the columns `J`, `KT` and `KQ` (or `10KQ`) of a CSV file and
+  fits a cubic in `J` to each. A relative path is read from the folder of the craft file.
+- `hs.Pod(name, nose_m, stations)` is a body of revolution: each station is a distance from the
+  nose, aft, and a radius, in metres.
 
 The kitefoil: [`vessels/kitefoil/kitefoil.py`](../vessels/kitefoil/kitefoil.py). Its front wing,
 stabiliser and mast are solids of one STEP file, and the craft is at the origin of the CAD file:
@@ -907,7 +993,7 @@ Axes of this file: the axes of the CAD model (`assets/V05_final_view_003_clean2.
 `assets/SOURCES.md`), in metres: x aft, y to starboard, z up. The origin is the origin of the CAD
 model. The craft is symmetric about the plane y = 0.088 m of these axes, not about y = 0. Which
 side is starboard cannot be seen on a symmetric craft: +y of the file is starboard, as in the
-earlier projects. (The typed kitefoil of stage 2, `tests/data/crafts/kitefoil_typed`, had its
+earlier projects. (The earlier typed kitefoil, `tests/data/crafts/kitefoil_typed`, had its
 origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut by hand.)
 ```
 
@@ -1278,8 +1364,8 @@ The limits:
 ## 15. Read a refusal
 
 A refusal is an error of `hydrosandbox` (`hs.HsError`). It has a kind (the name of its class,
-for example `DuplicateName`), a message for a person, and data for a program. The message of an
-error in a craft file names the file and its line.
+for example `DuplicateName`), a message for a person, and data for a program. The message names
+the file of the error, and its line when the error has one.
 
 This craft gives one name to two parts:
 
@@ -1340,8 +1426,22 @@ InvalidDefinition: craft file examples/guide/mistakes/too_heavy.py, line 15: par
 ```
 
 The craft file is right: it asks for a mass from 15 to 30 kg. The set `crew` gives 35 kg. Change
-the set, or the range in the craft file. Only an error of the values of a set names the params
-file. Each other error names the craft file and its line, also when a set is in use.
+the set, or the range in the craft file.
+
+Which file and which line a refusal names:
+
+- **An error that the code of the craft file raises** (a syntax error, a wrong argument, a name
+  given two times, a parameter value outside its range) names the craft file and the line of
+  the craft file where it happened. A value of a set outside its range also names the params
+  file and the set.
+- **A params file that is not valid** (not JSON, other keys than `use` and `sets`, a value that
+  is not a finite number, a `use` that is not a set) names the params file only. The craft
+  file does not run.
+- **A set that names a parameter that the craft file does not ask** names the craft file and
+  the params file, with no line.
+- **A craft file of a wrong form** (no function `craft`, a craft made at the top of the file,
+  `craft(p)` that does not give an `hs.Craft`, a craft with no `axes=`) names the craft file,
+  with no line. In `--json`, `data` then has no `line`.
 
 A gate that fails is not an error of the definition: `hs check` prints the gate report with the
 failed row and gives the exit code 1.

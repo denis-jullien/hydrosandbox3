@@ -47,14 +47,18 @@ RUN = re.compile(r"^Run in a copy of `([^`]+)/`( \(GPU\)| \(slow: [^)]+\))?:$")
 EXIT = re.compile(r"\s+# exit (\d+)$")
 
 HS_NAME = re.compile(r"(?<![\w.])hs\.([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)")
-HEX_RUN = re.compile(r"[0-9a-f]{12,}")
+HEX_RUN = re.compile(r"[0-9a-f]{12,}", re.IGNORECASE)
 CLOCK = re.compile(r"\b\d{1,2}:\d{2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b")
 NUMBER = re.compile(r"(?<![\w.])-?(\d+(?:\.\d+)?)(?:[eE][-+]?\d+)?(?![\w])")
 RULING_ID = re.compile(r"\b[A-Z]{1,2}\d{1,3}\b")
-ALLOWED_IDS: set[str] = set()
-"""The words of the form of a ruling id that the prose of the guide may hold (none now)."""
+ALLOWED_IDS = {"A121"}
+"""The words of the form of a ruling id that the guide may hold: `A121` is the name of the radar
+of the MiniPOC, in a comment of its craft file."""
 
 LINK = re.compile(r"\]\(([^)\s]*)#([^)\s]+)\)")
+FILE_LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
+PYTHON = ("python", "py", "")
+"""The tags of a fence of Python code: each such block is a quote of a file."""
 
 
 @dataclass(frozen=True)
@@ -114,7 +118,7 @@ def test_the_guide_has_each_kind_of_block():
     for block, kind in zip(found, kinds, strict=True):
         if block.language == "console":  # each command block says where it runs
             assert kind == "run", block.line
-        if block.language == "python":  # no free code: each is a quote of a file
+        if block.language in PYTHON:  # no free code: each is a quote of a file
             assert kind in ("file", "part"), block.line
 
 
@@ -299,12 +303,14 @@ def test_no_shown_line_holds_an_id_or_a_time():
 
 
 def test_the_guide_names_no_stage_and_no_ruling():
-    prose = _prose(_guide())
-    assert not re.search(r"\bstage \d", prose, re.IGNORECASE), "a stage number"
-    assert not re.search(r"\btask \d", prose, re.IGNORECASE), "a task number"
-    assert not re.search(r"\bruling", prose, re.IGNORECASE), "the word ruling"
-    found = set(RULING_ID.findall(prose)) - ALLOWED_IDS
-    assert not found, f"ruling ids: {sorted(found)}"
+    # The whole text: the prose and the blocks (a quote of a file too).
+    text = _guide()
+    for form, what in ((r"\bstage \d", "a stage number"), (r"\btask \d", "a task number"),
+                       (r"\bruling", "the word ruling")):
+        found = [line for line in text.splitlines() if re.search(form, line, re.IGNORECASE)]
+        assert not found, (what, found)
+    found_ids = set(RULING_ID.findall(text)) - ALLOWED_IDS
+    assert not found_ids, f"ruling ids: {sorted(found_ids)}"
 
 
 def test_shown_lines_and_gaps():
@@ -364,8 +370,17 @@ def test_each_readme_link_of_the_guide_names_a_heading():
     for target, anchor in LINK.findall(readme):
         if target == "docs/write-a-craft.md":
             assert anchor in guide_anchors, f"README: docs/write-a-craft.md#{anchor}"
+    assert any(target == "../README.md" for target, _ in LINK.findall(guide)), "no README link"
     assert _anchors("## The `hs` command\n## A part from a `.foil` file\n## `hs.status`\n") == {
         "the-hs-command", "a-part-from-a-foil-file", "hsstatus"}
+
+
+def test_each_file_link_of_the_guide_exists():
+    targets = [target for target in FILE_LINK.findall(_prose(_guide()))
+               if not re.match(r"[a-z]+:", target)]  # not a web address
+    assert targets, "the guide links to no file"
+    for target in targets:
+        assert (GUIDE.parent / target).exists(), target
 
 
 STUDIO_SECTIONS = {"13. See the craft in the studio": "13-see-the-craft-in-the-studio",

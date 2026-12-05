@@ -43,8 +43,8 @@ def main(folder: str) -> None:
     case = hs.TrimCase({hs.flight.speed: 6.0, craft.thing("yaw").command: 0.0,
                         craft.thing("flap").command: 0.0})
     trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
-    print(f"pitch {math.degrees(trim[hs.flight.pitch]):.2f} deg")
-    print(f"rake_cmd {math.degrees(trim[craft.thing('rake').command]):.2f} deg")
+    print(f"pitch {math.degrees(trim[hs.flight.pitch]):.1f} deg")
+    print(f"rake_cmd {math.degrees(trim[craft.thing('rake').command]):.1f} deg")
     print(f"thrust needed {trim.thrust_needed_n:.1f} N")
 
     light = hs.load(BOAT, params="light")
