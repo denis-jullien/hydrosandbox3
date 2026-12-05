@@ -61,7 +61,7 @@
   /** Send the value `value` of the row `row`, rounded to its digits, when it is new. */
   function change(row: ParamRow, value: number): void {
     const next = rounded(value, row.low, row.high);
-    if (next !== row.value) changes.change(row.name, next);
+    if (next !== row.value) changes.change(row.name, next, params.use);
   }
 
   /** The text of the number field of `row`: its value in the range with the digits of the row

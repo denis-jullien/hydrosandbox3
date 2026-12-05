@@ -46,10 +46,13 @@ export const BODY = "body";
 
 export type OpenMessage = { type: "open"; protocol: number };
 export type StopMessage = { type: "stop"; job: number };
+/** `set`: the set in use that the page showed when the person changed the value (null: the
+ *  written values, or no params file). The server writes nothing when it is no longer in use. */
 export type SetParamMessage = {
   type: "set_param";
   name: string;
   value: number;
+  set: string | null;
 };
 /** `set` null: the written values. */
 export type UseSetMessage = { type: "use_set"; set: string | null };

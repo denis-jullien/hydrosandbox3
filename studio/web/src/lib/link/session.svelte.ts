@@ -87,8 +87,8 @@ export class Session {
   params = $state.raw<ParamsMessage | null>(null);
   /** The changes of the parameters card that wait for their picture (state/params.svelte.ts).
    *  The session gives it each `picture` message as it comes. */
-  readonly changes = new ParamChanges((name, value) =>
-    this.setParam(name, value),
+  readonly changes = new ParamChanges((name, value, set) =>
+    this.setParam(name, value, set),
   );
   /** The scene of the last good picture; null when there is no picture. */
   scene = $state.raw<SceneMessage | null>(null);
@@ -143,14 +143,17 @@ export class Session {
   }
 
   /** Ask the server to write the value `value` of the parameter `name` into the params file
-   *  (into the set in use). The card sends through `changes`: one change for each picture. */
-  setParam(name: string, value: number): void {
-    this.sender?.send({ type: "set_param", name, value });
+   *  (into the set in use). `set`: the set in use that the card showed at the change (null:
+   *  the written values); the server writes nothing when it is no longer in use. The card
+   *  sends through `changes`: one change for each picture. */
+  setParam(name: string, value: number, set: string | null): void {
+    this.sender?.send({ type: "set_param", name, value, set });
   }
 
   /** Ask the server to put the set `set` in use (null: the values written in the craft
-   *  file). */
+   *  file). The values of the card that wait are dropped: they are of the set of before. */
   useSet(set: string | null): void {
+    this.changes.drop();
     this.sender?.send({ type: "use_set", set });
   }
 

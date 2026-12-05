@@ -579,6 +579,23 @@ test("a twist of the wing: its new part drops its old lattice, then the new latt
   expect(session.picture?.state).toBe("complete");
 });
 
+test("a choice of a set drops the value that waits: it does not go into the set that the person chose after it", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("small", 1));
+  const sent = () =>
+    socket.sent
+      .map((text) => JSON.parse(text))
+      .filter((message) => message.type !== "open");
+  session.changes.change("mass_kg", 13, null);
+  session.changes.change("mass_kg", 14, null); // it waits
+  session.useSet("ballast");
+  socket.play(recordedStep("small", 6)); // the picture of the first change, to its shape
+  expect(sent()).toEqual([
+    { type: "set_param", name: "mass_kg", value: 13, set: null },
+    { type: "use_set", set: "ballast" },
+  ]);
+});
+
 test("the parameters card: a change sends set_param at once, the next waits for the picture of the change; a choice of a set sends use_set; a new link forgets the wait", () => {
   const { session, socket, sockets } = connected();
   socket.play(recorded("small", 1));
@@ -586,14 +603,16 @@ test("the parameters card: a change sends set_param at once, the next waits for 
     socket.sent
       .map((text) => JSON.parse(text))
       .filter((message) => message.type !== "open");
-  session.changes.change("mass_kg", 13);
-  session.changes.change("mass_kg", 14);
-  expect(sent()).toEqual([{ type: "set_param", name: "mass_kg", value: 13 }]);
+  session.changes.change("mass_kg", 13, null);
+  session.changes.change("mass_kg", 14, null);
+  expect(sent()).toEqual([
+    { type: "set_param", name: "mass_kg", value: 13, set: null },
+  ]);
   // the picture of the change (the step of the record: the server set the mass to 14)
   socket.play(recordedStep("small", 6));
   expect(sent()).toEqual([
-    { type: "set_param", name: "mass_kg", value: 13 },
-    { type: "set_param", name: "mass_kg", value: 14 },
+    { type: "set_param", name: "mass_kg", value: 13, set: null },
+    { type: "set_param", name: "mass_kg", value: 14, set: null },
   ]);
   session.useSet(null);
   session.useSet("ballast");
