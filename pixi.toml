@@ -131,7 +131,9 @@ e2e-page = "npm --prefix studio/web run build && npm --prefix studio/web run e2e
 # pixi run -e studio pictures-page --url URL --fault-url URL --mass-url URL --out FOLDER
 # [--gl software]
 pictures-page = "node studio/web/scripts/pictures.mjs"
-test-studio = "pytest -q studio/server/tests"
+# The server tests run in 4 processes. Each test file is one group: the fixtures of a file stay
+# in one process.
+test-studio = "pytest -q studio/server/tests -n 4 --dist loadfile"
 lint-studio = "ruff check studio/server"
 typecheck-studio = "basedpyright -p studio/server"
 
