@@ -165,6 +165,16 @@ Each: what, why, and the cost if it is wrong.
   carry-over (table at the end). The decisions of "For Denis first" are not taken: the guide
   states the behaviour as built and names the limit.
 
+- **T13. The comments of the two real craft files name no ruling and no stage** (ruled after
+  the review of Task 3). `vessels/minipoc/minipoc.py` and `vessels/kitefoil/kitefoil.py` hold
+  14 comment and docstring lines with a ruling id or a stage number ("ruling W2", "the typed
+  MiniPOC of stage 2"). The owner reads these files, and the guide quotes them. Each such line
+  says the reason or the source in plain words; no line is added or removed (the line of each
+  thing stays); no code changes. It changes the constraint "no file of `vessels/` changes":
+  that constraint is about a quote that does not fit, not about the text rule. What follows
+  the text of a craft file is made again by its tool (the studio record `minipoc`; the record
+  of stage 3 at the close). Cost: one record made again; the provenance words must stay true.
+
 ## The inventory of the last deletions
 
 Section 10 of the design, line by line, against the tree at `c51c237`. Evidence: the command
