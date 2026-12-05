@@ -2490,7 +2490,12 @@ module docstring of `hydrosandbox.cli` and in `pixi run hs <command> --help`.
   the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
 - `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
   [--load-limit-s N]`: show the craft file in the studio page (see "The studio"). It needs the
-  pixi environment `studio`.
+  pixi environment `studio`. When a studio server of the file runs already, it opens the page
+  of that server (only with no option but `--no-open`).
+- `hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]`: the language server of craft
+  files for an editor. The editor starts it. For each open craft file it uses the studio
+  server that runs, or starts one with no window (it ends `--alone-s` seconds after its last
+  page and editor, default 10). It needs the pixi environment `studio`.
 
 The rules of each command on a craft:
 
@@ -2507,8 +2512,8 @@ The rules of each command on a craft:
 - **The solve.** `check`, `mesh` and `status` refuse a craft file with no `solve(p)`.
   `distance`, `pose` and `export rhino` mesh it with the display solve
   (`hs.export.display_solve`) and print one line that says so.
-- **`--json`** (before or after the command, not for `hs studio`): stdout holds one JSON document
-  and nothing else; an error is `{"error": ...}`. Without `--json` an error goes to stderr as one
+- **`--json`** (before or after the command, not for `hs studio` and `hs lsp`): stdout holds one
+  JSON document and nothing else; an error is `{"error": ...}`. Without `--json` an error goes to stderr as one
   line. Each document of `check`, `mesh`, `status`, `references`, `distance`, `pose` and
   `export rhino` holds `set`: the name of the set of the params file that gave the values (null:
   the values written in the craft file, or a project); `describe` gives it as `params.set`. An

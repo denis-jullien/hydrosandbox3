@@ -80,7 +80,18 @@ Commands:
   the time limit of a load of the craft file, in seconds (default 10). Outside the environment
   `studio`, it says so (exit 2). `hs studio` takes no `--json`. Its exit code is that of the
   server (2 for a wrong option, a path that is not a file or a port that cannot be bound), 0
-  after Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP.
+  after Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP. When a server of the craft
+  file runs already (the registry of the studio servers), `hs studio` with no option but
+  `--no-open` opens the page of that server and ends with 0: it starts no second server.
+- `hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]`: the language server of craft
+  files for an editor (the package of `studio/server`, environment `studio` of pixi). The
+  editor starts it; it talks the Language Server Protocol on stdin and stdout. `hs lsp`
+  replaces its process with the language server of that package, with the same options. For
+  each open craft file it uses the studio server that runs, or starts one with no window.
+  `--kept` is the store folder of a studio server that it starts; `--editor` is the command
+  that shows a line in the editor (it gets `FILE:LINE:COLUMN`); `--alone-s` is the time after
+  the last page and editor at which a studio server that it started ends (default 10).
+  Outside the environment `studio`, it says so (exit 2). `hs lsp` takes no `--json`.
 
 The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
 folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
@@ -106,10 +117,10 @@ the craft file (`hs.load`).
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
 
-`--json` is accepted before and after each command but `hs studio`. With `--json`, stdout
-holds one JSON document and nothing else; an error is `{"error": HsError.document()}`, and an
-error document holds no `"set"`. Without `--json`, an error goes to stderr as one line: the kind
-and the message.
+`--json` is accepted before and after each command but `hs studio` and `hs lsp`. With
+`--json`, stdout holds one JSON document and nothing else; an error is `{"error":
+HsError.document()}`, and an error document holds no `"set"`. Without `--json`, an error goes
+to stderr as one line: the kind and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
 that cannot be read or written. Four exceptions: `hs pose`, `hs distance` and `hs export rhino`
@@ -147,7 +158,7 @@ from hydrosandbox.cli.reference import KEPT as REFERENCE_KEPT
 from hydrosandbox.cli.status import HELP as STATUS_HELP
 from hydrosandbox.cli.status import KEPT as STATUS_KEPT
 from hydrosandbox.cli.status import run_status
-from hydrosandbox.cli.studio import run_studio
+from hydrosandbox.cli.studio import run_lsp, run_studio
 from hydrosandbox.cli.target import TARGET
 from hydrosandbox.errors import GateFailed, HsError
 from hydrosandbox.placement import UNITS
@@ -327,6 +338,23 @@ def _parser() -> argparse.ArgumentParser:
                         help="the time limit of a load of the craft file in seconds (default "
                              "10)")
     studio.set_defaults(run=run_studio)
+
+    lsp = commands.add_parser(
+        "lsp", help="the language server of craft files for an editor",
+        description="Start the language server of craft files (environment studio of pixi). "
+                    "An editor starts it and talks to it on stdin and stdout. For each open "
+                    "craft file it uses the studio server that runs, or starts one with no "
+                    "window.")
+    lsp.add_argument("--kept", default=None, metavar="FOLDER",
+                     help="the store folder of the kept results of a studio server that it "
+                          "starts (default: none, a store in memory)")
+    lsp.add_argument("--editor", default=None, metavar="COMMAND",
+                     help="the command that shows a line in the editor, as 'zed -e'; it gets "
+                          "FILE:LINE:COLUMN (default: the editor shows the line)")
+    lsp.add_argument("--alone-s", default=None, metavar="N",
+                     help="a studio server that it starts ends N seconds after its last page "
+                          "and editor (default 10)")
+    lsp.set_defaults(run=run_lsp)
 
     cad = commands.add_parser("cad", parents=[common], help="CAD tools")
     cad_tools = cad.add_subparsers(dest="tool", required=True, metavar="tool")

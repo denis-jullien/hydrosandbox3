@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -1521,3 +1522,44 @@ def test_hs_studio_names_the_environment_when_the_server_is_not_installed(capsys
     assert main(["studio", "craft.py", "--no-open"]) == 2
     assert commands == []
     assert "pixi run -e studio hs studio <craft file>" in capsys.readouterr().err
+
+
+# hs lsp replaces its process with the language server of the studio package
+
+
+class _Replaced(Exception):
+    """`os.execv` of the test: it does not return, as the true one."""
+
+
+def _replaced(monkeypatch, *, installed=True):
+    """Put a fake `os.execv` in place: it keeps its arguments and raises `_Replaced`. Give the
+    list of the calls."""
+    calls = []
+
+    def execv(path, args):
+        calls.append((path, args))
+        raise _Replaced
+
+    monkeypatch.setattr("hydrosandbox.cli.studio.find_spec",
+                        lambda name: object() if installed else None)
+    monkeypatch.setattr("hydrosandbox.cli.studio.os.execv", execv)
+    return calls
+
+
+def test_hs_lsp_replaces_its_process_with_the_language_server_and_its_options(monkeypatch):
+    calls = _replaced(monkeypatch)
+    with pytest.raises(_Replaced):
+        main(["lsp", "--kept", "k", "--editor", "zed -e", "--alone-s", "30"])
+    assert calls == [(sys.executable, [sys.executable, "-m", "hydrosandbox_studio.lsp",
+                                       "--kept", "k", "--editor", "zed -e", "--alone-s", "30"])]
+    with pytest.raises(_Replaced):
+        main(["lsp"])
+    assert calls[1] == (sys.executable, [sys.executable, "-m", "hydrosandbox_studio.lsp"])
+
+
+def test_hs_lsp_names_the_environment_when_the_studio_is_not_installed(capsys, monkeypatch):
+    calls = _replaced(monkeypatch, installed=False)
+    assert main(["lsp"]) == 2
+    assert calls == []
+    err = capsys.readouterr().err
+    assert len(err.splitlines()) == 1 and "pixi run -e studio hs lsp" in err

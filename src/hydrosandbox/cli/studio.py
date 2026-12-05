@@ -1,5 +1,7 @@
 """`hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
 [--load-limit-s N]`: start the studio server of a craft file as a child process.
+`hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]`: replace this process with the
+language server of the studio package.
 
 The core does not import the server package: this module names it only as a text, for
 `find_spec` and `python -m`. The server package is in the environment `studio` of pixi only.
@@ -21,6 +23,8 @@ from hydrosandbox.cli.output import ERROR, SUCCESS
 
 SERVER = "hydrosandbox_studio"
 """The module of the studio server."""
+LANGUAGE_SERVER = "hydrosandbox_studio.lsp"
+"""The module of the language server, in the package of the studio server."""
 
 END_WAIT_S = 20.0
 """The time that the child gets to stop after SIGTERM. After it, the child is killed. The worst
@@ -76,6 +80,27 @@ def run_studio(args: argparse.Namespace) -> int:
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
+
+
+def run_lsp(args: argparse.Namespace) -> int:
+    """Replace this process with the language server (`os.execv`, the same Python), with the
+    options as they were given. An editor starts `hs lsp` and talks to it on stdin and stdout:
+    the replace keeps these streams and the process id. Outside the environment `studio` it
+    says so and gives 2."""
+    if find_spec(SERVER) is None:
+        print("hs lsp: the studio package is not in this environment. Use the environment "
+              "studio: pixi run -e studio hs lsp", file=sys.stderr)
+        return ERROR
+    command = [sys.executable, "-m", LANGUAGE_SERVER]
+    if args.kept is not None:
+        command += ["--kept", args.kept]
+    if args.editor is not None:
+        command += ["--editor", args.editor]
+    if args.alone_s is not None:
+        command += ["--alone-s", args.alone_s]
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, command)
 
 
 def craft_fault(path: Path) -> str | None:
