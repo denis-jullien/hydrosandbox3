@@ -1,14 +1,72 @@
 // The state of the work of the page: the selection, the layers and the isolation, the open rows
-// and the filter of the tree, and the row of the last click in the tree. The session, the jobs,
-// the hover, the small groups of the panel, the state chip, Quick find and F9 are apart. The
-// page holds one `Work`.
+// and the filter of the tree, the row of the last click in the tree, and the code card. The
+// session, the jobs, the hover, the small groups of the panel, the state chip, Quick find and F9
+// are apart. The page holds one `Work`.
 import { untrack } from "svelte";
-import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
+import { errorLine } from "#lib/code/lines.ts";
+import type {
+  CodeMessage,
+  CraftMessage,
+  ErrorMessage,
+  TreeNode,
+} from "#lib/link/protocol.ts";
 import type { Session } from "#lib/link/session.svelte.ts";
 import { keysOfTree } from "#lib/panels/tree.ts";
 import { Layers } from "./layers.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
 import { TreeOpen } from "./tree_open.svelte.ts";
+
+/**
+ * What the page asks of the code card (panels/CodeCard.svelte). The card is closed at the
+ * start. F8, the switch of the ribbon, the tool Code and Show code ask to go to the line of the
+ * selected thing; an error on a line of the craft file asks to go to the error. Each of them
+ * opens the card. An error opens it one time: a person who closes the card while the same error
+ * stays does not get it again (also when the same save comes again). Another error opens it
+ * again, and so does the same error after a picture with no error.
+ */
+export class CodeFocus {
+  /** True when the code card is in the page. */
+  open = $state(false);
+  /** True when the code card is small (its title only). */
+  small = $state(false);
+  /** A new value asks the card to scroll to the line of `to`, also when the selection did not
+   *  change. */
+  asked = $state(0);
+  /** What the last ask goes to: the line of the selected thing, or the line of the error. */
+  to = $state<"selection" | "error">("selection");
+  /** The key of the last error that has a line in the craft file, or null. */
+  private error: string | null = null;
+
+  /** Open the card whole at the line of the selected thing. */
+  show(): void {
+    this.ask("selection");
+  }
+
+  close(): void {
+    this.open = false;
+  }
+
+  /** The error of the band and the text of the card now: a new error on a line of the craft
+   *  file opens the card at that line (one time for each error: its file, its line and its
+   *  message). An error with no line in the craft file opens nothing. */
+  takeError(error: ErrorMessage | null, code: CodeMessage | null): void {
+    const line = errorLine(error, code);
+    const key =
+      error === null || line === null
+        ? null
+        : JSON.stringify([error.file, line, error.message]);
+    if (key === this.error) return;
+    this.error = key;
+    if (key !== null) this.ask("error");
+  }
+
+  private ask(to: "selection" | "error"): void {
+    this.open = true;
+    this.small = false;
+    this.to = to;
+    this.asked += 1;
+  }
+}
 
 export class Work {
   readonly selection = new Selection();
@@ -20,6 +78,8 @@ export class Work {
   /** The row of the last click in the tree: a thing can have more than one row (a foil and its
    *  flaps). */
   clicked = $state<string | null>(null);
+  /** The code card: open or closed, small, and what it goes to. */
+  readonly code = new CodeFocus();
 
   /** A new picture: its craft and its tree. Keep the selection and the isolation of what it
    *  still has, and the open rows of its tree. A failed load sends no craft and no tree: the

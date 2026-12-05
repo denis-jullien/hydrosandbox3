@@ -5,13 +5,17 @@ import { recorded, recordedOf } from "#lib/testing/record.ts";
 import {
   bandOf,
   chipShown,
+  CODE_LEAST,
+  codeWidth,
   errorCount,
+  GAP,
   errorLine,
   headerLines,
   kindOf,
   kindText,
   linkWords,
   subjectOf,
+  VIEW_LEAST,
 } from "./shell.ts";
 import { findNode, nodeOfSelection } from "./tree.ts";
 
@@ -317,4 +321,16 @@ test("the lines of the header: a lost link, then a view that did not start", () 
     { sign: "⚠", text: "no link to the server (trying again)" },
     { sign: "✗", text: "The 3-D view did not start: no WebGL2" },
   ]);
+});
+
+test("the code card has the width that the person chose, but it leaves some view right of the cards at the left, and is not narrower than its least width", () => {
+  // a wide window: the width of the person
+  expect(codeWidth(420, 1600, 276)).toBe(420);
+  // a narrow window: the room right of the cards at the left, less a gap and the least view
+  const room = 1000 - 276 - GAP - VIEW_LEAST;
+  expect(room).toBeLessThan(700);
+  expect(codeWidth(700, 1000, 276)).toBe(room);
+  // never below its least width
+  expect(codeWidth(700, 600, 276)).toBe(CODE_LEAST);
+  expect(codeWidth(100, 1600, 276)).toBe(100);
 });

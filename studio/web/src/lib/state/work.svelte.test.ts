@@ -1,5 +1,6 @@
 import { flushSync } from "svelte";
 import { expect, test } from "vitest";
+import type { ErrorMessage } from "#lib/link/protocol.ts";
 import { recordedOf } from "#lib/testing/record.ts";
 import { Work, watchActs } from "./work.svelte.ts";
 
@@ -59,4 +60,58 @@ test("watchActs calls its act at each select and each clear, not at the start an
   flushSync();
   expect(acts).toEqual([["wing", "gone"], []]);
   stop();
+});
+
+const failed = recordedOf("small", "error", 3);
+const failedCode = recordedOf("small", "code", 3);
+
+test("the code card is closed at the start; show opens it whole and asks for the line of the selection; close closes it", () => {
+  const work = new Work();
+  expect(work.code.open).toBe(false);
+  expect(work.code.small).toBe(false);
+  const asked = work.code.asked;
+  work.code.small = true;
+  work.code.show();
+  expect(work.code.open).toBe(true);
+  expect(work.code.small).toBe(false);
+  expect(work.code.asked).toBe(asked + 1);
+  expect(work.code.to).toBe("selection");
+  work.code.close();
+  expect(work.code.open).toBe(false);
+});
+
+test("an error on a line of the craft file opens the code card at the error one time: closed by the person, it stays closed for the same error", () => {
+  const work = new Work();
+  work.code.takeError(failed, failedCode);
+  expect(work.code.open).toBe(true);
+  expect(work.code.to).toBe("error");
+  const asked = work.code.asked;
+  work.code.close();
+  // the same error in a later picture (the same save again): the card stays closed
+  work.code.takeError({ ...failed, picture: failed.picture + 1 }, failedCode);
+  expect(work.code.open).toBe(false);
+  expect(work.code.asked).toBe(asked);
+  // another error opens it again
+  const other: ErrorMessage = { ...failed, line: 17, message: "another" };
+  work.code.takeError(other, failedCode);
+  expect(work.code.open).toBe(true);
+  work.code.close();
+  // the error goes (a good picture), then comes again: it opens the card again
+  work.code.takeError(null, failedCode);
+  expect(work.code.open).toBe(false);
+  work.code.takeError(other, failedCode);
+  expect(work.code.open).toBe(true);
+});
+
+test("an error with no line in the craft file does not open the code card", () => {
+  const work = new Work();
+  const ended: ErrorMessage = {
+    ...failed,
+    kind: "WorkerEnded",
+    file: null,
+    line: null,
+  };
+  work.code.takeError(ended, failedCode);
+  work.code.takeError({ ...failed, file: "other.py" }, failedCode);
+  expect(work.code.open).toBe(false);
 });

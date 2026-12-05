@@ -44,6 +44,7 @@ function mounted(upTo = 1) {
       oncamera: () => {},
       onfitthings: () => {},
       oncards: () => {},
+      oncode: () => {},
     },
   });
   return { session, work };

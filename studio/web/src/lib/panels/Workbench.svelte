@@ -3,14 +3,16 @@
   // and gives each of them what it shows. The header and the ribbon are solid bars at the top,
   // the foot line a solid bar at the bottom. Over the view, at fixed places: the tree card at
   // the left with the job status card below it; the panel card beside the tree, only when
-  // something is selected; the bar of the view at the top centre of the strip right of them.
-  // Between them is the view. Each area is a file of its own. This file holds the tree of the
-  // page (the row of the selection, the crumb) and the widths of the cards. The state of the
-  // work (the selection, the layers, the open rows and the filter of the tree) is `work`
+  // something is selected; the bar of the view at the top centre of the strip right of them; the
+  // code card at the right, below the row of that bar, only while it is open. Between them is the
+  // view. Each area is a file of its own. This file holds the tree of the page (the row of the
+  // selection, the crumb) and the widths of the cards. The state of the work (the selection, the
+  // layers, the open rows and the filter of the tree, the code card) is `work`
   // (state/work.svelte.ts). The words of the selection, of the header and of the link are rules
   // of shell.ts; which tools the ribbon has is a rule of ribbon.ts, and the tools that are
   // always there are in page_tools.ts. This file gives each tool its action. The scene of the
   // craft comes from the page (`scene`, view/sets.ts): the ribbon and the panel card read it.
+  import { untrack } from "svelte";
   import type { Session } from "#lib/link/session.svelte.ts";
   import { watchActs, type Work } from "#lib/state/work.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
@@ -18,6 +20,7 @@
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
+  import CodeCard from "./CodeCard.svelte";
   import { notGood, type NotGood } from "./notgood.ts";
   import { pageActionsOf } from "./page_tools.ts";
   import PanelCard from "./PanelCard.svelte";
@@ -64,6 +67,8 @@
     onfitthings: (things: readonly string[]) => void;
     /** Hide the cards or show them again (the key F9). */
     oncards: () => void;
+    /** Open the code card at the line of the selected thing, or close it (the key F8). */
+    oncode: () => void;
     /** True while the list of Quick find is open (the page owns it: its key opens it). */
     findOpen?: boolean;
     /** True while a popover of the shell is open (the layers card, the list of the state
@@ -82,6 +87,7 @@
     oncamera,
     onfitthings,
     oncards,
+    oncode,
     findOpen = $bindable(false),
     popoverOpen = $bindable(false),
   }: Props = $props();
@@ -92,6 +98,12 @@
   let treeWidth = $state(260);
   /** The width that the person chose for the panel card (its drag edge). */
   let panelWidth = $state(340);
+  /** The width that the person chose for the code card (its drag edge). The card is not in the
+   *  page while it is closed: its width is kept here. */
+  let codeWidth = $state(420);
+  /** The height of the bar of the view (two rows in a narrow strip), CSS pixels: the code card
+   *  starts below it. */
+  let barHeight = $state(32);
   let innerWidth = $state(1600);
   /** True while the layers card is open (the popover of the bar of the view). */
   let layersOpen = $state(false);
@@ -144,6 +156,7 @@
         const { selection, layers } = work;
         onfitthings(fitTargets(selection, session, scene, layers, drawn));
       },
+      showCode: () => work.code.show(),
     }),
   );
 
@@ -155,6 +168,7 @@
   }
 
   const pageActions = pageActionsOf({
+    code: () => oncode(),
     fitAll: () => onfit(),
     preset: (preset) => onpreset(preset),
     camera: (ortho) => oncamera(ortho),
@@ -197,6 +211,16 @@
       if (id !== null) work.treeOpen.above(tree, id);
     },
   );
+
+  // A new error on a line of the craft file opens the code card at that line, one time for the
+  // same error (state/work.svelte.ts `CodeFocus`): a person who closed the card does not get it
+  // again when the same error comes again. Each change of the error or of the text goes to the
+  // rule, also no error, so that an error after a good picture opens the card again.
+  $effect(() => {
+    const error = session.error;
+    const code = session.code;
+    untrack(() => work.code.takeError(error, code));
+  });
 
   // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
   // a popover at the end of the document, outside the box that F9 hides, and it stays closed
@@ -276,6 +300,8 @@
         kind={kindWord(work.selection, subject, row)}
         {tools}
         onrun={runTool}
+        codeOpen={work.code.open}
+        {oncode}
       />
     </div>
 
@@ -322,7 +348,7 @@
       </div>
     {/if}
 
-    <div class="view-tools-place">
+    <div class="view-tools-place" bind:offsetHeight={barHeight}>
       <ViewBar
         {ortho}
         {onfit}
@@ -333,6 +359,20 @@
         bind:layersOpen
       />
     </div>
+
+    {#if work.code.open}
+      <div class="code-place" style:--bar-height={`${barHeight}px`}>
+        <CodeCard
+          code={session.code}
+          error={session.error}
+          things={craft?.things ?? null}
+          selection={work.selection}
+          focus={work.code}
+          {freeLeft}
+          bind:width={codeWidth}
+        />
+      </div>
+    {/if}
 
     <div class="foot-place">
       <FootLine
@@ -396,6 +436,17 @@
     top: var(--cards-top);
     left: var(--free-left);
     right: var(--gap);
+    pointer-events: none;
+  }
+  /* the code card: under the row of the bar of the view (the bar can reach over the right
+     side) */
+  .code-place {
+    position: fixed;
+    top: calc(var(--cards-top) + var(--bar-height) + var(--gap));
+    bottom: var(--cards-bottom);
+    right: var(--gap);
+    display: flex;
+    flex-direction: column;
     pointer-events: none;
   }
 </style>

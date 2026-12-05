@@ -5,8 +5,11 @@
 // `lattice` message came; a reference is drawn when it was read; a reference is a thing with the
 // prefix of its key; a frame is a frame of the scene (view/sets.ts, `frameOfThing`); a mass mark
 // (of the body, a point mass, a radar, a propeller) is drawn when the one rule of the view says so
-// (view/show.ts, `shownOf`). Ribbon.svelte draws the tools; Workbench.svelte gives the functions
-// of the page to `actionsOf`.
+// (view/show.ts, `shownOf`); a thing has a line of the craft file when its `line` is not null
+// (code/lines.ts). Ribbon.svelte draws the tools; Workbench.svelte gives the functions of the page
+// to `actionsOf`.
+import { lineOf } from "#lib/code/lines.ts";
+import { keyOf } from "#lib/keys.ts";
 import type { TreeNode } from "#lib/link/protocol.ts";
 import type {
   LatticeData,
@@ -203,7 +206,8 @@ function isIsolated(things: readonly string[], layers: Layers): boolean {
 }
 
 /**
- * The tools of the selection, in their order (design 9). A thing: Isolate when each selected
+ * The tools of the selection, in their order (design 9). A thing: Show code when a selected
+ * thing has a line in the craft file (an outside file has none); Isolate when each selected
  * thing is a part with a loft or a reference that was read (a mass item, a radar and a
  * propeller have no loft: Isolate hides parts); Fit when the view draws something of the
  * selection. One part with a loft: the switches of its own layers too (the lattice only when
@@ -227,6 +231,17 @@ export function toolsOf(
       ? (craft.things[things[0]]?.label ?? displayName(things[0]))
       : null;
   const tools: ToolSpec[] = [];
+  if (lineOf(craft.things, things) !== null) {
+    const key = keyOf("toggle_code");
+    tools.push({
+      id: "show_code",
+      label: "Show code",
+      icon: "text",
+      group: "Thing",
+      pressed: null,
+      title: key === null ? "Show code" : `Show code (${key})`,
+    });
+  }
   if (things.length > 0) {
     const shown = shownFor(selection, scene, layers, drawn);
     const isolable = things.every((thing) => hasLoft(thing, shown, true));
@@ -290,10 +305,13 @@ export type ToolRun = {
   layers: Layers;
   things: () => readonly string[];
   fit: () => void;
+  /** Open the code card at the line of the selected thing. */
+  showCode: () => void;
 };
 
 /**
- * The action of each tool that `toolsOf` can give, by its id. A switch of a layer sets that
+ * The action of each tool that `toolsOf` can give, by its id. Show code opens the code card at
+ * the line of the selected thing. A switch of a layer sets that
  * layer of the one selected part to the other state; Isolate isolates the selected things, or
  * shows all when it is pressed; As all clears the layer values of the part.
  */
@@ -303,6 +321,7 @@ export function actionsOf(
   const { layers } = run;
   const part = () => run.things()[0];
   return {
+    show_code: () => run.showCode(),
     isolate: (tool) =>
       tool.pressed ? layers.showAll() : layers.isolate(run.things()),
     fit: () => run.fit(),

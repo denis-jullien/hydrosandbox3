@@ -81,7 +81,6 @@ const TOKENS = [
   ...Object.keys(SIZES),
   "--card-radius",
   "--card-shadow",
-  "--edge-shadow",
   ...MARKS,
   "--view-background",
   "--panel-background",

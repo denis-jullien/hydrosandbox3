@@ -3,10 +3,11 @@
   // left, the kind of the selected thing (no word when nothing is selected: the header has the
   // name of the craft); then the tools of the selection (ribbon.ts) in their groups, each group
   // with its name at its left in quiet capitals and a thin rule before it, as the tool bar of
-  // SimScale. The word at the left has the width of the tree column (`--tree-width`: the shell
-  // sets it to the width of the tree card now): the tools start above the panel card and do not
-  // move when the word changes.
+  // SimScale; at its right, the switch of the code card. The word at the left has the width of
+  // the tree column (`--tree-width`: the shell sets it to the width of the tree card now): the
+  // tools start above the panel card and do not move when the word changes.
   import Tool from "#lib/blocks/Tool.svelte";
+  import { keyOf } from "#lib/keys.ts";
   import type { ToolSpec } from "./ribbon.ts";
 
   type Props = {
@@ -15,8 +16,14 @@
     tools: ToolSpec[];
     /** Run the tool `tool` (a click, or Enter on it). */
     onrun: (tool: ToolSpec) => void;
+    /** True when the code card is open. */
+    codeOpen: boolean;
+    /** Open the code card at the line of the selected thing, or close it. */
+    oncode: () => void;
   };
-  let { kind, tools, onrun }: Props = $props();
+  let { kind, tools, onrun, codeOpen, oncode }: Props = $props();
+
+  const key = keyOf("toggle_code");
 
   /** The name of each group of tools on the screen (ToolSpec.group is the name in the code). */
   const GROUP_WORDS: Readonly<Record<string, string>> = {
@@ -58,6 +65,16 @@
       {/each}
     </div>
   {/each}
+  <span class="ribbon-room"></span>
+  <div class="ribbon-end">
+    <Tool
+      label="Code"
+      icon="text"
+      pressed={codeOpen}
+      title={key ? `Code card (${key})` : "Code card"}
+      onclick={oncode}
+    />
+  </div>
 </div>
 
 <style>
@@ -89,7 +106,8 @@
   }
   /* a group of tools: a thin rule before it, its name at its left (quiet: the muted colour,
      4.5:1 or more, and no weight) */
-  .ribbon-group {
+  .ribbon-group,
+  .ribbon-end {
     display: flex;
     align-items: center;
     gap: 2px;
@@ -104,5 +122,11 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     white-space: nowrap;
+  }
+  .ribbon-end {
+    padding: 0 0 0 6px;
+  }
+  .ribbon-room {
+    flex: 1 1 0;
   }
 </style>

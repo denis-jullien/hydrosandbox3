@@ -104,6 +104,7 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
   expect(hits.map((h) => h.label)).toEqual([
     "Isolate",
     "Fit",
+    "Code",
     "Fit all",
     "Top",
     "Side",
@@ -125,7 +126,7 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
     "Mesh",
     "Checks",
   ]);
-  expect(hits[12]).toEqual({
+  expect(hits[13]).toEqual({
     id: "mass",
     label: "Mass",
     hint: "Craft",
