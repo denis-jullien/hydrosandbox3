@@ -5,11 +5,16 @@ A picture has a number (from 1). Its first part is made at once:
 
 1. `picture` with the state `loading`, then `hs.load` of the craft file. No message comes while
    the load runs: the server measures the time limit of the load to the next message.
-2. `code` (only when the bytes of the craft file changed), then `craft`, `tree` and `params`.
-   When the load fails: `error`, `params` and `picture` with the state `failed`.
-3. `scene` (`hs.export.shape_scene`: the drawn surface, with no lattice) and a `part` for each
-   part whose digest changed (the id of the drawn part), then `picture` with the state
-   `shape`.
+2. `code` (only when the bytes of the craft file changed). When the load fails: `error`,
+   `params` (the parameters of the last good picture) and `picture` with the state `failed`.
+3. The job `cut <part>` (`running`) of each solid part that is not cut yet, then the drawn
+   surface (`hs.export.shape_scene`, with no lattice) and each document. Only when all are
+   made: `craft`, `tree`, `params`, `scene`, a `part` for each part whose digest changed (the
+   id of the drawn part), the jobs `done`, then `picture` with the state `shape`. When this
+   fails: the jobs `failed`, `error`, `params` (the parameters of this load: the parameters
+   card can then change the value or the set that broke the shape) and `picture` `failed`.
+   So a failed picture sends no `craft`, `tree` or `scene`, and the page keeps the last good
+   picture whole.
 
 The maker keeps what is slow to make again: the store (`hs.Store`), the part pictures of the
 last picture (by the id of the drawn part: `kept=` of `shape_scene`) and the digest of each
@@ -167,12 +172,15 @@ class Maker:
             self._send({**head, "state": "failed"}, [])
             return
         self._code_message(data)
+        parameters = self._parameters
         try:
-            self._part_1(number, loaded)
+            parameters = documents.parameters(loaded)
+            self._part_1(number, loaded, parameters)
         except MemoryError:
             self._memory(number, None)
         except Exception as error:  # noqa: BLE001 (the picture fails; the process stays)
             self._error(number, error)
+            self._send(documents.params_message(number, self._file, parameters), [])
             self._send({**head, "state": "failed"}, [])
             return
         self._send({**head, "state": "shape"}, [])
@@ -187,8 +195,9 @@ class Maker:
 
         solid_file.forget()
 
-    def _part_1(self, number: int, loaded: hs.Loaded) -> None:
-        """`craft`, `tree`, `params`, the jobs of the cuts, `scene` and each new `part`."""
+    def _part_1(self, number: int, loaded: hs.Loaded, parameters: list[dict[str, Any]]) -> None:
+        """The jobs of the cuts, the drawn surface and the documents; then `craft`, `tree`,
+        `params`, `scene`, each new `part` and the jobs done (module docstring)."""
         import hydrosandbox as hs
         from hydrosandbox.cad import solid_file
         from hydrosandbox_studio import documents, scene
@@ -200,13 +209,6 @@ class Maker:
         if self._solids is not None and solids != self._solids:
             solid_file.forget()
         self._solids = solids
-        self._parameters = documents.parameters(loaded)
-        self._send({"type": "craft", "picture": number, "name": craft.name,
-                    "set": loaded.set_name, "things": documents.things(loaded, outside),
-                    "files": documents.outside_document(outside, folder)}, [])
-        self._send({"type": "tree", "picture": number,
-                    "nodes": documents.tree(loaded, outside, self._store.folder)}, [])
-        self._send(documents.params_message(number, self._file, self._parameters), [])
         sampling = (loaded.solve or hs.export.display_solve()).sampling
         cuts = [(name, each.sha256, sampling) for each in outside if each.kind == "solid_file"
                 for name in each.parts if (name, each.sha256, sampling) not in self._cut]
@@ -216,22 +218,30 @@ class Maker:
         try:
             drawn = hs.export.shape_scene(craft, loaded.solve, store=self._store,
                                           kept=self._kept)
+            made = [{"type": "craft", "picture": number, "name": craft.name,
+                     "set": loaded.set_name, "things": documents.things(loaded, outside),
+                     "files": documents.outside_document(outside, folder)},
+                    {"type": "tree", "picture": number,
+                     "nodes": documents.tree(loaded, outside, self._store.folder)},
+                    documents.params_message(number, self._file, parameters),
+                    scene.scene_message(number, drawn)]
+            parts = [scene.part_message(part, drawn.part_ids[part.name])
+                     for part in drawn.parts
+                     if self._parts.get(part.name) != drawn.part_ids[part.name]]
         except Exception:
             for job in jobs:
                 self._send({**job, "state": "failed"}, [])
             raise
-        for job in jobs:
-            self._send({**job, "state": "done"}, [])
         self._cut.update(cuts)
         self._kept = {drawn.part_ids[part.name]: part for part in drawn.parts}
-        self._send(scene.scene_message(number, drawn), [])
-        sent = {}
-        for part in drawn.parts:
-            digest = drawn.part_ids[part.name]
-            if self._parts.get(part.name) != digest:
-                self._send(*scene.part_message(part, digest))
-            sent[part.name] = digest
-        self._parts = sent
+        self._parts = {part.name: drawn.part_ids[part.name] for part in drawn.parts}
+        self._parameters = parameters
+        for header in made:
+            self._send(header, [])
+        for header, frames in parts:
+            self._send(header, frames)
+        for job in jobs:
+            self._send({**job, "state": "done"}, [])
 
     def _job(self, number: int, k: int, part: str) -> dict[str, Any]:
         return {"type": "job", "id": 1000 * number + k, "picture": number,

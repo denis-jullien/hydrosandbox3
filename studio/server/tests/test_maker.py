@@ -287,7 +287,9 @@ def test_a_change_of_the_solid_files_forgets_the_cuts_and_a_solid_part_has_a_cut
     assert [(job["id"], job["name"], job["state"], job["thing"]) for job in jobs] == [
         (1001, "cut wing", "running", "wing"), (1001, "cut wing", "done", "wing")]
     assert re.match(r"no store folder: the cuts are made again at each start", jobs[0]["message"])
-    assert types(messages) == [*PART_1[:-1], "job", "job", "scene", *["part"] * 4, "picture"]
+    # the cut runs before each document of the picture: a failed cut leaves the picture before
+    assert types(messages) == ["picture", "code", "job", "craft", "tree", "params", "scene",
+                               *["part"] * 4, "job", "picture"]
     messages = picture(maker, sent, 2)
     assert "job" not in types(messages) and forgotten == []
     digest["sha256"] = "b" * 64
@@ -367,3 +369,27 @@ def test_the_rows_of_a_pod_and_of_an_actuator_have_their_units(small):
     things = one(picture(maker, sent, 1), "craft")["things"]
     assert rows(things["pod"])["length"] == "0.35 m"
     assert rows(things["actuators.rake"])["command limits"] == "-5 to 5 deg"
+
+
+def test_a_failure_of_the_drawn_surface_sends_no_document_of_the_failed_picture(
+        small, monkeypatch):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    real = hs.export.shape_scene
+
+    def shape_scene(*args, **options):
+        raise hs.InvalidDefinition("a test fault of the drawn surface")
+
+    monkeypatch.setattr(hs.export, "shape_scene", shape_scene)
+    good = small.read_text()
+    small.write_text(good.replace('"mass_kg", 12.0', '"mass_kg", 13.0'))
+    messages = picture(maker, sent, 2)
+    # the code that failed, the error, the parameters of the file of now (so that the card
+    # can change the value or the set that broke the shape), and no other document
+    assert types(messages) == ["picture", "code", "error", "params", "picture"]
+    assert one(messages, "error")["message"] == "a test fault of the drawn surface"
+    assert [each["value"] for each in one(messages, "params")["parameters"]] == [13.0, 0.0]
+    assert messages[-1][0]["state"] == "failed"
+    monkeypatch.setattr(hs.export, "shape_scene", real)
+    messages = picture(maker, sent, 3)
+    assert types(messages) == ["picture", "craft", "tree", "params", "scene", "picture"]
