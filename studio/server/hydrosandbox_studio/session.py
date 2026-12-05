@@ -27,7 +27,10 @@ the same files again (the cause `"stop"`, with the names of the stopped jobs in 
 maker does not read `skip` yet: a stopped cut is made again.
 
 A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
-gets `session` with `params_file` null, and the band when the process ended or is not ready.
+gets `session` with `params_file` null, and the band when the process ended or is not ready
+(the band `WorkerNotReady` has the number before the first picture, so the `shape` of that
+picture clears it on the page). A page that opens later, before a `ready`, waits the limit
+again.
 A message of the worker that cannot be sent as JSON is not held: it becomes an `error` of the
 kind `InternalError`. So does an event of a shape that the session does not know; the session
 goes on.
@@ -129,7 +132,7 @@ class Session:
                 await self._send(send, header, frames)
             if self._params_file is None and not self._unready:
                 await self._send(send, {
-                    "type": "error", "picture": self._number, "kind": "WorkerNotReady",
+                    "type": "error", "picture": self._number - 1, "kind": "WorkerNotReady",
                     "message": f"the worker process is not ready after {READY_WAIT_S:g} s; "
                                "the log of the server (stderr) has the cause",
                     "file": None, "line": None}, [])

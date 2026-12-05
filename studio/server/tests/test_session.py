@@ -2,6 +2,7 @@
 to a picture, with a real worker process on a copy of the small craft."""
 
 import contextlib
+import json
 import os
 import signal
 import subprocess
@@ -23,6 +24,8 @@ HELD = ["code", "picture", "error", "craft", "tree", "params", "scene", "part", 
         "lattice", "reference", "source", "results", "job"]
 """The order of the held messages for a new page."""
 PARTS = ["wing", "strut", "stay", "pod"]
+FLAGS = "hydrosandbox_studio.testing:serve_shape_flags"
+"""A worker entry whose drawn surface fails or is slow while a flag file exists."""
 
 
 @contextlib.contextmanager
@@ -283,8 +286,8 @@ def test_two_pages_get_one_picture_and_a_part_is_sent_only_when_it_changed(tmp_p
 
 
 def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
-    # `testing.serve_shape_fault`: the drawn surface fails while `shape.fault` exists
-    with served(tmp_path, entry="hydrosandbox_studio.testing:serve_shape_fault") as (
+    # `testing.serve_shape_flags`: the drawn surface fails while `shape.fault` exists
+    with served(tmp_path, entry=FLAGS) as (
             client, craft), page(client) as ws:
         _, number = first_shape(ws)
         text = craft.read_text()
@@ -305,6 +308,36 @@ def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
         craft.with_name("shape.fault").unlink()
         saved(craft, with_mass(text, 14.0))
         assert mass_of(last(until(ws, state("shape")), "craft")) == 14.0
+
+
+def test_a_slow_shape_after_a_write_of_the_params_file_is_not_a_load_limit(tmp_path):
+    # the load limit covers the load of the craft file only, also when its bytes did not change
+    with served(tmp_path, entry=FLAGS, load_limit_s=0.5) as (client, craft), page(client) as ws:
+        _, number = first_shape(ws)
+        craft.with_name("shape.slow").write_text("")  # the drawn surface takes 1 s
+        saved(craft.with_name("small.params.json"),
+              json.dumps({"use": "heavy", "sets": {"heavy": {"mass_kg": 13.0}}}))
+        got = until(ws, lambda m: m["type"] == "picture" and m["picture"] > number
+                    and m["state"] in ("shape", "failed"))
+    assert got[-1][0]["state"] == "shape" and "error" not in types(got)
+    assert mass_of(last(got, "craft")) == 13.0
+
+
+def test_a_late_ready_after_the_time_out_gives_the_picture_and_the_band_goes(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(session_module, "READY_WAIT_S", 0.3)
+    with served(tmp_path, entry="hydrosandbox_studio.testing:late_script") as (client, _), \
+            page(client) as ws:
+        assert ws.receive_json()["params_file"] is None
+        error = ws.receive_json()
+        assert error["kind"] == "WorkerNotReady"
+        got = until(ws, state("shape"))
+        # the page clears a band at a `shape` with a higher number
+        assert error["picture"] < got[-1][0]["picture"]
+        with page(client) as second:
+            assert second.receive_json()["params_file"] == "small.params.json"
+            held = until(second, held_to(PARTS[-1]))
+        assert "error" not in types(held)
 
 
 def test_a_worker_that_cannot_start_gives_session_and_one_band(tmp_path, monkeypatch):

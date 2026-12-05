@@ -3,10 +3,12 @@
 
 A picture has a number (from 1). Its first part is made at once:
 
-1. `picture` with the state `loading`, then `hs.load` of the craft file. No message comes while
-   the load runs: the server measures the time limit of the load to the next message.
+1. `picture` with the state `loading`, then `hs.load` of the craft file. When `hs.load`
+   returns or raises, the pipe item `("loaded", number)` goes to the server: the time limit
+   of the load ends there, so it covers the code of the craft file only.
 2. `code` (only when the bytes of the craft file changed). When the load fails: `error`,
-   `params` (the parameters of the last good picture) and `picture` with the state `failed`.
+   `params` (the parameters of the last load that passed) and `picture` with the state
+   `failed`.
 3. The job `cut <part>` (`running`) of each solid part that is not cut yet, then the drawn
    surface (`hs.export.shape_scene`, with no lattice) and each document. Only when all are
    made: `craft`, `tree`, `params`, `scene`, a `part` for each part whose digest changed (the
@@ -71,8 +73,9 @@ def serve(connection: Connection, craft_file: str, kept: str | None, limit: int,
 
     path = Path(craft_file)
     store = hs.Store(Path(kept)) if kept is not None else hs.Store()
-    maker = Maker(path, store, lambda header, frames: connection.send(("message", header,
-                                                                       frames)))
+    maker = Maker(path, store,
+                  lambda header, frames: connection.send(("message", header, frames)),
+                  loaded=lambda number: connection.send(("loaded", number)))
     connection.send(("ready", {"params_file": str(params_path(path))}))
     try:
         _loop(connection, maker)
@@ -109,14 +112,17 @@ class Maker:
     """The pictures of the craft file `craft_file` (module docstring), with the store `store`.
     `send(header, frames)` sends one message."""
 
-    def __init__(self, craft_file: Path, store: hs.Store, send: Send) -> None:
+    def __init__(self, craft_file: Path, store: hs.Store, send: Send, *,
+                 loaded: Callable[[int], None] = lambda number: None) -> None:
         self._file = Path(craft_file).resolve()
         self._store = store
         self._send = send
         self._code: str | None = None
         self._parts: dict[str, str] = {}
         self._kept: dict[str, hs.export.PartScene] = {}
+        self._loaded = loaded
         self._parameters: list[dict[str, Any]] = []
+        """The parameters of the last load that passed."""
         self._solids: frozenset[tuple[str, str]] | None = None
         self._cut: set[tuple[str, str, Any]] = set()
         """The cuts made in this process: the part, the SHA-256 of its file and the sampling
@@ -151,7 +157,10 @@ class Maker:
         self._send(head, [])
         data = self._file.read_bytes() if self._file.is_file() else None
         try:
-            loaded = hs.load(self._file)
+            try:
+                loaded = hs.load(self._file)
+            finally:
+                self._loaded(number)  # the end of the time limit of the load
         except MemoryError:
             self._code_message(data)
             self._memory(number, None)
@@ -174,7 +183,7 @@ class Maker:
         self._code_message(data)
         parameters = self._parameters
         try:
-            parameters = documents.parameters(loaded)
+            parameters = self._parameters = documents.parameters(loaded)
             self._part_1(number, loaded, parameters)
         except MemoryError:
             self._memory(number, None)
@@ -208,7 +217,6 @@ class Maker:
                            if each.kind == "solid_file")
         if self._solids is not None and solids != self._solids:
             solid_file.forget()
-        self._solids = solids
         sampling = (loaded.solve or hs.export.display_solve()).sampling
         cuts = [(name, each.sha256, sampling) for each in outside if each.kind == "solid_file"
                 for name in each.parts if (name, each.sha256, sampling) not in self._cut]
@@ -235,7 +243,7 @@ class Maker:
         self._cut.update(cuts)
         self._kept = {drawn.part_ids[part.name]: part for part in drawn.parts}
         self._parts = {part.name: drawn.part_ids[part.name] for part in drawn.parts}
-        self._parameters = parameters
+        self._solids = solids
         for header in made:
             self._send(header, [])
         for header, frames in parts:

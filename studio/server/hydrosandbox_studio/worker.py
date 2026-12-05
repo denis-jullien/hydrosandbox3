@@ -16,7 +16,8 @@ the events of the process with `events()`:
 
 The pipe. Server to process: `("picture", number, {"cause", "files", "write", "skip",
 "platform"})`, `("skip", job)`, `("platform", info)`. Process to server: `("ready", info)`,
-`("message", header, frames)`. A command that the server sends while no process runs waits
+`("message", header, frames)`, `("loaded", number)` (the load of the craft file ended; no
+event). A command that the server sends while no process runs waits
 for the next process. The entry sends `picture` with the state `loading` first for each
 picture that it takes. When a process ends, the last picture command that it did not take
 goes to the next process, with the `files` of each command that it did not take: so a change
@@ -24,8 +25,9 @@ that came while a load ran is not lost, and a picture that ended a process is no
 again.
 
 The time limit of a load starts at the message `picture` with the state `loading` and ends at
-the next message: the maker sends no message while `hs.load` runs. When the limit passes, the
-server ends the process.
+`("loaded", number)`, which the maker sends when `hs.load` returns or raises (or at an earlier
+message). So the limit covers the code of the craft file only, not the drawn surface. When the
+limit passes, the server ends the process.
 
 The process:
 
@@ -123,7 +125,7 @@ class Worker:
         self._closed = False
         failed = self._start()
         if failed is not None:
-            self._events.append(("ended", {"cause": "killed", "message": failed}))
+            self._events.append(("ended", {"cause": "killed", "message": _not_started(failed)}))
 
     @property
     def pid(self) -> int | None:
@@ -199,6 +201,9 @@ class Worker:
             self._ready = True
             self._events.append(("ready", item[1]))
             return
+        if item[0] == "loaded":  # the load ended: the time limit stops
+            self._deadline = None
+            return
         header, frames = item[1], item[2]
         self._deadline = None
         if header.get("type") == "picture" and header.get("state") == "loading":
@@ -241,8 +246,7 @@ class Worker:
         else:
             cause = "killed"
             message = (f"the worker process ended with no request ({_how(code)}): the system "
-                       f"or the code of the craft file ended it; {LOG_CAUSE}; save the craft "
-                       "file to load it again")
+                       "or the code of the craft file ended it")
         if not ready:
             message = (f"the worker process ended before it was ready ({_how(code)}); "
                        f"{LOG_CAUSE}" + (f"; {MEMORY_OPTION}" if memory else "")
@@ -252,7 +256,9 @@ class Worker:
             return
         failed = self._start()
         if failed is not None:
-            message = f"{message}; the next {failed.removeprefix('the ')}"
+            message = f"{message}; the next worker process {failed}; {LOG_CAUSE}; {TRY_AGAIN}"
+        elif cause == "killed":
+            message = f"{message}; {LOG_CAUSE}; save the craft file to load it again"
         self._events.append(("ended", {"cause": cause, "message": message}))
 
     def _send(self, command: tuple[Any, ...]) -> None:
@@ -262,7 +268,8 @@ class Worker:
             self._waiting.append(command)
             failed = self._start()
             if failed is not None:
-                self._events.append(("ended", {"cause": "killed", "message": failed}))
+                self._events.append(("ended", {"cause": "killed",
+                                               "message": _not_started(failed)}))
             return
         if self._connection is None or self._ending is not None:
             self._waiting.append(command)
@@ -276,7 +283,8 @@ class Worker:
 
     def _start(self) -> str | None:
         """Start a new process and send it the commands that wait. When it cannot start: no
-        process runs until the next command, and the message that says why."""
+        process runs until the next command, and the words that say why ("could not start
+        (...)")."""
         if self._closed:
             return None
         kept = None if self._kept is None else str(self._kept)
@@ -306,8 +314,7 @@ class Worker:
     def _not_started(self, error: OSError) -> str:
         LOG.exception("the worker process could not start")
         self._idle = True
-        return (f"the worker process could not start ({error.strerror or error}); {LOG_CAUSE}; "
-                f"{TRY_AGAIN}")
+        return f"could not start ({error.strerror or error})"
 
     def _detach(self) -> tuple[BaseProcess | None, Connection | None]:
         """The process and its pipe; the worker has none after it."""
@@ -359,6 +366,10 @@ def _exited(pid: int, wait_s: float) -> bool:
         if time.monotonic() >= end:
             return False
         time.sleep(0.01)
+
+
+def _not_started(failed: str) -> str:
+    return f"the worker process {failed}; {LOG_CAUSE}; {TRY_AGAIN}"
 
 
 def _how(code: int | None) -> str:

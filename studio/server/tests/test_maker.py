@@ -393,3 +393,49 @@ def test_a_failure_of_the_drawn_surface_sends_no_document_of_the_failed_picture(
     monkeypatch.setattr(hs.export, "shape_scene", real)
     messages = picture(maker, sent, 3)
     assert types(messages) == ["picture", "craft", "tree", "params", "scene", "picture"]
+
+
+def test_a_load_error_after_a_failed_shape_keeps_the_values_of_the_last_load(
+        small, monkeypatch):
+    # the value that broke the shape stays in the parameters card after a syntax error
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+
+    def shape_scene(*args, **options):
+        raise hs.InvalidDefinition("a test fault of the drawn surface")
+
+    monkeypatch.setattr(hs.export, "shape_scene", shape_scene)
+    hs.write_params(small, hs.ParamSets({"heavy": {"mass_kg": 13.0}}, use="heavy"))
+    values = [each["value"] for each in one(picture(maker, sent, 2), "params")["parameters"]]
+    assert values == [13.0, 0.0]
+    small.write_text(small.read_text() + "\nx = (\n")
+    messages = picture(maker, sent, 3)
+    assert one(messages, "error")["kind"] == "InvalidDefinition"
+    assert [each["value"] for each in one(messages, "params")["parameters"]] == [13.0, 0.0]
+
+
+def test_a_failed_picture_does_not_change_the_set_of_the_solid_files(small, monkeypatch):
+    digest = {"sha256": "a" * 64}
+    step = small.with_name("wing.step")
+
+    def outside_files(craft):
+        return (hs.OutsideFile(step, digest["sha256"], "solid_file", ("wing",), ()),)
+
+    forgotten = []
+    real = hs.export.shape_scene
+    monkeypatch.setattr(hs, "outside_files", outside_files)
+    monkeypatch.setattr(hydrosandbox.cad.solid_file, "forget", lambda: forgotten.append(1))
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+
+    def shape_scene(*args, **options):
+        raise hs.InvalidDefinition("a test fault of the drawn surface")
+
+    monkeypatch.setattr(hs.export, "shape_scene", shape_scene)
+    digest["sha256"] = "b" * 64
+    assert picture(maker, sent, 2)[-1][0]["state"] == "failed"
+    assert forgotten == [1]
+    monkeypatch.setattr(hs.export, "shape_scene", real)
+    digest["sha256"] = "a" * 64  # the files of the last good picture again
+    assert picture(maker, sent, 3)[-1][0]["state"] == "shape"
+    assert forgotten == [1]

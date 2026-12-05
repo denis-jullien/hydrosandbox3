@@ -292,6 +292,19 @@ async def test_an_end_while_the_next_start_fails_gives_one_ended_and_no_loop(own
     assert (await next_message(worker, "echo"))["picture"] == 1
 
 
+async def test_a_kill_while_the_next_start_fails_says_each_thing_one_time(own, monkeypatch):
+    worker = own()
+    await next_event(worker, "ready")
+    monkeypatch.setattr(SpawnProcess, "start", refuse)
+    os.kill(worker.pid, signal.SIGKILL)
+    kind, ended = await next_event(worker)
+    assert (kind, ended["cause"]) == ("ended", "killed")
+    message = ended["message"]
+    assert "the next worker process could not start (Too many open files)" in message
+    assert message.count("the log of the server") == 1, message
+    assert message.count("save the craft file") == 1, message
+
+
 async def test_a_first_start_that_fails_gives_one_ended(own, monkeypatch):
     monkeypatch.setattr(SpawnProcess, "start", refuse)
     worker = own()
