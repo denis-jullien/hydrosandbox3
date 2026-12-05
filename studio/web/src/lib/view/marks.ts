@@ -1,6 +1,8 @@
 // The marks of the scene: for each frame its pivot as a point and, for a revolute joint, its axis
 // as a line of 0.1 m through the pivot; for each part with flaps the hinge line of each flap, from
-// the scene of the craft (sets.ts, `craftScene`). The frames and the hinge lines are in body axes;
+// the scene of the craft (sets.ts, `craftScene`); and for each flap its hinge line in the colour
+// of the selection, which shows when the flap is marked (a selected flap, or the actuator that
+// drives it). The frames and the hinge lines are in body axes;
 // the hinge lines are in a group of their own that the page puts in the group of the arrays. The
 // marks are drawn over the lofts and the ghost (no depth test, drawn last): a pivot and a hinge are
 // inside a part.
@@ -70,18 +72,24 @@ export class SceneMarks {
   readonly hingeGroup = new Group();
   private readonly frameMarks = new Map<string, FrameMark>();
   private readonly hingeLines = new Map<string, LineBatch>();
+  private readonly flapLines = new Map<string, LineBatch>();
   private scene: CraftScene | null = null;
   private readonly frameColour: ColorRepresentation;
   private readonly hingeColour: ColorRepresentation;
+  private readonly chosenColour: ColorRepresentation;
 
+  /** `chosenColour`: the hinge line of a marked flap (the selection colour of theme.css,
+   *  `--selection-colour`). */
   constructor(
     frameColour: ColorRepresentation = "#10151c",
     hingeColour: ColorRepresentation = "#cc3311",
+    chosenColour: ColorRepresentation = "#1c58c7",
   ) {
     this.group.name = "marks";
     this.hingeGroup.name = "hinge lines";
     this.frameColour = frameColour;
     this.hingeColour = hingeColour;
+    this.chosenColour = chosenColour;
   }
 
   /** The mark of each frame (its cross and its axis), by its name. */
@@ -92,6 +100,11 @@ export class SceneMarks {
   /** The hinge lines of each part with flaps, by the name of the part. */
   get hinges(): ReadonlyMap<string, LineSegments2> {
     return new Map([...this.hingeLines].map(([k, v]) => [k, v.lines]));
+  }
+
+  /** The hinge line of each flap in the colour of the selection, by the name of the flap. */
+  get flaps(): ReadonlyMap<string, LineSegments2> {
+    return new Map([...this.flapLines].map(([k, v]) => [k, v.lines]));
   }
 
   /** The cross of the pivot of the frame `name`, or undefined. */
@@ -125,6 +138,12 @@ export class SceneMarks {
       batch.set(hingeSegments(part));
       batch.lines.name = `${part.name}:hinges`;
       this.hingeLines.set(part.name, batch);
+      for (const flap of part.flaps) {
+        const chosen = this.batch("hinge", this.chosenColour, this.hingeGroup);
+        chosen.set(new Float32Array([...flap.hinge_a, ...flap.hinge_b]));
+        chosen.lines.name = `${flap.name}:hinge`;
+        this.flapLines.set(flap.name, chosen);
+      }
     }
     return true;
   }
@@ -162,7 +181,9 @@ export class SceneMarks {
       group.removeFromParent();
     }
     for (const batch of this.hingeLines.values()) batch.dispose();
+    for (const batch of this.flapLines.values()) batch.dispose();
     this.frameMarks.clear();
     this.hingeLines.clear();
+    this.flapLines.clear();
   }
 }

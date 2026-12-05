@@ -1,9 +1,15 @@
 // The scene of the craft with its links (`craftScene`), and the sets of drawn things that an
 // isolation shows and that a selection marks. A thing is a key of the things of the craft: a
-// part, a frame (`frames.<name>`) or a reference (`references.<name>`). The frame of a thing is
-// a link of the scene (`frameOfThing`): only `craftScene` has a rule of the names. The frame
-// tree comes from `frames[].parent`.
-import type { SceneFrame, SceneMessage } from "#lib/link/protocol.ts";
+// part, a frame (`frames.<name>`), a flap (`flaps.<name>`, the name of the flap of the scene) or
+// a reference (`references.<name>`). The frame of a thing is a link of the scene
+// (`frameOfThing`): only `craftScene` has a rule of the names. The frame tree comes from
+// `frames[].parent`. An actuator marks what it moves (`viewedThings`: the `moves` of its thing,
+// which the worker gives).
+import type {
+  CraftMessage,
+  SceneFrame,
+  SceneMessage,
+} from "#lib/link/protocol.ts";
 
 /**
  * The scene that the view and the cards read: the scene message, with the links that the page
@@ -58,12 +64,25 @@ export function thingOfFrame(
   return scene?.frameThings.get(name);
 }
 
-/** Names of drawn things: parts, frames (their marks), references. */
+/** Names of drawn things: parts, frames (their marks), references, flaps (their hinge
+ *  lines). */
 export type DrawnSets = {
   parts: Set<string>;
   frames: Set<string>;
   references: Set<string>;
+  flaps: Set<string>;
 };
+
+/** The things that the view marks for the selection `selected`: each selected thing, then the
+ *  things that each selected actuator moves (`Thing.moves` of the craft), each key one time.
+ *  So an actuator marks its joint, its flaps or its propeller as their own selection does. */
+export function viewedThings(
+  craft: Pick<CraftMessage, "things"> | null,
+  selected: readonly string[],
+): string[] {
+  const moved = selected.flatMap((key) => craft?.things[key]?.moves ?? []);
+  return [...new Set([...selected, ...moved])];
+}
 
 /** The root frame of the scene (the frame with no parent): the frame of the body. Null with no
  *  such frame. */
@@ -118,6 +137,7 @@ export function isolation(
     parts: new Set(),
     frames: new Set(),
     references: new Set(),
+    flaps: new Set(),
   };
   const addFrame = (name: string) => {
     const under = framesUnder(scene, name);
@@ -143,8 +163,8 @@ export function isolation(
 
 /**
  * What a selection marks in the view: a selected part; a selected frame marks its own mark and
- * the parts on it and on the frames under it; a selected reference marks that reference (no
- * part). Another thing marks nothing.
+ * the parts on it and on the frames under it; a selected flap marks its foil and its own hinge;
+ * a selected reference marks that reference (no part). Another thing marks nothing.
  */
 export function marked(
   scene: CraftScene | null,
@@ -154,6 +174,7 @@ export function marked(
     parts: new Set(),
     frames: new Set(),
     references: new Set(),
+    flaps: new Set(),
   };
   const addFrame = (name: string) => {
     sets.frames.add(name);
@@ -163,7 +184,16 @@ export function marked(
   for (const thing of selected) {
     const frame = frameOfThing(scene, thing);
     if (thing.startsWith("references.")) sets.references.add(thing.slice(11));
-    else if (frame !== undefined) addFrame(frame.name);
+    else if (thing.startsWith("flaps.")) {
+      const name = thing.slice(6);
+      const part = scene?.parts.find((p) =>
+        p.flaps.some((f) => f.name === name),
+      );
+      if (part !== undefined) {
+        sets.parts.add(part.name);
+        sets.flaps.add(name);
+      }
+    } else if (frame !== undefined) addFrame(frame.name);
     else if (scene?.parts.some((p) => p.name === thing)) sets.parts.add(thing);
   }
   return sets;

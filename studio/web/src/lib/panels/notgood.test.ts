@@ -1,34 +1,27 @@
 import { expect, test } from "vitest";
-import type { Check, TreeNode } from "#lib/link/protocol.ts";
+import type {
+  Check,
+  SolveMessage,
+  TreeMessage,
+  TreeNode,
+} from "#lib/link/protocol.ts";
 import { madeSolve } from "#lib/testing/made.ts";
-import { recordedOf } from "#lib/testing/record.ts";
+import { recordedOf, recordedStep } from "#lib/testing/record.ts";
 import { chipOf, notGood } from "./notgood.ts";
 
 const error = recordedOf("small", "error");
 
-/** The tree of the MiniPOC with a gate row `normals` below Checks: the server gives gate rows
- *  when the mesh is made. */
+/** The tree of the MiniPOC (its gate rows below Checks are there: the record has its mesh)
+ *  with the row of the drag tables good, as with a store folder that keeps each table. */
 const tree: TreeNode[] = recordedOf("minipoc", "tree").nodes.map((section) =>
   section.id !== "s/solve"
     ? section
     : {
         ...section,
         children: section.children.map((row) =>
-          row.id !== "checks"
+          row.id !== "tables"
             ? row
-            : {
-                ...row,
-                children: [
-                  {
-                    ...row,
-                    id: "checks/normals",
-                    label: "normals",
-                    icon: "gate",
-                    gate: "normals",
-                    children: [],
-                  },
-                ],
-              },
+            : { ...row, state: "good" as const, mark: null, note: null },
         ),
       },
 );
@@ -64,45 +57,58 @@ test("no error and no check that is not good give an empty list: the chip says a
   expect(chipOf([])).toBe(null);
 });
 
-/** The tree of the small record after its first `upTo` steps. */
-const smallTree = (upTo: number) => recordedOf("small", "tree", upTo).nodes;
+/** The first tree of the picture of the twist of the small record (step 5): its mesh waits. */
+const waitingTree = recordedStep("small", 5).find(
+  (r) => r.message.type === "tree",
+)!.message as TreeMessage;
 
-test("with no solve of the picture shown, the rows of SOLVE that wait are in the list after the bad items, each a link to its row; they are not counted: the chip says checking", () => {
+test("with no solve of the picture shown, or one whose mesh waits, the rows of SOLVE that wait are in the list after the bad items, each a link to its row; they are not counted: the chip says checking", () => {
+  const nodes = waitingTree.nodes;
   const waiting = [
-    { label: "Mesh", detail: "", mark: "busy", row: "mesh", waits: true },
-    { label: "Checks", detail: "", mark: "busy", row: "checks", waits: true },
+    {
+      label: "Mesh",
+      detail: "changed: shape",
+      mark: "busy",
+      row: "mesh",
+      waits: true,
+      warning: false,
+    },
+    {
+      label: "Checks",
+      detail: "",
+      mark: "busy",
+      row: "checks",
+      waits: true,
+      warning: false,
+    },
   ];
-  // the first picture of the small craft: no solve yet; Mesh and Checks wait
-  expect(notGood(null, null, smallTree(1), 1)).toEqual(waiting);
-  expect(chipOf(notGood(null, null, smallTree(1), 1))).toEqual({
+  expect(notGood(null, null, nodes, 5)).toEqual(waiting);
+  expect(chipOf(notGood(null, null, nodes, 5))).toEqual({
     sign: "busy",
     words: "checking",
   });
+  // the solve of the picture shown whose mesh waits: the rows still say the state
+  const waits = recordedStep("small", 5).find(
+    (r) => r.message.type === "solve",
+  )!.message as SolveMessage;
+  expect(waits.mesh.state).toBe("waiting");
+  expect(notGood(null, waits, nodes, 5)).toEqual(waiting);
   // the solve of the picture shown, with all checks good: all good
-  expect(notGood(null, madeSolve([row({})], 1), smallTree(1), 1)).toEqual([]);
+  expect(notGood(null, madeSolve([row({})], 5), nodes, 5)).toEqual([]);
   // a solve of an older picture: the rows wait again
-  expect(notGood(null, madeSolve([row({})], 1), smallTree(2), 2)).toEqual(
-    waiting,
-  );
+  expect(notGood(null, madeSolve([row({})], 4), nodes, 5)).toEqual(waiting);
   // the error comes first and is counted; the chip keeps the busy sign while rows wait
-  const items = notGood(error, null, smallTree(2), 2);
+  const items = notGood(error, null, nodes, 5);
   expect(items.map((item) => [item.label, item.waits])).toEqual([
     ["InvalidDefinition in small.py line 16", false],
     ["Mesh", true],
     ["Checks", true],
   ]);
   expect(chipOf(items)).toEqual({ sign: "busy", words: "1 not good" });
-  // the MiniPOC also waits for its drag tables: the note of the row is the detail
-  const tables = notGood(null, null, tree, 1).find(
-    (item) => item.row === "tables",
-  );
-  expect(tables?.detail).toBe(
-    "the drag tables of the store wait for their check",
-  );
 });
 
 test("a SOLVE row in the state error or missing is bad: it is counted, before the rows that wait", () => {
-  const nodes = smallTree(1).map((section) =>
+  const nodes = waitingTree.nodes.map((section) =>
     section.id !== "s/solve"
       ? section
       : {
@@ -118,14 +124,69 @@ test("a SOLVE row in the state error or missing is bad: it is counted, before th
           ),
         },
   );
-  const items = notGood(null, null, nodes, 1);
+  const items = notGood(null, null, nodes, 5);
   expect(items.map((item) => [item.label, item.waits])).toEqual([
     ["Checks", false],
     ["Mesh", true],
   ]);
   expect(chipOf(items)).toEqual({ sign: "busy", words: "1 not good" });
-  // with the solve of the picture shown no SOLVE row is in the list
-  expect(notGood(null, madeSolve([], 1), nodes, 1)).toEqual([]);
+  // with the solve of the picture shown, Mesh and Checks say what its checks say
+  expect(notGood(null, madeSolve([], 5), nodes, 5)).toEqual([]);
+});
+
+test("the solve says the state: a warning has the sign ⚠ and its thing and is not counted; a missing table is a mark; a failed mesh is bad", () => {
+  // the small record: all checks good, one junction warning on the strut stay
+  const solve = recordedOf("small", "solve", 1);
+  const small = recordedOf("small", "tree", 1).nodes;
+  const items = notGood(null, solve, small, 1);
+  expect(items).toEqual([
+    {
+      label: "warning on stay",
+      detail: solve.warnings[0].text,
+      mark: null,
+      row: "struts/stay",
+      waits: false,
+      warning: true,
+    },
+  ]);
+  expect(chipOf(items)).toEqual({ sign: "warning", words: "1 warning" });
+  // the MiniPOC with no store folder: its drag tables are not checked: a mark, not a fault
+  const minipoc = notGood(
+    null,
+    recordedOf("minipoc", "solve"),
+    recordedOf("minipoc", "tree").nodes,
+    1,
+  );
+  expect(minipoc.map((item) => [item.label, item.mark, item.row])).toEqual([
+    ["Drag tables", "unchecked", "tables"],
+  ]);
+  expect(minipoc[0].detail).toMatch(/^no store folder/);
+  expect(chipOf(minipoc)).toEqual({ sign: "unchecked", words: "1 not good" });
+  // a mesh that failed: one item with the message of the core, a link to the row Mesh
+  const failed = {
+    ...solve,
+    mesh: {
+      state: "failed" as const,
+      changed: [],
+      message: "a declared end is far",
+    },
+    checks: [],
+    warnings: [],
+  };
+  expect(notGood(null, failed, small, 1)).toEqual([
+    {
+      label: "Mesh",
+      detail: "a declared end is far",
+      mark: "fault",
+      row: "mesh",
+      waits: false,
+      warning: false,
+    },
+  ]);
+  // the checks and the warnings of a solve of an older picture are not in the list
+  expect(notGood(null, solve, small, 2).some((item) => item.warning)).toBe(
+    false,
+  );
 });
 
 test("the error of the craft file is the first item, with its message and no link", () => {
@@ -137,6 +198,7 @@ test("the error of the craft file is the first item, with its message and no lin
       mark: "fault",
       row: null,
       waits: false,
+      warning: false,
     },
   ]);
   expect(items[0].detail).toContain("axis has 2 items, give 3");

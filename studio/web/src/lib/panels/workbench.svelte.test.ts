@@ -180,3 +180,67 @@ test("the card of a frame, a part and a flap: the rows of the worker, and no oth
   expect(values()["span"]).toBe("eta 0.6 to 1");
   expect(card().querySelector('[data-group="read"]')).toBe(null);
 });
+
+test("the card of the group Mesh: the state of the mesh, each check with its part as a link, each warning on its thing", () => {
+  const { work } = mounted();
+  work.selection.selectTarget({ group: "mesh", inside: null }, "tree");
+  flushSync();
+  const card = document.querySelector('[data-panel="selection"]')!;
+  expect(card.querySelector("[data-mesh-state]")?.textContent).toContain(
+    "the mesh is current: 25 of 25 checks good",
+  );
+  const checks = card.querySelectorAll('[data-group="checks"] [data-check]');
+  expect(checks).toHaveLength(25);
+  expect(checks[0].textContent).toContain("loft_volume_positive on wing");
+  checks[0].querySelector("button")!.click();
+  flushSync();
+  expect(work.selection.things).toEqual(["wing"]);
+  work.selection.selectTarget({ group: "mesh", inside: null }, "tree");
+  flushSync();
+  const warning = document.querySelector(
+    '[data-panel="selection"] [data-group="warnings"] [data-warning="stay"]',
+  );
+  expect(warning?.textContent).toContain("strut 'stay': the last end is");
+});
+
+test("the card of a thing shows its warnings below its rows, with the sign ⚠", () => {
+  const { work } = mounted();
+  work.selection.select(["stay"], "tree");
+  flushSync();
+  const groups = [
+    ...document.querySelectorAll('[data-panel="selection"] [data-group]'),
+  ].map((group) => group.getAttribute("data-group"));
+  expect(groups.slice(0, 2)).toEqual(["values", "warnings"]);
+  const warning = document.querySelector(
+    '[data-panel="selection"] [data-group="warnings"] [data-warning]',
+  )!.textContent;
+  expect(warning).toContain("⚠");
+  expect(warning).toContain("strut 'stay': the last end is");
+  expect(warning).not.toContain("declared at");
+  // a thing with no warning has no such group
+  work.selection.select(["wing"], "tree");
+  flushSync();
+  expect(
+    document.querySelector('[data-panel="selection"] [data-group="warnings"]'),
+  ).toBe(null);
+});
+
+test("while the mesh of the picture waits, a click on its row in the list of the chip selects the group Mesh", () => {
+  const { session, work } = mounted(4);
+  const step = recordedStep("small", 5);
+  const waits = step.findIndex((r) => r.message.type === "solve");
+  for (const { message } of step.slice(0, waits + 1))
+    session.receive(message, {});
+  flushSync();
+  const chip = document.querySelector("[data-state-chip] button")!;
+  expect(chip.textContent).toContain("checking");
+  (chip as HTMLElement).click();
+  flushSync();
+  const mesh = [
+    ...document.querySelectorAll<HTMLElement>("button[data-not-good-row]"),
+  ].find((row) => row.textContent?.includes("Mesh"))!;
+  expect(mesh.textContent).toContain("changed: shape");
+  mesh.click();
+  flushSync();
+  expect(work.selection.group).toBe("mesh");
+});

@@ -149,7 +149,7 @@ function thingsUnder(node: TreeNode, held: Held): string[] {
   const walk = (row: TreeNode) => {
     if (row.thing !== null) found.add(row.thing);
     if (row.gate !== null)
-      for (const check of rowsOfGate(held.solve, row.gate))
+      for (const check of rowsOfGate(held.solve, row.gate, 0))
         if (check.thing !== null) found.add(check.thing);
     row.children.forEach(walk);
   };
@@ -174,7 +174,7 @@ export function fitTargets(
   const shown = shownFor(selection, scene, layers, drawn);
   let things: string[] = [...selection.things];
   if (selection.gate !== null) {
-    things = rowsOfGate(held.solve, selection.gate).flatMap((check) =>
+    things = rowsOfGate(held.solve, selection.gate, 0).flatMap((check) =>
       check.thing === null ? [] : [check.thing],
     );
   } else if (selection.group !== null) {

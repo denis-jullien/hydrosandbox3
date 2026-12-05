@@ -7,6 +7,7 @@ import {
   isolation,
   marked,
   thingOfFrame,
+  viewedThings,
 } from "./sets.ts";
 
 const scene = craftScene(recordedOf("minipoc", "scene"));
@@ -50,10 +51,46 @@ test("the marks of a selection: a part, a frame with what it carries, a referenc
   const reference = marked(scene, ["references.MINIPOC_2m_cut"]);
   expect(sorted(reference.parts)).toEqual([]); // no part is dimmed
   expect(sorted(reference.references)).toEqual(["MINIPOC_2m_cut"]);
-  for (const thing of ["actuators.rake_port", "flaps.flap_port", "solve"]) {
+  // a flap marks its foil and its own hinge (its key is flaps.<name>, the name of the scene)
+  const flap = marked(scene, ["flaps.flap_port"]);
+  expect(sorted(flap.parts)).toEqual(["front_foil"]);
+  expect(sorted(flap.flaps)).toEqual(["flap_port"]);
+  expect(sorted(flap.frames)).toEqual([]);
+  // an actuator alone marks nothing: the page gives what it moves (viewedThings)
+  for (const thing of ["actuators.rake_port", "solve"]) {
     const none = marked(scene, [thing]);
-    expect(none.parts.size + none.frames.size + none.references.size).toBe(0);
+    expect(
+      none.parts.size +
+        none.frames.size +
+        none.references.size +
+        none.flaps.size,
+    ).toBe(0);
   }
+});
+
+test("the things that the view marks for a selection: each selected thing, then what each selected actuator moves", () => {
+  const craft = recordedOf("minipoc", "craft");
+  expect(craft.things["actuators.rake_port"].moves).toEqual([
+    "frames.rake_port",
+  ]);
+  expect(viewedThings(craft, ["actuators.rake_port", "front_foil"])).toEqual([
+    "actuators.rake_port",
+    "front_foil",
+    "frames.rake_port",
+  ]);
+  expect(viewedThings(craft, ["actuators.flap_port"])).toEqual([
+    "actuators.flap_port",
+    "flaps.flap_port",
+  ]);
+  expect(viewedThings(craft, ["actuators.prop_port"])).toEqual([
+    "actuators.prop_port",
+    "prop_port",
+  ]);
+  // each key one time; no craft: the selection as it is
+  expect(
+    viewedThings(craft, ["frames.rake_port", "actuators.rake_port"]),
+  ).toEqual(["frames.rake_port", "actuators.rake_port"]);
+  expect(viewedThings(null, ["wing"])).toEqual(["wing"]);
 });
 
 for (const name of ["small", "minipoc"] as RecordName[])

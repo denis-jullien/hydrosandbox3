@@ -37,7 +37,7 @@ test("the open of the small record fills the state: the picture, the craft, the 
   socket.play(recorded("small", 1));
   expect(session.info?.folder).toBe("/record/small");
   expect(session.info?.params_file).toBe("small.params.json");
-  expect(session.picture?.state).toBe("shape");
+  expect(session.picture?.state).toBe("complete");
   expect(session.craft?.name).toBe("small");
   expect(session.code?.file).toBe("small.py");
   expect(session.params?.parameters.map((p) => p.name)).toEqual([
@@ -147,7 +147,7 @@ test("an error keeps its band until a shape of a later picture; an end while idl
   expect(session.error).toBe(null);
 });
 
-test("a worker that is not ready at the open: the band goes at the shape of picture 1, and the picture has full colour", () => {
+test("a worker that is not ready at the open: the band goes at the held picture 1 (complete: it has its shape), and the picture has full colour", () => {
   const { session, socket } = connected();
   const open = recorded("small", 1);
   socket.play([
@@ -222,7 +222,7 @@ test("a scene removes the parts and the lattices that it does not name", () => {
   socket.play([plain({ ...scene, parts })]);
   expect(session.parts.has("stay")).toBe(false);
   expect(session.parts.has("wing")).toBe(true);
-  expect([...session.lattices.keys()]).toEqual(["wing"]);
+  expect([...session.lattices.keys()]).toEqual(["wing", "strut"]);
 });
 
 test("a picture shown is current only after its scene: the held order sends the shape first", () => {
@@ -233,8 +233,8 @@ test("a picture shown is current only after its scene: the held order sends the 
   expect(bandOf(session)).toEqual([
     { sign: "◷", text: "link open, waiting for the craft" },
   ]);
-  socket.play(open.slice(1, 3)); // the code, the picture with the state shape
-  expect(session.picture?.state).toBe("shape");
+  socket.play(open.slice(1, 3)); // the code, the picture with the state complete
+  expect(session.picture?.state).toBe("complete");
   expect(session.current).toBe(false); // its scene has not come
   expect(bandOf(session)).toEqual([]);
   socket.play(open.slice(3));
@@ -437,7 +437,8 @@ test("a reference error replaces the read", () => {
 test("the references are in the order in which their messages came, also in a new session", () => {
   const { session, sockets, socket } = connected();
   const open = recorded("small", 1);
-  socket.play([...open, madeReference("x"), plain(stopped("y"))]);
+  const noReference = open.filter((r) => r.message.type !== "reference");
+  socket.play([...noReference, madeReference("x"), plain(stopped("y"))]);
   expect([...session.references.keys()]).toEqual(["x", "y"]);
   // a new link: y comes first, then x; the map has the order of the new messages
   socket.close();
@@ -516,4 +517,61 @@ test("stop sends the stop message of the job", () => {
     type: "stop",
     job: 1003,
   });
+});
+
+test("the second part of the record lands in its fields: the solve, each lattice, each reference and each job", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("small", 1));
+  expect(session.solve?.picture).toBe(1);
+  expect(session.solve?.mesh.state).toBe("current");
+  expect(session.solve?.warnings.map((w) => w.thing)).toEqual(["stay"]);
+  expect([...session.lattices.keys()]).toEqual(["wing", "strut", "stay"]);
+  expect(session.lattices.get("wing")?.arrays.lattice_corners).toBeInstanceOf(
+    Float32Array,
+  );
+  const hull = session.references.get("hull");
+  expect(hull?.arrays?.points).toBeInstanceOf(Float32Array);
+  expect(session.jobs.map((j) => [j.id, j.name, j.state])).toEqual([
+    [1001, "mesh", "done"],
+    [1002, "reference hull", "done"],
+  ]);
+});
+
+test("a picture that loads drops the ended jobs of the older pictures", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("small", 1));
+  const running: ServerMessage = {
+    type: "job",
+    id: 1003,
+    picture: 1,
+    name: "reference other",
+    state: "running",
+    fraction: null,
+    message: null,
+    thing: null,
+    things: [],
+    t_s: 0,
+  };
+  socket.play([plain(running)]);
+  const loading = recordedStep("small", 2)[0];
+  expect(loading.message).toMatchObject({ type: "picture", state: "loading" });
+  socket.play([loading]);
+  // a job that did not end stays: only the server says that it ended
+  expect(session.jobs.map((j) => j.id)).toEqual([1003]);
+});
+
+test("a twist of the wing: its new part drops its old lattice, then the new lattice comes", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("small", 4));
+  const old = session.lattices.get("wing");
+  const step = recordedStep("small", 5);
+  const part = step.findIndex(
+    (r) => r.message.type === "part" && r.message.name === "wing",
+  );
+  socket.play(step.slice(0, part + 1));
+  expect(session.lattices.has("wing")).toBe(false);
+  expect(session.lattices.get("stay")).toBeDefined(); // its loft did not change
+  socket.play(step.slice(part + 1));
+  expect(session.lattices.get("wing")?.digest).not.toBe(old?.digest);
+  expect(session.picture?.state).toBe("complete");
 });

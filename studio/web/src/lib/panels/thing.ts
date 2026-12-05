@@ -1,6 +1,8 @@
 // The content of the panel card as data (design 8 of the page redesign): the facts of the read
-// of a reference, the checks of a thing, the table of a group, the rows of a gate and the point
-// masses on the frame of a part. The worker gives the rows of each thing, the rows of the tree
+// of a reference, the checks and the warnings of a thing, the table of a group, the rows of a
+// gate, the state of the mesh and the point masses on the frame of a part. The checks and the
+// warnings of a solve of a picture before the craft shown are old (the state `old`, the words
+// `old:`): they can be true no more. The worker gives the rows of each thing, the rows of the tree
 // and the checks; the page has no copy of their tables. The numbers are those of the
 // messages: the screen shows at most 6 significant digits, with the unit.
 // Body axes: +x forward, +y starboard, +z down, metres.
@@ -9,6 +11,7 @@ import type {
   Mark,
   ReferenceMessage,
   SolveMessage,
+  State,
   TreeNode,
 } from "#lib/link/protocol.ts";
 import type { CraftScene } from "#lib/view/sets.ts";
@@ -62,15 +65,91 @@ export function referenceFacts(message: ReferenceMessage): Fact[] {
   return message.notes.map((note) => ({ name: "note", text: note }));
 }
 
-/** The rows of `checks` of the thing `thing`: its gate rows and its measures, in their order.
- *  None before the `solve` message. */
-export function checksOf(solve: SolveMessage | null, thing: string): Check[] {
-  return (solve?.checks ?? []).filter((check) => check.thing === thing);
+/** True when `solve` is of a picture before `picture` (the picture of the craft shown). */
+function isOldSolve(solve: SolveMessage, picture: number): boolean {
+  return solve.picture < picture;
+}
+
+/** The rows of `checks` of `solve` that `keep` keeps, in their order; each with the state
+ *  `old` when the solve is old beside the craft of the picture `picture`. None before the
+ *  `solve` message. */
+function shownChecks(
+  solve: SolveMessage | null,
+  picture: number,
+  keep: (check: Check) => boolean,
+): Check[] {
+  if (solve === null) return [];
+  const old = isOldSolve(solve, picture);
+  return solve.checks
+    .filter(keep)
+    .map((check) => (old ? { ...check, state: "old" as const } : check));
+}
+
+/** The rows of `checks` of the thing `thing`: its gate rows, in their order (`shownChecks`). */
+export function checksOf(
+  solve: SolveMessage | null,
+  thing: string,
+  picture: number,
+): Check[] {
+  return shownChecks(solve, picture, (check) => check.thing === thing);
 }
 
 /** The rows of `checks` of the gate `gate`: one for each part, in their order. */
-export function rowsOfGate(solve: SolveMessage | null, gate: string): Check[] {
-  return (solve?.checks ?? []).filter((check) => check.name === gate);
+export function rowsOfGate(
+  solve: SolveMessage | null,
+  gate: string,
+  picture: number,
+): Check[] {
+  return shownChecks(solve, picture, (check) => check.name === gate);
+}
+
+/** Each row of `checks` of the mesh, in their order. */
+export function meshChecks(
+  solve: SolveMessage | null,
+  picture: number,
+): Check[] {
+  return shownChecks(solve, picture, () => true);
+}
+
+/** The texts of the warnings of the mesh on the thing `thing`, with `old: ` before each when
+ *  the solve is old. */
+export function warningsOf(
+  solve: SolveMessage | null,
+  thing: string,
+  picture: number,
+): string[] {
+  if (solve === null) return [];
+  const old = isOldSolve(solve, picture) ? "old: " : "";
+  return solve.warnings
+    .filter((each) => each.thing === thing)
+    .map((each) => `${old}${each.text}`);
+}
+
+/** The state and the words of the mesh of `solve` for the craft of the picture `picture`. */
+export function meshWords(
+  solve: SolveMessage | null,
+  picture: number,
+): { state: State; text: string } {
+  const wait = "the mesh waits for its job";
+  if (solve === null) return { state: "waiting", text: wait };
+  if (isOldSolve(solve, picture))
+    return { state: "old", text: "old: the mesh of an earlier picture" };
+  const { mesh, checks } = solve;
+  if (mesh.state === "waiting") {
+    const changed =
+      mesh.changed.length === 0 ? "" : ` (changed: ${mesh.changed.join(", ")})`;
+    return { state: "waiting", text: `${wait}${changed}` };
+  }
+  if (mesh.state === "failed")
+    return {
+      state: "error",
+      text: `the mesh failed: ${mesh.message ?? "no message"}`,
+    };
+  const good = checks.filter((check) => check.state === "good").length;
+  return {
+    state: good === checks.length ? "good" : "error",
+    text: `the mesh is current: ${good} of ${checks.length} checks good`,
+  };
 }
 
 /** The frame of the thing `key` in the scene: of a part, a propeller, a point mass or a

@@ -192,7 +192,8 @@ test("a row shows its label alone; its hover gives the word of its mark, its not
   expect(labelOf(at(small, "foils"))).toBe("Foils");
   expect(labelOf(at(small, "s/craft"))).toBe("CRAFT");
   expect(hoverOf(at(small, "foils"))).toBe("(2)");
-  expect(hoverOf(at(small, "mesh"))).toBe("waits");
+  expect(hoverOf(at(small, "checks"))).toBe("checked · 25 of 25 good (25)");
+  expect(hoverOf(at(small, "mesh"))).toBe(null); // good: no mark, no note
   expect(hoverOf(at(small, "tables"))).toBe("no drag tables");
   expect(hoverOf(at(small, "s/craft"))).toBe(null);
   expect(hoverOf({ ...at(small, "foils/wing"), mark: "fault" })).toBe("fault");
@@ -266,8 +267,12 @@ test("the target of a row: a thing with its place inside, a group, a gate; none 
   const gate = { ...node("checks/normals", "normals"), gate: "normals" };
   expect(targetOf(gate)).toEqual({ gate: "normals" });
   expect(targetOf(at(small, "s/craft"))).toBe(null);
-  // the server gives Mesh and Checks no key yet: a click selects nothing
-  expect(targetOf(at(small, "mesh"))).toBe(null);
+  // Mesh and Checks select their groups
+  expect(targetOf(at(small, "mesh"))).toEqual({ group: "mesh", inside: null });
+  expect(targetOf(at(small, "checks"))).toEqual({
+    group: "checks",
+    inside: null,
+  });
 });
 
 test("the crumb of a row: the section as its first item, then each row down to the row", () => {
@@ -302,7 +307,7 @@ test("the links of the crumb: a step that selects something is a link (its id); 
   ]);
   expect(crumbLinks(minipoc, "mesh")).toEqual([
     { id: "", label: "Solve" },
-    { id: "", label: "Mesh" },
+    { id: "mesh", label: "Mesh" },
   ]);
   expect(crumbLinks(minipoc, "no/such/row")).toEqual([]);
 });
@@ -318,8 +323,19 @@ test("the keys of a tree: each group and each gate that its rows give, one time 
     "sensors",
     "joints",
     "actuators",
+    "mesh",
+    "checks",
   ]);
-  expect(keys.gates).toEqual([]);
+  expect(keys.gates).toEqual([
+    "loft_volume_positive",
+    "loft_min_thickness",
+    "chordwise_min",
+    "ring_aspect",
+    "ring_min_width",
+    "junction_clearance",
+    "normals",
+    "step_ratio",
+  ]);
   expect(keys.places).toEqual([
     { thing: "flaps.flap_port", group: null, inside: "flaps.flap_port" },
     { thing: "flaps.flap_stbd", group: null, inside: "flaps.flap_stbd" },
@@ -327,9 +343,10 @@ test("the keys of a tree: each group and each gate that its rows give, one time 
   expect(keysOfTree([])).toEqual({ groups: [], gates: [], places: [] });
 });
 
-test("the lattice of each part shows for the group Mesh (by its id of the protocol) and for a gate", () => {
+test("the lattice of each part shows for the groups Mesh and Checks (by their ids of the protocol) and for a gate", () => {
   const none = { things: [], inside: null, group: null, gate: null };
   expect(meshShown({ ...none, group: "mesh" })).toBe(true);
+  expect(meshShown({ ...none, group: "checks" })).toBe(true);
   expect(meshShown({ ...none, gate: "normals" })).toBe(true);
   expect(meshShown({ ...none, group: "foils" })).toBe(false);
   expect(meshShown(things(["wing"]))).toBe(false);
@@ -361,11 +378,11 @@ test("the rows of the block Tree: the icon and the mark of each node, its label,
   ]);
   const craft = rows[1].children;
   expect(craft.every((row) => !row.header && row.icon === "group")).toBe(true);
-  expect(rows[2].children.find((row) => row.id === "mesh")).toMatchObject({
-    label: "Mesh",
-    icon: "mesh",
-    mark: "busy",
-    hover: "waits",
+  expect(rows[2].children.find((row) => row.id === "checks")).toMatchObject({
+    label: "Checks",
+    icon: "checks",
+    mark: "checked",
+    hover: "checked · 25 of 25 good (25)",
   });
   // a row with no mark, no note and no count has no hover text
   expect(craft.find((row) => row.id === "actuators")!.children[0]).toEqual({

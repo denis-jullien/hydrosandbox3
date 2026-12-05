@@ -1,7 +1,7 @@
-// Messages of protocol 5 that the records do not have yet, made for the unit tests: a read
-// reference, a lattice of a part and the `solve` message with its checks. The second part of a
-// picture (the mesh, the references, the checks) comes from jobs that the server does not run
-// yet; when it does, the records hold these messages and the tests read them there.
+// Messages of protocol 5 made for the unit tests, for the cases that the records do not have:
+// a read reference with groups of the test, lattices with a digest of their own, and a `solve`
+// message with the checks of the test. The records hold the real second part of a picture
+// (the solve, the lattices, the references and the jobs).
 import type {
   ArrayEntry,
   Check,

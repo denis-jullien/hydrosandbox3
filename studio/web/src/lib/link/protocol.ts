@@ -28,12 +28,13 @@ export type Mark = "fault" | "busy" | "unchecked" | "checked";
 
 /** The ids of the groups of the tree that the page names. They are ids of the tree of the
  *  server (studio/server/hydrosandbox_studio/documents.py) and a part of the protocol: the
- *  page opens Foils at the first tree, shows the mass marks for Mass, and the lattice for
- *  Mesh. */
+ *  page opens Foils at the first tree, shows the mass marks for Mass, the lattice and the
+ *  checks for Mesh, and the lattice for Checks (its rows are the gates). */
 export const GROUP = {
   mass: "mass",
   foils: "foils",
   mesh: "mesh",
+  checks: "checks",
 } as const;
 
 /** The thing of the body (the row `mass/body`). The view gives it to the marks of the totals
@@ -110,12 +111,15 @@ export type CodeMessage = Timed & {
 export type Row = { label: string; text: string };
 
 /** A thing of the craft: `line` is the line of the craft file that declares it, or null. The
- *  worker makes the rows; the page computes no number. */
+ *  worker makes the rows; the page computes no number. `moves`: the keys of the things that it
+ *  moves (an actuator: its joint `frames.<name>`, its flaps `flaps.<name>`, a propeller by its
+ *  name); empty for each other thing. */
 export type Thing = {
   kind: string;
   label: string;
   line: number | null;
   rows: Row[];
+  moves: string[];
 };
 
 /** An outside file of the craft: a `.foil` file, a solid file or a reference file. `shown`:
@@ -248,7 +252,9 @@ export type SceneRadar = {
   frame: string;
 };
 
+/** A flap of a part: its thing is `flaps.<name>`. */
 export type Flap = {
+  name: string;
   signal: string;
   hinge_a: Vector3;
   hinge_b: Vector3;
@@ -317,6 +323,14 @@ export type TableJob = {
   text: string;
 };
 
+/** A warning of the mesh on its thing (the text stops before the place of the declaration:
+ *  the line of the thing is that of now). */
+export type Warning = { thing: string; text: string };
+
+/** `tables.state`: `none` (the solve reads no table), `given` (in the craft file), `kept` (the
+ *  store keeps each one), `missing` (the store does not keep each one; or the mesh failed and
+ *  the tables are not checked), `no store` (no store folder: not checked). While the mesh
+ *  waits, a check of the store waits too: the row `tables` of the tree says so. */
 export type SolveMessage = Timed & {
   type: "solve";
   picture: number;
@@ -327,7 +341,7 @@ export type SolveMessage = Timed & {
     message: string | null;
   };
   checks: Check[];
-  warnings: { thing: string; text: string }[];
+  warnings: Warning[];
   tables: {
     state: "none" | "given" | "kept" | "missing" | "no store";
     missing: TableJob[];

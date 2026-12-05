@@ -21,6 +21,8 @@ export type PictureTime = {
   /** The first frame that the page drew after it applied that `solve`. The lattices of the
    *  picture come before it. */
   mesh_frame_ms: number | null;
+  /** The page got `picture` with the state `complete`: each job of the picture ended. */
+  complete_ms: number | null;
 };
 
 export class PictureTimes {
@@ -33,6 +35,7 @@ export class PictureTimes {
       const entry = this.entryOf(message.picture, message.cause);
       if (message.state === "loading") entry.loading_ms ??= now;
       if (message.state === "shape") entry.shape_ms ??= now;
+      if (message.state === "complete") entry.complete_ms ??= now;
     }
     if (message.type === "solve" && message.mesh.state === "current") {
       const entry = this.pictures.find(
@@ -64,6 +67,7 @@ export class PictureTimes {
       frame_ms: null,
       mesh_ms: null,
       mesh_frame_ms: null,
+      complete_ms: null,
     };
     this.pictures.push(made);
     return made;

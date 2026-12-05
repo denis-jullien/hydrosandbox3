@@ -5,8 +5,10 @@
   // (thing.ts `massOf`; no group when there is none); for the body and a point mass, `Totals of
   // the craft` (MassTotals.svelte; a point mass also says that it has no inertia of its own);
   // for a reference, `Read`, the notes of its read (or the error of the read), and `Groups`,
-  // each CAD group with its switch; `Checks`, the rows of `checks` of the thing. Each group can
-  // be made small; the card keeps that by the kind of the thing.
+  // each CAD group with its switch; `Checks`, the rows of `checks` of the thing. Below the rows
+  // of the thing, `Warnings`: each warning of the mesh on the thing, with the sign ⚠. The checks
+  // and the warnings of a solve of an earlier picture are old (thing.ts). Each group can be made
+  // small; the card keeps that by the kind of the thing.
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
   import type { SolveMessage, Thing } from "#lib/link/protocol.ts";
@@ -22,6 +24,7 @@
     checksOf,
     displayName,
     referenceFacts,
+    warningsOf,
     type Fact,
     type Link,
   } from "./thing.ts";
@@ -35,6 +38,8 @@
     kind: string;
     /** The checks of the solve, or null before they come. */
     solve: SolveMessage | null;
+    /** The picture of the craft shown: a solve of an earlier picture is old. */
+    picture: number;
     references: ReadonlyMap<string, ReferenceData>;
     layers: Layers;
     groupState: PanelState;
@@ -51,6 +56,7 @@
     thing,
     kind,
     solve,
+    picture,
     references,
     layers,
     groupState,
@@ -60,7 +66,8 @@
   }: Props = $props();
 
   const facts = $derived(factsOf(name));
-  const checks = $derived(checksOf(solve, name));
+  const checks = $derived(checksOf(solve, name, picture));
+  const warnings = $derived(warningsOf(solve, name, picture));
   /** The reference of a reference thing, when its file was read. */
   const reference = $derived.by(() => {
     if (!name.startsWith("references.")) return null;
@@ -89,6 +96,24 @@
     bind:small={() => isSmall("values"), (on) => setSmall("values", on)}
   >
     <ValueRows rows={thing.rows} />
+  </PanelGroup>
+{/if}
+
+{#if warnings.length > 0}
+  <PanelGroup
+    id="warnings"
+    title="Warnings"
+    count={warnings.length}
+    bind:small={() => isSmall("warnings"), (on) => setSmall("warnings", on)}
+  >
+    <ul class="warning-rows">
+      {#each warnings as text, k (k)}
+        <li class="warning-row" data-warning>
+          <span class="warning-sign" aria-hidden="true">⚠</span>
+          <span>{text}</span>
+        </li>
+      {/each}
+    </ul>
   </PanelGroup>
 {/if}
 
@@ -195,6 +220,22 @@
 {/if}
 
 <style>
+  .warning-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .warning-row {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 2px 2px;
+    overflow-wrap: anywhere;
+  }
+  .warning-sign {
+    color: var(--mark-busy);
+    text-align: center;
+  }
   .mass-note {
     margin: 4px 0;
     color: var(--panel-muted);

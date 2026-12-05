@@ -5,9 +5,10 @@
   // name for a screen reader say `all good`), so that the crumb keeps the selected name whole,
   // as Quick find does. Else it is a button with a sign and words (notgood.ts `chipOf`):
   // `<n> not good` for the bad items, `checking` while items wait and none is bad, the busy
-  // sign while an item waits. A click opens the list (notgood.ts) in a popover. Each row has its
-  // sign (the mark of the server; `fault` for the error of the craft file), its label and its
-  // detail. A row with a link is a button: a click on it closes the list and runs it (`onrow`).
+  // sign while an item waits, `<n> warning(s)` with the sign ⚠ when only warnings are left. A
+  // click opens the list (notgood.ts) in a popover. Each row has its sign (the mark of the
+  // server; `fault` for the error of the craft file; ⚠ for a warning of the mesh), its label
+  // and its detail. A row with a link is a button: a click on it closes the list and runs it (`onrow`).
   // A row with no link (an error, a check of no thing and no gate) is words. In the list the
   // arrow keys move the focus from row to row, as Tab does.
   import Mark from "#lib/blocks/Mark.svelte";
@@ -64,8 +65,16 @@
 </script>
 
 <!-- the sign (a place of the same width also with no mark), the label, the detail -->
+{#snippet warningSign()}
+  <span class="warning-sign" role="img" aria-label="warning" title="warning">
+    ⚠
+  </span>
+{/snippet}
+
 {#snippet rowWords(row: NotGood)}
-  <span class="not-good-sign"><Mark mark={row.mark} /></span>
+  <span class="not-good-sign">
+    {#if row.warning}{@render warningSign()}{:else}<Mark mark={row.mark} />{/if}
+  </span>
   <span class="not-good-label">{row.label}</span>
   {#if row.detail !== ""}
     <span class="not-good-detail">{row.detail}</span>
@@ -81,7 +90,11 @@
   {:else}
     <Popover bind:open>
       {#snippet trigger()}
-        <Mark mark={chip.sign} />
+        {#if chip.sign === "warning"}
+          {@render warningSign()}
+        {:else}
+          <Mark mark={chip.sign} />
+        {/if}
         <span class="state-count" class:state-fault={fault}>
           {chip.words}
         </span>
@@ -180,6 +193,14 @@
   .not-good-sign {
     display: inline-flex;
     align-self: center;
+  }
+  /* the sign of a warning: the sign of the band, in the colour of a mark that waits */
+  .warning-sign {
+    display: inline-flex;
+    justify-content: center;
+    width: 14px;
+    color: var(--mark-busy);
+    line-height: 1;
   }
   button.not-good-row {
     cursor: pointer;

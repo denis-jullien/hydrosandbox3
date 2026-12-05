@@ -5,8 +5,11 @@
   // - a thing: PanelThing.svelte (its values, its facts, its checks), and at the foot the jobs
   //   of the thing with their state;
   // - the group Mass: PanelMass.svelte (the ledger and the totals of the craft);
-  // - another group: PanelTable.svelte (the table of the group);
+  // - the group Mesh: the state of the mesh, then each row of its checks with the part as a
+  //   link (CheckRows.svelte), then each warning of the mesh with its thing as a link;
+  // - another group: PanelTable.svelte (the table of the group; Checks gives its gates);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
+  // The checks and the warnings of a solve of an earlier picture than the craft are old.
   // The card is read-only. The actions of a thing (Isolate, Fit) are in the ribbon.
   import Card from "#lib/blocks/Card.svelte";
   import {
@@ -21,13 +24,21 @@
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
   import CheckRows from "./CheckRows.svelte";
+  import Mark from "#lib/blocks/Mark.svelte";
+  import PanelGroup from "./PanelGroup.svelte";
   import { ledgerOf, massRows, thingTotals } from "./mass.ts";
   import PanelMass from "./PanelMass.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
   import { kindOf } from "./shell.ts";
-  import { displayName, massOf, rowsOfGate } from "./thing.ts";
+  import {
+    displayName,
+    massOf,
+    meshChecks,
+    meshWords,
+    rowsOfGate,
+  } from "./thing.ts";
   import { firstNode } from "./tree.ts";
 
   type Props = {
@@ -94,6 +105,30 @@
     firstNode(tree, (n) => n.thing === thing && n.inside === null)?.label ??
     craft.things[thing]?.label ??
     displayName(thing);
+  /** The picture of the craft shown: a solve of an earlier picture is old. */
+  const picture = $derived(craft.picture);
+  /** The state of the mesh and its words (the group Mesh). */
+  const mesh = $derived(meshWords(solve, picture));
+  /** The mark of the state of the mesh (the words say the state). */
+  const MESH_MARK = {
+    good: "checked",
+    error: "fault",
+    waiting: "busy",
+    missing: "unchecked",
+    old: "unchecked",
+  } as const;
+  /** The small state of the group `id` of the card of the group Mesh. */
+  const isSmall = (id: string) => groupState.isSmall("mesh", id);
+  const setSmall = (id: string, small: boolean) =>
+    groupState.setSmall("mesh", id, small);
+  /** The act of a link to the row of the thing `thing`, or null (no row). */
+  function rowLink(thing: string): (() => void) | null {
+    const id = firstNode(
+      tree,
+      (n) => n.thing === thing && n.inside === null,
+    )?.id;
+    return id === undefined ? null : () => onrow(id);
+  }
   /** The jobs of this thing. */
   const thingJobs = $derived(
     name === null ? [] : jobs.filter((job) => job.things.includes(name)),
@@ -102,13 +137,7 @@
   /** The act of the part link of a gate row: select the row of its part in the tree. Null
    *  for a row with no part or a part with no row: its words are not a link. */
   function pickOf(check: Check): (() => void) | null {
-    const thing = check.thing;
-    if (thing === null) return null;
-    const id = firstNode(
-      tree,
-      (n) => n.thing === thing && n.inside === null,
-    )?.id;
-    return id === undefined ? null : () => onrow(id);
+    return check.thing === null ? null : rowLink(check.thing);
   }
 </script>
 
@@ -140,6 +169,7 @@
         {thing}
         kind={ownKind}
         {solve}
+        {picture}
         {references}
         {layers}
         {groupState}
@@ -149,13 +179,67 @@
       />
     {:else if gate !== null}
       <CheckRows
-        rows={rowsOfGate(solve, gate)}
+        rows={rowsOfGate(solve, gate, picture)}
         label={(check) =>
           check.thing === null ? check.name : labelOf(check.thing)}
         {pickOf}
       />
     {:else if group === GROUP.mass}
       <PanelMass {ledger} {groupState} {onrow} />
+    {:else if group === GROUP.mesh}
+      {@const checks = meshChecks(solve, picture)}
+      {@const warnings = (solve?.warnings ?? []).map((each) => ({
+        ...each,
+        text: mesh.state === "old" ? `old: ${each.text}` : each.text,
+      }))}
+      <p class="mesh-state" data-mesh-state={mesh.state}>
+        <Mark mark={MESH_MARK[mesh.state]} word={mesh.state} />
+        <span>{mesh.text}</span>
+      </p>
+      {#if checks.length > 0}
+        <PanelGroup
+          id="checks"
+          title="Checks"
+          count={checks.length}
+          bind:small={() => isSmall("checks"), (on) => setSmall("checks", on)}
+        >
+          <CheckRows
+            rows={checks}
+            label={(check) =>
+              check.thing === null
+                ? check.name
+                : `${check.name} on ${labelOf(check.thing)}`}
+            {pickOf}
+          />
+        </PanelGroup>
+      {/if}
+      {#if warnings.length > 0}
+        <PanelGroup
+          id="warnings"
+          title="Warnings"
+          count={warnings.length}
+          bind:small={
+            () => isSmall("warnings"), (on) => setSmall("warnings", on)
+          }
+        >
+          <ul class="mesh-warnings">
+            {#each warnings as warning, k (k)}
+              {@const link = rowLink(warning.thing)}
+              <li class="mesh-warning" data-warning={warning.thing}>
+                <span class="warning-sign" aria-hidden="true">⚠</span>
+                {#if link !== null}
+                  <button type="button" class="warning-link" onclick={link}>
+                    {labelOf(warning.thing)}
+                  </button>
+                {:else}
+                  <span>{labelOf(warning.thing)}</span>
+                {/if}
+                <span class="warning-text">{warning.text}</span>
+              </li>
+            {/each}
+          </ul>
+        </PanelGroup>
+      {/if}
     {:else if group !== null}
       <PanelTable {group} {tree} {scene} {onrow} />
     {/if}
@@ -169,6 +253,45 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  .mesh-state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 8px;
+  }
+  .mesh-warnings {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mesh-warning {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 2px;
+  }
+  .warning-sign {
+    color: var(--mark-busy);
+    text-align: center;
+  }
+  .warning-link {
+    justify-self: start;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .warning-link:hover {
+    text-decoration: underline;
+  }
+  .warning-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 2px;
+  }
+  .warning-text {
+    grid-column: 2;
+    color: var(--panel-muted);
+    overflow-wrap: anywhere;
   }
   .panel-jobs {
     margin: 0;

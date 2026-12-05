@@ -31,7 +31,7 @@
   import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { gridText } from "#lib/view/grid.ts";
-  import { craftScene } from "#lib/view/sets.ts";
+  import { craftScene, viewedThings } from "#lib/view/sets.ts";
   import { shownOf, type Shows } from "#lib/view/show.ts";
   import type { Frame } from "#lib/view/stage.ts";
   import { startStage } from "#lib/view/start.ts";
@@ -130,11 +130,16 @@
     const link = new Link(`${scheme}//${location.host}/ws`);
     link.onmessage((message) => {
       times.message(message, performance.now());
-      // The first frame after `picture` `shape` shows the new shape (the measure of the
-      // viewer). The view can draw the new parts before this message comes, and the message
-      // changes nothing in the view: so ask for that frame. A frame that is asked already
-      // gives no second frame (view/stage.ts).
-      if (message.type === "picture" && message.state === "shape")
+      // The first frame after `picture` `shape` shows the new shape, and the first frame after
+      // a `solve` with the mesh current shows the mesh (the measure of the viewer). The view
+      // can draw the new parts and lattices before these messages come, and the messages
+      // change nothing in the view: so ask for that frame. A frame that is asked already gives
+      // no second frame (view/stage.ts). A `lattice` and a `reference` change the view: its
+      // effect asks for their frame.
+      if (
+        (message.type === "picture" && message.state === "shape") ||
+        (message.type === "solve" && message.mesh.state === "current")
+      )
         drawing?.stage.invalidate();
     });
     session.connect(link);
@@ -161,13 +166,12 @@
           click: (x, y) => {
             if (popoverOpen) return;
             const { layers, selection } = work;
-            const hit = d.pick(x, y, scene, layers, selection.things, shows);
+            const hit = d.pick(x, y, scene, layers, viewed, shows);
             pointed.click(hit, selection);
           },
           hover: (x, y) => {
-            const { layers, selection } = work;
             pointed.hovered(
-              d.pick(x, y, scene, layers, selection.things, shows, "hover"),
+              d.pick(x, y, scene, work.layers, viewed, shows, "hover"),
               x,
               y,
             );
@@ -223,8 +227,7 @@
             return crafts;
           },
           pickAt(x: number, y: number) {
-            const { layers, selection } = work;
-            const hit = d.pick(x, y, scene, layers, selection.things, shows);
+            const hit = d.pick(x, y, scene, work.layers, viewed, shows);
             return hit === null ? null : { kind: hit.kind, name: hit.name };
           },
           get marks() {
@@ -315,7 +318,10 @@
   const scene = $derived(
     session.scene === null ? null : craftScene(session.scene),
   );
-  // Mesh or a gate is selected: the lattice of each part shows; Mass: each mark of the mass.
+  /** The things that the view marks: the selection, with what a selected actuator moves. */
+  const viewed = $derived(viewedThings(session.craft, work.selection.things));
+  // Mesh, Checks or a gate is selected: the lattice of each part shows; Mass: each mark of the
+  // mass.
   const shows = $derived<Shows>({
     mesh: meshShown(work.selection),
     mass: massShown(work.selection),
@@ -324,21 +330,15 @@
   let gridStep = $state<number | null>(null);
   /** The words of the foot line for the grid: null when its layer is off. */
   const gridWords = $derived(
-    gridStep !== null &&
-      shownOf(scene, work.layers, shows, work.selection.things).grid
+    gridStep !== null && shownOf(scene, work.layers, shows, viewed).grid
       ? gridText(gridStep)
       : null,
   );
   // The view follows the session, the scene, the layers and the selection.
   $effect(() => {
-    const { layers, selection } = work;
-    const removed = drawing?.update(
-      session,
-      scene,
-      layers,
-      selection.things,
-      shows,
-    );
+    const { layers } = work;
+    const things = viewed;
+    const removed = drawing?.update(session, scene, layers, things, shows);
     if (drawing)
       untrack(() => {
         if (drawing && drawing.grid.step_m !== gridStep)
@@ -348,9 +348,7 @@
     // group that is hidden or isolated away goes
     if (removed) untrack(() => pointed.forget(removed));
     if (drawing)
-      untrack(() =>
-        pointed.keepShown(shownOf(scene, layers, shows, selection.things)),
-      );
+      untrack(() => pointed.keepShown(shownOf(scene, layers, shows, things)));
   });
 
   /** The place on the screen of the point of the box of a pick on a reference; it follows
@@ -366,8 +364,7 @@
    *  the bars, and the area of the view cube and the triad while it shows), as they are now. A
    *  new value only for a change (this runs after each frame). */
   function relabel(d: Drawing): void {
-    const { layers, selection } = work;
-    const labels = d.labels(scene, layers, selection.things, shows);
+    const labels = d.labels(scene, work.layers, viewed, shows);
     const rects = labels.length > 0 ? d.cube.labelCovers(coveredRects()) : [];
     if (JSON.stringify(labels) !== JSON.stringify(markLabels))
       markLabels = labels;

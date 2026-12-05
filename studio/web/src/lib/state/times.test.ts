@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { PictureMessage, SolveMessage } from "#lib/link/protocol.ts";
 import { madeSolve } from "#lib/testing/made.ts";
+import { recordedStep } from "#lib/testing/record.ts";
 import { PictureTimes } from "./times.ts";
 
 /** The `picture` message of the picture `number` in the step `state`. */
@@ -36,6 +37,7 @@ test("loading, then shape, then a frame give the three times in order", () => {
       frame_ms: 30,
       mesh_ms: null,
       mesh_frame_ms: null,
+      complete_ms: null,
     },
   ]);
   // the held messages of a new link change no mark
@@ -103,6 +105,37 @@ test("a picture that a new link gets with no loading has its shape and its frame
       frame_ms: 30,
       mesh_ms: null,
       mesh_frame_ms: null,
+      complete_ms: null,
     },
   ]);
+});
+
+test("the live twist of the record: the mesh time at the solve with the mesh current, its frame after the lattices, and the complete time", () => {
+  const times = new PictureTimes();
+  const step = recordedStep("small", 5);
+  let now = 0;
+  for (const { message } of step) {
+    now += 10;
+    times.message(message, now);
+    // the page draws a frame after each lattice (the view changed) and after the solve
+    if (message.type === "lattice" || message.type === "solve")
+      times.frame(now + 1);
+  }
+  const at = (type: string, state?: string) =>
+    10 *
+    (step.findIndex(
+      ({ message }) =>
+        message.type === type &&
+        (state === undefined ||
+          ("state" in message && message.state === state) ||
+          ("mesh" in message && message.mesh.state === state)),
+    ) +
+      1);
+  const [entry] = times.pictures;
+  expect(entry.picture).toBe(5);
+  expect(entry.shape_ms).toBe(at("picture", "shape"));
+  expect(entry.mesh_ms).toBe(at("solve", "current"));
+  expect(entry.mesh_frame_ms).toBe(at("solve", "current") + 1);
+  expect(entry.complete_ms).toBe(at("picture", "complete"));
+  expect(entry.mesh_ms!).toBeGreaterThan(at("lattice"));
 });

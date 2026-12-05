@@ -267,7 +267,9 @@ test("a gate: Fit, which fits the parts that the gate checks; the word is GATE",
     "rudder_port",
   ]);
   // before the checks come there is nothing to fit
-  expect(fitFor(gate)).toEqual([]);
+  expect(fitFor(gate, new Layers(), DRAWN, { ...held, solve: null })).toEqual(
+    [],
+  );
 });
 
 test("with no scene a part has no loft: no tool", () => {

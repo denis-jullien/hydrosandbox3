@@ -1,25 +1,26 @@
 // The state of the page: what the server sent in this session. The view and the panels read it.
 import { SvelteMap } from "svelte/reactivity";
 import type { Link, LinkState } from "./client.ts";
-import type {
-  Arrays,
-  CodeMessage,
-  CraftMessage,
-  ErrorMessage,
-  JobMessage,
-  LatticeArrays,
-  ParamsMessage,
-  PartArrays,
-  PictureMessage,
-  ReferenceArrays,
-  ReferenceMessage,
-  ResultsMessage,
-  SceneMessage,
-  ServerMessage,
-  SessionMessage,
-  SolveMessage,
-  SourceMessage,
-  TreeNode,
+import {
+  ENDED,
+  type Arrays,
+  type CodeMessage,
+  type CraftMessage,
+  type ErrorMessage,
+  type JobMessage,
+  type LatticeArrays,
+  type ParamsMessage,
+  type PartArrays,
+  type PictureMessage,
+  type ReferenceArrays,
+  type ReferenceMessage,
+  type ResultsMessage,
+  type SceneMessage,
+  type ServerMessage,
+  type SessionMessage,
+  type SolveMessage,
+  type SourceMessage,
+  type TreeNode,
 } from "./protocol.ts";
 
 /** The arrays of a part, with the digest of its message. */
@@ -158,15 +159,23 @@ export class Session {
         this.refused = message.message;
         return;
       case "picture":
-        // the last one wins: an end while idle gives the same number with a new state
+        // the last one wins: an end while idle gives the same number with a new state. A
+        // late page gets the held picture `complete` with no `shape`: it has its shape too.
         this.awaitingPicture = false;
         this.picture = message;
         if (
-          message.state === "shape" &&
+          (message.state === "shape" || message.state === "complete") &&
           this.error !== null &&
           message.picture > this.error.picture
         )
           this.error = null;
+        // the jobs of the older pictures ended (the worker makes one picture at a time): they
+        // go, as the server drops them from its held messages
+        if (message.state === "loading")
+          this.jobs = this.jobs.filter(
+            (job) =>
+              job.picture >= message.picture || !ENDED.includes(job.state),
+          );
         return;
       case "error":
         // the held order sends the picture before the error; an error with no picture (a

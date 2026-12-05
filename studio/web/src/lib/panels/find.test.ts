@@ -48,9 +48,9 @@ test("a row gives its id and its crumb as the hint", () => {
   });
 });
 
-test("a row that selects nothing is not a hit: a section, a row with no key", () => {
+test("a row that selects nothing is not a hit: a section; Mesh selects its group", () => {
   expect(hitsOf(tree, [], "craft")).toEqual([]);
-  expect(hitsOf(tree, [], "mesh")).toEqual([]);
+  expect(hitsOf(tree, [], "mesh").map((h) => h.id)).toEqual(["mesh"]);
   expect(hitsOf(tree, [], "front_strut").map((h) => h.label)).toEqual([
     "front_strut_port",
     "front_strut_stbd",
@@ -122,6 +122,8 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
     "Sensors",
     "Joints",
     "Actuators",
+    "Mesh",
+    "Checks",
   ]);
   expect(hits[12]).toEqual({
     id: "mass",

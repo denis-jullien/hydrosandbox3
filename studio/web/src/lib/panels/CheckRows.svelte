@@ -3,7 +3,8 @@
   // or the rows of a gate. A row is one line: the mark of its state (the server gives it), its
   // name (or, for a gate, its part as a link), its value and the word of its state. The limit
   // and the message of the core are the hover text of the row; a row that is not good also
-  // shows them under it. A cut name has its whole name as hover text.
+  // shows them under it. A cut name has its whole name as hover text. A row of an old solve
+  // (the state `old`) is in the less strong colour and shows nothing under it.
   import Mark from "#lib/blocks/Mark.svelte";
   import type { Check } from "#lib/link/protocol.ts";
   import { formatNumber } from "./thing.ts";
@@ -31,7 +32,8 @@
     {@const words = label(check)}
     <li
       class="check-row"
-      class:check-bad={check.state !== "good"}
+      class:check-bad={check.state !== "good" && check.state !== "old"}
+      class:check-old={check.state === "old"}
       data-check={check.name}
       data-thing={check.thing ?? undefined}
       title={hoverOf(check) || undefined}
@@ -53,7 +55,7 @@
         {check.value === null ? "" : formatNumber(check.value)}
       </span>
       <span class="check-state">{check.state}</span>
-      {#if check.state !== "good"}
+      {#if check.state !== "good" && check.state !== "old"}
         {#if check.limit !== null}
           <span class="check-more">limit {check.limit}</span>
         {/if}
@@ -86,6 +88,9 @@
   }
   .check-bad {
     padding-bottom: 4px;
+  }
+  .check-old {
+    color: var(--panel-muted);
   }
   .check-row + .check-row {
     border-top: 1px solid var(--hover-background);

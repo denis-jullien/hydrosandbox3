@@ -72,11 +72,14 @@ function aheadOf(name: string, y_m: number): Recorded {
 
 /** The record of the MiniPOC with its two references read by jobs after the open: the job
  *  `reference <name>` of each runs, then each reference comes (`aheadOf`: a new fit shows) and
- *  its job ends. */
+ *  its job ends. The record stopped its two reads (their arrays are about 15 MB): its
+ *  `reference` messages and its jobs are not sent; its mesh, its lattices and its solve are. */
 export function withReferences(): Recorded[] {
   const names = ["minipoc_surfaces_and_points", "MINIPOC_2m_cut"];
   return [
-    ...recorded("minipoc"),
+    ...recorded("minipoc").filter(
+      ({ message }) => message.type !== "reference" && message.type !== "job",
+    ),
     ...names.map((name, k) =>
       job(k + 1, `reference ${name}`, `references.${name}`, "running"),
     ),

@@ -8,9 +8,12 @@ import {
   displayName,
   formatNumber,
   massOf,
+  meshChecks,
+  meshWords,
   referenceFacts,
   rowsOfGate,
   tableOfGroup,
+  warningsOf,
 } from "./thing.ts";
 
 const small = recordedOf("small", "craft");
@@ -76,18 +79,73 @@ test("the checks of a thing and the rows of a gate come from the solve; none bef
     check("normals", "strut"),
     check("ring_aspect", "wing"),
   ]);
-  expect(checksOf(solve, "wing").map((r) => r.name)).toEqual([
+  expect(checksOf(solve, "wing", 1).map((r) => r.name)).toEqual([
     "normals",
     "ring_aspect",
   ]);
-  expect(checksOf(solve, "pod")).toEqual([]);
-  expect(rowsOfGate(solve, "normals").map((r) => r.thing)).toEqual([
+  expect(checksOf(solve, "pod", 1)).toEqual([]);
+  expect(rowsOfGate(solve, "normals", 1).map((r) => r.thing)).toEqual([
     "wing",
     "strut",
   ]);
-  expect(rowsOfGate(solve, "no_such_gate")).toEqual([]);
-  expect(checksOf(null, "wing")).toEqual([]);
-  expect(rowsOfGate(null, "normals")).toEqual([]);
+  expect(rowsOfGate(solve, "no_such_gate", 1)).toEqual([]);
+  expect(checksOf(null, "wing", 1)).toEqual([]);
+  expect(rowsOfGate(null, "normals", 1)).toEqual([]);
+  expect(meshChecks(solve, 1)).toHaveLength(3);
+});
+
+test("the checks and the warnings of a solve of an older picture than the craft shown are old", () => {
+  const solve = recordedOf("small", "solve", 1);
+  expect(checksOf(solve, "wing", 1).every((r) => r.state === "good")).toBe(
+    true,
+  );
+  const old = checksOf(solve, "wing", 2);
+  expect(old.map((r) => r.state)).toEqual(old.map(() => "old"));
+  expect(rowsOfGate(solve, "normals", 2)[0].state).toBe("old");
+  expect(meshChecks(solve, 2)[0].state).toBe("old");
+  // the warning of the strut stay: its text, and "old:" before it when it is old
+  const [warning] = warningsOf(solve, "stay", 1);
+  expect(warning).toMatch(/^strut 'stay': the last end is/);
+  expect(warningsOf(solve, "stay", 2)).toEqual([`old: ${warning}`]);
+  expect(warningsOf(solve, "wing", 1)).toEqual([]);
+  expect(warningsOf(null, "stay", 1)).toEqual([]);
+});
+
+test("the words of the state of the mesh: current with its count, waiting with what changed, failed with the message, old", () => {
+  const current = recordedOf("small", "solve", 1);
+  expect(meshWords(null, 1)).toEqual({
+    state: "waiting",
+    text: "the mesh waits for its job",
+  });
+  expect(meshWords(current, 1)).toEqual({
+    state: "good",
+    text: "the mesh is current: 25 of 25 checks good",
+  });
+  expect(meshWords(current, 2)).toEqual({
+    state: "old",
+    text: "old: the mesh of an earlier picture",
+  });
+  const waits = {
+    ...current,
+    mesh: { state: "waiting" as const, changed: ["shape"], message: null },
+  };
+  expect(meshWords(waits, 1)).toEqual({
+    state: "waiting",
+    text: "the mesh waits for its job (changed: shape)",
+  });
+  const failed = {
+    ...current,
+    mesh: { state: "failed" as const, changed: [], message: "too far" },
+  };
+  expect(meshWords(failed, 1)).toEqual({
+    state: "error",
+    text: "the mesh failed: too far",
+  });
+  const bad = {
+    ...current,
+    checks: [{ ...current.checks[0], state: "error" as const }],
+  };
+  expect(meshWords(bad, 1).state).toBe("error");
 });
 
 test("the table of Foils of the MiniPOC: one row for each foil (not for a flap), with its kind of row and the frame of the scene", () => {

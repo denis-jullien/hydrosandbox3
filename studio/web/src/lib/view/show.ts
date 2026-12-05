@@ -19,8 +19,10 @@
 //
 // The selection (sets.ts, `marked`): the main mark of a marked part is its outline
 // (outline.ts). The other parts are also drawn a little darker, only when a part is marked (a
-// part, or a frame with the parts that it carries). A marked frame shows its
-// mark also when the frames layer is off. A marked reference is drawn in SELECTED_REFERENCE,
+// part, a frame with the parts that it carries, a flap with its foil). A marked frame shows its
+// mark also when the frames layer is off; a marked flap shows its hinge line in the colour of
+// the selection also when the hinges layer is off. The page gives the selected things with what
+// a selected actuator moves (sets.ts, `viewedThings`). A marked reference is drawn in SELECTED_REFERENCE,
 // more opaque; no part is dimmed for it. The selected row of the tree (a bar at its left) and
 // the title of the panel card give the name: the colour is not the only signal.
 import { Color, type MeshBasicNodeMaterial } from "three/webgpu";
@@ -210,6 +212,7 @@ export function applyShown(
     if (mass.choose(key, shown.chosen(key))) changed = true;
   }
   for (const [name, lines] of marks.hinges) set(lines, shown.hinges(name));
+  for (const [name, lines] of marks.flaps) set(lines, mark.flaps.has(name));
   for (const [name, group] of marks.frames) {
     const on = only === null || only.frames.has(name);
     set(group, mark.frames.has(name) || (on && layers.visibleOf("frames")));

@@ -75,9 +75,11 @@ test("the marks follow the scene: one object for each frame and for each part wi
   expect(marks.sync(scene)).toBe(true);
   expect([...marks.frames.keys()]).toEqual(scene.frames.map((f) => f.name));
   expect([...marks.hinges.keys()]).toEqual(["front_foil"]);
+  // the hinge line of each flap in the colour of the selection, by the name of the flap
+  expect([...marks.flaps.keys()]).toEqual(["flap_port", "flap_stbd"]);
   // the hinge lines are in a group of their own (the page moves it with the arrays)
   expect(marks.group.children.length).toBe(scene.frames.length);
-  expect(marks.hingeGroup.children.length).toBe(1);
+  expect(marks.hingeGroup.children.length).toBe(1 + 2);
   expect(marks.sync(scene)).toBe(false); // the same scene: no change
   expect(marks.sync(null)).toBe(true);
   expect(marks.group.children.length).toBe(0);

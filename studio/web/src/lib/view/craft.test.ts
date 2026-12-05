@@ -67,16 +67,24 @@ function resources(root: Object3D) {
   return { geometries, materials };
 }
 
-test("after the whole record, one entry for each part of the scene and one reference; a part with no lattice has no lattice object", () => {
+test("after the whole record, one entry for each part of the scene and one reference; each lifting part has its lattice, a pod has none", () => {
   const { session, view, sync } = synced();
   expect(sync()).toBe(true);
   expect([...view.parts.keys()]).toEqual(
     session.scene!.parts.map((part) => part.name),
   );
   expect([...view.references.keys()]).toEqual(["hull"]);
-  // a loft and outlines for each part; one mesh for the one group of the reference
-  expect(view.group.children).toHaveLength(4 * 2 + 1);
-  for (const objects of view.parts.values()) expect(objects.lattice).toBe(null);
+  // a loft and outlines for each part, the lattice of each lifting part, one mesh for the one
+  // group of the reference
+  expect(view.group.children).toHaveLength(4 * 2 + 3 + 1);
+  expect(
+    [...view.parts].map(([name, objects]) => [name, objects.lattice !== null]),
+  ).toEqual([
+    ["wing", true],
+    ["strut", true],
+    ["stay", true],
+    ["pod", false],
+  ]);
 });
 
 test("a lattice message makes the lattice object of its part, one time for each digest; a scene that drops the part frees it", () => {
@@ -258,7 +266,7 @@ test("a part that the new scene does not name is disposed and removed", () => {
   expect(sync()).toBe(true);
   expect(view.parts.has("stay")).toBe(false);
   expect(geometry).toHaveBeenCalledTimes(1);
-  expect(view.group.children).toHaveLength(3 * 2 + 1);
+  expect(view.group.children).toHaveLength(3 * 2 + 2 + 1);
 });
 
 test("dispose() disposes each geometry and material one time", () => {

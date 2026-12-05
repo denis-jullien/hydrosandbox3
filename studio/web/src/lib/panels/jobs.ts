@@ -1,7 +1,8 @@
-// The rule of the job status card: which jobs it shows. A job that waits or runs is shown. A job
-// that is done or stopped leaves the card `LEAVE_MS` after the page saw it end: the person saw
-// its end, and the list must not grow with old jobs. A failed job stays until the person
-// clears it (its message is the cause). A job is known by its id and its name: a new job with
+// The rule of the job status card: which jobs it shows. The session keeps the jobs of the last
+// picture (a picture that loads drops the ended jobs of the older ones). A job that waits or
+// runs is shown. A job that is done or stopped leaves the card `LEAVE_MS` after the page saw it
+// end: the person saw its end, and the list must not grow with old jobs. A failed job stays
+// until the person clears it (its message is the cause). A job is known by its id and its name: a new job with
 // the key of an old one (a new server) that waits or runs starts again with no end time.
 import { ENDED, type JobMessage } from "#lib/link/protocol.ts";
 

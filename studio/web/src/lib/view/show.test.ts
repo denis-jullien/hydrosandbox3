@@ -14,6 +14,7 @@ import { madeLatticesOf, madeReference } from "#lib/testing/made.ts";
 import { recordedOf } from "#lib/testing/record.ts";
 import { MARK_COLOURS } from "./mass_marks.ts";
 import { FAINT_OPACITY, FAINT_OUTLINE, LATTICE_BIAS } from "./parts.ts";
+import { viewedThings } from "./sets.ts";
 
 /** The MiniPOC drawn with its mesh (a lattice for each part but the pods) and a read
  *  reference `planform` (default: one group `front_foil_planform`). */
@@ -149,14 +150,34 @@ test("a selected reference dims no part and is drawn in the colour of the select
   expect(ghost().color.getHex()).toBe(before);
 });
 
-test("an actuator and a flap mark nothing: they dim no part", () => {
-  const { view, marks, apply } = minipoc();
-  const foil = view.parts.get("front_foil")!.loft.material.color.getHex();
+test("a flap marks its foil and shows its own hinge line, also with the hinges layer off; an actuator with what it moves marks that as its selection does", () => {
+  const { session, view, marks, apply } = minipoc();
+  const colourOf = (name: string) =>
+    view.parts.get(name)!.loft.material.color.getHex();
+  const foil = colourOf("front_foil");
+  const rudder = colourOf("rudder_port");
   apply(["flaps.flap_port"]);
-  expect(view.parts.get("front_foil")!.loft.material.color.getHex()).toBe(foil);
-  apply(["actuators.rake_port"]);
-  expect(marks.frames.get("rake_port")!.visible).toBe(false);
-  expect(view.parts.get("front_foil")!.loft.material.color.getHex()).toBe(foil);
+  expect(colourOf("front_foil")).toBe(foil);
+  expect(colourOf("rudder_port")).toBe(
+    new Color(rudder).multiplyScalar(DIM).getHex(),
+  );
+  expect(marks.flaps.get("flap_port")!.visible).toBe(true);
+  expect(marks.flaps.get("flap_stbd")!.visible).toBe(false);
+  expect(marks.hinges.get("front_foil")!.visible).toBe(false); // the layer is off
+  // the actuator of the flap: the flap is marked as when it is selected
+  apply(viewedThings(session.craft, ["actuators.flap_port"]));
+  expect(marks.flaps.get("flap_port")!.visible).toBe(true);
+  expect(colourOf("front_foil")).toBe(foil);
+  // the actuator of a joint: the joint and the parts that it carries
+  apply(viewedThings(session.craft, ["actuators.rake_port"]));
+  expect(marks.frames.get("rake_port")!.visible).toBe(true);
+  expect(marks.flaps.get("flap_port")!.visible).toBe(false);
+  expect(colourOf("front_foil")).toBe(
+    new Color(foil).multiplyScalar(DIM).getHex(),
+  );
+  apply([]);
+  expect(marks.flaps.get("flap_port")!.visible).toBe(false);
+  expect(colourOf("front_foil")).toBe(foil);
 });
 
 test("shownOf is the rule of the visible flags: a loft and a group are shown when their objects are", () => {

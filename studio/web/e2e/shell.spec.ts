@@ -446,12 +446,15 @@ function withLongNames() {
         },
       ],
     };
+    // the drag tables good, as with a store folder that keeps each one: the chip can be quiet
     const nodes = message.nodes.map((section) => ({
       ...section,
       children: section.children.map((group) =>
         group.id === "foils"
           ? { ...group, children: [...group.children, piece] }
-          : group,
+          : group.id === "tables"
+            ? { ...group, state: "good" as const, mark: null, note: null }
+            : group,
       ),
     }));
     return { message: { ...message, nodes }, frames };

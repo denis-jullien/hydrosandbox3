@@ -1,7 +1,8 @@
 // The state chip of the header and its list of what is not good (design 11 of the page
 // redesign): the error of a load of the craft file (the small record), the rows of SOLVE that
-// wait while the picture shown has no solve, and the checks of the solve on the MiniPOC,
-// replayed on a routed websocket. While the link is lost the chip does not show.
+// wait while the mesh of the picture shown waits, the warning of the mesh, the drag tables of
+// the MiniPOC that are not checked (no store folder), and the checks of a solve, replayed on a
+// routed websocket. While the link is lost the chip does not show.
 import { expect, test, type Page } from "@playwright/test";
 import type { Check } from "../src/lib/link/protocol.ts";
 import { madeSolve } from "../src/lib/testing/made.ts";
@@ -34,9 +35,10 @@ const failed = () => [
   ...recordedStep("small", 3),
 ];
 
-/** The MiniPOC with a `solve` message whose checks are `checks`. */
-function minipocWith(checks: Check[]): Recorded[] {
-  return [...recorded("minipoc"), { message: madeSolve(checks), frames: [] }];
+/** The open of the small record with a `solve` message whose checks are `checks` (and no
+ *  warning). */
+function smallWith(checks: Check[]): Recorded[] {
+  return [...recorded("small", 1), { message: madeSolve(checks), frames: [] }];
 }
 
 /** A failed check `name` on `thing`. */
@@ -78,21 +80,52 @@ test("a load error: the header has the band and the chip; the row of the list sa
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(0);
 });
 
-test("the chip in one link: 1 not good at the error, then checking while Mesh and Checks of the new picture wait, then all good at its solve", async ({
+test("the chip in one link: 1 not good at the error, checking while the mesh of a new picture waits, 1 warning with its mesh, all good with a solve with no warning", async ({
   page,
 }) => {
-  const record = [...failed(), ...recordedStep("small", 4), solved(4)];
+  const twist = recordedStep("small", 5);
+  const waits = twist.findIndex(({ message }) => message.type === "solve") + 1;
+  const record = [
+    ...failed(),
+    ...recordedStep("small", 4),
+    ...twist,
+    solved(5),
+  ];
   const send = await opened(page, record, failed().length);
   await expect(chipButton(page)).toHaveText("1 not good");
-  send(failed().length, record.length - 1);
+  const before = record.length - twist.length - 1;
+  send(failed().length, before + waits);
   // a row that waits is not bad: no count, the busy sign
   await expect(chipButton(page)).toHaveText("checking");
   await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
   await chipButton(page).click();
-  await expect(rows(page)).toHaveText(["Mesh", "Checks"]);
-  // a row that waits is a link to its row of the tree
+  await expect(rows(page)).toHaveText([/Mesh/, /Checks/]);
+  await expect(rows(page).first()).toContainText("changed: shape");
+  // a row that waits is a link to its row of the tree: Mesh selects its group
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(2);
+  await rows(page).first().click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as any).__studio.selection.things.length),
+    )
+    .toBe(0);
+  await expect(
+    page.locator('[data-panel="selection"] [data-mesh-state]'),
+  ).toContainText("the mesh waits for its job (changed: shape)");
+  // the mesh of the picture: the warning of the strut stay, with its sign; not counted
+  send(before + waits, record.length - 1);
+  await expect(chipButton(page)).toContainText("1 warning");
+  await expect(chipButton(page).locator('[aria-label="warning"]')).toHaveCount(
+    1,
+  );
+  await chipButton(page).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("warning on stay");
+  await expect(rows(page).first()).toContainText("strut 'stay': the last end");
   await page.keyboard.press("Escape");
+  await expect(
+    page.locator('[data-panel="selection"] [data-mesh-state]'),
+  ).toContainText("the mesh is current: 25 of 25 checks good");
   send(record.length - 1, record.length);
   await expect(chip(page)).toHaveText("all good");
 });
@@ -100,7 +133,7 @@ test("the chip in one link: 1 not good at the error, then checking while Mesh an
 test("while the link is lost the chip does not show; it comes back with the picture of the next link", async ({
   page,
 }) => {
-  const record = minipocWith([]);
+  const record = smallWith([]);
   const { open, send, close } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
@@ -158,46 +191,49 @@ test("an open list of the chip closes when the link is lost: a click on the view
   await expect(list(page)).toHaveCount(0);
 });
 
-test("with the MiniPOC record and no solve, the chip says checking (Mesh, Checks and Drag tables wait); with its solve it says all good and opens no list", async ({
+test("with the MiniPOC record (no store folder) the chip says 1 not good: its drag tables are not checked, a mark and not a fault; with all good it opens no list", async ({
   page,
 }) => {
-  const record = minipocWith([]);
-  const send = await opened(page, record, record.length - 1);
-  await expect(chipButton(page)).toHaveText("checking");
-  await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
+  await opened(page, recorded("minipoc"));
+  await expect(chipButton(page)).toHaveText("1 not good");
+  await expect(chipButton(page).locator('[data-mark="unchecked"]')).toHaveCount(
+    1,
+  );
   await chipButton(page).click();
-  await expect(rows(page)).toHaveText(["Mesh", "Checks", /Drag tables/]);
+  await expect(rows(page)).toHaveText([/Drag tables/]);
+  await expect(rows(page).first()).toContainText("no store folder");
   await page.keyboard.press("Escape");
-  send(record.length - 1, record.length);
+  await page.goto("about:blank");
+  await opened(page, smallWith([]));
   await expect(chip(page)).toHaveText("all good");
   await expect(chip(page).locator('[data-mark="checked"]')).toHaveCount(1);
   await expect(chipButton(page)).toHaveCount(0);
 });
 
-test("a failed check on rudder_port: the chip says 1 not good, and a click on its row selects rudder_port", async ({
+test("a failed check on the strut: the chip says 1 not good, and a click on its row selects the strut", async ({
   page,
 }) => {
   await opened(
     page,
-    minipocWith([fault("normals", "rudder_port", "3 normals point in")]),
+    smallWith([fault("normals", "strut", "3 normals point in")]),
   );
   await expect(chipButton(page)).toHaveText("1 not good");
   await chipButton(page).click();
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText("normals on rudder_port");
+  await expect(rows(page).first()).toContainText("normals on strut");
   await rows(page).first().click();
   await expect(list(page)).toHaveCount(0);
   await expect
     .poll(() => selectionOf(page))
-    .toEqual({ things: ["rudder_port"], from: "tree" });
+    .toEqual({ things: ["strut"], from: "tree" });
   await expect(
     page.locator('[data-panel="selection"] [data-card-title]'),
-  ).toHaveText("rudder_port");
+  ).toHaveText("strut");
   // the tree shows the row of the selection
   await expect(
     page
       .locator('[data-panel="tree"]')
-      .getByRole("treeitem", { name: /^rudder_port/ }),
+      .getByRole("treeitem", { name: /^strut/ }),
   ).toHaveAttribute("aria-selected", "true");
 });
 
@@ -206,9 +242,9 @@ test("keys only: Enter on the chip opens the list, Tab and the arrow keys reach 
 }) => {
   await opened(
     page,
-    minipocWith([
-      fault("normals", "rudder_port", "3 normals point in"),
-      fault("normals", "elevator_port", "2 normals point in"),
+    smallWith([
+      fault("normals", "strut", "3 normals point in"),
+      fault("normals", "stay", "2 normals point in"),
     ]),
   );
   await chipButton(page).focus();
@@ -226,7 +262,7 @@ test("keys only: Enter on the chip opens the list, Tab and the arrow keys reach 
   await expect(list(page)).toHaveCount(0);
   await expect
     .poll(() => selectionOf(page))
-    .toEqual({ things: ["elevator_port"], from: "tree" });
+    .toEqual({ things: ["stay"], from: "tree" });
   // again, and Escape: the list closes and the chip has the focus
   await chipButton(page).focus();
   await page.keyboard.press("Enter");
@@ -241,7 +277,7 @@ test("F9 closes an open list; the header and the chip stay", async ({
 }) => {
   await opened(
     page,
-    minipocWith([fault("normals", "rudder_port", "3 normals point in")]),
+    smallWith([fault("normals", "strut", "3 normals point in")]),
   );
   await expect(chipButton(page)).toHaveText("1 not good");
   await chipButton(page).click();

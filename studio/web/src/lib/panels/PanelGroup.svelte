@@ -6,8 +6,8 @@
   import Icon from "#lib/blocks/Icon.svelte";
 
   type Props = {
-    /** The id of the group (`data-group`): `values`, `mass-on`, `totals`, `computed`,
-     *  `cad-groups`, `checks`, `items`. */
+    /** The id of the group (`data-group`): `values`, `warnings`, `mass-on`, `totals`,
+     *  `read`, `cad-groups`, `checks`, `items`. */
     id: string;
     title: string;
     /** A count beside the title (the rows of the group), or null. */

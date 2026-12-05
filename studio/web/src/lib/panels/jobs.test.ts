@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { Session } from "#lib/link/session.svelte.ts";
+import { recorded } from "#lib/testing/record.ts";
 import type { JobMessage, JobState } from "#lib/link/protocol.ts";
 import { JobEnds, LEAVE_MS } from "./jobs.ts";
 
@@ -45,4 +47,17 @@ test("a new job with the key of an old one starts again", () => {
   ends.see([job(1, "done")], 11_000);
   expect(ends.shown([job(1, "done")], 12_000)).toHaveLength(1);
   expect(ends.shown([job(1, "done")], 11_000 + LEAVE_MS)).toHaveLength(0);
+});
+
+test("the card shows the jobs of the last picture: a picture that loads drops the jobs of the older ones", () => {
+  const session = new Session();
+  for (const { message } of recorded("small")) session.receive(message, {});
+  // the open has the jobs of picture 1 (the mesh, the reference); the twist of the last step
+  // has only its mesh
+  expect(session.jobs.map((job) => [job.id, job.name, job.state])).toEqual([
+    [5001, "mesh", "done"],
+  ]);
+  const ends = new JobEnds();
+  ends.see(session.jobs, 0);
+  expect(ends.shown(session.jobs, 10).map((job) => job.id)).toEqual([5001]);
 });

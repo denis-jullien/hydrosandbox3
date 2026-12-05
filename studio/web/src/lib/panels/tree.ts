@@ -145,7 +145,7 @@ export function findNode(
 }
 
 /** What the row `node` selects, from the keys that the server gives: its gate, else its
- *  group, else its thing. Null for a row with none of them (a section, Mesh). */
+ *  group, else its thing. Null for a row with none of them (a section). */
 export function targetOf(node: TreeNode): Target | null {
   if (node.gate !== null) return { gate: node.gate };
   if (node.group !== null) return { group: node.group, inside: node.inside };
@@ -236,7 +236,7 @@ export function crumbOf(
 
 /** The crumb of the row `id` (`crumbOf`) as the header shows it: a step whose row selects
  *  something (`targetOf`) keeps its id and is a link; a step that selects nothing (the
- *  section, Mesh) has the id "" and is words. */
+ *  section) has the id "" and is words. */
 export function crumbLinks(
   tree: TreeNode[],
   id: string,
@@ -277,13 +277,14 @@ export function keysOfTree(tree: readonly TreeNode[]): {
   return { groups: [...groups], gates: [...gates], places };
 }
 
-/** True when the selection shows the lattice of each part (design 8): a gate, or the group
- *  Mesh (its id is a part of the protocol, `GROUP`). The Mesh row of the server has no group
- *  yet (`group` is null) and the server sends no gate row yet: until it does, no selection
- *  from the tree makes this true. */
+/** True when the selection shows the lattice of each part (design 8): a gate, the group
+ *  Mesh or the group Checks (their ids are a part of the protocol, `GROUP`). */
 export function meshShown(selection: Selected): boolean {
   if (selection.gate !== null) return true;
-  return selection.group === GROUP.mesh && selection.inside === null;
+  return (
+    (selection.group === GROUP.mesh || selection.group === GROUP.checks) &&
+    selection.inside === null
+  );
 }
 
 /** True when the selection shows each mark of the mass (design 8): the group Mass (its id is a
