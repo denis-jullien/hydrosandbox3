@@ -2550,7 +2550,7 @@ it. A path that does not end with `.py` is refused (exit 2). The options:
 - `--no-open`: do not open the browser.
 - `--kept FOLDER`: the store folder of the kept results (see "Kept results and the store").
   There is no default folder. With no `--kept` the store is in the memory of the worker
-  process, and the studio keeps nothing on the disk.
+  process, and the studio keeps no result on the disk.
 - `--memory-gb N`: the memory limit of the worker process, in GB of address space (default 8).
 - `--load-limit-s N`: the time limit of a load of the craft file, in seconds (default 10).
 
@@ -2593,8 +2593,8 @@ selected thing.
 **The parameters card** is at the top right of the view. It has the list of the sets of the
 params file, with the set in use. Below it, it has one row for each parameter that the craft
 file asks for (`p.number`): its name, a number field and a slider of its range. The card writes
-one file: `<stem>.params.json` beside the craft file. It is the only file that the studio
-writes.
+one file: `<stem>.params.json` beside the craft file. With no `--kept`, it is the only file that
+the studio writes. With `--kept`, the store also writes the kept results into that folder.
 
 - A change of a value goes into the set in use, and the worker makes a new picture at once.
   With no params file, the first change makes the file with one set `default` in use.
@@ -2891,5 +2891,7 @@ The ParaView files use display axes, z up. `index.json` names this frame.
 - Design: `docs/superpowers/specs/2026-11-19-simulator-design.md`.
 - Design of the studio: `docs/superpowers/specs/2026-11-28-studio-workbench-design.md`, and
   the design of its page: `docs/superpowers/specs/2026-11-29-studio-page-redesign-design.md`.
+  The studio as a viewer of a craft file: section 8 of
+  `docs/superpowers/specs/2026-12-01-craft-in-python-design.md`.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.

@@ -78,11 +78,12 @@ def run_studio(args: argparse.Namespace) -> int:
 
 
 def craft_fault(path: Path) -> str | None:
-    """Why `path` is not a craft file by its name (the words of `hs.load`), or None. Only the
-    name is checked: the server refuses a path where there is no file."""
-    if path.suffix == ".py":
-        return None
+    """Why `path` is not a craft file by its name (the rule and the words of `hs.load`: the
+    name of the resolved file ends with `.py`), or None. Only the name is checked: the server
+    refuses a path where there is no file."""
     file = path.expanduser().resolve()
+    if file.suffix == ".py":
+        return None
     return (f"{os.fspath(path)!r} ({file}) is not a craft file: a craft file is a Python file: "
             "its name ends with .py")
 
