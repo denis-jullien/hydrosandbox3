@@ -356,6 +356,14 @@ def test_with_each_drag_table_kept_the_viscous_id_is_that_of_the_build(tmp_path,
     assert by_hand.viscous_id != subject.solve.viscous_id
 
 
+def test_the_text_of_missing_tables_needs_no_store_folder(tmp_path):
+    # A Status is a public type: a person can make one with no store folder and a missing job.
+    job = hs.tables_needed(*_boat_kept(), store=Store(tmp_path / "kept"))[0]
+    text = hs.Status("c", None, (), (job,), hs.code_id(), None).text()
+    assert f"  - {job}" in text.splitlines()
+    assert "give a store with a folder (--kept FOLDER) to make them" in text
+
+
 def test_a_store_that_cannot_hold_the_tables_is_refused_as_the_build_refuses_it(tmp_path, clock):
     # Review of Task 8, M5: a store with no folder (or that keeps the tables in memory only)
     # and a kept result that reads the viscous settings: status refuses, as hs.build does. The

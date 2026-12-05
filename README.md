@@ -1953,7 +1953,10 @@ with tempfile.TemporaryDirectory() as folder:
   prescribed case that it makes. No method of the simulator has its own `store=`. With no store
   nothing is kept. So a store that you give to `hs.build` for the kept drag tables also keeps
   the trims, the linear models and the case results; `hs.Store(folder,
-  on_disk=("drag_table",))` keeps the tables on disk and the other kinds in memory only.
+  on_disk=("drag_table",))` keeps the tables on disk and the other kinds in memory only. This
+  store also keeps the cuts of a solid (`solid_read`, `solid_cut`, `solid_blend`) and the
+  reference reads (`reference`, `reference_distance`) in memory only: a new process cuts and
+  reads again.
 - **The kinds** (`hs.store.ON_DISK`, `hs.store.NEW_KINDS`):
 
   | Kind | Made by | Key | Where |
@@ -2504,7 +2507,8 @@ The rules of each command on a craft:
   and nothing else; an error is `{"error": ...}`. Without `--json` an error goes to stderr as one
   line. Each document of `check`, `mesh`, `status`, `references`, `distance`, `pose` and
   `export rhino` holds `set`: the name of the set of the params file that gave the values (null:
-  the values written in the craft file, or a project); `describe` gives it as `params.set`. The
+  the values written in the craft file, or a project); `describe` gives it as `params.set`. An
+  error document (`{"error": ...}`) holds no `set`. The
   keys that changed: `distance`, `pose` and `export rhino` give the craft under `craft` (before:
   `vessel`) and the solve under `solve`; `distance` had no solve before; `pose` and `export
   rhino` had `plan`. `distance` on a craft with no measured reference gives `craft`, `set`,

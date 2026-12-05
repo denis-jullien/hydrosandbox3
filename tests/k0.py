@@ -649,19 +649,20 @@ def counted(subject: Subject, plan: Plan, store: CountingStore) -> Warm:
 
 def read_faults(name: str, log: list[tuple[str, str]], expected: Mapping[str, int]) -> list[str]:
     """Each kind of `expected` whose asks in `log` do not agree with its count: a kind that the
-    run did not ask for, a count of 0 with no hit (made again with no keep, or not read), a
-    count of 1 with no miss before its keep."""
+    run did not ask for, a count of 0 whose asks are not one hit (`["hit"]`), a count of 1
+    whose asks are not one miss, then one keep (`["miss", "kept"]`). A run asks the store one
+    time for each kind, so each ask counts: an ask more is a fault too."""
     faults: list[str] = []
     for kind, count in expected.items():
         events = [event for each, event in log if each == kind]
         if not events:
             faults.append(f"{name}: the run did not ask the store for {kind}")
-        elif count == 0 and "hit" not in events:
-            faults.append(f"{name}: {kind} not made again and not read from the store "
+        elif count == 0 and events != ["hit"]:
+            faults.append(f"{name}: {kind} is not made again, and its asks are not one hit "
                           f"(asks {events})")
-        elif count == 1 and "miss" not in events[:events.index("kept") if "kept" in events
-                                                 else len(events)]:
-            faults.append(f"{name}: {kind} made again with no miss before (asks {events})")
+        elif count == 1 and events != ["miss", "kept"]:
+            faults.append(f"{name}: {kind} is made one time, and its asks are not one miss, "
+                          f"then one keep (asks {events})")
     return faults
 
 

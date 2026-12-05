@@ -282,10 +282,18 @@ def test_k0_finds_a_stale_case_result(craft_s, tmp_path, monkeypatch):
 def test_an_ask_of_the_store_must_agree_with_the_count():
     from k0 import read_faults
 
-    read = [("mesh", "hit"), ("trim", "miss"), ("trim", "kept"), ("trim", "hit")]
+    read = [("mesh", "hit"), ("trim", "miss"), ("trim", "kept")]
     assert read_faults("edit", read, {"mesh": 0, "trim": 1}) == []
     assert read_faults("edit", [("trim", "miss")], {"mesh": 0, "trim": 0}) == [
         "edit: the run did not ask the store for mesh",
-        "edit: trim not made again and not read from the store (asks ['miss'])"]
+        "edit: trim is not made again, and its asks are not one hit (asks ['miss'])"]
     assert read_faults("edit", [("trim", "kept"), ("trim", "miss")], {"trim": 1}) == [
-        "edit: trim made again with no miss before (asks ['kept', 'miss'])"]
+        ("edit: trim is made one time, and its asks are not one miss, then one keep "
+         "(asks ['kept', 'miss'])")]
+    # Each ask counts: one ask more than the count needs is a fault too.
+    more = [("mesh", "miss"), ("mesh", "hit"), ("trim", "miss"), ("trim", "kept"),
+            ("trim", "hit")]
+    assert read_faults("edit", more, {"mesh": 0, "trim": 1}) == [
+        "edit: mesh is not made again, and its asks are not one hit (asks ['miss', 'hit'])",
+        ("edit: trim is made one time, and its asks are not one miss, then one keep "
+         "(asks ['miss', 'kept', 'hit'])")]

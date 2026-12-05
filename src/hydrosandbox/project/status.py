@@ -219,14 +219,15 @@ class Status:
 
     def _tables_text(self) -> list[str]:
         """The missing drag tables and how to make them: a build with this store refuses and
-        writes the jobs file (`write_jobs`), then the command of `make_command` makes them."""
+        writes the jobs file (`write_jobs`), then the command of `make_command` makes them.
+        With no store folder (a `Status` made by hand: `hs.status` refuses such a store first)
+        there is no jobs file: the text lists the jobs and says to give a store with a folder."""
         count = len(self.tables_missing)
         out = [(f"{count} drag table{'s are' if count > 1 else ' is'} not in the store; each "
                 "result that reads the viscous settings is out of date (solve viscous):"),
                *(f"  - {job}" for job in self.tables_missing)]
-        # `status` lists missing tables only for a store with a folder (`_viscous_now` refuses
-        # a store with no folder first).
-        assert self.store is not None, "missing drag tables of a store with no folder"
+        if self.store is None:
+            return [*out, "give a store with a folder (--kept FOLDER) to make them"]
         path = jobs_path(self.tables_missing, Path(self.store))
         return [*out,
                 ("to make them: in Python, hs.build(craft, hs.mesh(craft, solve, store=store), "

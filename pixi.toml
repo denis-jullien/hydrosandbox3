@@ -82,10 +82,10 @@ test-reference = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMa
 # compares each with its file, bit for bit. The tests of one run are in one worker group, so each
 # result is computed one time. A difference means that the key of the store (tests/oracle.py) did
 # not see a change. A result with no file is computed and written, not compared: run this task
-# after a `test-all` on the same tree, and read the count "checked" on the last line. Cost: not
-# measured; about 600 s of reference work on one process, about 250 s on 4 workers by the gain of
-# the reference engine (an estimate), and the device runs. The two harsh runs of the file
-# (`reference_slow`) are in `test-reference`, not here.
+# after a `test-all` on the same tree, and read the count "checked" in the line `reference
+# results` at the end: it must say 13 checked. Cost: 255 s on 4 workers (measured at c51749a,
+# with the device runs). The two harsh runs of the file (`reference_slow`) are in
+# `test-reference`, not here.
 test-oracle-runs = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n 4 --dist loadgroup --no-loadscope-reorder --oracle check -m \"validation_slow and not reference_slow\" tests/validation/test_device_runs.py"
 # The check of the stored reference results of the default tier on one process (`addopts`
 # marks). Do not give it the marks of the full pass: in the mode "check" each stored value is

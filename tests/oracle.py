@@ -19,9 +19,12 @@ that a run with no change of the reference does not march it again.
   of a function or of arguments that no test uses any more stays until
   `pytest --cache-clear`.
 - Modes (`use`, `pytest --oracle`): `"stored"` as above; `"live"`: no file is read or
-  written, each session computes its values (the reference tier, `pixi run test-reference`); `"check"`: each value is
-  computed and compared with the file of its key, field by field and bit by bit
-  (`pixi run test-oracle`). A difference is an error: the key did not see a change.
+  written, each session computes its values (the reference tier, `pixi run test-reference`);
+  `"check"`: each value is computed. A value with a file of its key is compared with the file,
+  field by field and bit by bit (`pixi run test-oracle`); a difference is an error: the key
+  did not see a change. A value with no file of its key is written, not compared. So a check
+  of a cold store checks nothing: read the count "checked" in the line `reference results` at
+  the end of the output. For `pixi run test-oracle-runs` it must say 13 checked.
 
 A stored function must read only the files of `KEY_PATHS` and its own source file. A helper
 in another file must be added to `KEY_PATHS`.
@@ -97,7 +100,8 @@ def set_blas_threads(count: int) -> None:
 _directory: Path | None = None
 """The directory of the store; None: no store (each session computes)."""
 _check = False
-"""Mode "check": each value is computed and compared with its file."""
+"""Mode "check": each value is computed; a value with a file is compared with it, a value with
+no file is written."""
 
 counts = {"read": 0, "computed": 0, "checked": 0, "not written": 0}
 """The values of the session: read from a file, computed, compared with a file (mode

@@ -103,8 +103,9 @@ An object that a command makes itself has the command text as its declaration si
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
 
 `--json` is accepted before and after each command but `hs studio`. With `--json`, stdout
-holds one JSON document and nothing else; an error is `{"error": HsError.document()}`. Without
-`--json`, an error goes to stderr as one line: the kind and the message.
+holds one JSON document and nothing else; an error is `{"error": HsError.document()}`, and an
+error document holds no `"set"`. Without `--json`, an error goes to stderr as one line: the kind
+and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
 that cannot be read or written. Four exceptions: `hs pose`, `hs distance` and `hs export rhino`

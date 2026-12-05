@@ -7,6 +7,10 @@ and `<key>.json`. The caller gives the folder (`Store(folder)`); one store holds
 read of a reference file, a drag table of design 6.5). A relative folder is made absolute when
 the store is made. This module does no physics.
 
+A `put` writes the `.npz` first, then the `.json`. When the write of the `.json` fails after a
+good write of the `.npz`, the `.npz` stays alone. A `.npz` with no `.json` is a miss: `get`
+gives None and `records` does not list it. The next `put` of its key writes the two files.
+
 The kinds of the solver (`NEW_KINDS`: a mesh, a trim, a linear model, the result of a case) have
 three more rules:
 
@@ -318,9 +322,10 @@ def _write(path: Path, write: Any) -> None:
     The rename replaces the file in one step: a reader opens the old file or the new file, never
     a part of one. When two processes write one file at one time, the last rename wins, and the
     `.npz` of one and the `.json` of the other can stay. A key names the inputs of a result, so
-    the two writers made the same result: equal arrays for a mesh, a trim, a linear model and a
-    kind of before. The result of a case holds a measured time (`step_time_s`): its two `.npz`
-    files differ in that array. The entry in the `.json` gives the `made_at` of its writer."""
+    the two writers made the same result: equal arrays for a trim, a linear model and a kind of
+    before. A mesh is never written: it is held in memory only. The result of a case holds a
+    measured time (`step_time_s`): its two `.npz` files differ in that array. The entry in the
+    `.json` gives the `made_at` of its writer."""
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as out:

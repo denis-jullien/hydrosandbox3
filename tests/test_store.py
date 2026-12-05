@@ -391,6 +391,22 @@ def test_damaged_compressed_data_counts_as_not_kept(tmp_path):
     assert Store(tmp_path).get("trim", "k") is None
 
 
+def test_a_npz_with_no_json_is_a_miss_and_the_next_put_writes_both(tmp_path):
+    # A write of the .json can fail after a good write of the .npz: the .npz stays alone.
+    Store(tmp_path).put("trim", "k", _arrays(), {"n": 1}, **_ENTRY)
+    (tmp_path / "trim" / "k.json").unlink()
+    assert (tmp_path / "trim" / "k.npz").is_file()
+    alone = Store(tmp_path)                                     # a new store: no memory
+    assert alone.get("trim", "k") is None
+    assert alone.records("trim") == ()
+    Store(tmp_path).put("trim", "k", _arrays(), {"n": 1}, **_ENTRY)
+    assert sorted(p.name for p in (tmp_path / "trim").iterdir()) == ["k.json", "k.npz"]
+    kept = Store(tmp_path).get("trim", "k")
+    assert kept is not None and dict(kept.record) == {"n": 1}
+    for name, array in _arrays().items():
+        np.testing.assert_array_equal(kept.arrays[name], array)
+
+
 @pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0,
                     reason="root writes to a folder with no write right")
 def test_a_folder_that_the_store_cannot_write_gives_an_hs_error_that_says_so(tmp_path):
