@@ -1,5 +1,6 @@
 """The files that link the editor Zed to `hs lsp`: the extension, the settings and the task of
-the project, and the README section. The tests read files only: no build and no process."""
+the project, and section 14 of the guide `docs/write-a-craft.md`. The tests read files only: no
+build and no process."""
 
 import json
 import tomllib
@@ -44,10 +45,10 @@ def test_the_project_task_opens_the_studio_of_the_file():
     assert task["allow_concurrent_runs"] is True
 
 
-def test_the_readme_says_how_to_install_the_editor_link():
-    text = (ROOT / "README.md").read_text()
-    start = text.index("\n## The editor link\n")
-    assert start > text.index("\n## The studio\n")
+def test_the_guide_says_how_to_install_the_editor_link():
+    text = (ROOT / "docs" / "write-a-craft.md").read_text()
+    start = text.index("\n## 14. Follow the craft in Zed\n")
+    assert start > text.index("\n## 13. See the craft in the studio\n")
     section = text[start:text.index("\n## ", start + 1)]
     for words in ("hs lsp", "zed: install dev extension", "editors/zed", "wasm32-wasip2",
                   '"code_lens": "on"', "hs: open the studio"):

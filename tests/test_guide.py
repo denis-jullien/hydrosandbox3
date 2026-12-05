@@ -366,3 +366,50 @@ def test_each_readme_link_of_the_guide_names_a_heading():
             assert anchor in guide_anchors, f"README: docs/write-a-craft.md#{anchor}"
     assert _anchors("## The `hs` command\n## A part from a `.foil` file\n## `hs.status`\n") == {
         "the-hs-command", "a-part-from-a-foil-file", "hsstatus"}
+
+
+STUDIO_SECTIONS = {"13. See the craft in the studio": "13-see-the-craft-in-the-studio",
+                   "14. Follow the craft in Zed": "14-follow-the-craft-in-zed"}
+"""The two sections of the guide that hold the studio and the editor link, with their anchors."""
+
+
+def _headings(text: str) -> list[str]:
+    """The words of each heading of a Markdown text, outside the fenced blocks, in order."""
+    return [m[1].strip() for m in re.finditer(r"^#{1,6} (.+)$", _prose(text), re.MULTILINE)]
+
+
+def test_the_readme_points_to_the_studio_and_the_editor_link_of_the_guide():
+    guide, readme = _guide(), README.read_text()
+    headings = _headings(readme)
+    assert "The studio" not in headings and "The editor link" not in headings, \
+        "the README has a section of the guide"
+    links = set(LINK.findall(readme))
+    for heading, anchor in STUDIO_SECTIONS.items():
+        assert ("docs/write-a-craft.md", anchor) in links, f"README: no link to #{anchor}"
+        assert heading in _headings(guide), f"guide: no heading {heading!r}"
+        assert f"- [{heading}](#{anchor})" in guide, f"guide: {heading!r} not in the contents"
+
+
+STUDIO_TASK = re.compile(
+    r"\bpixi run((?:\s+(?:-e|--environment|--manifest-path)\s+\S+)*)\s+"
+    r"(?:hs\s+(?:studio|lsp)\b|(?:build-page|test-studio|test-page|e2e-page)\b)")
+"""A `pixi run` of a command that needs the environment `studio`, with the options before it."""
+
+
+def test_each_studio_command_names_the_environment_studio():
+    checked = 0
+    for name, text in (("guide", _guide()), ("README", README.read_text())):
+        for block in blocks(text):
+            joined = re.sub(r"\\\n\s*", " ", block.text)  # a last `\` joins the next line
+            for line in joined.splitlines():
+                for match in STUDIO_TASK.finditer(line):
+                    options = match[1].split()
+                    pairs = list(zip(options[::2], options[1::2], strict=True))
+                    assert ("-e", "studio") in pairs or ("--environment", "studio") in pairs, \
+                        f"{name} line {block.line}: {line!r}"
+                    checked += 1
+    assert checked, "no block: no studio command in the guide and the README"
+    assert STUDIO_TASK.search("pixi run --manifest-path a/pixi.toml -e studio hs studio b.py")
+    bare = STUDIO_TASK.search("pixi run hs lsp")
+    assert bare is not None and bare[1] == ""  # found, with no option: the test fails on it
+    assert not STUDIO_TASK.search("pixi run hs status a.py")

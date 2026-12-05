@@ -5,7 +5,8 @@ it. The `hs` command checks the file, meshes the craft and shows it. A short scr
 craft and keeps the trim on disk, so that a second run reads it back.
 
 This guide takes you from an empty folder to a craft that trims. Then it shows the two real
-crafts of the repository, and how to read a refusal. Each example is a real file of the
+crafts of the repository, the studio that shows a craft beside your editor, the link of the
+editor Zed to the studio, and how to read a refusal. Each example is a real file of the
 repository. A test (`tests/test_guide.py`) keeps each example true:
 
 - A block under `File` is the whole file. A block under `Part of` is a part of the file.
@@ -49,6 +50,8 @@ Contents:
 - [10. References and distances](#10-references-and-distances)
 - [11. Move the joints, see the craft in Rhino](#11-move-the-joints-see-the-craft-in-rhino)
 - [12. Two real crafts](#12-two-real-crafts)
+- [13. See the craft in the studio](#13-see-the-craft-in-the-studio)
+- [14. Follow the craft in Zed](#14-follow-the-craft-in-zed)
 - [15. Read a refusal](#15-read-a-refusal)
 
 ## 1. The smallest craft
@@ -930,6 +933,348 @@ A limit: for a craft with a part cut from a solid, it is not proved that a kept 
 to a result made with no store, bit for bit. A cut near a seam of a solid can depend on the cuts
 made before it in one process. The kitefoil is not in the test of the kept results.
 
+## 13. See the craft in the studio
+
+The studio shows a craft file in a page of your browser. It is a viewer: you change the craft
+in your editor, and the page shows the new craft when you save the change. The studio is a
+server on your machine (`studio/server/`, the package `hydrosandbox_studio`) and a page
+(`studio/web/`). Both are in the pixi environment `studio`, not in the `hydrosandbox` package.
+
+Install the environment, build the page, and start the studio on your own copy of the boat
+(section 8):
+
+```bash
+pixi install -e studio
+pixi run -e studio build-page    # build the page again after each update of the repository
+pixi run -e studio hs studio ~/boats/myboat/boat.py
+```
+
+Type `-e studio` in each command of the studio. With no `-e studio`, `hs studio` stops with the
+exit code 2: it says that the server package is not in the environment.
+
+`hs studio <craft.py>` starts the server and opens the page in the browser. The server answers
+on `127.0.0.1` only. It prints its address: `hs studio: http://127.0.0.1:<port>`. Ctrl-C stops
+it. A path that does not end with `.py` is refused (exit 2). The view of the page uses WebGPU,
+or WebGL2 when the browser has no WebGPU.
+
+**The loop.** Put the page beside your editor. Change the craft file in the editor and save it:
+the page shows the new craft. A thing is one element of the craft: a part (a foil, a strut, a
+pod), a flap, a mass (the body, a point mass), a joint, an actuator, a sensor or the propulsion.
+
+**The worker process.** The server keeps one worker process. The worker runs a load of the
+craft file (`hs.load`) and makes each picture of the craft. The server watches the craft file,
+its params file and the outside files of the craft: the file that each part is built from and
+the file of each reference. When one of these files changes, the worker makes a new picture.
+
+**The two parts of a picture.**
+
+1. The shape comes at once. The worker runs a load of the craft file and sends the craft, the
+   tree, the parameters and the drawn surface of each part. A solid part that is not cut yet is
+   cut first (the job `cut <part>`).
+2. The jobs come after. The worker waits 0.15 s for a newer change (so a slider that moves
+   makes no mesh for each value). Then it runs the jobs, one after the other: the mesh and its
+   checks, the read of each reference, the curves of the source files, and the list of the
+   kept results. A row of the tree that waits for a job has the busy mark.
+
+When the load of the craft file fails, the page keeps the last good picture and shows the error:
+see [section 15](#15-read-a-refusal).
+
+**The tree** at the left has four groups:
+
+- SOURCES: the outside files of the craft. Each row has an eye: a click on it hides the things
+  of that file in the view, or shows them again. A file that a part is built from has the mark
+  ▣. A double click on a row opens the tab of its file (below). On a row, the key V is the
+  eye and the key O opens the tab.
+- CRAFT: the things of the craft by kind: Mass (the body and the point masses), Foils, Struts,
+  Pods, Propulsion, Sensors, Joints and Actuators. The flaps of a foil are below it.
+- SOLVE: the settings of `solve(p)` (a craft file with no `solve(p)` shows the display
+  settings), the mesh, the checks (one row for each gate) and the drag tables. A drag table
+  that the store does not keep has a mark: it is a warning, not an error.
+- RESULTS: the kept results of the craft in the store folder (`hs.status`, section 8). Each one
+  is `current`, or `out of date` with the names of what changed. RESULTS needs a store folder
+  and a `solve(p)` in the craft file. With no `--kept` it says `no store folder: start with
+  --kept FOLDER`.
+
+A click on a row, or on a thing in the view, selects it. The card beside the tree shows the
+values of the selected thing.
+
+**The parameters card** is at the top right of the view. It shows when the craft file asks for
+a parameter, when the params file has a set, or when a change was refused. It has the list of
+the sets of the params file, with the set in use. Below it, it has one row for each parameter
+that the craft file asks for (`p.number`, section 6): its name, a number field and a slider of
+its range. The card writes one file: `<stem>.params.json` beside the craft file. So start the
+studio on your own copy of a craft, not on a file of the repository. With no `--kept`, the
+params file is the only file that the studio writes. With `--kept`, the store also writes the
+kept results into that folder.
+
+- A change of a value goes into the set in use, and the worker makes a new picture at once.
+  With no params file, the first change makes the file with one set `default` in use.
+- A choice in the list of the sets writes the set in use.
+- A value that you chose for a set that is no longer in use (an editor or another page changed
+  the set in use) is refused, and the card says why.
+- A typed value outside the range goes to the nearest end of the range, and a line under the
+  row says so (for example "95 is outside 45 to 75: 75 is used") until the next change of that
+  row. Each value is rounded to the digits of one slider step.
+- A write formats the whole file again: the sets and the parameter names sorted by name, an
+  indent of 2. So the first write removes your own format of the file.
+
+**The job card** is at the bottom left. Open it to see each job with its state. Its button stops
+a job that waits or runs. A stopped read of a reference, or a stopped cut, stays stopped until
+its file changes (for a cut: the craft file or the solid file). A stopped cut keeps the last
+good picture. A stopped mesh, or a stopped list of the kept results, comes again at the next
+change. The stopped curves of a file come again only when the file, or its use in the craft,
+changes.
+
+**The tab of a file.** A double click on a row of SOURCES opens the tab of that file. The tab
+shows only the things of that file, in body axes. The grid and its axis lines go to the origin
+and the axes of the file. The card beside the tree shows the placement of the file. For a
+`.foil` file it also shows the elements of the file, the curves of the chord, the sweep, the
+twist and the section along the span, and the sections. For a reference it shows its groups.
+For a STEP solid file it shows the parts that are cut from it. Each tab has its own eyes,
+selection and camera.
+
+**The options of `hs studio`:**
+
+- `--port N`: the port (default 0: a free port).
+- `--no-open`: do not open the browser.
+- `--kept FOLDER`: the store folder of the kept results (section 8). There is no default
+  folder. With no `--kept` the store is in the memory of the worker process, and the studio
+  keeps no result on the disk. With `--kept`, the cut of a solid part and the read of a
+  reference stay in the folder: the next start reads them and does not do them again. With
+  `--kept`, one short child process also reads the platform of the GPU one time.
+- `--memory-gb N`: the memory limit of the worker process, in GB (default 8). The limit is on
+  the virtual memory of the process, not only on the memory that it uses.
+- `--load-limit-s N`: the time limit of a load of the craft file, in seconds (default 10).
+
+**One server for each craft file.** When a studio server of the file runs already, `hs studio`
+with no option, or with `--no-open` only, starts no second server. It prints the address of the
+server that runs, opens its page (not with `--no-open`) and ends with the exit code 0. With an
+other option (for example `--kept` or `--port`), it starts a second server of the file. An
+editor that is linked to the first server stays on it.
+
+The limits:
+
+- A craft file is one Python file: the studio does not support an import of another file of
+  its folder. The server does not watch that file, and the worker process keeps its module
+  until the process ends, also after a save of the craft file: start the studio again.
+- The worker process keeps the package `hydrosandbox` in its memory until the process ends. A
+  change that a craft file makes to an object of `hydrosandbox` (for example a value that it
+  sets on a class of `hs`) stays for the life of the worker process, also after the next save.
+  Start the studio again to remove it.
+- With no `--kept`, each new worker process cuts each solid part again (the kitefoil: 64.8 s
+  in `docs/validation/stage3.md`).
+- The page makes no set of your own and does not rename or delete a set: edit the params file
+  for that. It makes the set `default`, and puts it in use, at the first change of a value when
+  there is no params file, and also when the file has sets but no set in use and no set
+  `default`.
+- A change does not stop a job that runs: a long job (the read of a reference, the cut of a
+  solid part) holds the next picture back until it ends. You can stop it in the job card.
+- A file that the craft file reads by another call (`hs.OpenWater.read`, `hs.Airfoil.from_dat`,
+  `hs.read_section_tables`, `open`) is not watched. Change the craft file to read it again.
+- A save that changes no byte of the file starts nothing (the server compares the SHA-256 of
+  the bytes). To make a picture again (after a stopped cut, an end of the worker process, or a
+  write of a script into the store), change the craft file, or the file that the words of the
+  band name.
+- When a load of the craft file fails, the server watches the outside files of the last load
+  that passed. A new outside file of a load that failed is watched only after a load passes.
+- A load of the craft file runs for 10 s at most (`--load-limit-s`): then the server ends the
+  worker process. The cut of a solid part and the read of a reference have no time limit.
+- After the worker process ends by a limit (of memory or of time) or by the system, no load
+  starts by itself. The band gives the cause: change a file of the craft to start a load.
+- A stop of a job that runs ends the worker process. The new process runs a load of the craft
+  file at once, and it makes the other work of that picture again (for example the mesh).
+- `--memory-gb` is at least 4: with less, the worker process cannot import the core.
+- The tab of a STEP solid file does not draw the whole file. To see it, give it also as a
+  reference (`hs.Reference(path, placement, measure=False)`, section 10).
+- A `.foil` file that is placed more than one time (two calls of `hs.FoilFile` with one path):
+  its tab gives the origin of its first place, and a note says so.
+- The params file can have two writers: the worker and your editor. A save of the editor in the
+  few milliseconds between the read and the write of the worker is lost.
+- If the worker process ends after a write of the params file and before the picture of that
+  write, the file holds the new value. The page shows the old value until the next change.
+- Each slider has 1000 steps of its range. When a value is not on a step, a slider move to the
+  nearest step is not sent: type the value in the number field.
+- The studio measures no distance from a part to a reference: use `hs distance` (section 10).
+- With `--kept`, the server reads the platform of the GPU one time, in a short child process
+  after the first shape. A read that fails is not tried again: start the server again.
+- RESULTS is read again when the craft changes, not when a script writes to the store. Change
+  the craft file to see a new kept result.
+- With `--kept`, the list of the kept results (the job `results`) runs at the end of each
+  picture: 2 to 11 ms on the MiniPOC. The check of the kept drag tables takes about 0.15 s.
+  After a change that keeps the mesh, it runs after the shape; after a change of the shape, it
+  runs at the end of the mesh job (with `--kept` the mesh job takes about 0.3 s, against about
+  0.2 s with no `--kept`). A newer change does not stop the check: a save that comes while it
+  runs waits for its end.
+- A `--kept` folder that does not exist is accepted, and the studio makes it at its first
+  write. The server prints one line that says so, and RESULTS says so while the folder has no
+  kept result of the craft.
+- A page that does not read its link (for example a tab at a break point of the developer
+  tools) holds each other page and the editor for at most 30 s. Then the server closes the
+  link of that page, and the page connects again when its script runs again. An editor that
+  does not read is closed after 5 s.
+
+The code of the craft stays in your editor. [Section 14](#14-follow-the-craft-in-zed) says how
+the editor and the studio work together.
+
+## 14. Follow the craft in Zed
+
+The code of the craft stays in your editor, and the studio is a window beside it. `hs lsp` is a
+language server: the editor starts it, and it shows in the editor what the studio server made
+of the craft file. It does not load the craft a second time. For each open craft file it uses
+the studio server that runs for that file, or it starts one with no window. For `hs lsp`, a
+craft file is a Python file with a line that starts with `def craft(`. It does nothing for each
+other Python file.
+
+The link was checked by tests and by a test client of the language server. It was not yet
+checked by a look in the real editor.
+
+**What shows in the editor.** A finding is a message of `hs lsp` on a line of the craft file
+(an error, a warning or a hint). Each finding has the source `hs`:
+
+- The error of a load is an error on its line. An error of another file (a params file, a
+  module) is on the line of `def craft(`.
+- A mesh that fails is one error, `the mesh failed: <message>`, on the line of the solve (the
+  line of the `hs.Solve(` call of `solve(p)`; with no `solve(p)`, the line of `def craft(`).
+- Each failed check of the mesh is an error on the line of its part.
+- Each warning of a thing is a warning on the line of that thing. A warning of the solve (a
+  drag table that is not kept, no store folder, a stopped mesh) is a hint on the line of the
+  solve.
+- The hover on the line of a thing gives the rows of that thing, as the card of the studio.
+- The outline has the things of the craft, each with the lines of its call.
+- `Open the studio` is above `def craft(`. A click on it opens the page of the studio server in
+  the browser.
+
+**From the editor to the studio, and back.**
+
+- The cursor selects in the studio. Stop the cursor on a line: about 0.25 s later, the studio
+  selects the things of that line. On a line inside a call, it selects the things of that call.
+- A click on a thing in the studio shows its line in the editor. A click on a thing in the tree
+  or in the view moves the editor to the line of that thing. The switch `Editor` at the right
+  end of the bar of tools at the top of the page stops this. The switch is on when the page
+  opens.
+
+**The install in Zed.** Do these steps one time:
+
+1. Install Rust with `rustup` (https://rustup.rs), then add the target of the extension:
+   `rustup target add wasm32-wasip2`. Zed builds the extension with `cargo`: start Zed from a
+   terminal that has `~/.cargo/bin` on its `PATH`.
+2. Install the pixi environment `studio`: `pixi install -e studio`.
+3. Build the page of the studio: `pixi run -e studio build-page` (section 13). `Open the studio`
+   and the task `hs: open the studio` show this page.
+4. In Zed, open the command palette and run `zed: install dev extension`. Choose the folder
+   `editors/zed` of this repository. Zed builds the extension `hydrosandbox` and installs it.
+5. Open the folder of the repository in Zed and trust it. Zed starts no language server in a
+   folder that you do not trust.
+6. Add this line to the settings of the user (`~/.config/zed/settings.json`). Zed shows no line
+   above a function (such as `Open the studio`) by default, and only the settings of the user
+   can change this.
+
+```json
+"code_lens": "on"
+```
+
+**The settings of the project** are in the repository:
+
+File `.zed/settings.json`:
+
+```json
+{
+  "lsp": {
+    "hs-lsp": {
+      "binary": {
+        "path": ".pixi/envs/studio/bin/hs",
+        "arguments": ["lsp"]
+      }
+    }
+  },
+  "languages": {
+    "Python": {
+      "language_servers": ["...", "hs-lsp"],
+      "document_symbols": "on"
+    }
+  }
+}
+```
+
+- `lsp.hs-lsp.binary` starts `.pixi/envs/studio/bin/hs lsp`. The path starts at the root of the
+  project, so each worktree uses its own pixi environment. Give `path` and `arguments`
+  together: with a path, Zed uses only the arguments of the settings. A `path` with no
+  `arguments` starts `hs` with no command: `hs` stops at once with a usage error (exit code 2),
+  and no finding shows.
+- `languages.Python.language_servers` is `["...", "hs-lsp"]`: `hs lsp` runs after the other
+  servers of Python. The extension starts the server only in a project whose settings name
+  `hs-lsp`, so your other Python projects do not change.
+- `languages.Python.document_symbols` is `"on"`: the outline comes from the language servers.
+- Zed starts `hs lsp` for the Python files of the project. The command `hs` imports the core of
+  `hydrosandbox` before it starts the language server: each start takes about 1 s more.
+
+**The task.**
+
+File `.zed/tasks.json`:
+
+```json
+[
+  {
+    "label": "hs: open the studio",
+    "command": ".pixi/envs/studio/bin/hs",
+    "args": ["studio", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "hide": "on_success",
+    "allow_concurrent_runs": true
+  }
+]
+```
+
+The task `hs: open the studio` runs `hs studio` on the file of the active tab. It opens the page
+of the studio server that runs for that file. With no such server, it starts one in a terminal
+of Zed. The task can have a key in the keymap of the user: see the Zed documentation of tasks.
+
+**The studio server that the editor starts.**
+
+- It has no store folder: the settings give only `["lsp"]`, with no `--kept`. Then RESULTS is
+  empty, the drag tables give the hint "no store folder" at each open, and the server cuts each
+  solid part again at each start. Measured: the kitefoil cuts for 65 to 91 s before its first
+  shape and before the first finding in the editor; with a store folder its second open takes
+  0.73 s. To keep the results, give `--kept` with an absolute folder in the arguments (the
+  options below).
+- It runs in a session of its own, but in the memory unit of Zed: the system counts the memory
+  of the server and of its worker as memory of Zed. `hs lsp` gives no memory limit of its own:
+  the worker has the default limit of `hs studio`, 8 GB of address space. A heavy craft that
+  you open in Zed shares the memory of Zed.
+- It ends 10 s after its last page and its last editor closed (`--alone-s`).
+
+**When nothing shows.** In Zed, run `dev: open language server logs` and choose `hs-lsp`. A
+studio server that `hs lsp` started writes its log into the run folder
+(`$XDG_RUNTIME_DIR/hydrosandbox`; the variable `HYDROSANDBOX_STUDIO_RUN` changes it): one file
+`studio-<12 hex digits>.log` for each craft file, made new at each start. `hs lsp` writes the
+path of that log on its standard error. A second window of the editor on the same craft file
+uses the same studio server.
+
+**The options of `hs lsp`.** Put them in `lsp.hs-lsp.binary.arguments`, after `"lsp"`.
+
+- `--kept FOLDER`: the store folder of the kept results of a studio server that `hs lsp`
+  starts (default: none, a store in memory). Give an absolute path. With no `--kept`, RESULTS
+  shows no kept result, and each new studio server cuts each solid part again.
+- `--editor COMMAND`: the command that shows a line in the editor, for example `"zed -e"`. It
+  gets `FILE:LINE:COLUMN`. With no `--editor`, `hs lsp` asks the editor to show the line.
+- `--alone-s N`: a studio server that `hs lsp` starts ends N seconds after its last page and
+  its last editor closed (default 10).
+
+The limits:
+
+- Only Zed has an extension and settings in this repository.
+- The editor uses one studio server for each craft file: the server that runs, else one that
+  `hs lsp` starts.
+- While the text in the editor is not the saved text, the findings that show stay, and the
+  editor moves them with the text. The hover and the outline of `hs lsp` show nothing, the
+  cursor selects nothing, and a click in the studio does not move the editor. When the text is
+  the saved text again (a save, or an undo back to it), `hs lsp` sends the findings again, each
+  on its line.
+- A click in the studio shows the line only when the craft file is open in the editor, in a
+  project whose settings name `hs-lsp`.
+- When the tab of a source file is active in the studio, the cursor selects in the craft tab.
+- The setting `document_symbols` changes the outline of each Python file of the project.
+
 ## 15. Read a refusal
 
 A refusal is an error of `hydrosandbox` (`hs.HsError`). It has a kind (the name of its class,
@@ -1000,3 +1345,17 @@ file. Each other error names the craft file and its line, also when a set is in 
 
 A gate that fails is not an error of the definition: `hs check` prints the gate report with the
 failed row and gives the exit code 1.
+
+The studio and Zed show the same refusal:
+
+- **In the studio** (section 13). When the load of the craft file fails, the band at the top of
+  the page names the file of the error (for example `twice.py has 1 error`). The list of the
+  state chip gives the kind of the error, its line and its message. The page keeps the last good
+  picture.
+- **In Zed** (section 14). The error is a finding with the source `hs` on its line of the craft
+  file. An error of the params file is on the line of `def craft(`.
+- **A fault of the studio server itself** is not an error of the craft file. The band says `a
+  fault of the studio: see the log of the server`. A studio server that `hs lsp` started writes
+  its log into the run folder: see "When nothing shows" in [section
+  14](#14-follow-the-craft-in-zed). A server that you started with `hs studio` writes into
+  your terminal.
