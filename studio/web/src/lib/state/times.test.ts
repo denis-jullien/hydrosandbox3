@@ -7,7 +7,25 @@ import type {
 } from "#lib/link/protocol.ts";
 import { madeSolve } from "#lib/testing/made.ts";
 import { recordedStep } from "#lib/testing/record.ts";
-import { PictureTimes } from "./times.ts";
+import { KEPT_PICTURES, PictureTimes } from "./times.ts";
+
+test("the times keep the last 200 pictures only, and the newest still gets its marks", () => {
+  expect(KEPT_PICTURES).toBe(200);
+  const times = new PictureTimes();
+  const kept = times.pictures;
+  for (let number = 1; number <= 250; number += 1)
+    times.message(picture(number, "loading"), number);
+  expect(times.pictures).toBe(kept); // the same list, made shorter
+  expect(times.pictures.length).toBe(200);
+  expect(times.pictures[0].picture).toBe(51);
+  times.message(picture(250, "shape"), 300);
+  times.frame(310);
+  expect(times.pictures[199]).toMatchObject({
+    picture: 250,
+    shape_ms: 300,
+    frame_ms: 310,
+  });
+});
 
 /** The `picture` message of the picture `number` in the step `state`. */
 function picture(

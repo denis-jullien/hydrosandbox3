@@ -76,20 +76,21 @@ export function takePictures(
 /**
  * Call `act` at each act of the person on the selection (`Selection.acts`): a select or a
  * clear. `selectionNow` gives the selection at each run (`() => work.selection`). A new craft
- * that drops a selected thing is not an act. Call it where an effect can be made (the script
- * of a component).
+ * that drops a selected thing is not an act. A change of tab is not an act: each tab has its
+ * own selection and its own count, so only a new count of the same selection is an act. Call
+ * it where an effect can be made (the script of a component).
  */
 export function watchActs(
   selectionNow: () => Selection,
   act: (selection: Selection) => void,
 ): void {
-  let acts: number | null = null;
+  let seen: { selection: Selection; acts: number } | null = null;
   $effect(() => {
     const selection = selectionNow();
-    const now = selection.acts;
-    if (now === acts) return;
-    const first = acts === null;
-    acts = now;
-    if (!first) untrack(() => act(selection));
+    const acts = selection.acts;
+    const before = seen;
+    seen = { selection, acts };
+    if (before?.selection !== selection || before.acts === acts) return;
+    untrack(() => act(selection));
   });
 }

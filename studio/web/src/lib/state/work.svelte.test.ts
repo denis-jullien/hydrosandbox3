@@ -60,3 +60,35 @@ test("watchActs calls its act at each select and each clear, not at the start an
   expect(acts).toEqual([["wing", "gone"], []]);
   stop();
 });
+
+test("watchActs does not take a change of tab for an act", () => {
+  const craftTab = new Work();
+  const fileTab = new Work();
+  let active = $state(craftTab);
+  const acts: string[][] = [];
+  const stop = $effect.root(() => {
+    watchActs(
+      () => active.selection,
+      (selection) => acts.push([...selection.things]),
+    );
+  });
+  flushSync();
+  craftTab.selection.select(["wing"], "view");
+  craftTab.selection.select(["strut"], "view");
+  flushSync();
+  expect(acts).toEqual([["strut"]]);
+  // each tab has its own count of acts: a change of tab and back is no act
+  active = fileTab;
+  flushSync();
+  active = craftTab;
+  flushSync();
+  expect(acts).toEqual([["strut"]]);
+  fileTab.selection.select(["files.hull.stl"], "tree");
+  active = fileTab;
+  flushSync();
+  expect(acts).toEqual([["strut"]]);
+  fileTab.selection.clear();
+  flushSync();
+  expect(acts).toEqual([["strut"], []]);
+  stop();
+});

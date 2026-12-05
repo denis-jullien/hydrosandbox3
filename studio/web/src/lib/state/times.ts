@@ -38,8 +38,13 @@ export type PictureTime = {
   jobs: Record<string, number>;
 };
 
+/** The most entries that `PictureTimes.pictures` keeps: a slider gives about 15 pictures in
+ *  one second, and a reader of the times reads only the newest pictures. */
+export const KEPT_PICTURES = 200;
+
 export class PictureTimes {
-  /** One entry for each picture, in the order of their first message. */
+  /** One entry for each picture, in the order of their first message: the last
+   *  `KEPT_PICTURES` pictures only. */
   readonly pictures: PictureTime[] = [];
   /** The entries that can still get a frame mark: only the newest picture and the one before
    *  it. So a frame looks at two entries at most, however long the session is. */
@@ -129,6 +134,8 @@ export class PictureTimes {
       jobs: {},
     };
     this.pictures.push(made);
+    if (this.pictures.length > KEPT_PICTURES)
+      this.pictures.splice(0, this.pictures.length - KEPT_PICTURES);
     this.open = [...this.open.slice(-1), made];
     return made;
   }

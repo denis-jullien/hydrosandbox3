@@ -82,7 +82,9 @@
     /** A measure hook: a change of the value of the parameter `name` as the slider of the
      *  parameters card sends it (`session.changes`, with the set in use that the card
      *  shows). It throws when the page has no parameters or a change waits: the wait of a
-     *  change that waits would go into the measure. */
+     *  change that waits would go into the measure. It does less than the card: it does not
+     *  round the value to the digits of the slider, and it also sends a value that is the
+     *  value now (the card sends nothing then). Give a new value on a step of the slider. */
     setParam(name: string, value: number): void;
     /** What the page holds of the last good picture (a measure, read only): the number of its
      *  scene, the mass of the body, the value of each parameter (of the last load), and the
