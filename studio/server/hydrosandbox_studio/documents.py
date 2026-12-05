@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import hydrosandbox as hs
+from hydrosandbox.definition.parts import flap_range
 from hydrosandbox.project.params import params_path
 
 Row = tuple[str, str]
@@ -243,9 +244,11 @@ def _flap_rows(part: hs.Foil, flap: hs.Flap) -> list[Row]:
         span = "all of the span"
     hinge = ("from the source file" if flap.hinge_x_over_c is None
              else f"{_n(flap.hinge_x_over_c)} of the chord")
+    start, end = flap_range(part, flap)
     return [("foil", part.name), ("hinge", hinge),
             ("travel", f"{_n(math.degrees(low))} to {_n(math.degrees(high))} deg"),
-            ("span", span), ("command", str(flap.command))]
+            ("span", span), ("place on the span", f"{_n(start)} to {_n(end)} of the span"),
+            ("command", str(flap.command))]
 
 
 def _frame_rows(item: hs.Joint | hs.Mount) -> list[Row]:

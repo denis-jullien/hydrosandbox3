@@ -96,6 +96,10 @@
        "text": "WingIBPort: 0 to 0.327 m; WingOBPort: 0 to 0.182 m"
       },
       {
+       "label": "place on the span",
+       "text": "0.0223241 to 0.500362 of the span"
+      },
+      {
        "label": "command",
        "text": "flap_port_cmd"
       }
@@ -121,6 +125,10 @@
       {
        "label": "span",
        "text": "WingIBStbd: 0 to 0.327 m; WingOBStbd: 0 to 0.182 m"
+      },
+      {
+       "label": "place on the span",
+       "text": "0.500362 to 0.978399 of the span"
       },
       {
        "label": "command",

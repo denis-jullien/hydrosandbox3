@@ -124,6 +124,7 @@ def test_the_things_have_their_keys_lines_and_rows(small):
                              ("solve", "hs.Solve(")):
         assert things[key]["line"] == line_of(small, constructor), key
     assert "12 kg" in rows(things["body"]).values()
+    assert rows(things["flaps.flap"])["place on the span"] == "0.6 to 1 of the span"
     for thing in things.values():
         assert set(thing) == {"kind", "label", "line", "rows"}
         assert thing["rows"] and all(set(row) == {"label", "text"} for row in thing["rows"])
