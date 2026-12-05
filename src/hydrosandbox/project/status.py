@@ -227,7 +227,8 @@ class Status:
                 "result that reads the viscous settings is out of date (solve viscous):"),
                *(f"  - {job}" for job in self.tables_missing)]
         if self.store is None:
-            return [*out, "give a store with a folder (--kept FOLDER) to make them"]
+            return [*out,
+                    "give a store with a folder (hs.Store(folder), or --kept FOLDER) to make them"]
         path = jobs_path(self.tables_missing, Path(self.store))
         return [*out,
                 ("to make them: in Python, hs.build(craft, hs.mesh(craft, solve, store=store), "

@@ -361,7 +361,7 @@ def test_the_text_of_missing_tables_needs_no_store_folder(tmp_path):
     job = hs.tables_needed(*_boat_kept(), store=Store(tmp_path / "kept"))[0]
     text = hs.Status("c", None, (), (job,), hs.code_id(), None).text()
     assert f"  - {job}" in text.splitlines()
-    assert "give a store with a folder (--kept FOLDER) to make them" in text
+    assert "give a store with a folder (hs.Store(folder), or --kept FOLDER) to make them" in text
 
 
 def test_a_store_that_cannot_hold_the_tables_is_refused_as_the_build_refuses_it(tmp_path, clock):

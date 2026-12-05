@@ -67,8 +67,9 @@ logical CPUs and one RTX 5060 Ti):
   `reference_slow`, on 4 workers, with `--oracle check`. They compute the 13 reference results
   of the device runs again and compare each with its stored file, bit for bit. Run it by hand
   with `test-reference`, after a `test-all` on the same tree (a result with no file is written,
-  not compared: read the count "checked" on the last line). A difference means that the key of
-  the store did not see a change. Its time is not measured.
+  not compared: read the count "checked" in the line `reference results` at the end of the
+  output; it must say 13 checked). A difference means that the key of the store did not see a
+  change. It takes 255 s on 4 workers (measured at c51749a).
 - `pixi run -e tables test-tables`: the 5 tests of the table maker (marker `tables`), in the
   environment `tables` (NeuralFoil).
 

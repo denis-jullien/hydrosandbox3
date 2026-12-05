@@ -137,9 +137,10 @@ def file_minipoc() -> Made:
 def file_kitefoil() -> Made:
     """The kitefoil craft file `vessels/kitefoil/kitefoil.py` (its lifting parts cut from the
     solids of its STEP file; a first build takes about 70 s, docs/validation/stage3.md). The
-    memory of the kept cuts of the process is emptied first: a cut near the seam of the stabiliser can depend on the cuts made
-    before it in one session (`hydrosandbox.cad.solid_file`, rule K0), so each record starts
-    from an empty memory and an empty store (`store`)."""
+    memory of the kept cuts of the process is emptied first: a cut near the seam of the
+    stabiliser can depend on the cuts made before it in one session
+    (`hydrosandbox.cad.solid_file`, rule K0), so each record starts from an empty memory and an
+    empty store (`store`)."""
     solid_file.forget()
     return _loaded("vessels/kitefoil/kitefoil.py")
 
