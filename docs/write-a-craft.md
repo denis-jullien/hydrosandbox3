@@ -1,0 +1,1001 @@
+# Write a craft
+
+You write a craft as one Python file. The file makes the craft and gives the settings to solve
+it. The `hs` command checks the file, meshes the craft and shows it. A short script trims the
+craft and keeps the trim on disk, so that a second run reads it back.
+
+This guide takes you from an empty folder to a craft that trims. Then it shows the two real
+crafts of the repository, and how to read a refusal. Each example is a real file of the
+repository. A test (`tests/test_guide.py`) keeps each example true:
+
+- A block under `File` is the whole file. A block under `Part of` is a part of the file.
+- A block under `Run in a copy of` runs in a copy of that folder. The current folder is the
+  root of the repository. A line that starts with `$` is a command. The lines after it are lines
+  of its output (`...` is a part that is not shown). `# exit 2` at the end of a command gives
+  its exit code; with no such note the exit code is 0. The test runs each command and compares
+  the exit code and the lines.
+- `(GPU)` after the caption: the block needs a CUDA device. `(slow: ...)` says why the block
+  takes more time.
+- In an error message, the path of a file is in full. Here it is short.
+
+Type the commands from the root of the repository: type `pixi run hs` for `hs`, and
+`pixi run python` for `python`. Give the path of the craft file from the root, for example:
+
+```bash
+pixi run hs check examples/guide/boat/boat.py
+```
+
+From a folder outside the repository, give pixi the manifest of the repository (`<repository>`
+is the folder of the repository):
+
+```bash
+pixi run --manifest-path <repository>/pixi.toml hs check boat.py
+```
+
+The axes are the body axes: +x forward, +y starboard, +z down. The units are SI. Each keyword
+has its unit at the end of its name (`mass_kg`, `chord_m`, `limits_deg`, `limits_revps`).
+
+Contents:
+
+1. [The smallest craft](#1-the-smallest-craft)
+2. [The file and its axes](#2-the-file-and-its-axes)
+3. [Parts, joints, flaps and actuators](#3-parts-joints-flaps-and-actuators)
+4. [Three kinds of shape](#4-three-kinds-of-shape)
+5. [Mass](#5-mass)
+6. [Parameters and load cases](#6-parameters-and-load-cases)
+7. [The solve settings and the mesh](#7-the-solve-settings-and-the-mesh)
+8. [A trim and the kept results](#8-a-trim-and-the-kept-results)
+9. [Sensitivities](#9-sensitivities)
+10. [References and distances](#10-references-and-distances)
+11. [Move the joints, see the craft in Rhino](#11-move-the-joints-see-the-craft-in-rhino)
+12. [Two real crafts](#12-two-real-crafts)
+15. [Read a refusal](#15-read-a-refusal)
+
+## 1. The smallest craft
+
+A craft file is a Python file with two functions. `craft(p)` makes the craft. `solve(p)` gives
+the settings that the craft is solved with. This craft has a body and one foil.
+
+File `examples/guide/smallest/smallest.py`:
+
+```python
+"""The smallest craft: a body and one foil. The first craft of the guide `docs/write-a-craft.md`.
+It is not a real boat: its numbers are plain values made for the guide.
+
+Axes of this file: the body axes. x forward, y to starboard, z down, metres.
+"""
+
+import hydrosandbox as hs
+
+
+def craft(p: hs.Params) -> hs.Craft:
+    """The craft: a foil of two sections, from port to starboard, 0.5 m below the origin."""
+    del p
+    naca = hs.Airfoil.naca4("4412")
+    wing = hs.Foil("wing", sections=(hs.Section((0.0, -0.4, 0.5), 0.12, naca),
+                                     hs.Section((0.0, 0.4, 0.5), 0.12, naca)))
+    return hs.Craft("smallest", axes=hs.Axes.BODY, parts=[wing],
+                    body=hs.Body(20.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.3, 0.5, 0.5)))
+
+
+def solve(p: hs.Params) -> hs.Solve:
+    """The settings of the solve: a time step of 5 ms, 6 m/s, from 4 to 8 m/s."""
+    del p
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 8.0))
+```
+
+- The foil is a list of sections, `hs.Section(le_m, chord_m, airfoil)`. `le_m` is the leading
+  edge in metres, and `chord_m` is the chord in metres. Here the foil has two sections: one at
+  0.4 m to port, one at 0.4 m to starboard. Between two sections the surface is a straight
+  blend of the two.
+- The body is 20 kg, with its centre of gravity at the origin. `gyradius_m` gives the radius of
+  gyration about each body axis, in metres.
+- `axes=hs.Axes.BODY` says that the numbers of the file are in body axes (section 2).
+- The solve has a time step of 5 ms, a speed range of 4 to 8 m/s and a reference speed of
+  6 m/s (section 7).
+
+Check the craft:
+
+Run in a copy of `examples/guide/smallest/`:
+
+```console
+$ hs check examples/guide/smallest/smallest.py
+examples/guide/smallest/smallest.py (craft file, the values written in the craft file)
+gate                  part  result  value      limit
+...
+all gates passed
+```
+
+`hs check` loads the file, makes the mesh of the craft and runs the gates of the mesh. The
+first line names the file and the source of the values of the parameters. Then each gate has
+one row for each lifting part. The last line says that all gates passed.
+
+The exit code is 0 when all is good. It is 1 when a gate fails, and 2 for an error in the craft
+file, a wrong option, or a file that the command cannot read or write. `hs pose`, `hs distance`
+and `hs export rhino` give 0 when a gate fails: they name the failed gate. `hs check` is the
+gate. Add `--json` to get one JSON document in place of the text. The README lists each command
+and its options: [The `hs` command](../README.md#the-hs-command).
+
+## 2. The file and its axes
+
+`hs.load(path)` runs the craft file. Then it calls `craft(p)`, and `solve(p)` when the file has
+it. It gives an `hs.Loaded`: `loaded.craft`, `loaded.solve` and `loaded.params`. Each command
+of `hs` loads the file in this way.
+
+Nothing happens at import. Put only names at the top of the file: the functions, an airfoil, a
+path. `hs.load` refuses a file that makes an `hs.Craft` at its top: a craft is made only by
+`craft(p)`. `p` gives the parameters of the craft (section 6). The smallest craft asks for none,
+so it deletes `p`.
+
+Part of `examples/guide/smallest/smallest.py`:
+
+```python
+    return hs.Craft("smallest", axes=hs.Axes.BODY, parts=[wing],
+                    body=hs.Body(20.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.3, 0.5, 0.5)))
+```
+
+`axes=` is necessary. `hs.load` refuses a craft with no `axes=`, because the file must say in
+which axes its numbers are written. `hs.Axes.BODY` is the body axes: +x forward, +y starboard,
++z down.
+
+A file in the axes of a CAD model gives these axes in words. `hs.Axes(forward, starboard,
+down)` names the axis of the file that is body forward, body starboard and body down. For a CAD
+model with x forward, y to port and z up, write `hs.Axes("+x", "-y", "-z")`. A mirror is not a
+rotation, so it is refused.
+
+- The craft turns each place, direction and axis of the file to body axes, by index and sign.
+  The numbers stay exact.
+- The origin does not move: the body origin is the origin of the file.
+- The commands and the results are in body axes.
+
+The rules of the turn (what is turned and what is not, the objects of the file and of the craft)
+are in the README: [A craft written in the axes of its CAD
+model](../README.md#a-craft-written-in-the-axes-of-its-cad-model).
+
+A limit: a craft file is one Python file. An import of another file of its folder is not
+supported. Put the helpers of a craft in the craft file.
+
+## 3. Parts, joints, flaps and actuators
+
+This boat has a front foil with a flap, two struts, and an aft unit that turns and rakes. It is
+not a real boat: its numbers are plain values made for the guide.
+
+File `examples/guide/boat/boat.py`:
+
+```python
+"""The boat of the guide `docs/write-a-craft.md`: a small foiling boat with a front foil on two
+struts, and an aft unit (a rudder, an elevator and a propeller) that turns and rakes. It is not
+a real boat: its masses, spans and sections are plain values made for the guide.
+
+Axes of this file: the body axes. x forward, y to starboard, z down, metres. The origin is the
+body origin.
+"""
+
+import hydrosandbox as hs
+
+NACA = hs.Airfoil.naca4("0012")
+
+
+def craft(p: hs.Params) -> hs.Craft:
+    """The boat. `p` gives one parameter: the mass of the body."""
+    mass_kg = p.number("mass_kg", 30.0, low=25.0, high=40.0)
+
+    # The front foil, from port to starboard, with a flap on its whole span.
+    flap = hs.Flap("flap", 0.75, limits_deg=(-10, 10))  # the hinge at 75 % of the chord
+    front_foil = hs.Foil("front_foil", flaps=(flap,),
+                         sections=(hs.Section((0.05, -0.5, 0.6), 0.12, NACA),
+                                   hs.Section((0.05, 0.5, 0.6), 0.12, NACA)))
+    # The starboard strut stands on the front foil. The port strut is its reflection.
+    strut_stbd = hs.Strut("strut_stbd", ends_on={"last": front_foil},
+                          sections=(hs.Section((0.06, 0.3, 0.0), 0.08, NACA),
+                                    hs.Section((0.06, 0.3, 0.6), 0.08, NACA)))
+    strut_port = hs.reflected(strut_stbd, name="strut_port")
+
+    # The aft unit: a yaw joint that carries a rake joint. The rudder, the elevator and the
+    # propeller are on the rake joint.
+    yaw = hs.Joint("yaw", at_m=(-0.8, 0.0, 0.0), axis=(0.0, 0.0, 1.0), limits_deg=(-20, 20))
+    rake = hs.Joint("rake", at_m=(-0.8, 0.0, 0.05), axis=(0.0, 1.0, 0.0), limits_deg=(-5, 5),
+                    parent=yaw)
+    elevator = hs.Foil("elevator", on=rake,
+                       sections=(hs.Section((-0.82, -0.25, 0.6), 0.07, NACA),
+                                 hs.Section((-0.82, 0.25, 0.6), 0.07, NACA)))
+    rudder = hs.Strut("rudder", on=rake, ends_on={"last": elevator},
+                      sections=(hs.Section((-0.8, 0.0, 0.05), 0.06, NACA),
+                                hs.Section((-0.8, 0.0, 0.6), 0.06, NACA)))
+    prop = hs.Propeller("prop", position_m=(-0.8, 0.0, 0.5), diameter_m=0.1,
+                        limits_revps=(0, 80), on=rake)
+
+    # A battery on a fixed tray.
+    tray = hs.Mount("tray", at_m=(0.2, 0.0, -0.1))
+    battery = hs.PointMass("battery", 4.0, position_m=(0.2, 0.0, -0.1), on=tray)
+
+    return hs.Craft(
+        "boat",
+        axes=hs.Axes.BODY,
+        body=hs.Body(mass_kg, cg_m=(-0.1, 0.0, -0.2), gyradius_m=(0.3, 0.6, 0.6)),
+        parts=[front_foil, strut_stbd, strut_port, elevator, rudder, prop, battery],
+        # The yaw joint and the flap move with a first-order lag. The rake joint and the
+        # propeller have no actuator: each follows its command at once.
+        actuators=[hs.FirstOrder("helm", drives=yaw, time_constant_s=0.05),
+                   hs.FirstOrder("flap_drive", drives=flap, time_constant_s=0.05)],
+    )
+
+
+def solve(p: hs.Params) -> hs.Solve:
+    """The settings that the boat is solved with: a time step of 5 ms, 6 m/s, from 4 to 8 m/s.
+    No drag tables (`tables=None`): the trim has no section drag. The engine is the default, the
+    GPU."""
+    del p
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 8.0), tables=None)
+```
+
+Each place is in the axes of the file, with each joint at zero angle.
+
+- **Foils and struts.** `hs.Foil` and `hs.Strut` are lists of sections along the span. Give a
+  foil from port to starboard: then its upper side is up. A strut here goes from its top down.
+- **A flap.** `hs.Flap("flap", 0.75, limits_deg=(-10, 10))` is a flap with the name `flap`, its
+  hinge at 0.75 of the chord, and a travel of -10 to 10 degrees. With no `eta=` and no
+  `span_m=` it is on the whole span of the foil.
+- **A junction.** `ends_on={"last": front_foil}` says that the last end of the strut stands on
+  the front foil. The mesh joins the two lattices there. An end that is near another part and
+  has no `ends_on` is a free tip: the mesh gives a warning (`hs.JunctionWarning`) that names the
+  two parts.
+- **The other side.** `hs.reflected(strut_stbd, name="strut_port")` gives the reflection of the
+  starboard strut about the plane y = 0. It works on a foil or a strut of typed sections.
+  Give a name to the reflection. The rules (the names of the flaps and joints, the ends, the
+  axes) are in the README: [A craft defined in Python](../README.md#a-craft-defined-in-python).
+- **Joints.** `hs.Joint(name, at_m, axis, limits_deg=...)` is a revolute joint. `at_m` is its
+  pivot and `axis` its axis. The angle is positive by the right-hand rule about the axis. The
+  rake joint has `parent=yaw`: it turns with the yaw joint. Its `at_m` is in the axes of the file
+  too, not relative to its parent.
+- **On a joint.** `on=rake` puts the elevator, the rudder and the propeller on the rake joint.
+  They move with the rake joint, and so with the yaw joint. A part with no `on=` is fixed to the
+  body. `hs.Mount` is a fixed frame (section 5).
+- **A propeller.** `limits_revps=(0, 80)` is the speed range of the propeller, in revolutions
+  per second.
+- **Actuators.** `hs.FirstOrder(name, drives=..., time_constant_s=...)` is a first-order lag on
+  the command of what it drives. A thing with no actuator follows its command at once, inside
+  its travel: here the rake joint and the propeller.
+- **Commands.** Each joint, flap and propeller has a command, `<name>_cmd`. An actuator that
+  drives several things gives one command, `<actuator name>_cmd`.
+
+`hs describe` lists the parts, the frames, the controls and the signals of the craft:
+
+Run in a copy of `examples/guide/boat/`:
+
+```console
+$ hs describe examples/guide/boat/boat.py
+craft: boat
+...
+controls (4):
+  control   unit   limits                   drives  actuator
+  yaw_cmd   rad    -0.349066 to 0.349066    yaw     helm
+  flap_cmd  rad    -0.174533 to 0.174533    flap    flap_drive
+  rake_cmd  rad    -0.0872665 to 0.0872665  rake    - (at once)
+  prop_cmd  rev/s  0 to 80                  prop    - (at once)
+...
+```
+
+The craft keeps each angle in radians: 10 degrees is 0.174533 rad. `- (at once)` marks a
+command with no actuator.
+
+## 4. Three kinds of shape
+
+A foil or a strut gets its shape in one of three ways:
+
+- **Typed sections**, as the boat above: each section has its leading edge, its chord and its
+  airfoil.
+- **The elements of a Gomboc `.foil` file**: the shape follows the laws of the file.
+- **A solid of a STEP file**: the mesh cuts the solid.
+
+A `.foil` file. The MiniPOC reads its front foil, its struts and its aft units from two `.foil`
+files:
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[hs.Part]]:
+    """The front foil and its two struts: the whole front file, both sides (ruling W2: the file
+    is not symmetric)."""
+    flaps = tuple(
+        hs.Flap(f"flap_{side.lower()}", limits_deg=(-7, 15),     # FrontFoil2Flap.bic:92-93
+                # The hinge: that of the file. The stops: FrontFoil2Flap.bic:8-9, 149-165,
+                # from the inboard end of each element (ruling W10).
+                span_m={f"WingIB{side}": (0, 0.327), f"WingOB{side}": (0, 0.182)})
+        for side in ("Port", "Stbd"))
+    wing = file.foil("front_foil", incidence_deg=incidence_deg, flaps=flaps,
+                     elements=("WingOBPort", "WingIBPort", "WingIBStbd", "WingOBStbd"))
+    return wing, [wing, file.strut("front_strut_port", "StrutPort", ends_on={"last": wing}),
+                  file.strut("front_strut_stbd", "StrutStbd", ends_on={"last": wing})]
+```
+
+- `hs.FoilFile(path, at_m)` reads the file. `at_m` is the place of the origin of the file, in
+  the axes of the craft file. A relative path is read from the folder of the craft file.
+- `file.foil(name, elements=...)` makes a foil from elements of the file, in the order of the
+  span. Here the four elements of the wing, from port to starboard. `file.strut(name, element)`
+  makes a strut.
+- `incidence_deg` turns each element about its quarter-chord line.
+- A flap gives its place by `span_m`: for each element, a range in metres along the leading
+  edge, from the end of the element that is nearer to the plane y = 0. So the stops of Gomboc go
+  in as they are, the same on the port and on the starboard element.
+- A flap with no hinge takes the hinge of the file.
+
+The aft unit is a function that the craft calls two times, one time for each side:
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
+    """A rudder with its elevator, on a yaw joint that carries a rake joint. The pivot is the
+    origin of the aft file (XRud, YRud, ZRud: "rotation centre measured in Rhino",
+    Parameters.bic:113-117). The two sides have the same yaw axis, so equal yaw commands turn
+    both rudders the same way. The yaw axis points up in these axes: a positive yaw angle turns
+    the leading edges to port. The typed MiniPOC of stage 2 had the axis down, so a yaw angle
+    here is the negative of its yaw angle."""
+    file = hs.FoilFile(AFT, at_m=(0.084641, y_m, 0.066301))     # Parameters.bic:114, 117
+    yaw = hs.Joint(f"yaw_{side}", at_m=file.at_m,
+                   axis=(0.013361, 0.0, 0.154423),               # AftFoil03.bic:10
+                   # physical.py:56 (the servo scales the helm to +-30). Gomboc gives Helm
+                   # -15 to 15 (States.bic:39); kept as in the typed MiniPOC of stage 2.
+                   limits_deg=(-30, 30))
+    rake = hs.Joint(f"rake_{side}", parent=yaw, at_m=file.at_m,
+                    axis=(0, -1, 0),                             # AftFoil03.bic:96
+                    limits_deg=(-4, 10))                         # AftFoil03.bic:66
+    elevator = file.foil(f"elevator_{side}", on=rake,
+                         elements=("AftElevatorPort", "AftElevatorStbd"))
+    return ([elevator,
+             file.strut(f"rudder_{side}", "AftStrut", on=rake, ends_on={"last": elevator})],
+            yaw, rake)
+```
+
+One aft file is placed two times, at two places. The joints of each side have the name of the
+side. The pivot of the joints is the origin of the aft file (`file.at_m`).
+
+A solid of a STEP file. The kitefoil cuts its front wing, its stabiliser and its mast from the
+solids of one STEP file:
+
+Part of `vessels/kitefoil/kitefoil.py`:
+
+```python
+    file = hs.SolidFile(STEP, hs.Placement(unit="mm"))  # the CAD model: these axes, millimetres
+    wing = file.foil("front_wing", "Skin mit Leitprofilen[1]")
+```
+
+- `hs.SolidFile(path, placement)` names the STEP file and its place. `hs.Placement(at_m, axes,
+  unit)` gives the place of the origin of the file and its axes, against the axes of the craft
+  file, and the unit of the file. Here the file is in the axes of the craft file, at its origin,
+  in millimetres.
+- `file.foil(name, solid)` makes a foil from the solid of that name. A flap on a solid part must
+  give its hinge.
+- To make the part does no CAD work. The mesh opens the file and cuts the solid. The solve
+  chooses the cuts so that the blend between two cuts is near the solid; the gate
+  `source_distance` measures the blend against the solid.
+- The cuts take time. The first build of the kitefoil cuts its file 217 times: 67.3 s in the
+  record `docs/validation/stage3.md`. Give a store folder (`--kept FOLDER` of each command, or
+  `store=hs.Store(folder)` in Python) to keep the cuts: the next build reads them.
+
+The README gives the rules of each kind: [A part from a `.foil`
+file](../README.md#a-part-from-a-foil-file) and [A part cut from a
+solid](../README.md#a-part-cut-from-a-solid).
+
+## 5. Mass
+
+The mass of the craft is the body and its point masses.
+
+Part of `examples/guide/boat/boat.py`:
+
+```python
+        body=hs.Body(mass_kg, cg_m=(-0.1, 0.0, -0.2), gyradius_m=(0.3, 0.6, 0.6)),
+```
+
+`hs.Body(mass_kg, cg_m, gyradius_m=...)` takes the mass in kg, the centre of gravity in metres,
+and the radius of gyration about each body axis in metres. The inertia about each axis is the
+mass times the square of its radius. In place of the radii, give the inertia tensor about the
+centre of gravity, `inertia_cg_kgm2=`, in kg m². Give one of the two. The kitefoil gives the
+tensor:
+
+Part of `vessels/kitefoil/kitefoil.py`:
+
+```python
+    return hs.Body(mass_kg=mass, cg_m=(float(cg[0]), float(cg[1]), float(cg[2])),
+                   inertia_cg_kgm2=(rows[0], rows[1], rows[2]))
+```
+
+A point mass is a part:
+
+Part of `examples/guide/boat/boat.py`:
+
+```python
+    # A battery on a fixed tray.
+    tray = hs.Mount("tray", at_m=(0.2, 0.0, -0.1))
+    battery = hs.PointMass("battery", 4.0, position_m=(0.2, 0.0, -0.1), on=tray)
+```
+
+`hs.PointMass(name, mass_kg, position_m, on=...)` is a mass of 4 kg at a point. `on=` puts it on
+a mount or a joint, as each part. On a joint it moves with the joint. `hs.Mount(name, at_m)` is
+a fixed frame.
+
+## 6. Parameters and load cases
+
+A parameter is a number of the craft file that a load can change.
+
+Part of `examples/guide/boat/boat.py`:
+
+```python
+    mass_kg = p.number("mass_kg", 30.0, low=25.0, high=40.0)
+```
+
+`p.number(name, value, low=..., high=...)` gives the value of the parameter `mass_kg`. With no
+other source, the value is the written value, 30. A value outside 25 to 40 is refused. A
+parameter has no unit of its own: give its unit at the end of its name.
+
+The params file keeps named sets of values for one craft file. A set is a load case. Its name
+is the name of the craft file with `.params.json` in place of `.py`:
+
+File `examples/guide/boat/boat.params.json`:
+
+```json
+{
+  "use": "heavy",
+  "sets": {
+    "heavy": {
+      "mass_kg": 34.0
+    },
+    "light": {
+      "mass_kg": 28.0
+    }
+  }
+}
+```
+
+- `use` names the set in use: `hs.load(path)` and each command take it. `"use": null` gives the
+  written values.
+- `hs.load(path, params="light")` takes another set by its name.
+- `hs.load(path, params={"mass_kg": 30.0})` gives the values. `params={}` gives the written
+  values and reads no params file.
+- A parameter that a set does not name takes its written value.
+
+The commands have no option to choose a set: they take the set in use. The first line of the
+output of a command names the set, and `hs describe` lists each parameter:
+
+Run in a copy of `examples/guide/boat/`:
+
+```console
+$ hs describe examples/guide/boat/boat.py
+...
+parameters (1), from the set 'heavy' of the params file:
+  parameter  value  range     written
+  mass_kg    34     25 to 40  30
+```
+
+Write the file by hand, or with `hs.write_params(path, hs.ParamSets(sets, use=...))`. The rules
+of the file and of the load are in the README: [Parameters and the params
+file](../README.md#parameters-and-the-params-file).
+
+## 7. The solve settings and the mesh
+
+The settings of the solve are not a part of the craft. `solve(p)` gives them:
+
+Part of `examples/guide/boat/boat.py`:
+
+```python
+def solve(p: hs.Params) -> hs.Solve:
+    """The settings that the boat is solved with: a time step of 5 ms, 6 m/s, from 4 to 8 m/s.
+    No drag tables (`tables=None`): the trim has no section drag. The engine is the default, the
+    GPU."""
+    del p
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 8.0), tables=None)
+```
+
+- `dt_s` is the time step, in seconds. It sets the chordwise count of the lattice of each
+  lifting part: about the mean chord divided by the distance of one time step at the reference
+  speed, from 2 to 12.
+- `reference_speed_ms` is the speed of the lattice, in m/s. `speed_range_ms` is the range of
+  speeds of the use of the craft.
+- A foil has 16 strips or more along its span, a strut 8 or more. `hs.PartMesh` in `parts=`
+  gives other counts to one part.
+- `tables=None`: no drag table, so a trim has no section drag. `engine` is `"warp"` (the GPU,
+  the default) or `"reference"` (the CPU, slow).
+
+`hs check` meshes the craft and runs the gates. `hs mesh` also writes the mesh for ParaView
+(`.vtp` files and `index.json`) into the folder of `--out`:
+
+Run in a copy of `examples/guide/boat/`:
+
+```console
+$ hs check examples/guide/boat/boat.py
+examples/guide/boat/boat.py (craft file, the set 'heavy' of the params file)
+gate                  part        result  value      limit
+...
+step_ratio            rudder      pass    0.6667     0.5 to 2 at U = 4 and 8 m/s
+junction: strut_stbd end 1 on front_foil line 13, moved 0.000 mm, lean 0.00 deg
+junction: strut_port end 0 on front_foil line 3, moved 0.000 mm, lean 0.00 deg
+junction: rudder end 1 on elevator line 8, moved 0.000 mm, lean 0.00 deg
+all gates passed
+$ hs mesh examples/guide/boat/boat.py --out build/guide/mesh
+examples/guide/boat/boat.py (craft file, the set 'heavy' of the params file)
+build/guide/mesh/lattice_front_foil.vtp
+...
+build/guide/mesh/index.json
+```
+
+- `step_ratio` compares the distance of one time step with the chord of the last ring of the
+  lattice, at the two ends of the speed range. It must be from 0.5 to 2.
+- A `junction` line gives each declared junction: the end of a strut on a line of the lattice of
+  the other part.
+- A gate reports a fault. It does not repair the mesh. The gates are listed in the README:
+  [Gates](../README.md#gates).
+- `--out` is necessary: no command writes into the repository by default. `build/` is not in
+  git.
+
+The drag tables. The MiniPOC solves with section drag. It takes a drag table for each airfoil of
+the craft from the store:
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+        speed_range_ms=(4.5, 8.0),
+        tables="kept")                 # the drag tables of the store
+```
+
+`hs check` does not need the tables: it makes the mesh only.
+
+Run in a copy of `vessels/minipoc/`:
+
+```console
+$ hs check vessels/minipoc/minipoc.py
+vessels/minipoc/minipoc.py (craft file, the values written in the craft file)
+...
+all gates passed
+```
+
+A build needs the tables. `hs.tables_needed(craft, solve, store=store)` lists the tables that the
+store does not have. `hs.build(craft, mesh, solve, store=store)` with a missing table stops with
+`hs.MissingKeys`. It writes a jobs file in the store folder, and its message gives the command
+that makes the tables. Run that command, then build again:
+
+```bash
+pixi run -e tables make-tables <jobs file>   # NeuralFoil, in the pixi environment tables
+```
+
+A table is made one time, and the store keeps it. The README gives the key of a table and the
+limits: [The drag tables step](../README.md#the-drag-tables-step).
+
+## 8. A trim and the kept results
+
+A trim is the steady state of a straight flight. A store keeps the results that take time, so
+that a second run reads them. This script trims the boat and keeps the trim:
+
+File `examples/guide/boat/trim.py`:
+
+```python
+"""Trim the boat of the guide `docs/write-a-craft.md` at 6 m/s, and keep the trim in a store.
+
+Run it from the root of the repository, with the store folder as its one argument:
+
+    pixi run python examples/guide/boat/trim.py build/guide/kept
+
+It loads `boat.py` with the set in use of `boat.params.json`, meshes and builds the boat, and
+trims it straight ahead at 6 m/s with the yaw and the flap at 0. The trim solves the pitch and
+the rake. The propeller has no open-water record, so the trim gives the thrust that it needs.
+A second run reads the trim from the store. Last, it prints the state of the kept trim for the
+set `light`. It needs a CUDA device (the default engine).
+
+The axes are the body axes. The script prints only words and rounded numbers.
+"""
+
+import math
+import sys
+from pathlib import Path
+
+import hydrosandbox as hs
+
+BOAT = Path(__file__).with_name("boat.py")
+
+
+def trim_line(craft: hs.Craft, solve: hs.Solve, store: hs.Store) -> hs.StatusLine | None:
+    """The status line of the kept trim of `craft` in `store`, or None."""
+    lines = hs.status(craft, solve, store=store).lines
+    return next((line for line in lines if line.kind == "trim"), None)
+
+
+def main(folder: str) -> None:
+    store = hs.Store(Path(folder))
+    loaded = hs.load(BOAT)  # the set in use of boat.params.json
+    craft, solve = loaded.craft, loaded.solve
+    if solve is None:
+        raise SystemExit(f"{BOAT} has no solve(p)")
+    before = trim_line(craft, solve, store)
+    kept = before is not None and before.state == "current"
+    print(f"the set {loaded.set_name!r}: "
+          + ("the store holds its trim: read it" if kept else "no trim in the store: make it"))
+
+    sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
+    case = hs.TrimCase({hs.flight.speed: 6.0, craft.thing("yaw").command: 0.0,
+                        craft.thing("flap").command: 0.0})
+    trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
+    print(f"pitch {math.degrees(trim[hs.flight.pitch]):.2f} deg")
+    print(f"rake_cmd {math.degrees(trim[craft.thing('rake').command]):.2f} deg")
+    print(f"thrust needed {trim.thrust_needed_n:.1f} N")
+
+    light = hs.load(BOAT, params="light")
+    if light.solve is None:
+        raise SystemExit(f"{BOAT} has no solve(p)")
+    other = trim_line(light.craft, light.solve, store)
+    if other is not None:
+        changed = ", ".join(other.changed)
+        print(f"the set 'light': {other.state}" + (f" ({changed})" if changed else ""))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("give the store folder: trim.py <folder>")
+    main(sys.argv[1])
+```
+
+- The script finds `boat.py` from its own place (`Path(__file__)`), and it takes the store folder
+  as its argument. So it runs from each folder.
+- `hs.mesh` makes the mesh. `hs.build` makes the simulator. Each gets the store.
+- `hs.TrimCase` pins the speed (6 m/s), the yaw command and the flap command (0 rad). The trim
+  solves the pitch and the rake command.
+- The propeller has no open-water record. So the trim does not solve its speed: it gives the
+  thrust that the boat needs.
+- `hs.status` tells if the store holds a trim of this craft, and if it is current.
+
+Run it two times, then ask the status of the kept results:
+
+Run in a copy of `examples/guide/boat/` (GPU):
+
+```console
+$ python examples/guide/boat/trim.py build/guide/kept
+the set 'heavy': no trim in the store: make it
+pitch 1.71 deg
+rake_cmd -0.37 deg
+thrust needed 2.1 N
+the set 'light': out of date (mass)
+$ python examples/guide/boat/trim.py build/guide/kept
+the set 'heavy': the store holds its trim: read it
+pitch 1.71 deg
+rake_cmd -0.37 deg
+thrust needed 2.1 N
+the set 'light': out of date (mass)
+$ hs status examples/guide/boat/boat.py --kept build/guide/kept
+examples/guide/boat/boat.py (craft file, the set 'heavy' of the params file)
+kept results of the craft 'boat' in the store build/guide/kept: 1 (current 1, out of date 0)
+  state    kind  made (UTC)           label
+...
+```
+
+- The first run makes the trim and writes it into `build/guide/kept/trim/`. The second run reads
+  it: it makes no step of the flow.
+- The key of a kept trim holds all its inputs: the ids of the craft that it reads (the shape,
+  the mechanism, the mass, the propulsion), the solve, the case, the engine, the platform and
+  the code. An edit of an input gives a new key. So a trim of old inputs is never read as new.
+- The set `light` has another mass. For it, the kept trim is out of date, and `hs.status` names
+  the id that changed: `mass`.
+- `hs status --kept FOLDER` gives the same list for a craft file. Each result line also has the
+  time it was made (UTC) and its label.
+
+Limits that you meet here (the README gives each one:
+[Kept results and the store](../README.md#kept-results-and-the-store) and
+[`hs.status`](../README.md#hsstatus)):
+
+- With no `--kept`, a command keeps nothing from one run to the next.
+- A mesh is kept in memory only. Each new process makes it again.
+- A kept result holds the code id of the package. So each change of the package source makes
+  each kept mesh, trim, linear model and case result out of date, and the next run makes it
+  again.
+- On the reference engine, the platform of a kept result is the numpy version only. It holds no
+  thread count, but the last bits of a reference solve change with the thread count.
+- The store never removes a file. Remove old entries by hand.
+
+Your own craft. Copy the three files of the boat into a folder of your own, and change
+`boat.py`. If your craft has other names for the yaw joint and the flap, change the pins in
+`trim.py`; if its params file has no set `light`, take out the last lines of `trim.py`. Then,
+from the root of the repository:
+
+```bash
+mkdir -p ~/boats/myboat
+cp examples/guide/boat/boat.py examples/guide/boat/boat.params.json \
+    examples/guide/boat/trim.py ~/boats/myboat/
+pixi run hs check ~/boats/myboat/boat.py
+pixi run python ~/boats/myboat/trim.py ~/boats/myboat/build/kept
+pixi run hs status ~/boats/myboat/boat.py --kept ~/boats/myboat/build/kept
+```
+
+## 9. Sensitivities
+
+`hs.sensitivity(path, of, to, trim=...)` gives the derivative of outputs of a trim to the
+parameters of a craft file. It loads the craft file at each parameter plus and minus a step,
+trims each side, and divides the difference by two steps. It does this with two step sizes: by
+default 0.01 and 0.02 of the range of the parameter. When the two derivatives are near, the
+output is smooth. Each trim goes through the store, so a second call makes no new trim.
+
+The README has an example on the MiniPOC and its table, the outputs that you can ask for and the
+refusals: [`hs.sensitivity`](../README.md#hssensitivity).
+
+## 10. References and distances
+
+A reference is a CAD file (STEP, STL or Rhino) of the craft. The craft is measured against it.
+The MiniPOC has two references:
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+        references=[
+            # The lifting surfaces of the CAD model, in millimetres, its origin 0.135 m above
+            # the origin of this file (the CAD z datum, physical.py:25). The aft file is placed
+            # two times, so each aft part has the element names of both sides: the starboard
+            # shells are the second of each name.
+            hs.Reference("assets/minipoc_surfaces_and_points.stp",
+                         hs.Placement((0, 0, 0.135), unit="mm"),
+                         match={"rudder_stbd": ("AftStrut#2",),
+                                "elevator_stbd": ("AftElevatorPort#2", "AftElevatorStbd#2"),
+                                "pod_port": (), "pod_stbd": ()}),
+            # The hull, in metres, in the axes of this file (the hull test of
+            # tests/vessels/test_minipoc_reference.py, its ruling W20).
+            hs.Reference("assets/MINIPOC_2m_cut.stl", measure=False),
+        ],
+```
+
+- `hs.Reference(path, placement, measure=..., match=...)`. The placement is an `hs.Placement`,
+  as for a solid file (section 4). With no placement, the file is in metres, in the axes and at
+  the origin of the craft file.
+- A shell of the file whose name is the name of an element of a part is matched to that part.
+  Here the shell `StrutPort` is matched to the strut `front_strut_port`.
+- `match` gives the rest. `AftStrut#2` is the second shell with the name `AftStrut`. An empty
+  list: the part is not measured.
+- `measure=False`: the hull is shown, not measured.
+
+`hs references` reads each reference and lists its groups. `hs distance` measures each foil,
+strut and pod against the references with `measure=True`:
+
+Run in a copy of `vessels/minipoc/` (slow: reads a STEP file):
+
+```console
+$ hs references vessels/minipoc/minipoc.py
+vessels/minipoc/minipoc.py (craft file, the values written in the craft file)
+reference minipoc_surfaces_and_points
+  file: assets/minipoc_surfaces_and_points.stp
+  unit: mm
+  axes: file x forward, y port, z up; file origin at body (0, 0, -0.135) m
+  measure: yes
+...
+reference MINIPOC_2m_cut
+  file: assets/MINIPOC_2m_cut.stl
+  unit: m
+...
+$ hs distance vessels/minipoc/minipoc.py
+vessels/minipoc/minipoc.py (craft file, the values written in the craft file)
+...
+tolerance 1 mm (the default; --tolerance-mm)
+...
+front_strut_port     410     0.118     0.468     0.609     100.0               0  minipoc_surfaces_and_points: StrutPort
+...
+pod_port          not measured: an empty match list in references.minipoc_surfaces_and_points
+...
+```
+
+Each row gives the mean, the 95th percentile and the largest distance in mm, and the share of
+the points within the tolerance. A distance is a measure, not a gate: `hs distance` gives 0 when
+a gate fails. With `--kept FOLDER`, the reads and the distances are kept, and a second run reads
+them. The README gives the placement and the match rules: [Outside files: placement and
+references](../README.md#outside-files-placement-and-references).
+
+## 11. Move the joints, see the craft in Rhino
+
+`hs pose` moves the joints and the flaps, and prints the frames and the end points of each foil
+and strut, in body axes. `--set` takes a joint, a flap or a command, and a value in `deg` or
+`rad`. A thing that no `--set` names is at 0. `hs export rhino` writes the craft at zero joint
+angles as a Rhino file:
+
+Run in a copy of `examples/guide/boat/`:
+
+```console
+$ hs pose examples/guide/boat/boat.py --set rake=2deg
+examples/guide/boat/boat.py (craft file, the set 'heavy' of the params file)
+...
+angles:
+  yaw.angle    0.000000 rad    0.000 deg
+  flap.angle   0.000000 rad    0.000 deg
+  rake.angle   0.034907 rad    2.000 deg
+...
+  elevator.first.le    (-0.8008, -0.2500, 0.6004)
+...
+$ hs export rhino examples/guide/boat/boat.py --out build/guide/boat.3dm --body
+examples/guide/boat/boat.py (craft file, the set 'heavy' of the params file)
+...
+file build/guide/boat.3dm
+axes: body axes: x forward, y starboard, z down (--body)
+unit: m (--body)
+...
+```
+
+- The rake joint turns the elevator about the pivot of the joint. At zero angle the first
+  leading edge of the elevator is at (-0.82, -0.25, 0.6) m. At 2 degrees of rake it is at
+  (-0.8008, -0.25, 0.6004) m.
+- `--body` writes the file in body axes and metres. With no `--body`, the file is in the axes and
+  the unit of the first reference of the craft, so that it lies on the CAD model in Rhino.
+  `--reference NAME` takes another reference, and `--unit` another unit.
+- `--out` is necessary. The file is an output: nothing reads it back as a craft.
+
+## 12. Two real crafts
+
+The repository holds two real crafts, in `vessels/`. Read them as the form of a craft file, and
+judge them against your earlier boat definitions.
+
+The MiniPOC, a 2 m foiling catamaran: [`vessels/minipoc/minipoc.py`](../vessels/minipoc/minipoc.py).
+The file is in the axes of its Gomboc project:
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+"""The MiniPOC: a 2 m foiling catamaran, as one Python file. `hs.load` reads it:
+
+    loaded = hs.load("vessels/minipoc/minipoc.py")   # loaded.craft, loaded.solve, loaded.params
+
+Axes of this file: the axes of the Gomboc project of the boat. x forward from the transom, y to
+port, z up from the base line, metres. The origin is the origin of the Gomboc project: the
+transom, on the centre plane, on the base line (the origin of the hull model). The STEP model of
+the foils has its origin 0.135 m higher. The geometry comes from the two `.foil` files as they
+are.
+
+The source of each number is in a comment:
+- `Parameters.bic:N`, `FrontFoil2Flap.bic:N`, `AftFoil03.bic:N`, `Propeller01.bic:N`,
+  `States.bic:N`: line N of that file of the Gomboc project (`minipoc_sim`, folder `GombocRoot`).
+- `physical.py:N`, `surfaces.py:N`: line N of `fcs_vessels/minipoc/` of the old plant
+  (fcs-sandbox2, commit f465d47). The typed MiniPOC of stage 2 (`tests/data/crafts/minipoc_typed`)
+  has these values too.
+"""
+
+import hydrosandbox as hs
+
+AXES = hs.Axes(forward="+x", starboard="-y", down="-z")
+FRONT = "assets/front_251017_v4.foil"
+AFT = "assets/aft_251017_v5_5cm.foil"
+```
+
+The numbers are those of the Gomboc project, in its axes. The craft turns them to body axes.
+`craft(p)` calls the helpers of section 4: one time for the front, and one time for each side of
+the aft:
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+def craft(p: hs.Params) -> hs.Craft:
+    """`p` gives the parameters: a name, a value and a range. The value is the value written
+    here, or a value of `minipoc.params.json` or of `hs.load(..., params=)`."""
+    mass_kg = p.number("mass_kg", 55.54, low=45, high=75)       # Parameters.bic:17 BoatMass
+    incidence_deg = p.number("incidence_deg", 2, low=-5, high=5)  # FrontFoil2Flap.bic:97
+
+    front = hs.FoilFile(FRONT, at_m=(0.86759, 0.372125, 0.04861))  # Parameters.bic:109-111
+    wing, parts = front_parts(front, incidence_deg)
+    moved: list[hs.Flap | hs.Joint] = [*wing.flaps]
+    for side, sign in (("stbd", -1.0), ("port", 1.0)):
+        unit, yaw, rake = aft_unit(side, sign * 0.381541)        # Parameters.bic:115
+        # The A121 radar, beam down: physical.py:119-120 gives body (0.9401, -0.145, -0.0669)
+        # at the old body origin (0.85, 0, 0.135) of this file (physical.py:23-25), so here
+        # (0.85 + x, -y, 0.135 - z).
+        radar = hs.HeightRadar(f"radar_{side}", position_m=(1.7901, sign * 0.145, 0.2019))
+        parts += [*unit, *drive(side, sign * 0.249), radar]     # Parameters.bic:122
+        moved += [yaw, rake]
+
+    # What moves each joint, flap and propeller, and how fast: by object, apart from the
+    # mechanism. A thing with no actuator follows its command at once.
+    actuators = [hs.FirstOrder(each.name, drives=each, time_constant_s=0.05)  # physical.py:47
+                 for each in moved]
+    actuators += [hs.FirstOrder(part.name, drives=part, time_constant_s=0.1)  # physical.py:91
+                  for part in parts if isinstance(part, hs.Propeller)]
+```
+
+- A unit that the boat has two times is a function that the craft calls two times. There is no
+  mirror key.
+- Each number has its source in a comment: a line of a Gomboc file, or of the earlier plant.
+- The actuators name what they drive, by object, apart from the joints.
+
+The kitefoil: [`vessels/kitefoil/kitefoil.py`](../vessels/kitefoil/kitefoil.py). Its front wing,
+stabiliser and mast are solids of one STEP file, and the craft is at the origin of the CAD file:
+
+Part of `vessels/kitefoil/kitefoil.py`:
+
+```python
+Axes of this file: the axes of the CAD model (`assets/V05_final_view_003_clean2.STEP`, see
+`assets/SOURCES.md`), in metres: x aft, y to starboard, z up. The origin is the origin of the CAD
+model. The craft is symmetric about the plane y = 0.088 m of these axes, not about y = 0. Which
+side is starboard cannot be seen on a symmetric craft: +y of the file is starboard, as in the
+earlier projects. (The typed kitefoil of stage 2, `tests/data/crafts/kitefoil_typed`, had its
+origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut by hand.)
+```
+
+Part of `vessels/kitefoil/kitefoil.py`:
+
+```python
+AXES = hs.Axes(forward="-x", starboard="+y", down="-z")  # x aft, y to starboard, z up
+STEP = "assets/V05_final_view_003_clean2.STEP"
+```
+
+The first build of the kitefoil cuts the STEP file for about one minute. Give a store folder:
+the second run reads the cuts. `hs cad solids` lists the solids of the STEP file, in body axes
+and metres:
+
+```bash
+pixi run hs check vessels/kitefoil/kitefoil.py --kept build/kitefoil/kept   # cuts: about 1 min
+pixi run hs check vessels/kitefoil/kitefoil.py --kept build/kitefoil/kept   # reads the cuts
+pixi run hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP \
+    --unit mm --axes "-x,+y,-z"
+```
+
+A limit: for a craft with a part cut from a solid, it is not proved that a kept result is equal
+to a result made with no store, bit for bit. A cut near a seam of a solid can depend on the cuts
+made before it in one process. The kitefoil is not in the test of the kept results.
+
+## 15. Read a refusal
+
+A refusal is an error of `hydrosandbox` (`hs.HsError`). It has a kind (the name of its class,
+for example `DuplicateName`), a message for a person, and data for a program. The message of an
+error in a craft file names the file and its line.
+
+This craft gives one name to two parts:
+
+Part of `examples/guide/mistakes/twice.py`:
+
+```python
+    front = hs.Foil("wing", sections=(hs.Section((0.0, -0.4, 0.5), 0.12, NACA),
+                                      hs.Section((0.0, 0.4, 0.5), 0.12, NACA)))
+    elevator = hs.Foil("wing", sections=(hs.Section((-0.8, -0.2, 0.5), 0.07, NACA),
+                                         hs.Section((-0.8, 0.2, 0.5), 0.07, NACA)))
+```
+
+Run in a copy of `examples/guide/mistakes/`:
+
+```console
+$ hs check examples/guide/mistakes/twice.py  # exit 2
+DuplicateName: craft file examples/guide/mistakes/twice.py, line 19: craft 'twice': 2 parts claim the part name 'wing' (parts 0, 1), declared at examples/guide/mistakes/twice.py:15, examples/guide/mistakes/twice.py:17
+$ hs check examples/guide/mistakes/twice.py --json  # exit 2
+{
+ "error": {
+  "kind": "DuplicateName",
+...
+   "file": "examples/guide/mistakes/twice.py",
+   "line": 19
+  }
+ }
+}
+```
+
+- With no `--json`, the error is one line on stderr: the kind, then the message.
+- The message gives the line of the craft file that made the craft (line 19), and the line of
+  each part with that name (lines 15 and 17).
+- The exit code is 2: an error of the definition.
+- With `--json`, stdout holds one JSON document: `{"error": ...}` with `kind`, `message` and
+  `data`. `data` has `file` and `line`.
+
+A value of a set that is outside the range of its parameter is refused. The message names the
+params file:
+
+File `examples/guide/mistakes/too_heavy.params.json`:
+
+```json
+{
+  "use": "crew",
+  "sets": {
+    "crew": {
+      "mass_kg": 35.0
+    }
+  }
+}
+```
+
+Run in a copy of `examples/guide/mistakes/`:
+
+```console
+$ hs describe examples/guide/mistakes/too_heavy.py  # exit 2
+InvalidDefinition: craft file examples/guide/mistakes/too_heavy.py, line 15: parameter 'mass_kg': value 35 from the set 'crew' of the params file examples/guide/mistakes/too_heavy.params.json is outside its range 15 to 30 (the craft file writes 20), declared at examples/guide/mistakes/too_heavy.py:15
+```
+
+The craft file is right: it asks for a mass from 15 to 30 kg. The set `crew` gives 35 kg. Change
+the set, or the range in the craft file. Only an error of the values of a set names the params
+file. Each other error names the craft file and its line, also when a set is in use.
+
+A gate that fails is not an error of the definition: `hs check` prints the gate report with the
+failed row and gives the exit code 1.
