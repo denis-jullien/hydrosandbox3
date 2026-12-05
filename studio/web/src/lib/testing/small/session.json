@@ -12,13 +12,6 @@
    "t_s": 0
   },
   {
-   "type": "code",
-   "file": "small.py",
-   "digest": "80dc0cf59fb379b8ac55d4df9d0fb60d28ed2a2252f643a1f32df8308c474db0",
-   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 12.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
-   "t_s": 0
-  },
-  {
    "type": "picture",
    "picture": 1,
    "state": "complete",
@@ -1968,13 +1961,6 @@
    "t_s": 0
   },
   {
-   "type": "code",
-   "file": "small.py",
-   "digest": "ad800438d8f0451685bfb496940fbe5e05119b35b8f4eeb13c22713871b4395c",
-   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 13.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
-   "t_s": 0
-  },
-  {
    "type": "craft",
    "picture": 2,
    "name": "small",
@@ -3577,19 +3563,13 @@
    "t_s": 0
   },
   {
-   "type": "code",
-   "file": "small.py",
-   "digest": "b99201b0283d08ae45e061e36ea5b67d2e920c8776449d8764c509b2ce59bb09",
-   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 13.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
-   "t_s": 0
-  },
-  {
    "type": "error",
    "picture": 3,
    "kind": "InvalidDefinition",
    "message": "craft file small.py, line 16: joint 'rake': axis has 2 items, give 3, declared at small.py:16",
    "file": "small.py",
    "line": 16,
+   "code": "b99201b0283d08ae45e061e36ea5b67d2e920c8776449d8764c509b2ce59bb09",
    "t_s": 0
   },
   {
@@ -3637,13 +3617,6 @@
    "state": "loading",
    "cause": "file",
    "files": [],
-   "t_s": 0
-  },
-  {
-   "type": "code",
-   "file": "small.py",
-   "digest": "80dc0cf59fb379b8ac55d4df9d0fb60d28ed2a2252f643a1f32df8308c474db0",
-   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 12.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
    "t_s": 0
   },
   {
@@ -5246,13 +5219,6 @@
    "state": "loading",
    "cause": "file",
    "files": [],
-   "t_s": 0
-  },
-  {
-   "type": "code",
-   "file": "small.py",
-   "digest": "39f3fdd759da7f242aa27372e25e71891457318711761a673bcf6616ee9a9491",
-   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 12.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 1.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
    "t_s": 0
   },
   {
