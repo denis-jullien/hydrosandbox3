@@ -3,8 +3,9 @@
 // - the servers of the tests use their own run folder: the run folder of the user
 //   ($XDG_RUNTIME_DIR/hydrosandbox) does not exist at the end when it did not exist at the
 //   start (a studio of the user can hold it during the run: then this rule is not checked);
-// - the tests write only in their copies: the folder of the small craft of the repository has
-//   no change (git status).
+// - the tests write only in their copies: `git status` of the folder of the small craft of
+//   the repository is at the end what it was at the start (a change of the person before the
+//   run stays out of the check).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,6 +34,7 @@ export default function globalSetup(): () => void {
     console.log(
       `server_rules: ${run} exists at the start (a studio of the user); its check is not done`,
     );
+  const smallAtStart = changesOfSmall();
   return () => {
     if (run !== null && !runAtStart && existsSync(run))
       throw new Error(
@@ -40,9 +42,10 @@ export default function globalSetup(): () => void {
           "tests did not use its own run folder",
       );
     const changes = changesOfSmall();
-    if (changes !== "")
+    if (changes !== smallAtStart)
       throw new Error(
-        `the server tier changed the folder ${SMALL} of the repository:\n${changes}`,
+        `the server tier changed the folder ${SMALL} of the repository: git status at the ` +
+          `start:\n${smallAtStart}\nat the end:\n${changes}`,
       );
   };
 }
