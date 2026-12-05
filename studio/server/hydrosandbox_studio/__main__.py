@@ -1,15 +1,24 @@
 """`python -m hydrosandbox_studio <craft.py> [--port N] [--no-open] [--kept FOLDER]
-[--memory-gb N] [--load-limit-s N]`: serve one session of a craft file.
+[--memory-gb N] [--load-limit-s N] [--alone-s N]`: serve one session of a craft file.
+
+With the port 0 and none of `--kept`, `--memory-gb`, `--load-limit-s` and `--alone-s`, it
+first looks for a server of the craft file that runs (`registry.find`). When it finds one, it
+prints one line `hs studio: http://127.0.0.1:<port> (the server that runs already)`, opens
+that page in the browser (not with `--no-open`) and ends with exit code 0.
 
 The server binds `127.0.0.1` only. Port 0 (the default) is a free port. After the bind it
-prints one line `hs studio: http://127.0.0.1:<port>`, then it opens the page in the browser
-(not with `--no-open`). `--kept` is the store folder of the kept results (no default: with no
-`--kept` the worker has a store in memory). `--memory-gb` is the memory limit of the worker
-process in GB of address space (default 8, at least `MEMORY_FLOOR_GB`). `--load-limit-s` is the
-time limit of a load of the craft file (default 10 s). Ctrl-C stops it with exit code 0. A path
+writes its entry into the run folder (`registry.write`; it removes it at its end), prints one
+line `hs studio: http://127.0.0.1:<port>`, then it opens the page in the browser (not with
+`--no-open`). With `--alone-s N` the server ends itself when no page and no editor was open
+for N seconds (default: it never ends alone). `--kept` is the store folder of the kept results
+(no default: with no `--kept` the worker has a store in memory). `--memory-gb` is the memory
+limit of the worker process in GB of address space (default 8, at least `MEMORY_FLOOR_GB`).
+`--load-limit-s` is the time limit of a load of the craft file (default 10 s). The entry of the
+server goes also when it fails; a server that is killed leaves its entry, and the next look
+removes it. Ctrl-C stops it with exit code 0. A path
 that is not a file or not a craft file (`.py`), a `--kept` that is not a folder or cannot be
-written, a limit that is not a positive number, or a port that cannot be bound ends it with exit
-code 2 and one line.
+written, a limit or a time that is not a positive number, or a port that cannot be bound ends it
+with exit code 2 and one line.
 """
 
 from __future__ import annotations
@@ -25,6 +34,7 @@ from pathlib import Path
 
 import uvicorn
 
+from hydrosandbox_studio import registry
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
 
@@ -53,6 +63,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--load-limit-s", default=None, metavar="N",
                         help=f"the time limit of a load of the craft file in seconds "
                              f"(default {LOAD_LIMIT_S:g})")
+    parser.add_argument("--alone-s", default=None, metavar="N",
+                        help="end the server when no page and no editor was open for N "
+                             "seconds (default: it never ends alone)")
     args = parser.parse_args(argv)
     fault = craft_fault(args.craft) or (None if args.kept is None else kept_fault(args.kept))
     limit = DEFAULT_LIMIT if args.memory_gb is None else memory_limit(args.memory_gb)
@@ -65,9 +78,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                  f"--memory-gb {MEMORY_FLOOR_GB:g} or more")
     if fault is None and load is None:
         fault = f"--load-limit-s {args.load_limit_s} is not a positive number"
+    alone = None if args.alone_s is None else positive(args.alone_s)
+    if fault is None and args.alone_s is not None and alone is None:
+        fault = f"--alone-s {args.alone_s} is not a positive number"
     if fault is not None or limit is None or load is None:
         print(f"hs studio: {fault}", file=sys.stderr)
         return 2
+    craft = args.craft.expanduser().resolve()
+    own = (args.port != 0 or args.kept is not None or args.memory_gb is not None
+           or args.load_limit_s is not None or args.alone_s is not None)
+    running = None if own else running_server(craft)
+    if running is not None:
+        url = f"http://{HOST}:{running.port}"
+        print(f"hs studio: {url} (the server that runs already)", flush=True)
+        if not args.no_open:
+            webbrowser.open(url)
+        return 0
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     # a port of a server that just ended can be bound again (its closed links wait in
     # TIME_WAIT); on Linux this does not let two servers listen on one port
@@ -79,22 +105,56 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"hs studio: cannot bind {HOST}:{args.port}: {error.strerror}", file=sys.stderr)
         return 2
     listener.listen()  # a request that comes before the loop starts waits in the queue
-    url = f"http://{HOST}:{listener.getsockname()[1]}"
-    print(f"hs studio: {url}", flush=True)
-    if not args.no_open:
-        webbrowser.open(url)
-    kept = None if args.kept is None else args.kept.resolve()
-    # No compression of the websocket: the link is local, and the compression of the arrays
-    # took 0.8 s on the loop of the server for each open of the MiniPOC.
-    server = uvicorn.Server(uvicorn.Config(
-        app(args.craft.expanduser().resolve(), kept=kept, memory_limit_bytes=limit,
-            load_limit_s=load),
-        log_level="warning", ws_per_message_deflate=False))
+    port = listener.getsockname()[1]
+    entry = written_entry(craft, port)
     try:
-        server.run(sockets=[listener])
-    except KeyboardInterrupt:
-        pass
+        url = f"http://{HOST}:{port}"
+        print(f"hs studio: {url}", flush=True)
+        if not args.no_open:
+            webbrowser.open(url)
+        kept = None if args.kept is None else args.kept.resolve()
+        server: uvicorn.Server | None = None
+
+        def end_alone() -> None:
+            if server is not None:
+                server.should_exit = True
+
+        # No compression of the websocket: the link is local, and the compression of the
+        # arrays took 0.8 s on the loop of the server for each open of the MiniPOC.
+        server = uvicorn.Server(uvicorn.Config(
+            app(craft, kept=kept, memory_limit_bytes=limit, load_limit_s=load,
+                alone_s=alone, on_alone=end_alone),
+            log_level="warning", ws_per_message_deflate=False))
+        try:
+            server.run(sockets=[listener])
+        except KeyboardInterrupt:
+            pass
+    finally:
+        if entry is not None:
+            registry.remove(entry)
     return 0
+
+
+def running_server(craft: Path) -> registry.Entry | None:
+    """The entry of a server of `craft` that runs, or None (also when the run folder cannot be
+    read)."""
+    try:
+        return registry.find(craft)
+    except OSError as error:
+        print(f"hs studio: cannot look for a server that runs ({error}): this server starts",
+              file=sys.stderr)
+        return None
+
+
+def written_entry(craft: Path, port: int) -> Path | None:
+    """Write the entry of this server into the run folder; give its path. When the write fails,
+    one line says so, and the server runs with no entry: an editor does not find it."""
+    try:
+        return registry.write(craft, port)
+    except OSError as error:
+        print(f"hs studio: cannot write the entry of this server into the run folder ({error}): "
+              "an editor does not find this server", file=sys.stderr)
+        return None
 
 
 def craft_fault(path: Path) -> str | None:

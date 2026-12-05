@@ -82,6 +82,11 @@ A message of the worker that cannot be sent as JSON is not held: it becomes an `
 kind `InternalError`. So does an event of a shape that the session does not know; the session
 goes on.
 
+A session with `alone_s` calls `on_alone` one time when no client was open for `alone_s`
+seconds: from the start of `run`, or from the close of the last client. A client counts from
+the start of its `open` (also while it waits for the worker process). The server then ends
+itself. With no `alone_s` (the default) the session never calls it.
+
 The session imports no module of the core and no numpy: the worker makes each message.
 """
 
@@ -143,17 +148,20 @@ does not read its link: the session forgets it, so the pages do not wait for it.
 class Session:
     """The session of the craft file `craft_file` (module docstring). `kept`: the store folder
     (None: a store in memory). `memory_limit_bytes`, `load_limit_s` and `entry` go to the
-    worker process (`worker.Worker`). `t_s` of a message counts from the creation of the
-    session."""
+    worker process (`worker.Worker`). `alone_s` and `on_alone`: the end of a server that is
+    alone (module docstring). `t_s` of a message counts from the creation of the session."""
 
     def __init__(self, craft_file: Path, *, kept: Path | None = None,
                  memory_limit_bytes: int = DEFAULT_LIMIT, load_limit_s: float = LOAD_LIMIT_S,
-                 entry: str = "hydrosandbox_studio.maker:serve") -> None:
+                 entry: str = "hydrosandbox_studio.maker:serve", alone_s: float | None = None,
+                 on_alone: Callable[[], None] | None = None) -> None:
         self.craft_file = Path(craft_file).resolve()
         self.kept = None if kept is None else Path(kept).resolve()
         self.memory_limit_bytes = int(memory_limit_bytes)
         self.load_limit_s = float(load_limit_s)
         self.entry = entry
+        self.alone_s = None if alone_s is None else float(alone_s)
+        self.on_alone = on_alone
         self.start = time.monotonic()
         self.kept_absent = self.kept is not None and not self.kept.is_dir()
         """The store folder did not exist at the start (read one time, before the first worker
@@ -174,6 +182,10 @@ class Session:
         self._held: dict[tuple[str, str], Held] = {}
         self._pages: list[Send] = []
         self._editors: list[Send] = []
+        self._opening: list[Send] = []
+        """The clients whose `open` runs."""
+        self._alone_since: float | None = None
+        """The time from which no client is open (None: a client is open)."""
         self._lock = anyio.Lock()
         self._number = 0
         """The number of the last picture that the session asked for."""
@@ -209,6 +221,16 @@ class Session:
         the first `ready` of the worker process (the `session` message names the params file).
         A send that fails raises (to an editor: also a send that does not end in
         `EDITOR_SEND_S`)."""
+        self._opening.append(send)
+        self._alone_since = None
+        try:
+            await self._open(send, role)
+        finally:
+            if send in self._opening:
+                self._opening.remove(send)
+                self._left()
+
+    async def _open(self, send: Send, role: str) -> None:
         with anyio.move_on_after(READY_WAIT_S):
             await self._settled_event().wait()
         editor = role == "editor"
@@ -223,7 +245,9 @@ class Session:
                     "message": f"the worker process is not ready after {READY_WAIT_S:g} s; "
                                "the log of the server (stderr) has the cause",
                     "file": None, "line": None, "code": None}, [], editor)
-            (self._editors if editor else self._pages).append(send)
+            if send in self._opening:  # else the client closed during its open
+                self._opening.remove(send)
+                (self._editors if editor else self._pages).append(send)
 
     def _settled_event(self) -> anyio.Event:
         if self._settled is None:
@@ -232,9 +256,15 @@ class Session:
 
     def close(self, send: Send) -> None:
         """Forget a client that closed."""
-        for clients in (self._pages, self._editors):
+        for clients in (self._opening, self._pages, self._editors):
             if send in clients:
                 clients.remove(send)
+                self._left()
+
+    def _left(self) -> None:
+        """A client went: with no other client, the session is alone from now."""
+        if not (self._opening or self._pages or self._editors):
+            self._alone_since = time.monotonic()
 
     async def relay(self, message: dict[str, Any], role: str) -> None:
         """A `select` or a `reveal` of a client of the role `role` (`protocol.RELAYED`): a
@@ -304,10 +334,14 @@ class Session:
             self._ask("open")
         else:  # the first process could not start: its `ended` comes; no second start
             self._number = 1
+        if not (self._opening or self._pages or self._editors):
+            self._alone_since = time.monotonic()
         try:
             async with anyio.create_task_group() as group:
                 self._group = group
                 group.start_soon(self._poll)
+                if self.alone_s is not None:
+                    group.start_soon(self._alone, self.alone_s)
                 async with contextlib.aclosing(made.events()) as events:
                     async for kind, data in events:
                         await self._handle(kind, data)
@@ -369,6 +403,17 @@ class Session:
             changed = self._watch.poll()
             if changed:
                 self._changed(changed)
+
+    async def _alone(self, alone_s: float) -> None:
+        """Call `on_alone` one time when no client was open for `alone_s` (module
+        docstring)."""
+        while True:
+            await anyio.sleep(watch.POLL_S)
+            since = self._alone_since
+            if since is not None and time.monotonic() - since >= alone_s:
+                if self.on_alone is not None:
+                    self.on_alone()
+                return
 
     def _changed(self, paths: Iterable[Path]) -> None:
         """Release the stopped jobs of the files `paths` (module docstring) and ask for the

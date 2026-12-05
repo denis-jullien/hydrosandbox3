@@ -10,14 +10,17 @@ import socket
 import subprocess
 import sys
 import time
+import webbrowser
 from pathlib import Path
 
 import httpx2
 import pytest
 import uvicorn
+from hydrosandbox_studio import registry
 from hydrosandbox_studio.__main__ import main
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import MOST_LINES, PROTOCOL, page_message, refusal, role
+from hydrosandbox_studio.registry import Entry
 from hydrosandbox_studio.testing import SMALL, copied, deadline, until
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -271,6 +274,85 @@ def test_the_options_of_the_module_go_to_the_session(tmp_path, monkeypatch, caps
         None, 8 * 2**30, 10.0)
     assert capsys.readouterr().out.count("hs studio: http://127.0.0.1:") == 2
     assert configs[0].ws_per_message_deflate is False
+
+
+def entries(folder):
+    """The entries of the run folder `folder`."""
+    return [json.loads(path.read_text()) for path in sorted(folder.glob("studio-*.json"))]
+
+
+def test_the_server_has_its_entry_in_the_run_folder_while_it_runs(capsys, monkeypatch,
+                                                                 run_folder):
+    seen = []
+
+    class Server:
+        def __init__(self, config):
+            pass
+
+        def run(self, sockets):
+            seen.append(entries(run_folder))
+            sockets[0].close()
+            if len(seen) == 2:
+                raise RuntimeError("a server that fails")
+
+    monkeypatch.setattr(uvicorn, "Server", Server)
+    assert main([str(SMALL), "--no-open"]) == 0
+    found = ADDRESS.match(capsys.readouterr().out.strip())
+    assert found
+    assert seen == [[{"craft": str(SMALL), "port": int(found[1]), "pid": os.getpid()}]]
+    assert entries(run_folder) == []
+    with pytest.raises(RuntimeError):  # the entry goes also when the server fails
+        main([str(SMALL), "--no-open"])
+    assert len(seen[1]) == 1 and entries(run_folder) == []
+
+
+def test_a_server_that_runs_already_gets_the_page_and_no_second_server(tmp_path, monkeypatch,
+                                                                       capsys, configs):
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.setattr(registry, "find", lambda craft_file: Entry(
+        SMALL, 4321, 1, tmp_path / "studio-1.json"))
+    assert main([str(SMALL)]) == 0
+    assert capsys.readouterr().out == (
+        "hs studio: http://127.0.0.1:4321 (the server that runs already)\n")
+    assert opened == ["http://127.0.0.1:4321"] and configs == []
+    assert main([str(SMALL), "--no-open"]) == 0
+    assert "(the server that runs already)" in capsys.readouterr().out
+    assert opened == ["http://127.0.0.1:4321"] and configs == []
+    # an option of the server makes a server of its own
+    assert main([str(SMALL), "--kept", str(tmp_path / "kept")]) == 0
+    assert len(configs) == 1 and opened[1] != "http://127.0.0.1:4321"
+    for option in (["--memory-gb", "8"], ["--load-limit-s", "10"], ["--alone-s", "10"]):
+        assert main([str(SMALL), "--no-open", *option]) == 0
+    assert len(configs) == 4
+    assert "already" not in capsys.readouterr().out
+
+
+def test_the_alone_time_goes_to_the_session_and_its_call_ends_the_server(capsys, monkeypatch,
+                                                                          configs):
+    for value in ("0", "x", "nan"):
+        assert main([str(SMALL), "--no-open", "--alone-s", value]) == 2
+        assert capsys.readouterr().err == (
+            f"hs studio: --alone-s {value} is not a positive number\n")
+    assert configs == []
+    assert main([str(SMALL), "--no-open"]) == 0
+    assert configs[0].app.state.session.alone_s is None
+    made = []
+
+    class Server:
+        def __init__(self, config):
+            self.config, self.should_exit = config, False
+            made.append(self)
+
+        def run(self, sockets):
+            sockets[0].close()
+
+    monkeypatch.setattr(uvicorn, "Server", Server)
+    assert main([str(SMALL), "--no-open", "--alone-s", "2"]) == 0
+    session = made[0].config.app.state.session
+    assert session.alone_s == 2.0
+    session.on_alone()
+    assert made[0].should_exit is True
 
 
 def _children(pid):

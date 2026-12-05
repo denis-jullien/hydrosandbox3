@@ -6,7 +6,7 @@ import contextlib
 import json
 import os
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -65,9 +65,11 @@ def page_folder() -> Path | None:
 
 def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
         memory_limit_bytes: int = DEFAULT_LIMIT, load_limit_s: float = LOAD_LIMIT_S,
-        entry: str = "hydrosandbox_studio.maker:serve") -> Starlette:
+        entry: str = "hydrosandbox_studio.maker:serve", alone_s: float | None = None,
+        on_alone: Callable[[], None] | None = None) -> Starlette:
     """The app of the session of the craft file `craft_file` (`Session`, with the keywords
-    `kept`, `memory_limit_bytes`, `load_limit_s` and `entry`; `app.state.session`).
+    `kept`, `memory_limit_bytes`, `load_limit_s`, `entry`, `alone_s` and `on_alone`;
+    `app.state.session`).
 
     `page` is the folder of the built page (None: `page_folder()`). A folder with no
     `index.html` is no built page: `/` then gives a page that says how to build it. The
@@ -80,7 +82,7 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
     more = frozenset(each.strip().rstrip("/")
                      for each in os.environ.get(ORIGINS_VARIABLE, "").split(",") if each.strip())
     one = Session(craft_file, kept=kept, memory_limit_bytes=memory_limit_bytes,
-                  load_limit_s=load_limit_s, entry=entry)
+                  load_limit_s=load_limit_s, entry=entry, alone_s=alone_s, on_alone=on_alone)
 
     async def connect(websocket: WebSocket) -> None:
         if not origin_allowed(websocket.headers.get("origin"), websocket.headers.get("host"),

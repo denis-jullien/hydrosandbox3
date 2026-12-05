@@ -369,6 +369,31 @@ def test_an_editor_gets_its_messages_and_the_session_passes_select_and_reveal(tm
                 assert mass_of(last(until(ws, state("shape", number)), "craft")) == 13.0
 
 
+def test_a_server_that_is_alone_calls_back_one_time(tmp_path):
+    calls = []
+
+    def calls_after(start, wait_s):
+        time.sleep(wait_s)
+        return [call - start for call in calls]
+
+    with served(tmp_path, alone_s=0.3, on_alone=lambda: calls.append(time.monotonic())) as (
+            client, _), contextlib.ExitStack() as last:
+        with page(client):  # a page counts from its open, also while it waits for the worker
+            assert calls_after(0.0, 0.6) == []
+            last.enter_context(opened_editor(client))
+        assert calls_after(0.0, 0.6) == []  # the editor is open
+        last.close()
+        closed = time.monotonic()
+        end = closed + 1.5
+        while not calls and time.monotonic() < end:
+            time.sleep(0.02)
+        after = calls_after(closed, 0.3)
+    assert len(after) == 1 and 0.3 <= after[0] <= 1.5, after
+    calls.clear()
+    with served(tmp_path / "default", on_alone=lambda: calls.append(time.monotonic())):
+        assert calls_after(0.0, 0.6) == []  # by default the server never ends alone
+
+
 def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
     # `testing.serve_shape_flags`: the drawn surface fails while `shape.fault` exists
     with served(tmp_path, entry=FLAGS) as (
