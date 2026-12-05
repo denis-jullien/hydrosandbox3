@@ -390,14 +390,16 @@ class Maker:
     def _write(self, change: dict[str, Any]) -> str | None:
         """Apply the change `change` of the params file (module docstring): `{"name", "value"}`
         or `{"use"}`. None when it is written or changes nothing, else the words that say why
-        it is not written."""
+        it is not written (also when the file cannot be read or written: the process stays)."""
         import hydrosandbox as hs
+        from hydrosandbox.project.params import params_path
         from hydrosandbox_studio import documents
 
+        path = params_path(self._file)
         try:
             sets = hs.read_params(self._file)
-        except hs.HsError:
-            return documents.REFUSED_PARAMS
+        except hs.HsError as error:
+            return documents.params_refusal(error, path)
         named = {name: dict(values) for name, values in ({} if sets is None else sets.sets).items()}
         if "use" in change:
             use = change["use"]
@@ -426,7 +428,12 @@ class Maker:
             named[use] = {**named.get(use, {}), name: value}
             made = hs.ParamSets(named, use=use)
         if made is not None and made != sets:
-            hs.write_params(self._file, made)
+            try:
+                hs.write_params(self._file, made)
+            except (OSError, hs.HsError) as error:
+                reason = (error.message.replace(f"{path.parent}{os.sep}", "")
+                          if isinstance(error, hs.HsError) else documents.reason_of(error))
+                return documents.UNWRITABLE_PARAMS.format(file=path.name, reason=reason)
         return None
 
     def _bytes(self) -> bytes | None:

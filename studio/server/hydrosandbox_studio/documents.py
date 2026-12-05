@@ -50,6 +50,11 @@ NO_STORE_NOTE = ("no store folder: the kept results are not listed; give --kept 
 STORE_NOTE = "the kept results are listed after the shape"
 NO_SOLVE_NOTE = "display settings: the craft file has no solve(p)"
 REFUSED_PARAMS = "the params file is not valid: correct it in an editor"
+UNREADABLE_PARAMS = "the params file {file} cannot be read: {reason}; check the rights of the file"
+"""The refusal of a change while the params file cannot be read."""
+UNWRITABLE_PARAMS = ("the params file {file} cannot be written: {reason}; check the rights of the "
+                     "file and of its folder, and the free disk space")
+"""The refusal of a change that the worker could not write."""
 MARK_OF_STATE = {"good": "checked", "error": "fault", "waiting": "busy", "missing": "unchecked"}
 """The mark of a state of a row of `checks` and of a gate row. The page reads the mark and has
 no copy of this table."""
@@ -334,13 +339,17 @@ def params_message(picture: int, craft_file: Path, found: list[dict[str, Any]],
     file was not written (the words of the maker, each one time), and that the params file
     cannot be read."""
     path = params_path(craft_file)
-    data = path.read_bytes() if path.is_file() else None
     use, sets, texts = None, [], list(refused)
+    try:
+        data = path.read_bytes() if path.is_file() else None
+    except OSError as error:
+        data = None
+        texts.append(UNREADABLE_PARAMS.format(file=path.name, reason=reason_of(error)))
     if data is not None:
         try:
             read = hs.read_params(craft_file)
-        except hs.HsError:
-            texts.append(REFUSED_PARAMS)
+        except hs.HsError as error:
+            texts.append(params_refusal(error, path))
         else:
             if read is not None:
                 use, sets = read.use, sorted(read.sets)
@@ -352,6 +361,19 @@ def params_message(picture: int, craft_file: Path, found: list[dict[str, Any]],
             "digest": None if data is None else hashlib.sha256(data).hexdigest(),
             "use": use, "sets": sets, "parameters": found,
             "refused": "; ".join(dict.fromkeys(texts)) or None}
+
+
+def params_refusal(error: hs.HsError, path: Path) -> str:
+    """The words of a refusal of a change of the params file `path` that `hs.read_params`
+    refused with `error`: the file cannot be read, or it is not valid."""
+    if isinstance(error.__cause__, OSError):
+        return UNREADABLE_PARAMS.format(file=path.name, reason=reason_of(error.__cause__))
+    return REFUSED_PARAMS
+
+
+def reason_of(error: OSError) -> str:
+    """The reason of `error` in words, with no path (the words name the file)."""
+    return error.strerror or str(error)
 
 
 def _thing(kind: str, label: str, site: str | None, file: Path, rows: Sequence[Row], *,

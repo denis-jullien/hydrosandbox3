@@ -1108,3 +1108,43 @@ def test_the_values_of_a_drag_with_no_params_file_all_go_into_the_set_default(sm
     assert one(messages, "params")["refused"] is None
     assert hs.read_params(small) == hs.ParamSets(
         {"default": {"mass_kg": 14.0, "twist_deg": 1.0}}, use="default")
+
+
+@pytest.mark.parametrize("raised", [PermissionError(13, "Permission denied"),
+                                    OSError(28, "No space left on device"),
+                                    hs.InvalidDefinition("the params file is read-only")])
+def test_a_write_that_fails_is_refused_with_its_reason_and_the_picture_goes_on(
+        small, monkeypatch, raised):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+
+    def write_params(craft_path, sets):
+        raise raised
+
+    monkeypatch.setattr(hs, "write_params", write_params)
+    messages = picture(maker, sent, 2, cause="param", write=[mass()])
+    refused = one(messages, "params")["refused"]
+    assert refused.startswith("the params file small.params.json cannot be written: ")
+    assert str(raised) in refused or raised.args[-1] in refused
+    assert refused.endswith("check the rights of the file and of its folder, and the free "
+                            "disk space")
+    assert messages[-1][0]["state"] == "complete"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of the mode 000")
+def test_a_params_file_that_cannot_be_read_is_said_so(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    path = small.with_name("small.params.json")
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 9.0}}, use="default"))
+    path.chmod(0)
+    try:
+        messages = picture(maker, sent, 2, cause="param", write=[mass(set="default")])
+    finally:
+        path.chmod(0o644)
+    refused = one(messages, "params")["refused"]
+    assert refused.startswith("the params file small.params.json cannot be read: ")
+    assert "Permission denied" in refused and "not valid" not in refused
+    assert refused.endswith("check the rights of the file")
+    assert messages[-1][0]["state"] == "failed"  # the load cannot read it too
+    assert hs.read_params(small) == hs.ParamSets({"default": {"mass_kg": 9.0}}, use="default")
