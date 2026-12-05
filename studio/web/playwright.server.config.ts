@@ -17,6 +17,9 @@ const WEBGPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan"];
 
 export default defineConfig({
   testDir: "e2e",
+  // at the end of each run: no run folder of the user, no change of the small craft of the
+  // repository (e2e/server_rules.ts)
+  globalSetup: "./e2e/server_rules.ts",
   projects: [
     { name: "server", testMatch: "skeleton.spec.ts" },
     {

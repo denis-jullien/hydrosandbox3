@@ -3,14 +3,17 @@
 // the WebGL2 back end. The tests run in their order on one server: each save writes the craft
 // file of the copy, never a file of the repository.
 // 1. The picture of the real server: the tree with its four sections and the row of the kept
-//    results of the empty store, the parts drawn, a part picked in the tree.
+//    results of the empty store, the parts drawn, the reference hull.stl read and drawn, a part
+//    picked in the tree; with no job, the view draws no frame while idle.
 // 2. A save of the craft file with another mass: the page shows the new mass.
 // 3. A move of the slider of mass_kg: the server writes small.params.json, and no other file.
-// 4. A save with an error: the band and the line of the error; the good text again: no band.
+// 4. A save with an error: the band names the file, and the row of the list of the state chip
+//    gives the line; the good text again: no band.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { framesOf, noJob } from "./replay.ts";
 import { COPIES } from "./serve_copy.mjs";
 
 // the tests change the files of one copy in their order: a failed test stops the next ones
@@ -43,7 +46,9 @@ async function opened(page: Page) {
   );
 }
 
-/** Each file of the copy (not in `__pycache__`) and the digest of its bytes. */
+/** Each file of the copy and the digest of its bytes. A file in `__pycache__` is not counted:
+ *  Python writes it beside the copy of the craft file when the server imports that file, so it
+ *  is not a file that the studio writes. */
 function filesOf(folder: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const entry of readdirSync(folder, {
@@ -59,7 +64,7 @@ function filesOf(folder: string): Record<string, string> {
   return files;
 }
 
-test("the picture of the real server: four sections, the parts drawn, the row of the empty store; a part picked in the tree shows its card", async ({
+test("the picture of the real server: four sections, the parts drawn, the row of the empty store, the reference read; a part picked in the tree shows its card; with no job, no frame while idle", async ({
   page,
 }) => {
   await opened(page);
@@ -74,6 +79,12 @@ test("the picture of the real server: four sections, the parts drawn, the row of
     /^\s*RESULTS\s*$/,
   ]);
   await expect(page.locator('[data-area="header"] h1')).toHaveText("small");
+  // the reference hull.stl: the server reads it and the page draws it
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio.drawn), {
+      timeout: 30_000,
+    })
+    .toContain("references.hull");
   // the store folder is empty: the job of the kept results says so in the row
   await expect(tree.locator('[data-row="results"]')).toHaveAttribute(
     "title",
@@ -89,6 +100,13 @@ test("the picture of the real server: four sections, the parts drawn, the row of
   await expect
     .poll(() => page.evaluate(() => (window as any).__studio.selection))
     .toEqual({ things: ["wing"], from: "tree" });
+  // the jobs of the real server end and leave the card; then the view draws no frame while
+  // idle (frames on demand)
+  await noJob(page);
+  await page.waitForTimeout(300); // the frames of the change of the card
+  const before = await framesOf(page);
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(before);
 });
 
 test("a save of the craft file with another mass: the page shows the new mass", async ({
@@ -148,7 +166,7 @@ test("a move of the slider of mass_kg writes small.params.json in the copy and n
   expect(after).toEqual(before);
 });
 
-test("a save with an error shows the band and the line of the error; the good text removes the band", async ({
+test("a save with an error shows the band that names the file, and the list of the state chip gives the line of the error; the good text removes the band", async ({
   page,
 }) => {
   await opened(page);
@@ -163,13 +181,17 @@ test("a save with an error shows the band and the line of the error; the good te
   await expect(bandOf(page)).toContainText("old: small.py has 1 error", {
     timeout: 30_000,
   });
-  // the state chip lists the error with its line
+  // the state chip lists the error with its line, then the warning of the craft that the page
+  // still shows (the free tip of the strut stay of the small craft: not a bad item)
   const chip = page.locator('[data-area="header"] [data-state-chip]');
   await expect(chip.getByRole("button")).toHaveText("1 not good");
   await chip.getByRole("button").click();
   const row = page.locator('[data-panel="not-good"] [data-not-good-row]');
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("InvalidDefinition in small.py line 16");
+  await expect(row).toHaveCount(2);
+  await expect(row.nth(0)).toContainText(
+    "InvalidDefinition in small.py line 16",
+  );
+  await expect(row.nth(1)).toContainText("warning on stay");
   await page.keyboard.press("Escape");
 
   writeFileSync(CRAFT, good);

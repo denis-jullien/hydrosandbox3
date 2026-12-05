@@ -5,11 +5,12 @@
 // each start) and serves the craft file <name of the folder>.py of the copy, so a test can
 // write the craft file and the server can write its params file: nothing is written beside a
 // file of the repository. A folder of `--kept` is made again empty: the store has no kept
-// result at the start. The run folder of the server is test-results/server-run, not the run
+// result at the start. That folder must be under test-results/ of the page, so that a slip
+// cannot remove a real store. The run folder of the server is test-results/server-run, not the run
 // folder of the user. SIGTERM or SIGINT goes to the server; this process ends with it.
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The folder of the page (studio/web). */
@@ -18,6 +19,8 @@ const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(WEB, "..", "..");
 /** The Python of the environment `studio`. */
 const PYTHON = join(ROOT, ".pixi", "envs", "studio", "bin", "python");
+/** The folder of the outputs of the tests. */
+const RESULTS = join(WEB, "test-results");
 /** The folder of the copies. */
 export const COPIES = join(WEB, "test-results", "server-copy");
 /** The run folder of the servers of the tests (the variable HYDROSANDBOX_STUDIO_RUN). */
@@ -51,6 +54,13 @@ function main() {
   const kept = rest.indexOf("--kept");
   if (kept >= 0 && rest[kept + 1] !== undefined) {
     const store = resolve(rest[kept + 1]);
+    if (!store.startsWith(RESULTS + sep)) {
+      console.error(
+        `serve_copy.mjs: the --kept folder ${store} is not under ${RESULTS}: ` +
+          "it is made again empty, so give a folder under test-results/",
+      );
+      process.exit(2);
+    }
     rmSync(store, { recursive: true, force: true });
     mkdirSync(store, { recursive: true });
     rest[kept + 1] = store;
@@ -66,6 +76,13 @@ function main() {
   );
   for (const signal of /** @type {const} */ (["SIGTERM", "SIGINT"]))
     process.on(signal, () => server.kill(signal));
+  server.on("error", (error) => {
+    console.error(
+      `serve_copy.mjs: the server did not start (${PYTHON}): ${error.message}. ` +
+        "Make the environment first: pixi install -e studio",
+    );
+    process.exit(1);
+  });
   server.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 }
 
