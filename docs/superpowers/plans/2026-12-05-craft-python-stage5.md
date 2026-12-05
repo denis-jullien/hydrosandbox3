@@ -294,6 +294,10 @@ cost if it is wrong.
   returned a craft, before the shape is made; the session watches them also when the shape
   fails or a cut is stopped (a stopped cut at the first open must start again at a save of its
   solid file). A load that fails gives no list (a stated limit). Cost: one pipe item.
+- **S46. A change of a value names its set** (ruled after Task 10). `set_param` carries the
+  set in use that the page showed; the worker writes nothing when that is not the set in use
+  of the file now, and says so. A choice of a set drops the values that wait in the page.
+  Why: a value that waited went into the set that the person chose after it. Cost: one field.
 - **S43. The code card is wide, under the view** (ruled after Task 9), as the sketch of design
   8 has it; the right of the view is for the parameters card. Its lines do not wrap. Its
   height is a share of the cards area (about one third, 200 px or more, one half at most). Cost:
@@ -421,7 +425,8 @@ export const PROTOCOL = 5;
 // From the page
 type OpenMessage     = { type: "open"; protocol: number };
 type StopMessage     = { type: "stop"; job: number };
-type SetParamMessage = { type: "set_param"; name: string; value: number };
+type SetParamMessage = { type: "set_param"; name: string; value: number; set: string | null };
+  // set: the set in use that the page showed at the change (null: the written values, or no file)
 type UseSetMessage   = { type: "use_set"; set: string | null };      // null: the written values
 
 // From the server
@@ -521,7 +526,7 @@ type SourceSection = { name: string; first: number; count: number };
 | 6 | `panels/ValueRows.svelte`; `testing/small/`, `testing/minipoc/` (records) | `panels/KeyRows.svelte`; `testing/cat/`, `cat_mass/`, `mistake_key/`, `minipoc/craft.json`, `testing/crafts.ts` |
 | 7 | `scripts/measure_viewer.py`, `studio/web/scripts/measure_viewer.mjs` | `scripts/measure_workbench_page.py`, `studio/web/scripts/measure_page.mjs` |
 | 9 | `code/editor.ts`, `code/look.ts`, `code/lines.ts`, `panels/CodeCard.svelte`, `e2e/code.spec.ts` | `@codemirror/lang-yaml` |
-| 10 | `panels/ParametersCard.svelte`, `panels/params.ts`, `state/params.svelte.ts`, `e2e/params.spec.ts` | |
+| 10 | `panels/ParametersCard.svelte`, `panels/params.ts`, `state/params.svelte.ts`, `kit/slider/`, `e2e/params.spec.ts` | |
 | 11 | `state/tabs.svelte.ts`, `panels/TabStrip.svelte`, `SourcePanel.svelte`, `SourceCurves.svelte`, `source.ts`, `view/source_view.ts`, `e2e/sources.spec.ts` | |
 | 12 | `panels/results.ts` | |
 
