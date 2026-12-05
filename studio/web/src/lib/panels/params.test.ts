@@ -9,6 +9,7 @@ import { recordedOf } from "#lib/testing/record.ts";
 import ParametersCard from "./ParametersCard.svelte";
 import {
   digitsOf,
+  onStep,
   NO_SET_IN_USE,
   paramRows,
   paramsShown,
@@ -103,8 +104,13 @@ type Extra = {
 
 function mounted(params: ParamsMessage, extra: Extra = {}) {
   const sent: [string, number][] = [];
+  /** The set of each sent change, in the order of `sent`. */
+  const sets: (string | null)[] = [];
   const used: (string | null)[] = [];
-  const changes = new ParamChanges((name, value) => sent.push([name, value]));
+  const changes = new ParamChanges((name, value, set) => {
+    sent.push([name, value]);
+    sets.push(set);
+  });
   // the session holds the params message, as on the page
   const session = new Session();
   session.receive(params, {});
@@ -122,7 +128,7 @@ function mounted(params: ParamsMessage, extra: Extra = {}) {
     },
   });
   flushSync();
-  return { sent, used, changes, session };
+  return { sent, sets, used, changes, session };
 }
 
 /** A params message of the small craft with the value `value` of the mass in the range `low`
@@ -306,7 +312,7 @@ test("while the slider moves, a value of the server that the slider puts on a st
   expect(sent).toEqual([]);
 });
 
-test("the card says when no load passed, when the last load failed, and when the craft asks for no parameter", () => {
+test("the card says when no load passed, when the last picture failed, and when the craft asks for no parameter", () => {
   const empty = { ...renamed, parameters: [] };
   const words = () =>
     document.querySelector("[data-params-none]")?.textContent?.trim();
@@ -317,7 +323,7 @@ test("the card says when no load passed, when the last load failed, and when the
   unmount(card!);
   mounted(empty, { load: "failed" });
   expect(words()).toBe(
-    "the last load failed: the parameters show after a good load",
+    "the last picture failed: the parameters show after a good picture",
   );
   unmount(card!);
   mounted(empty, { load: "good" });
@@ -386,4 +392,110 @@ test("an error of the params file shows under the card title", () => {
   unmount(card!);
   mounted(renamed, { error: { ...error, file: "small.py" } });
   expect(document.querySelector("[data-params-error]")).toBe(null);
+});
+
+/** `params` with the set `use` in use and the sets `sets`. */
+const inUse = (
+  params: ParamsMessage,
+  use: string | null,
+  sets: string[],
+): ParamsMessage => ({ ...params, exists: true, use, sets });
+
+test("a change sends the set in use that the card shows", () => {
+  const { sent, sets } = mounted(inUse(open, "ballast", ["ballast"]));
+  document
+    .querySelector<HTMLElement>('[data-param="mass_kg"] [role="slider"]')!
+    .dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+  flushSync();
+  expect(sent).toHaveLength(1);
+  expect(sets).toEqual(["ballast"]);
+});
+
+test("a typed value keeps the set that the card showed when the person started to type", () => {
+  const { sent, sets, session } = mounted(
+    inUse(open, "default", ["ballast", "default"]),
+  );
+  const field = input("mass_kg");
+  field.focus();
+  field.value = "13";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  // another page puts the set ballast in use while the person types
+  session.receive(inUse(open, "ballast", ["ballast", "default"]), {});
+  flushSync();
+  field.value = "13.5";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  flushSync();
+  expect(sent).toEqual([["mass_kg", 13.5]]);
+  expect(sets).toEqual(["default"]); // the server refuses it: the set changed
+});
+
+test("a typed text that is again the shown text sends nothing", () => {
+  const { sent } = mounted(massOf(0.1234, 0, 1));
+  const field = input("mass_kg");
+  field.focus();
+  for (const text of ["0.12", "0.123"]) {
+    field.value = text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  field.dispatchEvent(new FocusEvent("blur"));
+  flushSync();
+  expect(sent).toEqual([]);
+});
+
+test("a typed text of a row that goes off is dropped: it is not sent later", () => {
+  const { sent, session } = mounted(inUse(open, "default", ["default"]));
+  const field = input("mass_kg");
+  field.value = "13";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  // another page puts no set in use: the rows are off; then the set default again
+  session.receive(inUse(open, null, ["default"]), {});
+  flushSync();
+  session.receive(inUse(open, "default", ["default"]), {});
+  flushSync();
+  expect(input("mass_kg").value).toBe("12.00");
+  input("mass_kg").dispatchEvent(new FocusEvent("blur"));
+  flushSync();
+  expect(sent).toEqual([]);
+});
+
+test("a value exactly between two steps goes to the lower step, as the slider puts it", () => {
+  const row = paramRows(massOf(0.0005, 0, 1), none)[0];
+  expect(onStep(row)).toBe(0);
+  expect(onStep({ ...row, value: 0.0006 })).toBe(0.001);
+  // while the slider moves, the slider puts the value of the server on the lower step: no send
+  const { sent, session } = mounted(massOf(0, 0, 1));
+  document
+    .querySelector<HTMLElement>('[data-param="mass_kg"] [role="slider"]')!
+    .dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+    );
+  session.receive(massOf(0.0005, 0, 1), {});
+  flushSync();
+  expect(sent).toEqual([]);
+});
+
+test("the key up of a key that does not move the slider does not end a drag", () => {
+  const { sent } = mounted(massOf(8));
+  const thumb = document.querySelector<HTMLElement>(
+    '[data-param="mass_kg"] [role="slider"]',
+  )!;
+  thumb.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+  );
+  thumb.dispatchEvent(
+    new KeyboardEvent("keyup", { key: "Shift", bubbles: true }),
+  );
+  // the pointer moves to the right (the slider has no size here: it goes to the high end)
+  document.dispatchEvent(
+    new PointerEvent("pointermove", { bubbles: true, clientX: 10 }),
+  );
+  flushSync();
+  expect(sent).toEqual([["mass_kg", 20]]);
 });

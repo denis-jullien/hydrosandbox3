@@ -205,7 +205,7 @@
 
   /** True while the parameters card shows. */
   const paramsOn = $derived(paramsShown(session.params));
-  /** Whether a load passed, for the words of a parameters card with no row. */
+  /** Whether a picture passed, for the words of a parameters card with no row. */
   const load = $derived<Load>(
     craft === null
       ? "none"

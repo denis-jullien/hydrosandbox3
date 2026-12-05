@@ -96,8 +96,8 @@ export function paramRows(
   });
 }
 
-/** Whether a load passed: none on the page yet, the last load failed, or the last load is
- *  good. The card says it when it has no row. */
+/** Whether a picture passed: none on the page yet, the last picture failed (its load or its
+ *  shape), or the last picture is good. The card says it when it has no row. */
 export type Load = "none" | "failed" | "good";
 
 /** The words of the card when it has no row. */
@@ -105,7 +105,7 @@ export function noRowsWords(load: Load): string {
   if (load === "none")
     return "no load has passed yet: the parameters show after a good load";
   if (load === "failed")
-    return "the last load failed: the parameters show after a good load";
+    return "the last picture failed: the parameters show after a good picture";
   return "the craft file asks for no parameter";
 }
 
@@ -136,9 +136,29 @@ export function isSliderKey(key: string): boolean {
   return SLIDER_KEYS.includes(key);
 }
 
+/** The count of the digits after the point of `value` as it is written. */
+function placesOf(value: number): number {
+  const [, places = ""] = String(value).split(".");
+  return String(value).includes("e-") ? 20 : places.length;
+}
+
 /** The value of `row` put on the nearest step of its slider, rounded to its digits: the value
- *  that the slider gives when it only puts the value of the row on a step. */
+ *  that the slider gives when it only puts the value of the row on a step. As the slider of
+ *  the kit does: each step is rounded to the digits of the step, and a value exactly between
+ *  two steps goes to the lower step. */
 export function onStep(row: ParamRow): number {
-  const steps = Math.round((row.value - row.low) / row.step);
-  return rounded(row.low + steps * row.step, row.low, row.high);
+  const places = Math.min(20, placesOf(row.step));
+  const step = (k: number) => Number((row.low + k * row.step).toFixed(places));
+  const below = Math.floor((row.value - row.low) / row.step);
+  let nearest = row.low;
+  let distance = Infinity;
+  for (const k of [below - 1, below, below + 1, below + 2]) {
+    const value = step(k);
+    if (value < row.low || value > row.high) continue;
+    if (Math.abs(row.value - value) < distance) {
+      distance = Math.abs(row.value - value);
+      nearest = value;
+    }
+  }
+  return rounded(nearest, row.low, row.high);
 }

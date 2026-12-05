@@ -6,11 +6,13 @@
   // picture that came back); the server writes the params file and gives a new picture. While
   // a change waits, the row shows the value that the person chose; then the value of the file.
   // The number field sends at Enter or when it loses the focus, only when the person typed in
-  // it; a new params message does not replace the text that the person types. A refusal of the
+  // it, with the set in use that the card showed at the first key; a new params message does
+  // not replace the text that the person types (a row that goes off drops it). A refusal of the
   // server, and an error of the params file, show under the title. A change that waits more
   // than WAIT_WORDS_MS says what it waits for. The page makes no set and deletes none: the
   // person edits the params file. The rules are in params.ts.
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import { untrack } from "svelte";
   import Card from "#lib/blocks/Card.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
   import * as DropdownMenu from "#lib/kit/dropdown-menu/index.ts";
@@ -40,7 +42,7 @@
     changes: ParamChanges;
     /** The person chose a set (null: the written values). */
     onuse: (set: string | null) => void;
-    /** Whether a load passed: none on the page yet, the last one failed, or good. */
+    /** Whether a picture passed: none on the page yet, the last one failed, or good. */
     load: Load;
     /** The name of the job that runs now, or null. */
     running: string | null;
@@ -75,13 +77,20 @@
   );
 
   /** The name of the slider that the person moves now, or null: from a pointer down in the
-   *  slider or a key of the slider, to a pointer up, a key up, the end of the move or a loss
-   *  of the focus. The slider puts a value of the server on its steps and gives it as a
+   *  slider or a key of the slider, to a pointer up, the key up of a key of the slider, the
+   *  end of the move or a loss of the focus. The slider puts a value of the server on its steps and gives it as a
    *  change: only a move of the person sends. */
   let moving: string | null = null;
 
-  /** The text that the person typed in the number field of each row, until it is sent. */
-  let drafts = $state<Record<string, string>>({});
+  /** The text that the person typed in the number field of each row, until it is sent, with
+   *  the set in use that the card showed at the first key (null: the written values). */
+  let drafts = $state<Record<string, { text: string; set: string | null }>>({});
+  // a row that is off or gone drops its typed text: it cannot be sent later
+  $effect(() => {
+    const on = new Set(rows.filter((row) => !row.off).map((row) => row.name));
+    for (const name of untrack(() => Object.keys(drafts)))
+      if (!on.has(name)) delete drafts[name];
+  });
 
   /** True when a change waited more than WAIT_WORDS_MS. */
   let late = $state(false);
@@ -94,10 +103,15 @@
     };
   });
 
-  /** Send the value `value` of the row `row`, rounded to its digits, when it is new. */
-  function change(row: ParamRow, value: number): void {
+  /** Send the value `value` of the row `row`, rounded to its digits, when it is new, for the
+   *  set `set` that the card showed. */
+  function change(
+    row: ParamRow,
+    value: number,
+    set: string | null = params.use,
+  ): void {
     const next = rounded(value, row.low, row.high);
-    if (next !== row.value) changes.change(row.name, next, params.use);
+    if (next !== row.value) changes.change(row.name, next, set);
   }
 
   /** The value `value` of the slider of `row` while the person moves it: sent when it is not
@@ -109,14 +123,16 @@
   }
 
   /** The text that the person typed in the number field of `row`: its value in the range with
-   *  the digits of the row (sent when it is new). The field then shows the text of the row
-   *  again. A field with no typed text sends nothing. */
+   *  the digits of the row (sent when it is new), for the set of the draft. The field then
+   *  shows the text of the row again. A field with no typed text, or with the text that it
+   *  shows, sends nothing. */
   function commit(row: ParamRow): void {
-    const text = drafts[row.name];
-    if (text === undefined) return;
+    const draft = drafts[row.name];
+    if (draft === undefined) return;
     delete drafts[row.name];
-    const value = valueOf(text);
-    if (value !== null) change(row, value);
+    if (draft.text === row.text) return;
+    const value = valueOf(draft.text);
+    if (value !== null) change(row, value, draft.set);
   }
 
   /** A pointer down in the slider itself (not in the space around it), with the main button,
@@ -192,8 +208,12 @@
           inputmode="decimal"
           autocomplete="off"
           bind:value={
-            () => drafts[row.name] ?? row.text,
-            (text: string) => (drafts[row.name] = text)
+            () => drafts[row.name]?.text ?? row.text,
+            (text: string) =>
+              (drafts[row.name] = {
+                text,
+                set: drafts[row.name]?.set ?? params.use,
+              })
           }
           disabled={row.off}
           onkeydown={(event: KeyboardEvent) => {
@@ -207,7 +227,9 @@
           onkeydowncapture={(event: KeyboardEvent) => {
             if (isSliderKey(event.key)) moving = row.name;
           }}
-          onkeyupcapture={() => (moving = null)}
+          onkeyupcapture={(event: KeyboardEvent) => {
+            if (isSliderKey(event.key)) moving = null;
+          }}
           onfocusout={() => (moving = null)}
         >
           <Slider
