@@ -1,7 +1,15 @@
 import { flushSync } from "svelte";
 import { expect, test } from "vitest";
+import { Link } from "#lib/link/client.ts";
 import type { ErrorMessage } from "#lib/link/protocol.ts";
-import { recordedOf } from "#lib/testing/record.ts";
+import { Session } from "#lib/link/session.svelte.ts";
+import {
+  recorded,
+  recordedOf,
+  recordedStep,
+  type Recorded,
+} from "#lib/testing/record.ts";
+import { fakeSockets } from "#lib/testing/socket.ts";
 import { Work, watchActs } from "./work.svelte.ts";
 
 const craft = recordedOf("small", "craft");
@@ -109,39 +117,42 @@ test("an error on a line of the craft file opens the code card at the error one 
   expect(work.code.open).toBe(true);
 });
 
-test("a new link does not open again the code card that the person closed: the same error comes again with the held picture", () => {
+test("a new link does not open again the code card that the person closed: the session message, then the held error again", () => {
+  const sockets = fakeSockets();
+  const session = new Session();
+  session.connect(new Link("ws://127.0.0.1:8765/ws", sockets.make));
+  sockets.made[0].open();
   const work = new Work();
-  work.code.takePicture({
-    ...picture,
-    picture: failed.picture,
-    state: "failed",
-  });
-  work.code.takeError(failed, failedCode);
+  /** One message on the link, then the two effects of the shell (Workbench.svelte). */
+  const play = (messages: Recorded[]) => {
+    for (const each of messages) {
+      sockets.made[0].play([each]);
+      work.code.takeError(session.error, session.code);
+      work.code.takePicture(session.picture);
+    }
+  };
+  // the open, the mass 13, the save with the error: the card opens at the error
+  play(recorded("small", 3));
   expect(work.code.open).toBe(true);
+  expect(work.code.to).toBe("error");
   work.code.close();
-  // the new link: the session message clears the error of the page, then the held messages
-  // come again: the code, the failed picture, the same error
-  work.code.takeError(null, failedCode);
-  work.code.takePicture({
-    ...picture,
-    picture: failed.picture,
-    state: "failed",
-  });
-  work.code.takeError(failed, failedCode);
+  // the new link: `session`, then the held messages of the server (the code, the failed
+  // picture, the error, the last good craft ...)
+  const held = recorded("small", 3);
+  const order = ["session", "code", "picture", "error", "craft", "tree"];
+  play(
+    order.map((type) =>
+      held.filter(({ message }) => message.type === type).at(-1)!,
+    ),
+  );
+  expect(session.error?.picture).toBe(failed.picture);
   expect(work.code.open).toBe(false);
-  // a picture that is not later, or that has no shape, keeps the error known
-  work.code.takePicture({
-    ...picture,
-    picture: failed.picture,
-    state: "complete",
-  });
-  work.code.takePicture({
-    ...picture,
-    picture: failed.picture + 1,
-    state: "loading",
-  });
-  work.code.takeError(failed, failedCode);
-  expect(work.code.open).toBe(false);
+  // the first text again: a later picture with its shape forgets the error
+  play(recordedStep("small", 4));
+  expect(session.error).toBeNull();
+  // the same error again opens the card
+  play([{ message: { ...failed, picture: 99 }, frames: [] }]);
+  expect(work.code.open).toBe(true);
 });
 
 test("an error with no line in the craft file does not open the code card", () => {
