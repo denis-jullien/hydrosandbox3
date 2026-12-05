@@ -306,6 +306,14 @@ cost if it is wrong.
   returned a craft, before the shape is made; the session watches them also when the shape
   fails or a cut is stopped (a stopped cut at the first open must start again at a save of its
   solid file). A load that fails gives no list (a stated limit). Cost: one pipe item.
+- **S61. A source is shown only for the craft shown** (ruled after Task 11). Each entry of
+  `craft.files` carries `source`: the digest that the `source` message of that file must have
+  for this craft (made in part 1, with no shape). The page uses a held `source` (the curves,
+  the elements, the sections, the grid at the file origin) only when its digest equals that
+  value; if not, the tab says that the curves are made again, and the grid stays on the body
+  origin. A stopped or failed `sources` job sends a `source` with `error` for each file that it
+  did not make. Why: old curves and an old file origin were shown as current, with no end
+  after a stop or a failure. Cost: one field, one message form, the two records made again.
 - **S46. A change of a value names its set** (ruled after Task 10). `set_param` carries the
   set in use that the page showed; the worker writes nothing when that is not the set in use
   of the file now, and says so. A choice of a set drops the values that wait in the page.
@@ -702,10 +710,13 @@ type ReferenceMessage =
   | { type: "reference"; name: string; file: string; digest: string; deflection_m: number | null;
       notes: string[]; groups: ReferenceGroup[]; arrays: ArrayEntry[] }   // points f4, triangles u4
   | { type: "reference"; name: string; file: string; error: { kind: string; message: string } };
-type SourceMessage = { type: "source"; file: string; digest: string;
-  kind: "foil_file" | "solid_file" | "reference"; origin_m: Vector3; axes: Matrix3; unit: string;
-  parts: string[]; references: string[]; elements: SourceElement[]; sections: SourceSection[];
-  note: string | null; arrays: ArrayEntry[] };
+type SourceMessage =
+  | { type: "source"; file: string; digest: string;
+      kind: "foil_file" | "solid_file" | "reference"; origin_m: Vector3; axes: Matrix3; unit: string;
+      parts: string[]; references: string[]; elements: SourceElement[]; sections: SourceSection[];
+      note: string | null; arrays: ArrayEntry[] }
+  | { type: "source"; file: string; digest: string; error: { kind: string; message: string } };
+  // the second form: the job was stopped (kind "Stopped") or failed for this file
   // span_m, chord_m, sweep_m, twist_deg f4 (n); section u4 (n); section_points f4 (m, 2)
 type ResultsMessage = { type: "results"; picture: number;
   state: "waiting" | "listed" | "no store" | "no solve" | "failed"; message: string | null;
@@ -718,7 +729,8 @@ type Thing = { kind: string; label: string; line: number | null; rows: Row[];
   moves: string[] };   // the keys of the things that it moves (an actuator: its joint or its flaps); else []
 type Row = { label: string; text: string };
 type OutsideFile = { path: string; shown: string; sha256: string;
-  kind: "foil_file" | "solid_file" | "reference"; parts: string[]; references: string[] };
+  kind: "foil_file" | "solid_file" | "reference"; parts: string[]; references: string[];
+  source: string };   // the digest that the `source` message of this file has for this craft
 type Parameter = { name: string; value: number; low: number; high: number; written: number;
   line: number | null };
 type State = "good" | "missing" | "error" | "waiting" | "old";
