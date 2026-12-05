@@ -1,5 +1,5 @@
-"""A craft with two parts of one name. This file has a mistake on purpose: section 15 of the
-guide `docs/write-a-craft.md`.
+"""A craft with two parts of one name, for the guide `docs/write-a-craft.md`.
+This file has a mistake on purpose: section 15 of the guide.
 
 Axes of this file: the body axes. x forward, y to starboard, z down, metres.
 """

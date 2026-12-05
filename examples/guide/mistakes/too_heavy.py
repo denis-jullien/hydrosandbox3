@@ -1,6 +1,6 @@
-"""A craft whose params file gives a mass outside the range of the parameter. This file has a
-mistake on purpose: section 15 of the guide `docs/write-a-craft.md`. The craft file is right;
-the set in use of `too_heavy.params.json` is not.
+"""A craft whose params file gives a mass outside the range of the parameter (guide
+`docs/write-a-craft.md`). This file has a mistake on purpose: section 15 of the guide.
+The craft file is right; the set in use of `too_heavy.params.json` is not.
 
 Axes of this file: the body axes. x forward, y to starboard, z down, metres.
 """

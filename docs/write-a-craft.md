@@ -37,24 +37,25 @@ has its unit at the end of its name (`mass_kg`, `chord_m`, `limits_deg`, `limits
 
 Contents:
 
-1. [The smallest craft](#1-the-smallest-craft)
-2. [The file and its axes](#2-the-file-and-its-axes)
-3. [Parts, joints, flaps and actuators](#3-parts-joints-flaps-and-actuators)
-4. [Three kinds of shape](#4-three-kinds-of-shape)
-5. [Mass](#5-mass)
-6. [Parameters and load cases](#6-parameters-and-load-cases)
-7. [The solve settings and the mesh](#7-the-solve-settings-and-the-mesh)
-8. [A trim and the kept results](#8-a-trim-and-the-kept-results)
-9. [Sensitivities](#9-sensitivities)
-10. [References and distances](#10-references-and-distances)
-11. [Move the joints, see the craft in Rhino](#11-move-the-joints-see-the-craft-in-rhino)
-12. [Two real crafts](#12-two-real-crafts)
-15. [Read a refusal](#15-read-a-refusal)
+- [1. The smallest craft](#1-the-smallest-craft)
+- [2. The file and its axes](#2-the-file-and-its-axes)
+- [3. Parts, joints, flaps and actuators](#3-parts-joints-flaps-and-actuators)
+- [4. Three kinds of shape](#4-three-kinds-of-shape)
+- [5. Mass](#5-mass)
+- [6. Parameters and load cases](#6-parameters-and-load-cases)
+- [7. The solve settings and the mesh](#7-the-solve-settings-and-the-mesh)
+- [8. A trim and the kept results](#8-a-trim-and-the-kept-results)
+- [9. Sensitivities](#9-sensitivities)
+- [10. References and distances](#10-references-and-distances)
+- [11. Move the joints, see the craft in Rhino](#11-move-the-joints-see-the-craft-in-rhino)
+- [12. Two real crafts](#12-two-real-crafts)
+- [15. Read a refusal](#15-read-a-refusal)
 
 ## 1. The smallest craft
 
-A craft file is a Python file with two functions. `craft(p)` makes the craft. `solve(p)` gives
-the settings that the craft is solved with. This craft has a body and one foil.
+A craft file is a Python file with a function `craft(p)` that makes the craft. It can also have
+a function `solve(p)` that gives the settings that the craft is solved with. `hs check`,
+`hs mesh` and `hs status` need `solve(p)`. This craft has a body and one foil.
 
 File `examples/guide/smallest/smallest.py`:
 
@@ -519,8 +520,8 @@ build/guide/mesh/lattice_front_foil.vtp
 build/guide/mesh/index.json
 ```
 
-- `step_ratio` compares the distance of one time step with the chord of the last ring of the
-  lattice, at the two ends of the speed range. It must be from 0.5 to 2.
+- `step_ratio` is the distance of one time step divided by the mean chord of the trailing rings
+  of the lattice, at the two ends of the speed range. It must be from 0.5 to 2.
 - A `junction` line gives each declared junction: the end of a strut on a line of the lattice of
   the other part.
 - A gate reports a fault. It does not repair the mesh. The gates are listed in the README:
