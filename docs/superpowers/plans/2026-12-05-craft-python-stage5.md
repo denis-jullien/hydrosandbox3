@@ -267,6 +267,18 @@ cost if it is wrong.
   change a shared state are joined into one test with steps; an assertion is deleted only when
   a unit test holds it, and the report names each one. Cost: a fault that one joined step saw
   is harder to find.
+- **S35. The hinge line of the drawn surface goes to the end of the flap on the shape** (ruled
+  in Task 2). The lattice of a mesh starts inside a free tip (its tip inset), so at a flap end
+  that is a free tip the hinge of `shape_scene` and the hinge of `hs.export.scene` differ by
+  that inset (12.1 mm on the front foil of the reference boat); at another flap end they agree
+  within 1e-9 m. `hs.export.scene` does not change. Cost: for the eye only.
+- **S36. `export/scene.py` imports `project.document.part_shape_id` inside the function**, with
+  an entry in `EXCEPTIONS` of `tests/test_import_boundary.py` (the precedent of `mesh.mesh`).
+  Cost: one more stated exception of the layer rule.
+- **S37. `ShapeScene.part_ids` holds the id of the drawn part:** the identity of
+  `hs.part_shape_id`, the sampling of the solve that the surface reads (`loft_tolerance`,
+  `solid_cuts`, `solid_tolerance`; not `dt_s`) and the signal names of its flaps. `kept` is
+  keyed by it, so a kept picture cannot be stale and a caller has no rule to keep. Cost: none.
 - **S34. The first build of the kitefoil is "about 70 s" in each text of the code** (the CLI
   help, `vessels/kitefoil/kitefoil.py`, `tests/baseline/crafts.py`); the measured number of a
   run is in the README and in `docs/validation/stage3.md` only. Why: three runs gave 64.8 to
@@ -278,7 +290,7 @@ cost if it is wrong.
 # Task 2: the core (export/scene.py, describe.py, axes.py, project/status.py, __init__.py)
 hs.export.shape_scene(craft, solve=None, *, store=None, kept=None) -> hs.export.ShapeScene
 hs.export.ShapeScene(parts, frames, propellers, body, point_masses, radars, solve_is_display,
-                     craft, part_ids)       # frozen; part_ids: Mapping[part name, hs.part_shape_id]
+                     craft, part_ids)       # frozen; part_ids: Mapping[part name, the id of the drawn part]
 hs.export.Scene.solve_is_display            # was plan_is_display; scene(craft, mesh, *, solve_is_display=False)
 hs.export.mass_totals(scene: Scene | ShapeScene, angles=None) -> MassTotals
 hs.outside_files(craft) -> tuple[hs.OutsideFile, ...]
