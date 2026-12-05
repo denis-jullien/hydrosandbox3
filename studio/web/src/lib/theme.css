@@ -168,7 +168,7 @@
   --band-background: #fff1c2;
   --band-text: #1b2430; /* 13.9:1 on the band */
   --band-border: #a35f00;
-  /* The view of the last good picture while the craft file has an error: less colour (a
+  /* The view of the last good picture while a later picture has an error: less colour (a
      saturate filter on the canvas). The band says it in words: the colour is not the only
      signal. */
   --old-saturation: 0.4;

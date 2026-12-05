@@ -1,14 +1,17 @@
 <script lang="ts">
   // The foot line (design 6 of the page redesign): one line at the bottom, a solid bar. At the
   // left, the selected thing and its kind. At the right, the state of the link, the back end
-  // of the 3-D view and the count of the errors of the craft file. The line shows the name of the
-  // back end only (`WebGL2`); its hover text is the whole line of the page, with the reason. A
-  // line that says why there is no view shows whole.
+  // of the 3-D view and the count of the errors (shell.ts `errorCount`). The line shows the
+  // name of the back end only (`WebGL2`); its hover text is the whole line of the page, with
+  // the reason. A line that says why there is no view shows whole.
   //
   // When the line has no room: a long name takes the ellipsis (its kind stays), and the hover
   // text of the left side is the whole of it. At the right only the words of
   // the back end are cut (a long reason of a view that did not start): the state of the link
   // and the count of errors stay in the window. The right side takes at most 60 % of the line.
+  import type { ErrorMessage } from "#lib/link/protocol.ts";
+  import { errorCount } from "./shell.ts";
+
   type Props = {
     /** The name of the selected thing, group or gate; null when nothing is selected. */
     name: string | null;
@@ -19,10 +22,10 @@
     link: string;
     /** The line of the back end of the view (`Back end: WebGL2 (...)`), or why there is none. */
     backend: string;
-    /** The count of the errors of the craft file. */
-    errors: number;
+    /** The error of the band, or null. */
+    error: ErrorMessage | null;
   };
-  let { name, kind, grid, link, backend, errors }: Props = $props();
+  let { name, kind, grid, link, backend, error }: Props = $props();
 
   const engine = $derived(/^Back end: (\S+)/.exec(backend)?.[1] ?? backend);
   /** The whole of the left side, for its hover text. */
@@ -48,9 +51,9 @@
     <span class="foot-item foot-backend" data-backend title={backend}>
       {engine}
     </span>
-    <span class="foot-item" class:foot-fault={errors > 0} data-errors>
-      {#if errors > 0}<span aria-hidden="true">✗</span>{/if}
-      {errors} file error{errors === 1 ? "" : "s"}
+    <span class="foot-item" class:foot-fault={error !== null} data-errors>
+      {#if error !== null}<span aria-hidden="true">✗</span>{/if}
+      {errorCount(error)}
     </span>
   </div>
 </footer>

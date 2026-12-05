@@ -40,6 +40,15 @@ export type ReferenceData = {
 /** A source file: its message and its arrays. */
 export type SourceData = { message: SourceMessage; arrays: Arrays };
 
+/** True when `craft` is shown with the error of a later picture: the picture on the page is
+ *  old. An error of the picture shown (the worker ended while idle) does not make it old. */
+export function isOld(
+  error: ErrorMessage | null,
+  craft: CraftMessage | null,
+): boolean {
+  return error !== null && craft !== null && error.picture > craft.picture;
+}
+
 export class Session {
   /** The state of the link to the server. */
   link = $state<LinkState>("connecting");
@@ -48,8 +57,8 @@ export class Session {
   lost = $state(false);
   /** True while a connect of the link takes longer than its slow time (`Link.slow`). */
   slow = $state(false);
-  /** True from a `session` message to the next `picture` message: the picture on the page is
-   *  the last one, not yet that of the server now. */
+  /** True from a `session` message to the next `picture` or `error` message: the picture on
+   *  the page is the last one, not yet that of the server now. */
   awaitingPicture = $state(false);
   /** The message of the last refusal of the server, until a session opens. */
   refused = $state<string | null>(null);
@@ -95,10 +104,10 @@ export class Session {
     link.onmessage((message, arrays) => this.receive(message, arrays));
   }
 
-  /** True when the page shows the last good picture with an error of a newer load: an `error`
-   *  and a `craft`. The view then has less colour. */
+  /** True when the page shows the last good picture with an error of a later picture
+   *  (`isOld`). The view then has less colour. */
   get old(): boolean {
-    return this.error !== null && this.craft !== null;
+    return isOld(this.error, this.craft);
   }
 
   /** True when the picture on the page is that of the server now: the link has its session
@@ -150,6 +159,9 @@ export class Session {
           this.error = null;
         return;
       case "error":
+        // the held order sends the picture before the error; an error with no picture (a
+        // worker that is not ready at the open) also ends the wait: the band says the error
+        this.awaitingPicture = false;
         this.error = message;
         return;
       case "code":

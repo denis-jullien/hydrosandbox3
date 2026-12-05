@@ -758,7 +758,7 @@ test("a craft file that does not load at the open: the band, the grid of 0.1 m, 
   await open;
   send(0, failed.length);
   await expect(header(page).getByRole("status")).toContainText(
-    "the craft file has 1 error",
+    "small.py has 1 error",
   );
   await expect(foot(page).locator("[data-errors]")).toContainText(
     "1 file error",

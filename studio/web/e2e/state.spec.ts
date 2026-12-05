@@ -50,7 +50,7 @@ test("a load error: the header has the band and the chip; the row of the list sa
 }) => {
   await opened(page, failed());
   await expect(header(page).locator(".header-line")).toHaveText(
-    /old: the craft file has 1 error/,
+    /old: small.py has 1 error/,
   );
   await expect(chipButton(page)).toHaveText("1 not good");
   await expect(chipButton(page).locator('[data-mark="fault"]')).toHaveCount(1);

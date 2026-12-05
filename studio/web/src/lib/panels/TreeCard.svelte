@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The tree card at the left (design 7 of the page redesign): the two sections and their
-  // groups as the server gives them, each row with its icon, its label and its mark; a filter
-  // box at the top. A click on a row gives its id to the page: the page selects what the row
+  // The tree card at the left (design 7 of the page redesign): the four sections and their
+  // rows as the server gives them, each row with its icon, its label and its mark; a filter
+  // box at the top. Before the first craft it says that it waits, or the error of the band. A click on a row gives its id to the page: the page selects what the row
   // holds (a thing, a group, a gate). (The block Tree
   // opens a closed row with rows below it at a click; its chevron opens and closes it.) The
   // page owns the open rows and the text of the filter.
@@ -10,13 +10,17 @@
   import TextInput from "#lib/blocks/TextInput.svelte";
   import Tree from "#lib/blocks/Tree.svelte";
   import type { TreeNode } from "#lib/link/protocol.ts";
+  import type { BandLine } from "./shell.ts";
   import { branchIds, filterTree, rowsOf } from "./tree.ts";
 
   type Props = {
     /** The name of the craft, for the name of the tree. */
     craft: string;
-    /** The tree of the craft with the groups of the references, or null before a craft. */
+    /** The tree of the craft, or null before a craft. */
     tree: TreeNode[] | null;
+    /** The line of the band for the error when there is no craft (shell.ts `errorLine`), or
+     *  null. */
+    fault: BandLine | null;
     /** The id of the row of the selection, or null. */
     selected: string | null;
     /** The ids of the open nodes. */
@@ -32,6 +36,7 @@
   let {
     craft,
     tree,
+    fault,
     selected,
     open,
     ontoggle,
@@ -62,7 +67,12 @@
         onchange={(value) => (filter = value)}
       />
     </div>
-    {#if tree === null}
+    {#if tree === null && fault !== null}
+      <p class="tree-words">
+        <span class="tree-sign" aria-hidden="true"><Mark mark="fault" /></span>
+        {fault.text}
+      </p>
+    {:else if tree === null}
       <p class="tree-words">
         <!-- the words beside the mark say it: a screen reader does not say it two times -->
         <span class="tree-sign" aria-hidden="true"><Mark mark="busy" /></span>

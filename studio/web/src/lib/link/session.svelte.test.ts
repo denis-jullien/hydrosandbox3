@@ -108,11 +108,11 @@ test("a page that opens after the failure gets the held messages: the failed pic
   expect(session.craft?.picture).toBe(1);
   expect(session.old).toBe(true);
   expect(bandOf(session)).toEqual([
-    { sign: "⚠", text: "old: the craft file has 1 error" },
+    { sign: "⚠", text: "old: small.py has 1 error" },
   ]);
 });
 
-test("an error keeps its band until a shape of a later picture; an end while idle gives the same number with the state failed", () => {
+test("an error keeps its band until a shape of a later picture; an end while idle gives the same number with the state failed and the picture is not old", () => {
   const { session, socket } = connected();
   socket.play(recorded("small", 1));
   const shape = recordedOf("small", "picture", 1);
@@ -130,13 +130,44 @@ test("an error keeps its band until a shape of a later picture; an end while idl
     plain({ ...shape, state: "failed" }),
   ]);
   expect(session.picture?.state).toBe("failed");
-  expect(session.old).toBe(true); // the error is of the picture shown
+  // the error is of the picture shown: that picture is not old; the band says the error
+  expect(session.old).toBe(false);
+  expect(bandOf(session)).toEqual([
+    {
+      sign: "⚠",
+      text: "the worker process ended: save the craft file to load it again",
+    },
+  ]);
   // a later picture that loads does not clear it; only its shape does
   socket.play([plain({ ...shape, picture: 2, state: "loading" })]);
   expect(session.error?.kind).toBe("WorkerEnded");
   expect(session.current).toBe(false);
   socket.play([plain({ ...shape, picture: 2, state: "shape" })]);
   expect(session.error).toBe(null);
+});
+
+test("a worker that is not ready at the open: the band goes at the shape of picture 1, and the picture has full colour", () => {
+  const { session, socket } = connected();
+  const open = recorded("small", 1);
+  socket.play([
+    open[0],
+    plain({
+      type: "error",
+      picture: 0,
+      kind: "WorkerNotReady",
+      message: "the worker process is not ready after 20 s",
+      file: null,
+      line: null,
+      t_s: 0,
+    }),
+  ]);
+  expect(bandOf(session)).toEqual([
+    { sign: "✗", text: "the worker process is not ready" },
+  ]);
+  socket.play(open.slice(1));
+  expect(session.error).toBe(null);
+  expect(session.old).toBe(false);
+  expect(bandOf(session)).toEqual([]);
 });
 
 test("an error with no craft yet gives a band with no old picture", () => {
@@ -152,7 +183,7 @@ test("an error with no craft yet gives a band with no old picture", () => {
   expect(session.error?.line).toBe(16);
   expect(session.old).toBe(false);
   expect(bandOf(session)).toEqual([
-    { sign: "✗", text: "the craft file has 1 error" },
+    { sign: "✗", text: "small.py has 1 error" },
   ]);
 });
 

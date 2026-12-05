@@ -5,6 +5,8 @@ import { recorded, recordedOf } from "#lib/testing/record.ts";
 import {
   bandOf,
   chipShown,
+  errorCount,
+  errorLine,
   headerLines,
   kindOf,
   kindText,
@@ -30,26 +32,99 @@ function played(upTo?: number): Session {
 
 const error: ErrorMessage = recordedOf("small", "error");
 
-test("the band: `old` with an error and a craft, the error alone with no craft, no line with no error", () => {
+const info = recordedOf("small", "session");
+/** The craft of picture 2 (the craft shown before the failed load of picture 3). */
+const shown = recordedOf("small", "craft", 2);
+
+/** An error of the kind `kind` of picture `picture`, with no place in a file. */
+const ofKind = (kind: string, picture = 3): ErrorMessage => ({
+  ...error,
+  kind,
+  picture,
+  file: null,
+  line: null,
+});
+
+test("the band words of an error of the load name its file, else the craft file", () => {
+  expect(errorLine(error, info, null)).toEqual({
+    sign: "✗",
+    text: "small.py has 1 error",
+  });
+  expect(errorLine(error, info, shown)).toEqual({
+    sign: "⚠",
+    text: "old: small.py has 1 error",
+  });
+  const other = { ...error, kind: "UnknownKeys", file: "parts/wing.foil" };
+  expect(errorLine(other, info, null).text).toBe("parts/wing.foil has 1 error");
+  const nowhere = { ...error, kind: "UnknownKeys", file: null };
+  expect(errorLine(nowhere, info, null).text).toBe("small.py has 1 error");
+  expect(errorLine(nowhere, null, null).text).toBe(
+    "the craft file has 1 error",
+  );
+});
+
+test("the band words of the time limit of a load name its seconds", () => {
+  const limit = { ...ofKind("LoadLimit"), file: "small.py" };
+  expect(errorLine(limit, { ...info, load_limit_s: 2 }, null)).toEqual({
+    sign: "✗",
+    text: "the craft file ran for more than 2 s",
+  });
+  expect(errorLine(limit, info, shown)).toEqual({
+    sign: "⚠",
+    text: "old: the craft file ran for more than 10 s",
+  });
+  expect(errorLine(limit, null, null).text).toBe(
+    "the craft file ran for more than its time limit",
+  );
+});
+
+test("the band words of the memory limit, of an end of the worker, of a fault of the studio and of a worker that is not ready", () => {
+  const words: [string, string][] = [
+    ["MemoryError", "the craft file passed the memory limit"],
+    [
+      "WorkerEnded",
+      "the worker process ended: save the craft file to load it again",
+    ],
+    ["InternalError", "a fault of the studio: see the log of the server"],
+    ["WorkerNotReady", "the worker process is not ready"],
+  ];
+  for (const [kind, text] of words) {
+    expect(errorLine(ofKind(kind), info, null)).toEqual({ sign: "✗", text });
+    expect(errorLine(ofKind(kind), info, shown)).toEqual({
+      sign: "⚠",
+      text: `old: ${text}`,
+    });
+  }
+});
+
+test("an error of the picture shown (an end of the worker while idle) is not old: no prefix", () => {
+  const ended = ofKind("WorkerEnded", shown.picture);
+  expect(errorLine(ended, info, shown)).toEqual({
+    sign: "⚠",
+    text: "the worker process ended: save the craft file to load it again",
+  });
+});
+
+test("the band of a session: no line with no error; after the failed load the old picture stays", () => {
   const none = {
     refused: null,
     lost: false,
     slow: false,
     link: "open" as const,
     awaitingPicture: false,
+    info,
   };
-  expect(bandOf({ ...none, error, old: true })).toEqual([
-    { sign: "⚠", text: "old: the craft file has 1 error" },
-  ]);
-  expect(bandOf({ ...none, error, old: false })).toEqual([
-    { sign: "✗", text: "the craft file has 1 error" },
-  ]);
-  expect(bandOf({ ...none, error: null, old: false })).toEqual([]);
-  // the band of a session: after the failed load the old picture stays
+  expect(bandOf({ ...none, error: null, craft: shown })).toEqual([]);
   expect(bandOf(played(3))).toEqual([
-    { sign: "⚠", text: "old: the craft file has 1 error" },
+    { sign: "⚠", text: "old: small.py has 1 error" },
   ]);
   expect(bandOf(played(4))).toEqual([]);
+});
+
+test("the foot counts a file error only when the error names a file", () => {
+  expect(errorCount(null)).toBe("0 file errors");
+  expect(errorCount(error)).toBe("1 file error");
+  expect(errorCount(ofKind("WorkerEnded"))).toBe("1 error");
 });
 
 test("nothing selected: no subject", () => {

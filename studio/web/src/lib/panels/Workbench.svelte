@@ -34,6 +34,7 @@
   } from "./ribbon.ts";
   import {
     chipShown,
+    errorLine,
     GAP,
     headerLines,
     linkWords,
@@ -282,6 +283,9 @@
       <TreeCard
         craft={title}
         {tree}
+        fault={session.error !== null && craft === null
+          ? errorLine(session.error, session.info, null)
+          : null}
         selected={row?.id ?? null}
         open={work.treeOpen.open}
         ontoggle={(id, isOpen) => work.treeOpen.set(id, isOpen)}
@@ -334,7 +338,7 @@
         {grid}
         {link}
         backend={session.backend}
-        errors={session.error === null ? 0 : 1}
+        error={session.error}
       />
     </div>
   </div>

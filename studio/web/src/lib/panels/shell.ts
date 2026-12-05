@@ -3,8 +3,13 @@
 // chip shows, and the words of the link. The functions are pure; Workbench.svelte gives their
 // result to the areas. Also the gap between the cards and the least width of view beside
 // them.
-import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
-import type { Session } from "#lib/link/session.svelte.ts";
+import type {
+  CraftMessage,
+  ErrorMessage,
+  SessionMessage,
+  TreeNode,
+} from "#lib/link/protocol.ts";
+import { isOld, type Session } from "#lib/link/session.svelte.ts";
 import { firstNode, type Selected } from "./tree.ts";
 
 /** The gap between the cards and around them, CSS pixels. */
@@ -111,13 +116,64 @@ export function subjectOf(
 /** One line of a state that a person must see (the header shows it): a sign and words. */
 export type BandLine = { sign: string; text: string };
 
+/** The words of an error by its kind. An error of the load of the craft file (any other
+ *  kind) names its file: `error.file`, else the craft file of `info`. */
+function errorWords(error: ErrorMessage, info: SessionMessage | null): string {
+  switch (error.kind) {
+    case "LoadLimit":
+      return info === null
+        ? "the craft file ran for more than its time limit"
+        : `the craft file ran for more than ${info.load_limit_s} s`;
+    case "MemoryError":
+      return "the craft file passed the memory limit";
+    case "WorkerEnded":
+      return "the worker process ended: save the craft file to load it again";
+    case "InternalError":
+      return "a fault of the studio: see the log of the server";
+    case "WorkerNotReady":
+      return "the worker process is not ready";
+    default:
+      return `${error.file ?? info?.file ?? "the craft file"} has 1 error`;
+  }
+}
+
+/** The line of the band for `error`. `info`: the session (the name of the craft file, the
+ *  time limit of a load). `craft`: the craft shown, or null. With no craft the sign is `✗`;
+ *  with a craft it is `⚠`, and the words start with `old:` when the error is of a later
+ *  picture than the craft (`isOld`). */
+export function errorLine(
+  error: ErrorMessage,
+  info: SessionMessage | null,
+  craft: CraftMessage | null,
+): BandLine {
+  const words = errorWords(error, info);
+  if (craft === null) return { sign: "✗", text: words };
+  return {
+    sign: "⚠",
+    text: isOld(error, craft) ? `old: ${words}` : words,
+  };
+}
+
+/** The count of errors of the foot line: `1 file error` when the error names a file, else
+ *  `1 error`; `0 file errors` with no error. */
+export function errorCount(error: ErrorMessage | null): string {
+  if (error === null) return "0 file errors";
+  return error.file === null ? "1 error" : "1 file error";
+}
+
 /** The lines of the band: a refusal, a slow first connect, no link, a link that waits for its
- *  picture, and an error of the craft file: with the last good picture on the page (`old`),
- *  or with no picture. The state chip lists the error with its words. */
+ *  picture, and the error (`errorLine`). The state chip lists the error with its message. */
 export function bandOf(
   session: Pick<
     Session,
-    "refused" | "lost" | "slow" | "link" | "awaitingPicture" | "error" | "old"
+    | "refused"
+    | "lost"
+    | "slow"
+    | "link"
+    | "awaitingPicture"
+    | "error"
+    | "info"
+    | "craft"
   >,
 ): BandLine[] {
   const lines: BandLine[] = [];
@@ -138,11 +194,7 @@ export function bandOf(
     lines.push({ sign: "◷", text: "link open, waiting for the craft" });
   }
   if (session.error === null || session.awaitingPicture) return lines;
-  if (session.old) {
-    lines.push({ sign: "⚠", text: "old: the craft file has 1 error" });
-  } else {
-    lines.push({ sign: "✗", text: "the craft file has 1 error" });
-  }
+  lines.push(errorLine(session.error, session.info, session.craft));
   return lines;
 }
 

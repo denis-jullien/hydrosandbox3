@@ -84,16 +84,25 @@ test("a load that fails changes neither the selection nor the isolation; the hea
   expect(work.selection.things).toBe(things);
   expect(work.layers.isolated).toBe(isolated);
   expect(panel()).toContain("wing");
-  expect(document.body.textContent).toContain(
-    "old: the craft file has 1 error",
-  );
+  expect(document.body.textContent).toContain("old: small.py has 1 error");
   // the first text again: the same things, so the selection stays
   for (const { message } of recordedStep("small", 4))
     session.receive(message, {});
   flushSync();
   expect(work.selection.things).toEqual(["wing"]);
   expect(work.layers.isolated).toEqual(["wing", "strut"]);
-  expect(document.body.textContent).not.toContain("the craft file has");
+  expect(document.body.textContent).not.toContain("small.py has 1 error");
+});
+
+test("a load that fails at the open: the tree card says the error, not that it waits", () => {
+  const { session } = mounted(0);
+  const open = recorded("small", 1);
+  for (const { message } of [open[0], ...recordedStep("small", 3)])
+    session.receive(message, {});
+  flushSync();
+  const tree = document.querySelector('[data-panel="tree"]')!.textContent;
+  expect(tree).toContain("small.py has 1 error");
+  expect(tree).not.toContain("waiting for the craft");
 });
 
 test("the card of a thing shows its rows as the worker gives them, in their order", () => {
