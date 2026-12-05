@@ -2046,9 +2046,10 @@ As the ledger quotes them:
   compiling Rust extension". The cause: Zed was started from the desktop before Rust was
   installed, so its PATH has no `~/.cargo/bin`. The remedy: quit Zed and start it from a
   terminal.
-- The ledger holds no message "i opened a new windows". It says that the spike's `zed
-  file:line:col` opened a new (fifth) window, because your setting `cli_default_open_behavior`
-  is `new_window`.
+- After that, in the chat: "i opened a new windows, don't know if it was enough". It was not
+  enough: a new window is the same Zed process, with the same PATH. Zed must be quit and
+  started from a terminal. (The spike's `zed file:line:col` also opened a new window, because
+  your setting `cli_default_open_behavior` is `new_window`.)
 
 ### Open for Denis
 
