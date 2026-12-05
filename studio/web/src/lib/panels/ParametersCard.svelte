@@ -78,12 +78,13 @@
 
   /** The name of the slider that the person moves now, or null: from a pointer down in the
    *  slider or a key of the slider, to a pointer up, the key up of a key of the slider, the
-   *  end of the move or a loss of the focus. The slider puts a value of the server on its steps and gives it as a
-   *  change: only a move of the person sends. */
+   *  end of the move or a loss of the focus. The slider puts a value of the server on its
+   *  steps and gives it as a change: only a move of the person sends. */
   let moving: string | null = null;
 
   /** The text that the person typed in the number field of each row, until it is sent, with
-   *  the set in use that the card showed at the first key (null: the written values). */
+   *  the set in use that the card showed at the first key (null: the written values). A text
+   *  that is again the shown text is no draft: the field then follows the server. */
   let drafts = $state<Record<string, { text: string; set: string | null }>>({});
   // a row that is off or gone drops its typed text: it cannot be sent later
   $effect(() => {
@@ -133,6 +134,17 @@
     if (draft.text === row.text) return;
     const value = valueOf(draft.text);
     if (value !== null) change(row, value, draft.set);
+  }
+
+  /** The person typed: the field of `row` shows `text`. The draft keeps the set of its first
+   *  key; a text that is the shown text drops the draft. */
+  function typed(row: ParamRow, text: string): void {
+    if (text === row.text) {
+      delete drafts[row.name];
+      return;
+    }
+    const set = row.name in drafts ? drafts[row.name].set : params.use;
+    drafts[row.name] = { text, set };
   }
 
   /** A pointer down in the slider itself (not in the space around it), with the main button,
@@ -209,11 +221,7 @@
           autocomplete="off"
           bind:value={
             () => drafts[row.name]?.text ?? row.text,
-            (text: string) =>
-              (drafts[row.name] = {
-                text,
-                set: drafts[row.name]?.set ?? params.use,
-              })
+            (text: string) => typed(row, text)
           }
           disabled={row.off}
           onkeydown={(event: KeyboardEvent) => {

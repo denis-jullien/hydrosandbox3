@@ -149,15 +149,17 @@ function placesOf(value: number): number {
 export function onStep(row: ParamRow): number {
   const places = Math.min(20, placesOf(row.step));
   const step = (k: number) => Number((row.low + k * row.step).toFixed(places));
-  const below = Math.floor((row.value - row.low) / row.step);
+  // a value outside the range goes to the nearest end first
+  const value = Math.min(row.high, Math.max(row.low, row.value));
+  const below = Math.floor((value - row.low) / row.step);
   let nearest = row.low;
   let distance = Infinity;
   for (const k of [below - 1, below, below + 1, below + 2]) {
-    const value = step(k);
-    if (value < row.low || value > row.high) continue;
-    if (Math.abs(row.value - value) < distance) {
-      distance = Math.abs(row.value - value);
-      nearest = value;
+    const each = step(k);
+    if (each < row.low || each > row.high) continue;
+    if (Math.abs(value - each) < distance) {
+      distance = Math.abs(value - each);
+      nearest = each;
     }
   }
   return rounded(nearest, row.low, row.high);

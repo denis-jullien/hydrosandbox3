@@ -499,3 +499,45 @@ test("the key up of a key that does not move the slider does not end a drag", ()
   flushSync();
   expect(sent).toEqual([["mass_kg", 20]]);
 });
+
+test("a typed value keeps the written values as its set when another set comes in use while the person types", () => {
+  const { sent, sets, session } = mounted(inUse(open, null, ["ballast"]));
+  const field = input("mass_kg");
+  field.focus();
+  field.value = "1";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  session.receive(inUse(open, "ballast", ["ballast"]), {});
+  flushSync();
+  field.value = "13";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  flushSync();
+  expect(sent).toEqual([["mass_kg", 13]]);
+  expect(sets).toEqual([null]);
+});
+
+test("a typed text that goes back to the shown text is not kept: a new value of the server shows and nothing is sent", () => {
+  const { sent, session } = mounted(massOf(12));
+  const field = input("mass_kg");
+  field.focus();
+  for (const text of ["13", "12.00"]) {
+    field.value = text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  flushSync();
+  session.receive(massOf(10), {}); // an editor wrote the file
+  flushSync();
+  expect(input("mass_kg").value).toBe("10.00");
+  input("mass_kg").dispatchEvent(new FocusEvent("blur"));
+  flushSync();
+  expect(sent).toEqual([]);
+});
+
+test("a value of the server outside the range goes to the nearest end of the range", () => {
+  const row = paramRows(massOf(12), none)[0];
+  expect(onStep({ ...row, value: 100 })).toBe(20);
+  expect(onStep({ ...row, value: -50 })).toBe(8);
+});
