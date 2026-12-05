@@ -54,7 +54,15 @@ test("Tab from the header reaches each tool of the ribbon in its order with a vi
   await expect(
     ribbon(page).getByRole("group", { name: "Display" }),
   ).toBeVisible();
-  const order = ["Isolate", "Fit", "Loft", "Lattice", "Outlines"];
+  const order = [
+    "Show code",
+    "Isolate",
+    "Fit",
+    "Loft",
+    "Lattice",
+    "Outlines",
+    "Code",
+  ];
   await expect(ribbon(page).getByRole("button")).toHaveText(order);
   // Quick find is the last stop of the header
   await header(page).getByRole("button", { name: "Quick find" }).focus();
@@ -164,9 +172,10 @@ test("the button Quick find opens the list with the tools first; Enter on a tool
   // no text: the tools of the ribbon of now, the tools that are always there, then the
   // group rows
   const options = list.getByRole("option");
-  await expect(options.first()).toHaveText(/^Isolate\s*tool\s*$/);
-  await expect(options.nth(5)).toHaveText(/^Fit all\s*tool\s*$/);
-  await expect(options.nth(15)).toHaveText(/^Mass/);
+  await expect(options.first()).toHaveText(/^Show code\s*tool\s*$/);
+  await expect(options.nth(6)).toHaveText(/^Code\s*tool, F8\s*$/);
+  await expect(options.nth(7)).toHaveText(/^Fit all\s*tool\s*$/);
+  await expect(options.nth(17)).toHaveText(/^Mass/);
   await page.keyboard.type("isol");
   await expect(options).toHaveText([/^Isolate\s*tool\s*$/]);
   await page.keyboard.press("Enter");
@@ -220,11 +229,11 @@ test("Quick find runs the tools that are always there: a view, the layers card, 
   await expect(tree(page)).toBeVisible();
 });
 
-test("with nothing selected the ribbon has no tool and no word", async ({
+test("with nothing selected the ribbon has no tool and no word; it keeps the switch of the code card", async ({
   page,
 }) => {
   await opened(page);
-  await expect(ribbon(page).getByRole("button")).toHaveCount(0);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Code"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("");
   await expect(
     ribbon(page).getByRole("group", { name: "Selection" }),
@@ -233,12 +242,12 @@ test("with nothing selected the ribbon has no tool and no word", async ({
   await tree(page)
     .getByRole("treeitem", { name: "Foils", exact: true })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit", "Code"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("FOILS");
   await tree(page)
     .getByRole("treeitem", { name: "Actuators", exact: true })
     .click();
-  await expect(ribbon(page).getByRole("button")).toHaveCount(0);
+  await expect(ribbon(page).getByRole("button")).toHaveText(["Code"]);
   await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("ACTUATORS");
 });
 
