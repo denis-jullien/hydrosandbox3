@@ -566,8 +566,8 @@ def _pixi_words() -> dict[str, set[str]]:
     """The words that `pixi run` takes in each environment of `pixi.toml`: the tasks of the
     workspace and of the features of the environment, and `COMMANDS`."""
     manifest = tomllib.loads((ROOT / "pixi.toml").read_text())
-    common = set(manifest["tasks"]) | set(COMMANDS)
-    found = {"default": common}
+    common: set[str] = set(manifest["tasks"]) | set(COMMANDS)
+    found: dict[str, set[str]] = {"default": common}
     for name, features in manifest["environments"].items():
         names = features if isinstance(features, list) else features["features"]
         found[name] = common | {task for feature in names
