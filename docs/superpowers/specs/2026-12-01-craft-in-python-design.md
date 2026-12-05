@@ -1566,3 +1566,650 @@ am. 2, 19.34, 19.35) for the deleted tests; none in this design.
   `test-oracle-runs` is not measured: 255 s on `c51749a`.
 - From stage 3, still for stage 5: the studio reads deleted things; a lock on the open CAD
   session; a store for a studio "save as".
+
+## Results of stage 5 (2026-12-05)
+
+Built on `craft-python`, commits `0b76fd7` to `4a17607` (162 commits after `b6a5a97`), by the
+plan `docs/superpowers/plans/2026-12-05-craft-python-stage5.md` (Tasks 1 to 19; Task 18 was
+cut in 18a and 18b) and the link design `2026-12-05-editor-link-design.md`. The code head is
+`4a17607`. Nothing is merged to `main`. It gives the viewer of design 8 (`hs studio craft.py`)
+and the editor link (`hs lsp` and a Zed extension). The code card of design 8 was built and
+then deleted: the link design replaces it.
+
+Reviews: one review per task, with fix rounds; a final review by two reviewers (the design and
+the surface: 0 Critical, 2 Important, 7 Minor; the gate and the tests: 0 Critical, 1 Important,
+15 Minor) beside the review of the measure (0 Critical, 2 Important, 8 Minor); one fix wave (32
+of 32 items fixed); one re-review of the wave (32 addressed; new: 0 Critical, 1 Important, 5
+Minor); four closing changes of test and measure files (the Important item and three Minor
+items). The time gate passed. The look of Denis in Zed is NOT done.
+
+The run records (the ledger `progress.md`, each brief, report and review, the three final
+review files, `close-numbers.md`) are in the workspace
+`.superpowers/sdd/2026-12-05-craft-python-stage5/` of the worktree (not in git). They will be
+archived to `~/claude-scratch/2026-12-01/python-craft/stage5-sdd/`. The logs of the close are
+in `~/claude-scratch/2026-12-05/stage5-close/`.
+
+### For Denis first: the decisions
+
+The controller ruled in your place on each item. Most important first. Each item: what is
+built, the other choice, and the cost to change.
+
+1. **A studio server that the editor starts runs inside the systemd unit of the editor.** Built:
+   `hs lsp` starts the server as a detached process (a session of its own), so the server and
+   its worker are in the memory unit of Zed. The worker has a limit of 8 GB of address space
+   (`RLIMIT_AS`). Your rule of 2026-11-28 and 2026-11-29 asks for a hard memory cap on a heavy
+   job; systemd-oomd ended the Zed unit on 2026-11-29. The other choice: start the server with
+   `systemd-run --user --scope` and a memory cap. Cost: the start in `lsp/link.py`, on one
+   platform. Not measured: the memory of the server and the worker inside that unit, for the
+   MiniPOC or the kitefoil. Until you rule, a heavy craft that you open from the editor shares
+   the memory unit of Zed.
+2. **That server has no store folder.** `.zed/settings.json` gives only `["lsp"]`, so a server
+   that the editor starts has a store in memory (S7, S54). Then RESULTS is empty, the drag
+   tables give the Hint "no store folder" at each open, and the server cuts each solid part again
+   at each start. The server ends 10 s after its last page and editor. Measured: the kitefoil
+   cuts for 65 to 91 s before its first shape and before any finding in the editor; with a kept
+   folder the second open takes 0.73 s. The MiniPOC reads its two references again: `complete`
+   at 7.0 s. The other choice: `--kept FOLDER` in the arguments of the project settings, or one
+   default folder (S18 left the disk default to you). Cost: one line of the settings, or a
+   default for the CLI and the studio.
+3. **No way to load again without a change of a byte.** A save with equal bytes starts nothing
+   (S3). After a stopped cut, after an end of the worker, and after a script wrote into the
+   store, you must change the file. The texts now say "change the craft file" (they said
+   "save"), and the README has the limit. The other choice: a tool "Load again" in the page, or
+   the rule "a save of the craft file with equal bytes loads again". Cost: small; it changes S3.
+4. **A job that runs holds a change back (S19).** The worker has one thread. A change that comes
+   while a job runs waits for its end, so the findings of a save come after it: up to 65 s for a
+   cut, about 5.7 s for the STEP reference read of the MiniPOC. You can stop the job in the job
+   card; then item 3 applies. The 0.5 s band holds only when no job runs. Estimate from the data
+   (not measured): a change at the start of a mesh job with `--kept` takes about 0.38 s to the
+   frame on a quiet machine, and more than 0.5 s on a loaded one. The other choice: a second
+   worker for the jobs (a change of `worker.py`), or a stop of the running job at a change.
+5. **The look in Zed is open.** Nothing of the link has run in a real editor. S58 (the jump with
+   `takeFocus: false`) and S59 (`document_symbols`) wait for it. The steps are in
+   `~/claude-scratch/2026-12-05/stage5-task19/look/STEPS.md`. Zed must be quit and started from
+   a terminal, and that ends the Claude session that runs inside Zed. See the block "Results" of
+   the link design for what each answer changes.
+6. **A new keyword of the core: `hs.status(..., no_device=message)` (S62).** With it the status
+   asks for no platform and imports no Warp; a kept result that holds a platform is out of date
+   with `platform`. The worker gives it when the device child answers "no device". The other
+   choice: no keyword, and the worker imports Warp (against S8). Cost: one keyword and its tests.
+7. **RESULTS.** It has no line of the kind `mesh` (S63): the mesh that the studio keeps in
+   memory is not a kept result of the store. A row key comes from the kind and the label
+   (`results/<12 hex>`). An out-of-date or failed result is not in the state chip. A stopped
+   mesh with kept tables leaves a `failed` job `results` with the fault mark until Clear. The
+   other choices: a mesh line; the results in the chip. Cost: each is small.
+8. **Each pick shows its line in the editor while the switch `Editor` is on (S50).** Each click
+   in the tree or the view that selects a thing with a line sends one `reveal`. The switch is at
+   the right end of the ribbon, on at each open. The page does not show if an editor is
+   attached. The other choice: a tool or a double click for the jump. Cost: `revealOf` and one
+   control.
+9. **`.zed/` is tracked in the repository.** `document_symbols: "on"` changes the outline of each
+   Python file of the project. Zed starts `hs lsp` for the Python files of the project, and
+   `hs lsp` imports the core before its exec (about 1 s more at each start). The controller
+   checked that your main checkout has no `.zed/` folder now, so a merge does not stop on it
+   (final review 1 said the contrary). The look decides if the `document_symbols` line stays.
+10. **A file tab is a body view with the grid moved.** Design 8 says "the file alone in its
+    axes". Built: the things of the file alone, in body axes; the grid and its axis lines at the
+    origin and in the axes of the file. The other choice: the view in the axes of the file.
+    Cost: a page change.
+11. **The Fit of a selection has no guarded end-to-end check on the MiniPOC.** No view of the
+    MiniPOC puts a part alone under the view cube, so a check of that Fit cannot fail on this
+    craft. The other choice: a page hook that fits in a given rectangle (a page change).
+12. **Seven joined pixel tests of the cube and the grid take more than 10 s** (your rule: no test
+    above 10 s). Times of Task 14: cube 38.0, 23.7, 22.5, 16.6, 14.1 s; grid 36.0, 22.2 s. The
+    joins took the replay tier from 561 s to 317.5 s (one worker). The other choice: split them;
+    each split opens the page again.
+13. **The replay tier runs on 2 workers (S67).** The whole run passed: 49 tests in 2.9 min
+    against 240 s. The other choice: 1 worker (317.5 s, over the budget). Cost: frame checks on
+    a busy processor can be less stable.
+14. **The camera control says `Persp` and `Ortho` when the view bar is narrow (S68)**, so no
+    control lies on a card at 1100 x 700.
+15. **The error file rule (S66).** An error names the params file only when its values are
+    refused. Each other error names the craft file and its line, also when a set is in use.
+16. **The gate is a script by hand (S14).** No tier fails when a later change misses the band.
+    It takes about one minute and needs the GPU and a browser. Its start is the message of the
+    slider (or the rename of the file), its end the draw call of the frame (S20). The mesh has
+    no band: 0.45 to 0.46 s after a change of the shape. The other choice: a step of each close.
+17. **The band at a first open with an error** says "`<file>` has 1 error" in the header. Your
+    ruling of 2026-11-30 dropped the header line for a craft that does not build; design 8 has
+    the band. With the editor link the error is on its line in the editor.
+18. **`hs studio --kept` by hand starts a second server** while the editor stays on the first.
+    `hs studio` with no option opens the page of the server that runs.
+19. **Small choices of the page:** below 1280 px the state chip could show only its ring for
+    "checking" (an 80-character craft name is cut at 1100 px now); the less-colour filter of an old
+    picture also covers the selection outline; the first Fit takes in the reference ghosts, so
+    the craft is small inside the hull; `runed` (your choice for state) has no import now.
+20. **The end-to-end tier has no story with `--kept`.** A kept result from a real store is not
+    shown by the real page in any test (about 5 s more for one story).
+
+The five decisions of stage 3 and the ten decisions of stage 4 still wait.
+
+### What exists
+
+**The server** (`studio/server/hydrosandbox_studio/`; environment `studio`; it imports no module
+of `hydrosandbox` and no numpy):
+
+- `__main__.py`: `python -m hydrosandbox_studio craft.py` with `--port`, `--no-open`, `--kept
+  FOLDER`, `--memory-gb` (floor 4 GB), `--load-limit-s` (default 10 s), `--alone-s`. It writes
+  its registry entry after it listens and removes it at its end (also after SIGTERM and SIGHUP).
+- `session.py`: the held messages (the last good picture), the pages and the editors, the loop
+  from a change to a picture, the alone clock. `watch.py`: the poll of the watched files (50 ms;
+  size, `mtime_ns`, inode, then SHA-256). `app.py`: the Starlette app, the built page and `/ws`.
+  `protocol.py`: protocol 5. `registry.py`: the run folder and the entries `studio-<pid>.json`,
+  with a file lock for a start.
+- `worker.py`: the server side of the worker process (`spawn`, `RLIMIT_AS`, the load limit, the
+  pipe). In the worker: `maker.py` (the loop, the load, part 1, the jobs `cut`, `mesh`,
+  `reference`, `sources`, `results`), `documents.py` (the things, the tree, the params, the
+  solve, the results), `scene.py` (the scene, the parts, the lattice, the references as binary
+  frames), `sources.py` (33 stations of each `.foil` element). `device.py`: the short child
+  that reads the platform text one time, only with `--kept`.
+- `testing.py`: helpers of the tests and of the recorder.
+
+**The picture.** Part 1: `picture loading`, the cut jobs of the solid parts, `craft`, `tree`,
+`params`, `scene`, each changed `part`, `picture shape`. Part 2, after a settle of 0.15 s: the
+jobs `mesh`, `reference`, `sources` and `results` with their messages (`solve`, `lattice`,
+`reference`, `source`, `results`), then `picture complete`. An error keeps the last good
+picture.
+
+**The page** (`studio/web/`): the tree with SOURCES, CRAFT, SOLVE and RESULTS; the eyes (key V)
+and the file tabs (double click or key O) of SOURCES; the source panel with the curves of a
+`.foil` file; the parameters card (`panels/ParametersCard.svelte`: a slider and a number for each
+parameter, the list of the sets); the panels of a thing, of mass, propulsion and sensors; the
+job card with a stop; the state chip; the band; the view with its tools. No code card, no
+CodeMirror, no YAML part, no piece tab. The switch `Editor` at the right end of the ribbon.
+
+**The protocol** is 5. A client sends `open` with `role` `page` or `editor`. A page also sends
+`stop`, `set_param`, `use_set` and `reveal`; an editor sends `select`. `craft.code` and
+`error.code` hold the SHA-256 of the craft text.
+
+**The commands.** `hs studio <craft.py>` (core `cli/studio.py`) starts the server, or opens the
+page of the server that runs for that file. `hs lsp` replaces its process with `python -m
+hydrosandbox_studio.lsp` (exit code 2 outside the environment `studio`).
+
+**The language server** (`hydrosandbox_studio/lsp/`: `wire.py`, `lines.py`, `findings.py`,
+`link.py`, `server.py`): no core, no numpy. Findings with the source `hs`, hover, outline, the
+lens `Open the studio`, the cursor by `textDocument/codeAction`, the jump by
+`window/showDocument` or `--editor COMMAND`. Options `--kept`, `--editor`, `--alone-s`.
+
+**Zed** (`editors/zed/`: `extension.toml`, `Cargo.toml`, `Cargo.lock`, `src/lib.rs`): the
+extension `hydrosandbox` with the language server `hs-lsp` for Python, opt-in. The repository
+has `.zed/settings.json` (the path `.pixi/envs/studio/bin/hs` with the argument `lsp`;
+`"hs-lsp"` after `"..."`; `document_symbols: "on"`) and `.zed/tasks.json` (the task `hs: open
+the studio`).
+
+**The core:** `hs.export.shape_scene` (`ShapeScene`: the drawn surface with no lattice),
+`hs.outside_files`, `hs.site_line`, `hs.status(..., platform=, no_device=)`, `params_of` (not
+exported), `Scene.solve_is_display`.
+
+**The measure:** `scripts/measure_viewer.py` with `studio/web/scripts/measure_viewer.mjs`
+(`--mode gate|results|open`); the recorder `scripts/record_studio_session.py` (records `small` and
+`minipoc`). **The README:** the sections "The studio" and "The editor link"; the studio test
+tiers in "Install and test".
+
+### Design 8, line by line
+
+From final review 1 (read at `a515e06`), with the state of the final tree.
+
+| Line of design 8 | State |
+|---|---|
+| `hs studio craft.py`; the page changes only the parameters | Met. The one file that the page writes is the params file. |
+| The tree: four groups; SOURCES with marks and eyes; CRAFT; SOLVE | Met. CRAFT also has mass, propulsion, sensors; SOLVE also the drag tables (S6). |
+| RESULTS: each kept result with its state | Met in part: only with `--kept` and a `solve(p)`; no mesh line (S63); the list is made again only at a new picture. |
+| A source in its own tab, its curves, sections, groups, placement | Met. |
+| "the file alone in its axes" | Met in part: body axes, the grid moved (decision 10). |
+| No piece tabs; a STEP solid file | Met (S29: its parts and one note). |
+| The code card | Replaced by the link design (S48). "The files of its folder that it imports": not built (S4). |
+| The parameters card: a slider and a number, the sets | Met. No set is made, renamed or deleted in the page (S10). |
+| The watch: the craft file, the params file | Met. |
+| The watch: the Python files of its folder | Not met (S4). |
+| The watch: each outside file that the craft read | Met in part (S22, S45). |
+| A worker with the package loaded; two parts; `waiting` | Met (S1, S2, S20). |
+| A part or a reference is sent again only when it changed | Met. |
+| A job continues unless its input changed | Changed by S19: a job that runs goes to its end and holds the change back. |
+| An error keeps the last good picture, less colour, the band | Met. The band names the file; the kind, the line and the message are in the chip list and in the editor. |
+| The selection, the isolation and the tabs stay | Met. |
+| Out of date by the ids of 6.6 | Met. A SOLVE row says the changed layer only while the mesh waits. |
+| Under 0.5 s for a mass, the incidence, a place | Met: 55.5, 78.9, 116.8 ms (the gate run of record). |
+| The time to the mesh is reported | Met: 55.5, 452.8, 463.3 ms. |
+
+### The gate
+
+The run of record: one run of the committed script on `4a17607` (after `34957fa` only test files,
+the measure script, the plan and the record of stage 3 changed). A copy of `vessels/minipoc/`,
+the real server, a headless Chrome on WebGPU (RTX 5060 Ti), no `--kept`. Load average 2.3 at
+the start (the tail of earlier runs; no other heavy job). Hard band: a median under 500 ms.
+PASS.
+
+| Kind | The 5 times (ms) | Median | Band | Split of the median change (change to `loading` + `loading` to `shape` + `shape` to the frame) | To the mesh, median (no band) |
+|---|---|---|---|---|---|
+| `mass_kg` (the message of the slider) | 55.5, 59.8, 62.4, 53.9, 53.4 | 55.5 ms | 500 ms | 2.3 + 48.5 + 4.7 ms | 55.5 ms |
+| `incidence_deg` (the message of the slider) | 88.9, 78.9, 131.6, 74.5, 74.0 | 78.9 ms | 500 ms | 1.1 + 73.5 + 4.3 ms | 452.8 ms |
+| a place (a save of the craft file) | 89.5, 89.2, 117.6, 126.3, 116.8 | 116.8 ms | 500 ms | 42.4 + 71.5 + 2.9 ms | 463.3 ms |
+
+- The end of the measure is the instant the page hands the frame to the GPU: the first frame
+  after `picture shape`, marked after `render()` returns. It cannot be an earlier frame or a
+  frame of an older picture. The next animation frame comes 10 to 15 ms later. The start: the
+  call of the page hook of the slider (a, b), or the instant before the rename of the file (c);
+  a save also waits for the poll of the watch.
+- The real controls, one time each (not in the medians): the pointer on the slider 64.3 ms; the
+  number field 55.7 ms.
+- 15 of 15 changes passed their checks (the cause, the picture, the parts that came and were
+  drawn). 0 console errors. 5 s after the last picture: no `nvidia-smi` line of the server or of
+  its two children.
+- The craft check: the share of the view that is not the background is 0.11166 with the parts
+  and 0.11114 with them hidden. The margin is small: the reference shape covers most of the
+  craft in the first view.
+- Three gate runs in all: at `a515e06` 53.1 / 64.7 / 96.5 ms (load 0.96); in the fix wave
+  52.6 / 72.9 / 93.6 ms (load 0.64); the run of record 55.5 / 78.9 / 116.8 ms (load 2.3).
+- What the gate does not measure: a change that lands while a job runs (decision 4); mass and
+  incidence with `--kept`; a change of the kitefoil; the GPU use of the device child while it
+  lives (it has ended at the read); the present on the screen. No tier runs the gate.
+
+### Tests
+
+The whole tiers ran one time each on `34957fa` (the fix wave), on 24 logical CPUs and one RTX
+5060 Ti.
+
+| Tier | Result | Wall time | Budget |
+|---|---|---|---|
+| `pixi run -e studio test-studio` (4 workers, one test file in each) | 245 passed | 23.4 s (pytest 22.88 s) | 60 s |
+| `pixi run -e studio test-page` | 581 passed, 53 files | 8.6 s | 10 s |
+| `pixi run -e studio e2e-page` (build, replay on 2 workers, real server) | replay 49 passed in 2.9 min; real server 5 passed in 17.5 s | 198.9 s | 300 s (replay 240 s) |
+| `pixi run test-all` (12 workers) | 3079 passed, 1 skipped, 2 xfailed (reference results: 52 read, 49 computed) | 631.7 s | about 10 min |
+
+- Counts by collection on the final tree: `test` 2911 (698 with the marker `gpu`, 2213 without);
+  `test-all` 3082; `test-reference` 16. Before the stage: 2877, 2179 and 3048.
+- The workers: the server tier runs with 4 workers by file (S64); the replay tier with 2 (S67).
+- The longest server test: 2.53 s. Tests above 10 s: the seven joined pixel tests of the cube
+  and the grid (decision 12; their times are of Task 14, not of the run of record). The test
+  `view.spec.ts:69` took 16.5 s in the tier run: the empty preview proxy of the wave made the
+  `/ws` upgrade hang. A closing change fixed it (8.0 s); only `view.spec.ts` ran again (4 passed
+  in 27.1 s). The replay tier did not run whole again.
+- The recorder with `--check`: `small` 33 files, 0 changed; `minipoc` 65 files, 0 changed. The
+  server tier now compares both records byte for byte.
+- The Zed extension: `cargo build --target wasm32-wasip2 --release`: no error, 0 warnings,
+  8.7 s.
+- No run left a file in `$XDG_RUNTIME_DIR/hydrosandbox`; the tree was clean after each run.
+- Did not run: `test-reference` and `test-oracle-runs` (`git diff --stat b6a5a97 --
+  src/hydrosandbox/solver src/hydrosandbox/sim src/hydrosandbox/mesh src/hydrosandbox/case` is
+  empty); `scripts/pictures.mjs` (it needs three live servers); `--mode results` and `--mode
+  open` of the measure after the wave changed them; the replay tier after the closing changes.
+- The wave changed no accepted picture file. The 3 picture tests passed the default compare of
+  Playwright. That is not equality by bytes: the subject of commit `6f9c60a` ("equal by bytes")
+  says too much.
+
+### Measures
+
+- **The first open of a cold server** (the gate run of record): the frame at 695 ms from the
+  start of the server process; `complete` at 7.0 s (the reads of the two references, no store
+  folder). The STEP reference read alone: 5.66 s (Task 8).
+- **The kitefoil** with `--kept` (Task 15, on a loaded machine: load 9 to 10.6, jobs of another
+  session): open 1 on an empty folder, the frame at 91.2 s (three cuts before the shape: an upper
+  value); open 2 on the same folder, the frame at 0.73 s (the cuts read back in 0.27 s). The kept
+  folder: 443 entries, 1.8 MB.
+- **The mesh**, to the frame after the `solve` (no band): 55.5 ms for a mass (the mesh stays
+  current), 452.8 ms for the incidence, 463.3 ms for a place. For a change of the shape it is
+  `shape`, the settle of 0.15 s and the mesh job (about 190 ms).
+- **The cost of `--kept`** (Task 15, MiniPOC): the job `results` takes 2 to 11 ms; the check of
+  the kept drag tables (about 0.15 s) runs after `shape` or at the end of the mesh job; the mesh
+  job takes about 305 ms against about 190 ms without `--kept`. A place change just after
+  `results`, quiet machine: median 86.4 ms.
+- **Earlier numbers of the run:** the core on a warm process (MiniPOC, Task 2): `hs.load` 7.0
+  ms, `shape_scene` 80.1 ms with nothing kept, 27.6 ms after an incidence change with the kept
+  parts. The parameters card (Task 10): a drag of 40 values in 2 s gave 40 pictures, at most
+  65.2 ms from a value to its frame. `hs lsp` (Task 18b, MiniPOC copy): the first findings
+  0.83 s after the open of the file.
+- **The record of stage 3** made again on `34957fa` (346 s; commit `e30cc7a`; code id
+  `36ac85e3374f8fa3`): 7561 of 7561 numbers equal bit by bit to the run at `24a79f7`, 122
+  records, 0 paths on one side only; 88 of 88 digests and trim values equal the baseline. The
+  first build of the solid parts 67.3 s (217 cuts); a kept build 0.24 s.
+
+### Rulings of the run (Denis ruled on none)
+
+90 rulings: S1 to S68 (68; S1 to S18 by the controller, S19 to S34 by the planner, S35 to S68
+in the run, with S48 to S60 written by the planner of the editor link) and 22 rulings of the
+ledger with no S number. Each: what, then the cost if it is
+wrong. "No cost given": the source gives none.
+
+- S1: one warm worker process (`spawn`) owns the craft, one thread, `RLIMIT_AS` 8 GB, a load
+  limit; cost: `worker.py` and `maker.py`.
+- S2: the picture in two parts (the shape at once, then the jobs); cost: one core call.
+- S3: a poll of 50 ms; a change with equal digests starts nothing; cost: up to 50 ms of the
+  band; inotify is one module. (With S28 and S42 it gives decision 3.)
+- S4: one Python file; no file of its folder is loaded or watched; cost: a later stage.
+- S5: a click on a thing shows its line in the code card (replaced by S48; `error.line` stays);
+  cost: the rule of one page module.
+- S6: SOLVE shows the settings, the mesh, the checks and the drag tables; a missing table is a
+  mark; cost: none.
+- S7: no disk default; `--kept FOLDER`, else a store in memory and a cut at each worker life;
+  cost: one default.
+- S8: no GPU memory held; one short child reads the platform text, only with `--kept`; cost:
+  one keyword.
+- S9: protocol 5; a part, a lattice, a reference, a source is sent again only when its digest
+  changed; cost: field names.
+- S10: the parameters card writes the params file only; a slider for each parameter; no set is
+  made, renamed or deleted; cost: one card.
+- S11: a source tab (`.foil`, reference, STEP); cost: one tab.
+- S12: what stays of the page and what goes, task by task; no cost given.
+- S13: tests are a cost (the budgets, the records); no cost given.
+- S14: the time gate by `scripts/measure_viewer.py` (5 changes of 3 kinds, the median, under
+  0.5 s); no cost given.
+- S15: `hs studio <craft.py>` and its options; a path that does not end with `.py` is refused
+  with exit code 2; cost: one parser.
+- S16: a warning shows on its thing; the text is cut at "; declared at"; cost: one rule.
+- S17: the first task is core hygiene; the README counts and the record of stage 3 are in the
+  close; no cost given.
+- S18: not in this stage: a trim or a flight in the studio, an edit of the definition, a "save
+  as", the guide, the merge, one disk default; no cost given.
+- S19: a job that runs is not stopped by a change; a settle of 0.15 s; cost: the mesh 0.15 s
+  later; a second worker later (decision 4).
+- S20: the steps `loading`, `shape`, `complete`, `failed`; the gate ends at the first frame
+  after `shape`; cost: one message.
+- S21: `hs.export.shape_scene`; `plan_is_display` becomes `solve_is_display`; cost: one
+  function.
+- S22: the watch follows the source of each lifting part and the file of each reference; files
+  read by other calls are not watched; cost: an audit hook later.
+- S23: `hs.site_line`; cost: one function.
+- S24: a missing or empty file is reported after 0.3 s; cost: 0.3 s before the error of a
+  deleted file.
+- S25: the server imports no core and no numpy; cost: one test.
+- S26: the worker makes the tree and the rows; the page computes no number; cost: the form of
+  two documents.
+- S27: a load limit of 10 s, for `hs.load` only; cost: one default.
+- S28: after an end by a limit or by the system no load starts by itself; cost: one more save
+  for the person.
+- S29: a STEP tab shows its parts and one note; cost: one more job later.
+- S30: the `.foil` curves at 33 stations of each element; cost: one count and one definition.
+- S31: no distance from a part to a reference in the viewer; cost: none.
+- S32: two records, `small` and `minipoc`; cost: the size of the repository.
+- S33: the end-to-end diet (60 tests or fewer, under 240 s, joins); cost: a fault in a joined
+  step is harder to find.
+- S34: "about 70 s" for the first kitefoil build in the texts of the code; no cost given.
+- S35: the hinge line of the drawn surface goes to the end of the flap (12.1 mm from the lattice
+  at a free tip); cost: for the eye only.
+- S36: `export/scene.py` imports `part_shape_id` inside the function, a stated exception of the
+  layer rule; cost: one more exception.
+- S37: `ShapeScene.part_ids` is the id of the drawn part; cost: none.
+- S38: a picture is old only when `error.picture > craft.picture`; cost: none.
+- S39: `Thing.moves` and the name of a scene flap; cost: two fields.
+- S40: a row that only waits is not "not good"; the chip says "checking"; cost: one word of the
+  chip.
+- S41: a missing drag table, no store folder, a stopped mesh are warnings; cost: none.
+- S42: a stop lasts until its file changes; a stopped cut is `CutStopped`; cost: no "read
+  again" act.
+- S43: the code card wide under the view (replaced by S48); cost: a strip of the view.
+- S44: the marks of the code card true or absent (replaced by S48; `craft.code` stays); cost:
+  one field.
+- S45: the watch follows the outside files of each load that passed (pipe item `files`); cost:
+  one pipe item.
+- S46: `set_param` carries the set; the worker refuses a value of a set that is not in use; a
+  choice of a set drops the waiting values. Amended in the run: null and `default` are one set.
+  Cost: one field; for the amendment, a value of a file with sets and none in use goes into a
+  new set `default`.
+- S47: the order: Tasks 17 to 19 after Task 13, then 14, 15, 16; cost: the task numbers are not
+  in the order of the work.
+- S48: the code card goes whole; `error.code`; the protocol stays 5; cost: the two records made
+  again.
+- S49: two kinds of client on `/ws`, page and editor; cost: field names.
+- S50: each pick sends `reveal`; the switch `Editor` stops it; cost: the jump annoys; a tool is
+  `revealOf` and one control (decision 8).
+- S51: the line rule is in the language server and speaks only in step; cost: after a change
+  the link is silent until the save.
+- S52: the package `hydrosandbox_studio.lsp`; `hs lsp` replaces its process; no core; cost: none.
+- S53: the registry of servers in the run folder, with a lock; `hs studio` opens the page of the
+  server that runs; cost: one small file for each server.
+- S54: a server that `hs lsp` starts is detached and ends 10 s after its last client; cost: a
+  server with an open page lives until the page closes; each new server cuts again.
+- S55: a craft file is a Python file with a line that starts with `def craft(`; cost: another
+  file with such a line gets a server and one error.
+- S56: the findings: the error, each failed check, each warning, the solve Hint; cost: the
+  findings are old by the time of one load.
+- S57: the cursor by `textDocument/codeAction`; cost: none.
+- S58: the jump by `window/showDocument` with `takeFocus: false`, or `--editor COMMAND`; cost:
+  the craft file must be open in the editor. Waits for the look.
+- S59: the Zed extension and `.zed/`; cost: `document_symbols` changes the outline of each
+  Python file. Waits for the look.
+- S60: the build of the extension is a step, not a test; Task 19 is not closed before the look;
+  cost: a fault of the Rust file shows only on a machine with Rust.
+- S61: a source is shown only for the craft shown (`craft.files[].source`); cost: one field, one
+  message form, the records made again.
+- S62: `hs.status(..., no_device=)`; cost: one keyword and its test (decision 6).
+- S63: no mesh line in RESULTS; the row key from the kind and the label; cost: the key is no
+  longer `results/<k>`.
+- S64: `test-studio` on 4 workers by file; cost: a test with a fixed port or a shared file
+  would fail (none does).
+- S65: the findings are published again when the buffer comes back in step; cost: one more
+  publish.
+- S66: an error names the params file only when its values are refused; cost: an error that a
+  legal value of a set causes names the craft file.
+- S67: the replay tier on 2 workers if one whole run passes inside the budget; cost: frame
+  checks can be less stable.
+- S68: `Persp` and `Ortho` at a narrow view bar; cost: two short words.
+
+The rulings of the ledger with no S number:
+
+- A `missing` check counts as bad in the state chip (it does not wait); no cost given.
+- The code card (deleted later by S48): "Show code" with no marks scrolls to the error line; F8
+  after the first view does not fit the view again. Two rulings; no cost given.
+- After your message on the IDE (about 08:40): Tasks 10 to 13 and 15 go on; Task 14 goes last;
+  no redesign of the shell without a design that you approve; no cost given.
+- Your four answers of about 10:00 are taken as your approval of the link design; no cost
+  given.
+- Task 18 is cut in 18a and 18b for a review gate; no cost given.
+- A `--kept` folder that does not exist: the server checks it at its start, writes one stderr
+  line, and RESULTS says that the studio made it; no cost given.
+- The keymap example of the README is left out until the look confirms it; no cost given.
+- I6: a joined pixel test of the cube or the grid may take more than 10 s; cost: a failure in
+  an early step hides the later steps.
+- I5: the guarded check of the Fit is about one action (a fit of all as the guard, the button
+  Fit as the check); cost: the Fit of a selection has no guarded check on the MiniPOC.
+- N1 to N4 of Task 14: a test that is not about the job card opens a record with no `job`
+  message; cost: the frame at the leave of the jobs is covered only by the tests that keep them.
+- The final review starts beside the review of Task 15, and both go into one fix wave; cost: an
+  Important finding that changes the measure means one more gate run.
+- The whole tiers and the record of stage 3 run one time after the wave; cost: the reviewers
+  had earlier numbers and estimates.
+- The wave takes the findings of the three reviews and the 10 deferred items classed "fix in the
+  wave"; the CAN WAIT items go to the carry-over; cost: small known faults reach the merge.
+- True remedy words ("change the craft file") and one README limit; no "load again" act; cost:
+  after a stopped cut the person must change a byte (decision 3).
+- The protocol types say that a scene digest is never null; `fraction` stays, always null;
+  cost: one field with no writer.
+- The start of the editor's server under a capped scope is not built in the wave; cost: a heavy
+  craft opened from the editor shares the memory unit of Zed (decision 1).
+- Two real-time margins of server tests stay as they are (the cheap part of that finding only);
+  no cost given.
+- `test_device.py` accepts a failed read whose words name the device memory (now a skip with
+  the reason); no cost given.
+- The results mode of the measure no longer fails a save that did not land inside the job; it
+  ends 0 and says so; no cost given.
+- No second wave: the Important item of the re-review and three Minor items by one closing
+  change set of test and measure files, read by the controller; cost: four small changes with no
+  other reviewer.
+- N1 and N3 of the re-review are parked (stated limits, carry-over); cost: N1 stays (a narrow
+  case: two files change inside one poll after a stopped read).
+
+### Denis's words of the day (2026-12-05)
+
+As the ledger quotes them:
+
+- About 08:40: "now i see the true inspiration should have been an ide, not a cad program, as
+  the code is still the main definition, and everything else is visual and run helpers".
+- About 08:50: "could we integrate with vscode or zed instead of having our own editor ? or
+  integrate a fully featured editor ? maybe forking one ? fine with separate windows". Then: "yes
+  A language server".
+- 09:12: "stoped ?" (all background agents had stopped). About 09:15: "resume both".
+- About 10:00, the four answers on the editor link: "1 code card can go, 2 can we have a button
+  like "preview markeown" that open the studio ? 3 i'll install rust 4 no vs code for now".
+- About 10:10: "rust is installed".
+- 10:18: the install of the dev extension failed in Zed: "Failed to install dev extension:
+  compiling Rust extension". The cause: Zed was started from the desktop before Rust was
+  installed, so its PATH has no `~/.cargo/bin`. The remedy: quit Zed and start it from a
+  terminal.
+- The ledger holds no message "i opened a new windows". It says that the spike's `zed
+  file:line:col` opened a new (fifth) window, because your setting `cli_default_open_behavior`
+  is `new_window`.
+
+### Open for Denis
+
+- The plan left these to you: a craft file that imports a file of its folder (S4); a file that
+  the craft reads by another call is not watched (S22); no distance from a part to a reference
+  (S31); the page makes, renames or deletes no set (S10); the items of S18; the link is silent
+  while the text is not saved (S51); a click shows the line only when the craft file is open in
+  the editor (S58); no error line and no parameter line of the page shows its line in the
+  editor; VS Code (your answer 4).
+- An outside file that a failed load names is not watched (a missing `.foil` that you copy in
+  shows only after a change of the craft file).
+- The rows of a thing give places in body axes. A craft file in CAD axes (the MiniPOC) has other
+  signs in its code.
+- A selected flap or actuator marks the hinge line of the flap, not its area (that needs a new
+  field of the core scene and of the protocol).
+- The lattice puts each flap of a part on the hinge of the first flap; two flaps with other
+  hinge fractions on one foil are refused (`definition/parts.py:621-633`). Only that docstring
+  says it.
+- Several things on one line of code: the tree and the panel show the first only. The view cube
+  moves between two free places as the panel card changes height (older than this stage).
+- The parameters card has a 14 px line under 13 px text; the height of that card is a
+  precondition of two layout tests.
+- `hs studio` by hand takes no lock: a second server is possible, and the newer entry wins.
+- A headless screenshot of a WebGPU canvas is blank on this machine; the page draws the craft
+  on WebGPU (read in the page). Your headed Chrome on Wayland was not looked at.
+- With no test at any level: a kept result from a real store on the real page; the grid at the
+  origin of a file in a file tab; a page that links again to a server that started again, on a
+  real websocket; the time gate (by hand).
+- The plan wording "the band with the number of its line" was wrong: the band has no line; the
+  line is in the row of the chip list.
+- Commit subjects that say too much (no amend by the rule of the run): `e6ba01e` says "108 to
+  45" (true: 49); `9d78184` says "test_readme 4 passed" (the run gave 5); `6f9c60a` says "equal
+  by bytes" (see Tests).
+
+### Carry-over
+
+The reviewers classed 86 deferred items CAN WAIT (51 and 35, with overlaps). Here they are in
+lines by area; one line can hold several items, and the parked items of the re-review are
+added. First:
+
+- **A time limit on a send to a page.** A tab that does not read (a break point, a hung WebGPU
+  page) holds the session lock for each other page and each editor. The fix: the `forget` path
+  of the editors (`forget`, `close_late`) with a limit of 20 to 30 s. This is the first thing to
+  do after the stage (not in the wave: a wrong limit would break the page tiers just before
+  their one run).
+- **Parked N1** (`session.py:482-484`, `_watch_files`): (a) a load older than the last poll moves
+  the known digest back: one more picture; (b) a load of another cause that read a change before
+  the poll hides it from `_changed`: a stopped reference or cut of that file is not released,
+  and the words "change its solid file" are not true for that case. The fix: drop the stopped
+  names of `_released[path]` when the known digest moves.
+- **Parked N3** (`maker.py:697`): `wait =(`, one line out of column.
+
+The server and the worker:
+
+- T3 M10: a `use` that names no set offers no set (`documents.py:459-465`).
+- T3 M11: changes that a craft file makes to objects of `hydrosandbox` in memory stay for the
+  life of the worker: no README limit.
+- T4 m7: the watch misses a rewrite of the same size in one tick; T4 m8: `known()` reads a new
+  file two times on the loop.
+- `Maker(loaded=)` has a default that does nothing.
+- N-M1: no bound on the loads of one picture, one time limit for all of them (`maker._load`);
+  the reload loop of the params file has no limit of its own.
+- N-M2: the skip name `mesh` goes to a later waiting picture (`maker.py:278-282`).
+- N-M4: the replace of the folder in the error words is not anchored on the left.
+- T8 m10: "changed: solve mesh" (leave); T8 m12: a 15 MB read is held one time in each process.
+- T11: in a file tab the grid jumps to the body origin for one mesh time at each change (give
+  the placement on the `craft.files` entry: a new field and new records).
+- T11 N1: a new error form of the same digest is dropped when the kind differs
+  (`session.py:525-528`).
+- T12: a repeated tree fault in the second try of `_list_waiting` leaves the rows waiting;
+  `device.py:43-48` imports the core before it redirects fd 1; the rows of a wait that was given
+  up wait until the next picture; a `--kept` folder deleted while the server runs is not told
+  (the band says `InternalError` at the next write).
+- T17 M6: an editor header keeps `arrays`.
+- T2 M5: a user `ShapeSource` kind gives `KeyError` in `documents.FILE_KINDS` (the band
+  `InternalError`; no vessel has one).
+- Two comment lines over 100 characters.
+
+The language server:
+
+- N-M8: the end of a call marks an outer call that starts on the same line
+  (`lsp/lines.py:54-57`).
+- T18a M14: the remedy words for an editor; T18a M16: `hs lsp` imports the whole core before its
+  exec (about 1 s at each start).
+- T18b M6: the protocol stream is a raw file with one write for each frame; T18b M16: the start
+  lock is held for a whole start (accepted).
+- B-M1: the log open lost `O_APPEND` (`lsp/link.py:202`).
+- B-M2: `Outbox` holds its lock during the send, inside the server lock: two locks.
+- B-M4: a change item with no text keeps the old text as known (`lsp/server.py:251-261`).
+- B-M6: a click whose new link is lost before the attach returns gets no `showMessage`.
+- `lsp/server.py:472`, `:603` say "save the file": true only if Zed sends `didSave` for a save
+  with no change (the look shows it).
+
+The page:
+
+- T6: at a reconnect to the same server, one frame of "old" can show (a `craftPending` flag);
+  between `craft` and `tree` at a first open the chip can say "all good" for one task.
+- T11 N2: after a newer picture ends `sources` and then fails at its load, the panel says "are
+  made again" until the next good picture (`sourceStateOf`).
+- T11 N4: a held V toggles the eye again and again (`Tree.svelte` `key()`: return on
+  `event.repeat`).
+- T11 N5: the words "a change of the file or of its parts makes the curves again" are broader
+  than the digest rule; T11 N6: a 147-character docstring line (`tree_keys.ts:70`); T11 N3: the
+  eye lost `aria-pressed` (valid; no change).
+- T12 N5: a screen reader says the note of a RESULTS row two times.
+- T10 M10: a typed value outside the range goes to the end with no words (for the guide).
+- At 1100 px a rule stays at the end of the camera row after Layers wraps.
+
+The tests:
+
+- The strict read rule of K0 on the slow lists (the whole run shows it; `test-all` passed).
+- T2 M7, M8: the tolerance test measures the eta of the test, not the drawn outlines; two tests
+  build the mesh of the reference boat again (`tests/export/test_shape_scene.py`).
+- Real-time margins: the slow-shape test with `load_limit_s=0.5`; the empty-file test with a
+  margin of 0.2 s to `GONE_WAIT_S`; time limits in two session tests (N8, N-M7); the 1 s window
+  of the fast-drag test (T10 M17); M11's timer starts again at each send.
+- T10 N8: the link test does not see where the temporary file is; no live-worker test of the set
+  refusal; T10 M16: `04280d1` alone fails 6 unit tests (a bisect note).
+- T13 M10: no test of the resolved name of a link to a craft file.
+- T12 N2, N6: no test of the Workbench wiring of a kept result; the real child is not read
+  through `device.read`; the real-child test uses the 30 s limit (use 60 s).
+- T18a M11, N6, N7: tests that 18a did not write; `zombie()` polls.
+- B-M3: `test_app.py:627` cannot fail for `GRACEFUL_S` (keep it as a guard of its name);
+  B-M5: three gaps of the language server (`lost(file, None)`, the reset of `lost_early` on the
+  failure path, `select` through the `Outbox`); B-M7: a sleep of 0.05 s that waits for nothing
+  (`test_lsp_units.py:603`).
+- Task 14: M1 (the deleted cube label test is held only in part), M4 (a single read became a
+  poll in `panel.spec`), M5 (the blocks mark floor from more than 20 to 10 or more), M6
+  (`serve_copy` passes SIGINT on), M11 (the Escape step does not run while a 13 px fault is
+  there), M12 (`pick.spec` joins with no `test.step`), M15 (the gallery sets `--params-width`),
+  M17 (no test opens a real WebSocket again to a server that started again), R1 (the comment of
+  the Fit of Foils), M8 and M16 not tried with a planted fault.
+- `grid.spec.ts:113` takes 9.8 s with 2 workers (near the 10 s rule).
+- `test_maker.py` `files_of` still leaves out `__pycache__`; no test saves two times while a job
+  runs; the recorder says "record again" also for a slow machine.
+- No guard at the end of a tier that no process is left; no test reads `git status` of
+  `vessels/` or `tests/baseline`; the byte compare of the records can fail on another processor
+  (state it in the test).
+
+The measure:
+
+- `scripts/pictures.mjs` did not run in the stage.
+- `--mode results` and `--mode open` changed in the wave and did not run; the results table
+  prints "0.0 to 0.0 ms" when no save has an end mark of the job.
+
+The core:
+
+- T2 M1: the id of the drawn part copies the sampling fields by hand (`export/scene.py:466-468`;
+  use `SAMPLING_FIELDS`); M2: `_AROUND = 40` is a second copy of `mesh/mesh.py:68`; M3: a helper
+  `_drawn_id`; M4: `pose(ShapeScene)` gives `AttributeError`; M9: `status(platform=)` with
+  `device` ignores `device`, `no_device=` with `device` is refused; two docstring sentences.
+- T10: the `os.open` handle is not closed when `os.fdopen` fails (`write_params`);
+  `params.py:110` formats a bad value with `repr`.
+- The comment `mesh/mesh.py:139-141` says that 9 part ids take about 47 ms (measured 0.6 ms).
+
+The documents:
+
+- The plan text of `set_param` (line 1398) shows the old form.
+- The link design keeps its spike line "Rust is not installed" as history.
+
+What stage 6 (the guide) must take: the first write of the parameters card formats the params
+file again (T10 M4); a typed value outside the range goes to the end with no words (T10 M10); a
+move within half a step of a value that is off the slider steps is not sent (T10 N5); the
+sections "The studio" and "The editor link" of the README; the answers of the look in Zed.
