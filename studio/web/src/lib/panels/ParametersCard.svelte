@@ -346,8 +346,8 @@
   .param-range {
     grid-area: low;
     color: var(--panel-muted);
-    font-size: 11px;
-    line-height: 14px;
+    font-size: var(--font-size-small);
+    line-height: var(--line-height);
   }
   .param-high {
     grid-area: high;
