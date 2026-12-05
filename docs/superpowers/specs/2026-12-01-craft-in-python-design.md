@@ -1812,7 +1812,7 @@ The whole tiers ran one time each on `34957fa` (the fix wave), on 24 logical CPU
 
 | Tier | Result | Wall time | Budget |
 |---|---|---|---|
-| `pixi run -e studio test-studio` (4 workers, one test file in each) | 245 passed | 23.4 s (pytest 22.88 s) | 60 s |
+| `pixi run -e studio test-studio` (4 workers; each test file in one worker) | 245 passed | 23.4 s (pytest 22.88 s) | 60 s |
 | `pixi run -e studio test-page` | 581 passed, 53 files | 8.6 s | 10 s |
 | `pixi run -e studio e2e-page` (build, replay on 2 workers, real server) | replay 49 passed in 2.9 min; real server 5 passed in 17.5 s | 198.9 s | 300 s (replay 240 s) |
 | `pixi run test-all` (12 workers) | 3079 passed, 1 skipped, 2 xfailed (reference results: 52 read, 49 computed) | 631.7 s | about 10 min |
