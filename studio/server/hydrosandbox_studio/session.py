@@ -37,9 +37,10 @@ load, with no wait for the poll. While such a picture waits for its `params` mes
 that sees only a change of the params file asks for no picture (it is the write of the worker);
 the `params` message of that picture, or of a later one, gives its digest to the watch
 (`Watch.known`): the digest of the bytes that its load used. So a save of the file by an
-editor after that load gives a picture, also when the poll saw it during the hold. When the worker process ends before that `params` message (not by a stop of a job: the
-next process makes the picture), the digest of the file at that time becomes known: no picture
-starts by itself.
+editor after that load gives a picture, also when the poll saw it during the hold. When the
+worker process ends before that `params` message (not by a stop of a job: the next process
+makes the picture), the digest of the file at that time becomes known: no picture starts by
+itself.
 
 A stop lasts: the names of the stopped jobs go into the `skip` of each picture that the session
 asks, also in a new process, until a change of a file releases them. A change of the file of a

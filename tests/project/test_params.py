@@ -395,6 +395,52 @@ def test_the_writer_uses_a_temporary_file_and_a_rename(tmp_path, monkeypatch):
     assert sorted(item.name for item in tmp_path.iterdir()) == ["small.params.json", "small.py"]
 
 
+def test_the_writer_replaces_the_target_of_a_link_and_keeps_the_link(tmp_path):
+    path = craft_file(tmp_path)
+    store = tmp_path / "store"
+    store.mkdir()
+    target = store / "kept.params.json"
+    target.write_text(json.dumps({"use": None, "sets": {}}))
+    link = tmp_path / "small.params.json"
+    link.symlink_to(target)
+    hs.write_params(path, hs.ParamSets({"a": {"mass_kg": 60}}, use="a"))
+    assert link.is_symlink() and link.resolve() == target.resolve()
+    assert hs.read_params(path) == hs.ParamSets({"a": {"mass_kg": 60}}, use="a")
+    assert sorted(item.name for item in store.iterdir()) == ["kept.params.json"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write a read-only file")
+def test_the_writer_refuses_a_read_only_file(tmp_path):
+    path = craft_file(tmp_path)
+    written = hs.write_params(path, hs.ParamSets({"a": {"mass_kg": 60}}))
+    before = written.read_bytes()
+    written.chmod(0o444)
+    with pytest.raises(PermissionError, match="the file is read-only; make it writable to "
+                                              "change it"):
+        hs.write_params(path, hs.ParamSets({"a": {"mass_kg": 61}}))
+    assert written.read_bytes() == before
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["small.params.json", "small.py"]
+
+
+def test_the_writer_puts_the_text_on_the_disk_before_the_rename(tmp_path, monkeypatch):
+    path = craft_file(tmp_path)
+    steps: list[str] = []
+    fsync, replace = params_module.os.fsync, params_module.os.replace
+
+    def synced(handle: int) -> None:
+        steps.append("fsync")
+        fsync(handle)
+
+    def renamed(source: str, target: str) -> None:
+        steps.append("rename")
+        replace(source, target)
+
+    monkeypatch.setattr(params_module.os, "fsync", synced)
+    monkeypatch.setattr(params_module.os, "replace", renamed)
+    hs.write_params(path, hs.ParamSets({"a": {"mass_kg": 60}}))
+    assert steps == ["fsync", "rename"]
+
+
 def test_the_writer_refuses_a_use_that_is_not_a_set(tmp_path):
     path = craft_file(tmp_path)
     with pytest.raises(hs.InvalidDefinition, match=r"hs.ParamSets: use='heavy' is not a set; "

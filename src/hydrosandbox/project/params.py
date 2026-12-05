@@ -40,6 +40,7 @@ before; a new file gets the mode of a new file of the process (`0o666` less the 
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
@@ -192,10 +193,13 @@ def params_of(data: bytes, path: Path) -> ParamSets:
 def write_params(craft_path: str | os.PathLike[str], sets: ParamSets) -> Path:
     """Write `sets` to the params file of the craft file `craft_path` (`params_path`) and give
     its path. The text: `{"use": ..., "sets": ...}` with the sets and the names in text order,
-    an indent of 2 and a final newline. It goes to a temporary file in the same folder, then a
-    rename replaces the file in one step: a reader opens the old file or the new file, never a
-    part of one. The file keeps its mode; a new file gets `0o666` less the umask. The craft file
-    must exist."""
+    an indent of 2 and a final newline. It goes to a temporary file in the same folder, is put
+    on the disk (`fsync`), then a rename replaces the file in one step: a reader opens the old
+    file or the new file, never a part of one. A params file that is a link: the file that it
+    points to is replaced, and the link stays. The file keeps its mode; a new file gets `0o666`
+    less the umask. The craft file must exist. A file that the process cannot write (a
+    read-only file) raises `PermissionError`: the rename could replace it, but its mode says
+    no."""
     if not isinstance(sets, ParamSets):
         raise InvalidDefinition(f"write_params: sets is a {type(sets).__name__}, give an "
                                 "hs.ParamSets", data={"owner": "write_params"})
@@ -206,16 +210,22 @@ def write_params(craft_path: str | os.PathLike[str], sets: ParamSets) -> Path:
                                 "a craft file that exists", data={"file": str(craft_file)})
     checked_sets(sets.sets, sets.use, f"params file {path}")  # the writer checks what it writes
     text = json.dumps(sets.document(), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    target = path.resolve()  # a link: write beside the file that it points to
+    if target.exists() and not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, "the file is read-only; make it writable to change "
+                              "it", str(path))
     # A new name opened with O_EXCL and the mode 0o666 less the umask (the mode of a new file);
     # a file of before gives its mode to the new file.
-    name = path.with_name(f"{path.name}.{secrets.token_hex(6)}.tmp")
+    name = target.with_name(f"{target.name}.{secrets.token_hex(6)}.tmp")
     handle = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(text)
-        if path.exists():
-            os.chmod(name, stat.S_IMODE(path.stat().st_mode))
-        os.replace(name, path)
+            out.flush()
+            os.fsync(out.fileno())
+        if target.exists():
+            os.chmod(name, stat.S_IMODE(target.stat().st_mode))
+        os.replace(name, target)
     except BaseException:
         name.unlink(missing_ok=True)
         raise

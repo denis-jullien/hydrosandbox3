@@ -1196,3 +1196,18 @@ def test_the_params_message_reads_the_bytes_that_the_load_used(small):
     assert message["refused"] == ("the params file small.params.json cannot be read: Permission "
                                   "denied; check the rights of the file")
     assert documents.params_message(1, small, found, (None, None))["exists"] is False
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write a read-only file")
+def test_a_read_only_params_file_is_not_written(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    path = hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 9.0}}, use="default"))
+    data = path.read_bytes()
+    path.chmod(0o444)
+    messages = picture(maker, sent, 2, cause="param", write=[mass(set="default")])
+    assert path.read_bytes() == data
+    assert one(messages, "params")["refused"].startswith(
+        "the params file small.params.json cannot be written: the file is read-only; make it "
+        "writable to change it; ")
+    assert messages[-1][0]["state"] == "complete"
