@@ -1,8 +1,8 @@
 // The parameters card: its rows and its list of the sets from the `params` message (params.ts),
 // and the card itself (ParametersCard.svelte) mounted with no 3-D view.
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, test } from "vitest";
-import type { ParamsMessage } from "#lib/link/protocol.ts";
+import { afterEach, expect, test, vi } from "vitest";
+import type { ErrorMessage, ParamsMessage } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { ParamChanges } from "#lib/state/params.svelte.ts";
 import { recordedOf } from "#lib/testing/record.ts";
@@ -95,7 +95,13 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mounted(params: ParamsMessage) {
+type Extra = {
+  load?: "none" | "failed" | "good";
+  running?: string | null;
+  error?: ErrorMessage | null;
+};
+
+function mounted(params: ParamsMessage, extra: Extra = {}) {
   const sent: [string, number][] = [];
   const used: (string | null)[] = [];
   const changes = new ParamChanges((name, value) => sent.push([name, value]));
@@ -110,11 +116,23 @@ function mounted(params: ParamsMessage) {
       },
       changes,
       onuse: (set: string | null) => used.push(set),
+      load: extra.load ?? "good",
+      running: extra.running ?? null,
+      error: extra.error ?? null,
     },
   });
   flushSync();
   return { sent, used, changes, session };
 }
+
+/** A params message of the small craft with the value `value` of the mass in the range `low`
+ *  to `high`. */
+const massOf = (value: number, low = 8, high = 20): ParamsMessage => ({
+  ...open,
+  parameters: open.parameters.map((p, k) =>
+    k === 0 ? { ...p, value, low, high } : p,
+  ),
+});
 
 const input = (name: string) =>
   document.querySelector<HTMLInputElement>(`[data-param="${name}"] input`)!;
@@ -124,13 +142,17 @@ test("a number sends at Enter or when the field loses the focus, one time; a new
   const field = input("mass_kg");
   expect(field.value).toBe("12.00");
   field.value = "13.456";
-  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
   field.dispatchEvent(new FocusEvent("blur"));
   flushSync();
   expect(sent).toEqual([["mass_kg", 13.46]]);
   expect(input("mass_kg").value).toBe("13.46");
   // a text that is not a number: the field shows the value again
   field.value = "heavy";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
   field.dispatchEvent(new FocusEvent("blur"));
   flushSync();
   expect(input("mass_kg").value).toBe("13.46");
@@ -192,4 +214,176 @@ test("a value that is not on a step of the slider sends nothing: only a move of 
   expect(sent).toHaveLength(1);
   expect(sent[0][0]).toBe("mass_kg");
   expect(sent[0][1]).toBeGreaterThan(13.005);
+});
+
+test("a focus and a blur of a number field with no edit send nothing", () => {
+  // the field shows 0.123: the value of the file has more digits than the field
+  const { sent } = mounted(massOf(0.1234, 0, 1));
+  const field = input("mass_kg");
+  expect(field.value).toBe("0.123");
+  field.focus();
+  field.dispatchEvent(new FocusEvent("blur"));
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  flushSync();
+  expect(sent).toEqual([]);
+});
+
+test("a params message does not replace the text that the person types", () => {
+  const { sent, session, changes } = mounted(open);
+  const field = input("mass_kg");
+  field.focus();
+  field.value = "13.4";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  session.receive(massOf(9), {}); // an editor wrote the file
+  flushSync();
+  expect(input("mass_kg").value).toBe("13.4");
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  flushSync();
+  expect(sent).toEqual([["mass_kg", 13.4]]);
+  // the picture of the change came; with no edit, a params message gives its value to the
+  // field
+  changes.picture({
+    type: "picture",
+    picture: 1,
+    state: "shape",
+    cause: "param",
+    files: [],
+    t_s: 0,
+  });
+  session.receive(massOf(10), {});
+  flushSync();
+  expect(input("mass_kg").value).toBe("10.00");
+});
+
+test("a key that does not move the slider, a right click or a click beside it let no value of the server go as a change", () => {
+  const { sent, session } = mounted(massOf(12.005));
+  const place = document.querySelector<HTMLElement>(
+    '[data-param="mass_kg"] .param-slider',
+  )!;
+  const thumb = place.querySelector<HTMLElement>('[role="slider"]')!;
+  thumb.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Shift", bubbles: true }),
+  );
+  session.receive(massOf(13.005), {});
+  flushSync();
+  expect(sent).toEqual([]);
+  thumb.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, button: 2 }),
+  );
+  session.receive(massOf(13.505), {});
+  flushSync();
+  expect(sent).toEqual([]);
+  place.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+  );
+  session.receive(massOf(14.005), {});
+  flushSync();
+  expect(sent).toEqual([]);
+});
+
+test("while the slider moves, a value of the server that the slider puts on a step is not sent; a pointer up ends the move", () => {
+  const { sent, session } = mounted(massOf(8));
+  const thumb = document.querySelector<HTMLElement>(
+    '[data-param="mass_kg"] [role="slider"]',
+  )!;
+  // the pointer goes down at the low end, the value of now: no change
+  thumb.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+  );
+  flushSync();
+  expect(sent).toEqual([]);
+  session.receive(massOf(9.005), {}); // another page: the slider puts it on a step
+  flushSync();
+  expect(sent).toEqual([]);
+  window.dispatchEvent(new PointerEvent("pointerup", { button: 0 }));
+  session.receive(massOf(10.005), {});
+  flushSync();
+  expect(sent).toEqual([]);
+});
+
+test("the card says when no load passed, when the last load failed, and when the craft asks for no parameter", () => {
+  const empty = { ...renamed, parameters: [] };
+  const words = () =>
+    document.querySelector("[data-params-none]")?.textContent?.trim();
+  mounted(empty, { load: "none" });
+  expect(words()).toBe(
+    "no load has passed yet: the parameters show after a good load",
+  );
+  unmount(card!);
+  mounted(empty, { load: "failed" });
+  expect(words()).toBe(
+    "the last load failed: the parameters show after a good load",
+  );
+  unmount(card!);
+  mounted(empty, { load: "good" });
+  expect(words()).toBe("the craft file asks for no parameter");
+});
+
+test("a set with the name of the first choice is a second choice of the list", () => {
+  mounted({ ...renamed, use: null, sets: [WRITTEN] });
+  document
+    .querySelector<HTMLButtonElement>("[data-params-sets]")!
+    .dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+    );
+  flushSync();
+  expect(document.querySelectorAll('[role="menuitemradio"]')).toHaveLength(2);
+});
+
+test("a change that waits more than 0.5 s says what it waits for", () => {
+  vi.useFakeTimers();
+  try {
+    const { changes } = mounted(open, { running: "mesh" });
+    const field = input("mass_kg");
+    field.value = "13";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    flushSync();
+    const words = () =>
+      document.querySelector("[data-params-wait]")?.textContent?.trim() ?? null;
+    vi.advanceTimersByTime(400);
+    flushSync();
+    expect(words()).toBe(null);
+    vi.advanceTimersByTime(200);
+    flushSync();
+    expect(words()).toBe("the change waits for the job mesh");
+    changes.picture({
+      type: "picture",
+      picture: 2,
+      state: "shape",
+      cause: "param",
+      files: [],
+      t_s: 0,
+    });
+    flushSync();
+    expect(words()).toBe(null);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an error of the params file shows under the card title", () => {
+  const error: ErrorMessage = {
+    type: "error",
+    picture: 2,
+    kind: "InvalidDefinition",
+    message: "params file small.params.json: set 'old' names 'mass'",
+    file: open.file,
+    line: null,
+    t_s: 0,
+  };
+  mounted(renamed, { error });
+  expect(document.querySelector("[data-params-error]")?.textContent).toContain(
+    "names 'mass'",
+  );
+  unmount(card!);
+  mounted(renamed, { error: { ...error, file: "small.py" } });
+  expect(document.querySelector("[data-params-error]")).toBe(null);
 });

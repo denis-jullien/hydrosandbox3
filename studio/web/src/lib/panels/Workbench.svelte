@@ -31,7 +31,7 @@
   import { pageActionsOf } from "./page_tools.ts";
   import PanelCard from "./PanelCard.svelte";
   import ParametersCard from "./ParametersCard.svelte";
-  import { paramsShown } from "./params.ts";
+  import { paramsShown, type Load } from "./params.ts";
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
   import Ribbon from "./Ribbon.svelte";
@@ -204,6 +204,18 @@
 
   /** True while the parameters card shows. */
   const paramsOn = $derived(paramsShown(session.params));
+  /** Whether a load passed, for the words of a parameters card with no row. */
+  const load = $derived<Load>(
+    craft === null
+      ? "none"
+      : session.picture?.state === "failed"
+        ? "failed"
+        : "good",
+  );
+  /** The job that runs now: a change of a parameter waits for it. */
+  const running = $derived(
+    session.jobs.filter((job) => job.state === "running").at(-1)?.name ?? null,
+  );
   /** The room of the parameters card at the right and the gap before it, CSS pixels. */
   const paramsRoom = $derived(paramsOn ? PARAMS_WIDTH + GAP : 0);
   /** The width of the panel card as it is drawn: in a narrow window it is narrower than the
@@ -477,6 +489,9 @@
           params={session.params}
           changes={session.changes}
           onuse={(set) => session.useSet(set)}
+          {load}
+          {running}
+          error={session.error}
           bind:small={craftWork.paramsSmall}
           bind:setsOpen
         />

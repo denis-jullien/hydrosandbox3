@@ -70,7 +70,7 @@ test("the parameters card on the story of the small craft: a row for each parame
   await expect(field).toHaveValue("13.00");
   await expect
     .poll(() => sent.filter((message) => message.type === "set_param"))
-    .toEqual([{ type: "set_param", name: "mass_kg", value: 13 }]);
+    .toEqual([{ type: "set_param", name: "mass_kg", value: 13, set: null }]);
 
   // a drag of the slider of twist_deg while the change of the mass waits for its picture: the
   // page holds the value and sends nothing
@@ -95,8 +95,15 @@ test("the parameters card on the story of the small craft: a row for each parame
   // waits goes
   send(beforeChange, record.length);
   await expect.poll(() => setParams().length).toBe(2);
-  const twist = setParams()[1] as { name: string; value: number };
+  const twist = setParams()[1] as {
+    name: string;
+    value: number;
+    set: string | null;
+  };
   expect(twist.name).toBe("twist_deg");
+  // the set that the card showed at the change: the written values (the server writes it
+  // into the set default that the first change made)
+  expect(twist.set).toBe(null);
   expect(twist.value).toBeGreaterThan(0);
   expect(twist.value).toBeLessThanOrEqual(3);
   await expect(field).toHaveValue("14.00");

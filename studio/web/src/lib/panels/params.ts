@@ -95,3 +95,50 @@ export function paramRows(
     };
   });
 }
+
+/** Whether a load passed: none on the page yet, the last load failed, or the last load is
+ *  good. The card says it when it has no row. */
+export type Load = "none" | "failed" | "good";
+
+/** The words of the card when it has no row. */
+export function noRowsWords(load: Load): string {
+  if (load === "none")
+    return "no load has passed yet: the parameters show after a good load";
+  if (load === "failed")
+    return "the last load failed: the parameters show after a good load";
+  return "the craft file asks for no parameter";
+}
+
+/** The time after which a change that waits says what it waits for. */
+export const WAIT_WORDS_MS = 500;
+
+/** The words of a change that waits: the job that runs now (`running`), or the picture. */
+export function waitWords(running: string | null): string {
+  return running === null
+    ? "the change waits for the new picture"
+    : `the change waits for the job ${running}`;
+}
+
+/** The keys that move a slider. */
+const SLIDER_KEYS = [
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+];
+
+/** True when the key `key` moves a slider. */
+export function isSliderKey(key: string): boolean {
+  return SLIDER_KEYS.includes(key);
+}
+
+/** The value of `row` put on the nearest step of its slider, rounded to its digits: the value
+ *  that the slider gives when it only puts the value of the row on a step. */
+export function onStep(row: ParamRow): number {
+  const steps = Math.round((row.value - row.low) / row.step);
+  return rounded(row.low + steps * row.step, row.low, row.high);
+}

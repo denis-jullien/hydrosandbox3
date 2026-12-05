@@ -5,25 +5,33 @@
   // range. A change goes to the server (`ParamChanges`: one change of each name for each
   // picture that came back); the server writes the params file and gives a new picture. While
   // a change waits, the row shows the value that the person chose; then the value of the file.
-  // The number field sends at Enter or when it loses the focus. A refusal of the server shows
-  // under the title. The page makes no set and deletes none: the person edits the params file.
-  // The rules are in params.ts.
+  // The number field sends at Enter or when it loses the focus, only when the person typed in
+  // it; a new params message does not replace the text that the person types. A refusal of the
+  // server, and an error of the params file, show under the title. A change that waits more
+  // than WAIT_WORDS_MS says what it waits for. The page makes no set and deletes none: the
+  // person edits the params file. The rules are in params.ts.
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import Card from "#lib/blocks/Card.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
   import * as DropdownMenu from "#lib/kit/dropdown-menu/index.ts";
   import { Input } from "#lib/kit/input/index.ts";
   import { Slider } from "#lib/kit/slider/index.ts";
-  import type { ParamsMessage } from "#lib/link/protocol.ts";
+  import type { ErrorMessage, ParamsMessage } from "#lib/link/protocol.ts";
   import type { ParamChanges } from "#lib/state/params.svelte.ts";
   import {
+    isSliderKey,
     NO_SET_IN_USE,
+    noRowsWords,
+    onStep,
     paramRows,
     rounded,
     rowsOff,
     setChoices,
     valueOf,
+    WAIT_WORDS_MS,
+    waitWords,
     WRITTEN,
+    type Load,
     type ParamRow,
   } from "./params.ts";
 
@@ -32,6 +40,12 @@
     changes: ParamChanges;
     /** The person chose a set (null: the written values). */
     onuse: (set: string | null) => void;
+    /** Whether a load passed: none on the page yet, the last one failed, or good. */
+    load: Load;
+    /** The name of the job that runs now, or null. */
+    running: string | null;
+    /** The error of the band: the card shows it when it is an error of the params file. */
+    error: ErrorMessage | null;
     small?: boolean;
     /** True while the list of the sets is open (a popover). */
     setsOpen?: boolean;
@@ -40,6 +54,9 @@
     params,
     changes,
     onuse,
+    load,
+    running,
+    error,
     small = $bindable(false),
     setsOpen = $bindable(false),
   }: Props = $props();
@@ -52,11 +69,30 @@
   );
   /** The params file at the right of the title; a change of a value makes it. */
   const line = $derived(params.exists ? params.file : "no params file yet");
+  /** The message of the error of the band when it is an error of the params file. */
+  const fileError = $derived(
+    error !== null && error.file === params.file ? error.message : null,
+  );
 
-  /** The name of the slider that the person moves now (from a pointer down or a key on it to
-   *  the end of the move), or null. The slider puts a value of the server on its steps and gives it as a change: only a
-   *  move of the person sends. */
+  /** The name of the slider that the person moves now, or null: from a pointer down in the
+   *  slider or a key of the slider, to a pointer up, a key up, the end of the move or a loss
+   *  of the focus. The slider puts a value of the server on its steps and gives it as a
+   *  change: only a move of the person sends. */
   let moving: string | null = null;
+
+  /** The text that the person typed in the number field of each row, until it is sent. */
+  let drafts = $state<Record<string, string>>({});
+
+  /** True when a change waited more than WAIT_WORDS_MS. */
+  let late = $state(false);
+  $effect(() => {
+    if (!changes.waiting) return;
+    const timer = setTimeout(() => (late = true), WAIT_WORDS_MS);
+    return () => {
+      clearTimeout(timer);
+      late = false;
+    };
+  });
 
   /** Send the value `value` of the row `row`, rounded to its digits, when it is new. */
   function change(row: ParamRow, value: number): void {
@@ -64,19 +100,39 @@
     if (next !== row.value) changes.change(row.name, next, params.use);
   }
 
-  /** The text of the number field of `row`: its value in the range with the digits of the row
-   *  (sent when it is new), or the value shown again when the text is not a number. */
-  function commit(row: ParamRow, field: HTMLInputElement): void {
-    const value = valueOf(field.value);
-    if (value === null) {
-      field.value = row.text;
-      return;
-    }
+  /** The value `value` of the slider of `row` while the person moves it: sent when it is not
+   *  only the value of the row put on a step of the slider. */
+  function slid(row: ParamRow, value: number): void {
+    if (moving !== row.name) return;
     const next = rounded(value, row.low, row.high);
-    field.value = next.toFixed(row.digits);
-    change(row, next);
+    if (next !== onStep(row)) change(row, next);
+  }
+
+  /** The text that the person typed in the number field of `row`: its value in the range with
+   *  the digits of the row (sent when it is new). The field then shows the text of the row
+   *  again. A field with no typed text sends nothing. */
+  function commit(row: ParamRow): void {
+    const text = drafts[row.name];
+    if (text === undefined) return;
+    delete drafts[row.name];
+    const value = valueOf(text);
+    if (value !== null) change(row, value);
+  }
+
+  /** A pointer down in the slider itself (not in the space around it), with the main button,
+   *  starts a move of the person. */
+  function pressed(row: ParamRow, event: PointerEvent): void {
+    const place = event.currentTarget as HTMLElement;
+    const slider = place.querySelector('[data-slot="slider"]');
+    if (event.button === 0 && slider?.contains(event.target as Node))
+      moving = row.name;
   }
 </script>
+
+<svelte:window
+  onpointerup={() => (moving = null)}
+  onpointercancel={() => (moving = null)}
+/>
 
 <div class="params-card" data-panel="params">
   <Card title="Parameters" bind:small {line}>
@@ -95,7 +151,7 @@
               onuse(choice.set);
           }}
         >
-          {#each choices as choice, k (choice.label)}
+          {#each choices as choice, k (k)}
             <DropdownMenu.RadioItem value={String(k)} closeOnSelect>
               {choice.label}
             </DropdownMenu.RadioItem>
@@ -111,8 +167,19 @@
     {:else if rowsOff(params)}
       <p class="params-words" role="status">{NO_SET_IN_USE}</p>
     {/if}
+    {#if fileError !== null}
+      <p class="params-words" data-params-error role="status">
+        <span class="sign" aria-hidden="true"><Mark mark="fault" /></span>
+        {fileError}
+      </p>
+    {/if}
+    {#if late && changes.waiting}
+      <p class="params-words" data-params-wait role="status">
+        {waitWords(running)}
+      </p>
+    {/if}
     {#if rows.length === 0}
-      <p class="params-words">the craft file asks for no parameter</p>
+      <p class="params-words" data-params-none>{noRowsWords(load)}</p>
     {/if}
     {#each rows as row (row.name)}
       <div class="param" data-param={row.name}>
@@ -124,19 +191,23 @@
           class="param-number"
           inputmode="decimal"
           autocomplete="off"
-          value={row.text}
+          bind:value={
+            () => drafts[row.name] ?? row.text,
+            (text: string) => (drafts[row.name] = text)
+          }
           disabled={row.off}
           onkeydown={(event: KeyboardEvent) => {
-            if (event.key === "Enter")
-              commit(row, event.currentTarget as HTMLInputElement);
+            if (event.key === "Enter") commit(row);
           }}
-          onblur={(event: FocusEvent) =>
-            commit(row, event.currentTarget as HTMLInputElement)}
+          onblur={() => commit(row)}
         />
         <div
           class="param-slider"
-          onpointerdowncapture={() => (moving = row.name)}
-          onkeydowncapture={() => (moving = row.name)}
+          onpointerdowncapture={(event: PointerEvent) => pressed(row, event)}
+          onkeydowncapture={(event: KeyboardEvent) => {
+            if (isSliderKey(event.key)) moving = row.name;
+          }}
+          onkeyupcapture={() => (moving = null)}
           onfocusout={() => (moving = null)}
         >
           <Slider
@@ -147,9 +218,7 @@
             value={row.value}
             disabled={row.off}
             aria-label={`${row.name}, from ${row.low} to ${row.high}`}
-            onValueChange={(value: number) => {
-              if (moving === row.name) change(row, value);
-            }}
+            onValueChange={(value: number) => slid(row, value)}
             onValueCommit={() => (moving = null)}
           />
         </div>
