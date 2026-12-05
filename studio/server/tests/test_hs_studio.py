@@ -10,8 +10,8 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-CAT = ROOT / "tests" / "craft" / "data" / "guide" / "cat.yaml"
+from hydrosandbox_studio.testing import SMALL, copied
+
 ADDRESS = re.compile(r"hs studio: http://127\.0\.0\.1:(\d+)$")
 HS = "import sys; from hydrosandbox.cli import main; sys.exit(main())"
 
@@ -34,8 +34,9 @@ def _gone(pid, limit_s):
     return False
 
 
-def test_sigterm_to_hs_studio_ends_the_server_too():
-    parent = subprocess.Popen([sys.executable, "-c", HS, "studio", str(CAT), "--no-open"],
+def test_sigterm_to_hs_studio_ends_the_server_and_its_worker(tmp_path):
+    craft = copied(SMALL, tmp_path)
+    parent = subprocess.Popen([sys.executable, "-c", HS, "studio", str(craft), "--no-open"],
                               stdout=subprocess.PIPE, text=True)
     children: list[int] = []
     try:
@@ -47,9 +48,14 @@ def test_sigterm_to_hs_studio_ends_the_server_too():
         port = int(found[1])
         children = _children(parent.pid)
         assert len(children) == 1, children
+        end = time.monotonic() + 10.0
+        while not _children(children[0]) and time.monotonic() < end:
+            time.sleep(0.05)  # the server starts its worker process after it printed
+        children += _children(children[0])  # the worker (and the resource tracker of Python)
+        assert len(children) >= 2, children
         parent.send_signal(signal.SIGTERM)
         assert parent.wait(timeout=10.0) == 128 + signal.SIGTERM
-        assert _gone(children[0], 10.0), "the server process is alive"
+        assert all(_gone(pid, 10.0) for pid in children), "a process of the server is alive"
         with socket.socket() as probe:
             assert probe.connect_ex(("127.0.0.1", port)) != 0, "the port answers"
     finally:

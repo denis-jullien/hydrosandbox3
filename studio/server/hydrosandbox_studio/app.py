@@ -19,11 +19,9 @@ from starlette.routing import BaseRoute, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from hydrosandbox.craft.output import KEPT_FOLDER, build_folder
-from hydrosandbox_studio.picture import NotReadable
-from hydrosandbox_studio.protocol import refusal, stop_of
+from hydrosandbox_studio.protocol import page_message, refusal
 from hydrosandbox_studio.session import Session
-from hydrosandbox_studio.worker import DEFAULT_LIMIT
+from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
 
 PAGE_VARIABLE = "HYDROSANDBOX_STUDIO_PAGE"
 """The environment variable that names the folder of the built page."""
@@ -65,24 +63,24 @@ def page_folder() -> Path | None:
     return folder if (folder / "index.html").is_file() else None
 
 
-def app(top: Path, page: Path | None = None, kept: Path | None = None,
-        memory_limit_bytes: int = DEFAULT_LIMIT) -> Starlette:
-    """The app of the session of the top file `top` (`Session`).
+def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
+        memory_limit_bytes: int = DEFAULT_LIMIT, load_limit_s: float = LOAD_LIMIT_S,
+        entry: str = "hydrosandbox_studio.maker:serve") -> Starlette:
+    """The app of the session of the craft file `craft_file` (`Session`, with the keywords
+    `kept`, `memory_limit_bytes`, `load_limit_s` and `entry`; `app.state.session`).
 
     `page` is the folder of the built page (None: `page_folder()`). A folder with no
-    `index.html` is no built page: `/` then gives a page that says how to build it. `kept` is
-    the folder of the kept results (None: `build/<stem of the top file>/kept/` beside the top
-    file, `state.kept`). `memory_limit_bytes` is the memory limit of the worker process. The
-    origins of the variable `HYDROSANDBOX_STUDIO_ORIGINS` are read here
-    (`origin_allowed`). The lifespan of the app runs the jobs of the session (`Session.run`)
-    and ends the worker process at its end; a message `{type: "stop", job}` of the page stops a
-    job. With no lifespan (a test client that is not used as a context manager) no job runs.
+    `index.html` is no built page: `/` then gives a page that says how to build it. The
+    origins of the variable `HYDROSANDBOX_STUDIO_ORIGINS` are read here (`origin_allowed`).
+    The lifespan of the app runs the session (`Session.run`: the worker process, the watch of
+    the files) and ends the worker process at its end. With no lifespan (a test client that is
+    not used as a context manager) no worker runs, and an `open` waits.
     """
-    top = Path(top).resolve()
     folder = page_folder() if page is None else page
     more = frozenset(each.strip().rstrip("/")
                      for each in os.environ.get(ORIGINS_VARIABLE, "").split(",") if each.strip())
-    one = Session(top, kept, memory_limit_bytes)
+    one = Session(craft_file, kept=kept, memory_limit_bytes=memory_limit_bytes,
+                  load_limit_s=load_limit_s, entry=entry)
 
     async def connect(websocket: WebSocket) -> None:
         if not origin_allowed(websocket.headers.get("origin"), websocket.headers.get("host"),
@@ -108,20 +106,16 @@ def app(top: Path, page: Path | None = None, kept: Path | None = None,
             if first["type"] == "websocket.disconnect":
                 return
             reason = refusal(first.get("text"))
-            if reason is None:
-                try:
-                    await one.open(send)
-                except NotReadable as error:
-                    reason = str(error)
             if reason is not None:
                 await send({"type": "refused", "message": reason,
                             "t_s": time.monotonic() - one.start}, [])
                 await websocket.close()
                 return
+            await one.open(send)
             while (message := await websocket.receive())["type"] != "websocket.disconnect":
-                job = stop_of(message.get("text"))
-                if job is not None:
-                    one.stop(job)
+                found = page_message(message.get("text"))
+                if found is not None:
+                    one.receive(found)
         except WebSocketDisconnect:
             return
         finally:
@@ -135,17 +129,15 @@ def app(top: Path, page: Path | None = None, kept: Path | None = None,
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Starlette) -> AsyncIterator[None]:
-        # The jobs of the session run while the server runs; at its end the worker process
-        # ends (`Session.run`), also after Ctrl-C.
+        # The session runs while the server runs; at its end the worker process ends
+        # (`Session.run`), also after Ctrl-C.
         async with anyio.create_task_group() as group:
             group.start_soon(one.run)
             yield
             group.cancel_scope.cancel()
 
     application = Starlette(routes=routes, lifespan=lifespan)
-    application.state.top = top
     application.state.session = one
-    application.state.kept = build_folder(top) / KEPT_FOLDER if kept is None else kept
     return application
 
 

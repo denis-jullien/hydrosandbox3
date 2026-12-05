@@ -1,8 +1,9 @@
 """Helpers for the tests of the server and for the record of a session (no test framework).
 
-- `SMALL` is the small craft file of the tests; `copied` copies the folder of a craft file.
+- `SMALL` is the small craft file of the tests; `copied` copies the folder of a craft file;
+  `saved` writes a file in one step (through a temporary file and a rename).
 - `until` reads the messages of a websocket of the test client of Starlette until a condition,
-  within a time limit (`deadline`).
+  within a time limit (`deadline`). `during` gives the messages that come in a time.
 - `serve_script` is an entry of the worker process for the tests of the worker: each picture
   command does what its cause says. This module does not import `hydrosandbox` or numpy, so
   that the worker process can import it before its memory limit.
@@ -11,6 +12,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import pickle
 import resource
@@ -23,7 +25,10 @@ import time
 from collections.abc import Callable, Iterator
 from multiprocessing.connection import Connection
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from starlette.testclient import WebSocketTestSession
 
 Message = tuple[dict[str, Any], list[bytes]]
 """A message of the server and its binary frames."""
@@ -46,6 +51,15 @@ def copied(craft_file: Path, to: Path) -> Path:
     target = Path(to) / folder.name
     shutil.copytree(folder, target, ignore=shutil.ignore_patterns("__pycache__"))
     return target / Path(craft_file).name
+
+
+def saved(path: Path, text: str) -> None:
+    """Write `text` into `path` in one step: a reader sees the old bytes or the new bytes."""
+    handle, name = tempfile.mkstemp(dir=Path(path).parent, prefix=Path(path).name + ".",
+                                    suffix=".tmp")
+    with os.fdopen(handle, "w") as out:
+        out.write(text)
+    os.replace(name, path)
 
 
 @contextlib.contextmanager
@@ -77,6 +91,29 @@ def until(ws: Socket, done: Callable[[dict[str, Any]], bool],
             got.append((message, [ws.receive_bytes() for _ in message.get("arrays", ())]))
             if done(message):
                 return got
+
+
+def during(ws: WebSocketTestSession, seconds: float) -> list[Message]:
+    """The messages of `ws`, each with its frames, that come in the next `seconds`. No message
+    is lost: the messages that come later stay for the next read."""
+    time.sleep(seconds)
+    raw: list[Any] = []
+
+    def take() -> None:
+        with contextlib.suppress(Exception):  # anyio.WouldBlock: no more messages now
+            while True:  # the stream of the test client (a private name of Starlette)
+                raw.append(ws._send_rx.receive_nowait())
+
+    ws.portal.call(take)
+    got: list[Message] = []
+    frames = iter(raw)
+    for each in frames:
+        message = json.loads(each["text"])
+        arrays = message.get("arrays", ())
+        found = [item["bytes"] for _, item in zip(arrays, frames, strict=False)]
+        found += [ws.receive_bytes() for _ in range(len(arrays) - len(found))]
+        got.append((message, found))
+    return got
 
 
 # The entry of the tests of the worker process
