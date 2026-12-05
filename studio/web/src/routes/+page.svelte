@@ -11,6 +11,7 @@
   import { Vector3 } from "three/webgpu";
   import { keyHandler } from "#lib/keys.ts";
   import { Link } from "#lib/link/client.ts";
+  import type { Row } from "#lib/link/protocol.ts";
   import { Session } from "#lib/link/session.svelte.ts";
   import MarkLabels from "#lib/panels/MarkLabels.svelte";
   import PickLabels from "#lib/panels/PickLabels.svelte";
@@ -78,6 +79,20 @@
     fitIn(free: Rect): void;
     /** The times of each picture (a measure, read only). */
     readonly times: PictureTimes;
+    /** A measure hook: a change of the value of the parameter `name` as the slider of the
+     *  parameters card sends it (`session.changes`, with the set in use that the card
+     *  shows). It throws when the page has no parameters or a change waits: the wait of a
+     *  change that waits would go into the measure. */
+    setParam(name: string, value: number): void;
+    /** What the page holds of the last good picture (a measure, read only): the number of its
+     *  scene, the mass of the body, the value of each parameter (of the last load), and the
+     *  rows of a thing of the craft (`craft.things`, empty for a key that it does not have). */
+    readonly shown: {
+      scene: number | null;
+      body_mass_kg: number | null;
+      params: Record<string, number>;
+      rows(key: string): Row[];
+    };
     /** The count of the pictures that the page took: a craft and its tree (a test waits for a
      *  new one). */
     readonly crafts: number;
@@ -177,7 +192,12 @@
         }
         const s = started.stage;
         const d = new Drawing(s, canvas, free, (v) => (view = v));
-        s.afterDraw(() => times.frame(performance.now()));
+        // the frame mark, then the next animation frame after a frame that set it: a later
+        // end of the measure, for the record only (it draws nothing)
+        s.afterDraw(() => {
+          if (times.frame(performance.now()))
+            requestAnimationFrame(() => times.nextFrame(performance.now()));
+        });
         s.afterDraw(() => relabel(d)); // the labels follow what is drawn
         pointer = new ViewPointer(canvas, {
           click: (x, y) => {
@@ -256,6 +276,27 @@
             d.fitAll(s.view, area);
           },
           times,
+          setParam(name: string, value: number) {
+            if (session.params === null)
+              throw new Error("the page has no parameters");
+            if (session.changes.waiting)
+              throw new Error("a change of a parameter waits for its picture");
+            session.changes.change(name, value, session.params.use);
+          },
+          get shown() {
+            const { scene, params, craft } = session;
+            return {
+              scene: scene?.picture ?? null,
+              body_mass_kg: scene?.mass.body.mass_kg ?? null,
+              params: Object.fromEntries(
+                (params?.parameters ?? []).map((each) => [
+                  each.name,
+                  each.value,
+                ]),
+              ),
+              rows: (key: string) => craft?.things[key]?.rows ?? [],
+            };
+          },
           get crafts() {
             return crafts;
           },

@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import type { PictureMessage, SolveMessage } from "#lib/link/protocol.ts";
+import type {
+  JobMessage,
+  PictureMessage,
+  ServerMessage,
+  SolveMessage,
+} from "#lib/link/protocol.ts";
 import { madeSolve } from "#lib/testing/made.ts";
 import { recordedStep } from "#lib/testing/record.ts";
 import { PictureTimes } from "./times.ts";
@@ -32,12 +37,18 @@ test("loading, then shape, then a frame give the three times in order", () => {
     {
       picture: 1,
       cause: "open",
+      files: [],
       loading_ms: 10,
+      scene_ms: null,
+      parts: [],
       shape_ms: 20,
       frame_ms: 30,
+      next_frame_ms: null,
       mesh_ms: null,
       mesh_frame_ms: null,
       complete_ms: null,
+      failed_ms: null,
+      jobs: {},
     },
   ]);
   // the held messages of a new link change no mark
@@ -100,12 +111,18 @@ test("a picture that a new link gets with no loading has its shape and its frame
     {
       picture: 3,
       cause: "param",
+      files: [],
       loading_ms: null,
+      scene_ms: null,
+      parts: [],
       shape_ms: 20,
       frame_ms: 30,
+      next_frame_ms: null,
       mesh_ms: null,
       mesh_frame_ms: null,
       complete_ms: null,
+      failed_ms: null,
+      jobs: {},
     },
   ]);
 });
@@ -139,3 +156,76 @@ test("the live twist of the record: the mesh time at the solve with the mesh cur
   expect(entry.complete_ms).toBe(at("picture", "complete"));
   expect(entry.mesh_ms!).toBeGreaterThan(at("lattice"));
 });
+
+test("an entry keeps the files of its first message, its scene, its parts, its jobs and a failed load", () => {
+  const times = new PictureTimes();
+  times.message({ ...picture(2, "loading"), files: ["front.foil"] }, 10);
+  // the scene has the picture number; a part has none: it goes to the newest picture
+  times.message({ type: "scene", picture: 2 } as unknown as ServerMessage, 20);
+  times.message(part("front_foil"), 21);
+  times.message(part("rudder"), 22);
+  // a later message of the picture does not change its files
+  times.message({ ...picture(2, "shape"), files: [] }, 30);
+  times.message(job(2, "results", "running"), 40);
+  times.message(job(2, "results", "running"), 45); // a second message changes no mark
+  times.message(job(2, "results", "done"), 60);
+  times.message(picture(3, "loading"), 70);
+  times.message(picture(3, "failed"), 80);
+  const [second, third] = times.pictures;
+  expect(second).toMatchObject({
+    files: ["front.foil"],
+    scene_ms: 20,
+    parts: ["front_foil", "rudder"],
+    jobs: { "results running": 40, "results done": 60 },
+  });
+  expect(third).toMatchObject({ parts: [], failed_ms: 80, shape_ms: null });
+});
+
+test("the next animation frame after the frame of a shape is marked one time", () => {
+  const times = new PictureTimes();
+  times.message(picture(1, "loading"), 10);
+  expect(times.frame(15)).toBe(false);
+  times.message(picture(1, "shape"), 20);
+  expect(times.frame(30)).toBe(true);
+  expect(times.frame(35)).toBe(false); // the frame mark is set already
+  times.nextFrame(47);
+  times.nextFrame(63);
+  expect(times.pictures[0]).toMatchObject({ frame_ms: 30, next_frame_ms: 47 });
+});
+
+test("a frame looks only at the newest picture and the one before it", () => {
+  const times = new PictureTimes();
+  // picture 1 has its shape and no frame yet when two newer pictures come
+  times.message(picture(1, "loading"), 10);
+  times.message(picture(1, "shape"), 20);
+  times.message(picture(2, "loading"), 30);
+  times.message(picture(3, "loading"), 40);
+  times.message(picture(3, "shape"), 50);
+  times.frame(60);
+  expect(times.pictures.map((each) => each.frame_ms)).toEqual([null, null, 60]);
+});
+
+/** A `part` message of the part `name`. */
+function part(name: string): ServerMessage {
+  return { type: "part", name, digest: name, arrays: [], t_s: 0 };
+}
+
+/** A `job` message of the job `name` of the picture `number` in the state `state`. */
+function job(
+  number: number,
+  name: string,
+  state: JobMessage["state"],
+): JobMessage {
+  return {
+    type: "job",
+    id: 1,
+    picture: number,
+    name,
+    state,
+    fraction: null,
+    message: null,
+    thing: null,
+    things: [],
+    t_s: 0,
+  };
+}
