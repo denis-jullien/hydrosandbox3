@@ -2564,8 +2564,8 @@ or WebGL2 when the browser has no WebGPU. The options:
   the virtual memory of the process, not only on the memory that it uses.
 - `--load-limit-s N`: the time limit of a load of the craft file, in seconds (default 10).
 
-A thing is one element of the craft: a part (a foil, a strut, a pod), a mass, a joint, an
-actuator, a sensor or the propulsion.
+A thing is one element of the craft: a part (a foil, a strut, a pod), a flap, a mass (the body,
+a point mass), a joint, an actuator, a sensor or the propulsion.
 
 **The worker process.** The server keeps one worker process. The worker runs a load of the
 craft file (`hs.load`) and makes each picture of the craft. The server watches the craft file,
@@ -2682,6 +2682,102 @@ The limits:
 
 The code of the craft stays in your editor. The section "The editor link", next after this one,
 says how the editor and the studio work together.
+
+## The editor link
+
+The code of the craft stays in your editor, and the studio is a window beside it. `hs lsp` is a
+language server: the editor starts it, and it shows in the editor what the studio server made
+of the craft file. It does not load the craft a second time. For each open craft file it uses
+the studio server that runs for that file, or it starts one with no window. For `hs lsp`, a
+craft file is a Python file with a line that starts with `def craft(`. It does nothing for each
+other Python file.
+
+**What shows in the editor.** Each finding has the source `hs`:
+
+- The error of a load is an error on its line. An error of another file (a params file, a
+  module) is on the line of `def craft(`.
+- Each failed check of the mesh is an error on the line of its part.
+- Each warning of a thing is a warning on the line of that thing. A warning of the solve (a
+  drag table that is not kept, no store folder, a stopped mesh) is a hint on the line of
+  `def solve(`.
+- The hover on the line of a thing gives the rows of that thing, as the card of the studio.
+- The outline has the things of the craft, each with the lines of its call.
+- `Open the studio` is above `def craft(`. A click on it opens the page of the studio server in
+  the browser.
+
+**The two ways.**
+
+- The cursor selects in the studio. Stop the cursor on a line: about 0.25 s later, the studio
+  selects the things of that line. On a line inside a call, it selects the things of that call.
+- A pick in the studio shows the line in the editor. A click on a thing in the tree or in the
+  view moves the editor to the line of that thing. The switch `Editor` at the right end of the
+  ribbon of the page stops this. The switch is on when the page opens.
+
+**The install in Zed.** Do these steps one time:
+
+1. Install Rust with `rustup` (https://rustup.rs), then add the target of the extension:
+   `rustup target add wasm32-wasip2`. Zed builds the extension with `cargo`: start Zed from a
+   terminal that has `~/.cargo/bin` on its `PATH`.
+2. Install the pixi environment `studio`: `pixi install -e studio`.
+3. In Zed, open the command palette and run `zed: install dev extension`. Choose the folder
+   `editors/zed` of this repository. Zed builds the extension `hydrosandbox` and installs it.
+4. Open the folder of the repository in Zed and trust it. Zed starts no language server in a
+   folder that you do not trust.
+5. Add this line to the settings of the user (`~/.config/zed/settings.json`). Zed shows no line
+   above a function (such as `Open the studio`) by default, and only the settings of the user
+   can change this.
+
+```json
+"code_lens": "on"
+```
+
+The settings of the project are in `.zed/settings.json` of the repository:
+
+- `lsp.hs-lsp.binary` starts `.pixi/envs/studio/bin/hs lsp`. The path starts at the root of the
+  project, so each worktree uses its own pixi environment. Give `path` and `arguments`
+  together: with a path, Zed uses only the arguments of the settings.
+- `languages.Python.language_servers` is `["...", "hs-lsp"]`: `hs lsp` runs after the other
+  servers of Python. The extension starts the server only in a project whose settings name
+  `hs-lsp`, so your other Python projects do not change.
+- `languages.Python.document_symbols` is `"on"`: the outline comes from the language servers.
+
+`.zed/tasks.json` has the task `hs: open the studio`: `hs studio` on the file of the active tab.
+It opens the page of the studio server that runs for that file. With no such server, it starts
+one in a terminal of Zed. To give the task a key, add a binding to the keymap of the user
+(`~/.config/zed/keymap.json`), for example:
+
+```json
+[
+  {
+    "context": "Editor",
+    "bindings": { "ctrl-alt-o": ["task::Spawn", { "task_name": "hs: open the studio" }] }
+  }
+]
+```
+
+**The options of `hs lsp`.** Put them in `lsp.hs-lsp.binary.arguments`, after `"lsp"`.
+
+- `--kept FOLDER`: the store folder of the kept results of a studio server that `hs lsp`
+  starts (default: none, a store in memory). Give an absolute path. With no `--kept`, RESULTS
+  shows no kept result, and each new studio server cuts each solid part again.
+- `--editor COMMAND`: the command that shows a line in the editor, for example `"zed -e"`. It
+  gets `FILE:LINE:COLUMN`. With no `--editor`, `hs lsp` asks the editor to show the line.
+- `--alone-s N`: a studio server that `hs lsp` starts ends N seconds after its last page and
+  its last editor closed (default 10).
+
+The limits:
+
+- Only Zed has an extension and settings in this repository.
+- The editor uses one studio server for each craft file: the server that runs, else one that
+  `hs lsp` starts.
+- The findings, the hover, the outline and the two ways use the lines of the saved file. After
+  a change, the link is silent until you save the file.
+- A pick in the studio shows the line only when the craft file is open in the editor, in a
+  project whose settings name `hs-lsp`.
+- When the tab of a source file is active in the studio, the cursor selects in the craft tab.
+- The setting `document_symbols` changes the outline of each Python file of the project.
+- A studio server that the editor started ends 10 s after its last page and its last editor
+  closed (`--alone-s`).
 
 ## Importers
 
