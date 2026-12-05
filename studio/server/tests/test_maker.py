@@ -1059,6 +1059,32 @@ def test_a_set_in_use_that_names_an_unknown_parameter_keeps_the_card_usable(smal
     assert "14 kg" in rows(one(messages, "craft")["things"]["body"]).values()
 
 
+def test_with_a_set_in_use_a_fault_of_the_craft_file_names_the_craft_file_and_its_line(small):
+    # the values of the set are legal: the fault is in the craft file, so the band names it
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 14.0}}, use="default"))
+    maker, sent = made(small)
+    assert picture(maker, sent, 1)[-1][0]["state"] != "failed"
+    line = line_of(small, "rake = hs.Joint(")
+    small.write_text(small.read_text().replace("(0.0, 0.0, 0.3), (0.0, 1.0, 0.0)",
+                                               "(0.0, 0.0, 0.3), (0.0, 1.0)", 1))
+    messages = picture(maker, sent, 2)
+    assert messages[-1][0]["state"] == "failed"
+    error = one(messages, "error")
+    assert (error["file"], error["line"]) == ("small.py", line)
+    assert error["message"].startswith(f"craft file small.py, line {line} ")
+    assert "the set 'default' of the params file small.params.json" in error["message"]
+
+
+def test_a_value_of_the_set_outside_its_range_names_the_params_file(small):
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 30.0}}, use="default"))
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    assert messages[-1][0]["state"] == "failed"
+    error = one(messages, "error")
+    assert (error["file"], error["line"]) == ("small.params.json", None)
+    assert "value 30 from the set 'default'" in error["message"]
+
+
 def test_a_params_file_that_is_not_json_is_not_written(small):
     maker, sent = made(small)
     picture(maker, sent, 1)

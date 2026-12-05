@@ -1060,9 +1060,12 @@ class Maker:
     def _error(self, number: int, error: Exception) -> None:
         """The `error` message of `error`: its kind, its message, the file and the line of its
         data (the file from the folder of the craft file), and the digest of the text of the
-        craft file of the picture. An error of the params file (its
-        data says that the values come from it, or that it is the file that is not valid) names
-        the params file, with no line: the band names the file to correct. The message names
+        craft file of the picture. Three errors name the params file, with no line, because the
+        values of the params file are refused: the params file is not valid (`where` holds its
+        path), the set names a parameter that the craft file does not ask (`UnknownKeys` of the
+        field `params`), or a value of the set is outside its range (`written` is there and
+        `source` holds the path). Each other error names the craft file and its line, also when
+        the values of a set were in use. The band names the file to correct. The message names
         the files as the page shows them: the folder of the craft file is taken out. An error
         that is not an error of the core is a fault of the studio: it goes to the log with its
         traceback."""
@@ -1078,8 +1081,14 @@ class Maker:
             message = FAULT.format(kind=type(error).__name__, error=error)
         file, line = data.get("file"), data.get("line")
         params = str(params_path(self._file))
-        if any(isinstance(text, str) and params in text
-               for text in (data.get("where"), data.get("source"))):
+
+        def names_params(key: str) -> bool:
+            text = data.get(key)
+            return isinstance(text, str) and params in text
+
+        if (names_params("where")
+                or (kind == "UnknownKeys" and data.get("field") == "params")
+                or ("written" in data and names_params("source"))):
             file, line = params, None
         message = message.replace(f"{self._file.parent}{os.sep}", "")
         self._send({"type": "error", "picture": number, "kind": kind, "message": message,
