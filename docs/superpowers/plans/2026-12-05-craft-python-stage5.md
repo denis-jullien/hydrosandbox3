@@ -289,6 +289,16 @@ cost if it is wrong.
   "N not good" for a count above 0, else "checking"; "all good" only with the `solve` of the
   picture shown. The picture is also old when the craft shown is of an earlier link (a server
   that started again counts its pictures from 1). Cost: one word of the chip.
+- **S41. A missing drag table, or no store folder for kept tables, is a warning** (ruled
+  after Task 8): its row keeps the hollow ring and its note, it is in `solve.warnings`, and it
+  is not counted as bad (design 6.5: "it is not an error"). The same for a mesh that the
+  person stopped. Cost: none.
+- **S42. A stop lasts** (ruled after Task 8). A read or a cut that the person stopped stays
+  stopped until its file changes (for a cut: the craft file or its solid file). A stopped
+  cut gives an `error` of the kind `CutStopped` and keeps the last good picture. A picture
+  gets `complete` when each job ended and no newer picture came. A stop of the running job
+  makes the other work of that picture again in the new process (a stated limit). Cost: a
+  "read again" action of the page is not built.
 - **S39. What a thing moves, and the name of a flap** (ruled before Task 8). `Thing.moves`
   holds the keys of the things that an actuator moves (`frames.<name>` or `flaps.<name>`), made
   by the worker from the mechanism; each scene `Flap` has `name` (its key is
@@ -426,7 +436,8 @@ type PartMessage = { type: "part"; name: string; digest: string; arrays: ArrayEn
 type SolveMessage = { type: "solve"; picture: number; display: boolean;
   mesh: { state: "waiting" | "current" | "failed"; changed: string[]; message: string | null };
   checks: Check[]; warnings: { thing: string; text: string }[];
-  tables: { state: "none" | "given" | "kept" | "missing" | "no store"; missing: TableJob[] } };
+  tables: { state: "none" | "given" | "kept" | "missing" | "no store" | "waiting" | "not checked";
+    missing: TableJob[] } };   // waiting: the mesh is not there yet; not checked: the mesh failed or was stopped
 type LatticeMessage = { type: "lattice"; name: string; digest: string; arrays: ArrayEntry[] };
   // lattice_corners f4 (rings, 4, 3)
 type ReferenceMessage =
@@ -479,7 +490,7 @@ type SourceSection = { name: string; first: number; count: number };
   foil, its flaps below it with `inside: "flaps.<name>"`), `struts`, `pods`, `propulsion` (each
   propeller), `sensors` (each radar), `joints` (each joint and mount below its parent),
   `actuators`; a group with no row is left out. SOLVE: the rows `settings` (thing `solve`),
-  `mesh`, `checks` (a row with `gate` for each gate result), `tables`. RESULTS: one row
+  `mesh`, `checks` (a row with `gate` for each gate name), `tables`. RESULTS: one row
   `results/<k>` for each status line, or one row `results` that says why there is none.
 - **The numbers of the jobs:** `1000 * picture + k`, `k` from 1 in the order of the jobs of the
   picture. The names: `cut <part>`, `mesh`, `reference <name>`, `sources`, `results`.
