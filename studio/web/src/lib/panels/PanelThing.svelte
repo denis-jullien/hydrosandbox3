@@ -1,23 +1,20 @@
 <script lang="ts">
-  // The content of the panel card for a thing (design 8 of the page redesign), in this order: for a
-  // copy of a piece, its note; the groups of its keys (thing.ts `groupsOf`); for a servo, `Drives`,
-  // each frame and each foil that it drives as a link to its row (thing.ts `drivesOf`; no group
-  // when it drives nothing); for a part, `Mass on its frame`, each point mass on the frame of the
-  // part as a link to its row (thing.ts `massOf`; no group when there is none); for the body and a
-  // point mass, `Totals of the craft` (MassTotals.svelte; a point mass also says that it has no
-  // inertia of its own); `Computed`, the facts of a part, a frame or a reference; for a reference,
-  // `Groups`, each CAD group with its switch; `Checks`, the rows of `checks` of the thing. Each
-  // group can be made small; the card keeps that by the kind of the thing. With a place inside (a
-  // flap), the group of that place is full and comes into view.
-  import { untrack } from "svelte";
+  // The content of the panel card for a thing (design 8 of the page redesign), in this order:
+  // `Values`, the rows of the thing as the worker gives them (ValueRows.svelte); for a part,
+  // `Mass on its frame`, each point mass on the frame of the part as a link to its row
+  // (thing.ts `massOf`; no group when there is none); for the body and a point mass, `Totals of
+  // the craft` (MassTotals.svelte; a point mass also says that it has no inertia of its own);
+  // `Computed`, the facts of a part, a frame or a reference that the scene or the reference
+  // gives; for a reference, `Groups`, each CAD group with its switch; `Checks`, the rows of
+  // `checks` of the thing. Each group can be made small; the card keeps that by the kind of
+  // the thing.
   import Icon from "#lib/blocks/Icon.svelte";
   import Switch from "#lib/blocks/Switch.svelte";
-  import type { CraftMessage, Thing } from "#lib/link/protocol.ts";
+  import type { SolveMessage, Thing } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import { frameOfThing, type CraftScene } from "#lib/view/sets.ts";
   import CheckRows from "./CheckRows.svelte";
-  import KeyRows from "./KeyRows.svelte";
   import { POINT_MASS_NOTE, type LedgerTotal } from "./mass.ts";
   import MassTotals from "./MassTotals.svelte";
   import PanelGroup from "./PanelGroup.svelte";
@@ -27,14 +24,12 @@
     checksOf,
     displayName,
     frameFacts,
-    groupsOf,
-    newFacts,
     partFacts,
     referenceFacts,
-    shortKey,
     type Fact,
     type Link,
   } from "./thing.ts";
+  import ValueRows from "./ValueRows.svelte";
 
   type Props = {
     /** The key of the thing in `craft.things`. */
@@ -42,18 +37,13 @@
     thing: Thing;
     /** The kind of the row of the thing: the key of the small groups. */
     kind: string;
-    /** The place inside the thing (`flaps.port_half`), or null. */
-    inside: string | null;
-    /** A new number: a pick of the selection (the group of `inside` comes into view). */
-    picks: number;
-    craft: CraftMessage;
+    /** The checks of the solve, or null before they come. */
+    solve: SolveMessage | null;
     /** The scene of the craft (view/sets.ts). */
     scene: CraftScene | null;
     references: ReadonlyMap<string, ReferenceData>;
     layers: Layers;
     groupState: PanelState;
-    /** What the thing drives (a servo), as links to rows of the tree. */
-    drives: Link[];
     /** The point masses on the frame of the thing (a part), as links to rows of the tree. */
     masses: Link[];
     /** For the body and a point mass, the totals of the craft (null with no scene) and true for
@@ -66,22 +56,18 @@
     name,
     thing,
     kind,
-    inside,
-    picks,
-    craft,
+    solve,
     scene,
     references,
     layers,
     groupState,
-    drives,
     masses,
     totals,
     onrow,
   }: Props = $props();
 
-  const groups = $derived(groupsOf(thing));
   const facts = $derived(factsOf(name));
-  const checks = $derived(checksOf(craft, name));
+  const checks = $derived(checksOf(solve, name));
   /** The reference of a reference thing, when its file was read. */
   const reference = $derived.by(() => {
     if (!name.startsWith("references.")) return null;
@@ -89,38 +75,18 @@
     return message !== undefined && "groups" in message ? message : null;
   });
 
-  // the group of the place inside is full: a flap row shows the group of its flap, also at a
-  // second pick of the same row (`picks`). A new craft message is not a pick: the effect reads
-  // only `inside`, `kind` and `picks`.
-  $effect(() => {
-    const place = inside;
-    const of = kind;
-    void picks;
-    if (place === null) return;
-    untrack(() => {
-      if (groups.some((group) => group.id === place))
-        groupState.setSmall(of, place, false);
-    });
-  });
-
   function factsOf(key: string): Fact[] | string {
-    const shown = displayName(key);
-    if (thing.kind === "frame") {
+    if (key.startsWith("frames.")) {
       const frame = frameOfThing(scene, key);
       return frame ? frameFacts(frame) : "the scene has no such frame";
     }
     if (key.startsWith("references.")) {
-      const data = references.get(shown);
+      const data = references.get(displayName(key));
       return data ? referenceFacts(data.message) : "waiting for its file";
     }
     const part = scene?.parts.find((p) => p.name === key);
     return part ? partFacts(part) : [];
   }
-
-  /** The facts that `Computed` shows: not those that a key row shows (ruling L5). */
-  const computed = $derived(
-    typeof facts === "string" ? facts : newFacts(facts, thing.keys),
-  );
 
   /** The small state of the group `id`, kept by the kind of the thing. */
   const isSmall = (id: string) => groupState.isSmall(kind, id);
@@ -128,49 +94,14 @@
     groupState.setSmall(kind, id, small);
 </script>
 
-{#if thing.copy !== null}
-  <p class="copy-line">
-    <span class="copy-note">{thing.note ?? `${thing.copy} copy`}</span>
-  </p>
-{/if}
-
-{#each groups as group (group.id)}
+{#if thing.rows.length > 0}
   <PanelGroup
-    id={group.id}
-    title={group.title}
-    count={group.rows.length}
-    bind:small={() => isSmall(group.id), (on) => setSmall(group.id, on)}
-    chosen={group.id === inside}
-    reveal={group.id === inside ? picks : null}
+    id="values"
+    title="Values"
+    count={thing.rows.length}
+    bind:small={() => isSmall("values"), (on) => setSmall("values", on)}
   >
-    <KeyRows rows={group.rows} label={(key) => shortKey(group, key)} />
-  </PanelGroup>
-{/each}
-
-{#if drives.length > 0}
-  <PanelGroup
-    id="drives"
-    title="Drives"
-    count={drives.length}
-    bind:small={() => isSmall("drives"), (on) => setSmall("drives", on)}
-  >
-    <ul class="drive-rows">
-      {#each drives as link (link.id)}
-        <li>
-          <button
-            type="button"
-            class="drive-row"
-            data-drives={link.name}
-            title={`Select ${link.name}`}
-            onclick={() => onrow(link.id)}
-          >
-            <span class="drive-icon"><Icon name={link.kind} /></span>
-            <span class="drive-name">{link.name}</span>
-            <span class="drive-kind">{kindText(link.kind)}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
+    <ValueRows rows={thing.rows} />
   </PanelGroup>
 {/if}
 
@@ -214,17 +145,17 @@
   </PanelGroup>
 {/if}
 
-{#if typeof computed === "string" || computed.length > 0}
+{#if typeof facts === "string" || facts.length > 0}
   <PanelGroup
     id="computed"
     title="Computed"
     bind:small={() => isSmall("computed"), (on) => setSmall("computed", on)}
   >
-    {#if typeof computed === "string"}
-      <p class="thing-wait">{computed}</p>
+    {#if typeof facts === "string"}
+      <p class="thing-wait">{facts}</p>
     {:else}
       <dl class="fact-rows">
-        {#each computed as fact, k (k)}
+        {#each facts as fact, k (k)}
           <div class="fact-row">
             <dt>{fact.name}</dt>
             <dd title={fact.full}>{fact.text}</dd>
@@ -277,17 +208,6 @@
 {/if}
 
 <style>
-  .copy-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 8px;
-    margin: 0 0 6px;
-    color: var(--panel-muted);
-  }
-  .copy-note {
-    overflow-wrap: anywhere;
-  }
   .mass-note {
     margin: 4px 0;
     color: var(--panel-muted);

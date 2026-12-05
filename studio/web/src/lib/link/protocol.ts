@@ -1,12 +1,17 @@
-// The messages between the page and the server, protocol version 4. The field names are those
-// of the server (studio/server/hydrosandbox_studio/) and of its record (src/lib/testing/cat/).
-// Body axes everywhere: +x forward, +y starboard, +z down, metres.
+// The messages between the page and the server, protocol version 5. The field names are those
+// of the server (studio/server/hydrosandbox_studio/) and of its records (src/lib/testing/small/,
+// src/lib/testing/minipoc/). Body axes everywhere: +x forward, +y starboard, +z down, metres.
+// JSON text frames; the binary frames of a message come after it, one for each item of its
+// `arrays`, little-endian.
 
 /** The version of the protocol. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 /** A point or a direction in body axes. */
 export type Vector3 = [number, number, number];
+
+/** A matrix: three rows of three numbers. */
+export type Matrix3 = [Vector3, Vector3, Vector3];
 
 /** One array of a message: its binary frame comes after the message, in this order. */
 export type ArrayEntry = { name: string; dtype: "f4" | "u4"; shape: number[] };
@@ -14,134 +19,184 @@ export type ArrayEntry = { name: string; dtype: "f4" | "u4"; shape: number[] };
 /** The arrays of one message, by name. */
 export type Arrays = Record<string, Float32Array | Uint32Array>;
 
-/** A state of a node of the tree or of a check. */
-export type State = "good" | "missing" | "error" | "waiting";
+/** A state of a node of the tree or of a check. `old`: a result of an older picture. */
+export type State = "good" | "missing" | "error" | "waiting" | "old";
 
 /** The mark of a row of the tree (design 7.2), the worst first: a fault, a job waits or runs,
  *  a check did not run, a check is good. The server gives it; null: nothing to say. */
 export type Mark = "fault" | "busy" | "unchecked" | "checked";
 
-/** The ids of the groups of the tree that the page names. They are the ids of `GROUPS` of the
- *  server (studio/server/hydrosandbox_studio/tree.py) and a part of the protocol: the page finds
- *  References, opens Parts, draws the lattice for Mesh and the mass marks for Mass by these
- *  ids. */
+/** The ids of the groups of the tree that the page names. They are ids of the tree of the
+ *  server (studio/server/hydrosandbox_studio/documents.py) and a part of the protocol: the
+ *  page opens Foils at the first tree, shows the mass marks for Mass, and the lattice for Mesh
+ *  and Checks. */
 export const GROUP = {
-  references: "references",
-  parts: "parts",
   mass: "mass",
+  foils: "foils",
   mesh: "mesh",
+  checks: "checks",
 } as const;
+
+/** The ids of the four sections of the tree. */
+export const SECTION = {
+  sources: "s/sources",
+  craft: "s/craft",
+  solve: "s/solve",
+  results: "s/results",
+} as const;
+
+/** The thing of the body (the row `mass/body`). The view gives it to the marks of the totals
+ *  (the disc of the total centre of gravity, the hollow disc of the body, the rings of
+ *  gyration). */
+export const BODY = "body";
 
 // From the page
 
 export type OpenMessage = { type: "open"; protocol: number };
 export type StopMessage = { type: "stop"; job: number };
-export type PageMessage = OpenMessage | StopMessage;
+export type SetParamMessage = {
+  type: "set_param";
+  name: string;
+  value: number;
+};
+/** `set` null: the written values. */
+export type UseSetMessage = { type: "use_set"; set: string | null };
+export type PageMessage =
+  OpenMessage | StopMessage | SetParamMessage | UseSetMessage;
 
-// From the server
+// From the server. "Held": the server keeps the last one and sends it to a new page.
 
 type Timed = { t_s: number };
 
-export type SessionFile = { path: string; text: string; kind: "yaml" | "csv" };
-
+/** `params_file` null: the worker process ended before its first `ready`. */
 export type SessionMessage = Timed & {
   type: "session";
   protocol: number;
-  /** The top file, from `folder`. */
-  top: string;
+  file: string;
   folder: string;
-  files: SessionFile[];
+  params_file: string | null;
+  kept: string | null;
+  memory_gb: number;
+  load_limit_s: number;
 };
 
-/** An error of the text, of the build or of the mesh. `path` is the key path in the
- *  description. The group of the tree that an error belongs to is on the node of the group
- *  (`TreeNode.error`, the index of its first error): the server decides it. */
-export type CraftError = {
-  kind: string | null;
-  message: string | null;
+/** The steps of a picture: `loading` before the load of the craft file, `shape` when its first
+ *  part is sent, `complete` when each job ended, `failed` when the load failed. Held: the last
+ *  one. `files`: the shown paths of the outside files whose change started it. */
+export type PictureMessage = Timed & {
+  type: "picture";
+  picture: number;
+  state: "loading" | "shape" | "complete" | "failed";
+  cause: "open" | "file" | "param" | "set" | "stop";
+  files: string[];
+};
+
+/** The band. Held until a later picture has the state `shape`. */
+export type ErrorMessage = Timed & {
+  type: "error";
+  picture: number;
+  kind: string;
+  message: string;
   file: string | null;
   line: number | null;
-  column: number | null;
-  path: (string | number)[];
 };
 
-/** A row of the tree (design 7): a section (`s/<id>`), a group, or a row below a group. The
- *  server gives each field; the page makes no key. */
+/** The text of the craft file. */
+export type CodeMessage = Timed & {
+  type: "code";
+  file: string;
+  digest: string;
+  text: string;
+};
+
+/** A row of a thing: a label and a value as a text with its unit. */
+export type Row = { label: string; text: string };
+
+/** A thing of the craft: `line` is the line of the craft file that declares it, or null. The
+ *  worker makes the rows; the page computes no number. */
+export type Thing = {
+  kind: string;
+  label: string;
+  line: number | null;
+  rows: Row[];
+};
+
+/** An outside file of the craft: a `.foil` file, a solid file or a reference file. `shown`:
+ *  its path from the folder of the craft file. */
+export type OutsideFile = {
+  path: string;
+  shown: string;
+  sha256: string;
+  kind: "foil_file" | "solid_file" | "reference";
+  parts: string[];
+  references: string[];
+};
+
+/** The keys of `things`: `body`; the name of each part; `flaps.<name>`; `frames.<name>` (a
+ *  joint or a mount); `actuators.<name>`; `references.<name>`; `files.<shown>`; `solve`. */
+export type CraftMessage = Timed & {
+  type: "craft";
+  picture: number;
+  name: string;
+  set: string | null;
+  things: Record<string, Thing>;
+  files: OutsideFile[];
+};
+
+/** A row of the tree: a section (`s/<id>`), a group, or a row below a group. The server
+ *  gives each field; the page makes no key. */
 export type TreeNode = {
   id: string;
   label: string;
   state: State;
-  count: number | null;
   note: string | null;
+  count: number | null;
   /** A key of `things`, or null. */
   thing: string | null;
-  /** The kind of the row: `section`, `group`, or the kind of the thing (`foil`, `servo`,
-   *  `joint`, `flap`, `gate`, ...). */
+  /** The kind of the row: `section`, `group`, or the kind of the thing (`foil`, `joint`,
+   *  `flap`, ...). */
   icon: string;
   mark: Mark | null;
-  /** A key path inside the thing (`flaps.<flap>`) or the group (the name of a value). */
+  /** A place inside the thing (`flaps.<name>`). */
   inside: string | null;
-  /** The id of the group that the row selects: on a group, and on a row of a group with no
-   *  thing (a source file, a value). */
+  /** The id of the group that the row selects: on a group. */
   group: string | null;
-  /** The name of the gate of a gate row below Mesh. */
+  /** The name of the gate of a gate row below Checks. */
   gate: string | null;
-  /** On a group in error: the index of its first error in `CraftMessage.errors` (the tree
-   *  marks the group). Null on each other node. */
-  error: number | null;
+  /** True for a source file that a part is built from. */
+  built: boolean;
+  /** The things that the eye of a source row shows or hides (part names and
+   *  `references.<name>`), or null. */
+  shows: string[] | null;
   children: TreeNode[];
 };
 
-export type ThingKey = {
-  key: string;
-  text: string | null;
-  origin: string;
-  result: number | null;
+export type TreeMessage = Timed & {
+  type: "tree";
+  picture: number;
+  nodes: TreeNode[];
 };
 
-/** The thing of the body (the row `mass/body`): the key `body` of the top file. The view gives
- *  it to the marks of the totals (the disc of the total centre of gravity, the hollow disc of
- *  the body, the rings of gyration). A group node that is also a thing (Values) has its thing
- *  on the node (`TreeNode.thing`): the page makes no id of a group. */
-export const BODY = "top.body";
-
-/** A thing: a part, a servo, a shaft (its final name), a key of the top file that is a thing
- *  (`top.values`, `top.body`: the kind is the key), `frames.<name>` or `references.<name>`. A
- *  name of the core has no dot, so no id of these forms is the name of a part. `piece`: the
- *  `use` name of the piece that the thing comes from, or null; `copy`: its copy of a mirrored
- *  piece (`port`), or null. */
-export type Thing = {
-  kind: string;
-  file: string;
-  key: (string | number)[];
-  piece: string | null;
-  copy: string | null;
-  note: string | null;
-  keys: ThingKey[];
-};
-
-/** A row of `checks`. `mark`: the mark of its state; the server gives it (the page has no
- *  copy of the table of the marks), also for a good row (`checked`). */
-export type Check = {
+/** A parameter of the craft file: its value, its range, its written value and its line. */
+export type Parameter = {
   name: string;
-  state: State;
-  mark: Mark;
-  value: number | null;
-  limit: string | null;
-  thing: string | null;
-  message: string | null;
+  value: number;
+  low: number;
+  high: number;
+  written: number;
+  line: number | null;
 };
 
-export type CraftMessage = Timed & {
-  type: "craft";
-  generation: number;
-  vessel: { name: string; id: string } | null;
-  /** True: this text has an error and the last good picture stays. */
-  old: boolean;
-  errors: CraftError[];
-  tree: TreeNode[];
-  things: Record<string, Thing>;
-  checks: Check[];
+export type ParamsMessage = Timed & {
+  type: "params";
+  picture: number;
+  file: string;
+  exists: boolean;
+  digest: string | null;
+  use: string | null;
+  sets: string[];
+  parameters: Parameter[];
+  refused: string | null;
 };
 
 export type SceneFrame = {
@@ -160,12 +215,8 @@ export type Propeller = {
   axis: Vector3;
   diameter_m: number | null;
   frame: string;
-  /** The name of the shaft speed signal, as `shaft_port.speed`. */
   signal: string;
 };
-
-/** A matrix: three rows of three numbers. */
-export type Matrix3 = [Vector3, Vector3, Vector3];
 
 /** The mass of the craft, from the mass matrix of the core: the rigid body, and the totals
  *  at zero joint angles (the body and each point mass). `cg_m`: the centre of gravity;
@@ -207,22 +258,22 @@ export type Flap = {
   eta: [number, number];
 };
 
-/** The record of a part. `end_faces`: for the first and the last end, the ranges
- *  `[start, stop)` of the rows of `loft_triangles` that close it. */
+/** The record of a part. `digest`: the digest of its `part` message; null: not drawn (its cut
+ *  was stopped). `end_faces`: for the first and the last end, the ranges `[start, stop)` of
+ *  the rows of `loft_triangles` that close it. */
 export type ScenePart = {
   name: string;
   kind: string;
   frame: string;
-  /** The hash of the `part` message of this part. */
-  hash: string;
+  digest: string | null;
   end_faces: [number, number][][];
   flaps: Flap[];
 };
 
 export type SceneMessage = Timed & {
   type: "scene";
-  generation: number;
-  plan_is_display: boolean;
+  picture: number;
+  solve_is_display: boolean;
   frames: SceneFrame[];
   propellers: Propeller[];
   mass: SceneMass;
@@ -232,13 +283,11 @@ export type SceneMessage = Timed & {
 };
 
 /** The arrays of a part: `loft_points` f4 (n, 3), `loft_triangles` u4 (k, 3), `loft_station`
- *  u4 (n), `lattice_corners` f4 (r, 4, 3) (not for a pod), `outline_points` f4 (p, 3),
- *  `outline_starts` u4 (stations + 1). */
+ *  u4 (n), `outline_points` f4 (p, 3), `outline_starts` u4 (stations + 1). */
 export type PartArrays = {
   loft_points: Float32Array;
   loft_triangles: Uint32Array;
   loft_station: Uint32Array;
-  lattice_corners?: Float32Array;
   outline_points: Float32Array;
   outline_starts: Uint32Array;
 };
@@ -246,7 +295,55 @@ export type PartArrays = {
 export type PartMessage = Timed & {
   type: "part";
   name: string;
-  hash: string;
+  digest: string;
+  arrays: ArrayEntry[];
+};
+
+/** A row of `checks`. `mark`: the mark of its state; the server gives it (the page has no
+ *  copy of the table of the marks), also for a good row (`checked`). */
+export type Check = {
+  name: string;
+  state: State;
+  mark: Mark;
+  value: number | null;
+  limit: string | null;
+  thing: string | null;
+  message: string | null;
+};
+
+/** A drag table that the store does not have. */
+export type TableJob = {
+  key: string;
+  airfoil: string;
+  section: string;
+  parts: string[];
+  text: string;
+};
+
+export type SolveMessage = Timed & {
+  type: "solve";
+  picture: number;
+  display: boolean;
+  mesh: {
+    state: "waiting" | "current" | "failed";
+    changed: string[];
+    message: string | null;
+  };
+  checks: Check[];
+  warnings: { thing: string; text: string }[];
+  tables: {
+    state: "none" | "given" | "kept" | "missing" | "no store";
+    missing: TableJob[];
+  };
+};
+
+/** The arrays of a lattice: `lattice_corners` f4 (rings, 4, 3). */
+export type LatticeArrays = { lattice_corners: Float32Array };
+
+export type LatticeMessage = Timed & {
+  type: "lattice";
+  name: string;
+  digest: string;
   arrays: ArrayEntry[];
 };
 
@@ -260,55 +357,91 @@ export type ReferenceGroup = {
   count: number;
 };
 
-export type ReferenceFault = {
-  kind: string | null;
-  message: string;
-  file: string | null;
-  line: number | null;
-  column: number | null;
-};
-
 /** The arrays of a reference that was read: `points` f4 (n, 3), `triangles` u4 (m, 3). */
 export type ReferenceArrays = { points: Float32Array; triangles: Uint32Array };
-
-/** The marks of the tree after a `reference` message, by node id: of the row of that
- *  reference (`references/<name>`) and of the group `references`. The server makes them. */
-export type ReferenceMarks = Record<string, Mark | null>;
 
 export type ReferenceRead = Timed & {
   type: "reference";
   name: string;
   file: string;
-  hash: string;
+  digest: string;
   deflection_m: number | null;
   notes: string[];
   groups: ReferenceGroup[];
   arrays: ArrayEntry[];
-  marks: ReferenceMarks;
 };
 
 export type ReferenceFailed = Timed & {
   type: "reference";
   name: string;
   file: string;
-  error: ReferenceFault;
-  marks: ReferenceMarks;
+  error: { kind: string; message: string };
 };
 
 export type ReferenceMessage = ReferenceRead | ReferenceFailed;
+
+export type SourceElement = {
+  name: string;
+  part: string | null;
+  first: number;
+  count: number;
+};
+
+export type SourceSection = { name: string; first: number; count: number };
+
+/** A source file. Its arrays: `span_m`, `chord_m`, `sweep_m`, `twist_deg` f4 (n), `section`
+ *  u4 (n), `section_points` f4 (m, 2). */
+export type SourceMessage = Timed & {
+  type: "source";
+  file: string;
+  digest: string;
+  kind: "foil_file" | "solid_file" | "reference";
+  origin_m: Vector3;
+  axes: Matrix3;
+  unit: string;
+  parts: string[];
+  references: string[];
+  elements: SourceElement[];
+  sections: SourceSection[];
+  note: string | null;
+  arrays: ArrayEntry[];
+};
+
+/** A line of the kept results (`hs.StatusLine.document()`). */
+export type StatusLine = {
+  kind: string;
+  label: string;
+  key: string;
+  state: "current" | "out of date";
+  changed: string[];
+  older: number;
+  made_at: string;
+};
+
+export type ResultsMessage = Timed & {
+  type: "results";
+  picture: number;
+  state: "waiting" | "listed" | "no store" | "no solve" | "failed";
+  message: string | null;
+  store: string | null;
+  code: string | null;
+  no_device: string | null;
+  lines: StatusLine[];
+};
 
 export type JobState = "waiting" | "running" | "done" | "failed" | "stopped";
 
 export type JobMessage = Timed & {
   type: "job";
   id: number;
+  picture: number;
   name: string;
   state: JobState;
   fraction: number | null;
   message: string | null;
-  /** The key of the thing that the job works on (null for the load job). */
+  /** The key of the thing that the job works on, or null. */
   thing: string | null;
-  /** The keys of all things that the job works on (a mirrored pair has two). */
+  /** The keys of all things that the job works on. */
   things: string[];
 };
 
@@ -316,10 +449,19 @@ export type RefusedMessage = Timed & { type: "refused"; message: string };
 
 export type ServerMessage =
   | SessionMessage
+  | PictureMessage
+  | ErrorMessage
+  | CodeMessage
   | CraftMessage
+  | TreeMessage
+  | ParamsMessage
   | SceneMessage
   | PartMessage
+  | SolveMessage
+  | LatticeMessage
   | ReferenceMessage
+  | SourceMessage
+  | ResultsMessage
   | JobMessage
   | RefusedMessage;
 

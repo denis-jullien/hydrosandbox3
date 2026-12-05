@@ -162,7 +162,12 @@ export class Drawing {
     shows: Shows = {},
   ): Removed {
     const { stage, craft, marks, mass } = this;
-    let changed = craft.sync(scene, session.parts, session.references);
+    let changed = craft.sync(
+      scene,
+      session.parts,
+      session.lattices,
+      session.references,
+    );
     changed = marks.sync(scene) || changed;
     changed = mass.sync(scene, this.marksSize(session)) || changed;
     // made again before the layers apply: the layer owns the visible flag of its group
@@ -183,7 +188,7 @@ export class Drawing {
     const outlined = outlinedOf(scene, shown, selected, craft.parts.keys());
     changed = this.outline.set(outlined, craft.parts) || changed;
     const events: FirstViewEvent[] = [];
-    if (scene) events.push({ type: "scene", generation: scene.generation });
+    if (scene) events.push({ type: "scene", picture: scene.picture });
     if (added(this.drawnParts, craft.parts.keys()))
       events.push({ type: "part" });
     if (added(this.drawnReferences, craft.references.keys()))
@@ -356,12 +361,12 @@ export class Drawing {
     s.setView(fit(box, from, s.size, free, points));
   }
 
-  /** Fit to `things`: a part, a reference, the pivot of a frame, a mass mark, the discs of a
-   *  shaft. Nothing else to fit: no move. */
+  /** Fit to `things`: a part, a reference, the pivot of a frame, a mass mark. Nothing else to
+   *  fit: no move. */
   fitThings(things: readonly string[], scene: CraftScene | null): void {
     this.stage.scene.updateMatrixWorld();
     const box = boxOfThings(things, this.craft, scene, this.stage.root);
-    const points = pointsOfThings(things, this.mass, scene);
+    const points = pointsOfThings(things, this.mass);
     if (!box.isEmpty() || points.length > 0)
       this.fitAll(this.stage.view, this.fitArea(), { box, points });
   }

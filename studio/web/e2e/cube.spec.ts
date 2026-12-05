@@ -15,7 +15,7 @@ import {
   freeOf,
   massTree,
   meets,
-  openedCat,
+  openedMinipoc,
   openedMass,
   selectionOf,
   THREE_QUARTER,
@@ -337,7 +337,7 @@ test("a click on a face of the view cube gives the camera of its button; the cub
   // about 23 s of waits for idle frames; the replay tier draws each frame in software
   // (SwiftShader, about 220 ms), and a busy CPU is slower
   test.setTimeout(60_000);
-  await openedCat(page);
+  await openedMinipoc(page);
   // the cube follows the bar: at the face z after Top, at no face in the 3/4 view (a corner)
   await viewButton(page, "Top");
   expect(await atTargetOf(page)).toBe("z");
@@ -381,7 +381,7 @@ test("a click on the view cube over a part selects nothing; a drag from the cube
   // about 23 s of waits for idle frames; the replay tier draws each frame in software
   // (SwiftShader, about 220 ms), and a busy CPU is slower
   test.setTimeout(60_000);
-  await openedCat(page);
+  await openedMinipoc(page);
   const rect = await cubeRectOf(page);
   // the craft under the cube: a fit in the rectangle of the cube
   let frames = await framesOf(page);
@@ -493,7 +493,7 @@ async function partsUnderCube(
 test("the first view, Fit and the Fit of a selection keep the parts out from under the view cube", async ({
   page,
 }) => {
-  const record = await openedCat(page);
+  const record = await openedMinipoc(page);
   const boxes = cornersOfParts(record);
   const all = [...boxes.keys()];
   expect(all).toHaveLength(7);
@@ -521,13 +521,13 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
     .click();
   await settles(page, before);
   expect(await partsUnderCube(page, boxes, all)).toEqual([]);
-  // the Fit of the ribbon with the group Parts selected, in the Top view (the panel card
+  // the Fit of the ribbon with the group Foils selected, in the Top view (the panel card
   // makes the free area narrower)
   const tree = page.locator('[data-panel="tree"]');
   const fit = page
     .locator('[data-area="ribbon"]')
     .getByRole("button", { name: "Fit", exact: true });
-  await tree.getByRole("treeitem", { name: "Parts", exact: true }).click();
+  await tree.getByRole("treeitem", { name: "Foils", exact: true }).click();
   await expect(fit).toBeVisible();
   await viewButton(page, "Top");
   await noCover();
@@ -537,7 +537,7 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
   expect(await partsUnderCube(page, boxes, all)).toEqual([]);
   // the Fit of the ribbon with rudder_port selected, in the 3/4 view
   await viewButton(page, "3/4");
-  await tree.getByRole("treeitem", { name: "aft", exact: true }).click();
+  await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   await expect
     .poll(() => selectionOf(page))
@@ -552,7 +552,7 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
 test("the buttons of the view and a click on a face of the cube put the target at the centre of the fit area, as Fit does: no part goes under the cube", async ({
   page,
 }) => {
-  const record = await openedCat(page);
+  const record = await openedMinipoc(page);
   const boxes = cornersOfParts(record);
   const all = [...boxes.keys()];
   await viewButton(page, "Fit");
@@ -576,7 +576,7 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
 }) => {
   // about 27 s: many waits for idle frames, each frame in software (SwiftShader, about 220 ms)
   test.setTimeout(60_000);
-  await openedCat(page);
+  await openedMinipoc(page);
   await viewButton(page, "Top");
   await page.mouse.move(640, 790); // the pointer off the cube
   // the drawn triad of the Top view: x goes up, z (away from the person) is the sign "away"
@@ -775,9 +775,9 @@ test("at 1280 x 800 and at 1100 x 700 with a part selected the view cube and the
   page,
 }) => {
   expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
-  await openedCat(page);
+  await openedMinipoc(page);
   const tree = page.locator('[data-panel="tree"]');
-  await tree.getByRole("treeitem", { name: "aft", exact: true }).click();
+  await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   await expect(page.locator('[data-panel="selection"]')).toBeVisible();
   const rounded = (r: Rect) => [r.x, r.y, r.w, r.h].map(Math.round);
@@ -826,7 +826,7 @@ test.describe("with a device pixel ratio of 2", () => {
   test("the view cube keeps its size in CSS pixels and its place at the top right of the free area after a resize; it is drawn face on at the size of DPR 1, centred on its place", async ({
     page,
   }) => {
-    await openedCat(page);
+    await openedMinipoc(page);
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
     await viewButton(page, "Top");
     await page.mouse.move(800, 890); // the pointer off the cube
@@ -871,7 +871,7 @@ test.describe("the body axes at 1600 x 900", () => {
   test("the body axes are a triad under the view cube with no card: its place, the hover text, its directions in the 3/4 view and its colours; after Fit all no part is under the cube or the triad", async ({
     page,
   }) => {
-    const record = await openedCat(page);
+    const record = await openedMinipoc(page);
     // no element of the old card, and none of its words in the text of the page
     await expect(page.locator(".axes-marker")).toHaveCount(0);
     const text = await page.evaluate(() => document.body.innerText);
@@ -944,7 +944,7 @@ test.describe("the body axes at 1600 x 900", () => {
 test("a click in the box of the triad over a part selects nothing and draws no frame; a drag that starts there does nothing", async ({
   page,
 }) => {
-  await openedCat(page);
+  await openedMinipoc(page);
   await viewButton(page, "Top"); // the first view ends
   const triad = await triadOf(page);
   // the craft under the triad: a fit in its box

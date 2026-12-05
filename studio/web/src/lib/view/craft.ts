@@ -1,11 +1,22 @@
-// The drawn craft: the objects of the parts and of the references of the session, in one group
-// in body axes. `sync` keeps them equal to the session: it makes an object only for a new part
-// hash or a new reference message, and it frees each object that goes. The visible flags are
+// The drawn craft: the objects of the parts, of their lattices and of the references of the
+// session, in one group in body axes. `sync` keeps them equal to the session: it makes an
+// object only for a new digest of a part or of a lattice, or a new reference message, and it
+// frees each object that goes. The visible flags are
 // those of the layer state: the page applies them after each sync (show.ts).
 import { Group } from "three/webgpu";
-import type { PartData, ReferenceData } from "#lib/link/session.svelte.ts";
+import type {
+  LatticeData,
+  PartData,
+  ReferenceData,
+} from "#lib/link/session.svelte.ts";
 import type { Removed } from "#lib/state/pointed.svelte.ts";
-import { disposePart, partObjects, type PartObjects } from "./parts.ts";
+import {
+  disposeLines,
+  disposePart,
+  latticeObject,
+  partObjects,
+  type PartObjects,
+} from "./parts.ts";
 import { buildTree } from "./pick.ts";
 import type { CraftScene } from "./sets.ts";
 import {
@@ -56,7 +67,8 @@ export class CraftView {
   readonly group = new Group();
 
   private readonly partObjects = new Map<string, PartObjects>();
-  private readonly partHashes = new Map<string, string>();
+  private readonly partDigests = new Map<string, string>();
+  private readonly latticeDigests = new Map<string, string>();
   private readonly referenceMeshes = new Map<string, ReferenceMeshes>();
   private readonly referenceMessages = new Map<
     string,
@@ -96,13 +108,15 @@ export class CraftView {
     return this.referenceMeshes;
   }
 
-  /** Make the objects equal to the session: a part of `scene` whose arrays have the hash of the
-   *  scene: the arrays of its part of the craft (`scene.craftParts`; the same arrays, no copy),
-   *  with the colour of the place of that part in the scene; and each reference that was read. True
-   *  when an object was added or removed. */
+  /** Make the objects equal to the session: a part of `scene` whose arrays have the digest of
+   *  the scene (a part with no digest is not drawn): the arrays of its part of the craft
+   *  (`scene.craftParts`; the same arrays, no copy), with the colour of the place of that part
+   *  in the scene; the lattice of a drawn part whose `lattice` message came; and each reference
+   *  that was read. True when an object was added or removed. */
   sync(
     scene: CraftScene | null,
     parts: ReadonlyMap<string, PartData>,
+    lattices: ReadonlyMap<string, LatticeData>,
     references: ReadonlyMap<string, ReferenceData>,
   ): boolean {
     let changed = false;
@@ -115,14 +129,16 @@ export class CraftView {
     (scene?.parts ?? []).forEach((part, index) => {
       const craft = scene!.craftParts.get(part.name);
       const data = craft === undefined ? undefined : parts.get(craft.name);
-      if (craft && data && data.hash === part.hash)
+      if (craft && data && part.digest !== null && data.digest === part.digest)
         wanted.set(part.name, { index, colour: craft.index, data });
     });
     for (const [name, objects] of this.partObjects) {
-      if (wanted.get(name)?.data.hash === this.partHashes.get(name)) continue;
+      if (wanted.get(name)?.data.digest === this.partDigests.get(name))
+        continue;
       disposePart(objects);
       this.partObjects.delete(name);
-      this.partHashes.delete(name);
+      this.partDigests.delete(name);
+      this.latticeDigests.delete(name);
       removed.parts.add(name);
       changed = true;
     }
@@ -131,9 +147,27 @@ export class CraftView {
       const part = scene!.parts[index];
       const colour = this.colours[k % this.colours.length];
       const objects = partObjects(part, data.arrays, colour);
-      this.group.add(objects.loft, objects.lattice, objects.outlines);
+      this.group.add(objects.loft, objects.outlines);
       this.partObjects.set(name, objects);
-      this.partHashes.set(name, data.hash);
+      this.partDigests.set(name, data.digest);
+      changed = true;
+    }
+    for (const [name, objects] of this.partObjects) {
+      const lattice = lattices.get(name);
+      if (lattice?.digest === this.latticeDigests.get(name)) continue;
+      if (objects.lattice !== null) disposeLines(objects.lattice);
+      objects.lattice = null;
+      this.latticeDigests.delete(name);
+      if (lattice !== undefined) {
+        const k = wanted.get(name)!.colour;
+        objects.lattice = latticeObject(
+          name,
+          lattice.arrays,
+          this.colours[k % this.colours.length],
+        );
+        this.group.add(objects.lattice);
+        this.latticeDigests.set(name, lattice.digest);
+      }
       changed = true;
     }
     for (const [name, meshes] of this.referenceMeshes) {
@@ -182,7 +216,8 @@ export class CraftView {
     for (const meshes of this.referenceMeshes.values())
       disposeReference(meshes);
     this.partObjects.clear();
-    this.partHashes.clear();
+    this.partDigests.clear();
+    this.latticeDigests.clear();
     this.referenceMeshes.clear();
     this.referenceMessages.clear();
   }

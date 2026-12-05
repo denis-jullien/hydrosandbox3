@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
-import type { SceneMessage } from "#lib/link/protocol.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { craftScene } from "./sets.ts";
 import {
   basis,
@@ -17,12 +16,11 @@ import {
   SceneMarks,
 } from "./marks.ts";
 
-const scene = craftScene(
-  recorded().find((r) => r.message.type === "scene")!.message as SceneMessage,
-);
+const scene = craftScene(recordedOf("minipoc", "scene"));
 
 test("a frame: a revolute axis of 0.1 m through its pivot, in body axes; a frame with no joint has none", () => {
   const rake = scene.frames.find((f) => f.name === "rake_port")!;
+  expect(rake.kind).toBe("joint"); // the word of the server for a revolute joint
   const axis = Array.from(axisSegments(rake));
   const [px, py, pz] = rake.pivot;
   [px, py - AXIS_LENGTH_M / 2, pz, px, py + AXIS_LENGTH_M / 2, pz].forEach(

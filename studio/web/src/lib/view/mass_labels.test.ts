@@ -1,16 +1,12 @@
 import { expect, test } from "vitest";
-import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
+import { BODY } from "#lib/link/protocol.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
-import { minipocScene } from "#lib/testing/crafts.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { craftScene } from "./sets.ts";
 import { labelPlace, labelTexts, LABEL_GAP_PX } from "./mass_labels.ts";
 import { shownOf } from "./show.ts";
 
-const scene = craftScene(
-  recorded("cat_mass").find((r) => r.message.type === "scene")!
-    .message as SceneMessage,
-);
+const scene = craftScene(recordedOf("small", "scene"));
 
 test("the label of the total is its mass in the message; a point mass has a label only when it is selected", () => {
   const layers = new Layers();
@@ -20,16 +16,14 @@ test("the label of the total is its mass in the message; a point mass has a labe
   // nothing is shown: no label
   expect(texts([])).toEqual([]);
   // the group Mass: the total only
-  expect(texts([], { mass: true })).toEqual([[BODY, "71.100 kg"]]);
+  expect(texts([], { mass: true })).toEqual([[BODY, "14.000 kg"]]);
   // a selected point mass: its mass; the total does not show
-  expect(texts(["rudder_mass_port"])).toEqual([
-    ["rudder_mass_port", "0.400 kg"],
-  ]);
+  expect(texts(["ballast"])).toEqual([["ballast", "2.000 kg"]]);
   // the layer on and a point mass selected: both
   layers.set("mass", true);
-  expect(texts(["rudder_mass_port"])).toEqual([
-    [BODY, "71.100 kg"],
-    ["rudder_mass_port", "0.400 kg"],
+  expect(texts(["ballast"])).toEqual([
+    [BODY, "14.000 kg"],
+    ["ballast", "2.000 kg"],
   ]);
   // the page computes no number: the label is the number of the message
   const other = {
@@ -40,7 +34,7 @@ test("the label of the total is its mass in the message; a point mass has a labe
     [BODY, "5.000 kg"],
   ]);
   // a radar and a propeller have no number beside them
-  const minipoc = craftScene(minipocScene().scene);
+  const minipoc = craftScene(recordedOf("minipoc", "scene"));
   expect([
     ...labelTexts(minipoc, shownOf(minipoc, layers, {}, ["prop_port"]), [
       "prop_port",

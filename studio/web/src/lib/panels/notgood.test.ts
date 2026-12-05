@@ -1,18 +1,46 @@
 import { expect, test } from "vitest";
-import type { Check, CraftMessage } from "#lib/link/protocol.ts";
-import { recordedCraft } from "#lib/testing/crafts.ts";
+import type { Check, TreeNode } from "#lib/link/protocol.ts";
+import { madeSolve } from "#lib/testing/made.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { notGood } from "./notgood.ts";
 
-const minipoc = recordedCraft("minipoc").craft;
-const mistake = recordedCraft("mistake_key").craft;
+const error = recordedOf("small", "error");
 
-/** The mark that the server gives a row of each state (`MARK_OF_STATE` of craft.py): the
- *  made rows agree with what the server can send. */
+/** The tree of the MiniPOC with a gate row `normals` below Checks: the server gives gate rows
+ *  when the mesh is made. */
+const tree: TreeNode[] = recordedOf("minipoc", "tree").nodes.map((section) =>
+  section.id !== "s/solve"
+    ? section
+    : {
+        ...section,
+        children: section.children.map((row) =>
+          row.id !== "checks"
+            ? row
+            : {
+                ...row,
+                children: [
+                  {
+                    ...row,
+                    id: "checks/normals",
+                    label: "normals",
+                    icon: "gate",
+                    gate: "normals",
+                    children: [],
+                  },
+                ],
+              },
+        ),
+      },
+);
+
+/** The mark that the server gives a row of each state: the made rows agree with what the
+ *  server can send. */
 const MARK_OF: Record<Check["state"], Check["mark"]> = {
   good: "checked",
   error: "fault",
   waiting: "busy",
   missing: "unchecked",
+  old: "unchecked",
 };
 
 const row = (change: Partial<Omit<Check, "mark">>): Check => {
@@ -29,82 +57,76 @@ const row = (change: Partial<Omit<Check, "mark">>): Check => {
   };
 };
 
-test("no craft and a craft whose checks are all good give an empty list", () => {
-  expect(notGood(null)).toEqual([]);
-  expect(minipoc.checks.length).toBe(65);
-  expect(notGood(minipoc)).toEqual([]);
+test("no error and no check that is not good give an empty list", () => {
+  expect(notGood(null, null, [])).toEqual([]);
+  expect(notGood(null, null, tree)).toEqual([]);
+  expect(notGood(null, madeSolve([row({}), row({})]), tree)).toEqual([]);
 });
 
-test("an error of the text is the first item, with its message and no link", () => {
-  const items = notGood(mistake);
-  const error = mistake.errors[0];
-  expect(items[0]).toEqual({
-    kind: "error",
-    label: "UnknownKey in mistake_key.yaml line 8",
-    detail: error.message,
-    thing: null,
-    gate: null,
-    mark: "fault",
-    row: null,
-  });
-  expect(items[0].detail).toContain("Did you mean `symmetric`?");
+test("the error of the craft file is the first item, with its message and no link", () => {
+  const items = notGood(error, null, tree);
+  expect(items).toEqual([
+    {
+      kind: "error",
+      label: "InvalidDefinition in small.py line 16",
+      detail: error.message,
+      thing: null,
+      gate: null,
+      mark: "fault",
+      row: null,
+    },
+  ]);
+  expect(items[0].detail).toContain("axis has 2 items, give 3");
 });
 
-test("the checks that are not good come after the errors: failed, then waiting, then missing, each in the order of the rows", () => {
-  const craft: CraftMessage = {
-    ...minipoc,
-    errors: [mistake.errors[0]],
-    checks: [
-      row({
-        name: "source_position",
-        state: "missing",
-        value: null,
-        message: "no source",
-      }),
-      row({
-        state: "waiting",
-        value: null,
-        thing: "rudder_port",
-        message: "waits for the mesh",
-      }),
-      row({ state: "good" }),
-      row({ state: "error", value: 3.5, message: "3 normals point in" }),
-      row({
-        name: "loose",
-        state: "error",
-        value: 0.25,
-        limit: "< 0.1",
-        thing: null,
-        message: "too loose",
-      }),
-      row({
-        state: "waiting",
-        value: null,
-        thing: "elevator_port",
-        message: null,
-      }),
-    ],
-  };
-  const items = notGood(craft);
+test("the checks that are not good come after the error: failed, then waiting, then missing, each in the order of the rows", () => {
+  const solve = madeSolve([
+    row({
+      name: "source_position",
+      state: "missing",
+      value: null,
+      message: "no source",
+    }),
+    row({
+      state: "waiting",
+      value: null,
+      thing: "rudder_port",
+      message: "waits for the mesh",
+    }),
+    row({ state: "good" }),
+    row({ state: "error", value: 3.5, message: "3 normals point in" }),
+    row({
+      name: "loose",
+      state: "error",
+      value: 0.25,
+      limit: "< 0.1",
+      thing: null,
+      message: "too loose",
+    }),
+    row({
+      state: "waiting",
+      value: null,
+      thing: "elevator_port",
+      message: null,
+    }),
+  ]);
+  const items = notGood(error, solve, tree);
   expect(items.map((item) => [item.kind, item.label])).toEqual([
-    ["error", "UnknownKey in mistake_key.yaml line 8"],
+    ["error", "InvalidDefinition in small.py line 16"],
     ["check", "normals on front_foil"],
     ["check", "loose"],
     ["check", "normals on rudder_port"],
     ["check", "normals on elevator_port"],
     ["check", "source_position on front_foil"],
   ]);
-  // the note of the rows of step 1: the value, the limit and the message
+  // the note of a row: the value, the limit and the message
   expect(items[1].detail).toBe("value 3.5, limit <= 2: 3 normals point in");
   expect(items[2].detail).toBe("value 0.25, limit < 0.1: too loose");
   // a row with no value (one that waits): its message alone
   expect(items[3].detail).toBe("waits for the mesh");
   expect(items[4].detail).toBe("");
   // the thing of a check; its gate when the tree has a row of that gate
-  expect(items[1]).toMatchObject({
-    thing: "front_foil",
-    gate: "normals",
-  });
+  expect(items[1]).toMatchObject({ thing: "front_foil", gate: "normals" });
   expect(items[2]).toMatchObject({ thing: null, gate: null });
   expect(items[5]).toMatchObject({ thing: "front_foil", gate: null });
   // the sign of a check is the mark that the server gives its row
@@ -119,24 +141,20 @@ test("the checks that are not good come after the errors: failed, then waiting, 
 });
 
 test("the mark of a check is the mark of its row; the row of the tree is the row of its thing, else of its gate, else null", () => {
-  const craft: CraftMessage = {
-    ...minipoc,
-    checks: [
-      row({ state: "waiting", value: null, thing: "rudder_port" }),
-      row({ state: "error", thing: null }),
-      row({ name: "loose", state: "error", thing: null }),
-      row({ state: "missing", thing: "no_such_part" }),
-      row({ name: "loose", state: "missing", thing: "nothing" }),
-    ],
-  };
+  const checks = [
+    row({ state: "waiting", value: null, thing: "rudder_port" }),
+    { ...row({ state: "error", thing: null }), mark: "busy" as const },
+    row({ name: "loose", state: "error", thing: null }),
+    row({ state: "missing", thing: "no_such_part" }),
+    row({ name: "loose", state: "missing", thing: "nothing" }),
+  ];
   // the page reads the mark of the row: a mark that is not that of the state shows as it is
-  craft.checks[1] = { ...craft.checks[1], mark: "busy" };
-  const items = notGood(craft);
+  const items = notGood(null, madeSolve(checks), tree);
   expect(items.map((item) => [item.label, item.mark, item.row])).toEqual([
-    ["normals", "busy", "mesh/normals"],
+    ["normals", "busy", "checks/normals"],
     ["loose", "fault", null],
-    ["normals on rudder_port", "busy", "parts/aft/rudder_port"],
-    ["normals on no_such_part", "unchecked", "mesh/normals"],
+    ["normals on rudder_port", "busy", "struts/rudder_port"],
+    ["normals on no_such_part", "unchecked", "checks/normals"],
     ["loose on nothing", "unchecked", null],
   ]);
 });

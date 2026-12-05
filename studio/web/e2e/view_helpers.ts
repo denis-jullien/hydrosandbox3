@@ -4,7 +4,13 @@ import type { Page } from "@playwright/test";
 import type { SceneMessage } from "../src/lib/link/protocol.ts";
 import type { Rect } from "../src/lib/view/camera.ts";
 import { recorded, type Recorded } from "../src/lib/testing/record.ts";
-import { framesOf, replay, settles, type View } from "./replay.ts";
+import {
+  framesOf,
+  replay,
+  settles,
+  withReferences,
+  type View,
+} from "./replay.ts";
 
 /** The unit vector from the target to the camera. */
 export const directionOf = (view: View) => {
@@ -15,15 +21,15 @@ export const directionOf = (view: View) => {
 /** The three-quarter view: the corner Top, Bow, Stbd of the view cube. */
 export const THREE_QUARTER = [1, -1, 1].map((v) => v / Math.sqrt(3));
 
-/** Open the page on the record of the catamaran with the point masses and a radar; wait for
- *  the parts and the frames of the first view. */
+/** Open the page on the record of the small craft (a point mass, a radar and a propeller);
+ *  wait for the parts and the frames of the first view. */
 export async function openedMass(page: Page) {
-  const record = recorded("cat_mass");
+  const record = recorded("small", 1);
   const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 4);
   await page.waitForTimeout(300);
   return record.find((r) => r.message.type === "scene")!
     .message as SceneMessage;
@@ -32,14 +38,15 @@ export async function openedMass(page: Page) {
 /** The card of the tree. */
 export const massTree = (page: Page) => page.locator('[data-panel="tree"]');
 
-/** Open the page on the record of the catamaran; wait for the parts and the first view. */
-export async function openedCat(page: Page) {
-  const record = recorded("cat");
+/** Open the page on the record of the MiniPOC with its references; wait for the parts and the
+ *  first view. */
+export async function openedMinipoc(page: Page) {
+  const record = withReferences();
   const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
   await page.waitForTimeout(300);
   return record;
 }

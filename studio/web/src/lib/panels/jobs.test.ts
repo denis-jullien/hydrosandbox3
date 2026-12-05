@@ -6,6 +6,7 @@ const job = (id: number, state: JobState, name = `job ${id}`): JobMessage => ({
   type: "job",
   t_s: 0,
   id,
+  picture: 1,
   name,
   thing: null,
   things: [],

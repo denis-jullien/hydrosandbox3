@@ -1,15 +1,12 @@
-// A drawn view for the unit tests: a session that got the whole record of the guide catamaran
-// (or of its variant with the point masses and a radar), the scene of the craft
-// (view/sets.ts, `craftScene`), the craft view, the marks, the mass marks and the grid synced
-// on it, and layers that follow its references. The parts and the hinge lines are in the group
-// of the arrays (`arrays`), as the page has them (view/drawing.ts).
+// A drawn view for the unit tests: a session that got the whole record `name` (the small craft
+// by default) and then the messages `more` (a made reference, made lattices: testing/made.ts),
+// the scene of the craft (view/sets.ts, `craftScene`), the craft view, the marks, the mass
+// marks and the grid synced on it, and layers that follow its references. The parts and the
+// hinge lines are in the group of the arrays (`arrays`), as the page has them
+// (view/drawing.ts).
 import { Group } from "three/webgpu";
 import { Link } from "#lib/link/client.ts";
-import type {
-  ReferenceGroup,
-  ReferenceRead,
-  SceneMessage,
-} from "#lib/link/protocol.ts";
+import type { SceneMessage } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Layers } from "#lib/state/layers.svelte.ts";
 import { CraftView } from "#lib/view/craft.ts";
@@ -18,40 +15,18 @@ import { craftSize, MassMarks } from "#lib/view/mass_marks.ts";
 import { SceneMarks } from "#lib/view/marks.ts";
 import { applyShown, type Shows } from "#lib/view/show.ts";
 import { craftScene, type CraftScene } from "#lib/view/sets.ts";
-import { recorded } from "./record.ts";
+import { recorded, type Recorded, type RecordName } from "./record.ts";
 import { fakeSockets } from "./socket.ts";
 
-/** `groups`: when given, the recorded reference `planform` (4 triangles) has these groups.
- *  `name`: the record. */
-export function drawn(
-  groups?: Partial<ReferenceGroup>[],
-  name: "cat" | "cat_mass" = "cat",
-) {
-  const record = recorded(name);
-  if (groups) {
-    const entry = record.find((r) => r.message.type === "reference")!;
-    const message = entry.message as ReferenceRead;
-    entry.message = {
-      ...message,
-      groups: groups.map((g, k) => ({
-        name: `g${k}`,
-        layer: [],
-        colour: null,
-        visible: true,
-        first: 0,
-        count: 0,
-        ...g,
-      })),
-    };
-  }
+export function drawn(name: RecordName = "small", more: Recorded[] = []) {
   const sockets = fakeSockets();
   const session = new Session();
   session.connect(new Link("ws://127.0.0.1:8791/ws", sockets.make));
   sockets.made[0].open();
-  sockets.made[0].play(record);
+  sockets.made[0].play([...recorded(name), ...more]);
   const scene = craftSceneOf(session.scene);
   const view = new CraftView();
-  view.sync(scene, session.parts, session.references);
+  view.sync(scene, session.parts, session.lattices, session.references);
   const marks = new SceneMarks();
   marks.sync(scene);
   const arrays = new Group();

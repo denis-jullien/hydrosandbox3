@@ -1,31 +1,44 @@
 // The state of the page: what the server sent in this session. The view and the panels read it.
 import { SvelteMap } from "svelte/reactivity";
-import { findNode } from "#lib/panels/tree.ts";
 import type { Link, LinkState } from "./client.ts";
-import {
-  GROUP,
-  type Arrays,
-  type CraftMessage,
-  type JobMessage,
-  type PartArrays,
-  type ReferenceArrays,
-  type ReferenceMessage,
-  type SceneMessage,
-  type ServerMessage,
-  type SessionFile,
+import type {
+  Arrays,
+  CodeMessage,
+  CraftMessage,
+  ErrorMessage,
+  JobMessage,
+  LatticeArrays,
+  ParamsMessage,
+  PartArrays,
+  PictureMessage,
+  ReferenceArrays,
+  ReferenceMessage,
+  ResultsMessage,
+  SceneMessage,
+  ServerMessage,
+  SessionMessage,
+  SolveMessage,
+  SourceMessage,
+  TreeNode,
 } from "./protocol.ts";
 
-/** The arrays of a part, with the hash of its message. */
-export type PartData = { hash: string; arrays: PartArrays };
+/** The arrays of a part, with the digest of its message. */
+export type PartData = { digest: string; arrays: PartArrays };
+
+/** The arrays of the lattice of a part, with the digest of its message. */
+export type LatticeData = { digest: string; arrays: LatticeArrays };
 
 /** A reference: its message, and its arrays (null when it has an error). `current`: the
- *  message came after the last `session` message (a reference of an earlier link or of older
- *  files stays drawn until the server sends it again, but its state is not known). */
+ *  message came after the last `session` message (a reference of an earlier link stays drawn
+ *  until the server sends it again, but its state is not known). */
 export type ReferenceData = {
   message: ReferenceMessage;
   arrays: ReferenceArrays | null;
   current: boolean;
 };
+
+/** A source file: its message and its arrays. */
+export type SourceData = { message: SourceMessage; arrays: Arrays };
 
 export class Session {
   /** The state of the link to the server. */
@@ -35,24 +48,34 @@ export class Session {
   lost = $state(false);
   /** True while a connect of the link takes longer than its slow time (`Link.slow`). */
   slow = $state(false);
-  /** True from a `session` message to the next `craft` message: the picture on the page is
-   *  the last one, not yet that of the server now (the server loads). */
-  awaitingCraft = $state(false);
-  /** True from a good `craft` of a new picture to its `scene`: the old picture stays. A
-   *  craft whose group Mesh has an error has no scene: it does not wait. */
-  awaitingScene = $state(false);
+  /** True from a `session` message to the next `picture` message: the picture on the page is
+   *  the last one, not yet that of the server now. */
+  awaitingPicture = $state(false);
   /** The message of the last refusal of the server, until a session opens. */
   refused = $state<string | null>(null);
-  /** The top file, from `folder`. */
-  top = $state<string | null>(null);
-  folder = $state<string | null>(null);
-  files = $state.raw<SessionFile[]>([]);
+  /** The `session` message of the link now. */
+  info = $state.raw<SessionMessage | null>(null);
+  /** The last picture: its number and its step. */
+  picture = $state.raw<PictureMessage | null>(null);
+  /** The error of the band, until a later picture has its shape. */
+  error = $state.raw<ErrorMessage | null>(null);
+  /** The text of the craft file. */
+  code = $state.raw<CodeMessage | null>(null);
+  /** The craft of the last good picture. */
   craft = $state.raw<CraftMessage | null>(null);
-  /** The scene of the picture on the page. A new picture keeps the old scene until its own
-   *  comes (`current` is false for that time); null when there is no picture. */
+  /** The nodes of the tree of the last good picture. */
+  tree = $state.raw<TreeNode[]>([]);
+  /** The parameters: of the last load (also of a load whose shape failed). */
+  params = $state.raw<ParamsMessage | null>(null);
+  /** The scene of the last good picture; null when there is no picture. */
   scene = $state.raw<SceneMessage | null>(null);
   readonly parts = new SvelteMap<string, PartData>();
+  readonly lattices = new SvelteMap<string, LatticeData>();
+  solve = $state.raw<SolveMessage | null>(null);
   readonly references = new SvelteMap<string, ReferenceData>();
+  /** The source files, by their shown path. */
+  readonly sources = new SvelteMap<string, SourceData>();
+  results = $state.raw<ResultsMessage | null>(null);
   /** The jobs of the session, in the order of their ids. */
   jobs = $state.raw<JobMessage[]>([]);
   /** The line that says the back end of the 3-D view, or why there is no view. */
@@ -72,10 +95,23 @@ export class Session {
     link.onmessage((message, arrays) => this.receive(message, arrays));
   }
 
-  /** True when the picture on the page is that of the server now: the link has its session,
-   *  the craft of that session came, and no new picture waits for its scene. */
+  /** True when the page shows the last good picture with an error of a newer load: an `error`
+   *  and a `craft`. The view then has less colour. */
+  get old(): boolean {
+    return this.error !== null && this.craft !== null;
+  }
+
+  /** True when the picture on the page is that of the server now: the link has its session
+   *  and its picture, the picture does not load, and a picture with its shape has its scene
+   *  (a new page gets the held `picture` before the `scene`). After a failed load the last
+   *  good picture is the picture of the server now: the band says the error. */
   get current(): boolean {
-    return !this.lost && !this.awaitingCraft && !this.awaitingScene;
+    const picture = this.picture;
+    if (this.lost || this.awaitingPicture || picture === null) return false;
+    if (picture.state === "loading") return false;
+    return (
+      picture.state === "failed" || this.scene?.picture === picture.picture
+    );
   }
 
   /** Ask the server to stop the job `job`. */
@@ -86,15 +122,13 @@ export class Session {
   receive(message: ServerMessage, arrays: Arrays): void {
     switch (message.type) {
       case "session":
-        // a new connection, or new files: the craft, the references and the jobs come
-        // again. The references stay drawn until the craft says which ones stay.
+        // a new link: the held messages come again (the error too, when it stays). The
+        // picture, the parts and the references stay drawn until they come.
         this.refused = null;
         this.lost = false;
-        this.awaitingCraft = true;
-        this.awaitingScene = false;
-        this.top = message.top;
-        this.folder = message.folder;
-        this.files = message.files;
+        this.awaitingPicture = true;
+        this.info = message;
+        this.error = null;
         this.jobs = [];
         for (const [name, data] of [...this.references]) {
           if (data.current)
@@ -104,44 +138,65 @@ export class Session {
       case "refused":
         this.refused = message.message;
         return;
-      case "craft": {
+      case "picture":
+        // the last one wins: an end while idle gives the same number with a new state
+        this.awaitingPicture = false;
+        this.picture = message;
+        if (
+          message.state === "shape" &&
+          this.error !== null &&
+          message.picture > this.error.picture
+        )
+          this.error = null;
+        return;
+      case "error":
+        this.error = message;
+        return;
+      case "code":
+        this.code = message;
+        return;
+      case "craft":
         this.craft = message;
-        this.awaitingCraft = false;
         for (const name of [...this.references.keys()]) {
           if (message.things[`references.${name}`] === undefined)
             this.references.delete(name);
         }
-        if (message.old) return; // the last good picture stays
-        if (message.vessel === null || meshFailed(message)) {
-          this.scene = null; // no picture: no scene follows
-          this.awaitingScene = false;
-        } else if (this.scene?.generation !== message.generation) {
-          // a new picture: the old one stays until its scene comes, so that the view does
-          // not make each part again. The parts stay too: the server does not send again a
-          // part with the same hash on this connection; a scene removes the parts it does
-          // not have.
-          this.awaitingScene = true;
-        }
         return;
-      }
+      case "tree":
+        this.tree = message.nodes;
+        return;
+      case "params":
+        this.params = message;
+        return;
       case "scene": {
+        // the server does not send again a part with the same digest: the parts stay, and
+        // the scene removes those that it does not name
         this.scene = message;
-        this.awaitingScene = false;
         const names = new Set(message.parts.map((part) => part.name));
-        for (const name of [...this.parts.keys()]) {
-          if (!names.has(name)) this.parts.delete(name);
+        for (const map of [this.parts, this.lattices]) {
+          for (const name of [...map.keys()])
+            if (!names.has(name)) map.delete(name);
         }
         return;
       }
       case "part":
         this.parts.set(message.name, {
-          hash: message.hash,
+          digest: message.digest,
           arrays: arrays as unknown as PartArrays,
         });
         return;
+      case "lattice":
+        this.lattices.set(message.name, {
+          digest: message.digest,
+          arrays: arrays as unknown as LatticeArrays,
+        });
+        return;
+      case "solve":
+        this.solve = message;
+        return;
       case "reference":
         // the map is in the order in which the messages came (a new session keeps the old
-        // entries): the marks of the last message win (withReferenceGroups)
+        // entries)
         this.references.delete(message.name);
         this.references.set(message.name, {
           message,
@@ -150,6 +205,12 @@ export class Session {
           current: true,
         });
         return;
+      case "source":
+        this.sources.set(message.file, { message, arrays });
+        return;
+      case "results":
+        this.results = message;
+        return;
       case "job": {
         const others = this.jobs.filter((job) => job.id !== message.id);
         this.jobs = [...others, message].sort((a, b) => a.id - b.id);
@@ -157,60 +218,4 @@ export class Session {
       }
     }
   }
-}
-
-/** True when the group Mesh of `craft` has the state `error`: the server sends no scene for
- *  it (the rule of `received` in `hydrosandbox_studio.testing`). The state, not the mark: a
- *  failed gate gives Mesh the mark `fault`, and its scene comes. */
-function meshFailed(craft: CraftMessage): boolean {
-  return findNode(craft.tree, GROUP.mesh)?.state === "error";
-}
-
-/** True when `craft` has no vessel because it waits for a kept cut: no error, and a check
- *  that waits (its `load` job). */
-export function waitsForLoad(craft: CraftMessage): boolean {
-  return (
-    craft.vessel === null &&
-    craft.errors.length === 0 &&
-    craft.checks.some((row) => row.state === "waiting")
-  );
-}
-
-/** One line of a state that a person must see (the header shows it): a sign and words. */
-export type BandLine = { sign: string; text: string };
-
-/** The lines of the header: a refusal, a slow first connect, no link, a link that waits for
- *  its craft, an old picture, a craft that waits for its cut. A craft that does not build has
- *  no line: the state chip and the tree say it (Denis, 2026-11-30). */
-export function bandOf(session: Session): BandLine[] {
-  const lines: BandLine[] = [];
-  if (session.refused !== null) {
-    lines.push({
-      sign: "✗",
-      text: `the server refused the page: ${session.refused}`,
-    });
-  }
-  if (!session.lost && session.slow) {
-    // the first connect of the page: no link was lost yet
-    lines.push({ sign: "◷", text: "connecting to the server" });
-  } else if (session.lost && session.link === "open") {
-    lines.push({ sign: "◷", text: "link open, waiting for the session" });
-  } else if (session.lost) {
-    lines.push({ sign: "⚠", text: "no link to the server (trying again)" });
-  } else if (session.awaitingCraft) {
-    lines.push({ sign: "◷", text: "link open, waiting for the craft" });
-  }
-  const craft = session.craft;
-  if (craft === null || session.awaitingCraft) return lines;
-  const count = craft.errors.length;
-  const errors = `${count} error${count === 1 ? "" : "s"}`;
-  if (craft.old) {
-    lines.push({ sign: "⚠", text: `old: the text has ${errors}` });
-  } else if (waitsForLoad(craft)) {
-    lines.push({
-      sign: "◷",
-      text: "the craft waits for the job 'build the CAD parts'",
-    });
-  }
-  return lines;
 }

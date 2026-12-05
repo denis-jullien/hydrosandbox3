@@ -2,24 +2,17 @@
   // One group of rows of the panel card (design 8 of the page redesign): a title row with a
   // chevron, then its rows. A click on the title makes the group small (its title only) or
   // full again; the card keeps that state by the kind of the thing (panel_state.svelte.ts).
-  // A new value of `reveal` scrolls the group into the view of the card (the group of the
-  // flap of a flap row); the title of that group has the ground of the selection.
-  import { tick, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import Icon from "#lib/blocks/Icon.svelte";
 
   type Props = {
-    /** The id of the group (`data-group`): `keys`, `from`, `flaps.port_half`, `drives`,
-     *  `mass-on`, `totals`, `items`, `checks`. */
+    /** The id of the group (`data-group`): `values`, `mass-on`, `totals`, `computed`,
+     *  `cad-groups`, `checks`, `items`. */
     id: string;
     title: string;
     /** A count beside the title (the rows of the group), or null. */
     count?: number | null;
     small?: boolean;
-    /** True: the group is the place inside the selection (its title has the ground of the
-     *  selection). */
-    chosen?: boolean;
-    /** A new number scrolls the group into view; null: no scroll. */
-    reveal?: number | null;
     children: Snippet;
   };
   let {
@@ -27,29 +20,13 @@
     title,
     count = null,
     small = $bindable(false),
-    chosen = false,
-    reveal = null,
     children,
   }: Props = $props();
 
-  let box: HTMLElement;
   const bodyId = $props.id();
-
-  $effect(() => {
-    if (reveal === null) return;
-    void tick().then(() => box?.scrollIntoView({ block: "nearest" }));
-  });
 </script>
 
-<section
-  class="panel-group"
-  class:small
-  class:group-chosen={chosen}
-  data-group={id}
-  data-chosen={chosen ? "" : undefined}
-  aria-current={chosen ? "true" : undefined}
-  bind:this={box}
->
+<section class="panel-group" class:small data-group={id}>
   <h3 class="group-title">
     <button
       type="button"
@@ -95,12 +72,6 @@
   }
   .group-toggle:hover {
     background: var(--hover-background);
-  }
-  /* the group of the selection: the chosen ground and a bar at its left (a shape, not a
-     colour only), as the selected row of the tree */
-  .group-chosen .group-toggle {
-    background: var(--chosen-background);
-    box-shadow: inset 2px 0 0 var(--accent);
   }
   .group-toggle:focus-visible {
     outline: 2px solid var(--accent);

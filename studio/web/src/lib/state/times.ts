@@ -25,8 +25,8 @@ export class OpenTimes {
   lastPart: number | null = null;
   /** The first `reference` message of each reference. */
   readonly references: Record<string, number> = {};
-  /** The first `craft` message with no check that waits. */
-  noWaiting: number | null = null;
+  /** The first `picture` message with the state `shape`. */
+  shape: number | null = null;
   /** The view holds all parts of the scene and all references of the craft. */
   complete: number | null = null;
   /** The first frame drawn after `complete`. */
@@ -54,18 +54,17 @@ export class OpenTimes {
       this.parts[message.name] = now;
     if (message.type === "reference" && !(message.name in this.references))
       this.references[message.name] = now;
-    if (
-      message.type === "craft" &&
-      !message.checks.some((check) => check.state === "waiting")
-    )
-      this.noWaiting ??= now;
+    if (message.type === "picture" && message.state === "shape")
+      this.shape ??= now;
   }
 
   /** The view was made equal to `session` at `now`. */
   applied(session: Session, now: number): void {
     if (this.complete !== null || session.scene === null) return;
     const parts = session.scene.parts.every(
-      (part) => session.parts.get(part.name)?.hash === part.hash,
+      (part) =>
+        part.digest === null ||
+        session.parts.get(part.name)?.digest === part.digest,
     );
     if (!parts) return;
     this.lastPart ??= Math.max(

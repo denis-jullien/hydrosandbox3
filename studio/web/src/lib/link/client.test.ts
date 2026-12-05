@@ -36,17 +36,21 @@ test("a message with arrays reaches the handler with its typed arrays", () => {
   expect(socket.sent.map((text) => JSON.parse(text))).toEqual([
     { type: "open", protocol: PROTOCOL },
   ]);
-  const record = recorded();
+  const record = recorded("small", 1);
   const first = record.findIndex(({ message }) => message.type === "part");
   socket.play(record.slice(0, first + 1));
   // the part comes only after its last frame
   expect(got.map(({ message }) => message.type)).toEqual([
     "session",
+    "code",
+    "picture",
     "craft",
+    "tree",
+    "params",
     "scene",
     "part",
   ]);
-  const { message, arrays } = got[3];
+  const { message, arrays } = got[first];
   const entries =
     record[first].message.type === "part" ? record[first].message.arrays : [];
   expect(message).toEqual(record[first].message);
@@ -57,7 +61,13 @@ test("a message with arrays reaches the handler with its typed arrays", () => {
   expect(arrays.loft_points.length).toBe(n * 3);
   expect(arrays.loft_triangles).toBeInstanceOf(Uint32Array);
   expect(arrays.loft_triangles.length).toBe(k * 3);
-  expect(arrays.lattice_corners.length).toBe(54 * 4 * 3);
+  expect(Object.keys(arrays)).toEqual([
+    "loft_points",
+    "loft_triangles",
+    "loft_station",
+    "outline_points",
+    "outline_starts",
+  ]);
   // the values are those of the frame
   expect(arrays.loft_points[0]).toBe(
     new Float32Array(record[first].frames[0])[0],
@@ -92,7 +102,7 @@ test("a frame of the wrong size closes the socket and the link tries again", () 
   expect(sockets.made).toHaveLength(2);
   // the new socket starts with no half-joined message
   sockets.made[1].open();
-  sockets.made[1].play(recorded().slice(0, 1));
+  sockets.made[1].play(recorded("small", 1).slice(0, 1));
   expect(got.map(({ message }) => message.type)).toEqual(["session"]);
 });
 
@@ -162,7 +172,7 @@ test("a session that opens starts the delays again; a refusal does not", () => {
   // a session opens: after its close the first delay is 1 s again
   const good = sockets.made[3];
   good.open();
-  good.play(recorded().slice(0, 1));
+  good.play(recorded("small", 1).slice(0, 1));
   good.close();
   vi.advanceTimersByTime(1000);
   expect(sockets.made).toHaveLength(5);

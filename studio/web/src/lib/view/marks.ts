@@ -27,10 +27,10 @@ const UNIT_CROSS = new Float32Array([
   -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1,
 ]);
 
-/** The axis of a revolute joint, centred on the pivot, in the axes of the scene; none for another
- *  frame. */
+/** The axis of a joint (the kind `joint` of the scene: a revolute joint), centred on the pivot,
+ *  in the axes of the scene; none for another frame (a mount, the body). */
 export function axisSegments(frame: SceneFrame): Float32Array {
-  if (frame.kind !== "revolute" || !frame.axis) return new Float32Array(0);
+  if (frame.kind !== "joint" || !frame.axis) return new Float32Array(0);
   const [x, y, z] = frame.pivot;
   const [hx, hy, hz] = frame.axis.map((v) => (v * AXIS_LENGTH_M) / 2);
   return new Float32Array([x - hx, y - hy, z - hz, x + hx, y + hy, z + hz]);

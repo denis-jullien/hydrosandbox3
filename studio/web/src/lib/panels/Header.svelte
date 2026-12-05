@@ -3,21 +3,21 @@
   // The name of the craft; the crumb, which is the path of the selection in the tree (each
   // step that can be selected is a link; each step has a hover text with its whole label; in
   // a header with no room the steps before the last take the ellipsis first, so that the
-  // selected step stays readable); the lines of a state that a person must see (no link, an
-  // old picture, a craft that waits for its cut), in the fault colour with a sign; the state
+  // selected step stays readable); the lines of the band, a state that a person must see (no
+  // link, an error of the craft file), in the fault colour with a sign; the state
   // chip (StateChip.svelte) and Quick find, which the shell gives as snippets. In a narrow
   // header the crumb gets shorter before the name of the craft is cut, and a long line takes
   // the ellipsis (its hover text has the whole line); the chip and Quick find stay whole. The
   // crumb is never narrower than the least widths of its steps (`least`): with no more to
   // give, the name of the craft gives its room. The header stays when F9 hides the cards.
   import type { Snippet } from "svelte";
-  import type { BandLine } from "#lib/link/session.svelte.ts";
+  import type { BandLine } from "./shell.ts";
 
   type Props = {
     /** The name of the craft. */
     title: string;
     /** The path of the selection: the section first, the selected row last. A step with the
-     *  id "" cannot be selected (a section, a piece): it is not a link. */
+     *  id "" cannot be selected (a section): it is not a link. */
     crumb: { id: string; label: string }[];
     oncrumb: (id: string) => void;
     lines: BandLine[];
@@ -27,7 +27,7 @@
   let { title, crumb, oncrumb, lines, chip, find }: Props = $props();
 
   /** A step with a label of at most this count of characters is never cut (`Craft`,
-   *  `Parts`): to cut it gives no room worth its loss. */
+   *  `Foils`): to cut it gives no room worth its loss. */
   const SHORT = 8;
 
   let steps = $state<HTMLOListElement | null>(null);

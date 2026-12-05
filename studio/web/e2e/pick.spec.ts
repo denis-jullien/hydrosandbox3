@@ -1,4 +1,4 @@
-// The pick in the view on the recorded session of the guide catamaran (replayed on a routed
+// The pick in the view on the record of the MiniPOC with its references (replayed on a routed
 // websocket): a click selects a part, a click on empty space clears, a drag orbits, a click on
 // a panel does not reach the view, a hover names the thing, a click on the reference shows
 // the small box with its group and the point. The view is idle after each.
@@ -8,13 +8,13 @@ import { framesOf, replay, settles, viewOf } from "./replay.ts";
 type Point = { x: number; y: number };
 
 /** Open the page, replay the whole record, wait for the parts and the frames of the first
- *  view. The record of `replay` has its reference moved 1 m forward: alone, ahead of the foil. */
+ *  view. The references of the record of `replay` are ahead of the parts, alone. */
 async function opened(page: Page) {
   const { open, send, end, record } = await replay(page);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
   await page.waitForTimeout(300);
   return record;
 }
@@ -129,7 +129,7 @@ test("a click on the reference shows its group and the point in body axes; the s
   page,
 }) => {
   const record = await opened(page);
-  // the middle of the first triangle of the (moved) planform, in body axes
+  // the middle of the first triangle of the first reference, in body axes
   const entry = record.find((r) => r.message.type === "reference")!;
   const arrays = "arrays" in entry.message ? entry.message.arrays : [];
   const points = new Float32Array(
@@ -152,7 +152,7 @@ test("a click on the reference shows its group and the point in body axes; the s
   await page.mouse.click(at.x, at.y);
   const box = page.locator("[data-point-box]");
   await expect(box).toContainText(
-    /planform: front_foil_planform at \(-?\d+\.\d{3}, -?\d+\.\d{3}, -?\d+\.\d{3}\) m body axes/,
+    /minipoc_surfaces_and_points: all at \(-?\d+\.\d{3}, -?\d+\.\d{3}, -?\d+\.\d{3}\) m body axes/,
   );
   const text = (await box.locator(".text").textContent())!;
   const numbers = text.match(/-?\d+\.\d{3}/g)!.map(Number);
@@ -166,12 +166,12 @@ test("a click on the reference shows its group and the point in body axes; the s
   await idle(page);
 });
 
-test("a click in the view on a part in a closed piece opens the piece in the tree, marks the row and shows it", async ({
+test("a click in the view on a part in a closed group opens the group in the tree, marks the row and shows it", async ({
   page,
 }) => {
   await opened(page);
   const tree = page.locator('[data-panel="tree"]');
-  // the piece aft is closed: no row of rudder_port
+  // the group Struts is closed: no row of rudder_port
   await expect(
     tree.getByRole("treeitem", { name: /^rudder_port/ }),
   ).toHaveCount(0);
@@ -214,8 +214,8 @@ test("the box of a pick on the reference goes when its group is hidden", async (
   await expect(box).toHaveCount(1);
   await page.evaluate(() =>
     (window as any).__studio.layers.setGroup(
-      "planform",
-      "front_foil_planform",
+      "minipoc_surfaces_and_points",
+      "all",
       false,
     ),
   );

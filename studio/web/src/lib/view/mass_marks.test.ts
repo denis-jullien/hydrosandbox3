@@ -2,9 +2,8 @@ import { expect, test } from "vitest";
 import { Color, Vector3, type Object3D } from "three/webgpu";
 import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { craftScene, type CraftScene } from "./sets.ts";
-import { minipocScene } from "#lib/testing/crafts.ts";
 import {
   basis,
   project,
@@ -25,10 +24,7 @@ import {
   PUCK_PX,
 } from "./mass_marks.ts";
 
-const scene = craftScene(
-  recorded("cat_mass").find((r) => r.message.type === "scene")!
-    .message as SceneMessage,
-);
+const scene = craftScene(recordedOf("small", "scene"));
 
 /** The points of a flat array of numbers, three by three. */
 function points(values: Float32Array): Vector3[] {
@@ -119,7 +115,7 @@ test("the disc of the total, the hollow disc of the body and the puck of a radar
 });
 
 test("the hollow disc of the body is not made when the body is at the total centre", () => {
-  // cat_mass: the body is 9.8 mm from the total centre
+  // the small craft: the body is 18.6 mm from the total centre
   expect(bodyApart(scene.mass!)).toBe(true);
   const total = scene.mass!.total.cg_m;
   const near = {
@@ -139,7 +135,7 @@ test("the hollow disc of the body is not made when the body is at the total cent
 });
 
 test("the short line of a propeller is on its axis, through its centre, longer than its diameter", () => {
-  const propeller = minipocScene().scene.propellers[0];
+  const propeller = recordedOf("minipoc", "scene").propellers[0];
   const [start, end] = points(propellerAxis(propeller));
   const centre = new Vector3(...propeller.centre_m);
   const axis = new Vector3(...propeller.axis).normalize();
@@ -152,7 +148,7 @@ test("the short line of a propeller is on its axis, through its centre, longer t
   expect(along.length()).toBeLessThan(2 * propeller.diameter_m!);
   // the mark: a rim and the axis as lines on a casing, and a light disc
   const marks = new MassMarks();
-  marks.sync(craftScene(minipocScene().scene), 2);
+  marks.sync(craftScene(recordedOf("minipoc", "scene")), 2);
   const mark = marks.objects.get(propeller.name)!;
   const lines = mark.getObjectByName("rim") as LineSegments2;
   expect(lines.geometry.instanceCount).toBeGreaterThan(24); // the rim and one segment
@@ -165,27 +161,25 @@ test("each item has a mark, and each mark is in the group of its frame; a number
   const marks = new MassMarks();
   marks.sync(scene, 2);
   expect([...marks.objects.keys()].sort()).toEqual(
-    [BODY, "radar", "rudder_mass_port", "rudder_mass_stbd"].sort(),
+    [BODY, "ballast", "prop", "radar"].sort(),
   );
-  expect(marks.objects.get("rudder_mass_port")!.parent!.name).toBe(
-    "frame:rake_port",
-  );
+  expect(marks.objects.get("ballast")!.parent!.name).toBe("frame:body");
   expect(marks.objects.get("radar")!.parent!.name).toBe("frame:body");
+  // a point mass on a joint is in the group of the frame of the joint
+  const moved = {
+    ...scene,
+    point_masses: [{ ...scene.point_masses[0], frame: "rake" }],
+  } as CraftScene;
+  marks.sync(moved, 2);
+  expect(marks.objects.get("ballast")!.parent!.name).toBe("frame:rake");
   const broken = {
     ...scene,
-    point_masses: [
-      { ...scene.point_masses[0], position_m: [null, 0, 0] },
-      scene.point_masses[1],
-    ],
+    point_masses: [{ ...scene.point_masses[0], position_m: [null, 0, 0] }],
     radars: [{ ...scene.radars[0], boresight: [0, 0, null] }],
   } as unknown as CraftScene;
-  expect([...marksOf(broken).keys()].sort()).toEqual(
-    [BODY, "rudder_mass_port"].sort(),
-  );
+  expect([...marksOf(broken).keys()].sort()).toEqual([BODY, "prop"].sort());
   marks.sync(broken, 2);
-  expect([...marks.objects.keys()].sort()).toEqual(
-    [BODY, "rudder_mass_port"].sort(),
-  );
+  expect([...marks.objects.keys()].sort()).toEqual([BODY, "prop"].sort());
   marks.sync(null, 2);
   expect(marks.objects.size).toBe(0);
   marks.dispose();

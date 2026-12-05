@@ -47,21 +47,6 @@ test("a selection of the same things keeps its list: the view does not draw agai
   expect(selection.things).not.toBe(before);
 });
 
-test("each selection from the tree or the view counts, also of the same things; a clear does not", () => {
-  const selection = new Selection();
-  expect(selection.picks).toBe(0);
-  selection.select(["a"], "tree");
-  const list = selection.things;
-  selection.select(["a"], "tree"); // a second click on the same node
-  expect(selection.picks).toBe(2);
-  expect(selection.things).toBe(list); // the same list: the view draws nothing
-  selection.select(["a"], "view");
-  expect(selection.picks).toBe(3);
-  selection.clear();
-  selection.keep([], [], [], []);
-  expect(selection.picks).toBe(3);
-});
-
 test("each act of the person counts; a new craft that drops a thing does not", () => {
   const selection = new Selection();
   selection.select(["rudder_port"], "view");
@@ -84,16 +69,14 @@ test("a group is a form of the selection: it has no thing, and a later thing cle
   expect(selection.gate).toBe(null);
   expect(selection.from).toBe("tree");
   expect(selection.empty).toBe(false);
-  expect(selection.picks).toBe(1);
   expect(selection.acts).toBe(1);
   selection.select(["a"], "view");
   expect(selection.group).toBe(null);
   expect(selection.things).toEqual(["a"]);
-  // a group clears the thing; the value row of a group has a place inside it
+  // a group clears the thing; a group can have a place inside it
   selection.selectGroup("values", "tree", "beam_m");
   expect(selection.things).toEqual([]);
   expect(selection.inside).toBe("beam_m");
-  expect(selection.picks).toBe(3);
   expect(selection.acts).toBe(3);
 });
 
@@ -116,7 +99,6 @@ test("a target of a row selects its form: a gate, a group with its place, things
     null,
     "flaps.port_half",
   ]);
-  expect(selection.picks).toBe(3);
 });
 
 test("a gate is a form of the selection: it clears the thing and the group", () => {
@@ -128,7 +110,6 @@ test("a gate is a form of the selection: it clears the thing and the group", () 
   expect(selection.inside).toBe(null);
   expect(selection.things).toEqual([]);
   expect(selection.empty).toBe(false);
-  expect(selection.picks).toBe(2);
   expect(selection.acts).toBe(2);
   selection.select(["front_foil"], "tree");
   expect(selection.gate).toBe(null);

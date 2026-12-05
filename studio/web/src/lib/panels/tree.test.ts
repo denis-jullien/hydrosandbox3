@@ -1,18 +1,13 @@
 import { expect, test } from "vitest";
-import type {
-  CraftMessage,
-  ReferenceMessage,
-  TreeNode,
-} from "#lib/link/protocol.ts";
-import type { ReferenceData } from "#lib/link/session.svelte.ts";
-import { recordedCraft } from "#lib/testing/crafts.ts";
-import { recorded } from "#lib/testing/record.ts";
+import type { TreeNode } from "#lib/link/protocol.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import {
   ancestorsOf,
   crumbLinks,
   crumbOf,
   filterTree,
   findNode,
+  firstNode,
   hoverOf,
   keysOfTree,
   labelOf,
@@ -22,17 +17,10 @@ import {
   openNodes,
   rowsOf,
   targetOf,
-  withReferenceGroups,
 } from "./tree.ts";
 
-const record = recorded();
-const crafts = record
-  .map((r) => r.message)
-  .filter((m): m is CraftMessage => m.type === "craft");
-const reference = record.find((r) => r.message.type === "reference")!
-  .message as ReferenceMessage;
-const mistake = recordedCraft("mistake_key");
-const minipoc = recordedCraft("minipoc").craft.tree;
+const small = recordedOf("small", "tree").nodes;
+const minipoc = recordedOf("minipoc", "tree").nodes;
 
 const node = (
   id: string,
@@ -50,7 +38,8 @@ const node = (
   inside: null,
   group: null,
   gate: null,
-  error: null,
+  built: false,
+  shows: null,
   children,
 });
 
@@ -72,284 +61,144 @@ const at = (nodes: TreeNode[], id: string): TreeNode => {
   return found;
 };
 
+test("the sections of the tree are SOURCES, CRAFT, SOLVE and RESULTS", () => {
+  expect(small.map((n) => [n.id, n.label, n.icon])).toEqual([
+    ["s/sources", "SOURCES", "section"],
+    ["s/craft", "CRAFT", "section"],
+    ["s/solve", "SOLVE", "section"],
+    ["s/results", "RESULTS", "section"],
+  ]);
+  expect(minipoc.map((n) => n.label)).toEqual([
+    "SOURCES",
+    "CRAFT",
+    "SOLVE",
+    "RESULTS",
+  ]);
+});
+
+test("the row of a thing is found by its thing; a flap row is below its foil", () => {
+  const wing = firstNode(small, (n) => n.thing === "wing")!;
+  expect(wing).toMatchObject({ id: "foils/wing", label: "wing", icon: "foil" });
+  expect(wing.children.map((n) => [n.thing, n.inside, n.icon])).toEqual([
+    ["flaps.flap", "flaps.flap", "flap"],
+  ]);
+  expect(firstNode(small, (n) => n.thing === "frames.rake")?.id).toBe(
+    "joints/rake",
+  );
+});
+
+test("the MiniPOC: Foils has three rows and Struts four; a group with no row is left out", () => {
+  const craft = at(minipoc, "s/craft").children;
+  const rows = (id: string) => craft.find((g) => g.id === id)!.children;
+  expect(rows("foils").map((n) => n.label)).toEqual([
+    "front_foil",
+    "elevator_stbd",
+    "elevator_port",
+  ]);
+  expect(rows("struts")).toHaveLength(4);
+  expect(craft.map((g) => g.id)).toEqual([
+    "mass",
+    "foils",
+    "struts",
+    "pods",
+    "propulsion",
+    "sensors",
+    "joints",
+    "actuators",
+  ]);
+  // the SOURCES rows: a file that a part is built from has `built`; its eye shows its parts
+  const sources = at(minipoc, "s/sources").children;
+  expect(sources.map((n) => [n.label, n.built])).toEqual([
+    ["assets/front_251017_v4.foil", true],
+    ["assets/aft_251017_v5_5cm.foil", true],
+    ["assets/minipoc_surfaces_and_points.stp", false],
+    ["assets/MINIPOC_2m_cut.stl", false],
+  ]);
+  expect(sources[3].shows).toEqual(["references.MINIPOC_2m_cut"]);
+});
+
 test("the filter keeps a node whose child matches", () => {
   const tree = [
-    node("parts", "Parts", [
-      node("parts/aft", "aft", [
-        node("parts/aft/rudder_port", "rudder_port"),
-        node("parts/aft/elevator_port", "elevator_port"),
-      ]),
-      node("parts/front_foil", "front_foil"),
+    node("foils", "Foils", [
+      node("foils/rudder_port", "rudder_port"),
+      node("foils/elevator_port", "elevator_port"),
     ]),
-    node("values", "Values", [node("values/beam_m", "beam_m")]),
+    node("joints", "Joints", [node("joints/rake", "rake")]),
   ];
   expect(ids(filterTree(tree, "RUDDER"))).toEqual([
-    "parts",
-    "parts/aft",
-    "parts/aft/rudder_port",
+    "foils",
+    "foils/rudder_port",
   ]);
   // a node that matches keeps all of its children
-  expect(ids(filterTree(tree, "aft"))).toEqual([
-    "parts",
-    "parts/aft",
-    "parts/aft/rudder_port",
-    "parts/aft/elevator_port",
+  expect(ids(filterTree(tree, "foils"))).toEqual([
+    "foils",
+    "foils/rudder_port",
+    "foils/elevator_port",
   ]);
   expect(filterTree(tree, "  ")).toBe(tree);
   expect(filterTree(tree, "nothing")).toEqual([]);
 });
 
-test("the filter on the recorded tree keeps the nodes of the rudders only", () => {
-  const kept = ids(filterTree(crafts[1].tree, "rudder"));
-  expect(kept).toContain("s/craft");
-  expect(kept).toContain("parts/aft/rudder_port");
-  expect(kept).toContain("values/y_rudder_m");
-  expect(kept).not.toContain("parts/front_foil");
-  expect(kept).not.toContain("values/beam_m");
-  expect(kept).not.toContain("s/sources");
-});
-
-test("the groups of a reference are rows below its row inside SOURCES after its message", () => {
-  const tree = crafts[1].tree;
-  const before = at(tree, "references");
-  expect(before.children[0].children).toEqual([]);
-  const references = new Map<string, ReferenceData>([
-    ["planform", { message: reference, arrays: null, current: true }],
-  ]);
-  const after = withReferenceGroups(tree, references);
-  const file = at(after, "references/planform");
-  expect(file.thing).toBe("references.planform");
-  expect(file.children.map((n) => n.label)).toEqual(["front_foil_planform"]);
-  expect(file.children[0]).toEqual({
-    id: "references/planform/front_foil_planform",
-    label: "front_foil_planform",
-    state: "good",
-    count: 4, // its triangles
-    note: null,
-    thing: "references.planform",
-    icon: "cadgroup",
-    mark: null,
-    inside: null,
-    group: null,
-    gate: null,
-    error: null,
-    children: [],
-  });
-  expect(ancestorsOf(after, "references/planform/front_foil_planform")).toEqual(
-    ["s/sources", "references", "references/planform"],
-  );
-  expect(at(after, "parts")).toBe(at(tree, "parts")); // the other groups stay
-  expect(before.children[0].children).toEqual([]); // the tree of the message stays
-  // a reference with an error shows the message of the error
-  const failed: ReferenceMessage = {
-    type: "reference",
-    t_s: 0,
-    name: "planform",
-    file: "planform.stl",
-    error: {
-      kind: "ReferenceError",
-      message: "the file has no triangle",
-      file: "planform.stl",
-      line: null,
-      column: null,
-    },
-    marks: { "references/planform": "fault", references: "fault" },
-  };
-  const broken = withReferenceGroups(
-    tree,
-    new Map([["planform", { message: failed, arrays: null, current: true }]]),
-  );
-  const bad = at(broken, "references/planform");
-  expect(bad.note).toBe("the file has no triangle");
-  expect(bad.children).toEqual([]);
-  // the page makes no state: the states stay those of the craft message
-  expect(bad.state).toBe(at(tree, "references/planform").state);
-  expect(at(broken, "references").state).toBe(at(tree, "references").state);
-  // the marks of the message, as the server gives them
-  expect(at(broken, "references/planform").mark).toBe("fault");
-  expect(at(broken, "references").mark).toBe("fault");
-  // a tree with no References is the same
-  const none = mapped(tree, (n) => ({
-    ...n,
-    children: n.children.filter((c) => c.id !== "references"),
-  }));
-  expect(withReferenceGroups(none, references)).toEqual(none);
-});
-
-test("a reference read in this session has the marks of its message at once; one of an earlier session keeps the marks of the craft", () => {
-  const tree = crafts[0].tree; // the reference waits for its job
-  const group = (nodes: TreeNode[]) => at(nodes, "references");
-  const read = (current: boolean) =>
-    new Map<string, ReferenceData>([
-      ["planform", { message: reference, arrays: null, current }],
-    ]);
-  expect([group(tree).mark, group(tree).children[0].mark]).toEqual([
-    "busy",
-    "busy",
-  ]);
-  const now = group(withReferenceGroups(tree, read(true)));
-  // the marks of the recorded message: the reference is read, nothing waits
-  expect(reference.marks).toEqual({
-    "references/planform": null,
-    references: null,
-  });
-  expect([now.mark, now.children[0].mark]).toEqual([null, null]);
-  const before = group(withReferenceGroups(tree, read(false)));
-  expect([before.mark, before.children[0].mark]).toEqual(["busy", "busy"]);
-  expect(before.children[0].children).toHaveLength(1); // its groups are still listed
-  // a stopped read is not checked, as in the tree of the server
-  const stopped: ReferenceMessage = {
-    type: "reference",
-    t_s: 0,
-    name: "planform",
-    file: "planform.stl",
-    error: {
-      kind: "Stopped",
-      message: "the reading of the reference was stopped",
-      file: null,
-      line: null,
-      column: null,
-    },
-    marks: { "references/planform": "unchecked", references: "unchecked" },
-  };
-  const gone = group(
-    withReferenceGroups(
-      tree,
-      new Map([
-        ["planform", { message: stopped, arrays: null, current: true }],
-      ]),
-    ),
-  );
-  expect([gone.mark, gone.children[0].mark]).toEqual([
-    "unchecked",
-    "unchecked",
-  ]);
-});
-
-test("the ancestors of a node, the outermost first, two levels deeper than the groups", () => {
-  const tree = crafts[1].tree;
-  expect(ancestorsOf(tree, "parts/aft/rudder_port")).toEqual([
+test("the filter `fla` on the small tree keeps the wing and its flap", () => {
+  expect(ids(filterTree(small, "fla"))).toEqual([
     "s/craft",
-    "parts",
-    "parts/aft",
+    "foils",
+    "foils/wing",
+    "foils/wing/flaps/flap",
   ]);
-  expect(ancestorsOf(tree, "parts/front_foil/flaps/front_flap_port")).toEqual([
-    "s/craft",
-    "parts",
-    "parts/front_foil",
-  ]);
-  expect(ancestorsOf(tree, "joints/rake_port")).toEqual([
+});
+
+test("the ancestors of a node, the outermost first", () => {
+  expect(ancestorsOf(minipoc, "joints/rake_port")).toEqual([
     "s/craft",
     "joints",
-    "joints/body",
     "joints/yaw_port",
   ]);
-  expect(ancestorsOf(tree, "parts")).toEqual(["s/craft"]);
-  expect(ancestorsOf(tree, "s/craft")).toEqual([]);
-  expect(ancestorsOf(tree, "no/such/node")).toEqual([]);
+  expect(ancestorsOf(small, "foils/wing/flaps/flap")).toEqual([
+    "s/craft",
+    "foils",
+    "foils/wing",
+  ]);
+  expect(ancestorsOf(small, "foils")).toEqual(["s/craft"]);
+  expect(ancestorsOf(small, "s/craft")).toEqual([]);
+  expect(ancestorsOf(small, "no/such/node")).toEqual([]);
 });
 
-test("a node is found at any depth", () => {
-  const tree = crafts[1].tree;
-  expect(findNode(tree, "joints/rake_port")).toMatchObject({
-    label: "rake_port",
-    thing: "frames.rake_port",
-    icon: "joint",
-  });
-  expect(findNode(tree, "mesh/normals")).toMatchObject({
-    gate: "normals",
-    icon: "gate",
-  });
-  expect(findNode(tree, "no/such/node")).toBe(null);
-});
-
-test("at the first tree both sections are open, each group with a fault, and Parts when the craft builds", () => {
-  // on the recorded session: the craft builds, so Parts is open at the first open
-  const first = openNodes(null, null, crafts[0].tree, true);
-  expect([...first].sort()).toEqual(["parts", "s/craft", "s/sources"]);
-  // a craft that does not build: the sections, and the groups with a fault
-  expect([...openNodes(null, null, crafts[0].tree, false)].sort()).toEqual([
+test("at the first tree the sections and Foils are open, and each group with a fault", () => {
+  const first = openNodes(null, null, small);
+  expect([...first].sort()).toEqual([
+    "foils",
     "s/craft",
+    "s/results",
+    "s/solve",
     "s/sources",
   ]);
-  expect([...openNodes(null, null, mistake.craft.tree, false)].sort()).toEqual([
-    "parts",
-    "s/craft",
-    "s/sources",
-  ]);
-  const withFault = mapped(crafts[1].tree, (n) =>
-    n.id === "values" ? { ...n, mark: "fault" as const } : n,
+  const withFault = mapped(small, (n) =>
+    n.id === "joints" ? { ...n, mark: "fault" as const } : n,
   );
-  // a fault of a whole file: the server marks each group but Mesh; each opens
-  const whole = mapped(mistake.craft.tree, (n) =>
-    n.icon === "group" && n.id !== "mesh"
-      ? { ...n, state: "error" as const, mark: "fault" as const }
-      : n,
-  );
-  expect([...openNodes(null, null, whole, false)].sort()).toEqual([
-    "joints",
-    "mass",
-    "parts",
-    "references",
-    "s/craft",
-    "s/sources",
-    "servos",
-    "sources",
-    "values",
-  ]);
-  const start = openNodes(null, null, withFault, true);
-  expect(start.has("values")).toBe(true);
-  expect(start.has("joints")).toBe(false);
-  // a new craft: the open nodes stay by id, a person's close stays, a new fault opens with
-  // the nodes above it
-  const closed = new Set(["joints/body"]); // the person closed CRAFT, Parts and SOURCES
-  const next = openNodes(closed, crafts[1].tree, withFault, true, true);
-  expect([...next].sort()).toEqual(["joints/body", "s/craft", "values"]);
+  expect(openNodes(null, null, withFault).has("joints")).toBe(true);
+  // a new tree: the open nodes stay by id, a person's close stays, a new fault opens with the
+  // nodes above it
+  const closed = new Set(["pods"]); // the person closed the sections and Foils
+  const next = openNodes(closed, small, withFault);
+  expect([...next].sort()).toEqual(["joints", "pods", "s/craft"]);
   // the same fault again does not open it again
-  expect([...openNodes(new Set(), withFault, withFault, true, true)]).toEqual(
-    [],
-  );
-});
-
-test("Parts opens at the first craft that builds, also after crafts that did not build", () => {
-  const broken = openNodes(null, null, crafts[0].tree, false);
-  expect(broken.has("parts")).toBe(false);
-  // a later craft builds: Parts opens one time
-  const built = openNodes(broken, crafts[0].tree, crafts[1].tree, true, false);
-  expect(built.has("parts")).toBe(true);
-  // the person closes it; a next craft that builds keeps it closed
-  const closed = new Set([...built].filter((id) => id !== "parts"));
-  expect(
-    openNodes(closed, crafts[1].tree, crafts[1].tree, true, true).has("parts"),
-  ).toBe(false);
+  expect([...openNodes(new Set(), withFault, withFault)]).toEqual([]);
+  // Foils does not open again after the first tree
+  expect(openNodes(new Set(), small, small).has("foils")).toBe(false);
 });
 
 test("a row shows its label alone; its hover gives the word of its mark, its note and its count", () => {
-  const tree = crafts[1].tree;
-  expect(labelOf(at(tree, "parts"))).toBe("Parts");
-  expect(labelOf(at(tree, "parts/aft"))).toBe("aft");
-  expect(labelOf(at(tree, "s/craft"))).toBe("CRAFT");
-  expect(hoverOf(at(tree, "parts"))).toBe("checked (7)");
-  expect(hoverOf(at(tree, "parts/aft"))).toBe("checked · piece aft.yaml (4)");
-  expect(hoverOf(at(tree, "mesh/normals"))).toBe("checked · 7 of 7 good (7)");
-  expect(hoverOf(at(tree, "values/beam_m"))).toBe("0.94"); // no mark
-  expect(hoverOf(at(tree, "s/craft"))).toBe(null);
-  expect(hoverOf(at(crafts[0].tree, "references/planform"))).toBe(
-    "waits · planform.stl",
-  );
-  // a fault: the note is the message of the core, after the word of the mark (one time)
-  const message = mistake.craft.errors[0].message!;
-  expect(at(mistake.craft.tree, "parts").note).toBe(message);
-  expect(hoverOf(at(mistake.craft.tree, "parts"))).toBe(
-    `fault · ${message} (7)`,
-  );
-  // a fault with no note: the word
-  expect(hoverOf({ ...at(tree, "parts/front_foil"), mark: "fault" })).toBe(
-    "fault",
-  );
-  expect(hoverOf(at(mistake.craft.tree, "mesh"))).toBe(
-    "not checked · the craft does not build",
-  );
+  expect(labelOf(at(small, "foils"))).toBe("Foils");
+  expect(labelOf(at(small, "s/craft"))).toBe("CRAFT");
+  expect(hoverOf(at(small, "foils"))).toBe("(2)");
+  expect(hoverOf(at(small, "mesh"))).toBe("waits");
+  expect(hoverOf(at(small, "tables"))).toBe("no drag tables");
+  expect(hoverOf(at(small, "s/craft"))).toBe(null);
+  expect(hoverOf({ ...at(small, "foils/wing"), mark: "fault" })).toBe("fault");
+  expect(
+    hoverOf({ ...at(small, "foils"), mark: "fault", note: "a fault" }),
+  ).toBe("fault · a fault (2)");
 });
 
 /** A selection of `things` only. */
@@ -361,227 +210,120 @@ const things = (list: string[], inside: string | null = null) => ({
 });
 
 test("the node of the selection: the clicked node when it holds the thing, else the first node of the thing", () => {
-  const tree = crafts[1].tree;
-  expect(nodeOfSelection(tree, things(["rudder_port"]), null)).toBe(
-    "parts/aft/rudder_port",
-  );
-  expect(nodeOfSelection(tree, things(["front_foil"]), null)).toBe(
-    "parts/front_foil",
+  expect(nodeOfSelection(minipoc, things(["rudder_port"]), null)).toBe(
+    "struts/rudder_port",
   );
   expect(
-    nodeOfSelection(tree, things(["rudder_port"]), "parts/front_foil"),
-  ).toBe("parts/aft/rudder_port");
-  expect(nodeOfSelection(tree, things(["frames.rake_port"]), null)).toBe(
+    nodeOfSelection(minipoc, things(["rudder_port"]), "foils/front_foil"),
+  ).toBe("struts/rudder_port");
+  expect(nodeOfSelection(minipoc, things(["frames.rake_port"]), null)).toBe(
     "joints/rake_port",
   );
-  expect(nodeOfSelection(tree, things([]), "parts/front_foil")).toBe(null);
-  // a group row of a reference holds the thing of its file: the clicked row stays
-  const withGroups = withReferenceGroups(
-    tree,
-    new Map<string, ReferenceData>([
-      ["planform", { message: reference, arrays: null, current: true }],
-    ]),
-  );
-  const groupRow = at(withGroups, "references/planform").children[0].id;
-  expect(
-    nodeOfSelection(withGroups, things(["references.planform"]), groupRow),
-  ).toBe(groupRow);
-  // two things selected (the two copies of a piece): the clicked row of the second stays the
-  // row of the selection; with no click, the row of the first
+  expect(nodeOfSelection(minipoc, things([]), "foils/front_foil")).toBe(null);
+  // two things selected: the clicked row of the second stays the row of the selection; with
+  // no click, the row of the first
   const pair = things(["rudder_stbd", "rudder_port"]);
-  expect(nodeOfSelection(tree, pair, "parts/aft/rudder_port")).toBe(
-    "parts/aft/rudder_port",
+  expect(nodeOfSelection(minipoc, pair, "struts/rudder_port")).toBe(
+    "struts/rudder_port",
   );
-  expect(nodeOfSelection(tree, pair, null)).toBe("parts/aft/rudder_stbd");
-  expect(nodeOfSelection(tree, pair, "parts/front_foil")).toBe(
-    "parts/aft/rudder_stbd",
+  expect(nodeOfSelection(minipoc, pair, null)).toBe("struts/rudder_stbd");
+  // a flap: its own row
+  const flap = things(["flaps.flap_port"], "flaps.flap_port");
+  expect(nodeOfSelection(minipoc, flap, null)).toBe(
+    "foils/front_foil/flaps/flap_port",
   );
-});
-
-test("the target of a row: a thing with its place inside, a group with its place inside, a gate; none for a section, a piece and a frame with no joint", () => {
-  expect(targetOf(at(minipoc, "parts/front_foil/flaps/port_half"))).toEqual({
-    things: ["front_foil"],
-    inside: "flaps.port_half",
-  });
-  expect(targetOf(at(minipoc, "parts/aft/rudder_port"))).toEqual({
-    things: ["rudder_port"],
-    inside: null,
-  });
-  expect(targetOf(at(minipoc, "values/flap_eta"))).toEqual({
-    group: "values",
-    inside: "flap_eta",
-  });
-  expect(targetOf(at(minipoc, "sources/front_strut/front"))).toEqual({
-    group: "sources",
-    inside: "front_strut/front",
-  });
-  expect(targetOf(at(minipoc, "mesh"))).toEqual({
-    group: "mesh",
-    inside: null,
-  });
-  expect(targetOf(at(minipoc, "mesh/normals"))).toEqual({ gate: "normals" });
-  expect(targetOf(at(minipoc, "parts/aft"))).toBe(null);
-  expect(targetOf(at(minipoc, "s/craft"))).toBe(null);
-  expect(targetOf(at(minipoc, "joints/body"))).toBe(null);
-});
-
-test("a group node with a thing (Values: its table reads the thing of the node) selects the group, not the thing", () => {
-  // the server gives the thing of the node; the page makes no id
-  const values = at(minipoc, "values");
-  expect(values.thing).toBe("top.values");
-  expect(targetOf(values)).toEqual({ group: "values", inside: null });
-});
-
-test("the node of each form of the selection on the MiniPOC tree", () => {
+  // a group, and a place inside that no row has: the row of the group
   const none = { things: [], inside: null, group: null, gate: null };
-  // a place inside a thing: the row of the flap, also with no click
-  expect(
-    nodeOfSelection(minipoc, things(["front_foil"], "flaps.stbd_half"), null),
-  ).toBe("parts/front_foil/flaps/stbd_half");
-  // the clicked flap row with the foil alone (a pick in the view): the row of the foil
-  expect(
-    nodeOfSelection(
-      minipoc,
-      things(["front_foil"]),
-      "parts/front_foil/flaps/port_half",
-    ),
-  ).toBe("parts/front_foil");
-  expect(
-    nodeOfSelection(
-      minipoc,
-      things(["front_foil"], "flaps.port_half"),
-      "parts/front_foil/flaps/port_half",
-    ),
-  ).toBe("parts/front_foil/flaps/port_half");
-  // a part in a piece: the row of the part, not of the piece
-  expect(nodeOfSelection(minipoc, things(["rudder_port"]), null)).toBe(
-    "parts/aft/rudder_port",
+  expect(nodeOfSelection(minipoc, { ...none, group: "foils" }, null)).toBe(
+    "foils",
   );
-  expect(nodeOfSelection(minipoc, { ...none, group: "values" }, null)).toBe(
-    "values",
-  );
-  expect(
-    nodeOfSelection(
-      minipoc,
-      { ...none, group: "values", inside: "flap_eta" },
-      null,
-    ),
-  ).toBe("values/flap_eta");
-  expect(
-    nodeOfSelection(
-      minipoc,
-      { ...none, group: "sources", inside: "front_strut/front" },
-      null,
-    ),
-  ).toBe("sources/front_strut/front");
-  expect(nodeOfSelection(minipoc, { ...none, gate: "normals" }, null)).toBe(
-    "mesh/normals",
-  );
-  expect(nodeOfSelection(minipoc, { ...none, group: "mesh" }, null)).toBe(
-    "mesh",
-  );
-  // a place inside that no row has: the row of the group, as for a thing
-  expect(
-    nodeOfSelection(
-      minipoc,
-      { ...none, group: "values", inside: "gone" },
-      null,
-    ),
-  ).toBe("values");
-  expect(
-    nodeOfSelection(minipoc, things(["front_foil"], "flaps.gone"), null),
-  ).toBe("parts/front_foil");
-  expect(nodeOfSelection(minipoc, none, "mesh")).toBe(null);
+  const away = { ...none, group: "foils", inside: "gone" };
+  expect(nodeOfSelection(minipoc, away, null)).toBe("foils");
   expect(nodeOfSelection(minipoc, { ...none, gate: "gone" }, null)).toBe(null);
+});
+
+test("the target of a row: a thing with its place inside, a group, a gate; none for a section and a row with no key", () => {
+  expect(targetOf(at(small, "foils/wing/flaps/flap"))).toEqual({
+    things: ["flaps.flap"],
+    inside: "flaps.flap",
+  });
+  expect(targetOf(at(small, "struts/stay"))).toEqual({
+    things: ["stay"],
+    inside: null,
+  });
+  expect(targetOf(at(small, "files/hull.stl"))).toEqual({
+    things: ["files.hull.stl"],
+    inside: null,
+  });
+  expect(targetOf(at(small, "settings"))).toEqual({
+    things: ["solve"],
+    inside: null,
+  });
+  expect(targetOf(at(small, "foils"))).toEqual({
+    group: "foils",
+    inside: null,
+  });
+  const gate = { ...node("checks/normals", "normals"), gate: "normals" };
+  expect(targetOf(gate)).toEqual({ gate: "normals" });
+  expect(targetOf(at(small, "s/craft"))).toBe(null);
+  // the server gives Mesh and Checks no key yet: a click selects nothing
+  expect(targetOf(at(small, "mesh"))).toBe(null);
 });
 
 test("the crumb of a row: the section as its first item, then each row down to the row", () => {
   const labels = (id: string) => crumbOf(minipoc, id).map((item) => item.label);
-  expect(labels("parts/aft/rudder_port")).toEqual([
-    "Craft",
-    "Parts",
-    "aft",
-    "rudder_port",
-  ]);
-  expect(crumbOf(minipoc, "parts/aft/rudder_port")).toEqual([
+  expect(crumbOf(minipoc, "struts/rudder_port")).toEqual([
     { id: "", label: "Craft" },
-    { id: "parts", label: "Parts" },
-    { id: "parts/aft", label: "aft" },
-    { id: "parts/aft/rudder_port", label: "rudder_port" },
+    { id: "struts", label: "Struts" },
+    { id: "struts/rudder_port", label: "rudder_port" },
   ]);
-  expect(labels("references/hull")).toEqual(["Sources", "References", "hull"]);
-  expect(labels("parts/front_foil/flaps/port_half")).toEqual([
+  expect(labels("files/assets/MINIPOC_2m_cut.stl")).toEqual([
+    "Sources",
+    "assets/MINIPOC_2m_cut.stl",
+  ]);
+  expect(labels("foils/front_foil/flaps/flap_port")).toEqual([
     "Craft",
-    "Parts",
+    "Foils",
     "front_foil",
-    "port_half",
+    "flap_port",
   ]);
-  expect(labels("mesh")).toEqual(["Craft", "Mesh"]);
+  expect(labels("mesh")).toEqual(["Solve", "Mesh"]);
+  expect(labels("results")).toEqual(["Results", "Kept results"]);
   expect(crumbOf(minipoc, "s/craft")).toEqual([{ id: "", label: "Craft" }]);
   expect(crumbOf(minipoc, "no/such/row")).toEqual([]);
 });
 
-test("the links of the crumb: a step that selects something is a link (its id); a section and a piece are words (the id is empty)", () => {
-  expect(crumbLinks(minipoc, "parts/aft/rudder_port")).toEqual([
-    { id: "", label: "Craft" },
-    { id: "parts", label: "Parts" },
-    { id: "", label: "aft" }, // a piece selects nothing
-    { id: "parts/aft/rudder_port", label: "rudder_port" },
-  ]);
-  expect(crumbLinks(minipoc, "joints/body")).toEqual([
+test("the links of the crumb: a step that selects something is a link (its id); a section and a row with no key are words", () => {
+  expect(crumbLinks(minipoc, "joints/rake_port")).toEqual([
     { id: "", label: "Craft" },
     { id: "joints", label: "Joints" },
-    { id: "", label: "body" }, // a frame with no joint selects nothing
+    { id: "joints/yaw_port", label: "yaw_port" },
+    { id: "joints/rake_port", label: "rake_port" },
+  ]);
+  expect(crumbLinks(minipoc, "mesh")).toEqual([
+    { id: "", label: "Solve" },
+    { id: "", label: "Mesh" },
   ]);
   expect(crumbLinks(minipoc, "no/such/row")).toEqual([]);
 });
 
-test("the keys of a tree: each group and each gate that its rows give, one time each", () => {
+test("the keys of a tree: each group and each gate that its rows give, one time each, and the places inside", () => {
   const keys = keysOfTree(minipoc);
   expect(keys.groups).toEqual([
-    "references",
-    "sources",
-    "values",
-    "parts",
-    "joints",
-    "servos",
-    "propulsion",
     "mass",
+    "foils",
+    "struts",
+    "pods",
+    "propulsion",
     "sensors",
-    "mesh",
+    "joints",
+    "actuators",
   ]);
-  expect(keys.gates).toEqual([
-    "loft_volume_positive",
-    "loft_min_thickness",
-    "chordwise_min",
-    "ring_aspect",
-    "ring_min_width",
-    "junction_clearance",
-    "normals",
-    "step_ratio",
+  expect(keys.gates).toEqual([]);
+  expect(keys.places).toEqual([
+    { thing: "flaps.flap_port", group: null, inside: "flaps.flap_port" },
+    { thing: "flaps.flap_stbd", group: null, inside: "flaps.flap_stbd" },
   ]);
-  // the place of each row with a place inside: each flap, value and source row
-  expect(keys.places.length).toBe(2 + 21 + 3);
-  expect(keys.places).toContainEqual({
-    thing: "front_foil",
-    group: null,
-    inside: "flaps.port_half",
-  });
-  expect(keys.places).toContainEqual({
-    thing: "front_foil",
-    group: null,
-    inside: "flaps.stbd_half",
-  });
-  expect(keys.places).toContainEqual({
-    thing: null,
-    group: "values",
-    inside: "flap_eta",
-  });
-  expect(keys.places).toContainEqual({
-    thing: null,
-    group: "sources",
-    inside: "front_strut/front",
-  });
   expect(keysOfTree([])).toEqual({ groups: [], gates: [], places: [] });
 });
 
@@ -589,11 +331,8 @@ test("the lattice of each part shows for the group Mesh (by its id of the protoc
   const none = { things: [], inside: null, group: null, gate: null };
   expect(meshShown({ ...none, group: "mesh" })).toBe(true);
   expect(meshShown({ ...none, gate: "normals" })).toBe(true);
-  expect(meshShown({ ...none, group: "parts" })).toBe(false);
-  expect(meshShown({ ...none, group: "values", inside: "flap_eta" })).toBe(
-    false,
-  );
-  expect(meshShown(things(["front_foil"]))).toBe(false);
+  expect(meshShown({ ...none, group: "foils" })).toBe(false);
+  expect(meshShown(things(["wing"]))).toBe(false);
   expect(meshShown(none)).toBe(false);
 });
 
@@ -602,48 +341,37 @@ test("the mass marks show for the group Mass (by its id of the protocol), not fo
   expect(massShown({ ...none, group: "mass" })).toBe(true);
   expect(massShown({ ...none, group: "mesh" })).toBe(false);
   expect(massShown({ ...none, gate: "normals" })).toBe(false);
-  expect(massShown(things(["top.body"]))).toBe(false);
+  expect(massShown(things(["body"]))).toBe(false);
   expect(massShown(none)).toBe(false);
 });
 
 test("the rows of the block Tree: the icon and the mark of each node, its label, its hover text; a section is a header", () => {
-  const rows = rowsOf(minipoc);
-  expect(ids(minipoc)).toEqual(
+  const rows = rowsOf(small);
+  expect(ids(small)).toEqual(
     rows.flatMap(function walk(row): string[] {
       return [row.id, ...row.children.flatMap(walk)];
     }),
   );
-  // the two sections are headers; no other row is one
+  // the four sections are headers; no other row is one
   expect(rows.map((row) => [row.label, row.header, row.icon])).toEqual([
     ["SOURCES", true, "section"],
     ["CRAFT", true, "section"],
+    ["SOLVE", true, "section"],
+    ["RESULTS", true, "section"],
   ]);
   const craft = rows[1].children;
   expect(craft.every((row) => !row.header && row.icon === "group")).toBe(true);
-  const parts = craft.find((row) => row.id === "parts")!;
-  expect(parts).toMatchObject({
-    label: "Parts",
-    mark: "checked",
-    hover: "checked (9)",
+  expect(rows[2].children.find((row) => row.id === "mesh")).toMatchObject({
+    label: "Mesh",
+    icon: "mesh",
+    mark: "busy",
+    hover: "waits",
   });
-  const aft = parts.children.find((row) => row.id === "parts/aft")!;
-  expect(aft).toMatchObject({
-    label: "aft",
-    icon: "piece",
-    mark: "checked",
-    hover: "checked · piece aft.yaml (4)",
-    header: false,
-  });
-  expect(aft.children.map((row) => [row.label, row.icon])).toContainEqual([
-    "rudder_port",
-    "strut",
-  ]);
   // a row with no mark, no note and no count has no hover text
-  const servos = craft.find((row) => row.id === "servos")!;
-  expect(servos.children[0]).toEqual({
-    id: "servos/flap_port",
-    label: "flap_port",
-    icon: "servo",
+  expect(craft.find((row) => row.id === "actuators")!.children[0]).toEqual({
+    id: "actuators/rake",
+    label: "rake",
+    icon: "actuator",
     mark: null,
     hover: null,
     header: false,

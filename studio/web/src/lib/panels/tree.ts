@@ -1,13 +1,12 @@
-// The tree of the craft (design 7 of the page redesign) as data: the filter, the groups of the
-// references, the nodes that are open, the words of a row, the target of a row, the node of
-// the selection, the crumb, the keys that a selection can hold and the rows of the block
-// Tree. The server gives the sections, the groups, the rows, their keys and their marks; the
-// page has no copy of these tables. The functions are pure; Workbench.svelte and TreeCard.svelte
-// show their result.
+// The tree of the craft (design 7 of the page redesign) as data: the filter, the nodes that are
+// open, the words of a row, the target of a row, the node of the selection, the crumb, the keys
+// that a selection can hold and the rows of the block Tree. The worker gives the four sections
+// (SOURCES, CRAFT, SOLVE, RESULTS), the groups, the rows, their keys and their marks; the page
+// has no copy of these tables. The functions are pure; Workbench.svelte and TreeCard.svelte show
+// their result.
 import type { Row } from "#lib/blocks/tree_keys.ts";
 import { markWord } from "#lib/blocks/marks.ts";
-import { GROUP, type Mark, type TreeNode } from "#lib/link/protocol.ts";
-import type { ReferenceData } from "#lib/link/session.svelte.ts";
+import { GROUP, type TreeNode } from "#lib/link/protocol.ts";
 import type { Selection } from "#lib/state/selection.svelte.ts";
 
 /** What a row selects (design 7.4): things with a place inside the first, a group with a place
@@ -43,73 +42,6 @@ export function filterTree(nodes: TreeNode[], text: string): TreeNode[] {
   return keep(nodes);
 }
 
-/** A copy of `nodes` in which the node `id` (at any depth) is `change(node)`; the other nodes
- *  are the same objects. */
-function changed(
-  nodes: TreeNode[],
-  id: string,
-  change: (node: TreeNode) => TreeNode,
-): TreeNode[] {
-  return nodes.map((node) => {
-    if (node.id === id) return change(node);
-    if (findNode(node.children, id) === null) return node;
-    return { ...node, children: changed(node.children, id, change) };
-  });
-}
-
-/**
- * A copy of `tree` in which each file of the group References has a row for each group of its
- * `reference` message (the count is the number of its triangles). The page makes these rows
- * itself from the reference message, so it makes their ids (`<file row>/<group>`); the server
- * gives the other rows. A reference whose message came in this session (`current`) and that
- * failed has the message of its error as its note. The rows and the group take the `marks`
- * that the server gives in each message of this session, in the order of the messages (the
- * group ends with the mark of the last). A reference of an earlier session keeps the mark of
- * the craft message. The page reads the marks, not the states: the state of each row stays
- * that of the craft message. The tree of the message is not changed.
- */
-export function withReferenceGroups(
-  tree: TreeNode[],
-  references: ReadonlyMap<string, ReferenceData>,
-): TreeNode[] {
-  return changed(tree, GROUP.references, (group) => {
-    const children = group.children.map((file) => {
-      const data = references.get(file.label);
-      if (data === undefined) return file;
-      const thing = file.thing ?? `references.${file.label}`;
-      const { message } = data;
-      if ("error" in message) {
-        if (!data.current) return { ...file, thing, children: [] };
-        return { ...file, thing, note: message.error.message, children: [] };
-      }
-      const groups = message.groups.map((cad): TreeNode => ({
-        id: `${file.id}/${cad.name}`,
-        label: cad.name,
-        state: "good",
-        count: cad.count,
-        note: cad.layer.length > 0 ? cad.layer.join(" / ") : null,
-        thing,
-        icon: "cadgroup",
-        mark: null,
-        inside: null,
-        group: null,
-        gate: null,
-        error: null,
-        children: [],
-      }));
-      return { ...file, thing, children: groups };
-    });
-    const marks = new Map<string, Mark | null>();
-    for (const data of references.values())
-      if (data.current)
-        for (const [id, mark] of Object.entries(data.message.marks))
-          marks.set(id, mark);
-    const marked = (node: TreeNode): TreeNode =>
-      marks.has(node.id) ? { ...node, mark: marks.get(node.id) ?? null } : node;
-    return marked({ ...group, children: children.map(marked) });
-  });
-}
-
 /** The ids of the groups (at any depth) whose mark is `fault`. */
 function faulted(nodes: readonly TreeNode[] | null): Set<string> {
   const found = new Set<string>();
@@ -125,29 +57,26 @@ function faulted(nodes: readonly TreeNode[] | null): Set<string> {
 
 /**
  * The ids of the open nodes after a new tree. At the first tree of the page (`previous` is
- * null): the sections and each group with the mark `fault`. After that: the nodes that were
- * open stay open by id, and a group that has a fault now, and had none in `before`, opens with
- * the nodes above it. Parts opens at the first craft that builds (a person wants to see the
- * parts): `builds` is true and `builtBefore` (a craft of this page built before) is false.
+ * null): the sections, the group Foils (a person wants to see the parts) and each group with
+ * the mark `fault`. After that: the nodes that were open stay open by id, and a group that has
+ * a fault now, and had none in `before`, opens with the nodes above it.
  */
 export function openNodes(
   previous: ReadonlySet<string> | null,
   before: TreeNode[] | null,
   tree: TreeNode[],
-  builds: boolean,
-  builtBefore = false,
 ): Set<string> {
   const was = previous === null ? new Set<string>() : faulted(before);
   const open = new Set(previous ?? []);
-  if (previous === null)
+  if (previous === null) {
     for (const node of tree) if (node.icon === "section") open.add(node.id);
+    if (findNode(tree, GROUP.foils) !== null) open.add(GROUP.foils);
+  }
   for (const id of faulted(tree)) {
     if (was.has(id)) continue;
     open.add(id);
     for (const above of ancestorsOf(tree, id)) open.add(above);
   }
-  if (builds && !builtBefore && findNode(tree, GROUP.parts) !== null)
-    open.add(GROUP.parts);
   return open;
 }
 
@@ -158,7 +87,8 @@ export function labelOf(node: TreeNode): string {
 }
 
 /** The hover text of a row: the word of its mark, its note and its count, as
- *  `checked · piece aft.yaml (4)`; null when the row has none of them. */
+ *  `waits · the drag tables of the store wait for their check`; null when the row has none of
+ *  them. */
 export function hoverOf(node: TreeNode): string | null {
   const words = [node.mark === null ? null : markWord(node.mark), node.note]
     .filter((word): word is string => word !== null && word !== "")
@@ -215,9 +145,7 @@ export function findNode(
 }
 
 /** What the row `node` selects, from the keys that the server gives: its gate, else its
- *  group, else its thing. A group node with a thing (Values) selects the group: its table
- *  reads the thing of the node. Null for a row with none of them (a section, a piece, a frame
- *  with no joint). */
+ *  group, else its thing. Null for a row with none of them (a section, Mesh). */
 export function targetOf(node: TreeNode): Target | null {
   if (node.gate !== null) return { gate: node.gate };
   if (node.group !== null) return { group: node.group, inside: node.inside };
@@ -263,7 +191,7 @@ export function firstNode(
  * has it.
  */
 export function nodeOfSelection(
-  tree: TreeNode[],
+  tree: readonly TreeNode[],
   selection: Selected,
   clicked: string | null,
 ): string | null {
@@ -308,7 +236,7 @@ export function crumbOf(
 
 /** The crumb of the row `id` (`crumbOf`) as the header shows it: a step whose row selects
  *  something (`targetOf`) keeps its id and is a link; a step that selects nothing (the
- *  section, a piece, a frame with no joint) has the id "" and is words. */
+ *  section, Mesh) has the id "" and is words. */
 export function crumbLinks(
   tree: TreeNode[],
   id: string,

@@ -43,13 +43,7 @@
   import StateChip from "./StateChip.svelte";
   import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
-  import {
-    crumbLinks,
-    findNode,
-    nodeOfSelection,
-    targetOf,
-    withReferenceGroups,
-  } from "./tree.ts";
+  import { crumbLinks, findNode, nodeOfSelection, targetOf } from "./tree.ts";
 
   type Props = {
     session: Session;
@@ -106,11 +100,9 @@
   const groupState = new PanelState();
 
   const craft = $derived(session.craft);
-  /** The tree of the craft with the groups of the references. */
-  const tree = $derived(
-    craft === null ? null : withReferenceGroups(craft.tree, session.references),
-  );
-  const title = $derived(craft?.vessel?.name ?? session.top ?? "craft");
+  /** The tree of the picture shown; null before the first craft. */
+  const tree = $derived(craft === null ? null : session.tree);
+  const title = $derived(craft?.name ?? session.info?.file ?? "craft");
   /** The row of the selection in the tree. */
   const row = $derived.by(() => {
     if (tree === null) return null;
@@ -119,11 +111,11 @@
   });
   /** What is selected, in words (shell.ts): the one subject of the ribbon, the panel card,
    *  the crumb and the foot line. Null when nothing is selected. */
-  const subject = $derived(subjectOf(craft, work.selection, row));
+  const subject = $derived(subjectOf(craft, tree ?? [], work.selection, row));
   /** The key of the selected thing, or null (nothing, a group, a gate). */
   const name = $derived(subject?.thing ?? null);
-  /** The path of the selection. A step that selects nothing (a section, a piece) has the
-   *  id "": the header draws it as words, not as a link. */
+  /** The path of the selection. A step that selects nothing (a section) has the id "": the
+   *  header draws it as words, not as a link. */
   const crumb = $derived(
     tree === null || row === null ? [] : crumbLinks(tree, row.id),
   );
@@ -133,13 +125,15 @@
   const lines = $derived(headerLines(session));
   const link = $derived(linkWords(session));
   /** What is not good, for the state chip (notgood.ts). */
-  const notGoodRows = $derived(notGood(craft));
+  const notGoodRows = $derived(
+    notGood(session.error, session.solve, tree ?? []),
+  );
 
   // The tools of the selection and the action of each, by the id of the tool (ribbon.ts); the
   // tools that are always there and their actions (page_tools.ts).
-  const drawn = $derived(drawnOf(scene, session.parts, session.references));
+  const drawn = $derived(drawnOf(scene, session.lattices, session.references));
   const tools = $derived(
-    toolsOf(work.selection, craft, scene, work.layers, drawn),
+    toolsOf(work.selection, session, scene, work.layers, drawn),
   );
   const actions = $derived(
     actionsOf({
@@ -147,7 +141,7 @@
       things: () => work.selection.things,
       fit: () => {
         const { selection, layers } = work;
-        onfitthings(fitTargets(selection, craft, scene, layers, drawn));
+        onfitthings(fitTargets(selection, session, scene, layers, drawn));
       },
     }),
   );
@@ -216,8 +210,8 @@
   $effect(() => void (popoverOpen = layersOpen || stateOpen));
 
   /** A click on the row `id` of the tree: select what the row holds (a gate, a thing with
-   *  the place inside it, a group with the place inside it). A section and a piece select
-   *  nothing. */
+   *  the place inside it, a group with the place inside it). A section and a row with no key
+   *  (Mesh) select nothing. */
   function pickRow(id: string) {
     const node = tree === null ? null : findNode(tree, id);
     if (craft === null || node === null) return;
@@ -304,11 +298,10 @@
           title={subject.title}
           kind={subject.kind}
           {name}
-          inside={subject.inside}
           group={work.selection.group}
           gate={work.selection.gate}
-          picks={work.selection.picks}
           {craft}
+          solve={session.solve}
           {tree}
           {scene}
           references={session.references}
@@ -341,7 +334,7 @@
         {grid}
         {link}
         backend={session.backend}
-        errors={craft?.errors.length ?? 0}
+        errors={session.error === null ? 0 : 1}
       />
     </div>
   </div>

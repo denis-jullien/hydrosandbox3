@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { Box3, Group, Vector3 } from "three/webgpu";
 import { BODY } from "#lib/link/protocol.ts";
 import { drawn, craftSceneOf } from "#lib/testing/drawn.ts";
-import { minipocScene } from "#lib/testing/crafts.ts";
+import { madeLatticesOf, madeReference } from "#lib/testing/made.ts";
+import type { Recorded, RecordName } from "#lib/testing/record.ts";
 import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
 import {
   fit,
@@ -15,10 +16,18 @@ import {
 import { ballRadius } from "./mark_shapes.ts";
 import { craftSize, MassMarks } from "./mass_marks.ts";
 import { craftScene } from "./sets.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 
-/** A drawn view under a root turned as the stage turns it (body axes shown with z up). */
-function rooted(...args: Parameters<typeof drawn>) {
-  const d = drawn(...args);
+/** A drawn view under a root turned as the stage turns it (body axes shown with z up): the
+ *  MiniPOC by default, with its mesh (made lattices) and a read reference `planform`. */
+function rooted(
+  name: RecordName = "minipoc",
+  more: Recorded[] = [
+    ...madeLatticesOf("minipoc"),
+    madeReference("planform", [{ name: "all", first: 0, count: 4 }]),
+  ],
+) {
+  const d = drawn(name, more);
   const root = new Group();
   root.rotation.x = Math.PI;
   root.add(d.arrays, d.marks.group, d.mass.group);
@@ -58,6 +67,8 @@ test("Isolate, then Fit: the box of what is shown is the box of the isolated par
 
 test("the lattice, the outlines and the marks of the frames never widen the box; a part with its loft off still counts", () => {
   const d = rooted();
+  // a pod has no lattice and no outline: with its loft off it shows nothing
+  d.layers.isolate(["front_foil", "rudder_port"]);
   d.apply();
   const before = shownBox(d.view);
   d.layers.set("lattice", true);
@@ -69,9 +80,11 @@ test("the lattice, the outlines and the marks of the frames never widen the box;
 });
 
 test("a group that the message hides is not in the box; a reference with one shown group gives the box of that group", () => {
-  const d = rooted([
-    { name: "shown", first: 0, count: 2, visible: true },
-    { name: "hidden", first: 2, count: 2, visible: false },
+  const d = rooted("minipoc", [
+    madeReference("planform", [
+      { name: "shown", first: 0, count: 2, visible: true },
+      { name: "hidden", first: 2, count: 2, visible: false },
+    ]),
   ]);
   d.layers.isolate(["references.planform"]); // no part: the box is that of the reference
   d.apply();
@@ -90,7 +103,7 @@ test("a group that the message hides is not in the box; a reference with one sho
   );
 });
 
-test("the box of a part is its loft; of a frame its pivot; a servo has none", () => {
+test("the box of a part is its loft; of a frame its pivot; an actuator has none", () => {
   const d = rooted();
   d.apply();
   const box = boxOfThings(
@@ -114,7 +127,7 @@ test("the box of a part is its loft; of a frame its pivot; a servo has none", ()
   expect(pivot.max.equals(pivot.min)).toBe(true);
   expect(
     boxOfThings(
-      ["rake_port"],
+      ["actuators.rake_port"],
       d.view,
       craftSceneOf(d.session.scene),
       d.root,
@@ -126,26 +139,24 @@ test("the box of a part is its loft; of a frame its pivot; a servo has none", ()
 const boxOf = (points: Vec3[]): Box3 =>
   new Box3().setFromPoints(points.map((p) => new Vector3(...p)));
 
-test("the points of a point mass hold its ball; the points of the body are on the rings and at the two centres; a thing with a mark and a shaft add no box", () => {
-  const d = rooted(undefined, "cat_mass");
+test("the points of a point mass hold its ball; the points of the body are on the rings and at the two centres; a thing with a mark adds no box", () => {
+  const d = rooted("small", []);
   d.apply();
   const scene = d.scene!;
   const size = craftSize(d.session.scene, d.session.parts);
-  const mass = scene.point_masses.find((m) => m.name === "rudder_mass_port")!;
+  const mass = scene.point_masses.find((m) => m.name === "ballast")!;
   const r = ballRadius(mass.mass_kg, scene.mass!.total.mass_kg, size);
   const [x, y, z] = mass.position_m;
   const centre = new Vector3(x, -y, -z); // view axes
   close(
-    boxOf(pointsOfThings([mass.name], d.mass, scene)),
+    boxOf(pointsOfThings([mass.name], d.mass)),
     new Box3(centre.clone().subScalar(r), centre.clone().addScalar(r)),
   );
   expect(boxOfThings([mass.name, BODY], d.view, scene, d.root).isEmpty()).toBe(
     true,
   );
   // the body: the two centres of gravity, and points of each ring of radius k about its axis
-  const body = pointsOfThings([BODY], d.mass, scene).map(
-    (p) => new Vector3(...p),
-  );
+  const body = pointsOfThings([BODY], d.mass).map((p) => new Vector3(...p));
   const { cg_m, axes, gyration_m } = scene.mass!.total;
   const cg = new Vector3(cg_m[0], -cg_m[1], -cg_m[2]);
   const own = scene.mass!.body.cg_m;
@@ -170,17 +181,16 @@ test("the points of a point mass hold its ball; the points of the body are on th
   // the points are tighter than the corners of their box: no point is at a corner
   const cube = boxOf(body.map((p): Vec3 => [p.x, p.y, p.z]));
   expect(far(cube.max)).toBeGreaterThan(0.1);
-  // a shaft: the points of the propellers that it drives (the MiniPOC)
-  const minipoc = craftScene(minipocScene().scene);
+  // a propeller: the points of its disc (the MiniPOC)
+  const minipoc = craftScene(recordedOf("minipoc", "scene"));
   const marks = new MassMarks();
   marks.sync(minipoc, 2);
   d.root.add(marks.group);
   d.root.updateMatrixWorld();
-  const prop = minipoc.propellers.find((p) => p.signal === "shaft_port.speed")!;
-  const shaft = pointsOfThings(["shaft_port"], marks, minipoc);
-  expect(shaft).toEqual(pointsOfThings([prop.name], marks, minipoc));
-  expect(shaft.length).toBeGreaterThan(24); // the rim and the ends of the axis line
-  const disc = boxOf(shaft);
+  const prop = minipoc.propellers.find((p) => p.name === "prop_port")!;
+  const points = pointsOfThings([prop.name], marks);
+  expect(points.length).toBeGreaterThan(24); // the rim and the ends of the axis line
+  const disc = boxOf(points);
   const at = new Vector3(
     prop.centre_m[0],
     -prop.centre_m[1],
@@ -188,13 +198,13 @@ test("the points of a point mass hold its ball; the points of the body are on th
   );
   expect(disc.getCenter(new Vector3()).distanceTo(at)).toBeLessThan(1e-6);
   expect(
-    pointsOfThings(["rake_port", "no such thing"], marks, minipoc),
+    pointsOfThings(["actuators.rake_port", "no such thing"], marks),
   ).toEqual([]);
   marks.dispose();
 });
 
 test("the fit of all that is shown holds each mass mark that is shown, and no hidden mark; with the layer off it is the fit of the lofts", () => {
-  const d = rooted(undefined, "cat_mass");
+  const d = rooted("small", []);
   d.apply();
   const scene = d.session.scene!;
   const window = { w: 1600, h: 900 };
@@ -217,17 +227,16 @@ test("the fit of all that is shown holds each mass mark that is shown, and no hi
   expect(shownPoints(d.mass)).toEqual([]);
   const lofts = fitted();
   expect(lofts).toEqual(fit(shownBox(d.view), from, window, free));
-  expect(inside(nose, lofts)).toBe(false); // the radar is ahead of the lofts
   // the layer on: the radar, its beam line, each ball and each ring are in the free area
   d.layers.set("mass", true);
   d.apply();
   const all = fitted();
-  const keys = [BODY, "radar", "rudder_mass_port", "rudder_mass_stbd"];
+  const keys = [BODY, "ballast", "prop", "radar"];
   for (const key of keys)
     for (const p of d.mass.pointsOf(key)!) expect(inside(p, all)).toBe(true);
   expect(inside(nose, all)).toBe(true);
   // only a selected point mass shows: its ball counts, the radar does not
   d.layers.set("mass", false);
-  d.apply(["rudder_mass_port"]);
-  expect(shownPoints(d.mass)).toEqual(d.mass.pointsOf("rudder_mass_port"));
+  d.apply(["ballast"]);
+  expect(shownPoints(d.mass)).toEqual(d.mass.pointsOf("ballast"));
 });

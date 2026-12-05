@@ -1,20 +1,20 @@
-// The shell of the page (design 6 of the page redesign) on the recorded session of the guide
-// catamaran (replayed on a routed websocket): the header with the crumb, the ribbon, the cards
-// over the view, the foot line, and the key F9.
+// The shell of the page (design 6 of the page redesign) on the record of the MiniPOC (replayed
+// on a routed websocket): the header with the crumb, the ribbon, the cards over the view, the
+// foot line, and the key F9.
 import { expect, test, type Page } from "@playwright/test";
-import { recordedCraft } from "../src/lib/testing/crafts.ts";
-import { recorded } from "../src/lib/testing/record.ts";
-import { framesOf, replay, settles, withMovedReference } from "./replay.ts";
+import type { TreeNode } from "../src/lib/link/protocol.ts";
+import { recorded, recordedStep } from "../src/lib/testing/record.ts";
+import { framesOf, replay, settles, withReferences } from "./replay.ts";
 
 type Box = { name: string; x: number; y: number; w: number; h: number };
 
 /** Open the page and replay `record`; wait for the parts and the frames of the first view. */
-async function opened(page: Page, record = withMovedReference()) {
+async function opened(page: Page, record = withReferences()) {
   const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
   await page.waitForTimeout(300);
 }
 
@@ -28,9 +28,11 @@ const crumb = (page: Page) =>
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
 
-/** Select the port rudder in the tree (its piece is closed at the open). */
+/** Select the port rudder in the tree (the group Struts is closed at the open). */
 async function pickRudder(page: Page) {
-  await tree(page).getByRole("treeitem", { name: "aft", exact: true }).click();
+  await tree(page)
+    .getByRole("treeitem", { name: "Struts", exact: true })
+    .click();
   await tree(page)
     .getByRole("treeitem", { name: /^rudder_port/ })
     .click();
@@ -153,12 +155,12 @@ test("a row with a label of 80 characters has a hover text with the full label",
 }) => {
   const label = "a_part_with_a_very_long_name_".repeat(3).slice(0, 80);
   expect(label).toHaveLength(80);
-  const record = recorded().map(({ message, frames }) => {
-    if (message.type !== "craft") return { message, frames };
-    const long = {
-      id: "parts/long",
+  const record = withReferences().map(({ message, frames }) => {
+    if (message.type !== "tree") return { message, frames };
+    const long: TreeNode = {
+      id: "foils/long",
       label,
-      state: "good" as const,
+      state: "good",
       count: null,
       note: null,
       thing: null,
@@ -167,18 +169,19 @@ test("a row with a label of 80 characters has a hover text with the full label",
       inside: null,
       group: null,
       gate: null,
-      error: null,
+      built: false,
+      shows: null,
       children: [],
     };
-    const tree = message.tree.map((section) => ({
+    const nodes = message.nodes.map((section) => ({
       ...section,
       children: section.children.map((group) =>
-        group.id === "parts"
+        group.id === "foils"
           ? { ...group, children: [...group.children, long] }
           : group,
       ),
     }));
-    return { message: { ...message, tree }, frames };
+    return { message: { ...message, nodes }, frames };
   });
   await opened(page, record);
   const row = tree(page).getByRole("treeitem", { name: label, exact: true });
@@ -195,21 +198,21 @@ test("the crumb is the path of the selection; a click on its second item selects
   page,
 }) => {
   await opened(page);
-  await expect(header(page)).toContainText("cat"); // the name of the craft
+  await expect(header(page)).toContainText("minipoc"); // the name of the craft
   await expect(crumb(page)).toHaveCount(0); // nothing is selected
   await pickRudder(page);
   const steps = crumb(page).locator("[data-crumb]");
-  await expect(steps).toHaveText(["Craft", "Parts", "aft", "rudder_port"]);
-  await crumb(page).getByRole("button", { name: "Parts" }).click();
-  await expect(steps).toHaveText(["Craft", "Parts"]);
+  await expect(steps).toHaveText(["Craft", "Struts", "rudder_port"]);
+  await crumb(page).getByRole("button", { name: "Struts" }).click();
+  await expect(steps).toHaveText(["Craft", "Struts"]);
   expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
   await expect(
-    tree(page).getByRole("treeitem", { name: "Parts", exact: true }),
+    tree(page).getByRole("treeitem", { name: "Struts", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  await expect(panel(page).locator("[data-card-title]")).toHaveText("Parts");
+  await expect(panel(page).locator("[data-card-title]")).toHaveText("Struts");
   // the click on the crumb does not close the group
   await expect(
-    tree(page).getByRole("treeitem", { name: "Parts", exact: true }),
+    tree(page).getByRole("treeitem", { name: "Struts", exact: true }),
   ).toHaveAttribute("aria-expanded", "true");
 });
 
@@ -267,15 +270,15 @@ test("the job status card is small with one line; open, it lists the jobs, and S
   await expect(title).toHaveText("Job status");
   await expect(title).toHaveAttribute("aria-expanded", "false");
   await expect(jobs).toContainText("no job");
-  // the jobs of the open: one reads the reference, two wait
+  // the jobs after the open: each reads a reference
   send(0, reference);
-  await expect(jobs).toContainText("3 jobs, 1 running");
+  await expect(jobs).toContainText("2 jobs, 2 running");
   const row = jobs.locator("[data-job]", {
-    hasText: "read the reference planform",
+    hasText: "reference minipoc_surfaces_and_points",
   });
   await expect(row).toBeHidden(); // the card is small: its title and its line only
   await title.click();
-  await expect(jobs.locator("[data-job]")).toHaveCount(3);
+  await expect(jobs.locator("[data-job]")).toHaveCount(2);
   // the long names of the jobs do not make the card wider than the tree card above it
   const card = (await jobs.locator("[data-card]").boundingBox())!;
   const above = (await tree(page).locator("[data-card]").boundingBox())!;
@@ -283,7 +286,7 @@ test("the job status card is small with one line; open, it lists the jobs, and S
   expect(above.y + above.height).toBeLessThanOrEqual(card.y);
   await expect(row).toContainText("running");
   await row.getByRole("button", { name: /^Stop/ }).click();
-  await expect.poll(() => sent.at(-1)).toEqual({ type: "stop", job: 1 });
+  await expect.poll(() => sent.at(-1)).toEqual({ type: "stop", job: 1001 });
   // a failed job stays with its message until its button Clear; the line counts it
   const job = record.find((r) => r.message.type === "job")!.message;
   const failed = {
@@ -294,13 +297,13 @@ test("the job status card is small with one line; open, it lists the jobs, and S
   record.push({ message: failed, frames: [] }); // `send` reads this list
   send(record.length - 1, record.length);
   await expect(row).toContainText("failed: the file has no triangle");
-  await expect(jobs).toContainText("3 jobs, 0 running, 1 failed");
+  await expect(jobs).toContainText("2 jobs, 1 running, 1 failed");
   await row.getByRole("button", { name: /^Clear/ }).click();
-  await expect(jobs.locator("[data-job]")).toHaveCount(2);
-  await expect(jobs).toContainText("2 jobs, 0 running");
+  await expect(jobs.locator("[data-job]")).toHaveCount(1);
+  await expect(jobs).toContainText("1 job, 1 running");
 });
 
-test("a click on a gate row, a flap row and a value row selects through the key of the row", async ({
+test("a click on a flap row selects the flap: the crumb ends with the flap, the panel card has its name and its values", async ({
   page,
 }) => {
   await opened(page);
@@ -308,44 +311,20 @@ test("a click on a gate row, a flap row and a value row selects through the key 
   const title = panel(page).locator("[data-card-title]");
   const row = (name: string) =>
     tree(page).getByRole("treeitem", { name, exact: true });
-  // a gate below Mesh: the panel card has its name alone; the ribbon has Fit (the parts that
-  // the gate checks) and the word GATE
-  await row("Mesh").click();
-  await expect(steps).toHaveText(["Craft", "Mesh"]);
-  await row("ring_aspect").click();
-  await expect(steps).toHaveText(["Craft", "Mesh", "ring_aspect"]);
-  await expect(row("ring_aspect")).toHaveAttribute("aria-selected", "true");
-  await expect(title).toHaveText("ring_aspect");
-  await expect(foot(page)).toContainText("ring_aspect");
-  await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
-  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("GATE");
-  expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
-  // a flap below its foil: the foil is selected, the crumb ends with the flap, the panel
-  // card has the name of the flap (the keys of the foil, with `flap of front_foil`)
   await row("front_foil").click();
-  await row("front_flap_port").click();
-  await expect(steps).toHaveText([
-    "Craft",
-    "Parts",
-    "front_foil",
-    "front_flap_port",
-  ]);
-  await expect(row("front_flap_port")).toHaveAttribute("aria-selected", "true");
+  await row("flap_port").click();
+  await expect(steps).toHaveText(["Craft", "Foils", "front_foil", "flap_port"]);
+  await expect(row("flap_port")).toHaveAttribute("aria-selected", "true");
   await expect(row("front_foil")).toHaveAttribute("aria-selected", "false");
-  await expect(title).toHaveText("front_flap_port");
+  await expect(title).toHaveText("flap_port");
+  await expect(panel(page).locator('[data-row="foil"]')).toContainText(
+    "front_foil",
+  );
   expect(await selectionOf(page)).toEqual({
-    things: ["front_foil"],
+    things: ["flaps.flap_port"],
     from: "tree",
   });
-  await expect(
-    ribbon(page).getByRole("button", { name: "Isolate" }),
-  ).toBeVisible();
-  // a value below Values: the group with the place of the value inside it
-  await row("Values").click();
-  await row("beam_m").click();
-  await expect(steps).toHaveText(["Craft", "Values", "beam_m"]);
-  await expect(title).toHaveText("beam_m");
-  expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
+  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("FLAP");
 });
 
 test("a wider tree card moves the panel card; a small card keeps its width; F9 keeps both", async ({
@@ -426,11 +405,18 @@ test("an open layers card goes at F9 and stays closed; a click on it does not re
 const LONG_THING = "WIDE_MMMM_WWWW_".repeat(6).slice(0, 80);
 const LONG_PIECE = "PIECE_MMMM_WWWW".repeat(6).slice(0, 80);
 
-/** The record with a made piece and a made thing in it, each with a name of 80 characters.
- *  The thing is a copy of the front foil. */
+/** The record with a made row that selects nothing and a made thing in it, each with a name of
+ *  80 characters. The thing is a copy of the front foil. */
 function withLongNames() {
-  return withMovedReference().map(({ message, frames }) => {
-    if (message.type !== "craft") return { message, frames };
+  return withReferences().map(({ message, frames }) => {
+    if (message.type === "craft") {
+      const things = {
+        ...message.things,
+        [LONG_THING]: message.things.front_foil,
+      };
+      return { message: { ...message, things }, frames };
+    }
+    if (message.type !== "tree") return { message, frames };
     const node = {
       state: "good" as const,
       count: null,
@@ -439,18 +425,19 @@ function withLongNames() {
       inside: null,
       group: null,
       gate: null,
-      error: null,
+      built: false,
+      shows: null,
     };
-    const piece = {
+    const piece: TreeNode = {
       ...node,
-      id: "parts/long_piece",
+      id: "foils/long_piece",
       label: LONG_PIECE,
       thing: null,
-      icon: "piece",
+      icon: "group",
       children: [
         {
           ...node,
-          id: "parts/long_piece/long_thing",
+          id: "foils/long_piece/long_thing",
           label: LONG_THING,
           thing: LONG_THING,
           icon: "foil",
@@ -458,19 +445,15 @@ function withLongNames() {
         },
       ],
     };
-    const tree = message.tree.map((section) => ({
+    const nodes = message.nodes.map((section) => ({
       ...section,
       children: section.children.map((group) =>
-        group.id === "parts"
+        group.id === "foils"
           ? { ...group, children: [...group.children, piece] }
           : group,
       ),
     }));
-    const things = {
-      ...message.things,
-      [LONG_THING]: message.things.front_foil,
-    };
-    return { message: { ...message, tree, things }, frames };
+    return { message: { ...message, nodes }, frames };
   });
 }
 
@@ -483,13 +466,13 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
   await opened(page, withLongNames());
   const row = (name: string) =>
     tree(page).getByRole("treeitem", { name, exact: true });
-  await row(LONG_PIECE).click(); // a piece: it opens and selects nothing
+  await row(LONG_PIECE).click(); // a row with no key: it opens and selects nothing
   await row(LONG_THING).click();
   expect(await selectionOf(page)).toEqual({
     things: [LONG_THING],
     from: "tree",
   });
-  // the foot line: a hover text with the whole of the left side; the count of text errors
+  // the foot line: a hover text with the whole of the left side; the count of file errors
   // is inside the window, right of the name
   const subject = foot(page).locator("[data-subject]");
   await expect(subject).toHaveAttribute(
@@ -513,10 +496,10 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
     cut: true,
     ellipsis: "ellipsis",
   });
-  // the crumb: Craft and the piece are words, Parts is a link; each step has a hover text
-  // with its whole label
+  // the crumb: Craft and the row with no key are words, Foils is a link; each step has a
+  // hover text with its whole label
   const steps = crumb(page).locator("[data-crumb]");
-  await expect(steps).toHaveText(["Craft", "Parts", LONG_PIECE, LONG_THING]);
+  await expect(steps).toHaveText(["Craft", "Foils", LONG_PIECE, LONG_THING]);
   await expect(steps.nth(0).getByRole("button")).toHaveCount(0);
   await expect(steps.nth(1).getByRole("button")).toHaveCount(1);
   await expect(steps.nth(2).getByRole("button")).toHaveCount(0);
@@ -527,7 +510,7 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
   );
   await expect(steps.nth(1).locator("[title]")).toHaveAttribute(
     "title",
-    "Select Parts",
+    "Select Foils",
   );
   await expect(steps.nth(2).locator("[title]")).toHaveAttribute(
     "title",
@@ -556,12 +539,12 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
     }),
   );
   // the selected step may be cut only after each step before it gave all that it can: the
-  // long piece is then at its least width, 4em = 52 px at the font size of 13 px (52.5 with
+  // long row is then at its least width, 4em = 52 px at the font size of 13 px (52.5 with
   // the rounding of the layout)
   expect(widths[3].width).toBeGreaterThanOrEqual(735);
   if (widths[3].cut) expect(widths[2].width).toBeLessThanOrEqual(52.5);
   expect(widths[3].right).toBeLessThanOrEqual(1100);
-  // the long piece before it is cut to no less than a few letters; a short step is whole
+  // the long row before it is cut to no less than a few letters; a short step is whole
   expect(widths[2]).toMatchObject({ cut: true, ellipsis: "ellipsis" });
   expect(widths[2].width).toBeGreaterThanOrEqual(50);
   expect(widths[0].cut).toBe(false);
@@ -572,7 +555,7 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
     expect(widths[k].right).toBeLessThanOrEqual(widths[k + 1].left);
 });
 
-test("a 3-D view that did not start: the foot line cuts the reason, and the count of text errors stays in the window", async ({
+test("a 3-D view that did not start: the foot line cuts the reason, and the count of file errors stays in the window", async ({
   page,
 }) => {
   // no WebGL context in this page: the view does not start
@@ -633,7 +616,7 @@ test("at the least width of the tree card, the title of the job status card is w
   record.push({ message: failed, frames: [] }); // `send` reads this list
   send(record.length - 1, record.length);
   const jobs = page.locator('[data-panel="jobs"]');
-  await expect(jobs).toContainText("3 jobs, 0 running, 1 failed");
+  await expect(jobs).toContainText("2 jobs, 1 running, 1 failed");
   // the drag edge of the tree card with the keyboard, to its least width
   await tree(page).getByRole("separator").focus();
   for (let k = 0; k < 4; k += 1) await page.keyboard.press("ArrowLeft");
@@ -647,7 +630,7 @@ test("at the least width of the tree card, the title of the job status card is w
     }));
   expect(title).toEqual({ text: "Job status", whole: true });
   const line = jobs.locator("[data-card-line]");
-  await expect(line).toHaveAttribute("title", "3 jobs, 0 running, 1 failed");
+  await expect(line).toHaveAttribute("title", "2 jobs, 1 running, 1 failed");
   await expect(line).toHaveCSS("text-overflow", "ellipsis");
   const at = (await line.boundingBox())!;
   expect(at.x + at.width).toBeLessThanOrEqual(card.x + card.width);
@@ -718,9 +701,9 @@ test("the foot line gives the step of the grid at the left of the state of the l
 }) => {
   await opened(page);
   const grid = await page.evaluate(() => (window as any).__studio.grid);
-  expect(grid.size_m).toBeCloseTo(1.06, 6); // the largest side of the lofts of cat
+  expect(grid.size_m).toBeCloseTo(1.777069, 6); // the largest side of the lofts of the MiniPOC
   const words = gridWordsOf(grid.size_m);
-  expect(words).toBe("grid 0.05 m");
+  expect(words).toBe("grid 0.1 m");
   await expect(gridItem(page)).toHaveText(words);
   // at the left of the state of the link, in the same row; 13 px and the colour of the other
   // texts of the foot line
@@ -757,7 +740,7 @@ test("the foot line gives the step of the grid at the left of the state of the l
   expect(await framesOf(page)).toBe(before + 1);
 });
 
-test("a craft with no scene (the mistake of the guide) has the grid of 0.1 m, and the page has no error", async ({
+test("a craft file that does not load at the open: the band, the grid of 0.1 m, and the page has no error", async ({
   page,
 }) => {
   const faults: string[] = [];
@@ -765,17 +748,21 @@ test("a craft with no scene (the mistake of the guide) has the grid of 0.1 m, an
   page.on("console", (message) => {
     if (message.type() === "error") faults.push(message.text());
   });
-  const mistake = recordedCraft("mistake_key");
-  const { open, send } = await replay(page, [
-    { message: mistake.session, frames: [] },
-    { message: mistake.craft, frames: [] },
-  ]);
+  // the session, then the failed load of the small record: no craft, no scene
+  const failed = [
+    ...recorded("small", 1).slice(0, 1),
+    ...recordedStep("small", 3),
+  ];
+  const { open, send } = await replay(page, failed);
   await page.goto("/?gl=webgl2");
   await open;
-  send(0, 2);
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__studio?.crafts ?? 0))
-    .toBeGreaterThan(0);
+  send(0, failed.length);
+  await expect(header(page).getByRole("status")).toContainText(
+    "the craft file has 1 error",
+  );
+  await expect(foot(page).locator("[data-errors]")).toContainText(
+    "1 file error",
+  );
   await expect(gridItem(page)).toHaveText("grid 0.1 m");
   const grid = await page.evaluate(() => (window as any).__studio.grid);
   // no size; the lines of a craft of 2 m: 120 steps of 0.1 m on each side

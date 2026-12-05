@@ -1,15 +1,16 @@
 import { expect, test } from "vitest";
 import type { InterleavedBufferAttribute } from "three/webgpu";
-import { disposePart, partObjects } from "./parts.ts";
+import { disposePart, latticeObject, partObjects } from "./parts.ts";
 import { referenceObjects } from "./references.ts";
 import type {
   Arrays,
+  LatticeArrays,
   PartArrays,
   ReferenceArrays,
   ReferenceRead,
-  SceneMessage,
 } from "#lib/link/protocol.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { madeLattices, madeReference } from "#lib/testing/made.ts";
+import { recorded, recordedOf } from "#lib/testing/record.ts";
 
 /** The typed arrays of a recorded message, by name. */
 function arraysOf(
@@ -26,9 +27,8 @@ function arraysOf(
   return arrays;
 }
 
-const record = recorded();
-const scene = record.find(({ message }) => message.type === "scene")!
-  .message as SceneMessage;
+const record = recorded("small");
+const scene = recordedOf("small", "scene");
 const parts = new Map(
   record.flatMap(({ message, frames }) =>
     message.type === "part"
@@ -42,33 +42,49 @@ const parts = new Map(
   ),
 );
 
-test("the recorded session gives one part object for each part of the scene", () => {
+test("the record gives one part object for each part of the scene, with no lattice", () => {
   const objects = scene.parts.map((part) =>
     partObjects(part, parts.get(part.name)!),
   );
-  expect(objects).toHaveLength(scene.parts.length);
-  expect(objects).toHaveLength(7);
+  expect(objects).toHaveLength(4);
   for (const [index, { loft, lattice, outlines }] of objects.entries()) {
     const name = scene.parts[index].name;
     expect(loft.name).toBe(name);
     expect(loft.geometry.getAttribute("position").count).toBeGreaterThan(0);
-    expect(lattice.geometry.instanceCount).toBeGreaterThan(0);
-    expect(outlines.geometry.instanceCount).toBeGreaterThan(0);
+    // the lattice comes in a `lattice` message of its own
+    expect(lattice).toBe(null);
+    // a pod has no station outline
+    expect(outlines.geometry.instanceCount > 0).toBe(name !== "pod");
   }
 });
 
-test("the loft geometry has the triangles and the points of the message", () => {
+test("the loft geometry has the triangles and the points of the message; the outlines are closed", () => {
   const part = scene.parts[0];
   const arrays = parts.get(part.name)!;
-  const { loft, lattice, outlines } = partObjects(part, arrays, "#77aadd");
+  const { loft, outlines } = partObjects(part, arrays, "#77aadd");
   const position = loft.geometry.getAttribute("position");
   expect(position.array).toEqual(arrays.loft_points); // body axes, not changed
   expect(position.itemSize).toBe(3);
   expect(loft.geometry.getIndex()!.array).toEqual(arrays.loft_triangles);
   expect(loft.geometry.getAttribute("normal").count).toBe(position.count);
-  // the lattice: the four edges of each ring of corners
-  const rings = arrays.lattice_corners!.length / 12;
+  // the outlines: each station is a closed outline
+  expect(outlines.geometry.instanceCount).toBe(
+    arrays.outline_points.length / 3,
+  );
+  expect(arrays.outline_starts.length - 1).toBeGreaterThan(2);
+});
+
+test("the lattice of a part: the four edges of each ring of corners", () => {
+  const [made] = madeLattices(scene, (name) => parts.get(name)?.loft_points);
+  const arrays = arraysOf(
+    made.message as { arrays: { name: string; dtype: string }[] },
+    made.frames,
+  ) as unknown as LatticeArrays;
+  const lattice = latticeObject("wing", arrays, "#77aadd");
+  const rings = arrays.lattice_corners.length / 12;
+  expect(rings).toBe(2);
   expect(lattice.geometry.instanceCount).toBe(rings * 4);
+  expect(lattice.name).toBe("wing:lattice");
   const start = lattice.geometry.getAttribute(
     "instanceStart",
   ) as InterleavedBufferAttribute;
@@ -77,7 +93,7 @@ test("the loft geometry has the triangles and the points of the message", () => 
   ) as InterleavedBufferAttribute;
   const corner = (ring: number, index: number) =>
     Array.from(
-      arrays.lattice_corners!.slice(
+      arrays.lattice_corners.slice(
         (ring * 4 + index) * 3,
         (ring * 4 + index) * 3 + 3,
       ),
@@ -89,27 +105,16 @@ test("the loft geometry has the triangles and the points of the message", () => 
   ];
   expect(point(start, 4 + 3)).toEqual(corner(1, 3)); // ring 1, edge 3: corner 3 to corner 0
   expect(point(end, 4 + 3)).toEqual(corner(1, 0));
-  // the outlines: each station is a closed outline
-  const stations = arrays.outline_starts.length - 1;
-  expect(outlines.geometry.instanceCount).toBe(
-    arrays.outline_points.length / 3,
-  );
-  expect(stations).toBe(21);
-  // a pod has no lattice: an empty line object that is not drawn
-  const pod = partObjects(
-    { ...part, kind: "pod" },
-    { ...arrays, lattice_corners: undefined },
-  );
-  expect(pod.lattice.geometry.instanceCount).toBe(0);
-  expect(pod.lattice.visible).toBe(false);
+  // the lattice is drawn nearer than it is: it shows through the skin of its loft
+  expect(lattice.material.polygonOffset).toBe(true);
 });
 
 test("a reference has one draw group for each group of the file", () => {
-  const found = record.find(({ message }) => message.type === "reference")!;
+  const found = madeReference("hull");
   const message = found.message as ReferenceRead;
   const arrays = arraysOf(message, found.frames) as unknown as ReferenceArrays;
   const one = referenceObjects(message, arrays);
-  expect([...one.keys()]).toEqual(["front_foil_planform"]);
+  expect([...one.keys()]).toEqual(["all"]);
   const two: ReferenceRead = {
     ...message,
     groups: [

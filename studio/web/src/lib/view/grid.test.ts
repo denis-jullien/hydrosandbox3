@@ -206,7 +206,7 @@ test("gridDrawn: the lines of gridLines cut at the circle of 6 sizes; a line at 
 });
 
 test("gridSize: no scene, or a scene with no loft yet, is no size (the step 0.1 m); with lofts it is the size of what the view draws: the craft (craftSize)", () => {
-  const { session, view, scene } = drawn();
+  const { session, view, scene } = drawn("minipoc");
   expect(gridSize(view.parts, null)).toBeNaN();
   expect(gridSize(new Map(), scene)).toBeNaN();
   expect(gridStep(gridSize(new Map(), scene))).toBe(0.1);
@@ -216,7 +216,7 @@ test("gridSize: no scene, or a scene with no loft yet, is no size (the step 0.1 
     craftSize(session.scene, session.parts),
     6,
   );
-  expect(gridSize(view.parts, scene)).toBeCloseTo(1.06, 6);
+  expect(gridSize(view.parts, scene)).toBeCloseTo(1.777069, 6); // the MiniPOC
 });
 
 test("GridAxes: made again only for a new size; a craft with no size has the step 0.1 m and lines for 2 m; the fade of the material is 3 to 6 sizes and 10 to 30 degrees of the line of sight; the grid lines are transparent and 1 px wide, the axis lines opaque and 1.5 px wide", () => {

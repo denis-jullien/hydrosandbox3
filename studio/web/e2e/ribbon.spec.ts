@@ -1,26 +1,21 @@
-// The ribbon and Quick find (design 9 of the page redesign) on the recorded session of the
-// guide catamaran (replayed on a routed websocket): the tools of the selected kind in their
-// groups, reached with Tab and run with Enter; the switches of the layers of one part; the
-// list of Quick find, opened with Ctrl K, that selects a row or runs a tool; the tools of a
-// point mass and the discs of the propellers of the MiniPOC.
+// The ribbon and Quick find (design 9 of the page redesign) on the record of the MiniPOC
+// (replayed on a routed websocket, with its references and made lattices): the tools of the
+// selected kind in their groups, reached with Tab and run with Enter; the switches of the
+// layers of one part; the list of Quick find, opened with Ctrl K, that selects a row or runs a
+// tool; the tools of a point mass and the discs of the propellers.
 import { expect, test, type Page } from "@playwright/test";
-import { minipocScene } from "../src/lib/testing/crafts.ts";
+import { madeLatticesOf } from "../src/lib/testing/made.ts";
 import { recorded } from "../src/lib/testing/record.ts";
-import {
-  framesOf,
-  replay,
-  settles,
-  viewOf,
-  withMovedReference,
-} from "./replay.ts";
+import { framesOf, replay, settles, viewOf, withReferences } from "./replay.ts";
 
 /** Open the page and replay the record; wait for the parts and the frames of the first view. */
 async function opened(page: Page) {
-  const { open, send, end } = await replay(page, withMovedReference());
+  const record = [...withReferences(), ...madeLatticesOf("minipoc")];
+  const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
   await page.waitForTimeout(300);
 }
 
@@ -33,9 +28,11 @@ const selectionOf = (page: Page) =>
 const focused = (page: Page) =>
   page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
 
-/** Select the port rudder in the tree (its piece is closed at the open). */
+/** Select the port rudder in the tree (the group Struts is closed at the open). */
 async function pickRudder(page: Page) {
-  await tree(page).getByRole("treeitem", { name: "aft", exact: true }).click();
+  await tree(page)
+    .getByRole("treeitem", { name: "Struts", exact: true })
+    .click();
   await tree(page)
     .getByRole("treeitem", { name: /^rudder_port/ })
     .click();
@@ -126,7 +123,7 @@ test("Ctrl K opens Quick find; the text and Enter select the row; Escape closes 
   // each word, in any order
   await page.keyboard.type("port rud");
   await expect(list.getByRole("option")).toHaveText([
-    /^rudder_port\s*Craft › Parts › aft\s*$/,
+    /^rudder_port\s*Craft › Struts\s*$/,
   ]);
   await page.keyboard.press("Enter");
   await expect(list).toHaveCount(0);
@@ -134,7 +131,7 @@ test("Ctrl K opens Quick find; the text and Enter select the row; Escape closes 
     things: ["rudder_port"],
     from: "tree",
   });
-  // the tree shows the row: its piece opened
+  // the tree shows the row: its group opened
   await expect(
     tree(page).getByRole("treeitem", { name: /^rudder_port/ }),
   ).toHaveAttribute("aria-selected", "true");
@@ -169,7 +166,7 @@ test("the button Quick find opens the list with the tools first; Enter on a tool
   const options = list.getByRole("option");
   await expect(options.first()).toHaveText(/^Isolate\s*tool\s*$/);
   await expect(options.nth(5)).toHaveText(/^Fit all\s*tool\s*$/);
-  await expect(options.nth(15)).toHaveText(/^References/);
+  await expect(options.nth(15)).toHaveText(/^Mass/);
   await page.keyboard.type("isol");
   await expect(options).toHaveText([/^Isolate\s*tool\s*$/]);
   await page.keyboard.press("Enter");
@@ -234,15 +231,15 @@ test("with nothing selected the ribbon has no tool and no word", async ({
   ).toHaveCount(0);
   // a group with something drawn has Fit; a group with nothing drawn has no tool
   await tree(page)
-    .getByRole("treeitem", { name: "Parts", exact: true })
+    .getByRole("treeitem", { name: "Foils", exact: true })
     .click();
   await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
-  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("PARTS");
+  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("FOILS");
   await tree(page)
-    .getByRole("treeitem", { name: "Values", exact: true })
+    .getByRole("treeitem", { name: "Actuators", exact: true })
     .click();
   await expect(ribbon(page).getByRole("button")).toHaveCount(0);
-  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("VALUES");
+  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("ACTUATORS");
 });
 
 test("As all shows after a switch of the part, and gives the part the layers of all parts again", async ({
@@ -301,62 +298,39 @@ test("with a part selected, its own Loft switch off hides its loft, and As all b
   await expect.poll(projected).not.toBe(null);
 });
 
-test("Fit of a gate and of the group Parts moves the camera to the parts, then the view is idle", async ({
+test("Fit of the group Struts moves the camera to the struts, then the view is idle", async ({
   page,
 }) => {
   await opened(page);
   const fit = ribbon(page).getByRole("button", { name: "Fit", exact: true });
-  // the first view fits the craft with its reference, which is 1 m ahead of the parts
-  await tree(page).getByRole("treeitem", { name: "Mesh", exact: true }).click();
+  // the first view fits the craft with its references, which are ahead of the parts
   await tree(page)
-    .getByRole("treeitem", { name: "ring_aspect", exact: true })
+    .getByRole("treeitem", { name: "Struts", exact: true })
     .click();
   const start = await viewOf(page);
-  let before = await framesOf(page);
+  const before = await framesOf(page);
   await fit.click();
   await settles(page, before);
-  const gate = await viewOf(page);
-  expect(gate.position).not.toEqual(start.position);
-  // the fit of all again, then the group Parts
-  await page
-    .getByRole("button", { name: "Fit: show all of the craft" })
-    .click();
-  await page.waitForTimeout(300);
-  expect((await viewOf(page)).position).not.toEqual(gate.position);
-  await tree(page)
-    .getByRole("treeitem", { name: "Parts", exact: true })
-    .click();
-  before = await framesOf(page);
-  await fit.click();
-  await settles(page, before);
-  const parts = await viewOf(page);
-  // the gate checks each part of the craft: the same box, the same view
-  for (const [k, x] of parts.position.entries())
-    expect(x).toBeCloseTo(gate.position[k], 4);
+  expect((await viewOf(page)).position).not.toEqual(start.position);
 });
 
 test("a point mass: Fit, no Isolate", async ({ page }) => {
-  const { open, send, end } = await replay(page, recorded("cat_mass"));
+  const { open, send, end } = await replay(page, recorded("small", 1));
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
-  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 7);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 4);
   await tree(page).getByRole("treeitem", { name: "Mass", exact: true }).click();
   await tree(page)
-    .getByRole("treeitem", { name: /^rudder_mass_stbd/ })
+    .getByRole("treeitem", { name: /^ballast/ })
     .click();
   await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
 });
 
-test("with the MiniPOC, Propulsion then a propeller row shows its disc; its shaft shows the disc that it drives", async ({
+test("with the MiniPOC, Propulsion then a propeller row shows its disc", async ({
   page,
 }) => {
-  const minipoc = minipocScene();
-  const { open, send, end } = await replay(page, [
-    { message: minipoc.session, frames: [] },
-    { message: minipoc.craft, frames: [] },
-    { message: minipoc.scene, frames: [] },
-  ]);
+  const { open, send, end } = await replay(page, recorded("minipoc"));
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
@@ -374,8 +348,4 @@ test("with the MiniPOC, Propulsion then a propeller row shows its disc; its shaf
     .click();
   await expect.poll(marks).toEqual(["prop_port"]);
   await expect(ribbon(page).getByRole("button")).toHaveText(["Fit"]);
-  await tree(page)
-    .getByRole("treeitem", { name: /^shaft_stbd/ })
-    .click();
-  await expect.poll(marks).toEqual(["prop_stbd"]);
 });

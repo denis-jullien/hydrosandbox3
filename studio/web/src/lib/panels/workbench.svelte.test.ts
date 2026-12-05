@@ -2,41 +2,31 @@
 // (state/work.svelte.ts) and the scene of the craft.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, test } from "vitest";
-import type {
-  CraftMessage,
-  SceneMessage,
-  SessionMessage,
-} from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
-import { Work } from "#lib/state/work.svelte.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { takePictures, Work } from "#lib/state/work.svelte.ts";
+import { recorded, recordedOf, recordedStep } from "#lib/testing/record.ts";
 import { craftScene } from "#lib/view/sets.ts";
 import Workbench from "./Workbench.svelte";
 
-const messages = recorded().map((r) => r.message);
-const sessionMessage = messages.find(
-  (m): m is SessionMessage => m.type === "session",
-)!;
-const craft = messages.filter((m): m is CraftMessage => m.type === "craft")[0];
-const sceneMessage = messages.find(
-  (m): m is SceneMessage => m.type === "scene",
-)!;
-
 let shell: ReturnType<typeof mount> | null = null;
+let stop: (() => void) | null = null;
 afterEach(() => {
   if (shell !== null) unmount(shell);
   shell = null;
+  stop?.();
+  stop = null;
   document.body.innerHTML = "";
 });
 
-/** Mount the shell on the record `cat` with its first craft; the page takes each craft as
- *  +page.svelte does (`work.take`). */
-function mounted() {
+/** Mount the shell on the first `upTo` steps of the small record; the page takes each picture
+ *  as +page.svelte does (`takePictures`). */
+function mounted(upTo = 1) {
   const session = new Session();
-  session.receive(sessionMessage, {});
-  session.receive(craft, {});
   const work = new Work();
-  work.take(craft);
+  stop = $effect.root(() => takePictures(session, work));
+  for (const { message } of recorded("small", upTo))
+    session.receive(message, {});
+  flushSync();
   shell = mount(Workbench, {
     target: document.body,
     props: {
@@ -70,14 +60,59 @@ test("each card shows the work: the panel card the selection, the tree card the 
   const { work } = mounted();
   flushSync();
   expect(document.querySelector('[data-panel="selection"]')).toBe(null);
-  work.selection.select(["front_foil"], "tree");
-  work.filter = "fro";
+  work.selection.select(["wing"], "tree");
+  work.filter = "fla";
   flushSync();
-  expect(panel()).toContain("front_foil");
-  expect(filter()).toBe("fro");
+  expect(panel()).toContain("wing");
+  expect(filter()).toBe("fla");
   work.selection.clear();
   flushSync();
   expect(document.querySelector('[data-panel="selection"]')).toBe(null);
+});
+
+test("a load that fails changes neither the selection nor the isolation; the header has the band", () => {
+  const { session, work } = mounted(2);
+  work.selection.select(["wing"], "tree");
+  work.layers.isolate(["wing", "strut"]);
+  flushSync();
+  const things = work.selection.things;
+  const isolated = work.layers.isolated;
+  for (const { message } of recordedStep("small", 3))
+    session.receive(message, {});
+  flushSync();
+  expect(session.old).toBe(true);
+  expect(work.selection.things).toBe(things);
+  expect(work.layers.isolated).toBe(isolated);
+  expect(panel()).toContain("wing");
+  expect(document.body.textContent).toContain(
+    "old: the craft file has 1 error",
+  );
+  // the first text again: the same things, so the selection stays
+  for (const { message } of recordedStep("small", 4))
+    session.receive(message, {});
+  flushSync();
+  expect(work.selection.things).toEqual(["wing"]);
+  expect(work.layers.isolated).toEqual(["wing", "strut"]);
+  expect(document.body.textContent).not.toContain("the craft file has");
+});
+
+test("the card of a thing shows its rows as the worker gives them, in their order", () => {
+  const { work } = mounted();
+  work.selection.select(["body"], "tree");
+  flushSync();
+  const rows = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-panel="selection"] [data-group="values"] [data-row]',
+    ),
+  ].map((row) => [
+    row.querySelector(".value-label")?.textContent,
+    row.querySelector(".value-text")?.textContent,
+  ]);
+  const body = recordedOf("small", "craft", 1).things.body;
+  expect(rows).toEqual(body.rows.map((row) => [row.label, row.text]));
+  expect(rows[0]).toEqual(["mass", "12 kg"]);
+  // the totals of the craft are those of the scene
+  expect(panel()).toContain("14.000 kg");
 });
 
 test("the card of a part shows the jobs of its thing", () => {
@@ -86,42 +121,35 @@ test("the card of a part shows the jobs of its thing", () => {
     {
       type: "job",
       t_s: 0,
-      id: 2,
-      name: "measure rudder_stbd and rudder_port against their source",
+      id: 1001,
+      picture: 1,
+      name: "mesh",
       state: "running",
       fraction: null,
       message: null,
-      thing: "rudder_stbd",
-      things: ["rudder_stbd", "rudder_port"],
+      thing: "wing",
+      things: ["wing", "strut"],
     },
     {},
   );
   const jobs = () =>
-    document.querySelector('[data-panel="selection"] [data-job="2"]')
+    document.querySelector('[data-panel="selection"] [data-job="1001"]')
       ?.textContent ?? "";
-  work.selection.select(["rudder_stbd"], "tree");
+  work.selection.select(["strut"], "tree");
   flushSync();
-  expect(jobs()).toContain("measure rudder_stbd");
+  expect(jobs()).toContain("mesh");
   // a part with no job: none
-  work.selection.select(["elevator_stbd"], "tree");
+  work.selection.select(["stay"], "tree");
   flushSync();
   expect(jobs()).toBe("");
 });
 
-test("the cards read the scene of the craft: the pivot of a frame in body axes; what a servo drives", () => {
-  const { session, work } = mounted();
-  session.receive(sceneMessage, {});
+test("the cards read the scene of the craft: the pivot of a frame in body axes", () => {
+  const { work } = mounted();
   const computed = () =>
     document.querySelector('[data-group="computed"]')?.textContent ?? "";
-  work.selection.select(["frames.yaw_port"], "tree");
+  work.selection.select(["frames.rake"], "tree");
   flushSync();
   expect(computed()).toContain("pivot x, y, z (m, body axes)");
-  expect(computed()).toContain("-0.766815");
-  // a servo drives the frame of its joint: a link to its row
-  work.selection.select(["yaw_port"], "tree");
-  flushSync();
-  const drives = document.querySelector('[data-group="drives"]');
-  expect(
-    drives?.querySelector("[data-drives]")?.getAttribute("data-drives"),
-  ).toBe("yaw_port");
+  expect(computed()).toContain("0, 0, 0.3");
 });

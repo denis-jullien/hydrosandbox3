@@ -1,0 +1,2711 @@
+[
+ [
+  {
+   "type": "session",
+   "protocol": 5,
+   "file": "minipoc.py",
+   "folder": "/record/minipoc",
+   "params_file": "minipoc.params.json",
+   "kept": null,
+   "memory_gb": 8.0,
+   "load_limit_s": 10.0,
+   "t_s": 0
+  },
+  {
+   "type": "code",
+   "file": "minipoc.py",
+   "digest": "96d04cf95fd6cd4a69f8d44b272ccc6fa784e56dc397311dbb04587694602a18",
+   "text": "\"\"\"The MiniPOC: a 2 m foiling catamaran, as one Python file. `hs.load` reads it:\n\n    loaded = hs.load(\"vessels/minipoc/minipoc.py\")   # loaded.craft, loaded.solve, loaded.params\n\nAxes of this file: the axes of the Gomboc project of the boat. x forward from the transom, y to\nport, z up from the base line, metres. The origin is the origin of the Gomboc project: the\ntransom, on the centre plane, on the base line (the origin of the hull model). The STEP model of\nthe foils has its origin 0.135 m higher. The geometry comes from the two `.foil` files as they\nare.\n\nThe source of each number is in a comment:\n- `Parameters.bic:N`, `FrontFoil2Flap.bic:N`, `AftFoil03.bic:N`, `Propeller01.bic:N`,\n  `States.bic:N`: line N of that file of the Gomboc project (`minipoc_sim`, folder `GombocRoot`).\n- `physical.py:N`, `surfaces.py:N`: line N of `fcs_vessels/minipoc/` of the old plant\n  (fcs-sandbox2, commit f465d47). The typed MiniPOC of stage 2 (`tests/data/crafts/minipoc_typed`)\n  has these values too.\n\"\"\"\n\nimport hydrosandbox as hs\n\nAXES = hs.Axes(forward=\"+x\", starboard=\"-y\", down=\"-z\")\nFRONT = \"assets/front_251017_v4.foil\"\nAFT = \"assets/aft_251017_v5_5cm.foil\"\n\n\ndef front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[hs.Part]]:\n    \"\"\"The front foil and its two struts: the whole front file, both sides (ruling W2: the file\n    is not symmetric).\"\"\"\n    flaps = tuple(\n        hs.Flap(f\"flap_{side.lower()}\", limits_deg=(-7, 15),     # FrontFoil2Flap.bic:92-93\n                # The hinge: that of the file. The stops: FrontFoil2Flap.bic:8-9, 149-165,\n                # from the inboard end of each element (ruling W10).\n                span_m={f\"WingIB{side}\": (0, 0.327), f\"WingOB{side}\": (0, 0.182)})\n        for side in (\"Port\", \"Stbd\"))\n    wing = file.foil(\"front_foil\", incidence_deg=incidence_deg, flaps=flaps,\n                     elements=(\"WingOBPort\", \"WingIBPort\", \"WingIBStbd\", \"WingOBStbd\"))\n    return wing, [wing, file.strut(\"front_strut_port\", \"StrutPort\", ends_on={\"last\": wing}),\n                  file.strut(\"front_strut_stbd\", \"StrutStbd\", ends_on={\"last\": wing})]\n\n\ndef aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:\n    \"\"\"A rudder with its elevator, on a yaw joint that carries a rake joint. The pivot is the\n    origin of the aft file (XRud, YRud, ZRud: \"rotation centre measured in Rhino\",\n    Parameters.bic:113-117). The two sides have the same yaw axis, so equal yaw commands turn\n    both rudders the same way. The yaw axis points up in these axes: a positive yaw angle turns\n    the leading edges to port. The typed MiniPOC of stage 2 had the axis down, so a yaw angle\n    here is the negative of its yaw angle.\"\"\"\n    file = hs.FoilFile(AFT, at_m=(0.084641, y_m, 0.066301))     # Parameters.bic:114, 117\n    yaw = hs.Joint(f\"yaw_{side}\", at_m=file.at_m,\n                   axis=(0.013361, 0.0, 0.154423),               # AftFoil03.bic:10\n                   # physical.py:56 (the servo scales the helm to +-30). Gomboc gives Helm\n                   # -15 to 15 (States.bic:39); kept as in the typed MiniPOC of stage 2.\n                   limits_deg=(-30, 30))\n    rake = hs.Joint(f\"rake_{side}\", parent=yaw, at_m=file.at_m,\n                    axis=(0, -1, 0),                             # AftFoil03.bic:96\n                    limits_deg=(-4, 10))                         # AftFoil03.bic:66\n    elevator = file.foil(f\"elevator_{side}\", on=rake,\n                         elements=(\"AftElevatorPort\", \"AftElevatorStbd\"))\n    return ([elevator,\n             file.strut(f\"rudder_{side}\", \"AftStrut\", on=rake, ends_on={\"last\": elevator})],\n            yaw, rake)\n\n\ndef drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:\n    \"\"\"A propeller with the pod that runs forward from it.\"\"\"\n    # K_T and K_Q = 10KQ / 10 (Propeller01.bic:92) from CFD. Wake fraction 0: physical.py:87\n    # (\"a pod in clean flow\"). Gomboc takes Va = 0.91 U (Propeller01.bic:84), a wake fraction\n    # of 0.09; kept as in the typed MiniPOC of stage 2.\n    curve = hs.OpenWater.read(\"assets/minipoc_propeller_cfd_curves.csv\", wake_fraction=0.0)\n    prop = hs.Propeller(f\"prop_{side}\", position_m=(0.662, y_m, -0.29),  # Parameters.bic:121-123\n                        diameter_m=0.1,                          # Propeller01.bic:83\n                        # 120 rev/s: physical.py:88, \"assumed\". Gomboc gives 7000 rpm, 116.7\n                        # rev/s (Propeller01.bic:15); kept as in the typed MiniPOC of stage 2.\n                        open_water=curve, limits_revps=(0, 120))\n    # The pod bulb (physical.py:110-111, there from the aft end): x from the nose, radius. The\n    # nose is the propeller place plus the length of the pod (ruling W9).\n    profile_m = ((0.0, 0.0063), (0.0314, 0.0229), (0.0629, 0.0273), (0.0943, 0.0275),\n                 (0.1887, 0.0275), (0.283, 0.0275), (0.3145, 0.0268), (0.3459, 0.0208),\n                 (0.3774, 0.0078))\n    x, y, z = prop.position_m\n    pod = hs.Pod(f\"pod_{side}\", nose_m=(x + profile_m[-1][0], y, z), stations=profile_m)\n    return prop, pod\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    \"\"\"`p` gives the parameters: a name, a value and a range. The value is the value written\n    here, or a value of `minipoc.params.json` or of `hs.load(..., params=)`.\"\"\"\n    mass_kg = p.number(\"mass_kg\", 55.54, low=45, high=75)       # Parameters.bic:17 BoatMass\n    incidence_deg = p.number(\"incidence_deg\", 2, low=-5, high=5)  # FrontFoil2Flap.bic:97\n\n    front = hs.FoilFile(FRONT, at_m=(0.86759, 0.372125, 0.04861))  # Parameters.bic:109-111\n    wing, parts = front_parts(front, incidence_deg)\n    moved: list[hs.Flap | hs.Joint] = [*wing.flaps]\n    for side, sign in ((\"stbd\", -1.0), (\"port\", 1.0)):\n        unit, yaw, rake = aft_unit(side, sign * 0.381541)        # Parameters.bic:115\n        # The A121 radar, beam down: physical.py:119-120 gives body (0.9401, -0.145, -0.0669)\n        # at the old body origin (0.85, 0, 0.135) of this file (physical.py:23-25), so here\n        # (0.85 + x, -y, 0.135 - z).\n        radar = hs.HeightRadar(f\"radar_{side}\", position_m=(1.7901, sign * 0.145, 0.2019))\n        parts += [*unit, *drive(side, sign * 0.249), radar]     # Parameters.bic:122\n        moved += [yaw, rake]\n\n    # What moves each joint, flap and propeller, and how fast: by object, apart from the\n    # mechanism. A thing with no actuator follows its command at once.\n    actuators = [hs.FirstOrder(each.name, drives=each, time_constant_s=0.05)  # physical.py:47\n                 for each in moved]\n    actuators += [hs.FirstOrder(part.name, drives=part, time_constant_s=0.1)  # physical.py:91\n                  for part in parts if isinstance(part, hs.Propeller)]\n\n    return hs.Craft(\n        \"minipoc\",\n        axes=AXES,\n        body=hs.Body(mass_kg=mass_kg, cg_m=(0.794, 0.0, 0.185),  # Parameters.bic:20-22 CGPos\n                     gyradius_m=(0.338 * 1.08, 0.195 * 2.0, 0.191 * 2.0)),  # Parameters.bic:54-65\n        parts=parts,\n        actuators=actuators,\n        references=[\n            # The lifting surfaces of the CAD model, in millimetres, its origin 0.135 m above\n            # the origin of this file (the CAD z datum, physical.py:25). The aft file is placed\n            # two times, so each aft part has the element names of both sides: the starboard\n            # shells are the second of each name.\n            hs.Reference(\"assets/minipoc_surfaces_and_points.stp\",\n                         hs.Placement((0, 0, 0.135), unit=\"mm\"),\n                         match={\"rudder_stbd\": (\"AftStrut#2\",),\n                                \"elevator_stbd\": (\"AftElevatorPort#2\", \"AftElevatorStbd#2\"),\n                                \"pod_port\": (), \"pod_stbd\": ()}),\n            # The hull, in metres, in the axes of this file (the hull test of\n            # tests/vessels/test_minipoc_reference.py, its ruling W20).\n            hs.Reference(\"assets/MINIPOC_2m_cut.stl\", measure=False),\n        ],\n    )\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    \"\"\"The settings that this boat is solved with by default. Not a part of the craft.\"\"\"\n    return hs.Solve(\n        # 5 ms as the typed MiniPOC of stage 2; no source found. The step_ratio gate passes at\n        # 4.5 and 8 m/s (largest 1.846 at 8 m/s, limit 2).\n        dt_s=0.005,\n        reference_speed_ms=6.0,        # physical.py:43, the design speed\n        # The speeds of the side-slope trims of the old plant (SIDE_SLOPE_SPEEDS,\n        # surfaces.py:64-67).\n        speed_range_ms=(4.5, 8.0),\n        tables=\"kept\")                 # the drag tables of the store\n",
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 1,
+   "state": "shape",
+   "cause": "open",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "craft",
+   "picture": 1,
+   "name": "minipoc",
+   "set": null,
+   "things": {
+    "body": {
+     "kind": "body",
+     "label": "body",
+     "line": 113,
+     "rows": [
+      {
+       "label": "mass",
+       "text": "55.54 kg"
+      },
+      {
+       "label": "centre of gravity",
+       "text": "(0.794, 0, -0.185) m, body axes"
+      },
+      {
+       "label": "inertia about the centre of gravity",
+       "text": "((7.40094, 0, 0), (0, 8.44763, 0), (0, 0, 8.10462)) kg m²"
+      }
+     ]
+    },
+    "front_foil": {
+     "kind": "foil",
+     "label": "front_foil",
+     "line": 35,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "from assets/front_251017_v4.foil"
+      },
+      {
+       "label": "flaps",
+       "text": "flap_port, flap_stbd"
+      }
+     ]
+    },
+    "flaps.flap_port": {
+     "kind": "flap",
+     "label": "flap_port",
+     "line": 30,
+     "rows": [
+      {
+       "label": "foil",
+       "text": "front_foil"
+      },
+      {
+       "label": "hinge",
+       "text": "from the source file"
+      },
+      {
+       "label": "travel",
+       "text": "-7 to 15 deg"
+      },
+      {
+       "label": "span",
+       "text": "WingIBPort: 0 to 0.327 m; WingOBPort: 0 to 0.182 m"
+      },
+      {
+       "label": "command",
+       "text": "flap_port_cmd"
+      }
+     ]
+    },
+    "flaps.flap_stbd": {
+     "kind": "flap",
+     "label": "flap_stbd",
+     "line": 30,
+     "rows": [
+      {
+       "label": "foil",
+       "text": "front_foil"
+      },
+      {
+       "label": "hinge",
+       "text": "from the source file"
+      },
+      {
+       "label": "travel",
+       "text": "-7 to 15 deg"
+      },
+      {
+       "label": "span",
+       "text": "WingIBStbd: 0 to 0.327 m; WingOBStbd: 0 to 0.182 m"
+      },
+      {
+       "label": "command",
+       "text": "flap_stbd_cmd"
+      }
+     ]
+    },
+    "front_strut_port": {
+     "kind": "strut",
+     "label": "front_strut_port",
+     "line": 37,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "ends on",
+       "text": "last: front_foil"
+      },
+      {
+       "label": "shape",
+       "text": "from assets/front_251017_v4.foil"
+      }
+     ]
+    },
+    "front_strut_stbd": {
+     "kind": "strut",
+     "label": "front_strut_stbd",
+     "line": 38,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "ends on",
+       "text": "last: front_foil"
+      },
+      {
+       "label": "shape",
+       "text": "from assets/front_251017_v4.foil"
+      }
+     ]
+    },
+    "elevator_stbd": {
+     "kind": "foil",
+     "label": "elevator_stbd",
+     "line": 57,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake_stbd"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "from assets/aft_251017_v5_5cm.foil"
+      },
+      {
+       "label": "flaps",
+       "text": "none"
+      }
+     ]
+    },
+    "rudder_stbd": {
+     "kind": "strut",
+     "label": "rudder_stbd",
+     "line": 60,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake_stbd"
+      },
+      {
+       "label": "ends on",
+       "text": "last: elevator_stbd"
+      },
+      {
+       "label": "shape",
+       "text": "from assets/aft_251017_v5_5cm.foil"
+      }
+     ]
+    },
+    "prop_stbd": {
+     "kind": "propeller",
+     "label": "prop_stbd",
+     "line": 70,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "centre",
+       "text": "(0.662, 0.249, 0.29) m, body axes"
+      },
+      {
+       "label": "diameter",
+       "text": "0.1 m"
+      },
+      {
+       "label": "axis",
+       "text": "(1, 0, 0), body axes"
+      },
+      {
+       "label": "speed travel",
+       "text": "0 to 120 rev/s"
+      },
+      {
+       "label": "open-water curve",
+       "text": "given"
+      }
+     ]
+    },
+    "pod_stbd": {
+     "kind": "pod",
+     "label": "pod_stbd",
+     "line": 81,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "nose",
+       "text": "(1.0394, 0.249, 0.29) m, body axes"
+      },
+      {
+       "label": "length",
+       "text": "0.3774 m"
+      },
+      {
+       "label": "largest radius",
+       "text": "0.0275 m"
+      },
+      {
+       "label": "stations",
+       "text": "9"
+      }
+     ]
+    },
+    "radar_stbd": {
+     "kind": "radar",
+     "label": "radar_stbd",
+     "line": 99,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "place",
+       "text": "(1.7901, 0.145, -0.2019) m, body axes"
+      },
+      {
+       "label": "boresight",
+       "text": "(0, 0, 1), body axes"
+      }
+     ]
+    },
+    "elevator_port": {
+     "kind": "foil",
+     "label": "elevator_port",
+     "line": 57,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake_port"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "from assets/aft_251017_v5_5cm.foil"
+      },
+      {
+       "label": "flaps",
+       "text": "none"
+      }
+     ]
+    },
+    "rudder_port": {
+     "kind": "strut",
+     "label": "rudder_port",
+     "line": 60,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake_port"
+      },
+      {
+       "label": "ends on",
+       "text": "last: elevator_port"
+      },
+      {
+       "label": "shape",
+       "text": "from assets/aft_251017_v5_5cm.foil"
+      }
+     ]
+    },
+    "prop_port": {
+     "kind": "propeller",
+     "label": "prop_port",
+     "line": 70,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "centre",
+       "text": "(0.662, -0.249, 0.29) m, body axes"
+      },
+      {
+       "label": "diameter",
+       "text": "0.1 m"
+      },
+      {
+       "label": "axis",
+       "text": "(1, 0, 0), body axes"
+      },
+      {
+       "label": "speed travel",
+       "text": "0 to 120 rev/s"
+      },
+      {
+       "label": "open-water curve",
+       "text": "given"
+      }
+     ]
+    },
+    "pod_port": {
+     "kind": "pod",
+     "label": "pod_port",
+     "line": 81,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "nose",
+       "text": "(1.0394, -0.249, 0.29) m, body axes"
+      },
+      {
+       "label": "length",
+       "text": "0.3774 m"
+      },
+      {
+       "label": "largest radius",
+       "text": "0.0275 m"
+      },
+      {
+       "label": "stations",
+       "text": "9"
+      }
+     ]
+    },
+    "radar_port": {
+     "kind": "radar",
+     "label": "radar_port",
+     "line": 99,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "place",
+       "text": "(1.7901, -0.145, -0.2019) m, body axes"
+      },
+      {
+       "label": "boresight",
+       "text": "(0, 0, 1), body axes"
+      }
+     ]
+    },
+    "frames.yaw_stbd": {
+     "kind": "joint",
+     "label": "yaw_stbd",
+     "line": 49,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "body"
+      },
+      {
+       "label": "pivot",
+       "text": "(0.084641, 0.381541, -0.066301) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0.013361, 0, -0.154423), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-30 to 30 deg"
+      },
+      {
+       "label": "command",
+       "text": "yaw_stbd_cmd"
+      }
+     ]
+    },
+    "frames.rake_stbd": {
+     "kind": "joint",
+     "label": "rake_stbd",
+     "line": 54,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "yaw_stbd"
+      },
+      {
+       "label": "pivot",
+       "text": "(0.084641, 0.381541, -0.066301) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0, 1, 0), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-4 to 10 deg"
+      },
+      {
+       "label": "command",
+       "text": "rake_stbd_cmd"
+      }
+     ]
+    },
+    "frames.yaw_port": {
+     "kind": "joint",
+     "label": "yaw_port",
+     "line": 49,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "body"
+      },
+      {
+       "label": "pivot",
+       "text": "(0.084641, -0.381541, -0.066301) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0.013361, 0, -0.154423), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-30 to 30 deg"
+      },
+      {
+       "label": "command",
+       "text": "yaw_port_cmd"
+      }
+     ]
+    },
+    "frames.rake_port": {
+     "kind": "joint",
+     "label": "rake_port",
+     "line": 54,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "yaw_port"
+      },
+      {
+       "label": "pivot",
+       "text": "(0.084641, -0.381541, -0.066301) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0, 1, 0), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-4 to 10 deg"
+      },
+      {
+       "label": "command",
+       "text": "rake_port_cmd"
+      }
+     ]
+    },
+    "actuators.flap_port": {
+     "kind": "actuator",
+     "label": "flap_port",
+     "line": 105,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "flap_port"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "flap_port_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-7 to 15 deg"
+      }
+     ]
+    },
+    "actuators.flap_stbd": {
+     "kind": "actuator",
+     "label": "flap_stbd",
+     "line": 105,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "flap_stbd"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "flap_stbd_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-7 to 15 deg"
+      }
+     ]
+    },
+    "actuators.yaw_stbd": {
+     "kind": "actuator",
+     "label": "yaw_stbd",
+     "line": 105,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "yaw_stbd"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "yaw_stbd_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-30 to 30 deg"
+      }
+     ]
+    },
+    "actuators.rake_stbd": {
+     "kind": "actuator",
+     "label": "rake_stbd",
+     "line": 105,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "rake_stbd"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "rake_stbd_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-4 to 10 deg"
+      }
+     ]
+    },
+    "actuators.yaw_port": {
+     "kind": "actuator",
+     "label": "yaw_port",
+     "line": 105,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "yaw_port"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "yaw_port_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-30 to 30 deg"
+      }
+     ]
+    },
+    "actuators.rake_port": {
+     "kind": "actuator",
+     "label": "rake_port",
+     "line": 105,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "rake_port"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "rake_port_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-4 to 10 deg"
+      }
+     ]
+    },
+    "actuators.prop_stbd": {
+     "kind": "actuator",
+     "label": "prop_stbd",
+     "line": 107,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "prop_stbd"
+      },
+      {
+       "label": "time constant",
+       "text": "0.1 s"
+      },
+      {
+       "label": "command",
+       "text": "prop_stbd_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "0 to 120 rev/s"
+      }
+     ]
+    },
+    "actuators.prop_port": {
+     "kind": "actuator",
+     "label": "prop_port",
+     "line": 107,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "prop_port"
+      },
+      {
+       "label": "time constant",
+       "text": "0.1 s"
+      },
+      {
+       "label": "command",
+       "text": "prop_port_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "0 to 120 rev/s"
+      }
+     ]
+    },
+    "references.minipoc_surfaces_and_points": {
+     "kind": "reference",
+     "label": "minipoc_surfaces_and_points",
+     "line": 122,
+     "rows": [
+      {
+       "label": "file",
+       "text": "assets/minipoc_surfaces_and_points.stp"
+      },
+      {
+       "label": "unit",
+       "text": "mm"
+      },
+      {
+       "label": "origin",
+       "text": "(0, 0, -0.135) m"
+      },
+      {
+       "label": "axes of the file",
+       "text": "forward +x, starboard -y, down -z"
+      },
+      {
+       "label": "measure",
+       "text": "yes"
+      },
+      {
+       "label": "deflection",
+       "text": "the default"
+      }
+     ]
+    },
+    "references.MINIPOC_2m_cut": {
+     "kind": "reference",
+     "label": "MINIPOC_2m_cut",
+     "line": 129,
+     "rows": [
+      {
+       "label": "file",
+       "text": "assets/MINIPOC_2m_cut.stl"
+      },
+      {
+       "label": "unit",
+       "text": "m"
+      },
+      {
+       "label": "origin",
+       "text": "(0, 0, 0) m"
+      },
+      {
+       "label": "axes of the file",
+       "text": "forward +x, starboard -y, down -z"
+      },
+      {
+       "label": "measure",
+       "text": "no"
+      },
+      {
+       "label": "deflection",
+       "text": "the default"
+      }
+     ]
+    },
+    "files.assets/front_251017_v4.foil": {
+     "kind": "foil_file",
+     "label": "assets/front_251017_v4.foil",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "foil file"
+      },
+      {
+       "label": "sha256",
+       "text": "f058248834b340e9e909e5827ddfb090ccd07401992a615a15f5ec9bf41f93b0"
+      },
+      {
+       "label": "parts",
+       "text": "front_foil, front_strut_port, front_strut_stbd"
+      },
+      {
+       "label": "references",
+       "text": "none"
+      }
+     ]
+    },
+    "files.assets/aft_251017_v5_5cm.foil": {
+     "kind": "foil_file",
+     "label": "assets/aft_251017_v5_5cm.foil",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "foil file"
+      },
+      {
+       "label": "sha256",
+       "text": "158bf3ee378fed5fa2dfb7a3d532810dc667dc1222fc109ad8ca53ab50406e1a"
+      },
+      {
+       "label": "parts",
+       "text": "elevator_stbd, rudder_stbd, elevator_port, rudder_port"
+      },
+      {
+       "label": "references",
+       "text": "none"
+      }
+     ]
+    },
+    "files.assets/minipoc_surfaces_and_points.stp": {
+     "kind": "reference",
+     "label": "assets/minipoc_surfaces_and_points.stp",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "reference file"
+      },
+      {
+       "label": "sha256",
+       "text": "43cd60330aab381a78a433bbd04e053f3b4689071280790c4ed8488a693ddbb6"
+      },
+      {
+       "label": "parts",
+       "text": "none"
+      },
+      {
+       "label": "references",
+       "text": "minipoc_surfaces_and_points"
+      }
+     ]
+    },
+    "files.assets/MINIPOC_2m_cut.stl": {
+     "kind": "reference",
+     "label": "assets/MINIPOC_2m_cut.stl",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "reference file"
+      },
+      {
+       "label": "sha256",
+       "text": "9a20ca89c46ba0da69fed394a62d1ddd36df95fdf5e07193ba32616118719545"
+      },
+      {
+       "label": "parts",
+       "text": "none"
+      },
+      {
+       "label": "references",
+       "text": "MINIPOC_2m_cut"
+      }
+     ]
+    },
+    "solve": {
+     "kind": "solve",
+     "label": "solve",
+     "line": 136,
+     "rows": [
+      {
+       "label": "step",
+       "text": "0.005 s"
+      },
+      {
+       "label": "reference speed",
+       "text": "6 m/s"
+      },
+      {
+       "label": "speed range",
+       "text": "4.5 to 8 m/s"
+      },
+      {
+       "label": "step ratio limits",
+       "text": "0.5 to 2"
+      },
+      {
+       "label": "engine",
+       "text": "warp"
+      },
+      {
+       "label": "drag tables",
+       "text": "kept"
+      },
+      {
+       "label": "loft tolerance",
+       "text": "0.001 of the mean chord"
+      },
+      {
+       "label": "solid cuts",
+       "text": "tolerance"
+      },
+      {
+       "label": "solid tolerance",
+       "text": "0.01 of the mean chord"
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "/record/minipoc/assets/front_251017_v4.foil",
+     "shown": "assets/front_251017_v4.foil",
+     "sha256": "f058248834b340e9e909e5827ddfb090ccd07401992a615a15f5ec9bf41f93b0",
+     "kind": "foil_file",
+     "parts": [
+      "front_foil",
+      "front_strut_port",
+      "front_strut_stbd"
+     ],
+     "references": []
+    },
+    {
+     "path": "/record/minipoc/assets/aft_251017_v5_5cm.foil",
+     "shown": "assets/aft_251017_v5_5cm.foil",
+     "sha256": "158bf3ee378fed5fa2dfb7a3d532810dc667dc1222fc109ad8ca53ab50406e1a",
+     "kind": "foil_file",
+     "parts": [
+      "elevator_stbd",
+      "rudder_stbd",
+      "elevator_port",
+      "rudder_port"
+     ],
+     "references": []
+    },
+    {
+     "path": "/record/minipoc/assets/minipoc_surfaces_and_points.stp",
+     "shown": "assets/minipoc_surfaces_and_points.stp",
+     "sha256": "43cd60330aab381a78a433bbd04e053f3b4689071280790c4ed8488a693ddbb6",
+     "kind": "reference",
+     "parts": [],
+     "references": [
+      "minipoc_surfaces_and_points"
+     ]
+    },
+    {
+     "path": "/record/minipoc/assets/MINIPOC_2m_cut.stl",
+     "shown": "assets/MINIPOC_2m_cut.stl",
+     "sha256": "9a20ca89c46ba0da69fed394a62d1ddd36df95fdf5e07193ba32616118719545",
+     "kind": "reference",
+     "parts": [],
+     "references": [
+      "MINIPOC_2m_cut"
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "tree",
+   "picture": 1,
+   "nodes": [
+    {
+     "id": "s/sources",
+     "label": "SOURCES",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "files/assets/front_251017_v4.foil",
+       "label": "assets/front_251017_v4.foil",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.assets/front_251017_v4.foil",
+       "icon": "foil_file",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": true,
+       "shows": [
+        "front_foil",
+        "front_strut_port",
+        "front_strut_stbd"
+       ],
+       "children": []
+      },
+      {
+       "id": "files/assets/aft_251017_v5_5cm.foil",
+       "label": "assets/aft_251017_v5_5cm.foil",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.assets/aft_251017_v5_5cm.foil",
+       "icon": "foil_file",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": true,
+       "shows": [
+        "elevator_stbd",
+        "rudder_stbd",
+        "elevator_port",
+        "rudder_port"
+       ],
+       "children": []
+      },
+      {
+       "id": "files/assets/minipoc_surfaces_and_points.stp",
+       "label": "assets/minipoc_surfaces_and_points.stp",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.assets/minipoc_surfaces_and_points.stp",
+       "icon": "reference",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": [
+        "references.minipoc_surfaces_and_points"
+       ],
+       "children": []
+      },
+      {
+       "id": "files/assets/MINIPOC_2m_cut.stl",
+       "label": "assets/MINIPOC_2m_cut.stl",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.assets/MINIPOC_2m_cut.stl",
+       "icon": "reference",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": [
+        "references.MINIPOC_2m_cut"
+       ],
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/craft",
+     "label": "CRAFT",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "mass",
+       "label": "Mass",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "mass",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "mass/body",
+         "label": "body",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "body",
+         "icon": "body",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "foils",
+       "label": "Foils",
+       "state": "good",
+       "note": null,
+       "count": 5,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "foils",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "foils/front_foil",
+         "label": "front_foil",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "front_foil",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "foils/front_foil/flaps/flap_port",
+           "label": "flap_port",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "flaps.flap_port",
+           "icon": "flap",
+           "mark": null,
+           "inside": "flaps.flap_port",
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          },
+          {
+           "id": "foils/front_foil/flaps/flap_stbd",
+           "label": "flap_stbd",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "flaps.flap_stbd",
+           "icon": "flap",
+           "mark": null,
+           "inside": "flaps.flap_stbd",
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        },
+        {
+         "id": "foils/elevator_stbd",
+         "label": "elevator_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "elevator_stbd",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "foils/elevator_port",
+         "label": "elevator_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "elevator_port",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "struts",
+       "label": "Struts",
+       "state": "good",
+       "note": null,
+       "count": 4,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "struts",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "struts/front_strut_port",
+         "label": "front_strut_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "front_strut_port",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/front_strut_stbd",
+         "label": "front_strut_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "front_strut_stbd",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/rudder_stbd",
+         "label": "rudder_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "rudder_stbd",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/rudder_port",
+         "label": "rudder_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "rudder_port",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "pods",
+       "label": "Pods",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "pods",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "pods/pod_stbd",
+         "label": "pod_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "pod_stbd",
+         "icon": "pod",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "pods/pod_port",
+         "label": "pod_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "pod_port",
+         "icon": "pod",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "propulsion",
+       "label": "Propulsion",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "propulsion",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "propulsion/prop_stbd",
+         "label": "prop_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "prop_stbd",
+         "icon": "propeller",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "propulsion/prop_port",
+         "label": "prop_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "prop_port",
+         "icon": "propeller",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "sensors",
+       "label": "Sensors",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "sensors",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "sensors/radar_stbd",
+         "label": "radar_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "radar_stbd",
+         "icon": "radar",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "sensors/radar_port",
+         "label": "radar_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "radar_port",
+         "icon": "radar",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "joints",
+       "label": "Joints",
+       "state": "good",
+       "note": null,
+       "count": 4,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "joints",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "joints/yaw_stbd",
+         "label": "yaw_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "frames.yaw_stbd",
+         "icon": "joint",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "joints/rake_stbd",
+           "label": "rake_stbd",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "frames.rake_stbd",
+           "icon": "joint",
+           "mark": null,
+           "inside": null,
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        },
+        {
+         "id": "joints/yaw_port",
+         "label": "yaw_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "frames.yaw_port",
+         "icon": "joint",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "joints/rake_port",
+           "label": "rake_port",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "frames.rake_port",
+           "icon": "joint",
+           "mark": null,
+           "inside": null,
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "actuators",
+       "label": "Actuators",
+       "state": "good",
+       "note": null,
+       "count": 8,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "actuators",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "actuators/flap_port",
+         "label": "flap_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.flap_port",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "actuators/flap_stbd",
+         "label": "flap_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.flap_stbd",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "actuators/yaw_stbd",
+         "label": "yaw_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.yaw_stbd",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "actuators/rake_stbd",
+         "label": "rake_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.rake_stbd",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "actuators/yaw_port",
+         "label": "yaw_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.yaw_port",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "actuators/rake_port",
+         "label": "rake_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.rake_port",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "actuators/prop_stbd",
+         "label": "prop_stbd",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.prop_stbd",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "actuators/prop_port",
+         "label": "prop_port",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.prop_port",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s/solve",
+     "label": "SOLVE",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "settings",
+       "label": "Settings",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "solve",
+       "icon": "settings",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "mesh",
+       "label": "Mesh",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "mesh",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "checks",
+       "label": "Checks",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "checks",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "tables",
+       "label": "Drag tables",
+       "state": "waiting",
+       "note": "the drag tables of the store wait for their check",
+       "count": null,
+       "thing": null,
+       "icon": "tables",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/results",
+     "label": "RESULTS",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "results",
+       "label": "Kept results",
+       "state": "missing",
+       "note": "no store folder: the kept results are not listed; give --kept FOLDER to keep and list them",
+       "count": null,
+       "thing": null,
+       "icon": "results",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "params",
+   "picture": 1,
+   "file": "minipoc.params.json",
+   "exists": false,
+   "digest": null,
+   "use": null,
+   "sets": [],
+   "parameters": [
+    {
+     "name": "mass_kg",
+     "value": 55.54,
+     "low": 45.0,
+     "high": 75.0,
+     "written": 55.54,
+     "line": 88
+    },
+    {
+     "name": "incidence_deg",
+     "value": 2.0,
+     "low": -5.0,
+     "high": 5.0,
+     "written": 2.0,
+     "line": 89
+    }
+   ],
+   "refused": null,
+   "t_s": 0
+  },
+  {
+   "type": "scene",
+   "picture": 1,
+   "solve_is_display": false,
+   "frames": [
+    {
+     "name": "body",
+     "parent": null,
+     "kind": null,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": null,
+     "limits_rad": null,
+     "signal": null
+    },
+    {
+     "name": "yaw_stbd",
+     "parent": "body",
+     "kind": "joint",
+     "pivot": [
+      0.084641,
+      0.381541,
+      -0.066301
+     ],
+     "axis": [
+      0.08620003722478997,
+      0.0,
+      -0.9962778495893827
+     ],
+     "limits_rad": [
+      -0.5235987755982988,
+      0.5235987755982988
+     ],
+     "signal": "yaw_stbd.angle"
+    },
+    {
+     "name": "rake_stbd",
+     "parent": "yaw_stbd",
+     "kind": "joint",
+     "pivot": [
+      0.084641,
+      0.381541,
+      -0.066301
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "limits_rad": [
+      -0.06981317007977318,
+      0.17453292519943295
+     ],
+     "signal": "rake_stbd.angle"
+    },
+    {
+     "name": "yaw_port",
+     "parent": "body",
+     "kind": "joint",
+     "pivot": [
+      0.084641,
+      -0.381541,
+      -0.066301
+     ],
+     "axis": [
+      0.08620003722478997,
+      0.0,
+      -0.9962778495893827
+     ],
+     "limits_rad": [
+      -0.5235987755982988,
+      0.5235987755982988
+     ],
+     "signal": "yaw_port.angle"
+    },
+    {
+     "name": "rake_port",
+     "parent": "yaw_port",
+     "kind": "joint",
+     "pivot": [
+      0.084641,
+      -0.381541,
+      -0.066301
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "limits_rad": [
+      -0.06981317007977318,
+      0.17453292519943295
+     ],
+     "signal": "rake_port.angle"
+    }
+   ],
+   "propellers": [
+    {
+     "name": "prop_stbd",
+     "centre_m": [
+      0.662,
+      0.249,
+      0.29
+     ],
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "diameter_m": 0.1,
+     "frame": "body",
+     "signal": "prop_stbd.speed"
+    },
+    {
+     "name": "prop_port",
+     "centre_m": [
+      0.662,
+      -0.249,
+      0.29
+     ],
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "diameter_m": 0.1,
+     "frame": "body",
+     "signal": "prop_port.speed"
+    }
+   ],
+   "mass": {
+    "body": {
+     "mass_kg": 55.54,
+     "cg_m": [
+      0.794,
+      0.0,
+      -0.185
+     ],
+     "inertia_cg_kgm2": [
+      [
+       7.400938356864001,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       8.447633999999999,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       8.10461896
+      ]
+     ]
+    },
+    "total": {
+     "mass_kg": 55.54,
+     "cg_m": [
+      0.794,
+      0.0,
+      -0.18500000000000003
+     ],
+     "inertia_cg_kgm2": [
+      [
+       7.400938356864001,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       8.447634,
+       0.0
+      ],
+      [
+       -1.7763568394002505e-15,
+       0.0,
+       8.104618960000003
+      ]
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "gyration_m": [
+      0.36504000000000003,
+      0.39,
+      0.38200000000000006
+     ]
+    }
+   },
+   "point_masses": [],
+   "radars": [
+    {
+     "name": "radar_stbd",
+     "position_m": [
+      1.7901,
+      0.145,
+      -0.2019
+     ],
+     "boresight": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "frame": "body"
+    },
+    {
+     "name": "radar_port",
+     "position_m": [
+      1.7901,
+      -0.145,
+      -0.2019
+     ],
+     "boresight": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "frame": "body"
+    }
+   ],
+   "parts": [
+    {
+     "name": "front_foil",
+     "kind": "foil",
+     "frame": "body",
+     "digest": "a17d9d3887906cfd",
+     "end_faces": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        2626,
+        2664
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        2664,
+        2702
+       ]
+      ]
+     ],
+     "flaps": [
+      {
+       "signal": "flap_port.angle",
+       "hinge_a": [
+        0.8851086640464081,
+        -0.509125,
+        0.28841469939082776
+       ],
+       "hinge_b": [
+        0.8851086640464081,
+        -0.00012500000000009788,
+        0.2884146993908278
+       ],
+       "eta": [
+        0.022324069986945527,
+        0.5003615804352112
+       ]
+      },
+      {
+       "signal": "flap_stbd.angle",
+       "hinge_a": [
+        0.8851086640464081,
+        -0.00012500000000009788,
+        0.2884146993908278
+       ],
+       "hinge_b": [
+        0.8851086640464081,
+        0.5088749999999995,
+        0.28841469939082776
+       ],
+       "eta": [
+        0.5003615804352112,
+        0.978399090883477
+       ]
+      }
+     ]
+    },
+    {
+     "name": "front_strut_port",
+     "kind": "strut",
+     "frame": "body",
+     "digest": "73fe79505bbdba47",
+     "end_faces": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        658,
+        696
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        696,
+        734
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "front_strut_stbd",
+     "kind": "strut",
+     "frame": "body",
+     "digest": "1ec13652d6a726be",
+     "end_faces": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        658,
+        696
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        696,
+        734
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "elevator_stbd",
+     "kind": "foil",
+     "frame": "rake_stbd",
+     "digest": "31cacf11dd49ac7f",
+     "end_faces": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        3446,
+        3484
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        3484,
+        3522
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "rudder_stbd",
+     "kind": "strut",
+     "frame": "rake_stbd",
+     "digest": "2fbaf649ccb0a2fb",
+     "end_faces": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        658,
+        696
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        696,
+        734
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "pod_stbd",
+     "kind": "pod",
+     "frame": "body",
+     "digest": "2eb248e44f55b85a",
+     "end_faces": [
+      [],
+      []
+     ],
+     "flaps": []
+    },
+    {
+     "name": "elevator_port",
+     "kind": "foil",
+     "frame": "rake_port",
+     "digest": "96339c5bb9bd08e1",
+     "end_faces": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        3446,
+        3484
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        3484,
+        3522
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "rudder_port",
+     "kind": "strut",
+     "frame": "rake_port",
+     "digest": "68530d887186d8e6",
+     "end_faces": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        658,
+        696
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        696,
+        734
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "pod_port",
+     "kind": "pod",
+     "frame": "body",
+     "digest": "204c492931ba927f",
+     "end_faces": [
+      [],
+      []
+     ],
+     "flaps": []
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "front_foil",
+   "digest": "a17d9d3887906cfd",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      1353,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      2702,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      1353
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      1353,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      34
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "front_strut_port",
+   "digest": "73fe79505bbdba47",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      734,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      369
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      10
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "front_strut_stbd",
+   "digest": "1ec13652d6a726be",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      734,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      369
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      10
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "elevator_stbd",
+   "digest": "31cacf11dd49ac7f",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      1763,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      3522,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      1763
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      1763,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      44
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "rudder_stbd",
+   "digest": "2fbaf649ccb0a2fb",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      734,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      369
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      10
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "pod_stbd",
+   "digest": "2eb248e44f55b85a",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      362,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      720,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      362
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      0,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      1
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "elevator_port",
+   "digest": "96339c5bb9bd08e1",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      1763,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      3522,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      1763
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      1763,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      44
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "rudder_port",
+   "digest": "68530d887186d8e6",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      734,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      369
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      369,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      10
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "pod_port",
+   "digest": "204c492931ba927f",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      362,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      720,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      362
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      0,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      1
+     ]
+    }
+   ],
+   "t_s": 0
+  }
+ ]
+]

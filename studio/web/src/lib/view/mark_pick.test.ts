@@ -1,22 +1,19 @@
 import { expect, test } from "vitest";
 import { Ray, Vector3 } from "three/webgpu";
 import { BODY, type SceneMessage } from "#lib/link/protocol.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { craftScene } from "./sets.ts";
 import { pickDistance } from "./mark_pick.ts";
 import { ballRadius } from "./mark_shapes.ts";
 import { CG_DISC_PX, MassMarks, PUCK_PX } from "./mass_marks.ts";
 
-const scene = craftScene(
-  recorded("cat_mass").find((r) => r.message.type === "scene")!
-    .message as SceneMessage,
-);
+const scene = craftScene(recordedOf("small", "scene"));
 
 test("the pick of a mark: a ray through the ball gives its near side; a ray that misses gives null", () => {
   const marks = new MassMarks();
   marks.sync(scene, 2);
   marks.group.updateMatrixWorld(true);
-  const mass = scene.point_masses[1];
+  const mass = scene.point_masses[0];
   const r = ballRadius(mass.mass_kg, scene.mass!.total.mass_kg, 2);
   const [x, y, z] = mass.position_m;
   const ray = new Ray(new Vector3(x, y - 1, z), new Vector3(0, 1, 0));

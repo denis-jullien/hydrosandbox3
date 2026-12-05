@@ -1,15 +1,10 @@
 // The words of the shell (design 6 of the page redesign) as data: what is selected (for the
-// panel card, the ribbon and the foot line), the lines of the header, when the state chip
-// shows, and the words of the link. The functions are pure; Workbench.svelte gives their
+// panel card, the ribbon and the foot line), the lines of the header (the band), when the state
+// chip shows, and the words of the link. The functions are pure; Workbench.svelte gives their
 // result to the areas. Also the gap between the cards and the least width of view beside
 // them.
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
-import {
-  bandOf,
-  type BandLine,
-  type Session,
-} from "#lib/link/session.svelte.ts";
-import { displayName } from "./thing.ts";
+import type { Session } from "#lib/link/session.svelte.ts";
 import { firstNode, type Selected } from "./tree.ts";
 
 /** The gap between the cards and around them, CSS pixels. */
@@ -44,10 +39,9 @@ export function kindText(icon: string): string {
 
 /**
  * The kind of the thing `thing` on the screen: the kind of its row in `tree` (the icon that
- * the server gives: `strut`, `foil`, `joint`, `servo`, ...), not `Thing.kind` (`part` for each
- * part). With a place `inside`, the row of that place (a flap row: `flap`). The row is the
- * first, depth first: the row of a reference comes before the rows of its CAD groups. A thing
- * with no row has the kind of the thing.
+ * the server gives: `strut`, `foil`, `joint`, `actuator`, ...). With a place `inside`, the row
+ * of that place (a flap row: `flap`). The row is the first, depth first. A thing with no row
+ * has the kind of the thing.
  */
 export function kindOf(
   tree: readonly TreeNode[],
@@ -65,16 +59,15 @@ export function kindOf(
  * The subject of the selection: one source for the panel card, the ribbon, the crumb and the
  * foot line. `row` is the row of the selection (tree.ts `nodeOfSelection`): when it has a
  * thing that is selected, that thing; else the first selected thing that the craft has. A
- * thing gives its name on the screen (the label of its own row; with no row, its key with no
- * prefix) and the kind of its row
- * (`kindOf`) as a word (`kindText`: `point_mass` gives `point mass`). A
- * place inside it that has a row (a flap) gives the label and the kind of that row (`flap`);
- * the thing stays the foil. With no thing: the row of the group or of the gate (its label and
- * the kind of the row; with no row, the key and no kind). Null when nothing is selected or
- * there is no craft.
+ * thing gives its name on the screen (the label of its own row; with no row, the label of the
+ * thing) and the kind of its row (`kindOf`) as a word (`kindText`: `point_mass` gives `point
+ * mass`). A place inside it that has a row (a flap) gives the label and the kind of that row
+ * (`flap`). With no thing: the row of the group or of the gate (its label and the kind of the
+ * row; with no row, the key and no kind). Null when nothing is selected or there is no craft.
  */
 export function subjectOf(
   craft: CraftMessage | null,
+  tree: readonly TreeNode[],
   selection: Selected,
   row: TreeNode | null,
 ): Subject | null {
@@ -92,19 +85,16 @@ export function subjectOf(
     const place =
       inside === null
         ? null
-        : firstNode(
-            craft.tree,
-            (n) => n.thing === thing && n.inside === inside,
-          );
-    // the row of the thing itself, not a group whose node has the thing (Values)
+        : firstNode(tree, (n) => n.thing === thing && n.inside === inside);
+    // the row of the thing itself, not a group whose node has the thing
     const own = firstNode(
-      craft.tree,
+      tree,
       (n) => n.thing === thing && n.inside === null && n.group === null,
     );
     return {
       thing,
-      title: place?.label ?? own?.label ?? displayName(thing),
-      kind: kindText(kindOf(craft.tree, craft, thing, inside)),
+      title: place?.label ?? own?.label ?? craft.things[thing].label,
+      kind: kindText(kindOf(tree, craft, thing, inside)),
       inside,
     };
   }
@@ -118,8 +108,46 @@ export function subjectOf(
   };
 }
 
-/** The lines of the header: the states of the link and of the craft (`bandOf`), then the
- *  reason of a 3-D view that did not start (a line of the back end says `Back end: ...`). */
+/** One line of a state that a person must see (the header shows it): a sign and words. */
+export type BandLine = { sign: string; text: string };
+
+/** The lines of the band: a refusal, a slow first connect, no link, a link that waits for its
+ *  picture, and an error of the craft file: with the last good picture on the page (`old`),
+ *  or with no picture. The state chip lists the error with its words. */
+export function bandOf(
+  session: Pick<
+    Session,
+    "refused" | "lost" | "slow" | "link" | "awaitingPicture" | "error" | "old"
+  >,
+): BandLine[] {
+  const lines: BandLine[] = [];
+  if (session.refused !== null) {
+    lines.push({
+      sign: "✗",
+      text: `the server refused the page: ${session.refused}`,
+    });
+  }
+  if (!session.lost && session.slow) {
+    // the first connect of the page: no link was lost yet
+    lines.push({ sign: "◷", text: "connecting to the server" });
+  } else if (session.lost && session.link === "open") {
+    lines.push({ sign: "◷", text: "link open, waiting for the session" });
+  } else if (session.lost) {
+    lines.push({ sign: "⚠", text: "no link to the server (trying again)" });
+  } else if (session.awaitingPicture) {
+    lines.push({ sign: "◷", text: "link open, waiting for the craft" });
+  }
+  if (session.error === null || session.awaitingPicture) return lines;
+  if (session.old) {
+    lines.push({ sign: "⚠", text: "old: the craft file has 1 error" });
+  } else {
+    lines.push({ sign: "✗", text: "the craft file has 1 error" });
+  }
+  return lines;
+}
+
+/** The lines of the header: the band (`bandOf`), then the reason of a 3-D view that did not
+ *  start (a line of the back end says `Back end: ...`). */
 export function headerLines(session: Session): BandLine[] {
   const failed = !session.backend.startsWith("Back end:");
   return [
@@ -128,13 +156,17 @@ export function headerLines(session: Session): BandLine[] {
   ];
 }
 
-/** True when the state chip shows: a craft came, and it is the craft of the link now. While the
- *  link is lost, or a new link waits for its craft (the lines of `bandOf` say it), the chip
- *  does not show: an old `all good` must not stand beside `no link`. */
+/** True when the state chip shows: a craft or an error came on the link now. While the link
+ *  is lost, or a new link waits for its picture (the lines of `bandOf` say it), the chip does
+ *  not show: an old `all good` must not stand beside `no link`. */
 export function chipShown(
-  session: Pick<Session, "craft" | "lost" | "awaitingCraft">,
+  session: Pick<Session, "craft" | "error" | "lost" | "awaitingPicture">,
 ): boolean {
-  return session.craft !== null && !session.lost && !session.awaitingCraft;
+  return (
+    (session.craft !== null || session.error !== null) &&
+    !session.lost &&
+    !session.awaitingPicture
+  );
 }
 
 /** The words of the state of the link for the foot line. A lost link stays lost until the

@@ -1,5 +1,6 @@
-// The objects of one part: its loft, its lattice and the outlines of its stations. Each array
-// is used as the server sent it, in body axes (+x forward, +y starboard, +z down).
+// The objects of one part: its loft, the outlines of its stations and its lattice (when its
+// `lattice` message came). Each array is used as the server sent it, in body axes (+x forward,
+// +y starboard, +z down).
 import {
   BufferAttribute,
   BufferGeometry,
@@ -10,13 +11,18 @@ import {
   type ColorRepresentation,
 } from "three/webgpu";
 import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
-import type { PartArrays, ScenePart } from "#lib/link/protocol.ts";
+import type {
+  LatticeArrays,
+  PartArrays,
+  ScenePart,
+} from "#lib/link/protocol.ts";
 import { LineBatch } from "./lines.ts";
 import { buildTree, freeTree } from "./pick.ts";
 
 export type PartObjects = {
   loft: Mesh<BufferGeometry, MeshStandardNodeMaterial>;
-  lattice: LineSegments2;
+  /** The lattice; null when the part has no lattice (no `lattice` message came for it). */
+  lattice: LineSegments2 | null;
   outlines: LineSegments2;
   /** The segments of the outlines of the stations (outline.ts draws them for a selection). */
   sections: Float32Array;
@@ -26,7 +32,7 @@ export type PartObjects = {
 const NO_COLOUR = "#bbbbbb";
 
 /** The opacity of a faint loft: when the selection has no loft (a mass, a radar, a propeller,
- *  a shaft, or the group Mass), the lofts are faint so that the marks read (page redesign 8). */
+ *  or the group Mass), the lofts are faint so that the marks read (page redesign 8). */
 export const FAINT_OPACITY = 0.25;
 /** The share of its ink that the outline of a station of a faint loft keeps (the rest is
  *  white, in the linear space of the colours: 0.7 gives a mid grey): the craft can still be
@@ -44,13 +50,9 @@ export const FAINT_OUTLINE = 0.7;
  *  references have no bias. */
 export const LATTICE_BIAS = { factor: -1, units: -4000 };
 
-/** The loft (a mesh, with its search tree for the pick), the lattice (the four edges of each
- *  ring of corners) and the outlines (one closed line for each station) of a part. The
- *  outlines are on the loft: dark against its colour. The lattice is inside the loft (on the
- *  mean surface): it is drawn with a depth bias (`LATTICE_BIAS`) so that it shows through the
- *  near skin, and show.ts gives it a dark ink while the loft shows, the colour of the part
- *  when it does not. A part with no lattice (a pod) gets an
- *  empty lattice that is not drawn. */
+/** The loft (a mesh, with its search tree for the pick) and the outlines (one closed line for
+ *  each station) of a part, with no lattice (`latticeObject` makes it). The outlines are on the
+ *  loft: dark against its colour. */
 export function partObjects(
   part: ScenePart,
   arrays: PartArrays,
@@ -72,12 +74,6 @@ export function partObjects(
   loft.name = part.name;
 
   const ink = new Color(colour).multiplyScalar(0.35);
-  const lattice = new LineBatch("lattice", colour); // show.ts sets its colour
-  lattice.material.polygonOffset = true;
-  lattice.material.polygonOffsetFactor = LATTICE_BIAS.factor;
-  lattice.material.polygonOffsetUnits = LATTICE_BIAS.units;
-  lattice.set(latticeSegments(arrays.lattice_corners));
-  lattice.lines.name = `${part.name}:lattice`;
   const outlines = new LineBatch("outline", ink);
   const sections = outlineSegments(
     arrays.outline_points,
@@ -85,7 +81,32 @@ export function partObjects(
   );
   outlines.set(sections);
   outlines.lines.name = `${part.name}:outlines`;
-  return { loft, lattice: lattice.lines, outlines: outlines.lines, sections };
+  return { loft, lattice: null, outlines: outlines.lines, sections };
+}
+
+/** The lattice of the part `name` (the four edges of each ring of corners), in the colour of
+ *  the part. The lattice is inside the loft (on the mean surface): it is drawn with a depth
+ *  bias (`LATTICE_BIAS`) so that it shows through the near skin, and show.ts gives it a dark
+ *  ink while the loft shows, the colour of the part when it does not. */
+export function latticeObject(
+  name: string,
+  arrays: LatticeArrays,
+  colour: ColorRepresentation = NO_COLOUR,
+): LineSegments2 {
+  const lattice = new LineBatch("lattice", colour); // show.ts sets its colour
+  lattice.material.polygonOffset = true;
+  lattice.material.polygonOffsetFactor = LATTICE_BIAS.factor;
+  lattice.material.polygonOffsetUnits = LATTICE_BIAS.units;
+  lattice.set(latticeSegments(arrays.lattice_corners));
+  lattice.lines.name = `${name}:lattice`;
+  return lattice.lines;
+}
+
+/** Free the geometry and the material of lines. */
+export function disposeLines(lines: LineSegments2): void {
+  lines.removeFromParent();
+  lines.geometry.dispose();
+  lines.material.dispose();
 }
 
 /** Free the geometries and the materials of the objects of a part. */
@@ -94,19 +115,13 @@ export function disposePart(objects: PartObjects): void {
   freeTree(objects.loft.geometry);
   objects.loft.geometry.dispose();
   objects.loft.material.dispose();
-  for (const lines of [objects.lattice, objects.outlines]) {
-    lines.removeFromParent();
-    lines.geometry.dispose();
-    lines.material.dispose();
-  }
+  if (objects.lattice !== null) disposeLines(objects.lattice);
+  disposeLines(objects.outlines);
 }
 
 /** The segments of the lattice: for each ring of four corners (r, 4, 3), the edges 0-1, 1-2,
  *  2-3 and 3-0. */
-export function latticeSegments(
-  corners: Float32Array | undefined,
-): Float32Array {
-  if (corners === undefined) return new Float32Array(0);
+export function latticeSegments(corners: Float32Array): Float32Array {
   const rings = corners.length / 12;
   const segments = new Float32Array(rings * 4 * 6);
   for (let ring = 0; ring < rings; ring += 1) {

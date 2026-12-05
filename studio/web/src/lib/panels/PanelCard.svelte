@@ -2,10 +2,8 @@
   // The panel card, beside the tree (design 8 of the page redesign). It is in the page only
   // when the selection is not empty; its close button clears the selection. Its title is the
   // name of what is selected and its kind word the kind of the row. Its content:
-  // - a thing: PanelThing.svelte (its keys in groups, what a servo drives, its facts, its
-  //   checks), and at the foot the jobs of the thing with their state. A place inside a thing
-  //   (a flap) has the title of its row and a first line `flap of <foil>` with the foil as a
-  //   link;
+  // - a thing: PanelThing.svelte (its values, its facts, its checks), and at the foot the jobs
+  //   of the thing with their state;
   // - the group Mass: PanelMass.svelte (the ledger and the totals of the craft);
   // - another group: PanelTable.svelte (the table of the group);
   // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
@@ -16,6 +14,7 @@
     type Check,
     type CraftMessage,
     type JobMessage,
+    type SolveMessage,
     type TreeNode,
   } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
@@ -27,14 +26,8 @@
   import type { PanelState } from "./panel_state.svelte.ts";
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
-  import { kindOf, kindText } from "./shell.ts";
-  import {
-    displayName,
-    drivesOf,
-    massOf,
-    ownerOf,
-    rowsOfGate,
-  } from "./thing.ts";
+  import { kindOf } from "./shell.ts";
+  import { displayName, massOf, rowsOfGate } from "./thing.ts";
   import { firstNode } from "./tree.ts";
 
   type Props = {
@@ -44,13 +37,11 @@
     kind: string | null;
     /** The key of the selected thing in `craft.things`; null for a group or a gate. */
     name: string | null;
-    /** The place inside the thing or the group, or null. */
-    inside: string | null;
     group: string | null;
     gate: string | null;
-    /** The count of the picks of the selection. */
-    picks: number;
     craft: CraftMessage;
+    /** The checks of the solve, or null before they come. */
+    solve: SolveMessage | null;
     tree: readonly TreeNode[];
     /** The scene of the craft (view/sets.ts). */
     scene: CraftScene | null;
@@ -69,11 +60,10 @@
     title,
     kind,
     name,
-    inside,
     group,
     gate,
-    picks,
     craft,
+    solve,
     tree,
     scene,
     references,
@@ -92,20 +82,17 @@
   const ownKind = $derived(
     name === null ? "" : kindOf(tree, craft, name, null),
   );
-  /** The thing of a place inside it (a flap of its foil), as a link, or null. */
-  const owner = $derived(name === null ? null : ownerOf(tree, name, inside));
-  /** What a servo drives, as links (empty for another thing). */
-  const drives = $derived(name === null ? [] : drivesOf(tree, scene, name));
   /** The point masses on the frame of a part, as links (empty for another thing). */
   const masses = $derived(name === null ? [] : massOf(tree, scene, name));
   /** The ledger of the group Mass, of the scene. */
   const ledger = $derived(ledgerOf(scene, massRows(tree)));
   /** The totals of the craft for the body and a point mass (an item of the ledger). */
   const totals = $derived(name === null ? null : thingTotals(ledger, name));
-  /** The name of a thing on the screen: the label of its row, else its key with no
-   *  prefix. */
+  /** The name of a thing on the screen: the label of its row, else the label of the thing,
+   *  else its key with no prefix. */
   const labelOf = (thing: string) =>
     firstNode(tree, (n) => n.thing === thing && n.inside === null)?.label ??
+    craft.things[thing]?.label ??
     displayName(thing);
   /** The jobs of this thing. */
   const thingJobs = $derived(
@@ -148,38 +135,22 @@
     maxWidth={600}
   >
     {#if name !== null && thing !== null}
-      {#if owner !== null}
-        <p class="owner-line">
-          {kindText(owner.kind)} of
-          <button
-            type="button"
-            class="owner-link"
-            title={`Select ${owner.name}`}
-            onclick={() => onrow(owner.id)}
-          >
-            {owner.name}
-          </button>
-        </p>
-      {/if}
       <PanelThing
         {name}
         {thing}
         kind={ownKind}
-        {inside}
-        {picks}
-        {craft}
+        {solve}
         {scene}
         {references}
         {layers}
         {groupState}
-        {drives}
         {masses}
         {totals}
         {onrow}
       />
     {:else if gate !== null}
       <CheckRows
-        rows={rowsOfGate(craft, gate)}
+        rows={rowsOfGate(solve, gate)}
         label={(check) =>
           check.thing === null ? check.name : labelOf(check.thing)}
         {pickOf}
@@ -187,7 +158,7 @@
     {:else if group === GROUP.mass}
       <PanelMass {ledger} {groupState} {onrow} />
     {:else if group !== null}
-      <PanelTable {group} {inside} {tree} {craft} {scene} {onrow} />
+      <PanelTable {group} {tree} {scene} {onrow} />
     {/if}
   </Card>
 </div>
@@ -199,22 +170,6 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-  }
-  .owner-line {
-    margin: 0 0 6px;
-    color: var(--panel-muted);
-  }
-  .owner-link {
-    color: var(--accent);
-    cursor: pointer;
-  }
-  .owner-link:hover {
-    text-decoration: underline;
-  }
-  .owner-link:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-    border-radius: 2px;
   }
   .panel-jobs {
     margin: 0;

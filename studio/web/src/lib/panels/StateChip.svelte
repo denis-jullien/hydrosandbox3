@@ -1,14 +1,13 @@
 <script lang="ts">
-  // The state chip of the header (design 11 of the page redesign). With nothing that is not
-  // good it is quiet: a tick and the words `all good`, and no button (an empty list would be a
-  // control that does nothing). In a narrow window the tick stays alone (its hover text and
-  // its name for a screen reader say `all good`), so that the crumb keeps the selected name
-  // whole, as Quick find does. Else it is a button with a sign and `<n> not good`; a click opens
-  // the list of what is not good (notgood.ts) in a popover. Each row has its sign (the mark of the
-  // server; `fault` for an error of the text), its label and its detail. A row with a link is a
-  // button: a click on it closes the list and runs it (`onrow`). A row with no link (an error, a
-  // check of no thing and no gate) is words. In the list the arrow keys move the focus from row to
-  // row, as Tab does.
+  // The state chip of the header (design 11 of the page redesign). With nothing that is not good it
+  // is quiet: a tick and the words `all good`, and no button (an empty list would be a control that
+  // does nothing). In a narrow window the tick stays alone (its hover text and its name for a
+  // screen reader say `all good`), so that the crumb keeps the selected name whole, as Quick find
+  // does. Else it is a button with a sign and `<n> not good`; a click opens the list of what is not
+  // good (notgood.ts) in a popover. Each row has its sign (the mark of the server; `fault` for the
+  // error of the craft file), its label and its detail. A row with a link is a button: a click on
+  // it closes the list and runs it (`onrow`). A row with no link (an error, a check of no thing and
+  // no gate) is words. In the list the arrow keys move the focus from row to row, as Tab does.
   import Mark from "#lib/blocks/Mark.svelte";
   import Popover from "#lib/blocks/Popover.svelte";
   import type { NotGood } from "./notgood.ts";

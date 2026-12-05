@@ -11,7 +11,7 @@ import {
   cornersOfParts,
   freeOf,
   meets,
-  openedCat,
+  openedMinipoc,
   selectionOf,
   viewButton,
 } from "./view_helpers.ts";
@@ -105,7 +105,7 @@ const toScreen = (page: Page, body: number[]): Promise<Point> =>
 test("a click on a part with the grid between the camera and the part selects the part; the grid and the axis lines are never picked", async ({
   page,
 }) => {
-  const record = await openedCat(page);
+  const record = await openedMinipoc(page);
   await viewButton(page, "Top");
   const { step_m } = await gridOf(page);
   // the camera is above the plane z = 0 of the body axes (view z up: the body z is -z)
@@ -156,7 +156,7 @@ test("a click on a part with the grid between the camera and the part selects th
 test("Fit all gives the same view with the layer Grid and axes on and off", async ({
   page,
 }) => {
-  await openedCat(page);
+  await openedMinipoc(page);
   await viewButton(page, "3/4");
   await viewButton(page, "Fit");
   const on = await viewOf(page);
@@ -176,12 +176,12 @@ test.describe("at 1600 x 900", () => {
   test("after Fit all in the 3/4 view a heavy grid line near the origin has the blend of its alpha over the ground; the far end of the line x = 0 is the view ground, also when it is in the window; the line is faint near its end", async ({
     page,
   }) => {
-    await openedCat(page);
+    await openedMinipoc(page);
     await viewButton(page, "3/4");
     await viewButton(page, "Fit");
     await page.mouse.move(800, 890); // the pointer off the cube
     const { step_m, lines } = await gridOf(page);
-    expect(step_m).toBe(0.05); // cat: 1.06 m
+    expect(step_m).toBe(0.1); // the MiniPOC: 1.78 m
     const n = (lines / 2 - 1) / 2; // 2 * (2n + 1) lines
     const ground = await groundOf(page);
     const major = await lineOff(page, "--grid-major-alpha", ground);
@@ -296,7 +296,7 @@ test.describe("at 1600 x 900", () => {
     // about 20 s of screenshots and reads of the screen; the replay tier draws each frame in
     // software, and a busy CPU is slower
     test.setTimeout(60_000);
-    await openedCat(page);
+    await openedMinipoc(page);
     await viewButton(page, "3/4");
     await viewButton(page, "Fit");
     const { step_m, size_m } = await gridOf(page);
@@ -372,10 +372,10 @@ test.describe("at 1600 x 900", () => {
     // guard. Two heavy crossings at the same round distance from the origin (within one step):
     // the diagonal one, (-k, -k) steps, and one 20 to 30 degrees from the axis y, (-a, -b).
     // With the round fade their sums are about equal; with the square fade the diagonal one is
-    // much darker (its max(|x|, |y|) is k, the max of the other is b). On the record `cat`
-    // (1.06 m, step 0.05 m): (-70, -70) and (-40, -90), 98.99 and 98.49 steps from the origin
-    // (4.67 and 4.65 sizes); the ratio of the fades (diagonal over the other) is 0.98 round and
-    // 1.54 square (3.30 and 4.25 sizes).
+    // much darker (its max(|x|, |y|) is k, the max of the other is b). The numbers of the
+    // comment of the record of a catamaran of 1.06 m (step 0.05 m) were: (-70, -70) and
+    // (-40, -90), 98.99 and 98.49 steps from the origin; the ratio of the fades (diagonal over
+    // the other) 0.98 round and 1.54 square.
     const fadeOf = (distance_m: number) =>
       Math.min(1, Math.max(0, (6 - distance_m / size_m!) / 3)); // gridFade
     const roundOf = (p: number[]) => fadeOf(Math.hypot(p[0], p[1]));
@@ -476,7 +476,7 @@ test.describe("at 1600 x 900", () => {
   test("in the Side view with the camera 4 sizes from the target, a heavy line in front of the camera has the blend of the fade of its place", async ({
     page,
   }) => {
-    await openedCat(page);
+    await openedMinipoc(page);
     await viewButton(page, "Side");
     const { step_m, size_m } = await gridOf(page);
     const size = size_m!;
@@ -568,7 +568,7 @@ test.describe("at 1600 x 900", () => {
   test("in the Side, Front and Back views with the orthographic camera the plane of the grid is seen along its edge: no grid line is drawn on it, and the axis lines stay", async ({
     page,
   }) => {
-    await openedCat(page);
+    await openedMinipoc(page);
     await page.getByText("Orthographic", { exact: true }).click();
     const { step_m, size_m } = await gridOf(page);
     const ground = await groundOf(page);

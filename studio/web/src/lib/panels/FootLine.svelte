@@ -1,7 +1,7 @@
 <script lang="ts">
   // The foot line (design 6 of the page redesign): one line at the bottom, a solid bar. At the
   // left, the selected thing and its kind. At the right, the state of the link, the back end
-  // of the 3-D view and the count of the errors of the text. The line shows the name of the
+  // of the 3-D view and the count of the errors of the craft file. The line shows the name of the
   // back end only (`WebGL2`); its hover text is the whole line of the page, with the reason. A
   // line that says why there is no view shows whole.
   //
@@ -19,7 +19,7 @@
     link: string;
     /** The line of the back end of the view (`Back end: WebGL2 (...)`), or why there is none. */
     backend: string;
-    /** The count of the errors of the text. */
+    /** The count of the errors of the craft file. */
     errors: number;
   };
   let { name, kind, grid, link, backend, errors }: Props = $props();
@@ -50,7 +50,7 @@
     </span>
     <span class="foot-item" class:foot-fault={errors > 0} data-errors>
       {#if errors > 0}<span aria-hidden="true">✗</span>{/if}
-      {errors} text error{errors === 1 ? "" : "s"}
+      {errors} file error{errors === 1 ? "" : "s"}
     </span>
   </div>
 </footer>

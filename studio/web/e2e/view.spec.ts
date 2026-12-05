@@ -1,8 +1,8 @@
-// The view under `vite preview`, with no studio server: the back end of each page parameter,
-// the frames on demand, the header line with no link, the buttons of the camera; then the first view
-// on the recorded session of the guide catamaran, replayed on a routed websocket; then the mass
-// marks on the record of its variant with the point masses and a radar. The view cube and the
-// triad are in cube.spec.ts, the grid and the axis lines in grid.spec.ts.
+// The view under `vite preview`, with no studio server: the back end of each page parameter, the
+// frames on demand, the header line with no link, the buttons of the camera; then the first view on
+// the record of the MiniPOC, replayed on a routed websocket; then the mass marks on the record of
+// the small craft (a point mass, a radar and a propeller). The view cube and the triad are in
+// cube.spec.ts, the grid and the axis lines in grid.spec.ts.
 // The test on a real server is skeleton.spec.ts (npm run e2e:server).
 import { expect, test, type Page } from "@playwright/test";
 import { BODY, type SceneMessage } from "../src/lib/link/protocol.ts";
@@ -113,7 +113,7 @@ test("the first view fits the parts, then again with the reference that comes af
   const { open, send, reference, end } = await replay(page);
   await page.goto("/?gl=webgl2");
   await open;
-  send(0, reference); // the session, the craft, the scene, the parts, the first jobs
+  send(0, reference); // the held messages of the open, then the jobs of the references
   await page.waitForFunction(
     () => (window as any).__studio?.view.target[0] !== 0,
   );
@@ -121,10 +121,10 @@ test("the first view fits the parts, then again with the reference that comes af
   directionOf(parts).forEach((v, k) =>
     expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
   );
-  send(reference, end); // the reference, then the jobs end
+  send(reference, end); // each reference, then the jobs end
   await expect
     .poll(async () => (await viewOf(page)).target[0])
-    .toBeGreaterThan(parts.target[0] + 0.4); // the box goes 1 m more forward
+    .toBeGreaterThan(parts.target[0] + 0.4); // the box goes more than 1 m more forward
   const all = await viewOf(page);
   directionOf(all).forEach((v, k) =>
     expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
@@ -151,7 +151,9 @@ test("a button of the person ends the first view: the reference that comes later
   const jobs = page.locator('[data-panel="jobs"]');
   await jobs.locator("[data-card-title]").click();
   send(reference, end);
-  await expect(jobs.getByText("read the reference planform")).toBeVisible();
+  await expect(
+    jobs.getByText("reference minipoc_surfaces_and_points"),
+  ).toBeVisible();
   await page.waitForTimeout(500);
   expect(await viewOf(page)).toEqual(side);
 });
@@ -162,7 +164,7 @@ test("a craft with no reference: the first view ends after the last part and hol
   const { open, send, end, record } = await replay(page, withNoReference());
   await page.goto("/?gl=webgl2");
   await open;
-  send(0, end); // the session, the craft, the scene, then each part; no job
+  send(0, end); // the held messages of the open, then each part; no job
   const parts = record.filter((r) => r.message.type === "part").length;
   await page.waitForFunction(
     (count) => (window as any).__studio?.drawnParts === count,
@@ -193,7 +195,7 @@ test("a craft with no reference: the first view ends after the last part and hol
 /** The keys of the visible mass marks, in order. */
 const marksOf = async (page: Page): Promise<string[]> =>
   (await page.evaluate(() => (window as any).__studio.marks)).sort();
-const MASS_MARKS = [BODY, "rudder_mass_port", "rudder_mass_stbd"].sort();
+const MASS_MARKS = [BODY, "ballast"].sort();
 
 test("the switch Mass and sensors of the layers card shows and hides the marks; it is off at the start", async ({
   page,
@@ -206,7 +208,7 @@ test("the switch Mass and sensors of the layers card shows and hides the marks; 
   let before = await framesOf(page);
   await on.click();
   await expect(on).toBeChecked();
-  expect(await marksOf(page)).toEqual([...MASS_MARKS, "radar"].sort());
+  expect(await marksOf(page)).toEqual([...MASS_MARKS, "prop", "radar"].sort());
   await settles(page, before);
   before = await framesOf(page);
   await on.click();
@@ -222,11 +224,9 @@ test("a click on the row of a point mass shows its ball with the layer off; Mass
     .getByRole("treeitem", { name: "Mass", exact: true })
     .click();
   await expect.poll(() => marksOf(page)).toEqual(MASS_MARKS);
-  const port = massTree(page).getByRole("treeitem", {
-    name: /^rudder_mass_port/,
-  });
+  const port = massTree(page).getByRole("treeitem", { name: /^ballast/ });
   await port.click();
-  await expect.poll(() => marksOf(page)).toEqual(["rudder_mass_port"]);
+  await expect.poll(() => marksOf(page)).toEqual(["ballast"]);
   // Fit on the point mass: the view moves to its ball
   const start = await viewOf(page);
   const before = await framesOf(page);
@@ -236,12 +236,12 @@ test("a click on the row of a point mass shows its ball with the layer off; Mass
     .click();
   await settles(page, before);
   expect((await viewOf(page)).target).not.toEqual(start.target);
-  // the group Mass again, then a click on the ball of the port mass selects its row
+  // the group Mass again, then a click on the ball of the point mass selects its row
   await massTree(page)
     .getByRole("treeitem", { name: "Mass", exact: true })
     .click();
   await expect.poll(() => marksOf(page)).toEqual(MASS_MARKS);
-  const mass = scene.point_masses.find((m) => m.name === "rudder_mass_port")!;
+  const mass = scene.point_masses.find((m) => m.name === "ballast")!;
   const at = await page.evaluate(
     (p) => (window as any).__studio.toScreen(p),
     mass.position_m,
@@ -255,9 +255,9 @@ test("a click on the row of a point mass shows its ball with the layer off; Mass
   await page.mouse.click(at.x, at.y);
   await expect
     .poll(() => page.evaluate(() => (window as any).__studio.selection))
-    .toEqual({ things: ["rudder_mass_port"], from: "view" });
+    .toEqual({ things: ["ballast"], from: "view" });
   await expect(port).toHaveAttribute("aria-selected", "true");
-  expect(await marksOf(page)).toEqual(["rudder_mass_port"]);
+  expect(await marksOf(page)).toEqual(["ballast"]);
 });
 
 test("the total mass is a label beside the disc of the total; at 1280 x 800 it lies on no card, also when the disc is at the edge of the window; a selected point mass has its mass beside its ball", async ({
@@ -276,7 +276,7 @@ test("the total mass is a label beside the disc of the total; at 1280 x 800 it l
     .click();
   await settles(page, before);
   await expect(total).toBeVisible();
-  await expect(total).toHaveText("71.100 kg"); // the number of the message
+  await expect(total).toHaveText("14.000 kg"); // the number of the message
   const centre = () =>
     page.evaluate(
       (p) => (window as any).__studio.toScreen(p),
@@ -327,14 +327,14 @@ test("the total mass is a label beside the disc of the total; at 1280 x 800 it l
     ).toBe(false);
   // a selected point mass: its mass beside its ball; the total does not show
   await massTree(page)
-    .getByRole("treeitem", { name: /^rudder_mass_port/ })
+    .getByRole("treeitem", { name: /^ballast/ })
     .click();
   await page
     .getByRole("button", { name: "Fit: show all of the craft" })
     .click();
-  const own = page.locator('[data-mark-label="rudder_mass_port"]');
+  const own = page.locator('[data-mark-label="ballast"]');
   await expect(own).toBeVisible();
-  await expect(own).toHaveText("0.400 kg");
+  await expect(own).toHaveText("2.000 kg");
   await expect(total).toHaveCount(0);
   box = (await own.boundingBox())!;
   for (const card of await coveredOf(page))

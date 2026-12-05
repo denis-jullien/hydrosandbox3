@@ -10,17 +10,16 @@
 // each part.
 //
 // The mass marks (mass_marks.ts, page redesign 8 and 13.2): the mark of a body, a point mass, a
-// radar or a propeller shows when the layer `mass` is on, when its thing is selected, when a
-// selected shaft drives the propeller, and, for the marks of the mass, when the group Mass is
-// selected. When the selection is the group Mass, or holds only things with no loft (a point
-// mass, the body, a radar, a propeller, a shaft), the lofts and the outlines of their stations
-// are faint (FAINT_OPACITY and FAINT_OUTLINE of parts.ts) so that the marks read. A mark is
-// chosen (it has the look of the selection, mass_marks.ts) when its thing is selected or a
-// selected shaft drives it. The group Mass and the layer choose no mark.
+// radar or a propeller shows when the layer `mass` is on, when its thing is selected, and, for
+// the marks of the mass, when the group Mass is selected. When the selection is the group Mass,
+// or holds only things with no loft (a point mass, the body, a radar, a propeller), the lofts
+// and the outlines of their stations are faint (FAINT_OPACITY and FAINT_OUTLINE of parts.ts) so
+// that the marks read. A mark is chosen (it has the look of the selection, mass_marks.ts) when
+// its thing is selected. The group Mass and the layer choose no mark.
 //
 // The selection (sets.ts, `marked`): the main mark of a marked part is its outline
 // (outline.ts). The other parts are also drawn a little darker, only when a part is marked (a
-// part, a frame with the parts that it carries, a servo of a frame). A marked frame shows its
+// part, or a frame with the parts that it carries). A marked frame shows its
 // mark also when the frames layer is off. A marked reference is drawn in SELECTED_REFERENCE,
 // more opaque; no part is dimmed for it. The selected row of the tree (a bar at its left) and
 // the title of the panel card give the name: the colour is not the only signal.
@@ -33,12 +32,7 @@ import type { SceneMarks } from "./marks.ts";
 import { FAINT_OPACITY, FAINT_OUTLINE } from "./parts.ts";
 import type { Shown } from "./pick.ts";
 import { GHOST_OPACITY } from "./references.ts";
-import {
-  drivenPropellers,
-  isolation,
-  marked,
-  type CraftScene,
-} from "./sets.ts";
+import { isolation, marked, type CraftScene } from "./sets.ts";
 
 /** The factor of the colour of a part that is not marked while a part is marked: a light dim,
  *  the outline is the main mark. */
@@ -94,10 +88,8 @@ export function shownOf(
   const mesh = shows.mesh === true;
   const items = itemsOf(scene);
   const marks = marksOf(scene);
-  const driven = new Set(selected.flatMap((t) => drivenPropellers(scene, t)));
   const massLayer = layers.visibleOf("mass");
-  const noLoft = (thing: string) =>
-    items.has(thing) || drivenPropellers(scene, thing).length > 0;
+  const noLoft = (thing: string) => items.has(thing);
   /** The isolation does not hide a selected part. */
   const inView = (part: string) =>
     parts.has(part) || only === null || only.parts.has(part);
@@ -120,9 +112,8 @@ export function shownOf(
       marks.has(key) &&
       (massLayer ||
         parts.has(key) ||
-        driven.has(key) ||
         (shows.mass === true && marks.get(key) === "mass")),
-    chosen: (key) => marks.has(key) && (parts.has(key) || driven.has(key)),
+    chosen: (key) => marks.has(key) && parts.has(key),
     faint:
       shows.mass === true || (selected.length > 0 && selected.every(noLoft)),
     grid: layers.visibleOf("grid"),
@@ -172,16 +163,18 @@ export function applyShown(
   for (const [name, objects] of view.parts) {
     const loft = shown.loft(name);
     set(objects.loft, loft);
-    // a part with no lattice (a pod) has no segment: it stays hidden
-    const lattice = objects.lattice.geometry.instanceCount > 0;
-    set(objects.lattice, lattice && shown.lattice(name));
-    const lines = objects.lattice.material;
-    const own = (lines.userData.colour ??= lines.color.getHex());
-    const ink = new Color(own);
-    if (loft) ink.multiplyScalar(LATTICE_INK);
-    if (!lines.color.equals(ink)) {
-      lines.color.copy(ink);
-      changed = true;
+    // a part with no lattice (a pod), or whose lattice has not come, has nothing to show
+    const lattice = objects.lattice;
+    if (lattice !== null) {
+      set(lattice, lattice.geometry.instanceCount > 0 && shown.lattice(name));
+      const lines = lattice.material;
+      const own = (lines.userData.colour ??= lines.color.getHex());
+      const ink = new Color(own);
+      if (loft) ink.multiplyScalar(LATTICE_INK);
+      if (!lines.color.equals(ink)) {
+        lines.color.copy(ink);
+        changed = true;
+      }
     }
     const outlines = objects.outlines.geometry.instanceCount > 0;
     set(objects.outlines, outlines && shown.outlines(name));

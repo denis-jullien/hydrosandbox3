@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
 import { Box3, Vector3 } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
-import { recorded } from "#lib/testing/record.ts";
-import { minipocScene } from "#lib/testing/crafts.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { fit, metresPerPixel, preset, START_VIEW } from "./camera.ts";
 import { drawnShare, RING_SIGNS } from "./gyration.ts";
 import {
@@ -15,8 +14,7 @@ import {
   ringPoints,
 } from "./mark_shapes.ts";
 
-const scene = recorded("cat_mass").find((r) => r.message.type === "scene")!
-  .message as SceneMessage;
+const scene = recordedOf("small", "scene");
 
 /** The points of a flat array of numbers, three by three. */
 function points(values: Float32Array): Vector3[] {
@@ -146,7 +144,7 @@ test("the beam line starts at the radar and goes along its boresight", () => {
 });
 
 test("the disc of a propeller has its diameter, on its axis, through its centre", () => {
-  const propeller = minipocScene().scene.propellers[0];
+  const propeller = recordedOf("minipoc", "scene").propellers[0];
   const disc = points(propellerDisc(propeller, 24));
   expect(disc.length).toBe(24 * 3); // a fan of triangles
   const centre = new Vector3(...propeller.centre_m);

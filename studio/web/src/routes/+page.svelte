@@ -18,7 +18,7 @@
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import { Pointed } from "#lib/state/pointed.svelte.ts";
   import { OpenTimes } from "#lib/state/times.ts";
-  import { watchActs, Work } from "#lib/state/work.svelte.ts";
+  import { takePictures, watchActs, Work } from "#lib/state/work.svelte.ts";
   import {
     START_VIEW,
     type PresetName,
@@ -63,7 +63,8 @@
     fitIn(free: Rect): void;
     /** The times of the open (a measure, read only). */
     readonly times: OpenTimes;
-    /** The count of the craft messages that the page took (a test waits for a new one). */
+    /** The count of the pictures that the page took: a craft and its tree (a test waits for a
+     *  new one). */
     readonly crafts: number;
     /** The keys of the things whose mass marks are visible now (view/mass_marks.ts). */
     readonly marks: string[];
@@ -264,20 +265,16 @@
     };
   });
 
-  // The layers follow the references of the session; a new craft keeps the selection, the
+  // The layers follow the references of the session; a new picture keeps the selection, the
   // isolation and the open rows of what it still has, by name (work.svelte.ts). (These come
   // before the effect of the view: it reads them.)
   $effect(() => {
     const references = new Map(session.references);
     untrack(() => work.layers.takeReferences(references));
   });
-  /** The count of the craft messages that the page took (`__studio.crafts`). */
+  /** The count of the pictures that the page took (`__studio.crafts`). */
   let crafts = 0;
-  $effect(() => {
-    const craft = session.craft;
-    if (craft !== null) crafts += 1;
-    untrack(() => work.take(craft));
-  });
+  takePictures(session, work, () => (crafts += 1));
 
   // An act of the person on the selection ends the first view (first_view.ts).
   watchActs(
@@ -399,7 +396,8 @@
 
 <svelte:window onkeydown={onkey} />
 
-<canvas bind:this={canvas} class="view"></canvas>
+<!-- an error of the craft file: the last good picture stays, with less colour -->
+<canvas bind:this={canvas} class="view" class:old={session.old}></canvas>
 <!-- before the shell: the cards are drawn over the labels -->
 <MarkLabels labels={markLabels} {covered} />
 
@@ -432,5 +430,8 @@
     width: 100vw;
     height: 100vh;
     display: block;
+  }
+  .view.old {
+    filter: saturate(var(--old-saturation));
   }
 </style>

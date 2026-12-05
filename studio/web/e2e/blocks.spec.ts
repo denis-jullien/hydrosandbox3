@@ -105,19 +105,17 @@ test("a row has its level, a group below an open row, and a hover text with its 
   await expect(
     tree.getByRole("treeitem", { name: "CRAFT", exact: true }),
   ).toHaveAttribute("aria-level", "1");
-  const aft = tree.getByRole("treeitem", { name: "aft", exact: true });
-  await expect(aft).toHaveAttribute("aria-level", "3");
-  await expect(aft).toHaveAttribute(
-    "title",
-    "aft\nchecked · piece aft.yaml (4)",
-  );
-  // the group of its children is the element that it owns
-  const owned = await aft.getAttribute("aria-owns");
+  const foil = tree.getByRole("treeitem", { name: "front_foil", exact: true });
+  await expect(foil).toHaveAttribute("aria-level", "3");
+  // no mark, no note and no count: the hover text is the label
+  await expect(foil).toHaveAttribute("title", "front_foil");
+  // the group of its children (its two flaps) is the element that it owns
+  const owned = await foil.getAttribute("aria-owns");
   const group = page.locator(`[id="${owned}"]`);
   await expect(group).toHaveAttribute("role", "group");
-  await expect(group.getByRole("treeitem")).toHaveCount(4);
+  await expect(group.getByRole("treeitem")).toHaveCount(2);
   // a row is one row high
-  const height = await aft.evaluate((e) => e.getBoundingClientRect().height);
+  const height = await foil.evaluate((e) => e.getBoundingClientRect().height);
   expect(height).toBe(28);
 
   // a long name is cut with an ellipsis; the hover text has all of it

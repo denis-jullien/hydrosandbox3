@@ -22,9 +22,9 @@ function play(events: FirstViewEvent[], from: FirstView = FIRST_VIEW) {
   return { state, fits };
 }
 
-const scene = (generation = 1): FirstViewEvent => ({
+const scene = (picture = 1): FirstViewEvent => ({
   type: "scene",
-  generation,
+  picture,
 });
 /** The jobs are idle. `complete`: each part of the scene is drawn, or a job message came. */
 const idle = (sceneHasParts = true, complete = true): FirstViewEvent => ({
@@ -83,7 +83,7 @@ test("idle jobs before any part is drawn keep the phase open; a scene with no pa
   expect(play([scene(), idle(false)]).state.phase).toBe("ended");
 });
 
-test("a second scene (a later generation) gives no fit and ends the phase", () => {
+test("a second scene (a later picture) gives no fit and ends the phase", () => {
   const { state, fits } = play([
     scene(1),
     { type: "part" },
@@ -92,7 +92,7 @@ test("a second scene (a later generation) gives no fit and ends the phase", () =
   ]);
   expect(fits).toEqual(["part"]);
   expect(state.phase).toBe("ended");
-  // the same generation again (a new connection) changes nothing
+  // the same picture again (a new connection) changes nothing
   expect(play([scene(1), scene(1), { type: "part" }]).fits).toEqual(["part"]);
 });
 
@@ -100,6 +100,7 @@ const job = (id: number, state: JobState): JobMessage => ({
   type: "job",
   t_s: 0,
   id,
+  picture: 1,
   name: `job ${id}`,
   state,
   fraction: null,

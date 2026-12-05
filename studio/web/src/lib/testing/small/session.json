@@ -1,0 +1,3822 @@
+[
+ [
+  {
+   "type": "session",
+   "protocol": 5,
+   "file": "small.py",
+   "folder": "/record/small",
+   "params_file": "small.params.json",
+   "kept": null,
+   "memory_gb": 8.0,
+   "load_limit_s": 10.0,
+   "t_s": 0
+  },
+  {
+   "type": "code",
+   "file": "small.py",
+   "digest": "80dc0cf59fb379b8ac55d4df9d0fb60d28ed2a2252f643a1f32df8308c474db0",
+   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 12.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 1,
+   "state": "shape",
+   "cause": "open",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "craft",
+   "picture": 1,
+   "name": "small",
+   "set": null,
+   "things": {
+    "body": {
+     "kind": "body",
+     "label": "body",
+     "line": 39,
+     "rows": [
+      {
+       "label": "mass",
+       "text": "12 kg"
+      },
+      {
+       "label": "centre of gravity",
+       "text": "(0, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "inertia about the centre of gravity",
+       "text": "((1.08, 0, 0), (0, 3, 0), (0, 0, 3)) kg m²"
+      }
+     ]
+    },
+    "wing": {
+     "kind": "foil",
+     "label": "wing",
+     "line": 18,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 3 sections"
+      },
+      {
+       "label": "flaps",
+       "text": "flap"
+      }
+     ]
+    },
+    "flaps.flap": {
+     "kind": "flap",
+     "label": "flap",
+     "line": 17,
+     "rows": [
+      {
+       "label": "foil",
+       "text": "wing"
+      },
+      {
+       "label": "hinge",
+       "text": "0.75 of the chord"
+      },
+      {
+       "label": "travel",
+       "text": "-10 to 10 deg"
+      },
+      {
+       "label": "span",
+       "text": "eta 0.6 to 1"
+      },
+      {
+       "label": "command",
+       "text": "flap_cmd"
+      }
+     ]
+    },
+    "strut": {
+     "kind": "strut",
+     "label": "strut",
+     "line": 24,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "last: wing"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ]
+    },
+    "stay": {
+     "kind": "strut",
+     "label": "stay",
+     "line": 28,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ]
+    },
+    "pod": {
+     "kind": "pod",
+     "label": "pod",
+     "line": 30,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "nose",
+       "text": "(0.25, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "length",
+       "text": "0.4 m"
+      },
+      {
+       "label": "largest radius",
+       "text": "0.03 m"
+      },
+      {
+       "label": "stations",
+       "text": "4"
+      }
+     ]
+    },
+    "prop": {
+     "kind": "propeller",
+     "label": "prop",
+     "line": 32,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "centre",
+       "text": "(-0.16, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "diameter",
+       "text": "0.08 m"
+      },
+      {
+       "label": "axis",
+       "text": "(1, 0, 0), body axes"
+      },
+      {
+       "label": "speed travel",
+       "text": "0 to 80 rev/s"
+      },
+      {
+       "label": "open-water curve",
+       "text": "none"
+      }
+     ]
+    },
+    "ballast": {
+     "kind": "point_mass",
+     "label": "ballast",
+     "line": 33,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "mass",
+       "text": "2 kg"
+      },
+      {
+       "label": "place",
+       "text": "(0.1, 0, -0.2) m, body axes"
+      }
+     ]
+    },
+    "radar": {
+     "kind": "radar",
+     "label": "radar",
+     "line": 34,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "place",
+       "text": "(0.5, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "boresight",
+       "text": "(0, 0, 1), body axes"
+      }
+     ]
+    },
+    "frames.rake": {
+     "kind": "joint",
+     "label": "rake",
+     "line": 16,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "body"
+      },
+      {
+       "label": "pivot",
+       "text": "(0, 0, 0.3) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0, 1, 0), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-5 to 5 deg"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      }
+     ]
+    },
+    "actuators.rake": {
+     "kind": "actuator",
+     "label": "rake",
+     "line": 40,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "rake"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-5 to 5 deg"
+      }
+     ]
+    },
+    "references.hull": {
+     "kind": "reference",
+     "label": "hull",
+     "line": 41,
+     "rows": [
+      {
+       "label": "file",
+       "text": "hull.stl"
+      },
+      {
+       "label": "unit",
+       "text": "m"
+      },
+      {
+       "label": "origin",
+       "text": "(0, 0, 0) m"
+      },
+      {
+       "label": "axes of the file",
+       "text": "forward +x, starboard +y, down +z"
+      },
+      {
+       "label": "measure",
+       "text": "no"
+      },
+      {
+       "label": "deflection",
+       "text": "the default"
+      }
+     ]
+    },
+    "files.hull.stl": {
+     "kind": "reference",
+     "label": "hull.stl",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "reference file"
+      },
+      {
+       "label": "sha256",
+       "text": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac"
+      },
+      {
+       "label": "parts",
+       "text": "none"
+      },
+      {
+       "label": "references",
+       "text": "hull"
+      }
+     ]
+    },
+    "solve": {
+     "kind": "solve",
+     "label": "solve",
+     "line": 45,
+     "rows": [
+      {
+       "label": "step",
+       "text": "0.005 s"
+      },
+      {
+       "label": "reference speed",
+       "text": "6 m/s"
+      },
+      {
+       "label": "speed range",
+       "text": "4 to 10 m/s"
+      },
+      {
+       "label": "step ratio limits",
+       "text": "0.5 to 2"
+      },
+      {
+       "label": "engine",
+       "text": "warp"
+      },
+      {
+       "label": "drag tables",
+       "text": "none"
+      },
+      {
+       "label": "loft tolerance",
+       "text": "0.001 of the mean chord"
+      },
+      {
+       "label": "solid cuts",
+       "text": "tolerance"
+      },
+      {
+       "label": "solid tolerance",
+       "text": "0.01 of the mean chord"
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "/record/small/hull.stl",
+     "shown": "hull.stl",
+     "sha256": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac",
+     "kind": "reference",
+     "parts": [],
+     "references": [
+      "hull"
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "tree",
+   "picture": 1,
+   "nodes": [
+    {
+     "id": "s/sources",
+     "label": "SOURCES",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "files/hull.stl",
+       "label": "hull.stl",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.hull.stl",
+       "icon": "reference",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": [
+        "references.hull"
+       ],
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/craft",
+     "label": "CRAFT",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "mass",
+       "label": "Mass",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "mass",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "mass/body",
+         "label": "body",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "body",
+         "icon": "body",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "mass/ballast",
+         "label": "ballast",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "ballast",
+         "icon": "point_mass",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "foils",
+       "label": "Foils",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "foils",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "foils/wing",
+         "label": "wing",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "wing",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "foils/wing/flaps/flap",
+           "label": "flap",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "flaps.flap",
+           "icon": "flap",
+           "mark": null,
+           "inside": "flaps.flap",
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "struts",
+       "label": "Struts",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "struts",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "struts/strut",
+         "label": "strut",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "strut",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/stay",
+         "label": "stay",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "stay",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "pods",
+       "label": "Pods",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "pods",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "pods/pod",
+         "label": "pod",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "pod",
+         "icon": "pod",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "propulsion",
+       "label": "Propulsion",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "propulsion",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "propulsion/prop",
+         "label": "prop",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "prop",
+         "icon": "propeller",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "sensors",
+       "label": "Sensors",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "sensors",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "sensors/radar",
+         "label": "radar",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "radar",
+         "icon": "radar",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "joints",
+       "label": "Joints",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "joints",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "joints/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "frames.rake",
+         "icon": "joint",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "actuators",
+       "label": "Actuators",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "actuators",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "actuators/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.rake",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s/solve",
+     "label": "SOLVE",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "settings",
+       "label": "Settings",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "solve",
+       "icon": "settings",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "mesh",
+       "label": "Mesh",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "mesh",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "checks",
+       "label": "Checks",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "checks",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "tables",
+       "label": "Drag tables",
+       "state": "good",
+       "note": "no drag tables",
+       "count": null,
+       "thing": null,
+       "icon": "tables",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/results",
+     "label": "RESULTS",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "results",
+       "label": "Kept results",
+       "state": "missing",
+       "note": "no store folder: the kept results are not listed; give --kept FOLDER to keep and list them",
+       "count": null,
+       "thing": null,
+       "icon": "results",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "params",
+   "picture": 1,
+   "file": "small.params.json",
+   "exists": false,
+   "digest": null,
+   "use": null,
+   "sets": [],
+   "parameters": [
+    {
+     "name": "mass_kg",
+     "value": 12.0,
+     "low": 8.0,
+     "high": 20.0,
+     "written": 12.0,
+     "line": 13
+    },
+    {
+     "name": "twist_deg",
+     "value": 0.0,
+     "low": -3.0,
+     "high": 3.0,
+     "written": 0.0,
+     "line": 14
+    }
+   ],
+   "refused": null,
+   "t_s": 0
+  },
+  {
+   "type": "scene",
+   "picture": 1,
+   "solve_is_display": false,
+   "frames": [
+    {
+     "name": "body",
+     "parent": null,
+     "kind": null,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": null,
+     "limits_rad": null,
+     "signal": null
+    },
+    {
+     "name": "rake",
+     "parent": "body",
+     "kind": "joint",
+     "pivot": [
+      0.0,
+      0.0,
+      0.3
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "limits_rad": [
+      -0.08726646259971647,
+      0.08726646259971647
+     ],
+     "signal": "rake.angle"
+    }
+   ],
+   "propellers": [
+    {
+     "name": "prop",
+     "centre_m": [
+      -0.16,
+      0.0,
+      0.7
+     ],
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "diameter_m": 0.08,
+     "frame": "body",
+     "signal": "prop.speed"
+    }
+   ],
+   "mass": {
+    "body": {
+     "mass_kg": 12.0,
+     "cg_m": [
+      0.0,
+      0.0,
+      -0.1
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.0799999999999998,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       3.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       3.0
+      ]
+     ]
+    },
+    "total": {
+     "mass_kg": 14.0,
+     "cg_m": [
+      0.014285714285714287,
+      0.0,
+      -0.1142857142857143
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.0971428571428572,
+       0.0,
+       0.017142857142857147
+      ],
+      [
+       0.0,
+       3.0342857142857143,
+       0.0
+      ],
+      [
+       0.017142857142857147,
+       0.0,
+       3.0171428571428573
+      ]
+     ],
+     "axes": [
+      [
+       0.9999601490423119,
+       -0.0,
+       -0.008927503978024765
+      ],
+      [
+       -0.0,
+       1.0,
+       -0.0
+      ],
+      [
+       0.008927503978024765,
+       -0.0,
+       0.9999601490423119
+      ]
+     ],
+     "gyration_m": [
+      0.27992215858269925,
+      0.4655477353371521,
+      0.46424254022526884
+     ]
+    }
+   },
+   "point_masses": [
+    {
+     "name": "ballast",
+     "mass_kg": 2.0,
+     "position_m": [
+      0.1,
+      0.0,
+      -0.2
+     ],
+     "frame": "body"
+    }
+   ],
+   "radars": [
+    {
+     "name": "radar",
+     "position_m": [
+      0.5,
+      0.0,
+      -0.1
+     ],
+     "boresight": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "frame": "body"
+    }
+   ],
+   "parts": [
+    {
+     "name": "wing",
+     "kind": "foil",
+     "frame": "rake",
+     "digest": "ec62b82b5429bc98",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        164,
+        200
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        200,
+        236
+       ]
+      ]
+     ],
+     "flaps": [
+      {
+       "signal": "flap.angle",
+       "hinge_a": [
+        -0.03,
+        0.09999999999999998,
+        0.6
+       ],
+       "hinge_b": [
+        -0.03,
+        0.5,
+        0.6
+       ],
+       "eta": [
+        0.6,
+        1.0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "strut",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "f19416d58cc06b12",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "stay",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "8d7b712080e1fa8c",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "pod",
+     "kind": "pod",
+     "frame": "body",
+     "digest": "b0b7a6f34f47bbb3",
+     "end_faces": [
+      [],
+      []
+     ],
+     "flaps": []
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "wing",
+   "digest": "ec62b82b5429bc98",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      120,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      236,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      120
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      120,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      4
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "strut",
+   "digest": "f19416d58cc06b12",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      80,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      156,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      80
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      80,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "stay",
+   "digest": "8d7b712080e1fa8c",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      80,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      156,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      80
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      80,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      3
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "part",
+   "name": "pod",
+   "digest": "b0b7a6f34f47bbb3",
+   "arrays": [
+    {
+     "name": "loft_points",
+     "dtype": "f4",
+     "shape": [
+      162,
+      3
+     ]
+    },
+    {
+     "name": "loft_triangles",
+     "dtype": "u4",
+     "shape": [
+      320,
+      3
+     ]
+    },
+    {
+     "name": "loft_station",
+     "dtype": "u4",
+     "shape": [
+      162
+     ]
+    },
+    {
+     "name": "outline_points",
+     "dtype": "f4",
+     "shape": [
+      0,
+      3
+     ]
+    },
+    {
+     "name": "outline_starts",
+     "dtype": "u4",
+     "shape": [
+      1
+     ]
+    }
+   ],
+   "t_s": 0
+  }
+ ],
+ [
+  {
+   "type": "picture",
+   "picture": 2,
+   "state": "loading",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "code",
+   "file": "small.py",
+   "digest": "ad800438d8f0451685bfb496940fbe5e05119b35b8f4eeb13c22713871b4395c",
+   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 13.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
+   "t_s": 0
+  },
+  {
+   "type": "craft",
+   "picture": 2,
+   "name": "small",
+   "set": null,
+   "things": {
+    "body": {
+     "kind": "body",
+     "label": "body",
+     "line": 39,
+     "rows": [
+      {
+       "label": "mass",
+       "text": "13 kg"
+      },
+      {
+       "label": "centre of gravity",
+       "text": "(0, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "inertia about the centre of gravity",
+       "text": "((1.17, 0, 0), (0, 3.25, 0), (0, 0, 3.25)) kg m²"
+      }
+     ]
+    },
+    "wing": {
+     "kind": "foil",
+     "label": "wing",
+     "line": 18,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 3 sections"
+      },
+      {
+       "label": "flaps",
+       "text": "flap"
+      }
+     ]
+    },
+    "flaps.flap": {
+     "kind": "flap",
+     "label": "flap",
+     "line": 17,
+     "rows": [
+      {
+       "label": "foil",
+       "text": "wing"
+      },
+      {
+       "label": "hinge",
+       "text": "0.75 of the chord"
+      },
+      {
+       "label": "travel",
+       "text": "-10 to 10 deg"
+      },
+      {
+       "label": "span",
+       "text": "eta 0.6 to 1"
+      },
+      {
+       "label": "command",
+       "text": "flap_cmd"
+      }
+     ]
+    },
+    "strut": {
+     "kind": "strut",
+     "label": "strut",
+     "line": 24,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "last: wing"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ]
+    },
+    "stay": {
+     "kind": "strut",
+     "label": "stay",
+     "line": 28,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ]
+    },
+    "pod": {
+     "kind": "pod",
+     "label": "pod",
+     "line": 30,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "nose",
+       "text": "(0.25, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "length",
+       "text": "0.4 m"
+      },
+      {
+       "label": "largest radius",
+       "text": "0.03 m"
+      },
+      {
+       "label": "stations",
+       "text": "4"
+      }
+     ]
+    },
+    "prop": {
+     "kind": "propeller",
+     "label": "prop",
+     "line": 32,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "centre",
+       "text": "(-0.16, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "diameter",
+       "text": "0.08 m"
+      },
+      {
+       "label": "axis",
+       "text": "(1, 0, 0), body axes"
+      },
+      {
+       "label": "speed travel",
+       "text": "0 to 80 rev/s"
+      },
+      {
+       "label": "open-water curve",
+       "text": "none"
+      }
+     ]
+    },
+    "ballast": {
+     "kind": "point_mass",
+     "label": "ballast",
+     "line": 33,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "mass",
+       "text": "2 kg"
+      },
+      {
+       "label": "place",
+       "text": "(0.1, 0, -0.2) m, body axes"
+      }
+     ]
+    },
+    "radar": {
+     "kind": "radar",
+     "label": "radar",
+     "line": 34,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "place",
+       "text": "(0.5, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "boresight",
+       "text": "(0, 0, 1), body axes"
+      }
+     ]
+    },
+    "frames.rake": {
+     "kind": "joint",
+     "label": "rake",
+     "line": 16,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "body"
+      },
+      {
+       "label": "pivot",
+       "text": "(0, 0, 0.3) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0, 1, 0), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-5 to 5 deg"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      }
+     ]
+    },
+    "actuators.rake": {
+     "kind": "actuator",
+     "label": "rake",
+     "line": 40,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "rake"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-5 to 5 deg"
+      }
+     ]
+    },
+    "references.hull": {
+     "kind": "reference",
+     "label": "hull",
+     "line": 41,
+     "rows": [
+      {
+       "label": "file",
+       "text": "hull.stl"
+      },
+      {
+       "label": "unit",
+       "text": "m"
+      },
+      {
+       "label": "origin",
+       "text": "(0, 0, 0) m"
+      },
+      {
+       "label": "axes of the file",
+       "text": "forward +x, starboard +y, down +z"
+      },
+      {
+       "label": "measure",
+       "text": "no"
+      },
+      {
+       "label": "deflection",
+       "text": "the default"
+      }
+     ]
+    },
+    "files.hull.stl": {
+     "kind": "reference",
+     "label": "hull.stl",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "reference file"
+      },
+      {
+       "label": "sha256",
+       "text": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac"
+      },
+      {
+       "label": "parts",
+       "text": "none"
+      },
+      {
+       "label": "references",
+       "text": "hull"
+      }
+     ]
+    },
+    "solve": {
+     "kind": "solve",
+     "label": "solve",
+     "line": 45,
+     "rows": [
+      {
+       "label": "step",
+       "text": "0.005 s"
+      },
+      {
+       "label": "reference speed",
+       "text": "6 m/s"
+      },
+      {
+       "label": "speed range",
+       "text": "4 to 10 m/s"
+      },
+      {
+       "label": "step ratio limits",
+       "text": "0.5 to 2"
+      },
+      {
+       "label": "engine",
+       "text": "warp"
+      },
+      {
+       "label": "drag tables",
+       "text": "none"
+      },
+      {
+       "label": "loft tolerance",
+       "text": "0.001 of the mean chord"
+      },
+      {
+       "label": "solid cuts",
+       "text": "tolerance"
+      },
+      {
+       "label": "solid tolerance",
+       "text": "0.01 of the mean chord"
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "/record/small/hull.stl",
+     "shown": "hull.stl",
+     "sha256": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac",
+     "kind": "reference",
+     "parts": [],
+     "references": [
+      "hull"
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "tree",
+   "picture": 2,
+   "nodes": [
+    {
+     "id": "s/sources",
+     "label": "SOURCES",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "files/hull.stl",
+       "label": "hull.stl",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.hull.stl",
+       "icon": "reference",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": [
+        "references.hull"
+       ],
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/craft",
+     "label": "CRAFT",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "mass",
+       "label": "Mass",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "mass",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "mass/body",
+         "label": "body",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "body",
+         "icon": "body",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "mass/ballast",
+         "label": "ballast",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "ballast",
+         "icon": "point_mass",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "foils",
+       "label": "Foils",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "foils",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "foils/wing",
+         "label": "wing",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "wing",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "foils/wing/flaps/flap",
+           "label": "flap",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "flaps.flap",
+           "icon": "flap",
+           "mark": null,
+           "inside": "flaps.flap",
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "struts",
+       "label": "Struts",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "struts",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "struts/strut",
+         "label": "strut",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "strut",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/stay",
+         "label": "stay",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "stay",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "pods",
+       "label": "Pods",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "pods",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "pods/pod",
+         "label": "pod",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "pod",
+         "icon": "pod",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "propulsion",
+       "label": "Propulsion",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "propulsion",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "propulsion/prop",
+         "label": "prop",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "prop",
+         "icon": "propeller",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "sensors",
+       "label": "Sensors",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "sensors",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "sensors/radar",
+         "label": "radar",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "radar",
+         "icon": "radar",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "joints",
+       "label": "Joints",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "joints",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "joints/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "frames.rake",
+         "icon": "joint",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "actuators",
+       "label": "Actuators",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "actuators",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "actuators/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.rake",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s/solve",
+     "label": "SOLVE",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "settings",
+       "label": "Settings",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "solve",
+       "icon": "settings",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "mesh",
+       "label": "Mesh",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "mesh",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "checks",
+       "label": "Checks",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "checks",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "tables",
+       "label": "Drag tables",
+       "state": "good",
+       "note": "no drag tables",
+       "count": null,
+       "thing": null,
+       "icon": "tables",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/results",
+     "label": "RESULTS",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "results",
+       "label": "Kept results",
+       "state": "missing",
+       "note": "no store folder: the kept results are not listed; give --kept FOLDER to keep and list them",
+       "count": null,
+       "thing": null,
+       "icon": "results",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "params",
+   "picture": 2,
+   "file": "small.params.json",
+   "exists": false,
+   "digest": null,
+   "use": null,
+   "sets": [],
+   "parameters": [
+    {
+     "name": "mass_kg",
+     "value": 13.0,
+     "low": 8.0,
+     "high": 20.0,
+     "written": 13.0,
+     "line": 13
+    },
+    {
+     "name": "twist_deg",
+     "value": 0.0,
+     "low": -3.0,
+     "high": 3.0,
+     "written": 0.0,
+     "line": 14
+    }
+   ],
+   "refused": null,
+   "t_s": 0
+  },
+  {
+   "type": "scene",
+   "picture": 2,
+   "solve_is_display": false,
+   "frames": [
+    {
+     "name": "body",
+     "parent": null,
+     "kind": null,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": null,
+     "limits_rad": null,
+     "signal": null
+    },
+    {
+     "name": "rake",
+     "parent": "body",
+     "kind": "joint",
+     "pivot": [
+      0.0,
+      0.0,
+      0.3
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "limits_rad": [
+      -0.08726646259971647,
+      0.08726646259971647
+     ],
+     "signal": "rake.angle"
+    }
+   ],
+   "propellers": [
+    {
+     "name": "prop",
+     "centre_m": [
+      -0.16,
+      0.0,
+      0.7
+     ],
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "diameter_m": 0.08,
+     "frame": "body",
+     "signal": "prop.speed"
+    }
+   ],
+   "mass": {
+    "body": {
+     "mass_kg": 13.0,
+     "cg_m": [
+      0.0,
+      0.0,
+      -0.1
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.17,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       3.25,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       3.25
+      ]
+     ]
+    },
+    "total": {
+     "mass_kg": 15.0,
+     "cg_m": [
+      0.013333333333333334,
+      0.0,
+      -0.11333333333333334
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.1873333333333331,
+       0.0,
+       0.017333333333333336
+      ],
+      [
+       0.0,
+       3.2846666666666664,
+       0.0
+      ],
+      [
+       0.01733333333333334,
+       0.0,
+       3.267333333333333
+      ]
+     ],
+     "axes": [
+      [
+       0.9999652844073138,
+       -0.0,
+       -0.008332465433472729
+      ],
+      [
+       -0.0,
+       1.0,
+       -0.0
+      ],
+      [
+       0.008332465433472729,
+       -0.0,
+       0.9999652844073138
+      ]
+     ],
+     "gyration_m": [
+      0.2813288584460495,
+      0.46795061467827753,
+      0.4667245988623488
+     ]
+    }
+   },
+   "point_masses": [
+    {
+     "name": "ballast",
+     "mass_kg": 2.0,
+     "position_m": [
+      0.1,
+      0.0,
+      -0.2
+     ],
+     "frame": "body"
+    }
+   ],
+   "radars": [
+    {
+     "name": "radar",
+     "position_m": [
+      0.5,
+      0.0,
+      -0.1
+     ],
+     "boresight": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "frame": "body"
+    }
+   ],
+   "parts": [
+    {
+     "name": "wing",
+     "kind": "foil",
+     "frame": "rake",
+     "digest": "ec62b82b5429bc98",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        164,
+        200
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        200,
+        236
+       ]
+      ]
+     ],
+     "flaps": [
+      {
+       "signal": "flap.angle",
+       "hinge_a": [
+        -0.03,
+        0.09999999999999998,
+        0.6
+       ],
+       "hinge_b": [
+        -0.03,
+        0.5,
+        0.6
+       ],
+       "eta": [
+        0.6,
+        1.0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "strut",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "f19416d58cc06b12",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "stay",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "8d7b712080e1fa8c",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "pod",
+     "kind": "pod",
+     "frame": "body",
+     "digest": "b0b7a6f34f47bbb3",
+     "end_faces": [
+      [],
+      []
+     ],
+     "flaps": []
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 2,
+   "state": "shape",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  }
+ ],
+ [
+  {
+   "type": "picture",
+   "picture": 3,
+   "state": "loading",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "code",
+   "file": "small.py",
+   "digest": "b99201b0283d08ae45e061e36ea5b67d2e920c8776449d8764c509b2ce59bb09",
+   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 13.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
+   "t_s": 0
+  },
+  {
+   "type": "error",
+   "picture": 3,
+   "kind": "InvalidDefinition",
+   "message": "craft file /record/small/small.py, line 16: joint 'rake': axis has 2 items, give 3, declared at /record/small/small.py:16",
+   "file": "small.py",
+   "line": 16,
+   "t_s": 0
+  },
+  {
+   "type": "params",
+   "picture": 3,
+   "file": "small.params.json",
+   "exists": false,
+   "digest": null,
+   "use": null,
+   "sets": [],
+   "parameters": [
+    {
+     "name": "mass_kg",
+     "value": 13.0,
+     "low": 8.0,
+     "high": 20.0,
+     "written": 13.0,
+     "line": 13
+    },
+    {
+     "name": "twist_deg",
+     "value": 0.0,
+     "low": -3.0,
+     "high": 3.0,
+     "written": 0.0,
+     "line": 14
+    }
+   ],
+   "refused": null,
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 3,
+   "state": "failed",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  }
+ ],
+ [
+  {
+   "type": "picture",
+   "picture": 4,
+   "state": "loading",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  },
+  {
+   "type": "code",
+   "file": "small.py",
+   "digest": "80dc0cf59fb379b8ac55d4df9d0fb60d28ed2a2252f643a1f32df8308c474db0",
+   "text": "\"\"\"A small craft for the tests of the studio server, in body axes: +x forward, +y starboard,\n+z down, metres. One of each kind of thing, and one free strut end near the wing (the junction\nwarning of the mesh).\"\"\"\n\nimport math\n\nimport hydrosandbox as hs\n\nNACA = hs.Airfoil.naca4(\"0012\")\n\n\ndef craft(p: hs.Params) -> hs.Craft:\n    mass_kg = p.number(\"mass_kg\", 12.0, low=8, high=20)\n    twist_deg = p.number(\"twist_deg\", 0.0, low=-3, high=3)\n\n    rake = hs.Joint(\"rake\", (0.0, 0.0, 0.3), (0.0, 1.0, 0.0), limits_deg=(-5.0, 5.0))\n    flap = hs.Flap(\"flap\", 0.75, limits_deg=(-10.0, 10.0), eta=(0.6, 1.0))\n    wing = hs.Foil(\n        \"wing\",\n        sections=(hs.Section((0.06, -0.5, 0.6), 0.12, NACA),\n                  hs.Section((0.06, 0.0, 0.6), 0.12, NACA, math.radians(twist_deg)),\n                  hs.Section((0.06, 0.5, 0.6), 0.12, NACA)),\n        flaps=(flap,), on=rake)\n    strut = hs.Strut(\"strut\", sections=(hs.Section((0.04, 0.0, 0.0), 0.08, NACA),\n                                        hs.Section((0.04, 0.0, 0.6), 0.08, NACA)),\n                     on=rake, ends_on={\"last\": wing})\n    # Its last end is 1 mm above the wing and is not declared: a free tip near the wing.\n    stay = hs.Strut(\"stay\", sections=(hs.Section((0.03, 0.3, 0.2), 0.06, NACA),\n                                      hs.Section((0.03, 0.3, 0.599), 0.06, NACA)), on=rake)\n    pod = hs.Pod(\"pod\", nose_m=(0.25, 0.0, 0.7),\n                 stations=((0.0, 0.01), (0.1, 0.03), (0.3, 0.03), (0.4, 0.005)))\n    prop = hs.Propeller(\"prop\", (-0.16, 0.0, 0.7), 0.08, limits_revps=(0.0, 80.0))\n    ballast = hs.PointMass(\"ballast\", 2.0, (0.1, 0.0, -0.2))\n    radar = hs.HeightRadar(\"radar\", (0.5, 0.0, -0.1))\n    return hs.Craft(\n        \"small\",\n        [wing, strut, stay, pod, prop, ballast, radar],\n        axes=hs.Axes.BODY,\n        body=hs.Body(mass_kg, (0.0, 0.0, -0.1), gyradius_m=(0.3, 0.5, 0.5)),\n        actuators=[hs.FirstOrder(\"rake\", rake, 0.05)],\n        references=[hs.Reference(\"hull.stl\", measure=False)])\n\n\ndef solve(p: hs.Params) -> hs.Solve:\n    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))\n",
+   "t_s": 0
+  },
+  {
+   "type": "craft",
+   "picture": 4,
+   "name": "small",
+   "set": null,
+   "things": {
+    "body": {
+     "kind": "body",
+     "label": "body",
+     "line": 39,
+     "rows": [
+      {
+       "label": "mass",
+       "text": "12 kg"
+      },
+      {
+       "label": "centre of gravity",
+       "text": "(0, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "inertia about the centre of gravity",
+       "text": "((1.08, 0, 0), (0, 3, 0), (0, 0, 3)) kg m²"
+      }
+     ]
+    },
+    "wing": {
+     "kind": "foil",
+     "label": "wing",
+     "line": 18,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 3 sections"
+      },
+      {
+       "label": "flaps",
+       "text": "flap"
+      }
+     ]
+    },
+    "flaps.flap": {
+     "kind": "flap",
+     "label": "flap",
+     "line": 17,
+     "rows": [
+      {
+       "label": "foil",
+       "text": "wing"
+      },
+      {
+       "label": "hinge",
+       "text": "0.75 of the chord"
+      },
+      {
+       "label": "travel",
+       "text": "-10 to 10 deg"
+      },
+      {
+       "label": "span",
+       "text": "eta 0.6 to 1"
+      },
+      {
+       "label": "command",
+       "text": "flap_cmd"
+      }
+     ]
+    },
+    "strut": {
+     "kind": "strut",
+     "label": "strut",
+     "line": 24,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "last: wing"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ]
+    },
+    "stay": {
+     "kind": "strut",
+     "label": "stay",
+     "line": 28,
+     "rows": [
+      {
+       "label": "on",
+       "text": "rake"
+      },
+      {
+       "label": "ends on",
+       "text": "none"
+      },
+      {
+       "label": "shape",
+       "text": "typed, 2 sections"
+      }
+     ]
+    },
+    "pod": {
+     "kind": "pod",
+     "label": "pod",
+     "line": 30,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "nose",
+       "text": "(0.25, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "length",
+       "text": "0.4 m"
+      },
+      {
+       "label": "largest radius",
+       "text": "0.03 m"
+      },
+      {
+       "label": "stations",
+       "text": "4"
+      }
+     ]
+    },
+    "prop": {
+     "kind": "propeller",
+     "label": "prop",
+     "line": 32,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "centre",
+       "text": "(-0.16, 0, 0.7) m, body axes"
+      },
+      {
+       "label": "diameter",
+       "text": "0.08 m"
+      },
+      {
+       "label": "axis",
+       "text": "(1, 0, 0), body axes"
+      },
+      {
+       "label": "speed travel",
+       "text": "0 to 80 rev/s"
+      },
+      {
+       "label": "open-water curve",
+       "text": "none"
+      }
+     ]
+    },
+    "ballast": {
+     "kind": "point_mass",
+     "label": "ballast",
+     "line": 33,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "mass",
+       "text": "2 kg"
+      },
+      {
+       "label": "place",
+       "text": "(0.1, 0, -0.2) m, body axes"
+      }
+     ]
+    },
+    "radar": {
+     "kind": "radar",
+     "label": "radar",
+     "line": 34,
+     "rows": [
+      {
+       "label": "on",
+       "text": "body"
+      },
+      {
+       "label": "place",
+       "text": "(0.5, 0, -0.1) m, body axes"
+      },
+      {
+       "label": "boresight",
+       "text": "(0, 0, 1), body axes"
+      }
+     ]
+    },
+    "frames.rake": {
+     "kind": "joint",
+     "label": "rake",
+     "line": 16,
+     "rows": [
+      {
+       "label": "parent",
+       "text": "body"
+      },
+      {
+       "label": "pivot",
+       "text": "(0, 0, 0.3) m, body axes"
+      },
+      {
+       "label": "axis",
+       "text": "(0, 1, 0), body axes"
+      },
+      {
+       "label": "travel",
+       "text": "-5 to 5 deg"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      }
+     ]
+    },
+    "actuators.rake": {
+     "kind": "actuator",
+     "label": "rake",
+     "line": 40,
+     "rows": [
+      {
+       "label": "drives",
+       "text": "rake"
+      },
+      {
+       "label": "time constant",
+       "text": "0.05 s"
+      },
+      {
+       "label": "command",
+       "text": "rake_cmd"
+      },
+      {
+       "label": "command limits",
+       "text": "-5 to 5 deg"
+      }
+     ]
+    },
+    "references.hull": {
+     "kind": "reference",
+     "label": "hull",
+     "line": 41,
+     "rows": [
+      {
+       "label": "file",
+       "text": "hull.stl"
+      },
+      {
+       "label": "unit",
+       "text": "m"
+      },
+      {
+       "label": "origin",
+       "text": "(0, 0, 0) m"
+      },
+      {
+       "label": "axes of the file",
+       "text": "forward +x, starboard +y, down +z"
+      },
+      {
+       "label": "measure",
+       "text": "no"
+      },
+      {
+       "label": "deflection",
+       "text": "the default"
+      }
+     ]
+    },
+    "files.hull.stl": {
+     "kind": "reference",
+     "label": "hull.stl",
+     "line": null,
+     "rows": [
+      {
+       "label": "kind",
+       "text": "reference file"
+      },
+      {
+       "label": "sha256",
+       "text": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac"
+      },
+      {
+       "label": "parts",
+       "text": "none"
+      },
+      {
+       "label": "references",
+       "text": "hull"
+      }
+     ]
+    },
+    "solve": {
+     "kind": "solve",
+     "label": "solve",
+     "line": 45,
+     "rows": [
+      {
+       "label": "step",
+       "text": "0.005 s"
+      },
+      {
+       "label": "reference speed",
+       "text": "6 m/s"
+      },
+      {
+       "label": "speed range",
+       "text": "4 to 10 m/s"
+      },
+      {
+       "label": "step ratio limits",
+       "text": "0.5 to 2"
+      },
+      {
+       "label": "engine",
+       "text": "warp"
+      },
+      {
+       "label": "drag tables",
+       "text": "none"
+      },
+      {
+       "label": "loft tolerance",
+       "text": "0.001 of the mean chord"
+      },
+      {
+       "label": "solid cuts",
+       "text": "tolerance"
+      },
+      {
+       "label": "solid tolerance",
+       "text": "0.01 of the mean chord"
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "/record/small/hull.stl",
+     "shown": "hull.stl",
+     "sha256": "b14474e61ce4e76fdce017e522d7a11e248955c468a40acc2a4a1e2386d571ac",
+     "kind": "reference",
+     "parts": [],
+     "references": [
+      "hull"
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "tree",
+   "picture": 4,
+   "nodes": [
+    {
+     "id": "s/sources",
+     "label": "SOURCES",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "files/hull.stl",
+       "label": "hull.stl",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "files.hull.stl",
+       "icon": "reference",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": [
+        "references.hull"
+       ],
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/craft",
+     "label": "CRAFT",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "mass",
+       "label": "Mass",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "mass",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "mass/body",
+         "label": "body",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "body",
+         "icon": "body",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "mass/ballast",
+         "label": "ballast",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "ballast",
+         "icon": "point_mass",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "foils",
+       "label": "Foils",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "foils",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "foils/wing",
+         "label": "wing",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "wing",
+         "icon": "foil",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": [
+          {
+           "id": "foils/wing/flaps/flap",
+           "label": "flap",
+           "state": "good",
+           "note": null,
+           "count": null,
+           "thing": "flaps.flap",
+           "icon": "flap",
+           "mark": null,
+           "inside": "flaps.flap",
+           "group": null,
+           "gate": null,
+           "built": false,
+           "shows": null,
+           "children": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "struts",
+       "label": "Struts",
+       "state": "good",
+       "note": null,
+       "count": 2,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "struts",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "struts/strut",
+         "label": "strut",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "strut",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        },
+        {
+         "id": "struts/stay",
+         "label": "stay",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "stay",
+         "icon": "strut",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "pods",
+       "label": "Pods",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "pods",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "pods/pod",
+         "label": "pod",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "pod",
+         "icon": "pod",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "propulsion",
+       "label": "Propulsion",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "propulsion",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "propulsion/prop",
+         "label": "prop",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "prop",
+         "icon": "propeller",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "sensors",
+       "label": "Sensors",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "sensors",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "sensors/radar",
+         "label": "radar",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "radar",
+         "icon": "radar",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "joints",
+       "label": "Joints",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "joints",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "joints/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "frames.rake",
+         "icon": "joint",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      },
+      {
+       "id": "actuators",
+       "label": "Actuators",
+       "state": "good",
+       "note": null,
+       "count": 1,
+       "thing": null,
+       "icon": "group",
+       "mark": null,
+       "inside": null,
+       "group": "actuators",
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": [
+        {
+         "id": "actuators/rake",
+         "label": "rake",
+         "state": "good",
+         "note": null,
+         "count": null,
+         "thing": "actuators.rake",
+         "icon": "actuator",
+         "mark": null,
+         "inside": null,
+         "group": null,
+         "gate": null,
+         "built": false,
+         "shows": null,
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s/solve",
+     "label": "SOLVE",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "settings",
+       "label": "Settings",
+       "state": "good",
+       "note": null,
+       "count": null,
+       "thing": "solve",
+       "icon": "settings",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "mesh",
+       "label": "Mesh",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "mesh",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "checks",
+       "label": "Checks",
+       "state": "waiting",
+       "note": null,
+       "count": null,
+       "thing": null,
+       "icon": "checks",
+       "mark": "busy",
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      },
+      {
+       "id": "tables",
+       "label": "Drag tables",
+       "state": "good",
+       "note": "no drag tables",
+       "count": null,
+       "thing": null,
+       "icon": "tables",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "s/results",
+     "label": "RESULTS",
+     "state": "good",
+     "note": null,
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "results",
+       "label": "Kept results",
+       "state": "missing",
+       "note": "no store folder: the kept results are not listed; give --kept FOLDER to keep and list them",
+       "count": null,
+       "thing": null,
+       "icon": "results",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "params",
+   "picture": 4,
+   "file": "small.params.json",
+   "exists": false,
+   "digest": null,
+   "use": null,
+   "sets": [],
+   "parameters": [
+    {
+     "name": "mass_kg",
+     "value": 12.0,
+     "low": 8.0,
+     "high": 20.0,
+     "written": 12.0,
+     "line": 13
+    },
+    {
+     "name": "twist_deg",
+     "value": 0.0,
+     "low": -3.0,
+     "high": 3.0,
+     "written": 0.0,
+     "line": 14
+    }
+   ],
+   "refused": null,
+   "t_s": 0
+  },
+  {
+   "type": "scene",
+   "picture": 4,
+   "solve_is_display": false,
+   "frames": [
+    {
+     "name": "body",
+     "parent": null,
+     "kind": null,
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axis": null,
+     "limits_rad": null,
+     "signal": null
+    },
+    {
+     "name": "rake",
+     "parent": "body",
+     "kind": "joint",
+     "pivot": [
+      0.0,
+      0.0,
+      0.3
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "limits_rad": [
+      -0.08726646259971647,
+      0.08726646259971647
+     ],
+     "signal": "rake.angle"
+    }
+   ],
+   "propellers": [
+    {
+     "name": "prop",
+     "centre_m": [
+      -0.16,
+      0.0,
+      0.7
+     ],
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "diameter_m": 0.08,
+     "frame": "body",
+     "signal": "prop.speed"
+    }
+   ],
+   "mass": {
+    "body": {
+     "mass_kg": 12.0,
+     "cg_m": [
+      0.0,
+      0.0,
+      -0.1
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.0799999999999998,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       3.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       3.0
+      ]
+     ]
+    },
+    "total": {
+     "mass_kg": 14.0,
+     "cg_m": [
+      0.014285714285714287,
+      0.0,
+      -0.1142857142857143
+     ],
+     "inertia_cg_kgm2": [
+      [
+       1.0971428571428572,
+       0.0,
+       0.017142857142857147
+      ],
+      [
+       0.0,
+       3.0342857142857143,
+       0.0
+      ],
+      [
+       0.017142857142857147,
+       0.0,
+       3.0171428571428573
+      ]
+     ],
+     "axes": [
+      [
+       0.9999601490423119,
+       -0.0,
+       -0.008927503978024765
+      ],
+      [
+       -0.0,
+       1.0,
+       -0.0
+      ],
+      [
+       0.008927503978024765,
+       -0.0,
+       0.9999601490423119
+      ]
+     ],
+     "gyration_m": [
+      0.27992215858269925,
+      0.4655477353371521,
+      0.46424254022526884
+     ]
+    }
+   },
+   "point_masses": [
+    {
+     "name": "ballast",
+     "mass_kg": 2.0,
+     "position_m": [
+      0.1,
+      0.0,
+      -0.2
+     ],
+     "frame": "body"
+    }
+   ],
+   "radars": [
+    {
+     "name": "radar",
+     "position_m": [
+      0.5,
+      0.0,
+      -0.1
+     ],
+     "boresight": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "frame": "body"
+    }
+   ],
+   "parts": [
+    {
+     "name": "wing",
+     "kind": "foil",
+     "frame": "rake",
+     "digest": "ec62b82b5429bc98",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        164,
+        200
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        200,
+        236
+       ]
+      ]
+     ],
+     "flaps": [
+      {
+       "signal": "flap.angle",
+       "hinge_a": [
+        -0.03,
+        0.09999999999999998,
+        0.6
+       ],
+       "hinge_b": [
+        -0.03,
+        0.5,
+        0.6
+       ],
+       "eta": [
+        0.6,
+        1.0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "strut",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "f19416d58cc06b12",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "stay",
+     "kind": "strut",
+     "frame": "rake",
+     "digest": "8d7b712080e1fa8c",
+     "end_faces": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        84,
+        120
+       ]
+      ],
+      [
+       [
+        2,
+        4
+       ],
+       [
+        120,
+        156
+       ]
+      ]
+     ],
+     "flaps": []
+    },
+    {
+     "name": "pod",
+     "kind": "pod",
+     "frame": "body",
+     "digest": "b0b7a6f34f47bbb3",
+     "end_faces": [
+      [],
+      []
+     ],
+     "flaps": []
+    }
+   ],
+   "t_s": 0
+  },
+  {
+   "type": "picture",
+   "picture": 4,
+   "state": "shape",
+   "cause": "file",
+   "files": [],
+   "t_s": 0
+  }
+ ]
+]

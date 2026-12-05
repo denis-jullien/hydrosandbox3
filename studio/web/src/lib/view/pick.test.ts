@@ -14,7 +14,8 @@ import {
   type ReferenceRead,
   type SceneMessage,
 } from "#lib/link/protocol.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { madeReference } from "#lib/testing/made.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import {
   buildTree,
   hoverText,
@@ -67,7 +68,7 @@ function hull(): ReferenceMeshes {
   const message = {
     name: "hull",
     file: "hull.step",
-    hash: "h",
+    digest: "h",
     deflection_m: 0.001,
     notes: [],
     groups: [
@@ -271,7 +272,11 @@ test("the text of a hover: the final name of a part, or the reference and its gr
 });
 
 test("a click on a part that only the selection draws hits it and keeps the selection", () => {
-  const { session, view, layers, apply } = drawn();
+  const { session, view, layers, apply } = drawn("minipoc", [
+    madeReference("planform", [
+      { name: "front_foil_planform", first: 0, count: 4 },
+    ]),
+  ]);
   layers.set("loft", false);
   const selection = new Selection();
   selection.select(["rudder_port"], "tree");
@@ -308,7 +313,11 @@ test("a click on a part that only the selection draws hits it and keeps the sele
 });
 
 test("the box of a selected reference that only the selection draws stays", () => {
-  const { session, layers } = drawn();
+  const { session, layers } = drawn("minipoc", [
+    madeReference("planform", [
+      { name: "front_foil_planform", first: 0, count: 4 },
+    ]),
+  ]);
   layers.setReference("planform", false);
   const pointed = new Pointed();
   pointed.box = {
@@ -411,12 +420,14 @@ test("a ray beside a ring by more than its tolerance in pixels gives the part un
 });
 
 test("a point mass at the total centre of gravity is picked; beside its ball the disc of the total gives the body", () => {
-  const scene = recorded("cat_mass").find((r) => r.message.type === "scene")!
-    .message as SceneMessage;
+  const scene = recordedOf("small", "scene");
   const cg = scene.mass.total.cg_m;
   const atCentre = craftScene({
     ...scene,
-    point_masses: [{ ...scene.point_masses[0], position_m: [...cg] }],
+    // a small mass: its ball is smaller than the disc of the total
+    point_masses: [
+      { ...scene.point_masses[0], mass_kg: 0.4, position_m: [...cg] },
+    ],
   });
   const marks = new MassMarks();
   const r = root();
@@ -446,6 +457,8 @@ test("a point mass at the total centre of gravity is picked; beside its ball the
     name: BODY,
   });
   // out of the disc and far from each ring: nothing
-  expect(hit(cg[0] + 1.5 * CG_DISC_PX * pixel, cg[1])).toBeNull();
+  // (on a diagonal: a ray in the plane of a ring of gyration crosses that ring)
+  const out = (1.5 * CG_DISC_PX * pixel) / Math.SQRT2;
+  expect(hit(cg[0] + out, cg[1] + out)).toBeNull();
   marks.dispose();
 });

@@ -8,13 +8,10 @@ import {
   TREE_LATER_TRIANGLES,
 } from "./references.ts";
 import { Link } from "#lib/link/client.ts";
-import type {
-  PartMessage,
-  ReferenceRead,
-  SceneMessage,
-} from "#lib/link/protocol.ts";
+import type { PartMessage, ReferenceRead } from "#lib/link/protocol.ts";
 import { Session, type ReferenceData } from "#lib/link/session.svelte.ts";
-import { recorded, type Recorded } from "#lib/testing/record.ts";
+import { madeLattices, madeReference } from "#lib/testing/made.ts";
+import { recorded, recordedOf, type Recorded } from "#lib/testing/record.ts";
 import { craftSceneOf } from "#lib/testing/drawn.ts";
 import { fakeSockets, type FakeSocket } from "#lib/testing/socket.ts";
 
@@ -22,16 +19,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const record = recorded();
-const sceneOf = () =>
-  record.find(({ message }) => message.type === "scene")!
-    .message as SceneMessage;
+const record = [...recorded("small"), madeReference("hull")];
+const sceneOf = () => recordedOf("small", "scene");
 const partOf = (name: string) =>
   record.find(
     ({ message }) => message.type === "part" && message.name === name,
   )!;
 const referenceOf = () =>
   record.find(({ message }) => message.type === "reference")!;
+/** The loft points of a part of the record. */
+const loftOf = (name: string) => {
+  const part = partOf(name);
+  return part === undefined ? undefined : new Float32Array(part.frames[0]);
+};
 
 /** A session that got the whole record, and a view synced on it. */
 function synced() {
@@ -43,7 +43,12 @@ function synced() {
   socket.play(record);
   const view = new CraftView();
   const sync = () =>
-    view.sync(craftSceneOf(session.scene), session.parts, session.references);
+    view.sync(
+      craftSceneOf(session.scene),
+      session.parts,
+      session.lattices,
+      session.references,
+    );
   return { session, socket, view, sync };
 }
 
@@ -62,18 +67,70 @@ function resources(root: Object3D) {
   return { geometries, materials };
 }
 
-test("after the whole record, one entry for each part of the scene and one reference", () => {
+test("after the whole record, one entry for each part of the scene and one reference; a part with no lattice has no lattice object", () => {
   const { session, view, sync } = synced();
   expect(sync()).toBe(true);
   expect([...view.parts.keys()]).toEqual(
     session.scene!.parts.map((part) => part.name),
   );
-  expect([...view.references.keys()]).toEqual(["planform"]);
-  // a loft, a lattice and outlines for each part; one mesh for the one group of the reference
-  expect(view.group.children).toHaveLength(7 * 3 + 1);
-  const foil = view.parts.get("front_foil")!;
-  // the visible flags belong to the layer state (show.ts), not to the sync
-  expect(foil.lattice.geometry.instanceCount).toBeGreaterThan(0);
+  expect([...view.references.keys()]).toEqual(["hull"]);
+  // a loft and outlines for each part; one mesh for the one group of the reference
+  expect(view.group.children).toHaveLength(4 * 2 + 1);
+  for (const objects of view.parts.values()) expect(objects.lattice).toBe(null);
+});
+
+test("a lattice message makes the lattice object of its part, one time for each digest; a scene that drops the part frees it", () => {
+  const { socket, view, sync } = synced();
+  sync();
+  const wing = view.parts.get("wing")!;
+  const lattices = madeLattices(sceneOf(), loftOf);
+  expect(lattices.map((l) => (l.message as { name: string }).name)).toEqual([
+    "wing",
+    "strut",
+    "stay",
+  ]);
+  socket.play(lattices);
+  expect(sync()).toBe(true);
+  expect(view.parts.get("wing")).toBe(wing); // the loft stays
+  const lattice = wing.lattice!;
+  expect(lattice.parent).toBe(view.group);
+  expect(lattice.geometry.instanceCount).toBe(2 * 4);
+  expect(view.parts.get("pod")!.lattice).toBe(null);
+  expect(view.group.children).toHaveLength(4 * 2 + 3 + 1);
+  // the same digest again: no new object
+  socket.play(lattices.slice(0, 1));
+  expect(sync()).toBe(false);
+  expect(wing.lattice).toBe(lattice);
+  // a new digest: a new object, the old one is freed
+  const dispose = vi.spyOn(lattice.geometry, "dispose");
+  socket.play([
+    {
+      ...lattices[0],
+      message: { ...lattices[0].message, digest: "another" } as PartMessage,
+    },
+  ]);
+  expect(sync()).toBe(true);
+  expect(wing.lattice).not.toBe(lattice);
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+test("a part whose digest in the scene is null (its cut was stopped) has no object", () => {
+  const { socket, view, sync } = synced();
+  const scene = sceneOf();
+  socket.play([
+    {
+      message: {
+        ...scene,
+        parts: scene.parts.map((part) =>
+          part.name === "stay" ? { ...part, digest: null } : part,
+        ),
+      },
+      frames: [],
+    },
+  ]);
+  sync();
+  expect(view.parts.has("stay")).toBe(false);
+  expect([...view.parts.keys()]).toEqual(["wing", "strut", "pod"]);
 });
 
 test("a second sync with the same data adds and disposes nothing", () => {
@@ -88,28 +145,26 @@ test("a second sync with the same data adds and disposes nothing", () => {
   expect(material).not.toHaveBeenCalled();
 });
 
-test("a part whose hash changed is disposed and made again; the others stay", () => {
+test("a part whose digest changed is disposed and made again; the others stay", () => {
   const { socket, view, sync } = synced();
   sync();
-  const old = view.parts.get("front_foil")!;
-  const others = [...view.parts].filter(([name]) => name !== "front_foil");
+  const old = view.parts.get("wing")!;
+  const others = [...view.parts].filter(([name]) => name !== "wing");
   const geometry = vi.spyOn(old.loft.geometry, "dispose");
   const material = vi.spyOn(old.loft.material, "dispose");
   const scene = sceneOf();
-  const part = partOf("front_foil");
+  const part = partOf("wing");
   const changed: Recorded = {
     frames: part.frames,
-    message: { ...(part.message as PartMessage), hash: "0123456789abcdef" },
+    message: { ...(part.message as PartMessage), digest: "0123456789abcdef" },
   };
   socket.play([
     {
       message: {
         ...scene,
-        generation: 2,
+        picture: 2,
         parts: scene.parts.map((part) =>
-          part.name === "front_foil"
-            ? { ...part, hash: "0123456789abcdef" }
-            : part,
+          part.name === "wing" ? { ...part, digest: "0123456789abcdef" } : part,
         ),
       },
       frames: [],
@@ -120,7 +175,7 @@ test("a part whose hash changed is disposed and made again; the others stay", ()
   expect(geometry).toHaveBeenCalledTimes(1);
   expect(material).toHaveBeenCalledTimes(1);
   expect(old.loft.parent).toBe(null);
-  const made = view.parts.get("front_foil")!;
+  const made = view.parts.get("wing")!;
   expect(made).not.toBe(old);
   expect(made.loft.parent).toBe(view.group);
   for (const [name, objects] of others) {
@@ -131,23 +186,23 @@ test("a part whose hash changed is disposed and made again; the others stay", ()
 test("a part that the new scene does not name is disposed and removed", () => {
   const { socket, view, sync } = synced();
   sync();
-  const old = view.parts.get("rudder_port")!;
+  const old = view.parts.get("stay")!;
   const geometry = vi.spyOn(old.loft.geometry, "dispose");
   const scene = sceneOf();
   socket.play([
     {
       message: {
         ...scene,
-        generation: 2,
-        parts: scene.parts.filter((part) => part.name !== "rudder_port"),
+        picture: 2,
+        parts: scene.parts.filter((part) => part.name !== "stay"),
       },
       frames: [],
     },
   ]);
   expect(sync()).toBe(true);
-  expect(view.parts.has("rudder_port")).toBe(false);
+  expect(view.parts.has("stay")).toBe(false);
   expect(geometry).toHaveBeenCalledTimes(1);
-  expect(view.group.children).toHaveLength(6 * 3 + 1);
+  expect(view.group.children).toHaveLength(3 * 2 + 1);
 });
 
 test("dispose() disposes each geometry and material one time", () => {
@@ -174,7 +229,7 @@ test("dispose() disposes each geometry and material one time", () => {
   const spies = [...geometries, ...materials].map((each) =>
     vi.spyOn(each, "dispose"),
   );
-  expect(spies.length).toBeGreaterThan(7 * 3 * 2);
+  expect(spies.length).toBeGreaterThan(4 * 2 * 2);
   view.dispose();
   for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
   expect(view.group.children).toHaveLength(0);
@@ -183,7 +238,7 @@ test("dispose() disposes each geometry and material one time", () => {
 });
 
 /** A reference of `count` triangles (a strip along x, one group), as the session holds it. */
-function strip(count: number, hash = "s"): ReferenceData {
+function strip(count: number, digest = "s"): ReferenceData {
   const points = new Float32Array((count + 2) * 3);
   for (let k = 0; k < count + 2; k += 1)
     points.set([k * 0.01, k % 2, 0], 3 * k);
@@ -194,7 +249,7 @@ function strip(count: number, hash = "s"): ReferenceData {
     t_s: 0,
     name: "strip",
     file: "strip.stl",
-    hash,
+    digest,
     deflection_m: null,
     notes: [],
     groups: [
@@ -224,6 +279,7 @@ test("a reference of more than TREE_LATER_TRIANGLES gets its search tree only wh
   view.sync(
     null,
     new Map(),
+    new Map(),
     new Map([["strip", strip(TREE_LATER_TRIANGLES + 1)]]),
   );
   expect(geometryOf(view).boundsTree).toBeUndefined();
@@ -234,6 +290,7 @@ test("a reference of more than TREE_LATER_TRIANGLES gets its search tree only wh
   const small = new CraftView(undefined, undefined, later);
   small.sync(
     null,
+    new Map(),
     new Map(),
     new Map([["strip", strip(TREE_LATER_TRIANGLES)]]),
   );
@@ -248,6 +305,7 @@ test("dispose before the job cancels the job; the geometry has no tree", () => {
   const view = new CraftView(undefined, undefined, later);
   view.sync(
     null,
+    new Map(),
     new Map(),
     new Map([["strip", strip(TREE_LATER_TRIANGLES + 1)]]),
   );
@@ -264,11 +322,13 @@ test("a new message of the reference before the job cancels the old job and asks
   view.sync(
     null,
     new Map(),
+    new Map(),
     new Map([["strip", strip(TREE_LATER_TRIANGLES + 1)]]),
   );
   const old = geometryOf(view);
   view.sync(
     null,
+    new Map(),
     new Map(),
     new Map([["strip", strip(TREE_LATER_TRIANGLES + 1, "t")]]),
   );
@@ -297,25 +357,25 @@ test("`removed` names the parts and the references that the last sync removed or
   sync();
   expect(view.removed.parts.size).toBe(0);
   const scene = sceneOf();
-  const part = partOf("front_foil");
+  const part = partOf("wing");
   socket.play([
     {
       message: {
         ...scene,
-        generation: 2,
+        picture: 2,
         parts: scene.parts.map((p) =>
-          p.name === "front_foil" ? { ...p, hash: "0123456789abcdef" } : p,
+          p.name === "wing" ? { ...p, digest: "0123456789abcdef" } : p,
         ),
       },
       frames: [],
     },
     {
       frames: part.frames,
-      message: { ...(part.message as PartMessage), hash: "0123456789abcdef" },
+      message: { ...(part.message as PartMessage), digest: "0123456789abcdef" },
     },
   ]);
   sync();
-  expect(view.removed.parts).toEqual(new Set(["front_foil"]));
+  expect(view.removed.parts).toEqual(new Set(["wing"]));
   expect(view.removed.references.size).toBe(0);
   sync();
   expect(view.removed.parts.size).toBe(0); // only the last sync

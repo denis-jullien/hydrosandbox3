@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { ReferenceGroup, ReferenceMessage } from "#lib/link/protocol.ts";
 import type { ReferenceData } from "#lib/link/session.svelte.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { madeReference } from "#lib/testing/made.ts";
 import { Layers } from "./layers.svelte.ts";
 
 test("the defaults: loft, outlines and the grid on; lattice, frames, hinges, points and the mass marks off", () => {
@@ -44,10 +44,11 @@ test("the layer points stays off in this plan: no point is drawn", () => {
   expect(layers.visibleOf("points", "rudder_port")).toBe(false);
 });
 
-/** The recorded reference, with groups of our own. */
+/** A made reference, with groups of our own. */
 function referenceWith(groups: Partial<ReferenceGroup>[]): ReferenceData {
-  const message = recorded().find((r) => r.message.type === "reference")!
-    .message as ReferenceMessage & { groups: ReferenceGroup[] };
+  const message = madeReference("planform").message as ReferenceMessage & {
+    groups: ReferenceGroup[];
+  };
   const full = groups.map((g, k) => ({
     name: `g${k}`,
     layer: [],

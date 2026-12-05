@@ -10,23 +10,13 @@ export class TreeOpen {
   /** The tree before the last one, for the rule of a new fault. */
   private last: TreeNode[] | null = null;
   private seen = false;
-  /** True when a craft of this page built: Parts opened then. */
-  private built = false;
 
-  /** A new tree (`builds`: its craft builds): at the first tree, the sections and each group
-   *  with a fault open; after that the open rows stay by id, a row that the person closed
-   *  stays closed, and a group with a new fault opens. Parts opens at the first craft that
-   *  builds. */
-  take(tree: TreeNode[], builds: boolean): void {
-    this.open = openNodes(
-      this.seen ? this.open : null,
-      this.last,
-      tree,
-      builds,
-      this.built,
-    );
+  /** A new tree: at the first tree, the sections, Foils and each group with a fault open;
+   *  after that the open rows stay by id, a row that the person closed stays closed, and a
+   *  group with a new fault opens. */
+  take(tree: TreeNode[]): void {
+    this.open = openNodes(this.seen ? this.open : null, this.last, tree);
     this.seen = true;
-    this.built ||= builds;
     this.last = tree;
   }
 

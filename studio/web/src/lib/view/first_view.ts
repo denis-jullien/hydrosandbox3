@@ -9,7 +9,7 @@
 //   - the session is settled (`settled`: no job waits or runs, and each reference of the craft
 //     came), the parts are complete (`partsComplete`) and a part is drawn (or the scene has no
 //     part);
-//   - a scene of a later generation (that scene gives no fit).
+//   - a scene of a later picture (that scene gives no fit).
 // While the phase is open and a part is drawn, a change of the rectangles that the cards
 // cover (`covers`: F9 hides or shows the cards)
 // also gives a fit, so that a card does not lie on the craft.
@@ -28,15 +28,15 @@ import { ENDED, type JobMessage } from "#lib/link/protocol.ts";
 
 export type FirstView = {
   phase: "before" | "open" | "ended";
-  /** The generation of the first scene, or null before it. */
-  generation: number | null;
+  /** The picture of the first scene, or null before it. */
+  picture: number | null;
   /** True when a part was drawn in the phase. */
   drawn: boolean;
 };
 
 export type FirstViewEvent =
   /** A scene came. */
-  | { type: "scene"; generation: number }
+  | { type: "scene"; picture: number }
   /** A new part is drawn. */
   | { type: "part" }
   /** A new reference is drawn. */
@@ -50,7 +50,7 @@ export type FirstViewEvent =
 
 export const FIRST_VIEW: FirstView = {
   phase: "before",
-  generation: null,
+  picture: null,
   drawn: false,
 };
 
@@ -68,11 +68,11 @@ export function firstView(
     case "scene":
       if (state.phase === "before") {
         return {
-          state: { ...state, phase: "open", generation: event.generation },
+          state: { ...state, phase: "open", picture: event.picture },
           fit: false,
         };
       }
-      return event.generation === state.generation ? same : ended;
+      return event.picture === state.picture ? same : ended;
     case "part":
       if (state.phase !== "open") return same;
       return { state: { ...state, drawn: true }, fit: true };

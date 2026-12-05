@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { Session } from "#lib/link/session.svelte.ts";
 import type { Arrays, ServerMessage } from "#lib/link/protocol.ts";
+import { madeReference } from "#lib/testing/made.ts";
 import { recorded } from "#lib/testing/record.ts";
 import { OpenTimes } from "./times.ts";
 
@@ -17,10 +18,11 @@ function arraysOf(message: ServerMessage, frames: ArrayBuffer[]): Arrays {
   );
 }
 
-test("the marks of the open of the recorded session, each set one time", () => {
+test("the marks of the open of the small record, each set one time", () => {
   const times = new OpenTimes();
   const session = new Session();
-  const record = recorded();
+  // the open, then the reference of the craft (a job of the second part of the picture)
+  const record = [...recorded("small", 1), madeReference("hull")];
   let now = 100;
   let completeAt: number | null = null;
   for (const { message, frames } of record) {
@@ -37,22 +39,20 @@ test("the marks of the open of the recorded session, each set one time", () => {
     110 + 10 * record.findLastIndex(({ message }) => message.type === type);
   expect(times.firstMessage).toBe(110);
   expect(times.scene).toBe(at("scene"));
-  expect(Object.keys(times.parts)).toHaveLength(7);
+  expect(Object.keys(times.parts)).toHaveLength(4);
   expect(times.lastPart).toBe(lastOf("part"));
-  expect(Object.keys(times.references)).toEqual(["planform"]);
-  expect(times.references.planform).toBe(at("reference"));
-  // all parts and the one reference: complete at the later of the two, the frame after it
-  expect(completeAt).toBe(Math.max(lastOf("part"), at("reference")));
+  expect(Object.keys(times.references)).toEqual(["hull"]);
+  // all parts and the one reference: complete at the reference, the frame after it
+  expect(completeAt).toBe(at("reference"));
   expect(times.firstFrame).toBe(completeAt! + 1);
   expect(times.lastFrame).toBe(now + 1);
-  // the first craft has a waiting check (the reference is read in a job); the last has none
-  expect(times.noWaiting).toBe(lastOf("craft"));
-  expect(times.noWaiting).toBeGreaterThan(at("craft"));
+  // the held order: the picture with its shape comes before the craft
+  expect(times.shape).toBe(at("picture"));
   expect(times.server).toHaveLength(record.length);
   expect(times.server[0]).toEqual({
     type: "session",
     name: null,
-    t_s: record[0].message.t_s,
+    t_s: 0,
     at_ms: 110,
   });
   // a second open (a new link) changes no mark

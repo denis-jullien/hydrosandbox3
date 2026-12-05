@@ -85,7 +85,7 @@ test("the camera in body axes: a view point (x, y, z) is the body point (x, -y, 
 });
 
 test("the outline of a selected part: its station outlines and its silhouette; none after a clear", () => {
-  const { view } = drawn();
+  const { view } = drawn("minipoc");
   const outline = new SelectionOutline();
   const lines = () =>
     outline.group.children.filter((l) => l.visible).map((l) => l.name);

@@ -1,10 +1,9 @@
 // The selection of the page (design 9.3, page redesign 7.4; it is part of the state of the work:
 // state/work.svelte.ts). It has three forms: things, a group, a gate. A thing is a key of
-// `craft.things`: the final name of a part, a servo or a shaft, `frames.<name>` or
-// `references.<name>`. A group and a gate are keys that the tree of
-// the server gives (`TreeNode.group`, `TreeNode.gate`). A thing or a group can have a place
-// inside it (`TreeNode.inside`: the path of a flap, the name of a value). The tree and the view
-// set it; both show it.
+// `craft.things` (protocol.ts, `CraftMessage`: a part, `flaps.<name>`, `frames.<name>`,
+// `references.<name>`, ...). A group and a gate are keys that the tree of the server gives
+// (`TreeNode.group`, `TreeNode.gate`). A thing or a group can have a place inside it
+// (`TreeNode.inside`: the key of a flap). The tree and the view set it; both show it.
 
 import type { Target } from "#lib/panels/tree.ts";
 
@@ -16,10 +15,6 @@ export class Selection {
   things = $state.raw<readonly string[]>([]);
   /** The source of the last selection; null when nothing is selected. */
   from = $state<SelectionSource | null>(null);
-  /** The count of the selections from the tree or the view, also of the same things again (a
-   *  second click on one node), and of each selection of a group or a gate: the panel card
-   *  shows the group of the place inside at each one. */
-  picks = $state(0);
   /** The count of the acts of the person on the selection: each select and each clear. A new
    *  craft that drops a selected thing (`keep`) is not an act. */
   acts = $state(0);
@@ -52,7 +47,6 @@ export class Selection {
     this.group = null;
     this.gate = null;
     this.from = from;
-    this.picks += 1;
     this.acts += 1;
   }
 
@@ -68,7 +62,6 @@ export class Selection {
     this.inside = inside;
     this.gate = null;
     this.from = from;
-    this.picks += 1;
     this.acts += 1;
   }
 
@@ -79,7 +72,6 @@ export class Selection {
     this.inside = null;
     this.gate = gate;
     this.from = from;
-    this.picks += 1;
     this.acts += 1;
   }
 

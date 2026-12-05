@@ -34,12 +34,12 @@
   import { ScrollArea } from "#lib/kit/scroll-area/index.ts";
   import { Separator } from "#lib/kit/separator/index.ts";
   import type {
-    CraftMessage,
     Mark as MarkName,
+    TreeMessage,
     TreeNode,
   } from "#lib/link/protocol.ts";
   import { rowsOf } from "#lib/panels/tree.ts";
-  import record from "#lib/testing/minipoc/craft.json";
+  import record from "#lib/testing/minipoc/session.json";
 
   /** The words of Tol for the eight part colours, in the order of the tokens. */
   const PARTS = [
@@ -115,16 +115,21 @@
   ];
 
   /** The tree of the recorded MiniPOC. */
-  const recorded = (record.craft as unknown as CraftMessage).tree;
+  const recorded = (
+    (record as unknown as { type: string }[][])[0].find(
+      (message) => message.type === "tree",
+    ) as TreeMessage
+  ).nodes;
   /** The marks of the second sample, by the id of the row, with the note of the row. */
   const SAMPLE_MARKS: Record<string, [MarkName, string]> = {
-    references: ["unchecked", "sample: a file is not read"],
-    "references/hull": ["unchecked", "sample: the file is not read"],
-    parts: ["fault", "sample: a part has a fault"],
-    "parts/front_foil": ["fault", "sample: a check of this part failed"],
-    mesh: ["busy", "sample: a gate runs"],
-    "mesh/normals": ["busy", "sample: the check runs"],
-    "mesh/step_ratio": ["unchecked", "sample: the check did not run"],
+    "files/assets/MINIPOC_2m_cut.stl": [
+      "unchecked",
+      "sample: the file is not read",
+    ],
+    foils: ["fault", "sample: a part has a fault"],
+    "foils/front_foil": ["fault", "sample: a check of this part failed"],
+    mesh: ["busy", "sample: the mesh is made"],
+    checks: ["unchecked", "sample: the checks did not run"],
   };
   const withMarks = (nodes: TreeNode[]): TreeNode[] =>
     nodes.map((node) => {
@@ -147,13 +152,13 @@
   const TREES: { name: string; note: string; rows: Row[]; width: number }[] = [
     {
       name: "as recorded",
-      note: "The marks of the record: each check of the MiniPOC is good.",
+      note: "The marks of the record: the mesh and its checks wait.",
       rows: rowsOf(recorded),
       width: 260,
     },
     {
       name: "each mark",
-      note: "A fault, a busy gate and two checks that did not run, made for this sample.",
+      note: "A fault, a mesh that is made and checks that did not run, made for this sample.",
       rows: rowsOf(withMarks(recorded)),
       width: 260,
     },
@@ -222,7 +227,7 @@
     else next.delete(id);
     opens = opens.map((set, each) => (each === k ? next : set));
   };
-  /** One row for the states of a row: the group Parts, with its rows below it. */
+  /** One row for the states of a row: the group Foils, with its rows below it. */
   const FEW: Row[] = rowsOf(recorded)[1].children.slice(1, 2);
   let fewOpen = $state.raw<ReadonlySet<string>>(new Set());
   const fewToggled = (id: string, open: boolean) => {
@@ -261,10 +266,10 @@
   /** The items of Quick find: the parts of the record and three actions. */
   const FIND = [
     ...rowsOf(recorded)[1]
-      .children.filter((group) => group.id === "parts")
+      .children.filter((group) =>
+        ["foils", "struts", "pods"].includes(group.id),
+      )
       .flatMap((group) => group.children)
-      .flatMap((row) => (row.children.length > 0 ? row.children : [row]))
-      .filter((row) => row.icon !== "flap")
       .map((row) => ({ id: row.id, label: row.label, hint: row.icon })),
     { id: "fit", label: "Fit", hint: "action" },
     { id: "isolate", label: "Isolate", hint: "action" },

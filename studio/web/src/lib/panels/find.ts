@@ -8,7 +8,7 @@ import type { ToolSpec } from "./ribbon.ts";
 import { crumbOf, targetOf } from "./tree.ts";
 
 /** A hit of Quick find. `id`: the id of the row, or the id of the tool. `hint`: the crumb of a
- *  row as text (`Craft › Parts › aft`), `tool` for a tool (`tool, F9` for a tool with a key).
+ *  row as text (`Craft › Struts`), `tool` for a tool (`tool, F9` for a tool with a key).
  *  `run`: what Enter does: select the row, or run the tool. */
 export type Hit = {
   id: string;
@@ -20,8 +20,8 @@ export type Hit = {
 /** The most hits in the list: a longer list is not read. */
 const MOST = 50;
 
-/** The rows of `tree` that select something (`targetOf`), depth first, as hits. A section and
- *  a piece select nothing: they are not hits. */
+/** The rows of `tree` that select something (`targetOf`), depth first, as hits. A section
+ *  selects nothing: it is not a hit. */
 function rowHits(tree: TreeNode[]): { hit: Hit; group: boolean }[] {
   const found: { hit: Hit; group: boolean }[] = [];
   const walk = (nodes: readonly TreeNode[]) => {

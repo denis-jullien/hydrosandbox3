@@ -20,12 +20,12 @@
 // number that is not finite (null in the message) has no mark. The two discs and the three
 // rings have the thing of the body (`BODY`).
 //
-// Each mark is in the group of its frame (the frame of the item; the marks of the totals are in
-// the root frame), so that it moves with its frame. At zero joint angles each frame group has
-// no transform: the numbers are in the axes of the scene. The marks are drawn over the lofts and the ghost
-// (no depth test, drawn last), as the marks of the frames (marks.ts), in the order of `ORDER`.
-// Each line and each solid mark is on a light casing, which parts it from a part of the same
-// tone. Before each frame the discs turn to the camera (`faceCamera`) and the marks of a fixed
+// Each mark is in the group of its frame (the frame of the item; the marks of the totals are in the
+// root frame), so that it moves with its frame. At zero joint angles each frame group has no
+// transform: the numbers are in the axes of the scene. The marks are drawn over the lofts and the
+// ghost (no depth test, drawn last), as the marks of the frames (marks.ts), in the order of
+// `ORDER`. Each line and each solid mark is on a light casing, which parts it from a part of the
+// same tone. Before each frame the discs turn to the camera (`faceCamera`) and the marks of a fixed
 // size get their scale (`scaleToScreen`).
 //
 // A chosen mark (`choose`: its thing is selected, show.ts) has the selection colour: a solid
@@ -230,7 +230,7 @@ export function loftBoxes(
 }
 
 /** The size of the whole craft for the marks, metres: the size (`sizeOf`) of the loft points of
- *  each part of `scene` whose arrays came (the hash of the scene), and of the marks of the
+ *  each part of `scene` whose arrays came (the digest of the scene), and of the marks of the
  *  scene. */
 export function craftSize(
   scene: SceneMessage | null,
@@ -239,7 +239,7 @@ export function craftSize(
   if (scene === null) return sizeOf([], null);
   const boxes = scene.parts.flatMap((part) => {
     const data = parts.get(part.name);
-    if (data === undefined || data.hash !== part.hash) return [];
+    if (data === undefined || data.digest !== part.digest) return [];
     return [new Box3().setFromArray(data.arrays.loft_points)];
   });
   return sizeOf(boxes, craftScene(scene));

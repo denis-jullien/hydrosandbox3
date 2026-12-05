@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
-import type { CraftMessage } from "#lib/link/protocol.ts";
+import type { ErrorMessage } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
-import { recorded } from "#lib/testing/record.ts";
+import { recorded, recordedOf } from "#lib/testing/record.ts";
 import {
+  bandOf,
   chipShown,
   headerLines,
   kindOf,
@@ -12,52 +13,77 @@ import {
 } from "./shell.ts";
 import { findNode, nodeOfSelection } from "./tree.ts";
 
-/** The last craft message of the recorded session of the guide catamaran. */
-const craft = recorded()
-  .map((r) => r.message)
-  .filter((m): m is CraftMessage => m.type === "craft")
-  .at(-1)!;
+const craft = recordedOf("minipoc", "craft");
+const tree = recordedOf("minipoc", "tree").nodes;
+const small = recordedOf("small", "craft");
+const smallTree = recordedOf("small", "tree").nodes;
 
 const NOTHING = { things: [], inside: null, group: null, gate: null };
 
-/** A session with the recorded messages (no link). */
-function played(): Session {
+/** A session with the messages of the first `upTo` steps of the small record (no link). */
+function played(upTo?: number): Session {
   const session = new Session();
-  for (const { message } of recorded()) session.receive(message, {});
+  for (const { message } of recorded("small", upTo))
+    session.receive(message, {});
   return session;
 }
 
-test("nothing selected: no subject", () => {
-  expect(subjectOf(craft, NOTHING, null)).toBe(null);
-  expect(subjectOf(null, { ...NOTHING, things: ["front_foil"] }, null)).toBe(
-    null,
-  );
+const error: ErrorMessage = recordedOf("small", "error");
+
+test("the band: `old` with an error and a craft, the error alone with no craft, no line with no error", () => {
+  const none = {
+    refused: null,
+    lost: false,
+    slow: false,
+    link: "open" as const,
+    awaitingPicture: false,
+  };
+  expect(bandOf({ ...none, error, old: true })).toEqual([
+    { sign: "⚠", text: "old: the craft file has 1 error" },
+  ]);
+  expect(bandOf({ ...none, error, old: false })).toEqual([
+    { sign: "✗", text: "the craft file has 1 error" },
+  ]);
+  expect(bandOf({ ...none, error: null, old: false })).toEqual([]);
+  // the band of a session: after the failed load the old picture stays
+  expect(bandOf(played(3))).toEqual([
+    { sign: "⚠", text: "old: the craft file has 1 error" },
+  ]);
+  expect(bandOf(played(4))).toEqual([]);
 });
 
-test("a thing: its name on the screen and the kind of its row; a reference has no prefix", () => {
+test("nothing selected: no subject", () => {
+  expect(subjectOf(craft, tree, NOTHING, null)).toBe(null);
+  const foil = { ...NOTHING, things: ["front_foil"] };
+  expect(subjectOf(null, tree, foil, null)).toBe(null);
+});
+
+test("a thing: its name on the screen and the kind of its row; a reference and a joint have no prefix", () => {
   const selected = { ...NOTHING, things: ["front_foil"] };
-  expect(subjectOf(craft, selected, null)).toEqual({
+  expect(subjectOf(craft, tree, selected, null)).toEqual({
     thing: "front_foil",
     title: "front_foil",
     kind: "foil",
     inside: null,
   });
-  const reference = { ...NOTHING, things: ["references.planform"] };
-  expect(subjectOf(craft, reference, null)).toEqual({
-    thing: "references.planform",
-    title: "planform",
+  const reference = { ...NOTHING, things: ["references.MINIPOC_2m_cut"] };
+  expect(subjectOf(craft, tree, reference, null)).toEqual({
+    thing: "references.MINIPOC_2m_cut",
+    title: "MINIPOC_2m_cut",
     kind: "reference",
     inside: null,
   });
+  const joint = { ...NOTHING, things: ["frames.yaw_port"] };
+  expect(subjectOf(craft, tree, joint, null)?.title).toBe("yaw_port");
 });
 
-test("two things of a pair: the subject is the first thing that the craft has", () => {
+test("two things: the subject is the first thing that the craft has", () => {
   const pair = { ...NOTHING, things: ["no_such_thing", "elevator_stbd"] };
-  expect(subjectOf(craft, pair, null)?.thing).toBe("elevator_stbd");
+  expect(subjectOf(craft, tree, pair, null)?.thing).toBe("elevator_stbd");
   // the place inside is of the first selected thing: not of the subject when the craft has
   // no first thing
   const away = { ...pair, inside: "flaps.no_such_flap" };
-  expect(subjectOf(craft, away, null)).toEqual({
+  expect(subjectOf(craft, tree, away, null)).toEqual({
     thing: "elevator_stbd",
     title: "elevator_stbd",
     kind: "foil",
@@ -66,104 +92,65 @@ test("two things of a pair: the subject is the first thing that the craft has", 
 });
 
 test("two things selected and a clicked row: the subject is the thing of the row, as the tree and the crumb show", () => {
-  // a selection of both copies of the piece, the starboard copy first, after a click on
-  // rudder_port in the tree
   const selected = { ...NOTHING, things: ["rudder_stbd", "rudder_port"] };
-  const clicked = "parts/aft/rudder_port";
-  const id = nodeOfSelection(craft.tree, selected, clicked);
+  const clicked = "struts/rudder_port";
+  const id = nodeOfSelection(tree, selected, clicked);
   expect(id).toBe(clicked);
-  const row = findNode(craft.tree, id!)!;
-  expect(subjectOf(craft, selected, row)).toEqual({
+  const row = findNode(tree, id!)!;
+  expect(subjectOf(craft, tree, selected, row)).toEqual({
     thing: "rudder_port",
     title: "rudder_port",
     kind: "strut",
     inside: null,
   });
-  // with no clicked row: the first selected thing, on both sides
-  const first = findNode(
-    craft.tree,
-    nodeOfSelection(craft.tree, selected, null)!,
-  )!;
-  expect(first.thing).toBe("rudder_stbd");
-  expect(subjectOf(craft, selected, first)?.thing).toBe("rudder_stbd");
   // a row whose thing is not selected does not give the subject
-  const other = findNode(craft.tree, "parts/front_foil")!;
-  expect(subjectOf(craft, selected, other)?.thing).toBe("rudder_stbd");
+  const other = findNode(tree, "foils/front_foil")!;
+  expect(subjectOf(craft, tree, selected, other)?.thing).toBe("rudder_stbd");
 });
 
-test("a flap: the title is the name of the flap, the kind is flap, the thing is its foil", () => {
-  const row = findNode(craft.tree, "parts/front_foil/flaps/front_flap_port")!;
+test("a flap: the title is the name of the flap, the kind is flap", () => {
+  const row = findNode(tree, "foils/front_foil/flaps/flap_port")!;
   const selected = {
     ...NOTHING,
-    things: ["front_foil"],
-    inside: "flaps.front_flap_port",
+    things: ["flaps.flap_port"],
+    inside: "flaps.flap_port",
   };
-  expect(subjectOf(craft, selected, row)).toEqual({
-    thing: "front_foil",
-    title: "front_flap_port",
+  expect(subjectOf(craft, tree, selected, row)).toEqual({
+    thing: "flaps.flap_port",
+    title: "flap_port",
     kind: "flap",
-    inside: "flaps.front_flap_port",
+    inside: "flaps.flap_port",
   });
 });
 
-test("the kind of a thing is the kind of its row (the icon of the server), not Thing.kind", () => {
-  const tree = craft.tree;
-  expect(craft.things.rudder_port.kind).toBe("part");
+test("the kind of a thing is the kind of its row (the icon of the server)", () => {
   expect(kindOf(tree, craft, "rudder_port", null)).toBe("strut");
   expect(kindOf(tree, craft, "front_foil", null)).toBe("foil");
-  expect(kindOf(tree, craft, "front_foil", "flaps.front_flap_stbd")).toBe(
-    "flap",
-  );
   expect(kindOf(tree, craft, "frames.rake_port", null)).toBe("joint");
-  expect(kindOf(tree, craft, "yaw_port", null)).toBe("servo");
+  expect(kindOf(tree, craft, "actuators.yaw_port", null)).toBe("actuator");
+  expect(kindOf(tree, craft, "files.assets/MINIPOC_2m_cut.stl", null)).toBe(
+    "reference",
+  );
   // a place inside that no row has: the row of the thing
   expect(kindOf(tree, craft, "front_foil", "flaps.no_such_flap")).toBe("foil");
-  // a CAD group row holds its reference: the reference row comes first
-  const cad = {
-    ...findNode(tree, "references/planform")!,
-    id: "references/planform/wing",
-    icon: "cadgroup",
-    children: [],
-  };
-  const withCad = tree.map((section) =>
-    section.id !== "s/sources"
-      ? section
-      : {
-          ...section,
-          children: section.children.map((group) =>
-            group.id !== "references"
-              ? group
-              : {
-                  ...group,
-                  children: group.children.map((file) => ({
-                    ...file,
-                    children: [cad],
-                  })),
-                },
-          ),
-        },
-  );
-  expect(kindOf(withCad, craft, "references.planform", null)).toBe("reference");
   // a thing with no row: the kind of the thing
-  expect(kindOf([], craft, "rudder_port", null)).toBe("part");
+  expect(kindOf([], craft, "rudder_port", null)).toBe("strut");
+  expect(kindOf(tree, craft, "references.MINIPOC_2m_cut", null)).toBe(
+    "reference",
+  );
 });
 
-test("the kind word of a subject has a space for a `_` of the kind of its row: a point mass is `point mass`; the row keeps its icon name", () => {
-  const mass = recorded("cat_mass")
-    .map((r) => r.message)
-    .filter((m): m is CraftMessage => m.type === "craft")
-    .at(-1)!;
-  const selected = { ...NOTHING, things: ["rudder_mass_port"] };
-  const id = nodeOfSelection(mass.tree, selected, null);
-  const row = id === null ? null : findNode(mass.tree, id);
+test("the kind word of a subject has a space for a `_` of the kind of its row: a point mass is `point mass`", () => {
+  const selected = { ...NOTHING, things: ["ballast"] };
+  const id = nodeOfSelection(smallTree, selected, null);
+  const row = id === null ? null : findNode(smallTree, id);
   expect(row?.icon).toBe("point_mass");
-  expect(subjectOf(mass, selected, row)).toEqual({
-    thing: "rudder_mass_port",
-    title: "rudder_mass_port",
+  expect(subjectOf(small, smallTree, selected, row)).toEqual({
+    thing: "ballast",
+    title: "ballast",
     kind: "point mass",
     inside: null,
   });
-  expect(kindOf(mass.tree, mass, "rudder_mass_port", null)).toBe("point_mass");
 });
 
 test("the word of a kind from the icon name of the server: a `_` is a space, nothing else changes", () => {
@@ -173,35 +160,22 @@ test("the word of a kind from the icon name of the server: a `_` is a space, not
   expect(kindText("")).toBe("");
 });
 
-test("a group and a value: the label and the kind of the row; no thing, no place", () => {
-  const parts = findNode(craft.tree, "parts")!;
-  expect(subjectOf(craft, { ...NOTHING, group: "parts" }, parts)).toEqual({
-    thing: null,
-    title: "Parts",
-    kind: "group",
-    inside: null,
-  });
-  const value = findNode(craft.tree, "values/beam_m")!;
-  expect(
-    subjectOf(craft, { ...NOTHING, group: "values", inside: "beam_m" }, value),
-  ).toEqual({ thing: null, title: "beam_m", kind: "value", inside: "beam_m" });
+test("a group: the label and the kind of the row; no thing, no place", () => {
+  const foils = findNode(tree, "foils")!;
+  expect(subjectOf(craft, tree, { ...NOTHING, group: "foils" }, foils)).toEqual(
+    { thing: null, title: "Foils", kind: "group", inside: null },
+  );
   // a group that the tree has no row for: its key, and no kind
-  expect(subjectOf(craft, { ...NOTHING, group: "parts" }, null)).toEqual({
+  expect(subjectOf(craft, tree, { ...NOTHING, group: "foils" }, null)).toEqual({
     thing: null,
-    title: "parts",
+    title: "foils",
     kind: null,
     inside: null,
   });
-});
-
-test("a gate: the label and the kind of its row", () => {
-  const row = findNode(craft.tree, "mesh/ring_aspect")!;
-  expect(subjectOf(craft, { ...NOTHING, gate: "ring_aspect" }, row)).toEqual({
-    thing: null,
-    title: "ring_aspect",
-    kind: "gate",
-    inside: null,
-  });
+  // a gate: its key with no row
+  expect(subjectOf(craft, tree, { ...NOTHING, gate: "normals" }, null)).toEqual(
+    { thing: null, title: "normals", kind: null, inside: null },
+  );
 });
 
 test("the words of the link: good, lost, connecting", () => {
@@ -221,26 +195,29 @@ test("the lines of the header: none for a good session with a view", () => {
   expect(headerLines(session)).toEqual([]);
 });
 
-test("the state chip shows only for a craft of the link now: not before a craft, not with the link lost, not while a new link waits for its craft", () => {
-  const session = played();
+test("the state chip shows for a craft or an error of the link now: not before, not with the link lost, not while a new link waits for its picture", () => {
+  const session = played(1);
   expect(chipShown(session)).toBe(true);
   expect(chipShown(new Session())).toBe(false); // no craft yet
   session.lost = true;
   session.link = "closed";
   expect(chipShown(session)).toBe(false);
-  // a new link: its session came, its craft did not
-  const next = recorded()[0].message;
+  // a new link: its session came, its picture did not
+  const open = recorded("small", 1);
   session.link = "open";
-  session.receive(next, {});
-  expect(session.awaitingCraft).toBe(true);
+  session.receive(open[0].message, {});
+  expect(session.awaitingPicture).toBe(true);
   expect(chipShown(session)).toBe(false);
-  // its craft comes: the chip is back
-  const last = recorded()
-    .map((r) => r.message)
-    .filter((m) => m.type === "craft")
-    .at(-1)!;
-  session.receive(last, {});
+  // its picture comes: the chip is back
+  for (const { message } of open.slice(1)) session.receive(message, {});
   expect(chipShown(session)).toBe(true);
+  // an error with no craft: the chip lists it
+  const alone = new Session();
+  alone.receive(open[0].message, {});
+  alone.receive(error, {});
+  alone.receive({ ...recordedOf("small", "picture", 3) }, {});
+  expect(alone.craft).toBe(null);
+  expect(chipShown(alone)).toBe(true);
 });
 
 test("the lines of the header: a lost link, then a view that did not start", () => {

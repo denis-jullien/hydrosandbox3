@@ -20,7 +20,7 @@ import type { Vec3 } from "./camera.ts";
 import type { CraftView } from "./craft.ts";
 import type { MassMarks } from "./mass_marks.ts";
 import type { PartObjects } from "./parts.ts";
-import { drivenPropellers, frameOfThing, type CraftScene } from "./sets.ts";
+import { frameOfThing, type CraftScene } from "./sets.ts";
 
 type View = Pick<CraftView, "parts" | "references">;
 
@@ -58,7 +58,7 @@ export function shownBox(view: View): Box3 {
   const box = new Box3();
   for (const objects of view.parts.values()) {
     const { loft, lattice, outlines } = objects;
-    if (loft.visible || lattice.visible || outlines.visible)
+    if (loft.visible || lattice?.visible === true || outlines.visible)
       box.union(loftBox(objects));
   }
   for (const meshes of view.references.values()) {
@@ -77,24 +77,19 @@ export function shownPoints(
   );
 }
 
-/** The points of the mass marks of `things`: of a thing with a mark, and of each propeller
- *  that a shaft drives. With `boxOfThings`, all of `things`. */
+/** The points of the mass marks of `things` (a thing with a mark). With `boxOfThings`, all of
+ *  `things`. */
 export function pointsOfThings(
   things: readonly string[],
   marks: Pick<MassMarks, "pointsOf">,
-  scene: CraftScene | null,
 ): Vec3[] {
-  return things.flatMap(
-    (thing) =>
-      marks.pointsOf(thing) ??
-      drivenPropellers(scene, thing).flatMap((p) => marks.pointsOf(p) ?? []),
-  );
+  return things.flatMap((thing) => marks.pointsOf(thing) ?? []);
 }
 
 /** The box of `things`: a part is the box of its loft, a reference the box of its shown
  *  groups, a frame its pivot (a point: `fit` gives each side its least extent). A thing with
- *  a mass mark and a shaft add nothing here (`pointsOfThings`). A servo has nothing drawn: it
- *  adds nothing. `root`: the turned root of the stage. */
+ *  a mass mark adds nothing here (`pointsOfThings`). Another thing has nothing drawn: it adds
+ *  nothing. `root`: the turned root of the stage. */
 export function boxOfThings(
   things: readonly string[],
   view: View,

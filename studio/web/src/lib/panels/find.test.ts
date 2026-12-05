@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import type { TreeNode } from "#lib/link/protocol.ts";
-import { recordedCraft } from "#lib/testing/crafts.ts";
+import { recordedOf } from "#lib/testing/record.ts";
 import { hitsOf } from "./find.ts";
 import type { ToolSpec } from "./ribbon.ts";
 
-/** The tree of the MiniPOC after its measures. */
-const tree = recordedCraft("minipoc").craft.tree;
+/** The tree of the MiniPOC. */
+const tree = recordedOf("minipoc", "tree").nodes;
 
 const tool = (id: string, label: string): ToolSpec => ({
   id,
@@ -19,12 +19,14 @@ const TOOLS = [tool("isolate", "Isolate"), tool("fit", "Fit")];
 
 test("the rows whose label starts with the text come first", () => {
   const hits = hitsOf(tree, [], "rud");
-  expect(hits.map((h) => h.label)).toEqual([
-    "rudder_stbd",
-    "rudder_port",
-    "y_rud_m", // it holds `rud`, it does not start with it
-  ]);
+  expect(hits.map((h) => h.label)).toEqual(["rudder_stbd", "rudder_port"]);
   expect(hits.every((h) => h.run === "row")).toBe(true);
+  // no label starts with `port`: the hits are in the order of the tree
+  expect(
+    hitsOf(tree, [], "port")
+      .map((h) => h.label)
+      .slice(0, 3),
+  ).toEqual(["flap_port", "elevator_port", "front_strut_port"]);
 });
 
 test("each word of the text must be in the label, in any order, case ignored", () => {
@@ -39,32 +41,32 @@ test("each word of the text must be in the label, in any order, case ignored", (
 test("a row gives its id and its crumb as the hint", () => {
   const [hit] = hitsOf(tree, [], "rudder_port");
   expect(hit).toEqual({
-    id: "parts/aft/rudder_port",
+    id: "struts/rudder_port",
     label: "rudder_port",
-    hint: "Craft › Parts › aft",
+    hint: "Craft › Struts",
     run: "row",
   });
 });
 
-test("a row that selects nothing is not a hit: a piece, a section", () => {
-  expect(hitsOf(tree, [], "aft").map((h) => h.label)).not.toContain("aft");
+test("a row that selects nothing is not a hit: a section, a row with no key", () => {
+  expect(hitsOf(tree, [], "craft")).toEqual([]);
+  expect(hitsOf(tree, [], "mesh")).toEqual([]);
   expect(hitsOf(tree, [], "front_strut").map((h) => h.label)).toEqual([
-    "front_strut_stbd",
     "front_strut_port",
-    "front (piece front_strut)", // a source row: it holds the text
-  ]);
-  expect(hitsOf(tree, [], "craft").map((h) => h.label)).toEqual([
-    "craft_mass_kg",
+    "front_strut_stbd",
   ]);
 });
 
-test("a flap row, a gate row and a value row are hits", () => {
-  expect(hitsOf(tree, [], "port_half")[0]).toMatchObject({
-    id: "parts/front_foil/flaps/port_half",
-    hint: "Craft › Parts › front_foil",
+test("a flap row, a source row and a row of SOLVE are hits", () => {
+  expect(hitsOf(tree, [], "flap_port")[0]).toMatchObject({
+    id: "foils/front_foil/flaps/flap_port",
+    hint: "Craft › Foils › front_foil",
   });
-  expect(hitsOf(tree, [], "ring_aspect")[0].hint).toBe("Craft › Mesh");
-  expect(hitsOf(tree, [], "x_ref")[0].id).toBe("values/x_ref_lcb_m");
+  expect(hitsOf(tree, [], "front_251017")[0]).toMatchObject({
+    id: "files/assets/front_251017_v4.foil",
+    hint: "Sources",
+  });
+  expect(hitsOf(tree, [], "settings")[0].hint).toBe("Solve");
 });
 
 test("the tools of the ribbon are hits, with the hint `tool`", () => {
@@ -112,21 +114,19 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
     "Orthographic",
     "Layers",
     "Hide the cards",
-    "References",
-    "Source files",
-    "Values",
-    "Parts",
-    "Joints",
-    "Servos",
-    "Propulsion",
     "Mass",
+    "Foils",
+    "Struts",
+    "Pods",
+    "Propulsion",
     "Sensors",
-    "Mesh",
+    "Joints",
+    "Actuators",
   ]);
   expect(hits[12]).toEqual({
-    id: "references",
-    label: "References",
-    hint: "Sources",
+    id: "mass",
+    label: "Mass",
+    hint: "Craft",
     run: "row",
   });
 });
@@ -144,7 +144,8 @@ test("at most 50 hits", () => {
     inside: `v${k}`,
     group: "values",
     gate: null,
-    error: null,
+    built: false,
+    shows: null,
     children: [],
   });
   const many: TreeNode[] = [
