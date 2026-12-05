@@ -6,6 +6,7 @@ import type { Rect } from "../src/lib/view/camera.ts";
 import type { AxisEnd } from "../src/lib/view/cube.ts";
 import {
   framesOf,
+  quiet,
   settles,
   viewOf,
   withoutJobs,
@@ -138,24 +139,6 @@ async function quietFor2s(page: Page): Promise<void> {
     )
     .toBe(0);
   await idleFor2s(page);
-}
-
-/** Wait until no frame comes in 500 ms (a turn of the cube ended), then check that no frame
- *  comes in the next 500 ms. */
-async function quiet(page: Page): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const before = await framesOf(page);
-        await page.waitForTimeout(500);
-        return (await framesOf(page)) - before;
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(0);
-  const after = await framesOf(page);
-  await page.waitForTimeout(500);
-  expect(await framesOf(page)).toBe(after);
 }
 
 /** A click on the face `end` of the cube: the turn draws frames and ends at the face. With

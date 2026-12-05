@@ -5,6 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   framesOf,
+  quiet,
   replay,
   settles,
   twoFrames,
@@ -43,13 +44,6 @@ const onCanvas = (page: Page, p: Point) =>
     ({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS",
     p,
   );
-
-/** No frame in 500 ms. */
-async function idle(page: Page) {
-  const before = await framesOf(page);
-  await page.waitForTimeout(500);
-  expect(await framesOf(page)).toBe(before);
-}
 
 test("a click on a part selects it; its panel card has its name and its kind; a click on empty space clears; a drag orbits the view and does not select", async ({
   page,
@@ -112,7 +106,7 @@ test("a click on a panel over a part does not reach the view", async ({
   expect(await onCanvas(page, foil)).toBe(false); // the panel is over the part
   await page.mouse.click(foil.x, foil.y);
   expect(await selectionOf(page)).toEqual({ things: [], from: null });
-  await idle(page);
+  await quiet(page);
 });
 
 test("a hover shows the name of the part beside the cursor and draws no frame; a click in the view on a part in a closed group opens the group in the tree, marks the row and shows it", async ({
@@ -128,7 +122,7 @@ test("a hover shows the name of the part beside the cursor and draws no frame; a
   const size = await label.evaluate((e) => getComputedStyle(e).fontSize);
   expect(parseFloat(size)).toBeGreaterThanOrEqual(13);
   expect(await framesOf(page)).toBe(before);
-  await idle(page);
+  await quiet(page);
   // away from each thing: no name
   const free = await page.evaluate(() => (window as any).__studio.free);
   await page.mouse.move(free.x + free.w - 30, free.y + free.h - 30);
@@ -189,7 +183,7 @@ test("a click on the reference shows its group and the point in body axes; the s
   expect(await framesOf(page)).toBe(before);
   await box.getByRole("button", { name: "Close" }).click();
   await expect(box).toHaveCount(0);
-  await idle(page);
+  await quiet(page);
 
   // a pick again, then the group of the reference is hidden: the box goes
   await page.mouse.click(at.x, at.y);

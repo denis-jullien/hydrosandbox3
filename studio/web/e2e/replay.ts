@@ -41,6 +41,25 @@ export async function settles(page: Page, before: number): Promise<void> {
   expect(await framesOf(page)).toBe(after);
 }
 
+/** Wait until no frame comes in 500 ms (at most 10 s), then check that no frame comes in the
+ *  next 500 ms. Use it in place of a fixed sleep before an idle check: the last frame of a
+ *  change can come late, most when the other worker draws in software too. */
+export async function quiet(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const before = await framesOf(page);
+        await page.waitForTimeout(500);
+        return (await framesOf(page)) - before;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(0);
+  const after = await framesOf(page);
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(after);
+}
+
 /** Wait until the job messages came (`came` becomes true), then until the job status card has
  *  no job row. An ended job leaves the card 5 s after its end; that change of a card places the
  *  view cube and draws one frame. A check of the frames after this wait does not see that

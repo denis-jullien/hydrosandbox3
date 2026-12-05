@@ -9,6 +9,7 @@ import { BODY, type SceneMessage } from "../src/lib/link/protocol.ts";
 import { recorded } from "../src/lib/testing/record.ts";
 import {
   framesOf,
+  quiet,
   partCorners,
   replay,
   settles,
@@ -57,10 +58,7 @@ async function drawsWithNoLink(page: Page, gl: string) {
   await expect(page.locator('[data-area="foot"] [data-link]')).toHaveText(
     "no link",
   );
-  await page.waitForTimeout(200); // the frames of the start
-  const before = await framesOf(page);
-  await page.waitForTimeout(500);
-  expect(await framesOf(page)).toBe(before); // frames on demand: none while idle
+  await quiet(page); // frames on demand: none while idle
   await page.screenshot({
     path: `test-results/no-link-${gl || "default"}.png`,
   });
@@ -132,10 +130,7 @@ test("the first view fits the parts, then again with the reference that comes af
     directionOf(all).forEach((v, k) =>
       expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
     );
-    await page.waitForTimeout(200); // the frame of the last fit
-    const before = await framesOf(page);
-    await page.waitForTimeout(500);
-    expect(await framesOf(page)).toBe(before); // settled: no frame while idle
+    await quiet(page); // settled: no frame while idle
     await page.unrouteAll();
   });
 

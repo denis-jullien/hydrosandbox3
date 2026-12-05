@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { framesOf, noJob } from "./replay.ts";
+import { noJob, quiet } from "./replay.ts";
 import { COPIES } from "./serve_copy.mjs";
 
 // the tests change the files of one copy in their order: a failed test stops the next ones
@@ -126,10 +126,7 @@ test("the picture of the real server: four sections, the parts drawn, the row of
       NO_RESULT,
     ),
   );
-  await page.waitForTimeout(300); // the frames of the change of the card
-  const before = await framesOf(page);
-  await page.waitForTimeout(500);
-  expect(await framesOf(page)).toBe(before);
+  await quiet(page); // after the frames of the change of the card
 });
 
 test("a save of the craft file with another mass: the page shows the new mass", async ({

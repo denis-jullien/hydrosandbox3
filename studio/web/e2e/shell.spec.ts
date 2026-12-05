@@ -7,6 +7,7 @@ import { madeSolve } from "../src/lib/testing/made.ts";
 import { recorded, recordedStep } from "../src/lib/testing/record.ts";
 import {
   framesOf,
+  quiet,
   replay,
   settles,
   twoFrames,
@@ -263,10 +264,7 @@ test("at 1280 x 800 with a part selected: no two cards overlap and each is betwe
     const free = await page.evaluate(() => (window as any).__studio.free);
     expect(free).toEqual({ x: 0, y: 40, w: size[0], h: size[1] - 40 });
     // no frame in 500 ms
-    await page.waitForTimeout(200);
-    const before = await framesOf(page);
-    await page.waitForTimeout(500);
-    expect(await framesOf(page)).toBe(before);
+    await quiet(page);
     // F9 again: the cards come back with their state
     await page.keyboard.press("F9");
     await expect(panel(page).locator("[data-card-title]")).toHaveText(
