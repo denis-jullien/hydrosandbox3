@@ -3,15 +3,18 @@
 Each studio server writes one entry `studio-<pid>.json` into the run folder after it listens,
 and removes it at its end: `{"craft": "<the resolved path of the craft file>", "port": N,
 "pid": N}`. A language server of an editor reads the entries to find the server of a craft
-file (`find`). An entry is live when its process is alive and its port takes a connect. Each
+file (`find`). An entry is live when its process is alive (a process of this user that is not
+a zombie) and its port takes a connect. Each
 other entry of the craft file is stale (a server that was killed): `find` ignores it and
 removes its file. A file that is not an entry is ignored and stays. Of two live entries of one
 craft file, the one whose file is newer wins.
 
 The run folder: the variable `HYDROSANDBOX_STUDIO_RUN`, else `$XDG_RUNTIME_DIR/hydrosandbox`,
-else `<the temporary folder>/hydrosandbox-<uid>`. It is made with the mode 0700. The file lock
-`start.lock` of the folder (`lock`) lets one language server at a time look for a server and
-start one: so two language servers start one server.
+else `<the temporary folder>/hydrosandbox-<uid>`. It is made with the mode 0700. A folder in the
+temporary folder that is there already must be a folder of this user with no rights for other
+users, else it is refused. The file lock `start.lock` of the folder (`lock`) lets one language
+server at a time look for a server and start one: so two language servers start one server. The
+wait for the lock has a time limit (`LOCK_WAIT_S`).
 
 This module imports the standard library only: the language server imports it.
 """
@@ -24,7 +27,9 @@ import hashlib
 import json
 import os
 import socket
+import stat
 import tempfile
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +41,11 @@ RUNTIME_NAME = "hydrosandbox"
 """The name of the run folder in `$XDG_RUNTIME_DIR`."""
 LOCK_NAME = "start.lock"
 """The file of the lock of a start, in the run folder."""
+LOCK_WAIT_S = 30.0
+"""The longest wait for the lock of a start. A language server holds it for a find and a
+start, up to 20 s."""
+LOCK_STEP_S = 0.05
+"""The time between two tries of the lock of a start."""
 CONNECT_S = 1.0
 """The longest wait for the connect that tells if a port of an entry takes connects."""
 HOST = "127.0.0.1"
@@ -63,8 +73,29 @@ def folder() -> Path:
         found = Path(runtime) / RUNTIME_NAME
     else:
         found = Path(tempfile.gettempdir()) / f"{RUNTIME_NAME}-{os.getuid()}"
+        found.mkdir(mode=0o700, exist_ok=True)
+        _check_own(found)
+        return found
     found.mkdir(mode=0o700, parents=True, exist_ok=True)
     return found
+
+
+def _check_own(found: Path) -> None:
+    """Refuse the run folder `found` in the temporary folder (shared with other users) when it
+    is a link, or not a folder of this user, or other users have rights on it: another user
+    could put a false entry there."""
+    info = os.lstat(found)
+    if not stat.S_ISDIR(info.st_mode):
+        wrong = "it is not a folder (a link or a file)"
+    elif info.st_uid != os.getuid():
+        wrong = f"it is of the user {info.st_uid}, not of this user ({os.getuid()})"
+    elif stat.S_IMODE(info.st_mode) & 0o077:
+        wrong = (f"its mode is {stat.S_IMODE(info.st_mode):o}: the group or other users have "
+                 "rights on it")
+    else:
+        return
+    raise PermissionError(f"the run folder {found} cannot be used: {wrong}; set "
+                          f"{RUN_VARIABLE} to a folder of your own")
 
 
 def write(craft_file: Path, port: int) -> Path:
@@ -116,12 +147,25 @@ def log_path(craft_file: Path) -> Path:
 
 
 @contextlib.contextmanager
-def lock() -> Iterator[None]:
+def lock(limit_s: float = LOCK_WAIT_S) -> Iterator[None]:
     """Hold the lock of a start (`start.lock` of the run folder) in the block. A second
-    holder waits for the end of the block. The end of the process also ends the lock."""
-    handle = os.open(folder() / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+    holder waits for the end of the block, at most `limit_s`: then it raises `TimeoutError`
+    with words. The end of the process also ends the lock."""
+    path = folder() / LOCK_NAME
+    handle = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        end = time.monotonic() + limit_s
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    raise TimeoutError(
+                        f"the lock of a start {path} is held for more than {limit_s:g} s: a "
+                        "language server (hs lsp) that does not end its start holds it; end "
+                        "that process, or delete the file") from None
+                time.sleep(LOCK_STEP_S)
         yield
     finally:
         os.close(handle)  # the close ends the lock
@@ -143,18 +187,31 @@ def _read(path: Path) -> Entry | None:
     return Entry(Path(craft), port, pid, path)
 
 
+def _state(pid: int) -> str | None:
+    """The state letter of the process `pid` (`/proc/<pid>/stat`), or None."""
+    try:
+        text = Path(f"/proc/{pid}/stat").read_text(encoding="ascii", errors="replace")
+    except OSError:
+        return None
+    after = text.rpartition(")")[2].split()
+    return after[0] if after else None
+
+
 def _whole(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _live(entry: Entry) -> bool:
-    """True when the process of `entry` is alive and its port takes a connect."""
+    """True when the process of `entry` is alive and its port takes a connect. A process of
+    another user is not the server of the entry (the run folder is of one user): its pid was
+    used again. A pid that is too large is no process. A zombie (a process that ended and is
+    not reaped yet) is not alive: its state in `/proc` is `Z`."""
     try:
         os.kill(entry.pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError, OverflowError):
         return False
-    except PermissionError:  # a process of another user: alive
-        pass
+    if _state(entry.pid) in ("Z", "X"):
+        return False
     try:
         with socket.create_connection((HOST, entry.port), timeout=CONNECT_S):
             return True

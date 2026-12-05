@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 import pytest
 from hydrosandbox_studio import registry
@@ -143,3 +144,64 @@ def test_the_lock_of_a_start_holds_one_process_at_a_time():
         fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)  # free after the block
     finally:
         os.close(second)
+
+
+def test_the_lock_of_a_start_has_a_time_limit():
+    with registry.lock():
+        start = time.monotonic()
+        with pytest.raises(TimeoutError) as late, registry.lock(limit_s=0.1):
+            pass
+        assert 0.1 <= time.monotonic() - start < 1.0
+    words = str(late.value)
+    assert str(registry.folder() / "start.lock") in words and "hs lsp" in words
+    assert registry.LOCK_WAIT_S > 20.0  # longer than a find and a start of a language server
+
+
+def zombie():
+    """A child that ended and is not reaped yet (a zombie), and its process."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    end = time.monotonic() + 10.0
+    while time.monotonic() < end:
+        state = Path(f"/proc/{child.pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        if state == "Z":
+            return child
+        time.sleep(0.01)
+    raise AssertionError("the child did not end")
+
+
+def test_an_entry_whose_pid_is_not_a_server_of_the_user_is_stale(craft):
+    # a pid that is too large, a process of another user (init), and a zombie: each with a
+    # port that listens
+    child = zombie()
+    try:
+        with listening() as server:
+            port = server.getsockname()[1]
+            files = [entry_file(f"studio-{n}.json", craft, port, pid)
+                     for n, pid in ((1, 2**40), (2, 1), (3, child.pid))]
+            assert registry.find(craft) is None
+            assert [path.exists() for path in files] == [False, False, False]
+    finally:
+        child.wait(timeout=10.0)
+
+
+def test_a_temporary_run_folder_of_another_mode_is_refused(tmp_path, monkeypatch):
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.delenv(RUN_VARIABLE)
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    found = temporary / f"hydrosandbox-{os.getuid()}"
+    found.mkdir(mode=0o755)
+    found.chmod(0o755)
+    with pytest.raises(PermissionError) as refused:
+        registry.folder()
+    words = str(refused.value)
+    assert str(found) in words and "755" in words and RUN_VARIABLE in words
+    found.rmdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    found.symlink_to(elsewhere)  # a link is refused too
+    with pytest.raises(PermissionError):
+        registry.folder()
+    found.unlink()
+    assert registry.folder() == found and mode(found) == 0o700  # made new: right
