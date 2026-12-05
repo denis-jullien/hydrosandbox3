@@ -105,58 +105,9 @@ async function expectPlaced(page: Page, names: string[]) {
   }
 }
 
-test("at 1280 x 800 with a part selected, no two cards overlap and each is between the ribbon and the foot line", async ({
-  page,
-}) => {
-  await opened(page);
-  await pickRudder(page);
-  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
-  // the header and the ribbon are solid bars at the top, the foot line at the bottom
-  const size = await page.evaluate(() => [innerWidth, innerHeight]);
-  const head = (await header(page).boundingBox())!;
-  const tools = (await ribbon(page).boundingBox())!;
-  const line = (await foot(page).boundingBox())!;
-  expect([head.x, head.y, head.width, head.height]).toEqual([
-    0,
-    0,
-    size[0],
-    40,
-  ]);
-  expect([tools.x, tools.y, tools.width, tools.height]).toEqual([
-    0,
-    40,
-    size[0],
-    56,
-  ]);
-  expect([line.x, line.y + line.height, line.width, line.height]).toEqual([
-    0,
-    size[1],
-    size[0],
-    24,
-  ]);
-  // the foot line names the selected thing and its kind
-  await expect(foot(page)).toContainText("rudder_port");
-});
-
-test("at 1100 x 700 with a part selected, no two cards overlap and each is between the ribbon and the foot line", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1100, height: 700 });
-  await opened(page);
-  await pickRudder(page);
-  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
-  // the bar of the view has two rows in this narrow strip, and is as wide as its buttons
-  const bar = (await page.locator('nav[aria-label="view"]').boundingBox())!;
-  expect(bar.height).toBeGreaterThan(50);
-  expect(bar.width).toBeLessThan(320);
-});
-
-test("a row with a label of 80 characters has a hover text with the full label", async ({
-  page,
-}) => {
-  const label = "a_part_with_a_very_long_name_".repeat(3).slice(0, 80);
-  expect(label).toHaveLength(80);
-  const record = withReferences().map(({ message, frames }) => {
+/** The record with a made row in Foils whose label has 80 characters. */
+function withLongRow(label: string) {
+  return withReferences().map(({ message, frames }) => {
     if (message.type !== "tree") return { message, frames };
     const long: TreeNode = {
       id: "foils/long",
@@ -184,222 +135,170 @@ test("a row with a label of 80 characters has a hover text with the full label",
     }));
     return { message: { ...message, nodes }, frames };
   });
-  await opened(page, record);
-  const row = tree(page).getByRole("treeitem", { name: label, exact: true });
-  await expect(row).toHaveAttribute("title", label);
-  // the row does not show the whole label: it is cut inside the card
-  const cut = await row.evaluate((element) => {
-    const words = element.querySelector<HTMLElement>(".label")!;
-    return words.scrollWidth > words.clientWidth;
-  });
-  expect(cut).toBe(true);
-});
+}
 
-test("the crumb is the path of the selection; a click on its second item selects that group", async ({
-  page,
-}) => {
-  await opened(page);
-  await expect(header(page)).toContainText("minipoc"); // the name of the craft
-  await expect(crumb(page)).toHaveCount(0); // nothing is selected
-  await pickRudder(page);
-  const steps = crumb(page).locator("[data-crumb]");
-  await expect(steps).toHaveText(["Craft", "Struts", "rudder_port"]);
-  await crumb(page).getByRole("button", { name: "Struts" }).click();
-  await expect(steps).toHaveText(["Craft", "Struts"]);
-  expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
-  await expect(
-    tree(page).getByRole("treeitem", { name: "Struts", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
-  await expect(panel(page).locator("[data-card-title]")).toHaveText("Struts");
-  // the click on the crumb does not close the group
-  await expect(
-    tree(page).getByRole("treeitem", { name: "Struts", exact: true }),
-  ).toHaveAttribute("aria-expanded", "true");
-});
-
-test("the close button of the panel card clears the selection, and the card is gone", async ({
+test("at 1280 x 800 with a part selected: no two cards overlap and each is between the ribbon and the foot line; the layers card and a click on the empty view; the crumb; the close button of the panel card; F9; a wider and a small tree card", async ({
   page,
 }) => {
   await opened(page);
   await pickRudder(page);
-  await panel(page).getByRole("button", { name: "Close rudder_port" }).click();
-  await expect(panel(page)).toHaveCount(0);
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-  await expect(crumb(page)).toHaveCount(0);
-});
 
-test("F9 hides each card, the ribbon and the foot line; the header stays; the view is idle after it", async ({
-  page,
-}) => {
-  await opened(page);
-  await pickRudder(page);
-  await page.waitForTimeout(400); // the frames of the outline
-  await page.keyboard.press("F9");
-  await expect(page.locator("[data-card]:visible")).toHaveCount(0);
-  await expect(ribbon(page)).toBeHidden();
-  await expect(foot(page)).toBeHidden();
-  await expect(page.getByRole("navigation", { name: "view" })).toBeHidden();
-  await expect(page.locator("[data-cube-area]")).toBeHidden();
-  await expect(header(page)).toBeVisible();
-  await expect(crumb(page)).toContainText("rudder_port");
-  // the free area is the window under the header
-  const size = await page.evaluate(() => [innerWidth, innerHeight]);
-  const free = await page.evaluate(() => (window as any).__studio.free);
-  expect(free).toEqual({ x: 0, y: 40, w: size[0], h: size[1] - 40 });
-  // no frame in 500 ms
-  await page.waitForTimeout(200);
-  const before = await framesOf(page);
-  await page.waitForTimeout(500);
-  expect(await framesOf(page)).toBe(before);
-  // F9 again: the cards come back with their state
-  await page.keyboard.press("F9");
-  await expect(panel(page).locator("[data-card-title]")).toHaveText(
-    "rudder_port",
-  );
-  await expect(ribbon(page)).toBeVisible();
-  await expect(foot(page)).toBeVisible();
-});
-
-test("the job status card is small with one line; open, it lists the jobs, and Stop asks the server", async ({
-  page,
-}) => {
-  const { open, send, reference, record, sent } = await replay(page);
-  await page.goto("/?gl=webgl2");
-  await open;
-  const jobs = page.locator('[data-panel="jobs"]');
-  const title = jobs.locator("[data-card-title]");
-  await expect(title).toHaveText("Job status");
-  await expect(title).toHaveAttribute("aria-expanded", "false");
-  await expect(jobs).toContainText("no job");
-  // the jobs after the open: each reads a reference
-  send(0, reference);
-  await expect(jobs).toContainText("2 jobs, 2 running");
-  const row = jobs.locator("[data-job]", {
-    hasText: "reference minipoc_surfaces_and_points",
+  await test.step("no two cards overlap and each is between the ribbon and the foot line", async () => {
+    await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
+    // the header and the ribbon are solid bars at the top, the foot line at the bottom
+    const size = await page.evaluate(() => [innerWidth, innerHeight]);
+    const head = (await header(page).boundingBox())!;
+    const tools = (await ribbon(page).boundingBox())!;
+    const line = (await foot(page).boundingBox())!;
+    expect([head.x, head.y, head.width, head.height]).toEqual([
+      0,
+      0,
+      size[0],
+      40,
+    ]);
+    expect([tools.x, tools.y, tools.width, tools.height]).toEqual([
+      0,
+      40,
+      size[0],
+      56,
+    ]);
+    expect([line.x, line.y + line.height, line.width, line.height]).toEqual([
+      0,
+      size[1],
+      size[0],
+      24,
+    ]);
+    // the foot line names the selected thing and its kind
+    await expect(foot(page)).toContainText("rudder_port");
   });
-  await expect(row).toBeHidden(); // the card is small: its title and its line only
-  await title.click();
-  await expect(jobs.locator("[data-job]")).toHaveCount(2);
-  // the long names of the jobs do not make the card wider than the tree card above it
-  const card = (await jobs.locator("[data-card]").boundingBox())!;
-  const above = (await tree(page).locator("[data-card]").boundingBox())!;
-  expect([card.x, card.width]).toEqual([above.x, above.width]);
-  expect(above.y + above.height).toBeLessThanOrEqual(card.y);
-  await expect(row).toContainText("running");
-  await row.getByRole("button", { name: /^Stop/ }).click();
-  await expect.poll(() => sent.at(-1)).toEqual({ type: "stop", job: 1001 });
-  // a failed job stays with its message until its button Clear; the line counts it
-  const job = record.find((r) => r.message.type === "job")!.message;
-  const failed = {
-    ...job,
-    state: "failed",
-    message: "the file has no triangle",
-  } as typeof job;
-  record.push({ message: failed, frames: [] }); // `send` reads this list
-  send(record.length - 1, record.length);
-  await expect(row).toContainText("failed: the file has no triangle");
-  await expect(jobs).toContainText("2 jobs, 1 running, 1 failed");
-  await row.getByRole("button", { name: /^Clear/ }).click();
-  await expect(jobs.locator("[data-job]")).toHaveCount(1);
-  await expect(jobs).toContainText("1 job, 1 running");
-});
 
-test("a click on a flap row selects the flap: the crumb ends with the flap, the panel card has its name and its values", async ({
-  page,
-}) => {
-  await opened(page);
-  const steps = crumb(page).locator("[data-crumb]");
-  const title = panel(page).locator("[data-card-title]");
-  const row = (name: string) =>
-    tree(page).getByRole("treeitem", { name, exact: true });
-  await row("front_foil").click();
-  await row("flap_port").click();
-  await expect(steps).toHaveText(["Craft", "Foils", "front_foil", "flap_port"]);
-  await expect(row("flap_port")).toHaveAttribute("aria-selected", "true");
-  await expect(row("front_foil")).toHaveAttribute("aria-selected", "false");
-  await expect(title).toHaveText("flap_port");
-  await expect(panel(page).locator('[data-row="foil"]')).toContainText(
-    "front_foil",
-  );
-  expect(await selectionOf(page)).toEqual({
-    things: ["flaps.flap_port"],
-    from: "tree",
+  await test.step("with a part selected and the layers card open, a click on the empty view closes the card and does nothing else: the part stays selected", async () => {
+    await page.getByRole("button", { name: /^Layers/ }).click();
+    const layers = page.locator('[data-panel="layers"]');
+    await expect(layers).toBeVisible();
+    // empty space: a corner of the free area, away from the craft
+    const free = await page.evaluate(() => (window as any).__studio.free);
+    const empty = { x: free.x + free.w - 30, y: free.y + free.h - 30 };
+    expect(
+      await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS",
+        empty,
+      ),
+    ).toBe(true);
+    await page.mouse.click(empty.x, empty.y);
+    await expect(layers).toHaveCount(0);
+    expect(await selectionOf(page)).toEqual({
+      things: ["rudder_port"],
+      from: "tree",
+    });
+    await expect(panel(page).locator("[data-card-title]")).toHaveText(
+      "rudder_port",
+    );
+    // with the card closed, the same click clears the selection again
+    await page.mouse.click(empty.x, empty.y);
+    await expect
+      .poll(() => selectionOf(page))
+      .toEqual({ things: [], from: null });
   });
-  await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("FLAP");
-});
 
-test("a wider tree card moves the panel card; a small card keeps its width; F9 keeps both", async ({
-  page,
-}) => {
-  await opened(page);
-  await pickRudder(page);
-  const card = tree(page).locator("[data-card]");
-  const beside = panel(page).locator("[data-card]");
-  expect((await card.boundingBox())!.width).toBe(260);
-  expect((await beside.boundingBox())!.x).toBe(8 + 260 + 8);
-  // the drag edge of the tree card with the keyboard: three steps of 16 px
-  await tree(page).getByRole("separator").focus();
-  for (let k = 0; k < 3; k += 1) await page.keyboard.press("ArrowRight");
-  expect((await card.boundingBox())!.width).toBe(308);
-  expect((await beside.boundingBox())!.x).toBe(8 + 308 + 8);
-  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
-  // small: the title only, with the same width
-  const title = tree(page).locator("[data-card-title]");
-  await title.click();
-  await expect(title).toHaveAttribute("aria-expanded", "false");
-  const small = (await card.boundingBox())!;
-  expect(small.width).toBe(308);
-  expect(small.height).toBeLessThan(44);
-  await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
-  // F9 two times: the width and the small state stay
-  await page.keyboard.press("F9");
-  await expect(card).toBeHidden();
-  await page.keyboard.press("F9");
-  await expect(title).toHaveAttribute("aria-expanded", "false");
-  expect((await card.boundingBox())!.width).toBe(308);
-});
-
-test("an open layers card goes at F9 and stays closed; a click on it does not reach the view", async ({
-  page,
-}) => {
-  await opened(page);
-  const button = page.getByRole("button", { name: /^Layers/ });
-  const layers = page.locator('[data-panel="layers"]');
-  await button.click();
-  await expect(layers).toBeVisible();
-  // the craft fitted under the open layers card: a click there stays on the card
-  const box = (await layers.boundingBox())!;
-  await page.evaluate((area) => (window as any).__studio.fitIn(area), {
-    x: box.x,
-    y: box.y,
-    w: box.width,
-    h: box.height,
+  await test.step("the crumb is the path of the selection; a click on its second item selects that group", async () => {
+    await expect(header(page)).toContainText("minipoc"); // the name of the craft
+    await expect(crumb(page)).toHaveCount(0); // nothing is selected
+    await tree(page)
+      .getByRole("treeitem", { name: /^rudder_port/ })
+      .click();
+    const steps = crumb(page).locator("[data-crumb]");
+    await expect(steps).toHaveText(["Craft", "Struts", "rudder_port"]);
+    await crumb(page).getByRole("button", { name: "Struts" }).click();
+    await expect(steps).toHaveText(["Craft", "Struts"]);
+    expect(await selectionOf(page)).toEqual({ things: [], from: "tree" });
+    await expect(
+      tree(page).getByRole("treeitem", { name: "Struts", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page).locator("[data-card-title]")).toHaveText("Struts");
+    // the click on the crumb does not close the group
+    await expect(
+      tree(page).getByRole("treeitem", { name: "Struts", exact: true }),
+    ).toHaveAttribute("aria-expanded", "true");
   });
-  await page.waitForTimeout(200);
-  const foil = await page.evaluate(() =>
-    (window as any).__studio.project("front_foil"),
-  );
-  expect(foil.x).toBeGreaterThan(box.x);
-  expect(foil.x).toBeLessThan(box.x + box.width);
-  const onCanvas = await page.evaluate(
-    ({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS",
-    foil,
-  );
-  expect(onCanvas).toBe(false); // the card is over the part
-  await page.mouse.click(foil.x, foil.y);
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-  await expect(layers).toBeVisible(); // a click inside the card does not close it
-  // F9: no layers card in the page
-  await page.keyboard.press("F9");
-  await expect(layers).toHaveCount(0);
-  await expect(page.locator("[data-card]:visible")).toHaveCount(0);
-  // F9 again: the cards are back, the layers card is closed
-  await page.keyboard.press("F9");
-  await expect(tree(page)).toBeVisible();
-  await expect(button).toBeVisible();
-  await page.waitForTimeout(300);
-  await expect(layers).toHaveCount(0);
-  await expect(button).toHaveAttribute("aria-expanded", "false");
+
+  await test.step("the close button of the panel card clears the selection, and the card is gone", async () => {
+    await tree(page)
+      .getByRole("treeitem", { name: /^rudder_port/ })
+      .click();
+    await panel(page)
+      .getByRole("button", { name: "Close rudder_port" })
+      .click();
+    await expect(panel(page)).toHaveCount(0);
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+    await expect(crumb(page)).toHaveCount(0);
+  });
+
+  await test.step("F9 hides each card, the ribbon and the foot line; the header stays; the view is idle after it", async () => {
+    await tree(page)
+      .getByRole("treeitem", { name: /^rudder_port/ })
+      .click();
+    await expect(panel(page).locator("[data-card-title]")).toHaveText(
+      "rudder_port",
+    );
+    // the ended jobs leave the job status card 5 s after their end (a change of a card, which
+    // places the view cube and draws one frame): wait for it
+    await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
+      timeout: 10_000,
+    });
+    await page.waitForTimeout(400); // the frames of the outline
+    await page.keyboard.press("F9");
+    await expect(page.locator("[data-card]:visible")).toHaveCount(0);
+    await expect(ribbon(page)).toBeHidden();
+    await expect(foot(page)).toBeHidden();
+    await expect(page.getByRole("navigation", { name: "view" })).toBeHidden();
+    await expect(page.locator("[data-cube-area]")).toBeHidden();
+    await expect(header(page)).toBeVisible();
+    await expect(crumb(page)).toContainText("rudder_port");
+    // the free area is the window under the header
+    const size = await page.evaluate(() => [innerWidth, innerHeight]);
+    const free = await page.evaluate(() => (window as any).__studio.free);
+    expect(free).toEqual({ x: 0, y: 40, w: size[0], h: size[1] - 40 });
+    // no frame in 500 ms
+    await page.waitForTimeout(200);
+    const before = await framesOf(page);
+    await page.waitForTimeout(500);
+    expect(await framesOf(page)).toBe(before);
+    // F9 again: the cards come back with their state
+    await page.keyboard.press("F9");
+    await expect(panel(page).locator("[data-card-title]")).toHaveText(
+      "rudder_port",
+    );
+    await expect(ribbon(page)).toBeVisible();
+    await expect(foot(page)).toBeVisible();
+  });
+
+  await test.step("a wider tree card moves the panel card; a small card keeps its width; F9 keeps both", async () => {
+    const card = tree(page).locator("[data-card]");
+    const beside = panel(page).locator("[data-card]");
+    expect((await card.boundingBox())!.width).toBe(260);
+    expect((await beside.boundingBox())!.x).toBe(8 + 260 + 8);
+    // the drag edge of the tree card with the keyboard: three steps of 16 px
+    await tree(page).getByRole("separator").focus();
+    for (let k = 0; k < 3; k += 1) await page.keyboard.press("ArrowRight");
+    expect((await card.boundingBox())!.width).toBe(308);
+    expect((await beside.boundingBox())!.x).toBe(8 + 308 + 8);
+    await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
+    // small: the title only, with the same width
+    const title = tree(page).locator("[data-card-title]");
+    await title.click();
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    const small = (await card.boundingBox())!;
+    expect(small.width).toBe(308);
+    expect(small.height).toBeLessThan(44);
+    await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
+    // F9 two times: the width and the small state stay
+    await page.keyboard.press("F9");
+    await expect(card).toBeHidden();
+    await page.keyboard.press("F9");
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    expect((await card.boundingBox())!.width).toBe(308);
+  });
 });
 
 /** A name of 80 wide characters (about 800 px of 13 px text). */
@@ -463,7 +362,7 @@ function withLongNames() {
 
 // with its solve the chip is the quiet tick and the crumb has the room of the bounds of this
 // case (with no solve the chip says checking: a button that takes more room)
-test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it readable", async ({
+test("at 1100 x 700: a name of 80 characters, the foot line and the crumb keep it readable; with a part selected no two cards overlap and each is between the ribbon and the foot line", async ({
   page,
 }) => {
   expect(LONG_THING).toHaveLength(80);
@@ -565,6 +464,15 @@ test("a name of 80 characters at 1100 x 700: the foot line and the crumb keep it
   // words put them over the selected name)
   for (let k = 0; k + 1 < widths.length; k += 1)
     expect(widths[k].right).toBeLessThanOrEqual(widths[k + 1].left);
+
+  await test.step("at 1100 x 700 with a part selected, no two cards overlap and each is between the ribbon and the foot line", async () => {
+    await pickRudder(page);
+    await expectPlaced(page, ["tree", "jobs", "selection", "params"]);
+    // the bar of the view has two rows in this narrow strip, and is as wide as its buttons
+    const bar = (await page.locator('nav[aria-label="view"]').boundingBox())!;
+    expect(bar.height).toBeGreaterThan(50);
+    expect(bar.width).toBeLessThan(320);
+  });
 });
 
 test("a 3-D view that did not start: the foot line cuts the reason, and the count of file errors stays in the window", async ({
@@ -612,13 +520,35 @@ test("a 3-D view that did not start: the foot line cuts the reason, and the coun
   await expect(backend).toHaveCSS("text-overflow", "ellipsis");
 });
 
-test("at the least width of the tree card, the title of the job status card is whole and its line takes the ellipsis", async ({
+test("the job status card is small with one line; open, it lists the jobs, and Stop asks the server; a failed job stays until Clear; at the least width of the tree card, its title is whole and its line takes the ellipsis", async ({
   page,
 }) => {
-  const { open, send, reference, record } = await replay(page);
+  const { open, send, reference, record, sent } = await replay(page);
   await page.goto("/?gl=webgl2");
   await open;
+  const jobs = page.locator('[data-panel="jobs"]');
+  const title = jobs.locator("[data-card-title]");
+  await expect(title).toHaveText("Job status");
+  await expect(title).toHaveAttribute("aria-expanded", "false");
+  await expect(jobs).toContainText("no job");
+  // the jobs after the open: each reads a reference
   send(0, reference);
+  await expect(jobs).toContainText("2 jobs, 2 running");
+  const row = jobs.locator("[data-job]", {
+    hasText: "reference minipoc_surfaces_and_points",
+  });
+  await expect(row).toBeHidden(); // the card is small: its title and its line only
+  await title.click();
+  await expect(jobs.locator("[data-job]")).toHaveCount(2);
+  // the long names of the jobs do not make the card wider than the tree card above it
+  const card = (await jobs.locator("[data-card]").boundingBox())!;
+  const above = (await tree(page).locator("[data-card]").boundingBox())!;
+  expect([card.x, card.width]).toEqual([above.x, above.width]);
+  expect(above.y + above.height).toBeLessThanOrEqual(card.y);
+  await expect(row).toContainText("running");
+  await row.getByRole("button", { name: /^Stop/ }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ type: "stop", job: 1001 });
+  // a failed job stays with its message until its button Clear; the line counts it
   const job = record.find((r) => r.message.type === "job")!.message;
   const failed = {
     ...job,
@@ -627,58 +557,37 @@ test("at the least width of the tree card, the title of the job status card is w
   } as typeof job;
   record.push({ message: failed, frames: [] }); // `send` reads this list
   send(record.length - 1, record.length);
-  const jobs = page.locator('[data-panel="jobs"]');
+  await expect(row).toContainText("failed: the file has no triangle");
   await expect(jobs).toContainText("2 jobs, 1 running, 1 failed");
-  // the drag edge of the tree card with the keyboard, to its least width
-  await tree(page).getByRole("separator").focus();
-  for (let k = 0; k < 4; k += 1) await page.keyboard.press("ArrowLeft");
-  const card = (await jobs.locator("[data-card]").boundingBox())!;
-  expect(card.width).toBe(220);
-  const title = await jobs
-    .locator("[data-card-title] .name")
-    .evaluate((element) => ({
-      text: element.textContent,
-      whole: element.scrollWidth <= element.clientWidth,
-    }));
-  expect(title).toEqual({ text: "Job status", whole: true });
-  const line = jobs.locator("[data-card-line]");
-  await expect(line).toHaveAttribute("title", "2 jobs, 1 running, 1 failed");
-  await expect(line).toHaveCSS("text-overflow", "ellipsis");
-  const at = (await line.boundingBox())!;
-  expect(at.x + at.width).toBeLessThanOrEqual(card.x + card.width);
-});
 
-test("with a part selected and the layers card open, a click on the empty view closes the card and does nothing else: the part stays selected", async ({
-  page,
-}) => {
-  await opened(page);
-  await pickRudder(page);
-  await page.getByRole("button", { name: /^Layers/ }).click();
-  const layers = page.locator('[data-panel="layers"]');
-  await expect(layers).toBeVisible();
-  // empty space: a corner of the free area, away from the craft
-  const free = await page.evaluate(() => (window as any).__studio.free);
-  const empty = { x: free.x + free.w - 30, y: free.y + free.h - 30 };
-  expect(
-    await page.evaluate(
-      ({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS",
-      empty,
-    ),
-  ).toBe(true);
-  await page.mouse.click(empty.x, empty.y);
-  await expect(layers).toHaveCount(0);
-  expect(await selectionOf(page)).toEqual({
-    things: ["rudder_port"],
-    from: "tree",
+  await test.step("at the least width of the tree card, the title of the small job status card is whole and its line takes the ellipsis", async () => {
+    await title.click();
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    // the drag edge of the tree card with the keyboard, to its least width
+    await tree(page).getByRole("separator").focus();
+    for (let k = 0; k < 4; k += 1) await page.keyboard.press("ArrowLeft");
+    const small = (await jobs.locator("[data-card]").boundingBox())!;
+    expect(small.width).toBe(220);
+    const words = await jobs
+      .locator("[data-card-title] .name")
+      .evaluate((element) => ({
+        text: element.textContent,
+        whole: element.scrollWidth <= element.clientWidth,
+      }));
+    expect(words).toEqual({ text: "Job status", whole: true });
+    const line = jobs.locator("[data-card-line]");
+    await expect(line).toHaveAttribute("title", "2 jobs, 1 running, 1 failed");
+    await expect(line).toHaveCSS("text-overflow", "ellipsis");
+    const at = (await line.boundingBox())!;
+    expect(at.x + at.width).toBeLessThanOrEqual(small.x + small.width);
   });
-  await expect(panel(page).locator("[data-card-title]")).toHaveText(
-    "rudder_port",
-  );
-  // with the card closed, the same click clears the selection again
-  await page.mouse.click(empty.x, empty.y);
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: [], from: null });
+
+  await test.step("Clear takes the failed job away", async () => {
+    await title.click();
+    await row.getByRole("button", { name: /^Clear/ }).click();
+    await expect(jobs.locator("[data-job]")).toHaveCount(1);
+    await expect(jobs).toContainText("1 job, 1 running");
+  });
 });
 
 /** The steps of the grid (1, 2, 5 times a power of ten) and their words in the foot line: a
@@ -708,48 +617,132 @@ function gridWordsOf(size_m: number): string {
 
 const gridItem = (page: Page) => foot(page).locator("[data-grid]");
 
-test("the foot line gives the step of the grid at the left of the state of the link; the switch Grid and axes takes it away with one frame, and on again gives it back", async ({
+test("a row with a label of 80 characters has a hover text with the full label; an open layers card goes at F9 and stays closed, and a click on it does not reach the view; the foot line gives the step of the grid, and the switch Grid and axes takes it away with one frame; a click on a flap row selects the flap", async ({
   page,
 }) => {
-  await opened(page);
-  const grid = await page.evaluate(() => (window as any).__studio.grid);
-  expect(grid.size_m).toBeCloseTo(1.777069, 6); // the largest side of the lofts of the MiniPOC
-  const words = gridWordsOf(grid.size_m);
-  expect(words).toBe("grid 0.1 m");
-  await expect(gridItem(page)).toHaveText(words);
-  // at the left of the state of the link, in the same row; 13 px and the colour of the other
-  // texts of the foot line
-  const item = (await gridItem(page).boundingBox())!;
-  const link = (await foot(page).locator("[data-link]").boundingBox())!;
-  expect(item.x + item.width).toBeLessThan(link.x);
-  expect(
-    Math.abs(item.y + item.height / 2 - (link.y + link.height / 2)),
-  ).toBeLessThan(1);
-  const style = (selector: string) =>
-    foot(page)
-      .locator(selector)
-      .evaluate((e) => {
-        const s = getComputedStyle(e);
-        return { size: s.fontSize, colour: s.color };
-      });
-  expect(await style("[data-grid]")).toEqual(await style("[data-link]"));
-  expect((await style("[data-grid]")).size).toBe("13px");
-  // the switch of the layers card
-  await page.getByRole("button", { name: /^Layers/ }).click();
-  const on = page.getByRole("switch", { name: "Grid and axes" });
-  await expect(on).toBeChecked();
-  await page.waitForTimeout(300);
-  let before = await framesOf(page);
-  await on.click();
-  await expect(on).not.toBeChecked();
-  await expect(gridItem(page)).toHaveCount(0);
-  await settles(page, before);
-  expect(await framesOf(page)).toBe(before + 1); // one frame
-  before = await framesOf(page);
-  await on.click();
-  await expect(gridItem(page)).toHaveText(words);
-  await settles(page, before);
-  expect(await framesOf(page)).toBe(before + 1);
+  const label = "a_part_with_a_very_long_name_".repeat(3).slice(0, 80);
+  expect(label).toHaveLength(80);
+  await opened(page, withLongRow(label));
+
+  await test.step("a row with a label of 80 characters has a hover text with the full label", async () => {
+    const row = tree(page).getByRole("treeitem", { name: label, exact: true });
+    await expect(row).toHaveAttribute("title", label);
+    // the row does not show the whole label: it is cut inside the card
+    const cut = await row.evaluate((element) => {
+      const words = element.querySelector<HTMLElement>(".label")!;
+      return words.scrollWidth > words.clientWidth;
+    });
+    expect(cut).toBe(true);
+  });
+
+  await test.step("an open layers card goes at F9 and stays closed; a click on it does not reach the view", async () => {
+    const button = page.getByRole("button", { name: /^Layers/ });
+    const layers = page.locator('[data-panel="layers"]');
+    await button.click();
+    await expect(layers).toBeVisible();
+    // the craft fitted under the open layers card: a click there stays on the card
+    const box = (await layers.boundingBox())!;
+    await page.evaluate((area) => (window as any).__studio.fitIn(area), {
+      x: box.x,
+      y: box.y,
+      w: box.width,
+      h: box.height,
+    });
+    await page.waitForTimeout(200);
+    const foil = await page.evaluate(() =>
+      (window as any).__studio.project("front_foil"),
+    );
+    expect(foil.x).toBeGreaterThan(box.x);
+    expect(foil.x).toBeLessThan(box.x + box.width);
+    const onCanvas = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS",
+      foil,
+    );
+    expect(onCanvas).toBe(false); // the card is over the part
+    await page.mouse.click(foil.x, foil.y);
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+    await expect(layers).toBeVisible(); // a click inside the card does not close it
+    // F9: no layers card in the page
+    await page.keyboard.press("F9");
+    await expect(layers).toHaveCount(0);
+    await expect(page.locator("[data-card]:visible")).toHaveCount(0);
+    // F9 again: the cards are back, the layers card is closed
+    await page.keyboard.press("F9");
+    await expect(tree(page)).toBeVisible();
+    await expect(button).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(layers).toHaveCount(0);
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  await test.step("the foot line gives the step of the grid at the left of the state of the link; the switch Grid and axes takes it away with one frame, and on again gives it back", async () => {
+    const grid = await page.evaluate(() => (window as any).__studio.grid);
+    expect(grid.size_m).toBeCloseTo(1.777069, 6); // the largest side of the lofts of the MiniPOC
+    const words = gridWordsOf(grid.size_m);
+    expect(words).toBe("grid 0.1 m");
+    await expect(gridItem(page)).toHaveText(words);
+    // at the left of the state of the link, in the same row; 13 px and the colour of the
+    // other texts of the foot line
+    const item = (await gridItem(page).boundingBox())!;
+    const link = (await foot(page).locator("[data-link]").boundingBox())!;
+    expect(item.x + item.width).toBeLessThan(link.x);
+    expect(
+      Math.abs(item.y + item.height / 2 - (link.y + link.height / 2)),
+    ).toBeLessThan(1);
+    const style = (selector: string) =>
+      foot(page)
+        .locator(selector)
+        .evaluate((e) => {
+          const s = getComputedStyle(e);
+          return { size: s.fontSize, colour: s.color };
+        });
+    expect(await style("[data-grid]")).toEqual(await style("[data-link]"));
+    expect((await style("[data-grid]")).size).toBe("13px");
+    // the switch of the layers card
+    await page.getByRole("button", { name: /^Layers/ }).click();
+    const on = page.getByRole("switch", { name: "Grid and axes" });
+    await expect(on).toBeChecked();
+    await page.waitForTimeout(300);
+    let before = await framesOf(page);
+    await on.click();
+    await expect(on).not.toBeChecked();
+    await expect(gridItem(page)).toHaveCount(0);
+    await settles(page, before);
+    expect(await framesOf(page)).toBe(before + 1); // one frame
+    before = await framesOf(page);
+    await on.click();
+    await expect(gridItem(page)).toHaveText(words);
+    await settles(page, before);
+    expect(await framesOf(page)).toBe(before + 1);
+    await page.keyboard.press("Escape"); // the layers card closes
+    await expect(page.locator('[data-panel="layers"]')).toHaveCount(0);
+  });
+
+  await test.step("a click on a flap row selects the flap: the crumb ends with the flap, the panel card has its name and its values", async () => {
+    const steps = crumb(page).locator("[data-crumb]");
+    const title = panel(page).locator("[data-card-title]");
+    const row = (name: string) =>
+      tree(page).getByRole("treeitem", { name, exact: true });
+    await row("front_foil").click();
+    await row("flap_port").click();
+    await expect(steps).toHaveText([
+      "Craft",
+      "Foils",
+      "front_foil",
+      "flap_port",
+    ]);
+    await expect(row("flap_port")).toHaveAttribute("aria-selected", "true");
+    await expect(row("front_foil")).toHaveAttribute("aria-selected", "false");
+    await expect(title).toHaveText("flap_port");
+    await expect(panel(page).locator('[data-row="foil"]')).toContainText(
+      "front_foil",
+    );
+    expect(await selectionOf(page)).toEqual({
+      things: ["flaps.flap_port"],
+      from: "tree",
+    });
+    await expect(ribbon(page).locator(".ribbon-kind")).toHaveText("FLAP");
+  });
 });
 
 test("a craft file that does not load at the open: the band, the grid of 0.1 m, and the page has no error", async ({

@@ -39,7 +39,7 @@ async function idle(page: Page) {
   expect(await framesOf(page)).toBe(before);
 }
 
-test("a click on a part selects it; its panel card has its name and its kind; a click on empty space clears", async ({
+test("a click on a part selects it; its panel card has its name and its kind; a click on empty space clears; a drag orbits the view and does not select", async ({
   page,
 }) => {
   await opened(page);
@@ -65,14 +65,12 @@ test("a click on a part selects it; its panel card has its name and its kind; a 
   expect(await selectionOf(page)).toEqual({ things: [], from: null });
   await expect(thing).toHaveCount(0);
   await settles(page, before);
-});
 
-test("a drag orbits the view and does not select", async ({ page }) => {
-  await opened(page);
+  // a drag from a part orbits the view and selects nothing
   const rudder = await projectOf(page, "rudder_port");
   expect(await onCanvas(page, rudder)).toBe(true);
   const view = await viewOf(page);
-  const before = await framesOf(page);
+  before = await framesOf(page);
   await page.mouse.move(rudder.x, rudder.y);
   await page.mouse.down();
   await page.mouse.move(rudder.x + 60, rudder.y + 10, { steps: 6 });
@@ -105,7 +103,7 @@ test("a click on a panel over a part does not reach the view", async ({
   await idle(page);
 });
 
-test("a hover shows the name of the part beside the cursor and draws no frame", async ({
+test("a hover shows the name of the part beside the cursor and draws no frame; a click in the view on a part in a closed group opens the group in the tree, marks the row and shows it", async ({
   page,
 }) => {
   await opened(page);
@@ -123,9 +121,25 @@ test("a hover shows the name of the part beside the cursor and draws no frame", 
   const free = await page.evaluate(() => (window as any).__studio.free);
   await page.mouse.move(free.x + free.w - 30, free.y + free.h - 30);
   await expect(label).toHaveCount(0);
+
+  // the group Struts is closed: no row of rudder_port; a click on the rudder opens it
+  const tree = page.locator('[data-panel="tree"]');
+  await expect(
+    tree.getByRole("treeitem", { name: /^rudder_port/ }),
+  ).toHaveCount(0);
+  expect(await onCanvas(page, rudder)).toBe(true);
+  await page.mouse.click(rudder.x, rudder.y);
+  expect(await selectionOf(page)).toEqual({
+    things: ["rudder_port"],
+    from: "view",
+  });
+  const row = tree.locator('[role="treeitem"][aria-selected="true"]');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveText(/^\s*rudder_port/);
+  await expect(row).toBeInViewport();
 });
 
-test("a click on the reference shows its group and the point in body axes; the selection stays", async ({
+test("a click on the reference shows its group and the point in body axes; the selection stays; the box goes when its group is hidden", async ({
   page,
 }) => {
   const record = await opened(page);
@@ -164,53 +178,9 @@ test("a click on the reference shows its group and the point in body axes; the s
   await box.getByRole("button", { name: "Close" }).click();
   await expect(box).toHaveCount(0);
   await idle(page);
-});
 
-test("a click in the view on a part in a closed group opens the group in the tree, marks the row and shows it", async ({
-  page,
-}) => {
-  await opened(page);
-  const tree = page.locator('[data-panel="tree"]');
-  // the group Struts is closed: no row of rudder_port
-  await expect(
-    tree.getByRole("treeitem", { name: /^rudder_port/ }),
-  ).toHaveCount(0);
-  const rudder = await projectOf(page, "rudder_port");
-  expect(await onCanvas(page, rudder)).toBe(true);
-  await page.mouse.click(rudder.x, rudder.y);
-  expect(await selectionOf(page)).toEqual({
-    things: ["rudder_port"],
-    from: "view",
-  });
-  const row = tree.locator('[role="treeitem"][aria-selected="true"]');
-  await expect(row).toHaveCount(1);
-  await expect(row).toHaveText(/^\s*rudder_port/);
-  await expect(row).toBeInViewport();
-});
-
-test("the box of a pick on the reference goes when its group is hidden", async ({
-  page,
-}) => {
-  const record = await opened(page);
-  const entry = record.find((r) => r.message.type === "reference")!;
-  const arrays = "arrays" in entry.message ? entry.message.arrays : [];
-  const points = new Float32Array(
-    entry.frames[arrays.findIndex((a) => a.name === "points")],
-  );
-  const triangles = new Uint32Array(
-    entry.frames[arrays.findIndex((a) => a.name === "triangles")],
-  );
-  const middle = [0, 1, 2].map(
-    (axis) =>
-      [0, 1, 2].reduce((sum, k) => sum + points[3 * triangles[k] + axis], 0) /
-      3,
-  );
-  const at: Point = await page.evaluate(
-    (body) => (window as any).__studio.toScreen(body),
-    middle,
-  );
+  // a pick again, then the group of the reference is hidden: the box goes
   await page.mouse.click(at.x, at.y);
-  const box = page.locator("[data-point-box]");
   await expect(box).toHaveCount(1);
   await page.evaluate(() =>
     (window as any).__studio.layers.setGroup(

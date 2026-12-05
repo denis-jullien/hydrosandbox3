@@ -1,11 +1,17 @@
 // The grid and the axis lines of the view (view/grid.ts) under `vite preview`, with no studio
-// server, on the record of the catamaran: the pick, the fit, the blend of a line over the
+// server, on the record of the MiniPOC: the pick, the fit, the blend of a line over the
 // ground, the two fades and the views along the plane. The layer "Grid and axes" is on at the
 // start.
 import { expect, test, type Page } from "@playwright/test";
 import type { Point } from "../src/lib/view/axes.ts";
 import type { Rect } from "../src/lib/view/camera.ts";
-import { framesOf, settles, viewOf } from "./replay.ts";
+import {
+  framesOf,
+  replay,
+  settles,
+  viewOf,
+  withNoReference,
+} from "./replay.ts";
 import {
   areaOf,
   cornersOfParts,
@@ -102,80 +108,96 @@ async function inFreeView(page: Page, p: Point, by: number): Promise<boolean> {
 const toScreen = (page: Page, body: number[]): Promise<Point> =>
   page.evaluate((b) => (window as any).__studio.toScreen(b), body);
 
-test("a click on a part with the grid between the camera and the part selects the part; the grid and the axis lines are never picked", async ({
+test("a click on a part with the grid between the camera and the part selects the part; the grid and the axis lines are never picked; Fit all gives the same view with the layer Grid and axes on and off", async ({
   page,
 }) => {
   const record = await openedMinipoc(page);
-  await viewButton(page, "Top");
-  const { step_m } = await gridOf(page);
-  // the camera is above the plane z = 0 of the body axes (view z up: the body z is -z)
-  const view = await viewOf(page);
-  expect(view.position[2]).toBeGreaterThan(0);
-  // a place on the grid line x = k * step (and on the axis line y for k = 0) where the view
-  // picks a part
-  const found = await page.evaluate(
-    ({ step }) => {
-      const studio = (window as any).__studio;
-      for (let k = -20; k <= 20; k += 1)
-        for (let y = -0.6; y <= 0.6; y += 0.01) {
-          const at = studio.toScreen([k * step, y, 0]);
-          if (document.elementFromPoint(at.x, at.y)?.tagName !== "CANVAS")
-            continue;
-          const hit = studio.pickAt(at.x, at.y);
-          if (hit?.kind === "part") return { at, name: hit.name as string };
-        }
-      return null;
-    },
-    { step: step_m },
-  );
-  expect(found, "a part under a grid line").not.toBeNull();
-  // the part is all under the plane (body z > 0): the grid is between the camera and the part
-  const corners = cornersOfParts(record).get(found!.name)!;
-  for (const c of corners) expect(c[2]).toBeGreaterThan(0);
-  await page.mouse.click(found!.at.x, found!.at.y);
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: [found!.name], from: "view" });
-  // where the view shows only the grid, the pick finds nothing: two places on grid lines
-  // between the front foil and the elevators (x = -0.4 m), on the line y = 0 and y = 0.2 m
-  for (const body of [
-    [-0.4, 0, 0],
-    [-0.4, 0.2, 0],
-  ]) {
-    const at = await toScreen(page, body);
-    expect(await inFreeView(page, at, 4)).toBe(true);
-    expect(
-      await page.evaluate(
-        ({ x, y }) => (window as any).__studio.pickAt(x, y),
-        at,
-      ),
-    ).toBeNull();
-  }
-});
+  const boxes = cornersOfParts(record);
+  /** The parts that are all under the plane z = 0 (body z > 0): the foils and the pods. */
+  const under = [...boxes]
+    .filter(([, corners]) => corners.every((c) => c[2] > 0))
+    .map(([name]) => name);
+  expect(under.length).toBeGreaterThan(0);
 
-test("Fit all gives the same view with the layer Grid and axes on and off", async ({
-  page,
-}) => {
-  await openedMinipoc(page);
-  await viewButton(page, "3/4");
-  await viewButton(page, "Fit");
-  const on = await viewOf(page);
-  await gridOff(page);
-  await viewButton(page, "Side"); // another view, then the 3/4 view and Fit again
-  await viewButton(page, "3/4");
-  await viewButton(page, "Fit");
-  const off = await viewOf(page);
-  on.position.forEach((v, k) => expect(off.position[k]).toBeCloseTo(v, 9));
-  on.target.forEach((v, k) => expect(off.target[k]).toBeCloseTo(v, 9));
-  expect(off.ortho).toBe(on.ortho);
+  await test.step("a click on a part with the grid between the camera and the part selects the part; the grid and the axis lines are never picked", async () => {
+    await viewButton(page, "Top");
+    const { step_m } = await gridOf(page);
+    // the camera is above the plane z = 0 of the body axes (view z up: the body z is -z)
+    const view = await viewOf(page);
+    expect(view.position[2]).toBeGreaterThan(0);
+    // a place on the grid line x = k * step (and on the axis line y for k = 0) where the view
+    // picks a part that is all under the plane
+    const found = await page.evaluate(
+      ({ step, under }) => {
+        const studio = (window as any).__studio;
+        for (let k = -20; k <= 20; k += 1)
+          for (let y = -0.6; y <= 0.6; y += 0.01) {
+            const at = studio.toScreen([k * step, y, 0]);
+            if (document.elementFromPoint(at.x, at.y)?.tagName !== "CANVAS")
+              continue;
+            const hit = studio.pickAt(at.x, at.y);
+            if (hit?.kind === "part" && under.includes(hit.name))
+              return { at, name: hit.name as string };
+          }
+        return null;
+      },
+      { step: step_m, under },
+    );
+    expect(found, "a part under a grid line").not.toBeNull();
+    // the part is all under the plane (body z > 0): the grid is between the camera and the part
+    for (const c of boxes.get(found!.name)!) expect(c[2]).toBeGreaterThan(0);
+    await page.mouse.click(found!.at.x, found!.at.y);
+    await expect
+      .poll(() => selectionOf(page))
+      .toEqual({ things: [found!.name], from: "view" });
+    // where the view shows only the grid, the pick finds nothing: two places on grid lines
+    // between the elevators and the pods (x = 0.5 m, ahead of the end of the axis line x), on
+    // the line y = 0 and y = 0.2 m
+    for (const body of [
+      [0.5, 0, 0],
+      [0.5, 0.2, 0],
+    ]) {
+      const at = await toScreen(page, body);
+      expect(await inFreeView(page, at, 4)).toBe(true);
+      expect(
+        await page.evaluate(
+          ({ x, y }) => (window as any).__studio.pickAt(x, y),
+          at,
+        ),
+      ).toBeNull();
+    }
+  });
+
+  await test.step("Fit all gives the same view with the layer Grid and axes on and off", async () => {
+    // nothing selected: the ribbon has no tool Fit beside the button Fit of the bar
+    await page
+      .locator('[data-panel="selection"]')
+      .getByRole("button", { name: /^Close/ })
+      .click();
+    await expect
+      .poll(() => selectionOf(page))
+      .toEqual({ things: [], from: null });
+    await viewButton(page, "3/4");
+    await viewButton(page, "Fit");
+    const on = await viewOf(page);
+    await gridOff(page);
+    await viewButton(page, "Side"); // another view, then the 3/4 view and Fit again
+    await viewButton(page, "3/4");
+    await viewButton(page, "Fit");
+    const off = await viewOf(page);
+    on.position.forEach((v, k) => expect(off.position[k]).toBeCloseTo(v, 9));
+    on.target.forEach((v, k) => expect(off.target[k]).toBeCloseTo(v, 9));
+    expect(off.ortho).toBe(on.ortho);
+  });
 });
 
 test.describe("at 1600 x 900", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("after Fit all in the 3/4 view a heavy grid line near the origin has the blend of its alpha over the ground; the far end of the line x = 0 is the view ground, also when it is in the window; the line is faint near its end", async ({
+  test("after Fit all in the 3/4 view a heavy grid line near the origin has the blend of its alpha over the ground; the far end of the line x = 0 is the view ground, also when it is in the window; the line is faint near its end; in the Side, Front and Back views with the orthographic camera no grid line is drawn on the plane, and the axis lines stay; in the Side view with the camera 4 sizes from the target, a heavy line in front of the camera has the blend of the fade of its place", async ({
     page,
   }) => {
+    test.setTimeout(90_000); // many reads of the screen; each frame is drawn in software
     await openedMinipoc(page);
     await viewButton(page, "3/4");
     await viewButton(page, "Fit");
@@ -288,290 +310,10 @@ test.describe("at 1600 x 900", () => {
     expect(most, JSON.stringify({ faint, most })).toBeLessThanOrEqual(
       0.5 * major,
     );
-  });
 
-  test("the fade is round: a crossing of two heavy lines on the diagonal x = y at about 4.5 sizes from the origin is about half as dark as a crossing near the origin", async ({
-    page,
-  }) => {
-    // about 20 s of screenshots and reads of the screen; the replay tier draws each frame in
-    // software, and a busy CPU is slower
-    test.setTimeout(60_000);
-    await openedMinipoc(page);
-    await viewButton(page, "3/4");
-    await viewButton(page, "Fit");
-    const { step_m, size_m } = await gridOf(page);
-    const ground = await groundOf(page);
-    // the heavy crossing (k, k) steps, k a multiple of 10, nearest to 4.5 sizes (forward and
-    // to starboard: to the camera, so the line of sight is 30 degrees or more from the plane
-    // and the fade with the line of sight is 1 there; away from the camera it is not)
-    const k = 10 * Math.round((4.5 * size_m!) / (Math.SQRT2 * step_m) / 10);
-    const place = [k * step_m, k * step_m, 0];
-    const r = Math.hypot(place[0], place[1]) / size_m!;
-    expect(r).toBeGreaterThan(4);
-    expect(r).toBeLessThan(5);
-    const fade = (6 - r) / 3; // gridFade of the round distance
-    // The measure: the sum of the differences from the ground over a square of 5 x 5 px about
-    // a crossing. The cover of a line in one pixel and in the next pixel add to a constant, so
-    // the sum does not change with the place of the lines in their pixels (the darkest pixel
-    // does). A thin line of a step between the heavy lines must be out of the square: a step is
-    // 4.5 px or more on the screen.
-    /** The crossing at `p`: its place on the screen, the length of one step on the screen there
-     *  (the less of x and y), the sum of its square and its darkest pixel. */
-    const read = async (p: number[]) => {
-      const at = await toScreen(page, p);
-      const ends = [
-        await toScreen(page, [p[0] + step_m, p[1], 0]),
-        await toScreen(page, [p[0], p[1] + step_m, 0]),
-      ];
-      const step = Math.min(
-        ...ends.map((e) => Math.hypot(e.x - at.x, e.y - at.y)),
-      );
-      const pixels = await pixelsAt(page, at, 2);
-      const sum = pixels.reduce((s, pixel) => s + offGround(pixel, ground), 0);
-      return { at, step, sum, most: mostOff(pixels, ground) };
-    };
-    // The near crossing, read in the view of Fit (a step is many pixels there; after the zoom
-    // out it is about 3 px at 10 steps from the origin): a heavy crossing 10 steps from the axes
-    // (in full alpha, out of the axis lines), in the free view, with the full fade of the line
-    // of sight, and with no part or reference in its square.
-    let near: Awaited<ReturnType<typeof read>> | null = null;
-    for (const [i, j] of [
-      [10, 10],
-      [10, -10],
-      [-10, 10],
-      [-10, -10],
-    ]) {
-      const p = [i * step_m, j * step_m, 0];
-      const c = await toScreen(page, p);
-      if (!(await inFreeView(page, c, 4))) continue;
-      if ((await sightFadeAt(page, p)) !== 1) continue;
-      const clear = await page.evaluate(
-        (c) =>
-          [-2, 0, 2].every((dx) =>
-            [-2, 0, 2].every(
-              (dy) =>
-                (window as any).__studio.pickAt(c.x + dx, c.y + dy) === null,
-            ),
-          ),
-        c,
-      );
-      if (!clear) continue;
-      near = await read(p);
-      break;
-    }
-    expect(near, "a near crossing in the view of Fit").not.toBeNull();
-    await zoomOutUntil(page, () => toScreen(page, place));
-    expect(await sightFadeAt(page, place)).toBe(1);
-    const far = await read(place);
-    const ratio = far.sum / near!.sum;
-    const facts = JSON.stringify({ r, fade, ratio, near, far });
-    console.log(`the fade is round: ${facts}`);
-    // The guard of the round metric: a page with a fade by max(|x|, |y|) (a square) fails here.
-    // The ratio of the 3/4 view does not find that fade: on such a page it was 0.66, under
-    // 0.75. The guard comes before the checks of the 3/4 view, so that such a page fails at the
-    // guard. Two heavy crossings at the same round distance from the origin (within one step):
-    // the diagonal one, (-k, -k) steps, and one 20 to 30 degrees from the axis y, (-a, -b).
-    // With the round fade their sums are about equal; with the square fade the diagonal one is
-    // much darker (its max(|x|, |y|) is k, the max of the other is b). The numbers of the
-    // comment of the record of a catamaran of 1.06 m (step 0.05 m) were: (-70, -70) and
-    // (-40, -90), 98.99 and 98.49 steps from the origin; the ratio of the fades (diagonal over
-    // the other) 0.98 round and 1.54 square.
-    const fadeOf = (distance_m: number) =>
-      Math.min(1, Math.max(0, (6 - distance_m / size_m!) / 3)); // gridFade
-    const roundOf = (p: number[]) => fadeOf(Math.hypot(p[0], p[1]));
-    const squareOf = (p: number[]) =>
-      fadeOf(Math.max(Math.abs(p[0]), Math.abs(p[1])));
-    let other: number[] | null = null;
-    for (let b = 10; b <= 400 && other === null; b += 10)
-      for (let a = 10; a < b && other === null; a += 10) {
-        const angle = (Math.atan2(a, b) * 180) / Math.PI;
-        const off = Math.abs(Math.hypot(a, b) - Math.SQRT2 * k);
-        if (off <= 1 && angle >= 20 && angle <= 30) other = [a, b];
-      }
-    expect(other, "a heavy crossing at the distance of (k, k)").not.toBeNull();
-    // aft and to port: under the target and at its left in the Top view, away from the cube
-    const diagonal = [-k * step_m, -k * step_m, 0];
-    const across = [-other![0] * step_m, -other![1] * step_m, 0];
-    const expectedRound = roundOf(diagonal) / roundOf(across);
-    const expectedSquare = squareOf(diagonal) / squareOf(across);
-    expect(expectedSquare / expectedRound).toBeGreaterThanOrEqual(1.4);
-    const upper = (expectedRound + expectedSquare) / 2;
-    // The Top view: the plane is parallel to the screen, so each crossing has the same shape
-    // on the screen. The target is not on the origin (no hook puts it there). Thus the checks
-    // are: the fade of the line of sight is 1 at the two places, and the two places are at
-    // about the same distance from the point under the camera (less than 5 steps apart). A
-    // zoom out (the target stays) until the two places are in the free view.
-    await viewButton(page, "Top");
-    await viewButton(page, "Fit");
-    /** The place of the two that is not in the free view yet, else the diagonal one. */
-    const notInView = async (): Promise<Point> => {
-      for (const p of [diagonal, across]) {
-        const at = await toScreen(page, p);
-        if (!(await inFreeView(page, at, 20))) return at;
-      }
-      return toScreen(page, diagonal);
-    };
-    await zoomOutUntil(page, notInView);
-    const top = await viewOf(page);
-    const under = [top.position[0], -top.position[1]]; // body x and y of the camera
-    const fromUnder = (p: number[]) =>
-      Math.hypot(p[0] - under[0], p[1] - under[1]) / step_m;
-    const crossings: Awaited<ReturnType<typeof read>>[] = [];
-    for (const p of [diagonal, across]) {
-      const c = await toScreen(page, p);
-      expect(await inFreeView(page, c, 20)).toBe(true);
-      expect(await sightFadeAt(page, p)).toBe(1);
-      const clear = await page.evaluate(
-        (c) =>
-          [-2, 0, 2].every((dx) =>
-            [-2, 0, 2].every(
-              (dy) =>
-                (window as any).__studio.pickAt(c.x + dx, c.y + dy) === null,
-            ),
-          ),
-        c,
-      );
-      expect(clear, "no part in the square of a crossing").toBe(true);
-      crossings.push(await read(p));
-    }
-    const [onDiagonal, offDiagonal] = crossings;
-    const measured = onDiagonal.sum / offDiagonal.sum;
-    const guard = JSON.stringify({
-      other,
-      expectedRound,
-      expectedSquare,
-      upper,
-      measured,
-      fromUnder: [fromUnder(diagonal), fromUnder(across)],
-      onDiagonal,
-      offDiagonal,
-    });
-    console.log(`the fade is round, the guard: ${guard}`);
-    expect(
-      Math.abs(fromUnder(diagonal) - fromUnder(across)),
-      guard,
-    ).toBeLessThan(5);
-    for (const { step, most } of crossings) {
-      expect(step, `a thin line in a square: ${guard}`).toBeGreaterThanOrEqual(
-        4.5,
-      );
-      expect(most, guard).toBeGreaterThanOrEqual(2);
-    }
-    expect(measured, guard).toBeGreaterThan(0.7);
-    expect(measured, guard).toBeLessThan(upper);
-    // the checks of the 3/4 view
-    for (const { step } of [near!, far])
-      expect(step, `a thin line in a square: ${facts}`).toBeGreaterThanOrEqual(
-        4.5,
-      );
-    // the line is there; the ratio of the sums is near the round fade f (0.44 here; the tokens
-    // give 0.43 for the ratio, a run gave 0.32: the cause of that difference is not shown), not
-    // near the full value (with the square distance, 3.3 sizes, the fade would be 0.9; the
-    // tokens give 0.90 for the ratio)
-    expect(far.most, facts).toBeGreaterThanOrEqual(2);
-    expect(ratio, facts).toBeGreaterThan(0.2);
-    expect(ratio, facts).toBeLessThan(0.75);
-  });
-
-  test("in the Side view with the camera 4 sizes from the target, a heavy line in front of the camera has the blend of the fade of its place", async ({
-    page,
-  }) => {
-    await openedMinipoc(page);
-    await viewButton(page, "Side");
-    const { step_m, size_m } = await gridOf(page);
-    const size = size_m!;
-    // the camera goes back to 4 sizes from the target (the wheel)
-    const distance = async () => {
-      const v = await viewOf(page);
-      return Math.hypot(...v.position.map((p, k) => p - v.target[k]));
-    };
-    for (let k = 0; k < 60 && (await distance()) < 4 * size; k += 1) {
-      const before = await framesOf(page);
-      await page.mouse.move(800, 600);
-      await page.mouse.wheel(0, 100);
-      await expect.poll(() => framesOf(page)).toBeGreaterThan(before);
-    }
-    expect(await distance()).toBeGreaterThanOrEqual(4 * size);
-    await page.mouse.move(800, 890); // the pointer off the cube
-    await page.waitForTimeout(300);
-    const view = await viewOf(page);
-    // the body place of the camera: (x, -y, -z) of the view; it is to starboard (+y)
-    const camera = [view.position[0], -view.position[1], -view.position[2]];
-    const ground = await groundOf(page);
-    const major = await lineOff(page, "--grid-major-alpha", ground);
-    // the heavy line x = k * step nearest the target, and the place on it nearest the camera
-    // that is in the free view (between two crossings), in the band of the fade (3 to 6 sizes)
-    const k = 10 * Math.round(view.target[0] / step_m / 10);
-    let place: number[] | null = null;
-    for (
-      let j = Math.floor(camera[1] / step_m) - 2;
-      j * step_m > 3 * size;
-      j -= 1
-    ) {
-      const candidate = [k * step_m, (j + 0.5) * step_m, 0];
-      if (await inFreeView(page, await toScreen(page, candidate), 10)) {
-        place = candidate;
-        break;
-      }
-    }
-    expect(place, "a place in the fade band in view").not.toBeNull();
-    const r = Math.hypot(place![0], place![1]) / size;
-    // the fade of the distance times the fade of the line of sight: the camera is near the
-    // plane, so the line of sight to the place is at a small angle
-    const sight = await sightFadeAt(page, place!);
-    expect(sight).toBeGreaterThan(0.2);
-    expect(sight).toBeLessThan(1);
-    const fade = Math.min(1, Math.max(0, (6 - r) / 3)) * sight;
-    const at = await toScreen(page, place!);
-    const most = mostOff(await pixelsAt(page, at, 1), ground);
-    const facts = JSON.stringify({
-      camera,
-      place,
-      r,
-      sight,
-      fade,
-      most,
-      major,
-      at,
-    });
-    expect(most, facts).toBeGreaterThanOrEqual(2);
-    expect(Math.abs(most - fade * major), facts).toBeLessThanOrEqual(
-      SIDE_TOLERANCE,
-    );
-    // far from the camera the line of sight is along the plane: the same line is not drawn
-    // there. Places on it from 0.5 to 2.5 sizes from the origin, between two crossings, where
-    // the view picks nothing: each is the view ground
-    let alongPlane = 0;
-    for (
-      let j = Math.round((0.5 * size) / step_m);
-      (j + 0.5) * step_m < 2.5 * size && alongPlane < 4;
-      j += 3
-    ) {
-      const far = [k * step_m, (j + 0.5) * step_m, 0];
-      if ((await sightFadeAt(page, far)) > 0) continue;
-      const farAt = await toScreen(page, far);
-      if (!(await inFreeView(page, farAt, 4))) continue;
-      const hit = await page.evaluate(
-        ({ x, y }) => (window as any).__studio.pickAt(x, y),
-        farAt,
-      );
-      if (hit !== null) continue;
-      const pixel = mostOff(await pixelsAt(page, farAt, 1), ground);
-      expect(pixel, JSON.stringify({ far, farAt, pixel })).toBeLessThanOrEqual(
-        3,
-      );
-      alongPlane += 1;
-    }
-    expect(alongPlane, "places along the plane").toBeGreaterThanOrEqual(2);
-  });
-
-  test("in the Side, Front and Back views with the orthographic camera the plane of the grid is seen along its edge: no grid line is drawn on it, and the axis lines stay", async ({
-    page,
-  }) => {
-    await openedMinipoc(page);
+    // in the Side, Front and Back views with the orthographic camera the plane of the grid is
+    // seen along its edge: no grid line is drawn on it, and the axis lines stay
     await page.getByText("Orthographic", { exact: true }).click();
-    const { step_m, size_m } = await gridOf(page);
-    const ground = await groundOf(page);
     for (const name of ["Side", "Front", "Back"]) {
       await viewButton(page, name);
       await viewButton(page, "Fit");
@@ -613,6 +355,349 @@ test.describe("at 1600 x 900", () => {
       );
       expect(on, `${name}: the axis line`).toBeGreaterThan(40);
     }
+
+    await test.step("the perspective camera again, the 3/4 view and the Fit of front_foil", async () => {
+      // the target goes to the front foil, 0.29 m under the plane and near the heavy line
+      // x = 1 m: in the Side view the camera is then 0.29 m off the plane, near that line.
+      // (The target of the MiniPOC with its references is 0.04 m off the plane: no place of
+      // the fade band in the view has a line of sight 10 degrees or more from the plane.)
+      // The panel card closes again: the free area is larger, the view stays.
+      await page.getByText("Perspective", { exact: true }).click();
+      await viewButton(page, "3/4");
+      await page
+        .locator('[data-panel="tree"]')
+        .getByRole("treeitem", { name: "front_foil", exact: true })
+        .click();
+      const before = await framesOf(page);
+      await page
+        .locator('[data-area="ribbon"]')
+        .getByRole("button", { name: "Fit", exact: true })
+        .click();
+      await settles(page, before);
+      expect((await viewOf(page)).target[2]).toBeLessThan(-0.2); // view z up: body z 0.29
+      await page
+        .locator('[data-panel="selection"]')
+        .getByRole("button", { name: "Close front_foil" })
+        .click();
+      await expect(page.locator('[data-panel="selection"]')).toHaveCount(0);
+    });
+
+    await test.step("in the Side view with the camera 4 sizes from the target, a heavy line in front of the camera has the blend of the fade of its place", async () => {
+      await viewButton(page, "Side");
+      const { step_m, size_m } = await gridOf(page);
+      const size = size_m!;
+      // the camera goes back to 4 sizes from the target (the wheel)
+      const distance = async () => {
+        const v = await viewOf(page);
+        return Math.hypot(...v.position.map((p, k) => p - v.target[k]));
+      };
+      for (let k = 0; k < 60 && (await distance()) < 4 * size; k += 1) {
+        const before = await framesOf(page);
+        await page.mouse.move(800, 600);
+        await page.mouse.wheel(0, 100);
+        await expect.poll(() => framesOf(page)).toBeGreaterThan(before);
+      }
+      expect(await distance()).toBeGreaterThanOrEqual(4 * size);
+      await page.mouse.move(800, 890); // the pointer off the cube
+      await page.waitForTimeout(300);
+      const view = await viewOf(page);
+      // the body place of the camera: (x, -y, -z) of the view; it is to starboard (+y)
+      const camera = [view.position[0], -view.position[1], -view.position[2]];
+      const ground = await groundOf(page);
+      const major = await lineOff(page, "--grid-major-alpha", ground);
+      // the heavy line x = k * step nearest the target, and the place on it nearest the camera
+      // that is in the free view (between two crossings), in the band of the fade (3 to 6 sizes),
+      // where the line of sight is 10 to 30 degrees from the plane (both fades apply there)
+      const k = 10 * Math.round(view.target[0] / step_m / 10);
+      let place: number[] | null = null;
+      const tried: unknown[] = [];
+      for (
+        let j = Math.floor(camera[1] / step_m) - 2;
+        j * step_m > 3 * size;
+        j -= 1
+      ) {
+        const candidate = [k * step_m, (j + 0.5) * step_m, 0];
+        const sightThere = await sightFadeAt(page, candidate);
+        tried.push([
+          j,
+          Math.round(sightThere * 100) / 100,
+          await toScreen(page, candidate),
+        ]);
+        if (sightThere <= 0.2 || sightThere >= 1) continue;
+        if (await inFreeView(page, await toScreen(page, candidate), 10)) {
+          place = candidate;
+          break;
+        }
+      }
+      expect(
+        place,
+        `a place in the fade band in view: ${JSON.stringify({ camera, target: view.target, free: await freeOf(page), tried: tried.slice(0, 12) })}`,
+      ).not.toBeNull();
+      const r = Math.hypot(place![0], place![1]) / size;
+      // the fade of the distance times the fade of the line of sight: the camera is near the
+      // plane, so the line of sight to the place is at a small angle
+      const sight = await sightFadeAt(page, place!);
+      expect(sight).toBeGreaterThan(0.2);
+      expect(sight).toBeLessThan(1);
+      const fade = Math.min(1, Math.max(0, (6 - r) / 3)) * sight;
+      const at = await toScreen(page, place!);
+      const most = mostOff(await pixelsAt(page, at, 1), ground);
+      const facts = JSON.stringify({
+        camera,
+        place,
+        r,
+        sight,
+        fade,
+        most,
+        major,
+        at,
+      });
+      expect(most, facts).toBeGreaterThanOrEqual(2);
+      expect(Math.abs(most - fade * major), facts).toBeLessThanOrEqual(
+        SIDE_TOLERANCE,
+      );
+      // far from the camera the line of sight is along the plane: the same line is not drawn
+      // there. Places on it from 0.5 to 2.5 sizes from the origin, between two crossings, where
+      // the view picks nothing: each is the view ground
+      let alongPlane = 0;
+      for (
+        let j = Math.round((0.5 * size) / step_m);
+        (j + 0.5) * step_m < 2.5 * size && alongPlane < 4;
+        j += 3
+      ) {
+        const far = [k * step_m, (j + 0.5) * step_m, 0];
+        if ((await sightFadeAt(page, far)) > 0) continue;
+        const farAt = await toScreen(page, far);
+        if (!(await inFreeView(page, farAt, 4))) continue;
+        const hit = await page.evaluate(
+          ({ x, y }) => (window as any).__studio.pickAt(x, y),
+          farAt,
+        );
+        if (hit !== null) continue;
+        const pixel = mostOff(await pixelsAt(page, farAt, 1), ground);
+        expect(
+          pixel,
+          JSON.stringify({ far, farAt, pixel }),
+        ).toBeLessThanOrEqual(3);
+        alongPlane += 1;
+      }
+      expect(alongPlane, "places along the plane").toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  test("the fade is round: a crossing of two heavy lines on the diagonal x = y at about 4.5 sizes from the origin is about half as dark as a crossing near the origin", async ({
+    page,
+  }) => {
+    // about 30 s of screenshots and reads of the screen; the replay tier draws each frame in
+    // software, and a busy CPU is slower
+    test.setTimeout(90_000);
+    // the MiniPOC with no reference: the target of the view is near the origin (the references
+    // of the record are 3 m ahead of the parts)
+    const { open, send, end } = await replay(page, withNoReference());
+    await page.goto("/?gl=webgl2");
+    await open;
+    send(0, end);
+    await page.waitForFunction(
+      () => (window as any).__studio?.drawnParts === 9,
+    );
+    await page.waitForTimeout(300);
+    await viewButton(page, "3/4");
+    await viewButton(page, "Fit");
+    await test.step("the fade is round", async () => {
+      const { step_m, size_m } = await gridOf(page);
+      const ground = await groundOf(page);
+      // the heavy crossing (k, k) steps, k a multiple of 10, nearest to 4.5 sizes (forward and
+      // to starboard: to the camera, so the line of sight is 30 degrees or more from the plane
+      // and the fade with the line of sight is 1 there; away from the camera it is not)
+      const k = 10 * Math.round((4.5 * size_m!) / (Math.SQRT2 * step_m) / 10);
+      const place = [k * step_m, k * step_m, 0];
+      const r = Math.hypot(place[0], place[1]) / size_m!;
+      expect(r).toBeGreaterThan(4);
+      expect(r).toBeLessThan(5);
+      const fade = (6 - r) / 3; // gridFade of the round distance
+      // The measure: the sum of the differences from the ground over a square of 5 x 5 px about
+      // a crossing. The cover of a line in one pixel and in the next pixel add to a constant, so
+      // the sum does not change with the place of the lines in their pixels (the darkest pixel
+      // does). A thin line of a step between the heavy lines must be out of the square: a step is
+      // 4.5 px or more on the screen.
+      /** The crossing at `p`: its place on the screen, the length of one step on the screen there
+       *  (the less of x and y), the sum of its square and its darkest pixel. */
+      const read = async (p: number[]) => {
+        const at = await toScreen(page, p);
+        const ends = [
+          await toScreen(page, [p[0] + step_m, p[1], 0]),
+          await toScreen(page, [p[0], p[1] + step_m, 0]),
+        ];
+        const step = Math.min(
+          ...ends.map((e) => Math.hypot(e.x - at.x, e.y - at.y)),
+        );
+        const pixels = await pixelsAt(page, at, 2);
+        const sum = pixels.reduce(
+          (s, pixel) => s + offGround(pixel, ground),
+          0,
+        );
+        return { at, step, sum, most: mostOff(pixels, ground) };
+      };
+      // The near crossing, read in the view of Fit (a step is many pixels there; after the zoom
+      // out it is about 3 px at 10 steps from the origin): a heavy crossing 10 steps from the axes
+      // (in full alpha, out of the axis lines), in the free view, with the full fade of the line
+      // of sight, and with no part or reference in its square. (The MiniPOC with no reference
+      // fills the view of Fit: when no such crossing is in it, the wheel zooms out one step
+      // at a time.)
+      let near: Awaited<ReturnType<typeof read>> | null = null;
+      for (let zoom = 0; zoom < 10 && near === null; zoom += 1) {
+        if (zoom > 0) {
+          const frames = await framesOf(page);
+          await page.mouse.move(800, 600);
+          await page.mouse.wheel(0, 100);
+          await expect.poll(() => framesOf(page)).toBeGreaterThan(frames);
+          await page.mouse.move(800, 890); // the pointer off the cube
+          await page.waitForTimeout(300);
+        }
+        for (const [i, j] of [
+          [10, 10],
+          [10, -10],
+          [-10, 10],
+          [-10, -10],
+        ]) {
+          const p = [i * step_m, j * step_m, 0];
+          const c = await toScreen(page, p);
+          if (!(await inFreeView(page, c, 4))) continue;
+          if ((await sightFadeAt(page, p)) !== 1) continue;
+          const clear = await page.evaluate(
+            (c) =>
+              [-2, 0, 2].every((dx) =>
+                [-2, 0, 2].every(
+                  (dy) =>
+                    (window as any).__studio.pickAt(c.x + dx, c.y + dy) ===
+                    null,
+                ),
+              ),
+            c,
+          );
+          if (!clear) continue;
+          near = await read(p);
+          break;
+        }
+      }
+      expect(near, "a near crossing in the view of Fit").not.toBeNull();
+      await zoomOutUntil(page, () => toScreen(page, place));
+      expect(await sightFadeAt(page, place)).toBe(1);
+      const far = await read(place);
+      const ratio = far.sum / near!.sum;
+      const facts = JSON.stringify({ r, fade, ratio, near, far });
+      console.log(`the fade is round: ${facts}`);
+      // The guard of the round metric: a page with a fade by max(|x|, |y|) (a square) fails here.
+      // The ratio of the 3/4 view does not find that fade: on such a page it was 0.66, under
+      // 0.75. The guard comes before the checks of the 3/4 view, so that such a page fails at the
+      // guard. Two heavy crossings at the same round distance from the origin (within one step):
+      // the diagonal one, (-k, -k) steps, and one 20 to 30 degrees from the axis y, (-a, -b).
+      // With the round fade their sums are about equal; with the square fade the diagonal one is
+      // much darker (its max(|x|, |y|) is k, the max of the other is b). The numbers of the
+      // comment of the record of a catamaran of 1.06 m (step 0.05 m) were: (-70, -70) and
+      // (-40, -90), 98.99 and 98.49 steps from the origin; the ratio of the fades (diagonal over
+      // the other) 0.98 round and 1.54 square.
+      const fadeOf = (distance_m: number) =>
+        Math.min(1, Math.max(0, (6 - distance_m / size_m!) / 3)); // gridFade
+      const roundOf = (p: number[]) => fadeOf(Math.hypot(p[0], p[1]));
+      const squareOf = (p: number[]) =>
+        fadeOf(Math.max(Math.abs(p[0]), Math.abs(p[1])));
+      let other: number[] | null = null;
+      for (let b = 10; b <= 400 && other === null; b += 10)
+        for (let a = 10; a < b && other === null; a += 10) {
+          const angle = (Math.atan2(a, b) * 180) / Math.PI;
+          const off = Math.abs(Math.hypot(a, b) - Math.SQRT2 * k);
+          if (off <= 1 && angle >= 20 && angle <= 30) other = [a, b];
+        }
+      expect(
+        other,
+        "a heavy crossing at the distance of (k, k)",
+      ).not.toBeNull();
+      // aft and to port: under the target and at its left in the Top view, away from the cube
+      const diagonal = [-k * step_m, -k * step_m, 0];
+      const across = [-other![0] * step_m, -other![1] * step_m, 0];
+      const expectedRound = roundOf(diagonal) / roundOf(across);
+      const expectedSquare = squareOf(diagonal) / squareOf(across);
+      expect(expectedSquare / expectedRound).toBeGreaterThanOrEqual(1.4);
+      const upper = (expectedRound + expectedSquare) / 2;
+      // The Top view: the plane is parallel to the screen, so each crossing has the same shape
+      // on the screen. The target is not on the origin (no hook puts it there). Thus the checks
+      // are: the fade of the line of sight is 1 at the two places, and the two places are at
+      // about the same distance from the point under the camera (less than 5 steps apart). A
+      // zoom out (the target stays) until the two places are in the free view.
+      await viewButton(page, "Top");
+      await viewButton(page, "Fit");
+      /** The place of the two that is not in the free view yet, else the diagonal one. */
+      const notInView = async (): Promise<Point> => {
+        for (const p of [diagonal, across]) {
+          const at = await toScreen(page, p);
+          if (!(await inFreeView(page, at, 20))) return at;
+        }
+        return toScreen(page, diagonal);
+      };
+      await zoomOutUntil(page, notInView);
+      const top = await viewOf(page);
+      const under = [top.position[0], -top.position[1]]; // body x and y of the camera
+      const fromUnder = (p: number[]) =>
+        Math.hypot(p[0] - under[0], p[1] - under[1]) / step_m;
+      const crossings: Awaited<ReturnType<typeof read>>[] = [];
+      for (const p of [diagonal, across]) {
+        const c = await toScreen(page, p);
+        expect(await inFreeView(page, c, 20)).toBe(true);
+        expect(await sightFadeAt(page, p)).toBe(1);
+        const clear = await page.evaluate(
+          (c) =>
+            [-2, 0, 2].every((dx) =>
+              [-2, 0, 2].every(
+                (dy) =>
+                  (window as any).__studio.pickAt(c.x + dx, c.y + dy) === null,
+              ),
+            ),
+          c,
+        );
+        expect(clear, "no part in the square of a crossing").toBe(true);
+        crossings.push(await read(p));
+      }
+      const [onDiagonal, offDiagonal] = crossings;
+      const measured = onDiagonal.sum / offDiagonal.sum;
+      const guard = JSON.stringify({
+        other,
+        expectedRound,
+        expectedSquare,
+        upper,
+        measured,
+        fromUnder: [fromUnder(diagonal), fromUnder(across)],
+        onDiagonal,
+        offDiagonal,
+      });
+      console.log(`the fade is round, the guard: ${guard}`);
+      expect(
+        Math.abs(fromUnder(diagonal) - fromUnder(across)),
+        guard,
+      ).toBeLessThan(5);
+      for (const { step, most } of crossings) {
+        expect(
+          step,
+          `a thin line in a square: ${guard}`,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(most, guard).toBeGreaterThanOrEqual(2);
+      }
+      expect(measured, guard).toBeGreaterThan(0.7);
+      expect(measured, guard).toBeLessThan(upper);
+      // the checks of the 3/4 view
+      for (const { step } of [near!, far])
+        expect(
+          step,
+          `a thin line in a square: ${facts}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      // the line is there; the ratio of the sums is near the round fade f (0.44 here; the tokens
+      // give 0.43 for the ratio, a run gave 0.32: the cause of that difference is not shown), not
+      // near the full value (with the square distance, 3.3 sizes, the fade would be 0.9; the
+      // tokens give 0.90 for the ratio)
+      expect(far.most, facts).toBeGreaterThanOrEqual(2);
+      expect(ratio, facts).toBeGreaterThan(0.2);
+      expect(ratio, facts).toBeLessThan(0.75);
+    });
   });
 });
 

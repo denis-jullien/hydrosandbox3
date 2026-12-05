@@ -139,7 +139,8 @@ function globalClasses(page: Page): Promise<string[]> {
   });
 }
 
-test("the reader of the class names of a component", () => {
+/** The reader of the class names of the style of a component reads each kind of rule. */
+function readerOfStyle() {
   const source = `<div class="a"></div>
 <style>
   /* .comment { } */
@@ -152,9 +153,10 @@ test("the reader of the class names of a component", () => {
   expect([...classesOf(source)].sort()).toEqual(
     ["after", "card", "row", "selected", "tabs", "turn", "twisty"].sort(),
   );
-});
+}
 
-test("the reader of the class names of the markup of a component", () => {
+/** The reader of the class names of the markup of a component reads each kind of class. */
+function readerOfMarkup() {
   const source = `<script lang="ts">
   const a = "<div class=\\"script\\">";
 </script>
@@ -172,11 +174,19 @@ test("the reader of the class names of the markup of a component", () => {
   expect([...markupClassesOf(source)].sort()).toEqual(
     ["body", "card", "chosen", "label", "open"].sort(),
   );
-});
+}
 
-test("no class of a component of ours has the name of a global rule for one class", async ({
+test("the readers of the class names work; no class of a component of ours has the name of a global rule for one class", async ({
   page,
 }) => {
+  await test.step(
+    "the reader of the class names of a component",
+    readerOfStyle,
+  );
+  await test.step(
+    "the reader of the class names of the markup of a component",
+    readerOfMarkup,
+  );
   const global = new Set<string>();
   for (const path of ["/?gl=webgl2", "/gallery"]) {
     await page.goto(path);

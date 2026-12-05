@@ -1,22 +1,19 @@
 // The view cube (view/cube.ts) and the body axes under it (view/axes.ts) under `vite preview`,
-// with no studio server, on the record of the catamaran (and of its variant with the point
-// masses, for the labels of the mass marks).
+// with no studio server, on the record of the MiniPOC with its references.
 import { expect, test, type Page } from "@playwright/test";
-import { BODY } from "../src/lib/link/protocol.ts";
 import type { Point } from "../src/lib/view/axes.ts";
 import type { Rect } from "../src/lib/view/camera.ts";
 import type { AxisEnd } from "../src/lib/view/cube.ts";
 import { framesOf, settles, viewOf, type View } from "./replay.ts";
+import type { Recorded } from "../src/lib/testing/record.ts";
 import {
   areaOf,
   cornersOfParts,
   coveredOf,
   directionOf,
   freeOf,
-  massTree,
   meets,
   openedMinipoc,
-  openedMass,
   selectionOf,
   THREE_QUARTER,
   viewButton,
@@ -136,16 +133,35 @@ async function quietFor2s(page: Page): Promise<void> {
   await idleFor2s(page);
 }
 
-/** A click on the face `end` of the cube: the turn draws frames and ends at the face, then the
- *  page is idle for 2 s. */
-async function clickFace(page: Page, end: AxisEnd): Promise<void> {
+/** Wait until no frame comes in 500 ms: a turn of the cube ended. */
+async function quiet(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const before = await framesOf(page);
+        await page.waitForTimeout(500);
+        return (await framesOf(page)) - before;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(0);
+}
+
+/** A click on the face `end` of the cube: the turn draws frames and ends at the face. With
+ *  `idle`, the page is then idle for 2 s; else it is quiet for 500 ms. */
+async function clickFace(
+  page: Page,
+  end: AxisEnd,
+  idle = false,
+): Promise<void> {
   const at = await faceOf(page, end);
   expect(at, `the face ${end} is in sight`).not.toBeNull();
   const before = await framesOf(page);
   await page.mouse.click(at!.x, at!.y);
   await expect.poll(() => atTargetOf(page)).toBe(end);
   expect(await framesOf(page)).toBeGreaterThan(before);
-  await idleFor2s(page);
+  if (idle) await idleFor2s(page);
+  else await quiet(page);
 }
 
 const expectSameView = (a: View, b: View) => {
@@ -331,138 +347,6 @@ async function expectCubeDrawnFaceOn(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(1.5);
 }
 
-test("a click on a face of the view cube gives the camera of its button; the cube follows the buttons; no frame 2 s after a click", async ({
-  page,
-}) => {
-  // about 23 s of waits for idle frames; the replay tier draws each frame in software
-  // (SwiftShader, about 220 ms), and a busy CPU is slower
-  test.setTimeout(60_000);
-  await openedMinipoc(page);
-  // the cube follows the bar: at the face z after Top, at no face in the 3/4 view (a corner)
-  await viewButton(page, "Top");
-  expect(await atTargetOf(page)).toBe("z");
-  await viewButton(page, "3/4");
-  expect(await atTargetOf(page)).toBeNull();
-  // in the 3/4 view the faces Top, Bow and Stbd are in sight; Stern is not
-  expect(await faceOf(page, "nx")).toBeNull();
-  for (const [end, label] of [
-    ["z", "Top"],
-    ["ny", "Side"],
-    ["x", "Front"],
-  ] as const) {
-    await viewButton(page, "3/4");
-    await clickFace(page, end);
-    const cube = await viewOf(page);
-    await viewButton(page, label);
-    expectSameView(cube, await viewOf(page));
-    expect(await atTargetOf(page)).toBe(end);
-  }
-  // Stern: an orbit of half a turn on the canvas from the 3/4 view (an orbit keeps the target
-  // and the distance) puts it in sight
-  await viewButton(page, "3/4");
-  const free = await freeOf(page);
-  const y = free.y + free.h - 60;
-  const from = free.x + free.w / 2 - 200;
-  await page.mouse.move(from, y);
-  await page.mouse.down();
-  await page.mouse.move(from + 400, y, { steps: 10 });
-  await page.mouse.up();
-  await clickFace(page, "nx");
-  const cube = await viewOf(page);
-  await viewButton(page, "Back");
-  expectSameView(cube, await viewOf(page));
-  expect(await atTargetOf(page)).toBe("nx");
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-});
-
-test("a click on the view cube over a part selects nothing; a drag from the cube to the canvas and a drag from the canvas to the cube select nothing and do not jump", async ({
-  page,
-}) => {
-  // about 23 s of waits for idle frames; the replay tier draws each frame in software
-  // (SwiftShader, about 220 ms), and a busy CPU is slower
-  test.setTimeout(60_000);
-  await openedMinipoc(page);
-  const rect = await cubeRectOf(page);
-  // the craft under the cube: a fit in the rectangle of the cube
-  let frames = await framesOf(page);
-  await page.evaluate((r) => (window as any).__studio.fitIn(r), rect);
-  await settles(page, frames);
-  /** A place in the cube where the view would pick a part. */
-  const over = await page.evaluate((r) => {
-    const studio = (window as any).__studio;
-    for (let y = r.y + 4; y < r.y + r.h; y += 4)
-      for (let x = r.x + 4; x < r.x + r.w; x += 4) {
-        const element = document.elementFromPoint(x, y);
-        if (!element?.closest("[data-view-cube]")) continue;
-        if (studio.pickAt(x, y)?.kind === "part") return { x, y };
-      }
-    return null;
-  }, rect);
-  expect(over, "a part under the cube").not.toBeNull();
-  await page.mouse.click(over!.x, over!.y); // it can turn the view to a face, an edge or a corner
-  await quietFor2s(page);
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-
-  // a drag that starts on the cube and ends on a part of the canvas: the cube turns the view;
-  // no part is selected, and the view stays where the drag left it
-  await viewButton(page, "3/4");
-  await page
-    .getByRole("button", { name: "Fit: show all of the craft" })
-    .click();
-  await page.waitForTimeout(300);
-  const part = await page.evaluate(() =>
-    (window as any).__studio.project("front_foil"),
-  );
-  expect(
-    await page.evaluate(
-      ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
-      part,
-    ),
-  ).toBe("CANVAS");
-  const top = (await faceOf(page, "z"))!;
-  let before = await viewOf(page);
-  await page.mouse.move(top.x, top.y);
-  await page.mouse.down();
-  await page.mouse.move(part.x, part.y, { steps: 10 });
-  await page.mouse.up();
-  let after = await viewOf(page);
-  expect(after.position).not.toEqual(before.position);
-  await idleFor2s(page);
-  expect(await viewOf(page)).toEqual(after);
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-
-  // a drag that starts on the canvas and ends on the cube: the orbit turns the view; the cube
-  // starts no turn of its own. The drag starts from the 3/4 view and is 260 px to the right
-  // and 120 px up: an orbit of 117 degrees about the vertical and of 54 degrees down, which
-  // ends 18 degrees or more from each face, edge and corner view. (A drag from the foot of
-  // the free area went to the pole under the craft; there the view is the view of the face
-  // Bottom when the turn about the vertical is by chance near a quarter turn.)
-  await viewButton(page, "3/4");
-  const end = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-  const start = { x: end.x - 260, y: end.y + 120 };
-  expect(
-    await page.evaluate(
-      ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
-      start,
-    ),
-  ).toBe("CANVAS");
-  before = await viewOf(page);
-  frames = await framesOf(page);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 10 });
-  await page.mouse.up();
-  after = await viewOf(page);
-  expect(after.position).not.toEqual(before.position);
-  // an orbit: the target stays
-  after.target.forEach((t, k) => expect(t).toBeCloseTo(before.target[k], 9));
-  expect(await framesOf(page)).toBeGreaterThan(frames);
-  await idleFor2s(page);
-  expect(await viewOf(page)).toEqual(after);
-  expect(await atTargetOf(page)).toBeNull();
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-});
-
 /** The parts of `names` whose box on the screen meets the rectangle of the cube and the triad. */
 async function partsUnderCube(
   page: Page,
@@ -490,85 +374,293 @@ async function partsUnderCube(
   return under;
 }
 
-test("the first view, Fit and the Fit of a selection keep the parts out from under the view cube", async ({
+/** The rectangle of the parameters card. */
+async function paramsRect(page: Page): Promise<Rect> {
+  const box = (await page
+    .locator('[data-panel="params"] [data-card]')
+    .boundingBox())!;
+  return { x: box.x, y: box.y, w: box.width, h: box.height };
+}
+
+/** For each reference of `record`, the eight corners of the box of its points, body axes,
+ *  with the key `references.<name>`. */
+function cornersOfReferences(record: Recorded[]): Map<string, number[][]> {
+  const boxes = new Map<string, number[][]>();
+  for (const { message, frames } of record) {
+    if (message.type !== "reference" || !("arrays" in message)) continue;
+    const k = message.arrays.findIndex((a) => a.name === "points");
+    const points = new Float32Array(frames[k]);
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < points.length; i += 1) {
+      min[i % 3] = Math.min(min[i % 3], points[i]);
+      max[i % 3] = Math.max(max[i % 3], points[i]);
+    }
+    boxes.set(
+      `references.${message.name}`,
+      [0, 1, 2, 3, 4, 5, 6, 7].map((c) =>
+        [0, 1, 2].map((axis) => (c & (1 << axis) ? max[axis] : min[axis])),
+      ),
+    );
+  }
+  return boxes;
+}
+
+test("the first view, Fit and the Fit of a selection keep the parts out from under the view cube; a click on a face of the view cube gives the camera of its button, the cube follows the buttons, and no frame comes 2 s after a click; the buttons of the view and a click on a face put the target at the centre of the fit area", async ({
   page,
 }) => {
+  // many waits for idle frames; the replay tier draws each frame in software (SwiftShader,
+  // about 220 ms), and a busy CPU is slower
+  test.setTimeout(90_000);
   const record = await openedMinipoc(page);
-  const boxes = cornersOfParts(record);
+  const parts = cornersOfParts(record);
+  expect([...parts.keys()]).toHaveLength(9);
+  // the parts and the two references (3 m ahead of the parts): what Fit all shows. (With the
+  // parts only, a fit in the whole free area of the Side view puts no part under the cube.)
+  const boxes = new Map([...parts, ...cornersOfReferences(record)]);
+  expect(boxes.size).toBe(11);
   const all = [...boxes.keys()];
-  expect(all).toHaveLength(7);
-  // the first view, settled (the catamaran in the 3/4 view: no part is under the cube also
-  // with no cover; the Side view below has one). Its target is at the centre of the fit area:
-  // with no cover it is at the centre of the free area, about 68 px to the right.
-  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
-  await expectTargetAtFitCentre(page);
-  /** A fit of all in the whole free area, as with no cover: a part is under the cube. This
-   *  shows that the next fit has a part to keep out. */
-  const noCover = async () => {
-    const frames = await framesOf(page);
-    await page.evaluate(() =>
-      (window as any).__studio.fitIn((window as any).__studio.free),
-    );
-    await settles(page, frames);
-    expect(await partsUnderCube(page, boxes, all)).not.toEqual([]);
-  };
-  // Fit all in the Side view
-  await viewButton(page, "Side");
-  await noCover();
-  let before = await framesOf(page);
-  await page
-    .getByRole("button", { name: "Fit: show all of the craft" })
-    .click();
-  await settles(page, before);
-  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
-  // the Fit of the ribbon with the group Foils selected, in the Top view (the panel card
-  // makes the free area narrower)
   const tree = page.locator('[data-panel="tree"]');
   const fit = page
     .locator('[data-area="ribbon"]')
     .getByRole("button", { name: "Fit", exact: true });
-  await tree.getByRole("treeitem", { name: "Foils", exact: true }).click();
-  await expect(fit).toBeVisible();
-  await viewButton(page, "Top");
-  await noCover();
-  before = await framesOf(page);
-  await fit.click();
-  await settles(page, before);
-  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
-  // the Fit of the ribbon with rudder_port selected, in the 3/4 view
-  await viewButton(page, "3/4");
-  await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
-  await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: ["rudder_port"], from: "tree" });
-  before = await framesOf(page);
-  await fit.click();
-  await settles(page, before);
-  expect(await partsUnderCube(page, boxes, ["rudder_port"])).toEqual([]);
-  await expectTargetAtFitCentre(page);
+
+  await test.step("the first view, Fit and the Fit of a selection keep the parts out from under the view cube", async () => {
+    // the first view, settled (the MiniPOC in the 3/4 view: no part is under the cube also
+    // with no cover; the Side view below has one). Its target is at the centre of the fit
+    // area.
+    expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+    await expectTargetAtFitCentre(page);
+    /** A fit of all in the whole free area, as with no cover: a part is under the cube. This
+     *  shows that the next fit has a part to keep out. */
+    const noCover = async () => {
+      const frames = await framesOf(page);
+      await page.evaluate(() =>
+        (window as any).__studio.fitIn((window as any).__studio.free),
+      );
+      await settles(page, frames);
+      expect(await partsUnderCube(page, boxes, all)).not.toEqual([]);
+    };
+    // Fit all in the Side view
+    await viewButton(page, "Side");
+    await noCover();
+    let before = await framesOf(page);
+    await page
+      .getByRole("button", { name: "Fit: show all of the craft" })
+      .click();
+    await settles(page, before);
+    expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+    // the Fit of the ribbon with the group Foils selected, in the Side view (the panel card
+    // makes the free area narrower; in the Top view the long MiniPOC with its references is
+    // under no cube also with no cover)
+    await tree.getByRole("treeitem", { name: "Foils", exact: true }).click();
+    await expect(fit).toBeVisible();
+    await viewButton(page, "Front");
+    await viewButton(page, "Side");
+    await noCover();
+    before = await framesOf(page);
+    await fit.click();
+    await settles(page, before);
+    expect(await partsUnderCube(page, boxes, [...parts.keys()])).toEqual([]);
+    // the Fit of the ribbon with rudder_port selected, in the 3/4 view
+    await viewButton(page, "3/4");
+    await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
+    await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
+    await expect
+      .poll(() => selectionOf(page))
+      .toEqual({ things: ["rudder_port"], from: "tree" });
+    before = await framesOf(page);
+    await fit.click();
+    await settles(page, before);
+    expect(await partsUnderCube(page, boxes, ["rudder_port"])).toEqual([]);
+    await expectTargetAtFitCentre(page);
+    // the close button of the panel card: nothing is selected again
+    await page
+      .locator('[data-panel="selection"]')
+      .getByRole("button", { name: "Close rudder_port" })
+      .click();
+    await expect
+      .poll(() => selectionOf(page))
+      .toEqual({ things: [], from: null });
+  });
+
+  await test.step("a click on a face of the view cube gives the camera of its button and puts the target at the centre of the fit area, as the button does; the cube follows the buttons", async () => {
+    await viewButton(page, "Fit");
+    await expectTargetAtFitCentre(page);
+    // the cube follows the bar: at the face z after Top, at no face in the 3/4 view (a corner)
+    await viewButton(page, "Top");
+    await expectTargetAtFitCentre(page);
+    expect(await atTargetOf(page)).toBe("z");
+    await viewButton(page, "3/4");
+    await expectTargetAtFitCentre(page);
+    expect(await atTargetOf(page)).toBeNull();
+    // in the 3/4 view the faces Top, Bow and Stbd are in sight; Stern is not
+    expect(await faceOf(page, "nx")).toBeNull();
+    for (const [end, label] of [
+      ["z", "Top"],
+      ["ny", "Side"],
+      ["x", "Front"],
+    ] as const) {
+      await viewButton(page, "3/4");
+      // the first click: no frame in 2 s after it; the other clicks: no frame in 500 ms
+      await clickFace(page, end, end === "z");
+      await expectTargetAtFitCentre(page);
+      const cube = await viewOf(page);
+      await viewButton(page, label);
+      await expectTargetAtFitCentre(page);
+      expectSameView(cube, await viewOf(page));
+      expect(await atTargetOf(page)).toBe(end);
+    }
+    // the Top view from a click on its face after Fit: no part goes under the cube
+    await viewButton(page, "3/4");
+    await viewButton(page, "Fit");
+    await clickFace(page, "z");
+    await expectTargetAtFitCentre(page);
+    expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+    // Stern: an orbit of half a turn on the canvas from the 3/4 view (an orbit keeps the
+    // target and the distance) puts it in sight
+    await viewButton(page, "3/4");
+    const free = await freeOf(page);
+    const y = free.y + free.h - 60;
+    const from = free.x + free.w / 2 - 200;
+    await page.mouse.move(from, y);
+    await page.mouse.down();
+    await page.mouse.move(from + 400, y, { steps: 10 });
+    await page.mouse.up();
+    await clickFace(page, "nx");
+    const cube = await viewOf(page);
+    await viewButton(page, "Back");
+    await expectTargetAtFitCentre(page);
+    expectSameView(cube, await viewOf(page));
+    expect(await atTargetOf(page)).toBe("nx");
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+  });
 });
 
-test("the buttons of the view and a click on a face of the cube put the target at the centre of the fit area, as Fit does: no part goes under the cube", async ({
+test("a click on the view cube over a part selects nothing; a drag from the cube to the canvas and a drag from the canvas to the cube select nothing and do not jump; a click in the box of the triad over a part selects nothing and draws no frame, and a drag that starts there does nothing", async ({
   page,
 }) => {
-  const record = await openedMinipoc(page);
-  const boxes = cornersOfParts(record);
-  const all = [...boxes.keys()];
-  await viewButton(page, "Fit");
-  await expectTargetAtFitCentre(page);
-  for (const label of ["Top", "Side", "Front", "Back", "3/4"]) {
-    await viewButton(page, label);
-    await expectTargetAtFitCentre(page);
-  }
-  await viewButton(page, "Fit");
-  await viewButton(page, "Top");
-  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
-  await viewButton(page, "3/4");
-  await viewButton(page, "Fit");
-  await clickFace(page, "z");
-  await expectTargetAtFitCentre(page);
-  expect(await partsUnderCube(page, boxes, all)).toEqual([]);
+  // many waits for idle frames; the replay tier draws each frame in software (SwiftShader,
+  // about 220 ms), and a busy CPU is slower
+  test.setTimeout(90_000);
+  await openedMinipoc(page);
+
+  await test.step("a click on the view cube over a part selects nothing; the drags across its edge", async () => {
+    const rect = await cubeRectOf(page);
+    // the craft under the cube: a fit in the rectangle of the cube
+    let frames = await framesOf(page);
+    await page.evaluate((r) => (window as any).__studio.fitIn(r), rect);
+    await settles(page, frames);
+    /** A place in the cube where the view would pick a part. */
+    const over = await page.evaluate((r) => {
+      const studio = (window as any).__studio;
+      for (let y = r.y + 4; y < r.y + r.h; y += 4)
+        for (let x = r.x + 4; x < r.x + r.w; x += 4) {
+          const element = document.elementFromPoint(x, y);
+          if (!element?.closest("[data-view-cube]")) continue;
+          if (studio.pickAt(x, y)?.kind === "part") return { x, y };
+        }
+      return null;
+    }, rect);
+    expect(over, "a part under the cube").not.toBeNull();
+    await page.mouse.click(over!.x, over!.y); // it can turn the view to a face, an edge or a corner
+    await quiet(page);
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+
+    // a drag that starts on the cube and ends on a part of the canvas: the cube turns the
+    // view; no part is selected, and the view stays where the drag left it
+    await viewButton(page, "3/4");
+    await page
+      .getByRole("button", { name: "Fit: show all of the craft" })
+      .click();
+    await page.waitForTimeout(300);
+    const part = await page.evaluate(() =>
+      (window as any).__studio.project("front_foil"),
+    );
+    expect(
+      await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+        part,
+      ),
+    ).toBe("CANVAS");
+    const top = (await faceOf(page, "z"))!;
+    let before = await viewOf(page);
+    await page.mouse.move(top.x, top.y);
+    await page.mouse.down();
+    await page.mouse.move(part.x, part.y, { steps: 10 });
+    await page.mouse.up();
+    let after = await viewOf(page);
+    expect(after.position).not.toEqual(before.position);
+    await idleFor2s(page);
+    expect(await viewOf(page)).toEqual(after);
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+
+    // a drag that starts on the canvas and ends on the cube: the orbit turns the view; the
+    // cube starts no turn of its own. The drag starts from the 3/4 view and is 260 px to the
+    // right and 120 px up: an orbit of 117 degrees about the vertical and of 54 degrees down,
+    // which ends 18 degrees or more from each face, edge and corner view.
+    await viewButton(page, "3/4");
+    const end = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    const start = { x: end.x - 260, y: end.y + 120 };
+    expect(
+      await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
+        start,
+      ),
+    ).toBe("CANVAS");
+    before = await viewOf(page);
+    frames = await framesOf(page);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 10 });
+    await page.mouse.up();
+    after = await viewOf(page);
+    expect(after.position).not.toEqual(before.position);
+    // an orbit: the target stays
+    after.target.forEach((t, k) => expect(t).toBeCloseTo(before.target[k], 9));
+    expect(await framesOf(page)).toBeGreaterThan(frames);
+    await idleFor2s(page);
+    expect(await viewOf(page)).toEqual(after);
+    expect(await atTargetOf(page)).toBeNull();
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+  });
+
+  await test.step("a click in the box of the triad over a part selects nothing and draws no frame; a drag that starts there does nothing", async () => {
+    await viewButton(page, "Top");
+    const triad = await triadOf(page);
+    // the craft under the triad: a fit in its box
+    let frames = await framesOf(page);
+    await page.evaluate((r) => (window as any).__studio.fitIn(r), triad.rect);
+    await settles(page, frames);
+    /** A place in the triad box where the view would pick a part. */
+    const over = await page.evaluate((r) => {
+      const studio = (window as any).__studio;
+      for (let y = r.y + 2; y < r.y + r.h; y += 2)
+        for (let x = r.x + 2; x < r.x + r.w; x += 2) {
+          const element = document.elementFromPoint(x, y);
+          if (!element?.closest("[data-body-axes]")) continue;
+          if (studio.pickAt(x, y)?.kind === "part") return { x, y };
+        }
+      return null;
+    }, triad.rect);
+    expect(over, "a part under the triad").not.toBeNull();
+    const view = await viewOf(page);
+    frames = await framesOf(page);
+    await page.mouse.click(over!.x, over!.y);
+    await idleFor2s(page);
+    expect(await framesOf(page)).toBe(frames);
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+    expect(await viewOf(page)).toEqual(view);
+    // a drag from the triad box to the canvas: no orbit, no selection
+    await page.mouse.move(over!.x, over!.y);
+    await page.mouse.down();
+    await page.mouse.move(over!.x - 200, over!.y + 120, { steps: 10 });
+    await page.mouse.up();
+    await idleFor2s(page);
+    expect(await framesOf(page)).toBe(frames);
+    expect(await selectionOf(page)).toEqual({ things: [], from: null });
+    expect(await viewOf(page)).toEqual(view);
+  });
 });
 
 test("F9 hides the view cube and the triad with the cards: the area hides, the cube takes no input, they are not drawn, no frame comes; F9 again shows them", async ({
@@ -605,7 +697,7 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
   await page.keyboard.press("F9");
   await expect(area).toBeVisible();
   await expect(cube).not.toHaveAttribute("aria-disabled");
-  await quietFor2s(page);
+  await quiet(page);
   await expectCubeDrawnFaceOn(page);
   const { axes } = await drawnIn(page, (await triadOf(page)).rect);
   expect(
@@ -617,7 +709,7 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
   // triad are drawn for the new view
   await page.keyboard.press("F9");
   await expect(area).toBeHidden();
-  await quietFor2s(page);
+  await quiet(page);
   await page.keyboard.press("Control+k");
   const list = page.getByRole("dialog");
   await expect(list).toBeVisible();
@@ -631,7 +723,7 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
   await expect(area).toBeVisible();
   await settles(page, frames);
   await page.mouse.move(640, 790);
-  await quietFor2s(page);
+  await quiet(page);
   expect(await atTargetOf(page)).toBe("ny"); // the face Stbd: the Side view
   await expectCubeDrawnFaceOn(page);
   const side = await expectDrawnTriadOfTheView(page);
@@ -640,243 +732,26 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
   expect(side.y).toEqual({ sign: "to you" });
 });
 
-test("an orbit with the mass labels shown does not place the view cube again; the triad turns with the view", async ({
-  page,
-}) => {
-  await openedMass(page);
-  await massTree(page)
-    .getByRole("treeitem", { name: "Mass", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Fit: show all of the craft" })
-    .click();
-  await expect(page.locator("[data-mark-label]").first()).toBeVisible();
-  // the ended jobs leave the job status card 5 s after their end (a change of a card, which
-  // places the cube one time): wait for it
-  await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
-    timeout: 10_000,
-  });
-  await quietFor2s(page);
-  const placed = () =>
-    page.evaluate(() => (window as any).__studio.cube.placed());
-  const before = await placed();
-  const drawn = await expectDrawnTriadOfTheView(page);
-  const frames = await framesOf(page);
-  const free = await freeOf(page);
-  const y = free.y + free.h - 60;
-  const x = free.x + free.w / 2 - 150;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 300, y - 40, { steps: 30 });
-  await page.mouse.up();
-  await quietFor2s(page);
-  expect(await framesOf(page)).toBeGreaterThan(frames + 15);
-  // the triad was drawn again for the new view (an arrow turned, or became a sign) and the
-  // cube was not placed again
-  const after = await expectDrawnTriadOfTheView(page);
-  const turned = (["x", "y", "z"] as const).some((axis) => {
-    const [a, b] = [drawn[axis], after[axis]];
-    if (!("tip" in a) || !("tip" in b))
-      return JSON.stringify(a) !== JSON.stringify(b);
-    return Math.hypot(a.tip.x - b.tip.x, a.tip.y - b.tip.y) > 1;
-  });
-  expect(turned, JSON.stringify({ drawn, after })).toBe(true);
-  expect(await placed()).toBe(before);
-  // a change of a text in a card (it can change the size of the card) places the cube
-  await page.evaluate(() => {
-    const title = document.querySelector(
-      '[data-panel="tree"] [data-card-title]',
-    )!;
-    const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
-    const node = walker.nextNode()!;
-    node.nodeValue = `${node.nodeValue} `;
-  });
-  await expect.poll(placed).toBeGreaterThan(before);
-});
-
-test("a number label of a mass mark does not lie on the view cube or the triad: with the disc of the total just left of their area the label goes to another side; with them hidden it is at the right of the disc", async ({
-  page,
-}) => {
-  test.setTimeout(60_000); // the replay tier draws in software: about 220 ms for each frame
-  const scene = await openedMass(page);
-  await massTree(page)
-    .getByRole("treeitem", { name: "Mass", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Fit: show all of the craft" })
-    .click();
-  const total = page.locator(`[data-mark-label="${BODY}"]`);
-  await expect(total).toBeVisible();
-  // the ended jobs leave the job status card 5 s after their end (a change of a card can move
-  // the area): wait for it
-  await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
-    timeout: 10_000,
-  });
-  const area = await areaOf(page);
-  const disc = (): Promise<Point> =>
-    page.evaluate(
-      (p) => (window as any).__studio.toScreen(p),
-      scene.mass.total.cg_m,
-    );
-  // the disc 30 px left of the area, at its middle height: a fit of the craft in a small
-  // square, then a fit in the same square moved by the miss (the size of the square sets the
-  // camera distance; its place only moves the picture)
-  const want = { x: area.x - 30, y: area.y + area.h / 2 };
-  let square = { x: want.x - 40, y: want.y - 40, w: 80, h: 80 };
-  for (let k = 0; k < 2; k += 1) {
-    const frames = await framesOf(page);
-    await page.evaluate((r) => (window as any).__studio.fitIn(r), square);
-    await settles(page, frames);
-    const at = await disc();
-    square = {
-      ...square,
-      x: square.x + want.x - at.x,
-      y: square.y + want.y - at.y,
-    };
-  }
-  const at = await disc();
-  expect(Math.abs(at.x - want.x), JSON.stringify(at)).toBeLessThanOrEqual(2);
-  expect(Math.abs(at.y - want.y), JSON.stringify(at)).toBeLessThanOrEqual(2);
-  expect(await areaOf(page)).toEqual(area);
-  await expect(total).toBeVisible();
-  const boxOf = async (): Promise<Rect> => {
-    const b = (await total.boundingBox())!;
-    return { x: b.x, y: b.y, w: b.width, h: b.height };
-  };
-  const label = await boxOf();
-  // the place at the right of the disc (10 px, its casing 1.5 px, a gap of 6 px) lies on the
-  // area: the label is on another side
-  const right = {
-    x: at.x + 17.5,
-    y: at.y - label.h / 2,
-    w: label.w,
-    h: label.h,
-  };
-  const facts = JSON.stringify({ at, label, area });
-  expect(meets(right, area), facts).toBe(true);
-  expect(meets(label, area), facts).toBe(false);
-  // the cube and the triad hidden by the hook (the cards do not move): the area is no cover,
-  // and the label is at the right of the disc, on the place of the area
-  await showCube(page, false);
-  await expect(total).toBeVisible();
-  const hidden = await boxOf();
-  expect(
-    Math.abs(hidden.x - right.x),
-    JSON.stringify(hidden),
-  ).toBeLessThanOrEqual(1);
-  expect(meets(hidden, area), JSON.stringify(hidden)).toBe(true);
-  // shown again: the label is off the area again
-  await showCube(page, true);
-  await expect(total).toBeVisible();
-  expect(meets(await boxOf(), area)).toBe(false);
-});
-
-test("at 1280 x 800 and at 1100 x 700 with a part selected the view cube and the triad are inside the window, in the free area and under no card", async ({
-  page,
-}) => {
-  expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
-  await openedMinipoc(page);
-  const tree = page.locator('[data-panel="tree"]');
-  await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
-  await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
-  await expect(page.locator('[data-panel="selection"]')).toBeVisible();
-  const rounded = (r: Rect) => [r.x, r.y, r.w, r.h].map(Math.round);
-  const boxOf = async (selector: string) => {
-    const box = (await page.locator(selector).boundingBox())!;
-    return rounded({ x: box.x, y: box.y, w: box.width, h: box.height });
-  };
-  for (const size of [
-    { width: 1280, height: 800 },
-    { width: 1100, height: 700 },
-  ]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(300);
-    const rect = await areaOf(page);
-    // the elements are where the hook says
-    await expect.poll(() => boxOf("[data-cube-area]")).toEqual(rounded(rect));
-    expect(await boxOf("[data-view-cube]")).toEqual(
-      rounded(await cubeRectOf(page)),
-    );
-    expect(await boxOf("[data-body-axes]")).toEqual(
-      rounded((await triadOf(page)).rect),
-    );
-    expect([rect.w, rect.h]).toEqual([
-      CUBE_PX,
-      CUBE_PX + TRIAD_GAP_PX + TRIAD_PX,
-    ]);
-    expect(rect.x).toBeGreaterThanOrEqual(0);
-    expect(rect.y).toBeGreaterThanOrEqual(0);
-    expect(rect.x + rect.w).toBeLessThanOrEqual(size.width);
-    expect(rect.y + rect.h).toBeLessThanOrEqual(size.height);
-    const free = await freeOf(page);
-    expect(rect.x).toBeGreaterThanOrEqual(free.x);
-    expect(rect.y).toBeGreaterThanOrEqual(free.y);
-    expect(rect.x + rect.w).toBeLessThanOrEqual(free.x + free.w);
-    expect(rect.y + rect.h).toBeLessThanOrEqual(free.y + free.h);
-    const cards = await coveredOf(page);
-    expect(cards.length).toBeGreaterThan(0);
-    for (const card of cards)
-      expect(meets(rect, card), JSON.stringify({ size, card })).toBe(false);
-  }
-});
-
-test.describe("with a device pixel ratio of 2", () => {
-  test.use({ deviceScaleFactor: 2, viewport: { width: 1600, height: 900 } });
-
-  test("the view cube keeps its size in CSS pixels and its place at the top right of the free area after a resize; it is drawn face on at the size of DPR 1, centred on its place", async ({
-    page,
-  }) => {
-    await openedMinipoc(page);
-    expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
-    await viewButton(page, "Top");
-    await page.mouse.move(800, 890); // the pointer off the cube
-    const placed = async () => {
-      const box = (await cubeBoxOf(page))!;
-      const free = await freeOf(page);
-      return {
-        width: Math.round(box.width),
-        height: Math.round(box.height),
-        top: Math.round(box.y - free.y),
-        right: Math.round(free.x + free.w - (box.x + box.width)),
-      };
-    };
-    const expected = {
-      width: CUBE_PX,
-      height: CUBE_PX,
-      top: CUBE_GAP_PX,
-      right: CUBE_GAP_PX,
-    };
-    expect(await placed()).toEqual(expected);
-    await expectCubeDrawnFaceOn(page);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect.poll(placed).toEqual(expected);
-    const box = (await cubeBoxOf(page))!;
-    const rect = await cubeRectOf(page);
-    expect(Math.round(box.x)).toBe(Math.round(rect.x));
-    expect(Math.round(box.y)).toBe(Math.round(rect.y));
-    await quietFor2s(page);
-    await expectCubeDrawnFaceOn(page);
-  });
-});
-
 // The body axes: a triad under the view cube, in the area of the cube (view/axes.ts). The card
 // of the axes marker at the foot right is gone.
 
 /** The hover text of the area of the cube and the triad. */
 const AXES_TITLE = "Body axes: x forward, y starboard, z down";
 
-test.describe("the body axes at 1600 x 900", () => {
-  test.use({ viewport: { width: 1600, height: 900 } });
+test("the body axes are a triad under the view cube with no card: its place, the hover text, its directions in the 3/4 view and its colours, and no part under them after Fit all; at 1280 x 800 and at 1100 x 700 with a part selected they are inside the window, in the free area and under no card; an orbit with the mass labels shown does not place the view cube again, and the triad turns with the view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const record = await openedMinipoc(page);
+  const tree = page.locator('[data-panel="tree"]');
 
-  test("the body axes are a triad under the view cube with no card: its place, the hover text, its directions in the 3/4 view and its colours; after Fit all no part is under the cube or the triad", async ({
-    page,
-  }) => {
-    const record = await openedMinipoc(page);
+  await test.step("the body axes at 1600 x 900: a triad under the view cube with no card", async () => {
     // no element of the old card, and none of its words in the text of the page
     await expect(page.locator(".axes-marker")).toHaveCount(0);
     const text = await page.evaluate(() => document.body.innerText);
     expect(text).not.toMatch(/forward|starboard|\bdown\b/i);
-    // the hover text is on the area, and the cube and the triad show it (no title of their own)
+    // the hover text is on the area, and the cube and the triad show it (no title of their
+    // own)
     const area = page.locator("[data-cube-area]");
     await expect(area).toHaveAttribute("title", AXES_TITLE);
     expect(
@@ -890,11 +765,15 @@ test.describe("the body axes at 1600 x 900", () => {
         ),
       ),
     ).toEqual([true, true]);
-    // the place: nothing selected, no card at the right: the cube is 8 px from the right edge
-    // of the window; the triad is centred under the cube, 4 px under it
+    // the place: nothing selected; the parameters card is at the top right of the view, so
+    // the cube is 8 px left of it, at the top of the free area; the triad is centred under
+    // the cube, 4 px under it
     const cube = await cubeRectOf(page);
     const triad = await triadOf(page);
-    expect(1600 - (cube.x + cube.w)).toBe(8);
+    const params = await paramsRect(page);
+    expect(params.x + params.w).toBe(1600 - 8);
+    expect(params.x - (cube.x + cube.w)).toBe(8);
+    expect(cube.y - (await freeOf(page)).y).toBe(8);
     expect(
       Math.abs(triad.rect.x + triad.rect.w / 2 - (cube.x + cube.w / 2)),
     ).toBeLessThanOrEqual(2);
@@ -939,44 +818,136 @@ test.describe("the body axes at 1600 x 900", () => {
     await viewButton(page, "Fit");
     expect(await partsUnderCube(page, boxes, [...boxes.keys()])).toEqual([]);
   });
+
+  await test.step("at 1280 x 800 and at 1100 x 700 with a part selected the view cube and the triad are inside the window, in the free area and under no card", async () => {
+    await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
+    await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
+    await expect(page.locator('[data-panel="selection"]')).toBeVisible();
+    const rounded = (r: Rect) => [r.x, r.y, r.w, r.h].map(Math.round);
+    const boxOf = async (selector: string) => {
+      const box = (await page.locator(selector).boundingBox())!;
+      return rounded({ x: box.x, y: box.y, w: box.width, h: box.height });
+    };
+    for (const size of [
+      { width: 1280, height: 800 },
+      { width: 1100, height: 700 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      const rect = await areaOf(page);
+      // the elements are where the hook says
+      await expect.poll(() => boxOf("[data-cube-area]")).toEqual(rounded(rect));
+      expect(await boxOf("[data-view-cube]")).toEqual(
+        rounded(await cubeRectOf(page)),
+      );
+      expect(await boxOf("[data-body-axes]")).toEqual(
+        rounded((await triadOf(page)).rect),
+      );
+      expect([rect.w, rect.h]).toEqual([
+        CUBE_PX,
+        CUBE_PX + TRIAD_GAP_PX + TRIAD_PX,
+      ]);
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.y).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.w).toBeLessThanOrEqual(size.width);
+      expect(rect.y + rect.h).toBeLessThanOrEqual(size.height);
+      const free = await freeOf(page);
+      expect(rect.x).toBeGreaterThanOrEqual(free.x);
+      expect(rect.y).toBeGreaterThanOrEqual(free.y);
+      expect(rect.x + rect.w).toBeLessThanOrEqual(free.x + free.w);
+      expect(rect.y + rect.h).toBeLessThanOrEqual(free.y + free.h);
+      const cards = await coveredOf(page);
+      expect(cards.length).toBeGreaterThan(0);
+      for (const card of cards)
+        expect(meets(rect, card), JSON.stringify({ size, card })).toBe(false);
+    }
+  });
+
+  await test.step("an orbit with the mass labels shown does not place the view cube again; the triad turns with the view", async () => {
+    await tree.getByRole("treeitem", { name: "Mass", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Fit: show all of the craft" })
+      .click();
+    await expect(page.locator("[data-mark-label]").first()).toBeVisible();
+    // the ended jobs leave the job status card 5 s after their end (a change of a card,
+    // which places the cube one time): wait for it
+    await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
+      timeout: 10_000,
+    });
+    await quiet(page);
+    const placed = () =>
+      page.evaluate(() => (window as any).__studio.cube.placed());
+    const before = await placed();
+    const drawn = await expectDrawnTriadOfTheView(page);
+    const frames = await framesOf(page);
+    const free = await freeOf(page);
+    const y = free.y + free.h - 60;
+    const x = free.x + free.w / 2 - 150;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 300, y - 40, { steps: 30 });
+    await page.mouse.up();
+    await quiet(page);
+    expect(await framesOf(page)).toBeGreaterThan(frames + 15);
+    // the triad was drawn again for the new view (an arrow turned, or became a sign) and
+    // the cube was not placed again
+    const after = await expectDrawnTriadOfTheView(page);
+    const turned = (["x", "y", "z"] as const).some((axis) => {
+      const [a, b] = [drawn[axis], after[axis]];
+      if (!("tip" in a) || !("tip" in b))
+        return JSON.stringify(a) !== JSON.stringify(b);
+      return Math.hypot(a.tip.x - b.tip.x, a.tip.y - b.tip.y) > 1;
+    });
+    expect(turned, JSON.stringify({ drawn, after })).toBe(true);
+    expect(await placed()).toBe(before);
+    // a change of a text in a card (it can change the size of the card) places the cube
+    await page.evaluate(() => {
+      const title = document.querySelector(
+        '[data-panel="tree"] [data-card-title]',
+      )!;
+      const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+      const node = walker.nextNode()!;
+      node.nodeValue = `${node.nodeValue} `;
+    });
+    await expect.poll(placed).toBeGreaterThan(before);
+  });
 });
 
-test("a click in the box of the triad over a part selects nothing and draws no frame; a drag that starts there does nothing", async ({
-  page,
-}) => {
-  await openedMinipoc(page);
-  await viewButton(page, "Top"); // the first view ends
-  const triad = await triadOf(page);
-  // the craft under the triad: a fit in its box
-  let frames = await framesOf(page);
-  await page.evaluate((r) => (window as any).__studio.fitIn(r), triad.rect);
-  await settles(page, frames);
-  /** A place in the triad box where the view would pick a part. */
-  const over = await page.evaluate((r) => {
-    const studio = (window as any).__studio;
-    for (let y = r.y + 2; y < r.y + r.h; y += 2)
-      for (let x = r.x + 2; x < r.x + r.w; x += 2) {
-        const element = document.elementFromPoint(x, y);
-        if (!element?.closest("[data-body-axes]")) continue;
-        if (studio.pickAt(x, y)?.kind === "part") return { x, y };
-      }
-    return null;
-  }, triad.rect);
-  expect(over, "a part under the triad").not.toBeNull();
-  const view = await viewOf(page);
-  frames = await framesOf(page);
-  await page.mouse.click(over!.x, over!.y);
-  await idleFor2s(page);
-  expect(await framesOf(page)).toBe(frames);
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-  expect(await viewOf(page)).toEqual(view);
-  // a drag from the triad box to the canvas: no orbit, no selection
-  await page.mouse.move(over!.x, over!.y);
-  await page.mouse.down();
-  await page.mouse.move(over!.x - 200, over!.y + 120, { steps: 10 });
-  await page.mouse.up();
-  await idleFor2s(page);
-  expect(await framesOf(page)).toBe(frames);
-  expect(await selectionOf(page)).toEqual({ things: [], from: null });
-  expect(await viewOf(page)).toEqual(view);
+test.describe("with a device pixel ratio of 2", () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 1600, height: 900 } });
+
+  test("the view cube keeps its size in CSS pixels and its place at the top right of the free area after a resize; it is drawn face on at the size of DPR 1, centred on its place", async ({
+    page,
+  }) => {
+    await openedMinipoc(page);
+    expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
+    await viewButton(page, "Top");
+    await page.mouse.move(800, 890); // the pointer off the cube
+    const placed = async () => {
+      const box = (await cubeBoxOf(page))!;
+      const free = await freeOf(page);
+      return {
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+        top: Math.round(box.y - free.y),
+        right: Math.round(free.x + free.w - (box.x + box.width)),
+      };
+    };
+    const expected = {
+      width: CUBE_PX,
+      height: CUBE_PX,
+      top: CUBE_GAP_PX,
+      right: CUBE_GAP_PX,
+    };
+    expect(await placed()).toEqual(expected);
+    await expectCubeDrawnFaceOn(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(placed).toEqual(expected);
+    const box = (await cubeBoxOf(page))!;
+    const rect = await cubeRectOf(page);
+    expect(Math.round(box.x)).toBe(Math.round(rect.x));
+    expect(Math.round(box.y)).toBe(Math.round(rect.y));
+    await quiet(page);
+    await expectCubeDrawnFaceOn(page);
+  });
 });

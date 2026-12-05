@@ -69,13 +69,16 @@ async function opened(page: Page, record: Recorded[], count = record.length) {
   return send;
 }
 
-test("a load error: the header has the band and the chip; the row of the list says the error and is not a link", async ({
+test("a load error: the header has the band and the chip; the row of the list says the error and is not a link; an open list closes when the link is lost, a click on the view acts again, and the list stays closed when the chip comes back", async ({
   page,
 }) => {
   // the joint rake selected before the save with the error
   const record = failed();
   const beforeError = recorded("small", 2).length + 1;
-  const send = await opened(page, record, beforeError);
+  const { open, send, close } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, beforeError);
   await tree(page)
     .getByRole("treeitem", { name: "Joints", exact: true })
     .click();
@@ -88,10 +91,9 @@ test("a load error: the header has the band and the chip; the row of the list sa
     /old: small.py has 1 error/,
   );
   // the failed load sends no craft: the selection stays
-  expect(await selectionOf(page)).toEqual({
-    things: ["frames.rake"],
-    from: "tree",
-  });
+  await expect
+    .poll(() => selectionOf(page))
+    .toEqual({ things: ["frames.rake"], from: "tree" });
   await expect(chipButton(page)).toHaveText("1 not good");
   await expect(chipButton(page).locator('[data-mark="fault"]')).toHaveCount(1);
   await chipButton(page).click();
@@ -102,6 +104,36 @@ test("a load error: the header has the band and the chip; the row of the list sa
   await expect(rows(page).first()).toContainText("axis has 2 items, give 3");
   // the row of an error is words: it has no link
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(0);
+
+  await test.step("an open list of the chip closes when the link is lost: a click on the view acts again, and the list stays closed when the chip comes back", async () => {
+    await page.keyboard.press("Escape");
+    await expect(list(page)).toHaveCount(0);
+    await tree(page)
+      .getByRole("treeitem", { name: "Foils", exact: true })
+      .click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__studio.selection.from))
+      .toBe("tree");
+    await chipButton(page).click();
+    await expect(rows(page)).toHaveCount(1);
+    close();
+    await expect(chip(page)).toHaveCount(0);
+    await expect(list(page)).toHaveCount(0);
+    // a click on the empty view is a click of the view again: it clears the selection
+    const free = await page.evaluate(() => (window as any).__studio.free);
+    await page.mouse.click(free.x + free.w - 30, free.y + free.h - 30);
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__studio.selection.from))
+      .toBe(null);
+    // the next link: the chip comes back with its list closed
+    await expect(header(page).locator('[role="status"]').first()).toContainText(
+      "link open, waiting for the session",
+    );
+    send(0, record.length);
+    await expect(chipButton(page)).toHaveText("1 not good");
+    await page.waitForTimeout(200);
+    await expect(list(page)).toHaveCount(0);
+  });
 });
 
 test("a craft file that fails at the open: the band says the error, the tree card has no picture", async ({
@@ -187,68 +219,7 @@ test("the chip in one link: 1 not good at the error, checking while the mesh of 
   await expect(chip(page)).toHaveText("all good");
 });
 
-test("while the link is lost the chip does not show; it comes back with the picture of the next link", async ({
-  page,
-}) => {
-  const record = smallWith([]);
-  const { open, send, close } = await replay(page, record);
-  await page.goto("/?gl=webgl2");
-  await open;
-  send(0, record.length);
-  await expect(chip(page)).toHaveText("all good");
-  const lines = header(page).locator('[role="status"]');
-  close();
-  // the line of the header says the state; an old "all good" is not beside it
-  await expect(lines.first()).toContainText(/no link|waiting for the session/);
-  await expect(chip(page)).toHaveCount(0);
-  // the next link: its session, then its picture
-  await expect(lines.first()).toContainText(
-    "link open, waiting for the session",
-  );
-  send(0, 1);
-  await expect(lines.first()).toContainText("waiting for the craft");
-  await expect(chip(page)).toHaveCount(0);
-  send(1, record.length);
-  await expect(chip(page)).toHaveText("all good");
-});
-
-test("an open list of the chip closes when the link is lost: a click on the view acts again, and the list stays closed when the chip comes back", async ({
-  page,
-}) => {
-  const record = failed();
-  const { open, send, close } = await replay(page, record);
-  await page.goto("/?gl=webgl2");
-  await open;
-  send(0, record.length);
-  await page
-    .locator('[data-panel="tree"]')
-    .getByRole("treeitem", { name: "Foils", exact: true })
-    .click();
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__studio.selection.from))
-    .toBe("tree");
-  await chipButton(page).click();
-  await expect(rows(page)).toHaveCount(1);
-  close();
-  await expect(chip(page)).toHaveCount(0);
-  await expect(list(page)).toHaveCount(0);
-  // a click on the empty view is a click of the view again: it clears the selection
-  const free = await page.evaluate(() => (window as any).__studio.free);
-  await page.mouse.click(free.x + free.w - 30, free.y + free.h - 30);
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__studio.selection.from))
-    .toBe(null);
-  // the next link: the chip comes back with its list closed
-  await expect(header(page).locator('[role="status"]').first()).toContainText(
-    "link open, waiting for the session",
-  );
-  send(0, record.length);
-  await expect(chipButton(page)).toHaveText("1 not good");
-  await page.waitForTimeout(200);
-  await expect(list(page)).toHaveCount(0);
-});
-
-test("with the MiniPOC record (no store folder) the chip says 1 warning: its drag tables are not looked for, a warning and not a fault; with all good it opens no list", async ({
+test("with the MiniPOC record (no store folder) the chip says 1 warning: its drag tables are not looked for, a warning and not a fault; with all good the chip opens no list; while the link is lost the chip does not show, and it comes back with the picture of the next link", async ({
   page,
 }) => {
   await opened(page, recorded("minipoc"));
@@ -267,92 +238,114 @@ test("with the MiniPOC record (no store folder) the chip says 1 warning: its dra
   ).toHaveCount(1);
   await page.keyboard.press("Escape");
   await page.goto("about:blank");
-  await opened(page, smallWith([]));
+
+  // the small craft with all good: the quiet tick, no button
+  const record = smallWith([]);
+  const { open, send, close } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, record.length);
   await expect(chip(page)).toHaveText("all good");
   await expect(chip(page).locator('[data-mark="checked"]')).toHaveCount(1);
   await expect(chipButton(page)).toHaveCount(0);
+
+  await test.step("while the link is lost the chip does not show; it comes back with the picture of the next link", async () => {
+    const lines = header(page).locator('[role="status"]');
+    close();
+    // the line of the header says the state; an old "all good" is not beside it
+    await expect(lines.first()).toContainText(
+      /no link|waiting for the session/,
+    );
+    await expect(chip(page)).toHaveCount(0);
+    // the next link: its session, then its picture
+    await expect(lines.first()).toContainText(
+      "link open, waiting for the session",
+    );
+    send(0, 1);
+    await expect(lines.first()).toContainText("waiting for the craft");
+    await expect(chip(page)).toHaveCount(0);
+    send(1, record.length);
+    await expect(chip(page)).toHaveText("all good");
+  });
 });
 
-test("a failed check on the strut: the chip says 1 not good, and a click on its row selects the strut", async ({
+test("failed checks: F9 closes an open list and the header and the chip stay; a click on the row of the strut selects the strut; with two rows, keys only: Enter on the chip opens the list, Tab and the arrow keys reach each row, Enter runs it, Escape gives the focus back to the chip", async ({
   page,
 }) => {
-  await opened(
-    page,
-    smallWith([fault("normals", "strut", "3 normals point in")]),
-  );
-  await expect(chipButton(page)).toHaveText("1 not good");
-  await chipButton(page).click();
-  await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText("normals on strut");
-  await rows(page).first().click();
-  await expect(list(page)).toHaveCount(0);
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: ["strut"], from: "tree" });
-  await expect(
-    page.locator('[data-panel="selection"] [data-card-title]'),
-  ).toHaveText("strut");
-  // the tree shows the row of the selection
-  await expect(
-    page
-      .locator('[data-panel="tree"]')
-      .getByRole("treeitem", { name: /^strut/ }),
-  ).toHaveAttribute("aria-selected", "true");
-});
+  const record = smallWith([fault("normals", "strut", "3 normals point in")]);
+  const { open, send } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, record.length);
 
-test("keys only: Enter on the chip opens the list, Tab and the arrow keys reach each row, Enter runs it, Escape gives the focus back to the chip", async ({
-  page,
-}) => {
-  await opened(
-    page,
-    smallWith([
-      fault("normals", "strut", "3 normals point in"),
-      fault("normals", "stay", "2 normals point in"),
-    ]),
-  );
-  await chipButton(page).focus();
-  await page.keyboard.press("Enter");
-  await expect(rows(page)).toHaveCount(2);
-  // the focus goes to the first row; the arrow keys and Tab move it
-  await expect(rows(page).nth(0)).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(rows(page).nth(1)).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(rows(page).nth(0)).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(rows(page).nth(1)).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(list(page)).toHaveCount(0);
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: ["stay"], from: "tree" });
-  // again, and Escape: the list closes and the chip has the focus
-  await chipButton(page).focus();
-  await page.keyboard.press("Enter");
-  await expect(rows(page)).toHaveCount(2);
-  await page.keyboard.press("Escape");
-  await expect(list(page)).toHaveCount(0);
-  await expect(chipButton(page)).toBeFocused();
-});
+  await test.step("F9 closes an open list; the header and the chip stay", async () => {
+    await expect(chipButton(page)).toHaveText("1 not good");
+    await chipButton(page).click();
+    await expect(rows(page)).toHaveCount(1);
+    // the focus is in the open list: F9 still acts
+    await list(page).locator("button[data-not-good-row]").first().focus();
+    await expect(rows(page).first()).toBeFocused();
+    await page.keyboard.press("F9");
+    await expect(list(page)).toHaveCount(0);
+    await expect(chipButton(page)).toBeVisible();
+    await page.keyboard.press("F9");
+    await expect(list(page)).toHaveCount(0); // it stays closed
+  });
 
-test("F9 closes an open list; the header and the chip stay", async ({
-  page,
-}) => {
-  await opened(
-    page,
-    smallWith([fault("normals", "strut", "3 normals point in")]),
-  );
-  await expect(chipButton(page)).toHaveText("1 not good");
-  await chipButton(page).click();
-  await expect(rows(page)).toHaveCount(1);
-  // the focus is in the open list: F9 still acts
-  await list(page).locator("button[data-not-good-row]").first().focus();
-  await expect(rows(page).first()).toBeFocused();
-  await page.keyboard.press("F9");
-  await expect(list(page)).toHaveCount(0);
-  await expect(chipButton(page)).toBeVisible();
-  await page.keyboard.press("F9");
-  await expect(list(page)).toHaveCount(0); // it stays closed
+  await test.step("a failed check on the strut: the chip says 1 not good, and a click on its row selects the strut", async () => {
+    await chipButton(page).click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText("normals on strut");
+    await rows(page).first().click();
+    await expect(list(page)).toHaveCount(0);
+    await expect
+      .poll(() => selectionOf(page))
+      .toEqual({ things: ["strut"], from: "tree" });
+    await expect(
+      page.locator('[data-panel="selection"] [data-card-title]'),
+    ).toHaveText("strut");
+    // the tree shows the row of the selection
+    await expect(
+      page
+        .locator('[data-panel="tree"]')
+        .getByRole("treeitem", { name: /^strut/ }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  await test.step("keys only, with a second failed check: Enter on the chip opens the list, Tab and the arrow keys reach each row, Enter runs it, Escape gives the focus back to the chip", async () => {
+    // a later solve of the same picture with two failed checks
+    record.push(
+      smallWith([
+        fault("normals", "strut", "3 normals point in"),
+        fault("normals", "stay", "2 normals point in"),
+      ]).at(-1)!,
+    );
+    send(record.length - 1, record.length);
+    await expect(chipButton(page)).toHaveText("2 not good");
+    await chipButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(rows(page)).toHaveCount(2);
+    // the focus goes to the first row; the arrow keys and Tab move it
+    await expect(rows(page).nth(0)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(rows(page).nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(rows(page).nth(0)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(rows(page).nth(1)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(list(page)).toHaveCount(0);
+    await expect
+      .poll(() => selectionOf(page))
+      .toEqual({ things: ["stay"], from: "tree" });
+    // again, and Escape: the list closes and the chip has the focus
+    await chipButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(rows(page)).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await expect(list(page)).toHaveCount(0);
+    await expect(chipButton(page)).toBeFocused();
+  });
 });
 
 test("the band line and the chip are both readable: whole at 1280 px and at 480 px; in a narrow header (360 px) the line takes the ellipsis with a hover text and the chip stays whole", async ({
