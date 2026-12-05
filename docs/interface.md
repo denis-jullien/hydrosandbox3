@@ -399,7 +399,7 @@ of this list (for example `hs.load`, `hs.outside_files`, `hs.export.shape_scene`
 - `def section_id(airfoil: Airfoil) -> str`
 - `def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[str], *, trim: TrimCase, store: Store | None = None, device: str | None = None, params: str | Mapping[str, float] | None = None, fractions: tuple[float, float] = (0.01, 0.02)) -> Sensitivity`
 - `def site_line(site: str, file: str | os.PathLike[str]) -> int | None`
-- `def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = None, platform: str | None = None) -> Status`
+- `def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = None, platform: str | None = None, no_device: str | None = None) -> Status`
 - `store`: module, `hydrosandbox.store`
 - `def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]`
 - `def to_document(obj: object) -> dict[str, Any]`

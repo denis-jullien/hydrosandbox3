@@ -1,7 +1,7 @@
 """The state of the kept results of a craft: `hs.status` (design 6.7).
 
-`hs.status(craft, solve, *, store, device=None, platform=None)` lists each kept result of the
-craft in `store`
+`hs.status(craft, solve, *, store, device=None, platform=None, no_device=None)` lists each
+kept result of the craft in `store`
 with its state: `"current"`, or `"out of date"` with the names of the ids that changed. It reads
 the entries of the store (`Store.records`) of the kinds
 `NEW_KINDS`: a mesh, a trim, a linear model and the result of a prescribed case. An entry is of
@@ -36,6 +36,9 @@ platform is out of date with `"platform"`, and `Status.no_device` says why. A ca
 the platform text of the engine `"warp"` gives it (`platform`): then status does not import Warp
 and does not start the device. A short process can read the text one time
 (`platform_of("warp")`) and give it to a status in a process that must hold no GPU memory.
+When that process found no CUDA device, the caller gives its message (`no_device`): then status
+does not ask for the platform either (no import of Warp), and each result that holds a platform
+is out of date with `"platform"`, as with no device.
 
 The names of `StatusLine.changed`, in this order (`CHANGED`): `"shape"`, `"mechanism"`, `"mass"`,
 `"propulsion"`, `"solve mesh"`, `"solve flow"`, `"solve viscous"`, `"engine"`, `"platform"`,
@@ -325,7 +328,7 @@ def _viscous_now(craft: Craft, solve: Solve, store: Store) -> tuple[tuple[TableJ
 
 
 def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = None,
-           platform: str | None = None) -> Status:
+           platform: str | None = None, no_device: str | None = None) -> Status:
     """The kept results of `craft` in `store`, each current or out of date with the ids that
     changed, for the solve settings `solve` (module docstring). `device`: the CUDA device of the
     platform text of the engine `"warp"` (None: `"cuda:0"`), as `hs.build` takes it; read only
@@ -334,7 +337,9 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
     `"platform"`, and `Status.no_device` holds the message of `NoDevice`. `platform`: the
     platform text of the engine `"warp"` (`platform_of("warp", device)`, read by the caller);
     with it, status uses that text, reads no device and does not import Warp (`device` is not
-    read).
+    read). `no_device`: the message of the `NoDevice` that the caller got when it read that
+    text; with it, status reads no device, does not import Warp, the platform of now is not
+    known and `Status.no_device` is that message.
 
     The viscous id of now (and with `tables="kept"` the mesh, the tables and `tables_missing`)
     is made only when a kept result of the craft holds a viscous id: with none, status makes no
@@ -345,7 +350,8 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
     craft that holds a viscous id, a store that cannot hold the tables: a store with no folder
     (the message names `hs.status`), or a store with `drag_table` not in `on_disk` (the refusal
     of `hs.build`, `check_kept_store`). A `platform` that is not a text, and a `platform` with
-    the engine `"reference"` (its platform is the numpy version)."""
+    the engine `"reference"` (its platform is the numpy version). A `no_device` that is not a
+    text, given with `platform` or `device`, or with the engine `"reference"`."""
     site = caller_site()
     check_type("status", "craft", craft, Craft, site)
     check_type("status", "solve", solve, Solve, site)
@@ -357,6 +363,20 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
                 f"status: platform={platform!r} is the platform text of the engine \"warp\"; "
                 f"the engine {solve.engine!r} gives its own platform: give no platform",
                 data={"field": "platform", "engine": solve.engine, "site": site})
+    if no_device is not None:
+        check_type("status", "no_device", no_device, str, site)
+        given = [name for name, value in (("platform", platform), ("device", device))
+                 if value is not None]
+        if given:
+            raise InvalidDefinition(
+                f"status: no_device={no_device!r} says that the platform cannot be read; it "
+                f"cannot come with {given[0]}=: give one of them",
+                data={"field": "no_device", "site": site})
+        if solve.engine != "warp":
+            raise InvalidDefinition(
+                f"status: no_device={no_device!r} is about the device of the engine \"warp\"; "
+                f"the engine {solve.engine!r} needs no device: give no no_device",
+                data={"field": "no_device", "engine": solve.engine, "site": site})
     # The scan comes first: the mesh of a kept solve below is held in the store.
     entries = [entry for kind in NEW_KINDS for entry in store.records(kind)
                if entry.craft == craft.name]
@@ -369,10 +389,10 @@ def status(craft: Craft, solve: Solve, *, store: Store, device: str | None = Non
     missing: tuple[TableJob, ...] = ()
     if any("viscous" in entry.made_by for entry in entries):
         missing, now["viscous"] = _viscous_now(craft, solve, store)
-    no_device: str | None = None
     if platform is not None:
         now["platform"] = platform
-    elif solve.engine == "reference" or any("platform" in entry.made_by for entry in entries):
+    elif no_device is None and (solve.engine == "reference"
+                                or any("platform" in entry.made_by for entry in entries)):
         try:
             now["platform"] = platform_of(solve.engine, device)
         except NoDevice as error:
