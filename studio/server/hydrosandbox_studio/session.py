@@ -29,11 +29,12 @@ picture and the error.
 The clients have two roles (`protocol.ROLES`). A page gets each message. An editor gets
 `session`, then the held messages of the types of `protocol.EDITOR_TYPES`, then each new one of
 these and each `reveal`: no other message and no binary frame. `relay` sends a `select` of an
-editor to each page and a `reveal` of a page to each editor; it holds nothing. A send to an
-editor that does not end in `EDITOR_SEND_S` forgets that editor: the pages do not wait for an
-editor that does not read. The session tells each client that it forgets (the `forget` of
-`open`), so that its handler closes the link: the language server then sees a lost link. A
-`select` of a page, a `reveal` of an editor and each other message of an editor are dropped.
+editor to each page and a `reveal` of a page to each editor; it holds nothing. A send to a
+client that does not end in its time limit (`EDITOR_SEND_S` for an editor, `PAGE_SEND_S` for a
+page) forgets that client: the other clients do not wait for a client that does not read. The
+session tells each client that it forgets (the `forget` of `open`), so that its handler closes
+the link: the language server or the page then sees a lost link. A `select` of a page, a
+`reveal` of an editor and each other message of an editor are dropped.
 
 When the worker process ends (`ended`), the session sends the `error` (`MemoryError`,
 `LoadLimit` or `WorkerEnded`; no second `MemoryError` when the worker sent one), `picture` with
@@ -59,7 +60,9 @@ A stop lasts: the names of the stopped jobs go into the `skip` of each picture t
 asks, also in a new process, until a change of a file releases them. A change of the file of a
 reference releases its read (`reference <name>`); a change of the craft file, or of the solid
 file of a part, releases the cut of that part (`cut <part>`). The map from a file to these
-names comes from the outside files of the last load that passed. A stopped name also goes when
+names comes from the outside files of the last load that passed. A load that read other bytes
+of an outside file than the watch knew (a change before a poll saw it) also releases the names
+of that file, with no new picture. A stopped name also goes when
 a load that passed no longer has its thing with the file of the stop (a reference that was
 removed, renamed or given another file; a part that is not cut from that solid file): a new
 thing with that name does not start stopped. A stopped `mesh`, `sources` or `results` is in the
@@ -145,6 +148,11 @@ REPORT = "the log of the server (stderr) has the cause; report it"
 EDITOR_SEND_S = 5.0
 """The longest time of one send to an editor. An editor whose send does not end in this time
 does not read its link: the session forgets it, so the pages do not wait for it."""
+PAGE_SEND_S = 30.0
+"""The longest time of one send to a page. A page whose send does not end in this time does
+not read its link (for example a tab at a break point of the developer tools): the session
+forgets it, so the other pages and the editors do not wait for it. The page then sees a lost
+link and connects again."""
 
 
 class Session:
@@ -223,8 +231,8 @@ class Session:
         """Send `session` and the held messages to a new client of the role `role`, then each
         new message (an editor: only those of `EDITOR_TYPES`, module docstring). It waits for
         the first `ready` of the worker process (the `session` message names the params file).
-        A send that fails raises (to an editor: also a send that does not end in
-        `EDITOR_SEND_S`). Later, when a send to this client fails or does not end, the session
+        A send that fails raises, also a send that does not end in the time limit of the role
+        (`send_limit_s`). Later, when a send to this client fails or does not end, the session
         forgets the client and calls `forget` one time: the handler of the client then closes
         its link."""
         if forget is not None:
@@ -275,8 +283,9 @@ class Session:
         """Forget a client whose send failed (`error`) or did not end, and tell it (the
         `forget` of its `open`)."""
         if isinstance(error, TimeoutError):
-            LOG.warning("an editor did not read its link for %g s: the session forgets it and "
-                        "closes its link", EDITOR_SEND_S)
+            role = "editor" if send in self._editors else "page"
+            LOG.warning("a client (%s) did not read its link for %g s: the session forgets it "
+                        "and closes its link", role, send_limit_s(role))
         else:
             LOG.warning("a message could not be sent to a client", exc_info=error)
         told = self._forgets.get(send)
@@ -474,13 +483,19 @@ class Session:
     def _watch_files(self) -> None:
         """Watch the craft file, the params file and the outside files of now. Each outside
         file has the SHA-256 that the worker read: a change since that read is seen, also for a
-        file that a load read while it was written (for example while it was empty)."""
+        file that a load read while it was written (for example while it was empty). When the
+        load read other bytes than the watch knew, the file changed for the load: the stopped
+        names of that file are released (as by `_changed`, but no picture is asked). So a load
+        of another cause that read a change before a poll saw it does not keep them stopped."""
         assert self._watch is not None
         paths = [self.craft_file, *([] if self._params_file is None else [self._params_file]),
                  *self._outside]
         self._watch.watch(paths)
         for path, (_, digest) in self._outside.items():
             if self._watch.known_digest(path) != digest:
+                released = set(self._released.get(path, ()))
+                self._stopped = {name: file for name, file in self._stopped.items()
+                                 if name not in released}
                 self._watch.known(path, digest)
 
     async def _take(self, header: dict[str, Any], frames: list[bytes]) -> None:
@@ -650,10 +665,13 @@ class Session:
 
     async def _send(self, send: Send, header: dict[str, Any], frames: list[bytes],
                     editor: bool = False) -> None:
-        """Send `header` with `t_s` and its frames. A send to an editor that does not end in
-        `EDITOR_SEND_S` raises `TimeoutError`."""
-        if not editor:
+        """Send `header` with `t_s` and its frames. A send to a client that does not end in the
+        time limit of its role (`send_limit_s`) raises `TimeoutError`."""
+        with anyio.fail_after(send_limit_s("editor" if editor else "page")):
             await send({**header, "t_s": time.monotonic() - self.start}, frames)
-            return
-        with anyio.fail_after(EDITOR_SEND_S):
-            await send({**header, "t_s": time.monotonic() - self.start}, frames)
+
+
+def send_limit_s(role: str) -> float:
+    """The longest time of one send to a client of the role `role`: `EDITOR_SEND_S` for an
+    editor, `PAGE_SEND_S` for a page."""
+    return EDITOR_SEND_S if role == "editor" else PAGE_SEND_S

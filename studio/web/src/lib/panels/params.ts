@@ -65,6 +65,15 @@ export function rounded(value: number, low: number, high: number): number {
   return Number(clamped.toFixed(digitsOf(low, high)));
 }
 
+/** The words of a value `value` that the person typed for `row` when it is outside the range
+ *  of the row: the value goes to the nearest end of the range, and the words say which. Null
+ *  for a value in the range. */
+export function outsideWords(row: ParamRow, value: number): string | null {
+  if (value >= row.low && value <= row.high) return null;
+  const used = rounded(value, row.low, row.high);
+  return `${value} is outside ${row.low} to ${row.high}: ${used} is used`;
+}
+
 /** The number of a text that the person typed, or null when it is not a finite number. */
 export function valueOf(text: string): number | null {
   const trimmed = text.trim();

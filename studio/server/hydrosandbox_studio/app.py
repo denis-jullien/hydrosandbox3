@@ -128,9 +128,9 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
             forgotten = anyio.Event()
             try:
                 await one.open(send, kind, forget=forgotten.set)
-            except TimeoutError:  # an editor that does not read: no traceback in the log
-                LOG.warning("an editor did not read its first messages in %g s: its link is "
-                            "closed", session_module.EDITOR_SEND_S)
+            except TimeoutError:  # a client that does not read: no traceback in the log
+                LOG.warning("a client (%s) did not read its first messages in %g s: its link "
+                            "is closed", kind, session_module.send_limit_s(kind))
                 await close_late(websocket)
                 return
             async with anyio.create_task_group() as group:

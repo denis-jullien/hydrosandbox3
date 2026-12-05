@@ -694,7 +694,7 @@ class Maker:
             self._send(documents.results_message(number, results), [])
         keys = {reference.name: hs.reference.key(reference, hs.reference.BUDGET)
                 for reference in craft.references}
-        wait =(results.state == "waiting" and loaded.solve is not None
+        wait = (results.state == "waiting" and loaded.solve is not None
                 and not self._platform_known(loaded.solve))
         work: list[tuple[str, hs.Reference | None]] = [] if state.mesh == "current" else [
             ("mesh", None)]

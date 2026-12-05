@@ -478,6 +478,75 @@ def test_an_editor_that_does_not_read_is_forgotten_and_the_pages_go_on(monkeypat
     assert editor_got == ["session", "session", "error", "error", "reveal", "session"]
 
 
+def test_a_page_that_does_not_read_is_forgotten_and_the_other_page_goes_on(monkeypatch):
+    monkeypatch.setattr(session_module, "PAGE_SEND_S", 0.2)
+    stuck_got, page_got, forgotten = [], [], []
+
+    async def stuck_send(header, frames):
+        """The send of a page that stops to read at its first `error` (for example a tab at a
+        break point of the developer tools)."""
+        stuck_got.append(header["type"])
+        if header["type"] == "error":
+            await anyio.sleep_forever()
+
+    async def page_send(header, frames):
+        page_got.append((header["type"], time.monotonic()))
+
+    error = {"type": "error", "picture": 1, "kind": "InvalidDefinition", "message": "m",
+             "file": "small.py", "line": 3, "code": None}
+
+    async def story():
+        session = held_session()
+        with anyio.fail_after(2.0):  # a send with no time limit stops the test here
+            # the page that does not read opens first: the other page gets each message after it
+            await session.open(stuck_send, forget=lambda: forgotten.append("stuck"))
+            await session.open(page_send, forget=lambda: forgotten.append("page"))
+            start = time.monotonic()
+            await session._take(error, [])
+            await session._take({"type": "picture", "picture": 2, "state": "loading",
+                                 "cause": "file", "files": []}, [])
+        return session, start
+
+    session, start = anyio.run(story)
+    assert [kind for kind, _ in page_got] == ["session", "error", "picture"]
+    assert page_got[1][1] - start < 1.0
+    assert forgotten == ["stuck"]  # one time
+    assert session._pages == [page_send] and session._opening == []
+    assert not session._lock.locked()
+    assert stuck_got == ["session", "error"]
+
+
+def test_a_stopped_name_is_released_when_the_known_digest_of_its_file_moves(tmp_path):
+    # a load of another cause read a new solid file before a poll saw the change: the stopped
+    # cut of that file goes, with no new picture; the stopped read of the other file stays
+    step, hull = tmp_path / "wing.step", tmp_path / "hull.stl"
+    step.write_text("a solid\n")
+    hull.write_text("solid hull\n")
+
+    def entry(path, kind, parts, references):
+        return {"path": str(path), "shown": path.name, "kind": kind, "parts": parts,
+                "references": references, "source": "d",
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+    async def story():
+        session = held_session()
+        session._watch = watch.Watch([session.craft_file])
+        fake = session._worker = Fake()  # type: ignore[assignment]
+        await session._handle("files", (1, [entry(step, "solid_file", ["wing"], []),
+                                            entry(hull, "reference", [], ["hull"])]))
+        session._stopped = {"cut wing": step, "reference hull": hull}
+        step.write_text("another solid\n")  # no poll sees it before the next load reads it
+        await session._handle("files", (2, [entry(step, "solid_file", ["wing"], []),
+                                            entry(hull, "reference", [], ["hull"])]))
+        stopped = dict(session._stopped)
+        polled(session)  # the load read these bytes: the poll sees no change
+        return stopped, fake.commands
+
+    stopped, commands = anyio.run(story)
+    assert stopped == {"reference hull": hull}
+    assert commands == []
+
+
 def test_an_event_of_a_wrong_shape_gives_a_band_and_the_session_goes_on():
     sent = []
 

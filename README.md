@@ -2627,8 +2627,9 @@ into that folder.
 - A choice in the list of the sets writes the set in use.
 - A value that you chose for a set that is no longer in use (an editor or another page changed
   the set in use) is refused, and the card says why.
-- A typed value outside the range goes to the nearest end of the range. Each value is rounded
-  to the digits of one slider step.
+- A typed value outside the range goes to the nearest end of the range, and a line under the
+  row says so (for example "95 is outside 45 to 75: 75 is used") until the next change of that
+  row. Each value is rounded to the digits of one slider step.
 - A write formats the whole file again: the sets and the parameter names sorted by name, an
   indent of 2. So the first write removes your own format of the file.
 
@@ -2699,6 +2700,10 @@ The limits:
 - A `--kept` folder that does not exist is accepted, and the studio makes it at its first
   write. The server prints one line that says so, and RESULTS says so while the folder has no
   kept result of the craft.
+- A page that does not read its link (for example a tab at a break point of the developer
+  tools) holds each other page and the editor for at most 30 s. Then the server closes the
+  link of that page, and the page connects again when its script runs again. An editor that
+  does not read is closed after 5 s.
 
 The code of the craft stays in your editor. The section "The editor link", next after this one,
 says how the editor and the studio work together.

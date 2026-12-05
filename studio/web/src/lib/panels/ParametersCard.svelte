@@ -7,10 +7,12 @@
   // a change waits, the row shows the value that the person chose; then the value of the file.
   // The number field sends at Enter or when it loses the focus, only when the person typed in
   // it, with the set in use that the card showed at the first key; a new params message does
-  // not replace the text that the person types (a row that goes off drops it). A refusal of the
-  // server, and an error of the params file, show under the title. A change that waits more
-  // than WAIT_WORDS_MS says what it waits for. The page makes no set and deletes none: the
-  // person edits the params file. The rules are in params.ts.
+  // not replace the text that the person types (a row that goes off drops it). A typed value
+  // outside the range goes to the nearest end of the range: a line under the row says so until
+  // the next change of that row. A refusal of the server, and an error of the params file, show
+  // under the title. A change that waits more than WAIT_WORDS_MS says what it waits for. The
+  // page makes no set and deletes none: the person edits the params file. The rules are in
+  // params.ts.
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { untrack } from "svelte";
   import Card from "#lib/blocks/Card.svelte";
@@ -25,6 +27,7 @@
     NO_SET_IN_USE,
     noRowsWords,
     onStep,
+    outsideWords,
     paramRows,
     rounded,
     rowsOff,
@@ -86,11 +89,16 @@
    *  the set in use that the card showed at the first key (null: the written values). A text
    *  that is again the shown text is no draft: the field then follows the server. */
   let drafts = $state<Record<string, { text: string; set: string | null }>>({});
-  // a row that is off or gone drops its typed text: it cannot be sent later
+  /** The words of each row whose last typed value was outside its range (`outsideWords`),
+   *  until the next change of that row. */
+  let outside = $state<Record<string, string>>({});
+  // a row that is off or gone drops its typed text (it cannot be sent later) and its words
   $effect(() => {
     const on = new Set(rows.filter((row) => !row.off).map((row) => row.name));
     for (const name of untrack(() => Object.keys(drafts)))
       if (!on.has(name)) delete drafts[name];
+    for (const name of untrack(() => Object.keys(outside)))
+      if (!on.has(name)) delete outside[name];
   });
 
   /** True when a change waited more than WAIT_WORDS_MS. */
@@ -105,12 +113,13 @@
   });
 
   /** Send the value `value` of the row `row`, rounded to its digits, when it is new, for the
-   *  set `set` that the card showed. */
+   *  set `set` that the card showed. A change of the row removes its words. */
   function change(
     row: ParamRow,
     value: number,
     set: string | null = params.use,
   ): void {
+    delete outside[row.name];
     const next = rounded(value, row.low, row.high);
     if (next !== row.value) changes.change(row.name, next, set);
   }
@@ -126,14 +135,18 @@
   /** The text that the person typed in the number field of `row`: its value in the range with
    *  the digits of the row (sent when it is new), for the set of the draft. The field then
    *  shows the text of the row again. A field with no typed text, or with the text that it
-   *  shows, sends nothing. */
+   *  shows, sends nothing. A value outside the range gives the words of the row, also when
+   *  the end of the range is already its value. */
   function commit(row: ParamRow): void {
     const draft = drafts[row.name];
     if (draft === undefined) return;
     delete drafts[row.name];
     if (draft.text === row.text) return;
     const value = valueOf(draft.text);
-    if (value !== null) change(row, value, draft.set);
+    if (value === null) return;
+    change(row, value, draft.set);
+    const words = outsideWords(row, value);
+    if (words !== null) outside[row.name] = words;
   }
 
   /** The person typed: the field of `row` shows `text`. The draft keeps the set of its first
@@ -255,6 +268,11 @@
         <span class="param-range">{row.low}</span>
         <span class="param-range param-high">{row.high}</span>
       </div>
+      {#if outside[row.name] !== undefined}
+        <p class="params-words" data-params-outside={row.name} role="status">
+          {outside[row.name]}
+        </p>
+      {/if}
     {/each}
   </Card>
 </div>

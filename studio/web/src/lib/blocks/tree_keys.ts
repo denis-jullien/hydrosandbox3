@@ -66,16 +66,19 @@ export function shownIds(
  * `ArrowLeft` closes an open row, else goes to its parent. `Home` and `End` go to the first
  * and the last row that shows. `Enter` and the space key select the row; on a header they
  * open or close it. On a row with an eye, `v` sets the eye to the other state and `o` opens
- * the file of the row (as a double click; the letters in either case). A key of this list
- * always gives a focus (the same row when it does not move). A key that is not in the list gives a move with all fields null. A focus that is not
- * a row that shows counts as none: `ArrowDown` and `Home` then go to the first row, `ArrowUp`
- * and `End` to the last, and the other keys do nothing.
+ * the file of the row (as a double click; the letters in either case). A held key repeats
+ * (`repeat` is true): a repeat of `v` or `o` keeps the focus and does nothing, so a held key
+ * does its action one time; the other keys repeat. A key of this list always gives a focus
+ * (the same row when it does not move). A key that is not in the list gives a move with all
+ * fields null. A focus that is not a row that shows counts as none: `ArrowDown` and `Home`
+ * then go to the first row, `ArrowUp` and `End` to the last, and the other keys do nothing.
  */
 export function moveOf(
   rows: Row[],
   open: ReadonlySet<string>,
   focus: string | null,
   key: string,
+  repeat = false,
 ): Move {
   const none: Move = {
     focus: null,
@@ -126,9 +129,9 @@ export function moveOf(
   if (row.eye === null) return none;
   switch (key.toLowerCase()) {
     case "v":
-      return { ...stay, eye: { id: row.id, on: !row.eye } };
+      return repeat ? stay : { ...stay, eye: { id: row.id, on: !row.eye } };
     case "o":
-      return { ...stay, open: row.id };
+      return repeat ? stay : { ...stay, open: row.id };
     default:
       return none;
   }

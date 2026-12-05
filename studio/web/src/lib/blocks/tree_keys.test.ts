@@ -203,6 +203,29 @@ test("on a row with an eye, the key V shows or hides its things and the key O op
     expect(moveOf(rows(true), ALL, "front_foil", key)).toEqual(NONE);
 });
 
+test("a held V or O does its action one time: a repeat keeps the focus and changes nothing; a held arrow moves the focus", () => {
+  const rows: Row[] = [
+    row("sources", [{ ...row("files/a.foil"), eye: true }], true),
+    ...ROWS.slice(1),
+  ];
+  for (const key of ["v", "V", "o", "O"])
+    expect(moveOf(rows, ALL, "files/a.foil", key, true)).toEqual({
+      ...NONE,
+      focus: "files/a.foil",
+    });
+  expect(moveOf(rows, ALL, "files/a.foil", "v", false).eye).toEqual({
+    id: "files/a.foil",
+    on: false,
+  });
+  expect(moveOf(rows, ALL, "files/a.foil", "o", false).open).toBe(
+    "files/a.foil",
+  );
+  expect(moveOf(rows, ALL, "files/a.foil", "ArrowDown", true).focus).toBe(
+    "craft",
+  );
+  expect(moveOf(ROWS, SOME, "mesh", "ArrowUp", true).focus).toBe("aft");
+});
+
 test("a focus that is not a visible row counts as no focus", () => {
   // `rudder_port` is below the closed row `aft`
   expect(moveOf(ROWS, SOME, "rudder_port", "ArrowDown").focus).toBe("sources");

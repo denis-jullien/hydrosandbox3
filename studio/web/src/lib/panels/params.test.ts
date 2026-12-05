@@ -11,6 +11,7 @@ import {
   digitsOf,
   onStep,
   NO_SET_IN_USE,
+  outsideWords,
   paramRows,
   paramsShown,
   rounded,
@@ -541,4 +542,40 @@ test("a value of the server outside the range goes to the nearest end of the ran
   const row = paramRows(massOf(12), none)[0];
   expect(onStep({ ...row, value: 100 })).toBe(20);
   expect(onStep({ ...row, value: -50 })).toBe(8);
+});
+
+test("the words of a typed value outside the range say the value that is used", () => {
+  const row = paramRows(massOf(60, 45, 75), none)[0];
+  expect(outsideWords(row, 95)).toBe("95 is outside 45 to 75: 75 is used");
+  expect(outsideWords(row, -3.5)).toBe("-3.5 is outside 45 to 75: 45 is used");
+  expect(outsideWords(row, 60)).toBe(null);
+  expect(outsideWords(row, 75)).toBe(null);
+});
+
+test("a typed value outside the range shows words under its row until the next change of that row", () => {
+  const { sent } = mounted(massOf(12));
+  const words = () =>
+    [...document.querySelectorAll("[data-params-outside]")].map((each) => [
+      each.getAttribute("data-params-outside"),
+      each.textContent?.trim(),
+    ]);
+  const typedIn = (text: string) => {
+    const field = input("mass_kg");
+    field.value = text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    flushSync();
+  };
+  expect(words()).toEqual([]);
+  typedIn("95");
+  expect(sent).toEqual([["mass_kg", 20]]);
+  expect(words()).toEqual([["mass_kg", "95 is outside 8 to 20: 20 is used"]]);
+  // the row shows 20 now: the same value sends nothing, and the words stay
+  typedIn("40");
+  expect(sent).toHaveLength(1);
+  expect(words()).toEqual([["mass_kg", "40 is outside 8 to 20: 20 is used"]]);
+  typedIn("13");
+  expect(words()).toEqual([]);
 });

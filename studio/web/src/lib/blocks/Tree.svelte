@@ -174,7 +174,7 @@
     const from =
       (event.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset
         .row ?? null;
-    const move = moveOf(rows, open, from, event.key);
+    const move = moveOf(rows, open, from, event.key, event.repeat);
     if (move.focus === null) return; // not a key of the tree
     event.preventDefault();
     if (move.toggle !== null) ontoggle(move.toggle.id, move.toggle.open);
