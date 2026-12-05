@@ -2,28 +2,36 @@
 // (state/work.svelte.ts) and the scene of the craft.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, test } from "vitest";
+import { Link } from "#lib/link/client.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Tabs } from "#lib/state/tabs.svelte.ts";
 import { takePictures } from "#lib/state/work.svelte.ts";
 import { recorded, recordedOf, recordedStep } from "#lib/testing/record.ts";
+import { fakeSockets, type FakeSocket } from "#lib/testing/socket.ts";
 import { craftScene } from "#lib/view/sets.ts";
 import Workbench from "./Workbench.svelte";
 
 let shell: ReturnType<typeof mount> | null = null;
 let stop: (() => void) | null = null;
+let link: Link | null = null;
 afterEach(() => {
   if (shell !== null) unmount(shell);
   shell = null;
   stop?.();
   stop = null;
+  link?.close();
+  link = null;
   document.body.innerHTML = "";
 });
 
 /** Mount the shell on the first `upTo` steps of the record `name` (the small craft by
  *  default); the page takes each picture as +page.svelte does (`takePictures`). `work` is the
  *  work of the craft tab. */
-function mounted(upTo?: number, name: "small" | "minipoc" = "small") {
-  const session = new Session();
+function mounted(
+  upTo?: number,
+  name: "small" | "minipoc" = "small",
+  session = new Session(),
+) {
   const tabs = new Tabs();
   stop = $effect.root(() => takePictures(session, tabs));
   for (const { message } of recorded(
@@ -49,7 +57,6 @@ function mounted(upTo?: number, name: "small" | "minipoc" = "small") {
       oncamera: () => {},
       onfitthings: () => {},
       oncards: () => {},
-      oncode: () => {},
     },
   });
   return { session, work: tabs.craft, tabs };
@@ -493,4 +500,113 @@ test("a row of SOURCES by the keys: V shows or hides its things, O opens the tab
   flushSync();
   expect(eye().getAttribute("aria-label")).toBe(`${AFT}: hidden in the view`);
   expect(eye().getAttribute("title")).toBe(`Show ${AFT} in the view`);
+});
+
+/** The shell on the open of the small record, with its session on a link of a fake socket:
+ *  `socket` gets what the page sends; `reveals` gives each `reveal` that it sent. */
+function linked() {
+  const sockets = fakeSockets();
+  const session = new Session();
+  link = new Link("ws://127.0.0.1:8765/ws", sockets.make);
+  session.connect(link);
+  const socket: FakeSocket = sockets.made[0];
+  socket.open();
+  const shown = mounted(1, "small", session);
+  flushSync(); // the effects of the shell run before the first act, as in the page
+  const reveals = () =>
+    socket.sent
+      .map((text) => JSON.parse(text))
+      .filter((message) => message.type === "reveal");
+  /** The server sends the `select` of an editor. */
+  const select = (things: string[]) => {
+    socket.frame(JSON.stringify({ type: "select", things, t_s: 0 }));
+    flushSync();
+  };
+  return { ...shown, reveals, select };
+}
+
+const treeRow = (id: string) =>
+  document.querySelector(`[data-panel="tree"] [data-row="${id}"]`);
+
+test("a select of the editor selects its thing in the craft tab with the source editor; the tree shows its row; no reveal follows", () => {
+  const { work, reveals, select } = linked();
+  expect(treeRow("struts/stay")).toBe(null); // Struts is closed at the open
+  select(["stay"]);
+  expect(work.selection.things).toEqual(["stay"]);
+  expect(work.selection.from).toBe("editor");
+  expect(treeRow("struts/stay")?.getAttribute("aria-selected")).toBe("true");
+  expect(reveals()).toEqual([]);
+});
+
+test("a select of the editor with no key of the craft changes nothing; a key that the craft does not have is dropped", () => {
+  const { work, select } = linked();
+  work.selection.select(["wing"], "tree");
+  flushSync();
+  const acts = work.selection.acts;
+  select(["no_such"]);
+  expect(work.selection.things).toEqual(["wing"]);
+  expect(work.selection.from).toBe("tree");
+  expect(work.selection.acts).toBe(acts);
+  select(["stay", "no_such"]);
+  expect(work.selection.things).toEqual(["stay"]);
+});
+
+test("a pick in the tree or in the view sends one reveal each time, with the line of the thing", () => {
+  const { work, reveals } = linked();
+  const code = recordedOf("small", "craft", 1).code;
+  const wing = { type: "reveal", file: "small.py", line: 18, code };
+  work.selection.select(["wing"], "tree");
+  flushSync();
+  expect(reveals()).toEqual([wing]);
+  work.selection.select(["wing"], "tree"); // the same thing again
+  flushSync();
+  expect(reveals()).toEqual([wing, wing]);
+  work.selection.select(["wing"], "view");
+  flushSync();
+  expect(reveals()).toEqual([wing, wing, wing]);
+  // a thing with no line and a clear send none
+  work.selection.select(["files.hull.stl"], "tree");
+  work.selection.clear();
+  flushSync();
+  expect(reveals()).toHaveLength(3);
+});
+
+test("the switch Editor stops the reveal of a pick", () => {
+  const { work, reveals } = linked();
+  const button = [...document.querySelectorAll("button")].find(
+    (each) => each.textContent?.trim() === "Editor",
+  )!;
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  button.click();
+  flushSync();
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  work.selection.select(["wing"], "tree");
+  flushSync();
+  expect(reveals()).toEqual([]);
+});
+
+test("with the tab of a source file active, a select of the editor changes the selection of the craft tab only, and the tab stays", () => {
+  const { tabs, reveals, select } = linked();
+  // two picks: the count of the acts of the craft tab is not that of the new tab
+  for (const thing of ["wing", "stay"]) {
+    tabs.craft.selection.select([thing], "tree");
+    flushSync();
+  }
+  expect(reveals()).toHaveLength(2);
+  tabs.open("hull.stl");
+  flushSync();
+  // a change of the tab is not a pick: no reveal
+  tabs.go(null);
+  flushSync();
+  tabs.go("hull.stl");
+  flushSync();
+  expect(reveals()).toHaveLength(2);
+  expect(tabs.active).toBe("hull.stl");
+  const inFile = tabs.work.selection.things;
+  select(["stay"]);
+  expect(tabs.active).toBe("hull.stl");
+  expect(tabs.craft.selection.things).toEqual(["stay"]);
+  expect(tabs.craft.selection.from).toBe("editor");
+  expect(tabs.work.selection.things).toBe(inFile);
+  expect(reveals()).toHaveLength(2);
 });

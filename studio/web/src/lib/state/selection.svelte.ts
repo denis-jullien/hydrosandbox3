@@ -3,14 +3,14 @@
 // `craft.things` (protocol.ts, `CraftMessage`: a part, `flaps.<name>`, `frames.<name>`,
 // `references.<name>`, ...). A group and a gate are keys that the tree of the server gives
 // (`TreeNode.group`, `TreeNode.gate`). A thing or a group can have a place inside it
-// (`TreeNode.inside`: the key of a flap). The tree, the view and the text of the code card set it;
-// all of them show it.
+// (`TreeNode.inside`: the key of a flap). The tree, the view and the editor of the person (the
+// `select` message of its language server) set it; the tree and the view show it.
 
 import type { Target } from "#lib/panels/tree.ts";
 
-/** Where the selection came from. The code card does not scroll to a selection of its own text
- *  (`text`). */
-export type SelectionSource = "view" | "tree" | "text";
+/** Where the selection came from. A selection from the editor (`editor`) sends no `reveal` back
+ *  to it (link/editor.ts). */
+export type SelectionSource = "view" | "tree" | "editor";
 
 export class Selection {
   /** The selected things, each one time, in the order of the selection. */

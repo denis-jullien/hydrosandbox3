@@ -4,8 +4,8 @@
 // and the filter of the tree, and the camera. The tab of a source file shows only the things of
 // its file (`Layers.only`: the `shows` of its row) in the axes of the file (view/source_view.ts),
 // and its selection starts on the file (`files.<shown>`): the panel card shows the file. The
-// code card and the parameters card are of the craft: the page reads them of `craft` in each
-// tab.
+// parameters card is of the craft: the page reads it of `craft` in each tab. A `select` of the
+// editor selects in `craft`, also while the tab of a file is active.
 //
 // A picture with its craft and its tree closes the tab of each file that the craft no longer
 // has, and each other tab takes it. An error sends no craft and no tree: the tabs stay.

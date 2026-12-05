@@ -44,7 +44,12 @@ export const BODY = "body";
 
 // From the page
 
-export type OpenMessage = { type: "open"; protocol: number };
+/** `role`: no role is a page; the language server of an editor sends `editor`. */
+export type OpenMessage = {
+  type: "open";
+  protocol: number;
+  role?: "page" | "editor";
+};
 export type StopMessage = { type: "stop"; job: number };
 /** `set`: the set in use that the page showed when the person changed the value (null: the
  *  written values, or no params file). The server writes nothing when it is no longer in use. */
@@ -56,8 +61,16 @@ export type SetParamMessage = {
 };
 /** `set` null: the written values. */
 export type UseSetMessage = { type: "use_set"; set: string | null };
+/** A pick of the person: the shown path of the craft file, the line (from 1) of the thing, and
+ *  `craft.code`. The server sends the same fields (with `t_s`) to each editor; not held. */
+export type RevealMessage = {
+  type: "reveal";
+  file: string;
+  line: number;
+  code: string;
+};
 export type PageMessage =
-  OpenMessage | StopMessage | SetParamMessage | UseSetMessage;
+  OpenMessage | StopMessage | SetParamMessage | UseSetMessage | RevealMessage;
 
 // From the server. "Held": the server keeps the last one and sends it to a new page.
 
@@ -101,15 +114,14 @@ export type ErrorMessage = Timed & {
   message: string;
   file: string | null;
   line: number | null;
+  /** The digest of the text of the craft file of its picture; null for an error that the
+   *  server itself makes, and when there is no file. */
+  code: string | null;
 };
 
-/** The text of the craft file. */
-export type CodeMessage = Timed & {
-  type: "code";
-  file: string;
-  digest: string;
-  text: string;
-};
+/** The things of the line of the cursor of an editor (1 to 64 keys of `things`; a key can be
+ *  of an older text). Not held. */
+export type SelectMessage = Timed & { type: "select"; things: string[] };
 
 /** A row of a thing: a label and a value as a text with its unit. */
 export type Row = { label: string; text: string };
@@ -503,7 +515,7 @@ export type ServerMessage =
   | SessionMessage
   | PictureMessage
   | ErrorMessage
-  | CodeMessage
+  | SelectMessage
   | CraftMessage
   | TreeMessage
   | ParamsMessage

@@ -340,15 +340,13 @@
 
   /** True while the parameters card shows. */
   const paramsOn = $derived(paramsShown(session.params));
-  // The code card opens, closes or is made small, the parameters card comes, goes or is made
-  // small, or F9 hides or shows the cards: the free area changes with no act on the camera or
-  // the selection. The first view fits again while it is open (first_view.ts); it does not end.
+  // The parameters card comes, goes or is made small, or F9 hides or shows the cards: the free
+  // area changes with no act on the camera or the selection. The first view fits again while it
+  // is open (first_view.ts); it does not end.
   // (This effect runs after the cards are in the page or out of it: the fit reads their
   // rectangles.)
   $effect(() => {
     void cardsShown;
-    void tabs.craft.code.open;
-    void tabs.craft.code.small;
     void paramsOn; // a boolean: a new params message alone does not fit again
     void tabs.craft.paramsSmall;
     untrack(() => {
@@ -475,21 +473,7 @@
     cardsShown = !cardsShown;
   }
 
-  /** The key F8, the switch of the ribbon and the tool `Code`: close the code card when it shows
-   *  whole; else open it at the line of the selected thing (a small card and hidden cards show
-   *  again). */
-  function toggleCode(): void {
-    const { code } = tabs.craft;
-    if (code.open && !code.small && cardsShown) {
-      code.close();
-      return;
-    }
-    cardsShown = true;
-    code.show();
-  }
-
   const onkey = keyHandler({
-    toggle_code: toggleCode,
     toggle_panels: toggleCards,
     quick_find: () => (findOpen = true),
   });
@@ -514,7 +498,6 @@
   oncamera={(ortho) => byPerson((d) => d.camera(ortho))}
   onfitthings={(things) => byPerson((d) => d.fitThings(things, scene))}
   oncards={toggleCards}
-  oncode={toggleCode}
   bind:findOpen
   bind:popoverOpen
 />

@@ -4,21 +4,25 @@
   // the foot line a solid bar at the bottom. Over the view, at fixed places: the tree card at
   // the left with the job status card below it; the panel card beside the tree, only when
   // something is selected; the bar of the view at the top centre of the strip right of them; the
-  // code card under the view, wide, from the right of the tree to the right of the window, only
-  // while it is open (the panel card then ends above it); the parameters card at the top right,
-  // while the craft has a parameter or a params file (it ends above the code card, and the bar
-  // of the view is centred in the strip between the cards). Between them is the view. Each area is a file of its own. This file holds the tree of the page (the row of the
-  // selection, the crumb) and the widths of the cards. The tabs of the page (state/tabs.svelte.ts)
-  // are in the header while the tab of a source file is open (TabStrip.svelte); a double click
-  // on a row of SOURCES opens the tab of its file. The state of the work of the active tab (the
-  // selection, the layers and the eyes, the open rows and the filter of the tree) is `work`
-  // (state/work.svelte.ts); the code card and the parameters card are of the craft: their state
-  // is in the work of the craft tab, in each tab. The words of the selection, of the header and of the link are rules
-  // of shell.ts; which tools the ribbon has is a rule of ribbon.ts, and the tools that are
-  // always there are in page_tools.ts. This file gives each tool its action. The scene of the
-  // craft comes from the page (`scene`, view/sets.ts): the ribbon and the panel card read it.
+  // parameters card at the top right, while the craft has a parameter or a params file (the bar
+  // of the view is centred in the strip between the cards). The cards end above the foot line.
+  // Between them is the view. Each area is a file of its own. This file holds the tree of the
+  // page (the row of the selection, the crumb) and the widths of the cards. The tabs of the page
+  // (state/tabs.svelte.ts) are in the header while the tab of a source file is open
+  // (TabStrip.svelte); a double click on a row of SOURCES opens the tab of its file. The state of
+  // the work of the active tab (the selection, the layers and the eyes, the open rows and the
+  // filter of the tree) is `work` (state/work.svelte.ts); the parameters card is of the craft:
+  // its state is in the work of the craft tab, in each tab. The code of the craft is in the
+  // editor of the person (link/editor.ts): a `select` of the editor selects in the craft tab,
+  // and a pick in the tree or in the view sends a `reveal` while the switch Editor is on. The
+  // words of the selection, of the header and of the link are rules of shell.ts; which tools the
+  // ribbon has is a rule of ribbon.ts, and the tools that are always there are in page_tools.ts.
+  // This file gives each tool its action. The scene of the craft comes from the page (`scene`,
+  // view/sets.ts): the ribbon and the panel card read it.
   import { untrack } from "svelte";
+  import { revealOf, selectedOf } from "#lib/link/editor.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
+  import type { Selection } from "#lib/state/selection.svelte.ts";
   import type { Tabs } from "#lib/state/tabs.svelte.ts";
   import { watchActs, type Work } from "#lib/state/work.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
@@ -26,7 +30,6 @@
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
-  import CodeCard from "./CodeCard.svelte";
   import { notGood, type NotGood } from "./notgood.ts";
   import { pageActionsOf } from "./page_tools.ts";
   import PanelCard from "./PanelCard.svelte";
@@ -62,8 +65,8 @@
 
   type Props = {
     session: Session;
-    /** The tabs of the page: each card shows the work of the active tab; the code card and the
-     *  parameters card show the work of the craft tab. */
+    /** The tabs of the page: each card shows the work of the active tab; the parameters card
+     *  shows the work of the craft tab. */
     tabs: Tabs;
     /** The scene of the craft (view/sets.ts), or null. */
     scene: CraftScene | null;
@@ -79,8 +82,6 @@
     onfitthings: (things: readonly string[]) => void;
     /** Hide the cards or show them again (the key F9). */
     oncards: () => void;
-    /** Open the code card at the line of the selected thing, or close it (the key F8). */
-    oncode: () => void;
     /** True while the list of Quick find is open (the page owns it: its key opens it). */
     findOpen?: boolean;
     /** True while a popover of the shell is open (the layers card, the list of the state
@@ -99,7 +100,6 @@
     oncamera,
     onfitthings,
     oncards,
-    oncode,
     findOpen = $bindable(false),
     popoverOpen = $bindable(false),
   }: Props = $props();
@@ -113,9 +113,9 @@
   let treeWidth = $state(260);
   /** The width that the person chose for the panel card (its drag edge). */
   let panelWidth = $state(340);
-  /** The height of the code card (whole or small) while it is open, CSS pixels: the panel card
-   *  ends above it. */
-  let codeHeight = $state(0);
+  /** True while a pick of a thing in the tree or in the view shows its line in the editor (the
+   *  switch Editor): on at the start, it lives while the page is open. */
+  let follow = $state(true);
   let innerWidth = $state(1600);
   /** True while the layers card is open (the popover of the bar of the view). */
   let layersOpen = $state(false);
@@ -128,7 +128,7 @@
 
   /** The work of the active tab. */
   const work = $derived(tabs.work);
-  /** The work of the craft tab: the code card and the parameters card. */
+  /** The work of the craft tab: the parameters card. */
   const craftWork = $derived(tabs.craft);
   const craft = $derived(session.craft);
   /** The tree of the picture shown; null before the first craft. */
@@ -176,7 +176,6 @@
         const { selection, layers } = work;
         onfitthings(fitTargets(selection, session, scene, layers, drawn));
       },
-      showCode: () => craftWork.code.show(),
     }),
   );
 
@@ -188,7 +187,7 @@
   }
 
   const pageActions = pageActionsOf({
-    code: () => oncode(),
+    follow: () => (follow = !follow),
     fitAll: () => onfit(),
     preset: (preset) => onpreset(preset),
     camera: (ortho) => oncamera(ortho),
@@ -251,18 +250,38 @@
     },
   );
 
-  // A new error on a line of the craft file opens the code card at that line, one time for the
-  // same error (state/work.svelte.ts `CodeFocus`): a person who closed the card does not get it
-  // again when the same error comes again (also after a new link).
+  // A `select` of the editor (the things of the line of its cursor) selects in the craft tab,
+  // also while the tab of a file is active (that tab stays), and the tree of the craft tab opens
+  // to its row. A key that the craft does not have is dropped; with no key left nothing
+  // changes. Its source is `editor`: no `reveal` goes back.
   $effect(() => {
-    const error = session.error;
-    const code = session.code;
-    untrack(() => craftWork.code.takeError(error, code));
+    const message = session.select;
+    if (message === null) return;
+    untrack(() => {
+      const things = selectedOf(session.craft, message.things);
+      if (things.length === 0) return;
+      craftWork.selection.select(things, "editor");
+      const id =
+        tree === null ? null : nodeOfSelection(tree, craftWork.selection, null);
+      if (tree !== null && id !== null) craftWork.treeOpen.above(tree, id);
+    });
   });
-  // a later picture with its shape forgets the error: the same error opens the card again
+
+  // Each pick of the person in the tree or in the view (the same thing again too) shows the line
+  // of the thing in the editor (link/editor.ts `revealOf`) while the switch Editor is on. A change
+  // of the tab is not a pick: it only notes the selection of the new tab.
+  let seen: { selection: Selection; acts: number } | null = null;
   $effect(() => {
-    const picture = session.picture;
-    untrack(() => craftWork.code.takePicture(picture));
+    const selection = work.selection;
+    const acts = selection.acts;
+    const before = seen;
+    seen = { selection, acts };
+    if (before?.selection !== selection || before.acts === acts) return;
+    untrack(() => {
+      if (!follow) return;
+      const line = revealOf(craft, session.info, selection);
+      if (line !== null) session.reveal(line.file, line.line, line.code);
+    });
   });
 
   // F9 hides the cards: an open layers card and an open list of the state chip close. Each is
@@ -379,7 +398,6 @@
   style:--free-left={`${freeLeft}px`}
   style:--tree-width={`${treeWidth}px`}
   style:--panel-left={`${2 * GAP + treeWidth}px`}
-  style:--code-room={craftWork.code.open ? `${codeHeight + GAP}px` : "0px"}
   style:--params-width={`${PARAMS_WIDTH}px`}
   style:--params-room={`${paramsRoom}px`}
 >
@@ -422,9 +440,8 @@
         kind={kindWord(work.selection, subject, row)}
         {tools}
         onrun={runTool}
-        codeOpen={craftWork.code.open}
-        codeSmall={craftWork.code.small}
-        {oncode}
+        {follow}
+        onfollow={() => (follow = !follow)}
       />
     </div>
 
@@ -505,18 +522,6 @@
       </div>
     {/if}
 
-    {#if craftWork.code.open}
-      <div class="code-place" bind:offsetHeight={codeHeight}>
-        <CodeCard
-          code={session.code}
-          error={session.error}
-          {craft}
-          selection={craftWork.selection}
-          focus={craftWork.code}
-        />
-      </div>
-    {/if}
-
     <div class="foot-place">
       <FootLine
         name={subject?.title ?? null}
@@ -565,11 +570,10 @@
     gap: var(--gap);
     pointer-events: none;
   }
-  /* above the code card while it is open (`--code-room`: its height and a gap) */
   .panel-place {
     position: fixed;
     top: var(--cards-top);
-    bottom: calc(var(--cards-bottom) + var(--code-room));
+    bottom: var(--cards-bottom);
     left: var(--panel-left);
     display: flex;
     flex-direction: column;
@@ -584,23 +588,14 @@
     right: calc(var(--gap) + var(--params-room));
     pointer-events: none;
   }
-  /* the parameters card: at the top right, above the code card while it is open */
+  /* the parameters card: at the top right */
   .params-place {
     position: fixed;
     top: var(--cards-top);
-    bottom: calc(var(--cards-bottom) + var(--code-room));
+    bottom: var(--cards-bottom);
     right: var(--gap);
     display: flex;
     flex-direction: column;
-    pointer-events: none;
-  }
-  /* the code card: under the view, from the right of the tree (not of the panel card: the
-     card does not move when the panel card comes or goes) to the right of the window */
-  .code-place {
-    position: fixed;
-    left: var(--panel-left);
-    right: var(--gap);
-    bottom: var(--cards-bottom);
     pointer-events: none;
   }
 </style>

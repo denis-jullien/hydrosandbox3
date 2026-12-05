@@ -383,6 +383,7 @@ test("an error of the params file shows under the card title", () => {
     message: "params file small.params.json: set 'old' names 'mass'",
     file: open.file,
     line: null,
+    code: "c",
     t_s: 0,
   };
   mounted(renamed, { error });

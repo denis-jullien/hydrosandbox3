@@ -11,10 +11,11 @@ import { recorded } from "#lib/testing/record.ts";
 import { craftScene, type CraftScene } from "#lib/view/sets.ts";
 import {
   actionsOf,
-  codeSwitchTitle,
   drawnOf,
   fitTargets,
+  followTitle,
   kindWord,
+  LAYER_TOOLS,
   toolsOf,
   type Drawn,
   type Held,
@@ -90,7 +91,6 @@ test("nothing selected: no tool and no word", () => {
 test("a part with a loft: the tools of the thing and the switches of its own layers", () => {
   const tools = toolsFor(things("front_foil"));
   expect(shown(tools)).toEqual([
-    "Thing: show_code",
     "Thing: isolate [false]",
     "Thing: fit",
     "Display: loft [true]",
@@ -99,7 +99,6 @@ test("a part with a loft: the tools of the thing and the switches of its own lay
     "Display: hinges [false]",
   ]);
   expect(tools.map((t) => t.label)).toEqual([
-    "Show code",
     "Isolate",
     "Fit",
     "Loft",
@@ -113,7 +112,6 @@ test("a part with a loft: the tools of the thing and the switches of its own lay
 test("a part with no flap has no switch of the hinge lines: it draws nothing", () => {
   const tools = toolsFor(things("rudder_port"));
   expect(shown(tools)).toEqual([
-    "Thing: show_code",
     "Thing: isolate [false]",
     "Thing: fit",
     "Display: loft [true]",
@@ -174,32 +172,29 @@ test("with two things selected the titles of Isolate and Fit name the selection,
   ).toBe("Isolate: hide the parts other than MINIPOC_2m_cut");
 });
 
-test("a reference: Show code, Isolate, Fit; no switch of a layer", () => {
+test("a reference: Isolate, Fit; no switch of a layer", () => {
   const selected = things("references.MINIPOC_2m_cut");
   expect(shown(toolsFor(selected))).toEqual([
-    "Thing: show_code",
     "Thing: isolate [false]",
     "Thing: fit",
   ]);
   expect(word(selected)).toBe("REFERENCE");
 });
 
-test("a frame: Show code, Fit (to its pivot)", () => {
+test("a frame: Fit (to its pivot)", () => {
   const selected = things("frames.rake_port");
-  expect(shown(toolsFor(selected))).toEqual(["Thing: show_code", "Thing: fit"]);
+  expect(shown(toolsFor(selected))).toEqual(["Thing: fit"]);
   expect(word(selected)).toBe("JOINT");
 });
 
 test("a thing with nothing drawn (an actuator, a source file, the settings) has no Fit: it would do nothing", () => {
-  expect(shown(toolsFor(things("actuators.rake_port")))).toEqual([
-    "Thing: show_code",
-  ]);
+  expect(shown(toolsFor(things("actuators.rake_port")))).toEqual([]);
   expect(word(things("actuators.rake_port"))).toBe("ACTUATOR");
   expect(shown(toolsFor(things("files.assets/front_251017_v4.foil")))).toEqual(
     [],
   );
   expect(word(things("files.assets/front_251017_v4.foil"))).toBe("FOIL FILE");
-  expect(shown(toolsFor(things("solve")))).toEqual(["Thing: show_code"]);
+  expect(shown(toolsFor(things("solve")))).toEqual([]);
 });
 
 test("a flap: the word is the kind of its row", () => {
@@ -296,21 +291,20 @@ test("a gate: Fit, which fits the parts that the gate checks; the word is GATE",
   );
 });
 
-test("with no scene a part has no loft: Show code only", () => {
+test("with no scene a part has no loft: no tool", () => {
   expect(
     shown(toolsFor(things("rudder_port"), new Layers(), DRAWN, null)),
-  ).toEqual(["Thing: show_code"]);
+  ).toEqual([]);
   // a reference that was read is drawn from its own message, not from the scene
   expect(
     shown(
       toolsFor(things("references.MINIPOC_2m_cut"), new Layers(), DRAWN, null),
     ),
-  ).toEqual(["Thing: show_code", "Thing: isolate [false]", "Thing: fit"]);
+  ).toEqual(["Thing: isolate [false]", "Thing: fit"]);
 });
 
 test("a pod has no lattice: its switches are the loft and the outlines only", () => {
   expect(shown(toolsFor(things("pod_port")))).toEqual([
-    "Thing: show_code",
     "Thing: isolate [false]",
     "Thing: fit",
     "Display: loft [true]",
@@ -321,15 +315,13 @@ test("a pod has no lattice: its switches are the loft and the outlines only", ()
   );
 });
 
-test("a reference with an error, or not read yet, has nothing drawn: Show code only", () => {
+test("a reference with an error, or not read yet, has nothing drawn: no tool", () => {
   const read: Drawn = {
     ...DRAWN,
     references: new Set(["minipoc_surfaces_and_points"]),
   };
   const cut = things("references.MINIPOC_2m_cut");
-  expect(shown(toolsFor(cut, new Layers(), read))).toEqual([
-    "Thing: show_code",
-  ]);
+  expect(shown(toolsFor(cut, new Layers(), read))).toEqual([]);
   expect(fitFor(cut, new Layers(), read)).toEqual([]);
   // a selected reference that was read is drawn also when its layer is off
   const layers = new Layers();
@@ -341,7 +333,7 @@ test("a reference with an error, or not read yet, has nothing drawn: Show code o
     shown(
       toolsFor(things("references.minipoc_surfaces_and_points"), layers, read),
     ),
-  ).toEqual(["Thing: show_code", "Thing: isolate [false]", "Thing: fit"]);
+  ).toEqual(["Thing: isolate [false]", "Thing: fit"]);
 });
 
 test("As all shows when the part has layers of its own, after the switches", () => {
@@ -368,7 +360,6 @@ test("As all shows when the part has layers of its own, after the switches", () 
     layers,
     things: () => ["rudder_port"],
     fit: () => {},
-    showCode: () => {},
   });
   actions.as_all(tools.at(-1)!);
   expect(layers.ofPart("rudder_port")).toEqual({});
@@ -383,7 +374,6 @@ test("the actions of the switches: a layer of the part, isolate and show all", (
     layers,
     things: () => ["rudder_port"],
     fit: () => {},
-    showCode: () => {},
   });
   const tool = (id: string) =>
     toolsFor(things("rudder_port"), layers).find((t) => t.id === id)!;
@@ -445,7 +435,6 @@ test("each tool that the ribbon can show has an action", () => {
     layers: new Layers(),
     things: () => [],
     fit: () => {},
-    showCode: () => {},
   });
   const small = played("small");
   const ids = new Set<string>();
@@ -492,7 +481,6 @@ test("each tool that the ribbon can show has an action", () => {
       "lattice",
       "loft",
       "outlines",
-      "show_code",
     ].sort(),
   );
   for (const id of ids) expect(actions[id], id).toBeTypeOf("function");
@@ -509,18 +497,16 @@ test("each tool id is one time in the list", () => {
   }
 });
 
-test("the body, a radar and a propeller: Show code, and Fit when their mark is drawn; no Isolate", () => {
+test("the body, a radar and a propeller: Fit when their mark is drawn; no Isolate", () => {
   const tools = (selected: Selected, layers = new Layers()) =>
     shown(toolsFor(selected, layers));
   const fit = (selected: Selected, layers = new Layers()) =>
     fitFor(selected, layers);
   // a selected thing always shows its mark: Fit
   for (const key of [BODY, "radar_port", "prop_stbd"])
-    expect(tools(things(key))).toEqual(["Thing: show_code", "Thing: fit"]);
+    expect(tools(things(key))).toEqual(["Thing: fit"]);
   // with no scene nothing is drawn: no Fit
-  expect(shown(toolsFor(things(BODY), new Layers(), DRAWN, null))).toEqual([
-    "Thing: show_code",
-  ]);
+  expect(shown(toolsFor(things(BODY), new Layers(), DRAWN, null))).toEqual([]);
   // the group Mass draws each mass mark; the group Sensors only with the layer on
   expect(fit({ ...NOTHING, group: GROUP.mass })).toEqual([BODY]);
   const sensors = { ...NOTHING, group: "sensors" };
@@ -535,40 +521,24 @@ test("the body, a radar and a propeller: Show code, and Fit when their mark is d
   ]);
 });
 
-test("Show code: a thing with a line in the craft file; its title has no key (F8 also closes the card); not for a thing with no line; its action asks the code card", () => {
-  const tool = toolsFor(things("front_foil")).find((t) => t.id === "show_code");
-  expect(tool).toEqual({
-    id: "show_code",
-    label: "Show code",
-    icon: "text",
-    group: "Thing",
-    pressed: null,
-    title: "Show code",
-  });
-  // an outside file has no line; with a thing that has one, the tool shows
-  const file = "files.assets/front_251017_v4.foil";
-  expect(craft.things[file].line).toBeNull();
-  expect(toolsFor(things(file)).map((t) => t.id)).not.toContain("show_code");
-  expect(toolsFor(things(file, "front_foil")).map((t) => t.id)).toContain(
-    "show_code",
-  );
-  // a group and a gate have no line
-  expect(
-    toolsFor({ ...NOTHING, group: "foils" }).map((t) => t.id),
-  ).not.toContain("show_code");
-  let asked = 0;
-  const actions = actionsOf({
-    layers: new Layers(),
-    things: () => ["front_foil"],
-    fit: () => {},
-    showCode: () => (asked += 1),
-  });
-  actions.show_code(tool!);
-  expect(asked).toBe(1);
+test("no selection has a tool of the code: each thing of the craft and a group have only Isolate, Fit, the layers and As all", () => {
+  const known = [
+    "isolate",
+    "fit",
+    "as_all",
+    ...LAYER_TOOLS.map(({ layer }) => layer),
+  ];
+  const selections: Selected[] = [
+    ...Object.keys(craft.things).map((key) => things(key)),
+    { ...NOTHING, group: "foils" },
+  ];
+  for (const selected of selections)
+    for (const tool of toolsFor(selected)) expect(known).toContain(tool.id);
 });
 
-test("the title of the switch Code says what a click does: open the card, show it whole, or close it", () => {
-  expect(codeSwitchTitle(false, false)).toBe("Open the code card (F8)");
-  expect(codeSwitchTitle(true, true)).toBe("Show the whole code card (F8)");
-  expect(codeSwitchTitle(true, false)).toBe("Close the code card (F8)");
+test("the title of the switch Editor says whether a click on a thing shows its line in the editor", () => {
+  expect(followTitle(true)).toBe(
+    "Follow in the editor: on. A click on a thing shows its line in the editor",
+  );
+  expect(followTitle(false)).toBe("Follow in the editor: off");
 });

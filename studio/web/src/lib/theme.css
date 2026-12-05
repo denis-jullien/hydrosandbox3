@@ -173,25 +173,6 @@
      signal. */
   --old-saturation: 0.4;
 
-  /* The code card (CodeMirror). Each colour of text meets WCAG AA on the
-     panel, on the mark of the selected thing, on a selection of text (--chosen-background), on
-     an error line and on the gutter. The ratios, in that order:
-     --panel-text 15.7, 13.9, 12.7, 13.2, 13.8; --code-key 8.3, 7.3, 6.7, 7.0, 7.3;
-     --code-string 7.4, 6.6, 6.0, 6.2, 6.5; --code-comment and --panel-muted 6.4, 5.7, 5.2,
-     5.4, 5.6; --code-punctuation 7.5, 6.7, 6.1, 6.4, 6.7; --accent 6.4, 5.7, 5.2, 5.4, 5.7;
-     --fault-text 6.5, 5.8, 5.3, 5.5, 5.8. A mark is never a colour only: a line of the
-     selected thing has an outline and the sign ▶ in the gutter; an error line the sign ✗ and
-     the words of the error. */
-  --code-font: var(--font-numbers);
-  --code-font-size: 13px;
-  --code-key: #7a2a8c; /* a keyword of Python (def, return, for, None) */
-  --code-string: #116329; /* a string */
-  --code-comment: #57606a; /* a comment, also in italic */
-  --code-punctuation: #4d5560; /* an operator and ( ) [ ] { } , : */
-  --code-mark: #fff1c2; /* a line of the selected thing */
-  --code-error-line: #fde7e5; /* the line of an error */
-  --code-gutter: #eef1f4;
-
   /* The variables of the kit (shadcn-svelte), from the tokens above. The kit has a variable
      with the name `--accent` too: its ground of a row under the pointer. That name is ours
      (the one accent colour), so the kit gets --hover-background in the theme block below and

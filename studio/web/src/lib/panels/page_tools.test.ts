@@ -11,7 +11,7 @@ import {
 function recordedRun(): { run: PageRun; calls: string[] } {
   const calls: string[] = [];
   const run: PageRun = {
-    code: () => calls.push("code"),
+    follow: () => calls.push("follow"),
     fitAll: () => calls.push("fit all"),
     preset: (name) => calls.push(`preset ${name}`),
     camera: (ortho) => calls.push(ortho ? "orthographic" : "perspective"),
@@ -26,7 +26,7 @@ test("each tool that is always there has an action, and the action runs the func
   const actions = pageActionsOf(run);
   for (const tool of PAGE_TOOLS) actions[tool.id]();
   expect(calls).toEqual([
-    "code",
+    "follow",
     "fit all",
     ...VIEWS.map((view) => `preset ${view.name}`),
     "perspective",
@@ -39,9 +39,9 @@ test("each tool that is always there has an action, and the action runs the func
   );
 });
 
-test("the tools that are always there: their labels, the keys of the code card and of F9, ids apart from the ribbon", () => {
+test("the tools that are always there: their labels, the key of F9, ids apart from the ribbon", () => {
   expect(PAGE_TOOLS.map((tool) => tool.label)).toEqual([
-    "Code",
+    "Follow in the editor",
     "Fit all",
     "Top",
     "Side",
@@ -53,9 +53,14 @@ test("the tools that are always there: their labels, the keys of the code card a
     "Layers",
     "Hide the cards",
   ]);
-  expect(PAGE_TOOLS.find((tool) => tool.id === "code")?.key).toBe("F8");
+  expect(PAGE_TOOLS[0]).toEqual({
+    id: "follow",
+    label: "Follow in the editor",
+    key: null,
+  });
+  expect(PAGE_TOOLS.map((tool) => tool.id)).not.toContain("code");
   expect(PAGE_TOOLS.find((tool) => tool.id === "hide_cards")?.key).toBe("F9");
-  const ribbon = ["show_code", "isolate", "fit", "as_all"];
+  const ribbon = ["isolate", "fit", "as_all"];
   for (const { layer } of LAYER_TOOLS) ribbon.push(layer);
   for (const tool of PAGE_TOOLS) expect(ribbon).not.toContain(tool.id);
 });

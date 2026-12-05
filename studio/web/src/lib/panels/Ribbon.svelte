@@ -3,11 +3,12 @@
   // left, the kind of the selected thing (no word when nothing is selected: the header has the
   // name of the craft); then the tools of the selection (ribbon.ts) in their groups, each group
   // with its name at its left in quiet capitals and a thin rule before it, as the tool bar of
-  // SimScale; at its right, the switch of the code card. The word at the left has the width of
-  // the tree column (`--tree-width`: the shell sets it to the width of the tree card now): the
-  // tools start above the panel card and do not move when the word changes.
+  // SimScale; at its right, the switch Editor (a pick of a thing shows its line in the editor of
+  // the person, or not: link/editor.ts). The word at the left has the width of the tree column
+  // (`--tree-width`: the shell sets it to the width of the tree card now): the tools start above
+  // the panel card and do not move when the word changes.
   import Tool from "#lib/blocks/Tool.svelte";
-  import { codeSwitchTitle, type ToolSpec } from "./ribbon.ts";
+  import { followTitle, type ToolSpec } from "./ribbon.ts";
 
   type Props = {
     /** The word at the left, or null. */
@@ -15,14 +16,12 @@
     tools: ToolSpec[];
     /** Run the tool `tool` (a click, or Enter on it). */
     onrun: (tool: ToolSpec) => void;
-    /** True when the code card is open. */
-    codeOpen: boolean;
-    /** True when the open code card is small (its title only). */
-    codeSmall: boolean;
-    /** Open the code card at the line of the selected thing, or close it. */
-    oncode: () => void;
+    /** True while a pick of a thing shows its line in the editor. */
+    follow: boolean;
+    /** The switch Editor: turn it on or off. */
+    onfollow: () => void;
   };
-  let { kind, tools, onrun, codeOpen, codeSmall, oncode }: Props = $props();
+  let { kind, tools, onrun, follow, onfollow }: Props = $props();
 
   /** The name of each group of tools on the screen (ToolSpec.group is the name in the code). */
   const GROUP_WORDS: Readonly<Record<string, string>> = {
@@ -67,11 +66,11 @@
   <span class="ribbon-room"></span>
   <div class="ribbon-end">
     <Tool
-      label="Code"
+      label="Editor"
       icon="text"
-      pressed={codeOpen}
-      title={codeSwitchTitle(codeOpen, codeSmall)}
-      onclick={oncode}
+      pressed={follow}
+      title={followTitle(follow)}
+      onclick={onfollow}
     />
   </div>
 </div>

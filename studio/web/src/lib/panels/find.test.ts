@@ -97,6 +97,15 @@ test("the tools that are always there are hits with no selection: the views, the
     hint: "tool, F9",
     run: "tool",
   });
+  expect(hitsOf(tree, [], "follow")).toEqual([
+    {
+      id: "follow",
+      label: "Follow in the editor",
+      hint: "tool",
+      run: "tool",
+    },
+  ]);
+  expect(hitsOf(tree, [], "code").map((h) => h.id)).not.toContain("code");
 });
 
 test("the empty text gives the tools of the ribbon, the tools that are always there, then the group rows", () => {
@@ -104,7 +113,7 @@ test("the empty text gives the tools of the ribbon, the tools that are always th
   expect(hits.map((h) => h.label)).toEqual([
     "Isolate",
     "Fit",
-    "Code",
+    "Follow in the editor",
     "Fit all",
     "Top",
     "Side",

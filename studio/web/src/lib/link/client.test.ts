@@ -42,7 +42,6 @@ test("a message with arrays reaches the handler with its typed arrays", () => {
   // the part comes only after its last frame
   expect(got.map(({ message }) => message.type)).toEqual([
     "session",
-    "code",
     "picture",
     "craft",
     "tree",

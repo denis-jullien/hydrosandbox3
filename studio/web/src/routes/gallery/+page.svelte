@@ -999,7 +999,7 @@
   }
   .code i {
     display: block;
-    color: var(--code-comment);
+    color: var(--panel-muted);
   }
 
   /* rows of 28 px: a key, its value, the origin of the value as a chip */

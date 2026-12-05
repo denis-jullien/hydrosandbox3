@@ -199,12 +199,12 @@ test("a new craft that has no row of the place inside clears the place; the thin
   expect(selection.inside).toBe("flaps.f1");
 });
 
-test("a selection from the text of the code card has the source text", () => {
+test("a selection from the editor has the source editor", () => {
   const selection = new Selection();
-  selection.select(["actuators.flap_port", "actuators.flap_stbd"], "text");
+  selection.select(["actuators.flap_port", "actuators.flap_stbd"], "editor");
   expect(selection.things).toEqual([
     "actuators.flap_port",
     "actuators.flap_stbd",
   ]);
-  expect(selection.from).toBe("text");
+  expect(selection.from).toBe("editor");
 });

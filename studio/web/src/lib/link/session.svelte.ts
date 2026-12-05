@@ -5,7 +5,6 @@ import type { Link, LinkState } from "./client.ts";
 import {
   ENDED,
   type Arrays,
-  type CodeMessage,
   type CraftMessage,
   type ErrorMessage,
   type JobMessage,
@@ -17,6 +16,7 @@ import {
   type ReferenceMessage,
   type ResultsMessage,
   type SceneMessage,
+  type SelectMessage,
   type ServerMessage,
   type SessionMessage,
   type SolveMessage,
@@ -80,8 +80,6 @@ export class Session {
   picture = $state.raw<PictureMessage | null>(null);
   /** The error of the band, until a later picture has its shape. */
   error = $state.raw<ErrorMessage | null>(null);
-  /** The text of the craft file. */
-  code = $state.raw<CodeMessage | null>(null);
   /** The craft of the last good picture. */
   craft = $state.raw<CraftMessage | null>(null);
   /** True when `craft` came on the link now: false from a `session` message to the next
@@ -110,6 +108,9 @@ export class Session {
   jobs = $state.raw<JobMessage[]>([]);
   /** The line that says the back end of the 3-D view, or why there is no view. */
   backend = $state("Back end: starting");
+  /** The last `select` message of an editor (the things of the line of its cursor), or null.
+   *  Each message is a new object: the same things again select again. */
+  select = $state.raw<SelectMessage | null>(null);
 
   private sender: Link | null = null;
 
@@ -155,6 +156,12 @@ export class Session {
    *  sends through `changes`: one change for each picture. */
   setParam(name: string, value: number, set: string | null): void {
     this.sender?.send({ type: "set_param", name, value, set });
+  }
+
+  /** Tell the editors to show the line `line` (from 1) of the craft file `file`; `code`: the
+   *  digest of the text that the craft was made from (`craft.code`). */
+  reveal(file: string, line: number, code: string): void {
+    this.sender?.send({ type: "reveal", file, line, code });
   }
 
   /** Ask the server to put the set `set` in use (null: the values written in the craft
@@ -217,8 +224,8 @@ export class Session {
         this.awaitingPicture = false;
         this.error = message;
         return;
-      case "code":
-        this.code = message;
+      case "select":
+        this.select = message;
         return;
       case "craft": {
         // the references and the sources of the files that the craft does not name go

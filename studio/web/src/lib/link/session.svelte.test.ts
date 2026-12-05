@@ -39,7 +39,8 @@ test("the open of the small record fills the state: the picture, the craft, the 
   expect(session.info?.params_file).toBe("small.params.json");
   expect(session.picture?.state).toBe("complete");
   expect(session.craft?.name).toBe("small");
-  expect(session.code?.file).toBe("small.py");
+  // the editor has the text of the craft file: the session has no field code
+  expect("code" in session).toBe(false);
   expect(session.params?.parameters.map((p) => p.name)).toEqual([
     "mass_kg",
     "twist_deg",
@@ -102,8 +103,8 @@ test("a page that opens after the failure gets the held messages: the failed pic
     (r) => r.message.type === "picture" && r.message.state === "failed",
   )!;
   const error = step3.find((r) => r.message.type === "error")!;
-  // the held order: session, code, picture, error, craft, tree, params, scene, each part
-  socket.play([open[0], open[1], failed, error, ...open.slice(3)]);
+  // the held order: session, picture, error, craft, tree, params, scene, each part
+  socket.play([open[0], failed, error, ...open.slice(2)]);
   expect(session.picture?.state).toBe("failed");
   expect(session.error?.line).toBe(16);
   expect(session.craft?.picture).toBe(1);
@@ -126,6 +127,7 @@ test("an error keeps its band until a shape of a later picture; an end while idl
       message: "the worker process ended",
       file: null,
       line: null,
+      code: null,
       t_s: 0,
     }),
     plain({ ...shape, state: "failed" }),
@@ -159,6 +161,7 @@ test("a worker that is not ready at the open: the band goes at the held picture 
       message: "the worker process is not ready after 20 s",
       file: null,
       line: null,
+      code: null,
       t_s: 0,
     }),
   ]);
@@ -233,11 +236,11 @@ test("a picture shown is current only after its scene: the held order sends the 
   expect(bandOf(session)).toEqual([
     { sign: "◷", text: "link open, waiting for the craft" },
   ]);
-  socket.play(open.slice(1, 3)); // the code, the picture with the state complete
+  socket.play(open.slice(1, 2)); // the picture with the state complete
   expect(session.picture?.state).toBe("complete");
   expect(session.current).toBe(false); // its scene has not come
   expect(bandOf(session)).toEqual([]);
-  socket.play(open.slice(3));
+  socket.play(open.slice(2));
   expect(session.current).toBe(true);
 });
 
@@ -657,4 +660,28 @@ test("the parameters card: a change sends set_param at once, the next waits for 
   sockets.made[1].open();
   sockets.made[1].play(recorded("small", 1).slice(0, 1)); // the session message
   expect(session.changes.waiting).toBe(false);
+});
+
+test("a select message of the editor is session.select: a second one with the same keys is a new object", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("small", 1));
+  expect(session.select).toBe(null);
+  const select = { type: "select", things: ["stay"], t_s: 0 } as const;
+  socket.play([plain({ ...select, things: [...select.things] })]);
+  const first = session.select;
+  expect(first).toEqual(select);
+  socket.play([plain({ ...select, things: [...select.things] })]);
+  expect(session.select).toEqual(select);
+  expect(session.select).not.toBe(first);
+});
+
+test("reveal sends the file, the line and the code of a pick", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("small", 1));
+  session.reveal("small.py", 18, "ab");
+  expect(
+    socket.sent
+      .map((text) => JSON.parse(text))
+      .filter((message) => message.type !== "open"),
+  ).toEqual([{ type: "reveal", file: "small.py", line: 18, code: "ab" }]);
 });
