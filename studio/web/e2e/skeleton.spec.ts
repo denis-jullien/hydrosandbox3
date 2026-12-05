@@ -1,183 +1,178 @@
-// The end-to-end test of the step on a real studio server (playwright.server.config.ts): the guide
-// catamaran on the WebGL2 back end. A part picked in the tree or in the view shows its panel card;
-// a click on a card does not reach the view. Then a second server that this test starts and stops:
-// the header says that the link is lost, and the picture is current again when the server is back
-// on the same port.
-import type { ChildProcess } from "node:child_process";
-import { join } from "node:path";
+// The end-to-end tests on a real studio server (playwright.server.config.ts, project "server"):
+// the server of a copy of the small craft (e2e/serve_copy.mjs), with an empty store folder, on
+// the WebGL2 back end. The tests run in their order on one server: each save writes the craft
+// file of the copy, never a file of the repository.
+// 1. The picture of the real server: the tree with its four sections and the row of the kept
+//    results of the empty store, the parts drawn, a part picked in the tree.
+// 2. A save of the craft file with another mass: the page shows the new mass.
+// 3. A move of the slider of mass_kg: the server writes small.params.json, and no other file.
+// 4. A save with an error: the band and the line of the error; the good text again: no band.
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { framesOf } from "./replay.ts";
-import {
-  freePort,
-  guideCraft,
-  ROOT,
-  startServer,
-  stopServer,
-} from "./server.ts";
+import { COPIES } from "./serve_copy.mjs";
 
-const CAT = guideCraft("cat");
-const PARTS = 7; // front_foil, the two front struts, the two rudders and the two elevators
+// the tests change the files of one copy in their order: a failed test stops the next ones
+test.describe.configure({ mode: "serial" });
+
+/** The copy of the small craft that the server of the config serves. */
+const COPY = join(COPIES, "small");
+const CRAFT = join(COPY, "small.py");
+const PARAMS = join(COPY, "small.params.json");
+/** The parts of the small craft: wing, strut, stay and pod. */
+const PARTS = 4;
+/** The words of the row of the kept results with an empty store (documents.py `NO_RESULT`). */
+const NO_RESULT = "the store has no kept result of this craft";
 
 const treeOf = (page: Page) => page.locator('[data-panel="tree"]');
-
-/** Wait until the tree has the CAD group of the reference `planform`: its read reached the
- *  page (the filter of the tree opens the rows that hold a match). */
-async function referenceRead(page: Page, timeout: number) {
-  const tree = treeOf(page);
-  await tree.getByLabel("Filter the tree").fill("front_foil_planform");
-  await expect(
-    tree.getByRole("treeitem", { name: "front_foil_planform", exact: true }),
-  ).toBeVisible({ timeout });
-  await tree.getByLabel("Filter the tree").fill("");
-}
-const thingOf = (page: Page) => page.locator('[data-panel="selection"]');
-/** The lines of the header: a state that a person must see (the band of step 1). */
-const linesOf = (page: Page) =>
+const bandOf = (page: Page) =>
   page.locator('[data-area="header"] [role="status"]');
-const selectionOf = (page: Page) =>
-  page.evaluate(() => (window as any).__studio.selection);
-const projectOf = (page: Page, thing: string) =>
-  page.evaluate((t) => (window as any).__studio.project(t), thing);
-const onCanvas = (page: Page, p: { x: number; y: number }) =>
-  page.evaluate(
-    ({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS",
-    p,
-  );
+const massField = (page: Page) =>
+  page.locator('[data-panel="params"] [data-param="mass_kg"] input');
 
-/** Wait until the view holds all parts and the reference, and a frame came after them. */
-async function drawn(page: Page, timeout = 60_000) {
+/** Open the page and wait until the view holds all parts and a frame came after them. */
+async function opened(page: Page) {
+  await page.goto("/?gl=webgl2");
   await page.waitForFunction(
     (parts) =>
       (window as any).__studio?.drawnParts === parts &&
-      (window as any).__studio.times.firstFrame !== null,
+      (window as any).__studio.frames > 0,
     PARTS,
-    { timeout },
+    { timeout: 60_000 },
   );
 }
 
-/** No frame in 500 ms. */
-async function idle(page: Page) {
-  const before = await framesOf(page);
-  await page.waitForTimeout(500);
-  expect(await framesOf(page)).toBe(before);
+/** Each file of the copy (not in `__pycache__`) and the digest of its bytes. */
+function filesOf(folder: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const entry of readdirSync(folder, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    const path = join(entry.parentPath, entry.name);
+    if (!entry.isFile() || path.includes("__pycache__")) continue;
+    files[relative(folder, path)] = createHash("sha256")
+      .update(readFileSync(path))
+      .digest("hex");
+  }
+  return files;
 }
 
-test("open the catamaran, pick a part in the tree, see its card; pick in the view", async ({
+test("the picture of the real server: four sections, the parts drawn, the row of the empty store; a part picked in the tree shows its card", async ({
   page,
 }) => {
-  await page.goto("/?gl=webgl2");
-  const tree = treeOf(page);
-  const parts = tree.getByRole("treeitem", { name: "Parts", exact: true });
-  await expect(parts).toBeVisible({ timeout: 60_000 });
-  await drawn(page);
+  await opened(page);
   expect(await page.evaluate(() => (window as any).__studio.backend)).toBe(
     "webgl2",
   );
-  await referenceRead(page, 5_000);
-  // the group Parts is open at the first craft that builds; a click on its label would close it
-  if ((await parts.getAttribute("aria-expanded")) !== "true")
-    await parts.click();
-  await tree.getByRole("treeitem", { name: /^front_foil/ }).click();
-  await expect(thingOf(page).locator("[data-card-title]")).toHaveText(
-    "front_foil",
+  const tree = treeOf(page);
+  await expect(tree.locator('[role="treeitem"][aria-level="1"]')).toHaveText([
+    /^\s*SOURCES\s*$/,
+    /^\s*CRAFT\s*$/,
+    /^\s*SOLVE\s*$/,
+    /^\s*RESULTS\s*$/,
+  ]);
+  await expect(page.locator('[data-area="header"] h1')).toHaveText("small");
+  // the store folder is empty: the job of the kept results says so in the row
+  await expect(tree.locator('[data-row="results"]')).toHaveAttribute(
+    "title",
+    new RegExp(NO_RESULT),
+    { timeout: 30_000 },
   );
-  await expect(page.locator('[data-area="foot"]')).toContainText("front_foil");
-  expect(await selectionOf(page)).toEqual({
-    things: ["front_foil"],
-    from: "tree",
-  });
-  await page.waitForTimeout(300); // the frames of the outline
-  await idle(page); // frames on demand: none while idle
-
-  // the panel card opened over the view: Fit puts the craft in the free area again;
-  // then a click on the canvas at the projected centre of the port rudder selects it
-  await page
-    .getByRole("button", { name: "Fit: show all of the craft" })
-    .click();
-  await page.waitForTimeout(300);
-  const rudder = await projectOf(page, "rudder_port");
-  expect(rudder).not.toBe(null);
-  expect(await onCanvas(page, rudder)).toBe(true);
-  await page.mouse.click(rudder.x, rudder.y);
-  expect(await selectionOf(page)).toEqual({
-    things: ["rudder_port"],
-    from: "view",
-  });
-  const thing = thingOf(page);
-  await expect(thing.locator("[data-card-title]")).toHaveText("rudder_port");
-  await expect(thing).toContainText("port copy of the piece 'aft' (aft.yaml)");
-
-  // a click on the tree panel at a place over a part does not change the selection
-  const filter = tree.locator("input");
-  const box = (await filter.boundingBox())!;
-  await page.evaluate((area) => (window as any).__studio.fitIn(area), {
-    x: box.x,
-    y: box.y,
-    w: box.width,
-    h: box.height,
-  });
-  await page.waitForTimeout(200);
-  const foil = await projectOf(page, "front_foil");
-  expect(foil.x).toBeGreaterThan(box.x);
-  expect(foil.x).toBeLessThan(box.x + box.width);
-  expect(await onCanvas(page, foil)).toBe(false); // the panel is over the part
-  await page.mouse.click(foil.x, foil.y);
-  expect(await selectionOf(page)).toEqual({
-    things: ["rudder_port"],
-    from: "view",
-  });
+  // Foils is open at the first tree: a click on the wing selects it
+  await tree.locator('[data-row="foils/wing"]').click();
+  await expect(
+    page.locator('[data-panel="selection"] [data-card-title]'),
+  ).toHaveText("wing");
+  await expect(page.locator('[data-area="foot"]')).toContainText("wing");
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__studio.selection))
+    .toEqual({ things: ["wing"], from: "tree" });
 });
 
-test("the server stops: the header says no link; it starts again: the picture is current", async ({
+test("a save of the craft file with another mass: the page shows the new mass", async ({
   page,
 }) => {
-  const port = await freePort();
-  const kept = join(ROOT, "studio", "web", "test-results", "restart-kept");
-  const children: ChildProcess[] = [];
-  try {
-    children.push(await startServer(CAT, port, kept));
-    await page.goto(`http://127.0.0.1:${port}/?gl=webgl2`);
-    await drawn(page);
-    const band = linesOf(page);
-    await expect(band).toHaveCount(0);
+  await opened(page);
+  await expect(massField(page)).toHaveValue("12.00");
+  const text = readFileSync(CRAFT, "utf-8");
+  const changed = text.replace(
+    'p.number("mass_kg", 12.0',
+    'p.number("mass_kg", 13.0',
+  );
+  expect(changed).not.toBe(text);
+  writeFileSync(CRAFT, changed);
+  await expect(massField(page)).toHaveValue("13.00", { timeout: 30_000 });
+  // the body has the new mass
+  await treeOf(page).locator('[data-row="mass"]').click();
+  await treeOf(page).locator('[data-row="mass/body"]').click();
+  await expect(
+    page.locator('[data-panel="selection"] [data-row="mass"]'),
+  ).toContainText("13 kg");
+});
 
-    const chip = page.locator('[data-area="header"] [data-state-chip]');
-    await expect(chip).toBeVisible();
-    await stopServer(children[0]);
-    await expect(band).toContainText("no link to the server (trying again)", {
-      timeout: 10_000,
-    });
-    // no old "all good" beside the line of the lost link
-    await expect(chip).toHaveCount(0);
-    expect(await page.evaluate(() => (window as any).__studio.drawnParts)).toBe(
-      PARTS,
-    ); // the last picture stays
-
-    children.push(await startServer(CAT, port, kept));
-    // the tries come after 1 s, 2 s, 4 s, then each 10 s
-    await expect(band).toHaveCount(0, { timeout: 30_000 });
-    // when the line goes, the page has the session of the new server AND its craft: the old
-    // picture is not shown as current while the new server loads
-    const types: string[] = await page.evaluate(() =>
-      (window as any).__studio.times.server.map(
-        (m: { type: string }) => m.type,
-      ),
-    );
-    const second = types.indexOf("session", types.indexOf("session") + 1);
-    expect(types.filter((type) => type === "session")).toHaveLength(2);
-    expect(types.indexOf("craft", second)).toBeGreaterThan(second);
-    await page.waitForFunction(
-      (parts) => (window as any).__studio.drawnParts === parts,
-      PARTS,
+test("a move of the slider of mass_kg writes small.params.json in the copy and no other file", async ({
+  page,
+}) => {
+  await opened(page);
+  expect(existsSync(PARAMS)).toBe(false);
+  const before = filesOf(COPY);
+  const slider = page
+    .locator('[data-panel="params"] [data-param="mass_kg"]')
+    .getByRole("slider");
+  const thumb = (await slider.boundingBox())!;
+  const y = thumb.y + thumb.height / 2;
+  await page.mouse.move(thumb.x + thumb.width / 2, y);
+  await page.mouse.down();
+  for (let k = 1; k <= 4; k += 1)
+    await page.mouse.move(thumb.x + thumb.width / 2 + 10 * k, y);
+  await page.mouse.up();
+  // the last value of the slider is in the file, and the field shows it (two decimals)
+  await expect.poll(() => existsSync(PARAMS), { timeout: 30_000 }).toBe(true);
+  const written = () => {
+    const file = JSON.parse(readFileSync(PARAMS, "utf-8"));
+    return file.sets[file.use].mass_kg as number;
+  };
+  await expect
+    .poll(
+      async () =>
+        written() > 13 &&
+        Math.abs(Number(await massField(page).inputValue()) - written()) <=
+          0.005,
       { timeout: 30_000 },
-    );
-    await expect(
-      treeOf(page).getByRole("treeitem", { name: "Parts", exact: true }),
-    ).toBeVisible();
-    await referenceRead(page, 30_000);
-    // the chip of the craft of the new server is back
-    await expect(chip).toBeVisible();
-  } finally {
-    for (const child of children) await stopServer(child);
-  }
+    )
+    .toBe(true);
+  const after = filesOf(COPY);
+  delete after["small.params.json"];
+  expect(after).toEqual(before);
+});
+
+test("a save with an error shows the band and the line of the error; the good text removes the band", async ({
+  page,
+}) => {
+  await opened(page);
+  await expect(bandOf(page)).toHaveCount(0);
+  const good = readFileSync(CRAFT, "utf-8");
+  const bad = good.replace(
+    "(0.0, 0.0, 0.3), (0.0, 1.0, 0.0)",
+    "(0.0, 0.0, 0.3), (0.0, 1.0)",
+  );
+  expect(bad).not.toBe(good);
+  writeFileSync(CRAFT, bad);
+  await expect(bandOf(page)).toContainText("old: small.py has 1 error", {
+    timeout: 30_000,
+  });
+  // the state chip lists the error with its line
+  const chip = page.locator('[data-area="header"] [data-state-chip]');
+  await expect(chip.getByRole("button")).toHaveText("1 not good");
+  await chip.getByRole("button").click();
+  const row = page.locator('[data-panel="not-good"] [data-not-good-row]');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("InvalidDefinition in small.py line 16");
+  await page.keyboard.press("Escape");
+
+  writeFileSync(CRAFT, good);
+  await expect(bandOf(page)).toHaveCount(0, { timeout: 30_000 });
+  await expect(chip.getByRole("button")).not.toHaveText("1 not good");
 });

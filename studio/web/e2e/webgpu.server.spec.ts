@@ -1,9 +1,9 @@
 // The view on WebGPU on a real studio server (playwright.server.config.ts, project "webgpu":
-// Chrome with the GPU flags and the flags of WebGPU). The page opens the catamaran with a point
-// mass on each rudder (cat_mass) with no page parameter `gl`; it must start on WebGPU. A
-// headless screenshot of a WebGPU canvas is blank: the test reads the frame back from the GPU
-// (`__studio.capture()`) and finds the craft, the view cube, a grid line and the disc of the
-// centre of gravity in it.
+// Chrome with the GPU flags and the flags of WebGPU). The server serves a copy of the small
+// craft (a point mass, serve_copy.mjs `copyOf`); the page opens it with no page parameter `gl`;
+// it must start on WebGPU. A headless screenshot of a WebGPU canvas is blank: the test reads
+// the frame back from the GPU (`__studio.capture()`) and finds the craft, the view cube, a grid
+// line and the disc of the centre of gravity in it.
 //
 // A cold headless Chrome gives null at an early first `requestAdapter()` and the adapter at the
 // next one (the trial of the view cube; the page of 020d2fa, which asks one time, started on
@@ -13,17 +13,11 @@
 // The test is skipped, with the reason, when the browser gives no adapter at two requests of
 // its own, or a fallback (software) adapter.
 import { expect, test, type Page } from "@playwright/test";
-import { freePort, guideCraft, startServer, stopServer } from "./server.ts";
+import { copyOf } from "./serve_copy.mjs";
+import { freePort, SMALL, startServer, stopServer } from "./server.ts";
 
-const PARTS = [
-  "front_foil",
-  "front_strut_port",
-  "front_strut_stbd",
-  "rudder_port",
-  "rudder_stbd",
-  "elevator_port",
-  "elevator_stbd",
-];
+/** The parts of the small craft. */
+const PARTS = ["wing", "strut", "stay", "pod"];
 /** A byte of a channel more than this from the ground is not the ground (linear bytes). */
 const NOT_GROUND = 8;
 /** The radius in CSS pixels of the place of the disc of the centre of gravity that the test
@@ -70,21 +64,24 @@ const twoRequests = (page: Page) =>
     return answers;
   });
 
-/** Wait until the view holds all parts, no job waits or runs, and no frame came in 500 ms. */
+/** Wait until the view holds all parts, the picture is complete (each of its jobs ended: the
+ *  server has no store folder, so no job of the kept results comes after it), no job row waits
+ *  or runs, and no frame came in 500 ms. */
 async function settled(page: Page) {
   await page.waitForFunction(
-    (parts) =>
-      (window as any).__studio?.drawnParts === parts &&
-      (window as any).__studio.times.firstFrame !== null,
+    (parts) => {
+      const studio = (window as any).__studio;
+      return (
+        studio?.drawnParts === parts &&
+        studio.times.pictures.some(
+          (p: { complete_ms: number | null }) => p.complete_ms !== null,
+        ) &&
+        !document.querySelector(
+          '[data-panel="jobs"] [data-job][data-state="running"], [data-panel="jobs"] [data-job][data-state="waiting"]',
+        )
+      );
+    },
     PARTS.length,
-    { timeout: 60_000 },
-  );
-  await page.waitForFunction(
-    () =>
-      !document.querySelector(
-        '[data-panel="jobs"] [data-job][data-state="running"], [data-panel="jobs"] [data-job][data-state="waiting"]',
-      ),
-    null,
     { timeout: 60_000, polling: 200 },
   );
   await page.evaluate(() => document.fonts.ready);
@@ -122,11 +119,7 @@ test("the page starts on WebGPU and draws the craft, the cube, the grid and the 
 }, testInfo) => {
   await context.addInitScript(coldFirstRequest);
   const port = await freePort();
-  const server = await startServer(
-    guideCraft("cat_mass"),
-    port,
-    testInfo.outputPath("kept"),
-  );
+  const server = await startServer(copyOf(SMALL, "webgpu"), port);
   try {
     await page.goto(`http://127.0.0.1:${port}/`);
     await settled(page);

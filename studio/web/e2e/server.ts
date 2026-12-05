@@ -1,10 +1,11 @@
 // A studio server that a test of the server tier starts and stops itself (playwright.server
-// .config.ts): a free port, the start of `hydrosandbox_studio` on a craft, and its end by its
-// own pid.
+// .config.ts): a free port, the start of `hydrosandbox_studio` on a copy of a craft folder
+// (serve_copy.mjs), and its end by its own pid.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RUN_FOLDER } from "./serve_copy.mjs";
 
 /** The root of the repository. */
 export const ROOT = join(
@@ -15,12 +16,10 @@ export const ROOT = join(
 );
 /** The Python of the environment `studio`: the test ends the server by its own pid. */
 const PYTHON = join(ROOT, ".pixi", "envs", "studio", "bin", "python");
-/** The run folder of the servers of the tests (the variable HYDROSANDBOX_STUDIO_RUN). */
-const RUN_FOLDER = join(ROOT, "studio", "web", "test-results", "server-run");
 
-/** A craft of the guide (`tests/craft/data/guide/<name>.yaml`). */
-export const guideCraft = (name: string): string =>
-  join(ROOT, "tests", "craft", "data", "guide", `${name}.yaml`);
+/** The small craft of the tests of the server (one of each kind of thing). The tests use a
+ *  copy of its folder (serve_copy.mjs `copyOf`). */
+export const SMALL = join(ROOT, "studio", "server", "tests", "data", "small");
 
 /** A free port of 127.0.0.1. */
 export function freePort(): Promise<number> {
@@ -35,23 +34,15 @@ export function freePort(): Promise<number> {
   });
 }
 
-/** Start a server of `craft` on `port` with its kept results in `kept`; resolve when it prints
- *  its address. */
+/** Start a server of the craft file `craft` on `port` (with no store folder: no job lists
+ *  kept results); resolve when it prints its address. */
 export function startServer(
   craft: string,
   port: number,
-  kept: string,
 ): Promise<ChildProcess> {
   const child = spawn(
     PYTHON,
-    [
-      "-m",
-      "hydrosandbox_studio",
-      craft,
-      "--port",
-      String(port),
-      "--no-open",
-    ].concat(["--kept", kept]),
+    ["-m", "hydrosandbox_studio", craft, "--port", String(port), "--no-open"],
     {
       cwd: ROOT,
       stdio: ["ignore", "pipe", "inherit"],
