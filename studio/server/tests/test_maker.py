@@ -1,6 +1,7 @@
 """The maker: the first part of a picture of a craft file (the load, the documents, the drawn
 surface), in the test process on a copy of the small craft."""
 
+import calendar
 import hashlib
 import json
 import multiprocessing
@@ -8,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import warnings
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from hydrosandbox_studio.worker import Worker
 import hydrosandbox as hs
 import hydrosandbox.cad.solid_file
 import hydrosandbox.project.status
+import hydrosandbox.store
 from hydrosandbox.mesh.solve import ENGINES
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.store import key_of
@@ -1467,14 +1470,19 @@ def test_a_stopped_mesh_with_the_kept_tables_makes_no_mesh_in_the_job_results(sm
     assert messages[-1][0]["state"] == "complete"
 
 
-def test_a_new_kept_result_does_not_move_the_key_of_a_row(small, tmp_path):
+def test_a_new_kept_result_does_not_move_the_key_of_a_row(small, tmp_path, monkeypatch):
     maker, sent, store = kept_maker(small, tmp_path)
     keep_trim(store, small)
     first = one(picture(maker, sent, 1, platform={"platform": "P"}), "results")["lines"]
     assert [each["row"] for each in first] == [TRIM_ROW]
-    # a script keeps a newer trim of another label: it comes first in the list
+    # a script keeps a newer trim of another label: it comes first in the list. Its time is
+    # one second later: the store keeps the time to the second, and two results of one second
+    # come in the order of their keys (the keys change with the code id).
     loaded = hs.load(small)
     by = dict(store.records("trim")[0].made_by)
+    made = time.strptime(store.records("trim")[0].made_at, "%Y-%m-%dT%H:%M:%SZ")
+    later = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(calendar.timegm(made) + 1))
+    monkeypatch.setattr(hydrosandbox.store, "_now", lambda: later)
     store.put("trim", key_of("trim", by, "trim 8 m/s", "small"), {}, {}, craft="small",
               label="trim 8 m/s", made_by=by)
     lines = one(picture(maker, sent, 2), "results")["lines"]
