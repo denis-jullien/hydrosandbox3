@@ -483,6 +483,36 @@ test("a craft drops the sources of the files that it does not name", () => {
   expect([...session.sources.keys()]).toEqual(["hull.stl"]);
 });
 
+test("a new link marks each held source as not current until it comes again; a source with an error is held as a made one", () => {
+  const { session, sockets, socket } = connected();
+  const open = recorded("small", 1);
+  socket.play(open);
+  expect(session.sources.get("hull.stl")?.current).toBe(true);
+  socket.close();
+  vi.advanceTimersByTime(1000);
+  sockets.made[1].open();
+  sockets.made[1].play(open.slice(0, 1)); // the session message of the new link
+  expect(session.sources.get("hull.stl")?.current).toBe(false);
+  sockets.made[1].play([
+    plain({
+      type: "source",
+      file: "hull.stl",
+      digest: "d",
+      error: { kind: "Stopped", message: "stopped" },
+      t_s: 0,
+    }),
+  ]);
+  const held = session.sources.get("hull.stl")!;
+  expect(held.current).toBe(true);
+  expect(held.message).toEqual({
+    type: "source",
+    file: "hull.stl",
+    digest: "d",
+    error: { kind: "Stopped", message: "stopped" },
+    t_s: 0,
+  });
+});
+
 test("a new session forgets the solve and the results of the link before", () => {
   const { session, sockets, socket } = connected();
   const open = recorded("small", 1);
@@ -532,7 +562,8 @@ test("the second part of the record lands in its fields: the solve, each lattice
   const hull = session.references.get("hull");
   expect(hull?.arrays?.points).toBeInstanceOf(Float32Array);
   expect([...session.sources.keys()]).toEqual(["hull.stl"]);
-  expect(session.sources.get("hull.stl")?.message.kind).toBe("reference");
+  const file = session.sources.get("hull.stl")?.message;
+  expect(file !== undefined && "kind" in file && file.kind).toBe("reference");
   expect(session.jobs.map((j) => [j.id, j.name, j.state])).toEqual([
     [1001, "mesh", "done"],
     [1002, "reference hull", "done"],

@@ -1,10 +1,88 @@
-// The panel of a source file as data (SourcePanel.svelte, SourceCurves.svelte): the rows of a
-// curve of one element, the points of a section, the words of an element, and the lines of the
-// SVG drawings. The worker makes each number of a curve and of a section (the job `sources`,
-// studio/server/hydrosandbox_studio/sources.py); the page only places them in a box to draw
-// them. The functions are pure.
-import type { SourceElement, SourceSection } from "#lib/link/protocol.ts";
-import type { SourceData } from "#lib/link/session.svelte.ts";
+// The panel of a source file as data (SourcePanel.svelte, SourceCurves.svelte): which held
+// `source` the page draws, the words of a source that it does not draw, the rows of a curve of
+// one element, the points of a section, the words of an element, and the lines of the SVG
+// drawings. The worker makes each number of a curve and of a section (the job `sources`,
+// studio/server/hydrosandbox_studio/sources.py) and the digest of each source of the craft
+// (`OutsideFile.source`); the page compares two digests and places the numbers in a box to
+// draw them. The functions are pure.
+import type {
+  Arrays,
+  JobMessage,
+  SourceElement,
+  SourceMade,
+  SourceSection,
+} from "#lib/link/protocol.ts";
+import type { SourceData, Shown } from "#lib/link/session.svelte.ts";
+
+/** A source that the job `sources` made, with its arrays: the drawings read it. */
+export type MadeSource = { message: SourceMade; arrays: Arrays };
+
+/** What the panel of a file shows of its `source`: the curves (`made`); or no curve, with
+ *  words: the curves are made again (`waits`: a job `sources` of the file waits or runs), the
+ *  job was stopped, or it failed for this file (the message of the server). */
+export type SourceState =
+  | { state: "made"; source: MadeSource }
+  | { state: "made again"; waits: boolean }
+  | { state: "stopped" }
+  | { state: "failed"; message: string };
+
+/** The state of the source of the file `file` (its shown path). A held `source` is of the
+ *  craft shown only when the craft came on the link now, the source came on the link now too,
+ *  and its digest is the `source` of the file in the craft: else the curves are made again
+ *  (an old curve or an old origin of the file is not drawn). A `source` with the error kind
+ *  `Stopped` is `stopped`; one with another error is `failed`. */
+export function sourceStateOf(
+  shown: Shown,
+  sources: ReadonlyMap<string, SourceData>,
+  jobs: readonly JobMessage[],
+  file: string,
+): SourceState {
+  const entry = shown.craft?.files.find((each) => each.shown === file);
+  const held = sources.get(file);
+  if (
+    entry === undefined ||
+    held === undefined ||
+    !shown.craftOfThisLink ||
+    !held.current ||
+    held.message.digest !== entry.source
+  ) {
+    const waits = jobs.some(
+      (job) =>
+        job.name === "sources" &&
+        (job.state === "waiting" || job.state === "running") &&
+        job.things.includes(`files.${file}`),
+    );
+    return { state: "made again", waits };
+  }
+  const { message } = held;
+  if ("error" in message)
+    return message.error.kind === "Stopped"
+      ? { state: "stopped" }
+      : { state: "failed", message: message.error.message };
+  return { state: "made", source: { message, arrays: held.arrays } };
+}
+
+/** The made `source` message of `state`, or null (the grid then stays in body axes). */
+export function madeSourceOf(state: SourceState): SourceMade | null {
+  return state.state === "made" ? state.source.message : null;
+}
+
+/** The words of the panel for a source that is not drawn, or null for a made one. */
+export function sourceWords(state: SourceState): string | null {
+  const again = "A change of the file or of its parts makes the curves again";
+  switch (state.state) {
+    case "made":
+      return null;
+    case "made again":
+      return state.waits
+        ? "the curves and the axes of the file are made again: they wait for the job sources"
+        : "the curves and the axes of the file are made again";
+    case "stopped":
+      return `the job sources was stopped: no curves. ${again}`;
+    case "failed":
+      return `the job sources failed for this file: ${state.message}. ${again}`;
+  }
+}
 
 /** The names of the arrays of the curves along the span. */
 export type CurveName = "chord_m" | "sweep_m" | "twist_deg" | "section";
@@ -27,7 +105,7 @@ export type Box = { w: number; h: number };
 /** The rows of the curve `name` of `element`: the span places and the values (rows `first` to
  *  `first + count` of the arrays of the source; no copy). */
 export function curveOf(
-  source: SourceData,
+  source: MadeSource,
   element: SourceElement,
   name: CurveName,
 ): { span: ArrayLike<number>; values: ArrayLike<number> } {
@@ -52,7 +130,7 @@ export function elementWords(element: SourceElement): string {
 /** The points of a section: its upper points, then its lower points, as x0, y0, x1, y1, ...
  *  (unit chord; no copy). */
 export function sectionPoints(
-  source: SourceData,
+  source: MadeSource,
   section: SourceSection,
 ): ArrayLike<number> {
   const all = source.arrays.section_points as Float32Array | undefined;
@@ -60,8 +138,9 @@ export function sectionPoints(
   return all.subarray(2 * section.first, 2 * (section.first + section.count));
 }
 
-/** The smallest and the largest value of `values`; a range of zero width gets a width, so that
- *  a line of one value is drawn at the middle of the box. */
+/** The smallest and the largest value of `values` (Infinity and -Infinity for no value). A
+ *  range of zero width is given as it is: `curvePaths` draws a line of one value at the middle
+ *  of the box. */
 function rangeOf(values: Iterable<number>): { low: number; high: number } {
   let low = Infinity;
   let high = -Infinity;
@@ -76,7 +155,7 @@ function rangeOf(values: Iterable<number>): { low: number; high: number } {
  *  (x: the span place, from the left; y: the value, up), and the range of the values of all of
  *  them (`low`, `high`). No element of a part: no line. */
 export function curvePaths(
-  source: SourceData,
+  source: MadeSource,
   name: CurveName,
   box: Box,
 ): {
@@ -107,14 +186,18 @@ export function curvePaths(
 }
 
 /** The SVG path of a section (`sectionPoints`) in the box `box`: x along the chord from the
- *  left, y up, one scale for both, the chord line at the middle of the box. The airfoil holds
- *  each side from the leading edge to the trailing edge: a point whose x is less than the x of
- *  the point before it starts the second side (a new line). */
-export function sectionPath(points: ArrayLike<number>, box: Box): string {
+ *  left, y up, one scale for both, the chord line at the middle of the box. Two lines: the
+ *  first `upper` points (the upper side, `SourceSection.upper` of the server), then the
+ *  others (the lower side). */
+export function sectionPath(
+  points: ArrayLike<number>,
+  upper: number,
+  box: Box,
+): string {
   const scale = box.w;
   let d = "";
   for (let k = 0; k + 1 < points.length; k += 2) {
-    const start = k === 0 || points[k] < points[k - 2];
+    const start = k === 0 || k === 2 * upper;
     d += `${start ? "M" : "L"}${(points[k] * scale).toFixed(2)} ${(box.h / 2 - points[k + 1] * scale).toFixed(2)}`;
   }
   return d;

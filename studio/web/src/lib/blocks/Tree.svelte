@@ -26,9 +26,13 @@
   // owns the open rows and the selection.
   //
   // A row of SOURCES has an eye before its icon (`Row.eye`): a click on it shows or hides the
-  // things of the row in the view (`oneye`) and does not select the row. It is a toggle button
-  // (`aria-pressed`) out of the tab order: the row is the one stop of the tree. A file that a
-  // part is built from has the mark ▣ after its name (`Row.built`).
+  // things of the row in the view (`oneye`) and does not select the row. Its name says its
+  // state ("shown in the view", "hidden in the view"); its hover text says what a click does.
+  // It is out of the tab order: the row is the one stop of the tree. So the row has the keys
+  // of the eye (tree_keys.ts, `EYE_KEYS`): V shows or hides its things, O opens the tab of its
+  // file; the row says its keys (`aria-keyshortcuts`) and the state of its eye (its
+  // description). A file that a part is built from has the mark ▣ after its name
+  // (`Row.built`).
   //
   // The selected row scrolls into view one time when the selection changes or comes to show.
   // When the open rows or the rows change, it stays in view if it was in view. A scroll of the
@@ -37,7 +41,7 @@
   import { tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import Mark from "./Mark.svelte";
-  import { moveOf, shownIds, type Row } from "./tree_keys.ts";
+  import { EYE_KEYS, moveOf, shownIds, type Row } from "./tree_keys.ts";
 
   type Props = {
     rows: Row[];
@@ -49,8 +53,8 @@
     label: string;
     ontoggle: (id: string, open: boolean) => void;
     onselect: (id: string) => void;
-    /** A double click on the row `id`. */
-    onopen?: (id: string) => void;
+    /** A double click on the row `id` (`byKey` false), or its key O (`byKey` true). */
+    onopen?: (id: string, byKey: boolean) => void;
     /** A click on the eye of the row `id`: `on` is the new state. */
     oneye?: (id: string, on: boolean) => void;
   };
@@ -175,6 +179,8 @@
     event.preventDefault();
     if (move.toggle !== null) ontoggle(move.toggle.id, move.toggle.open);
     if (move.select !== null) onselect(move.select);
+    if (move.eye !== null) oneye?.(move.eye.id, move.eye.on);
+    if (move.open !== null) onopen?.(move.open, true);
     const to = move.focus;
     focus = to;
     if (to !== from) void tick().then(() => elementOf(to)?.focus());
@@ -199,14 +205,18 @@
       aria-selected={row.header ? undefined : row.id === selected}
       aria-owns={isOpen ? group : undefined}
       aria-label={row.label}
-      aria-describedby={row.mark === null ? undefined : `${group}-mark`}
+      aria-describedby={[
+        ...(row.mark === null ? [] : [`${group}-mark`]),
+        ...(row.eye === null ? [] : [`${group}-eye`]),
+      ].join(" ") || undefined}
+      aria-keyshortcuts={row.eye === null ? undefined : EYE_KEYS}
       title={hoverOf(row)}
       tabindex={row.id === tabbed ? 0 : -1}
       data-row={row.id}
       style:--depth={Math.max(0, level - 2)}
       onclick={(event) => click(row, event.detail)}
       ondblclick={() => {
-        if (!row.header) onopen?.(row.id);
+        if (!row.header) onopen?.(row.id, false);
       }}
       onfocus={() => (focus = row.id)}
     >
@@ -225,12 +235,15 @@
         {#if branch}<ChevronRightIcon />{/if}
       </span>
       {#if row.eye !== null}
+        <!-- the row says the state of its eye: the row has the focus, not the eye -->
+        <span class="eye-words" id={`${group}-eye`}>
+          {row.eye ? "shown in the view" : "hidden in the view"}
+        </span>
         <button
           type="button"
           class="eye"
           class:eye-off={!row.eye}
-          aria-pressed={row.eye}
-          aria-label={`Show ${row.label} in the view`}
+          aria-label={`${row.label}: ${row.eye ? "shown" : "hidden"} in the view`}
           title={row.eye
             ? `Hide ${row.label} in the view`
             : `Show ${row.label} in the view`}
@@ -364,6 +377,18 @@
   }
   .eye.eye-off {
     color: var(--panel-muted);
+  }
+  /* the words of the state of the eye: for a screen reader only */
+  .eye-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
   .eye:hover {
     background: var(--panel-border);

@@ -32,6 +32,7 @@
   import PanelCard from "./PanelCard.svelte";
   import ParametersCard from "./ParametersCard.svelte";
   import { paramsShown, type Load } from "./params.ts";
+  import { sourceStateOf } from "./source.ts";
   import { PanelState } from "./panel_state.svelte.ts";
   import QuickFind from "./QuickFind.svelte";
   import Ribbon from "./Ribbon.svelte";
@@ -315,13 +316,14 @@
     if (tree !== null) work.treeOpen.above(tree, id);
   }
 
-  /** A double click on the row `id`: a row of SOURCES opens the tab of its file. The tab
-   *  where the double click was made gets back its selection of before its first click. */
-  function openRow(id: string) {
+  /** A double click on the row `id`, or its key O (`byKey`): a row of SOURCES opens the tab
+   *  of its file. The tab where a double click was made gets back its selection of before its
+   *  first click; a key does not change the selection of that tab. */
+  function openRow(id: string, byKey: boolean) {
     if (!id.startsWith("files/")) return;
     const before = beforeClick;
     beforeClick = null;
-    if (before !== null && before.id === id) {
+    if (!byKey && before !== null && before.id === id) {
       const { selection: was, work: clickedIn } = before;
       const from = was.from ?? "tree";
       if (was.gate !== null) clickedIn.selection.selectGate(was.gate, from);
@@ -460,7 +462,8 @@
           {tree}
           {scene}
           references={session.references}
-          sources={session.sources}
+          sourceOf={(file) =>
+            sourceStateOf(session, session.sources, session.jobs, file)}
           layers={work.layers}
           jobs={session.jobs}
           {groupState}

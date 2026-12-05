@@ -127,7 +127,8 @@ export type Thing = {
 };
 
 /** An outside file of the craft: a `.foil` file, a solid file or a reference file. `shown`:
- *  its path from the folder of the craft file. */
+ *  its path from the folder of the craft file. `source`: the digest that the `source` message
+ *  of the file has for this craft (a held `source` of another digest is not of this craft). */
 export type OutsideFile = {
   path: string;
   shown: string;
@@ -135,6 +136,7 @@ export type OutsideFile = {
   kind: "foil_file" | "solid_file" | "reference";
   parts: string[];
   references: string[];
+  source: string;
 };
 
 /** The keys of `things`: `body`; the name of each part; `flaps.<name>`; `frames.<name>` (a
@@ -414,11 +416,18 @@ export type SourceElement = {
   count: number;
 };
 
-export type SourceSection = { name: string; first: number; count: number };
+/** A section of a `.foil` file: its points are the rows `first` to `first + count` of
+ *  `section_points`; the first `upper` of them are the upper side, the others the lower side. */
+export type SourceSection = {
+  name: string;
+  first: number;
+  count: number;
+  upper: number;
+};
 
-/** A source file. Its arrays: `span_m`, `chord_m`, `sweep_m`, `twist_deg` f4 (n), `section`
- *  u4 (n), `section_points` f4 (m, 2). */
-export type SourceMessage = Timed & {
+/** A source file that the job `sources` made. Its arrays: `span_m`, `chord_m`, `sweep_m`,
+ *  `twist_deg` f4 (n), `section` u4 (n), `section_points` f4 (m, 2). */
+export type SourceMade = Timed & {
   type: "source";
   file: string;
   digest: string;
@@ -433,6 +442,17 @@ export type SourceMessage = Timed & {
   note: string | null;
   arrays: ArrayEntry[];
 };
+
+/** A source file that the job `sources` did not make: the job was stopped (the kind
+ *  `Stopped`) or failed for this file. */
+export type SourceFailed = Timed & {
+  type: "source";
+  file: string;
+  digest: string;
+  error: { kind: string; message: string };
+};
+
+export type SourceMessage = SourceMade | SourceFailed;
 
 /** A line of the kept results (`hs.StatusLine.document()`). */
 export type StatusLine = {

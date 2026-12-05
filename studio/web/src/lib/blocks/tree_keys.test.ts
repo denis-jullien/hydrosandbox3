@@ -32,7 +32,13 @@ const ALL = new Set(["sources", "craft", "parts", "aft"]);
 /** The sections and `parts` are open; `aft` is closed. */
 const SOME = new Set(["sources", "craft", "parts"]);
 
-const NONE: Move = { focus: null, toggle: null, select: null };
+const NONE: Move = {
+  focus: null,
+  toggle: null,
+  select: null,
+  eye: null,
+  open: null,
+};
 
 test("ArrowDown from no focus goes to the first row", () => {
   expect(moveOf(ROWS, ALL, null, "ArrowDown")).toEqual({
@@ -65,9 +71,9 @@ test("ArrowDown on the last row and ArrowUp on the first keep the focus", () => 
 
 test("ArrowRight opens a closed row and keeps the focus", () => {
   expect(moveOf(ROWS, SOME, "aft", "ArrowRight")).toEqual({
+    ...NONE,
     focus: "aft",
     toggle: { id: "aft", open: true },
-    select: null,
   });
 });
 
@@ -96,9 +102,9 @@ test("ArrowLeft on a child goes to its parent", () => {
 
 test("ArrowLeft on an open row closes it and keeps the focus", () => {
   expect(moveOf(ROWS, ALL, "aft", "ArrowLeft")).toEqual({
+    ...NONE,
     focus: "aft",
     toggle: { id: "aft", open: false },
-    select: null,
   });
 });
 
@@ -129,12 +135,16 @@ test("Enter and the space key select a row", () => {
       focus: "front_foil",
       toggle: null,
       select: "front_foil",
+      eye: null,
+      open: null,
     });
   // a row with children is selected too; the arrow keys open and close it
   expect(moveOf(ROWS, SOME, "aft", "Enter")).toEqual({
     focus: "aft",
     toggle: null,
     select: "aft",
+    eye: null,
+    open: null,
   });
 });
 
@@ -144,11 +154,15 @@ test("Enter and the space key on a header open or close it and select nothing", 
       focus: "craft",
       toggle: { id: "craft", open: false },
       select: null,
+      eye: null,
+      open: null,
     });
     expect(moveOf(ROWS, new Set(), "craft", key)).toEqual({
       focus: "craft",
       toggle: { id: "craft", open: true },
       select: null,
+      eye: null,
+      open: null,
     });
   }
 });
@@ -156,6 +170,37 @@ test("Enter and the space key on a header open or close it and select nothing", 
 test("a key that is not in the list gives a move with all fields null", () => {
   for (const key of ["a", "Tab", "Escape", "PageDown", "F9"])
     expect(moveOf(ROWS, ALL, "aft", key)).toEqual(NONE);
+});
+
+test("on a row with an eye, the key V shows or hides its things and the key O opens its file; on a row with no eye they do nothing", () => {
+  const file = (eye: boolean): Row => ({ ...row("files/a.foil"), eye });
+  const rows = (eye: boolean): Row[] => [
+    row("sources", [file(eye)], true),
+    ...ROWS.slice(1),
+  ];
+  for (const key of ["v", "V"]) {
+    expect(moveOf(rows(true), ALL, "files/a.foil", key)).toEqual({
+      ...NONE,
+      focus: "files/a.foil",
+      eye: { id: "files/a.foil", on: false },
+    });
+    expect(moveOf(rows(false), ALL, "files/a.foil", key).eye).toEqual({
+      id: "files/a.foil",
+      on: true,
+    });
+  }
+  for (const key of ["o", "O"])
+    expect(moveOf(rows(true), ALL, "files/a.foil", key)).toEqual({
+      ...NONE,
+      focus: "files/a.foil",
+      open: "files/a.foil",
+    });
+  // Enter and the space key still select the row
+  expect(moveOf(rows(true), ALL, "files/a.foil", "Enter").select).toBe(
+    "files/a.foil",
+  );
+  for (const key of ["v", "o"])
+    expect(moveOf(rows(true), ALL, "front_foil", key)).toEqual(NONE);
 });
 
 test("a focus that is not a visible row counts as no focus", () => {

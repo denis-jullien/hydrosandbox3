@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from "three/webgpu";
 import { expect, test } from "vitest";
-import type { SourceMessage } from "#lib/link/protocol.ts";
+import type { SourceMade } from "#lib/link/protocol.ts";
+import { madeSourceOf, sourceStateOf } from "#lib/panels/source.ts";
 import { Work } from "#lib/state/work.svelte.ts";
 import { drawn } from "#lib/testing/drawn.ts";
 import { madeLatticesOf, madeReference } from "#lib/testing/made.ts";
@@ -96,13 +97,36 @@ test("the triad of the tab is at origin_m with the rows of axes: the grid and it
   expect(grid.group.matrix.equals(new Matrix4())).toBe(true);
 });
 
-/** The `source` message of the file `file` in the record of the MiniPOC. */
-function sourceOf(file: string): SourceMessage {
+test("the grid stays on the body origin while the source of the file is not that of the craft shown", () => {
+  const { session } = tabOf(FRONT);
+  const shown = { craft: session.craft, craftOfThisLink: true };
+  // the source of the craft: the grid goes to the file
+  expect(
+    fileMatrix(madeSourceOf(sourceStateOf(shown, session.sources, [], FRONT))),
+  ).not.toBe(null);
+  // a new digest of the file in the craft: the held source is old, the grid stays
+  const craft = structuredClone(session.craft!);
+  craft.files = craft.files.map((file) =>
+    file.shown === FRONT ? { ...file, source: "another digest" } : file,
+  );
+  const state = sourceStateOf(
+    { craft, craftOfThisLink: true },
+    session.sources,
+    [],
+    FRONT,
+  );
+  expect(fileMatrix(madeSourceOf(state))).toBe(null);
+});
+
+/** The made `source` message of the file `file` in the record of the MiniPOC. */
+function sourceOf(file: string): SourceMade {
   const found = recorded("minipoc")
     .map(({ message }) => message)
     .find(
-      (message): message is SourceMessage =>
-        message.type === "source" && message.file === file,
+      (message): message is SourceMade =>
+        message.type === "source" &&
+        message.file === file &&
+        !("error" in message),
     );
   if (found === undefined) throw new Error(`no source of ${file}`);
   return found;

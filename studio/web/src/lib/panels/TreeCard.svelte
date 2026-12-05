@@ -6,8 +6,8 @@
   // group, a gate). (The block Tree opens a closed row with rows below it at a click; its
   // chevron opens and closes it.) A row of SOURCES has an eye (`eyeOf`, `oneye`) and the mark ▣
   // of a file that a part is built from; it waits (`busy`) while the picture of a change of its
-  // file is made (`picture`); a double click opens the tab of its file (`onopen`). The page owns
-  // the open rows, the eyes and the text of the filter.
+  // file is made (`picture`); a double click or its key O opens the tab of its file (`onopen`).
+  // The page owns the open rows, the eyes and the text of the filter.
   import Card from "#lib/blocks/Card.svelte";
   import Mark from "#lib/blocks/Mark.svelte";
   import TextInput from "#lib/blocks/TextInput.svelte";
@@ -37,8 +37,8 @@
     eyeOf?: (id: string) => boolean | null;
     /** A click on the eye of the row `id`. */
     oneye?: (id: string, on: boolean) => void;
-    /** A double click on the row `id`. */
-    onopen?: (id: string) => void;
+    /** A double click on the row `id` (`byKey` false), or its key O (`byKey` true). */
+    onopen?: (id: string, byKey: boolean) => void;
     /** The text of the filter. */
     filter?: string;
     small?: boolean;

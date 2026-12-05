@@ -330,14 +330,14 @@ test("a row of SOURCES: its eye shows or hides its things and selects nothing; a
     null,
   );
   const eye = row(AFT).querySelector<HTMLButtonElement>("[data-eye]")!;
-  expect(eye.getAttribute("aria-pressed")).toBe("true");
+  expect(eye.getAttribute("aria-label")).toBe(`${AFT}: shown in the view`);
   eye.click();
   flushSync();
   expect(work.layers.eyeOf(`files/${AFT}`)).toBe(false);
   expect(work.selection.empty).toBe(true);
-  expect(
-    row(AFT).querySelector("[data-eye]")!.getAttribute("aria-pressed"),
-  ).toBe("false");
+  expect(row(AFT).querySelector("[data-eye]")!.getAttribute("aria-label")).toBe(
+    `${AFT}: hidden in the view`,
+  );
   // no tab yet: the header has the name of the craft
   expect(document.querySelector('[role="tablist"]')).toBe(null);
   work.selection.select(["rudder_port"], "view");
@@ -394,4 +394,103 @@ test("a row of SOURCES: its eye shows or hides its things and selects nothing; a
   expect(document.querySelector('[role="tablist"]')).toBe(null);
   expect(work.selection.things).toEqual(["rudder_port"]);
   expect(work.layers.eyeOf(`files/${AFT}`)).toBe(false);
+});
+
+test("the tab of a file whose held source is not that of the craft shown has no curve: it says that the curves are made again, and while the job sources waits that they wait for it; a stop says so", () => {
+  const { session, tabs } = mounted(undefined, "minipoc");
+  const FRONT = "assets/front_251017_v4.foil";
+  tabs.open(FRONT);
+  flushSync();
+  const card = () => document.querySelector('[data-panel="selection"]')!;
+  const words = () =>
+    card().querySelector("[data-source-wait]")?.textContent?.trim() ?? null;
+  expect(card().querySelectorAll("[data-curve]").length).toBe(4);
+  expect(words()).toBe(null);
+  // the craft of a new picture: a new digest of the source of the front file
+  const craft = structuredClone(session.craft!);
+  craft.files = craft.files.map((file) =>
+    file.shown === FRONT ? { ...file, source: "new digest" } : file,
+  );
+  session.receive({ ...craft, picture: 2 }, {});
+  flushSync();
+  expect(card().querySelectorAll("[data-curve]").length).toBe(0);
+  expect(card().querySelectorAll("[data-section]").length).toBe(0);
+  expect(words()).toBe("the curves and the axes of the file are made again");
+  const job = {
+    type: "job" as const,
+    id: 2004,
+    picture: 2,
+    name: "sources",
+    fraction: null,
+    message: null,
+    thing: null,
+    things: [`files.${FRONT}`],
+    t_s: 0,
+  };
+  session.receive({ ...job, state: "waiting" }, {});
+  flushSync();
+  expect(words()).toBe(
+    "the curves and the axes of the file are made again: they wait for the job sources",
+  );
+  session.receive({ ...job, state: "stopped" }, {});
+  session.receive(
+    {
+      type: "source",
+      file: FRONT,
+      digest: "new digest",
+      error: { kind: "Stopped", message: "the job sources was stopped" },
+      t_s: 0,
+    },
+    {},
+  );
+  flushSync();
+  expect(words()).toBe(
+    "the job sources was stopped: no curves. A change of the file or of its parts makes the curves again",
+  );
+  expect(card().querySelectorAll("[data-curve]").length).toBe(0);
+});
+
+test("a row of SOURCES by the keys: V shows or hides its things, O opens the tab of its file; the row says its eye and its keys", () => {
+  const { tabs, work } = mounted(undefined, "minipoc");
+  const FRONT = "assets/front_251017_v4.foil";
+  const AFT = "assets/aft_251017_v5_5cm.foil";
+  const row = (file: string) =>
+    document.querySelector<HTMLElement>(`[data-row="files/${file}"]`)!;
+  const press = (element: HTMLElement, key: string) => {
+    element.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+    flushSync();
+  };
+  const eyeWords = (file: string) =>
+    (row(file).getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent?.trim())
+      .join(" ");
+  expect(row(AFT).getAttribute("aria-keyshortcuts")).toBe("V O");
+  expect(eyeWords(AFT)).toContain("shown in the view");
+  press(row(AFT), "v");
+  expect(work.layers.eyeOf(`files/${AFT}`)).toBe(false);
+  expect(eyeWords(AFT)).toContain("hidden in the view");
+  expect(work.selection.empty).toBe(true);
+  press(row(AFT), "V");
+  expect(work.layers.eyeOf(`files/${AFT}`)).toBe(true);
+  // a click selects the file in the craft tab; O then opens its tab and does not undo the click
+  row(FRONT).dispatchEvent(
+    new MouseEvent("click", { bubbles: true, detail: 1 }),
+  );
+  flushSync();
+  expect(work.selection.things).toEqual([`files.${FRONT}`]);
+  press(row(FRONT), "o");
+  expect(tabs.active).toBe(FRONT);
+  expect(work.selection.things).toEqual([`files.${FRONT}`]);
+  // the name of the eye button says its state; its hover text says what a click does
+  const eye = () => row(AFT).querySelector<HTMLButtonElement>("[data-eye]")!;
+  expect(eye().getAttribute("aria-label")).toBe(`${AFT}: shown in the view`);
+  expect(eye().getAttribute("title")).toBe(`Hide ${AFT} in the view`);
+  expect(eye().hasAttribute("aria-pressed")).toBe(false);
+  eye().click();
+  flushSync();
+  expect(eye().getAttribute("aria-label")).toBe(`${AFT}: hidden in the view`);
+  expect(eye().getAttribute("title")).toBe(`Show ${AFT} in the view`);
 });

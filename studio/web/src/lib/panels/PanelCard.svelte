@@ -23,7 +23,7 @@
     type SolveMessage,
     type TreeNode,
   } from "#lib/link/protocol.ts";
-  import type { ReferenceData, SourceData } from "#lib/link/session.svelte.ts";
+  import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
   import CheckRows from "./CheckRows.svelte";
@@ -35,6 +35,7 @@
   import PanelTable from "./PanelTable.svelte";
   import PanelThing from "./PanelThing.svelte";
   import SourcePanel from "./SourcePanel.svelte";
+  import type { SourceState } from "./source.ts";
   import { kindOf } from "./shell.ts";
   import { displayName, massOf, meshChecks, rowsOfGate } from "./thing.ts";
   import { firstNode } from "./tree.ts";
@@ -55,8 +56,8 @@
     /** The scene of the craft (view/sets.ts). */
     scene: CraftScene | null;
     references: ReadonlyMap<string, ReferenceData>;
-    /** The source files, by their shown path. */
-    sources: ReadonlyMap<string, SourceData>;
+    /** The state of the `source` of a file, by its shown path (source.ts, `sourceStateOf`). */
+    sourceOf: (file: string) => SourceState;
     layers: Layers;
     jobs: readonly JobMessage[];
     groupState: PanelState;
@@ -78,7 +79,7 @@
     tree,
     scene,
     references,
-    sources,
+    sourceOf,
     layers,
     jobs,
     groupState,
@@ -172,7 +173,7 @@
       />
       {#if name.startsWith("files.")}
         <SourcePanel
-          source={sources.get(name.slice("files.".length))}
+          state={sourceOf(name.slice("files.".length))}
           {references}
           kind={ownKind}
           {groupState}

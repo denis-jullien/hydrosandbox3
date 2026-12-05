@@ -41,6 +41,7 @@
   import { gridText } from "#lib/view/grid.ts";
   import { craftScene, viewedThings } from "#lib/view/sets.ts";
   import { meshFailed, shownOf, type Shows } from "#lib/view/show.ts";
+  import { madeSourceOf, sourceStateOf } from "#lib/panels/source.ts";
   import { fileMatrix } from "#lib/view/source_view.ts";
   import type { Frame } from "#lib/view/stage.ts";
   import { startStage } from "#lib/view/start.ts";
@@ -392,11 +393,14 @@
       viewedWork = now;
     });
   });
-  /** The `source` message of the file of the active tab, or null. */
+  /** The made `source` of the file of the active tab when it is of the craft shown
+   *  (`sourceStateOf`, as the panel); else null: the grid stays in body axes. */
   const tabSource = $derived(
     tabs.active === null
       ? null
-      : (session.sources.get(tabs.active)?.message ?? null),
+      : madeSourceOf(
+          sourceStateOf(session, session.sources, session.jobs, tabs.active),
+        ),
   );
   $effect(() => {
     const matrix = fileMatrix(tabSource);

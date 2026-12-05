@@ -39,8 +39,15 @@ export type ReferenceData = {
   current: boolean;
 };
 
-/** A source file: its message and its arrays. */
-export type SourceData = { message: SourceMessage; arrays: Arrays };
+/** A source file: its message (the curves, or the error of a job `sources` that was stopped
+ *  or failed) and its arrays. `current`: the message came after the last `session` message (a
+ *  source of an earlier link is not drawn until the server sends it again:
+ *  panels/source.ts, `sourceStateOf`). */
+export type SourceData = {
+  message: SourceMessage;
+  arrays: Arrays;
+  current: boolean;
+};
 
 /** The craft shown, and whether it came on the link now. */
 export type Shown = Pick<Session, "craft" | "craftOfThisLink">;
@@ -177,6 +184,9 @@ export class Session {
           if (data.current)
             this.references.set(name, { ...data, current: false });
         }
+        for (const [file, data] of [...this.sources]) {
+          if (data.current) this.sources.set(file, { ...data, current: false });
+        }
         return;
       case "refused":
         this.refused = message.message;
@@ -271,7 +281,7 @@ export class Session {
         });
         return;
       case "source":
-        this.sources.set(message.file, { message, arrays });
+        this.sources.set(message.file, { message, arrays, current: true });
         return;
       case "results":
         this.results = message;

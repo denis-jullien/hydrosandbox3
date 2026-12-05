@@ -23,12 +23,19 @@ export type Row = {
 };
 
 /** What a key does: the row that has the focus after it, a row to open or close, a row to
- *  select. Each field is null when the key does not change it. */
+ *  select, the eye of a row to set, a row whose file to open (in its tab). Each field is null
+ *  when the key does not change it. */
 export type Move = {
   focus: string | null;
   toggle: { id: string; open: boolean } | null;
   select: string | null;
+  eye: { id: string; on: boolean } | null;
+  open: string | null;
 };
+
+/** The keys of a row with an eye (a row of SOURCES), as `aria-keyshortcuts` gives them: V shows
+ *  or hides its things in the view, O opens the tab of its file. */
+export const EYE_KEYS = "V O";
 
 /** A row that shows, with the row above it in the tree (null for a row of the first level). */
 type Shown = { row: Row; parent: string | null };
@@ -58,8 +65,9 @@ export function shownIds(
  * through the rows that show. `ArrowRight` opens a closed row, else goes to its first child.
  * `ArrowLeft` closes an open row, else goes to its parent. `Home` and `End` go to the first
  * and the last row that shows. `Enter` and the space key select the row; on a header they
- * open or close it. A key of this list always gives a focus (the same row when it does not
- * move). A key that is not in the list gives a move with all fields null. A focus that is not
+ * open or close it. On a row with an eye, `v` sets the eye to the other state and `o` opens
+ * the file of the row (as a double click; the letters in either case). A key of this list
+ * always gives a focus (the same row when it does not move). A key that is not in the list gives a move with all fields null. A focus that is not
  * a row that shows counts as none: `ArrowDown` and `Home` then go to the first row, `ArrowUp`
  * and `End` to the last, and the other keys do nothing.
  */
@@ -69,7 +77,13 @@ export function moveOf(
   focus: string | null,
   key: string,
 ): Move {
-  const none: Move = { focus: null, toggle: null, select: null };
+  const none: Move = {
+    focus: null,
+    toggle: null,
+    select: null,
+    eye: null,
+    open: null,
+  };
   const shown = shownOf(rows, open);
   if (shown.length === 0) return none;
   const first = shown[0].row.id;
@@ -108,6 +122,13 @@ export function moveOf(
     case " ":
       if (!row.header) return { ...stay, select: row.id };
       return row.children.length === 0 ? stay : { ...stay, toggle };
+  }
+  if (row.eye === null) return none;
+  switch (key.toLowerCase()) {
+    case "v":
+      return { ...stay, eye: { id: row.id, on: !row.eye } };
+    case "o":
+      return { ...stay, open: row.id };
     default:
       return none;
   }

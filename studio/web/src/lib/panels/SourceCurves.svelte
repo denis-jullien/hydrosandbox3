@@ -5,10 +5,9 @@
   // of a part is one line: x is the place along the span of its part, from the start of the
   // part (`span_m`). The worker makes each number (source.ts); the drawing gives the smallest and
   // the largest value of each curve as words.
-  import type { SourceData } from "#lib/link/session.svelte.ts";
-  import { CURVES, curvePaths } from "./source.ts";
+  import { CURVES, curvePaths, type MadeSource } from "./source.ts";
 
-  type Props = { source: SourceData };
+  type Props = { source: MadeSource };
   let { source }: Props = $props();
 
   /** The size of a drawing in its own units (the SVG scales to the width of the card). */

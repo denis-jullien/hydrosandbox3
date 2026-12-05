@@ -26,8 +26,8 @@ test("SOURCES: the eye and the mark of each file; the eye of the aft file hides 
   await test.step("the row of a built file has its mark and an eye", async () => {
     await expect(row(page, FRONT).locator("[data-built]")).toHaveText("▣");
     await expect(row(page, FRONT).locator("[data-eye]")).toHaveAttribute(
-      "aria-pressed",
-      "true",
+      "aria-label",
+      `${FRONT}: shown in the view`,
     );
     await expect(
       row(page, "assets/MINIPOC_2m_cut.stl").locator("[data-built]"),
@@ -40,8 +40,8 @@ test("SOURCES: the eye and the mark of each file; the eye of the aft file hides 
   await test.step("the eye of the aft file off: no elevator and no rudder in the view", async () => {
     await row(page, AFT).locator("[data-eye]").click();
     await expect(row(page, AFT).locator("[data-eye]")).toHaveAttribute(
-      "aria-pressed",
-      "false",
+      "aria-label",
+      `${AFT}: hidden in the view`,
     );
     await expect
       .poll(() => drawn(page))
@@ -89,8 +89,8 @@ test("SOURCES: the eye and the mark of each file; the eye of the aft file hides 
       .poll(() => page.evaluate(() => (window as any).__studio.tab))
       .toBe(null);
     await expect(row(page, AFT).locator("[data-eye]")).toHaveAttribute(
-      "aria-pressed",
-      "false",
+      "aria-label",
+      `${AFT}: hidden in the view`,
     );
     // the clicks of the double click did not change the selection of the craft tab
     expect(

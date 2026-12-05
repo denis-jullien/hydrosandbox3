@@ -4,27 +4,35 @@
   // file: its note; for a `.foil` file, `Elements` (each element of the file with the part that
   // uses it, or `not used by a part`), `Curves` (SourceCurves.svelte) and `Sections` (the name
   // and the outline of each); for a reference, `Groups` (the groups of each reference of the
-  // file, from its read). Before the job `sources` sends the message, one line says that it
-  // waits.
-  import type { SourceData, ReferenceData } from "#lib/link/session.svelte.ts";
+  // file, from its read). Only a `source` of the craft shown is drawn (`sourceStateOf`): else
+  // one line says that the curves are made again (and that they wait for the job sources while
+  // it waits or runs), or that the job was stopped or failed for this file.
+  import type { ReferenceData } from "#lib/link/session.svelte.ts";
   import PanelGroup from "./PanelGroup.svelte";
   import type { PanelState } from "./panel_state.svelte.ts";
-  import { elementWords, sectionPath, sectionPoints } from "./source.ts";
+  import {
+    elementWords,
+    sectionPath,
+    sectionPoints,
+    sourceWords,
+    type SourceState,
+  } from "./source.ts";
   import SourceCurves from "./SourceCurves.svelte";
 
   type Props = {
-    /** The `source` of the file, or undefined before it comes. */
-    source: SourceData | undefined;
+    /** The state of the `source` of the file (`sourceStateOf`). */
+    state: SourceState;
     references: ReadonlyMap<string, ReferenceData>;
     /** The kind of the row of the file: the key of the small groups. */
     kind: string;
     groupState: PanelState;
   };
-  let { source, references, kind, groupState }: Props = $props();
+  let { state, references, kind, groupState }: Props = $props();
 
   const isSmall = (id: string) => groupState.isSmall(kind, id);
   const setSmall = (id: string, small: boolean) =>
     groupState.setSmall(kind, id, small);
+  const source = $derived(state.state === "made" ? state.source : null);
   const message = $derived(source?.message ?? null);
   const used = $derived(
     message?.elements.filter((each) => each.part !== null) ?? [],
@@ -33,9 +41,9 @@
   const SECTION = { w: 120, h: 30 };
 </script>
 
-{#if source === undefined || message === null}
-  <p class="source-wait" data-source-wait>
-    the curves and the axes of the file wait for the job sources
+{#if source === null || message === null}
+  <p class="source-wait" data-source-wait={state.state}>
+    {sourceWords(state)}
   </p>
 {:else}
   {#if message.note !== null}
@@ -89,7 +97,11 @@
             >
               <path
                 class="section-line"
-                d={sectionPath(sectionPoints(source, section), SECTION)}
+                d={sectionPath(
+                  sectionPoints(source, section),
+                  section.upper,
+                  SECTION,
+                )}
               />
             </svg>
           </li>
