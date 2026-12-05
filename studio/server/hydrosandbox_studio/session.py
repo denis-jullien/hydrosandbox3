@@ -200,7 +200,7 @@ class Session:
         if self._worker is None:
             return
         if message["type"] in ("set_param", "use_set"):
-            write = ({"name": message["name"], "value": message["value"]}
+            write = ({"name": message["name"], "value": message["value"], "set": message["set"]}
                      if message["type"] == "set_param" else {"use": message["set"]})
             self._ask("param" if message["type"] == "set_param" else "set", write=write)
             self._writing = self._number

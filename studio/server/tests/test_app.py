@@ -106,23 +106,38 @@ def test_no_more_origins_by_default(monkeypatch, tmp_path):
 
 def test_a_message_of_the_page_is_read_only_when_it_is_whole():
     assert page_message('{"type": "stop", "job": 3}') == {"type": "stop", "job": 3}
-    assert page_message('{"type": "set_param", "name": "mass_kg", "value": 13}') == {
-        "type": "set_param", "name": "mass_kg", "value": 13.0}
+    assert page_message(
+        '{"type": "set_param", "name": "mass_kg", "value": 13, "set": "ballast"}') == {
+        "type": "set_param", "name": "mass_kg", "value": 13.0, "set": "ballast"}
+    assert page_message('{"type": "set_param", "name": "mass_kg", "value": 13, "set": null}') == {
+        "type": "set_param", "name": "mass_kg", "value": 13.0, "set": None}
     assert page_message('{"type": "use_set", "set": "ballast"}') == {
         "type": "use_set", "set": "ballast"}
     assert page_message('{"type": "use_set", "set": null}') == {"type": "use_set", "set": None}
+    longest = "m" * 256
+    assert page_message(json.dumps({"type": "set_param", "name": longest, "value": 1,
+                                    "set": longest}))["name"] == longest
+    assert page_message(json.dumps({"type": "use_set", "set": longest}))["set"] == longest
     for text in (None, "not json", "[1]", '{"type": "buffer", "job": 3}',
                  '{"type": "stop", "job": "3"}', '{"type": "stop", "job": true}',
                  '{"type": "stop"}', '{"type": "open", "protocol": 5}',
-                 '{"type": "set_param", "name": "mass_kg", "value": "13"}',
-                 '{"type": "set_param", "name": "mass_kg", "value": true}',
-                 '{"type": "set_param", "name": "mass_kg", "value": NaN}',
-                 '{"type": "set_param", "name": "mass_kg", "value": Infinity}',
-                 '{"type": "set_param", "name": "mass_kg", "value": 1e999}',
-                 '{"type": "set_param", "name": "mass_kg", "value": 1' + "0" * 400 + "}",
-                 '{"type": "set_param", "name": "", "value": 13}',
-                 '{"type": "set_param", "name": 3, "value": 13}',
-                 '{"type": "set_param", "value": 13}',
+                 '{"type": "set_param", "name": "mass_kg", "value": "13", "set": null}',
+                 '{"type": "set_param", "name": "mass_kg", "value": true, "set": null}',
+                 '{"type": "set_param", "name": "mass_kg", "value": NaN, "set": null}',
+                 '{"type": "set_param", "name": "mass_kg", "value": Infinity, "set": null}',
+                 '{"type": "set_param", "name": "mass_kg", "value": 1e999, "set": null}',
+                 '{"type": "set_param", "name": "mass_kg", "value": 1' + "0" * 400
+                 + ', "set": null}',
+                 '{"type": "set_param", "name": "", "value": 13, "set": null}',
+                 '{"type": "set_param", "name": 3, "value": 13, "set": null}',
+                 '{"type": "set_param", "value": 13, "set": null}',
+                 # the old form, with no set: not whole
+                 '{"type": "set_param", "name": "mass_kg", "value": 13}',
+                 '{"type": "set_param", "name": "mass_kg", "value": 13, "set": ""}',
+                 '{"type": "set_param", "name": "mass_kg", "value": 13, "set": 3}',
+                 json.dumps({"type": "set_param", "name": "m" * 257, "value": 1, "set": None}),
+                 json.dumps({"type": "set_param", "name": "m", "value": 1, "set": "s" * 257}),
+                 json.dumps({"type": "use_set", "set": "s" * 257}),
                  '{"type": "use_set", "set": 3}', '{"type": "use_set", "set": ""}',
                  '{"type": "use_set"}'):
         assert page_message(text) is None, text

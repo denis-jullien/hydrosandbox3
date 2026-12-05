@@ -65,14 +65,17 @@ the drawn surface. It calls `hydrosandbox.cad.solid_file.forget()` when the set 
 files of the craft changes, and at `close`.
 
 The params file is the one file that the worker writes (`hs.write_params`). A change of the
-value of a parameter (`{"name", "value"}`) goes into the set in use; with no params file, the
-file is made with one set `default` in use; with a file that has no set in use and no set
-`default`, the set `default` is made and put in use. A choice of a set (`{"use"}`; None: the
-written values) writes `use`. A change is not written, and the `refused` of the `params` message
-says why, when: the params file is not valid; no set is in use and the file has a set `default`
-(the page does not choose a set for the person); the craft does not ask the parameter (by the
-parameters of the last load that passed); the value is outside the range of the parameter; the
-file has no set of that name. The picture comes all the same.
+value of a parameter (`{"name", "value", "set"}`) goes into the set in use; with no params
+file, the file is made with one set `default` in use; with a file that has no set in use and no
+set `default`, the set `default` is made and put in use. A choice of a set (`{"use"}`; None:
+the written values) writes `use`. A change is not written, and the `refused` of the `params`
+message says why, when: the params file is not valid; the `set` of the change (the set in use
+that the page showed; None: the written values, and a change of a value then goes into the set
+`default`) does not go to the set in use of the file now (another page or an editor changed
+it); no set is in use and the file has a set `default` (the page does not choose a set for the
+person); the craft does not ask the parameter (by the parameters of the last load that passed);
+the value is outside the range of the parameter; the file has no set of that name. The picture
+comes all the same.
 
 A `MemoryError` (also as the cause of an error of `hs.load`) sends an `error` and ends the
 process: a native library can be in a bad state after a failed allocation. A craft file that
@@ -117,6 +120,9 @@ STOPPED_READ = "the read was stopped: it starts again when its file changes"
 STOPPED_MESH = "the mesh was stopped: the next change makes it again"
 NO_SET_IN_USE = "choose a set first: no set is in use"
 """The refusal of a change of a value while the file has a set `default` that is not in use."""
+SET_CHANGED = ("the set in use changed to {now}: the value of {name!r} was not written; choose "
+               "it again")
+"""The refusal of a change of a value for a set that is no longer in use."""
 CUT_STOPPED = ("the cut of {part} was stopped; save the craft file or its solid file to cut it "
                "again")
 FAULT = ("a fault of the studio: {kind}: {error}; the log of the server has the traceback; "
@@ -411,6 +417,9 @@ class Maker:
                 return (f"{name} = {value:g} is outside its range {low:g} to {high:g}; give a "
                         "value in the range")
             use = None if sets is None else sets.use
+            if (change["set"] or "default") != (use or "default"):
+                now = "the written values" if use is None else repr(use)
+                return SET_CHANGED.format(now=now, name=name)
             if use is None and "default" in named:
                 return NO_SET_IN_USE
             use = use or "default"

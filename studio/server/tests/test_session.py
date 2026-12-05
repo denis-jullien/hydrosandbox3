@@ -883,7 +883,7 @@ def test_a_change_of_a_parameter_gives_one_picture_to_each_page(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as one, page(client) as two:
         _, number = first_complete(one)
         first_complete(two)
-        one.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0})
+        one.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None})
         got = until(two, state("shape", number))
         assert mass_of(last(got, "craft")) == 13.0
         params = last(got, "params")
@@ -908,7 +908,7 @@ def test_a_fast_drag_ends_on_the_last_value(tmp_path):
         got, _ = first_complete(ws)
         masses = [9.0 + 0.5 * k for k in range(20)]
         for value in masses:
-            ws.send_json({"type": "set_param", "name": "mass_kg", "value": value})
+            ws.send_json({"type": "set_param", "name": "mass_kg", "value": value, "set": None})
         got += until(ws, lambda m: m["type"] == "craft" and mass_of(m) == 18.5)
         got += until(ws, state("shape"))
         got += during(ws, 0.5)
@@ -928,11 +928,11 @@ def test_the_poll_holds_back_the_params_file_that_the_worker_writes(tmp_path):
         fake = session._worker = Fake()  # type: ignore[assignment]
         params = session._params_file = tmp_path / "small.params.json"
         session._watch = watch.Watch([session.craft_file, params])
-        session.receive({"type": "set_param", "name": "mass_kg", "value": 13.0})
+        session.receive({"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None})
         session.receive({"type": "use_set", "set": "light"})
         assert fake.commands == [
             ("picture", 1, {"cause": "param", "files": [], "skip": [],
-                            "write": {"name": "mass_kg", "value": 13.0}}),
+                            "write": {"name": "mass_kg", "value": 13.0, "set": None}}),
             ("picture", 2, {"cause": "set", "files": [], "skip": [],
                             "write": {"use": "light"}})]
         params.write_text("13")  # the worker writes
@@ -949,7 +949,7 @@ def test_the_poll_holds_back_the_params_file_that_the_worker_writes(tmp_path):
                                                     "write": None})
         # the process ends after it wrote the file and before its `params`: the hold ends, and
         # no picture starts by itself
-        session.receive({"type": "set_param", "name": "mass_kg", "value": 14.0})
+        session.receive({"type": "set_param", "name": "mass_kg", "value": 14.0, "set": None})
         params.write_text("14")
         await session._ended({"cause": "killed", "message": "the worker process ended"})
         polled(session)

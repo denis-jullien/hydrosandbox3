@@ -935,9 +935,10 @@ def test_complete_comes_only_when_no_newer_picture_came(small):
     assert sent[-1][0]["type"] == "job"  # no `complete`: a newer picture waits
 
 
-def mass(name="mass_kg", value=13.0):
-    """The `write` of a change of the value of a parameter."""
-    return {"name": name, "value": value}
+def mass(name="mass_kg", value=13.0, set=None):
+    """The `write` of a change of the value of a parameter, for the set `set` that the page
+    showed (None: the written values, or no params file)."""
+    return {"name": name, "value": value, "set": set}
 
 
 def files_of(folder):
@@ -970,7 +971,7 @@ def test_a_write_goes_into_the_set_in_use_or_makes_the_set_default(small):
     picture(maker, sent, 1)
     hs.write_params(small, hs.ParamSets({"light": {"mass_kg": 9.0}, "heavy": {"mass_kg": 18.0}},
                                         use="heavy"))
-    picture(maker, sent, 2, cause="param", write=[mass("twist_deg", 1.5)])
+    picture(maker, sent, 2, cause="param", write=[mass("twist_deg", 1.5, set="heavy")])
     assert hs.read_params(small) == hs.ParamSets(
         {"light": {"mass_kg": 9.0}, "heavy": {"mass_kg": 18.0, "twist_deg": 1.5}}, use="heavy")
     # a file with no set in use and no set `default`: the set `default` is made and in use
@@ -1068,3 +1069,42 @@ def test_after_a_load_error_the_card_has_the_values_of_the_file(small):
                                                              mass(value=19.0)])
     assert one(messages, "error")["kind"] == "InvalidDefinition"
     assert [each["value"] for each in one(messages, "params")["parameters"]] == [19.0, 2.0]
+
+
+def test_a_value_for_a_set_that_is_no_longer_in_use_is_not_written(small):
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    path = small.with_name("small.params.json")
+    hs.write_params(small, hs.ParamSets({"default": {"mass_kg": 9.0},
+                                         "ballast": {"mass_kg": 18.0}}, use="ballast"))
+    data = path.read_bytes()
+    messages = picture(maker, sent, 2, cause="param", write=[mass(set="default")])
+    assert path.read_bytes() == data
+    assert one(messages, "params")["refused"] == (
+        "the set in use changed to 'ballast': the value of 'mass_kg' was not written; choose it "
+        "again")
+    assert messages[-1][0]["state"] == "complete"
+    # the page showed the written values; another page put the set `ballast` in use
+    messages = picture(maker, sent, 3, cause="param", write=[mass()])
+    assert path.read_bytes() == data
+    assert "the set in use changed to 'ballast'" in one(messages, "params")["refused"]
+    hs.write_params(small, hs.ParamSets({"ballast": {"mass_kg": 18.0}}))
+    data = path.read_bytes()
+    messages = picture(maker, sent, 4, cause="param", write=[mass(set="ballast")])
+    assert path.read_bytes() == data
+    assert one(messages, "params")["refused"].startswith(
+        "the set in use changed to the written values: the value of 'mass_kg' was not written")
+
+
+def test_the_values_of_a_drag_with_no_params_file_all_go_into_the_set_default(small):
+    # the page showed the written values at each change: the first change makes the set
+    # `default`, and the next ones go into it
+    maker, sent = made(small)
+    picture(maker, sent, 1)
+    messages = picture(maker, sent, 2, cause="param", write=[mass(value=13.0)])
+    assert one(messages, "params")["refused"] is None
+    messages = picture(maker, sent, 3, cause="param", write=[mass(value=14.0),
+                                                             mass("twist_deg", 1.0)])
+    assert one(messages, "params")["refused"] is None
+    assert hs.read_params(small) == hs.ParamSets(
+        {"default": {"mass_kg": 14.0, "twist_deg": 1.0}}, use="default")

@@ -102,7 +102,7 @@ SMALL_STORY = (
     Step("the twist 1 deg: a new loft of the wing, then its new lattice",
          _replaced('p.number("twist_deg", 0.0', 'p.number("twist_deg", 1.0'), "complete"),
     Step("the body mass 14 from the parameters card: the params file is made", None, "complete",
-         send={"type": "set_param", "name": "mass_kg", "value": 14.0}),
+         send={"type": "set_param", "name": "mass_kg", "value": 14.0, "set": None}),
 )
 MINIPOC_STORY = (Step("open", None, "complete", stops=("reference ",)),)
 
