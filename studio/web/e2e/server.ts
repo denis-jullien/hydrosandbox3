@@ -15,6 +15,8 @@ export const ROOT = join(
 );
 /** The Python of the environment `studio`: the test ends the server by its own pid. */
 const PYTHON = join(ROOT, ".pixi", "envs", "studio", "bin", "python");
+/** The run folder of the servers of the tests (the variable HYDROSANDBOX_STUDIO_RUN). */
+const RUN_FOLDER = join(ROOT, "studio", "web", "test-results", "server-run");
 
 /** A craft of the guide (`tests/craft/data/guide/<name>.yaml`). */
 export const guideCraft = (name: string): string =>
@@ -50,7 +52,12 @@ export function startServer(
       String(port),
       "--no-open",
     ].concat(["--kept", kept]),
-    { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] },
+    {
+      cwd: ROOT,
+      stdio: ["ignore", "pipe", "inherit"],
+      // the entry of the server goes into a run folder of the tests, not into that of the user
+      env: { ...process.env, HYDROSANDBOX_STUDIO_RUN: RUN_FOLDER },
+    },
   );
   return new Promise((resolve, reject) => {
     const limit = setTimeout(() => {

@@ -38,6 +38,9 @@ export default defineConfig({
       `pixi run -e studio python -m hydrosandbox_studio tests/craft/data/guide/cat.yaml ` +
       `--port ${PORT} --no-open --kept studio/web/test-results/server-kept`,
     cwd: "../..",
+    // the entry of the server goes into a run folder of the tests, not into that of the user
+    // (Playwright adds the variables of this process)
+    env: { HYDROSANDBOX_STUDIO_RUN: "studio/web/test-results/server-run" },
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: false,
     timeout: 60_000,
