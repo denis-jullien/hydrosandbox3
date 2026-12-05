@@ -26,6 +26,18 @@ const selectionOf = (page: Page) =>
 /** The line of the text whose words start with `start`. */
 const lineOf = (page: Page, start: string) =>
   card(page).locator(".cm-line", { hasText: new RegExp(`^\\s*${start}`) });
+/** Press `key` until `thing` is selected, at most 4 times: a long line wraps in the card, so
+ *  an arrow key can move the cursor inside the same line first. The selection at the end. */
+async function pressUntil(page: Page, key: string, thing: string) {
+  for (let k = 0; k < 4; k += 1) {
+    await page.keyboard.press(key);
+    // the page selects at the update of the editor: one frame
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    const now = await selectionOf(page);
+    if (now.things[0] === thing) return now;
+  }
+  return selectionOf(page);
+}
 /** The signs of the gutter of the kind `sign` that show (not the hidden spacer). */
 const signs = (page: Page, sign: string) =>
   card(page).locator(
@@ -72,14 +84,14 @@ test("the code card on the story of the small craft: a click in the tree marks t
   await page.keyboard.press("x");
   await page.keyboard.press("Backspace");
   expect(await card(page).locator(".cm-content").textContent()).toBe(text);
-  await page.keyboard.press("ArrowDown");
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: ["flaps.flap"], from: "text" });
-  await page.keyboard.press("ArrowUp");
-  await expect
-    .poll(() => selectionOf(page))
-    .toEqual({ things: ["frames.rake"], from: "text" });
+  expect(await pressUntil(page, "ArrowDown", "flaps.flap")).toEqual({
+    things: ["flaps.flap"],
+    from: "text",
+  });
+  expect(await pressUntil(page, "ArrowUp", "frames.rake")).toEqual({
+    things: ["frames.rake"],
+    from: "text",
+  });
   // a scroll of the text selects nothing
   const top = await scroller.evaluate((element) => element.scrollTop);
   await scroller.hover();

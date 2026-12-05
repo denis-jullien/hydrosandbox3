@@ -1,4 +1,5 @@
-// The read-only text of the craft file in CodeMirror 6, with the colours of Python.
+// The read-only text of the craft file in CodeMirror 6, with the colours of Python. A long line
+// wraps.
 // `EditorState.readOnly` stops each change by the person; the view stays editable, so the
 // cursor shows, moves with the keyboard, and the text can be selected, searched and copied.
 // The marks: each line of a selected thing (class `cm-selected-thing`, and the sign ▶ in the
@@ -204,6 +205,9 @@ export class CodeEditor {
     });
     const extensions: Extension[] = [
       EditorState.readOnly.of(true),
+      // a line of Python is often wider than the card: it wraps, so that the whole line and
+      // the whole words of an error below it show with no side scroll
+      EditorView.lineWrapping,
       lineNumbers(),
       drawSelection(),
       signs,

@@ -119,3 +119,8 @@ test("a new code message with the same digest keeps the state (the cursor and th
   expect(view.state.facet(language)?.name).toBe("python");
   expect(view.dom.querySelectorAll(".cm-selected-thing")).toHaveLength(1);
 });
+
+test("a long line wraps in the card: the whole line and the whole words of an error show with no side scroll", () => {
+  const { view } = made();
+  expect(view.contentDOM.classList.contains("cm-lineWrapping")).toBe(true);
+});
