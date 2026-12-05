@@ -7,6 +7,7 @@ import type { Point } from "../src/lib/view/axes.ts";
 import type { Rect } from "../src/lib/view/camera.ts";
 import {
   framesOf,
+  noJob,
   replay,
   settles,
   viewOf,
@@ -112,6 +113,7 @@ test("a click on a part with the grid between the camera and the part selects th
   page,
 }) => {
   const record = await openedMinipoc(page);
+  await noJob(page);
   const boxes = cornersOfParts(record);
   /** The parts that are all under the plane z = 0 (body z > 0): the foils and the pods. */
   const under = [...boxes]
@@ -199,6 +201,7 @@ test.describe("at 1600 x 900", () => {
   }) => {
     test.setTimeout(90_000); // many reads of the screen; each frame is drawn in software
     await openedMinipoc(page);
+    await noJob(page);
     await viewButton(page, "3/4");
     await viewButton(page, "Fit");
     await page.mouse.move(800, 890); // the pointer off the cube
@@ -435,10 +438,9 @@ test.describe("at 1600 x 900", () => {
       ).not.toBeNull();
       const r = Math.hypot(place![0], place![1]) / size;
       // the fade of the distance times the fade of the line of sight: the camera is near the
-      // plane, so the line of sight to the place is at a small angle
+      // plane, so the line of sight to the place is at a small angle (the search above took
+      // only a place with a sight fade over 0.2 and under 1)
       const sight = await sightFadeAt(page, place!);
-      expect(sight).toBeGreaterThan(0.2);
-      expect(sight).toBeLessThan(1);
       const fade = Math.min(1, Math.max(0, (6 - r) / 3)) * sight;
       const at = await toScreen(page, place!);
       const most = mostOff(await pixelsAt(page, at, 1), ground);
@@ -501,6 +503,7 @@ test.describe("at 1600 x 900", () => {
       () => (window as any).__studio?.drawnParts === 9,
     );
     await page.waitForTimeout(300);
+    await noJob(page);
     await viewButton(page, "3/4");
     await viewButton(page, "Fit");
     await test.step("the fade is round", async () => {

@@ -3,7 +3,7 @@
 // a panel does not reach the view, a hover names the thing, a click on the reference shows
 // the small box with its group and the point. The view is idle after each.
 import { expect, test, type Page } from "@playwright/test";
-import { framesOf, replay, settles, viewOf } from "./replay.ts";
+import { framesOf, noJob, replay, settles, viewOf } from "./replay.ts";
 
 type Point = { x: number; y: number };
 
@@ -43,6 +43,7 @@ test("a click on a part selects it; its panel card has its name and its kind; a 
   page,
 }) => {
   await opened(page);
+  await noJob(page);
   const foil = await projectOf(page, "front_foil");
   expect(await onCanvas(page, foil)).toBe(true);
   let before = await framesOf(page);
@@ -84,6 +85,7 @@ test("a click on a panel over a part does not reach the view", async ({
   page,
 }) => {
   await opened(page);
+  await noJob(page);
   // the craft fitted under the filter of the tree panel
   const filter = page.locator('[data-panel="tree"] input');
   const box = (await filter.boundingBox())!;
@@ -107,6 +109,7 @@ test("a hover shows the name of the part beside the cursor and draws no frame; a
   page,
 }) => {
   await opened(page);
+  await noJob(page);
   const rudder = await projectOf(page, "rudder_port");
   const before = await framesOf(page);
   await page.mouse.move(rudder.x - 3, rudder.y);
@@ -143,6 +146,7 @@ test("a click on the reference shows its group and the point in body axes; the s
   page,
 }) => {
   const record = await opened(page);
+  await noJob(page);
   // the middle of the first triangle of the first reference, in body axes
   const entry = record.find((r) => r.message.type === "reference")!;
   const arrays = "arrays" in entry.message ? entry.message.arrays : [];

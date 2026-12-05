@@ -35,6 +35,15 @@ export async function settles(page: Page, before: number): Promise<void> {
   expect(await framesOf(page)).toBe(after);
 }
 
+/** Wait until the job status card has no job row. An ended job leaves the card 5 s after its
+ *  end; that change of a card places the view cube and draws one frame. A check of the frames
+ *  after this wait does not see that frame. */
+export async function noJob(page: Page): Promise<void> {
+  await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
+    timeout: 15_000,
+  });
+}
+
 /** A `job` message of the picture 1 (the numbers of the jobs: 1000 * picture + k). */
 const job = (
   k: number,

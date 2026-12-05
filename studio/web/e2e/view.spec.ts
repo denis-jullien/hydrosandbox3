@@ -8,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { BODY, type SceneMessage } from "../src/lib/link/protocol.ts";
 import {
   framesOf,
+  noJob,
   partCorners,
   replay,
   settles,
@@ -55,6 +56,7 @@ async function drawsWithNoLink(page: Page, gl: string) {
   await expect(page.locator('[data-area="foot"] [data-link]')).toHaveText(
     "no link",
   );
+  await noJob(page);
   await page.waitForTimeout(200); // the frames of the start
   const before = await framesOf(page);
   await page.waitForTimeout(500);
@@ -130,6 +132,7 @@ test("the first view fits the parts, then again with the reference that comes af
     directionOf(all).forEach((v, k) =>
       expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
     );
+    await noJob(page);
     await page.waitForTimeout(200); // the frame of the last fit
     const before = await framesOf(page);
     await page.waitForTimeout(500);
@@ -201,6 +204,7 @@ test("the switch Mass and sensors of the layers card shows and hides the marks, 
   page,
 }) => {
   const scene = await openedMass(page);
+  await noJob(page);
 
   await test.step("the switch Mass and sensors of the layers card shows and hides the marks; it is off at the start", async () => {
     expect(await marksOf(page)).toEqual([]);
@@ -276,6 +280,7 @@ test("the total mass is a label beside the disc of the total; at 1280 x 800 it l
 }) => {
   expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
   const scene = await openedMass(page);
+  await noJob(page);
 
   await test.step("the label of the total mass, at its place and on no card; a selected point mass has its label", async () => {
     const total = page.locator(`[data-mark-label="${BODY}"]`);
@@ -314,7 +319,8 @@ test("the total mass is a label beside the disc of the total; at 1280 x 800 it l
     ).toBe("CANVAS");
     // the disc near the right edge of the window: no room at its right, the label goes
     // left. The square of the fit is under the view cube and the triad, so that their area
-    // is not in the way of this step (cube.spec.ts checks that rule)
+    // is not in the way of this step (the unit test of labelCovers in
+    // src/lib/view/cube.test.ts holds that rule)
     const frames = await framesOf(page);
     const cube = await areaOf(page);
     await page.evaluate((r) => (window as any).__studio.fitIn(r), {

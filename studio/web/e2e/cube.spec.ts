@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Point } from "../src/lib/view/axes.ts";
 import type { Rect } from "../src/lib/view/camera.ts";
 import type { AxisEnd } from "../src/lib/view/cube.ts";
-import { framesOf, settles, viewOf, type View } from "./replay.ts";
+import { framesOf, noJob, settles, viewOf, type View } from "./replay.ts";
 import type { Recorded } from "../src/lib/testing/record.ts";
 import {
   areaOf,
@@ -133,7 +133,8 @@ async function quietFor2s(page: Page): Promise<void> {
   await idleFor2s(page);
 }
 
-/** Wait until no frame comes in 500 ms: a turn of the cube ended. */
+/** Wait until no frame comes in 500 ms (a turn of the cube ended), then check that no frame
+ *  comes in the next 500 ms. */
 async function quiet(page: Page): Promise<void> {
   await expect
     .poll(
@@ -145,6 +146,9 @@ async function quiet(page: Page): Promise<void> {
       { timeout: 10_000 },
     )
     .toBe(0);
+  const after = await framesOf(page);
+  await page.waitForTimeout(500);
+  expect(await framesOf(page)).toBe(after);
 }
 
 /** A click on the face `end` of the cube: the turn draws frames and ends at the face. With
@@ -413,10 +417,13 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
   // about 220 ms), and a busy CPU is slower
   test.setTimeout(90_000);
   const record = await openedMinipoc(page);
+  await noJob(page);
   const parts = cornersOfParts(record);
   expect([...parts.keys()]).toHaveLength(9);
-  // the parts and the two references (3 m ahead of the parts): what Fit all shows. (With the
-  // parts only, a fit in the whole free area of the Side view puts no part under the cube.)
+  // the parts and the two references (3 m ahead of the parts): what Fit all shows. The guards
+  // and the checks of the Fit count these 11 boxes: in no view of the bar does a fit of all in
+  // the whole free area put a part (with no reference) under the cube, with or without Foils
+  // selected.
   const boxes = new Map([...parts, ...cornersOfReferences(record)]);
   expect(boxes.size).toBe(11);
   const all = [...boxes.keys()];
@@ -431,8 +438,8 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
     // area.
     expect(await partsUnderCube(page, boxes, all)).toEqual([]);
     await expectTargetAtFitCentre(page);
-    /** A fit of all in the whole free area, as with no cover: a part is under the cube. This
-     *  shows that the next fit has a part to keep out. */
+    /** A fit of all in the whole free area, as with no cover: a part or a reference is under
+     *  the cube. This shows that the next fit has a thing to keep out. */
     const noCover = async () => {
       const frames = await framesOf(page);
       await page.evaluate(() =>
@@ -461,7 +468,7 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
     before = await framesOf(page);
     await fit.click();
     await settles(page, before);
-    expect(await partsUnderCube(page, boxes, [...parts.keys()])).toEqual([]);
+    expect(await partsUnderCube(page, boxes, all)).toEqual([]);
     // the Fit of the ribbon with rudder_port selected, in the 3/4 view
     await viewButton(page, "3/4");
     await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
@@ -489,6 +496,7 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
     await expectTargetAtFitCentre(page);
     // the cube follows the bar: at the face z after Top, at no face in the 3/4 view (a corner)
     await viewButton(page, "Top");
+    expect(await partsUnderCube(page, boxes, all)).toEqual([]);
     await expectTargetAtFitCentre(page);
     expect(await atTargetOf(page)).toBe("z");
     await viewButton(page, "3/4");
@@ -544,6 +552,7 @@ test("a click on the view cube over a part selects nothing; a drag from the cube
   // about 220 ms), and a busy CPU is slower
   test.setTimeout(90_000);
   await openedMinipoc(page);
+  await noJob(page);
 
   await test.step("a click on the view cube over a part selects nothing; the drags across its edge", async () => {
     const rect = await cubeRectOf(page);
@@ -669,6 +678,7 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
   // about 27 s: many waits for idle frames, each frame in software (SwiftShader, about 220 ms)
   test.setTimeout(60_000);
   await openedMinipoc(page);
+  await noJob(page);
   await viewButton(page, "Top");
   await page.mouse.move(640, 790); // the pointer off the cube
   // the drawn triad of the Top view: x goes up, z (away from the person) is the sign "away"
@@ -743,6 +753,7 @@ test("the body axes are a triad under the view cube with no card: its place, the
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   const record = await openedMinipoc(page);
+  await noJob(page);
   const tree = page.locator('[data-panel="tree"]');
 
   await test.step("the body axes at 1600 x 900: a triad under the view cube with no card", async () => {
@@ -869,11 +880,6 @@ test("the body axes are a triad under the view cube with no card: its place, the
       .getByRole("button", { name: "Fit: show all of the craft" })
       .click();
     await expect(page.locator("[data-mark-label]").first()).toBeVisible();
-    // the ended jobs leave the job status card 5 s after their end (a change of a card,
-    // which places the cube one time): wait for it
-    await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
-      timeout: 10_000,
-    });
     await quiet(page);
     const placed = () =>
       page.evaluate(() => (window as any).__studio.cube.placed());
@@ -920,6 +926,7 @@ test.describe("with a device pixel ratio of 2", () => {
     page,
   }) => {
     await openedMinipoc(page);
+    await noJob(page);
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
     await viewButton(page, "Top");
     await page.mouse.move(800, 890); // the pointer off the cube

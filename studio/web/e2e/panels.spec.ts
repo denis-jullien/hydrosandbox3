@@ -2,7 +2,7 @@
 // the tree, the panel card of the selected thing, the filter, the key F9 and the layers.
 // (The shell around them is shell.spec.ts.)
 import { expect, test, type Page } from "@playwright/test";
-import { framesOf, replay, settles, withReferences } from "./replay.ts";
+import { framesOf, noJob, replay, settles, withReferences } from "./replay.ts";
 
 /** Open the page and replay the whole record; wait for the tree and the parts. */
 async function opened(page: Page) {
@@ -117,6 +117,7 @@ test("a click on a part node selects it; the panel card shows its name, its kind
   page,
 }) => {
   const tree = await opened(page);
+  await noJob(page);
   await tree.getByRole("treeitem", { name: "Struts", exact: true }).click(); // opens it
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   const thing = page.locator('[data-panel="selection"]');

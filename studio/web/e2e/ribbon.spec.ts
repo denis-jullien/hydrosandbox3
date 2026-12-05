@@ -7,7 +7,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { madeLatticesOf } from "../src/lib/testing/made.ts";
 import { recorded, recordedOf } from "../src/lib/testing/record.ts";
-import { framesOf, replay, settles, viewOf, withReferences } from "./replay.ts";
+import {
+  framesOf,
+  noJob,
+  replay,
+  settles,
+  viewOf,
+  withReferences,
+} from "./replay.ts";
 
 /** Open the page and replay the record; wait for the parts and the frames of the first view. */
 async function opened(page: Page) {
@@ -163,6 +170,7 @@ test("the switches of the layers of a part: Lattice draws frames, then the view 
   page,
 }) => {
   await opened(page);
+  await noJob(page);
   await pickRudder(page);
 
   await test.step("with a part selected, the switch Lattice of the ribbon draws frames, then the view is idle", async () => {
@@ -236,6 +244,7 @@ test("Fit of the group Struts moves the camera to the struts, then the view is i
   page,
 }) => {
   await opened(page);
+  await noJob(page);
 
   await test.step("Fit of the group Struts moves the camera to the struts, then the view is idle", async () => {
     const fit = ribbon(page).getByRole("button", { name: "Fit", exact: true });
