@@ -33,7 +33,7 @@
 //
 // `--gl hardware` (the default) launches Chrome with the GPU flags and refuses the run when the
 // GL renderer is a software rasteriser (SwiftShader, llvmpipe, softpipe, a "Software"
-// renderer: renderer.mjs), as scripts/measure_page.mjs does.
+// renderer: renderer.mjs), as scripts/measure_viewer.mjs does.
 // `--gl software`: Chrome with no flag (SwiftShader), for a machine with no GPU. The script
 // prints the GL renderer, each request to another host, and each console error of the page.
 import { mkdirSync } from "node:fs";

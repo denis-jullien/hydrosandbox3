@@ -17,7 +17,7 @@
   import Workbench from "#lib/panels/Workbench.svelte";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import { Pointed } from "#lib/state/pointed.svelte.ts";
-  import { OpenTimes } from "#lib/state/times.ts";
+  import { PictureTimes } from "#lib/state/times.ts";
   import { takePictures, watchActs, Work } from "#lib/state/work.svelte.ts";
   import {
     START_VIEW,
@@ -61,8 +61,8 @@
     readonly treeMs: Record<string, number>;
     /** A test hook: fit all in `free` as if panels covered the rest of the window. */
     fitIn(free: Rect): void;
-    /** The times of the open (a measure, read only). */
-    readonly times: OpenTimes;
+    /** The times of each picture (a measure, read only). */
+    readonly times: PictureTimes;
     /** The count of the pictures that the page took: a craft and its tree (a test waits for a
      *  new one). */
     readonly crafts: number;
@@ -106,7 +106,7 @@
   const session = new Session();
   const work = new Work();
   const pointed = new Pointed();
-  const times = new OpenTimes();
+  const times = new PictureTimes();
   let canvas: HTMLCanvasElement;
   let drawing = $state.raw<Drawing | null>(null);
   /** The view state of the stage, for the bar. */
@@ -128,7 +128,15 @@
   $effect(() => {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const link = new Link(`${scheme}//${location.host}/ws`);
-    link.onmessage((message) => times.message(message, performance.now()));
+    link.onmessage((message) => {
+      times.message(message, performance.now());
+      // The first frame after `picture` `shape` shows the new shape (the measure of the
+      // viewer). The view can draw the new parts before this message comes, and the message
+      // changes nothing in the view: so ask for that frame. A frame that is asked already
+      // gives no second frame (view/stage.ts).
+      if (message.type === "picture" && message.state === "shape")
+        drawing?.stage.invalidate();
+    });
     session.connect(link);
     return () => link.close();
   });
@@ -331,7 +339,6 @@
       selection.things,
       shows,
     );
-    if (drawing) untrack(() => times.applied(session, performance.now()));
     if (drawing)
       untrack(() => {
         if (drawing && drawing.grid.step_m !== gridStep)

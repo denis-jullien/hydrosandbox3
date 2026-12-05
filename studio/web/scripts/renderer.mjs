@@ -1,5 +1,5 @@
 // The GL renderer of a page, and the rule that refuses a software rasteriser for a run on the
-// GPU (scripts/pictures.mjs and scripts/measure_page.mjs). A software rasteriser draws with
+// GPU (scripts/pictures.mjs and scripts/measure_viewer.mjs). A software rasteriser draws with
 // the CPU: its times and its pictures are not those of a machine with a GPU. Chrome names
 // such a renderer SwiftShader; the Mesa drivers name it llvmpipe or softpipe; others say
 // "Software".

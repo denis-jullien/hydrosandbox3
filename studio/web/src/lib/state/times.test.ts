@@ -1,74 +1,108 @@
 import { expect, test } from "vitest";
-import { Session } from "#lib/link/session.svelte.ts";
-import type { Arrays, ServerMessage } from "#lib/link/protocol.ts";
-import { madeReference } from "#lib/testing/made.ts";
-import { recorded } from "#lib/testing/record.ts";
-import { OpenTimes } from "./times.ts";
+import type { PictureMessage, SolveMessage } from "#lib/link/protocol.ts";
+import { madeSolve } from "#lib/testing/made.ts";
+import { PictureTimes } from "./times.ts";
 
-/** The arrays of a recorded message, by their names. */
-function arraysOf(message: ServerMessage, frames: ArrayBuffer[]): Arrays {
-  const entries = "arrays" in message ? message.arrays : [];
-  return Object.fromEntries(
-    entries.map((entry, k) => [
-      entry.name,
-      entry.dtype === "f4"
-        ? new Float32Array(frames[k])
-        : new Uint32Array(frames[k]),
-    ]),
-  );
+/** The `picture` message of the picture `number` in the step `state`. */
+function picture(
+  number: number,
+  state: PictureMessage["state"],
+  cause: PictureMessage["cause"] = "file",
+): PictureMessage {
+  return { type: "picture", picture: number, state, cause, files: [], t_s: 0 };
 }
 
-test("the marks of the open of the small record, each set one time", () => {
-  const times = new OpenTimes();
-  const session = new Session();
-  // the open, then the reference of the craft (a job of the second part of the picture)
-  const record = [...recorded("small", 1), madeReference("hull")];
-  let now = 100;
-  let completeAt: number | null = null;
-  for (const { message, frames } of record) {
-    now += 10;
-    times.message(message, now);
-    session.receive(message, arraysOf(message, frames));
-    times.applied(session, now);
-    if (completeAt === null && times.complete !== null) completeAt = now;
-    times.frame(now + 1);
-  }
-  const at = (type: string) =>
-    110 + 10 * record.findIndex(({ message }) => message.type === type);
-  const lastOf = (type: string) =>
-    110 + 10 * record.findLastIndex(({ message }) => message.type === type);
-  expect(times.firstMessage).toBe(110);
-  expect(times.scene).toBe(at("scene"));
-  expect(Object.keys(times.parts)).toHaveLength(4);
-  expect(times.lastPart).toBe(lastOf("part"));
-  expect(Object.keys(times.references)).toEqual(["hull"]);
-  // all parts and the one reference: complete at the reference, the frame after it
-  expect(completeAt).toBe(at("reference"));
-  expect(times.firstFrame).toBe(completeAt! + 1);
-  expect(times.lastFrame).toBe(now + 1);
-  // the held order: the picture with its shape comes before the craft
-  expect(times.shape).toBe(at("picture"));
-  expect(times.server).toHaveLength(record.length);
-  expect(times.server[0]).toEqual({
-    type: "session",
-    name: null,
-    t_s: 0,
-    at_ms: 110,
-  });
-  // a second open (a new link) changes no mark
-  const first = JSON.stringify(times);
-  times.message(record[0].message, 9000);
-  times.frame(9001);
-  expect(times.firstMessage).toBe(110);
-  expect(times.firstFrame).toBe(completeAt! + 1);
-  expect(JSON.parse(JSON.stringify(times)).scene).toBe(JSON.parse(first).scene);
+/** The `solve` message of the picture `number` with the mesh in the step `state`. */
+function solve(
+  number: number,
+  state: SolveMessage["mesh"]["state"],
+): SolveMessage {
+  const made = madeSolve([], number);
+  return { ...made, mesh: { ...made.mesh, state } };
+}
+
+test("loading, then shape, then a frame give the three times in order", () => {
+  const times = new PictureTimes();
+  times.message(picture(1, "loading", "open"), 10);
+  times.message(picture(1, "shape", "open"), 20);
+  times.frame(30);
+  times.frame(40); // a later frame changes nothing
+  expect(times.pictures).toEqual([
+    {
+      picture: 1,
+      cause: "open",
+      loading_ms: 10,
+      shape_ms: 20,
+      frame_ms: 30,
+      mesh_ms: null,
+      mesh_frame_ms: null,
+    },
+  ]);
+  // the held messages of a new link change no mark
+  times.message(picture(1, "shape", "open"), 50);
+  times.frame(60);
+  expect(times.pictures[0].shape_ms).toBe(20);
+  expect(times.pictures[0].frame_ms).toBe(30);
 });
 
-test("no frame counts before the view is complete", () => {
-  const times = new OpenTimes();
-  times.frame(5);
-  expect(times.firstFrame).toBe(null);
-  expect(times.lastFrame).toBe(5);
-  times.applied(new Session(), 6); // no scene yet
-  expect(times.complete).toBe(null);
+test("a frame before shape does not count", () => {
+  const times = new PictureTimes();
+  times.message(picture(1, "loading"), 10);
+  times.frame(15);
+  expect(times.pictures[0].frame_ms).toBe(null);
+  times.message(picture(1, "shape"), 20);
+  times.frame(25);
+  expect(times.pictures[0].frame_ms).toBe(25);
+});
+
+test("a solve with the mesh waiting sets no mesh time; the current mesh and its frame do", () => {
+  const times = new PictureTimes();
+  times.message(picture(1, "loading"), 10);
+  times.message(picture(1, "shape"), 20);
+  times.frame(30);
+  times.message(solve(1, "waiting"), 40);
+  times.frame(45);
+  expect(times.pictures[0].mesh_ms).toBe(null);
+  expect(times.pictures[0].mesh_frame_ms).toBe(null);
+  times.message(solve(1, "current"), 50);
+  times.frame(60);
+  times.frame(70);
+  expect(times.pictures[0].mesh_ms).toBe(50);
+  expect(times.pictures[0].mesh_frame_ms).toBe(60);
+});
+
+test("a second picture gets its own entry", () => {
+  const times = new PictureTimes();
+  times.message(picture(1, "loading", "open"), 10);
+  times.message(picture(1, "shape", "open"), 20);
+  times.frame(30);
+  times.message(picture(2, "loading", "param"), 100);
+  times.frame(105); // the second picture has no shape yet
+  times.message(picture(2, "shape", "param"), 110);
+  times.frame(120);
+  expect(times.pictures.map((each) => each.picture)).toEqual([1, 2]);
+  expect(times.pictures[0]).toMatchObject({ shape_ms: 20, frame_ms: 30 });
+  expect(times.pictures[1]).toMatchObject({
+    cause: "param",
+    loading_ms: 100,
+    shape_ms: 110,
+    frame_ms: 120,
+  });
+});
+
+test("a picture that a new link gets with no loading has its shape and its frame", () => {
+  const times = new PictureTimes();
+  times.message(picture(3, "shape", "param"), 20);
+  times.frame(30);
+  expect(times.pictures).toEqual([
+    {
+      picture: 3,
+      cause: "param",
+      loading_ms: null,
+      shape_ms: 20,
+      frame_ms: 30,
+      mesh_ms: null,
+      mesh_frame_ms: null,
+    },
+  ]);
 });
