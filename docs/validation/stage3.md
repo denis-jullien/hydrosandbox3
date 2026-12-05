@@ -15,7 +15,7 @@ Axes: body axes, +x forward, +y starboard, +z down. Point: each wrench and each 
 
 ## The run
 
-Measured at commit `34957fa` (code id `36ac85e3374f8fa3`); text written at `34957fa`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 346 s. The comparison with an earlier run: the same command with `--fresh --against OLD_CACHE` (the `report_cache.json` of the store folder of that run).
+Measured at commit `f934684` (code id `d7a9017d72c706f8`); text written at `f934684`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 327 s. The comparison with an earlier run: the same command with `--fresh --against OLD_CACHE` (the `report_cache.json` of the store folder of that run).
 
 Cases: the captive cases of the baseline on the reference engine at `NU` = (6.0, 0.3, 0.2, 0.02, 0.03, 0.04) (u, v, w m/s; p, q, r rad/s): `plain`, `moved` (the angles of `crafts.MOVED`), `tables` (drag tables, tripped). The Warp trims of the baseline (MiniPOC 6 m/s: pitch, `rake_port`, `shaft_port` solved; kitefoil 4 m/s: pitch and `elevator`), with no tables and with the tables (tripped). The cases of a craft file are the same physical motion (ruling W3): `v + omega x dr` at its origin, the yaw angles and commands negated (the yaw axis of the MiniPOC craft file points up).
 
@@ -214,7 +214,7 @@ The cuts that the rule chose; the gate (the distance of the blend to the solid o
 | stabiliser | 25 | 0.0053 | 0.0071 (0.9474) | 0.0042 (0.0551) |
 | mast | 11 | 0.0031 | 0.0000 (0.9875) | 0.0032 (0.9875) |
 
-Build of the solid parts, a new process each: first build in an empty store 67.3 s (217 cuts); kept build 0.24 s (no kernel call).
+Build of the solid parts, a new process each: first build in an empty store 65.6 s (217 cuts); kept build 0.24 s (no kernel call).
 
 ## What is measured and what is not known
 
