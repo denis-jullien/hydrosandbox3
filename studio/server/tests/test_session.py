@@ -127,7 +127,8 @@ def test_three_fast_saves_end_on_the_last_one_and_no_older_picture_comes_after(t
         got += until(ws, state("shape"))
         got += during(ws, 0.5)
     crafts = [mass_of(header) for header, _ in got if header["type"] == "craft"]
-    assert crafts[-1] == 15.0 and crafts.index(15.0) == len(crafts) - 1
+    # a second craft with 15 can come (a save between a poll and the read of the worker)
+    assert crafts[-1] == 15.0 and set(crafts[crafts.index(15.0):]) == {15.0}
     numbers = [header["picture"] for header, _ in got if header["type"] == "picture"]
     assert numbers == sorted(numbers)
 
