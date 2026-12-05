@@ -18,13 +18,20 @@ and the states of the kept results as jobs of the same worker.
 **Tech Stack:** Python 3.14, numpy, pixi, pytest, basedpyright, ruff; Starlette, uvicorn,
 websockets, anyio (environment `studio`); SvelteKit 3, Svelte 5, three.js, CodeMirror 6 with
 `@codemirror/lang-python`, Tailwind 4, shadcn-svelte, runed, vitest, Playwright with the Chrome
-of the machine.
+of the machine. From Task 17: no CodeMirror in the page (S48). Tasks 18 and 19: the Language
+Server Protocol by hand on the standard library and `websockets`; Rust (`wasm32-wasip2`,
+`zed_extension_api` 0.7.0) for the Zed extension only.
 
 **Spec:** `docs/superpowers/specs/2026-12-01-craft-in-python-design.md` (sections 8, 9, 10, 6.2,
 6.5, 6.6, 7.4, 13, 14; the block "Results of stage 4"). Facts with file and line:
 `/home/denis/claude-scratch/2026-12-01/python-craft/stage5-inventory.md` ("the inventory", made
 at b6a5a97; sections 1 to 7; read the sections that your task names). The look and the layout
 that the owner approved are in the older studio designs that inventory 5.1 lists; they stay.
+Tasks 17 to 19 build `docs/superpowers/specs/2026-12-05-editor-link-design.md` ("the link
+design": decisions 1 to 7 and the four answers of Denis; it replaces the code card of design
+8). The facts on Zed 1.31.0 are in `/home/denis/claude-scratch/2026-12-05/lsp-spike/notes.md`
+("the spike notes"), with the spike server `craft_lsp.py`, the extension `zed-extension/` and
+the copies of the Zed source `zed-src-1.31.0/` in the same folder.
 
 ## Global Constraints
 
@@ -91,7 +98,12 @@ in the task that owns the code.
    wins; the params file holds the last value. Task 10.
 3. **A craft file with a syntax error or an endless loop at the first open.** There is no last
    good picture: the page shows the band and the code; the server stays alive; the next save
-   gives the picture. Task 3 (the load limit), Task 4, Task 9.
+   gives the picture. Task 3 (the load limit), Task 4, Task 9. (From Task 17 the page shows
+   the band only, and the editor shows the error on its line: the test moves to
+   `e2e/state.spec.ts`, Task 17; the editor side is Task 18.)
+
+The five failures of the editor link are in "Review Focus of the editor link", at the head of
+Tasks 17 to 19.
 4. **An outside file that is replaced or deleted while it is read** (an export from Gomboc or
    from the CAD tool writes in two steps). No error stays on the page after the file is whole
    again. Task 4.
@@ -327,6 +339,140 @@ cost if it is wrong.
   run is in the README and in `docs/validation/stage3.md` only. Why: three runs gave 64.8 to
   68.6 s, and two of these files are inputs of the record.
 
+**The editor link** (S47 to S60; from the planner of Tasks 17 to 19 after the code and the
+spike notes were read; Denis ruled on none; the link design is approved):
+
+- **S47. The order.** After Task 13 come Tasks 17, 18 and 19, then Tasks 14, 15 and 16. Why:
+  the end-to-end tier, the gallery, the measure and the close must be of the page that stays
+  (the link design, "What it changes in the plan"). Cost: the numbers are not in the order of
+  the work.
+- **S48. The code card goes whole** (the link design, decision 6; this replaces S43, S44 and
+  the words on the code card of S4, S5, S9, S12 and S20). Task 17 deletes: `code/` (7 files),
+  `panels/CodeCard.svelte`, `CodeFocus` and `Work.code`, the key F8 and its action, the switch
+  `Code`, the tools `Code` and `Show code`, the selection source `"text"`, the layout variable
+  `--code-room`, the tokens `--code-*`, `e2e/code.spec.ts`, the five `@codemirror/*` packages
+  and `@lezer/highlight`, and the `code` message: the editor has the text and the page has no
+  reader, so the worker does not send it. `craft.code` stays (the language server reads it).
+  `error` gets `code`: the digest of the text of the craft file of its picture; null for an
+  error that the session makes. No shim. **The protocol number stays 5:** stage 5 is not
+  merged and the page is built from the tree of the server, so no page of another form of
+  protocol 5 exists. Cost: the two records are made again.
+- **S49. Two kinds of client on `/ws`.** `open` can have `role`: `"page"` (also with no
+  `role`) or `"editor"`. An editor gets `session`, then the held `picture`, `error`, `craft`
+  and `solve`, then each new one of these and each `reveal`: no other message, no binary
+  frame. A `select` of an editor goes to each page. A `reveal` of a page goes to each editor;
+  with no editor nothing happens. Neither is held. A `select` of a page and each other
+  message of an editor are dropped. Cost: field names.
+- **S50. A pick shows its line; one switch stops it.** Each act of the person that selects
+  things in the tree or in the view (the same thing again too) sends one `reveal`: the line of
+  the place inside (a flap row), else of the first selected thing that has a line, with
+  `craft.code`. A thing with no line, a group and a gate send none. The switch `Editor` at the
+  right end of the ribbon (the place of `Code`; on at the start; it lives while the page is
+  open) stops it. A `select` selects in the craft tab with the source `"editor"`: no `reveal`
+  follows, the active tab does not change, a key that the craft of the page does not have is
+  dropped, and a `select` with no key left changes nothing. Why: the link design says "a
+  click"; a tool or a double click is one more act for each look, and a double click on a
+  SOURCES row has a meaning already. Cost if wrong: the jump annoys and the person turns the
+  switch off; a change to a tool is `revealOf` and one control. The page does not show
+  whether an editor is attached (a third message; not built).
+- **S51. The line rule is in the language server, and it speaks only in step.** The things of
+  a line: the things that the line declares; else those of the first line, from the inside
+  out, of a call around it that declares things (`ast`: `lineno` to `end_lineno` of each
+  `Call`). The rule reads the text of the buffer of the editor. A buffer is **in step** with
+  a message when its lines are the lines of the saved file and the SHA-256 of the saved file
+  (read from the disk at each use) is the `code` of the message. Out of step: no hover, no
+  symbol, no `select`, no jump. Why: S44 (true or absent); the lines of a picture are those
+  of the saved file. Cost: after a change the link is silent until the save and its picture.
+- **S52. Where the language server lives.** The package `hydrosandbox_studio.lsp` of the
+  studio package (`python -m hydrosandbox_studio.lsp`); `hs lsp` of the core replaces its
+  process with it (`os.execv`), and outside the environment `studio` it says so (exit code
+  2). JSON-RPC and the `Content-Length` frames are written by hand, as the spike (about 150
+  lines). It imports the standard library, `websockets` (a dependency of the studio package
+  already), `hydrosandbox_studio.registry`, `.protocol` and its own modules: no core, no
+  numpy, no Starlette, no uvicorn. It loads no craft (decision 1). Why: the default
+  environment has no websocket library, and the core names the studio only as a text. Cost:
+  none; no new dependency.
+- **S53. The registry.** Each studio server writes `studio-<pid>.json` (`{"craft", "port",
+  "pid"}`: the resolved path of the craft file) into the run folder after it listens, and
+  removes it at its end. The run folder: the variable `HYDROSANDBOX_STUDIO_RUN`, else
+  `$XDG_RUNTIME_DIR/hydrosandbox`, else `<temporary folder>/hydrosandbox-<uid>` (made with
+  the mode 0700). An entry is live when its pid is alive and its port takes a connect; each
+  other entry is stale: ignored and removed. Of two live servers of one craft file the newest
+  file wins. A language server holds a file lock (`start.lock`) from the look to the entry of
+  the server that it started: two language servers start one server. `hs studio <craft.py>`
+  with the port 0 (the default) and no `--kept`, `--memory-gb`, `--load-limit-s` or
+  `--alone-s` opens the page of the live server of that file and ends (decision 2: "by hand
+  opens the page on the same server"); with one of these options it starts its own. The
+  tests set the variable: no test writes into the run folder of the user. Cost: one small
+  file for each server.
+- **S54. The life of a server that the language server starts.** It starts
+  `python -m hydrosandbox_studio <craft.py> --no-open --alone-s N` (and `--kept` of its own
+  option) in a session of its own, with its stderr in `studio-<12 hex of the SHA-256 of the
+  path>.log` of the run folder. The server ends itself when no page and no editor is attached
+  for `N` seconds (`hs lsp --alone-s N`, default 10). Why not a child that ends with the
+  language server: Zed starts a language server again (a change of the settings, its restart
+  command), the open window of the studio would lose its server, and two editors share one
+  server. When its link is lost (the server ended), the language server clears its findings
+  and attaches again only at the next save of the file: no start in a loop (as S28). Cost: a
+  server with an open page lives until the page closes; the first open of a craft with a
+  solid file cuts it again for each new server (S7: `hs lsp --kept FOLDER` keeps the cuts).
+- **S55. A craft file, for the language server:** a Python file whose text has a line that
+  starts with `def craft(` (no indent). The test runs at the open and at each save; it reads
+  no syntax tree (a craft file with a syntax error is still a craft file). For each other
+  file: no look in the registry, no server, no message to the editor, the answers `null` and
+  `[]`, and the text is not kept. Cost: a file of another kind with such a line gets a studio
+  server and one error.
+- **S56. The findings in the editor** (decision 3; `source` is `hs`). After each message of
+  the studio server and each notification of the editor, the language server makes the
+  findings of the saved file. It publishes them when they are known and are not the last
+  ones that it published. They are not known while the buffer is not the saved text, while
+  the held `error` or `craft` is of another text (its `code`), and while the mesh of the
+  picture is not made (no `solve` of the picture of the `craft`, or its mesh waits): nothing
+  is published then, and the editor keeps what it shows and moves it with the edits, as the
+  findings of each tool that runs at a save. With a held `error` (of the saved text, or with
+  `code` null) the findings are that error only: severity Error on its line; an error with
+  no line in the craft file is on the line of `def craft(`. The error goes when the session
+  drops it (a later `picture` with `shape` or `complete`): the list is then empty until the
+  mesh is made. With no error: each failed check (Error, `<name>: <message>`) and each
+  warning (Warning) on the line of its thing; a warning of the thing `solve` (a missing drag
+  table, no store folder, a stopped mesh) is a Hint on the line of the solve. A close of the
+  file and a lost link publish an empty list. Cost: the findings are old by the time of one
+  load; a change of the shape keeps the old warnings until its mesh is made.
+- **S57. The cursor** (decision 4). Each `textDocument/codeAction` is answered `[]`. Its
+  start line is the cursor: a repeat of the same document version and line is dropped; in
+  step, the things of the line (S51) go to the session as `select` when the line has things
+  (a line with none sends nothing). Out of step the line waits: when the `craft` of the saved
+  text comes, the things of the last line that waits are sent. Cost: none.
+- **S58. The jump** (decision 5). A `reveal` whose `code` is in step with the open buffer of
+  the craft file asks the editor by `window/showDocument` (`takeFocus: false`, the selection
+  at the first character of the line), when the editor said `window.showDocument.support`.
+  The language server then takes that line as the last cursor line, so that the cursor signal
+  that the jump makes is a repeat and selects nothing. With `hs lsp --editor COMMAND` it runs
+  `COMMAND FILE:LINE:COLUMN` in place of the request (`zed -e`, `code -r -g`). Out of step:
+  no jump, one log line. Fact: the source of Zed 1.31.0 has the handler of the request
+  (`zed-src-1.31.0/crates_project_src_lsp_store.rs:1309`, `crates_editor_src_editor.rs:383`);
+  what it does with `takeFocus: false` was not read (`items.rs` is not in the copies): the
+  look of the owner in Task 19 decides between the request, `takeFocus: true` and the
+  option. Not built: a search for the editor in the parent process (the request goes to the
+  editor that started `hs lsp`). Cost: the craft file must be open in the editor.
+- **S59. The Zed extension and the settings of the project.** `editors/zed/`: the extension
+  `hydrosandbox` with the language server `hs-lsp` for Python, opt-in. Its command: the
+  setting `lsp.hs-lsp.binary.path` of the project (a path that is not absolute is from the
+  root of the project) with `binary.arguments`; with no setting, `hs` on the PATH of the
+  project with `lsp`. The repository has `.zed/settings.json` (`.pixi/envs/studio/bin/hs`,
+  so each worktree uses its own environment; `"hs-lsp"` after `"..."` in the servers of
+  Python; `document_symbols`) and `.zed/tasks.json` (`hs: open the studio`: `hs studio
+  $ZED_FILE`, which opens the page of the running server: S53). `code_lens` is a setting of
+  the user only: the README says it. `zed_extension_api = "0.7.0"` is a build dependency of
+  the extension only (the newest that Zed 1.31.0 takes; the spike notes). Cost:
+  `document_symbols` changes the outline of each Python file of the project (the look of the
+  owner decides if the line stays).
+- **S60. The build of the extension is a step, not a test.** A first `cargo build` reads the
+  network and takes more than 10 s. Task 19 and the close run it one time when `cargo` and
+  the target `wasm32-wasip2` are on the machine; else the report says that it did not run.
+  Task 19 is not closed before the look of the owner in Zed. Cost: a fault of the Rust file
+  shows only on a machine with Rust.
+
 ## The names (binding; each task builds its part; one spelling on both sides)
 
 ```python
@@ -416,6 +562,87 @@ pixi run -e studio python scripts/record_studio_session.py [--check] [small] [mi
 pixi run -e studio python scripts/measure_viewer.py --out FOLDER [--rough] [--gl hardware|software]
 ```
 
+**The editor link** (Tasks 17 to 19; the same rule: binding, one spelling):
+
+```python
+# The commands
+hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]      # the core: os.execv of the next line
+python -m hydrosandbox_studio.lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]
+python -m hydrosandbox_studio <craft.py> ... [--alone-s N]   # new option; default: it never ends alone
+HYDROSANDBOX_STUDIO_RUN                                      # the variable of the run folder
+#   <run folder>/studio-<pid>.json   {"craft": "<resolved path>", "port": N, "pid": N}
+#   <run folder>/studio-<12 hex>.log the stderr of a server that a language server started
+#   <run folder>/start.lock          the file lock of a start
+
+# protocol.py (Task 17)
+ROLES = ("page", "editor");  EDITOR_TYPES = ("picture", "error", "craft", "solve")
+RELAYED = ("select", "reveal")
+role(text: str) -> str                 # of a first message that `refusal` passed
+refusal(text)                          # also: a `role` that is not of ROLES
+page_message(text) -> dict | None      # also `reveal` and `select` (the fields below)
+
+# session.py (Task 17; alone_s and on_alone: Task 18)
+Session(craft_file, *, ..., alone_s: float | None = None,
+        on_alone: Callable[[], None] | None = None)
+Session.open(send, role: str = "page");  Session.receive(message: dict, role: str = "page")
+async Session.relay(message: dict, role: str) -> None     # a `select` or a `reveal`
+
+# registry.py (Task 18; standard library only)
+RUN_VARIABLE = "HYDROSANDBOX_STUDIO_RUN"
+Entry(craft: Path, port: int, pid: int, path: Path)       # frozen
+folder() -> Path;  write(craft_file: Path, port: int) -> Path;  remove(path: Path) -> None
+find(craft_file: Path) -> Entry | None;  log_path(craft_file: Path) -> Path
+lock() -> ContextManager[None]
+
+# The package hydrosandbox_studio/lsp (Task 18)
+#   __main__.py  main(argv=None) -> int: the options, the guard of stdout, the loop
+#   wire.py      read_message(stream) -> dict | None;  write_message(stream, message) -> None
+#   lines.py     is_craft_file(text) -> bool;  craft_line(text) -> int | None
+#                lines_around(text, line) -> list[int];  call_end(text, line) -> int
+#                things_at(things, text, line) -> list[str]
+#   findings.py  Saved(digest, lines);  saved(path) -> Saved | None
+#                in_step(text, code, now: Saved | None) -> bool
+#                findings(error, craft, solve, text, now, error_shown: bool) -> list[dict] | None
+#                    # None: not known (S56); error_shown: the last published list had an error
+#                error_finding(error, text) -> dict;  check_findings(craft, solve, text) -> list[dict]
+#                hover(craft, text, line) -> dict | None;  symbols(craft, text) -> list[dict]
+#                lens(uri, text) -> list[dict]
+#   link.py      ALONE_S = 10.0;  START_WAIT_S = 20.0
+#                Link(craft_file, on_message, on_lost, *, kept=None, alone_s=ALONE_S)
+#                Link.port;  Link.send(message: dict) -> None;  Link.close() -> None
+#   server.py    Server(write, attach, *, editor: list[str] | None = None,
+#                       open_page=webbrowser.open, run=subprocess.Popen)
+#                    # write(message: dict): to the editor; attach(file: Path): its link (port,
+#                    # send, close); editor: the words of --editor; run: starts its command
+#                Server.handle(message: dict) -> bool        # a message of the editor; False: end
+#                Server.studio(file: Path, message: dict) -> None;  Server.lost(file: Path) -> None
+# What the editor sees: the server name `hs lsp`; the source `hs` of a finding; the command
+# `hs.openStudio` (one argument: the URI of the craft file); the lens `Open the studio`.
+
+# Zed (Task 19)
+#   editors/zed/extension.toml   id "hydrosandbox"; [language_servers.hs-lsp], languages and
+#                                opt_in_languages ["Python"]
+#   .zed/settings.json           lsp.hs-lsp.binary.path / .arguments;
+#                                languages.Python.language_servers ["...", "hs-lsp"]; document_symbols "on"
+#   .zed/tasks.json              the task "hs: open the studio"
+```
+
+```ts
+// The page (Task 17)
+type SelectionSource = "view" | "tree" | "editor";            // state/selection.svelte.ts
+// link/editor.ts
+type Reveal = { file: string; line: number; code: string };
+lineOf(things, keys: readonly string[]): number | null;       // from code/lines.ts
+revealOf(craft: CraftMessage | null, info: SessionMessage | null,
+         selection: Pick<Selection, "things" | "inside" | "from">): Reveal | null;
+selectedOf(craft: CraftMessage | null, things: readonly string[]): string[];
+// link/session.svelte.ts
+Session.select: SelectMessage | null;                         // the last `select` message
+Session.reveal(file: string, line: number, code: string): void;
+// panels/ribbon.ts: followTitle(follow: boolean): string;  the switch `Editor`
+// panels/page_tools.ts: the tool { id: "follow", label: "Follow in the editor", key: null }
+```
+
 **Protocol 5.** JSON text frames; the binary frames of a message come after it, one for each
 item of its `arrays` (`{name, dtype: "f4" | "u4", shape}`), little-endian. Each message of the
 server has `type` and `t_s`. "Held": the server keeps the last one and sends it to a new page.
@@ -423,11 +650,19 @@ server has `type` and `t_s`. "Held": the server keeps the last one and sends it 
 ```ts
 export const PROTOCOL = 5;
 // From the page
-type OpenMessage     = { type: "open"; protocol: number };
+type OpenMessage     = { type: "open"; protocol: number; role?: "page" | "editor" };
+  // Task 17 (S49): no role is a page; the language server sends "editor"
 type StopMessage     = { type: "stop"; job: number };
 type SetParamMessage = { type: "set_param"; name: string; value: number; set: string | null };
   // set: the set in use that the page showed at the change (null: the written values, or no file)
 type UseSetMessage   = { type: "use_set"; set: string | null };      // null: the written values
+type RevealMessage   = { type: "reveal"; file: string; line: number; code: string };
+  // Task 17 (S50): a pick: the shown path of the craft file, the line (from 1) of the thing,
+  // and `craft.code`. The server sends the same fields (with `t_s`) to each editor; not held.
+
+// From an editor (Task 17, S49)
+type SelectMessage   = { type: "select"; things: string[] };          // 1 to 64 keys of `things`
+  // The server sends the same fields (with `t_s`) to each page; not held.
 
 // From the server
 type SessionMessage = { type: "session"; protocol: number; file: string; folder: string;
@@ -439,7 +674,10 @@ type PictureMessage = { type: "picture"; picture: number;            // held: th
   files: string[] };                 // the shown paths of the outside files whose change started it
 type ErrorMessage = { type: "error"; picture: number; kind: string; message: string;
   file: string | null; line: number | null };   // the band; held until a later picture has "shape"
+  // Task 17 (S48) adds `code: string | null`: the digest of the text of the craft file of its
+  // picture; null for an error that the session makes, and when there is no file
 type CodeMessage = { type: "code"; file: string; digest: string; text: string };
+  // deleted in Task 17 (S48): from the worker, the session, the page and the records
 type CraftMessage = { type: "craft"; picture: number; name: string; set: string | null;
   code: string;        // the digest of the text of the craft file that this craft was made from
   things: Record<string, Thing>; files: OutsideFile[] };
@@ -516,7 +754,8 @@ type SourceSection = { name: string; first: number; count: number };
   picture. The names: `cut <part>`, `mesh`, `reference <name>`, `sources`, `results`.
 - **The order of the held messages for a new page:** `session`, `code`, `picture`, `error`,
   `craft`, `tree`, `params`, `scene`, each `part`, `solve`, each `lattice`, each `reference`,
-  each `source`, `results`, each `job` of the last picture.
+  each `source`, `results`, each `job` of the last picture. From Task 17: no `code`; an editor
+  gets `session`, then `picture`, `error`, `craft`, `solve` only (S49).
 
 **The page, new and deleted** (`studio/web/src/lib/`):
 
@@ -529,6 +768,7 @@ type SourceSection = { name: string; first: number; count: number };
 | 10 | `panels/ParametersCard.svelte`, `panels/params.ts`, `state/params.svelte.ts`, `kit/slider/`, `e2e/params.spec.ts` | |
 | 11 | `state/tabs.svelte.ts`, `panels/TabStrip.svelte`, `SourcePanel.svelte`, `SourceCurves.svelte`, `source.ts`, `view/source_view.ts`, `e2e/sources.spec.ts` | |
 | 12 | `panels/results.ts` | |
+| 17 | `link/editor.ts` | `code/` (`calls.ts`, `editor.ts`, `lines.ts`, `look.ts` and the three tests), `panels/CodeCard.svelte`, `e2e/code.spec.ts`; `@codemirror/lang-python`, `@codemirror/language`, `@codemirror/search`, `@codemirror/state`, `@codemirror/view`, `@lezer/highlight` |
 
 ---
 
@@ -1351,10 +1591,475 @@ Inventory 2.6, 6.3, C1, C2, C8, C19; ruling S15.
   section "The studio": how to start it; the four groups of the tree; the two parts of a
   picture; the parameters card and the one file that it writes; `--kept`; and the stated
   limits of S4, S7, S10, S19, S22, S27, S28, S29 and S31, one line each, with no ruling id.
+  The section has no word on the code card, on F8 or on `Show code` (Task 17 deletes them:
+  S48). Its last line says that the code stays in the editor of the person and that the
+  section "The editor link", next after this one, says how the editor and the studio work
+  together (Task 19 writes that section).
 - [ ] **Step 3: run** `pixi run pytest -q tests/test_cli.py tests/test_readme.py
   tests/test_import_boundary.py`, `pixi run lint` (0 errors in all of the repository: the six
   import-order errors of `studio/server` went with the old modules), `pixi run typecheck`,
   `pixi run -e studio typecheck-studio`. Expected: all pass. Commit.
+
+## The editor link: Tasks 17, 18 and 19
+
+Tasks 17 to 19 run after Task 13 and before Task 14 (S47). They build the link design. Each
+obeys Global Constraints; its scratch folder is `~/claude-scratch/2026-12-05/stage5-taskN/`.
+
+**Review Focus of the editor link.** Five failures that a person who uses the link will meet,
+most likely first. Each has its test in the task that owns the code.
+
+1. **A Python file that is not a craft file** (each other Python file of the project). The
+   language server starts no studio server, sends no message and answers `null` or `[]`.
+   Task 18 (`test_a_file_that_is_not_a_craft_file_costs_nothing`).
+2. **The text in the editor has changes that are not saved**, and the person points at a
+   line, moves the cursor or clicks in the studio. No wrong line: no hover, no `select`, no
+   jump; the findings stay, and the save brings the new ones. Task 18
+   (`test_a_buffer_with_changes_is_silent`).
+3. **No studio server runs when the editor opens the craft file**, or the run folder holds
+   the file of a server that was killed. The language server starts a server with no window;
+   the stale file goes. Task 18 (`test_registry.py`; the first test of `test_lsp.py`).
+4. **The cursor moves while the picture of a save loads.** The studio selects the things of
+   the last cursor line when the picture comes, never the things that the old text had on
+   that line. Task 18 (`test_a_cursor_line_waits_for_the_picture_of_the_saved_text`); Task 17
+   (a `select` with a key that the page does not have).
+5. **Two editors on one craft file** (two windows; a language server that the editor starts
+   again), also for a craft file outside the folder that the editor opened. One studio
+   server; the open window of the studio keeps its link. Task 18
+   (`test_a_second_language_server_uses_the_same_studio_server`,
+   `test_the_studio_server_ends_when_the_last_client_leaves`).
+
+The loop of a pick also has its tests (a pick shows the line, the editor moves its cursor, the
+cursor selects each thing of the line): Task 17 (the source `"editor"`), Task 18
+(`test_a_reveal_shows_the_line_and_its_echo_selects_nothing`).
+
+**Where the link design goes.** Decision 1 (one truth): Task 18 (the language server holds
+messages only; the import test). Decision 2 (who starts what, the button): Task 18 (the
+start, the lens, `hs.openStudio`, `hs studio` on a server that runs), Task 19 (the task, the
+setting `code_lens`). Decision 3 (what the editor shows): Task 18. Decision 4 (the cursor):
+Tasks 17 and 18. Decision 5 (the jump): Tasks 17 and 18; S58 changes its way (the request of
+the protocol first, the command of the editor as an option). Decision 6: Task 17. Decision 7:
+Task 19. The answers of Denis: 1 (the code card goes): Task 17; 2 (the button): Tasks 18 and
+19; 3 (Rust): Task 19, step 4; 4 (no VS Code): nothing is built or tested for VS Code.
+
+### Task 17: The page without the code card; select and reveal through the server
+
+**Files:**
+- Delete: `studio/web/src/lib/code/calls.ts`, `calls.test.ts`, `editor.ts`, `editor.test.ts`,
+  `lines.ts`, `lines.test.ts`, `look.ts`; `studio/web/src/lib/panels/CodeCard.svelte`;
+  `studio/web/e2e/code.spec.ts`
+- Create: `studio/web/src/lib/link/editor.ts`, `link/editor.test.ts`
+- Modify (page): `link/protocol.ts`, `link/session.svelte.ts`, `state/selection.svelte.ts`,
+  `state/work.svelte.ts`, `state/tabs.svelte.ts` (its head comment), `keys.ts`,
+  `panels/Workbench.svelte`, `Ribbon.svelte`, `ribbon.ts`, `page_tools.ts`, `theme.css`,
+  `routes/+page.svelte`, `routes/gallery/+page.svelte` (the one reader of `--code-comment`);
+  the unit tests `link/client.test.ts`, `link/session.svelte.test.ts`,
+  `state/selection.svelte.test.ts`, `state/work.svelte.test.ts`, `keys.test.ts`,
+  `panels/ribbon.test.ts`, `page_tools.test.ts`, `find.test.ts`, `workbench.svelte.test.ts`;
+  `studio/web/package.json`, `package-lock.json`; `e2e/ribbon.spec.ts`, `e2e/params.spec.ts`,
+  `e2e/state.spec.ts`, `e2e/replay.ts` (a way to send one message that is not of the record)
+- Modify (server): `studio/server/hydrosandbox_studio/protocol.py`, `session.py`, `app.py`,
+  `maker.py`; `studio/server/tests/test_app.py`, `test_session.py`, `test_maker.py`; the two
+  records (made again)
+
+**Interfaces:**
+- Consumes: `Selection`, `watchActs`, `Tabs.craft`, `Tabs.work`, `Tabs.open` (`state/`); the
+  page `Session` and the fake link of `link/session.svelte.test.ts`; `replay(...).sent`
+  (`e2e/replay.ts`); `Session._take`, `_pages`, `HELD`, `DIGESTED` (`session.py`);
+  `Maker._code_message`, `_error`, `_exit_error`, `_memory` (`maker.py`).
+- Produces: the Task 17 lines of the names: the protocol, `protocol.py`, `session.py`, the
+  page.
+
+The link design, decisions 4, 5, 6; rulings S48, S49, S50. The lists above are of 999f53d:
+before the first change, `git grep -n -i "code" -- studio/web/src studio/web/e2e
+studio/web/package.json` gives the readers of now.
+
+- [ ] **Step 1: tests first, the server.**
+  - `tests/test_app.py::test_a_message_of_the_page_is_read_only_when_it_is_whole` (more
+    cases): `{"type": "reveal", "file": "small.py", "line": 18, "code": "ab"}` and `{"type":
+    "select", "things": ["wing", "flaps.flap"]}` come back whole. None: a `reveal` with the
+    line 0, the line `"18"`, the line `true`, no `code`, an empty `file`; a `select` with no
+    thing, with a thing that is a number, with an empty thing, with 65 things.
+  - `tests/test_app.py::test_the_role_of_a_client`: `role` gives `"page"` for an `open` with
+    no `role` and with `"page"`, and `"editor"` for `"editor"`; `refusal` of an `open` with
+    the role `"robot"` holds `the role 'robot' is not known: a client is a page or an editor`.
+  - `tests/test_session.py::test_an_editor_gets_its_messages_and_the_session_passes_select_and_reveal`
+    (one server on a copy of `small/`; two pages and one editor on the test client; about
+    2 s): the editor gets `session` first; up to `picture` `complete` each of its messages
+    has a type of `EDITOR_TYPES` and none has `arrays`; a `select` of the editor with
+    `["wing"]` comes to each page with `t_s`, and not to the editor; a `reveal` of one page
+    comes to the editor with its three fields, and to no page; a `select` of a page, a
+    `reveal` of the editor and a `set_param` of the editor give no message to any client in
+    0.3 s (`during`), and the copy has no params file; after the editor closed, a `reveal` of
+    a page raises nothing, and a save still gives its picture to the pages.
+  - `tests/test_maker.py`: the first picture sends no `code` (`picture`, then `craft`);
+    `craft.code` is the SHA-256 of the bytes of the craft file; the `error` of a syntax error
+    has `code` equal to the SHA-256 of the failed text. `tests/test_session.py`: the `error`
+    of a worker that ended has `code` None. Each test of today that names the `code` message
+    loses that name; no assertion on `craft.code` goes.
+- [ ] **Step 2: build, the server.** `app.py` reads the role of the first message, gives it
+  to `Session.open`, and gives each message of `RELAYED` to `Session.relay`, each other to
+  `Session.receive`. `session.py`: the editors are in a list of their own; `_take` sends to an
+  editor only a type of `EDITOR_TYPES`; `relay` sends with `t_s` under the lock of the
+  session and holds nothing. `maker.py` sends no `code` (the digest of the bytes stays, for
+  `craft.code` and for the `code` of each `error` that it makes). Each `error` of the session
+  has `"code": None`. Make the two records again.
+- [ ] **Step 3: tests first, the page** (unit).
+  - `link/editor.test.ts` (the record `small`): `revealOf` for `wing` from `"tree"` and from
+    `"view"` gives `{file: "small.py", line: 18, code: craft.code}`; with `inside:
+    "flaps.flap"` the line 17; from `"editor"`: null; null also for `files.hull.stl` (no
+    line), for a group (no thing), with no craft and with no `session` message; of two
+    things, the line of the first that has one. `selectedOf` keeps the keys that the craft
+    has, in their order; no craft gives `[]`. The cases of `lineOf` come from
+    `code/lines.test.ts`.
+  - `link/session.svelte.test.ts`: a `select` message is `session.select` (a second one with
+    the same keys is a new object); `session.reveal("small.py", 18, "ab")` sends `{type:
+    "reveal", file: "small.py", line: 18, code: "ab"}`; the session has no field `code`.
+  - `state/selection.svelte.test.ts`: the test of the source `"text"` is of `"editor"`.
+  - `panels/workbench.svelte.test.ts` (the shell on the record `small`, with a fake link):
+    (a) a `select` of `["stay"]` selects `stay` in the craft tab with `from === "editor"`,
+    its row shows in the tree, and the link got no `reveal`; (b) a `select` of `["no_such"]`
+    changes nothing; (c) **Review Focus 4:** a `select` of `["stay", "no_such"]` selects
+    `stay` only; (d) `select(["wing"], "tree")` on the work sends one `reveal` with the line
+    18, the same select again sends a second one, and `"view"` sends too; (e) after a click
+    on the switch `Editor` (then `aria-pressed="false"`) a select from the tree sends none;
+    (f) with the tab of a source file active (`tabs.open`), a `select` changes the selection
+    of the craft tab only, and the active tab stays.
+  - `panels/ribbon.test.ts`: no selection has the tool `show_code`; `followTitle(true)` is
+    `Follow in the editor: on. A click on a thing shows its line in the editor`,
+    `followTitle(false)` is `Follow in the editor: off`. `page_tools.test.ts`,
+    `find.test.ts`: the tool `follow` with the label `Follow in the editor` and no key; no
+    tool `code`. `keys.test.ts`: F8 has no action; `ACTIONS` has `toggle_panels` and
+    `quick_find` only. `state/work.svelte.test.ts`: the tests of `CodeFocus` go.
+- [ ] **Step 4: build, the page.** Delete the files and each name of S48. `Workbench.svelte`:
+  one effect gives each new `session.select` to `tabs.craft.selection.select(selectedOf(...),
+  "editor")`; `watchActs` on the selection of the active tab sends `revealOf(...)` through
+  `session.reveal` while the switch is on. The switch `Editor` is the block `Tool` at the
+  place of `Code`, with the icon `text`. The cards that ended above the code card end at
+  `--cards-bottom`. A reader of a `--code-*` token outside the deleted files takes a token
+  that stays (`routes/gallery/+page.svelte`: `--panel-muted`); the report names each one.
+  `npm --prefix studio/web uninstall` of the six packages.
+- [ ] **Step 5: the end-to-end files.**
+  - The second test of `e2e/code.spec.ts` moves to `e2e/state.spec.ts` as `a craft file that
+    fails at the open: the band says the error, the tree card has no picture` (**Review Focus
+    3** of the plan), with its assertions that are not of the card: the band holds `small.py
+    has 1 error` and no `old:`; the tree card holds `small.py has 1 error` and has no row.
+    From its first test, after step 3 of the story: the band says `old:` and the selection is
+    still `frames.rake`; they go to the test of the load error of `state.spec.ts` when it does
+    not hold them. The report names each other assertion of the file as "of the card:
+    deleted".
+  - `e2e/ribbon.spec.ts`: each list of tools loses `Show code`; `Code` is `Editor`; in Quick
+    find the rows `Show code` and `Code tool, F8` go and `Follow in the editor tool` comes.
+    The test `with nothing selected ... it keeps the switch Editor` gets two steps: the
+    routed socket sends `{type: "select", things: ["wing"], t_s: 0}`, the row `foils/wing` is
+    selected and `sent` has no `reveal`; a click on the row of `stay` puts one `reveal` with
+    the line 28 in `sent`.
+  - `e2e/params.spec.ts`: the step with F8 and the open code card goes; the check of the
+    cube stays for `params` and `selection`.
+- [ ] **Step 6: run** `pixi run -e studio pytest -q studio/server/tests/test_app.py
+  studio/server/tests/test_maker.py studio/server/tests/test_session.py`; the recorder, then
+  `tests/test_records.py`; the unit tier, `check`, `lint`; `npm run build`; `npm run e2e --
+  e2e/ribbon.spec.ts e2e/params.spec.ts e2e/state.spec.ts`; `pixi run lint`;
+  `typecheck-studio`. Expected: all pass, and `git grep -n -i
+  "codemirror\|lezer\|CodeCard\|toggle_code\|show_code\|--code-" -- studio/web/src
+  studio/web/e2e studio/web/package.json` gives nothing. The new server test takes about 2 s;
+  the unit tier stays under 10 s. Commit.
+
+### Task 18: `hs lsp`, the language server of a craft file
+
+**Files:**
+- Create: `studio/server/hydrosandbox_studio/registry.py`;
+  `studio/server/hydrosandbox_studio/lsp/__init__.py`, `__main__.py`, `wire.py`, `lines.py`,
+  `findings.py`, `link.py`, `server.py`; `studio/server/tests/conftest.py`,
+  `test_registry.py`, `test_lsp_units.py`, `test_lsp.py`
+- Modify: `studio/server/hydrosandbox_studio/__main__.py`, `app.py`, `session.py`;
+  `studio/server/tests/test_app.py`, `test_session.py`; `src/hydrosandbox/cli/studio.py`,
+  `src/hydrosandbox/cli/__init__.py`, `tests/test_cli.py`; `README.md` (one line for `hs lsp`
+  in "The `hs` command")
+
+**Interfaces:**
+- Consumes: the roles, `select` and `reveal` (Task 17); the messages `session`, `picture`,
+  `error` (`picture`, `file`, `line`, `code`), `craft` (`picture`, `code`; `things`: `kind`,
+  `label`, `line`, `rows`), `solve` (`picture`, `mesh.state`; `checks`: `name`, `state`,
+  `thing`, `message`; `warnings`: `thing`, `text`); `python -m hydrosandbox_studio`
+  (`__main__.py`); `run_studio`, `find_spec` (`cli/studio.py`); `websockets.sync.client.connect`
+  (as `tests/test_app.py`); `SMALL`, `copied`, `saved` (`testing.py`); the transport of the
+  spike (`craft_lsp.py`: `read_message`, `send`, the guard of stdout).
+- Produces: the Task 18 lines of the names. For Task 19: the command `hs lsp` with its
+  options, the capabilities, the command `hs.openStudio`, `hs studio` on a server that runs.
+
+The link design, decisions 1 to 5; rulings S51 to S58. Budget: the three new test files take
+8 s or less in all; `test_lsp.py` has one studio server for all of its tests.
+
+- [ ] **Step 1: tests first, the registry, the server, the command** (`tests/conftest.py`:
+  for each test of the tier the variable `HYDROSANDBOX_STUDIO_RUN` is a folder of
+  `tmp_path`).
+  - `tests/test_registry.py` (no process but a short child): `folder()` is the variable,
+    else `$XDG_RUNTIME_DIR/hydrosandbox`, else `<tempfile.gettempdir()>/hydrosandbox-<uid>`,
+    and it is made with the mode 0700; `write(craft, port)` makes `studio-<pid>.json` with
+    the resolved path, the port and `os.getpid()`; `find` gives it while a socket of the test
+    listens on the port. **Review Focus 3:** an entry with the pid of a child that ended, and
+    an entry with a live pid and a port that nothing listens on, give None, and their files
+    are gone. A file that is not JSON is ignored and stays. Of two live entries of one craft
+    file, the one with the newer file time wins. An entry of another craft file is not given.
+    `remove` of a path that is gone raises nothing. Inside `lock()`, a second open of
+    `start.lock` with `LOCK_EX | LOCK_NB` raises.
+  - `tests/test_app.py`: (a) `main([str(SMALL), "--no-open"])` with the fake server of
+    `configs`: while its `run` runs, the run folder holds one entry with the path of
+    `SMALL`, the port of the printed address and the pid; after `main` it holds none; (b)
+    with `registry.find` replaced by an entry of the port 4321 and `webbrowser.open` by a
+    list: `main([str(SMALL)])` gives 0, prints `hs studio: http://127.0.0.1:4321 (the server
+    that runs already)`, opens that address and makes no server; with `--no-open` it opens
+    nothing; with `--kept` it makes its own server; (c) `--alone-s 0` and `--alone-s x` are
+    refused with one line; `--alone-s 2` gives `session.alone_s == 2.0`.
+  - `tests/test_session.py::test_a_server_that_is_alone_calls_back_one_time` (`app(craft,
+    alone_s=0.3, on_alone=...)`; about 2 s): no call while a page, then an editor, is open
+    for 0.6 s; after the last close one call in 0.3 to 1.5 s and no second one; with the
+    default no call in 0.6 s.
+  - `tests/test_cli.py`: `main(["lsp", "--kept", "k", "--editor", "zed -e", "--alone-s",
+    "30"])` gives `os.execv` (replaced) `sys.executable` and `[sys.executable, "-m",
+    "hydrosandbox_studio.lsp", "--kept", "k", "--editor", "zed -e", "--alone-s", "30"]`;
+    `main(["lsp"])` gives no option; with `find_spec` that gives None it gives 2, starts
+    nothing, and stderr names `pixi run -e studio hs lsp`.
+- [ ] **Step 2: tests first, the parts with no process** (`tests/test_lsp_units.py`, under
+  1 s in all; the text of `SMALL` and a copy of it in `tmp_path`; the messages are made in
+  the test with the lines of that file: `frames.rake` 16, `flaps.flap` 17, `wing` 18, `stay`
+  28, `body` 39, `actuators.rake` 40, `solve` 45; `Server` gets a `write` that keeps each
+  message and an `attach` that gives a fake link with a port and a list of what was sent).
+  - `test_the_wire_reads_and_writes_whole_messages`: two messages written to a `BytesIO`
+    come back equal; the `Content-Length` of a message with `é` counts its UTF-8 bytes; the
+    end of the stream gives None; a head with no `Content-Length` raises `ValueError`.
+  - `test_the_lines_of_a_call_find_its_things`: `lines_around(text, 20) == [20, 18]`, `(text,
+    29) == [29, 28]`, `(text, 40) == [40, 35]`, `(text, 5) == [5]`; a text that is not Python
+    gives `[line]`. `things_at` gives `["wing"]` for the lines 18, 20 and 23, `["stay"]` for
+    29, `["actuators.rake"]` for 40, `["flaps.flap"]` for 17, and `[]` for 13 and 36.
+    `call_end(text, 18) == 23`, `(text, 28) == 29`, `(text, 16) == 16`. `is_craft_file`:
+    true for the text, and for the text with the last `)` of line 13 deleted; false for
+    `import os\n` and for a `def craft(` with an indent. `craft_line(text) == 12`.
+  - `test_the_findings_have_their_line_their_kind_and_their_words`: `error_finding` of an
+    error on line 13: severity 1, the line index 12, from the first character that is not a
+    blank to the end of the line (UTF-16 units), `source == "hs"`, the message of the error;
+    an error of `small.params.json` (no line) is on index 11 (`def craft(`).
+    `check_findings`: a warning of `stay` has severity 2 on index 27 with its text; a failed
+    check of `wing` has severity 1 on index 17 with `<name>: <message>`; a warning of
+    `solve` has severity 4 on index 44; a check with the state `good` gives nothing; a thing
+    with no line is on index 11. `hover(craft, text, 20)`: `contents.kind == "markdown"`, the
+    value starts with `**foil wing**` and has one line `- <label>: <text>` for each row; two
+    things of one line are apart by `---`; line 5 gives None. `symbols`: one for each thing
+    with a line, in the order of the lines, the name `<kind> <label>` (`_` as a space), the
+    kind 19; for `wing` the range is the lines 18 to 23 and the selection range is line 18.
+    `lens`: one lens on index 11 with the title `Open the studio`, the command
+    `hs.openStudio` and the URI as its one argument; a text with no `def craft(` gives `[]`.
+  - `test_a_file_that_is_not_a_craft_file_costs_nothing` (**Review Focus 1**): `didOpen` and
+    `didSave` of a file with `import os\n`: `attach` is not called and nothing is written;
+    `hover` answers `null`; `codeAction`, `documentSymbol` and `codeLens` answer `[]`.
+  - `test_the_findings_are_of_the_saved_text`: `didOpen` of the copy calls `attach` one
+    time. A `craft` in step and a `solve` whose mesh waits publish nothing. The `solve` of
+    that picture with the state `current` and the warning of `stay` publishes one Warning on
+    index 27; the same `solve` again publishes nothing. An `error` on line 13 with the `code`
+    of the saved file publishes one Error on index 12 and no warning. A `picture` `shape`
+    with a later number publishes `[]`; the `craft` and the `solve` `current` of that picture
+    bring the warning back. An `error` with another `code` publishes nothing. `didClose`
+    publishes `[]` and closes the link.
+  - `test_a_buffer_with_changes_is_silent` (**Review Focus 2**): after a `didChange` with one
+    more line at the top: `hover` on the line of `wing` answers `null`; `documentSymbol`
+    answers `[]`; a `codeAction` sends no `select`; a `reveal` writes no `window/showDocument`
+    (one `window/logMessage`); a `solve` `current` with a second warning publishes nothing;
+    the `didChange` and a `didSave` publish nothing. After a `didChange` back to the saved
+    text the hover answers, and the two warnings are published.
+  - `test_a_cursor_line_sends_one_select`: a `codeAction` with the start line index 19
+    answers `[]` and sends `{"type": "select", "things": ["wing"]}`; the same request again
+    sends nothing; index 28 sends `["stay"]`; index 4 sends nothing.
+  - `test_a_cursor_line_waits_for_the_picture_of_the_saved_text` (**Review Focus 4**): the
+    copy is saved with one new first line, and the buffer follows (`didChange`, `didSave`).
+    A `codeAction` on index 16 (the joint now; `flaps.flap` in the held craft) sends
+    nothing. The `craft` of the new text (`frames.rake` on line 17) sends `["frames.rake"]`
+    one time. No `select` holds `flaps.flap`.
+  - `test_a_reveal_shows_the_line_and_its_echo_selects_nothing`: with
+    `window.showDocument.support` in `initialize`, a `reveal` `{file: "small.py", line: 18,
+    code: <the digest of the copy>}` writes one request `window/showDocument` with the URI
+    of the copy, `takeFocus` false and the selection at index 17, character 4; the
+    `codeAction` on index 17 that follows sends no `select`; one on index 27 then sends
+    `["stay"]`. A `reveal` with another `code` writes no request. With `editor=["zed",
+    "-e"]` the command `["zed", "-e", "<path>:18:5"]` runs (the runner is replaced) and no
+    request is written. With no support and no option: one `window/logMessage`.
+  - `test_open_the_studio_opens_the_address_of_the_link`: `workspace/executeCommand` of
+    `hs.openStudio` with the URI calls `open_page("http://127.0.0.1:<port of the link>")`
+    one time and answers `null`.
+  - `test_a_lost_link_clears_the_findings_and_the_next_save_attaches_again`: `lost(file)`
+    publishes `[]`; `attach` is not called again before a `didSave`, then one time.
+  - `test_the_protocol_of_the_editor`: `initialize` answers `serverInfo.name == "hs lsp"`
+    and the capabilities `textDocumentSync` `{openClose: true, change: 1, save:
+    {includeText: false}}`, `hoverProvider`, `codeActionProvider`, `documentSymbolProvider`,
+    `codeLensProvider` `{resolveProvider: false}`, `executeCommandProvider` `{commands:
+    ["hs.openStudio"]}`; a request of a method that is not known gets the error -32601; a
+    notification that is not known is ignored; `shutdown` answers `null`; `handle` gives
+    False at `exit`.
+  - `test_the_language_server_imports_no_core` (a child process, about 0.3 s): after
+    `import hydrosandbox_studio.lsp.__main__`, `sys.modules` has no `hydrosandbox`, `numpy`,
+    `starlette` or `uvicorn`.
+- [ ] **Step 3: tests first, the processes** (`tests/test_lsp.py`; a helper `Editor` in the
+  file starts `python -m hydrosandbox_studio.lsp --alone-s 1` on pipes and reads with a time
+  limit). One fixture for the file: a run folder of its own (`tmp_path_factory`; each process
+  gets it in its environment) that holds the entry of a pid that ended for the craft file (a
+  stale file), a copy of `small/`, and the first language server, which opens the copy after
+  an `initialize` that says `window.showDocument.support` and whose `rootUri` is another
+  folder. The fixture ends, by its exact pid, each process that it started and that still
+  runs.
+  - `test_with_no_studio_server_the_language_server_starts_one_with_no_window` (**Review
+    Focus 3**): the stale file is gone; the run folder has one entry, of the copy, with a
+    live pid whose command line holds `--no-open` and `--alone-s`; the first language server
+    gets one `publishDiagnostics` with one Warning on index 27 in less than 8 s.
+  - `test_the_editor_gets_the_hover_and_the_outline`: `hover` on index 19 holds `**foil
+    wing**`; `documentSymbol` has `foil wing` with the lines 18 to 23; `codeLens` has the
+    one lens.
+  - `test_the_cursor_selects_in_a_page_and_a_pick_shows_the_line`: a websocket client of the
+    port of the entry opens as a page and reads to `picture` `complete`; a `codeAction` on
+    index 27 gives it `select` with `["stay"]`; its `reveal` `{file: "small.py", line: 18,
+    code: craft.code}` gives the editor side the request `window/showDocument` with the
+    line index 17; the test answers `{success: true}`.
+  - `test_a_second_language_server_uses_the_same_studio_server` (**Review Focus 5**): a
+    second `Editor` on the same run folder opens the copy and gets the same finding; the run
+    folder still has one entry with the same pid; it ends with `shutdown` and `exit`, exit
+    code 0, and the first one still gets its hover.
+  - `test_a_save_with_an_error_shows_it_on_its_line`: the copy is saved with the last `)` of
+    line 13 deleted (`saved`, then `didChange` and `didSave`): the findings are one Error on
+    index 12; the good text saved again: one Warning on index 27.
+  - `test_the_studio_server_ends_when_the_last_client_leaves` (the last test; **Review Focus
+    5**): the first language server ends with `shutdown` and `exit`; in less than 5 s the pid
+    of the entry is gone and the run folder has no entry.
+- [ ] **Step 4: build.** The names, with these rules where a test does not fix them:
+  - `__main__.py` of the server: the look for a running server (S53) comes before the bind;
+    the entry is written after `listener.listen()` and removed in a `finally`; `on_alone`
+    sets `should_exit` of the uvicorn server. `Session` counts a client from the start of its
+    `open`.
+  - `lsp/__main__.py`: the protocol goes to a copy of the file descriptor 1, and the
+    descriptor 1 goes to stderr (a library or a browser start cannot write into the
+    protocol). The main thread reads the editor and calls `Server.handle`; one thread of each
+    `Link` reads the studio server and calls `Server.studio` or `Server.lost`; one lock of
+    `Server` guards its state and its writes. At the end of the stream or at `exit` each link
+    closes; the exit code is 0 after `shutdown`, else 1.
+  - `Link`: inside `registry.lock()`, `find`; with none, the start of S54 and a `find` each
+    50 ms up to `START_WAIT_S`. Then `connect("ws://127.0.0.1:<port>/ws", max_size=None)` and
+    `open` with the role `"editor"`. A start that fails and a `refused` raise with one line;
+    `Server` shows it by `window/showMessage` (the type Error) one time for each file.
+  - `Server` keeps for each open craft file: the text and the version of the buffer, its
+    link, the held `picture`, `error`, `craft` and `solve`, the last list that it published,
+    the last cursor line with its version, and the line that waits (S57). It reads
+    `saved(path)` at each use (the file is small) and keeps no copy. The request
+    `window/showDocument` has an id of its own (`hs-<n>`); an answer with `success` false or
+    an error gives one `window/logMessage`.
+  - `cli`: the parser `lsp` with the three options, `run_lsp` in `cli/studio.py`, the
+    docstring of `cli/__init__.py`, the README line.
+- [ ] **Step 5: run** `pixi run -e studio pytest -q --durations=12
+  studio/server/tests/test_registry.py studio/server/tests/test_lsp_units.py
+  studio/server/tests/test_lsp.py studio/server/tests/test_app.py
+  studio/server/tests/test_session.py`; `pixi run pytest -q tests/test_cli.py
+  tests/test_import_boundary.py tests/test_readme.py`; `pixi run lint`; `pixi run typecheck`;
+  `typecheck-studio`. Expected: all pass; the three new files 8 s or less in all, no test
+  above 4 s; no process of the tests is alive after the run. The report gives the times.
+  Commit.
+
+### Task 19: The Zed extension, the settings of the project, the look in Zed
+
+**Files:**
+- Create: `editors/zed/extension.toml`, `editors/zed/Cargo.toml`, `editors/zed/src/lib.rs`;
+  `.zed/settings.json`, `.zed/tasks.json`; `studio/server/tests/test_editor_link.py`
+- Modify: `README.md` (the section "The editor link", next after "The studio"); `.gitignore`
+  (`editors/zed/target/`, `editors/zed/extension.wasm`, `editors/zed/grammars/`)
+
+**Interfaces:**
+- Consumes: `hs lsp` and its options, the capabilities, `hs.openStudio`, `hs studio` on a
+  server that runs (Task 18); the spike: `zed-extension/` (`extension.toml`, `Cargo.toml`,
+  `src/lib.rs`), `.zed/settings.json`, the steps for the owner. Of `zed_extension_api`
+  0.7.0, read in the spike: `Extension::language_server_command(&mut self,
+  &LanguageServerId, &Worktree) -> Result<Command>`, `Command { command, args, env }`,
+  `register_extension!`. From memory, not read in the spike:
+  `settings::LspSettings::for_worktree`, its `binary` (`path`, `arguments`),
+  `Worktree::which`, `Worktree::root_path`, `Worktree::shell_env`; the fields of a Zed task
+  (https://zed.dev/docs/tasks). Read each in the source of the crate (docs.rs) and in the
+  doc before step 2; a name that differs is used as it is there, and the report says so.
+- Produces: the Zed lines of the names; the steps of the look.
+
+The link design, decisions 2 and 7, the answers 2 and 3; rulings S59, S60.
+
+- [ ] **Step 1: tests first** (`studio/server/tests/test_editor_link.py`: file reads only,
+  under 0.1 s):
+  - `extension.toml` (`tomllib`): the id `hydrosandbox`; one language server, `hs-lsp`, with
+    `languages == ["Python"]` and `opt_in_languages == ["Python"]`; `Cargo.toml` asks
+    `zed_extension_api` `"0.7.0"` and the crate type `cdylib`;
+  - `.zed/settings.json` (`json.loads`: no comment in the file): `lsp["hs-lsp"]["binary"]`
+    is `{"path": ".pixi/envs/studio/bin/hs", "arguments": ["lsp"]}`;
+    `languages.Python.language_servers == ["...", "hs-lsp"]`; `document_symbols == "on"`;
+  - `.zed/tasks.json`: one task, the label `hs: open the studio`, the command
+    `.pixi/envs/studio/bin/hs`, the arguments `["studio", "$ZED_FILE"]`;
+  - `src/lib.rs` holds the text `"hs-lsp"` and the text `"lsp"`;
+  - the README section "The editor link" names `hs lsp`, `zed: install dev extension`,
+    `editors/zed`, `wasm32-wasip2`, `"code_lens": "on"` and `hs: open the studio`.
+- [ ] **Step 2: the files.** `extension.toml` and `Cargo.toml` from the spike, with the names
+  of S59 (`repository`: the address of `git remote get-url origin`; with no remote, the line
+  is left out and the report says so). `src/lib.rs`: one `language_server_command`. The
+  command is `binary.path` of the settings of the worktree for `hs-lsp`; a path that is not
+  absolute is joined to `worktree.root_path()`; with no path, `worktree.which("hs")`; with
+  none, the error `hs is not on the PATH of this project: give lsp.hs-lsp.binary.path in
+  .zed/settings.json`. The arguments are `binary.arguments`, else `["lsp"]`; the environment
+  is `worktree.shell_env()`. The task of `.zed/tasks.json` runs from `$ZED_WORKTREE_ROOT`,
+  shows no terminal when it ends well, and can run while another one runs.
+- [ ] **Step 3: the README section "The editor link"**, in this order: what it is (the code
+  stays in the editor; the studio is a window beside it; `hs lsp` shows what the studio
+  server made); what shows in the editor (the error, the failed checks, the warnings and the
+  hints on their lines; the rows of a thing at a hover; the outline; `Open the studio` above
+  `def craft(`); the two ways (the cursor selects in the studio; a click in the studio shows
+  the line; the switch `Editor`); the install in Zed (Rust one time by `rustup` and the
+  target `wasm32-wasip2`; `zed: install dev extension` with the folder `editors/zed`; trust
+  the project; `"code_lens": "on"` in the settings of the user; the settings and the task of
+  `.zed/`; a key for the task in the keymap of the user); the options of `hs lsp`; the
+  limits, one line each, with no ruling id: Zed only; one studio server for each craft file;
+  the lines are those of the saved file, and after a change the link is silent until the
+  save; the craft file must be open in the editor for the jump, and in a project whose
+  settings name the server; with the tab of a source file active the cursor selects in the
+  craft tab; the outline setting changes the outline of each Python file of the project; a
+  studio server that the editor started ends 10 s after its last window and editor closed.
+  No Python block (the README test runs each one).
+- [ ] **Step 4: the build check** (S60). When `cargo` and the target `wasm32-wasip2` are on
+  the machine: `cargo build --manifest-path editors/zed/Cargo.toml --target wasm32-wasip2
+  --release --target-dir ~/claude-scratch/2026-12-05/stage5-task19/target` under the memory
+  cap; expected: it ends with no error and no warning; `editors/zed/Cargo.lock` is committed.
+  Else the first line of the report says `the extension is not built: no Rust on this
+  machine`, and the controller runs this step after the owner installed Rust.
+- [ ] **Step 5: run** `pixi run -e studio pytest -q studio/server/tests/test_editor_link.py`,
+  `pixi run pytest -q tests/test_readme.py`, `pixi run lint`. Expected: all pass. Commit.
+- [ ] **Step 6: the look of the owner in Zed** (the controller gives him these steps; the
+  task is open until his answers). The controller makes the folder
+  `~/claude-scratch/2026-12-05/stage5-task19/look/` with a copy of `small/` and with the two
+  files of `.zed/`, in which the path of `hs` is the absolute path of the worktree.
+  1. One time: Rust (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s --
+     -y`, then `~/.cargo/bin/rustup target add wasm32-wasip2`); start Zed again from a new
+     terminal, when no Claude session runs inside Zed. In `~/.config/zed/settings.json`:
+     `"code_lens": "on"`.
+  2. Palette: `zed: install dev extension`, the folder `editors/zed` of the worktree. Then
+     `zed -n` on the look folder; trust the folder; open `small/small.py`.
+  3. Line 28 (`stay = hs.Strut(`) has a warning; the list of problems (ctrl-shift-m) has it
+     with the source `hs`, beside the items of basedpyright and ruff.
+  4. The mouse on line 18: the block `foil wing` with its rows shows.
+  5. Above line 12 (`def craft(`): `Open the studio`. A click opens the studio in the
+     browser. The palette: `task: spawn`, `hs: open the studio` opens it too.
+  6. The windows side by side. The cursor on line 20, then on line 28, one second each: the
+     studio selects `wing`, then `stay`.
+  7. A click on `pod` in the tree of the studio, then on the wing in the view: Zed shows
+     line 30, then line 18. Does Zed take the keyboard from the studio? With the switch
+     `Editor` off, a click moves nothing in Zed.
+  8. Delete the last `)` of line 13 and save: an error on line 13, the warning goes, the
+     studio has the band. Put it back and save: the error goes, the warning comes back.
+  9. Type one character and do not save: the hover has no block of the studio, and a click
+     in the studio does not move the editor. Undo.
+  10. The outline panel of `small.py` has the things (`foil wing`, ...). In the worktree
+      (`zed -n` on it, trust it), a file that is not a craft file
+      (`src/hydrosandbox/errors.py`) has its outline as before, and `dev: open language
+      server logs`, `hs lsp` shows no start of a studio server.
+  11. He answers yes or no for each of 3 to 10, with what he saw in place of a "no".
+  What an answer changes: no jump in 7: `takeFocus: true`, else the argument `--editor "zed
+  -e"` in the settings (S58); a wrong outline in 10: the line `document_symbols` goes
+  (S59). Each such change is one commit with its test, then the step of the look again.
 
 ### Task 14: The end-to-end tier and the gallery, inside the budgets
 
@@ -1366,7 +2071,8 @@ Inventory 2.6, 6.3, C1, C2, C8, C19; ruling S15.
 - Create: `studio/web/e2e/serve_copy.mjs`
 
 **Interfaces:**
-- Consumes: the records and `recorded` (Task 6); the server (Tasks 4 to 12).
+- Consumes: the records and `recorded` (Task 6); the server (Tasks 4 to 12, 17); the page
+  with no code card and with the switch `Editor` (Task 17).
 - Produces: `e2e/serve_copy.mjs <craft folder> <port>`: it copies the folder to
   `test-results/server-copy/` and starts `python -m hydrosandbox_studio` on the copy (the
   server tier never writes beside a file of the repository); the tiers inside their budgets.
@@ -1377,18 +2083,25 @@ Inventory 3.3, 3.4, 5.1; rulings S13, S32, S33.
   `small/`, port 8791; four tests): the page shows the picture of a real server (the tree
   with four sections, a part drawn); a save of the copy with another mass shows the new mass;
   a move of the slider of `mass_kg` writes `small.params.json` in the copy and no other file;
-  a save with an error shows the band and the line, and the good text removes them.
-  `webgpu.server.spec.ts` starts its server on a copy too.
+  a save with an error shows the band with the number of its line, and the good text removes
+  it (the page has no code card: S48). `webgpu.server.spec.ts` starts its server on a copy
+  too.
 - [ ] **Step 2: the replay tier.** Build one time. Run each spec file one time with
   `--reporter=list` and write its count and its time in the report. Then bring the tier to 60
   tests or fewer by the rule of S33, with these shares: `blocks` 4, `classes` 1, `cube` 5,
-  `grid` 3, `pick` 4, `view` 5, `ribbon` 5, `shell` 7, `panel` 6, `panels` 3, `state` 5,
-  `pictures` 5, `code` 2, `params` 1, `sources` 1. The report names each assertion that it
-  deleted and the unit test that holds it. Make the seven pictures again (the header, the
-  ribbon, the not-good list, the panel cards of mass, mesh and part, the tree card) and say
-  what changed in each.
+  `grid` 3, `pick` 4, `view` 5, `ribbon` 5, `shell` 7, `panel` 6, `panels` 3, `state` 6,
+  `pictures` 5, `params` 1, `sources` 1 (no `code`: Task 17 deleted `code.spec.ts`; `state`
+  has the test that came from it; `ribbon` has the steps of `select` and `reveal`). The
+  report names each assertion that it deleted and the unit test that holds it. Make the
+  seven pictures again (the header, the ribbon, the not-good list, the panel cards of mass,
+  mesh and part, the tree card) and say what changed in each (the ribbon has the switch
+  `Editor` in place of `Code`).
 - [ ] **Step 3: the gallery** shows the blocks with the tree of the record `minipoc` and the
-  new cards (Parameters, Code, a source tab) in their states; it needs no server.
+  new cards (Parameters, a source tab) in their states; it needs no server. It has no code
+  card: its tool `Show text (F8)` and its list row `Show text` with the hint `F8` become the
+  switch `Editor` and the row `Follow in the editor` with no key.
+  `studio/web/scripts/pictures.mjs` loses each step that presses F8 or waits for the text
+  card (its pictures of the text card go).
 - [ ] **Step 4: run** each spec file that changed one time after the last change, and the two
   projects of the server tier one time. Give the sum: the build, the replay files, the server
   tier. Expected: all pass; the sum is under 300 s; the replay files under 240 s. A sum above
@@ -1429,7 +2142,10 @@ Design 8 (the times); rulings S8, S14.
   studio test-page` (10 s), `pixi run -e studio e2e-page` (5 minutes), `pixi run test-all`.
   `test-reference` and `test-oracle-runs` run only when `git diff --stat b6a5a97 --
   src/hydrosandbox/solver src/hydrosandbox/sim src/hydrosandbox/mesh src/hydrosandbox/case`
-  is not empty. The recorder with `--check` for both crafts.
+  is not empty. The recorder with `--check` for both crafts. The build check of the Zed
+  extension (Task 19, step 4) one time when Rust is on the machine; else the close says that
+  it did not run. `test-studio` holds the tests of Tasks 17 and 18 (about 10 s more): a time
+  above 60 s is in the first line of the close, with the times of the ten longest tests.
 - [ ] **Step 2: the record of stage 3** (`src/`, `scripts/` and `tests/baseline/crafts.py`
   changed): `pixi run python -m scripts.report_stage3 <a new store folder with a copy of the
   drag_table folder of the store of the run at 24a79f7> --fresh --against <the report_cache.json
@@ -1438,17 +2154,24 @@ Design 8 (the times); rulings S8, S14.
 - [ ] **Step 3: N1.** The test counts of the README are those of the final tree (`test`,
   `test-all`, all; the studio tiers with their times).
 - [ ] **Step 4: the final review** by two reviewers: (1) the design and the surface (section 8
-  line by line against the page and the server; the names block; the rulings S1 to S34); (2)
-  the gate and the tests (the measure of Task 15, the five lines of Review Focus, the budgets,
-  the records). One fix wave, then a scoped re-review.
+  line by line against the page and the server, with the code card of section 8 replaced by
+  the link design: its decisions 1 to 7 against the page, the server, `hs lsp` and
+  `editors/zed`; the names block; the rulings S1 to S60); (2) the gate and the tests (the
+  measure of Task 15, the five lines of Review Focus and the five of the editor link, the
+  budgets, the records). One fix wave, then a scoped re-review.
 - [ ] **Step 5: the block "Results of stage 5"** in the design: what exists; the gate (each
   kind, its 5 times, the median, the split); the tiers and their times; the measures; the
-  rulings; what is open for Denis.
+  rulings; what is open for Denis. The link design gets its own block "Results": what
+  exists, the answers of the owner at his look in Zed (Task 19, step 6), what changed after
+  them, and the limits.
 
 ## Where the design and the carry-over go
 
 Design 8 (inventory 1.1): each line has a task but one: the files of the folder that the
-craft file imports, in the code card and in the watch (S4). Carry-over (inventory 1.6): C1 to
+craft file imports, in the code card and in the watch (S4). The code card of design 8 is
+built in Task 9 and deleted in Task 17: the link design replaces it (the code stays in the
+editor; Tasks 17 to 19; its decisions and the answers of Denis have their tasks in "Where the
+link design goes"). Carry-over (inventory 1.6): C1 to
 C6, C8 to C16, C18, C19 and C21 to C24 have a task. Not in this stage: C7 (no command writes a
 saved project), C17 (four items of the core; the viewer trusts no line inside a warning,
 S16), C20 (at the merge), C25 and the store default of C26 (the owner), the memory bound of
@@ -1470,4 +2193,14 @@ reads by another call is not watched (S22); one disk default for `--kept` of the
 the studio; a job that runs holds a change back (S19: a second worker for the jobs is the
 other choice); no distance from a part to a reference (S31); no set is made, renamed or
 deleted in the page (S10); the items of S18.
+
+Of the editor link, left to him: each pick shows its line, with one switch to stop it (S50:
+a tool is the other choice); the page does not show whether an editor is attached (S50); the
+link is silent while the text has changes that are not saved (S51); a studio server that the
+editor started lives 10 s after its last client, and it has no store folder but by `hs lsp
+--kept` (S54); the jump does not take the keyboard (S58: his look decides); the outline
+setting changes each Python file of the project (S59); the craft file must be open in the
+editor, in a project whose settings name the server (S58, S59); no error line and no
+parameter line of the page shows its line in the editor (only a thing does); VS Code (the
+link design, answer 4).
 
