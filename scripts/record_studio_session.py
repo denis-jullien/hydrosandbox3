@@ -2,13 +2,16 @@
 
 Run in the environment `studio`:
 
-    pixi run -e studio python scripts/record_studio_session.py [--check] [small] [minipoc]
+    pixi run -e studio python scripts/record_studio_session.py [--check] [--scratch FOLDER]
+        [small] [minipoc]
 
 With no name it records each craft of `STORIES`. For each craft it copies the folder of the
-craft file into a temporary folder (no file is written under `vessels/` or `studio/server/`),
-starts the server on the copy (`python -m hydrosandbox_studio <copy> --no-open --port 0`, a free
-port), plays the story of the craft through a websocket, ends the server by its process id and
-writes to `studio/web/src/lib/testing/<name>/`:
+craft file into a temporary folder under `--scratch FOLDER` (default `build/records/` of the
+repository, which git ignores; not the temporary folder of the system, which can be a RAM disk;
+no file is written under `vessels/` or `studio/server/`), starts the server on the copy
+(`python -m hydrosandbox_studio <copy> --no-open --port 0`, a free port), plays the story of
+the craft through a websocket, ends the server by its process id and writes to
+`studio/web/src/lib/testing/<name>/`:
 
 - `session.json`: the steps of the story, each a list of the messages of the server, in their
   order;
@@ -16,10 +19,11 @@ writes to `studio/web/src/lib/testing/<name>/`:
   The frames of a message come after it, one for each item of its `arrays`.
 
 The first step is the open: a first link waits for picture 1 and closes, then a second link
-gets the held messages of the server in their order (as a page that opens late). Each next step
-changes the craft file of the copy (one write in one step) and takes the messages of the second
-link up to the next picture with the state that the step gives. In a record `t_s` is 0 and the
-folder of the copy is `/record/<name>`. Two runs give the same bytes.
+gets the held messages of the server in their order (as a page that opens late), up to the last
+`part` that the held `scene` names (or up to the `scene` when it names no drawn part). Each
+next step changes the craft file of the copy (one write in one step) and takes the messages of
+the second link up to the next picture with the state that the step gives. In a record `t_s`
+is 0 and the folder of the copy is `/record/<name>`. Two runs give the same bytes.
 
 `--check` writes nothing; the exit code is 1 when a file of a record would change.
 
@@ -44,6 +48,8 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRATCH = ROOT / "build" / "records"
+"""The default folder of the copies (git ignores `build/`)."""
 TESTING = ROOT / "studio" / "web" / "src" / "lib" / "testing"
 SESSION_FILE = "session.json"
 PROTOCOL = 5
@@ -52,8 +58,6 @@ LIMIT_S = 60.0
 """The longest wait for the address line of the server and for the end of a step."""
 END_LIMIT_S = 15.0
 """The longest wait for the end of the server after SIGINT (then SIGKILL)."""
-QUIET_S = 0.5
-"""The time with no message that ends the held messages of the second link."""
 
 Message = tuple[dict[str, Any], list[bytes]]
 
@@ -102,7 +106,7 @@ def record(name: str, scratch: Path) -> dict[str, bytes]:
     from hydrosandbox_studio.testing import copied  # pyright: ignore[reportMissingImports]
 
     craft_file, story = STORIES[name]
-    copy = copied(craft_file, scratch)
+    copy = copied(craft_file, scratch).resolve()
     folder, shown = str(copy.parent), f"/record/{name}"
     files: dict[str, bytes] = {}
     documents = []
@@ -134,7 +138,7 @@ def played(craft_file: Path, story: Sequence[Step]) -> list[list[Message]]:
             _until(early, lambda m: m["type"] == "picture" and m["state"] == story[0].end)
         with connect(url, max_size=None) as ws:
             ws.send(open_text)
-            steps = [_quiet(ws)]
+            steps = [_held(ws)]
             number = max(m["picture"] for m, _ in steps[0] if m["type"] == "picture")
             text = first
             for step in story[1:]:
@@ -177,14 +181,20 @@ def _until(ws: Any, done: Callable[[dict[str, Any]], bool]) -> list[Message]:
             return got
 
 
-def _quiet(ws: Any) -> list[Message]:
-    """The messages of `ws` up to a time of `QUIET_S` with no message."""
-    got: list[Message] = []
-    while True:
-        try:
-            got.append(_message(ws, QUIET_S))
-        except TimeoutError:
-            return got
+def _held(ws: Any) -> list[Message]:
+    """The held messages of a new link `ws`: up to the last `part` that the `scene` names with a
+    digest (a drawn part), or up to the `scene` when it names no drawn part."""
+    wanted: set[str] | None = None
+
+    def done(header: dict[str, Any]) -> bool:
+        nonlocal wanted
+        if header["type"] == "scene":
+            wanted = {part["name"] for part in header["parts"] if part["digest"] is not None}
+        elif header["type"] == "part" and wanted is not None:
+            wanted.discard(header["name"])
+        return wanted is not None and not wanted
+
+    return _until(ws, done)
 
 
 def _end(server: subprocess.Popen[str]) -> None:
@@ -236,14 +246,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Record the sessions of the studio page.")
     parser.add_argument("--check", action="store_true",
                         help="write nothing; exit code 1 when a file would change")
+    parser.add_argument("--scratch", type=Path, default=SCRATCH, metavar="FOLDER",
+                        help="the folder of the copies of the craft folders "
+                             f"(default: {SCRATCH.relative_to(ROOT)}/)")
     parser.add_argument("names", nargs="*", help=f"the records (default: {', '.join(STORIES)})")
     args = parser.parse_args(argv)
     unknown = [name for name in args.names if name not in STORIES]
     if unknown:
         parser.error(f"no record {', '.join(unknown)}: give {' or '.join(STORIES)}")
     stale = []
+    args.scratch.mkdir(parents=True, exist_ok=True)
     for name in args.names or list(STORIES):
-        with tempfile.TemporaryDirectory(prefix=f"record-{name}-") as scratch:
+        with tempfile.TemporaryDirectory(prefix=f"record-{name}-", dir=args.scratch) as scratch:
             files = record(name, Path(scratch))
         different = changed(name, files)
         stale += [f"{name}/{each}" for each in different]
