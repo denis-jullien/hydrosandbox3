@@ -28,7 +28,13 @@
 //                                              picture above N
 //   {"do": "view"}                             the share of the pixels of the last frame of the
 //                                              view that are not the background
-//   {"do": "quit"}                             close the browser and stop
+//   {"do": "craft"}                            the share of `view` with the parts shown, then
+//                                              with the layers loft and outlines of all parts
+//                                              off (`__studio.layers`), then with them shown
+//                                              again: the craft is drawn when the first share
+//                                              is larger than the second
+//   {"do": "quit"}                             close the browser and stop; the answer has the
+//                                              errors since the answer before it
 // A picture is done when it has its `complete` (or its `failed`) mark, and the frame after its
 // `shape` when it has a shape. Each answer has `pictures` (all entries now), `timeOrigin`,
 // `errors` (the console errors and the faults of the page since the last answer, each with the
@@ -230,6 +236,39 @@ async function viewShare() {
   );
 }
 
+/** The time limit of a frame after a change of the layers, ms. */
+const FRAME_LIMIT_MS = 5000;
+
+/** Set the layers loft and outlines of all parts to `on`; wait for the next frame of the
+ *  view. */
+async function partsShown(on) {
+  const frames = await page.evaluate(() => window.__studio.frames);
+  await page.evaluate((on) => {
+    window.__studio.layers.set("loft", on);
+    window.__studio.layers.set("outlines", on);
+  }, on);
+  await page.waitForFunction((n) => window.__studio.frames > n, frames, {
+    timeout: FRAME_LIMIT_MS,
+  });
+}
+
+/** The share of the view with the parts shown, hidden and shown again (the command `craft`).
+ *  The layers loft and outlines must be on before it; they are on after it. */
+async function craftShares() {
+  const before = await page.evaluate(() => ({
+    loft: window.__studio.layers.all.loft,
+    outlines: window.__studio.layers.all.outlines,
+  }));
+  if (!before.loft || !before.outlines)
+    throw new Error("the layers loft and outlines are not on");
+  const shown = (await viewShare()).share;
+  await partsShown(false);
+  const hidden = (await viewShare()).share;
+  await partsShown(true);
+  const again = (await viewShare()).share;
+  return { shown, hidden, again };
+}
+
 answer({ launched: true, gl });
 const lines = createInterface({ input: process.stdin });
 for await (const line of lines) {
@@ -324,6 +363,8 @@ for await (const line of lines) {
       answer(got);
     } else if (command.do === "view") {
       answer({ ...(await viewShare()), page_ms: await pageNow() });
+    } else if (command.do === "craft") {
+      answer(await craftShares());
     } else if (command.do === "quit") {
       break;
     } else throw new Error(`no command ${command.do}`);

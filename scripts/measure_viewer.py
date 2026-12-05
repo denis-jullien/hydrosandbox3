@@ -30,17 +30,26 @@ to the frame after the mesh (`mesh`, no band) and to the next animation frame af
 `complete` of its picture; the next change comes `PAUSE_S` after it. Each change is checked:
 its picture has the cause of the change and came after it, no other picture came after it, the
 new value or place reached what the page shows, the `part` messages came (none for a change of
-the mass) and are drawn, and the view has pixels that are not the background. Then one change
-by the pointer on the slider and one by the number field (reported apart, not in the
+the mass; `front_foil` for a change of the incidence or of the place: the part that they move)
+and are drawn, and the view is not empty (it has pixels that are not the background). Then one
+change by the pointer on the slider and one by the number field (reported apart, not in the
 medians). Then, `GPU_WAIT_S` after the last picture, the lines of `nvidia-smi` for the server
 and each process under it: none must be there.
+
+At each open, outside each timed window: the share of the view that is not the background with
+the parts shown, then with the layers loft and outlines of all parts off (`__studio.layers`),
+then with them on again. The craft is drawn when the share with the parts is larger than the
+share without them (the references, the grid and the view cube stay in both).
 
 `--mode results`: the server with `--kept` on a new store that holds a copy of the kept drag
 tables of `--tables` (its folder `drag_table`). Each of 5 times: a change of `mass_kg` by the
 hook starts a picture; when the page got the mark `results running` of that picture, a save of
-the place is timed. The timed save lands while the job `results` runs (the page marks of the
-start and of the end of the job are checked against the write). Reported only, with its own
-table.
+the place is timed. The page marks of the start and of the end of the job are compared with
+the write: the table says how many saves landed while the job `results` ran. On this tree the
+job takes a few ms, so a save cannot land inside it: that is a fact for the table, not a
+failure. (The check of the kept drag tables, about 0.15 s, is not in the job `results`: after a
+change that keeps the mesh it runs after `shape` and before the settle; after a change of the
+shape it runs at the end of the mesh job.) Reported only, with its own table.
 
 `--mode open`: two opens of the craft `--craft` with `--kept FOLDER` (empty at the first open):
 the time from the start of the server process to the frame of the first picture. Reported only.
@@ -101,6 +110,9 @@ PLACE = "at_m=(0.86759, 0.372125, 0.04861)"
 """The place of the front file in the craft file: the change moves its first number."""
 FRONT_KEY = "files.assets/front_251017_v4.foil"
 """The thing of the front file in the `craft` message: its placement row shows the place."""
+MOVED = "front_foil"
+"""The part of the front file whose shape `incidence_deg` and the place change
+(`front_parts` of the MiniPOC)."""
 RUN_FOLDER = Path(os.environ.get("XDG_RUNTIME_DIR", "/nonexistent")) / "hydrosandbox"
 """The run folder of the user: a server of this script must not write into it."""
 
@@ -176,13 +188,17 @@ class Browser:
                 "round_trip_ms": 1000.0 * (after - before)}
 
     def end(self) -> None:
+        """Quit the browser. Its last answer has the console errors since the answer before it
+        (for example those of the wait for the GPU lines): they go into `errors`."""
         if self.child.poll() is None:
             assert self.child.stdin is not None
             try:
                 self.child.stdin.write(json.dumps({"do": "quit"}) + "\n")
+                self.child.stdin.flush()
+                self.read(END_LIMIT_S, "quit")
                 self.child.stdin.close()
                 self.child.wait(END_LIMIT_S)
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 os.kill(self.child.pid, signal.SIGKILL)
                 self.child.wait()
 
@@ -351,7 +367,8 @@ def checked(row: dict[str, Any], settled: dict[str, Any], view: dict[str, Any] |
         check(row, got is not None and shown["body_mass_kg"] == got,
               f"the body mass {shown['body_mass_kg']} kg is not the parameter {got}")
     else:
-        check(row, bool(parts), "no part message came")
+        # the incidence and the place of the front file move the front foil
+        check(row, MOVED in parts, f"no part message of {MOVED} came: {parts}")
         missing = sorted(set(parts) - set(shown["drawnArrays"]))
         check(row, not missing, f"the view does not draw the new arrays of {missing}")
     if value is not None:
@@ -369,7 +386,7 @@ def checked(row: dict[str, Any], settled: dict[str, Any], view: dict[str, Any] |
         words = f"origin ({x:.6g}, "
         check(row, any(words in each["text"] for each in rows),
               f"no row of {FRONT_KEY} says {words!r}: {rows}")
-    if view is not None:
+    if view is not None:  # the view is not empty (the check of the open shows the craft)
         row["view_share"] = view["share"]
         check(row, view["share"] > 0, "the view shows the background only")
 
@@ -449,6 +466,11 @@ def verdict_lines(result: dict[str, Any], band: bool) -> list[str]:
     for row in result.get("changes", []) + result.get("paths", []):
         failed.extend(f"{row['kind']} picture {row['picture']}: {words}"
                       for words in row["checks"])
+    for k, each in enumerate(result.get("craft_views", []), 1):
+        if not each["hidden"] < min(each["shown"], each["again"]):
+            failed.append(f"open {k}: the view with the parts ({each['shown']:.5f}, again "
+                          f"{each['again']:.5f}) is not more than the view without them "
+                          f"({each['hidden']:.5f}): the craft is not drawn")
     gpu = result.get("gpu")
     if gpu is not None and gpu["lines"]:
         failed.append(f"GPU lines of the server and its processes: {gpu['lines']}")
@@ -475,6 +497,12 @@ def head_lines(result: dict[str, Any]) -> list[str]:
     for k, cold in enumerate(result.get("cold", []), 1):
         lines.append(f"open {k}, from the start of the server process (ms): " + ", ".join(
             f"{key[:-3]} {text(value, 1)}" for key, value in cold.items()))
+    for k, each in enumerate(result.get("craft_views", []), 1):
+        lines.append(f"open {k}, share of the view that is not the background: with the parts "
+                     f"{each['shown']:.5f}, without them {each['hidden']:.5f}, with them "
+                     f"again {each['again']:.5f} (the craft is drawn when the first is more "
+                     "than the second; at each change the check is only that the view is not "
+                     "empty)")
     return lines
 
 
@@ -489,11 +517,18 @@ def table(result: dict[str, Any]) -> str:
         lines += ["", "the real controls, one time each (not in the medians):",
                   *changes_table(result["paths"])]
     if result.get("during"):
+        during = result["during"]
+        inside = sum(1 for each in during if each["inside"])
+        took = [each["job_ms"] for each in during if each["job_ms"] is not None]
         lines += ["", "when the timed save came (ms, page marks against the write): "
                   + "; ".join(f"picture {each['picture']}: results running "
                               f"{text(each['running_before_ms'], 1)} before, results ended "
                               f"{text(each['ended_after_ms'], 1)} after"
-                              for each in result["during"])]
+                              for each in during),
+                  f"{inside} of {len(during)} saves landed while the job results ran; the job "
+                  f"took {min(took, default=0.0):.1f} to {max(took, default=0.0):.1f} ms "
+                  "(page marks)" + ("" if inside else ": a save cannot land inside it on this "
+                                    "tree (a fact, not a failure)")]
     gpu = result.get("gpu")
     if gpu is not None:
         lines += ["", f"GPU, {GPU_WAIT_S:g} s after the last picture: processes "
@@ -539,6 +574,11 @@ class Run:
         self.result.setdefault("first_pictures", []).append(first)
         if opened["timeout"]:
             raise RuntimeError(f"the first picture is not done in {limit_s:g} s: {first}")
+        # the craft is drawn: the view with the parts against the view without them (module
+        # docstring), after the cold times and before each timed change
+        shares = self.browser.ask({"do": "craft"}, 30.0)
+        self.result.setdefault("craft_views", []).append(
+            {key: shares[key] for key in ("shown", "hidden", "again")})
         return cold
 
     def settle(self, rows: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -623,7 +663,9 @@ def gate(run_: Run, craft: Path, result: dict[str, Any]) -> None:
 
 
 def during_results(run_: Run, craft: Path, kept: Path, result: dict[str, Any]) -> None:
-    """5 saves, each while the job `results` of the picture before it runs."""
+    """5 saves, each when the page got the mark `results running` of the picture before it.
+    Each says if it landed while the job ran; a save after the end of the job is not a
+    failure (module docstring)."""
     places = Places(craft)
     run_.open(craft, kept, START_LIMIT_S)
     result["clock"] = [run_.browser.offset_ms()]
@@ -634,9 +676,10 @@ def during_results(run_: Run, craft: Path, kept: Path, result: dict[str, Any]) -
     result["during"] = during
     for k in range(CHANGES):
         above = run_.newest(settled)
-        # a change of the mass starts the picture whose `results` runs: after a change of the
-        # mass the job checks the kept tables (about 0.2 s); after a change of the shape the
-        # mesh job checks them and `results` takes a few ms only
+        # a change of the mass starts the picture whose `results` runs. The job `results` takes
+        # a few ms. The check of the kept drag tables (about 0.15 s) is not in it: after a
+        # change that keeps the mesh (the mass) it runs after `shape` and before the settle;
+        # after a change of the shape it runs at the end of the mesh job.
         trigger_ms = run_.browser.ask({"do": "set", "name": "mass_kg", "value": 56.0 + k})[
             "at_ms"]
         running = run_.browser.ask({"do": "job", "above": above, "job": "results running",
@@ -657,13 +700,14 @@ def during_results(run_: Run, craft: Path, kept: Path, result: dict[str, Any]) -
                   "running_before_ms": less(start_ms, wall(run_.origin,
                                                            then["jobs"]["results running"])),
                   "ended_after_ms": less(wall(run_.origin, min(ended)), start_ms)
+                  if ended else None,
+                  "job_ms": less(min(ended), then["jobs"]["results running"])
                   if ended else None, "jobs": then["jobs"],
                   "trigger_wall_ms": wall(run_.origin, trigger_ms), "trigger": then}
+        # inside: the page got `results running` before the save and the end of the job after
+        landed["inside"] = all(value is not None and value > 0 for value in (
+            landed["running_before_ms"], landed["ended_after_ms"]))
         during.append(landed)
-        check(row, landed["running_before_ms"] is not None and landed["running_before_ms"] > 0,
-              "the save came before the page got results running")
-        check(row, landed["ended_after_ms"] is not None and landed["ended_after_ms"] > 0,
-              "the page got the end of results before the save")
         rows.append(row)
         print(f"place during results: {text(row['total_ms'])} ms {'; '.join(row['checks'])}",
               flush=True)
@@ -739,10 +783,9 @@ def main() -> int:
     if args.mode == "open" and (args.craft is None or args.kept is None):
         parser.error("--mode open needs --craft and --kept")
     out = args.out.resolve()
-    inside = [ROOT / "vessels", *([] if args.kept is None else [args.kept.resolve()])]
-    if out == ROOT or any(each in (out, *out.parents) for each in inside):
-        parser.error(f"--out {out} is in the repository root, under vessels/ or in --kept: "
-                     "give a scratch folder")
+    inside = [ROOT, *([] if args.kept is None else [args.kept.resolve()])]
+    if any(each in (out, *out.parents) for each in inside):
+        parser.error(f"--out {out} is in the repository or in --kept: give a scratch folder")
     if args.kept is not None and ROOT / "vessels" in (args.kept.resolve(),
                                                       *args.kept.resolve().parents):
         parser.error("--kept is under vessels/: give a scratch folder")
