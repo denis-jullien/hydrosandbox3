@@ -269,7 +269,8 @@ def test_the_cursor_selects_in_a_page_and_a_pick_shows_the_line(world):
     # entry in the run folder, and starts no other one (no browser: `--no-open`, and BROWSER)
     again = subprocess.run(
         [sys.executable, "-m", "hydrosandbox_studio", str(craft), "--no-open"],
-        env={**world.env, "BROWSER": "true"}, capture_output=True, text=True, timeout=LIMIT_S)
+        env={**world.env, "BROWSER": "true"}, capture_output=True, text=True, timeout=LIMIT_S,
+        check=False)
     assert (again.returncode, again.stdout) == (
         0, f"hs studio: http://{registry.HOST}:{port} (the server that runs already)\n")
     assert [each["pid"] for each in entries(world.run)] == [world.studio_pid]
