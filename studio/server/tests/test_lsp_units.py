@@ -8,12 +8,13 @@ import json
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 from hydrosandbox_studio import registry
 from hydrosandbox_studio.lsp import findings, lines, wire
 from hydrosandbox_studio.lsp.link import Link, LinkError
-from hydrosandbox_studio.lsp.server import Server
+from hydrosandbox_studio.lsp.server import Outbox, Server
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.testing import SMALL, copied, saved
 from websockets.sync.server import serve
@@ -221,6 +222,14 @@ def test_the_wire_reads_and_writes_whole_messages():
     assert "é".encode() in body and len(body) != len(body.decode())
     with pytest.raises(ValueError):
         wire.read_message(io.BytesIO(b"Content-Type: text\r\n\r\n{}"))
+    broken = io.BytesIO(b"Content-Length: 5\r\n\r\nnot j" b"Content-Length: 2\r\n\r\n[]")
+    broken.seek(0, io.SEEK_END)
+    wire.write_message(broken, first)
+    broken.seek(0)
+    for _ in range(2):  # a body that is not JSON, and one that is not an object
+        with pytest.raises(wire.BadBody):
+            wire.read_message(broken)
+    assert wire.read_message(broken) == first  # the stream goes on
 
 
 def test_the_lines_of_a_call_find_its_things():
@@ -475,7 +484,7 @@ def test_a_lost_link_clears_the_findings_and_the_next_save_attaches_again(tmp_pa
     editor.studio(craft_message())
     editor.studio(solve_message(warnings=[STAY]))
     editor.take()
-    editor.server.lost(editor.craft)
+    editor.server.lost(editor.craft, editor.link)
     assert editor.published() == [[]]
     editor.change(TEXT, 2)
     editor.cursor(19)
@@ -494,7 +503,7 @@ def test_a_link_lost_during_its_attach_is_not_kept(tmp_path):
         if losses:  # the socket closes before the attach gives the link
             losses.pop()
             editor.server.studio(file, craft_message())
-            editor.server.lost(file)
+            editor.server.lost(file, link)
         return link
 
     editor.server = Server(editor.written.append, attach, open_page=editor.opened.append,
@@ -592,12 +601,20 @@ def session_of(craft):
 
 def test_the_link_opens_as_an_editor_and_tells_its_loss_one_time(tmp_path):
     craft = copied(SMALL, tmp_path)
-    opened, got, lost = [], [], threading.Event()
+    opened, got, lost, losses = [], [], threading.Event(), []
+
+    def loss():
+        losses.append(1)
+        lost.set()
+
     with fake_studio([session_of(craft), picture_message(1, "loading")], opened) as server:
         registry.write(craft, server.socket.getsockname()[1])
-        link = Link(craft, got.append, lost.set)
+        link = Link(craft, got.append, loss)
         assert lost.wait(5.0)
         assert link.port == server.socket.getsockname()[1]
+        link.close()
+        time.sleep(0.05)
+    assert losses == [1]
     assert opened == [{"type": "open", "protocol": PROTOCOL, "role": "editor"}]
     assert [each["type"] for each in got] == ["session", "picture"]
     refused = {"type": "refused", "message": "the role is not known"}
@@ -644,3 +661,201 @@ def test_a_link_that_is_closed_tells_no_loss(tmp_path):
         link = Link(craft, lambda message: None, lost.set)
         link.close()
         assert not lost.wait(0.2)
+
+
+def published_versions(written):
+    return [(message["params"].get("version"), len(message["params"]["diagnostics"]))
+            for message in written
+            if message.get("method") == "textDocument/publishDiagnostics"]
+
+
+def test_the_findings_come_again_when_the_buffer_comes_back_to_the_saved_text(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    editor.open()
+    editor.studio(craft_message())
+    editor.studio(solve_message(warnings=[STAY]))
+    assert published_versions(editor.take()) == [(1, 1)]
+    cut = "\n".join(line for number, line in enumerate(TEXT.split("\n"), start=1)
+                    if not 26 <= number <= 29)
+    editor.change(cut, 2)
+    assert editor.take() == []
+    editor.change(TEXT, 3)  # the editor puts each finding on its line of now
+    assert published_versions(editor.take()) == [(3, 1)]
+    editor.studio(solve_message(warnings=[STAY]))
+    editor.save()
+    assert editor.take() == []
+
+
+def test_a_cursor_line_before_the_link_is_there_is_sent_when_it_is_there(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    real = editor.attach
+
+    def attach(file):
+        link = real(file)
+        editor.cursor(19)  # the craft is not there: the line waits
+        editor.server.studio(file, craft_message())  # the craft comes before the link
+        assert link.sent == []
+        return link
+
+    editor.server = Server(editor.written.append, attach, open_page=editor.opened.append,
+                           run=editor.run, background=lambda job: job())
+    editor.open()
+    assert editor.link.sent == [{"type": "select", "things": ["wing"]}]
+
+
+def test_a_code_action_of_a_kind_is_not_a_cursor_move(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    editor.open()
+    editor.cursor(19)  # no craft yet: the line waits
+
+    def only(index):
+        point = {"line": index, "character": 0}
+        return editor.request("textDocument/codeAction", {
+            "textDocument": {"uri": editor.uri},
+            "range": {"start": {"line": 0, "character": 0}, "end": point},
+            "context": {"diagnostics": [], "only": ["source.organizeImports"]}})["result"]
+
+    assert only(44) == []
+    editor.studio(craft_message())
+    assert editor.link.sent == [{"type": "select", "things": ["wing"]}]
+    assert only(27) == []
+    assert len(editor.link.sent) == 1
+    editor.cursor(27)
+    assert editor.link.sent[-1] == {"type": "select", "things": ["stay"]}
+
+
+def test_a_change_of_a_part_of_the_text_makes_the_buffer_not_known(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    editor.open()
+    editor.studio(craft_message())
+    editor.studio(solve_message(warnings=[STAY]))
+    editor.take()
+    place = {"line": 0, "character": 0}
+    editor.notify("textDocument/didChange", {
+        "textDocument": {"uri": editor.uri, "version": 2},
+        "contentChanges": [{"range": {"start": place, "end": place}, "text": "# a line\n"}]})
+    assert methods(editor.take()) == ["window/logMessage"]
+    assert editor.hover(17) is None and editor.symbols() == []
+    assert editor.cursor(19) == [] and editor.link.sent == []
+    assert editor.request("textDocument/codeLens", {
+        "textDocument": {"uri": editor.uri}})["result"] == []
+    editor.save()  # the saved text is the text of the buffer again
+    assert published_versions(editor.take()) == [(2, 1)]
+    assert editor.hover(17) is not None
+
+
+def test_a_click_on_open_the_studio_with_no_link_attaches_and_tells_each_failure(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    editor.open()
+    command = {"command": "hs.openStudio", "arguments": [editor.uri]}
+    editor.server.lost(editor.craft, editor.link)
+    editor.take()
+    assert editor.request("workspace/executeCommand", command)["result"] is None
+    assert len(editor.links) == 2 and editor.opened == ["http://127.0.0.1:4321"]
+    editor.server.lost(editor.craft, editor.link)
+    editor.take()
+    editor.fail = "the studio server of small.py did not start: hs studio: a fault"
+    for _ in range(2):  # each click is told
+        editor.request("workspace/executeCommand", command)
+        shown = editor.take()
+        assert methods(shown) == ["window/showMessage"]
+        assert editor.fail in shown[0]["params"]["message"]
+    other = {"command": "hs.openStudio", "arguments": [(tmp_path / "x.py").as_uri()]}
+    editor.request("workspace/executeCommand", other)
+    assert methods(editor.take()) == ["window/showMessage"]
+    assert len(editor.opened) == 1
+
+
+def test_a_close_and_a_browser_start_do_not_wait_on_the_thread_of_the_editor(tmp_path):
+    editor = Editor(tmp_path)
+    jobs = []
+    editor.server = Server(editor.written.append, editor.attach,
+                           open_page=editor.opened.append, run=editor.run,
+                           background=jobs.append)
+    editor.initialize()
+    editor.open()
+    jobs.pop()()  # the attach
+    editor.request("workspace/executeCommand", {"command": "hs.openStudio",
+                                                "arguments": [editor.uri]})
+    assert editor.opened == [] and len(jobs) == 1
+    jobs.pop()()
+    assert editor.opened == ["http://127.0.0.1:4321"]
+    editor.notify("textDocument/didClose", {"textDocument": {"uri": editor.uri}})
+    assert not editor.link.closed and len(jobs) == 1
+    jobs.pop()()
+    assert editor.link.closed
+
+
+def test_the_guard_of_a_jump_is_used_one_time_and_goes_when_the_editor_refuses(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    editor.open()
+    editor.studio(craft_message())
+    reveal = {"type": "reveal", "file": "small.py", "line": 18, "code": digest(TEXT), "t_s": 0.1}
+    editor.studio(reveal)
+    editor.cursor(17)  # the cursor move of the jump
+    editor.cursor(27)
+    editor.cursor(17)  # the person comes back to the line
+    assert editor.link.sent == [{"type": "select", "things": ["stay"]},
+                                {"type": "select", "things": ["wing"]}]
+    editor.cursor(4)
+    editor.take()
+    reveal = {**reveal, "line": 28}
+    editor.studio(reveal)
+    asked = [each for each in editor.take() if each.get("method") == "window/showDocument"]
+    editor.server.handle({"jsonrpc": "2.0", "id": asked[0]["id"],
+                          "result": {"success": False}})
+    editor.cursor(27)  # the jump did not move the cursor: this is the person
+    assert editor.link.sent[-1] == {"type": "select", "things": ["stay"]}
+
+
+def test_an_older_select_is_not_sent_after_a_newer_one():
+    link = FakeLink()
+    outbox = Outbox(link)
+    first = outbox.put({"type": "select", "things": ["wing"]})
+    second = outbox.put({"type": "select", "things": ["stay"]})
+    second()  # the thread of the newer select sends first
+    first()
+    assert link.sent == [{"type": "select", "things": ["stay"]}]
+    outbox.put({"type": "select", "things": ["body"]})()
+    assert link.sent[-1] == {"type": "select", "things": ["body"]}
+
+
+def test_the_loss_of_an_old_link_does_not_drop_the_new_one(tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    editor.open()
+    old = editor.link
+    editor.notify("textDocument/didClose", {"textDocument": {"uri": editor.uri}})
+    editor.open()
+    editor.take()
+    editor.server.lost(editor.craft, old)
+    assert editor.take() == [] and not editor.link.closed
+    editor.studio(craft_message())
+    assert editor.hover(17) is not None
+    editor.server.lost(editor.craft, editor.link)
+    assert editor.published() == [[]]
+
+
+def test_hover_and_outline_are_of_the_craft_of_the_saved_text_and_of_the_held_picture(
+        tmp_path):
+    editor = Editor(tmp_path)
+    editor.initialize()
+    editor.open()
+    editor.studio(picture_message(1, "shape"))
+    editor.studio(craft_message())
+    assert editor.hover(17) is not None and editor.symbols() != []
+    editor.studio(picture_message(2, "loading"))  # a change of a parameter
+    assert editor.hover(17) is None and editor.symbols() == []
+    editor.studio(craft_message(2))
+    assert editor.hover(17) is not None
+    new = TEXT + "\n# a change\n"
+    saved(editor.craft, new)
+    editor.change(new, 2)
+    editor.save()  # the saved buffer, and the craft of the text before
+    assert editor.hover(17) is None and editor.symbols() == []

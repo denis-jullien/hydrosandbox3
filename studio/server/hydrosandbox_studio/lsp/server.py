@@ -6,22 +6,34 @@ held `picture`, `error`, `craft` and `solve` of the studio server, the last list
 it published, the last cursor line with its version and the line that waits. It reads the saved
 file at each use and keeps no copy of it.
 
+- **The craft.** Hover, outline and the things of a cursor line use the held `craft` only when
+  it is of the held picture and in step with the buffer. While a later picture is made (for
+  example after a change of a parameter) there is no hover until its `craft` comes.
 - **Findings.** After each message of the studio server and each notification of the editor,
   the findings of the saved file are made (`findings.findings`). They are published when they
-  are known and are not the last ones that were published. A close of the file and a lost link
-  publish an empty list.
+  are known and the list, or the version of the buffer that the last list was published for,
+  changed: so when the buffer comes back to the saved text the editor gets the findings again
+  and puts each one on its line. A close of the file and a lost link publish an empty list.
+- **The buffer.** Each change must give the whole text. A change of a part of the text (with a
+  `range`) makes the buffer not known: it is not in step until the next whole text or the next
+  save (the saved text is then the text of the buffer).
 - **The cursor.** Each `textDocument/codeAction` is answered with no action. Its start line is
-  the cursor. A repeat of the same version and line is dropped. In step, the things of the line
-  go to the studio server as `select` (a line with no thing sends nothing). Out of step the line
-  waits: when the `craft` of the saved text comes, the things of the line that waits are sent.
+  the cursor; a request that asks for actions of some kinds only (`context.only`) is not a
+  cursor move. A repeat of the same version and line is dropped. In step, the things of the line
+  go to the studio server as `select` (a line with no thing sends nothing). Out of step, or with
+  no link yet, the line waits: when the `craft` of the saved text (or the link) comes, the things
+  of the line that waits are sent. A `select` is never sent after a newer one (`Outbox`).
 - **The jump.** A `reveal` of the studio server that is in step with the buffer asks the editor
   to show the line (`window/showDocument`, with no focus), or runs the command of `--editor`
-  with `FILE:LINE:COLUMN`. The line then is the last cursor line, so the cursor signal that the
-  jump makes selects nothing. Out of step: no jump, one log line.
+  with `FILE:LINE:COLUMN`. The next cursor request of that line is the cursor move of the jump:
+  it selects nothing, one time. When the editor refuses the jump, there is no such request.
+  Out of step: no jump, one log line.
 - **The link.** A link is made off the thread of the editor (`background`): the requests of the
-  editor are answered while a studio server starts. A link that cannot be made is told one time
-  for each open of the file (then in the log); the next save tries again. A lost link (its
-  socket closed) clears the findings, and the next save attaches again: no start in a loop.
+  editor are answered while a studio server starts. The close of a link and the start of the
+  browser also run there. A link that cannot be made is told one time for each open of the file
+  (then in the log), and at each click of `Open the studio`; the next save tries again. A lost
+  link (its socket closed) clears the findings, and the next save attaches again: no start in a
+  loop. The loss of an old link (of a file that was closed and opened again) changes nothing.
 
 A Python file that is not a craft file costs nothing: no link, no message, the answers `null`
 and `[]`, and its text is not kept.
@@ -34,6 +46,7 @@ import sys
 import threading
 import traceback
 import urllib.parse
+import weakref
 import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -106,10 +119,17 @@ class _File:
     error: Message | None = None
     craft: Message | None = None
     solve: Message | None = None
+    outbox: Outbox | None = None
     published: list[Message] | None = None
+    published_version: int | None = None
+    """The version of the buffer that the last list was published for."""
     error_shown: bool = False
+    known: bool = True
+    """False after a change of a part of the text: the buffer is not known."""
     cursor: tuple[int | None, int] | None = None
     waiting: tuple[int | None, int] | None = None
+    jump: tuple[int | None, int] | None = None
+    """The cursor line of the last jump: its cursor request selects nothing, one time."""
     told: bool = False
     """The person got the message of a link that cannot be made."""
     attaching: bool = False
@@ -143,7 +163,9 @@ class Server:
         self._files: dict[Path, _File] = {}
         self._show = False
         self._asked = 0
-        self._shows: dict[str, str] = {}
+        self._shows: dict[str, tuple[_File, tuple[int | None, int], str]] = {}
+        self._dead: weakref.WeakSet[Attached] = weakref.WeakSet()
+        """Links that were lost before their attach gave them."""
 
     # The editor
 
@@ -212,7 +234,7 @@ class Server:
         with self._lock:
             file = self._files.get(path)
             if file is not None:
-                file.text, file.version = text, _version(document)
+                file.text, file.version, file.known = text, _version(document), True
                 self._refresh(file)
                 return
             file = _File(uri, path, text, _version(document), path.name)
@@ -226,10 +248,18 @@ class Server:
             file = self._file(document)
             if file is None or not isinstance(changes, list) or not changes:
                 return
-            last = changes[-1]
-            if not isinstance(last, dict) or not isinstance(last.get("text"), str):
+            file.version = _version(document)
+            if any(not isinstance(each, dict) or "range" in each for each in changes):
+                if file.known:
+                    self._log(f"hs lsp: the editor sent a part of the text of {file.name}, not "
+                              "the whole text: there is no answer until the next save",
+                              SHOW_WARNING)
+                file.known = False
                 return
-            file.text, file.version = last["text"], _version(document)
+            last = changes[-1]
+            if not isinstance(last.get("text"), str):
+                return
+            file.text, file.known = last["text"], True
             self._refresh(file)
 
     def _saved(self, params: Message) -> None:
@@ -257,6 +287,12 @@ class Server:
         with self._lock:
             if self._files.get(path) is not file:
                 return
+            if not file.known:  # the saved text is the text of the buffer now
+                try:
+                    file.text = path.read_text(encoding="utf-8", errors="replace")
+                    file.known = True
+                except OSError:
+                    pass
             if not is_craft_file(file.text):
                 del self._files[path]
                 old = file.link
@@ -265,7 +301,7 @@ class Server:
                 self._refresh(file)
             again = path in self._files and file.link is None and not file.attaching
         if old is not None:
-            _close(old)
+            self._background(lambda: _close(old))
         if again:
             self._link(file)
 
@@ -278,47 +314,49 @@ class Server:
             self._publish(file, [])
             link = file.link
         if link is not None:
-            _close(link)
+            self._background(lambda: _close(link))
 
     def _hover(self, params: Message) -> Message | None:
         line = _field(params, "position").get("line")
         with self._lock:
             file = self._file(_field(params, "textDocument"))
-            if file is None or file.craft is None or not isinstance(line, int):
+            craft = None if file is None else self._craft(file)
+            if file is None or craft is None or not isinstance(line, int):
                 return None
-            if not in_step(file.text, file.craft.get("code"), saved(file.path)):
-                return None
-            return hover(file.craft, file.text, line + 1)
+            return hover(craft, file.text, line + 1)
 
     def _symbols(self, params: Message) -> list[Message]:
         with self._lock:
             file = self._file(_field(params, "textDocument"))
-            if file is None or file.craft is None:
-                return []
-            if not in_step(file.text, file.craft.get("code"), saved(file.path)):
-                return []
-            return symbols(file.craft, file.text)
+            craft = None if file is None else self._craft(file)
+            return [] if file is None or craft is None else symbols(craft, file.text)
 
     def _lens(self, params: Message) -> list[Message]:
         with self._lock:
             file = self._file(_field(params, "textDocument"))
-            return [] if file is None else lens(file.uri, file.text)
+            return [] if file is None or not file.known else lens(file.uri, file.text)
 
     def _cursor(self, params: Message) -> list[Message]:
         line = _field(_field(params, "range"), "start").get("line")
+        if _field(params, "context").get("only"):  # actions of some kinds: not the cursor
+            return []
         later: list[Callable[[], None]] = []
         with self._lock:
             file = self._file(_field(params, "textDocument"))
             if file is None or not isinstance(line, int):
                 return []
             key = (file.version, line)
+            jump, file.jump = file.jump, None
+            if key == jump:  # the cursor move of the jump
+                file.cursor = key
+                return []
             if key == file.cursor:
                 return []
             file.cursor = key
-            if file.craft is not None and in_step(file.text, file.craft.get("code"),
-                                                   saved(file.path)):
+            craft = self._craft(file)
+            if craft is not None:
                 file.waiting = None
-                self._select(file, line + 1, later)
+                self._select(file, craft, line + 1, later)
             else:
                 file.waiting = key
         for action in later:
@@ -335,30 +373,41 @@ class Server:
         with self._lock:
             file = None if path is None else self._files.get(path)
             if file is None:
-                self._log(f"hs lsp: {uri} is not an open craft file: there is no studio to open",
-                          SHOW_WARNING)
+                self._show_message(f"hs lsp: {uri} is not an open craft file: there is no "
+                                   "studio to open")
                 return
             link = file.link
             if link is None:  # open the page when the link is there
                 file.open_page = True
                 again = not file.attaching
         if link is not None:
-            self._open_page(f"http://{HOST}:{link.port}")
+            url = f"http://{HOST}:{link.port}"
+
+            def start_browser() -> None:
+                self._open_page(url)
+
+            self._background(start_browser)
         elif again:  # a lost link, or one that could not be made: try again
             self._link(file)
 
     def _answered(self, message: Message) -> None:
         """The answer of the editor to a request of this server."""
         with self._lock:
-            what = self._shows.pop(str(message.get("id")), None)
-            if what is None:
+            asked = self._shows.pop(str(message.get("id")), None)
+            if asked is None:
                 return
+            file, key, what = asked
             result = message.get("result")
+            refused = "error" in message or (isinstance(result, dict)
+                                             and result.get("success") is False)
+            if not refused:
+                return
+            if file.jump == key:  # the cursor did not move: no request of it comes
+                file.jump = None
+            words = f"hs lsp: the editor did not show {what}"
             if "error" in message:
-                self._log(f"hs lsp: the editor did not show {what}: "
-                          f"{_field(message, 'error').get('message')}", SHOW_WARNING)
-            elif isinstance(result, dict) and result.get("success") is False:
-                self._log(f"hs lsp: the editor did not show {what}", SHOW_WARNING)
+                words += f": {_field(message, 'error').get('message')}"
+            self._log(words, SHOW_WARNING)
 
     def _end(self) -> None:
         with self._lock:
@@ -400,36 +449,59 @@ class Server:
         for action in later:
             action()
 
-    def lost(self, file_path: Path) -> None:
-        """The link of the craft file `file_path` is lost: its findings are cleared, and the
-        next save attaches again."""
+    def lost(self, file_path: Path, link: Attached | None = None) -> None:
+        """The link `link` of the craft file `file_path` is lost: its findings are cleared, and
+        the next save attaches again. The loss of another link than the one of the file (an old
+        link) changes nothing. A link that is lost before its attach gave it is dropped by the
+        attach (also a loss with no `link`: the link was lost before it was known)."""
         with self._lock:
             file = self._files.get(file_path)
-            if file is None:
+            if link is not None and (file is None or file.link is not link):
+                self._dead.add(link)  # an old link, or the link that is being made
                 return
-            file.link = None
-            file.lost_early = file.attaching
-            self._forget(file)
-            self._publish(file, [])
-            self._log(f"hs lsp: the link to the studio server of {file.name} is lost: save the "
-                      "file to attach again", SHOW_WARNING)
+            if file is None or (link is None and not (file.link is None and file.attaching)):
+                return
+            file.lost_early = link is None
+            self._drop(file)
+
+    def _drop(self, file: _File) -> None:
+        """The link of `file` is lost: clear its findings (inside the lock)."""
+        file.link = file.outbox = None
+        self._forget(file)
+        self._publish(file, [])
+        self._log(f"hs lsp: the link to the studio server of {file.name} is lost: save the "
+                  "file to attach again", SHOW_WARNING)
 
     # Inside the lock
 
-    def _refresh(self, file: _File) -> None:
-        """Publish the findings of `file` when they are known and new."""
+    def _held_craft(self, file: _File) -> Message | None:
+        """The held craft when it is of the held picture, else None."""
         craft = file.craft
         if (craft is not None and file.picture is not None
                 and craft.get("picture") != file.picture.get("picture")):
-            craft = None  # the craft of an older picture
-        found = findings(file.error, craft, file.solve, file.text, saved(file.path),
-                         file.error_shown)
-        if found is not None and found != file.published:
+            return None  # the craft of an older picture
+        return craft
+
+    def _craft(self, file: _File) -> Message | None:
+        """The held craft of the held picture when the buffer is in step with it, else None."""
+        craft = self._held_craft(file)
+        if craft is None or not file.known:
+            return None
+        return craft if in_step(file.text, craft.get("code"), saved(file.path)) else None
+
+    def _refresh(self, file: _File) -> None:
+        """Publish the findings of `file` when they are known and new (module docstring)."""
+        if not file.known:
+            return
+        found = findings(file.error, self._held_craft(file), file.solve, file.text,
+                         saved(file.path), file.error_shown)
+        if found is not None and (found != file.published
+                                  or file.version != file.published_version):
             self._publish(file, found)
             file.error_shown = file.error is not None
 
     def _publish(self, file: _File, found: list[Message]) -> None:
-        file.published = found
+        file.published, file.published_version = found, file.version
         if not found:
             file.error_shown = False
         params: Message = {"uri": file.uri, "diagnostics": found}
@@ -440,19 +512,23 @@ class Server:
 
     def _waited(self, file: _File, later: list[Callable[[], None]]) -> None:
         """Send the things of the line that waits, when the new craft is of the buffer."""
-        waiting, craft = file.waiting, file.craft
-        if (waiting is None or craft is None or waiting[0] != file.version
-                or not in_step(file.text, craft.get("code"), saved(file.path))):
+        waiting = file.waiting
+        craft = None if waiting is None or waiting[0] != file.version else self._craft(file)
+        if waiting is None or craft is None:
             return
         file.waiting = None
-        self._select(file, waiting[1] + 1, later)
+        self._select(file, craft, waiting[1] + 1, later)
 
-    def _select(self, file: _File, line: int, later: list[Callable[[], None]]) -> None:
-        if file.craft is None or file.link is None:
+    def _select(self, file: _File, craft: Message, line: int,
+                later: list[Callable[[], None]]) -> None:
+        """Send the things of `line` (from 1) of the craft in step; with no link yet, the line
+        waits for the link."""
+        if file.outbox is None:
+            file.waiting = (file.version, line - 1)
             return
-        keys = things_at(file.craft.get("things", {}), file.text, line)
+        keys = things_at(craft.get("things", {}), file.text, line)
         if keys:
-            later.append(_sender(file.link, {"type": "select", "things": keys[:MOST_THINGS]}))
+            later.append(file.outbox.put({"type": "select", "things": keys[:MOST_THINGS]}))
 
     def _reveal(self, file: _File, message: Message, later: list[Callable[[], None]]) -> None:
         line, found = message.get("line"), split_lines(file.text)
@@ -460,19 +536,20 @@ class Server:
             self._log(f"hs lsp: the studio picked a line of {message.get('file')}, not of "
                       f"{file.name}: no jump", SHOW_WARNING)
             return
-        if (not isinstance(line, int) or not 0 < line <= len(found)
+        if (not isinstance(line, int) or not 0 < line <= len(found) or not file.known
                 or not in_step(file.text, message.get("code"), saved(file.path))):
             self._log(f"hs lsp: the studio picked line {line} of a text of {file.name} that is "
                       "not the text in the editor: no jump. Save the file", SHOW_WARNING)
             return
         text = found[line - 1]
+        key = (file.version, line - 1)
         if self._editor is not None:
             column = len(text) - len(text.lstrip()) + 1
             later.append(self._starter([*self._editor, f"{file.path}:{line}:{column}"]))
         elif self._show:
             self._asked += 1
             ident = f"hs-{self._asked}"
-            self._shows[ident] = f"line {line} of {file.name}"
+            self._shows[ident] = (file, key, f"line {line} of {file.name}")
             place = {"line": line - 1, "character": first_character(text)}
             self._send({"jsonrpc": "2.0", "id": ident, "method": "window/showDocument",
                         "params": {"uri": file.uri, "takeFocus": False,
@@ -481,7 +558,7 @@ class Server:
             self._log("hs lsp: the editor cannot show a line (no window/showDocument): give "
                       "hs lsp --editor COMMAND to jump to the line", SHOW_WARNING)
             return
-        file.cursor = (file.version, line - 1)  # the cursor signal of the jump is a repeat
+        file.jump = key  # the cursor request of the jump selects nothing
         file.waiting = None
 
     def _forget(self, file: _File) -> None:
@@ -498,6 +575,10 @@ class Server:
 
     def _reply_error(self, ident: object, code: int, words: str) -> None:
         self._send({"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": words}})
+
+    def _show_message(self, words: str) -> None:
+        self._send({"jsonrpc": "2.0", "method": "window/showMessage",
+                    "params": {"type": SHOW_ERROR, "message": words}})
 
     def _log(self, words: str, kind: int = SHOW_INFO) -> None:
         self._send({"jsonrpc": "2.0", "method": "window/logMessage",
@@ -521,24 +602,32 @@ class Server:
             words = (f"hs lsp: no link to the studio server of {file.name}: {error}. Save the "
                      "file to try again")
             with self._lock:
-                file.attaching = file.open_page = False
+                asked = file.open_page
+                file.attaching = file.open_page = file.lost_early = False
                 if self._files.get(file.path) is not file:
                     return
-                if file.told:
+                if asked:  # a click of the person: each one is told
+                    self._show_message(words)
+                elif file.told:
                     self._log(words, SHOW_ERROR)
                 else:
                     file.told = True
-                    self._send({"jsonrpc": "2.0", "method": "window/showMessage",
-                                "params": {"type": SHOW_ERROR, "message": words}})
+                    self._show_message(words)
             return
+        later: list[Callable[[], None]] = []
         with self._lock:
             file.attaching = False
             opened, file.open_page = file.open_page, False
-            kept = (self._files.get(file.path) is file and file.link is None
-                    and not file.lost_early)
+            mine = self._files.get(file.path) is file and file.link is None
+            kept = mine and not file.lost_early and link not in self._dead
+            if mine and link in self._dead:  # its messages are held: clear them
+                self._drop(file)
             file.lost_early = False
             if kept:
-                file.link = link
+                file.link, file.outbox = link, Outbox(link)
+                self._waited(file, later)
+        for action in later:
+            action()
         if not kept:  # the file closed, or the link was lost, during the attach
             _close(link)
         elif opened:
@@ -562,15 +651,32 @@ def _in_thread(job: Callable[[], None]) -> None:
     threading.Thread(target=job, daemon=True, name="attach").start()
 
 
-def _sender(link: Attached, message: Message) -> Callable[[], None]:
-    def send() -> None:
-        try:
-            link.send(message)
-        except Exception as error:  # noqa: BLE001 (a link that closed: its loss comes later)
-            print(f"hs lsp: a message to the studio server was not sent: {error}",
-                  file=sys.stderr)
+class Outbox:
+    """The `select` messages to one link. `put` keeps the newest message (inside the lock of the
+    server, so in the order of the cursor) and gives the send (to run outside that lock). A send
+    sends the newest message that is not sent yet: so an older message is never sent after a
+    newer one, also when two threads send."""
 
-    return send
+    def __init__(self, link: Attached) -> None:
+        self._link = link
+        self._lock = threading.Lock()
+        self._next: Message | None = None
+
+    def put(self, message: Message) -> Callable[[], None]:
+        with self._lock:
+            self._next = message
+        return self._send
+
+    def _send(self) -> None:
+        with self._lock:
+            message, self._next = self._next, None
+            if message is None:
+                return
+            try:
+                self._link.send(message)
+            except Exception as error:  # noqa: BLE001 (a link that closed: its loss comes later)
+                print(f"hs lsp: a message to the studio server was not sent: {error}",
+                      file=sys.stderr)
 
 
 def _close(link: Attached) -> None:

@@ -4,7 +4,8 @@ with the role `editor`.
 A link finds the studio server of its craft file in the run folder (`registry.find`). When none
 runs, it starts one with no window: `python -m hydrosandbox_studio <craft.py> --no-open
 --alone-s N` (and `--kept` when it is given), in a session of its own, with its stderr in the log
-file of the run folder (`registry.log_path`). That server ends itself when no page and no editor
+file of the run folder (`registry.log_path`: one file for each craft file, made new at each
+start). That server ends itself when no page and no editor
 is open for N seconds. The look and the start are inside the lock of a start (`registry.lock`):
 two language servers start one server. The lock is held for the look and the start only.
 
@@ -193,10 +194,11 @@ def _start(craft_file: Path, kept: Path | None, alone_s: float) -> registry.Entr
     command = [sys.executable, "-m", "hydrosandbox_studio", str(craft_file), "--no-open",
                "--alone-s", f"{alone_s:g}", *([] if kept is None else ["--kept", str(kept)])]
     log = registry.log_path(craft_file)
-    # O_NOFOLLOW: a link that another user put in place of the log is not followed
-    handle = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+    # One log for each craft file, made new at each start (inside the lock, with no server of
+    # the craft file that runs): it does not grow with no end. O_NOFOLLOW: a link that another
+    # user put in place of the log is not followed.
+    handle = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     try:
-        before = os.lseek(handle, 0, os.SEEK_END)
         child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=handle, start_new_session=True, close_fds=True)
     finally:
@@ -211,7 +213,7 @@ def _start(craft_file: Path, kept: Path | None, alone_s: float) -> registry.Entr
             return entry
         if child.poll() is not None:
             raise LinkError(f"the studio server of {craft_file.name} did not start: "
-                            f"{_last_line(log, before)}")
+                            f"{_last_line(log)}")
         time.sleep(FIND_EVERY_S)
     child.terminate()
     with contextlib.suppress(subprocess.TimeoutExpired):
@@ -223,11 +225,10 @@ def _start(craft_file: Path, kept: Path | None, alone_s: float) -> registry.Entr
                     f"{START_WAIT_S:g} s; its log is {log}")
 
 
-def _last_line(log: Path, start: int) -> str:
-    """The last line that is not empty of the log from the byte `start`."""
+def _last_line(log: Path) -> str:
+    """The last line that is not empty of the log."""
     try:
         with open(log, "rb") as found:
-            found.seek(start)
             text = found.read().decode("utf-8", errors="replace")
     except OSError:
         return f"see its log {log}"

@@ -6,14 +6,19 @@ from __future__ import annotations
 import json
 from typing import IO, Any
 
+
+class BadBody(ValueError):
+    """A frame whose body is not a JSON object. The frame was read whole."""
+
+
 LENGTH = "content-length"
 """The field of the head that gives the bytes of the body (the case of the name is free)."""
 
 
 def read_message(stream: IO[bytes]) -> dict[str, Any] | None:
     """The next message of `stream`, or None at the end of the stream. A head with no
-    `Content-Length` and a body that is not JSON raise `ValueError`; a body that is not an
-    object raises `TypeError`."""
+    `Content-Length` raises `ValueError`: the frames cannot be found. A body that is not a JSON
+    object raises `BadBody`: its frame was read whole, so the next read goes on."""
     length = None
     while True:
         line = stream.readline()
@@ -30,9 +35,12 @@ def read_message(stream: IO[bytes]) -> dict[str, Any] | None:
     body = stream.read(length)
     if len(body) < length:
         return None  # the stream ended in the body
-    found = json.loads(body.decode("utf-8"))
+    try:
+        found = json.loads(body.decode("utf-8"))
+    except ValueError as error:  # also a body that is not UTF-8
+        raise BadBody(f"a message of the editor is not JSON: {error}") from error
     if not isinstance(found, dict):
-        raise TypeError("a message of the editor is not a JSON object")
+        raise BadBody("a message of the editor is not a JSON object")
     return found
 
 

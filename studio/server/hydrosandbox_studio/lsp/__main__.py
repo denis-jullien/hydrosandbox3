@@ -4,8 +4,9 @@ language server of a craft file, on its standard streams (`hs lsp` of the core s
 The protocol goes to a copy of the file descriptor 1, and the descriptor 1 goes to stderr: a
 library or a command that writes to the standard output cannot write into the protocol. Each log
 line goes to stderr. The main thread reads the editor and gives each message to the server; the
-thread of each link reads its studio server. At the end of the stream or at `exit` each link
-closes. The exit code is 0 after `shutdown`, else 1. An option that is not valid ends it with
+thread of each link reads its studio server. A message that is not a JSON object is dropped
+with one log line. At the end of the stream, at a head with no `Content-Length` (the frames
+cannot be found) or at `exit` each link closes. The exit code is 0 after `shutdown`, else 1. An option that is not valid ends it with
 the exit code 2 and one line.
 
 `--kept` is the store folder of the kept results of a studio server that the language server
@@ -64,8 +65,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         wire.write_message(out, message)
 
     def attach(file: Path) -> Link:
-        return Link(file, lambda message: server.studio(file, message),
-                    lambda: server.lost(file), kept=kept, alone_s=alone)
+        made: list[Link] = []  # the link, when its constructor returned
+
+        def lost() -> None:
+            server.lost(file, made[0] if made else None)
+
+        made.append(Link(file, lambda message: server.studio(file, message), lost, kept=kept,
+                         alone_s=alone))
+        return made[0]
 
     server = Server(write, attach, editor=editor)
     shut_down = False
@@ -73,7 +80,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         while True:
             try:
                 message = wire.read_message(source)
-            except (ValueError, TypeError) as error:
+            except wire.BadBody as error:  # one bad message: the next one is read
+                print(f"hs lsp: a message of the editor is dropped: {error}", file=sys.stderr)
+                continue
+            except ValueError as error:
                 print(f"hs lsp: the stream of the editor is broken: {error}", file=sys.stderr)
                 break
             if message is None:

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from hydrosandbox_studio import registry
 from hydrosandbox_studio.lsp import wire
 from hydrosandbox_studio.lsp.link import Link, LinkError
 from hydrosandbox_studio.protocol import PROTOCOL
@@ -47,7 +48,9 @@ class Editor:
         while True:
             try:
                 message = wire.read_message(self.output)
-            except (OSError, ValueError, TypeError):
+            except wire.BadBody:
+                continue
+            except (OSError, ValueError):
                 message = None
             self.got.put(message)
             if message is None:
@@ -213,6 +216,8 @@ def test_with_no_studio_server_the_language_server_starts_one_with_no_window(wor
 
 def test_the_editor_gets_the_hover_and_the_outline(world):
     first, craft = world.first, world.craft
+    first.input.write(b"Content-Length: 5\r\n\r\nnot j")  # one message that is not JSON
+    first.input.flush()
     shown = first.request("textDocument/hover", first.where(craft, 19))["result"]
     assert "**foil wing**" in shown["contents"]["value"]
     found = first.request("textDocument/documentSymbol", first.where(craft, 0))["result"]
@@ -281,8 +286,11 @@ def test_a_save_with_an_error_shows_it_on_its_line(world):
 def test_a_studio_server_that_cannot_start_gives_its_line(tmp_path):
     boat = tmp_path / "boat.txt"
     boat.write_text("def craft(p):\n    pass\n")
-    with pytest.raises(LinkError, match=r"did not start: hs studio: .* is not a craft file"):
-        Link(boat, lambda message: None, lambda: None)
+    for _ in range(2):
+        with pytest.raises(LinkError, match=r"did not start: hs studio: .* is not a craft file"):
+            Link(boat, lambda message: None, lambda: None)
+    log = registry.log_path(boat).read_text()  # one log of the craft file, new at each start
+    assert log.count("is not a craft file") == 1
 
 
 def test_the_studio_server_ends_when_the_last_client_leaves(world):
