@@ -1389,8 +1389,8 @@ Design 8 (the code card), 9; inventory 7.1; rulings S4, S5.
 - Consumes: `hs.read_params`, `hs.write_params`, `hs.ParamSets` (`project/params.py`);
   `Worker.picture(write=...)` (Task 3); `Watch.known` (Task 4); `Session.params`,
   `Session.picture` (Task 6).
-- Produces: `write` of a `picture` command: `{"name": str, "value": float}` or `{"use": str |
-  None}`; `Session.setParam(name: string, value: number)`, `Session.useSet(set: string |
+- Produces: `write` of a `picture` command: `{"name": str, "value": float, "set": str | None}`
+  (ruling S46) or `{"use": str | None}`; `Session.setParam(name: string, value: number)`, `Session.useSet(set: string |
   null)`; `class ParamChanges` (`state/params.svelte.ts`): `change(name, value)`,
   `picture(message: PictureMessage)`, `waiting: boolean`.
 
