@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import anyio
 import pytest
@@ -33,6 +34,15 @@ async def next_event(worker, kind=None, limit_s=LIMIT_S):
     raise AssertionError("the events of the worker ended")
 
 
+async def next_message(worker, kind, limit_s=LIMIT_S):
+    """The header of the next message of the type `kind` (the other events are dropped)."""
+    with anyio.fail_after(limit_s):
+        async for event, data in worker.events():
+            if event == "message" and data[0]["type"] == kind:
+                return data[0]
+    raise AssertionError("the events of the worker ended")
+
+
 def gone(pid):
     """True when no process has the id `pid`."""
     try:
@@ -57,8 +67,8 @@ def own():
     """A worker of one test, for a test that ends it. `own(...)` makes it."""
     made = []
 
-    def make(**options):
-        made.append(Worker(SMALL, entry=ENTRY, **options))
+    def make(craft_file=SMALL, **options):
+        made.append(Worker(craft_file, **{"entry": ENTRY, **options}))
         return made[-1]
 
     yield make
@@ -82,7 +92,7 @@ async def test_ready_gives_the_params_file_and_a_picture_comes_back_in_order(sha
 
 async def test_the_process_has_its_limit_before_it_imports_the_core(shared):
     shared.picture(1, cause="limits")
-    _, (found, _) = await next_event(shared, "message")
+    found = await next_message(shared, "limits")
     assert found["rlimit_as"] == [8 * 2**30, 8 * 2**30]
     assert found["early"] == []  # neither hydrosandbox, nor warp, nor numpy before the limit
     assert found["pid"] == shared.pid != os.getpid()
@@ -102,7 +112,7 @@ async def test_a_load_over_the_memory_limit_ends_the_process_and_a_new_one_is_re
     await next_event(worker, "ready")
     before = worker.pid
     worker.picture(1, cause="allocate", files=[str(4 * 2**30)])
-    _, ended = await next_event(worker)
+    _, ended = await next_event(worker, "ended")
     assert ended["cause"] == "memory"
     assert "memory limit of 2 GB" in ended["message"] and "--memory-gb" in ended["message"]
     assert await next_event(worker) == ("ready", {"params_file": str(
@@ -129,9 +139,29 @@ async def test_a_process_that_kills_itself_gives_killed(own):
     worker = own()
     await next_event(worker, "ready")
     worker.picture(1, cause="kill")
-    _, ended = await next_event(worker)
+    _, ended = await next_event(worker, "ended")
     assert ended["cause"] == "killed" and "SIGKILL" in ended["message"]
+    assert "the log of the server (stderr) has the cause" in ended["message"]
+    assert "save the craft file to load it again" in ended["message"]
     assert (await next_event(worker))[0] == "ready"
+
+
+async def test_a_picture_that_a_dead_process_did_not_take_goes_to_the_next_process(own):
+    # The second command waits in the pipe when the process dies: it is not lost. The picture
+    # that the process took (its `loading` came) is not asked again.
+    worker = own()
+    await next_event(worker, "ready")
+    worker.picture(1, cause="kill")
+    worker.picture(2, cause="echo", files=["a.stl"])
+    events = []
+    with anyio.fail_after(LIMIT_S):
+        async for event, data in worker.events():
+            events.append((event, data[0]["type"], data[0].get("picture"))
+                          if event == "message" else (event, data.get("cause")))
+            if event == "message" and data[0]["type"] == "echo":
+                break
+    assert events == [("message", "picture", 1), ("ended", "killed"), ("ready", None),
+                      ("message", "picture", 2), ("message", "echo", 2)]
 
 
 async def test_end_stops_the_process_and_its_temporary_file_goes(own, tmp_path):
@@ -154,7 +184,7 @@ async def test_a_process_that_ignores_sigterm_is_killed(own, monkeypatch):
     worker = own()
     await next_event(worker, "ready")
     worker.picture(1, cause="deaf")
-    await next_event(worker, "message")
+    await next_message(worker, "deaf")
     before = worker.pid
     worker.end("stopped")
     assert (await next_event(worker))[1]["cause"] == "stopped"
@@ -198,3 +228,118 @@ def test_a_worker_whose_parent_is_not_the_server_ends_at_once():
     finally:
         process.kill()
         mine.close()
+
+
+async def test_a_picture_that_waits_during_a_load_limit_goes_to_the_next_process(own):
+    # The person saves a fix while the endless load runs: the fix is not lost.
+    worker = own(load_limit_s=1.0)
+    await next_event(worker, "ready")
+    worker.picture(1, cause="loading")
+    await next_message(worker, "picture")
+    worker.picture(2, cause="echo")
+    kind, ended = await next_event(worker)
+    assert (kind, ended["cause"]) == ("ended", "load limit")
+    assert (await next_event(worker))[0] == "ready"
+    assert (await next_message(worker, "echo"))["picture"] == 2
+
+
+async def test_a_process_that_ends_before_ready_does_not_start_again(own):
+    worker = own(entry="hydrosandbox_studio.testing:fail_script")
+    kind, ended = await next_event(worker)
+    assert kind == "ended" and ended["cause"] == "killed"
+    assert "the worker process ended before it was ready (exit code 1)" in ended["message"]
+    assert "the log of the server (stderr) has the cause" in ended["message"]
+    with anyio.move_on_after(1.0):
+        async for event in worker.events():
+            pytest.fail(f"an event with no command: {event}")
+    assert worker.pid is None
+    worker.picture(1, cause="echo")  # one command: one start
+    assert worker.pid is not None
+    assert (await next_event(worker))[0] == "ended"
+    assert worker.pid is None
+
+
+async def test_a_process_that_cannot_start_gives_ended_and_no_loop(own, monkeypatch):
+    worker = own()
+    await next_event(worker, "ready")
+
+    def refuse(self):
+        raise OSError(24, "Too many open files")
+
+    monkeypatch.setattr(type(worker._context.Process(target=print)), "start", refuse)
+    worker.end("stopped")
+    assert (await next_event(worker))[1]["cause"] == "stopped"
+    kind, ended = await next_event(worker)
+    assert kind == "ended" and "could not start (Too many open files)" in ended["message"]
+    assert worker.pid is None
+
+
+async def test_a_relative_craft_path_gives_an_absolute_params_file(own, monkeypatch):
+    monkeypatch.chdir(SMALL.parent.parent)
+    worker = own(SMALL.relative_to(SMALL.parent.parent))
+    _, info = await next_event(worker, "ready")
+    monkeypatch.chdir("/")
+    assert info["params_file"] == str(SMALL.with_name("small.params.json"))
+
+
+async def test_a_caller_that_stops_while_a_process_ends_gets_ended_and_ready_later(
+        own, monkeypatch):
+    monkeypatch.setattr(worker_module, "STOP_S", 0.5)
+    worker = own()
+    await next_event(worker, "ready")
+    worker.picture(1, cause="deaf")
+    await next_message(worker, "deaf")
+    worker.end("stopped")
+    got = []
+    with anyio.move_on_after(0.2):  # the caller stops while the halt waits
+        async for event in worker.events():
+            got.append(event)
+    while len(got) < 2:
+        got.append(await next_event(worker))
+    assert got[0] == ("ended", {"cause": "stopped",
+                                "message": "the worker process was ended: stopped"})
+    assert got[1][0] == "ready"
+
+
+def ended_or_zombie(pid, limit_s=5.0):
+    """True when the process `pid` is gone or only waits to be reaped, within `limit_s`."""
+    end = time.monotonic() + limit_s
+    while time.monotonic() < end:
+        try:
+            if Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+        except (FileNotFoundError, ProcessLookupError):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+async def test_the_end_of_a_process_also_ends_the_children_that_it_started(own):
+    worker = own()
+    await next_event(worker, "ready")
+    worker.picture(1, cause="child")
+    child = (await next_message(worker, "child"))["pid"]
+    worker.end("stopped")
+    assert (await next_event(worker))[0] == "ended"
+    assert ended_or_zombie(child)
+
+
+async def test_a_large_message_does_not_stop_the_event_loop(own):
+    worker = own()
+    await next_event(worker, "ready")
+    gaps = []
+
+    async def tick():
+        before = time.monotonic()
+        while True:
+            await anyio.sleep(0.01)
+            now = time.monotonic()
+            gaps.append(now - before)
+            before = now
+
+    async with anyio.create_task_group() as group:
+        group.start_soon(tick)
+        worker.picture(1, cause="slow")
+        await next_message(worker, "slow")
+        group.cancel_scope.cancel()
+    assert max(gaps) < 0.2, max(gaps)

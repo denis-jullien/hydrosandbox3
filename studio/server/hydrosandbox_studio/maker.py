@@ -18,7 +18,11 @@ message that it sent. A solid part whose file it has not cut in this process get
 the set of the solid files of the craft changes, and at `close`.
 
 A `MemoryError` (also as the cause of an error of `hs.load`) sends an `error` and ends the
-process: a native library can be in a bad state after a failed allocation.
+process: a native library can be in a bad state after a failed allocation. A craft file that
+raises `SystemExit` or `KeyboardInterrupt` gets an `error` with its line, and the process
+stays; only the `SIGTERM` of the server ends a picture (`worker.STOPPING`). The current folder
+and `sys.path` are put back after each picture: the code of a craft file cannot change them for
+the next picture.
 
 This module imports the core only in the worker process, after the memory limit (`serve`) or
 in a call of `Maker`.
@@ -28,7 +32,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import resource
+import sys
 from collections.abc import Callable, Sequence
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -99,7 +105,7 @@ class Maker:
     `send(header, frames)` sends one message."""
 
     def __init__(self, craft_file: Path, store: hs.Store, send: Send) -> None:
-        self._file = Path(craft_file)
+        self._file = Path(craft_file).resolve()
         self._store = store
         self._send = send
         self._code: str | None = None
@@ -107,7 +113,9 @@ class Maker:
         self._kept: dict[str, hs.export.PartScene] = {}
         self._parameters: list[dict[str, Any]] = []
         self._solids: frozenset[tuple[str, str]] | None = None
-        self._cut: set[tuple[str, str]] = set()
+        self._cut: set[tuple[str, str, Any]] = set()
+        """The cuts made in this process: the part, the SHA-256 of its file and the sampling
+        of the solve."""
         self._platform: dict[str, str] | None = None
 
     def picture(self, number: int, *, cause: str, files: Sequence[str] = (),
@@ -118,7 +126,16 @@ class Maker:
         `files` go into each `picture` message. `platform`: the platform text of the device.
         This version does not read `write` (a change of the params file before the load),
         `skip` (jobs that do not run) and `newer` (a newer command waits): the first part has
-        no job that can wait."""
+        no job that can wait. The current folder and `sys.path` are the same after it."""
+        folder, path = os.getcwd(), list(sys.path)
+        try:
+            self._picture(number, cause=cause, files=files, platform=platform)
+        finally:
+            os.chdir(folder)
+            sys.path[:] = path
+
+    def _picture(self, number: int, *, cause: str, files: Sequence[str],
+                 platform: dict[str, str] | None) -> None:
         import hydrosandbox as hs
         from hydrosandbox_studio import documents
 
@@ -138,6 +155,14 @@ class Maker:
             if isinstance(error, hs.HsError) and error.data.get("error") == "MemoryError":
                 self._memory(number, error)
             self._error(number, error)
+            self._send(documents.params_message(number, self._file, self._parameters), [])
+            self._send({**head, "state": "failed"}, [])
+            return
+        except BaseException as error:  # SystemExit or KeyboardInterrupt of the craft file
+            if worker.STOPPING:
+                raise
+            self._code_message(data)
+            self._exit_error(number, error)
             self._send(documents.params_message(number, self._file, self._parameters), [])
             self._send({**head, "state": "failed"}, [])
             return
@@ -182,9 +207,10 @@ class Maker:
         self._send({"type": "tree", "picture": number,
                     "nodes": documents.tree(loaded, outside, self._store.folder)}, [])
         self._send(documents.params_message(number, self._file, self._parameters), [])
-        cuts = [(name, each.sha256) for each in outside if each.kind == "solid_file"
-                for name in each.parts if (name, each.sha256) not in self._cut]
-        jobs = [self._job(number, k, name) for k, (name, _) in enumerate(cuts, 1)]
+        sampling = (loaded.solve or hs.export.display_solve()).sampling
+        cuts = [(name, each.sha256, sampling) for each in outside if each.kind == "solid_file"
+                for name in each.parts if (name, each.sha256, sampling) not in self._cut]
+        jobs = [self._job(number, k, name) for k, (name, _, _) in enumerate(cuts, 1)]
         for job in jobs:
             self._send({**job, "state": "running"}, [])
         try:
@@ -235,12 +261,29 @@ class Maker:
         else:
             LOG.exception("a fault of the studio in the picture %s", number)
             kind, data = "InternalError", {}
-            message = f"a fault of the studio: {type(error).__name__}: {error}"
+            message = (f"a fault of the studio: {type(error).__name__}: {error}; the log of "
+                       "the server has the traceback; report it")
         file, line = data.get("file"), data.get("line")
         self._send({"type": "error", "picture": number, "kind": kind, "message": message,
                     "file": documents.shown(file, self._file.parent)
                     if isinstance(file, str) else None,
                     "line": line if isinstance(line, int) else None}, [])
+
+    def _exit_error(self, number: int, error: BaseException) -> None:
+        """The `error` message of a craft file that raised `SystemExit` or `KeyboardInterrupt`:
+        the line of the craft file in its traceback."""
+        line = None
+        trace = error.__traceback__
+        while trace is not None:
+            if trace.tb_frame.f_code.co_filename == str(self._file):
+                line = trace.tb_lineno
+            trace = trace.tb_next
+        where = f"craft file {self._file}" + ("" if line is None else f", line {line}")
+        self._send({"type": "error", "picture": number, "kind": "InvalidDefinition",
+                    "message": f"{where}: the craft file raised {type(error).__name__}"
+                               f"{error.args!r}: a craft file must not end the process; remove "
+                               "the call or the raise",
+                    "file": self._file.name, "line": line}, [])
 
     def _memory(self, number: int, error: hs.HsError | None) -> NoReturn:
         """Send the `error` of a `MemoryError` and raise `MemoryError`: the process ends."""

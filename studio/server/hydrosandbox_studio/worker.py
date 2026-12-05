@@ -11,11 +11,17 @@ the events of the process with `events()`:
   passed its memory limit), `"load limit"` (a load ran for more than `load_limit_s`),
   `"killed"` (the process ended with no request: the system or the code of the craft file
   ended it), or the cause that `end` got (`"stopped"`). A new warm process starts after it.
+  A process that ends before `ready` (or that cannot start) is not started again at once: the
+  next command starts one. So a fault at the start cannot start processes in a loop.
 
 The pipe. Server to process: `("picture", number, {"cause", "files", "write", "skip",
 "platform"})`, `("skip", job)`, `("platform", info)`. Process to server: `("ready", info)`,
 `("message", header, frames)`. A command that the server sends while no process runs waits
-for the next process.
+for the next process. The entry sends `picture` with the state `loading` first for each
+picture that it takes. When a process ends, the last picture command that it did not take
+goes to the next process, with the `files` of each command that it did not take: so a change
+that came while a load ran is not lost, and a picture that ended a process is not asked
+again.
 
 The time limit of a load starts at the message `picture` with the state `loading` and ends at
 the next message: the maker sends no message while `hs.load` runs. When the limit passes, the
@@ -31,14 +37,17 @@ The process:
 - ends at once when the server process ends (`PR_SET_PDEATHSIG`; a server that ended before
   that call is seen by the parent process id, and the process ends too), and ignores Ctrl-C
   (the server ends it with `close`).
-- turns `SIGTERM` into `SystemExit`, so that code that writes through a temporary file and a
-  rename removes the temporary file when it is stopped. Code in native code that does not come
-  back to Python in `STOP_S` is killed.
+- is the leader of its own process group: the end of the process also kills each process
+  that the code of a craft file started.
+- turns `SIGTERM` into `SystemExit` (after it sets `STOPPING`), so that code that writes
+  through a temporary file and a rename removes the temporary file when it is stopped. Code in
+  native code that does not come back to Python in `STOP_S` is killed.
 - ends with the exit code `MEMORY_EXIT` when a `MemoryError` comes out of the entry.
 """
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import importlib
 import logging
@@ -70,6 +79,9 @@ MEMORY_EXIT = 75
 """The exit code of a process that ended after a `MemoryError`."""
 MEMORY_OPTION = "the option --memory-gb of hs studio sets the limit"
 LOAD_OPTION = "the option --load-limit-s of hs studio sets the limit"
+STOPPING = False
+"""In the worker process: True after the `SIGTERM` of the server."""
+LOG_CAUSE = "the log of the server (stderr) has the cause"
 EARLY: tuple[str, ...] = ()
 """In the worker process: the modules of the core that were imported before the memory limit
 (none, when the server is correct)."""
@@ -81,13 +93,14 @@ LOG = logging.getLogger("hydrosandbox_studio.worker")
 class Worker:
     """The warm worker process of one craft file (module docstring). It starts its first
     process at once. Make it in the thread of the event loop: the end of that thread ends the
-    process (`PR_SET_PDEATHSIG` follows the thread that made it)."""
+    process (`PR_SET_PDEATHSIG` follows the thread that made it). The paths are resolved: the
+    process does not depend on the current folder."""
 
     def __init__(self, craft_file: Path, *, kept: Path | None = None,
                  memory_limit_bytes: int = DEFAULT_LIMIT, load_limit_s: float = LOAD_LIMIT_S,
                  entry: str = "hydrosandbox_studio.maker:serve") -> None:
-        self._craft_file = Path(craft_file)
-        self._kept = kept
+        self._craft_file = Path(craft_file).resolve()
+        self._kept = None if kept is None else Path(kept).resolve()
         self._limit = int(memory_limit_bytes)
         self._load_limit_s = float(load_limit_s)
         self._entry = entry
@@ -95,10 +108,16 @@ class Worker:
         self._process: BaseProcess | None = None
         self._connection: Connection | None = None
         self._waiting: deque[tuple[Any, ...]] = deque()
+        self._untaken: list[tuple[Any, ...]] = []
+        """The picture commands sent to the process of now that it did not take yet."""
         self._events: deque[tuple[str, Any]] = deque()
         self._deadline: float | None = None
         self._ending: str | None = None
         self._memory = False
+        self._ready = False
+        """The process of now sent `ready`."""
+        self._idle = False
+        """No process runs, and none starts before the next command."""
         self._closed = False
         self._start()
 
@@ -145,35 +164,42 @@ class Worker:
             if self._events:
                 yield self._events.popleft()
                 continue
+            if self._ending is not None:
+                await self._ended(self._ending)
+                continue
             connection = self._connection
-            assert connection is not None
+            if connection is None:  # no process until the next command
+                await anyio.sleep(POLL_S)
+                continue
             wait = POLL_S
             if self._deadline is not None:
                 wait = max(0.0, min(wait, self._deadline - time.monotonic()))
             try:
-                found = await anyio.to_thread.run_sync(connection.poll, wait)
-                item = connection.recv() if found and self._ending is None else None
+                # in a thread: a large message does not stop the event loop
+                item = await anyio.to_thread.run_sync(_receive, connection, wait)
             except (EOFError, OSError):  # the process ended
                 if self._closed:
                     return
-                await self._ended(None)
+                await self._ended(self._ending)
                 continue
+            if self._ending is not None or connection is not self._connection:
+                continue  # an item of a process that ends: dropped
             if item is not None:
                 self._take(item)
-            elif self._ending is not None:
-                await self._ended(self._ending)
             elif self._deadline is not None and time.monotonic() >= self._deadline:
                 self.end("load limit")
 
     def _take(self, item: tuple[Any, ...]) -> None:
         """Keep the event of one item of the pipe."""
         if item[0] == "ready":
+            self._ready = True
             self._events.append(("ready", item[1]))
             return
         header, frames = item[1], item[2]
         self._deadline = None
         if header.get("type") == "picture" and header.get("state") == "loading":
             self._deadline = time.monotonic() + self._load_limit_s
+            self._untaken = [each for each in self._untaken if each[1] > header["picture"]]
         if header.get("type") == "error" and header.get("kind") == "MemoryError":
             self._memory = True
         self._events.append(("message", (header, frames)))
@@ -181,10 +207,19 @@ class Worker:
     async def _ended(self, requested: str | None) -> None:
         """Wait for the end of the process (in a thread), give its event and start the next
         process (in the thread of the loop). A command of the time between waits for the next
-        process."""
-        code = await anyio.to_thread.run_sync(_halt, *self._detach())
+        process. A cancel of the caller does not stop this: the event and the next process
+        come all the same."""
+        code: int | None = None
+        with anyio.CancelScope(shield=True):
+            # a process that ends by itself gets the time to end before `SIGTERM`
+            code = await anyio.to_thread.run_sync(_halt, *self._detach(),
+                                                  STOP_S if requested is None else 0.0)
         if self._closed:
             return
+        if self._untaken:
+            _, number, options = self._untaken[-1]
+            files = list(dict.fromkeys(name for each in self._untaken for name in each[2]["files"]))
+            self._waiting.appendleft(("picture", number, {**options, "files": files}))
         memory = self._memory or code == MEMORY_EXIT
         if memory:
             cause = "memory"
@@ -199,19 +234,30 @@ class Worker:
             message = f"the worker process was ended: {requested}"
         else:
             cause = "killed"
-            how = (f"signal {signal.Signals(-code).name}" if code is not None and code < 0
-                   else f"exit code {code}")
-            message = (f"the worker process ended with no request ({how}): the system or the "
-                       "code of the craft file ended it")
+            message = (f"the worker process ended with no request ({_how(code)}): the system "
+                       f"or the code of the craft file ended it; {LOG_CAUSE}; save the craft "
+                       "file to load it again")
+        if not self._ready:
+            message = (f"the worker process ended before it was ready ({_how(code)}); "
+                       f"{LOG_CAUSE}" + (f"; {MEMORY_OPTION}" if memory else ""))
+            self._events.append(("ended", {"cause": cause, "message": message}))
+            self._idle = True
+            return
         self._events.append(("ended", {"cause": cause, "message": message}))
         self._start()
 
     def _send(self, command: tuple[Any, ...]) -> None:
         if self._closed:
             return
+        if self._idle:  # one start for each command
+            self._waiting.append(command)
+            self._start()
+            return
         if self._connection is None or self._ending is not None:
             self._waiting.append(command)
             return
+        if command[0] == "picture":
+            self._untaken.append(command)
         try:
             self._connection.send(command)
         except OSError:  # the process ended: `events` sees it
@@ -227,10 +273,22 @@ class Worker:
             target=_main, args=(self._entry, theirs, str(self._craft_file), kept, self._limit,
                                 os.getpid()),
             name="hydrosandbox_studio worker", daemon=True)
-        process.start()
+        try:
+            process.start()
+        except OSError as error:
+            theirs.close()
+            mine.close()
+            LOG.exception("the worker process could not start")
+            self._events.append(("ended", {"cause": "killed", "message": (
+                f"the worker process could not start ({error.strerror or error}); "
+                f"{LOG_CAUSE}")}))
+            self._idle = True
+            return
         theirs.close()
         self._process, self._connection = process, mine
         self._deadline, self._ending, self._memory = None, None, False
+        self._ready = self._idle = False
+        self._untaken = []
         while self._waiting:
             self._send(self._waiting.popleft())
 
@@ -241,20 +299,39 @@ class Worker:
         return process, connection
 
 
-def _halt(process: BaseProcess | None, connection: Connection | None) -> int | None:
-    """End `process` (`SIGTERM`, `STOP_S`, then `SIGKILL`), close its pipe and give its exit
-    code."""
+def _receive(connection: Connection, wait: float) -> Any:
+    """The next item of the pipe, or None when none comes in `wait` seconds."""
+    return connection.recv() if connection.poll(wait) else None
+
+
+def _halt(process: BaseProcess | None, connection: Connection | None,
+          wait_s: float = 0.0) -> int | None:
+    """End `process` (a wait of `wait_s`, `SIGTERM`, `STOP_S`, then `SIGKILL`) and each
+    process of its group, close its pipe and give its exit code."""
     if process is None:
         return None
+    if wait_s > 0.0:
+        process.join(wait_s)
     if process.is_alive():
         process.terminate()
         process.join(STOP_S)
     if process.is_alive():
         process.kill()
         process.join(STOP_S)
+    if process.pid is not None:  # the processes that the code of a craft file started
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
     if connection is not None:
         connection.close()
-    return process.exitcode
+    code = process.exitcode
+    if code is not None:
+        process.close()
+    return code
+
+
+def _how(code: int | None) -> str:
+    return (f"signal {signal.Signals(-code).name}" if code is not None and code < 0
+            else f"exit code {code}")
 
 
 def _gb(limit: int) -> str:
@@ -285,6 +362,8 @@ def begin(limit: int, parent: int) -> bool:
     global EARLY
     EARLY = tuple(name for name in ("hydrosandbox", "warp", "numpy") if name in sys.modules)
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+    with contextlib.suppress(OSError):
+        os.setpgid(0, 0)
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, _exit)
     try:
@@ -300,4 +379,6 @@ def memory_message(limit: int) -> str:
 
 
 def _exit(signal_number: int, frame: object) -> None:
+    global STOPPING
+    STOPPING = True
     raise SystemExit(128 + signal_number)

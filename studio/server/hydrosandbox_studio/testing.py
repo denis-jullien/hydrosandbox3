@@ -12,9 +12,12 @@ from __future__ import annotations
 
 import contextlib
 import os
+import pickle
 import resource
 import shutil
 import signal
+import struct
+import subprocess
 import tempfile
 import time
 from collections.abc import Callable, Iterator
@@ -82,18 +85,23 @@ def until(ws: Socket, done: Callable[[dict[str, Any]], bool],
 def serve_script(connection: Connection, craft_file: str, kept: str | None, limit: int,
                  parent: int) -> None:
     """An entry of the worker process. It answers `ready` with the params file beside
-    `craft_file`, then does what the cause of each picture command says:
+    `craft_file`. For each picture command it sends `picture` (`loading`) first, as the maker
+    does, then it does what the cause of the command says:
 
-    - `echo`: two messages, `picture` (`loading`) and `echo` with the options of the command,
-      the frames `b"one"` and `b"two"` on the second;
+    - `echo`: one message `echo` with the options of the command, with the frames `b"one"` and
+      `b"two"`;
     - `limits`: one message `limits` with the address space limit, the modules of the core
       that were there before the limit (`hydrosandbox_studio.worker.EARLY`) and the process id;
     - `allocate`: allocate the bytes of the first entry of `files`;
-    - `loading`: send `picture` (`loading`) and sleep ten minutes;
+    - `loading`: sleep ten minutes;
     - `write`: write the file of the first entry of `files` through a temporary file in its
       folder, slowly, and rename it at the end (an exception removes the temporary file);
     - `deaf`: ignore `SIGTERM` and sleep ten minutes;
-    - `kill`: kill the process with `SIGKILL`."""
+    - `kill`: kill the process with `SIGKILL`;
+    - `child`: start a child process that sleeps ten minutes, send its id in the message
+      `child`, and sleep ten minutes;
+    - `slow`: send one message `slow` in two writes 0.5 s apart (a large message that comes
+      slowly through the pipe)."""
     from hydrosandbox_studio import worker
 
     if not worker.begin(limit, parent):
@@ -109,10 +117,9 @@ def serve_script(connection: Connection, craft_file: str, kept: str | None, limi
             continue
         _, number, options = command
         cause, files = options["cause"], options["files"]
-        loading = {"type": "picture", "picture": number, "state": "loading", "cause": cause,
-                   "files": files}
+        connection.send(("message", {"type": "picture", "picture": number, "state": "loading",
+                                     "cause": cause, "files": files}, []))
         if cause == "echo":
-            connection.send(("message", loading, []))
             connection.send(("message", {"type": "echo", "picture": number, **options},
                              [b"one", b"two"]))
         elif cause == "limits":
@@ -124,7 +131,6 @@ def serve_script(connection: Connection, craft_file: str, kept: str | None, limi
             block = bytearray(int(files[0]))
             connection.send(("message", {"type": "allocated", "bytes": len(block)}, []))
         elif cause == "loading":
-            connection.send(("message", loading, []))
             time.sleep(600.0)
         elif cause == "write":
             _write_slowly(Path(files[0]))
@@ -134,6 +140,21 @@ def serve_script(connection: Connection, craft_file: str, kept: str | None, limi
             time.sleep(600.0)
         elif cause == "kill":
             os.kill(os.getpid(), signal.SIGKILL)
+        elif cause == "child":
+            child = subprocess.Popen(["sleep", "600"])
+            connection.send(("message", {"type": "child", "pid": child.pid}, []))
+            time.sleep(600.0)
+        elif cause == "slow":
+            data = pickle.dumps(("message", {"type": "slow"}, []))
+            os.write(connection.fileno(), struct.pack("!i", len(data)) + data[:8])
+            time.sleep(0.5)
+            os.write(connection.fileno(), data[8:])
+
+
+def fail_script(connection: Connection, craft_file: str, kept: str | None, limit: int,
+                parent: int) -> None:
+    """An entry of the worker process that fails before it is ready."""
+    raise RuntimeError("a fault of the entry before ready")
 
 
 def _write_slowly(path: Path) -> None:

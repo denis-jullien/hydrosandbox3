@@ -88,7 +88,7 @@ def things(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile]) -> dict[str, di
             ("drives", _names(control["drives"])),
             ("time constant", _unit(actuator.time_constant_s, "s")),
             ("command", control["name"]),
-            ("command limits", f"{_n(low)} to {_n(high)} {control['unit']}")])
+            ("command limits", _limits(low, high, control["unit"]))])
     for reference in craft.references:
         placement = reference.placement
         found[f"references.{reference.name}"] = _thing("reference", reference.name,
@@ -177,7 +177,7 @@ def params_message(picture: int, craft_file: Path,
                    found: list[dict[str, Any]]) -> dict[str, Any]:
     """The `params` message: the params file beside `craft_file` (its path from the folder of
     the craft file, whether it exists, the SHA-256 of its bytes, the set in use and the names
-    of its sets in text order) and the parameters `found` (`parameters`). `refused` says that
+    of its sets, sorted by name) and the parameters `found` (`parameters`). `refused` says that
     the params file cannot be read."""
     path = params_path(craft_file)
     data = path.read_bytes() if path.is_file() else None
@@ -219,7 +219,7 @@ def _part_rows(part: hs.Part, row: Mapping[str, Any], file: str | None) -> list[
         return rows
     if isinstance(part, hs.Pod):
         return [on, ("nose", _place(part.nose_m)),
-                ("length", _unit(part.stations[-1][0], "m")),
+                ("length", _unit(part.stations[-1][0] - part.stations[0][0], "m")),
                 ("largest radius", _unit(max(radius for _, radius in part.stations), "m")),
                 ("stations", str(len(part.stations)))]
     if isinstance(part, hs.Propeller):
@@ -309,6 +309,14 @@ def _solve_thing(solve: hs.Solve | None, file: Path) -> dict[str, Any]:
              ("solid cuts", used.solid_cuts),
              ("solid tolerance", f"{_n(used.solid_tolerance)} of the mean chord")]
     return _thing("solve", "solve", None if solve is None else solve.declared_at, file, rows)
+
+
+def _limits(low: float, high: float, unit: str) -> str:
+    """Limits of a command in the unit of the core (`"rad"` or `"rev/s"`); in degrees for
+    `"rad"`, as the travel of a joint or of a flap."""
+    if unit == "rad":
+        low, high, unit = math.degrees(low), math.degrees(high), "deg"
+    return f"{_n(low)} to {_n(high)} {unit}"
 
 
 def _n(value: float) -> str:

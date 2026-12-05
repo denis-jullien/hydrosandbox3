@@ -3,11 +3,15 @@ surface), in the test process on a copy of the small craft."""
 
 import hashlib
 import json
+import os
 import re
+import sys
+from pathlib import Path
 
 import anyio
 import numpy as np
 import pytest
+from hydrosandbox_studio import worker as worker_module
 from hydrosandbox_studio.maker import Maker
 from hydrosandbox_studio.testing import SMALL, copied
 from hydrosandbox_studio.worker import Worker
@@ -290,5 +294,76 @@ def test_a_change_of_the_solid_files_forgets_the_cuts_and_a_solid_part_has_a_cut
     messages = picture(maker, sent, 3)
     assert forgotten == [1] and [header["id"] for header, _ in messages
                                  if header["type"] == "job"] == [3001, 3001]
+    # another sampling of the solve cuts the same file again: the job shows it
+    small.write_text(small.read_text().replace("hs.Solve(dt_s=0.005,",
+                                               "hs.Solve(solid_tolerance=0.002, dt_s=0.005,"))
+    messages = picture(maker, sent, 4)
+    assert [header["id"] for header, _ in messages if header["type"] == "job"] == [4001, 4001]
     maker.close()
     assert forgotten == [1, 1]
+
+
+def test_a_craft_file_that_changes_the_folder_or_the_path_changes_nothing_after(
+        small, tmp_path, monkeypatch):
+    monkeypatch.chdir(small.parent)
+    maker, sent = made(Path(small.name))  # a relative path
+    folder, path = os.getcwd(), list(sys.path)
+    text = small.read_text()
+    small.write_text(text.replace(
+        "    mass_kg = p.number(",
+        f"    import os, sys\n    os.chdir({str(tmp_path)!r})\n"
+        "    sys.path.insert(0, 'nowhere')\n    mass_kg = p.number(", 1))
+    assert picture(maker, sent, 1)[-1][0]["state"] == "shape"
+    assert (os.getcwd(), sys.path) == (folder, path)
+    assert picture(maker, sent, 2)[-1][0]["state"] == "shape"
+    assert (os.getcwd(), sys.path) == (folder, path)
+
+
+@pytest.mark.parametrize(("statement", "name"), [("sys.exit(3)", "SystemExit"),
+                                               ("raise KeyboardInterrupt", "KeyboardInterrupt")])
+def test_a_craft_file_that_ends_the_process_gives_an_error_and_the_process_stays(
+        small, statement, name):
+    maker, sent = made(small)
+    good = small.read_text()
+    small.write_text(good.replace("    mass_kg = p.number(",
+                                  f"    import sys\n    {statement}\n    mass_kg = p.number(", 1))
+    messages = picture(maker, sent, 1)
+    assert types(messages) == ["picture", "code", "error", "params", "picture"]
+    error = one(messages, "error")
+    assert error["line"] == line_of(small, statement) and error["file"] == "small.py"
+    assert error["kind"] == "InvalidDefinition"
+    assert name in error["message"] and "a craft file must not end the process" in error["message"]
+    small.write_text(good)
+    assert picture(maker, sent, 2)[-1][0]["state"] == "shape"
+
+
+def test_a_sigterm_of_the_server_still_ends_the_picture(small, monkeypatch):
+    monkeypatch.setattr(worker_module, "STOPPING", True)
+    text = small.read_text()
+    small.write_text(text.replace("    mass_kg = p.number(",
+                                  "    raise SystemExit(143)\n    mass_kg = p.number(", 1))
+    maker, _ = made(small)
+    with pytest.raises(SystemExit):
+        maker.picture(1, cause="open")
+
+
+def test_a_fault_of_the_studio_says_what_to_do(small, monkeypatch):
+    from hydrosandbox_studio import documents
+
+    def fault(*args):
+        raise ValueError("a fault")
+
+    monkeypatch.setattr(documents, "things", fault)
+    maker, sent = made(small)
+    error = one(picture(maker, sent, 1), "error")
+    assert error["kind"] == "InternalError"
+    assert error["message"].endswith("the log of the server has the traceback; report it")
+
+
+def test_the_rows_of_a_pod_and_of_an_actuator_have_their_units(small):
+    small.write_text(small.read_text().replace("stations=((0.0, 0.01), (0.1, 0.03)",
+                                               "stations=((0.05, 0.01), (0.1, 0.03)"))
+    maker, sent = made(small)
+    things = one(picture(maker, sent, 1), "craft")["things"]
+    assert rows(things["pod"])["length"] == "0.35 m"
+    assert rows(things["actuators.rake"])["command limits"] == "-5 to 5 deg"
