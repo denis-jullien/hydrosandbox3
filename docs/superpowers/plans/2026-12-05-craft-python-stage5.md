@@ -306,6 +306,12 @@ cost if it is wrong.
   returned a craft, before the shape is made; the session watches them also when the shape
   fails or a cut is stopped (a stopped cut at the first open must start again at a save of its
   solid file). A load that fails gives no list (a stated limit). Cost: one pipe item.
+- **S64. The server tier runs with 4 workers** (ruled before Task 18). `test-studio` is
+  `pytest -q studio/server/tests -n 4 --dist loadfile` (each test file is one group, so the
+  fixtures of a file stay in one process). Measured on c3321d5: 173 passed in 30.8 s with 4
+  workers (31.1 s with 6; 50.5 s with one). The budget of 60 s does not change. Why: the tier
+  was at 50.5 s and the language server adds about 8 s. Cost: a test that needs a fixed port
+  or a shared file would fail (none does: the run passed).
 - **S62. With no device, the status reads no device** (ruled after Task 12).
   `hs.status(..., no_device=message)` is a new keyword of the core: with it the status does
   not ask for the platform (no import of Warp); a kept result that holds a platform is out
