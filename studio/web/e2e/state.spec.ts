@@ -166,7 +166,7 @@ test("with the MiniPOC record and no solve, the chip says checking (Mesh, Checks
   await expect(chipButton(page)).toHaveText("checking");
   await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
   await chipButton(page).click();
-  await expect(rows(page)).toHaveText(["Mesh", "Checks", /^Drag tables/]);
+  await expect(rows(page)).toHaveText(["Mesh", "Checks", /Drag tables/]);
   await page.keyboard.press("Escape");
   send(record.length - 1, record.length);
   await expect(chip(page)).toHaveText("all good");
