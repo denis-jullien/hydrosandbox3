@@ -109,7 +109,7 @@ written values, or a project); `describe` gives it under `"params"`.
 `export rhino` is the folder of the kept results (`hs.Store`): a part cut from a STEP file keeps
 its cuts there, and a reference its triangles and the distances of the parts, so a second run
 cuts and reads nothing. With no `--kept` the cuts are kept in the memory of the command only (a
-first build of the kitefoil cuts for about 70 s: `docs/validation/stage3.md`). No command
+first build of the kitefoil cuts for about one minute: `docs/validation/stage3.md`). No command
 writes into the tree by default. The relative paths of the outside files of a project folder are
 read from the parent of the folder (`hs.Project.load`); those of a craft file from the folder of
 the craft file (`hs.load`).

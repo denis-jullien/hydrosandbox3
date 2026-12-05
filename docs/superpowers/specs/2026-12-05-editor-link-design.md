@@ -266,5 +266,7 @@ Task 19 stays open until the answers.
   space. A start under a capped scope is a decision for Denis.
 - The page does not show whether an editor is attached. No error line and no parameter line of
   the page shows its line in the editor; only a thing does.
-- A send to a page has no time limit: a page that does not read holds each other page and each
-  editor (the first item of the carry-over).
+- A send to a page has a time limit of 30 s (`PAGE_SEND_S`): a page that does not read holds
+  each other page and each editor for at most 30 s for each such page, then the server closes
+  the link of that page. An editor that attaches during the hold can give up first (`FIRST_S`,
+  25 s) and asks for a save to try again.

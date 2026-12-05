@@ -9,10 +9,10 @@
   // it, with the set in use that the card showed at the first key; a new params message does
   // not replace the text that the person types (a row that goes off drops it). A typed value
   // outside the range goes to the nearest end of the range: a line under the row says so until
-  // the next change of the value or the range of that row. A refusal of the server, and an error of the params file, show
-  // under the title. A change that waits more than WAIT_WORDS_MS says what it waits for. The
-  // page makes no set and deletes none: the person edits the params file. The rules are in
-  // params.ts.
+  // the next change of the value or the range of that row. A refusal of the server, and an
+  // error of the params file, show under the title. A change that waits more than
+  // WAIT_WORDS_MS says what it waits for. The page makes no set and deletes none: the person
+  // edits the params file. The rules are in params.ts.
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { untrack } from "svelte";
   import Card from "#lib/blocks/Card.svelte";

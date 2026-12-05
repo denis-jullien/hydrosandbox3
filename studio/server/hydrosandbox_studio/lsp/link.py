@@ -49,7 +49,8 @@ OPEN_S = 10.0
 """The time limit of the connect of the websocket."""
 FIRST_S = 25.0
 """The time limit of the first message of the studio server. It sends `session` when its worker
-process is ready, after at most 20 s."""
+process is ready, after at most 20 s. A page that does not read can hold the session longer (up
+to `PAGE_SEND_S`, 30 s, for each such page): then this limit can end the link first."""
 CLOSE_S = 2.0
 """The time limit of the close of the websocket."""
 

@@ -12,7 +12,7 @@ origin at the point (0, 0.088, 0) of these axes, body axes, and 40 stations cut 
 
 The front wing, the stabiliser and the mast are cut from the solids of the STEP file
 (`hs.SolidFile`): the solve chooses the cuts (`hs.Solve(solid_tolerance=...)`). A first mesh
-opens the file one time and cuts the solids 217 times (about 70 s: the first build of the
+opens the file one time and cuts the solids 217 times (about one minute: the first build of the
 record `docs/validation/stage3.md`); give a store to `hs.mesh` to keep the cuts. Loading this
 file does no CAD work (it reads the bytes of the STEP file one time for their SHA-256). The
 fuselage is a pod by numbers.
@@ -23,8 +23,8 @@ The source of each number is in a comment:
   is its `src/hydrosandbox/definition/kitefoil.py`, `free_surface.py:N` its
   `src/hydrosandbox/validation/free_surface.py`. "assumed" marks a value that hydrosandbox2 calls
   estimated or unmeasured.
-- "the solid table": `hs cad solids assets/V05_final_view_003_clean2.STEP --unit mm --axes
-  -x,+y,-z` (body axes, metres; body z is -z of this file).
+- "the solid table": `hs cad solids vessels/kitefoil/assets/V05_final_view_003_clean2.STEP
+  --unit mm --axes -x,+y,-z` (body axes, metres; body z is -z of this file).
 - "the typed kitefoil": `tests/data/crafts/kitefoil_typed/craft.json`, the kitefoil of
   `vessels/kitefoil/define.py` at commit 8f7404a (deleted since).
 
