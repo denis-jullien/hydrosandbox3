@@ -1,3 +1,5 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
 // The end-to-end tests on a real studio server (npm run build first). The Chrome of the machine
@@ -9,6 +11,12 @@ import { defineConfig } from "@playwright/test";
 //   Chrome gets the GPU flags of scripts/pictures.mjs and the two flags of WebGPU: with the GPU
 //   flags only, a headless Chrome gives no WebGPU adapter.
 export const PORT = 8791;
+/** The run folder of the server (the variable HYDROSANDBOX_STUDIO_RUN), as an absolute path. */
+const RUN_FOLDER = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "test-results",
+  "server-run",
+);
 
 /** The flags of Chrome for the GPU in a headless run (HARDWARE_FLAGS of scripts/pictures.mjs). */
 const GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl"];
@@ -40,7 +48,7 @@ export default defineConfig({
     cwd: "../..",
     // the entry of the server goes into a run folder of the tests, not into that of the user
     // (Playwright adds the variables of this process)
-    env: { HYDROSANDBOX_STUDIO_RUN: "studio/web/test-results/server-run" },
+    env: { HYDROSANDBOX_STUDIO_RUN: RUN_FOLDER },
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: false,
     timeout: 60_000,
