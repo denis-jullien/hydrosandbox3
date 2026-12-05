@@ -9,6 +9,7 @@ import {
   recordedStep,
   type Recorded,
 } from "#lib/testing/record.ts";
+import { madeReference, madeSolve } from "#lib/testing/made.ts";
 import { fakeSockets } from "#lib/testing/socket.ts";
 
 beforeEach(() => {
@@ -384,6 +385,105 @@ test("the other messages are kept in their field", () => {
   expect(session.solve).toEqual(solve);
   expect(session.results).toEqual(results);
   expect(session.lattices.get("wing")?.arrays.lattice_corners).toHaveLength(12);
+});
+
+/** A reference whose read failed: it was stopped. */
+const stopped = (name: string): ReferenceFailed => ({
+  type: "reference",
+  name,
+  file: `${name}.stl`,
+  error: { kind: "Stopped", message: "the job was stopped" },
+  t_s: 0,
+});
+
+test("a reference error replaces the read", () => {
+  const { session, socket } = connected();
+  socket.play([...recorded("small", 1), madeReference("hull")]);
+  expect(session.references.get("hull")?.arrays?.points).toBeInstanceOf(
+    Float32Array,
+  );
+  socket.play([plain(stopped("hull"))]);
+  const hull = session.references.get("hull");
+  expect(hull?.arrays).toBe(null);
+  expect(hull && "error" in hull.message && hull.message.error).toEqual({
+    kind: "Stopped",
+    message: "the job was stopped",
+  });
+});
+
+test("the references are in the order in which their messages came, also in a new session", () => {
+  const { session, sockets, socket } = connected();
+  const open = recorded("small", 1);
+  socket.play([...open, madeReference("x"), plain(stopped("y"))]);
+  expect([...session.references.keys()]).toEqual(["x", "y"]);
+  // a new link: y comes first, then x; the map has the order of the new messages
+  socket.close();
+  vi.advanceTimersByTime(1000);
+  sockets.made[1].open();
+  sockets.made[1].play([open[0], plain(stopped("y")), madeReference("x")]);
+  expect([...session.references.keys()]).toEqual(["y", "x"]);
+  expect([...session.references.values()].map((data) => data.current)).toEqual([
+    true,
+    true,
+  ]);
+});
+
+/** A `source` message of the file `file` with no arrays. */
+const source = (file: string): ServerMessage => ({
+  type: "source",
+  file,
+  digest: `made-${file}`,
+  kind: "reference",
+  origin_m: [0, 0, 0],
+  axes: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  unit: "m",
+  parts: [],
+  references: ["hull"],
+  elements: [],
+  sections: [],
+  note: null,
+  arrays: [],
+  t_s: 0,
+});
+
+test("a craft drops the sources of the files that it does not name", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("small", 1));
+  socket.play([plain(source("hull.stl")), plain(source("old.stl"))]);
+  expect([...session.sources.keys()]).toEqual(["hull.stl", "old.stl"]);
+  socket.play([plain(recordedOf("small", "craft", 2))]); // it names hull.stl only
+  expect([...session.sources.keys()]).toEqual(["hull.stl"]);
+});
+
+test("a new session forgets the solve and the results of the link before", () => {
+  const { session, sockets, socket } = connected();
+  const open = recorded("small", 1);
+  socket.play([...open, plain(madeSolve([], 1))]);
+  socket.play([
+    plain({
+      type: "results",
+      picture: 1,
+      state: "no store",
+      message: null,
+      store: null,
+      code: null,
+      no_device: null,
+      lines: [],
+      t_s: 0,
+    }),
+  ]);
+  expect(session.solve).not.toBe(null);
+  expect(session.results).not.toBe(null);
+  socket.close();
+  vi.advanceTimersByTime(1000);
+  sockets.made[1].open();
+  sockets.made[1].play(open.slice(0, 1));
+  expect(session.solve).toBe(null);
+  expect(session.results).toBe(null);
 });
 
 test("stop sends the stop message of the job", () => {

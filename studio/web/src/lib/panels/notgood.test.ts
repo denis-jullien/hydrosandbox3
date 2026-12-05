@@ -58,13 +58,58 @@ const row = (change: Partial<Omit<Check, "mark">>): Check => {
 };
 
 test("no error and no check that is not good give an empty list", () => {
-  expect(notGood(null, null, [])).toEqual([]);
-  expect(notGood(null, null, tree)).toEqual([]);
-  expect(notGood(null, madeSolve([row({}), row({})]), tree)).toEqual([]);
+  expect(notGood(null, null, [], null)).toEqual([]);
+  expect(notGood(null, madeSolve([]), tree, 1)).toEqual([]);
+  expect(notGood(null, madeSolve([row({}), row({})]), tree, 1)).toEqual([]);
+});
+
+/** The tree of the small record after its first `upTo` steps. */
+const smallTree = (upTo: number) => recordedOf("small", "tree", upTo).nodes;
+
+test("with no solve of the picture shown, the rows of SOLVE that wait are in the list, each a link to its row", () => {
+  const waiting = [
+    {
+      kind: "row",
+      label: "Mesh",
+      detail: "",
+      thing: null,
+      gate: null,
+      mark: "busy",
+      row: "mesh",
+    },
+    {
+      kind: "row",
+      label: "Checks",
+      detail: "",
+      thing: null,
+      gate: null,
+      mark: "busy",
+      row: "checks",
+    },
+  ];
+  // the first picture of the small craft: no solve yet; Mesh and Checks wait
+  expect(notGood(null, null, smallTree(1), 1)).toEqual(waiting);
+  // the solve of the picture shown, with all checks good: all good
+  expect(notGood(null, madeSolve([row({})], 1), smallTree(1), 1)).toEqual([]);
+  // a solve of an older picture: the rows wait again
+  expect(notGood(null, madeSolve([row({})], 1), smallTree(2), 2)).toEqual(
+    waiting,
+  );
+  // the error comes first
+  expect(
+    notGood(error, null, smallTree(2), 2).map((item) => item.kind),
+  ).toEqual(["error", "row", "row"]);
+  // the MiniPOC also waits for its drag tables: the note of the row is the detail
+  const tables = notGood(null, null, tree, 1).find(
+    (item) => item.row === "tables",
+  );
+  expect(tables?.detail).toBe(
+    "the drag tables of the store wait for their check",
+  );
 });
 
 test("the error of the craft file is the first item, with its message and no link", () => {
-  const items = notGood(error, null, tree);
+  const items = notGood(error, madeSolve([]), tree, 1);
   expect(items).toEqual([
     {
       kind: "error",
@@ -110,7 +155,7 @@ test("the checks that are not good come after the error: failed, then waiting, t
       message: null,
     }),
   ]);
-  const items = notGood(error, solve, tree);
+  const items = notGood(error, solve, tree, 1);
   expect(items.map((item) => [item.kind, item.label])).toEqual([
     ["error", "InvalidDefinition in small.py line 16"],
     ["check", "normals on front_foil"],
@@ -149,7 +194,7 @@ test("the mark of a check is the mark of its row; the row of the tree is the row
     row({ name: "loose", state: "missing", thing: "nothing" }),
   ];
   // the page reads the mark of the row: a mark that is not that of the state shows as it is
-  const items = notGood(null, madeSolve(checks), tree);
+  const items = notGood(null, madeSolve(checks), tree, 1);
   expect(items.map((item) => [item.label, item.mark, item.row])).toEqual([
     ["normals", "busy", "checks/normals"],
     ["loose", "fault", null],

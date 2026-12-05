@@ -1,11 +1,15 @@
 // The state chip of the header and its list of what is not good (design 11 of the page
-// redesign): the error of a load of the craft file (the small record) and the checks of the
-// solve on the MiniPOC, replayed on a routed websocket. While the link is lost the chip does
-// not show.
+// redesign): the error of a load of the craft file (the small record), the rows of SOLVE that
+// wait while the picture shown has no solve, and the checks of the solve on the MiniPOC,
+// replayed on a routed websocket. While the link is lost the chip does not show.
 import { expect, test, type Page } from "@playwright/test";
 import type { Check } from "../src/lib/link/protocol.ts";
 import { madeSolve } from "../src/lib/testing/made.ts";
-import { recorded, type Recorded } from "../src/lib/testing/record.ts";
+import {
+  recorded,
+  recordedStep,
+  type Recorded,
+} from "../src/lib/testing/record.ts";
 import { replay } from "./replay.ts";
 
 const header = (page: Page) => page.locator('[data-area="header"]');
@@ -16,9 +20,19 @@ const rows = (page: Page) => list(page).locator("[data-not-good-row]");
 const selectionOf = (page: Page) =>
   page.evaluate(() => (window as any).__studio.selection);
 
-/** The small record up to its failed load: the open, the body mass 13, the axis of two
- *  numbers. */
-const failed = () => recorded("small", 3);
+/** A `solve` message of the picture `picture` with no check: nothing waits. */
+const solved = (picture: number): Recorded => ({
+  message: madeSolve([], picture),
+  frames: [],
+});
+
+/** The small record up to its failed load: the open, the body mass 13 (with its solve), the
+ *  axis of two numbers. */
+const failed = () => [
+  ...recorded("small", 2),
+  solved(2),
+  ...recordedStep("small", 3),
+];
 
 /** The MiniPOC with a `solve` message whose checks are `checks`. */
 function minipocWith(checks: Check[]): Recorded[] {
@@ -64,20 +78,28 @@ test("a load error: the header has the band and the chip; the row of the list sa
   await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(0);
 });
 
-test("the chip goes from 1 not good to all good in one link when the craft file loads again", async ({
+test("the chip in one link: 1 not good at the error, 2 not good while Mesh and Checks of the new picture wait, all good at its solve", async ({
   page,
 }) => {
-  const record = recorded("small");
+  const record = [...failed(), ...recordedStep("small", 4), solved(4)];
   const send = await opened(page, record, failed().length);
   await expect(chipButton(page)).toHaveText("1 not good");
-  send(failed().length, record.length);
+  send(failed().length, record.length - 1);
+  await expect(chipButton(page)).toHaveText("2 not good");
+  await expect(chipButton(page).locator('[data-mark="busy"]')).toHaveCount(1);
+  await chipButton(page).click();
+  await expect(rows(page)).toHaveText([/^Mesh/, /^Checks/]);
+  // a row that waits is a link to its row of the tree
+  await expect(list(page).locator("button[data-not-good-row]")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  send(record.length - 1, record.length);
   await expect(chip(page)).toHaveText("all good");
 });
 
 test("while the link is lost the chip does not show; it comes back with the picture of the next link", async ({
   page,
 }) => {
-  const record = recorded("minipoc");
+  const record = minipocWith([]);
   const { open, send, close } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
@@ -135,10 +157,13 @@ test("an open list of the chip closes when the link is lost: a click on the view
   await expect(list(page)).toHaveCount(0);
 });
 
-test("with the MiniPOC record the chip says all good and opens no list", async ({
+test("with the MiniPOC record and no solve, the chip says that Mesh, Checks and Drag tables wait; with its solve it says all good and opens no list", async ({
   page,
 }) => {
-  await opened(page, recorded("minipoc"));
+  const record = minipocWith([]);
+  const send = await opened(page, record, record.length - 1);
+  await expect(chipButton(page)).toHaveText("3 not good");
+  send(record.length - 1, record.length);
   await expect(chip(page)).toHaveText("all good");
   await expect(chip(page).locator('[data-mark="checked"]')).toHaveCount(1);
   await expect(chipButton(page)).toHaveCount(0);
@@ -224,4 +249,38 @@ test("F9 closes an open list; the header and the chip stay", async ({
   await expect(chipButton(page)).toBeVisible();
   await page.keyboard.press("F9");
   await expect(list(page)).toHaveCount(0); // it stays closed
+});
+
+test("the band line and the chip are both readable: whole at 1280 px; in a narrow header (480 px) the line takes the ellipsis with a hover text and the chip stays whole", async ({
+  page,
+}) => {
+  // the failed load: the band line and the chip at the same time
+  await opened(page, recorded("small", 3));
+  await expect(chipButton(page)).toHaveText("3 not good");
+  const line = header(page).locator(".header-line").first();
+  const words = line.locator(".line-words");
+  await expect(line).toHaveAttribute("title", "old: small.py has 1 error");
+  const cutOf = (element: HTMLElement) =>
+    element.scrollWidth > element.clientWidth + 1;
+  for (const width of [1280, 480]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(100);
+    // the chip is whole, between the line and Quick find, inside the window
+    expect(await chipButton(page).evaluate(cutOf)).toBe(false);
+    const chipBox = (await chipButton(page).boundingBox())!;
+    const lineBox = (await line.boundingBox())!;
+    const findBox = (await header(page)
+      .getByRole("button", { name: "Quick find" })
+      .boundingBox())!;
+    expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(chipBox.x);
+    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(findBox.x);
+    expect(findBox.x + findBox.width).toBeLessThanOrEqual(width);
+    // nothing is selected (no crumb): the line, the chip and Quick find are at the right
+    expect(findBox.x + findBox.width).toBeGreaterThan(width - 20);
+    // the line shows a good part of its words
+    expect(lineBox.width).toBeGreaterThan(100);
+    // at 1280 px the line is whole; at 480 px it takes the ellipsis
+    expect(await words.evaluate(cutOf)).toBe(width < 1280);
+  }
+  await expect(words).toHaveCSS("text-overflow", "ellipsis");
 });

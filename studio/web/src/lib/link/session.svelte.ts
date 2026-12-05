@@ -131,13 +131,16 @@ export class Session {
   receive(message: ServerMessage, arrays: Arrays): void {
     switch (message.type) {
       case "session":
-        // a new link: the held messages come again (the error too, when it stays). The
-        // picture, the parts and the references stay drawn until they come.
+        // a new link: the held messages come again (the error, the solve and the results too,
+        // when they stay). The picture, the parts and the references stay drawn until they
+        // come.
         this.refused = null;
         this.lost = false;
         this.awaitingPicture = true;
         this.info = message;
         this.error = null;
+        this.solve = null;
+        this.results = null;
         this.jobs = [];
         for (const [name, data] of [...this.references]) {
           if (data.current)
@@ -167,13 +170,18 @@ export class Session {
       case "code":
         this.code = message;
         return;
-      case "craft":
+      case "craft": {
+        // the references and the sources of the files that the craft does not name go
         this.craft = message;
         for (const name of [...this.references.keys()]) {
           if (message.things[`references.${name}`] === undefined)
             this.references.delete(name);
         }
+        const shown = new Set(message.files.map((file) => file.shown));
+        for (const file of [...this.sources.keys()])
+          if (!shown.has(file)) this.sources.delete(file);
         return;
+      }
       case "tree":
         this.tree = message.nodes;
         return;

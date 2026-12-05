@@ -127,7 +127,7 @@
   const link = $derived(linkWords(session));
   /** What is not good, for the state chip (notgood.ts). */
   const notGoodRows = $derived(
-    notGood(session.error, session.solve, tree ?? []),
+    notGood(session.error, session.solve, tree ?? [], craft?.picture ?? null),
   );
 
   // The tools of the selection and the action of each, by the id of the tool (ribbon.ts); the

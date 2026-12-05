@@ -5,6 +5,8 @@
 // the MiniPOC (the body only); the cards of the body, of a point mass, of a radar and of a
 // propeller; the group "Mass on its frame" of a part.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Check } from "../src/lib/link/protocol.ts";
+import { madeSolve } from "../src/lib/testing/made.ts";
 import { recorded } from "../src/lib/testing/record.ts";
 import { replay, withReferences } from "./replay.ts";
 
@@ -303,4 +305,67 @@ test("the MiniPOC: Mass has the body only and the total is the body; a radar and
     await expect(groupOf(page, "totals")).toHaveCount(0);
     await expect(groupOf(page, "mass-on")).toHaveCount(0);
   }
+});
+
+test("a check row is one line with its mark from the server; a row that is not good shows its limit and message", async ({
+  page,
+}) => {
+  const check = (change: Partial<Check>): Check => ({
+    name: "normals",
+    state: "good",
+    mark: "checked",
+    value: 1,
+    limit: "<= 2",
+    thing: "front_foil",
+    message: "the normals are good",
+    ...change,
+  });
+  const record = [
+    ...recorded("minipoc"),
+    {
+      message: madeSolve([
+        check({}),
+        check({
+          name: "ring_aspect",
+          state: "error",
+          mark: "fault",
+          value: 5,
+          limit: "<= 4.04",
+          message: "a test fault",
+        }),
+      ]),
+      frames: [],
+    },
+  ];
+  const { open, send } = await replay(page, record);
+  await page.goto("/?gl=webgl2");
+  await open;
+  send(0, record.length);
+  await page.waitForFunction(() => (window as any).__studio?.drawnParts === 9);
+  await row(page, "front_foil").click();
+  await expect(title(page)).toHaveText("front_foil");
+  const rows = groupOf(page, "checks").locator("[data-check]");
+  await expect(rows).toHaveCount(2);
+  // a good row: one line; its limit and its message are its hover text
+  const good = rows.filter({ hasText: "normals" });
+  await expect(good.locator(".check-more")).toHaveCount(0);
+  await expect(good).toHaveAttribute(
+    "title",
+    "limit <= 2\nthe normals are good",
+  );
+  expect((await good.boundingBox())!.height).toBeLessThanOrEqual(30);
+  await expect(good.locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    "checked",
+  );
+  // the failed row: the mark of the server, and its limit and message under it
+  const failed = rows.filter({ hasText: "ring_aspect" });
+  await expect(failed.locator("[data-mark]")).toHaveAttribute(
+    "data-mark",
+    "fault",
+  );
+  await expect(failed.locator(".check-more")).toHaveText([
+    "limit <= 4.04",
+    "a test fault",
+  ]);
 });
