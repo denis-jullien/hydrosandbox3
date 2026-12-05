@@ -1472,18 +1472,15 @@ def test_each_option_after_the_path_does_what_it_does_before_it(command, tmp_pat
     assert after == before
 
 
-# hs studio passes the path to its server as text: it reads no file
-
-def test_hs_studio_names_the_environment_when_the_server_is_not_installed(capsys, monkeypatch):
-    monkeypatch.setattr("hydrosandbox.cli.studio.find_spec", lambda name: None)
-    assert main(["studio", "tests/craft/data/guide/cat.yaml", "--no-open"]) == 2
-    assert "pixi run -e studio hs studio" in capsys.readouterr().err
+# hs studio passes the path to its server as text: it reads no file and starts no server here
 
 
-def test_hs_studio_gives_the_port_and_the_options_to_the_server(monkeypatch):
+def _children(monkeypatch, *, installed=True):
+    """Put a fake server process in place of `subprocess.Popen`: it ends at once. Give the list
+    of the commands of the started children."""
     commands = []
 
-    class Child:  # the server process, which ends at once here
+    class Child:
         def __init__(self, command):
             commands.append(command)
 
@@ -1493,13 +1490,34 @@ def test_hs_studio_gives_the_port_and_the_options_to_the_server(monkeypatch):
         def poll(self):
             return 0
 
-    monkeypatch.setattr("hydrosandbox.cli.studio.find_spec", lambda name: object())
+    monkeypatch.setattr("hydrosandbox.cli.studio.find_spec",
+                        lambda name: object() if installed else None)
     monkeypatch.setattr("hydrosandbox.cli.studio.subprocess.Popen", Child)
-    assert main(["studio", "cat.yaml", "--port", "8791", "--no-open", "--kept", "kept"]) == 0
-    assert commands[0][1:] == ["-m", "hydrosandbox_studio", "cat.yaml", "--port", "8791",
-                               "--no-open", "--kept", "kept"]
-    assert main(["studio", "cat.yaml"]) == 0
-    assert commands[1][1:] == ["-m", "hydrosandbox_studio", "cat.yaml", "--port", "0"]
-    assert main(["studio", "cat.yaml", "--memory-gb", "16"]) == 0
-    assert commands[2][1:] == ["-m", "hydrosandbox_studio", "cat.yaml", "--port", "0",
-                               "--memory-gb", "16"]
+    return commands
+
+
+def test_hs_studio_gives_the_craft_file_and_each_option_to_the_server(monkeypatch):
+    commands = _children(monkeypatch)
+    assert main(["studio", "craft.py", "--port", "8791", "--no-open", "--kept", "kept",
+                 "--memory-gb", "16", "--load-limit-s", "20"]) == 0
+    assert commands[0][1:] == ["-m", "hydrosandbox_studio", "craft.py", "--port", "8791",
+                               "--no-open", "--kept", "kept", "--memory-gb", "16",
+                               "--load-limit-s", "20"]
+    assert main(["studio", "craft.py"]) == 0
+    assert commands[1][1:] == ["-m", "hydrosandbox_studio", "craft.py", "--port", "0"]
+    assert len(commands) == 2
+
+
+def test_hs_studio_refuses_a_path_that_is_not_a_craft_file(capsys, monkeypatch):
+    commands = _children(monkeypatch)
+    assert main(["studio", "cat.yaml", "--no-open"]) == 2
+    err = capsys.readouterr().err
+    assert commands == []
+    assert "is not a craft file" in err and ".py" in err
+
+
+def test_hs_studio_names_the_environment_when_the_server_is_not_installed(capsys, monkeypatch):
+    commands = _children(monkeypatch, installed=False)
+    assert main(["studio", "craft.py", "--no-open"]) == 2
+    assert commands == []
+    assert "pixi run -e studio hs studio <craft file>" in capsys.readouterr().err

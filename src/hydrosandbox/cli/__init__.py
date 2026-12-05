@@ -68,15 +68,19 @@ Commands:
   options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
   body x, y and z; `--at-m` is the place of the origin of the file in body axes, in metres. The
   default placement is the body axes, at 0.
-- `hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]`: start the studio
-  server of the top file (the package of `studio/server`, environment `studio` of pixi) as a
-  child process and wait for it. It prints the address `http://127.0.0.1:<port>` and opens the
-  page in the browser. Ctrl-C ends it. `--kept` is the folder of the kept results (default
-  `build/<stem>/kept/` beside the top file). `--memory-gb` is the memory limit of the worker
-  process of the server, in GB of address space (default 8). Outside the environment `studio`,
-  it says so (exit 2). `hs studio` takes no `--json`. Its exit code is that of the server (2
-  for a wrong option or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal
-  number after SIGTERM or SIGHUP.
+- `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
+  [--load-limit-s N]`: start the studio server of the craft file (the package of
+  `studio/server`, environment `studio` of pixi) as a child process and wait for it. The studio
+  shows the craft and makes a new picture when a file of the craft changes. The server prints
+  the address `http://127.0.0.1:<port>` and opens the page in the browser. Ctrl-C ends it. A
+  path that does not end with `.py` is refused with the words of `hs.load` (exit 2); `hs
+  studio` reads no file. `--kept` is the store folder of the kept results; with no `--kept`
+  the store is in memory and nothing is kept. `--memory-gb` is the memory limit of the worker
+  process of the server, in GB of address space (default 8, at least 4). `--load-limit-s` is
+  the time limit of a load of the craft file, in seconds (default 10). Outside the environment
+  `studio`, it says so (exit 2). `hs studio` takes no `--json`. Its exit code is that of the
+  server (2 for a wrong option, a path that is not a file or a port that cannot be bound), 0
+  after Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP.
 
 The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
 folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
@@ -306,19 +310,22 @@ def _parser() -> argparse.ArgumentParser:
     to_rhino.set_defaults(run=run_export_rhino)
 
     studio = commands.add_parser(
-        "studio", help="show a top file in the studio page",
-        description="Start the studio server of the top file (environment studio of pixi) and "
-                    "wait for it. The server binds 127.0.0.1 only, prints its address and opens "
-                    "the page in the browser. Ctrl-C ends it.")
-    studio.add_argument("top", type=Path)
+        "studio", help="show a craft file in the studio page",
+        description="Start the studio server of the craft file (environment studio of pixi) "
+                    "and wait for it. The server binds 127.0.0.1 only, prints its address and "
+                    "opens the page in the browser. Ctrl-C ends it.")
+    studio.add_argument("craft", type=Path, help="the craft file (.py)")
     studio.add_argument("--port", type=int, default=0, help="the port (default 0: a free port)")
     studio.add_argument("--no-open", action="store_true", help="do not open the browser")
     studio.add_argument("--kept", type=Path, default=None,
-                        help="the folder of the kept results (default: build/<stem>/kept/ beside "
-                             "the top file)")
+                        help="the store folder of the kept results (default: none, a store in "
+                             "memory)")
     studio.add_argument("--memory-gb", default=None, metavar="N",
                         help="the memory limit of the worker process of the server, GB of "
-                             "address space (default 8)")
+                             "address space (default 8, at least 4)")
+    studio.add_argument("--load-limit-s", default=None, metavar="N",
+                        help="the time limit of a load of the craft file in seconds (default "
+                             "10)")
     studio.set_defaults(run=run_studio)
 
     cad = commands.add_parser("cad", parents=[common], help="CAD tools")

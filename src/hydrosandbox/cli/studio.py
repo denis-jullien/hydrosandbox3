@@ -1,17 +1,20 @@
-"""`hs studio <top> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]`: start the studio
-server as a child process.
+"""`hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
+[--load-limit-s N]`: start the studio server of a craft file as a child process.
 
 The core does not import the server package: this module names it only as a text, for
 `find_spec` and `python -m`. The server package is in the environment `studio` of pixi only.
+This module reads no file: it gives the path to the server as text, and the server reads it.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import subprocess
 import sys
 from importlib.util import find_spec
+from pathlib import Path
 from types import FrameType
 
 from hydrosandbox.cli.output import ERROR, SUCCESS
@@ -41,17 +44,23 @@ def run_studio(args: argparse.Namespace) -> int:
     for it and give its exit code. Ctrl-C gives 0; SIGTERM or SIGHUP gives 128 + the signal
     number. In each case the child ends with `hs studio`: SIGTERM, then a kill after
     `END_WAIT_S`."""
+    fault = craft_fault(args.craft)
+    if fault is not None:
+        print(f"hs studio: {fault}", file=sys.stderr)
+        return ERROR
     if find_spec(SERVER) is None:
         print("hs studio: the server package is not in this environment. Use the environment "
-              "studio: pixi run -e studio hs studio <top file>", file=sys.stderr)
+              "studio: pixi run -e studio hs studio <craft file>", file=sys.stderr)
         return ERROR
-    command = [sys.executable, "-m", SERVER, str(args.top), "--port", str(args.port)]
+    command = [sys.executable, "-m", SERVER, str(args.craft), "--port", str(args.port)]
     if args.no_open:
         command.append("--no-open")
     if args.kept is not None:
         command += ["--kept", str(args.kept)]
     if args.memory_gb is not None:
         command += ["--memory-gb", args.memory_gb]
+    if args.load_limit_s is not None:
+        command += ["--load-limit-s", args.load_limit_s]
     before = {number: signal.signal(number, stop) for number in STOP_SIGNALS}
     try:
         child = subprocess.Popen(command)
@@ -66,6 +75,16 @@ def run_studio(args: argparse.Namespace) -> int:
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
+
+
+def craft_fault(path: Path) -> str | None:
+    """Why `path` is not a craft file by its name (the words of `hs.load`), or None. Only the
+    name is checked: the server refuses a path where there is no file."""
+    if path.suffix == ".py":
+        return None
+    file = path.expanduser().resolve()
+    return (f"{os.fspath(path)!r} ({file}) is not a craft file: a craft file is a Python file: "
+            "its name ends with .py")
 
 
 def stop(number: int, frame: FrameType | None) -> None:
