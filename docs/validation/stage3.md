@@ -11,11 +11,11 @@ Axes: body axes, +x forward, +y starboard, +z down. Point: each wrench and each 
 5. **The craft file is not symmetric** (ruling W2: the two halves of the front file meet 0.125 mm to port of the centre plane). Each trim of a step with the whole front file (1a, 2, 3, 4, 4k) leaves a side force of 0.52 to 0.67 N, with the health line "not symmetric". 1b (the starboard half and its mirror about the meet plane): 0.017 N, with the line. 1c (the same craft with its plane on the centre plane): 0.00038 N, and no such line.
 6. **The yaw hinge moment changes sign** with the pivot of the file (step 2): -0.405 N m (1a) to +0.109 N m (2), +0.180 N m at step 4. The yaw actuator holds a moment of the other sign.
 7. **All 24 of 24 trims converged.**
-8. **The today column is the baseline** where the baseline can check it: 88 of 88 digests and trim values are equal. The trim of step 4 equals the baseline of the craft file (`file_minipoc`): 12 of 12. Repeat: this run (with `--fresh`; the store held the 112 drag tables before the run: no table was made; the cuts of the kitefoil were made in this run: 1411 kernel cuts in the whole process, the measures of the geometry section included) and the run at `bd2d346` give 7561 of 7561 equal numbers in 122 common records, compared bit by bit; number paths only in this run: 0, only in the run before: 0; records only in this run: 0, only in the run before: 0.
+8. **The today column is the baseline** where the baseline can check it: 88 of 88 digests and trim values are equal. The trim of step 4 equals the baseline of the craft file (`file_minipoc`): 12 of 12. Repeat: this run (with `--fresh`; the store held the 112 drag tables before the run: no table was made; the cuts of the kitefoil were made in this run: 1411 kernel cuts in the whole process, the measures of the geometry section included) and the run at `24a79f7` give 7561 of 7561 equal numbers in 122 common records, compared bit by bit; number paths only in this run: 0, only in the run before: 0; records only in this run: 0, only in the run before: 0.
 
 ## The run
 
-Measured at commit `24a79f7` (code id `7a763052372dc077`); text written at `24a79f7`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 325 s. The comparison with an earlier run: the same command with `--fresh --against OLD_CACHE` (the `report_cache.json` of the store folder of that run).
+Measured at commit `34957fa` (code id `36ac85e3374f8fa3`); text written at `34957fa`. Warp trims on NVIDIA GeForce RTX 5060 Ti, 595.99.02, Warp 1.19.0. Command: `pixi run python -m scripts.report_stage3 STORE_FOLDER`. In an empty store a first run lists the 112 drag tables and stops with the one command that makes them. The run that made the records took 346 s. The comparison with an earlier run: the same command with `--fresh --against OLD_CACHE` (the `report_cache.json` of the store folder of that run).
 
 Cases: the captive cases of the baseline on the reference engine at `NU` = (6.0, 0.3, 0.2, 0.02, 0.03, 0.04) (u, v, w m/s; p, q, r rad/s): `plain`, `moved` (the angles of `crafts.MOVED`), `tables` (drag tables, tripped). The Warp trims of the baseline (MiniPOC 6 m/s: pitch, `rake_port`, `shaft_port` solved; kitefoil 4 m/s: pitch and `elevator`), with no tables and with the tables (tripped). The cases of a craft file are the same physical motion (ruling W3): `v + omega x dr` at its origin, the yaw angles and commands negated (the yaw axis of the MiniPOC craft file points up).
 
@@ -214,7 +214,7 @@ The cuts that the rule chose; the gate (the distance of the blend to the solid o
 | stabiliser | 25 | 0.0053 | 0.0071 (0.9474) | 0.0042 (0.0551) |
 | mast | 11 | 0.0031 | 0.0000 (0.9875) | 0.0032 (0.9875) |
 
-Build of the solid parts, a new process each: first build in an empty store 64.8 s (217 cuts); kept build 0.24 s (no kernel call).
+Build of the solid parts, a new process each: first build in an empty store 67.3 s (217 cuts); kept build 0.24 s (no kernel call).
 
 ## What is measured and what is not known
 
