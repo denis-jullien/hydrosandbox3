@@ -7,8 +7,10 @@ import signal
 import subprocess
 import sys
 import time
+from multiprocessing.context import SpawnProcess
 
 import anyio
+from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.session import Session
@@ -126,11 +128,36 @@ def test_three_fast_saves_end_on_the_last_one_and_no_older_picture_comes_after(t
         got = until(ws, lambda m: m["type"] == "craft" and mass_of(m) == 15.0)
         got += until(ws, state("shape"))
         got += during(ws, 0.5)
+    in_order(got)
+
+
+def in_order(got):
+    """The last `craft` holds 15, no 13 or 14 comes after the first 15, and the numbers of the
+    `picture` and `craft` messages never go down."""
     crafts = [mass_of(header) for header, _ in got if header["type"] == "craft"]
     # a second craft with 15 can come (a save between a poll and the read of the worker)
     assert crafts[-1] == 15.0 and set(crafts[crafts.index(15.0):]) == {15.0}
-    numbers = [header["picture"] for header, _ in got if header["type"] == "picture"]
-    assert numbers == sorted(numbers)
+    for kind in ("picture", "craft"):
+        numbers = [header["picture"] for header, _ in got if header["type"] == kind]
+        assert numbers == sorted(numbers), kind
+
+
+def test_saves_while_a_slow_load_runs_end_on_the_last_one(tmp_path):
+    slow = SMALL.read_text().replace("    mass_kg = p.number(",
+                                     "    import time\n    time.sleep(0.3)\n"
+                                     "    mass_kg = p.number(", 1)
+    with served(tmp_path, slow) as (client, craft), page(client) as ws:
+        got, number = first_shape(ws)
+        text = craft.read_text()
+        saved(craft, with_mass(text, 13.0))
+        got += until(ws, state("loading", number))  # the load of 13 runs now
+        saved(craft, with_mass(text, 14.0))
+        time.sleep(0.1)
+        saved(craft, with_mass(text, 15.0))
+        got += until(ws, lambda m: m["type"] == "craft" and mass_of(m) == 15.0)
+        got += until(ws, state("shape"))
+        got += during(ws, 0.8)
+    in_order(got)
 
 
 def test_an_error_keeps_the_last_good_picture_for_a_new_page(tmp_path):
@@ -255,6 +282,70 @@ def test_two_pages_get_one_picture_and_a_part_is_sent_only_when_it_changed(tmp_p
         assert [header["name"] for header, _ in held if header["type"] == "part"] == PARTS[:3]
 
 
+def test_a_failed_shape_keeps_the_last_good_picture_whole(tmp_path):
+    # `testing.serve_shape_fault`: the drawn surface fails while `shape.fault` exists
+    with served(tmp_path, entry="hydrosandbox_studio.testing:serve_shape_fault") as (
+            client, craft), page(client) as ws:
+        _, number = first_shape(ws)
+        text = craft.read_text()
+        craft.with_name("shape.fault").write_text("")
+        saved(craft, with_mass(text, 13.0))
+        got = until(ws, state("failed"))
+        assert types(got) == ["picture", "code", "error", "params", "picture"]
+        with page(client) as second:
+            second.receive_json()
+            held = until(second, held_to(PARTS[-1]))
+        assert types(held) == ["code", "picture", "error", "craft", "tree", "params", "scene",
+                               *["part"] * 4]
+        numbers = {header["type"]: header.get("picture") for header, _ in held}
+        assert numbers["craft"] == numbers["tree"] == numbers["scene"] == number
+        assert mass_of(held[3][0]) == 12.0
+        # the parameters of the load that failed: the card can change what broke the shape
+        assert numbers["params"] == numbers["picture"] == numbers["error"] > number
+        craft.with_name("shape.fault").unlink()
+        saved(craft, with_mass(text, 14.0))
+        assert mass_of(last(until(ws, state("shape")), "craft")) == 14.0
+
+
+def test_a_worker_that_cannot_start_gives_session_and_one_band(tmp_path, monkeypatch):
+    def refuse(self):
+        raise OSError(24, "Too many open files")
+
+    ends = []
+    real = Session._ended
+
+    async def ended(self, info):
+        ends.append(info["message"])
+        await real(self, info)
+
+    monkeypatch.setattr(Session, "_ended", ended)
+    monkeypatch.setattr(SpawnProcess, "start", refuse)
+    with served(tmp_path) as (client, craft), page(client) as ws:
+        session = ws.receive_json()
+        assert session["type"] == "session" and session["params_file"] is None
+        got = until(ws, state("failed"))
+        got += during(ws, 0.5)
+        errors = [header for header, _ in got if header["type"] == "error"]
+        assert len(errors) == 1 and "could not start" in errors[0]["message"]
+        assert [header["state"] for header, _ in got if header["type"] == "picture"] == [
+            "failed"]
+        assert len(ends) == 1  # the open asks for no second start
+        monkeypatch.undo()
+        saved(craft, with_mass(craft.read_text(), 13.0))
+        assert mass_of(last(until(ws, state("shape")), "craft")) == 13.0
+
+
+def test_a_worker_that_is_never_ready_gives_session_and_the_band(tmp_path, monkeypatch):
+    monkeypatch.setattr(session_module, "READY_WAIT_S", 0.3)
+    with served(tmp_path, entry="hydrosandbox_studio.testing:hang_script") as (client, _), \
+            page(client) as ws:
+        session = ws.receive_json()
+        assert session["type"] == "session" and session["params_file"] is None
+        error = ws.receive_json()
+        assert (error["type"], error["kind"]) == ("error", "WorkerNotReady")
+        assert "the log of the server" in error["message"]
+
+
 def test_a_killed_worker_gives_the_band_and_no_picture_until_a_save(tmp_path):
     with served(tmp_path) as (client, craft), page(client) as ws:
         _, number = first_shape(ws)
@@ -310,6 +401,7 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
         session = Session(SMALL)
         fake = session._worker = Fake()  # type: ignore[assignment]
         session._params_file = SMALL.with_name("small.params.json")
+        session._settled_event().set()
         job = {"type": "job", "picture": 1, "fraction": None, "message": None,
                "thing": "wing", "things": ["wing"]}
         await session._take({"type": "picture", "picture": 1, "state": "loading",
@@ -330,6 +422,83 @@ def test_a_stop_skips_a_waiting_job_and_ends_the_process_of_a_running_job():
     assert "error" not in [each["type"] for each in sent]
     assert fake.commands[-1] == ("picture", 1, {"cause": "stop", "files": [],
                                                 "skip": ["cut wing", "cut pod"]})
+
+
+def held_session():
+    """A session with a fake worker, a held picture 1 and a running job 1002, and the list
+    of the messages that its page gets."""
+    session = Session(SMALL)
+    session._worker = Fake()  # type: ignore[assignment]
+    session._params_file = SMALL.with_name("small.params.json")
+    session._settled_event().set()  # as after the first `ready`
+    return session
+
+
+async def hold_a_running_job(session):
+    await session._take({"type": "picture", "picture": 1, "state": "loading", "cause": "open",
+                         "files": []}, [])
+    await session._take({"type": "job", "id": 1002, "picture": 1, "name": "cut pod",
+                         "state": "running", "fraction": None, "message": None,
+                         "thing": "pod", "things": ["pod"]}, [])
+
+
+def test_a_stop_while_the_end_is_sent_starts_no_load():
+    async def story():
+        session = held_session()
+        await hold_a_running_job(session)
+        gate = anyio.Event()
+
+        async def slow(header, frames):
+            if header["type"] == "error":
+                await gate.wait()
+
+        await session.open(slow)
+        async with anyio.create_task_group() as group:
+            group.start_soon(session._ended, {"cause": "killed", "message": "ended"})
+            await anyio.sleep(0.05)  # the end waits in the send of its error
+            session.receive({"type": "stop", "job": 1002})
+            gate.set()
+        return session._worker.commands  # type: ignore[union-attr]
+
+    assert anyio.run(story) == []
+
+
+def test_a_message_that_is_not_json_is_not_held_and_gives_a_band():
+    sent = []
+
+    async def send(header, frames):
+        sent.append(header)
+
+    async def story():
+        session = held_session()
+        await session.open(send)
+        await session._take({"type": "results", "picture": 1, "value": float("nan")}, [])
+        return session
+
+    session = anyio.run(story)
+    assert [each["type"] for each in sent] == ["session", "error"]
+    assert sent[1]["kind"] == "InternalError" and "results" in sent[1]["message"]
+    assert ("results", "") not in session._held
+
+
+def test_an_event_of_a_wrong_shape_gives_a_band_and_the_session_goes_on():
+    sent = []
+
+    async def send(header, frames):
+        sent.append(header)
+
+    async def story():
+        session = held_session()
+        await session.open(send)
+        await session._handle("message", ({"type": "scene"}, []))  # no parts
+        await session._handle("strange", None)
+        await session._handle("message", ({"type": "picture", "picture": 2, "state": "loading",
+                                           "cause": "file", "files": []}, []))
+
+    anyio.run(story)
+    assert [(each["type"], each.get("kind")) for each in sent] == [
+        ("session", None), ("error", "InternalError"), ("error", "InternalError"),
+        ("picture", None)]
 
 
 def test_the_server_side_imports_no_core_and_no_numpy():

@@ -23,7 +23,14 @@ When the worker process ends (`ended`), the session sends the `error` (`MemoryEr
 the state `failed`, and each open job as `failed`. No picture starts before the next change of
 a file: a load that passes a limit does not run in a loop. A stop of a job by the page (`stop`)
 skips a job that waits, or ends the process of the job that runs; the next process then loads
-the same files again (the cause `"stop"`) and does not run the stopped jobs.
+the same files again (the cause `"stop"`, with the names of the stopped jobs in `skip`). The
+maker does not read `skip` yet: a stopped cut is made again.
+
+A page waits for the first `ready` of the worker process, for at most `READY_WAIT_S`: then it
+gets `session` with `params_file` null, and the band when the process ended or is not ready.
+A message of the worker that cannot be sent as JSON is not held: it becomes an `error` of the
+kind `InternalError`. So does an event of a shape that the session does not know; the session
+goes on.
 
 The session imports no module of the core and no numpy: the worker makes each message.
 """
@@ -31,6 +38,7 @@ The session imports no module of the core and no numpy: the worker makes each me
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
 import time
@@ -65,6 +73,9 @@ ERROR_KIND = {"memory": "MemoryError", "load limit": "LoadLimit"}
 """The kind of the `error` after the end of the worker process, by its cause (else
 `WorkerEnded`)."""
 STOPPED = "the job was stopped"
+READY_WAIT_S = 20.0
+"""The longest wait of a new page for the first `ready` of the worker process."""
+REPORT = "the log of the server (stderr) has the cause; report it"
 
 
 class Session:
@@ -87,6 +98,8 @@ class Session:
         self._params_file: Path | None = None
         self._unready = False
         """The worker process ended before its first `ready`."""
+        self._settled: anyio.Event | None = None
+        """Set at the first `ready`, or when the worker process ended before it."""
         self._outside: dict[Path, tuple[str, str]] = {}
         """The outside files of the last `craft` message: the shown path and the SHA-256."""
         self._watched: set[Path] = set()
@@ -108,13 +121,24 @@ class Session:
         """Send `session` and the held messages to a new page, then each new message. It waits
         for the first `ready` of the worker process (the `session` message names the params
         file). A send that fails raises."""
-        while self._params_file is None and not self._unready:
-            await anyio.sleep(0.01)
+        with anyio.move_on_after(READY_WAIT_S):
+            await self._settled_event().wait()
         async with self._lock:
             await self._send(send, self._session_message(), [])
             for header, frames in self._ordered():
                 await self._send(send, header, frames)
+            if self._params_file is None and not self._unready:
+                await self._send(send, {
+                    "type": "error", "picture": self._number, "kind": "WorkerNotReady",
+                    "message": f"the worker process is not ready after {READY_WAIT_S:g} s; "
+                               "the log of the server (stderr) has the cause",
+                    "file": None, "line": None}, [])
             self._pages.append(send)
+
+    def _settled_event(self) -> anyio.Event:
+        if self._settled is None:
+            self._settled = anyio.Event()
+        return self._settled
 
     def close(self, send: Send) -> None:
         """Forget a page that closed."""
@@ -145,24 +169,48 @@ class Session:
         self._worker = made
         self._watch = watch.Watch([self.craft_file])
         self._watched = {self.craft_file}
-        self._ask("open")
+        self._settled_event()
+        if made.pid is not None:
+            self._ask("open")
+        else:  # the first process could not start: its `ended` comes; no second start
+            self._number = 1
         try:
             async with anyio.create_task_group() as group:
                 group.start_soon(self._poll)
                 async with contextlib.aclosing(made.events()) as events:
                     async for kind, data in events:
-                        if kind == "ready":
-                            self._params_file = Path(data["params_file"])
-                            self._watch_files()
-                        elif kind == "message":
-                            await self._take(*data)
-                        else:
-                            await self._ended(data)
+                        await self._handle(kind, data)
                 group.cancel_scope.cancel()
         finally:
             self._worker = None
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(made.close)
+
+    async def _handle(self, kind: str, data: Any) -> None:
+        """One event of the worker. An event of a shape that the session does not know gives
+        an `InternalError` band, and the session goes on."""
+        try:
+            if kind == "ready":
+                self._params_file = Path(data["params_file"])
+                self._watch_files()
+                self._settled_event().set()
+            elif kind == "message":
+                header, frames = data
+                await self._take(header, frames)
+            elif kind == "ended":
+                await self._ended(data)
+            else:
+                raise ValueError(f"an event of the kind {kind!r}")
+        except Exception as error:
+            LOG.exception("a fault of the studio in an event of the worker")
+            await self._fault(f"an event of the worker process is not known "
+                              f"({type(error).__name__}: {error})")
+
+    async def _fault(self, text: str) -> None:
+        """The `InternalError` band of a fault of the studio."""
+        await self._take({"type": "error", "picture": self._number, "kind": "InternalError",
+                          "message": f"a fault of the studio: {text}; {REPORT}",
+                          "file": None, "line": None}, [])
 
     def _ask(self, cause: str, files: Sequence[str] = (), skip: Sequence[str] = ()) -> None:
         """Ask the worker process for the next picture."""
@@ -194,7 +242,17 @@ class Session:
         self._watched = set(paths)
 
     async def _take(self, header: dict[str, Any], frames: list[bytes]) -> None:
-        """Hold a message of the worker and send it to each page (module docstring)."""
+        """Hold a message of the worker and send it to each page (module docstring). A
+        message that cannot be sent as JSON becomes an `InternalError` band."""
+        try:
+            json.dumps(header, allow_nan=False)
+        except (TypeError, ValueError) as error:
+            LOG.error("the message %r cannot be sent as JSON: %s", header.get("type"), error)
+            header, frames = {
+                "type": "error", "picture": self._number, "kind": "InternalError",
+                "message": f"a fault of the studio: the message {header.get('type')!r} "
+                           f"cannot be sent as JSON ({error}); {REPORT}",
+                "file": None, "line": None}, []
         async with self._lock:
             if not self._hold(header, frames):
                 return
@@ -259,15 +317,23 @@ class Session:
         return [held for _, (_, held) in sorted(entries, key=rank)]
 
     async def _ended(self, info: dict[str, Any]) -> None:
-        """The end of the worker process (module docstring)."""
-        if info["cause"] == "stopped":
+        """The end of the worker process (module docstring). The open jobs are marked as
+        ended before the first send: a stop of the page in between changes nothing."""
+        cause = info["cause"]
+        jobs = [{**message, "state": "stopped", "message": STOPPED} if cause == "stopped"
+                else {**message, "state": "failed", "message": info["message"]}
+                for message in self._open_jobs()]
+        for message in jobs:
+            self._held[("job", str(message["id"]))] = (message, [])
+        if cause == "stopped":
             stopped = list(self._stopped)
-            for message in self._open_jobs():
-                await self._take({**message, "state": "stopped", "message": STOPPED}, [])
+            for message in jobs:
+                await self._take(message, [])
             self._ask("stop", skip=stopped)
             return
         if self._params_file is None:
             self._unready = True
+            self._settled_event().set()
         held = self._held.get(("picture", ""))
         number = self._number if held is None else held[0]["picture"]
         picture = self._asked if held is None else held[0]
@@ -281,8 +347,8 @@ class Session:
                               "line": None}, [])
         await self._take({"type": "picture", "picture": number, "state": "failed",
                           "cause": picture["cause"], "files": list(picture["files"])}, [])
-        for message in self._open_jobs():
-            await self._take({**message, "state": "failed", "message": info["message"]}, [])
+        for message in jobs:
+            await self._take(message, [])
 
     def _open_jobs(self) -> list[dict[str, Any]]:
         return [message for (kind, _), (message, _) in list(self._held.items())

@@ -20,7 +20,7 @@ from hydrosandbox_studio.app import app
 from hydrosandbox_studio.protocol import PROTOCOL, page_message
 from hydrosandbox_studio.testing import SMALL, copied, deadline, until
 from starlette.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
+from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.sync.client import connect
 
 ADDRESS = re.compile(r"hs studio: http://127\.0\.0\.1:(\d+)$")
@@ -112,14 +112,22 @@ def test_a_message_of_the_page_is_read_only_when_it_is_whole():
         assert page_message(text) is None, text
 
 
-def test_a_send_that_fails_closes_the_websocket(tmp_path):
+def test_a_send_that_fails_closes_the_websocket(tmp_path, monkeypatch):
+    real = WebSocket.send_text
+
+    async def send_text(self, data):
+        if '"marker"' in data:
+            raise RuntimeError("a send that fails")
+        await real(self, data)
+
+    monkeypatch.setattr(WebSocket, "send_text", send_text)
     with TestClient(app(copied(SMALL, tmp_path), page=tmp_path)) as client, \
             client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "open", "protocol": PROTOCOL})
         until(ws, lambda m: m["type"] == "picture" and m["state"] == "shape")
         session = client.app.state.session  # type: ignore[attr-defined]
         assert client.portal is not None
-        client.portal.call(session._take, {"type": "results", "value": float("nan")}, [])
+        client.portal.call(session._take, {"type": "results", "marker": 1}, [])
         with pytest.raises(WebSocketDisconnect) as closed, deadline(10.0, "a close"):
             while True:
                 ws.receive_json()
@@ -164,7 +172,8 @@ def test_a_kept_folder_that_cannot_be_written_is_refused(tmp_path, capsys, confi
 
 def test_the_options_of_the_module_go_to_the_session(tmp_path, monkeypatch, capsys, configs):
     monkeypatch.chdir(tmp_path)
-    assert main([str(SMALL), "--no-open", "--kept", "kept", "--memory-gb", "12.5",
+    monkeypatch.setenv("HOME", str(SMALL.parent.parent))
+    assert main(["~/small/small.py", "--no-open", "--kept", "kept", "--memory-gb", "12.5",
                  "--load-limit-s", "20"]) == 0
     session = configs[0].app.state.session
     assert session.craft_file == SMALL
@@ -182,6 +191,14 @@ def test_the_options_of_the_module_go_to_the_session(tmp_path, monkeypatch, caps
 def _children(pid):
     """The process ids of the children of `pid` (Linux)."""
     return [int(each) for each in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+
+
+def _parent(pid):
+    """The parent process id of `pid`, or None when it does not exist (Linux)."""
+    try:
+        return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    except (FileNotFoundError, ProcessLookupError):
+        return None
 
 
 def _gone(pid, limit_s):
@@ -235,8 +252,10 @@ def test_the_module_serves_the_loop_address_with_no_compression_and_ctrl_c_ends_
         alive = [pid for pid in children if not _gone(pid, 10.0)]
         assert alive == [], "a child of the server is alive"
     finally:
+        # only a process that is alive and whose parent is the server of this test: a pid can
+        # go to another process after its reap
+        for pid in children:
+            if _parent(pid) == child.pid:
+                os.kill(pid, signal.SIGKILL)
         child.kill()
         child.wait(timeout=10.0)
-        for pid in children:
-            if not _gone(pid, 0.1):
-                os.kill(pid, signal.SIGKILL)

@@ -87,7 +87,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     # No compression of the websocket: the link is local, and the compression of the arrays
     # took 0.8 s on the loop of the server for each open of the MiniPOC.
     server = uvicorn.Server(uvicorn.Config(
-        app(args.craft, kept=kept, memory_limit_bytes=limit, load_limit_s=load),
+        app(args.craft.expanduser().resolve(), kept=kept, memory_limit_bytes=limit,
+            load_limit_s=load),
         log_level="warning", ws_per_message_deflate=False))
     try:
         server.run(sockets=[listener])

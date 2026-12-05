@@ -188,6 +188,34 @@ def serve_script(connection: Connection, craft_file: str, kept: str | None, limi
             os.write(connection.fileno(), data[8:])
 
 
+def serve_shape_fault(connection: Connection, craft_file: str, kept: str | None, limit: int,
+                      parent: int) -> None:
+    """The entry of the worker process (`maker.serve`) with a drawn surface that fails while a
+    file `shape.fault` is beside the craft file."""
+    from hydrosandbox_studio import maker, worker
+
+    if not worker.begin(limit, parent):
+        return
+    import hydrosandbox as hs
+
+    real = hs.export.shape_scene
+    fault = Path(craft_file).with_name("shape.fault")
+
+    def shape_scene(*args: Any, **options: Any) -> Any:
+        if fault.exists():
+            raise hs.InvalidDefinition("a test fault of the drawn surface")
+        return real(*args, **options)
+
+    hs.export.shape_scene = shape_scene
+    maker.serve(connection, craft_file, kept, limit, parent)
+
+
+def hang_script(connection: Connection, craft_file: str, kept: str | None, limit: int,
+                parent: int) -> None:
+    """An entry of the worker process that is never ready."""
+    time.sleep(600.0)
+
+
 def fail_script(connection: Connection, craft_file: str, kept: str | None, limit: int,
                 parent: int) -> None:
     """An entry of the worker process that fails before it is ready."""

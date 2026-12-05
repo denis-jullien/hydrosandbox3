@@ -22,6 +22,14 @@ def _children(pid):
     return [int(each) for each in text.split()]
 
 
+def _parent(pid):
+    """The parent process id of `pid`, or None when it does not exist (Linux)."""
+    try:
+        return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
 def _gone(pid, limit_s):
     """True when the process `pid` does not exist (it was reaped) within `limit_s`."""
     end = time.monotonic() + limit_s
@@ -59,11 +67,12 @@ def test_sigterm_to_hs_studio_ends_the_server_and_its_worker(tmp_path):
         with socket.socket() as probe:
             assert probe.connect_ex(("127.0.0.1", port)) != 0, "the port answers"
     finally:
-        for pid in children:
-            try:
+        # only a process that is alive and whose parent is a process of this test: a pid can
+        # go to another process after its reap
+        ours = {parent.pid, *children[:1]}
+        for pid in reversed(children):
+            if _parent(pid) in ours:
                 os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         parent.kill()
         parent.wait(timeout=10.0)
 
