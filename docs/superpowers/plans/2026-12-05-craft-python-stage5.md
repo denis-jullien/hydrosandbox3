@@ -279,6 +279,15 @@ cost if it is wrong.
   `hs.part_shape_id`, the sampling of the solve that the surface reads (`loft_tolerance`,
   `solid_cuts`, `solid_tolerance`; not `dt_s`) and the signal names of its flaps. `kept` is
   keyed by it, so a kept picture cannot be stale and a caller has no rule to keep. Cost: none.
+- **S38. A picture is old only when the error is of a later picture than the craft shown**
+  (`error.picture > craft.picture`; ruled in the fix round of Task 6). An end of the worker
+  while the page is idle gives the band with full colour and no "old:". The band words follow
+  `error.kind`. Cost: none.
+- **S39. What a thing moves, and the name of a flap** (ruled before Task 8). `Thing.moves`
+  holds the keys of the things that an actuator moves (`frames.<name>` or `flaps.<name>`), made
+  by the worker from the mechanism; each scene `Flap` has `name` (its key is
+  `flaps.<name>`). The page marks them in the view when the thing is selected (the old page
+  showed what a servo drives). Cost: two fields.
 - **S34. The first build of the kitefoil is "about 70 s" in each text of the code** (the CLI
   help, `vessels/kitefoil/kitefoil.py`, `tests/baseline/crafts.py`); the measured number of a
   run is in the README and in `docs/validation/stage3.md` only. Why: three runs gave 64.8 to
@@ -430,7 +439,8 @@ type JobMessage = { type: "job"; id: number; picture: number; name: string; stat
   fraction: number | null; message: string | null; thing: string | null; things: string[] };
 type RefusedMessage = { type: "refused"; message: string };
 
-type Thing = { kind: string; label: string; line: number | null; rows: Row[] };
+type Thing = { kind: string; label: string; line: number | null; rows: Row[];
+  moves: string[] };   // the keys of the things that it moves (an actuator: its joint or its flaps); else []
 type Row = { label: string; text: string };
 type OutsideFile = { path: string; shown: string; sha256: string;
   kind: "foil_file" | "solid_file" | "reference"; parts: string[]; references: string[] };
