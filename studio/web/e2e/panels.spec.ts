@@ -2,11 +2,17 @@
 // the tree, the panel card of the selected thing, the filter, the key F9 and the layers.
 // (The shell around them is shell.spec.ts.)
 import { expect, test, type Page } from "@playwright/test";
-import { framesOf, noJob, replay, settles, withReferences } from "./replay.ts";
+import {
+  framesOf,
+  replay,
+  settles,
+  withoutJobs,
+  withReferences,
+} from "./replay.ts";
 
 /** Open the page and replay the whole record; wait for the tree and the parts. */
-async function opened(page: Page) {
-  const { open, send, end } = await replay(page);
+async function opened(page: Page, record = withReferences()) {
+  const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
   send(0, end);
@@ -116,8 +122,7 @@ test("the tree shows the four sections and their rows; the filter keeps only the
 test("a click on a part node selects it; the panel card shows its name, its kind and its values; Isolate and the layers card; the switch of the lattice of all parts draws frames, then the view is idle again", async ({
   page,
 }) => {
-  const tree = await opened(page);
-  await noJob(page);
+  const tree = await opened(page, withoutJobs(withReferences()));
   await tree.getByRole("treeitem", { name: "Struts", exact: true }).click(); // opens it
   await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
   const thing = page.locator('[data-panel="selection"]');

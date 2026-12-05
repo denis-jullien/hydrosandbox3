@@ -101,8 +101,20 @@ test("the picture of the real server: four sections, the parts drawn, the row of
     .poll(() => page.evaluate(() => (window as any).__studio.selection))
     .toEqual({ things: ["wing"], from: "tree" });
   // the jobs of the real server end and leave the card; then the view draws no frame while
-  // idle (frames on demand)
-  await noJob(page);
+  // idle (frames on demand). The sign that the job messages came: the work of the two jobs
+  // (the reference drawn, the row of the kept results with its words).
+  await noJob(page, () =>
+    page.evaluate(
+      (words) =>
+        (window as any).__studio.drawn.includes("references.hull") &&
+        (
+          document
+            .querySelector('[data-panel="tree"] [data-row="results"]')
+            ?.getAttribute("title") ?? ""
+        ).includes(words),
+      NO_RESULT,
+    ),
+  );
   await page.waitForTimeout(300); // the frames of the change of the card
   const before = await framesOf(page);
   await page.waitForTimeout(500);

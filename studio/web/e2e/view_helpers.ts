@@ -23,8 +23,7 @@ export const THREE_QUARTER = [1, -1, 1].map((v) => v / Math.sqrt(3));
 
 /** Open the page on the record of the small craft (a point mass, a radar and a propeller);
  *  wait for the parts and the frames of the first view. */
-export async function openedMass(page: Page) {
-  const record = recorded("small", 1);
+export async function openedMass(page: Page, record = recorded("small", 1)) {
   const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
@@ -40,8 +39,7 @@ export const massTree = (page: Page) => page.locator('[data-panel="tree"]');
 
 /** Open the page on the record of the MiniPOC with its references; wait for the parts and the
  *  first view. */
-export async function openedMinipoc(page: Page) {
-  const record = withReferences();
+export async function openedMinipoc(page: Page, record = withReferences()) {
   const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;

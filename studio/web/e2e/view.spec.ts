@@ -6,14 +6,15 @@
 // The test on a real server is skeleton.spec.ts (npm run e2e:server).
 import { expect, test, type Page } from "@playwright/test";
 import { BODY, type SceneMessage } from "../src/lib/link/protocol.ts";
+import { recorded } from "../src/lib/testing/record.ts";
 import {
   framesOf,
-  noJob,
   partCorners,
   replay,
   settles,
   viewOf,
   withNoReference,
+  withoutJobs,
 } from "./replay.ts";
 import {
   areaOf,
@@ -56,7 +57,6 @@ async function drawsWithNoLink(page: Page, gl: string) {
   await expect(page.locator('[data-area="foot"] [data-link]')).toHaveText(
     "no link",
   );
-  await noJob(page);
   await page.waitForTimeout(200); // the frames of the start
   const before = await framesOf(page);
   await page.waitForTimeout(500);
@@ -132,7 +132,6 @@ test("the first view fits the parts, then again with the reference that comes af
     directionOf(all).forEach((v, k) =>
       expect(v).toBeCloseTo(THREE_QUARTER[k], 6),
     );
-    await noJob(page);
     await page.waitForTimeout(200); // the frame of the last fit
     const before = await framesOf(page);
     await page.waitForTimeout(500);
@@ -203,8 +202,7 @@ const MASS_MARKS = [BODY, "ballast"].sort();
 test("the switch Mass and sensors of the layers card shows and hides the marks, and is off at the start; with the layer on and nothing selected, a click on the disc of the total selects the body, and a ring drawn over a loft wins the click over the part", async ({
   page,
 }) => {
-  const scene = await openedMass(page);
-  await noJob(page);
+  const scene = await openedMass(page, withoutJobs(recorded("small", 1)));
 
   await test.step("the switch Mass and sensors of the layers card shows and hides the marks; it is off at the start", async () => {
     expect(await marksOf(page)).toEqual([]);
@@ -279,8 +277,7 @@ test("the total mass is a label beside the disc of the total; at 1280 x 800 it l
   page,
 }) => {
   expect(page.viewportSize()).toEqual({ width: 1280, height: 800 });
-  const scene = await openedMass(page);
-  await noJob(page);
+  const scene = await openedMass(page, withoutJobs(recorded("small", 1)));
 
   await test.step("the label of the total mass, at its place and on no card; a selected point mass has its label", async () => {
     const total = page.locator(`[data-mark-label="${BODY}"]`);

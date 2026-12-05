@@ -7,11 +7,12 @@ import type { Point } from "../src/lib/view/axes.ts";
 import type { Rect } from "../src/lib/view/camera.ts";
 import {
   framesOf,
-  noJob,
   replay,
   settles,
   viewOf,
   withNoReference,
+  withoutJobs,
+  withReferences,
 } from "./replay.ts";
 import {
   areaOf,
@@ -112,8 +113,7 @@ const toScreen = (page: Page, body: number[]): Promise<Point> =>
 test("a click on a part with the grid between the camera and the part selects the part; the grid and the axis lines are never picked; Fit all gives the same view with the layer Grid and axes on and off", async ({
   page,
 }) => {
-  const record = await openedMinipoc(page);
-  await noJob(page);
+  const record = await openedMinipoc(page, withoutJobs(withReferences()));
   const boxes = cornersOfParts(record);
   /** The parts that are all under the plane z = 0 (body z > 0): the foils and the pods. */
   const under = [...boxes]
@@ -200,8 +200,7 @@ test.describe("at 1600 x 900", () => {
     page,
   }) => {
     test.setTimeout(90_000); // many reads of the screen; each frame is drawn in software
-    await openedMinipoc(page);
-    await noJob(page);
+    await openedMinipoc(page, withoutJobs(withReferences()));
     await viewButton(page, "3/4");
     await viewButton(page, "Fit");
     await page.mouse.move(800, 890); // the pointer off the cube
@@ -495,7 +494,10 @@ test.describe("at 1600 x 900", () => {
     test.setTimeout(90_000);
     // the MiniPOC with no reference: the target of the view is near the origin (the references
     // of the record are 3 m ahead of the parts)
-    const { open, send, end } = await replay(page, withNoReference());
+    const { open, send, end } = await replay(
+      page,
+      withoutJobs(withNoReference()),
+    );
     await page.goto("/?gl=webgl2");
     await open;
     send(0, end);
@@ -503,7 +505,6 @@ test.describe("at 1600 x 900", () => {
       () => (window as any).__studio?.drawnParts === 9,
     );
     await page.waitForTimeout(300);
-    await noJob(page);
     await viewButton(page, "3/4");
     await viewButton(page, "Fit");
     await test.step("the fade is round", async () => {

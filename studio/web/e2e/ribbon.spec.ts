@@ -9,16 +9,16 @@ import { madeLatticesOf } from "../src/lib/testing/made.ts";
 import { recorded, recordedOf } from "../src/lib/testing/record.ts";
 import {
   framesOf,
-  noJob,
   replay,
   settles,
   viewOf,
+  withoutJobs,
   withReferences,
 } from "./replay.ts";
 
 /** Open the page and replay the record; wait for the parts and the frames of the first view. */
-async function opened(page: Page) {
-  const record = [...withReferences(), ...madeLatticesOf("minipoc")];
+async function opened(page: Page, base = withReferences()) {
+  const record = [...base, ...madeLatticesOf("minipoc")];
   const { open, send, end } = await replay(page, record);
   await page.goto("/?gl=webgl2");
   await open;
@@ -169,8 +169,7 @@ test("Ctrl K opens Quick find, the text and Enter select the row, Escape closes 
 test("the switches of the layers of a part: Lattice draws frames, then the view is idle; its own Loft switch off hides its loft, and As all brings it back; As all shows after a switch of the part and gives the part the layers of all parts again", async ({
   page,
 }) => {
-  await opened(page);
-  await noJob(page);
+  await opened(page, withoutJobs(withReferences()));
   await pickRudder(page);
 
   await test.step("with a part selected, the switch Lattice of the ribbon draws frames, then the view is idle", async () => {
@@ -243,8 +242,7 @@ test("the switches of the layers of a part: Lattice draws frames, then the view 
 test("Fit of the group Struts moves the camera to the struts, then the view is idle; Quick find runs the tools that are always there: a view, the layers card, Hide the cards; Propulsion then a propeller row shows its disc", async ({
   page,
 }) => {
-  await opened(page);
-  await noJob(page);
+  await opened(page, withoutJobs(withReferences()));
 
   await test.step("Fit of the group Struts moves the camera to the struts, then the view is idle", async () => {
     const fit = ribbon(page).getByRole("button", { name: "Fit", exact: true });

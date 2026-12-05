@@ -4,7 +4,14 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Point } from "../src/lib/view/axes.ts";
 import type { Rect } from "../src/lib/view/camera.ts";
 import type { AxisEnd } from "../src/lib/view/cube.ts";
-import { framesOf, noJob, settles, viewOf, type View } from "./replay.ts";
+import {
+  framesOf,
+  settles,
+  viewOf,
+  withoutJobs,
+  withReferences,
+  type View,
+} from "./replay.ts";
 import type { Recorded } from "../src/lib/testing/record.ts";
 import {
   areaOf,
@@ -410,20 +417,19 @@ function cornersOfReferences(record: Recorded[]): Map<string, number[][]> {
   return boxes;
 }
 
-test("the first view, Fit and the Fit of a selection keep the parts out from under the view cube; a click on a face of the view cube gives the camera of its button, the cube follows the buttons, and no frame comes 2 s after a click; the buttons of the view and a click on a face put the target at the centre of the fit area", async ({
+test("the first view and Fit keep the parts and the references out from under the view cube, where a fit with no cover puts one under it; after the Fit of Foils and of rudder_port no box is under the cube (no guard); a click on a face of the view cube gives the camera of its button, the cube follows the buttons, and no frame comes 2 s after a click; the buttons of the view and a click on a face put the target at the centre of the fit area", async ({
   page,
 }) => {
   // many waits for idle frames; the replay tier draws each frame in software (SwiftShader,
   // about 220 ms), and a busy CPU is slower
   test.setTimeout(90_000);
-  const record = await openedMinipoc(page);
-  await noJob(page);
+  const record = await openedMinipoc(page, withoutJobs(withReferences()));
   const parts = cornersOfParts(record);
   expect([...parts.keys()]).toHaveLength(9);
-  // the parts and the two references (3 m ahead of the parts): what Fit all shows. The guards
-  // and the checks of the Fit count these 11 boxes: in no view of the bar does a fit of all in
-  // the whole free area put a part (with no reference) under the cube, with or without Foils
-  // selected.
+  // the parts and the two references (3 m ahead of the parts): what Fit all shows. In no view
+  // of the bar does a fit of all in the whole free area put a part (with no reference) under
+  // the cube, with or without Foils selected (measured): so the guard and its check count these
+  // 11 boxes.
   const boxes = new Map([...parts, ...cornersOfReferences(record)]);
   expect(boxes.size).toBe(11);
   const all = [...boxes.keys()];
@@ -432,44 +438,43 @@ test("the first view, Fit and the Fit of a selection keep the parts out from und
     .locator('[data-area="ribbon"]')
     .getByRole("button", { name: "Fit", exact: true });
 
-  await test.step("the first view, Fit and the Fit of a selection keep the parts out from under the view cube", async () => {
+  await test.step("the first view and Fit keep the boxes out from under the view cube; the Fit of Foils and of rudder_port, with no guard", async () => {
     // the first view, settled (the MiniPOC in the 3/4 view: no part is under the cube also
     // with no cover; the Side view below has one). Its target is at the centre of the fit
     // area.
     expect(await partsUnderCube(page, boxes, all)).toEqual([]);
     await expectTargetAtFitCentre(page);
-    /** A fit of all in the whole free area, as with no cover: a part or a reference is under
-     *  the cube. This shows that the next fit has a thing to keep out. */
-    const noCover = async () => {
-      const frames = await framesOf(page);
-      await page.evaluate(() =>
-        (window as any).__studio.fitIn((window as any).__studio.free),
-      );
-      await settles(page, frames);
-      expect(await partsUnderCube(page, boxes, all)).not.toEqual([]);
-    };
-    // Fit all in the Side view
+    // Fit all in the Side view. The guard: a fit of all in the whole free area, as with no
+    // cover, puts boxes under the cube. The check: the button Fit with nothing selected (the
+    // same fit of all, with the cover) puts none of those boxes, and no other box, under it.
     await viewButton(page, "Side");
-    await noCover();
     let before = await framesOf(page);
+    await page.evaluate(() =>
+      (window as any).__studio.fitIn((window as any).__studio.free),
+    );
+    await settles(page, before);
+    const covered = await partsUnderCube(page, boxes, all);
+    expect(covered).not.toEqual([]);
+    before = await framesOf(page);
     await page
       .getByRole("button", { name: "Fit: show all of the craft" })
       .click();
     await settles(page, before);
+    expect(await partsUnderCube(page, boxes, covered)).toEqual([]);
     expect(await partsUnderCube(page, boxes, all)).toEqual([]);
-    // the Fit of the ribbon with the group Foils selected, in the Side view (the panel card
-    // makes the free area narrower; in the Top view the long MiniPOC with its references is
-    // under no cube also with no cover)
+    // the Fit of the ribbon with the group Foils selected, in the Side view. This check has
+    // no guard: on this craft a plain fit (with no cover) puts no part under the cube either,
+    // and the page has no hook for a fit of the selection with no cover. So this check may
+    // not fail here.
     await tree.getByRole("treeitem", { name: "Foils", exact: true }).click();
     await expect(fit).toBeVisible();
     await viewButton(page, "Front");
     await viewButton(page, "Side");
-    await noCover();
     before = await framesOf(page);
     await fit.click();
     await settles(page, before);
     expect(await partsUnderCube(page, boxes, all)).toEqual([]);
-    // the Fit of the ribbon with rudder_port selected, in the 3/4 view
+    // the Fit of the ribbon with rudder_port selected, in the 3/4 view (no guard either)
     await viewButton(page, "3/4");
     await tree.getByRole("treeitem", { name: "Struts", exact: true }).click();
     await tree.getByRole("treeitem", { name: /^rudder_port/ }).click();
@@ -551,8 +556,7 @@ test("a click on the view cube over a part selects nothing; a drag from the cube
   // many waits for idle frames; the replay tier draws each frame in software (SwiftShader,
   // about 220 ms), and a busy CPU is slower
   test.setTimeout(90_000);
-  await openedMinipoc(page);
-  await noJob(page);
+  await openedMinipoc(page, withoutJobs(withReferences()));
 
   await test.step("a click on the view cube over a part selects nothing; the drags across its edge", async () => {
     const rect = await cubeRectOf(page);
@@ -677,8 +681,7 @@ test("F9 hides the view cube and the triad with the cards: the area hides, the c
 }) => {
   // about 27 s: many waits for idle frames, each frame in software (SwiftShader, about 220 ms)
   test.setTimeout(60_000);
-  await openedMinipoc(page);
-  await noJob(page);
+  await openedMinipoc(page, withoutJobs(withReferences()));
   await viewButton(page, "Top");
   await page.mouse.move(640, 790); // the pointer off the cube
   // the drawn triad of the Top view: x goes up, z (away from the person) is the sign "away"
@@ -752,8 +755,7 @@ test("the body axes are a triad under the view cube with no card: its place, the
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const record = await openedMinipoc(page);
-  await noJob(page);
+  const record = await openedMinipoc(page, withoutJobs(withReferences()));
   const tree = page.locator('[data-panel="tree"]');
 
   await test.step("the body axes at 1600 x 900: a triad under the view cube with no card", async () => {
@@ -925,8 +927,7 @@ test.describe("with a device pixel ratio of 2", () => {
   test("the view cube keeps its size in CSS pixels and its place at the top right of the free area after a resize; it is drawn face on at the size of DPR 1, centred on its place", async ({
     page,
   }) => {
-    await openedMinipoc(page);
-    await noJob(page);
+    await openedMinipoc(page, withoutJobs(withReferences()));
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(2);
     await viewButton(page, "Top");
     await page.mouse.move(800, 890); // the pointer off the cube

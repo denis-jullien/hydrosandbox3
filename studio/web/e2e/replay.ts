@@ -35,13 +35,25 @@ export async function settles(page: Page, before: number): Promise<void> {
   expect(await framesOf(page)).toBe(after);
 }
 
-/** Wait until the job status card has no job row. An ended job leaves the card 5 s after its
- *  end; that change of a card places the view cube and draws one frame. A check of the frames
- *  after this wait does not see that frame. */
-export async function noJob(page: Page): Promise<void> {
+/** Wait until the job messages came (`came` becomes true), then until the job status card has
+ *  no job row. An ended job leaves the card 5 s after its end; that change of a card places the
+ *  view cube and draws one frame. A check of the frames after this wait does not see that
+ *  frame. (Before the first job message the card also says "no job": so the first wait.) */
+export async function noJob(
+  page: Page,
+  came: () => Promise<boolean>,
+): Promise<void> {
+  await expect.poll(came, { timeout: 10_000 }).toBe(true);
   await expect(page.locator('[data-panel="jobs"]')).toContainText("no job", {
-    timeout: 15_000,
+    timeout: 10_000,
   });
+}
+
+/** `record` with no `job` message: the page shows no job row and no job leaves the card later
+ *  (a leave places the view cube and draws one frame). For a test whose subject is not a
+ *  job. */
+export function withoutJobs(record: Recorded[]): Recorded[] {
+  return record.filter(({ message }) => message.type !== "job");
 }
 
 /** A `job` message of the picture 1 (the numbers of the jobs: 1000 * picture + k). */

@@ -5,7 +5,13 @@ import { expect, test, type Page } from "@playwright/test";
 import type { TreeNode } from "../src/lib/link/protocol.ts";
 import { madeSolve } from "../src/lib/testing/made.ts";
 import { recorded, recordedStep } from "../src/lib/testing/record.ts";
-import { framesOf, noJob, replay, settles, withReferences } from "./replay.ts";
+import {
+  framesOf,
+  replay,
+  settles,
+  withoutJobs,
+  withReferences,
+} from "./replay.ts";
 
 type Box = { name: string; x: number; y: number; w: number; h: number };
 
@@ -140,7 +146,7 @@ function withLongRow(label: string) {
 test("at 1280 x 800 with a part selected: no two cards overlap and each is between the ribbon and the foot line; the layers card and a click on the empty view; the crumb; the close button of the panel card; F9; a wider and a small tree card", async ({
   page,
 }) => {
-  await opened(page);
+  await opened(page, withoutJobs(withReferences()));
   await pickRudder(page);
 
   await test.step("no two cards overlap and each is between the ribbon and the foot line", async () => {
@@ -241,7 +247,6 @@ test("at 1280 x 800 with a part selected: no two cards overlap and each is betwe
     await expect(panel(page).locator("[data-card-title]")).toHaveText(
       "rudder_port",
     );
-    await noJob(page);
     await page.waitForTimeout(400); // the frames of the outline
     await page.keyboard.press("F9");
     await expect(page.locator("[data-card]:visible")).toHaveCount(0);
@@ -669,8 +674,7 @@ test("a row with a label of 80 characters has a hover text with the full label; 
 }) => {
   const label = "a_part_with_a_very_long_name_".repeat(3).slice(0, 80);
   expect(label).toHaveLength(80);
-  await opened(page, withLongRow(label));
-  await noJob(page);
+  await opened(page, withoutJobs(withLongRow(label)));
 
   await test.step("a row with a label of 80 characters has a hover text with the full label", async () => {
     const row = tree(page).getByRole("treeitem", { name: label, exact: true });
