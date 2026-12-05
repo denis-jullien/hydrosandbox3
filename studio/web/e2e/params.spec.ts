@@ -72,9 +72,33 @@ test("the parameters card on the story of the small craft: a row for each parame
     .poll(() => sent.filter((message) => message.type === "set_param"))
     .toEqual([{ type: "set_param", name: "mass_kg", value: 13 }]);
 
+  // a drag of the slider of twist_deg while the change of the mass waits for its picture: the
+  // page holds the value and sends nothing
+  const setParams = () =>
+    sent.filter((message) => message.type === "set_param");
+  const thumb = (await row(page, "twist_deg")
+    .getByRole("slider")
+    .boundingBox())!;
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await page.mouse.down();
+  for (let k = 1; k <= 10; k += 1)
+    await page.mouse.move(
+      thumb.x + thumb.width / 2 + 10 * k,
+      thumb.y + thumb.height / 2,
+    );
+  expect(setParams()).toHaveLength(1);
+  await page.mouse.up();
+  expect(setParams()).toHaveLength(1);
+
   // the picture of a change (the last step of the story: the server set the mass to 14 and
-  // made the params file with the set default in use)
+  // made the params file with the set default in use); then the value of the slider that
+  // waits goes
   send(beforeChange, record.length);
+  await expect.poll(() => setParams().length).toBe(2);
+  const twist = setParams()[1] as { name: string; value: number };
+  expect(twist.name).toBe("twist_deg");
+  expect(twist.value).toBeGreaterThan(0);
+  expect(twist.value).toBeLessThanOrEqual(3);
   await expect(field).toHaveValue("14.00");
   await expect(card(page).locator("[data-params-sets]")).toHaveText(
     /set:\s*default/,
