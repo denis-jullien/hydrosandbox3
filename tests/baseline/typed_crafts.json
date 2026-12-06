@@ -1,5 +1,6 @@
 {
  "file_minipoc": {
+  "layout/strip_hinge_cos": "cec34ae6343721664618f62d6483bf629452ae5ea31cf9ce4e5acfcf6beb130a",
   "sim/statics/rest/mass/body/value": "55.54",
   "sim/statics/rest/mass/body/at_m": "ad5603ab702b7c4fcf5a97b7d5c85b4aa660fd94de4bc306326b597503785dc6",
   "sim/statics/rest/volume/front_foil/value": "0.0012357183016750428",
@@ -1220,6 +1221,7 @@
   "sim/warp/trim/lines": 3
  },
  "file_kitefoil": {
+  "layout/strip_hinge_cos": "c805e5a6f2dfb24cee071686a5baddd1bc42a1fa5ddc069f7291474d9c1ae88f",
   "shape/front_wing/station_eta": "a229a22aeddfa41eb9f774cd30684875eb26d1b7bb7b63ac601de12c70c34daf",
   "shape/front_wing/mean_chord_m": "0.08985095346789526",
   "shape/front_wing/length_m": "0.6675555617646601",
@@ -1689,6 +1691,7 @@
   "captive/moved/wrench/mast": "e1f9a6445a71e4fa62eb61781f7cb1706e31f9d91b4b47c160f2367268a2f230"
  },
  "tilted_propeller": {
+  "layout/strip_hinge_cos": "3aea3633e9223131c2a617279a316fd03b25c0d91a83d46838491ceed891a394",
   "layout/group_frames/0": "body",
   "sim/actuator_limits/limits/tilt/0": "-0.2",
   "sim/actuator_limits/limits/tilt/1": "0.3",
@@ -1994,6 +1997,7 @@
   "captive/moved/wrench/mast": "4ddddbc6e97dcd0d19532ca186af446df159fc7a97d0575325079d4c7c80c42d"
  },
  "mass_on_joint": {
+  "layout/strip_hinge_cos": "aee04c5555a1f88de633e89a77bb7ab755b2d5303a396ccf27d1a67a8db4df14",
   "sim/warp/advance/start/flight/surge": "5.999204393317629",
   "sim/warp/advance/start/flight/sway": "0.0",
   "sim/warp/advance/start/flight/heave": "0.09770694549754362",
@@ -3103,6 +3107,7 @@
   "captive/plain/wrench/rudder": "860f70598faca5a5eeea6901d50a9149b0bed3d039d754505923cec51c8318b0"
  },
  "reference_boat": {
+  "layout/strip_hinge_cos": "aee04c5555a1f88de633e89a77bb7ab755b2d5303a396ccf27d1a67a8db4df14",
   "layout/group_frames/0": "body",
   "layout/group_frames/1": "yaw",
   "sim/result/captive/time_s": null,
@@ -4450,6 +4455,7 @@
   "captive/tables/wrench/rudder": "860f70598faca5a5eeea6901d50a9149b0bed3d039d754505923cec51c8318b0"
  },
  "small_reference_boat": {
+  "layout/strip_hinge_cos": "28cc8db8522f3202235ae9835f528c1d33f83e2c08d87cd3c6aa6752c3fa399b",
   "layout/group_frames/0": "body",
   "layout/group_frames/1": "yaw",
   "ids/shape": "c8025a26aeda91b8",
@@ -5147,6 +5153,7 @@
   "captive/plain/wrench/rudder": "09d01c5be07f6af8e6ec4a3b135fe354f1ac0be8f2df60e218f6d34af6e869fe"
  },
  "user_boat": {
+  "layout/strip_hinge_cos": "ee7f539b05ab406dc653431637687fce80ab11ccf673ac213d6e885553142aca",
   "sim/warp/advance/start/flight/surge": "5.999998402361518",
   "sim/warp/advance/start/flight/sway": "0.0",
   "sim/warp/advance/start/flight/heave": "-0.004378545332467691",
@@ -6302,6 +6309,7 @@
   "captive/tables/wrench/rudder": "02f6071b2d8a457c4822526d0c1b75b782813ef607bde62b1cda5a8e88ac8b1d"
  },
  "tee": {
+  "layout/strip_hinge_cos": "c0119a5647794cb51b3e107767d5e9bcf7518ae69d920b3f0abe7187533e2af3",
   "layout/group_frames/0": "body",
   "ids/shape": "08d0a6c04e48b3cd",
   "ids/mechanism": "f36ec8c54e8e1894",
@@ -6625,6 +6633,7 @@
   "captive/plain/wrench/strut": "dcdf85d7d85dec0f2c65706d9a449821191179b46e7f3b004a2c3a1ceff31b49"
  },
  "tip_plates": {
+  "layout/strip_hinge_cos": "9be7a4e39392be3e2650d1c5661695f5c7d6d99e298254bd706dd445393a32e6",
   "layout/group_frames/0": "body",
   "ids/shape": "c4776f69a6a13c2f",
   "ids/mechanism": "f36ec8c54e8e1894",
@@ -7056,6 +7065,7 @@
   "captive/plain/wrench/plate_stbd": "7da0ec57c7c1ee77610897d9fedb52201ca6a42ede370e0e5bb3c1cffb12a778"
  },
  "two_masses": {
+  "layout/strip_hinge_cos": "2a2ebaa413aebe04ba36b1e490a86613237c598507c7d9ffc62ca0c84f316eb8",
   "sim/result/captive/time_s": null,
   "sim/result/captive/total_wrench_body": "e804e359a4b412bc6fb137cf9ee58e85d68741091328d0381a8bd98b24020949",
   "sim/result/captive/loads/rudder_stbd/wrench_body": "8a3fe77f5fdf52f1573c12444e31b136dc952ade3d8e505fed35fbd674699282",
@@ -7647,6 +7657,7 @@
   "captive/plain/wrench/rudder_port": "f12d0ab8a3456d2a8cc8c16c4c5dacc0b6d104319d1d8f3a143e2569243b3b26"
  },
  "twin_elevators": {
+  "layout/strip_hinge_cos": "e38d3d3f7e667693797fbd7dc441b118ed5ef92b1737b5d731dbde06ed649fdf",
   "sim/result/captive/time_s": null,
   "sim/result/captive/total_wrench_body": "c34a37a2e9d3da1b6c7b35d08323093c2042b3e8df9727a0c69a1e53c5205eb4",
   "sim/result/captive/loads/rudder_stbd/wrench_body": "8ca08ef37d133dfbe2eab36f64a47e54dacdbb124720f9a7e1b22ba28787586c",
@@ -8515,6 +8526,7 @@
   "captive/plain/wrench/elevator_port": "9d5fa2f369728fe23774450082ba03a7cb127acc8c921fbf0f47e18f7bb85a87"
  },
  "saved_minipoc": {
+  "layout/strip_hinge_cos": "b5e5b7a86ae25ed9b9d52fae32be77c57a485b3eeba5e2f713309b60728dd584",
   "sim/warp/viscous/trim/flight/speed": "6.0",
   "sim/warp/viscous/trim/role/flight/speed": "pinned",
   "sim/warp/viscous/trim/command/flap_port": "0.0",
@@ -11013,6 +11025,7 @@
   "captive/tables/wrench/elevator_stbd": "362d2886fc92b5399ac3376df970c6bbb2aa7561510db9a00c6422304e830c43"
  },
  "saved_kitefoil": {
+  "layout/strip_hinge_cos": "d2f78ed71f4b21cb8c5b93528e35f63be8ae71160fca6bfb9a2062b29700ac83",
   "sim/warp/trim/flight/speed": "4.0",
   "sim/warp/trim/role/flight/speed": "pinned",
   "sim/warp/trim/flight/pitch": "-0.06911530098856004",
@@ -11941,6 +11954,7 @@
   "captive/tables/wrench/mast": "6d5ad438a4358b32e48dfa21306c1545c2a77fe03272c2c7b5a9973223d4a63d"
  },
  "rectangular": {
+  "layout/strip_hinge_cos": "3aea3633e9223131c2a617279a316fd03b25c0d91a83d46838491ceed891a394",
   "layout/group_frames/0": "body",
   "ids/shape": "afbf42fd229c3322",
   "ids/mechanism": "f36ec8c54e8e1894",
@@ -12146,6 +12160,7 @@
   "captive/plain/wrench/wing": "09d4c228fdb6318ad35f1fc36e12eef93e69c5c72a376e1eb70b45409c919867"
  },
  "elliptic": {
+  "layout/strip_hinge_cos": "3aea3633e9223131c2a617279a316fd03b25c0d91a83d46838491ceed891a394",
   "layout/group_frames/0": "body",
   "ids/shape": "8a2f11be7d74e68e",
   "ids/mechanism": "f36ec8c54e8e1894",
@@ -12351,6 +12366,7 @@
   "captive/plain/wrench/wing": "9ad04f1ab400b1c516ef2d36ee66a9fd8573e5ecec04e189485d09bc4dcf45db"
  },
  "hard_part": {
+  "layout/strip_hinge_cos": "c0119a5647794cb51b3e107767d5e9bcf7518ae69d920b3f0abe7187533e2af3",
   "layout/group_frames/0": "body",
   "ids/shape": "6efd6f2151b98b46",
   "ids/mechanism": "f36ec8c54e8e1894",
