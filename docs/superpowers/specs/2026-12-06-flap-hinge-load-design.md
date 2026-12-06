@@ -35,7 +35,7 @@ What must not happen:
 
 - A hinge value that was extrapolated, or a hole of the tool that was filled with no record.
 - A factor that scales the hinge moment and has no name in the solve.
-- A test, or a build of a craft, that opens a window on the screen of a person.
+- A window on the screen of a person, from a test or from the table script.
 - A change of a number that exists today (lift, drag, trim, joint load).
 
 ## What exists
@@ -78,10 +78,18 @@ the coordinates as the table script does. The measured values of Toll are those 
 - The tripped setting (transition at 5 % of the chord) is within 16 % of Toll on the two
   slopes. The free setting (`n_crit` 9) gives a slope with the incidence that is 7 times
   smaller. So for this number the state of the boundary layer matters more than the tool.
-- This XFOIL does not run with no screen. With graphics off (`PLOP`, `G F`) it stops with a
+- This XFOIL stops when it has no screen. With graphics off (`PLOP`, `G F`) it stops with a
   floating-point error at the first operating point, also on a plain NACA 0009. With graphics
-  on and no display it stops ("Cannot open display"). It ran on the screen of Denis (with his
-  word, one time). `xvfb` is not installed on the machine.
+  on and no display it stops ("Cannot open display"). The cause of the first stop: the Ubuntu
+  build traps floating-point exceptions (its `main` calls `_gfortran_set_fpe`), and a path
+  with graphics off raises one.
+- With the trap off it runs with no screen. A library of one empty C function,
+  `void _gfortran_set_fpe(int)`, loaded with `LD_PRELOAD`, takes the place of that call. With
+  it, with graphics off and with no `DISPLAY`, the 12 values of this case (free and tripped)
+  are equal, digit by digit, to the values of a run on the screen of Denis. 8 processes with
+  12 points took 0.35 s; one sweep of 21 incidences took 2.0 s.
+- `xvfb` is not on the machine and Denis cannot install it (2026-12-06: "i can't do xvfb, do
+  without").
 - CMPLXFOIL (XFOIL as a Python module, conda-forge, GPL-2.0-or-later): version 2.1.2 does not
   load on Python 3.12, 3.13 and 3.14 (the solver is not in the library). Version 2.1.1 on Python
   3.11 runs with no screen. It has no hinge moment; our integral of its viscous pressure over
@@ -140,11 +148,17 @@ the coordinates as the table script does. The measured values of Toll are those 
   extrapolated. A sweep with too few converged points fails the job, and the message names the
   section, the flap angle, the Reynolds number and the setting. The least count is the plan's
   call.
-- **The screen.** XFOIL runs under a virtual display (`xvfb-run`). When `xvfb-run` is not on
-  the machine, the script stops and says how to install it. With the option `--on-screen` the
-  script uses the display of the session; this is for a person at the desk and no test uses it.
-- XFOIL and `xvfb` are programs of the system, not of pixi. The table keeps the version that
-  XFOIL prints. The script needs them only for a table with a hinge.
+- **No screen.** The script runs XFOIL with graphics off (`PLOP`, `G F`) and with no `DISPLAY`
+  in its environment, so no window can open. It loads the one-function library (above) with
+  `LD_PRELOAD`. The source of the library is in the repository beside the script; the script
+  builds it with the C compiler of the system (`cc`) when it is not built. Without it the
+  Ubuntu build stops; a build of XFOIL that does not trap does not need it and is not harmed
+  by it.
+- With the trap off, a fault of the arithmetic does not stop XFOIL. So the script takes a point
+  only when XFOIL says that it converged and each value that it reads is a finite number.
+- XFOIL (`xfoil`) and `cc` are programs of the system, not of pixi. When one is missing the
+  script stops and names it. The table keeps the version that XFOIL prints. The script needs
+  them only for a table with a hinge.
 - A table file of the old form with a hinge is refused, and the message says how to make it
   again (no second reader). The kept tables of the store are made again, because the job has a
   new identity.
@@ -205,7 +219,8 @@ flap. `joint_load_of` still refuses a flap, and its message names `flap_load_of`
 - One more table reading for the strips that have a flap, and one more sum in the loads. The
   plan measures the step time of the MiniPOC before and after; the result is in the report. It
   is not a gate, because the step is above its 4 ms today.
-- The time to make a table with a hinge is not measured. The plan measures it first, and uses
+- The time to make a whole table with a hinge is not measured (one sweep of 21 incidences:
+  2.0 s in the spike). The plan measures it first, and uses
   the cores of the machine for the sweeps. If the hinge tables of one craft take more than 10
   minutes on this machine, the plan reports it to Denis with the choices (fewer incidences or
   flap angles for the hinge value) before it goes on.
@@ -216,9 +231,9 @@ The plan measures each check first. Denis approves the bands with the plan; then
 A miss is reported to him. No band, tool or setting is changed to pass, and the plan does not
 go to approach D or B without his word.
 
-0. **The tool runs (the first task).** XFOIL under `xvfb-run` gives the values of the spike
-   table above for the same case, within the last printed digit. Denis installs `xvfb` before
-   the build starts (it needs `sudo`). If XFOIL fails under `xvfb-run`, the build stops there.
+0. **The tool runs (the first task).** The runner of the script, with no screen, gives the 12
+   values of the spike for the same case, digit by digit. If it does not, the build stops
+   there.
 
 1. **Nothing that exists changes.** Each number of the baseline that is not an identity of a
    table is equal bit by bit. A key of the baseline that holds a table identity changes only
@@ -238,7 +253,7 @@ go to approach D or B without his word.
    has no band.
 5. **The two engines** give the same `section_nm` and `lattice_nm` within the tolerance that
    the section drag has between them.
-6. **The tests need no XFOIL and no screen.** They read tables that the script made; the
+6. **The default tests need no XFOIL.** They read tables that the script made; the
    tables are test data. The test of the script itself has the mark `tables`.
 7. The guide and the README say what the output is, its sign, its limits and how to make the
    tables.
@@ -254,7 +269,8 @@ go to approach D or B without his word.
   high; the table is then read at a lift that is a little high. Estimate for the case of the
   spike: below 2 % of the hinge moment at 10 degrees.
 - XFOIL prints the value with 6 decimals: a step of 1e-6 of `1/2 rho V^2 c^2`.
-- XFOIL and `xvfb` are not locked by pixi.
+- XFOIL and the C compiler are not locked by pixi. The hinge values depend on the XFOIL of
+  the machine (here 6.99 of Ubuntu).
 
 ## Calls of this design (for Denis to check)
 
@@ -263,14 +279,16 @@ go to approach D or B without his word.
 2. The hinge branch uses the lift of XFOIL, not the lift of NeuralFoil.
 3. One geometry for the two tools: the coordinates of the table script, not the flap of XFOIL.
 4. The value is the print of `FMOM`, not our integral of a pressure file.
-5. `--on-screen` exists, for a machine with no `xvfb`.
+5. XFOIL runs with its floating-point trap off, by a preloaded library of one function. The
+   other way is our own build of XFOIL from its source; it is more work and not taken.
 6. The output is on the outputs of a step only (as the joint load). No command and no studio
    view shows it in this design.
 7. The check value of the lattice is in the two engines.
 8. The bands of the checks are set in the plan from the measured values, on the tripped
    setting only. The free setting has no band.
 9. The moment of a strip is taken along the hinge axis of the layout by a scalar product.
-10. A miss of a band, or XFOIL that fails under `xvfb-run`, stops the build for your word.
+10. A miss of a band, or a runner that does not give the values of the spike, stops the
+    build for your word.
 11. More than 10 minutes for the hinge tables of one craft is reported before the build goes
     on.
 
