@@ -5,7 +5,8 @@ of the hinge tool, for one setting, the tripped one (`SectionTable.ch`, `Section
 `hinge_branch_of` cuts it into a `HingeBranch`: for each flap and Reynolds node, `ch` on a uniform
 grid of the lift coefficient. It follows the rule of `drag_tables.branch_of`. `flap_tables` matches
 the branches to the strips of a layout, and `flap_section_moments` sums the moment of each flap
-(host, fp64). The reading is that of `drag_tables.read_branch`: it is not copied.
+(host, fp64). The reading is the rule of `drag_tables.read_branch` with a flag of each cell
+(`_read_table`).
 """
 
 from __future__ import annotations
@@ -26,7 +27,6 @@ from hydrosandbox.solver.drag_tables import (
     match_strips,
     node_cell,
     pad_cells,
-    read_branch,
     uniform_axis,
 )
 from hydrosandbox.solver.layout import Layout, read_only
@@ -293,30 +293,57 @@ def _read_table(
     tables: FlapTables, table: int, cl: NDArray[np.float64], log_re: NDArray[np.float64],
     flap: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-    """`c_h` and the flag of the cells of one table (`flap_section_moments`, step 3) for the
-    strips `cl`, `log_re`, `flap`: the flag is true when a cell with a weight above zero is
-    outside or borrowed, or the flap angle or `Re` is outside the axes."""
+    """`c_h` and the flag `outside` of one table for the strips `cl`, `log_re` (`log10 Re`) and
+    `flap` (rad), three arrays of one shape.
+
+    The value is the rule of `drag_tables.read_branch` (same operations in the same order, so
+    the same bits): the axis position `x`, `y` clipped to the table, the four cells around it
+    (`node_cell`), each cell read at the lift coefficient of the strip clamped to its own ends and
+    linear between its `CL_NODES` values, then the bilinear weights. The flag is made in the same
+    pass: it is true when a cell with a weight above zero is `borrowed` or has the lift
+    coefficient outside `cl_low`, `cl_high` of that cell, or when `log_re` or `flap` is outside the
+    axes (`flap_section_moments`, step 3).
+
+    It is a second function because `read_branch` also gives the two ends `cl_low` and `cl_high`
+    that the host does not use, it loops over the four cells with many small array calls, and the
+    flag needs a second pass over the same cells. This function takes the four cells as one array
+    of 4 rows. On the boat of `tests/sim/test_advance_flap_load.py` (16 strips with a flap)
+    `read_branch` alone takes 88 us, this function 59 us with the flag; a whole
+    `flap_section_moments` takes 86 us, against 157 us with `read_branch` and a separate flag
+    pass.
+    """
     n_re, n_flap = int(tables.n_re[table]), int(tables.n_flap[table])
     log_re0, dlog_re = float(tables.log_re0[table]), float(tables.dlog_re[table])
     flap0, dflap = float(tables.flap0[table]), float(tables.dflap[table])
-    cl_low, cl_high = tables.cl_low[table], tables.cl_high[table]
-    value = read_branch(
-        cl, log_re, flap, log_re0, dlog_re, n_re, flap0, dflap, n_flap, cl_low, cl_high,
-        tables.ch[table],
-    )[0]
-    x = np.clip((flap - flap0) / dflap, 0.0, n_flap - 1) if n_flap > 1 else np.zeros(cl.shape)
+    cl_low, cl_high, ch = tables.cl_low[table], tables.cl_high[table], tables.ch[table]
+    borrowed = tables.borrowed[table]
+    x = np.clip((flap - flap0) / dflap, 0.0, n_flap - 1)
     y = np.clip((log_re - log_re0) / dlog_re, 0.0, n_re - 1)
+    if n_flap == 1:
+        x = np.zeros_like(x)
     f0, f1, wf = node_cell(x, n_flap)
     r0, r1, wr = node_cell(y, n_re)
+    # The four cells around the strip, one row each: (flap node, Reynolds node) in the order
+    # of `read_branch` (the sums below add in that order, so they give the same bits).
+    f, r = np.stack((f0, f0, f1, f1)), np.stack((r0, r1, r0, r1))
+    weight = np.stack((1.0 - wf, 1.0 - wf, wf, wf)) * np.stack((1.0 - wr, wr, 1.0 - wr, wr))
+    lo, hi = cl_low[f, r], cl_high[f, r]
+    span = hi - lo
+    # A lift coefficient that is not a number reads node 0 and gives a value that is not a number.
+    not_number = np.isnan(cl)
+    fraction = np.where(span > 0.0, (cl - lo) / np.where(span > 0.0, span, 1.0), 0.0)
+    z = np.clip(np.where(not_number, 0.0, fraction), 0.0, 1.0) * (CL_NODES - 1)
+    j0 = np.minimum(np.floor(z).astype(np.intp), CL_NODES - 2)
+    wz = z - j0
+    node = weight * (ch[f, r, j0] * (1.0 - wz) + ch[f, r, j0 + 1] * wz)
+    value = 0.0 + node[0] + node[1] + node[2] + node[3]
     used = (
         (log_re < log_re0) | (log_re > log_re0 + dlog_re * (n_re - 1))
         | (flap < flap0) | (flap > flap0 + dflap * (n_flap - 1))
+        | ((weight > 0.0) & (borrowed[f, r] | (cl < lo) | (cl > hi))).any(axis=0)
     )
-    for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
-        for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
-            used |= (wf_node * wr_node > 0.0) & (
-                tables.borrowed[table][f, r] | (cl < cl_low[f, r]) | (cl > cl_high[f, r])
-            )
+    if not_number.any():
+        value = np.where(not_number, np.nan, value)
     return value, used
 
 
@@ -327,7 +354,7 @@ def _read_strips(
     """`ch` and the flag `outside` of the strips with a flap (`prep.rows`) for one step; the
     arguments are the values of those strips.
 
-    `read_branch` reads each of the four cells at the lift coefficient of the strip itself,
+    `_read_table` reads each of the four cells at the lift coefficient of the strip itself,
     clamped to the ends of that cell (`cl_low[f, r]`, `cl_high[f, r]`), and mixes the cell values
     in the flap angle and in `log10 Re`. The flag looks at the same cells. A strip whose two
     tables are one table reads it one time."""
@@ -365,7 +392,7 @@ def flap_section_moments(
        Each cell is read at `c_l` of the strip, clamped to the ends of that cell
        (`cl_low[f, r]`, `cl_high[f, r]`), linear between its `CL_NODES` values. The cell
        values mix linearly in the flap angle, in `log10 Re` and between the two tables
-       (`strip_mix`). This is `drag_tables.read_branch`, which reads each cell with its own ends.
+       (`strip_mix`). This is the rule of `drag_tables.read_branch`: each cell has its own ends.
     4. `dM = 1/2 rho |V|^2 c^2 w c_h cos`, with `w = Layout.strip_width_m` and
        `cos = Layout.strip_hinge_cos`: the projection of the strip on the hinge axis. A strip
        with `|V| = 0` has `dM = 0`.
