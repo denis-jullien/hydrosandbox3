@@ -54,11 +54,12 @@ def _preload_library() -> Path:
     folder = Path(tempfile.mkdtemp(prefix="nofpe-"))
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
     library = folder / "nofpe.so"
-    subprocess.run(
-        ["cc", "-shared", "-fPIC", "-o", str(library), str(NOFPE_SOURCE)],
-        check=True,
-        capture_output=True,
-    )
+    command = ["cc", "-shared", "-fPIC", "-o", str(library), str(NOFPE_SOURCE)]
+    done = subprocess.run(command, check=False, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SystemExit(
+            f"The build of the preload library failed: {' '.join(command)}\n{done.stderr}"
+        )
     return library
 
 
@@ -93,7 +94,7 @@ def _commands(
     xtr: float,
 ) -> str:
     lines = ["PLOP", "G F", "", "LOAD section.dat", "PANE", "OPER"]
-    lines += [f"VISC {re_number:.6g}", "ITER 200"]
+    lines += [f"VISC {re_number:.10g}", "ITER 200"]
     lines += ["VPAR", f"N {n_crit:g}", f"XTR {xtr:g} {xtr:g}", ""]
     lines += [f"FNEW {hinge[0]:.7f} {hinge[1]:.7f}"]
     for item in order:
