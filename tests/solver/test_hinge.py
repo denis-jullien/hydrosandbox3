@@ -6,6 +6,7 @@ import warnings
 import numpy as np
 import pytest
 from helpers import AF, BODY_PART
+from lattice_hinge import PANELS, lattice_slopes, lumped_vortex_slopes
 from numpy.typing import ArrayLike
 from table_fixture import FLAPS_RAD, RE, make_table
 
@@ -241,3 +242,27 @@ def test_the_march_form_has_the_step_axis_first():
         np.testing.assert_array_equal(together.flap_nm[k], one.flap_nm)
         np.testing.assert_array_equal(together.strip_ch[k], one.strip_ch)
         np.testing.assert_array_equal(together.outside[k], one.outside)
+
+
+# The check value of the lattice against the 2-D lumped-vortex solution (design check 4)
+
+RATIOS_32 = (0.93966, 1.00236)
+"""The ratios of the lattice to the 2-D value at 32 rings along the chord (incidence slope,
+flap slope), measured 2026-12-06: a pin, not a band (check 4 has no band). The ratios at 4, 8
+and 16 rings: 0.8182 and 1.1194, 0.9069 and 1.0632, 0.9327 and 1.0249. The incidence slope of
+the wing of aspect ratio 20 is below the 2-D value (the induced flow); the flap slope comes to
+the 2-D value as the rings get smaller."""
+
+
+def test_the_lattice_value_against_thin_airfoil_theory():
+    incidence_2d, flap_2d = lumped_vortex_slopes()
+    print(f"\n2-D lumped vortex, {PANELS} panels: incidence slope {incidence_2d:.6f}, flap slope "
+          f"{flap_2d:.6f} N m / m / rad")
+    assert incidence_2d < 0.0 and flap_2d < 0.0
+    ratios = {}
+    for chordwise in (4, 8, 16, 32):
+        incidence, flap = lattice_slopes(chordwise)
+        ratios[chordwise] = (incidence / incidence_2d, flap / flap_2d)
+        print(f"{chordwise:2d} rings: incidence {incidence:.6f} (ratio "
+              f"{ratios[chordwise][0]:.4f}), flap {flap:.6f} (ratio {ratios[chordwise][1]:.4f})")
+    assert ratios[32] == pytest.approx(RATIOS_32, rel=0.01)

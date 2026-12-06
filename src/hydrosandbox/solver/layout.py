@@ -70,6 +70,9 @@ class Geometry:
     - `seg_start`, `seg_end` (M, 3): the bound segments, moved by the joints.
     - `strip_point` (S, 3): `Layout.strip_point` moved by the joints with the rigid group of the
       strip.
+    - `hinge_point`, `hinge_axis` (F, 3): `Layout.hinge_point` and `Layout.hinge_axis` moved by
+      the joints with the rigid group of the rings of each flap (the hinge at the pose). The
+      flap angle does not move them.
 
     A geometry is a computed value: it compares and hashes by identity.
     """
@@ -83,6 +86,8 @@ class Geometry:
     seg_start: NDArray[np.float64]
     seg_end: NDArray[np.float64]
     strip_point: NDArray[np.float64]
+    hinge_point: NDArray[np.float64]
+    hinge_axis: NDArray[np.float64]
 
 
 @dataclass(frozen=True, eq=False)
@@ -255,6 +260,16 @@ class Layout:
         arm -= np.sum(arm * axis, axis=1, keepdims=True) * axis
         flap_arm = np.where(self.ring_flap >= 0, np.linalg.norm(arm, axis=1), 0.0)
 
+        # The hinge of each flap at the pose: the rings of one flap are of one rigid group.
+        flap_group = self.ring_group[
+            [int(np.flatnonzero(self.ring_flap == f)[0]) for f in range(len(self.flap_signals))]
+        ]
+        hinge_point = (
+            np.einsum("fij,fj->fi", rotation[flap_group], self.hinge_point)
+            + position[flap_group]
+        )
+        hinge_axis = np.einsum("fij,fj->fi", rotation[flap_group], self.hinge_axis)
+
         return Geometry(
             corners=read_only(corners, np.float64),
             collocation=read_only(collocation, np.float64),
@@ -265,6 +280,8 @@ class Layout:
             seg_start=read_only(seg_start, np.float64),
             seg_end=read_only(seg_end, np.float64),
             strip_point=read_only(strip_point, np.float64),
+            hinge_point=read_only(hinge_point.reshape(-1, 3), np.float64),
+            hinge_axis=read_only(hinge_axis.reshape(-1, 3), np.float64),
         )
 
 

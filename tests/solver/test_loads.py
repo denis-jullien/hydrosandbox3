@@ -2,10 +2,15 @@ import dataclasses
 
 import numpy as np
 import pytest
+from helpers import BODY_PART, FLAP, SEC, USER_PLAN, actuated, user_boat
 from helpers import steady_plate as _steady_plate
 from helpers import wrench_of_plate as _wrench_of_plate
 
 import hydrosandbox as hs
+from hydrosandbox.definition.parts import frame_of
+from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
 from hydrosandbox.solver.reference.loads import loads, segment_middles
 from hydrosandbox.solver.reference.wake import StepWake
 
@@ -469,3 +474,96 @@ def test_a_wake_with_a_core_and_no_point_part_is_refused_by_each_consumer():
             call(step, lay.ring_part)                   # with the parts of the points it runs
     # A wake with no core needs no point_part.
     assert np.array_equal(solve_steady(geo, lay.te_ring, onset, wake), gamma)
+
+
+def ring_hinge_moments(lay, geo, out, point, axis):
+    """The moment of the force of each ring about the hinge line of its flap (R,), 0 for a ring
+    with no flap, written ring by ring for the test: the force of a ring is the force of each of
+    its bound segments with its share (a leading segment: all of it to `seg_plus`; a chordwise
+    segment between two strips: half to `seg_plus` and half to `seg_minus`; a segment at a tip:
+    all of it to `seg_plus`) at the segment middle, plus its unsteady force at its collocation
+    point. `point`, `axis` (F, 3): the hinge of each flap at the pose."""
+    middle = segment_middles(geo)
+    moments = np.zeros(len(lay.ring_part))
+    for ring in range(len(lay.ring_part)):
+        flap = lay.ring_flap[ring]
+        if flap < 0:
+            continue
+        a, e = point[flap], axis[flap]
+        total = np.dot(np.cross(geo.collocation[ring] - a, out.ring_unsteady_n[ring]), e)
+        for m in np.flatnonzero((lay.seg_plus == ring) | (lay.seg_minus == ring)):
+            shared = lay.seg_strip_other[m] >= 0
+            if lay.seg_plus[m] == ring:
+                share = 0.5 if shared else 1.0
+            elif shared:
+                share = 0.5
+            else:
+                continue  # a leading segment counts for the ring behind it only
+            total += share * np.dot(np.cross(middle[m] - a, out.segment_force_n[m]), e)
+        moments[ring] = total
+    return moments
+
+
+def _jointed_flap_wing():
+    """The foil of `helpers.small` (a full-span flap, hinge at 0.75 of the chord) on a pitch
+    joint, and its layout."""
+    pitch = hs.Joint("pitch", (0.05, 0.0, 0.45), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
+    foil = hs.Foil("foil", sections=SEC, flaps=(FLAP,), on=pitch)
+    craft = hs.Craft("small", [foil], body=BODY_PART, actuators=actuated(FLAP, pitch))
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return pitch, foil, layout(craft, hs.mesh_unchecked(craft, solve))
+
+
+def _steady_loads(lay, angles, alpha, rate=None):
+    """The steady loads of `lay` at `angles` in the onset flow of 6 m/s at the incidence
+    `alpha` (straight wake), with the circulation rate `rate` (None: 0)."""
+    geo = lay.geometry(angles)
+    onset = -6.0 * np.array([np.cos(alpha), 0.0, np.sin(alpha)])
+
+    def onset_at(points):
+        return np.tile(onset, (len(points), 1))
+
+    wake = StepWake(straight_wake(geo.corners[lay.te_ring][:, [3, 2]], onset / 6.0, 1e4))
+    gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
+    rate = np.zeros_like(gamma) if rate is None else rate
+    out = loads(lay, geo, gamma, rate, onset_at(segment_middles(geo)), wake,
+                gamma[lay.te_ring], 1025.0)
+    return geo, out
+
+
+def test_the_flap_moment_is_the_moment_of_the_rings_behind_the_hinge():
+    pitch, foil, lay = _jointed_flap_wing()
+    flap_signal = FLAP.angle
+    angles = {pitch.angle: 0.1, flap_signal: 0.05}
+    rate = np.random.default_rng(7).uniform(-5.0, 5.0, len(lay.ring_part))
+    geo, out = _steady_loads(lay, angles, np.deg2rad(3.0), rate)
+    # The hinge at the pose: the hinge of the layout moved with the frame of the foil.
+    pose = lay.frames.motion(frame_of(foil), {pitch.angle: 0.1})
+    point = lay.hinge_point @ pose.rotation.T + pose.position_m
+    axis = lay.hinge_axis @ pose.rotation.T
+    np.testing.assert_allclose(geo.hinge_point, point, rtol=0.0, atol=1e-15)
+    np.testing.assert_allclose(geo.hinge_axis, axis, rtol=0.0, atol=1e-15)
+    rings = ring_hinge_moments(lay, geo, out, point, axis)
+    expected = np.bincount(np.maximum(lay.ring_flap, 0), weights=rings, minlength=1)
+    assert out.flap_moment_nm.shape == (1,)
+    scale = np.abs(rings).sum()
+    np.testing.assert_allclose(out.flap_moment_nm, expected, rtol=1e-12, atol=1e-12 * scale)
+    # A positive incidence with the flap at 0: the lift behind the hinge lifts the trailing
+    # edge, a moment toward a negative flap angle.
+    _, level = _steady_loads(lay, {}, np.deg2rad(4.0))
+    print(f"\nflap moment at 4 deg, flap 0: {level.flap_moment_nm[0]:.6f} N m")
+    assert level.flap_moment_nm[0] < 0.0
+
+
+def test_two_flaps_of_a_symmetric_craft_have_the_same_moment():
+    # The boat of `helpers.user_boat` in a symmetric flight: its flaps are at eta 0.1 to 0.4
+    # and 0.6 to 0.9 of the span. A chordwise segment on a spanwise edge of a flap counts half
+    # on each edge, so the two values are equal to the round-off.
+    craft = user_boat()
+    lay = layout(craft, hs.mesh(craft, hs.Solve(**USER_PLAN)))
+    nu = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
+    solved = captive_solve(lay, hs.Solve(**USER_PLAN), nu, {}, largest_span_m(lay))
+    port, stbd = solved.loads.flap_moment_nm
+    print(f"\nport {port:.9f} N m, starboard {stbd:.9f} N m")
+    assert port < 0.0
+    assert stbd == pytest.approx(port, rel=1e-9)

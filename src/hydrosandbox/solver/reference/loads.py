@@ -36,7 +36,12 @@ the force check compares it with the near-field force of the part (design 19.19,
 The force check is a diagnostic value for the record of stage 2a, with no limit and no health
 line (design 19.21).
 
-Moments are about the body origin. All forces and moments are in body axes.
+The moment of each flap about its hinge axis (`flap_moments`, design "The check value of the
+lattice") is a check value: nothing but the output reads it. It does not change a sum of the
+loads.
+
+Moments are about the body origin (the moment of a flap: about its hinge axis). All forces and
+moments are in body axes.
 """
 
 from __future__ import annotations
@@ -62,6 +67,9 @@ class Loads:
     - `strip_force_n` (S, 3): the forces of the segments and rings of each strip.
     - `part_wrench` (parts, 6): force and moment about the body origin of each part, in the
       order of `Layout.part_names`. `total_wrench` (6,): their sum.
+    - `flap_moment_nm` (F,): the moment of the rings behind the hinge of each flap about its
+      hinge axis, positive toward a positive flap angle, in the order of
+      `Layout.flap_signals` (`flap_moments`).
 
     The arrays are read-only. A loads record is a computed value: it compares and hashes by
     identity.
@@ -72,6 +80,7 @@ class Loads:
     strip_force_n: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
     total_wrench: NDArray[np.float64]
+    flap_moment_nm: NDArray[np.float64]
 
 
 def sum_by(
@@ -261,7 +270,67 @@ def loads(
         strip_force_n=read_only(strip_force, np.float64),
         part_wrench=read_only(part_wrench, np.float64),
         total_wrench=read_only(part_wrench.sum(axis=0), np.float64),
+        flap_moment_nm=flap_moments(layout, geometry, segment_force, unsteady),
     )
+
+
+def flap_moments(
+    layout: Layout,
+    geometry: Geometry,
+    segment_force: NDArray[np.float64],
+    unsteady: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """The moment of the water on each flap about its hinge axis from the lattice loads (F,),
+    N m, positive toward a positive flap angle (the trailing edge toward the lower side): the
+    check value of design "The check value of the lattice". `segment_force` (M, 3) and
+    `unsteady` (R, 3): the forces of the bound segments and of the rings of `loads` at
+    `geometry`.
+
+    1. The force of a ring (a call of the design: the design says "the force of each ring at
+       the point where the engine applies it"; the engines keep a force for each bound
+       segment, so the strip rule of the strip forces gives the segments to the rings): a
+       leading segment gives all of its force to its ring `seg_plus`; a chordwise segment
+       between two neighbour strips (`Layout.seg_strip_other` >= 0) gives half to
+       `seg_plus` and half to `seg_minus`; a chordwise segment at a tip gives all of it to
+       `seg_plus`. The unsteady force of a ring stays on that ring. So the forces of the rings
+       of a strip add up to the strip force.
+    2. Each force acts at the point where `loads` applies it for the part wrench: a segment
+       force at the middle of the segment (`segment_middles`), an unsteady force at the
+       collocation point.
+    3. The moment of flap f is the sum, over the rings with `Layout.ring_flap` f, of
+       `((r - a) x F) . e`, with `a` and `e` the hinge point and the hinge axis of the flap at
+       the pose (`Geometry.hinge_point`, `Geometry.hinge_axis`). The axis has the sign of a
+       positive flap angle (`Layout.hinge_axis`). A chordwise segment on a spanwise edge of a
+       flap counts half, on each edge.
+    4. The sums: the segments by `seg_plus`, then the segments by `seg_minus`, then the rings,
+       each in index order.
+
+    The value has no viscous part. The lattice moves each ring node a quarter panel aft
+    (`katz1991` §12.3), so with the hinge on a panel edge the leading segment of the first ring
+    behind the hinge is a quarter panel behind the hinge: the vortex of the lumped-vortex
+    element (`katz1991` §9.8). The sums of `loads` do not change."""
+    flaps = len(layout.flap_signals)
+    middle = segment_middles(geometry)
+    point, axis = geometry.hinge_point, geometry.hinge_axis
+    shared = layout.seg_strip_other >= 0
+    share = np.where(shared, 0.5, 1.0)
+    minus = np.where(shared, layout.ring_flap[np.maximum(layout.seg_minus, 0)], -1)
+
+    def about(flap: NDArray[np.int64], at: NDArray[np.float64], force: NDArray[np.float64],
+              weight: NDArray[np.float64]) -> NDArray[np.float64]:
+        keep = flap >= 0
+        index = flap[keep]
+        arm = at[keep] - point[index]
+        value = weight[keep] * np.einsum("ix,ix->i", np.cross(arm, force[keep]), axis[index])
+        return np.bincount(index, weights=value, minlength=flaps)
+
+    total = (
+        about(layout.ring_flap[layout.seg_plus], middle, segment_force, share)
+        + about(minus, middle, segment_force, share)
+        + about(layout.ring_flap, geometry.collocation, unsteady,
+                np.ones(len(layout.ring_flap)))
+    )
+    return read_only(total.reshape(flaps), np.float64)
 
 
 def strip_moments(layout: Layout, geometry: Geometry, out: Loads) -> NDArray[np.float64]:
