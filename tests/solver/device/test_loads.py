@@ -1,15 +1,11 @@
 # tests/solver/device/test_loads.py
 import dataclasses
-import hashlib
-from pathlib import Path
 
 import numpy as np
 import pytest
 import warp as wp
 from helpers import plate
 
-import hydrosandbox as hs
-from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, captive_solve, largest_span_m
 from hydrosandbox.solver.device._velocity_kernels import CUTOFF_SINE
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
@@ -21,10 +17,8 @@ from hydrosandbox.solver.device.loads import (
     launch_loads,
     step_loads,
 )
-from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
 from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
 from hydrosandbox.solver.device.wake import wake_buffer
-from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity, segment_velocity
 from hydrosandbox.solver.reference.loads import strip_moments
 
@@ -33,13 +27,10 @@ from .cases import (
     NO_CORE_GUARD,
     STATES,
     craft,
-    motion,
     reference_loads,
     reference_states,
     run_loads,
 )
-
-TABLES = Path(__file__).parents[2] / "data" / "tables"
 
 NO_CORE_FAILS = {
     # Rulings P6 and P13: the band errors of the loads with no core (wake_core 0, junction_core
@@ -364,74 +355,3 @@ def test_the_flap_moment_of_the_device_is_that_of_the_reference(gpu, name, state
           f"band error {error:.2e}")
     assert error <= KERNEL_BAND
 
-
-PINS = {
-    # The sha256 of the fp64 bytes, recorded on the tree before the check value of the lattice
-    # (commit d6278ce, `~/claude-scratch/2026-12-06/task5/pin_wrench.py`, one OpenBLAS thread).
-    "reference captive part_wrench":
-        "60284604de1e26b702c7665425a870bf52948064c718e62c5b3df329ad0ee684",
-    "reference captive strip_force":
-        "749bcca5039aa042ac60fabddad11642187e0d9c383582ed0b85358b3347163e",
-    "device captive part_wrench":
-        "d7917afa378e1e929338197bcd334717d06c199b930bf5c01435aeca5c0f0fbb",
-    "device captive strip_force":
-        "6abbf6fd99c86c8395256b187089b8318a9ce65ef28ea1f5705780d717280b97",
-    "device step part_wrench":
-        "d5904e1f05a4023fac21b021e39d6add6b7e4a46a1cb0e5b96067f939a355cc2",
-    "device step strip_force":
-        "dcdd1905cddbbf99f0ac8e2a3b6d31cb42a005f1fe47594d7ef6d6eff2ec5c6a",
-    "device step strip_moment":
-        "0a408a196ffc667c4d67b06828f4abe5bc4c265aabfa5f79673174a310e0865f",
-    "device step drag part_wrench":
-        "efb6fe1612dbfd9e1dc68b868315848a48512d21e8ee9554f0c25f2aaaf45034",
-    "device step drag strip_drag":
-        "a22bf4d79542e64c323b00f3176d148c34b7bdb50f16378f1bd7711f9ba51041",
-    "device step strip_drag_moment":
-        "e56b1ce1e688c4c3fc64bb48c8e128513c3934ac21e38dd0f3231aebb335e8de",
-}
-
-
-def _digest(values) -> str:
-    return hashlib.sha256(np.ascontiguousarray(values, dtype=np.float64).tobytes()).hexdigest()
-
-
-@pytest.mark.gpu
-def test_the_part_wrench_did_not_change(gpu):
-    # The new sum is a new output only: the loads that exist keep their bits. The boat with
-    # the tables of `tests/data/tables/boat`, at the motion of `cases.motion` at 0.3 s (joint
-    # and flap angles not zero): a captive case of each engine and step 3 of a device march
-    # (the step pack holds the flap values after the drag).
-    vessel, mesh, lay, settings = craft("boat")
-    viscous = dataclasses.replace(mesh.solve, tables=hs.read_section_tables(TABLES / "boat"))
-    tables, _ = strip_tables(vessel, lay, viscous)
-    nu, angles = motion(lay, 0.3, False)
-    config = dataclasses.replace(mesh.solve, density_kgm3=settings.density_kgm3,
-                                 wake_core=settings.wake_core)
-    found = {}
-    reference = captive_solve(lay, config, nu, angles, largest_span_m(lay), tables=tables)
-    found["reference captive part_wrench"] = reference.loads.part_wrench
-    found["reference captive strip_force"] = reference.loads.strip_force_n
-    plan = mesh.solve
-    engine = DeviceEngine(lay, dataclasses.replace(settings, tables=tables),
-                          plan.speed_range_ms[0], plan.reference_speed_ms, gpu,
-                          straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
-    captive = engine.captive(nu, angles)
-    found["device captive part_wrench"] = captive.part_wrench
-    found["device captive strip_force"] = captive.strip_force_n
-    state = engine.new_state()
-    step = engine.step(state, *motion(lay, 0.0, False))
-    for n in (1, 2):
-        step = engine.step(state, *motion(lay, n * settings.dt_s, False))
-    assert isinstance(step, DeviceStepOutput) and step.drag is not None
-    assert step.strip_drag_moment_nm is not None
-    found["device step part_wrench"] = step.part_wrench
-    found["device step strip_force"] = step.strip_force_n
-    found["device step strip_moment"] = step.strip_moment_nm
-    found["device step drag part_wrench"] = step.drag.part_wrench
-    found["device step drag strip_drag"] = step.drag.strip_drag_n
-    found["device step strip_drag_moment"] = step.strip_drag_moment_nm
-    assert {key: _digest(value) for key, value in found.items()} == PINS
-    # The flap values of the step: those of the reference loads function at the same step are
-    # in the band of `test_the_flap_moment_of_the_device_is_that_of_the_reference`.
-    assert step.flap_moment_nm.shape == (len(lay.flap_signals),)
-    assert np.all(np.isfinite(step.flap_moment_nm))

@@ -215,6 +215,44 @@ def launches(settings: FlowSettings) -> tuple[int, ...]:
     return tuple(count_launches(run) for run in (plain._launch, first, again, last))
 
 
+NO_FLAP_LAUNCHES = 84
+"""The launches of one march step of the T shape `t_equal` (no flap, no tables, no free wake),
+measured on the tree before the check value of the lattice (commit d6278ce) and after it: the
+same count."""
+
+
+@pytest.mark.gpu
+def test_a_craft_with_no_flap_has_no_flap_launch_and_no_flap_value(gpu):
+    # The check value of the lattice adds a launch and F values to a march step only for a
+    # craft with a flap.
+    def kernels_of(name: str) -> tuple[list[str], DeviceEngine, int]:
+        _, mesh, lay, settings = craft(name)
+        plan = mesh.solve
+        found = DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, gpu,
+                             straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay),
+                             graph=False)
+        keys: list[str] = []
+        real = wp.launch
+
+        def counted(kernel, *args, **kwargs):
+            keys.append(kernel.key)
+            return real(kernel, *args, **kwargs)
+
+        wp.launch = counted
+        try:
+            found._launch()
+        finally:
+            wp.launch = real
+        return keys, found, len(lay.part_names) * 6 + len(lay.te_ring) * 6
+
+    keys, plain, values = kernels_of("t_equal")
+    assert len(keys) == NO_FLAP_LAUNCHES
+    assert "flap_moments" not in keys
+    assert plain._out.shape[0] == values + OUTPUT_VALUES
+    keys, flapped, values = kernels_of("boat")
+    assert keys.count("flap_moments") == 1
+    assert flapped._out.shape[0] == values + 2 + OUTPUT_VALUES
+
 @pytest.mark.gpu
 def test_no_tables_keeps_the_output_of_today(gpu):
     none, with_tables = boat_settings()

@@ -6,7 +6,8 @@ The 3-D side: a rectangular flat wing of aspect ratio 20 and chord 0.1 m with a 
 the chord on the whole span, `chordwise` rings along the chord (the hinge on a panel edge),
 `STRIPS` strips, a steady solve with a straight wake. The value is the moment of the rings of
 the middle strip about the hinge axis (the rule of `Loads.flap_moment_nm`), divided by the
-width of the strip.
+width of the strip. The sum of that value over all strips is `Loads.flap_moment_nm` of the same
+solve (checked in `lattice_slopes`), so the ratios are ratios of the output itself.
 
 The 2-D side: the lumped-vortex element of `katz1991` §9.8 (a vortex at the quarter chord of
 each panel, a collocation point at the three-quarter chord, the velocity of Eq. 9.31) on a flat
@@ -102,6 +103,9 @@ def lattice_slopes(chordwise: int) -> tuple[float, float]:
         gamma = solve_steady(geo, lay.te_ring, onset_at(geo.collocation), wake)
         out = loads(lay, geo, gamma, np.zeros_like(gamma), onset_at(segment_middles(geo)),
                     wake, gamma[lay.te_ring], RHO)
+        # The helper is the rule of the output: its sum over the strips is the flap value.
+        total = sum(strip_hinge_moment(lay, geo, out, s) for s in range(STRIPS))
+        assert np.isclose(total, out.flap_moment_nm[0], rtol=1e-12, atol=0.0)
         moment = strip_hinge_moment(lay, geo, out, middle_strip)
         slopes.append(moment / lay.strip_width_m[middle_strip] / EPSILON_RAD)
     return slopes[0], slopes[1]
