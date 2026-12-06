@@ -363,8 +363,11 @@ to R24b of the ledger) are listed in "Rulings made in your place".
    - The POC front section is between the cases: 10.5 degrees at the edge, 17.9 degrees over
      the last 20 % (probe of 2026-12-06). By the edge angle it is near the good cases; by the
      mean angle it is past tail 11. No check covers a section like it.
-   - The MiniPOC front section has 6.4 degrees (the probe does not say which measure). It is on
-     the good side of each checked case.
+   - The MiniPOC front section (`YAN_Minipoc_v6`) has 6.4 degrees at the edge (over the last 5 %
+     of the chord) and 10.6 degrees as the mean over the last 20 % (from a probe of 2026-12-06;
+     the second value is not in the plan table). At the edge it is below the two 8.08 % tails
+     (11.3). Over the last 20 % it is 0.4 degrees above them (10.2) and far below tail 11
+     (17.1). No check has a section with these two angles.
    - The lattice value on the tails 11, 13 and 14: 0.98 to 1.26 of the measured slope at 16
      rings along the chord, about 15 % higher at 4 rings (the ring count of a flight).
    - The README tells a reader with a POC-like section to give the two values (1.10 to 1.20 and
