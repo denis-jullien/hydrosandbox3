@@ -5,6 +5,9 @@ The values come from the probe of 2026-12-06 (XFOIL 6.99, NACA 0009, `VISC 1.43e
 """
 
 import importlib.util
+import os
+import sys
+import time
 from pathlib import Path
 
 import aerosandbox as asb
@@ -107,6 +110,65 @@ def test_the_time_limit_makes_holes_not_an_error():
     xy, hinge = section("naca0009", 0.8, 0.0)
     result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([0.0, 2.0]), RE, *FREE, time_limit_s=0.01)
     assert np.isnan(result.ch).all() and np.isnan(result.cl).all()
+
+
+FAKE_XFOIL = """#!{python}
+import sys
+runs = open({log!r}, "a"); runs.write("run\\n"); runs.close()
+text = sys.stdin.read()
+flood_after = {flood_after!r}
+print(" XFOIL Version 6.99")
+seen_init = False
+for line in text.splitlines():
+    if line == "INIT":
+        seen_init = True
+    if line.startswith("ALFA"):
+        alpha = float(line.split()[1])
+        print(f"       a = {{alpha:6.3f}}      CL =  0.2096")
+        print(" Hinge moment/span = 0.000100  x  1/2 rho V  c ")
+        sys.stdout.flush()
+        if alpha == flood_after and ("INIT" in text) == {first_run}:
+            while True:
+                print("TRCHEK2: N2 convergence failed. NaN")
+"""
+
+
+def _fake_xfoil(tmp_path, monkeypatch, *, flood_after: float, first_run: bool = True) -> Path:
+    log = tmp_path / "runs.log"
+    fake = tmp_path / "xfoil"
+    fake.write_text(FAKE_XFOIL.format(python=sys.executable, log=str(log),
+                                      flood_after=flood_after, first_run=first_run))
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    return log
+
+
+def test_a_process_that_prints_without_end_is_cut_and_the_downward_part_is_run_again(
+        tmp_path, monkeypatch):
+    # The fake prints a valid point for the incidence 0 and then lines without end (XFOIL does
+    # this after its viscous solve goes to NaN). The first process is cut at the output limit
+    # before its downward part; one more process gives the downward part.
+    log = _fake_xfoil(tmp_path, monkeypatch, flood_after=0.0)
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    start = time.perf_counter()
+    result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([-2.0, 0.0, 2.0, 4.0]), RE, *FREE,
+                                     time_limit_s=30.0, output_limit=1_000_000)
+    assert time.perf_counter() - start < 10.0
+    assert log.read_text().count("run") == 2
+    assert np.isfinite(result.ch[[0, 1]]).all()  # the start point and the one below it
+    assert np.isnan(result.ch[[2, 3]]).all() and np.isnan(result.cl[[2, 3]]).all()
+    assert result.version == "XFOIL Version 6.99"
+    assert xfoil_hinge.OUTPUT_LIMIT_BYTES == 16 * 1024 * 1024
+
+
+def test_a_process_cut_in_its_downward_part_is_not_run_again(tmp_path, monkeypatch):
+    # The flood starts at the repeat of the start point, after INIT: the downward part was reached.
+    log = _fake_xfoil(tmp_path, monkeypatch, flood_after=-2.0)
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([-2.0, 0.0, 2.0]), RE, *FREE,
+                                     time_limit_s=30.0, output_limit=1_000_000)
+    assert log.read_text().count("run") == 1
+    assert np.isfinite(result.ch).all()
 
 
 def test_no_display_reaches_xfoil(monkeypatch):

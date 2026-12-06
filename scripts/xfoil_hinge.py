@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import NamedTuple
 
@@ -29,6 +30,10 @@ NOFPE_SOURCE = Path(__file__).with_name("nofpe.c")
 _HINGE = re.compile(r"Hinge moment/span =\s*(\S+)\s+x\s+1/2 rho V\s+c\b")
 _LIFT = re.compile(r"^\s*a =\s*(\S+)\s+CL =\s*(\S+)")
 ALPHA_TOLERANCE_DEG = 1e-3
+OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024
+"""The most text that one process may print. A normal sweep prints about 1 MB. XFOIL prints
+`TRCHEK2 ... NaN` without end after its viscous solve goes to NaN (16 MB/s measured), so the
+text is cut and the process is killed. The points before the cut stay and the rest are holes."""
 _VERSION = re.compile(r"XFOIL Version\s+\S+")
 _FAILED = "Convergence failed"
 
@@ -61,6 +66,52 @@ def _preload_library() -> Path:
             f"The build of the preload library failed: {' '.join(command)}\n{done.stderr}"
         )
     return library
+
+
+def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
+         output_limit: int) -> tuple[bytes, bool]:
+    """Run XFOIL on `commands` and give its text and whether the process was killed. The process
+    is killed at the time limit or at the output limit, and the text is cut at the last line end
+    then."""
+    process = subprocess.Popen(
+        ["xfoil"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        cwd=folder, env=env,
+    )
+    assert process.stdin is not None and process.stdout is not None
+    chunks: list[bytes] = []
+    cut = threading.Event()
+
+    def write() -> None:
+        try:
+            process.stdin.write(commands.encode())  # pyright: ignore[reportOptionalMemberAccess]
+            process.stdin.close()  # pyright: ignore[reportOptionalMemberAccess]
+        except OSError:  # the process ended before it read all
+            pass
+
+    def read() -> None:
+        size = 0
+        while chunk := process.stdout.read1(1 << 16):  # pyright: ignore[reportOptionalMemberAccess]
+            chunks.append(chunk)
+            size += len(chunk)
+            if size > output_limit:
+                cut.set()
+                process.kill()
+                return
+
+    threads = [threading.Thread(target=write, daemon=True),
+               threading.Thread(target=read, daemon=True)]
+    for thread in threads:
+        thread.start()
+    threads[1].join(time_limit_s)
+    if threads[1].is_alive():
+        cut.set()
+        process.kill()
+        threads[1].join()
+    process.wait()
+    process.stdout.close()
+    raw = b"".join(chunks)
+    # The cut can fall inside a line: drop the text after the last line end.
+    return (raw[: raw.rfind(b"\n") + 1] if cut.is_set() else raw), cut.is_set()
 
 
 def _order(alpha_deg: NDArray[np.float64]) -> list[int | None]:
@@ -180,43 +231,48 @@ def hinge_sweep(
     xtr: float,
     *,
     time_limit_s: float = 60.0,
+    output_limit: int = OUTPUT_LIMIT_BYTES,
 ) -> HingeSweep:
     """Hinge moment and lift of a section at each incidence.
 
     `coordinates` is (N, 2) in the Selig order. `hinge` is the point of `FNEW`. `xtr` is the
     forced transition place on both sides; 1.0 is the free setting. `ch` is by
     `1/2 rho V^2 c^2`, minus the print of `FMOM`. A point that did not converge is a hole.
-    A process that ends early, or that passes the time limit, leaves holes for the rest.
+    A process that ends early, that passes the time limit or that prints more than
+    `output_limit` bytes leaves holes for the rest. A killed process that did not reach its
+    downward part is run once more for that part.
     """
     programs()
     alpha = np.asarray(alpha_deg, dtype=np.float64).reshape(-1)
     if alpha.size == 0:
         return HingeSweep(np.empty(0), np.empty(0), "")
-    order = _order(alpha)
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env["LD_PRELOAD"] = str(_preload_library())
+    order = _order(alpha)
+    text, killed = _text(order, alpha, hinge, re, n_crit, xtr, coordinates, env,
+                         time_limit_s, output_limit)
+    marks = [item for item in order if item is not None]
+    ch, cl = _assign(marks, alpha, _points(text))
+    version = _VERSION.search(text)
+    # A process killed before its downward part gets one more process for that part only: the
+    # start point first, then the points below it. A kill inside the downward part is not run again.
+    up_count = order.index(None) if None in order else len(order)
+    if killed and None in order and len(_points(text)) <= up_count:
+        again = order[up_count + 1:]
+        text2, _ = _text(again, alpha, hinge, re, n_crit, xtr, coordinates, env,
+                         time_limit_s, output_limit)
+        ch2, cl2 = _assign([i for i in again if i is not None], alpha, _points(text2))
+        fill = np.isnan(ch)
+        ch[fill], cl[fill] = ch2[fill], cl2[fill]
+        version = version or _VERSION.search(text2)
+    return HingeSweep(ch, cl, version.group(0) if version else "")
+
+
+def _text(order, alpha, hinge, re, n_crit, xtr, coordinates, env, time_limit_s, output_limit):
+    """The text that one XFOIL process prints for `order`, and whether it was killed."""
     with tempfile.TemporaryDirectory(prefix="xfoil-") as folder:
         rows = "".join(f"{x:.7f} {y:+.7f}\n" for x, y in np.asarray(coordinates))
         Path(folder, "section.dat").write_text("section\n" + rows)
         commands = _commands(order, alpha, hinge, re, n_crit, xtr)
-        try:
-            done = subprocess.run(
-                ["xfoil"],
-                check=False,
-                input=commands.encode(),
-                capture_output=True,
-                cwd=folder,
-                env=env,
-                timeout=time_limit_s,
-            )
-            raw = done.stdout
-        except subprocess.TimeoutExpired as error:
-            raw = error.stdout or b""
-            # The cut can fall inside a line: drop the text after the last line end.
-            raw = raw[: raw.rfind(b"\n") + 1]
-    text = raw.decode(errors="replace")
-    version = _VERSION.search(text)
-    # An `INIT` mark has no print.
-    marks = [item for item in order if item is not None]
-    ch, cl = _assign(marks, alpha, _points(text))
-    return HingeSweep(ch, cl, version.group(0) if version else "")
+        raw, killed = _run(commands, folder, env, time_limit_s, output_limit)
+    return raw.decode(errors="replace"), killed
