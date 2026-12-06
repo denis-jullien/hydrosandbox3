@@ -167,15 +167,19 @@ def test_the_script_fills_a_hole_between_two_points_and_counts_it(make_tables):
 
 
 def _fake_sweeps(make_tables, monkeypatch, converged):
-    """Make `hinge_sweep` give `converged(re, xtr)` converged points, the rest NaN (`xtr` is
-    1.0 for the free setting and the trip place for the tripped one)."""
+    """Make `hinge_sweep` give `converged(re)` converged points, the rest NaN. Give the list of
+    the `xtr` values of the calls."""
+    calls: list[float] = []
+
     def sweep(coordinates, hinge, alpha, re, n_crit, xtr, **_kwargs):
-        count = converged(re, xtr)
+        calls.append(xtr)
+        count = converged(re)
         values = np.full(alpha.size, np.nan)
         values[:count] = 0.1
         return make_tables.xfoil_hinge.HingeSweep(values, values.copy(), "XFOIL Version 6.99")
 
     monkeypatch.setattr(make_tables.xfoil_hinge, "hinge_sweep", sweep)
+    return calls
 
 
 def test_a_sweep_with_too_few_points_is_an_empty_cell_that_the_table_counts(
@@ -183,22 +187,26 @@ def test_a_sweep_with_too_few_points_is_an_empty_cell_that_the_table_counts(
     job = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
     # Four converged points (the least is 5) at the highest Reynolds node: an empty cell.
     top = make_tables.table_re_axis(*job.re_range)[-1]
-    _fake_sweeps(make_tables, monkeypatch, lambda re, xtr: 4 if re == top else 20)
+    calls = _fake_sweeps(make_tables, monkeypatch, lambda re: 4 if re == top else 20)
     table = make_tables.make_table(job)
-    assert table.ch is not None and table.ch_empty == 2 * table.flap_rad.size  # two settings
-    assert np.isnan(table.ch[:, :, -1]).all() and np.isnan(table.ch_cl[:, :, -1]).all()
-    assert np.isfinite(table.ch[:, :, 0, :20]).all()
+    assert table.ch is not None and table.ch_cl is not None
+    assert table.ch.shape == (table.flap_rad.size, table.re.size, table.alpha_deg.size)
+    assert table.ch_empty == table.flap_rad.size
+    assert np.isnan(table.ch[:, -1]).all() and np.isnan(table.ch_cl[:, -1]).all()
+    assert np.isfinite(table.ch[:, 0, :20]).all()
+    # Only the tripped setting is made: one sweep for each flap node and Reynolds node.
+    assert set(calls) == {job.trip_x_over_c} and len(calls) == table.ch[..., 0].size
+    assert table.hinge_tool is not None and table.hinge_tool.endswith("tripped")
 
 
-def test_a_setting_with_no_value_at_the_flap_node_nearest_zero_fails_the_job(
+def test_a_table_with_no_value_at_the_flap_node_nearest_zero_fails_the_job(
         make_tables, monkeypatch):
     job = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
-    _fake_sweeps(make_tables, monkeypatch, lambda re, xtr: 0 if xtr == job.trip_x_over_c else 20)
+    _fake_sweeps(make_tables, monkeypatch, lambda re: 0)
     with pytest.raises(SystemExit) as error:
         make_tables.make_table(job)
     text = str(error.value)
-    assert "NACA 4412" in text and job.section in text and "tripped" in text
-    assert "free" not in text
+    assert "NACA 4412" in text and job.section in text and "flap node nearest 0" in text
 
 
 def test_a_job_with_no_hinge_needs_no_xfoil(tmp_path):

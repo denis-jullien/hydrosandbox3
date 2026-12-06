@@ -4,9 +4,9 @@
 `cd = 0.01 + 0.005 cl^2 + 0.001 flap_index + 0.002 re_index`, and 0.003 more for the tripped
 setting. No tool made it: the tests of `tests/` do not import NeuralFoil.
 
-A table with a hinge has the hinge value too: `ch_cl = cl` and
-`ch = -0.02 cl - 0.3 flap_rad`, with `hinge_tool` "formula", no filled point, no empty cell and the gap 0.0. The
-keywords `ch` and `ch_cl` give other arrays.
+A table with a hinge has the hinge value too, of the tripped setting (`cl[1]`): `ch_cl = cl` and
+`ch = -0.02 cl - 0.3 flap_rad`, each `(F, R, A)`, with `hinge_tool` "formula", no filled point, no
+empty cell and the gap 0.0. The keywords `ch` and `ch_cl` give other arrays.
 """
 
 import numpy as np
@@ -23,8 +23,9 @@ def make_table(alpha_max_deg: float = 20.0, hinge: float | None = 0.7, re=RE, *,
                hinge_tool: str = "formula"):
     """The formula table. With no keyword: NACA 0012, incidence -16 deg to `alpha_max_deg`,
     `FLAPS_RAD` (one flap value 0.0 with no hinge). The keywords give the airfoil, the axes and
-    the other fields (the fake maker of `tests/solver/test_table_jobs.py`). `ch` and `ch_cl` (each of
-the shape of `cl`) replace the formulas of the hinge value, `hinge_tool` its tool text; a table with no hinge has none."""
+    the other fields (the fake maker of `tests/solver/test_table_jobs.py`). `ch` and `ch_cl`
+    (each `(F, R, A)`) replace the formulas of the hinge value, `hinge_tool` its tool text; a table
+    with no hinge has none."""
     alpha = np.arange(-16.0, alpha_max_deg + 0.25, 0.5) if alpha is None else np.asarray(alpha)
     if flaps is None:
         flaps = FLAPS_RAD if hinge is not None else np.zeros(1)
@@ -38,10 +39,10 @@ the shape of `cl`) replace the formulas of the hinge value, `hinge_tool` its too
     foil = hs.Airfoil.naca4("0012") if airfoil is None else airfoil
     hinge_value = {}
     if hinge is not None:
-        flap_rad = flaps[None, :, None, None]
+        flap_rad = flaps[:, None, None]
         hinge_value = {
-            "ch": -0.02 * cl - 0.3 * flap_rad + np.zeros(shape) if ch is None else ch,
-            "ch_cl": cl.copy() if ch_cl is None else ch_cl,
+            "ch": -0.02 * cl[1] - 0.3 * flap_rad + np.zeros(shape[1:]) if ch is None else ch,
+            "ch_cl": cl[1].copy() if ch_cl is None else ch_cl,
             "hinge_tool": hinge_tool, "ch_filled": 0, "ch_empty": 0, "ch_cl_gap": 0.0,
         }
     return hs.SectionTable(

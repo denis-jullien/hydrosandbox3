@@ -88,9 +88,10 @@ def _hinge_files() -> list[Path]:
 
 
 def test_each_test_table_with_a_hinge_has_a_hinge_value():
-    # An empty cell (a sweep with fewer than 5 converged points) is all NaN and is counted.
-    # Each other cell has a value within 1 deg of zero incidence, and each setting has a value
-    # at zero incidence in the flap node nearest 0 (the job fails else).
+    # The hinge value is of the tripped setting: `ch` is `(F, R, A)`. An empty cell (a sweep with
+    # fewer than 5 converged points) is all NaN and is counted. Each other cell has a value within
+    # 1 deg of zero incidence, and the flap node nearest 0 has a value at zero incidence for at
+    # least one Reynolds node (the job fails else).
     files = _hinge_files()
     assert len(files) == 20
     for path in files:
@@ -104,7 +105,7 @@ def test_each_test_table_with_a_hinge_has_a_hinge_value():
         assert (np.isfinite(table.ch[..., near]).any(axis=-1) | empty).all(), path
         zero = int(np.argmin(abs(table.alpha_deg)))
         node = int(np.argmin(abs(table.flap_rad)))
-        assert np.isfinite(table.ch[:, node, :, zero]).any(axis=-1).all(), path
+        assert np.isfinite(table.ch[node, :, zero]).any(), path
 
 
 def test_the_lift_and_the_drag_of_the_test_tables_did_not_change():

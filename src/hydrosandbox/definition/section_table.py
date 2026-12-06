@@ -203,17 +203,23 @@ class SectionTable:
 
     A table with a hinge has these fields too, and a table with no hinge has them all as None:
 
-    - `ch (2, F, R, A)`: the hinge-moment coefficient about the hinge, by `1/2 rho V^2 c^2`. It
+    The hinge value is of the tripped setting only (transition forced at `trip_x_over_c` on the
+    two sides, `n_crit` of the table): XFOIL tripped is 6 to 16 % above the measured slopes of
+    Toll on the NACA 0009, and the free setting is far off on the slope with the incidence and
+    XFOIL fails on many of its cells.
+
+    - `ch (F, R, A)`: the hinge-moment coefficient about the hinge, by `1/2 rho V^2 c^2`. It
       is positive in the direction of a positive flap angle. NaN at a point with no value.
-    - `ch_cl (2, F, R, A)`: the lift coefficient of the hinge tool at the same point.
+    - `ch_cl (F, R, A)`: the lift coefficient of the hinge tool at the same point.
     - `hinge_tool`: the text of the tool (`HINGE_TOOL` and the version of XFOIL).
     - `ch_filled`: the count of the points that the maker filled between two converged points.
-    - `ch_empty`: the count of empty cells: a sweep (one setting, flap node and Reynolds node)
+    - `ch_empty`: the count of empty cells: a sweep (one flap node and Reynolds node)
       with too few converged points is all NaN in `ch` and `ch_cl`. A reading of the table uses
       the nearest cell of the flap axis and gives a health line.
-    - `ch_cl_gap`: the largest `abs(ch_cl - cl)` at the flap node nearest 0, over the points
-      that have both and an incidence from -5 to +5 deg, both settings and all Reynolds nodes
-      (the check of the lift; at large flap angles the two tools differ by nature).
+    - `ch_cl_gap`: the largest `abs(ch_cl - cl)` against `cl` of the tripped setting, at the flap
+      node nearest 0, over the points that have both and an incidence from -5 to +5 deg, all
+      Reynolds nodes (the check of the lift; at large flap angles the two tools differ by
+      nature).
 
     `digest` is a short fingerprint of all the fields.
     """
@@ -277,7 +283,7 @@ class SectionTable:
                 data={"missing": missing},
             )
         for name in _HINGE_ARRAYS:
-            object.__setattr__(self, name, _frozen(getattr(self, name), shape))
+            object.__setattr__(self, name, _frozen(getattr(self, name), shape[1:]))
         assert self.ch_filled is not None and self.ch_empty is not None
         assert self.ch_cl_gap is not None
         object.__setattr__(self, "ch_filled", int(self.ch_filled))

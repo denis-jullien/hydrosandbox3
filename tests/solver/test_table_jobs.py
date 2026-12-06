@@ -595,7 +595,8 @@ def _nudged(axis, at):
     (lambda t: dataclasses.replace(t, re=_nudged(t.re, 1)), "the Reynolds axis re: value 1"),
     (lambda t: dataclasses.replace(
         t, re=t.re[:-1],
-        **{k: getattr(t, k)[:, :, :-1] for k in ("cl", "cd", "cm", "confidence", "ch", "ch_cl")}),
+        **{k: getattr(t, k)[:, :, :-1] for k in ("cl", "cd", "cm", "confidence")},
+        **{k: getattr(t, k)[:, :-1] for k in ("ch", "ch_cl")}),
      "the Reynolds axis re: "),
     (lambda t: dataclasses.replace(t, flap_rad=_nudged(t.flap_rad, 2)), "the flap axis flap_rad"),
 ])

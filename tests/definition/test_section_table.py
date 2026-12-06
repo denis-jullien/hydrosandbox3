@@ -132,7 +132,7 @@ def test_a_table_with_a_hinge_needs_the_hinge_value():
         hs.SectionTable(**{**fields, "hinge_x_over_c": None, "flap_rad": np.zeros(1),
                            "cl": table.cl[:, :1], "cd": table.cd[:, :1], "cm": table.cm[:, :1],
                            "confidence": table.confidence[:, :1],
-                           "ch": table.cl[:, :1], "ch_cl": table.cl[:, :1]})
+                           "ch": table.cl[1, :1], "ch_cl": table.cl[1, :1]})
     for name in ("ch", "ch_cl"):
         with pytest.raises(hs.InvalidDefinition, match="shape"):
             hs.SectionTable(**{**fields, name: np.zeros((2, 3, 3, 5))})
@@ -142,13 +142,13 @@ def test_the_hinge_value_is_in_the_digest_and_the_file(tmp_path):
     table = make_table(hinge=0.7)
     assert table.ch is not None and table.ch_cl is not None
     ch = table.ch.copy()
-    ch[0, 1, 1, 3] = np.nan
+    ch[1, 1, 3] = np.nan
     ch_cl = table.ch_cl.copy()
-    ch_cl[1, 0, 2, 7] = np.nan
+    ch_cl[0, 2, 7] = np.nan
     holed = dataclasses.replace(table, ch=ch, ch_cl=ch_cl, ch_filled=3, ch_empty=2,
                                 ch_cl_gap=0.04)
     other = ch.copy()
-    other[0, 1, 1, 4] += 1e-9
+    other[1, 1, 4] += 1e-9
     assert dataclasses.replace(holed, ch=other).digest != holed.digest
     assert dataclasses.replace(holed, ch_filled=4).digest != holed.digest
     assert dataclasses.replace(holed, ch_empty=3).digest != holed.digest
@@ -157,8 +157,8 @@ def test_the_hinge_value_is_in_the_digest_and_the_file(tmp_path):
     assert holed.digest != table.digest
     # Another NaN bit pattern hashes the same.
     odd = ch.copy()
-    odd.view(np.uint64)[0, 1, 1, 3] = 0xFFF8000000000001
-    assert np.isnan(odd[0, 1, 1, 3])
+    odd.view(np.uint64)[1, 1, 3] = 0xFFF8000000000001
+    assert np.isnan(odd[1, 1, 3])
     assert dataclasses.replace(holed, ch=odd).digest == holed.digest
     path = tmp_path / "t.npz"
     holed.write(path)
