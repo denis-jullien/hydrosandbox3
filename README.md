@@ -1513,10 +1513,11 @@ engine.
   viscosity_m2s=1.189e-6)`. `tables` holds one `hs.SectionTable` for each section shape of the
   lifting parts; `hs.read_section_tables(folder)` reads the `*.npz` files of a folder. The tables
   of the two typed craft of stage 2 are in `tests/data/crafts/minipoc_typed/tables/` (4 tables,
-  0.19 MB) and `tests/data/crafts/kitefoil_typed/tables/` (40 tables, 3.0 MB, made up to 10 m/s),
+  0.21 MB) and `tests/data/crafts/kitefoil_typed/tables/` (40 tables, 3.3 MB, made up to 10 m/s),
   frozen copies (the `project/tables/` folders of `vessels/` were deleted in stage 3). The script
-  of that time made them with NeuralFoil; `scripts/make_tables.py` replaces it (below). No file
-  of `src/` or `tests/` imports NeuralFoil.
+  of that time made the lift, the drag and the moment with NeuralFoil; `scripts/make_tables.py`
+  replaces it (below). XFOIL made the hinge value of the 18 of these tables that have a hinge
+  ("The flap hinge load"). No file of `src/` or `tests/` imports NeuralFoil.
 - **The kept tables** (design 6.5). `hs.Solve(..., tables="kept")`: see "The drag tables step" under
   "Craft files". The Reynolds range of a table comes from the speed range and the strip chords with
   the margins 0.8 and 1.25. A kept table is checked whole when it is read and kept: its axes,
@@ -1920,7 +1921,10 @@ one step. It is a `hs.FlapLoad` with two values. `flap` is a flap of the craft
   tripped setting only (the transition is forced at `trip_x_over_c`). Each strip of the flap reads
   it with the lift coefficient of the lattice, the Reynolds number and the flap angle, as the
   section drag reads its table. It is None when the solve has no section tables. A solve with
-  `transition="free"` reads the same value, and the build says so in `out.health`.
+  `transition="free"` reads the same value, and the build says so in `out.health`. The two
+  settings differ much: on the four NACA 0009 flaps of the check against Toll (`grumman1965`),
+  free XFOIL gave -0.10 to 0.61 of Toll's slope with the incidence, and tripped XFOIL 1.06 to
+  1.16.
 - **`lattice_nm`**: the moment of the lattice ring forces behind the hinge. It has no viscosity,
   and it depends on the number of rings along the chord (at the ring counts of a flight a flap is
   one or two rows of rings). The engine gives it at each step, with or without tables.
@@ -1929,14 +1933,36 @@ The sign: a value is positive in the direction of a positive flap angle (the tra
 the lower side). It is the moment of the water on the flap. In normal flight it is negative: the
 water pushes the trailing edge up. XFOIL prints the opposite sign, and the tool changes it.
 
-Which value to use: `section_nm`, for a section with a small trailing-edge angle. The record
-`docs/validation/flap_hinge.md` shows where it fails: a trailing-edge angle of 17 to 18 degrees
-gives less than half of the measured slope with the elevator angle (0.35 to 0.45) and the wrong
-sign for its change with the incidence, and a sharp nose gives no value at all. `lattice_nm` is a
-check value. On the tails of NACA Report 688 that a rectangle describes, its slope with the
-elevator angle was 0.98 to 1.26 times the measured slope (1.86 and 2.04 times on the one tail with
-a sharp nose). The section value was within 12 % of the measured slope on the tail with a
-trailing-edge angle of 10 degrees, and 6 to 16 % above Toll's slopes on four NACA 0009 flaps.
+Which value to use: `section_nm`, for a section near the checked cases below; `lattice_nm` is a
+check value. The record `docs/validation/flap_hinge.md` holds each case. The trailing-edge
+angle has two measures, and the README gives both where a record has them: the angle at the
+edge, and the mean angle over the last 20 % of the chord.
+
+- On the tails of NACA Report 688 (a wind tunnel, Reynolds 2.6e5 to 4.5e5), the slope of the
+  section value with the elevator angle, against the measured slope (points with no health
+  flag):
+  - two tails with one section of 8.08 % (10.2 degrees over the last 20 %, 11.3 at the edge):
+    1.10 to 1.20;
+  - the Goettingen 409 tail (17.1 degrees over the last 20 %, 18.5 at the edge): 0.35 to 0.45,
+    and the wrong sign of the change with the incidence.
+- Against Toll's slopes (`grumman1965`): four NACA 0009 flaps (11.9 degrees at the edge) 1.06
+  to 1.16 on the slope with the incidence and 1.08 to 1.12 on the slope with the flap; the NACA
+  0015 (19.8 degrees at the edge) 2.11 and 1.33; the NACA 23012 (cambered; its angle is not in a
+  record) 1.06 and 1.30. The mean over the last 20 % of these sections is not in a record.
+- So the error goes both ways: too high on the NACA 0015, too low on the Goettingen 409 tail.
+- No check covers a section whose two angles differ much, as the POC front foil (10.5 degrees at
+  the edge, 17.9 over the last 20 %). For such a section give the two values: the error at the
+  angle at the edge (as the 8.08 % tails: 1.10 to 1.20) and at the mean angle (as the
+  Goettingen 409 tail: 0.35 to 0.45). Take the difference as the uncertainty.
+- A sharp nose (tail 4 of the report: 3.01 % thick at 5 % of the chord): XFOIL fails at most
+  points. The table then has many empty cells (17 of 33) and short branches, the build gives a
+  note for the empty cells, and `section_nm` comes from borrowed cells and the end values of
+  short branches, with a health line at each step. Do not use it.
+- `lattice_nm`: on the tails 11, 13 and 14 of the report, its slope with the elevator angle was
+  0.98 to 1.26 times the measured slope, with 16 rings along the chord. With 4 rings, as in a
+  flight mesh, it is about 15 % higher (the section value moves by less than 2 %). On tail 4 (an
+  elliptic plan form, which the rectangle of the check does not describe) it was 1.86 and 2.04
+  times.
 
 ```python
 import hydrosandbox as hs
@@ -1964,7 +1990,8 @@ load = hinge_out.flap_load_of(hinge_port)
 print(f"section {load.section_nm:.4f} N m, lattice {load.lattice_nm:.4f} N m")
 ```
 
-The output of this run (measured on the GPU engine, flap at 0 rad, 6 m/s):
+The output of one run on the machine of the build (the GPU engine, flap at 0 rad, 6 m/s; the test
+of this README runs the block but does not check the printed values):
 
 ```text
 section -0.3062 N m, lattice -0.6469 N m
@@ -1984,27 +2011,41 @@ pixi run -e tables make-tables <jobs file>
 For a section with a flap, the script needs two programs of the system: `xfoil` (on Ubuntu: `apt
 install xfoil`, the package `xfoil`, version 6.99) and a C compiler (`cc`). pixi does not lock
 them. The hinge values depend on the XFOIL of the machine. XFOIL runs with no screen: no window
-opens, and the script needs no display. Measured on this machine (12 cores): the 20 test tables
-with a hinge value took 137 s in all, with 12 workers, and a table of the kitefoil took 3.2 to
+opens, and the script needs no display. Measured on a machine with 12 cores, with 12 workers: the
+20 test tables with a hinge value took 137 s in all, and a table of the kitefoil took 3.2 to
 9.7 s. A table that
 the script made has `ch`, `ch_cl`, `hinge_tool`, `ch_filled`, `ch_empty` and `ch_cl_gap`
 (`hs.SectionTable`).
+
+The 20 test tables with a hinge value are in `tests/data/tables/boat`, `tests/data/tables/user`,
+`tests/data/crafts/minipoc_typed/tables` and `tests/data/crafts/kitefoil_typed/tables`. Their file
+names are the job keys of an earlier form of the key, so `hs.tables_needed` does not give them.
+To make them again: for each file with a hinge, make the job `hs.TableJob(airfoil, hinge,
+(flap_rad[0], flap_rad[-1]), (re[0], re[-1]), n_crit=n_crit, trip_x_over_c=trip_x_over_c)` from
+the arrays of the file and the airfoil of its craft; write the jobs with
+`hydrosandbox.solver.table_jobs.write_jobs`; run `pixi run -e tables make-tables <jobs file>`;
+then write each made table over its file, with the tool text of the file. The lift, the drag and
+the moment then stay bit for bit, and `tests/solver/test_test_tables.py` checks them. The script
+that did this last is outside the repository (`~/claude-scratch/2026-12-06/task2/jobs.py` and
+`finish.py`).
 
 The limits:
 
 - The value is quasi-steady. It has no lag and no added inertia of the water, so a fast motion of
   the flap needs more than this value.
-- The error of XFOIL grows with the trailing-edge angle of the section (NACA 0009, 11.9 degrees:
-  6 to 16 % above Toll; NACA 0015, 19.8 degrees: 2.1 times Toll on the slope with the incidence;
-  for the tail of 17 to 18 degrees see "Which value to use"). From a probe of 2026-12-06, the
-  front foil of the MiniPOC has 6.4 degrees. The front foil of the POC has 10.5 degrees at the
-  edge and 17.9 degrees over the last 20 % of the chord.
+- The error of XFOIL grows with the trailing-edge angle of the section, and it goes both ways
+  (the cases are under "Which value to use"). From a probe of 2026-12-06, the front foil of the
+  MiniPOC has 6.4 degrees (the probe does not say which measure). The front foil of the POC has
+  10.5 degrees at the edge and 17.9 degrees over the last 20 % of the chord; no check covers it.
 - The part from the camber (incidence 0, flap 0) has no measurement behind it. On the POC section
   it is larger than the flap term at 5 degrees (-0.19 against -0.06, tripped, by `1/2 rho V^2
-  c^2`). The corpus has no source for it.
-- The tables have holes where XFOIL did not converge. A reading outside a table cell takes the
-  end value and gives a health line. An empty cell uses the nearest flap angle and gives a health
-  line. The build gives a note for a table whose lift coefficient from XFOIL differs from that
+  c^2`; computed by XFOIL in a probe of 2026-12-06, not measured). The corpus has no source for
+  it.
+- The tables have holes where XFOIL did not converge (it prints `VISCAL: Convergence failed`).
+  A reading outside a table cell takes the end value and gives a health line that names the
+  cause (the lift coefficient, a borrowed cell, the flap axis or the Reynolds axis). An empty
+  cell uses the nearest flap angle and gives a health line, and the build gives a note for a
+  table with empty cells. The build gives a note for a table whose lift coefficient from XFOIL differs from that
   of the tripped table by more than 0.10 at the flap angle nearest 0: the hinge value of that
   table is not reliable.
 - A flap with a gap, and a flap with separated flow, are outside the tool. A flap with an

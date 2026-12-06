@@ -785,7 +785,7 @@ The boat of this guide solves with `tables=None` too, so its `section_nm` is Non
 from the hinge values of the section tables, and the boat has none. Its `lattice_nm` is the only
 value. For a `section_nm`, solve with `tables="kept"` (section 7). The command `pixi run -e
 tables make-tables <jobs file>` that the build gives makes the hinge value of a section with a
-flap too, and it needs the program `xfoil` on the system ([how to make
+flap too, and it needs the program `xfoil` and a C compiler (`cc`) on the system ([how to make
 it](../README.md#the-flap-hinge-load)). The README gives the sign, the two values, the tool and the limits: [The flap hinge
 load](../README.md#the-flap-hinge-load).
 
