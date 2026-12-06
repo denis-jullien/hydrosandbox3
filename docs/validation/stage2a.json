@@ -1811,7 +1811,8 @@
           "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
           "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
-          "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
+          "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
         ],
         "linear": {
           "a_surge_surge": -0.832002832607,
@@ -1857,7 +1858,8 @@
             "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
             "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the free setting is 0.0317 at flap 0.0 deg, Re 4.06e+05, below 0.5; the section drag there is not reliable",
             "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
-            "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
+            "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+            "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
           ],
           "thrust_slope_nsm": -31.3092909588
         },
@@ -1866,7 +1868,7 @@
           "flow": "1b7617dc16729ecd",
           "mesh": "496d91b130bb4407",
           "vessel": "dcd46566f4f4c9f7",
-          "viscous": "c02b452e8a62d30f"
+          "viscous": "8f75c9bfc11d2082"
         },
         "pitch_deg": -2.7435347241,
         "propellers": {
@@ -1893,7 +1895,7 @@
           "prop_port.speed": 52.5026735517,
           "prop_stbd.speed": 52.5026735517
         },
-        "solve_s": 1.39288624609,
+        "solve_s": 1.4109802139,
         "speed_back_ms": 6.0000021491,
         "speed_back_steps": 328,
         "speed_ms": 6.0,
@@ -2171,7 +2173,7 @@
           "flow": "1b7617dc16729ecd",
           "mesh": "496d91b130bb4407",
           "vessel": "dcd46566f4f4c9f7",
-          "viscous": "c35f3aa918de44f9"
+          "viscous": "6c22722dac145dc0"
         },
         "pitch_deg": -2.75037270207,
         "propellers": {
@@ -2198,7 +2200,7 @@
           "prop_port.speed": 56.0634810109,
           "prop_stbd.speed": 56.0634810109
         },
-        "solve_s": 1.40114857908,
+        "solve_s": 1.41221939493,
         "speed_back_ms": 6.00000196765,
         "speed_back_steps": 329,
         "speed_ms": 6.0,
@@ -2308,14 +2310,15 @@
           "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
           "viscous: part 'elevator', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
-          "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
+          "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+          "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
         ],
         "made_by": {
           "engine": "warp-fp32",
           "flow": "eb3e7b2ff1b7df8e",
           "mesh": "b19a5ca932c1e383",
           "vessel": "9b678f34b818b1d4",
-          "viscous": "f29862ff7c668549"
+          "viscous": "99eda227c2a776ac"
         },
         "pitch_deg": 1.15866258597,
         "propellers": {
@@ -2335,7 +2338,7 @@
         "shaft_revps": {
           "prop.speed": 54.099302528
         },
-        "solve_s": 0.677322979085,
+        "solve_s": 0.684216891881,
         "speed_back_ms": 5.99999821789,
         "speed_back_steps": 329,
         "speed_ms": 6.0,
@@ -2450,7 +2453,7 @@
           "flow": "eb3e7b2ff1b7df8e",
           "mesh": "b19a5ca932c1e383",
           "vessel": "9b678f34b818b1d4",
-          "viscous": "35c8418ce6c25e53"
+          "viscous": "8edc1aaf1f764de9"
         },
         "pitch_deg": 1.22853167243,
         "propellers": {
@@ -2470,7 +2473,7 @@
         "shaft_revps": {
           "prop.speed": 60.7318558848
         },
-        "solve_s": 0.676510663703,
+        "solve_s": 0.687373232096,
         "speed_back_ms": 5.99999888472,
         "speed_back_steps": 327,
         "speed_ms": 6.0,
@@ -10321,7 +10324,15 @@
         "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the confidence of the free setting is 0.0327 at flap 0.0 deg, Re 5.71e+05, below 0.5; the section drag there is not reliable",
         "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the incidence sweep is open high in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
         "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the confidence of the free setting is 0.0329 at flap 0.0 deg, Re 5.61e+05, below 0.5; the section drag there is not reliable",
-        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the incidence sweep is open high in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the incidence sweep is open high in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)",
+        "hinge: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): 1 of the 30 cells of the hinge value is empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): 2 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line"
       ],
       "confidence": {
         "front_wing": {
@@ -10378,7 +10389,7 @@
       },
       "made_by_solve": {
         "flow": "894961bbaa6be877",
-        "viscous": "e282a3a1eaccbf45"
+        "viscous": "f482d9663e975afa"
       },
       "mast_span_m": 0.8965,
       "rans": {
@@ -10712,7 +10723,14 @@
         "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the confidence of the tripped setting is 0.029 at flap 0.0 deg, Re 5.71e+05, below 0.5; the section drag there is not reliable",
         "viscous: part 'mast', section 'mast 2' (edbc03ca9dcdafe3): the incidence sweep is open high in 4 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
         "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the confidence of the tripped setting is 0.0299 at flap 0.0 deg, Re 5.61e+05, below 0.5; the section drag there is not reliable",
-        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the incidence sweep is open high in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+        "viscous: part 'mast', section 'mast 0' (ff0fad0b1a7cc771): the incidence sweep is open high in 2 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+        "hinge: part 'stabiliser', section 'stabiliser 5' (22b7b7cb8389adff): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 8' (68ac85904b8c2c1a): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 6' (786e12ce28a2f2b6): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 9' (80c4dbdf84562208): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 10' (82e0faf7c9eddea7): 1 of the 30 cells of the hinge value is empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 7' (b0252b50701d6a92): 2 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line",
+        "hinge: part 'stabiliser', section 'stabiliser 11' (d6c4ff7eaa34d081): 3 of the 30 cells of the hinge value are empty (XFOIL gave too few points); a reading there uses the cell of the nearest flap angle and gives a health line"
       ],
       "confidence": {
         "front_wing": {
@@ -10769,7 +10787,7 @@
       },
       "made_by_solve": {
         "flow": "894961bbaa6be877",
-        "viscous": "6dfbe27a5716b65f"
+        "viscous": "d107467a585ee847"
       },
       "mast_span_m": 0.8965,
       "rans": {
