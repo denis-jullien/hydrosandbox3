@@ -1795,13 +1795,14 @@ def _phase_launches(engine: Any) -> dict[str, Callable[[], None]]:
     """Item 14: the launches of one march step of the `DeviceEngine` `engine`, by phase, with
     the calls of `DeviceEngine._launch` in its order (`_step_timing` checks that they give the
     output of the graph bit for bit). "matrix" has the patch columns, "loads" the rate of the
-    circulation, "commit" the fault flag and the packed output."""
+    circulation and the flap moments (`launch_flap_moments`, none for a craft with no flap),
+    "commit" the fault flag and the packed output."""
     import warp as wp
 
     from hydrosandbox.solver.device._step_kernels import circulation_rate, commit, find_fault, pack
     from hydrosandbox.solver.device.geometry import launch_geometry
     from hydrosandbox.solver.device.junction import launch_patch, launch_patch_columns
-    from hydrosandbox.solver.device.loads import launch_loads
+    from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads
     from hydrosandbox.solver.device.solve import launch_solve
     from hydrosandbox.solver.device.velocity import launch_matrix
     from hydrosandbox.solver.device.wake import launch_right_side, launch_wake
@@ -1820,13 +1821,15 @@ def _phase_launches(engine: Any) -> dict[str, Callable[[], None]]:
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[e._rate])
         launch_loads(dl, form, geometry, wake, patch, solver.x, e._rate, settings.density_kgm3,
                      settings.wake_core, loads, device)
+        launch_flap_moments(dl, inputs, geometry, loads, device)
 
     def commit_phase() -> None:
         wp.launch(find_fault, dim=1, device=device,
                   inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[e._fault])
         wp.launch(pack, dim=e._out.shape[0], device=device,
                   inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment,
-                          solver.residual, e._fault, wake.flags, patch.sign_flag, e._flags],
+                          loads.flap_moment, solver.residual, e._fault, wake.flags,
+                          patch.sign_flag, e._flags],
                   outputs=[e._out])
         wp.launch(commit, dim=e._commit_size, device=device,
                   inputs=[e._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
