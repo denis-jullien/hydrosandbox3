@@ -5,8 +5,8 @@
 The test pins the computed slopes of 2026-12-06 within 2 %, so that a later change of the code
 shows here. It is not a band against the measurement: the owner sets that band after he reads
 the record. Tails 4 and 11 are the tails of the plan; tails 13 and 14 were added in the build
-(the plan's tails 2 and 8 have a balance). Tail 4 has no section value: each reading of its
-section table is outside the hinge branch (the record says why).
+(the plan's tails 2 and 8 have a balance). Tail 4 has the lattice value only: XFOIL gives no
+usable table for its section, so no table is kept (the record says why).
 
 72 captive solves of the reference engine (54 with section tables): about 10 s, at the limit of
 a default test, so the mark of the slow validation tests.
@@ -53,6 +53,14 @@ OUTSIDE: dict[int, dict[float, int]] = {
 """The count of the points of `SLOPE_DEG` whose section reading has the flag `outside` (each cell
 that the reading uses is tested at its own ends). Tail 4 has no section table: 0."""
 
+UNMARKED_RATIO: dict[int, dict[float, tuple[float, float]]] = {
+    11: {0.0: (0.4472, 8.0), 10.0: (0.3509, 6.0)},
+    13: {0.0: (1.122, 4.0), 10.0: (1.0973, 2.0)},
+    14: {0.0: (1.2033, 0.0), 10.0: (1.1058, 0.0)},
+}
+"""The ratio of the slope of the unmarked points to the measured slope over the same angles, and
+the last angle of that window (the window starts at -8 deg), at incidence 0 and 10 deg."""
+
 _FOUND: dict[int, Summary] = {}
 
 
@@ -75,6 +83,16 @@ def test_the_computed_slopes_are_those_of_the_record(number):
     assert found.outside == OUTSIDE[number]
 
 
+@pytest.mark.parametrize("number", sorted(UNMARKED_RATIO))
+def test_the_ratio_of_the_unmarked_points_uses_the_same_angles(number):
+    # The measured slope of a ratio is a line over the angles of the computed slope.
+    found = _summary(number)
+    for alpha, (ratio, last) in UNMARKED_RATIO[number].items():
+        matched = found.ratio["unmarked"][alpha]
+        assert matched.window[0] == -8.0 and matched.window[-1] == last
+        assert matched.ratio == pytest.approx(ratio, rel=PIN)
+
+
 def test_tail_4_has_the_lattice_value_only():
     # Its section has a sharp nose and XFOIL gives no table (the record): no table is kept, the
     # point has no section value and the summary has no section slope.
@@ -89,7 +107,7 @@ def test_the_measured_points_have_the_sign_of_the_flap_load(number):
     # with the incidence are below 0, as for `FlapLoad` (positive toward a positive flap angle).
     found = _summary(number)
     assert all(found.slope["measured"][alpha] < 0.0 for alpha in INCIDENCES_DEG)
-    assert found.offset["measured"] < 0.0
+    assert found.offset["lattice"].measured < 0.0
     assert all(found.slope["lattice"][alpha] < 0.0 for alpha in INCIDENCES_DEG)
 
 

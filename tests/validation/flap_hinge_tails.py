@@ -124,8 +124,9 @@ class Tail:
 
     @property
     def table_scale(self) -> float:
-        """`(c_e^2 b)` of the craft over `(c_e^2 b_e)` of Table I, with `b_e = S_e / c_e` of Table I
-        equal to `b`: multiply a computed `C_he` by this to use the normalisation of Table I."""
+        """`(c_e^2 b)` of the craft over `(c_e^2 b_e)` of Table I, with `b_e = b`: multiply a
+        computed `C_he` by this to use the normalisation of Table I. `b_e = S_e / c_e` of Table I
+        is `b` within about 1 % (tail 13: 34 / 1.94 = 17.5 in against 17.7 in)."""
         craft_ce = self.flap_ratio * self.chord_m / INCH_M
         return craft_ce**2 / self.elevator_chord_sq_in2
 
@@ -342,31 +343,52 @@ def point(number: int, alpha_deg: float, delta_deg: float) -> Point:
     return Point(float(moments.flap_nm[0]) / scale, lattice, bool(moments.outside.any()))
 
 
-def line(values: dict[float, float]) -> tuple[float, float]:
+def line(values: dict[float, float], angles: tuple[float, ...] = SLOPE_DEG
+         ) -> tuple[float, float]:
     """`(slope per degree, value at 0 deg)` of the least-squares line of `C_he` against the
-    elevator angle over the angles of `SLOPE_DEG` that `values` has."""
-    x = np.array([d for d in SLOPE_DEG if d in values])
+    elevator angle over the angles of `angles` that `values` has."""
+    x = np.array([d for d in angles if d in values])
     y = np.array([values[d] for d in x])
     k, b = np.polyfit(x, y, 1)
     return float(k), float(b)
 
 
 @dataclass(frozen=True)
+class Matched:
+    """A computed and a measured value of one kind, from lines over the same elevator angles:
+    `computed`, `measured` and `window` (the angles)."""
+
+    computed: float
+    measured: float
+    window: tuple[float, ...]
+
+    @property
+    def ratio(self) -> float:
+        return self.computed / self.measured
+
+
+@dataclass(frozen=True)
 class Summary:
     """The main numbers of one tail, each a `C_he` of the craft (per degree for a slope).
 
-    - `slope[kind][alpha]`: the slope over `SLOPE_DEG` at the incidence `alpha` (0 or 10 deg),
-      for `kind` "measured", "section" (all points), "unmarked" (the section value of the points
-      with no flag `outside` only; none with fewer than `LEAST_UNMARKED` such points) and
-      "lattice"; no "section" or "unmarked" for a tail of `NO_TABLE`.
-    - `offset[kind]`: the value at 0 deg of the line at 10 deg less that at 0 deg: the change of
-      `C_he` with the incidence.
+    The kinds: "section" (the section value of all points), "unmarked" (the section value of the
+    points with no flag `outside`; none with fewer than `LEAST_UNMARKED` such points) and
+    "lattice". A tail of `NO_TABLE` has "lattice" only.
+
+    - `slope[kind][alpha]`: the slope over the points of the kind in `SLOPE_DEG` at the
+      incidence `alpha` (0 or 10 deg); `slope["measured"]` over the measured points.
+    - `ratio[kind][alpha]`: the slope of the kind against the measured slope, each over the
+      angles that the kind and the measurement both have (`Matched`).
+    - `offset[kind]`: the value at 0 deg of the line at 10 deg less that at 0 deg (the change of
+      `C_he` with the incidence), computed and measured over the angles that the kind and the
+      measurement have at both incidences (`Matched`).
     - `outside[alpha]`: the count of the points of `SLOPE_DEG` whose section reading was outside
       the hinge branch or from a borrowed cell.
     """
 
     slope: dict[str, dict[float, float]]
-    offset: dict[str, float]
+    ratio: dict[str, dict[float, Matched]]
+    offset: dict[str, Matched]
     outside: dict[float, int]
 
 
@@ -378,55 +400,84 @@ LEAST_UNMARKED = 3
 def summary(number: int) -> Summary:
     """The main numbers of tail `number` (`Summary`): 2 x 9 captive solves."""
     tail = TAILS[number]
-    kinds = ("measured", "section", "unmarked", "lattice")
-    slopes: dict[str, dict[float, float]] = {kind: {} for kind in kinds}
-    zero: dict[str, dict[float, float]] = {kind: {} for kind in kinds}
+    series: dict[str, dict[float, dict[float, float]]] = {}
     outside: dict[float, int] = {}
     for alpha in INCIDENCES_DEG:
         points = {d: point(number, alpha, d) for d in SLOPE_DEG}
-        series = {"measured": tail.measured[alpha],
-                  "lattice": {d: p.lattice for d, p in points.items()}}
+        found = {"lattice": {d: p.lattice for d, p in points.items()}}
         if number not in NO_TABLE:
-            series["section"] = {d: p.section for d, p in points.items() if p.section is not None}
+            found["section"] = {d: p.section for d, p in points.items() if p.section is not None}
             unmarked = {d: p.section for d, p in points.items()
                         if p.section is not None and not p.outside}
             if len(unmarked) >= LEAST_UNMARKED:
-                series["unmarked"] = unmarked
-        for kind, values in series.items():
-            slopes[kind][alpha], zero[kind][alpha] = line(values)
+                found["unmarked"] = unmarked
+        for kind, values in found.items():
+            series.setdefault(kind, {})[alpha] = values
         outside[alpha] = sum(p.outside for p in points.values())
-    slopes = {kind: values for kind, values in slopes.items() if values}
-    offset = {kind: zero[kind][10.0] - zero[kind][0.0] for kind in zero
-              if set(zero[kind]) == set(INCIDENCES_DEG)}
-    return Summary(slopes, offset, outside)
+    measured = tail.measured
+    slope = {"measured": {a: line(measured[a])[0] for a in INCIDENCES_DEG}}
+    ratio: dict[str, dict[float, Matched]] = {}
+    offset: dict[str, Matched] = {}
+    for kind, by_alpha in series.items():
+        slope[kind] = {a: line(values)[0] for a, values in by_alpha.items()}
+        ratio[kind] = {}
+        for a, values in by_alpha.items():
+            window = tuple(d for d in SLOPE_DEG if d in values and d in measured[a])
+            ratio[kind][a] = Matched(line(values, window)[0], line(measured[a], window)[0], window)
+        if set(by_alpha) == set(INCIDENCES_DEG):
+            window = tuple(d for d in SLOPE_DEG
+                           if all(d in by_alpha[a] and d in measured[a] for a in INCIDENCES_DEG))
+            if len(window) >= LEAST_UNMARKED:
+                computed, measured_change = (
+                    line(source[10.0], window)[1] - line(source[0.0], window)[1]
+                    for source in (by_alpha, measured))
+                offset[kind] = Matched(computed, measured_change, window)
+    return Summary(slope, ratio, offset, outside)
 
 
-def _ratio(s: Summary, kind: str, alpha: float) -> str:
-    if alpha not in s.slope.get(kind, {}):
+def _span(window: tuple[float, ...]) -> str:
+    """The angles of a window as a text: `-8..+8` for a full run of 2 deg steps, else a list."""
+    full = tuple(d for d in SLOPE_DEG if window[0] <= d <= window[-1])
+    text = f"{window[0]:+g}..{window[-1]:+g}"
+    if full != window:
+        missing = ", ".join(f"{d:+g}" for d in full if d not in window)
+        text += f" less {missing}"
+    return text
+
+
+def _cell(s: Summary, kind: str, alpha: float) -> str:
+    matched = s.ratio.get(kind, {}).get(alpha)
+    if matched is None:
         return "none"
-    value = s.slope[kind][alpha]
-    return f"{value:.5f} ({value / s.slope['measured'][alpha]:.2f})"
+    return f"{matched.ratio:.2f} ({_span(matched.window)})"
 
 
 def main() -> None:
     """Print the tables of the record `docs/validation/flap_hinge.md` (check 3)."""
-    print("| Tail | Incidence | Measured slope | Section, all points (ratio) | Section, unmarked "
-          "points (ratio) | Lattice (ratio) | Marked |")
-    print("|---|---|---|---|---|---|---|")
     found = {n: summary(n) for n in TAILS}
+    print("| Tail | Incidence | Measured slope | Section, all points | Section, unmarked points "
+          "| Lattice | Marked |")
+    print("|---|---|---|---|---|---|---|")
     for n, s in found.items():
         for alpha in INCIDENCES_DEG:
+            marked = "-" if n in NO_TABLE else f"{s.outside[alpha]} of {len(SLOPE_DEG)}"
             print(f"| {n} | {alpha:g} | {s.slope['measured'][alpha]:.5f} | "
-                  f"{_ratio(s, 'section', alpha)} | {_ratio(s, 'unmarked', alpha)} | "
-                  f"{_ratio(s, 'lattice', alpha)} | "
-                  f"{'-' if n in NO_TABLE else f'{s.outside[alpha]} of {len(SLOPE_DEG)}'} |")
+                  f"{_cell(s, 'section', alpha)} | {_cell(s, 'unmarked', alpha)} | "
+                  f"{_cell(s, 'lattice', alpha)} | {marked} |")
     print()
-    print("| Tail | Measured offset | Section offset | Lattice offset | Table I scale |")
-    print("|---|---|---|---|---|")
+    print("| Tail | Kind | Window | Measured change | Computed change | Ratio |")
+    print("|---|---|---|---|---|---|")
     for n, s in found.items():
-        section = f"{s.offset['section']:.4f}" if "section" in s.offset else "none"
-        print(f"| {n} | {s.offset['measured']:.4f} | {section} | "
-              f"{s.offset['lattice']:.4f} | {TAILS[n].table_scale:.3f} |")
+        for kind in ("section", "unmarked", "lattice"):
+            if kind in s.offset:
+                m = s.offset[kind]
+                print(f"| {n} | {kind} | {_span(m.window)} | {m.measured:.4f} | {m.computed:.4f} "
+                      f"| {m.ratio:.2f} |")
+    print()
+    print("| Tail | Table I scale |")
+    print("|---|---|")
+    for n in found:
+        print(f"| {n} | {TAILS[n].table_scale:.3f} |")
     for n, tail in TAILS.items():
         print()
         print(f"Tail {n} (figure {tail.figure}): C_he against the elevator angle; * = the section "
