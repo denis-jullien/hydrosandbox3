@@ -28,9 +28,9 @@ AF_TIP = hs.Airfoil.naca4("0015")
 RE_MID = 5.5  # log10 of the middle Reynolds node of the fixture
 
 
-def _arrays(scale=1.0):
+def _arrays(scale=1.0, flaps=FLAPS_RAD, re=RE):
     """`ch = 0.03 ch_cl - 0.5 flap_rad` and `ch_cl = 0.1 alpha + 2 flap_rad`, each `(F, R, A)`."""
-    flap = FLAPS_RAD[:, None, None] + np.zeros((1, len(RE), 1))
+    flap = flaps[:, None, None] + np.zeros((1, len(re), 1))
     ch_cl = 0.1 * ALPHA[None, None, :] + 2.0 * flap
     return scale * (0.03 * ch_cl - 0.5 * flap), ch_cl
 
@@ -45,7 +45,8 @@ def _plate(tip=AF):
     layout and the solve with the tables of the sections."""
     sections = (hs.Section((0.25 * CHORD_M, -0.5, 0.0), CHORD_M, AF),
                 hs.Section((0.25 * CHORD_M, 0.5, 0.0), CHORD_M, tip))
-    foil = hs.Foil("plate", sections=sections, flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.2, 0.2)),))
+    flap = hs.Flap("flap", 0.75, limits_rad=(-0.2, 0.2))
+    foil = hs.Foil("plate", sections=sections, flaps=(flap,))
     craft = hs.Craft("plate", [foil], body=BODY_PART)
     aspect = (1.0 / 10) / (CHORD_M / 4) * (1.0 + 1e-9)
     part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
@@ -58,8 +59,8 @@ def _plate(tip=AF):
 def _drag(lay, cl, speed: ArrayLike = 6.0):  # speed: a number or an array of the shape of cl
     count = len(lay.strip_part)
     shape = np.shape(cl) if np.ndim(cl) else (count,)
-    return StripDrag(np.zeros(shape + (3,)), np.zeros(shape[:-1] + (1, 6)), np.broadcast_to(cl, shape).copy(),
-                     np.broadcast_to(speed, shape).copy())
+    return StripDrag(np.zeros(shape + (3,)), np.zeros(shape[:-1] + (1, 6)),
+                     np.broadcast_to(cl, shape).copy(), np.broadcast_to(speed, shape).copy())
 
 
 def _moments(lay, tables, cl, flap, speed: ArrayLike = 6.0) -> FlapMoments:
@@ -189,8 +190,9 @@ SLOPE = np.array([0.02, 0.03, 0.05])  # `ch` by `ch_cl` of each flap node: no ce
 
 
 def _short_cell_tables():
-    """The linear law of the file, with a slope for each flap node (`SLOPE`); flap node 2 has no value at the last 10 points of its sweep, so
-    its lift range ends at 1.9 (the others at 2.0 and 2.4 for the nodes 0 and 1)."""
+    """The linear law of the file, with a slope for each flap node (`SLOPE`); flap node 2 has no
+    value at the last 10 points of its sweep, so its lift range ends at 1.9 (the others at 2.0
+    and 2.4 for the nodes 0 and 1)."""
     ch, ch_cl = _arrays()
     ch = SLOPE[:, None, None] * ch_cl - 0.5 * FLAPS_RAD[:, None, None]
     ch[2, :, -10:] = np.nan
@@ -372,36 +374,102 @@ def _reference_moments(lay, tables, drag, flap, density):
     cl = np.where(moving, cl, 0.0)
     value, outside = _reference_read(tables, lay, cl, speed, np.append(flap, 0.0)[lay.strip_flap])
     ch = np.where(has & moving, value, 0.0)
-    moment = 0.5 * density * speed**2 * lay.strip_chord_m**2 * lay.strip_width_m * ch * lay.strip_hinge_cos
-    flap_nm = np.bincount(lay.strip_flap[has], weights=moment[has], minlength=len(lay.flap_signals))
+    moment = (0.5 * density * speed**2 * lay.strip_chord_m**2 * lay.strip_width_m * ch
+              * lay.strip_hinge_cos)
+    flap_nm = np.bincount(lay.strip_flap[has], weights=moment[has],
+                          minlength=len(lay.flap_signals))
     return flap_nm, ch, outside & has & moving
 
 
-def test_the_fast_path_equals_the_slow_reference_bit_for_bit():
+def _two_flap_plate(tables, tip=AF_TIP):
+    """The plate of two flaps (a left and a right one) with the section tables `tables`: the craft,
+    its layout and its solve."""
     sections = (hs.Section((0.25 * CHORD_M, -0.5, 0.0), CHORD_M, AF),
-                hs.Section((0.25 * CHORD_M, 0.5, 0.0), CHORD_M, AF_TIP))
+                hs.Section((0.25 * CHORD_M, 0.5, 0.0), CHORD_M, tip))
     flaps = (hs.Flap("left", 0.75, limits_rad=(-0.2, 0.2), eta=(0.0, 0.45)),
              hs.Flap("right", 0.75, limits_rad=(-0.2, 0.2), eta=(0.55, 1.0)))
-    foil = hs.Foil("plate", sections=sections, flaps=flaps)
-    craft = hs.Craft("plate", [foil], body=BODY_PART)
+    craft = hs.Craft("plate", [hs.Foil("plate", sections=sections, flaps=flaps)], body=BODY_PART)
     aspect = (1.0 / 10) / (CHORD_M / 4) * (1.0 + 1e-9)
     part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
     plan = hs.Solve(dt_s=CHORD_M / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                    parts={"plate": part_plan}, tables=(_table(), _table(AF_TIP, 2.0)))
-    lay = layout(craft, hs.mesh_unchecked(craft, plan))
-    tables = flap_tables(craft, lay, plan)
-    assert tables is not None
-    assert (lay.strip_flap == 0).any() and (lay.strip_flap == 1).any() and (lay.strip_flap < 0).any()
-    assert 0.0 < tables.strip_mix[lay.strip_flap >= 0].min()
-    rng = np.random.default_rng(3)
+                    parts={"plate": part_plan}, tables=tables)
+    return craft, layout(craft, hs.mesh_unchecked(craft, plan)), plan
+
+
+def _equal_to_reference(lay, tables, rng, steps=12):
+    """Compare `flap_section_moments` with the old body for random steps (one step each, with
+    a NaN lift at a strip with no speed and at a moving strip), and for the march form."""
     count = len(lay.strip_part)
-    for _ in range(20):
+    drags, angles = [], []
+    for k in range(steps):
         cl = rng.uniform(-3.0, 3.0, count)
         speed = rng.uniform(0.0, 12.0, count) * (rng.uniform(size=count) > 0.2)
-        angle = rng.uniform(-0.4, 0.4, 2)
-        drag = StripDrag(np.zeros((count, 3)), np.zeros((1, 6)), cl, speed)
-        got = flap_section_moments(lay, tables, drag, angle, RHO)
-        want = _reference_moments(lay, tables, drag, angle, RHO)
-        np.testing.assert_array_equal(got.flap_nm, want[0])
-        np.testing.assert_array_equal(got.strip_ch, want[1])
-        np.testing.assert_array_equal(got.outside, want[2])
+        if k % 3 == 0:
+            cl[np.flatnonzero(speed == 0.0)[:1]] = np.nan   # no speed
+            cl[np.flatnonzero(speed > 0.0)[:1]] = np.nan    # a moving strip
+        drags.append(StripDrag(np.zeros((count, 3)), np.zeros((1, 6)), cl, speed))
+        angles.append(rng.uniform(-0.4, 0.4, 2))
+        got = flap_section_moments(lay, tables, drags[-1], angles[-1], RHO)
+        want = _reference_moments(lay, tables, drags[-1], angles[-1], RHO)
+        for have, expected in zip(got, want, strict=True):
+            np.testing.assert_array_equal(have, expected)
+    march = StripDrag(
+        np.zeros((steps, count, 3)), np.zeros((steps, 1, 6)),
+        np.stack([d.strip_cl for d in drags]), np.stack([d.strip_speed_ms for d in drags]))
+    got = flap_section_moments(lay, tables, march, np.stack(angles), RHO)
+    for k in range(steps):
+        want = _reference_moments(lay, tables, drags[k], angles[k], RHO)
+        for have, expected in zip(got, want, strict=True):
+            np.testing.assert_array_equal(have[k], expected)
+
+
+def _holed_tables():
+    """A table with a hole in the middle of the sweep of two cells, so that the second Reynolds
+    node of flap node 0 and the first one of flap node 2 are empty and borrow."""
+    ch, ch_cl = _arrays()
+    ch[0, 1] = np.nan
+    ch_cl[0, 1] = np.nan
+    ch[2, 0] = np.nan
+    ch_cl[2, 0] = np.nan
+    return make_table(hinge=0.75, alpha=ALPHA, ch=ch, ch_cl=ch_cl)
+
+
+def _small_axis_table(flaps, re):
+    ch, ch_cl = _arrays(1.0, flaps, re)
+    return make_table(hinge=0.75, alpha=ALPHA, flaps=flaps, re=re, ch=ch, ch_cl=ch_cl)
+
+
+@pytest.mark.parametrize("name", ["mix", "same table", "borrowed", "one flap node",
+                                  "one Reynolds node"])
+def test_the_fast_path_equals_the_slow_reference_bit_for_bit(name):
+    tip = AF_TIP
+    if name == "mix":
+        tables = (_table(), _table(AF_TIP, 2.0))
+    elif name == "same table":
+        tables, tip = (_table(),), AF
+    elif name == "borrowed":
+        tables, tip = (_holed_tables(),), AF
+    elif name == "one flap node":
+        tables, tip = (_small_axis_table(np.zeros(1), RE),), AF
+    else:
+        tables, tip = (_small_axis_table(FLAPS_RAD, np.array([1e6])),), AF
+    craft, lay, plan = _two_flap_plate(tables, tip)
+    flap_tables_of = flap_tables(craft, lay, plan)
+    assert flap_tables_of is not None
+    assert {0, 1, -1} <= set(lay.strip_flap.tolist())
+    flapped = lay.strip_flap >= 0
+    if name == "mix":
+        assert flap_tables_of.strip_mix[flapped].min() > 0.0
+    if name == "borrowed":
+        assert flap_tables_of.borrowed.any()
+    if name == "same table":
+        pair = flap_tables_of.strip_table[flapped]
+        assert (pair[:, 0] == pair[:, 1]).all()
+    rng = np.random.default_rng(3)
+    _equal_to_reference(lay, flap_tables_of, rng)
+    if name == "mix":
+        # A second layout of the same craft with the same `FlapTables`: a second prepared record.
+        other = layout(craft, hs.mesh_unchecked(craft, plan))
+        assert other is not lay
+        _equal_to_reference(other, flap_tables_of, rng, steps=3)
+        assert len(flap_tables_of._prepared) == 2

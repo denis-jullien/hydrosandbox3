@@ -193,7 +193,8 @@ def read_branch(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """The rule of `read_drag` on the arrays of one table (`(F, R)` and `(F, R, CL_NODES)`
     at least; a larger axis is not read past `n_flap` and `n_re`). `cd` is any value on the
-    grid of the lift coefficient (the hinge branch reads its moment coefficient with it)."""
+    grid of the lift coefficient. The hinge value has its own reader in `hinge.py` (`_read_table`),
+    with the same rule for the value."""
     x = np.clip((flap - flap0) / dflap, 0.0, n_flap - 1)
     y = np.clip((log_re - log_re0) / dlog_re, 0.0, n_re - 1)
     if n_flap == 1:

@@ -153,6 +153,7 @@ class FlapTables:
     - `strip_table (S, 2)` int and `strip_mix (S,)`: the matching of `StripTables`, in the rows of
       these arrays. A strip with no flap has `[0, 0]` and 0.0: it is not read.
     - `viscosity_m2s`: the kinematic viscosity.
+    - `_prepared`: one record for each layout; a `FlapTables` is made for one layout.
 
     The hinge branch has one setting, so it is the same for a solve with the free setting and a
     solve with the tripped one. The arrays are read-only. The record compares and hashes by
@@ -363,7 +364,7 @@ def _read_strips(
     second = np.zeros(cl.shape)
     edge = np.zeros(cl.shape, dtype=bool)
     for sel, t0, t1 in prep.groups:
-        part = (slice(None) if sel is None else sel)
+        part = slice(None) if sel is None else sel
         args = (cl[part], log_re[part], flap[part])
         value0, used0 = _read_table(tables, t0, *args)
         value1, used1 = (value0, used0) if t1 == t0 else _read_table(tables, t1, *args)
