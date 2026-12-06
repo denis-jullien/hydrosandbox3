@@ -330,6 +330,17 @@ process; how the sweeps use the cores; the test data tables and their size.
 
 ## Results (2026-12-06)
 
+**Merged on 2026-12-06.** Denis chose the merge ("ok merge"). `main` moved by fast-forward from
+f7176ba to aa71b2d (54 commits). Measured on `main` after the merge: lint and typecheck clean;
+`tests/test_readme.py`, `tests/test_guide.py`, `tests/baseline`, the hinge, flap load, validity,
+table and force balance test files and `tests/test_import_boundary.py` 236 passed, 3 deselected
+in 103 s; `pixi run -e tables test-tables` 35 passed in 26.7 s. The whole core tier was not run
+again: the tree of `main` is equal to the tree of the branch (same tree id), and the commits
+after 5c0618e change documents only. The worktree and the branch `flap-hinge-load` are deleted;
+the records of the build are in `~/claude-scratch/2026-12-06/flap-hinge-sdd/` (the ledger is
+`progress.md`). Where the text below says "nothing is merged" or names the worktree, it is the
+record before the merge. The other items of "For Denis first" still wait for him.
+
 Built on the branch `flap-hinge-load` in `~/claude-scratch/2026-12-06/flap-hinge-worktree`, from
 `main` f7176ba to the code head 5c0618e. Nothing is merged. The sources of this block: the
 ledger and the reports of the build in `.superpowers/sdd/2026-12-06-flap-hinge-load/` (not
