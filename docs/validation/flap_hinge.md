@@ -12,7 +12,8 @@ lattice ring forces behind the hinge (a check value, inviscid).
 
 ## The results in short
 
-1. **Check 3, the tails of NACA Report 688.** Four tails with no balance. The slope of `C_he`
+1. **Check 3, the tails of NACA Report 688.** Four tails with no balance: 4, 11, 13 and 14
+   (controller ruling R17; tails 2 and 8 are left out because of their balances). The slope of `C_he`
    with the elevator angle, from -8 to +8 deg, as a ratio to the measured slope:
 
    | Tail | Incidence 0: section, lattice | Incidence 10: section, lattice |
@@ -32,16 +33,19 @@ lattice ring forces behind the hinge (a check value, inviscid).
    wrong sign (+0.0018 against -0.0384). The XFOIL hinge moment of this section stops growing
    between 4.8 and 9.6 deg of flap. This is limit H7 of the plan: the error of XFOIL grows with
    the trailing-edge angle. Here XFOIL is too low; on the NACA 0015 of check 2 it is too high.
-5. **Tail 4 has no section value.** Its section has a sharp nose (Table II: 3.01 % thick at 5 %
-   of the chord). XFOIL fails in the boundary layer at the leading edge: 20 of 33 cells of the
-   table are empty and every reading of the check is outside the hinge branch.
-6. **The flag `outside` of the section value misses readings.** It compares the lift
-   coefficient with the ends of the branch after they are mixed over the cells. A cell with a
-   shorter branch can give its end value with no flag. On tails 11, 13 and 14 the flag marks 2
-   of the 54 points of the slopes; a check of each cell finds 14. This is a fault of the code of
-   the hinge reading (Task 3), not of this check. The tail 14 section slope at incidence 0 (ratio
-   1.23) holds such readings: its value at +2 deg is -0.0375 and at -2 deg +0.0233, on a
-   symmetric section.
+5. **Tail 4 has no section value.** Its section, a fit of the 12 ordinates of Table II, has a
+   sharp nose (3.01 % thick at 5 % of the chord). XFOIL fails in the boundary layer near the
+   leading edge, ahead of the trip at 5 %. The first table of the script had 24 of 33 cells
+   empty and 2216 of 2409 hinge values as holes; after a correction of one ordinate (4.76 % at
+   10 %, not 4.79 %), 20 of 33 and 2183 of 2409. The table is not kept. Tail 4 has the measured
+   slope and the lattice value only.
+6. **Readings outside the hinge branch.** The flag `outside` marks 14 of the 54 points of the
+   slopes of tails 11, 13 and 14 (0 and 1, 2 and 3, 4 and 4 of 9 at incidence 0 and 10). This
+   build found that the flag first tested the mixed ends of the cells only and missed the end
+   value of one cell; commit 5b1b32e (ruling R18) tests each cell at its own ends, and the
+   values did not change. The tail 14 section slope at incidence 0 (ratio 1.23) holds such
+   readings: its value at +2 deg is -0.0375 and at -2 deg +0.0233, on a symmetric section. One
+   cell of its table (flap +4.8 deg, Re 3.4e5) has no point below incidence 0.
 
 ## Check 2: the section value against Toll (`grumman1965`)
 
@@ -139,9 +143,10 @@ the craft cannot describe:
   out.
 - Tail 8: a horn balance (`c_b` 1.85 in, `S_b/S_e` 0.14; the drawing shows it). Left out.
 
-Tails 13 and 14 were added in the build. They are rectangles with no balance, and figure 48 of
-the report lists them with the unbalanced tails. The controller did not give a word on this
-change before the record was made.
+Tails 13 and 14 were added in the build (controller ruling R17). They are rectangles with no
+balance, and figure 48 of the report lists them with the unbalanced tails. The cut-out at the
+root of the elevator and the open gap are stated limits of each tail, not a reason to leave a
+tail out.
 
 | Tail | Real plan form (Table I drawing) | Section (Table II) | Figure | A | Table I: b, S_t, S_e | Test V, R |
 |---|---|---|---|---|---|---|
@@ -160,7 +165,9 @@ change before the record was made.
   incidence 0). The section value of the drawn chord was not made (it needs new tables). For
   tail 4 the stand-in is a large change: the real chord goes from 11.1 in at the root to 0 at
   the tips.
-- **Section.** A smooth fit of the 12 ordinates of Table II: `t(x) = a0 sqrt(x) + a1 x + a2 x^2
+- **Section.** The section of each craft is a fit, not the section of the report. Thickness
+  (Table II): tail 4 7.74 %, tail 11 12.7 % (Goettingen 409), tails 13 and 14 8.08 %. The fit is a
+  smooth fit of the 12 ordinates of Table II: `t(x) = a0 sqrt(x) + a1 x + a2 x^2
   + a3 x^3 + a4 x^4` (the form of the NACA four-digit thickness, `phillips2004` problem 1.12,
   with free factors), least squares, with `t(1)` equal to the ordinate at 100 %. A free fit gave
   a thickness below 0 near the trailing edge of the Goettingen 409, and XFOIL failed on it. The
@@ -175,7 +182,11 @@ change before the record was made.
   I on the chord of the craft: 1.458e-5, 1.468e-5, 1.455e-5 and 1.451e-5 m2/s. Density 1.225
   kg/m3: the report does not give it, and `C_he` does not depend on it.
 - **Mesh.** 16 rings along the chord (check 4: the flap ratio is 1.025 at 16 rings), 24 strips,
-  free tip width 0.25 of a strip. With 32 rings each lattice ratio falls by 1.0 to 2.8 % (tail 4
+  free tip width 0.25 of a strip. With the ring count of a flight mesh, 4 rings along the chord
+  (tail 13: the hinge on the edge of ring 3, one ring row on the flap), the slopes at incidence
+  0 and 10 are: section -0.01143 and -0.01054 (ratios 1.11 and 1.09; -1.6 % and -1.2 % against 16
+  rings), lattice -0.01410 and -0.01393 (ratios 1.36 and 1.44; +15 % and +14 %). With 32 rings
+  each lattice ratio falls by 1.0 to 2.8 % (tail 4
   at 0: 2.04 to 1.99; 11: 1.22 to 1.19; 13: 1.18 to 1.15 and 1.27 to 1.24; 14: 1.11 to 1.09) and
   each section ratio moves by 0.3 % or less. With 48 strips each ratio moves by 0.8 % or less.
   The tables do not depend on the mesh.
@@ -203,18 +214,27 @@ travel of the elevator), 3 Reynolds nodes, 73 incidences.
 
 | Tail | Reynolds axis | Time | Size | Hinge values filled, holes left, empty cells (of 2409, 2409, 33) | Lift gap near flap 0 |
 |---|---|---|---|---|---|
-| 4 | 3.117e5 to 6.235e5 | 9.4 s | 198,734 B | 17, 2183, 20 | 0.0071 |
+| 4 (not kept) | 3.117e5 to 6.235e5 | 9.4 s | 198,734 B | 17, 2183, 20 | 0.0071 |
 | 11 | 1.854e5 to 3.707e5 | 5.9 s | 198,738 B | 101, 274, 0 | 0.0245 |
 | 13 | 2.621e5 to 4.409e5 | 10.1 s | 198,738 B | 172, 997, 1 (flap 24 deg, Re 3.4e5) | 0.0017 |
 | 14 | 2.621e5 to 4.409e5 | 9.1 s | 198,734 B | 116, 1184, 1 (flap 24 deg, Re 2.62e5) | 0.0017 |
 
-Total 0.79 MB. Tail 4: XFOIL fails at incidence 1 deg in the boundary layer at stations 4 to 8
+Kept: tails 11, 13 and 14, 0.60 MB. Tail 4: XFOIL fails at incidence 1 deg in the boundary layer at stations 4 to 8
 of the upper side, near the nose and ahead of the trip at 5 % of the chord.
 
 ### The measured points
 
-Read from the page images of the corpus PDF at 220 dpi (figures 33, 40, 42 and 43, incidence 0
-and 10 deg):
+Read from the page images of the corpus PDF at 220 dpi, incidence 0 and 10 deg:
+
+| Tail | Figure | PDF page | Axis scale | Turn of the scan (row of 0, left to right) | Reading error in `C_he` |
+|---|---|---|---|---|---|
+| 4 | 33 (c) | 18 | 2 deg per 43.13 px, 0.04 per 42.8 px | 0 px | +-0.003 |
+| 11 | 40 (a) | 21 | 2 deg per 43.82 px, 0.04 per 43.5 px | 3.5 px | +-0.003 |
+| 13 | 42 (c) | 21 | 2 deg per 43.66 px, 0.04 per 43.2 px | 7.5 px | +-0.003 |
+| 14 | 43 (a) | 22 | 2 deg per 43.62 px, 0.04 per 42.9 px | 11 px | +-0.003 (+-0.005 past +8 deg, where the curves of 0 and 10 deg come near) |
+
+The error is my estimate: the width of a line (3 px, 0.003); the points of two readings of the
+same figure by two methods differ by 0.0008 or less (figure 33).
 
 - The gridlines of each panel give the scale (2 deg and 0.04 for each grid step, about 43 px).
   The scan is turned a little: the row of `C_he` = 0 moves by 0 px (page of figure 33), 3.5 and
@@ -229,32 +249,35 @@ and 10 deg):
 - A point on a gridline is not used: tail 4 at incidence 0 and 0 deg, and at incidence 10 and
   -2 deg (both on the line `C_he` = 0). Points where the curve ends or a label covers it are not
   used (the dashes of the tables below).
-- No point of `fcs-sandbox2` is used. Its case list does not agree with the corpus: its "tail 2"
-  has the elevator chord ratio of tail 3 (0.24); its "tail 8" is a Goettingen 409 with A 3.1, 0.30
-  and R 448,000 (tail 8 is A 3.0, 0.42, R 470,000, the 8.75 % section of tails 7 to 9); its tails
-  4 and 11 are a NACA 0009 (Table II gives 7.74 % with a sharp nose and the Goettingen 409); its
-  points at incidence 0 are exactly antisymmetric.
+
+The comparison of `fcs-sandbox2` (`docs/validation/hinge_moment.qmd`) used a case list that does
+not agree with the report:
+
+- Its "tail 2" has the elevator chord ratio 0.24, the value of tail 3 (tail 2: 0.34).
+- Its "tail 8" is a Goettingen 409 with A 3.1, 0.30 and R 448,000. Tail 8 has A 3.0, 0.42, R
+  470,000, the 8.75 % section of tails 7 to 9, and a horn balance.
+- Its tail 4 is a NACA 0009. Table II gives a 7.74 % section with 3.01 % at 5 % of the chord.
+- Its tail 11 is a NACA 0009. Table II gives the Goettingen 409.
+
+Its points at incidence 0 are exactly antisymmetric (+-0.08 for each 8 deg on tail 2): idealised
+points. This record uses no point of `fcs-sandbox2`; each point is read again from the figures.
 
 ### The slopes
 
 `C_he` of the craft per degree, least squares over -8 to +8 deg in steps of 2 deg (the main
-number), and the ratio to the measured slope. "Flag" counts the points with the flag `outside`;
-"cells" counts the points where a check of each cell finds a reading outside the branch of that
-cell (scratch script `~/claude-scratch/2026-12-06/tails-task6/true_outside.py`; result 6).
+number), and the ratio to the measured slope. "Outside" counts the points with the flag
+`outside` (result 6).
 
-| Tail | Incidence | Measured | Section (ratio) | Lattice (ratio) | Outside: flag, cells (of 9) |
+| Tail | Incidence | Measured | Section (ratio) | Lattice (ratio) | Outside (of 9) |
 |---|---|---|---|---|---|
-| 4 | 0 | -0.00585 | none | -0.01192 (2.04) | 9, 9 |
-| 4 | 10 | -0.00646 | none | -0.01199 (1.86) | 9, 9 |
-| 11 | 0 | -0.01015 | -0.00454 (0.45) | -0.01236 (1.22) | 0, 0 |
-| 11 | 10 | -0.01018 | -0.00352 (0.35) | -0.01240 (1.22) | 0, 1 |
-| 13 | 0 | -0.01033 | -0.01161 (1.12) | -0.01221 (1.18) | 0, 2 |
-| 13 | 10 | -0.00970 | -0.01067 (1.10) | -0.01227 (1.26) | 0, 3 |
-| 14 | 0 | -0.01019 | -0.01249 (1.23) | -0.01135 (1.11) | 1, 4 |
-| 14 | 10 | -0.01163 | -0.01057 (0.91) | -0.01143 (0.98) | 1, 4 |
-
-Tail 4: the readings of the table give section slopes of -0.00953 and -0.00927, but each is
-an end value or from a borrowed cell. They are not a result.
+| 4 | 0 | -0.00585 | none | -0.01192 (2.04) | - |
+| 4 | 10 | -0.00646 | none | -0.01199 (1.86) | - |
+| 11 | 0 | -0.01015 | -0.00454 (0.45) | -0.01236 (1.22) | 0 |
+| 11 | 10 | -0.01018 | -0.00352 (0.35) | -0.01240 (1.22) | 1 |
+| 13 | 0 | -0.01033 | -0.01161 (1.12) | -0.01221 (1.18) | 2 |
+| 13 | 10 | -0.00970 | -0.01067 (1.10) | -0.01227 (1.26) | 3 |
+| 14 | 0 | -0.01019 | -0.01249 (1.23) | -0.01135 (1.11) | 4 |
+| 14 | 10 | -0.01163 | -0.01057 (0.91) | -0.01143 (0.98) | 4 |
 
 Over -4 to +4 deg the ratios are (section, lattice): tail 4 at 0: none, 2.19; at 10: none, 1.90.
 Tail 11 at 0: 0.58, 1.20; at 10: 0.23, 1.19. Tail 13 at 0: 1.11, 1.17; at 10: 1.12, 1.28. Tail
@@ -279,30 +302,30 @@ The value at 0 deg of the line at incidence 10 less that at incidence 0:
 
 ### The whole curves
 
-`C_he` against the elevator angle. `*`: the reading has the flag `outside`. `+`: no flag, but a
-cell that the reading uses gives its end value (result 6). `-`: no measured point.
+`C_he` against the elevator angle. Tail 4 has no section column (no table). `*`: the reading
+has the flag `outside` (result 6). `-`: no value.
 
 #### Tail 4 (figure 33)
 
 | Elevator, deg | Measured, 0 | Section, 0 | Lattice, 0 | Measured, 10 | Section, 10 | Lattice, 10 |
 |---|---|---|---|---|---|---|
-| -24 | 0.2229 | 0.0774 * | 0.2785 | 0.1849 | 0.0746 * | 0.2278 |
-| -20 | 0.1712 | 0.0772 * | 0.2342 | 0.1340 | 0.0640 * | 0.1829 |
-| -16 | 0.1095 | 0.0767 * | 0.1887 | 0.0867 | 0.0488 * | 0.1370 |
-| -12 | 0.0727 | 0.0753 * | 0.1424 | 0.0582 | 0.0428 * | 0.0902 |
-| -8 | 0.0468 | 0.0681 * | 0.0953 | 0.0338 | 0.0428 * | 0.0427 |
-| -6 | 0.0337 | 0.0613 * | 0.0716 | 0.0218 | 0.0428 * | 0.0188 |
-| -4 | 0.0216 | 0.0475 * | 0.0478 | 0.0100 | 0.0352 * | -0.0052 |
-| -2 | 0.0102 | 0.0246 * | 0.0239 | - | 0.0162 * | -0.0292 |
-| 0 | - | 0.0020 * | 0.0000 | -0.0126 | -0.0028 * | -0.0533 |
-| 2 | -0.0112 | -0.0207 * | -0.0239 | -0.0264 | -0.0351 * | -0.0773 |
-| 4 | -0.0222 | -0.0452 * | -0.0478 | -0.0409 | -0.0669 * | -0.1013 |
-| 6 | -0.0359 | -0.0613 * | -0.0716 | -0.0557 | -0.0798 * | -0.1252 |
-| 8 | -0.0492 | -0.0681 * | -0.0953 | -0.0707 | -0.0796 * | -0.1490 |
-| 12 | -0.0799 | -0.0787 * | -0.1424 | -0.1017 | -0.0794 * | -0.1961 |
-| 16 | -0.1134 | -0.0803 * | -0.1887 | -0.1391 | -0.0797 * | -0.2424 |
-| 20 | -0.1547 | -0.0797 * | -0.2342 | -0.1797 | -0.0800 * | -0.2875 |
-| 24 | -0.2051 | -0.0796 * | -0.2785 | -0.2193 | -0.0794 * | -0.3313 |
+| -24 | 0.2229 | - | 0.2785 | 0.1849 | - | 0.2278 |
+| -20 | 0.1712 | - | 0.2342 | 0.1340 | - | 0.1829 |
+| -16 | 0.1095 | - | 0.1887 | 0.0867 | - | 0.1370 |
+| -12 | 0.0727 | - | 0.1424 | 0.0582 | - | 0.0902 |
+| -8 | 0.0468 | - | 0.0953 | 0.0338 | - | 0.0427 |
+| -6 | 0.0337 | - | 0.0716 | 0.0218 | - | 0.0188 |
+| -4 | 0.0216 | - | 0.0478 | 0.0100 | - | -0.0052 |
+| -2 | 0.0102 | - | 0.0239 | - | - | -0.0292 |
+| 0 | - | - | 0.0000 | -0.0126 | - | -0.0533 |
+| 2 | -0.0112 | - | -0.0239 | -0.0264 | - | -0.0773 |
+| 4 | -0.0222 | - | -0.0478 | -0.0409 | - | -0.1013 |
+| 6 | -0.0359 | - | -0.0716 | -0.0557 | - | -0.1252 |
+| 8 | -0.0492 | - | -0.0953 | -0.0707 | - | -0.1490 |
+| 12 | -0.0799 | - | -0.1424 | -0.1017 | - | -0.1961 |
+| 16 | -0.1134 | - | -0.1887 | -0.1391 | - | -0.2424 |
+| 20 | -0.1547 | - | -0.2342 | -0.1797 | - | -0.2875 |
+| 24 | -0.2051 | - | -0.2785 | -0.2193 | - | -0.3313 |
 
 #### Tail 11 (figure 40)
 
@@ -320,7 +343,7 @@ cell that the reading uses gives its end value (result 6). `-`: no measured poin
 | 2 | -0.0244 | -0.0124 | -0.0248 | -0.0624 | -0.0066 | -0.0866 |
 | 4 | -0.0436 | -0.0239 | -0.0495 | -0.0824 | -0.0079 | -0.1114 |
 | 6 | -0.0627 | -0.0306 | -0.0742 | -0.1015 | -0.0144 | -0.1360 |
-| 8 | -0.0814 | -0.0301 | -0.0988 | -0.1201 | -0.0247 + | -0.1606 |
+| 8 | -0.0814 | -0.0301 | -0.0988 | -0.1201 | -0.0247 * | -0.1606 |
 | 12 | -0.1171 | -0.0336 | -0.1476 | -0.1549 | -0.0562 * | -0.2092 |
 | 16 | -0.1478 | -0.0597 | -0.1957 | -0.1868 | -0.0936 * | -0.2569 |
 | 20 | - | -0.0996 | -0.2428 | - | -0.1338 * | -0.3035 |
@@ -340,10 +363,10 @@ cell that the reading uses gives its end value (result 6). `-`: no measured poin
 | -2 | 0.0237 | 0.0232 | 0.0245 | -0.0236 | -0.0179 | -0.0242 |
 | 0 | 0.0039 | -0.0000 | 0.0000 | -0.0432 | -0.0395 | -0.0489 |
 | 2 | -0.0181 | -0.0232 | -0.0245 | -0.0619 | -0.0607 | -0.0734 |
-| 4 | -0.0398 | -0.0464 | -0.0489 | -0.0805 | -0.0813 + | -0.0980 |
-| 6 | -0.0604 | -0.0698 + | -0.0733 | -0.0984 | -0.1011 + | -0.1224 |
-| 8 | -0.0793 | -0.0929 + | -0.0976 | -0.1165 | -0.1196 + | -0.1467 |
-| 12 | -0.1143 | -0.1353 + | -0.1458 | -0.1508 | -0.1504 * | -0.1948 |
+| 4 | -0.0398 | -0.0464 | -0.0489 | -0.0805 | -0.0813 * | -0.0980 |
+| 6 | -0.0604 | -0.0698 * | -0.0733 | -0.0984 | -0.1011 * | -0.1224 |
+| 8 | -0.0793 | -0.0929 * | -0.0976 | -0.1165 | -0.1196 * | -0.1467 |
+| 12 | -0.1143 | -0.1353 * | -0.1458 | -0.1508 | -0.1504 * | -0.1948 |
 | 16 | -0.1502 | -0.1686 | -0.1933 | -0.1835 | -0.1802 * | -0.2421 |
 | 20 | -0.1845 | -0.2005 * | -0.2398 | -0.2137 | -0.1970 * | -0.2881 |
 | 24 | - | -0.2001 * | -0.2852 | - | -0.1972 * | -0.3327 |
@@ -353,7 +376,7 @@ cell that the reading uses gives its end value (result 6). `-`: no measured poin
 | Elevator, deg | Measured, 0 | Section, 0 | Lattice, 0 | Measured, 10 | Section, 10 | Lattice, 10 |
 |---|---|---|---|---|---|---|
 | -24 | 0.2895 | 0.2563 | 0.2651 | 0.2130 | 0.2207 | 0.2023 |
-| -20 | 0.2394 | 0.2224 | 0.2230 | 0.1567 | 0.1747 + | 0.1598 |
+| -20 | 0.2394 | 0.2224 | 0.2230 | 0.1567 | 0.1747 * | 0.1598 |
 | -16 | 0.1687 | 0.1845 | 0.1797 | 0.1049 | 0.1264 | 0.1162 |
 | -12 | 0.1186 | 0.1401 | 0.1355 | 0.0616 | 0.0778 | 0.0718 |
 | -8 | 0.0724 | 0.0936 | 0.0907 | 0.0229 | 0.0300 | 0.0266 |
@@ -361,10 +384,10 @@ cell that the reading uses gives its end value (result 6). `-`: no measured poin
 | -4 | 0.0321 | 0.0467 | 0.0455 | -0.0161 | -0.0161 | -0.0190 |
 | -2 | 0.0130 | 0.0233 | 0.0228 | -0.0363 | -0.0381 | -0.0419 |
 | 0 | -0.0056 | -0.0000 | 0.0000 | -0.0585 | -0.0596 | -0.0648 |
-| 2 | -0.0248 | -0.0375 + | -0.0228 | -0.0812 | -0.0822 + | -0.0877 |
-| 4 | -0.0464 | -0.0669 * | -0.0455 | -0.1069 | -0.1024 + | -0.1106 |
-| 6 | -0.0691 | -0.0812 + | -0.0681 | -0.1355 | -0.1202 + | -0.1334 |
-| 8 | -0.0941 | -0.0956 + | -0.0907 | -0.1652 | -0.1379 * | -0.1562 |
+| 2 | -0.0248 | -0.0375 * | -0.0228 | -0.0812 | -0.0822 * | -0.0877 |
+| 4 | -0.0464 | -0.0669 * | -0.0455 | -0.1069 | -0.1024 * | -0.1106 |
+| 6 | -0.0691 | -0.0812 * | -0.0681 | -0.1355 | -0.1202 * | -0.1334 |
+| 8 | -0.0941 | -0.0956 * | -0.0907 | -0.1652 | -0.1379 * | -0.1562 |
 | 12 | -0.1545 | -0.1401 | -0.1355 | -0.2183 | -0.1687 * | -0.2012 |
 | 16 | -0.2334 | -0.1846 | -0.1797 | -0.2601 | -0.1931 * | -0.2454 |
 | 20 | - | -0.2222 * | -0.2230 | - | -0.2158 * | -0.2886 |
@@ -376,14 +399,17 @@ cell that the reading uses gives its end value (result 6). `-`: no measured poin
   the open gap and the real plan form are not in it. On tail 4 the plan form is far from a
   rectangle.
 - The section is a fit of 12 ordinates. Between 0 and 5 % of the chord it is a call of the
-  fit. On tail 4 that call gives the sharp nose that XFOIL cannot solve.
+  fit.
+- The tool gives no value for a section with a sharp nose. On tail 4 XFOIL fails in the
+  boundary layer near the leading edge, ahead of the trip, at almost every point; the table
+  script then gives empty cells and holes, and the hinge value has no branch to read.
 - XFOIL gives the section value of a closed, smooth section with attached flow. A gap, a stall
   of the flap and a separated flow are outside the tool. Its error grows with the trailing-edge
   angle (H7).
 - The section value is read with the lift coefficient of the lattice. The lattice has no viscous
   loss of flap lift, so on a flap it reads the table at a lift that is a little high.
-- The flag `outside` misses end values in a cell that the reading mixes in (result 6). Read the
-  `+` marks of the curves with it.
+- A reading outside the hinge branch takes the end value of the branch. The `*` marks of the
+  curves show where; there the section value is not a result.
 - The measured points have an uncertainty of about +-0.003 of reading. The report: "the
   experimental precision is, in most cases, unknown". The Reynolds numbers are low (2.6e5 to
   4.5e5).
@@ -391,10 +417,10 @@ cell that the reading uses gives its end value (result 6). `-`: no measured poin
 
 ## Make it again
 
-- The record tables (slopes, offsets, whole curves with the flag only):
+- The record tables (slopes, offsets, whole curves):
   `PYTHONPATH=tests pixi run python -m validation.flap_hinge_tails` (about 30 s).
 - The pin test: `pixi run pytest -m validation_slow tests/validation/test_flap_hinge_tails.py`
-  (9.7 s).
+  (about 10 s).
 - The tables: `hs.tables_needed(craft, solve, store=store)` of `flap_hinge_tails.craft(tail,
   "kept")`, `table_jobs.write_jobs`, then `pixi run -e tables make-tables <jobs file>` under a
   memory limit.

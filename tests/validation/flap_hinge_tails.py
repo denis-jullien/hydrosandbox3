@@ -278,28 +278,44 @@ def craft(tail: Tail, tables: tuple[hs.SectionTable, ...] | Literal["kept"] | No
     return body, solve
 
 
-def tables_of(tail: Tail) -> tuple[hs.SectionTable, ...]:
-    """The section tables of `tail`, made by `scripts/make_tables.py` (`data/flap_hinge`)."""
+NO_TABLE: dict[int, str] = {
+    4: ("the section of Table II has a sharp nose (3.01 % thick at 5 % of the chord); XFOIL fails "
+        "in the boundary layer at the leading edge, ahead of the trip, and the table of the "
+        "script has 20 of 33 cells empty and 2183 of 2409 hinge values as holes"),
+}
+"""The tails with no section table: the reason. Their table is not kept; they have the lattice
+value only."""
+
+
+def tables_of(tail: Tail) -> tuple[hs.SectionTable, ...] | None:
+    """The section tables of `tail`, made by `scripts/make_tables.py` (`data/flap_hinge`), or None
+    for a tail of `NO_TABLE`."""
+    if tail.number in NO_TABLE:
+        return None
     return tuple(hs.read_section_tables(DATA / f"tail{tail.number}"))
 
 
 @dataclass(frozen=True)
 class Point:
     """The two computed values of one point as `C_he` of the craft, and the flag `outside`
-    (a strip read outside its hinge branch, or from a borrowed cell: `FlapMoments.outside`)."""
+    (a strip read outside its hinge branch, or from a borrowed cell: `FlapMoments.outside`).
+    `section` is None and `outside` False for a tail with no section table."""
 
-    section: float
+    section: float | None
     lattice: float
     outside: bool
 
 
 @functools.cache
-def _setup(number: int) -> tuple[Layout, hs.Solve, StripTables, FlapTables, float]:
-    """The layout, the solve, the tables of the strips and of the flap, and the span of tail
-    `number` (one time for each tail)."""
+def _setup(number: int) -> tuple[Layout, hs.Solve, StripTables | None, FlapTables | None, float]:
+    """The layout, the solve, the tables of the strips and of the flap (None with no section
+    table) and the span of tail `number` (one time for each tail)."""
     tail = TAILS[number]
-    body, solve = craft(tail, tables_of(tail))
+    tables = tables_of(tail)
+    body, solve = craft(tail, tables)
     lay = layout(body, hs.mesh(body, solve))
+    if tables is None:
+        return lay, solve, None, None, largest_span_m(lay)
     strips, _ = strip_tables(body, lay, solve)
     flaps = flap_tables(body, lay, solve)
     assert flaps is not None
@@ -317,11 +333,13 @@ def point(number: int, alpha_deg: float, delta_deg: float) -> Point:
     nu = np.array([speed * math.cos(alpha), 0.0, speed * math.sin(alpha), 0.0, 0.0, 0.0])
     angles = {lay.flap_signals[0]: delta}
     result = captive_solve(lay, solve, nu, angles, span, tables=strips)
+    scale = 0.5 * solve.density_kgm3 * speed**2 * (tail.flap_ratio * tail.chord_m) ** 2 * tail.span_m
+    lattice = float(result.loads.flap_moment_nm[0]) / scale
+    if flaps is None:
+        return Point(None, lattice, False)
     assert result.drag is not None
     moments = flap_section_moments(lay, flaps, result.drag, [delta], solve.density_kgm3)
-    scale = 0.5 * solve.density_kgm3 * speed**2 * (tail.flap_ratio * tail.chord_m) ** 2 * tail.span_m
-    return Point(float(moments.flap_nm[0]) / scale, float(result.loads.flap_moment_nm[0]) / scale,
-                 bool(moments.outside.any()))
+    return Point(float(moments.flap_nm[0]) / scale, lattice, bool(moments.outside.any()))
 
 
 def line(values: dict[float, float]) -> tuple[float, float]:
@@ -338,7 +356,7 @@ class Summary:
     """The main numbers of one tail, each a `C_he` of the craft (per degree for a slope).
 
     - `slope[kind][alpha]`: the slope over `SLOPE_DEG` at the incidence `alpha` (0 or 10 deg),
-      for `kind` "measured", "section" and "lattice".
+      for `kind` "measured", "section" and "lattice"; no "section" for a tail of `NO_TABLE`.
     - `offset[kind]`: the value at 0 deg of the line at 10 deg less that at 0 deg: the change of
       `C_he` with the incidence.
     - `outside[alpha]`: the count of the points of `SLOPE_DEG` whose section reading was outside
@@ -362,13 +380,22 @@ def summary(number: int) -> Summary:
     for alpha in INCIDENCES_DEG:
         points = {d: point(number, alpha, d) for d in SLOPE_DEG}
         series = {"measured": tail.measured[alpha],
-                  "section": {d: p.section for d, p in points.items()},
                   "lattice": {d: p.lattice for d, p in points.items()}}
+        if number not in NO_TABLE:
+            series["section"] = {d: p.section for d, p in points.items() if p.section is not None}
         for kind, values in series.items():
             slopes[kind][alpha], zero[kind][alpha] = line(values)
         outside[alpha] = sum(p.outside for p in points.values())
-    offset = {kind: zero[kind][10.0] - zero[kind][0.0] for kind in zero}
+    slopes = {kind: values for kind, values in slopes.items() if values}
+    offset = {kind: zero[kind][10.0] - zero[kind][0.0] for kind in zero if zero[kind]}
     return Summary(slopes, offset, outside)
+
+
+def _ratio(s: Summary, kind: str, alpha: float) -> str:
+    if kind not in s.slope:
+        return "none"
+    value = s.slope[kind][alpha]
+    return f"{value:.5f} ({value / s.slope['measured'][alpha]:.2f})"
 
 
 def main() -> None:
@@ -379,14 +406,15 @@ def main() -> None:
     found = {n: summary(n) for n in TAILS}
     for n, s in found.items():
         for alpha in INCIDENCES_DEG:
-            m, sec, lat = (s.slope[k][alpha] for k in ("measured", "section", "lattice"))
-            print(f"| {n} | {alpha:g} | {m:.5f} | {sec:.5f} ({sec / m:.2f}) | {lat:.5f} "
-                  f"({lat / m:.2f}) | {s.outside[alpha]} of {len(SLOPE_DEG)} |")
+            print(f"| {n} | {alpha:g} | {s.slope['measured'][alpha]:.5f} | "
+                  f"{_ratio(s, 'section', alpha)} | {_ratio(s, 'lattice', alpha)} | "
+                  f"{'-' if n in NO_TABLE else f'{s.outside[alpha]} of {len(SLOPE_DEG)}'} |")
     print()
     print("| Tail | Measured offset | Section offset | Lattice offset | Table I scale |")
     print("|---|---|---|---|---|")
     for n, s in found.items():
-        print(f"| {n} | {s.offset['measured']:.4f} | {s.offset['section']:.4f} | "
+        section = f"{s.offset['section']:.4f}" if "section" in s.offset else "none"
+        print(f"| {n} | {s.offset['measured']:.4f} | {section} | "
               f"{s.offset['lattice']:.4f} | {TAILS[n].table_scale:.3f} |")
     for n, tail in TAILS.items():
         print()
@@ -401,8 +429,8 @@ def main() -> None:
             for alpha in INCIDENCES_DEG:
                 p = point(n, alpha, d)
                 m = tail.measured[alpha].get(d)
-                cells += ["-" if m is None else f"{m:.4f}",
-                          f"{p.section:.4f}{' *' if p.outside else ''}", f"{p.lattice:.4f}"]
+                section = "-" if p.section is None else f"{p.section:.4f}{' *' if p.outside else ''}"
+                cells += ["-" if m is None else f"{m:.4f}", section, f"{p.lattice:.4f}"]
             print(f"| {d:g} | " + " | ".join(cells) + " |")
 
 

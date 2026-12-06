@@ -8,18 +8,19 @@ the record. Tails 4 and 11 are the tails of the plan; tails 13 and 14 were added
 (the plan's tails 2 and 8 have a balance). Tail 4 has no section value: each reading of its
 section table is outside the hinge branch (the record says why).
 
-72 captive solves of the reference engine with section tables: 9.7 s measured (2026-12-06), at
-the limit of 10 s of a default test, so the mark of the slow validation tests.
+72 captive solves of the reference engine (54 with section tables): about 10 s, at the limit of
+a default test, so the mark of the slow validation tests.
 """
 
 import numpy as np
 import pytest
 from validation.flap_hinge_tails import (
     INCIDENCES_DEG,
-    SLOPE_DEG,
+    NO_TABLE,
     STATIONS,
     TAILS,
     Summary,
+    point,
     summary,
     thickness_fit,
     thickness_of,
@@ -44,12 +45,10 @@ PINNED: dict[int, dict[str, dict[float, float] | None]] = {
 10 deg (`flap_hinge_tails.summary`)."""
 
 OUTSIDE: dict[int, dict[float, int]] = {
-    4: {0.0: 9, 10.0: 9}, 11: {0.0: 0, 10.0: 0}, 13: {0.0: 0, 10.0: 0}, 14: {0.0: 1, 10.0: 1},
+    4: {0.0: 0, 10.0: 0}, 11: {0.0: 0, 10.0: 1}, 13: {0.0: 2, 10.0: 3}, 14: {0.0: 4, 10.0: 4},
 }
-"""The count of the points of `SLOPE_DEG` whose section reading has the flag `outside`. The flag
-of today compares the lift coefficient with the ends after they are mixed over the cells, so it
-misses an end value of one cell (the record, result 6): a check of each cell gives 9, 9 / 0, 1 /
-2, 3 / 4, 4. A fix of the flag changes these counts; that is the fix, not a fault of this test."""
+"""The count of the points of `SLOPE_DEG` whose section reading has the flag `outside` (each cell
+that the reading uses is tested at its own ends). Tail 4 has no section table: 0."""
 
 _FOUND: dict[int, Summary] = {}
 
@@ -66,17 +65,19 @@ def test_the_computed_slopes_are_those_of_the_record(number):
     for kind in ("section", "lattice"):
         pinned = PINNED[number][kind]
         if pinned is None:
+            assert kind not in found.slope
             continue
         for alpha in INCIDENCES_DEG:
             assert found.slope[kind][alpha] == pytest.approx(pinned[alpha], rel=PIN), (kind, alpha)
     assert found.outside == OUTSIDE[number]
 
 
-def test_tail_4_has_no_section_value():
-    # Each reading of the slope points is outside the hinge branch: the record gives no section
-    # value for tail 4 (its sharp nose: XFOIL fails at the leading edge).
-    found = _summary(4)
-    assert found.outside == {alpha: len(SLOPE_DEG) for alpha in INCIDENCES_DEG}
+def test_tail_4_has_the_lattice_value_only():
+    # Its section has a sharp nose and XFOIL gives no table (the record): no table is kept, the
+    # point has no section value and the summary has no section slope.
+    assert 4 in NO_TABLE
+    assert point(4, 0.0, 4.0).section is None
+    assert "section" not in _summary(4).slope
 
 
 @pytest.mark.parametrize("number", sorted(TAILS))
