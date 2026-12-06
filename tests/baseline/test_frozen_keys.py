@@ -1,8 +1,8 @@
-"""Each frozen key of the baseline at the end of stage 3 is in the baseline of today with its
+"""Each frozen key of the baseline at the end of stage 4 is in the baseline of today with its
 value, or is gone under a prefix that `rulings.md` ruled out.
 
 The baseline at commit `FROZEN_AT` (`git show FROZEN_AT:tests/baseline/typed_crafts.json`) is the
-record that the gate of stage 3 met. A frozen key (a key of a family of `FROZEN`) must not change
+record that the close of stage 4 met. A frozen key (a key of a family of `FROZEN`) must not change
 and must not go, but by a remove with a ruling (`tests/baseline/update.py`, `--remove`). The test
 skips, with the reason, when `git` or the commit is not there (an archive of the source).
 """
@@ -18,8 +18,8 @@ import pytest
 from tests.baseline.update import Ruled, frozen, ruled_sections, under
 
 HERE = Path(__file__).parent
-FROZEN_AT = "c6dc007"
-"""The commit of the results of stage 3: the baseline that its gate met."""
+FROZEN_AT = "c51749a"
+"""The head of stage 4: the last commit that changed the baseline is before it."""
 
 
 def lost_keys(old: Mapping[str, Mapping[str, object]], new: Mapping[str, Mapping[str, object]],
@@ -48,7 +48,7 @@ def lost_keys(old: Mapping[str, Mapping[str, object]], new: Mapping[str, Mapping
 def _old_baseline() -> dict[str, dict[str, object]]:
     git = shutil.which("git")
     if git is None:
-        pytest.skip("no git: the baseline of the commit of stage 3 cannot be read")
+        pytest.skip("no git: the baseline of the commit of stage 4 cannot be read")
     found = subprocess.run([git, "show", f"{FROZEN_AT}:tests/baseline/typed_crafts.json"],
                            cwd=HERE, capture_output=True, text=True, check=False, timeout=60)
     if found.returncode != 0:
@@ -56,7 +56,7 @@ def _old_baseline() -> dict[str, dict[str, object]]:
     return json.loads(found.stdout)
 
 
-def test_each_frozen_key_of_stage_3_is_kept_or_ruled_out():
+def test_each_frozen_key_of_stage_4_is_kept_or_ruled_out():
     old = _old_baseline()
     new = json.loads((HERE / "typed_crafts.json").read_text())
     sections = ruled_sections((HERE / "rulings.md").read_text())
