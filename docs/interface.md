@@ -82,7 +82,7 @@ and `hs.write_params`).
   - `property angle: Signal`
   - `property rate: Signal`
   - `property command: Control`
-- `class FlapLoad(section_nm: float | None)`
+- `class FlapLoad(section_nm: float | None, lattice_nm: float)`
 - `class FlightQuantities()`
 - `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`

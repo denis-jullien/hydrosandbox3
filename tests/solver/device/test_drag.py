@@ -50,11 +50,13 @@ INCIDENCE_RAD = math.radians(2.0)
 FLAP_RAD = math.radians(3.0)
 RAKE_STEP_RAD = math.radians(0.1)
 
-LAUNCHES_TODAY = (88, 81, 53, 15)
+LAUNCHES_TODAY = (89, 81, 53, 15)
 """The launches of the boat with no free wake at commit d3647c2 (before the section drag on the
 device): one march step, then the three captive launches (`first`, `again`, `last`); plus the
 launch of the strip moments in `loads.launch_loads` (stage 3, Task 5; ruling W7: 87, 80, 53, 14
-before)."""
+before); plus the launch of the flap moments in the march step (`loads.launch_flap_moments`, the
+check value of the lattice, for a craft with a flap; the boat has two flaps; 88 before). The
+captive launches do not change."""
 DRAG_LAUNCHES = 2
 """The launches of `drag.launch_drag`: the strips, then the packed values and the sums."""
 
@@ -221,8 +223,12 @@ def test_no_tables_keeps_the_output_of_today(gpu):
     plain, tabled = plain_engine(), tables_engine()
     # The packed outputs: the size of today with None (the strip forces and, from stage 3, Task
     # 5, the strip moments: `strips * 6`; `strips * 3` before); the drag values (with the
-    # moments of the strips last: `+ strips * 3`) before the flags.
-    assert plain._out.shape[0] == parts * 6 + strips * 6 + OUTPUT_VALUES
+    # moments of the strips last: `+ strips * 3`) before the flags. The packed output of a
+    # march step also has the moment of each flap just before the flags (the check value of the
+    # lattice: `+ flaps`); that of a captive case does not.
+    flaps = len(lay.flap_signals)
+    assert flaps == 2
+    assert plain._out.shape[0] == parts * 6 + strips * 6 + flaps + OUTPUT_VALUES
     assert plain._captive.out.shape[0] == parts * 6 + strips * 6 + CAPTIVE_VALUES
     drag_values = strips * 3 + parts * 6 + 2 * strips + strips * 3
     assert tabled._out.shape[0] == plain._out.shape[0] + drag_values

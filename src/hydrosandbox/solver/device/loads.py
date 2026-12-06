@@ -28,6 +28,10 @@
    segments with the shares of the strip forces, then the moments of its rings. A launch of
    its own after the sums: the kernels of step 4 keep their code.
 
+`launch_flap_moments` makes, after `launch_loads`, the moment of each flap about its hinge axis
+at the pose (`loads.flap_moments`): the check value of the lattice. A launch of its own; the
+march step makes it, a captive case does not.
+
 One thread for each strip and one thread for each part: the measurement of the time is in the
 report of task 6 of plan 2026-11-24-stage2b-warp-engine. Each launch size is a count of the
 build (a Python int); `launch_loads` reads no device value and makes no array, so it can be in a
@@ -45,6 +49,7 @@ import warp as wp
 from numpy.typing import NDArray
 
 from hydrosandbox.solver.device._loads_kernels import (
+    flap_moments,
     part_sums,
     point_radii,
     ring_forces,
@@ -55,7 +60,7 @@ from hydrosandbox.solver.device._loads_kernels import (
     strip_sums,
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
-from hydrosandbox.solver.device.geometry import StepGeometry
+from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
 from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
 from hydrosandbox.solver.device.wake import WakeBuffer
@@ -83,6 +88,12 @@ class LoadTables:
       `part_seg` (M,); `part_ring_start` (parts + 1,), `part_ring` (R,): the strips, the
       segments and the rings of each part.
     - `many_parts`: True when the rings are of more than one part (the junction core can act).
+    - F flaps. `flap_group` (F,): the rigid group of the rings of each flap.
+      `flap_seg_start` (F + 1,), `flap_seg`, `flap_share`: the segments of each flap with their
+      share (`loads.flap_moments`): first the segments whose `seg_plus` is a ring of the flap
+      (share 1, or 0.5 for a segment that two strips share), then the shared segments whose
+      `seg_minus` is a ring of the flap (share 0.5). `flap_ring_start` (F + 1,), `flap_ring`:
+      the rings of each flap.
     """
 
     point_part: wp.array
@@ -104,6 +115,12 @@ class LoadTables:
     part_ring_start: wp.array
     part_ring: wp.array
     many_parts: bool
+    flap_group: wp.array
+    flap_seg_start: wp.array
+    flap_seg: wp.array
+    flap_share: wp.array
+    flap_ring_start: wp.array
+    flap_ring: wp.array
 
 
 @dataclass(frozen=True, eq=False)
@@ -117,6 +134,8 @@ class StepLoads:
     - `part_wrench` (parts, 6) fp32: the force (N) and the moment (N m) about the body origin of
       each part, in the order of `Layout.part_names`.
     - `strip_moment` (S,) vec3: the moment of the loads of each strip about the body origin, N m.
+    - `flap_moment` (F,) fp32: the moment of each flap about its hinge axis, N m
+      (`launch_flap_moments`).
 
     Work arrays (written by each launch): `segment_force`, `segment_moment` (M,) vec3;
     `unsteady`, `ring_moment` (R,) vec3; `bound`, `induced` (M,) vec3 (the velocity of the
@@ -129,6 +148,7 @@ class StepLoads:
     strip_force: wp.array
     part_wrench: wp.array
     strip_moment: wp.array
+    flap_moment: wp.array
     segment_force: wp.array
     segment_moment: wp.array
     unsteady: wp.array
@@ -207,6 +227,27 @@ def load_tables(dl: DeviceLayout, form: PatchForm, device: Any) -> LoadTables:
     part_strip_start, part_strip = _lists(strip_part, parts)
     part_seg_start, part_seg = _lists(ring_part[plus], parts)
     part_ring_start, part_ring = _lists(ring_part, parts)
+
+    ring_flap = dl.ring_flap.numpy().astype(np.int64)
+    flaps = dl.flaps
+    plus_flap = ring_flap[plus]
+    minus_flap = np.where(other >= 0, ring_flap[np.maximum(minus, 0)], -1)
+    flap_seg: list[NDArray[np.int64]] = []
+    flap_share: list[NDArray[np.float64]] = []
+    for f in range(flaps):
+        as_plus = np.flatnonzero(plus_flap == f)
+        as_minus = np.flatnonzero(minus_flap == f)
+        flap_seg += [as_plus, as_minus]
+        flap_share += [np.where(other[as_plus] >= 0, 0.5, 1.0), np.full(len(as_minus), 0.5)]
+    flap_seg_start = np.concatenate(([0], np.cumsum(
+        np.bincount(plus_flap[plus_flap >= 0], minlength=flaps)
+        + np.bincount(minus_flap[minus_flap >= 0], minlength=flaps))))
+    has_flap = ring_flap >= 0
+    flap_ring_start = np.concatenate(([0], np.cumsum(np.bincount(ring_flap[has_flap],
+                                                                 minlength=flaps))))
+    flap_ring = np.flatnonzero(has_flap)[np.argsort(ring_flap[has_flap], kind="stable")]
+    ring_group = dl.ring_group.numpy().astype(np.int64)
+    flap_group = ring_group[[int(flap_ring[flap_ring_start[f]]) for f in range(flaps)]]
     return LoadTables(
         point_part=ints(ring_part[plus], device),
         no_point_core=floats(np.full(segments, NO_POINT_CORE), device),
@@ -227,6 +268,12 @@ def load_tables(dl: DeviceLayout, form: PatchForm, device: Any) -> LoadTables:
         part_ring_start=ints(part_ring_start, device),
         part_ring=ints(part_ring, device),
         many_parts=bool(np.unique(ring_part).size > 1),
+        flap_group=ints(flap_group, device),
+        flap_seg_start=ints(flap_seg_start, device),
+        flap_seg=ints(np.concatenate(flap_seg) if flaps else np.zeros(0), device),
+        flap_share=floats(np.concatenate(flap_share) if flaps else np.zeros(0), device),
+        flap_ring_start=ints(flap_ring_start, device),
+        flap_ring=ints(flap_ring, device),
     )
 
 
@@ -243,6 +290,7 @@ def step_loads(dl: DeviceLayout, form: PatchForm, device: Any) -> StepLoads:
         strip_force=vec3s(dl.strips),
         part_wrench=wp.zeros((dl.parts, 6), dtype=wp.float32, device=device),
         strip_moment=vec3s(dl.strips),
+        flap_moment=wp.zeros(dl.flaps, dtype=wp.float32, device=device),
         segment_force=vec3s(segments),
         segment_moment=vec3s(segments),
         unsteady=vec3s(rings),
@@ -336,3 +384,22 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
                       tables.strip_ring_start, tables.strip_ring, out.segment_moment,
                       out.ring_moment],
               outputs=[out.strip_moment])
+
+
+def launch_flap_moments(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry,
+                        out: StepLoads, device: Any) -> None:
+    """The twin of `loads.flap_moments` into `out.flap_moment`, after `launch_loads` wrote the
+    forces of the segments and of the rings of `out`: one thread for each flap, with the pose of
+    its rigid group from `inputs` (the hinge at the pose) and the lists of `LoadTables`. A
+    layout with no flap has no launch. The launch size is a count of the build: it can be in a
+    captured graph."""
+    if dl.flaps == 0:
+        return
+    tables = out.tables
+    wp.launch(flap_moments, dim=dl.flaps, device=device,
+              inputs=[tables.flap_group, dl.hinge_point, dl.hinge_axis, inputs.rotation,
+                      inputs.position, tables.flap_seg_start, tables.flap_seg,
+                      tables.flap_share, tables.flap_ring_start, tables.flap_ring,
+                      geometry.seg_middle, out.segment_force, geometry.collocation,
+                      out.unsteady],
+              outputs=[out.flap_moment])

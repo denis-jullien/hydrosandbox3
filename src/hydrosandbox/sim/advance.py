@@ -180,11 +180,18 @@ class FlapLoad:
       None when the solve has no section tables. It is quasi-steady: the value of the tables
       for the lift coefficient and the speed of each strip at this step, with no part from the
       rate of the flap or from the added mass.
+    - `lattice_nm`: the check value of the lattice, with the same sign: the moment about the
+      hinge axis of the lattice forces of the rings behind the hinge, at the points where the
+      engine applies them (`solver.reference.loads.flap_moments`). The engine of the solve gives
+      it at each step, also with no section tables. It has no viscous part, and at the ring
+      counts of a flight a flap is one or two rows of rings, so the arm of the load comes from
+      the mesh. Nothing but this output reads it.
 
     In normal flight (positive lift, the flap near 0) the value is negative.
     """
 
     section_nm: float | None
+    lattice_nm: float
 
 
 SPEED_RANGE_TEXT = "outside the speed range of the solve"
@@ -549,7 +556,9 @@ class _StepLoads(NamedTuple):
     the lattice loads of each strip; `strip_drag_moment` (S, 3): the moment of the section drag
     of each strip, None with no section tables (`LoadsView.element` reads them).
     `flap_section_nm` (F,): the moment of each flap from the section tables, in the order of
-    `Layout.flap_signals`; None with no section tables or no flap."""
+    `Layout.flap_signals`; None with no section tables or no flap. `flap_lattice_nm` (F,): the
+    check value of the lattice of each flap (`EngineStep.flap_moment_nm`), in the same order;
+    None from an engine that gives none (a test seam)."""
 
     table: StepTable
     part_wrench: NDArray[np.float64]
@@ -566,6 +575,7 @@ class _StepLoads(NamedTuple):
     strip_moment: NDArray[np.float64] | None
     strip_drag_moment: NDArray[np.float64] | None
     flap_section_nm: NDArray[np.float64] | None
+    flap_lattice_nm: NDArray[np.float64] | None
 
 
 @dataclass(frozen=True, eq=False)
@@ -774,7 +784,7 @@ class Outputs:
 
     def flap_load_of(self, flap: Flap) -> FlapLoad:
         """The `FlapLoad` of the flap `flap` over the step: the moment of the water about its
-        hinge axis, from the section tables (`FlapLoad`).
+        hinge axis, from the section tables, and the check value of the lattice (`FlapLoad`).
 
         `flap` is a flap of the craft (`craft.thing(name)`), an equal flap, or the flap as the
         craft file writes it (`Craft.own`: a craft in other axes). A joint, a propeller, a flap
@@ -799,10 +809,19 @@ class Outputs:
                 f"{getattr(flap, 'name', flap)!r}; {flaps}",
                 data={"keys": [str(getattr(flap, "name", flap))]},
             )
-        if step.flap_section_nm is None:
-            return FlapLoad(section_nm=None)
         index = table.flap_things.index(own)
-        return FlapLoad(section_nm=float(step.flap_section_nm[index]))
+        lattice = step.flap_lattice_nm
+        if lattice is None:
+            raise MissingKeys(
+                "outputs: flap_load_of: the step holds no lattice value of the flaps (the engine "
+                "is not an engine of the simulator)",
+                data={"keys": [own.name]},
+            )
+        section = step.flap_section_nm
+        return FlapLoad(
+            section_nm=None if section is None else float(section[index]),
+            lattice_nm=float(lattice[index]),
+        )
 
 
 def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
@@ -1198,6 +1217,7 @@ def advance(
             statics.attitude(roll, pitch).T @ np.array([0.0, 0.0, 1.0]), places, mass_accel,
             loft_places, viscous, strip_drag, pod_wrench, () if terms is None else terms.propellers,
             flow.strip_moment_nm, flow.strip_drag_moment_nm, flap_section_nm,
+            flow.flap_moment_nm,
         ),
     )
 

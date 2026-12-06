@@ -111,6 +111,7 @@ def pack(
     part_wrench: wp.array2d(dtype=wp.float32),
     strip_force: wp.array(dtype=wp.vec3),
     strip_moment: wp.array(dtype=wp.vec3),
+    flap_moment: wp.array(dtype=wp.float32),
     residual: wp.array(dtype=wp.float32),
     fault: wp.array(dtype=wp.int32),
     wake_flags: wp.array(dtype=wp.int32),
@@ -119,14 +120,16 @@ def pack(
     out: wp.array(dtype=wp.float32),
 ):
     """One thread for each value of the packed output of a step: the part wrenches (parts, 6)
-    by row, the strip forces (S, 3) by row, the strip moments (S, 3) by row, then from
+    by row, the strip forces (S, 3) by row, the strip moments (S, 3) by row, then the values of
+    the section drag (`drag.launch_drag` writes them; none with no section drag), then the
+    moments of the F flaps (`loads.launch_flap_moments`) just before `out[flags]`, then from
     `out[flags]` the residual of the solve, the fault, the two wake flags and the sign flag of
-    the patch (the integers are exact in fp32). The values between the strip moments and
-    `flags` are those of the section drag (`drag.launch_drag` writes them); with no section
-    drag `flags` is `parts * 6 + S * 6`."""
+    the patch (the integers are exact in fp32). With no section drag `flags` is `parts * 6 +
+    S * 6 + F`."""
     i = wp.tid()
     wrench = part_wrench.shape[0] * 6
     strips = strip_force.shape[0] * 3
+    flap_start = flags - flap_moment.shape[0]  # pyright: ignore[reportOperatorIssue]
     if i < wrench:
         # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
         out[i] = part_wrench[i // 6, i % 6]  # pyright: ignore[reportOperatorIssue]
@@ -136,6 +139,8 @@ def pack(
     elif i < wrench + 2 * strips:
         j = i - wrench - strips
         out[i] = strip_moment[j // 3][j % 3]
+    elif i >= flap_start and i < flags:  # pyright: ignore[reportOperatorIssue]
+        out[i] = flap_moment[i - flap_start]  # pyright: ignore[reportOperatorIssue]
     elif i >= flags:  # pyright: ignore[reportOperatorIssue]
         k = i - flags  # pyright: ignore[reportOperatorIssue]
         value = wp.float32(0.0)

@@ -5,7 +5,8 @@
 """The Warp kernels of the loads (`loads`): the twins of the junction core radii of
 `kernels.bound_core` and of `loads.loads` (the velocity at the segment middles, the force of
 each bound segment, the unsteady force of each ring, the strip forces and the part wrenches),
-and of `loads.strip_moments` (the moment of each strip). fp32.
+of `loads.strip_moments` (the moment of each strip) and of `loads.flap_moments` (the moment of
+each flap about its hinge axis). fp32.
 
 Each sum is in a fixed order: the index lists of `loads.LoadTables`, made at build. Each kernel
 writes its values and adds nothing to an old value, so a run gives the same bits again.
@@ -229,3 +230,43 @@ def part_sums(
     for k in range(3):
         wrench[p, k] = force[k]
         wrench[p, k + 3] = moment[k]
+
+
+@wp.kernel
+def flap_moments(
+    flap_group: wp.array(dtype=wp.int32),
+    hinge_point: wp.array(dtype=wp.vec3),
+    hinge_axis: wp.array(dtype=wp.vec3),
+    rotation: wp.array(dtype=wp.mat33),
+    position: wp.array(dtype=wp.vec3),
+    flap_seg_start: wp.array(dtype=wp.int32),
+    flap_seg: wp.array(dtype=wp.int32),
+    flap_share: wp.array(dtype=wp.float32),
+    flap_ring_start: wp.array(dtype=wp.int32),
+    flap_ring: wp.array(dtype=wp.int32),
+    seg_middle: wp.array(dtype=wp.vec3),
+    segment_force: wp.array(dtype=wp.vec3),
+    collocation: wp.array(dtype=wp.vec3),
+    unsteady: wp.array(dtype=wp.vec3),
+    flap_moment: wp.array(dtype=wp.float32),
+):
+    """One thread for each flap f (`loads.flap_moments`): the hinge point and the hinge axis of
+    the layout moved by the pose of the rigid group of the flap, then the sum of `share * ((r -
+    a) x F) . e` over its segments (the middle of each segment), then of `((r - a) x F) . e`
+    over its rings (the unsteady force at the collocation point), each in the order of its
+    list. A kernel of its own: the kernels of the loads keep their code."""
+    f = wp.tid()
+    # The stubs of Warp 1.19 do not type `tid` by its count: it is an int here.
+    after = f + 1  # pyright: ignore[reportOperatorIssue]
+    g = flap_group[f]
+    turn = rotation[g]
+    a = wp.mul(turn, hinge_point[f]) + position[g]
+    e = wp.mul(turn, hinge_axis[f])
+    total = wp.float32(0.0)  # a dynamic variable: the loops change it
+    for n in range(flap_seg_start[f], flap_seg_start[after]):
+        m = flap_seg[n]
+        total += flap_share[n] * wp.dot(wp.cross(seg_middle[m] - a, segment_force[m]), e)
+    for n in range(flap_ring_start[f], flap_ring_start[after]):
+        r = flap_ring[n]
+        total += wp.dot(wp.cross(collocation[r] - a, unsteady[r]), e)
+    flap_moment[f] = total

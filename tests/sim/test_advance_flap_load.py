@@ -91,7 +91,47 @@ def test_a_larger_flap_angle_gives_a_more_negative_moment(
 def test_no_section_tables_gives_none(boat: TrimSetup, boat_solved: Solved) -> None:
     out = _step(boat, boat_solved, FLAP_STEP_RAD)
     load = out.flap_load_of(boat.craft.thing("flap_port", hs.Flap))
-    assert load == FlapLoad(section_nm=None)
+    assert load.section_nm is None
+
+
+@pytest.mark.gpu
+def test_the_lattice_value_is_in_the_flap_load(
+    propelled: TrimSetup, propelled_solved: Solved
+) -> None:
+    # The check value of the lattice: the value of the engine step, beside the section value.
+    sim, trim, craft = propelled.sim, propelled_solved.trim, propelled.craft
+    lay = sim.layout
+    engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+    flow = engine.copy_state(flow_state_of(trim))
+    out = _step(propelled, propelled_solved, FLAP_STEP_RAD)
+    wired = {s: out[s] for s in (*lay.joint_signals, *lay.flap_signals)}
+    step = engine.step(flow, trim.nu, wired)
+    assert step.flap_moment_nm is not None
+    for index, signal in enumerate(lay.flap_signals):
+        load = out.flap_load_of(craft.thing(signal.part, hs.Flap))
+        assert isinstance(load.lattice_nm, float)
+        assert load.lattice_nm == step.flap_moment_nm[index]
+        print(f"\n{signal.part}: angle {out[signal]:.5f} rad, section_nm {load.section_nm:.6f}, "
+              f"lattice_nm {load.lattice_nm:.6f} N m")
+
+
+@pytest.mark.gpu
+def test_no_section_tables_still_gives_the_lattice_value(
+    boat: TrimSetup, boat_solved: Solved
+) -> None:
+    sim, trim, craft = boat.sim, boat_solved.trim, boat.craft
+    lay = sim.layout
+    engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+    flow = engine.copy_state(flow_state_of(trim))
+    out = _step(boat, boat_solved, FLAP_STEP_RAD)
+    wired = {s: out[s] for s in (*lay.joint_signals, *lay.flap_signals)}
+    step = engine.step(flow, trim.nu, wired)
+    assert step.drag is None and step.flap_moment_nm is not None
+    for index, signal in enumerate(lay.flap_signals):
+        load = out.flap_load_of(craft.thing(signal.part, hs.Flap))
+        assert load.section_nm is None
+        assert load.lattice_nm == step.flap_moment_nm[index]
+        assert math.isfinite(load.lattice_nm) and load.lattice_nm != 0.0
 
 
 @pytest.mark.gpu
@@ -142,8 +182,10 @@ def test_no_step_made_is_the_error_of_the_joint_load(
 @pytest.mark.gpu
 def test_the_two_engines_agree(gpu: object) -> None:
     """Each engine makes two steps of its own flow state at the same velocity and flap angles. The
-    host sums the moment (`TrimContext.flap_section`) of the section drag of each."""
+    host sums the moment (`TrimContext.flap_section`) of the section drag of each; the engines
+    give the check value of the lattice."""
     found = []
+    lattice = []
     for name in ("warp", "reference"):
         setup = boat_craft(engine=name, settings=boat_solve("tripped"))  # type: ignore[arg-type]
         sim, craft = setup.sim, setup.craft
@@ -159,10 +201,17 @@ def test_the_two_engines_agree(gpu: object) -> None:
         step = engine.step(state, nu, angles)
         assert step.drag is not None
         nm, _ = context.flap_section(step.drag, angles)
-        assert nm is not None
+        assert nm is not None and step.flap_moment_nm is not None
         found.append(np.asarray(nm))
+        lattice.append(np.asarray(step.flap_moment_nm))
     warp, reference = found
     print(f"\nsection_nm: warp {warp.tolist()}, reference {reference.tolist()}")
+    assert np.all(reference != 0.0)
+    assert np.abs(warp - reference).max() <= ENGINE_BAND * np.abs(reference).max()
+    # The check value of the lattice (design check 5) in the same band.
+    warp, reference = lattice
+    print(f"lattice_nm: warp {warp.tolist()}, reference {reference.tolist()}, difference "
+          f"{np.abs(warp - reference).max() / np.abs(reference).max():.2e} of the largest")
     assert np.all(reference != 0.0)
     assert np.abs(warp - reference).max() <= ENGINE_BAND * np.abs(reference).max()
 

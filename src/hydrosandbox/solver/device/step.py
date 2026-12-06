@@ -16,7 +16,7 @@ the launches of one march step in one graph, in the order of `step.step`:
 5. `wake.launch_right_side`;
 6. `solve.launch_solve`, from the circulation of the last valid step (the state);
 7. the rate of the circulation (0 at the first step);
-8. `loads.launch_loads`;
+8. `loads.launch_loads`, then `loads.launch_flap_moments` (only for a craft with a flap);
 9. the fault flag of the step (`gamma`, then the loads, not finite);
 9a. only with section tables (`FlowSettings.tables`, design 19.36): `drag.launch_drag`, the
     section drag of the strips with the onset of the strip points (`step.step`: the body onset,
@@ -41,7 +41,8 @@ The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault 
 The host writes the inputs of the step before the launch (`geometry.write_inputs`) and reads one
 array after it: the part wrenches, the strip forces, the strip moments (stage 3, Task 5: the
 loads of an element read them), with section tables the values of `drag.DRAG_LAYOUT`, then the
-residual of the solve and the flags.
+moment of each flap about its hinge axis (`loads.launch_flap_moments`, the check value of the
+lattice; none with no flap), then the residual of the solve and the flags.
 
 The state (`DeviceState`): on the device, the wake buffer, the circulation, the start corners,
 the ring corners and the patch triangles of the last valid step; on the host, the count of steps
@@ -121,7 +122,7 @@ from hydrosandbox.solver.device.junction import (
     patch_form,
     step_patch,
 )
-from hydrosandbox.solver.device.loads import launch_loads, step_loads
+from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
 from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
 from hydrosandbox.solver.device.velocity import launch_matrix
 from hydrosandbox.solver.device.wake import (
@@ -286,7 +287,8 @@ class DeviceStepOutput:
     `drag` of the strips (design 19.36) when the settings have tables, else None.
     `strip_moment_nm` (S, 3): the moment of the loads of each strip about the body origin
     (`loads.strip_moments`); `strip_drag_moment_nm` (S, 3): the moment of the section drag of
-    each strip, with `drag` only, else None."""
+    each strip, with `drag` only, else None. `flap_moment_nm` (F,): the moment of each flap
+    about its hinge axis (`loads.flap_moments`, the check value of the lattice)."""
 
     time_s: float
     part_wrench: NDArray[np.float64]
@@ -296,6 +298,7 @@ class DeviceStepOutput:
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64]
     strip_drag_moment_nm: NDArray[np.float64] | None
+    flap_moment_nm: NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -452,11 +455,12 @@ class DeviceEngine:
         self._wrench_values = dl.parts * 6
         self._strip_values = dl.strips * 3
         # The strip forces, then the strip moments (stage 3, Task 5), then the drag, then the
-        # flags.
+        # moments of the flaps, then the flags.
         self._flags = self._wrench_values + 2 * self._strip_values
         if settings.tables is not None:
             self._drag = step_drag(dl, settings.tables, device)
             self._flags += drag_values(dl)
+        self._flags += dl.flaps
         self._out = wp.zeros(self._flags + OUTPUT_VALUES, dtype=wp.float32, device=device)
         self._resident_arrays = self._new_arrays()
         self._resident: DeviceState | None = None
@@ -578,6 +582,7 @@ class DeviceEngine:
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
         launch_loads(dl, form, geometry, wake, patch, solver.x, self._rate,
                      settings.density_kgm3, settings.wake_core, loads, device)
+        launch_flap_moments(dl, inputs, geometry, loads, device)
         wp.launch(find_fault, dim=1, device=device,
                   inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[self._fault])
         if self._drag is not None:
@@ -596,8 +601,8 @@ class DeviceEngine:
             lead = free.lead
         wp.launch(pack, dim=self._out.shape[0], device=device,
                   inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment,
-                          solver.residual, self._fault, wake.flags, patch.sign_flag,
-                          self._flags],
+                          loads.flap_moment, solver.residual, self._fault, wake.flags,
+                          patch.sign_flag, self._flags],
                   outputs=[self._out])
         wp.launch(commit, dim=self._commit_size, device=device,
                   inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
@@ -663,6 +668,7 @@ class DeviceEngine:
             strip_moment_nm=read_only(
                 out[wrench + strips: wrench + 2 * strips].reshape(dl.strips, 3), np.float64),
             strip_drag_moment_nm=drag_moment,
+            flap_moment_nm=read_only(out[self._flags - dl.flaps: self._flags], np.float64),
         )
 
     def _unpack_drag(self, out: NDArray[np.float64]

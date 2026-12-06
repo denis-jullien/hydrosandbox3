@@ -111,6 +111,10 @@ class EngineStep(NamedTuple):
       each strip (the moment of `strip_force_n`). `strip_drag_moment_nm`: (S, 3), the moment of
       the section drag of each strip, with `drag` only. None when the step has a fault. The loads
       of an element read them (design 6.4).
+    - `flap_moment_nm`: (F,), N m, the moment of the lattice loads behind the hinge of each flap
+      about its hinge axis, positive toward a positive flap angle, in the order of
+      `Layout.flap_signals` (`reference.loads.flap_moments`; the check value of the lattice).
+      None when the step has a fault.
     """
 
     part_wrench: NDArray[np.float64] | None
@@ -119,6 +123,7 @@ class EngineStep(NamedTuple):
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64] | None = None
     strip_drag_moment_nm: NDArray[np.float64] | None = None
+    flap_moment_nm: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -255,6 +260,7 @@ class ReferenceEngine:
             out.drag,
             strip_moments(self._layout, out.geometry, out.loads),
             None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
+            np.array(out.loads.flap_moment_nm, dtype=np.float64),
         )
 
     def copy_state(self, state: FlowState) -> FlowState:
@@ -372,7 +378,7 @@ class WarpEngine:
         if isinstance(out, DeviceStepFault):
             return EngineStep(None, None, out.health, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag,
-                          out.strip_moment_nm, out.strip_drag_moment_nm)
+                          out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm)
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other
