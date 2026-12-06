@@ -206,6 +206,22 @@ def test_a_process_that_prints_nothing_is_killed_and_not_run_again(tmp_path, mon
     assert not Path(f"/proc/{pids[0]}").exists()  # the child is ended
 
 
+def test_the_output_of_xfoil_is_unbuffered_and_has_no_display(tmp_path, monkeypatch):
+    # A fake `xfoil` that writes its environment where the test can read it.
+    seen = tmp_path / "env.txt"
+    fake = tmp_path / "xfoil"
+    fake.write_text(
+        f"#!{sys.executable}\nimport os, sys\nsys.stdin.read()\n"
+        f"open({str(seen)!r}, 'w').write(os.environ.get('GFORTRAN_UNBUFFERED_ALL', '') + ' ' "
+        "+ os.environ.get('DISPLAY', 'none'))\nprint(' XFOIL Version 6.99')\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("DISPLAY", ":99999")
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    xfoil_hinge.hinge_sweep(xy, hinge, np.array([0.0]), RE, *FREE)
+    assert seen.read_text() == "1 none"
+
+
 def test_two_failed_points_and_then_a_good_one_do_not_end_the_run(tmp_path, monkeypatch):
     result, _ = _up_sweep(tmp_path, monkeypatch, {2.0: "fail", 4.0: "fail", 8.0: "fail"})
     assert result.killed == ""

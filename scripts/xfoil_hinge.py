@@ -286,6 +286,8 @@ def hinge_sweep(
         return HingeSweep(np.empty(0), np.empty(0), "")
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env["LD_PRELOAD"] = str(_preload_library())
+    # The Fortran runtime buffers a pipe in blocks: a slow point would look like silence.
+    env["GFORTRAN_UNBUFFERED_ALL"] = "1"
     order = _order(alpha)
     text, killed = _text(order, alpha, hinge, re, n_crit, xtr, coordinates, env,
                          time_limit_s, output_limit)
